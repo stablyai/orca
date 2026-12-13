@@ -80,7 +80,7 @@ describe('WSL host Windows-drive guard exemption', () => {
     new RuntimeRepositoryRegistrationController({ getStore: () => store.asStore(), ...noopDeps })
 
   it('adds an explicit agents-only folder on a Windows drive', async () => {
-    const repo = await registrations().add(drive.root, 'folder', undefined, 'repo', {
+    const { repo } = await registrations().add(drive.root, 'folder', undefined, 'repo', {
       allowWindowsDrive: true
     })
     expect(repo).toMatchObject({ path: drive.root, kind: 'folder' })
@@ -91,7 +91,7 @@ describe('WSL host Windows-drive guard exemption', () => {
     // The Windows C:\ entry lives in the desktop's own catalog; on the host only its clones can.
     const distroClone = gitRepo('clone', join(tmpdir(), 'home-clone', 'repo'))
     store = fakeStore([distroClone])
-    const repo = await registrations().add(drive.root, 'folder', undefined, 'repo', {
+    const { repo } = await registrations().add(drive.root, 'folder', undefined, 'repo', {
       allowWindowsDrive: true
     })
     expect(repo.id).not.toBe('clone')
@@ -153,7 +153,7 @@ describe('WSL host Windows-drive guard exemption', () => {
   })
 
   it('never turns the Windows-drive folder into a Git project', async () => {
-    const folder = await registrations().add(drive.root, 'folder', undefined, 'repo', {
+    const { repo: folder } = await registrations().add(drive.root, 'folder', undefined, 'repo', {
       allowWindowsDrive: true
     })
     const settings = new RuntimeRepositorySettingsController({

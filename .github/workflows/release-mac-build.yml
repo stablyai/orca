@@ -95,11 +95,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+          package-manager-cache: false
 
       # Cache bundled host Node by exact pin, without restore keys.
       - name: Locate the pinned Node runtime cache

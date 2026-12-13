@@ -84,6 +84,10 @@ export function wslOwnerRateLimits(
     claudeTarget: target,
     codexTarget: target,
     antigravityTarget: target,
-    antigravityAccounts
+    antigravityAccounts,
+    // Inactive Antigravity accounts are read only on the host target.
+    inactiveAntigravityReads: antigravityAccounts
+      .filter((account) => !account.active)
+      .map((account) => ({ accountId: account.accountId, status: 'not-read' }))
   })
 }

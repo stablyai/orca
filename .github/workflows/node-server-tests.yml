@@ -15,6 +15,8 @@ on:
       - 'config/scripts/node-server/**'
       - 'config/scripts/workspace/source-exports/**'
       - 'config/scripts/runtime-verification/headless-detector/**'
+      - 'config/scripts/native-build/build-orca-terminal-host.mjs'
+      - 'config/scripts/native-build/rust-binary-build.mjs'
       - 'config/scripts/native-build/windows/**'
       - 'config/scripts/orcad-distribution/**'
       - 'config/scripts/release/workflow-contracts/**'
@@ -52,6 +54,10 @@ on:
         description: Build standalone Bun zero-Node orcad slots instead of pinned Node
         type: boolean
         default: false
+      disable_cache:
+        description: Disable all GitHub Actions cache restores and saves (for isolated PR-source signing runs)
+        type: boolean
+        default: false
   # Release and dev builds qualify every platform for the template they ship.
   workflow_call:
     inputs:
@@ -69,6 +75,10 @@ on:
         default: false
       standalone_bun:
         description: Build standalone Bun zero-Node orcad slots instead of pinned Node
+        type: boolean
+        default: false
+      disable_cache:
+        description: Disable all GitHub Actions cache restores and saves (for isolated PR-source signing runs)
         type: boolean
         default: false
   # Requalify fresh builds daily; publish missing immutable Windows cache keys.
@@ -196,7 +206,7 @@ jobs:
         with:
           native-runtime: ${{ runner.os == 'Windows' && 'node' || 'none' }}
           # Template qualification must not wait for large download-cache uploads.
-          cache-pnpm-store: ${{ !inputs.build_template && runner.os != 'Windows' }}
+          cache-pnpm-store: ${{ !inputs.disable_cache && !inputs.build_template && runner.os != 'Windows' }}
           cache-pnpm-store-lookup-only: 'true'
       # Design D7 upgrade and rollback: the last Bun orcad, built from a main commit that shipped
       # it, using the current Bun pin beside this checkout's Node slot; hand-over skips once PROTOCOL_VERSION
@@ -218,7 +228,7 @@ jobs:
           no-cache: true
       - name: Restore cached Bun orcad for the cross-runtime tests
         id: bun-orcad-cache
-        if: runner.os == 'Linux'
+        if: ${{ !inputs.disable_cache && runner.os == 'Linux' }}
         uses: actions/cache/restore@v5
         continue-on-error: true
         with:
@@ -251,10 +261,10 @@ jobs:
         id: orcad-prebuild
         with:
           resolve-windows-cache: >-
-            ${{ inputs.reuse_windows_prebuild_cache || (!inputs.build_template && inputs.ref == '' &&
+            ${{ !inputs.disable_cache && (inputs.reuse_windows_prebuild_cache || (!inputs.build_template && inputs.ref == '' &&
             (github.event_name == 'pull_request' ||
-            (github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name)))) }}
-          restore-windows-cache: ${{ inputs.reuse_windows_prebuild_cache || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+            (github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name))))) }}
+          restore-windows-cache: ${{ !inputs.disable_cache && (inputs.reuse_windows_prebuild_cache || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
       # The template lane cross-compiles arm64 too, as it does for the process-table addon.
       - uses: ./.github/actions/prepare-windows-cli-launcher
         if: runner.os == 'Windows'
@@ -269,7 +279,7 @@ jobs:
           retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
             const deadline = Date.now() + 15 * 60_000
-            const pollIntervalMs = 3_000
+            const pollIntervalMs = 15_000
             const maxTransientRetries = 5
             let consecutiveErrors = 0
             const isTransientError = (error) => {
@@ -298,7 +308,7 @@ jobs:
               } else if (String(headers['x-ratelimit-remaining']) === '0') {
                 const resetMs = Number(headers['x-ratelimit-reset']) * 1000 - Date.now() + 1000
                 if (Number.isFinite(resetMs) && resetMs > fallbackMs) {
-                  delayMs = Math.min(resetMs, 60_000)
+                  delayMs = Math.min(resetMs, 5 * 60_000)
                 }
               }
               return delayMs
@@ -356,7 +366,7 @@ jobs:
           BUN_EXECUTABLE: ${{ steps.bun-orcad.outputs.executable }}
       - name: Save cached Bun orcad for the cross-runtime tests
         if: >-
-          success() && runner.os == 'Linux' &&
+          success() && !inputs.disable_cache && runner.os == 'Linux' &&
           steps.bun-orcad-cache.outputs.cache-hit != 'true' &&
           github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         continue-on-error: true
@@ -492,7 +502,7 @@ jobs:
           node -e "const r=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));if(r.runtime!=='node'||!/^24\./.test(r.runtimeVersion))process.exit(1)" "$RUNNER_TEMP/preflight.json"
       - name: Save the freshly qualified Windows server prebuild
         if: >-
-          success() && runner.os == 'Windows' && (runner.arch == 'X64' || runner.arch == 'ARM64') &&
+          success() && !inputs.disable_cache && runner.os == 'Windows' && (runner.arch == 'X64' || runner.arch == 'ARM64') &&
           (!inputs.build_template && inputs.ref == '' && github.ref == 'refs/heads/main' &&
           contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name)) &&
           steps.orcad-prebuild.outputs.cache-identity-outcome == 'success' &&
@@ -530,6 +540,7 @@ jobs:
           persist-credentials: false
       - name: Restore cached mobile web bundle
         id: mobile-web-cache
+        if: ${{ !inputs.disable_cache }}
         uses: actions/cache/restore@v5
         with:
           path: out/mobile-web
@@ -538,13 +549,7 @@ jobs:
         if: steps.mobile-web-cache.outputs.cache-hit != 'true'
       - uses: ./.github/actions/build-mobile-web-bundle
         if: steps.mobile-web-cache.outputs.cache-hit != 'true'
-      - name: Save mobile web bundle cache on non-PR runs
-        if: github.event_name != 'pull_request' && steps.mobile-web-cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@v5
-        with:
-          path: out/mobile-web
-          key: orcad-mobile-web-v1-${{ hashFiles('mobile/**', 'src/shared/**', 'config/scripts/build/mobile-web-app/**', 'pnpm-lock.yaml') }}
+      # Upload the run artifact before saving the Actions cache so persistence lanes unblock immediately.
       - uses: actions/upload-artifact@v7
         with:
           name: orcad-mobile-web-bundle
@@ -552,6 +557,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
+      - name: Save mobile web bundle cache on non-PR runs
+        if: ${{ !inputs.disable_cache && github.event_name != 'pull_request' && steps.mobile-web-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: out/mobile-web
+          key: orcad-mobile-web-v1-${{ hashFiles('mobile/**', 'src/shared/**', 'config/scripts/build/mobile-web-app/**', 'pnpm-lock.yaml') }}
 
   linux_glibc_floor:
     needs: [changes, mobile_web_bundle]
@@ -611,6 +623,15 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
+      - name: Install Rust toolchain for glibc 2.28 terminal host
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup target add "$(uname -m)-unknown-linux-musl" || true
       - name: Build and smoke this runner's node-pty prebuild slot under the pinned Node
         run: |
           pnpm build:orcad-prebuilds
@@ -631,11 +652,6 @@ jobs:
         if: inputs.build_template && inputs.standalone_bun
         run: |
           set -euo pipefail
-          if ! command -v cargo >/dev/null 2>&1; then
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
-            export PATH="$HOME/.cargo/bin:$PATH"
-          fi
-          rustup target add "$(uname -m)-unknown-linux-musl" || true
           node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
           node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
           arch="$(node -p "process.arch")"
@@ -874,9 +890,23 @@ jobs:
           overwrite: true
 
   # Design D2: the desktop ships every target's addons, merged from the lanes that qualified them.
+  # Depend directly on every qualification lane via needs: instead of polling the GitHub API for ~8m
+  # (which burned idle runner minutes and hit installation rate limits during busy hours).
   desktop_template:
-    needs: changes
-    if: ${{ !cancelled() && inputs.build_template }}
+    needs:
+      - changes
+      - persistence
+      - mobile_web_bundle
+      - linux_glibc_floor
+      - linux_glibc217_compat
+      - linux_musl
+    if: >-
+      ${{ !cancelled() && inputs.build_template &&
+      needs.persistence.result == 'success' &&
+      needs.mobile_web_bundle.result == 'success' &&
+      needs.linux_glibc_floor.result == 'success' &&
+      needs.linux_glibc217_compat.result == 'success' &&
+      needs.linux_musl.result == 'success' }}
     permissions:
       contents: read
       actions: read
@@ -888,92 +918,6 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
-      - name: Wait for every template qualification lane
-        uses: actions/github-script@v8
-        with:
-          retries: 3
-          retry-exempt-status-codes: 400,401,403,404,422,429
-          script: |
-            const deadline = Date.now() + 35 * 60_000
-            const pollIntervalMs = 15_000
-            const maxTransientRetries = 5
-            let consecutiveErrors = 0
-            const isTransientError = (error) => {
-              const status = error?.status ?? error?.response?.status
-              if (typeof status === 'number') {
-                if (status >= 500 || status === 408 || status === 429) return true
-                if (status === 403) {
-                  const headers = error?.response?.headers ?? {}
-                  return (headers['retry-after'] != null && headers['retry-after'] !== '') ||
-                    String(headers['x-ratelimit-remaining']) === '0' ||
-                    /rate limit/i.test(String(error?.message ?? ''))
-                }
-                return false
-              }
-              const code = error?.code ?? error?.cause?.code
-              return (typeof code === 'string' && /^(ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EPIPE|EHOSTUNREACH|ENETUNREACH|UND_ERR_)/.test(code)) ||
-                error?.name === 'AbortError' ||
-                /fetch failed|network|socket|timeout|econnreset/i.test(String(error?.message ?? ''))
-            }
-            const getRetryDelayMs = (error, fallbackMs) => {
-              const headers = error?.response?.headers ?? {}
-              const retryAfterSec = Number(headers['retry-after'])
-              let delayMs = fallbackMs
-              if (Number.isFinite(retryAfterSec) && retryAfterSec > 0) {
-                delayMs = Math.max(fallbackMs, Math.min(retryAfterSec * 1000, 60_000))
-              } else if (String(headers['x-ratelimit-remaining']) === '0') {
-                const resetMs = Number(headers['x-ratelimit-reset']) * 1000 - Date.now() + 1000
-                if (Number.isFinite(resetMs) && resetMs > fallbackMs) {
-                  delayMs = Math.min(resetMs, 60_000)
-                }
-              }
-              return delayMs
-            }
-            const expected = {
-              persistence: 6,
-              mobile_web_bundle: 1,
-              linux_glibc_floor: 2,
-              linux_glibc217_compat: 1,
-              linux_musl: 2
-            }
-            while (Date.now() < deadline) {
-              let jobs
-              try {
-                jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                  ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
-                })
-                consecutiveErrors = 0
-              } catch (error) {
-                const remainingMs = deadline - Date.now()
-                if (!isTransientError(error) || ++consecutiveErrors > maxTransientRetries || remainingMs <= 0) throw error
-                const delayMs = Math.min(getRetryDelayMs(error, pollIntervalMs), remainingMs)
-                core.warning(`Transient GitHub API error while polling template qualification lanes (retry ${consecutiveErrors}/${maxTransientRetries}, status=${error?.status ?? error?.response?.status ?? error?.code ?? error?.cause?.code ?? 'network'}): ${error?.message ?? error}; retrying in ${Math.ceil(delayMs / 1000)}s`)
-                await new Promise(resolve => setTimeout(resolve, delayMs))
-                continue
-              }
-              const assemblers = jobs.filter(job =>
-                job.name === 'desktop_template' || job.name.endsWith(' / desktop_template'))
-              if (assemblers.length > 1) throw new Error('Ambiguous desktop template qualification')
-              if (assemblers.length === 1) {
-                const prefix = assemblers[0].name.slice(0, -'desktop_template'.length)
-                let ready = true
-                for (const [name, count] of Object.entries(expected)) {
-                  const lanes = jobs.filter(job => job.name === `${prefix}${name}` ||
-                    job.name.startsWith(`${prefix}${name} (`))
-                  if (lanes.length > count) throw new Error(`Unexpected qualification lanes: ${name}`)
-                  for (const lane of lanes) {
-                    if (lane.status === 'completed' && lane.conclusion !== 'success') {
-                      throw new Error(`Template qualification did not succeed: ${lane.name} (${lane.conclusion})`)
-                    }
-                  }
-                  if (lanes.length !== count || lanes.some(lane => lane.status !== 'completed')) ready = false
-                }
-                if (ready) return
-              }
-              await new Promise(resolve => setTimeout(resolve, pollIntervalMs))
-            }
-            throw new Error('Timed out waiting for every template qualification lane')
-
       - name: Collect every lane's slot
         uses: actions/download-artifact@v8
         with:

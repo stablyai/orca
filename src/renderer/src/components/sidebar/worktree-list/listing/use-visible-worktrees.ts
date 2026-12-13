@@ -1,7 +1,7 @@
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -20,7 +20,8 @@ import {
 import {
   getVisibleWorktreeBrowserActivityTabs,
   getVisibleWorktreeTerminalActivityTabs,
-  getStructuredChatWorktreeIds
+  getStructuredChatWorktreeIds,
+  getWorktreeIdsWithLivePty
 } from './visible-worktree-activity-inputs'
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import type { SidebarWorktreeFilters } from './use-filters'
@@ -98,7 +99,11 @@ export function useVisibleSidebarWorktrees(args: {
   const tabsByWorktree = useAppStore((s) =>
     needsActivityMaps ? getVisibleWorktreeTerminalActivityTabs(s.tabsByWorktree) : null
   )
-  const ptyIdsByTabId = useAppStore((s) => (needsActivityMaps ? s.ptyIdsByTabId : null))
+  const worktreeIdsWithLivePty = useAppStore((s) =>
+    needsActivityMaps
+      ? getWorktreeIdsWithLivePty(s.tabsByWorktree, s.ptyIdsByTabId)
+      : EMPTY_WORKTREE_ID_SET
+  )
   const browserTabsByWorktree = useAppStore((s) =>
     !showSleepingWorkspaces ? getVisibleWorktreeBrowserActivityTabs(s.browserTabsByWorktree) : null
   )
@@ -127,7 +132,7 @@ export function useVisibleSidebarWorktrees(args: {
     worktreesByRepo,
     restoringWorktreeIds,
     tabsByWorktree,
-    ptyIdsByTabId,
+    worktreeIdsWithLivePty,
     browserTabsByWorktree,
     worktreeIdsWithLiveAgent,
     worktreeIdsWithStructuredChat
@@ -149,7 +154,7 @@ export function useVisibleSidebarWorktrees(args: {
           filterRepoIds,
           showSleepingWorkspaces,
           tabsByWorktree,
-          ptyIdsByTabId,
+          worktreeIdsWithLivePty,
           browserTabsByWorktree,
           worktreeIdsWithStructuredChat,
           worktreeIdsWithLiveAgent,
@@ -199,7 +204,7 @@ export function useVisibleSidebarWorktrees(args: {
       repoMap,
       hiddenProjects,
       tabsByWorktree,
-      ptyIdsByTabId,
+      worktreeIdsWithLivePty,
       browserTabsByWorktree,
       sortedIds,
       preserveLineageParentOrder,

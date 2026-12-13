@@ -177,9 +177,11 @@ export function finishJournalDomainImport(
   db.prepare(`INSERT INTO journal_chat_state(workspace_id,session_id,epoch,last_sequence,retained_sequence,
     highest_fence,context_boundary,last_activity_at,derived_turn_item_id,history_origin_json,queue_latest_stop_json,
     queue_manual_stop_json,queue_resumed_sequence,queue_reopened_sequence,queue_held_sequence,queue_clear_sequence,
-    queue_clear_operation_id,queue_clear_lifted,queue_failure_boundary,accepted_handover_sequence) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    queue_clear_operation_id,queue_clear_lifted,queue_failure_boundary,accepted_handover_sequence) VALUES(
+    COALESCE((SELECT CASE WHEN json_valid(record_json) AND json_type(record_json,'$.location.workspaceId')='text' THEN NULLIF(json_extract(record_json,'$.location.workspaceId'),'') END FROM agent_session_records WHERE session_id=?),?),
+    ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(session_id) DO UPDATE SET
-      epoch=excluded.epoch,last_sequence=excluded.last_sequence,retained_sequence=excluded.retained_sequence,
+      workspace_id=excluded.workspace_id,epoch=excluded.epoch,last_sequence=excluded.last_sequence,retained_sequence=excluded.retained_sequence,
       highest_fence=excluded.highest_fence,context_boundary=excluded.context_boundary,
       last_activity_at=excluded.last_activity_at,derived_turn_item_id=excluded.derived_turn_item_id,
       history_origin_json=excluded.history_origin_json,
@@ -190,6 +192,7 @@ export function finishJournalDomainImport(
       queue_clear_lifted=excluded.queue_clear_lifted,queue_failure_boundary=excluded.queue_failure_boundary,
       accepted_handover_sequence=excluded.accepted_handover_sequence,queue_revision=0
     WHERE journal_chat_state.epoch IS NULL`).run(
+    header.sessionId,
     header.workspaceId,
     header.sessionId,
     header.epoch,
