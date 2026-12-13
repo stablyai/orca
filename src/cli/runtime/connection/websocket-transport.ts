@@ -13,9 +13,11 @@ import {
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
 } from '../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
+  AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY,
   CLAUDE_STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../../shared/agent-session/options/protocol/agent-session-optional-model-capability'
 import {
   REPO_SEARCH_CANONICAL_REFS_RUNTIME_CAPABILITY,
   REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY
@@ -60,9 +62,25 @@ const AGENT_READ_CLIENT_CAPABILITIES = [
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY
 ] as const
 
+// `chat model` reads and writes one chat as its composer does, model-less reports and early send
+// acceptance included.
+const CHAT_MODEL_METHODS: ReadonlySet<string> = new Set([
+  'agentSession.history',
+  'agentSession.options',
+  'agentSession.setOption',
+  'agentSession.send'
+])
+
 function clientCapabilitiesFor(method: string) {
   if (method === 'agentSession.modelCatalog' || method === 'preflight.agentModels') {
     return [...AGENT_READ_CLIENT_CAPABILITIES, AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY]
+  }
+  if (CHAT_MODEL_METHODS.has(method)) {
+    return [
+      ...AGENT_READ_CLIENT_CAPABILITIES,
+      AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY,
+      AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY
+    ]
   }
   return method === 'agent.read' || method === 'agent.send' || method === 'agent.wait'
     ? AGENT_READ_CLIENT_CAPABILITIES

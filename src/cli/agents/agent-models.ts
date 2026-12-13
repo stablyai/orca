@@ -103,7 +103,7 @@ async function modelCatalogRequest(ctx: HandlerContext, agent: TuiAgent) {
   }
 }
 
-function listedCatalog(agent: string, catalog: AgentSessionModelCatalogResult) {
+export function listedCatalog(agent: string, catalog: AgentSessionModelCatalogResult) {
   if (
     catalog.origin !== 'unknown' &&
     !catalog.waitExpired &&
@@ -134,7 +134,7 @@ function listedCatalog(agent: string, catalog: AgentSessionModelCatalogResult) {
   )
 }
 
-async function readModelCatalogResponse(
+export async function readModelCatalogResponse(
   client: HandlerContext['client'],
   method: string,
   params: Record<string, unknown>,
