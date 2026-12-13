@@ -424,7 +424,8 @@ test('an interrupted cold sync rechecks committed assets and requests only missi
   })
   await assert.rejects(loader.ensureBundle(offered), /socket closed/)
   assert.equal(loader.completedDirectory(offered), null)
-  const directory = path.join(root, 'webshell', fs.readdirSync(path.join(root, 'webshell'))[0])
+  // The loader joins with '/', as the device does, on top of the root as it was given.
+  const directory = `${root}/webshell/${fs.readdirSync(path.join(root, 'webshell'))[0]}`
   fs.writeFileSync(path.join(directory, 'one.js'), 'wrong')
   interrupted = false
   requests.length = 0
