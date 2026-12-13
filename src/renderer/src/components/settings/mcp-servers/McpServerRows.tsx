@@ -308,12 +308,14 @@ export function McpConfiguredServers({
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = React.useState('')
-  const term = query.trim().toLowerCase()
-  const visible = term
-    ? servers.filter(
-        (server) =>
-          matchesMcpServer(term, server.name, server.transport === 'http' ? server.detail : null) ||
-          mcpServerTitle(server.name).toLowerCase().includes(term)
+  const visible = query
+    ? servers.filter((server) =>
+        matchesMcpServer(
+          query,
+          server.name,
+          server.transport === 'http' ? server.detail : null,
+          mcpServerTitle(server.name)
+        )
       )
     : servers
   const own = visible.filter((server) => !server.plugin)

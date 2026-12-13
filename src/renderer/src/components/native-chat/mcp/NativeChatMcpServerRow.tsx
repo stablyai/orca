@@ -308,14 +308,13 @@ export function McpTrayList({
   const pending = state.pending
   const atRest = isTrayAtRest(state)
   const [query, setQuery] = useState('')
-  const term = query.trim().toLowerCase()
   const groups = groupAgentSessionMcpServers(
-    term
-      ? state.servers.filter((server) => matchesMcpServer(term, server.name, server.orca?.url))
+    query
+      ? state.servers.filter((server) => matchesMcpServer(query, server.name, server.orca?.url))
       : state.servers
   )
   // Orca's group sits above the agent's own, so the list grows to keep them in view.
-  const tall = groups.some((group) => group.source === ORCA_MCP_SOURCE)
+  const tall = state.servers.some((server) => server.source === ORCA_MCP_SOURCE)
   return (
     <>
       <div className="px-3 pb-2">
