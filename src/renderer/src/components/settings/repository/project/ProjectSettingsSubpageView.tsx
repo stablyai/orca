@@ -33,6 +33,7 @@ import { RepositorySourceControlAiSection } from '../source-control/RepositorySo
 import type { ProjectRuntimeSessionSummary } from '../runtime/repository-runtime-session-summary'
 import { ProjectMembersSection } from './ProjectMembersSection'
 import { ProjectEnvVarsSection } from './ProjectEnvVarsSection'
+import { ProjectEnvFileCopySection } from './ProjectEnvFileCopySection'
 import {
   ProjectSecretConnectorsSection,
   type SecretProviderDialogKind
@@ -194,6 +195,14 @@ export function ProjectSettingsSubpageView(
           ) : null}
           {!isFolder && !repo.connectionId ? (
             <WorktreeSymlinksSection repo={repo} updateRepo={updateSelectedRepo} />
+          ) : null}
+          {!isFolder && project ? (
+            <ProjectEnvFileCopySection
+              repo={repo}
+              project={project}
+              updateProject={updateProject}
+              forceVisible
+            />
           ) : null}
           {!isFolder ? <SparsePresetSettingsSection repoId={repo.id} /> : null}
           <RepositoryFormatterSection repo={repo} updateRepo={updateSelectedRepo} forceVisible />

@@ -61,6 +61,12 @@ function mergeProjectConfigFieldWise(
     baseAt,
     overlayAt
   )
+  const copyEnvFiles = pickNewerPortableField(
+    base.copyEnvFiles,
+    overlay.copyEnvFiles,
+    baseAt,
+    overlayAt
+  )
   if (mcpServers !== undefined) {
     merged.mcpServers = mcpServers
   }
@@ -81,6 +87,9 @@ function mergeProjectConfigFieldWise(
   }
   if (secretConnectors !== undefined) {
     merged.secretConnectors = secretConnectors
+  }
+  if (copyEnvFiles !== undefined) {
+    merged.copyEnvFiles = copyEnvFiles
   }
   return Object.keys(merged).length > 0 ? merged : undefined
 }

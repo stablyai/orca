@@ -15,6 +15,7 @@ export const WORKTREE_CREATE_PHASES = [
   'resolve_worktreeinclude',
   'create_shared_directories',
   'copy_worktreeinclude',
+  'copy_env_files',
   'prepare_setup',
   'spawn_startup_terminal'
 ] as const

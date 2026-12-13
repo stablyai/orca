@@ -49,6 +49,7 @@ const phaseDurationProperties = {
   resolve_worktreeinclude_ms: durationMsSchema,
   create_shared_directories_ms: durationMsSchema,
   copy_worktreeinclude_ms: durationMsSchema,
+  copy_env_files_ms: durationMsSchema,
   prepare_setup_ms: durationMsSchema,
   spawn_startup_terminal_ms: durationMsSchema
 }

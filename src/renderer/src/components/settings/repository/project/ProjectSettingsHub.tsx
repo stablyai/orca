@@ -205,7 +205,7 @@ export function ProjectSettingsHub({
           title={t('settings.project.hub.worktrees', 'Worktrees & files')}
           description={t(
             'settings.project.hub.worktreesDesc',
-            'Shared paths, sparse checkout presets, and formatter'
+            'Shared paths, .env file copies, sparse checkout presets, and formatter'
           )}
           onClick={() => onOpenSubpage('worktrees')}
         />
