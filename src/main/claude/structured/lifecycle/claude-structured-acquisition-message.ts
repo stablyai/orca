@@ -69,6 +69,20 @@ export function acceptsClaudeAcquisitionMessage(
   return false
 }
 
+/** Turn/tool endpoints need receipt time; streaming deltas need no per-token clock read. */
+export function claudeMessageReceiptTime(
+  message: Record<string, unknown>,
+  startsTurn: boolean,
+  now = Date.now
+): { observedAt?: number } {
+  return startsTurn ||
+    message.type === 'result' ||
+    message.type === 'assistant' ||
+    message.type === 'user'
+    ? { observedAt: now() }
+    : {}
+}
+
 export function withClaudeAcquisitionUsage<T extends ClaudeStructuredLaunch>(
   input: StructuredAgentSessionAcquireInput,
   bind: ClaudeStructuredSessionAdapterDeps['bindAccountRateLimits'],

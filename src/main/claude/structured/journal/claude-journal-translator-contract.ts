@@ -49,6 +49,8 @@ export type ClaudeJournalTranslatorDeps = {
   fullAccessRefusalNotice?: () => ClaudeFullAccessRefusalNotice | null
   /** Live sessions only: an imported transcript has no agent to read an app's document from. */
   mcpApps?: ClaudeMcpAppCapture
+  /** Live child only; transcript imports must not measure their replay as tool execution. */
+  observeToolTimings?: boolean
 }
 
 export type ClaudeJournalTranslator = {

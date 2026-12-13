@@ -3,16 +3,9 @@ import { adoptKeptClaudeWork } from '../../relay/claude-kept-turn'
 import { ClaudeTaskInvocations } from '../../background-tasks/claude-task-invocations'
 import { ClaudeJournalBoundDelivery } from './claude-journal-bound-delivery'
 import type * as contract from './claude-journal-translator-contract'
-import {
-  claudeStreamingMessageBody,
-  type ClaudeToolUse
-} from './claude-structured-item-translation'
+import * as toolItems from './claude-structured-item-translation'
 import { createClaudeTurnActivityPublisher } from '../turns/claude-turn-activity'
-import {
-  claudeProviderFrameKind,
-  createClaudeProviderFrameFallback,
-  isClaudeProgressFrame
-} from '../launch/claude-structured-provider-fallback'
+import * as providerFrames from '../launch/claude-structured-provider-fallback'
 import { ClaudeBackgroundTaskRows } from '../../background-tasks/claude-background-task-rows'
 import { ClaudeToolOriginRegistry } from '../../subagents/claude-tool-origin-registry'
 import { createClaudeStreamedThinking } from './claude-streamed-thinking'
@@ -47,7 +40,9 @@ export function createClaudeJournalTranslator(
   const coverage = createClaudeFinalOutputCoverage(deps.sink)
   deps = { ...deps, sink: coverage.sink }
   const delivery = deps.delivery ?? new ClaudeJournalBoundDelivery(deps.sink)
-  const tools = new Map<string, ClaudeToolUse>()
+  const tools = new Map<string, toolItems.ClaudeToolUse>()
+  // A resumed CLI can replay before its first new send; receipt time is not execution time.
+  let replayingTools = true
   const turnScope = () => turn.turnScope
   const prompts = new ClaudeJournalPrompts({
     ...deps,
@@ -73,7 +68,11 @@ export function createClaudeJournalTranslator(
   const turnActivity = createClaudeTurnActivityPublisher(turn, deps.sink)
   const promptCache = new ClaudePromptCacheClock()
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'
-  const providerFallback = createClaudeProviderFrameFallback(deps.sink, fallbackId, turnScope)
+  const providerFallback = providerFrames.createClaudeProviderFrameFallback(
+    deps.sink,
+    fallbackId,
+    turnScope
+  )
   const isMonitorCall = (id: string) => toolOrigins.has(id) && tools.get(id)?.name === 'Monitor'
   const taskInvocations = new ClaudeTaskInvocations(journaled, isMonitorCall)
   const subagents = new ClaudeSubagentIdentities({
@@ -106,7 +105,7 @@ export function createClaudeJournalTranslator(
     ...(deps.schedule ? { schedule: deps.schedule } : {}),
     producer: subagents.linkage,
     sink: deps.sink,
-    liveBody: (text) => claudeStreamingMessageBody(text),
+    liveBody: (text) => toolItems.claudeStreamingMessageBody(text),
     persist: (identity, text, options, ended, onCommitted) => {
       const scoped = { ...options, turnScope: turnScope(), ...(ended ? { lifecycle: true } : {}) }
       deps.sink.appendItem(identity, claudeStreamingMessageBody(text), scoped, onCommitted)
@@ -125,6 +124,7 @@ export function createClaudeJournalTranslator(
   const messageContext: ClaudeMessageJournalContext = {
     sink: deps.sink,
     tools,
+    observesToolTimings: () => deps.observeToolTimings === true && !replayingTools,
     streamedBlocks,
     streamedText,
     streamedThinking,
@@ -173,6 +173,7 @@ export function createClaudeJournalTranslator(
     turn.observeStartedSend(event.type === 'message' ? (event.startedSend ?? null) : null)
     const at = (event.type === 'message' ? event.observedAt : undefined) ?? Date.now()
     if (event.type === 'message') {
+      replayingTools &&= !event.startedSend && !event.clientMessageId
       observeClaudeRootCycleFrame(event, { context, turn, deps, turnScope })
       promptCache.observe(event)
     }
@@ -186,7 +187,7 @@ export function createClaudeJournalTranslator(
     // Observe announcements before flushing so buffered rows receive their resolved producer stamp.
     const announced = event.type === 'message' && subagents.observeFrame(event.message)
     // Only ahead of a frame that can write a row: one per thinking token rewrote the whole row.
-    if (!(event.type === 'message' && isClaudeProgressFrame(event.message))) {
+    if (!(event.type === 'message' && providerFrames.isClaudeProgressFrame(event.message))) {
       flush()
     }
     if (announced) {
@@ -217,7 +218,7 @@ export function createClaudeJournalTranslator(
         )
       ) {
         providerFallback.append(
-          claudeProviderFrameKind(event.message),
+          providerFrames.claudeProviderFrameKind(event.message),
           event.message,
           undefined,
           undefined,
@@ -285,6 +286,8 @@ export function createClaudeJournalTranslator(
     modelMayHaveChanged: () => context.modelMayHaveChanged(),
     modelWritten: (model) => context.modelWritten(model),
     adoptKept: (kept) => {
+      // Relay replay has receipt times from this attach, not the original tool calls.
+      replayingTools = true
       promptCache.replayingKeptAgent()
       adoptKeptClaudeWork(turn, tools, kept, backgroundTasks, subagents, toolOrigins)
     },

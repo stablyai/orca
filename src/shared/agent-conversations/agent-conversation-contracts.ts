@@ -36,7 +36,26 @@ export type AgentShowResult = {
   places: AgentConversationRow[]
 }
 
-export type AgentReadTool = { name: string; state?: string }
+export type AgentReadOptions = { includeToolDetails?: boolean; timings?: boolean }
+
+export type AgentReadToolTiming =
+  | { source: 'provider'; durationMs: number }
+  /** Receipt times in Unix milliseconds; the span includes transport and permission waits. */
+  | { source: 'host-observed'; startedAt: number; completedAt?: number; durationMs?: number }
+
+export type AgentReadTool = {
+  name: string
+  state?: string
+  callId?: string
+  details?: {
+    input: unknown
+    /** Also true when the history page was shortened and cannot prove this field complete. */
+    inputTruncated: boolean
+    output?: { text: string; truncated: boolean; byteLength: number }
+    exitCode?: number
+  }
+  timing?: AgentReadToolTiming
+}
 
 /** Every entry may say `shortened`: its text was cut to fit one reply; the app keeps it whole. */
 export type AgentReadEntry = AgentReadEntryBody & { shortened?: true }
@@ -62,6 +81,8 @@ export type AgentReadResult = {
   entries: AgentReadEntry[]
   /** Conversation content was omitted or an entry was shortened. */
   limited: boolean
+  /** Confirms requested opt-ins; older hosts may silently discard unknown request fields. */
+  included?: { toolDetails: boolean; timings: boolean }
 }
 
 export const AGENT_READ_DEFAULT_LIMIT = 20

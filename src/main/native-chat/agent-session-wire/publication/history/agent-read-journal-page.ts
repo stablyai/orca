@@ -1,4 +1,7 @@
-import type { AgentReadEntry } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
+import type {
+  AgentReadEntry,
+  AgentReadOptions
+} from '../../../../../shared/agent-conversations/agent-conversation-contracts'
 import { agentChatEntryOf } from '../../../../../shared/agent-conversations/agent-chat-entries'
 import {
   AGENT_SESSION_HISTORY_MAX_LIMIT,
@@ -13,6 +16,7 @@ import type { LiveTextRead } from '../../journal-ingress/structured-agent-sessio
 import { withSubscriberLiveText } from '../subscribers/agent-session-subscriber-live-text'
 import { readAgentSessionHistoryFrame } from './agent-session-history-page'
 import { CLIENT_HISTORY_READER } from './agent-session-item-wire-form'
+import { agentReadToolDetails } from './agent-read-tool-details'
 import {
   HISTORY_PAGE_CONTENT_BUDGET_BYTES,
   oversizedHistoryItem
@@ -28,7 +32,7 @@ export type AgentReadJournalPage = {
  *  divider; sparse non-entry rows spend the window too, so they cannot cause an unbounded walk. */
 export async function readAgentJournalPage(
   journal: SqlAgentSessionJournal,
-  request: { sessionId: string; limit: number },
+  request: { sessionId: string; limit: number } & AgentReadOptions,
   waiting: (itemId: string) => boolean,
   readLive: LiveTextRead
 ): Promise<AgentReadJournalPage> {
@@ -55,7 +59,7 @@ export async function readAgentJournalPage(
           null
         )
       : page.items
-  const shown = pageEntries(items, page.hasOlder, request.limit, waiting)
+  const shown = pageEntries(items, page.hasOlder, request.limit, waiting, request)
   const state = journalTurnState(
     page.latestTurn,
     frame.acceptedUnopened === true,
@@ -75,7 +79,8 @@ function pageEntries(
   items: readonly AgentJournalRenderItem[],
   hasOlder: boolean,
   limit: number,
-  waiting: (itemId: string) => boolean
+  waiting: (itemId: string) => boolean,
+  options: AgentReadOptions
 ): ShownEntries {
   const page = new PageBudget(limit)
   const newestFirst: AgentReadEntry[] = []
@@ -87,7 +92,7 @@ function pageEntries(
     ...(newest ? { newest } : {})
   })
   for (const item of items.toReversed()) {
-    const entry = entryOf(item, waiting)
+    const entry = entryOf(item, waiting, options)
     if (entry) {
       if (!page.admit(entry)) {
         return shown(true)
@@ -134,7 +139,8 @@ function journalTurnState(
  *  too-large marker, said by Orca rather than the agent. */
 function entryOf(
   item: AgentJournalRenderItem,
-  waiting: (itemId: string) => boolean
+  waiting: (itemId: string) => boolean,
+  options: AgentReadOptions
 ): AgentReadEntry | null {
   const entry: AgentReadEntry | null =
     item.body.kind === 'status' && item.body.presentation === 'history-item-too-large'
@@ -143,7 +149,11 @@ function entryOf(
   if (!entry) {
     return null
   }
-  const shown: AgentReadEntry = item.shortened ? { ...entry, shortened: true } : entry
+  const detailed =
+    entry.kind === 'tool' && (options.includeToolDetails || options.timings)
+      ? { ...entry, ...agentReadToolDetails(item, options) }
+      : entry
+  const shown: AgentReadEntry = item.shortened ? { ...detailed, shortened: true } : detailed
   if (entryBytes(shown) <= HISTORY_PAGE_CONTENT_BUDGET_BYTES) {
     return shown
   }
