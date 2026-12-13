@@ -19,11 +19,13 @@ export type NativeChatMoveOffer = {
 }
 
 /** What the tab menu's Move to Project needs, or null while the chat can't move from its tab:
- *  an agent that can't resume elsewhere, or a host that can't stop an open chat to move it. */
+ *  an agent that can't resume elsewhere, or a host that can't stop an open chat to move it.
+ *  A remote host is asked again each time the menu opens: it may have reconnected or updated. */
 export function useNativeChatMoveOffer(
   worktreeId: string,
   unifiedTabId: string,
-  nativeChat: NativeChatTabSession | undefined
+  nativeChat: NativeChatTabSession | undefined,
+  menuOpen: boolean
 ): NativeChatMoveOffer | null {
   const agent = MOVABLE_AGENTS.find((candidate) => candidate === nativeChat?.agent)
   // The chat's own host, as its tab records it; the workspace's host only when the tab names none.
@@ -34,27 +36,27 @@ export function useNativeChatMoveOffer(
       getAiVaultResumeWorkspaceExecutionHostId(state, worktreeId) ??
       LOCAL_EXECUTION_HOST_ID
   )
-  const [hostCanMove, setHostCanMove] = useState(hostId === LOCAL_EXECUTION_HOST_ID)
+  // Keyed by host, so a tab that changes host never shows the old host's answer.
+  const [proof, setProof] = useState<{ hostId: ExecutionHostId; canMove: boolean } | null>(null)
+  const runtimeHost = parseRoutableExecutionHostId(hostId)
+  const environmentId = runtimeHost?.kind === 'runtime' ? runtimeHost.environmentId : null
   useEffect(() => {
-    if (hostId === LOCAL_EXECUTION_HOST_ID) {
-      setHostCanMove(true)
-      return
-    }
-    const host = parseRoutableExecutionHostId(hostId)
-    setHostCanMove(false)
-    if (host?.kind !== 'runtime') {
+    // A closed menu shows nothing, so the host is asked only when it opens.
+    if (!environmentId || !menuOpen) {
       return
     }
     let current = true
     void runtimeEnvironmentSupportsCapability(
-      host.environmentId,
+      environmentId,
       AGENT_SESSION_MOVE_OPEN_RUNTIME_CAPABILITY
     )
-      .then((supported) => current && setHostCanMove(supported))
+      .then((canMove) => current && setProof({ hostId, canMove }))
       .catch(() => {})
     return () => {
       current = false
     }
-  }, [hostId])
+  }, [hostId, environmentId, menuOpen])
+  const hostCanMove =
+    hostId === LOCAL_EXECUTION_HOST_ID || (proof?.hostId === hostId && proof.canMove)
   return agent && hostCanMove ? { hostId, agent } : null
 }

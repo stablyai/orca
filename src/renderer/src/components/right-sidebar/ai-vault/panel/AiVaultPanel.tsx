@@ -262,7 +262,7 @@ export default function AiVaultPanel({
     searchInputRef
   })
 
-  // History re-reads even mid-search: clearing the query shows it without another refresh.
+  // Browse history refreshes even while searching: clearing the query shows it without a reload.
   useAiVaultRefreshOnChatMoved(() => {
     void refresh({ force: true })
     if (searching) {

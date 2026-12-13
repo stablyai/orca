@@ -26,8 +26,10 @@ import {
   nativeChatComposerDraftStorage,
   parseStoredNativeChatComposerDraft,
   removeLegacyLocalStorageNativeChatComposerDrafts,
+  type NativeChatComposerDraftOwner,
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
+import { sameDraftOwner } from './native-chat-composer-draft-comparison'
 
 /** Pre-hydration appends replay over loaded drafts; ordinary edits replace them. */
 export type DraftAppend = (draft: StoredNativeChatComposerDraft) => StoredNativeChatComposerDraft
@@ -48,6 +50,8 @@ export type LoadBookkeeping = {
   appendSequence: number
   readonly editedBeforeLoad: Set<string>
   readonly appendsBeforeLoad: Map<string, AppendBeforeLoad[]>
+  /** Chats moved before the load landed: their saved drafts load under the new owner. */
+  readonly reownsBeforeLoad: Map<string, NativeChatComposerDraftOwner>
   readonly deletionsBeforeLoad: ((
     scopeKey: string,
     draft: StoredNativeChatComposerDraft
@@ -107,10 +111,14 @@ function applyLoaded(
       drafts.set(scopeKey, { text: '', images: [], savedAt: 0 })
     }
   }
-  for (const [scopeKey, stored] of drafts) {
+  for (const [scopeKey, saved] of drafts) {
     if (load.editedBeforeLoad.has(scopeKey)) {
       continue
     }
+    const owner = load.reownsBeforeLoad.get(scopeKey)
+    const reowned = saved !== null && owner !== undefined && !sameDraftOwner(saved.owner, owner)
+    // Before the deletion check: removing the old workspace meanwhile must not delete the moved draft.
+    const stored = reowned ? { ...saved, owner } : saved
     if (!stored || load.deletionsBeforeLoad.some((matches) => matches(scopeKey, stored))) {
       // An unreadable record, a journaled removal, or one deleted here while loading.
       dirtyScopes.add(scopeKey)
@@ -124,7 +132,7 @@ function applyLoaded(
       draft,
       position ?? (changed ? undefined : { at: 'start', pending: true })
     )
-    if (changed) {
+    if (changed || reowned) {
       dirtyScopes.add(scopeKey)
     }
     notifyScope(scopeKey)
@@ -132,6 +140,7 @@ function applyLoaded(
   load.hydrated = true
   load.editedBeforeLoad.clear()
   load.appendsBeforeLoad.clear()
+  load.reownsBeforeLoad.clear()
   load.deletionsBeforeLoad.length = 0
   flushNativeChatComposerDrafts()
 }
@@ -148,6 +157,7 @@ function retryLater(error: unknown): void {
     load.gaveUp = true
     load.editedBeforeLoad.clear()
     load.appendsBeforeLoad.clear()
+    load.reownsBeforeLoad.clear()
     load.deletionsBeforeLoad.length = 0
     return
   }
