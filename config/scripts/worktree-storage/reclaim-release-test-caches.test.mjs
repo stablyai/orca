@@ -1,9 +1,17 @@
-import { lstat, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { chmod, lstat, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { afterEach, expect, it } from 'vitest'
 import { CHECKOUT_FORMAT } from '../../../tests/e2e/cross-version-wire/release-checkouts/release-checkout-publication.ts'
+import {
+  crossVersionFixtureCacheKey,
+  crossVersionFixtureCacheNamespace
+} from '../../../tests/e2e/cross-version-wire/cross-version-fixture-cache.ts'
 import { reclaimReleaseTestCaches } from './reclaim-release-test-caches.mjs'
+
+const run = promisify(execFile)
 
 const roots = []
 afterEach(async () => {
@@ -14,6 +22,9 @@ afterEach(async () => {
 
 const OLD_COMMIT = '75ea50273328d9bd5465170d10a098711d61b5a4'
 const RECENT_COMMIT = '9dd8812384db85d0b4ede2d1e37f9d73bdb4ea8c'
+const LOCKED_COMMIT = '4444444444444444444444444444444444444444'
+/** A cache key of the temp cache's shape that no worktree below hashes to. */
+const UNLISTED_KEY = '0123456789abcdef'
 
 async function seedStampedCheckout(dir, commit, format, ageDays) {
   await mkdir(dir, { recursive: true })
@@ -164,3 +175,108 @@ it('preserves legacy entries with missing, wrong-commit, or wrong-format stamps 
   )
   expect(await readFile(join(dirtyMaintenanceLock, 'preserve.txt'), 'utf8')).toBe('do not erase')
 })
+
+/** A Git worktree whose last commit is `ageDays` old, which is all the activity rule reads of an empty one. */
+async function worktreeLastMovedDaysAgo(path, ageDays) {
+  await mkdir(path, { recursive: true })
+  const date = new Date(Date.now() - ageDays * 24 * 60 * 60 * 1000).toISOString()
+  await run('git', ['init', '-q'], { cwd: path })
+  await run(
+    'git',
+    [
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@example.com',
+      'commit',
+      '--allow-empty',
+      '-qm',
+      'init'
+    ],
+    { cwd: path, env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } }
+  )
+}
+
+it('reclaims checkouts kept in the temp cache as it does checkouts inside a worktree', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-release-reclaim-temp-'))
+  roots.push(root)
+  const temporaryBase = join(root, 'temp')
+  await mkdir(temporaryBase, { recursive: true })
+  const namespace = join(temporaryBase, crossVersionFixtureCacheNamespace())
+  const idle = join(root, 'idle')
+  await worktreeLastMovedDaysAgo(idle, 60)
+  const active = join(root, 'active')
+  await worktreeLastMovedDaysAgo(active, 0)
+  const label = 'v1.4.250'
+  const cacheOf = (key) => join(namespace, key, label)
+  const stamped = async (key, commit, ageDays) => {
+    const dir = join(cacheOf(key), `${commit}-format-${CHECKOUT_FORMAT}`)
+    await seedStampedCheckout(dir, commit, CHECKOUT_FORMAT, ageDays)
+    return dir
+  }
+
+  const idleKey = crossVersionFixtureCacheKey(idle)
+  const idleOld = await stamped(idleKey, OLD_COMMIT, 45)
+  const idleRecent = await stamped(idleKey, RECENT_COMMIT, 2)
+  const idleLocked = await stamped(idleKey, LOCKED_COMMIT, 45)
+  await mkdir(`${idleLocked}.lock`, { recursive: true })
+  const activeOld = await stamped(crossVersionFixtureCacheKey(active), OLD_COMMIT, 45)
+  const unlistedOld = await stamped(UNLISTED_KEY, OLD_COMMIT, 45)
+
+  const reports = []
+  const reclaim = (testsStopped) =>
+    reclaimReleaseTestCaches({
+      targets: { commonDirectory: join(root, 'common'), worktrees: [idle, active] },
+      temporaryBase,
+      apply: true,
+      testsStopped,
+      getProcessTable: () => '',
+      report: (line) => reports.push(line)
+    })
+
+  // An idle worktree's old checkouts go; a publication lock, an active worktree and a repository no
+  // listed worktree is keep theirs until tests are known to be stopped.
+  const first = await reclaim(false)
+  expect(first, reports.join('\n')).toMatchObject({ entries: 1, protected: 3 })
+  await expect(lstat(idleOld)).rejects.toMatchObject({ code: 'ENOENT' })
+  expect((await lstat(idleRecent)).isDirectory()).toBe(true)
+  expect((await lstat(idleLocked)).isDirectory()).toBe(true)
+  expect((await lstat(activeOld)).isDirectory()).toBe(true)
+  expect((await lstat(unlistedOld)).isDirectory()).toBe(true)
+
+  reports.length = 0
+  const second = await reclaim(true)
+  expect(second, reports.join('\n')).toMatchObject({ entries: 2, protected: 1 })
+  await expect(lstat(activeOld)).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(lstat(unlistedOld)).rejects.toMatchObject({ code: 'ENOENT' })
+  expect(await readFile(join(idleLocked, 'payload.txt'), 'utf8')).toBe('release-checkout-bytes')
+})
+
+it.skipIf(process.platform === 'win32')(
+  'leaves a temp cache that another user owns or can write',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-release-reclaim-foreign-'))
+    roots.push(root)
+    const temporaryBase = join(root, 'temp')
+    const keyRoot = join(
+      temporaryBase,
+      crossVersionFixtureCacheNamespace(),
+      crossVersionFixtureCacheKey(join(root, 'gone'))
+    )
+    const old = join(keyRoot, 'v1.4.250', `${OLD_COMMIT}-format-${CHECKOUT_FORMAT}`)
+    await seedStampedCheckout(old, OLD_COMMIT, CHECKOUT_FORMAT, 45)
+    await chmod(keyRoot, 0o777)
+
+    const result = await reclaimReleaseTestCaches({
+      targets: { commonDirectory: join(root, 'common'), worktrees: [] },
+      temporaryBase,
+      apply: true,
+      testsStopped: true,
+      report: () => {}
+    })
+
+    expect(result.entries).toBe(0)
+    expect(result.protected).toBe(1)
+    expect(await readFile(join(old, 'payload.txt'), 'utf8')).toBe('release-checkout-bytes')
+  }
+)

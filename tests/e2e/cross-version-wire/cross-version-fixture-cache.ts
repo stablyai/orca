@@ -4,14 +4,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 /** The temp root may be shared with other users, so the cache lives in a namespace only its own user can write. */
-function cacheNamespace(): string {
+export function crossVersionFixtureCacheNamespace(): string {
   const uid = process.platform === 'win32' ? undefined : process.getuid?.()
   return uid === undefined ? 'orca-cross-version-checkouts' : `orca-cross-version-checkouts-${uid}`
 }
 
+/** Names one checkout's cache by its repository path, hashed; storage maintenance maps a worktree back the same way. */
+export function crossVersionFixtureCacheKey(repoRoot: string): string {
+  return createHash('sha256').update(repoRoot).digest('hex').slice(0, 16)
+}
+
 export function crossVersionFixtureCacheRoot(repoRoot: string, temporaryRoot: string): string {
-  const key = createHash('sha256').update(repoRoot).digest('hex').slice(0, 16)
-  return join(temporaryRoot, cacheNamespace(), key)
+  return join(
+    temporaryRoot,
+    crossVersionFixtureCacheNamespace(),
+    crossVersionFixtureCacheKey(repoRoot)
+  )
 }
 
 function alreadyExists(error: unknown): boolean {
@@ -47,7 +55,7 @@ export async function prepareCrossVersionFixtureCache(
 ): Promise<string> {
   const base = temporaryRoot ?? (await realpath(tmpdir()))
   const root = crossVersionFixtureCacheRoot(repoRoot, base)
-  await claimCacheDirectory(join(base, cacheNamespace()))
+  await claimCacheDirectory(join(base, crossVersionFixtureCacheNamespace()))
   await claimCacheDirectory(root)
   const dependencies = join(repoRoot, 'node_modules')
   const linkedDependencies = join(root, 'node_modules')

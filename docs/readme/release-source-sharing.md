@@ -1,9 +1,10 @@
 # Shared historical source for cross-version tests (P2)
 
-Cross-version tests extract historical releases under each worktree's
-`tests/e2e/.cross-version-checkouts`. Previously, branches testing the same release each
-retained a full copy. Local tests now prepare one read-only source seed and share its file
-data with each worktree's independent import directory.
+Cross-version tests extract historical releases into a per-user cache under the system temp
+directory, one entry per repository; older releases used each worktree's
+`tests/e2e/.cross-version-checkouts`, and `pnpm reclaim-space` cleans both. Previously, branches
+testing the same release each retained a full copy. Local tests now prepare one read-only source
+seed and share its file data with each worktree's independent import directory.
 
 ## How it works
 

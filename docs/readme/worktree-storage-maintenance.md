@@ -9,9 +9,11 @@ pnpm reclaim-space
 In an interactive terminal, the preview offers `Apply this cleanup? [y/N]`; enter `Y` to apply it.
 Redirected input or output remains preview-only. To apply without a prompt, use `pnpm reclaim-space --apply`.
 
-Historical test checkouts inside a worktree are removed only when the worktree is idle for 7 days:
+Historical test checkouts are removed only when their worktree is idle for 7 days:
 no running process references its path, HEAD has not moved, and no changed or untracked Git path
-was modified. To include active worktrees too, stop cross-version tests in all this
+was modified. Cross-version tests keep them in a per-user cache under the system temp directory,
+one entry per repository; older releases left them inside the worktree, and both places are
+cleaned. To include active worktrees too, stop cross-version tests in all this
 repository's worktrees, then preview with:
 
 ```sh
@@ -36,9 +38,11 @@ checkout age uses directory modification time, which ordinary reuse does not ref
 are protected by the copy lease, so they need no flag. Older harnesses hold no lease while reading
 a local checkout, so local checkouts are selected only from idle worktrees (as defined above;
 ignored files such as agent tooling directories do not count, and an unreadable process table or
-Git failure counts as active). `--tests-stopped` acknowledges stopped
-tests and includes active worktrees; it does not detect running tests.
-Cache cleanup skips symlinks, malformed stamps, future formats, and publication/copy locks.
+Git failure counts as active). A temp cache that belongs to no listed worktree, such as one left
+by a checkout that has since been deleted, counts as active too. `--tests-stopped` acknowledges stopped
+tests and includes active worktrees and those caches; it does not detect running tests.
+Cache cleanup skips symlinks, malformed stamps, future formats, publication/copy locks, and temp
+caches another user owns or can write.
 See [release source sharing](./release-source-sharing.md) for the cache and locking details.
 
 Vite dev servers record cache use at startup and shutdown. Cleanup retains recent caches,

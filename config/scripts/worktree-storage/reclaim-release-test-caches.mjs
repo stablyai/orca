@@ -1,15 +1,30 @@
 #!/usr/bin/env node
-import { lstat, mkdir, readFile, readdir, rm, rmdir, utimes } from 'node:fs/promises'
+import { lstat, mkdir, readFile, readdir, realpath, rm, rmdir, utimes } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { localRepositoryWorktrees } from './local-repository-worktrees.mjs'
 import { getDevBundleProcessTable } from '../development/electron-bundle-cache/dev-electron-bundle-cache.mjs'
 import { worktreeActiveSince } from './worktree-recent-activity.mjs'
 import { CHECKOUT_FORMAT } from '../../../tests/e2e/cross-version-wire/release-checkouts/release-checkout-publication.ts'
+import {
+  crossVersionFixtureCacheKey,
+  crossVersionFixtureCacheNamespace
+} from '../../../tests/e2e/cross-version-wire/cross-version-fixture-cache.ts'
 
 const COMMIT = '(?:[\\da-f]{40}|[\\da-f]{64})'
 const LOCAL_ENTRY = new RegExp(`^(${COMMIT})-format-([1-9]\\d*)$`)
 const SHARED_ENTRY = new RegExp(`^(${COMMIT})$`)
 const DAY_MS = 24 * 60 * 60 * 1000
+const uid = process.platform === 'win32' ? undefined : process.getuid?.()
+
+/** A temp cache directory this user owns alone, as the harness claims them; one another user owns
+ *  or can write would let that user choose what cleanup removes. */
+function ownedByThisUser(info) {
+  return (
+    (uid === undefined || info.uid === uid) &&
+    (process.platform === 'win32' || (info.mode & 0o022) === 0)
+  )
+}
 
 async function directory(path) {
   try {
@@ -173,6 +188,8 @@ export async function reclaimReleaseTestCaches({
   idleDays = 7,
   nowMs = Date.now(),
   targets,
+  /** Where the harness keeps its per-repository cache; the system temp directory unless a test says else. */
+  temporaryBase,
   getProcessTable = getDevBundleProcessTable,
   report = console.log
 } = {}) {
@@ -245,20 +262,19 @@ export async function reclaimReleaseTestCaches({
     }
   }
 
-  for (const worktree of new Set(worktrees)) {
-    const cache = await descend(worktree, ['tests', 'e2e', '.cross-version-checkouts'])
-    if (!cache) {
-      continue
-    }
-    // Older harnesses hold no lease while tests read a checkout, so only idle worktrees are safe.
+  // Older harnesses hold no lease while tests read a checkout, so only idle worktrees are safe.
+  const idleOnly = (worktree) => {
     let active
-    const isActive = async () => {
+    return async () => {
       if (active === undefined) {
         active = !testsStopped && (await worktreeActiveSince(worktree, idleCutoff, processTable))
         result.protected += active ? 1 : 0
       }
       return active
     }
+  }
+  /** The stamped checkouts under one cache's release labels. */
+  const visitCheckouts = async (cache, isActive) => {
     for (const label of await readdir(cache, { withFileTypes: true })) {
       if (!label.isDirectory() || label.isSymbolicLink()) {
         continue
@@ -273,9 +289,52 @@ export async function reclaimReleaseTestCaches({
           break
         }
         await processEntry(join(labelRoot, entry.name), match[1], Number(match[2]), async () =>
-          Boolean(await descend(worktree, ['tests', 'e2e', '.cross-version-checkouts', label.name]))
+          Boolean(await descend(cache, [label.name]))
         )
       }
+    }
+  }
+
+  for (const worktree of new Set(worktrees)) {
+    const cache = await descend(worktree, ['tests', 'e2e', '.cross-version-checkouts'])
+    if (cache) {
+      await visitCheckouts(cache, idleOnly(worktree))
+    }
+  }
+
+  // The harness now extracts into a per-user cache under the temp directory, one key per repository.
+  const namespace = join(
+    await realpath(temporaryBase ?? tmpdir()),
+    crossVersionFixtureCacheNamespace()
+  )
+  if (await directory(namespace)) {
+    const worktreeByKey = new Map()
+    for (const worktree of new Set(worktrees)) {
+      // Git lists a worktree as registered; a harness may have read the same checkout by its real path.
+      for (const path of new Set([worktree, await realpath(worktree).catch(() => worktree)])) {
+        worktreeByKey.set(crossVersionFixtureCacheKey(path), worktree)
+      }
+    }
+    for (const key of await readdir(namespace, { withFileTypes: true })) {
+      const keyRoot = join(namespace, key.name)
+      const info = key.isDirectory() && !key.isSymbolicLink() ? await directory(keyRoot) : null
+      if (!info) {
+        continue
+      }
+      if (!ownedByThisUser(info)) {
+        result.protected += 1
+        report(`skip cache another user owns or can write ${JSON.stringify(keyRoot)}`)
+        continue
+      }
+      const worktree = worktreeByKey.get(key.name)
+      if (!worktree && !testsStopped) {
+        result.protected += 1
+        report(
+          `skip cache of a repository no listed worktree is ${JSON.stringify(keyRoot)} (rerun with --tests-stopped)`
+        )
+        continue
+      }
+      await visitCheckouts(keyRoot, worktree ? idleOnly(worktree) : async () => false)
     }
   }
 
