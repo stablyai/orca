@@ -19,7 +19,10 @@ import {
   getDisplayedUsagePercentage
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import {
+  getProviderDisplayName,
+  hasUsageData
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderIcon } from './provider-usage-panel'
 import { USAGE_WARNING_PERCENT } from './usage-health-tone'
 import { UsageBar } from './usage-meter'
@@ -310,10 +313,11 @@ export function ProviderSegment({
 
   const chatBilling = antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)
   if (chatBilling) {
+    const title = [`${getProviderDisplayName(provider)} · ${chatBilling.label}`, hostLabel]
     return (
-      <span className={chipClass} title={measuring ? undefined : chatBilling.label}>
+      <span className={chipClass} title={measuring ? undefined : title.filter(Boolean).join('\n')}>
         <ProviderIcon provider={provider} size={12} />
-        {compact ? null : <span>{chatBilling.name}</span>}
+        <span>{compact ? 'GCP' : chatBilling.name}</span>
       </span>
     )
   }

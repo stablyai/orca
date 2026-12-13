@@ -38,7 +38,8 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
   protected publishedAntigravity(): ProviderRateLimits | null {
     const source = this.state.antigravity
     const method = this.antigravityChatBilledMethod()
-    if (!source || !method) {
+    // A provider whose usage is turned off stays off.
+    if (!source || !method || !this.isProviderUsageEnabled('antigravity')) {
       return source
     }
     const kept = this.billedAntigravity
@@ -86,6 +87,7 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
   }
 
   protected abstract getStateForAccountStream(): Promise<AccountStreamUsage>
+  protected abstract isProviderUsageEnabled(provider: 'antigravity'): boolean
 
   protected pushToRenderer(): void {
     const prev = this.lastSwitchState

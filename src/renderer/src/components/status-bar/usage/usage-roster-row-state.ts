@@ -88,7 +88,9 @@ export function getUsageRosterRowState(
   }
   const chatBilling = antigravityChatBillingSource(provider.usageMetadata?.chatBilledMethod, t)
   if (chatBilling) {
-    return { kind: 'unavailable', statusLabel: chatBilling.label }
+    return mode === 'verbose'
+      ? { kind: 'unavailable', statusLabel: chatBilling.name, detail: chatBilling.detail }
+      : { kind: 'unavailable', statusLabel: chatBilling.label }
   }
   if (provider.status === 'idle' || provider.status === 'fetching') {
     return {

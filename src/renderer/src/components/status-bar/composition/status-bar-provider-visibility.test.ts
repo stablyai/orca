@@ -5,6 +5,7 @@ import { needsUsageRefresh } from '../usage/usage-row-actions'
 import {
   getVisibleUsageProvider,
   isAntigravityUsageConfigured,
+  isProviderConfigured,
   isUsageEmptyState
 } from './status-bar-provider-visibility'
 
@@ -152,6 +153,31 @@ describe('Antigravity status-bar visibility', () => {
         antigravityAccounts: []
       })
     ).toBe(false)
+  })
+
+  it('shows Antigravity while chats bill Google Cloud, with no Google account saved', () => {
+    const billed: ProviderRateLimits = {
+      provider: 'antigravity',
+      session: null,
+      weekly: null,
+      updatedAt: 1,
+      error: null,
+      status: 'unavailable',
+      usageMetadata: { chatBilledMethod: 'gemini-api-key' }
+    }
+    for (const remoteOwned of [true, false]) {
+      expect(
+        isAntigravityUsageConfigured({
+          remoteOwned,
+          isWslOwner: false,
+          detectedAgentIds: [],
+          disabledTuiAgents: [],
+          antigravity: billed,
+          antigravityAccounts: []
+        })
+      ).toBe(true)
+    }
+    expect(isProviderConfigured(billed)).toBe(true)
   })
 
   it('keeps Antigravity item available during switch/sign-out when backed by saved accounts outside PATH', () => {

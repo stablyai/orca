@@ -266,7 +266,7 @@ export function ProviderPanel({
           </div>
         )}
         <div className={mutedClass}>
-          {antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)?.label ||
+          {antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)?.detail ||
             formatRateLimitUserFacingError(p.error, t) ||
             t('auto.components.status.bar.tooltip.1292d4f2ee', 'Unavailable')}
         </div>

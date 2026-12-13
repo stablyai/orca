@@ -344,7 +344,7 @@ function AuthForm({
               </Select>
             </AntigravityChatAuthSettingRow>
             {chatBilling ? (
-              <p className="text-xs text-muted-foreground">{chatBilling.label}</p>
+              <p className="text-xs text-muted-foreground">{chatBilling.detail}</p>
             ) : null}
             {usesGcp && (
               <AntigravityChatGcpFields

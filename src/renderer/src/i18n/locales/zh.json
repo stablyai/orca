@@ -27479,7 +27479,7 @@
       "locationGlobal": "global",
       "signInGoogle": "使用 Google 登录",
       "launchesUse": "新启动的 agy 将使用此账号",
-      "chatBillingSource": "{{source}}（GCP）· 按量付费",
+      "chatBillingDetail": "Google Cloud，按量付费",
       "loginNow": "agy 当前的登录",
       "signedInUnread": "agy 已登录",
       "unreadDetail": "显示账户以查看是哪一个。macOS 可能会要求你允许访问钥匙串。",
