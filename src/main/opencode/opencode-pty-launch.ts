@@ -25,6 +25,7 @@ const intentKeys = [
 
 import { deleteRequestedEnvKeys } from '../ipc/pty/host-env/path'
 import { probeOpenCodeLaunchCapabilities } from './model-launch/opencode-launch-capabilities'
+import { adjustOpenCodeRunPromptSeparator } from './opencode-run-separator'
 import { reserveOpenCodeStartupPrompt } from './startup-prompts/opencode-startup-prompt-owner'
 import { installOpenCodeStartupPromptForLaunch } from './startup-prompts/opencode-startup-prompt-installer'
 import { needsOpenCodePrivateServer, withOpenCodeStandaloneServer } from './opencode-private-server'
@@ -77,6 +78,9 @@ export async function prepareOpenCodePtyLaunch(options: {
   })
   if (!capabilities || capabilities.pluginApi === 'unknown') {
     return { env, command }
+  }
+  if (command && options.shell) {
+    command = adjustOpenCodeRunPromptSeparator(command, options.shell, capabilities.pluginApi)
   }
   const launchEnv: Record<string, string> = {
     ...env,
