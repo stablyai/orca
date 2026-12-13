@@ -203,6 +203,7 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
                 : buildNavigationTargetUri(
                     monaco,
                     target.filePath,
+                    ctx.worktreePath,
                     ctx.worktreeId,
                     ctx.runtimeEnvironmentId
                   )

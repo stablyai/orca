@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { isTuiAgentEnabled } from '../../shared/agent-launch/catalog/tui-agent-selection'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
-import { readDesktopCoreOwner } from '../../shared/backend/desktop-core-owner-switch'
+import { supportsAgentCliAutoUpdate } from '../runtime/host-runtime-capabilities'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import {
@@ -21,6 +21,7 @@ import type { AgentCliLookupResult } from './agent-cli-cached-lookup'
 import type { AgentCliUpdateSettings, OwnAgentCli } from './agent-cli-own-install'
 
 type Candidate = {
+  remote?: boolean
   agent: string
   installedVersion: string
   release: AgentCliLookupResult<string>
@@ -71,6 +72,7 @@ async function absent(path: string): Promise<boolean> {
 }
 
 export async function isAgentCliAutoUpdateEligible({
+  remote,
   agent,
   installedVersion,
   release,
@@ -80,9 +82,8 @@ export async function isAgentCliAutoUpdateEligible({
 }: Candidate): Promise<boolean> {
   if (
     agent !== 'claude' ||
-    (process.platform !== 'darwin' && process.platform !== 'linux') ||
-    readDesktopCoreOwner() !== 'main' ||
-    resolveAgentCliUpdateMode(settings) === 'off' ||
+    !supportsAgentCliAutoUpdate() ||
+    (!remote && resolveAgentCliUpdateMode(settings) === 'off') ||
     !isTuiAgentEnabled(agent, settings.disabledTuiAgents) ||
     hasExplicitTuiLaunchCommand(settings, agent) ||
     !release.fresh ||

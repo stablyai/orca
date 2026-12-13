@@ -1,7 +1,7 @@
 // What the runtime's bot views show, kept current: the Bots list's order and filter, teammates' Home
 // titles, which the chat records work out from the bots' share rows, and teammates' usage on this
 // computer, which the Resource Manager names from them.
-import type { Bot } from '../../shared/bot-types'
+import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { publishBotSidebarViewChanges } from '../runtime/client/settings/runtime-workspace-view-change-events'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -12,6 +12,7 @@ import {
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { ShareNamesChange } from './bot-share-name-changes'
 import { installTeammateResourceReader } from './team-share/teammate-resource-reader'
+import { watchLinkedBotWorkspaces } from './bot-chat-workspace-changes'
 
 type BotViewRuntime = Pick<
   OrcaRuntimeService,
@@ -25,17 +26,13 @@ type BotViewRuntime = Pick<
   | 'ptyRecordOf'
 >
 
-export function publishBotViewChanges(
-  store:
-    | (NonNullable<Parameters<typeof publishBotSidebarViewChanges>[0]> & {
-        getBots?: () => Bot[]
-      })
-    | null,
-  runtime: BotViewRuntime
-): void {
+export function publishBotViewChanges(store: RuntimeStore | null, runtime: BotViewRuntime) {
   publishBotSidebarViewChanges(store, () => runtime.notifyBotsChanged({ kinds: ['bot'] }))
   runtime.bots.shareNames.listen((change) => retitleTeammateHomes(runtime, change))
   installTeammateResourceReader(runtime, () => store?.getBots?.() ?? [])
+  return watchLinkedBotWorkspaces(store, (botIds) =>
+    runtime.notifyBotsChanged({ kinds: ['workspaceLinks'], botIds })
+  )
 }
 
 /** A changed title reaches what holds it in memory: an open chat host's naming feed and open tabs

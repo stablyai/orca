@@ -500,7 +500,10 @@ describe('re-export declarations vs local imports', () => {
     '/repo/src/live.ts': 'export function pay() {\n  return "live"\n}\n',
     '/repo/src/old.ts': '// legacy\nexport function pay() {\n  return "old"\n}\n',
     '/repo/src/types.ts': 'export interface Invoice {\n  id: string\n}\n',
-    '/repo/src/math.ts': 'export const add = (a: number, b: number) => a + b\n',
+    '/repo/src/math.ts': [
+      'export const add = (a: number, b: number) => a + b',
+      'export const sum = (a: number, b: number) => add(a, b)'
+    ].join('\n'),
     '/repo/src/widget.ts': 'const x = 1\nexport default function Widget() {\n  return x\n}\n'
   }
   const searchFiles = vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false }))
@@ -574,6 +577,52 @@ describe('re-export declarations vs local imports', () => {
     expect((await resolveAt(multiLine, 3, 'pay')).map((t) => [t.relativePath, t.line])).toEqual([
       ['src/old.ts', 2]
     ])
+    expect(searchFiles).not.toHaveBeenCalled()
+  })
+
+  it('navigates from the source symbol in aliased and overlapping re-export lines', async () => {
+    const sourceOfAlias = await resolveAt(`export { add as sum } from './math.js'`, 1, 'add')
+    expect(sourceOfAlias.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
+
+    const sourceOfDefaultAlias = await resolveAt(
+      `export { default as Widget } from './widget.js'`,
+      1,
+      'default'
+    )
+    expect(sourceOfDefaultAlias.map((t) => [t.relativePath, t.line])).toEqual([
+      ['src/widget.ts', 2]
+    ])
+
+    const shadowedMultiLine = [
+      'function add() {}',
+      'export {',
+      '  add as sum',
+      `} from './math.js'`
+    ].join('\n')
+    const fromMultiLine = await resolveAt(shadowedMultiLine, 3, 'add')
+    expect(fromMultiLine.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
+
+    const overlapping = `export { add as sum, sum as total } from './math.js'`
+    const firstSum = await resolveAt(overlapping, 1, 'sum', overlapping.indexOf('sum') + 1)
+    const secondSum = await resolveAt(overlapping, 1, 'sum', overlapping.lastIndexOf('sum') + 1)
+    expect(firstSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
+    expect(secondSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 2]])
+
+    const commaInComment = `export { add /* , */ as sum, sum as total } from './math.js'`
+    const commentedFirstSum = await resolveAt(
+      commaInComment,
+      1,
+      'sum',
+      commaInComment.indexOf('sum') + 1
+    )
+    const commentedSecondSum = await resolveAt(
+      commaInComment,
+      1,
+      'sum',
+      commaInComment.lastIndexOf('sum') + 1
+    )
+    expect(commentedFirstSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
+    expect(commentedSecondSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 2]])
     expect(searchFiles).not.toHaveBeenCalled()
   })
 })

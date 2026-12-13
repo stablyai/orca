@@ -4,6 +4,7 @@ import { editLinesFromUnifiedPatch, editLinesFromWholeFile } from './native-chat
 const BEGIN = '*** Begin Patch'
 const END = '*** End Patch'
 const FILE_HEADER = /^\*\*\* (Add|Update|Delete) File: (.+)$/
+const FIRST_FILE_HEADER = new RegExp(FILE_HEADER.source, 'm')
 const MOVE_HEADER = /^\*\*\* Move to: (.+)$/
 /** Envelope structure that carries no file content of its own. */
 const CONTROL_LINE = /^\*\*\* (?:End of File|Environment ID:)/
@@ -91,6 +92,17 @@ function envelopeArgument(
     }
   }
   return null
+}
+
+/** The first file named by a string that is itself a whole `*** Begin Patch` envelope (Copilot's
+ * apply_patch input); heredocs and prose quoting a patch are not envelopes. */
+export function beginPatchFirstPath(input: string): string | null {
+  const envelope = input.trimStart()
+  if (!envelope.startsWith(BEGIN)) {
+    return null
+  }
+  const end = envelope.indexOf(END)
+  return end === -1 ? null : FIRST_FILE_HEADER.exec(envelope.slice(0, end))?.[2]?.trim() || null
 }
 
 /** Splits a `*** Begin Patch` envelope into one entry per file it touches. */

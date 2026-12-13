@@ -46,24 +46,26 @@ export function watchLinkedBotWorkspaces(
   publish: (ids: string[]) => void
 ) {
   const watched = new Map<string, Map<string, WatchedWorkspace>>()
-  const changed = (hostId: string, workspaceId: string, previous?: string, next?: string) => {
+  const collectChanged = (
+    affected: Set<string>,
+    hostId: string,
+    workspaceId: string,
+    previous?: string,
+    next?: string
+  ) => {
     if (hostId !== 'local') {
       return
     }
-    const ids: string[] = []
     for (const [bot, workspaces] of watched) {
       const own = workspaces.get(workspaceId)
       if (own && (own.instanceId === previous || own.instanceId === next)) {
-        ids.push(bot)
+        affected.add(bot)
       } else if (
         previous !== next &&
         [...workspaces.values()].some((workspace) => hasLocalParent(workspace, workspaceId))
       ) {
-        ids.push(bot)
+        affected.add(bot)
       }
-    }
-    if (ids.length) {
-      publish(ids)
     }
   }
   store?.onWorktreeMetaWritten?.(({ hostId, worktreeId, previous, next }) => {
@@ -73,24 +75,28 @@ export function watchLinkedBotWorkspaces(
       Boolean(previous?.botOwner && !previous.botOwner.released) !==
         Boolean(next.botOwner && !next.botOwner.released)
     ) {
-      changed(hostId, worktreeId, previous?.instanceId, next.instanceId)
+      const affected = new Set<string>()
+      collectChanged(affected, hostId, worktreeId, previous?.instanceId, next.instanceId)
+      if (affected.size) {
+        publish([...affected])
+      }
     }
   })
   store?.onStateWritten?.((domains, options) => {
-    const removed = options?.removedWorktreeMeta
-    if (removed) {
-      changed(removed.hostId, removed.worktreeId, removed.previous.instanceId)
-    }
     const folderMayHaveChanged =
       domains?.includes('folderWorkspaces') && !options?.preservesUnreadState
     if (
       domains &&
+      !options?.removedWorktreeInstances?.length &&
       !folderMayHaveChanged &&
       !WORKSPACE_LINEAGE_DOMAINS.some((domain) => domains.includes(domain))
     ) {
       return
     }
     const affected = new Set<string>()
+    for (const removed of options?.removedWorktreeInstances ?? []) {
+      collectChanged(affected, removed.executionHostId, removed.worktreeId, removed.instanceId)
+    }
     for (const [bot, workspaces] of watched) {
       for (const [id, workspace] of workspaces) {
         const parent = savedParent(store, id, workspace.instanceId)

@@ -1,13 +1,19 @@
 import type { Worktree } from '../../../../shared/worktree/types'
 import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
 
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { WindowOwnershipLookup } from '../../../../shared/window-ownership/window-ownership-lookup'
+import { getSidebarWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
+
 type SleepingStateInput = Parameters<typeof selectIsSleepingWorktree>[0]
 
 export function createBotSleepingIdsSelector(
   hideSleeping: boolean,
   ordered: readonly Worktree[],
   activeLine: Worktree | undefined,
-  linkedRoots: readonly Worktree[]
+  linkedRoots: readonly Worktree[] | undefined,
+  ownershipIndex: WindowOwnershipLookup,
+  homeExecutionHostId: FolderWorkspace['executionHostId']
 ): (s: SleepingStateInput) => string {
   const linked = new Set(linkedRoots)
   let prevUnified: unknown
@@ -45,6 +51,11 @@ export function createBotSleepingIdsSelector(
       if (
         worktree !== activeLine &&
         !linked.has(worktree) &&
+        getSidebarWorkspaceMarkerWindowKey(
+          worktree.id,
+          worktree.hostId ?? homeExecutionHostId,
+          ownershipIndex
+        ) === null &&
         selectIsSleepingWorktree(s, worktree.id)
       ) {
         result = result ? `${result}\n${worktree.id}` : worktree.id

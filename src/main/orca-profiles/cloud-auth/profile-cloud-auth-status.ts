@@ -68,7 +68,10 @@ export function getOrcaProfileAuthStatusFromProfile(
       persistence: session.persistence,
       cloud,
       organizations: session.session.organizations,
-      capabilities: session.session.capabilities
+      capabilities:
+        session.session.identity?.cloudProfileId === cloud.cloudProfileId
+          ? session.session.capabilities
+          : { ...session.session.capabilities, refreshedAtSource: 'fallback' }
     })
   }
 

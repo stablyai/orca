@@ -40,12 +40,16 @@ export async function resolveWorktreeAddBaseContext(
   options: AddWorktreeOptions,
   createdBranch: string
 ): Promise<WorktreeAddBaseContext> {
-  const { effectiveBase, effectiveBaseOid } = await resolveEffectiveWorktreeBase(
-    repoPath,
-    baseBranch,
-    options.remoteTrackingBase,
-    options
-  )
+  const { verifiedBase } = options
+  const { effectiveBase, effectiveBaseOid } =
+    verifiedBase?.baseBranch === baseBranch && !options.remoteTrackingBase
+      ? verifiedBase
+      : await resolveEffectiveWorktreeBase(
+          repoPath,
+          baseBranch,
+          options.remoteTrackingBase,
+          options
+        )
   // -b rejects existing branches; refreshing the branch it creates would race its own ref write.
   const createsLocalBaseBranch =
     parseRemoteTrackingLocalBaseRef(baseBranch, effectiveBase, options.remoteTrackingBase)

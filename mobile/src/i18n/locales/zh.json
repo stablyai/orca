@@ -478,7 +478,6 @@
       "moreActions": "更多操作"
     },
     "messageActionsSheet": {
-      "editAndResend": "编辑并重新发送",
       "copyAndStartNewChat": "复制并开启新聊天",
       "clipboardRejected": "剪贴板拒绝接收该文本",
       "copyFailed": "复制失败",
@@ -630,9 +629,19 @@
       "reason": "原因： ",
       "denyAndSend": "拒绝并发送",
       "sendAndKeepPlanning": "发送并继续规划",
-      "declineWords": "或告诉 {{agent}} 改做什么…",
+      "declineWords": "改告诉 {{agent}}…",
       "declineWordsPlan": "或告诉 {{agent}} 要修改什么…",
-      "declineWordsHint": "你的说明将随「{{option}}」一起发送"
+      "declineWordsHint": "你的说明将随「{{option}}」一起发送",
+      "runCommandTitle": "运行此命令？",
+      "allowForSession": "本次会话允许",
+      "denyAndStop": "拒绝并停止",
+      "showAll": "显示全部",
+      "showMore": "更多",
+      "showLess": "收起",
+      "showMoreReason": "显示完整原因",
+      "showLessReason": "收起原因",
+      "declineWordsLabel": "拒绝并告诉 {{agent}} 改做什么",
+      "declineWordsPlanLabel": "继续规划并告诉 {{agent}} 要修改什么"
     },
     "promptCard": {
       "answerInTerminal": "在终端中回答",
@@ -735,6 +744,7 @@
       "noEffortLevels": "没有可用的推理强度选项",
       "toggleOption": "切换{{value0}}",
       "ultra": "极致",
+      "persistent": "持续",
       "xhigh": "Extra high",
       "xhighShort": "XHigh"
     },
@@ -1529,7 +1539,9 @@
     },
     "fileAttachment": {
       "attachFailed": "无法附加该文件",
-      "uploadFailed": "无法上传 {{name}}"
+      "uploadFailed": "无法上传 {{name}}",
+      "overLimit": "{{fileName}} 超过 {{max}} MB",
+      "thatFile": "该文件"
     },
     "promptSend": {
       "answerInTerminalView": "请在终端视图中回答此问题",
@@ -1544,6 +1556,29 @@
       "responseNotSent": "回复未发送",
       "responseNotSentDisconnected": "回复未发送（已断开连接）",
       "responseUnconfirmed": "回复未确认——重试前请先查看聊天"
+    },
+    "listHeader": {
+      "earlierUnavailable": "无法加载更早的消息。",
+      "loadEarlierFailed": "无法加载更早的消息",
+      "loadingEarlier": "正在加载更早的消息",
+      "tryAgain": "重试"
+    },
+    "approval": {
+      "title": "允许 {{value0}}？",
+      "allow": "允许",
+      "deny": "拒绝",
+      "allowForSession": "在本次会话中允许",
+      "stop": "停止",
+      "yes": "是",
+      "no": "否",
+      "approvePlan": "批准计划",
+      "keepPlanning": "继续规划",
+      "planReviewTitle": "审阅建议的计划",
+      "applyFileChangesTitle": "应用文件更改？",
+      "writeAccess": "写入权限：{{value0}}",
+      "runCommandTitle": "运行命令？",
+      "approveActionTitle": "批准此操作？",
+      "allowToolCallTitle": "允许此工具调用？"
     }
   },
   "common": {
@@ -2215,6 +2250,28 @@
         "notAnswered": "未回复",
         "notAnsweredStop": "停止前未回复",
         "unread": "立即发送 · 等待读取"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
+        "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
+        "seconds": "{{seconds}} 秒"
+      },
+      "memoryUpdated": {
+        "summaryAdded_one": "已添加 {{count}} 项",
+        "summaryAdded_other": "已添加 {{count}} 项",
+        "summaryChanges_one": "{{count}} 项变更",
+        "summaryChanges_other": "{{count}} 项变更",
+        "summaryNotesChanged_one": "{{count}} 条笔记已变更",
+        "summaryNotesChanged_other": "{{count}} 条笔记已变更",
+        "summaryRemoved_one": "已移除 {{count}} 项",
+        "summaryRemoved_other": "已移除 {{count}} 项",
+        "summarySeparator": "、",
+        "title": "记忆已更新"
+      },
+      "subagents": {
+        "role": {
+          "generalPurpose": "通用"
+        }
       }
     },
     "hostOfflineBanner": {
@@ -2440,6 +2497,54 @@
         "pageRouteGrantMissing": "此界面需要更新版本的应用",
         "pageRouteUnlisted": "主机的工作区不包含此界面"
       }
+    },
+    "analysis": {
+      "authRejected": "电脑在认证期间拒绝了此设备。",
+      "authRejectedNextStep": "请确认此设备仍处于配对状态；如果持续被拒绝，请重新配对。",
+      "beforeBoundary": "在{{boundary}}之前：{{likelyCause}}",
+      "boundaryAppResumed": "上次应用恢复前台",
+      "boundaryNetworkChanged": "上次网络变更",
+      "checkNetworkAndDesktop": "请检查局域网/VPN 网络，并确认电脑处于唤醒状态。",
+      "connectedHost": "已连接的主机",
+      "directTimeout": "已保存的直连端点在连接超时前没有响应。",
+      "handshakeTimeout": "端点已打开，但 Orca 加密握手未完成。",
+      "handshakeTimeoutNextStep": "请确认电脑正在运行兼容的 Orca 版本后重试。",
+      "healthy": "连接正常。",
+      "healthyViaPath": "通过 {{path}} 的连接正常。",
+      "keepOpenRetryAuto": "请保持 Orca 打开；恢复机制会自动重试。",
+      "livenessTimeout": "{{path}} 停止响应已认证的健康检查。",
+      "livenessTimeoutNextStep": "Orca 已关闭失效会话并开始恢复。",
+      "noActionNeeded": "无需操作。",
+      "pathLanDirect": "局域网/直连",
+      "pathTailscaleDirect": "Tailscale/直连",
+      "relayCredentialRefused": "Relay 拒绝了此设备的 Relay 凭据（关闭代码 {{code}}）。",
+      "relayCredentialRefusedNextStep": "请在电脑所在网络上连接一次以刷新 Relay 访问权限，或重新配对。",
+      "relayDialBeforeCell": "在 Relay 节点响应之前拨号失败。",
+      "relayDialClosedNextStep": "Relay 恢复重试期间请保持 Orca 打开。",
+      "relayDialClosedRetry": "Relay 以代码 {{code}} 关闭了拨号；恢复机制将重试。",
+      "relayHostOffline": "Relay 已响应，但电脑尚未连接到 Relay（关闭代码 {{code}}，主机离线）。",
+      "relayHostOfflineNextStep": "请确认电脑处于唤醒状态、Orca 正在运行，并且已登录 Orca Cloud。",
+      "relayPending": "已选择 Relay 恢复，但尚未记录更具体的失败原因。",
+      "relayPendingNextStep": "请保持此页面打开，以记录下一次恢复事件。",
+      "relayRecoveryInProgress": "Relay 恢复进行中；重试期间请保持 Orca 打开。",
+      "relayResumeRejected": "Relay 拒绝了已保存的续连凭据。",
+      "relaySessionFailed": "活动 Relay 会话意外关闭。",
+      "relaySessionFailedNextStep": "Orca 已启动 Relay 恢复；事件历史中包含节点关闭原因。",
+      "relayUnavailable": "Relay 服务暂时不可用。",
+      "relayUnavailableRetry": "Relay 服务暂时不可用，并要求 Orca 在 {{delay}} 后重试。",
+      "relayUnreachable": "手机无法连接到 Relay 节点（传输关闭代码 {{code}}）。",
+      "relayUnreachableNextStep": "请检查此手机的网络连接；Relay 恢复会自动重试。",
+      "repairPhone": "请重新配对此手机。",
+      "suspendedDial": "连接超时通知送达延迟；应用可能曾被系统挂起。",
+      "suspendedDialNextStep": "Orca 正在重新拨号以检查连接。重试期间请保持应用打开。",
+      "tailscaleTimeout": "已保存的 Tailscale 端点在连接超时前没有响应。",
+      "unknown": "无法从已记录的事件中确定单一失败原因。",
+      "unknownNextStep": "请在下一次连接尝试后重新运行诊断并复制报告。"
+    },
+    "hostReachability": {
+      "cannotReach": "无法连接到 {{host}}",
+      "cannotReachTailscale": "无法连接到 {{host}} — 请检查 Tailscale",
+      "invalidEndpoint": "无效端点"
     }
   },
   "dictation": {
@@ -2921,7 +3026,16 @@
       "updateComputerFirst": "请先更新 {{computer}}",
       "failedPolicy": "你的更新策略不允许此更新。",
       "failedVersionMismatch": "下载的更新在安装前发生了变化。请重新检查后再重试。",
-      "updateInstructions": "更新说明："
+      "failedRuntimeChanged": "Orca 自上次检查以来已重启。请重新检查后再重试。",
+      "updateInstructions": "更新说明：",
+      "failure": {
+        "restartToInstallFailedMac": "无法重启以安装更新。请退出并重新打开 Orca，然后再试一次。",
+        "installerStartFailed": "无法启动更新安装程序。Orca 将保持打开状态。",
+        "runningInstancesCheckFailed": "无法检查是否有其他正在运行的 Orca 实例。Orca 将保持打开状态。请重试。如果检查持续失败，请关闭其他 Orca 实例和后台的 orca serve 服务器，然后退出 Orca 以在退出时安装更新。完成后再重新打开 Orca。",
+        "serveRestartPrepareFailed": "无法准备受托管服务器的重启。Orca 将继续运行。",
+        "serveNotSupervised": "此 orca serve 进程并非由支持更新的监控程序启动。请保持其运行，并通过对应的服务管理器更新 Orca。",
+        "serveUpdateIncomplete": "服务器更新未完成：{{reason}}"
+      }
     },
     "updateNotice": {
       "toast": "需要 {{host}} 上较新版本的 Orca",
@@ -4402,9 +4516,11 @@
       "requestLimit": "Orca 已达到请求上限。"
     },
     "workerAutoClose": {
+      "badge": "工作者",
+      "badgeTooltip": "编排工作者",
       "keepOpen": "保持打开",
-      "running": "完成 2 分钟后关闭",
-      "finished": "{{countdown}} 后关闭"
+      "running": "完成2分钟后关闭",
+      "finished": "{{countdown}}后关闭"
     },
     "terminalLayoutSheet": {
       "title": "终端布局",
@@ -4622,6 +4738,12 @@
       "runtimeIncompatible": "请在其主机的原生工作区中打开此聊天，然后重试。",
       "runtimeRepairRequired": "请检查主机上的项目运行时设置，为此聊天恢复原生 Windows 执行环境后再重试。",
       "sourceUnavailable": "请确认该聊天包含已保存的对话，并检查主机上的智能体命令和设置后重试。"
+    },
+    "terminal": {
+      "inputLabel": "终端输入"
+    },
+    "terminalSelection": {
+      "selectAll": "全选"
     }
   },
   "settings": {
@@ -4693,8 +4815,12 @@
       "troubleshooting": "故障排查",
       "voice": "语音"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "在聊天中打开智能体会话"
+    "defaultAgentView": {
+      "title": "智能体默认视图",
+      "chat": "聊天界面",
+      "tui": "TUI",
+      "chatDescription": "阅读排版清晰的消息和代码。",
+      "tuiDescription": "在终端中操控智能体。"
     },
     "menuScreen": {
       "privacyPolicy": "隐私政策",
@@ -5227,73 +5353,81 @@
       "syncStatus": "领先 {{ahead}}，落后 {{behind}}"
     },
     "textGenerationFailure": {
-      "agentBinaryNotFound": "在 PATH 中找不到 {{binary}}。请安装 {{label}} 以使用 AI 提交信息",
-      "agentCannotGenerateBranchName": "智能体“{{agent}}”不支持源代码控制 AI 分支名称。支持的智能体：{{agents}}，或选择“自定义命令”",
-      "agentCannotGenerateChatName": "智能体“{{agent}}”不支持聊天名称。支持的智能体：{{agents}}，或选择“自定义命令”",
-      "agentCannotGenerateCommitMessage": "智能体“{{agent}}”不支持源代码控制 AI 提交信息。支持的智能体：{{agents}}，或选择“自定义命令”",
-      "agentCannotGeneratePullRequest": "智能体“{{agent}}”不支持源代码控制 AI PR 详情。支持的智能体：{{agents}}，或选择“自定义命令”",
-      "agentCouldNotStart": "无法启动 {{label}}。请在设置中检查智能体命令后重试",
-      "agentFailedToStart": "{{label}} 启动失败。请在设置中检查智能体命令后重试",
-      "agentReportedError": "{{label}} 报告了错误",
+      "openCodeInvalidEvents": "OpenCode 返回了无效的 JSON 事件",
       "antigravityInvalidEvents": "Antigravity 返回了无效的 JSON 事件",
       "antigravityInvalidResult": "Antigravity 返回了无效的结果",
       "antigravityNoFinalResult": "Antigravity 未返回最终结果",
-      "chatNameAgentUnsupported": "请在设置 -> 聊天 -> 聊天名称中为此操作选择支持的聊天命名智能体。支持的智能体：{{agents}}，或选择“自定义命令”",
-      "chatNameCustomCommandEmpty": "自定义命令为空。请在设置 -> 聊天 -> 聊天名称中添加",
-      "cliFailed": "{{label}} CLI 命令执行失败，退出码为 {{exitCode}}",
-      "cliFailedWithDetail": "{{label}} CLI 命令执行失败，退出码为 {{exitCode}}：{{detail}}",
-      "cliTerminated": "{{label}} CLI 命令在退出前被终止",
-      "cliTerminatedWithDetail": "{{label}} CLI 命令在退出前被终止：{{detail}}",
-      "commandTemplateEmptyBranchName": "分支名称的命令模板为空",
-      "commandTemplateEmptyChatName": "聊天名称的命令模板为空",
-      "commandTemplateEmptyCommitMessage": "提交信息的命令模板为空",
-      "commandTemplateEmptyPullRequest": "PR 详情的命令模板为空",
-      "commitMessageUnparseable": "无法解析生成的提交信息",
-      "emptyCommitMessage": "{{label}} 返回了空消息",
-      "emptyCommitMessageWithDetail": "{{label}} 返回了空消息。CLI 输出：{{detail}}",
-      "emptyJiraSummary": "{{label}} 返回的标题为空",
-      "emptyJiraSummaryWithDetail": "{{label}} 返回的标题为空。CLI 输出：{{detail}}",
-      "emptyPullRequestDetails": "{{label}} 返回了空的详细信息",
-      "emptyPullRequestDetailsWithDetail": "{{label}} 返回了空的详细信息。CLI 输出：{{detail}}",
-      "jiraAccountDisconnected": "请在此主机上重新连接所选的 Jira 账户",
-      "jiraDescriptionRequired": "描述为必填项",
-      "jiraSummaryBusyInOtherDraft": "另一个草稿中已在生成 Jira 标题",
-      "jiraSummaryEmptyAfterSanitization": "生成的标题在清理后为空",
-      "kimiAgentChangeOnResume": "Kimi 无法在恢复会话时更改智能体。请修改生成预设或 CLI 参数，移除智能体覆盖设置或改为启动新会话",
+      "kimiUnreadableOutput": "Kimi 返回了 Orca 无法读取的输出。请重试",
+      "kimiSessionOccupied": "Kimi 无法使用此会话，因为它在另一个客户端中处于活动状态。请在该客户端中停止会话或退出该客户端，然后重试",
+      "kimiInterrupted": "Kimi 在完成文本生成前被中断。请重试",
+      "kimiFailed": "Kimi 未能完成文本生成。请在执行主机上打开 Kimi，检查失败原因后再重试",
       "kimiAgentOptionsConflict": "Kimi 收到了冲突或重复的智能体选项。请在生成预设或 CLI 参数中仅保留一个 --agent 或 --agent-file 选项，然后重试",
-      "kimiAuthFailed": "Kimi 无法通过身份验证。请在执行主机上登录或修正提供者凭据，然后重试",
-      "kimiCancelled": "Kimi 在完成文本生成前取消了请求。请重试",
-      "kimiConfigInvalid": "Kimi 的配置无效。请在重试前检查执行主机上的模型和提供者配置",
-      "kimiConflictingOptions": "Kimi 收到了冲突的选项：{{option}} 与 {{otherOption}}。请在重试前修正生成预设或 CLI 参数",
-      "kimiConnectionFailed": "Kimi 无法连接到提供者。请检查执行主机上的网络，然后重试",
-      "kimiContextOverflow": "Kimi 的上下文已用尽。请缩短提示词或启动新会话，然后重试",
-      "kimiContinueSessionConflict": "Kimi 收到了冲突的选项：--continue, --session。请在重试前修正生成预设或 CLI 参数",
+      "kimiOptionRejected": "Kimi 拒绝了某个选项或参数。请修正生成预设或 CLI 参数，然后重试",
+      "kimiSessionNotFound": "Kimi 找不到请求的会话。请使用现有会话或启动新会话",
+      "kimiSessionOtherDirectory": "此 Kimi 会话属于另一个目录。请在该目录中恢复会话，或使用为此工作区创建的会话",
       "kimiCredentialVariableMissing": "Kimi 缺少已配置的凭据环境变量。请在执行主机上设置该变量后重试",
       "kimiCredentialsRequired": "Kimi 需要提供者凭据。请在执行主机上打开 Kimi，配置提供者或登录，然后重试",
+      "kimiModelMissing": "Kimi 未配置可用模型。请在执行主机上打开 Kimi，配置或选择模型，然后重试",
+      "kimiPromptHookBlocked": "Kimi 提示词钩子阻止了请求，或无法启动此轮交互。请在重试前检查 Kimi 钩子和配置",
+      "kimiCancelled": "Kimi 在完成文本生成前取消了请求。请重试",
+      "kimiEmptyPrompt": "Kimi 收到了空提示词。请修正生成预设或 CLI 参数中的该项输入，然后重试",
+      "kimiEmptyModel": "Kimi 收到的模型为空。请修正生成预设或 CLI 参数中的该项输入，然后重试",
       "kimiEmptyAgent": "Kimi 收到的智能体为空。请修正生成预设或 CLI 参数中的该项输入，然后重试",
       "kimiEmptyAgentFilePath": "Kimi 收到了空的智能体文件路径。请修正生成预设或 CLI 参数中的该项输入，然后重试",
-      "kimiEmptyModel": "Kimi 收到的模型为空。请修正生成预设或 CLI 参数中的该项输入，然后重试",
-      "kimiEmptyPrompt": "Kimi 收到了空提示词。请修正生成预设或 CLI 参数中的该项输入，然后重试",
-      "kimiFailed": "Kimi 未能完成文本生成。请在执行主机上打开 Kimi，检查失败原因后再重试",
-      "kimiInterrupted": "Kimi 在完成文本生成前被中断。请重试",
-      "kimiModelMissing": "Kimi 未配置可用模型。请在执行主机上打开 Kimi，配置或选择模型，然后重试",
-      "kimiOptionRejected": "Kimi 拒绝了某个选项或参数。请修正生成预设或 CLI 参数，然后重试",
       "kimiOutputFormatInvalid": "Kimi 输出格式需要提示词模式及受支持的 text 或 stream-json 值。请在重试前修正生成预设或 CLI 参数",
-      "kimiPromptHookBlocked": "Kimi 提示词钩子阻止了请求，或无法启动此轮交互。请在重试前检查 Kimi 钩子和配置",
-      "kimiProviderLimited": "Kimi 已达到提供者限制，或提供者正忙。请等待后再重试，或降低请求频率",
-      "kimiResponseBlocked": "Kimi 无法返回响应，因为响应被阻止。请在重试前修改提示词或模型配置",
       "kimiSessionIdRequired": "Kimi 在提示词模式下恢复会话需要会话 ID。请修正生成预设或 CLI 参数，然后重试",
-      "kimiSessionNotFound": "Kimi 找不到请求的会话。请使用现有会话或启动新会话",
-      "kimiSessionOccupied": "Kimi 无法使用此会话，因为它在另一个客户端中处于活动状态。请在该客户端中停止会话或退出该客户端，然后重试",
-      "kimiSessionOtherDirectory": "此 Kimi 会话属于另一个目录。请在该目录中恢复会话，或使用为此工作区创建的会话",
-      "kimiUnreadableOutput": "Kimi 返回了 Orca 无法读取的输出。请重试",
-      "noBranchChanges": "没有可供总结的分支更改",
-      "noModelForAgent": "{{label}} 没有可用的模型",
-      "noStagedChanges": "没有可供总结的已暂存更改",
-      "openCodeInvalidEvents": "OpenCode 返回了无效的 JSON 事件",
+      "kimiConflictingOptions": "Kimi 收到了冲突的选项：{{option}} 与 {{otherOption}}。请在重试前修正生成预设或 CLI 参数",
+      "kimiContinueSessionConflict": "Kimi 收到了冲突的选项：--continue, --session。请在重试前修正生成预设或 CLI 参数",
+      "kimiAgentChangeOnResume": "Kimi 无法在恢复会话时更改智能体。请修改生成预设或 CLI 参数，移除智能体覆盖设置或改为启动新会话",
+      "kimiResponseBlocked": "Kimi 无法返回响应，因为响应被阻止。请在重试前修改提示词或模型配置",
+      "kimiAuthFailed": "Kimi 无法通过身份验证。请在执行主机上登录或修正提供者凭据，然后重试",
+      "kimiConnectionFailed": "Kimi 无法连接到提供者。请检查执行主机上的网络，然后重试",
+      "kimiProviderLimited": "Kimi 已达到提供者限制，或提供者正忙。请等待后再重试，或降低请求频率",
+      "kimiContextOverflow": "Kimi 的上下文已用尽。请缩短提示词或启动新会话，然后重试",
+      "kimiConfigInvalid": "Kimi 的配置无效。请在重试前检查执行主机上的模型和提供者配置",
+      "promptTooLargeForWindows": "{{label}} 的提示词过大，无法用于 Windows 命令行。请减少暂存的更改后重试",
+      "promptTooLargeForArgument": "{{label}} 的提示词过大，无法作为单个命令行参数传递。请减少暂存的更改后重试",
+      "agentCouldNotStart": "无法启动 {{label}}。请在设置中检查智能体命令后重试",
+      "agentFailedToStart": "{{label}} 启动失败。请在设置中检查智能体命令后重试",
+      "agentBinaryNotFound": "在 PATH 中找不到 {{binary}}。请安装 {{label}} 以使用 AI 提交信息",
+      "timedOut": "生成在 {{seconds}} 秒后超时",
       "outputTooLarge": "{{label}} CLI 命令产生了过多输出。请检查智能体的 CLI 配置后重试",
-      "planAgentUnsupported": "智能体“{{agent}}”不支持 AI 提交信息",
+      "windowsBatchUnsafeArguments": "{{label}} 通过 Windows 批处理脚本运行，该脚本无法将多行提示词作为参数接收。请在设置中指定智能体的可执行文件，或使用不含 {prompt} 的自定义命令，让 Orca 通过 stdin 发送提示词",
+      "cliTerminated": "{{label}} CLI 命令在退出前被终止",
+      "cliTerminatedWithDetail": "{{label}} CLI 命令在退出前被终止：{{detail}}",
+      "cliFailed": "{{label}} CLI 命令执行失败，退出码为 {{exitCode}}",
+      "cliFailedWithDetail": "{{label}} CLI 命令执行失败，退出码为 {{exitCode}}：{{detail}}",
+      "agentReportedError": "{{label}} 报告了错误",
+      "emptyCommitMessage": "{{label}} 返回了空消息",
+      "emptyCommitMessageWithDetail": "{{label}} 返回了空消息。CLI 输出：{{detail}}",
+      "emptyPullRequestDetails": "{{label}} 返回了空的详细信息",
+      "emptyPullRequestDetailsWithDetail": "{{label}} 返回了空的详细信息。CLI 输出：{{detail}}",
+      "emptyJiraSummary": "{{label}} 返回的标题为空",
+      "emptyJiraSummaryWithDetail": "{{label}} 返回的标题为空。CLI 输出：{{detail}}",
+      "commitMessageUnparseable": "无法解析生成的提交信息",
+      "pullRequestDetailsUnparseable": "无法解析生成的 PR 详情",
+      "jiraSummaryEmptyAfterSanitization": "生成的标题在清理后为空",
+      "jiraDescriptionRequired": "描述为必填项",
+      "jiraAccountDisconnected": "请在此主机上重新连接所选的 Jira 账户",
+      "jiraSummaryBusyInOtherDraft": "另一个草稿中已在生成 Jira 标题",
+      "stagedChangesReadFailed": "无法读取已暂存的更改",
+      "noStagedChanges": "没有可供总结的已暂存更改",
+      "noBranchChanges": "没有可供总结的分支更改",
+      "commandTemplateEmptyCommitMessage": "提交信息的命令模板为空",
+      "commandTemplateEmptyPullRequest": "PR 详情的命令模板为空",
+      "commandTemplateEmptyBranchName": "分支名称的命令模板为空",
+      "commandTemplateEmptyChatName": "聊天名称的命令模板为空",
+      "sourceControlAgentUnsupported": "请在设置 -> Git -> 源代码控制 AI 中为此操作选择支持的智能体。支持的智能体：{{agents}}，或选择“自定义命令”",
+      "chatNameAgentUnsupported": "请在设置 -> 聊天 -> 聊天名称中为此操作选择支持的聊天命名智能体。支持的智能体：{{agents}}，或选择“自定义命令”",
+      "sourceControlCustomCommandEmpty": "自定义命令为空。请在设置 -> Git -> 源代码控制 AI 中添加",
+      "chatNameCustomCommandEmpty": "自定义命令为空。请在设置 -> 聊天 -> 聊天名称中添加",
+      "agentCannotGenerateCommitMessage": "智能体“{{agent}}”不支持源代码控制 AI 提交信息。支持的智能体：{{agents}}，或选择“自定义命令”",
+      "agentCannotGeneratePullRequest": "智能体“{{agent}}”不支持源代码控制 AI PR 详情。支持的智能体：{{agents}}，或选择“自定义命令”",
+      "agentCannotGenerateBranchName": "智能体“{{agent}}”不支持源代码控制 AI 分支名称。支持的智能体：{{agents}}，或选择“自定义命令”",
+      "agentCannotGenerateChatName": "智能体“{{agent}}”不支持聊天名称。支持的智能体：{{agents}}，或选择“自定义命令”",
+      "noModelForAgent": "{{label}} 没有可用的模型",
       "planCustomCommandEmpty": "自定义命令为空。请在设置 → Git → AI 提交信息中添加",
+      "planAgentUnsupported": "智能体“{{agent}}”不支持 AI 提交信息",
       "planModelUnavailable": "模型“{{model}}”不可用于 {{label}}",
       "planModelWithoutThinking": "模型“{{model}}”不支持思考强度设置",
       "planThinkingLevelInvalid": "思考级别“{{level}}”对 {{model}} 无效",
@@ -5301,14 +5435,9 @@
       "claudeCliCannotRunToolFree": "Claude Code 需要更新",
       "dictationCleanupAgentUnsupported": "请在“设置 -> 语音 -> 整理”中为 AI 整理选择受支持的智能体；支持的智能体：{{agents}}，或选择“自定义命令”",
       "agentCannotGenerateDictationCleanup": "智能体“{{agent}}”不支持听写整理，支持的智能体：{{agents}}，或选择“自定义命令”",
-      "promptTooLargeForArgument": "{{label}} 的提示词过大，无法作为单个命令行参数传递。请减少暂存的更改后重试",
-      "promptTooLargeForWindows": "{{label}} 的提示词过大，无法用于 Windows 命令行。请减少暂存的更改后重试",
-      "pullRequestDetailsUnparseable": "无法解析生成的 PR 详情",
-      "sourceControlAgentUnsupported": "请在设置 -> Git -> 源代码控制 AI 中为此操作选择支持的智能体。支持的智能体：{{agents}}，或选择“自定义命令”",
-      "sourceControlCustomCommandEmpty": "自定义命令为空。请在设置 -> Git -> 源代码控制 AI 中添加",
-      "stagedChangesReadFailed": "无法读取已暂存的更改",
-      "timedOut": "生成在 {{seconds}} 秒后超时",
-      "windowsBatchUnsafeArguments": "{{label}} 通过 Windows 批处理脚本运行，该脚本无法将多行提示词作为参数接收。请在设置中指定智能体的可执行文件，或使用不含 {prompt} 的自定义命令，让 Orca 通过 stdin 发送提示词"
+      "agentAccountPrepareFailed": "无法为提交信息生成准备所选的智能体账号。",
+      "branchNameEmptyAfterSanitization": "生成的分支名称在清理后为空。",
+      "dictationReturnedNoText": "{{agent}} 未返回任何文本。"
     },
     "useMobileCommitFailureRecovery": {
       "launchFailed": "启动智能体失败"
@@ -5417,6 +5546,10 @@
       "connectionChanged": "Orca 服务器连接已更改，请重试。",
       "targetCheckTimedOut": "确认负责执行的 Orca 服务器超时。",
       "desktopUpdateRequired": "请更新 Orca 桌面端以编辑此条目或加载其仓库选项。"
+    },
+    "createReviewFailure": {
+      "baseAndTitleRequired": "必须填写基础分支和标题。",
+      "withDetail": "创建 {{shortLabel}} 失败：{{detail}}"
     }
   },
   "tasks": {
@@ -5694,7 +5827,23 @@
     "itemComments": {
       "noComments": "暂无评论",
       "oneComment": "1 条评论",
-      "commentCount": "{{commentCount}} 条评论"
+      "commentCount": "{{commentCount}} 条评论",
+      "closeIssue": "关闭议题",
+      "closeMergeRequest": "关闭合并请求",
+      "closePullRequest": "关闭拉取请求",
+      "gitlabTodoKind": "{{target}} 待办",
+      "linearTicket": "Linear 工单",
+      "openInGitLab": "在 GitLab 中打开",
+      "openInJira": "在 Jira 中打开",
+      "openInLinear": "在 Linear 中打开",
+      "reopenIssue": "重新打开议题",
+      "reopenMergeRequest": "重新打开合并请求",
+      "reopenPullRequest": "重新打开拉取请求",
+      "resolvedReview": "已解决的评审",
+      "resolvedReviewThread": "已解决的评审主题",
+      "review": "评审",
+      "reviewThread": "评审主题",
+      "topLevelComment": "顶层评论"
     },
     "listState": {
       "loading": "正在加载任务…"
@@ -6084,6 +6233,29 @@
       "partialLoadFailed_other": "{{count}} 个仓库中有 {{failed}} 个加载失败。",
       "localHooks": "本地钩子",
       "repositoryHooks": "仓库钩子"
+    },
+    "itemMapping": {
+      "gitlabTodoAction": {
+        "approvalRequired": "需要批准",
+        "assigned": "已指派",
+        "buildFailed": "构建失败",
+        "directlyAddressed": "直接提及",
+        "marked": "已标记",
+        "memberAccessRequested": "请求成员权限",
+        "mentioned": "已提及",
+        "mergeTrainRemoved": "已从合并队列移除",
+        "okToMerge": "可以合并",
+        "reviewRequested": "请求评审",
+        "reviewSubmitted": "已提交评审",
+        "unmergeable": "无法合并"
+      },
+      "status": {
+        "locked": "已锁定",
+        "restricted": "受限"
+      },
+      "target": {
+        "gitlabTodo": "GitLab 待办"
+      }
     }
   },
   "terminal": {
@@ -6461,7 +6633,19 @@
       "newWorkspaceDidNotStart": "新工作区及其智能体未在 {{seconds}} 秒内启动。",
       "chatDidNotTakeRun": "智能体的聊天未在 {{seconds}} 秒内接收此运行。",
       "terminalDidNotStart": "智能体的终端未在 {{seconds}} 秒内启动。",
-      "runCancelled": "在 Orca 确认其完成之前已取消。"
+      "runCancelled": "在 Orca 确认其完成之前已取消。",
+      "agentDidNotReceiveQueuedPrompt": "{{agent}} 未收到此排队提示词。请先打开聊天再重新运行。",
+      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}} 无法确认本次运行的提示词。请先打开聊天再重新运行。",
+      "agentCouldNotConfirmPromptOpenChat": "{{agent}} 无法确认本次运行的提示词。请先打开聊天再重新运行。",
+      "agentCouldNotConfirmPromptOpenRun": "{{agent}} 无法确认本次运行的提示词。请先打开运行记录再重试。",
+      "agentInterruptedOpenChat": "{{agent}} 已被中断。请打开聊天或重新运行该自动化。",
+      "agentDidNotComplete": "{{agent}} 未完成本次运行。请打开聊天并重试。",
+      "agentDidNotStartSlept": "{{agent}} 未能启动（设备可能已休眠或启动超时），因此从未收到本次运行的提示词。请重新运行该自动化。",
+      "agentResultNotRecorded": "Orca 在记录本次运行结果前已重启。请打开 {{agent}} 的聊天查看结束状态。",
+      "agentCommandMissing": "自动化智能体未能启动；此主机无法运行其命令（{{missingCommandLine}}）。",
+      "agentNoResultWithin6h": "{{agent}} 在 6 小时内未报告结果。请先打开聊天再重新运行。",
+      "agentUnconfirmedAfterRestart": "Orca 重启后，{{agent}} 无法确认本次运行。请先打开其工作区再重新运行。",
+      "agentStoppedReporting": "{{agent}} 已停止报告本次运行的结果。请先打开聊天再重新运行。"
     },
     "botTarget": {
       "fieldLabel": "Bot 或项目",
@@ -6584,7 +6768,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "{{server}} 无用量数据",
-            "remoteOwnerNotConfigured": "未在 {{server}} 上配置",
+            "remoteOwnerNotConfigured": "未配置",
             "claudeUnknownOnHost": "无法从 {{server}} 获取 Claude 用量，可能未在那里登录，或使用的是 API 密钥计费",
             "remoteOwnerSignInSavedHere": "其登录信息仅保存在此电脑上",
             "f8b8dbed85": "用量不可用",
@@ -6650,6 +6834,7 @@
     "lib": {
       "rateLimits": {
         "errors": {
+          "opencodeInvalidWorkspaceId": "工作区 ID 格式无效",
           "sessionCookieNotConfigured": "未配置会话 Cookie",
           "opencodeNoAuthCookie": "未找到认证 Cookie — 请从 opencode.ai DevTools 粘贴完整 Cookie 请求头",
           "opencodeNoWorkspaceId": "未找到工作区 ID — 请在设置中填写工作区 ID 覆盖",
@@ -6730,7 +6915,44 @@
           "noSubscriptionApiKeyBilling": "无订阅套餐 — API key 计费",
           "claudeWaitingCredentialRotate": "Claude 用量刷新正在等待实时 Claude 终端轮换凭据",
           "unknown": "未知错误",
-          "opencodeInvalidWorkspaceId": "工作区 ID 格式无效"
+          "codexTemporarilyRateLimited": "Codex 用量暂时受到速率限制。",
+          "copilotNoLocalSignIn": "此电脑上未找到 GitHub Copilot CLI 登录状态 — 请在终端中运行 `copilot login`。",
+          "copilotNoWslSignIn": "在 WSL（{{distro}}）中未找到 GitHub Copilot CLI 登录状态 — 请在其中运行 `copilot login`。",
+          "copilotUnexpectedUsageResponse": "GitHub Copilot 用量 API 返回了意外响应。",
+          "copilotCreditsNotReadYet": "已找到 Copilot CLI 登录状态，但暂无法读取 AI 额度。请运行一条 Copilot CLI 命令，或使用 `gh auth login` 登录同一账号。",
+          "grokRefreshCancelled": "已取消 Grok 用量刷新。",
+          "grokCapabilityCheckFailed": "Grok CLI 能力检查失败",
+          "grokUsageTimedOut": "Grok 用量请求超时",
+          "grokUsageUnparseable": "无法解析 Grok 用量响应",
+          "museApiKeySignIn": "Muse 用量不可用。Muse 当前使用 API 密钥登录，而非订阅。",
+          "museNoAllowance": "Muse 用量不可用。此账号没有 Muse 订阅额度。",
+          "museAllowanceNotReported": "Muse 用量不可用。Muse 未报告订阅额度。",
+          "opencodeGoFailedStatus": "OpenCode Go 用量请求失败（{{status}}）",
+          "opencodeGoFailedNetwork": "OpenCode Go 用量请求失败（网络错误）",
+          "opencodeGoFailedErrorName": "OpenCode Go 用量请求失败（{{errorName}}）",
+          "opencodeGoUnparseable": "无法解析 OpenCode Go 用量响应",
+          "opencodeGoNoSubscription": "此 OpenCode 账号没有 OpenCode Go 订阅。请在 opencode.ai 订阅以查看 Go 用量。",
+          "opencodeConsoleSignInRejected": "OpenCode Console 拒绝了已保存的登录信息。请打开 OpenCode 并运行 /connect，或在“设置”中添加 OpenCode Go 密钥。",
+          "opencodeGoApiKeyRejected": "OpenCode Go API 密钥被拒绝。请在 OpenCode 中运行 /connect，或在“设置”中更换密钥。",
+          "opencodeGoCancelled": "已取消 OpenCode Go 用量请求",
+          "opencodeGoNoCredentials": "未配置 OpenCode Go API 密钥或会话 Cookie",
+          "opencodeCredentialDatabaseUnreadable": "无法读取 OpenCode 凭据数据库，因此未使用 OPENCODE_API_KEY（它可能是 Zen 密钥）。请在“设置”中添加你的 OpenCode Go 密钥，或重试。",
+          "antigravityRateLimited": "Antigravity 用量暂不可用。Antigravity API 正在对此账号进行速率限制。",
+          "antigravityNotEntitled": "Antigravity 用量不可用。此账号已登录，但没有 Antigravity 配额权限。",
+          "antigravityServerError": "Antigravity 用量暂不可用。Antigravity API 返回了服务器错误。",
+          "antigravityUsageCommandUnsupported": "Antigravity 用量不可用。此版本的 Antigravity CLI 会将 `/usage` 当作提示词而非命令回复，因此 Orca 已停止查询以避免消耗配额。请更新 `agy` 并重启 Orca。",
+          "antigravityCliStartFailed": "Antigravity 用量不可用。无法启动 Antigravity CLI：{{error}}。",
+          "antigravityUnsupportedSystemProxy": "Antigravity 用量不可用。操作系统代理使用了 `agy` 不支持的协议（SOCKS4/QUIC）。请在设置 → 高级 → 网络中配置 HTTP、HTTPS 或 SOCKS5 代理。",
+          "antigravityConflictingSystemProxy": "Antigravity 用量不可用。操作系统的 PAC 代理将 Antigravity 的配额和 OAuth 端点路由到了不同代理，`agy` 无法同时表示。请在设置 → 高级 → 网络中配置单个代理。",
+          "antigravityProxyAuthRequired": "Antigravity 用量不可用。网络代理需要身份验证（HTTP 407）。请在设置 → 高级 → 网络中配置代理凭据。",
+          "antigravityQuotaUnreadable": "Antigravity 用量不可用。CLI 无法读取此账号的配额。",
+          "antigravityAgyReported": "Antigravity 用量不可用。agy 报告：{{detail}}",
+          "antigravityAgyReportedExit": "Antigravity 用量不可用。agy 报告（退出码 {{code}}）：{{detail}}",
+          "antigravityNoQuotaReported": "Antigravity 用量不可用。Antigravity CLI 未报告配额。",
+          "antigravityNoQuotaReportedExit": "Antigravity 用量不可用。Antigravity CLI 未报告配额（退出码 {{code}}）。",
+          "antigravitySignedOut": "Antigravity 用量不可用。请使用 `agy` 登录以报告此账号的配额。",
+          "antigravityRefreshCancelled": "已取消 Antigravity 用量刷新。",
+          "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账号已变更"
         }
       },
       "codex": {
@@ -6828,8 +7050,6 @@
       "folder": "文件夹",
       "copyPath": "复制路径",
       "pathCopied": "路径已复制",
-      "tidyNightLine": "每晚凌晨 3 点之后",
-      "tidyWeekLine": "每周一次，凌晨 3 点之后",
       "withAccess": "{{service}} {{people}} 人有访问权限",
       "requests_one": "{{count}} 个请求",
       "requests_other": "{{count}} 个请求",
@@ -6862,7 +7082,9 @@
       "computerDetail": "运行此 bot 的聊天、工具和自动化",
       "copyFailed": "无法复制",
       "deleteDetailNoPath": "它的文件夹会保留在 {{host}} 上，连同其灵魂与记忆",
-      "backToAgent": "返回智能体和模型"
+      "backToAgent": "返回智能体和模型",
+      "tidyEveryDayLine": "每天 {{time}} 之后",
+      "tidyEveryWeekLine": "每 7 天 {{time}} 之后"
     },
     "newHomeChat": {
       "action": "新的主聊天",
@@ -7472,12 +7694,8 @@
       "nowFailed": "无法开始整理。请重试",
       "undoSuperseded": "此次整理之后记忆已有变化，因此保持原样",
       "undoFailed": "无法撤销此次整理",
-      "everyNight": "每晚",
-      "everyWeek": "每周一次",
       "title": "记忆维护",
-      "on": "夜间整理记忆",
       "turnedOff": "连续 10 次整理失败后已关闭",
-      "every": "频率",
       "lastTidied": "上次整理",
       "never": "尚未整理",
       "tidying": "正在整理…",
@@ -7495,12 +7713,20 @@
       "summaryTitle": "上次整理",
       "undoStale": "此后又运行了一次更新的整理。请先查看再撤销",
       "backToTidyUp": "返回记忆维护",
-      "footerShort": "只会更改记忆文件。会消耗你的智能体套餐额度",
       "undoNoteShort": "将 MEMORY.md 恢复到这次整理之前的状态",
       "merged_one": "合并了 {{count}} 行重复内容",
       "filed_one": "已将 {{count}} 行归入 memory/{{topic}}.md",
       "moved_one": "已将 {{count}} 行旧内容移至归档",
-      "readChats_one": "读取了 {{count}} 个聊天"
+      "readChats_one": "读取了 {{count}} 个聊天",
+      "everyDay": "每天",
+      "everySevenDays": "每 7 天",
+      "everyDayAfter": "每天 {{time}} 之后",
+      "everySevenDaysAfter": "每 7 天 {{time}} 之后",
+      "usesComputerClock": "使用电脑时钟。",
+      "onLabel": "整理记忆",
+      "schedule": "计划",
+      "repeat": "重复",
+      "runAfter": "运行时间"
     },
     "search": {
       "pausedMatches_one": "{{count}} 个已暂停的匹配项",
@@ -8786,7 +9012,9 @@
         "off": "关闭",
         "suggested": "建议 · {{when}}",
         "memoryIndex": "它的记忆索引，包含分享的笔记",
-        "flagIn": "{{where}} 中：{{flag}}"
+        "flagIn": "{{where}} 中：{{flag}}",
+        "files_one": "{{count}} 个文件",
+        "files_other": "{{count}} 个文件"
       },
       "lines": "{{count}} 行",
       "backToSharing": "返回分享",
@@ -9608,5 +9836,55 @@
     "endpointLabel": {
       "unknown": "未知端点"
     }
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "能力最强，适合最困难、耗时最长的任务",
+      "claudeHaiku": "速度最快，适合快速回答",
+      "claudeOpus": "最适合日常复杂任务",
+      "claudeSonnet": "高效处理日常例行任务",
+      "grok45": "较早期的 xAI 前沿模型",
+      "grok46": "xAI 的上一代前沿模型",
+      "grok47": "xAI 最新的前沿模型"
+    }
+  },
+  "hostCopy": {
+    "transcriptUnavailable": "无法获取对话记录",
+    "mcpServerRemoved": "Orca 已移除此服务器。你的下一条消息将在不含此服务器的情况下重启聊天。",
+    "antigravitySigningInSelectLater": "Antigravity 正在登录。请在完成后选择账号。",
+    "antigravityIdentifyUnreachable": "无法连接 Google 以识别 Antigravity 账号；未保存任何内容。",
+    "antigravityKeychainUnanswered": "钥匙串未响应。请解锁后再试一次。",
+    "antigravityKeychainDenied": "Orca 访问钥匙串中 agy 登录信息的请求被拒绝。请在提示时允许访问，以便查看或切换账号。",
+    "antigravityMultipleSignInRequests": "Antigravity 发起了多个 Google 登录请求。",
+    "orcaAccountOrgPolicyInvalid": "此设备的组织策略无效（{{error}}）。请联系你的 IT 管理员。",
+    "orcaAccountOrgNotApproved": "此设备由你的组织管理。请使用属于已批准组织的账号登录。",
+    "gitAmInProgress": "请先完成或中止正在进行的 git am，然后再提交。",
+    "noMergeInProgress": "当前没有正在进行的合并。",
+    "googleSignInNetwork": "Orca 无法从此电脑连接到 Google。请检查你的 VPN、代理或 HTTPS 检查设置，然后再试一次。",
+    "googleSignInInvalidClient": "Google 拒绝了此应用的客户端密钥。请重新下载客户端文件并将其导入 Orca。",
+    "googleSignInInvalidGrant": "Google 表示此登录已被使用或已过期。请在 Orca 中重新开始。",
+    "googleSignInRefused": "Google 未完成登录。请在 Orca 中重新开始。",
+    "googleSignInNoAccount": "Google 未返回已登录的账号。请重试。",
+    "googleSignInNoRefreshToken": "Google 未返回持久登录凭据。请重试。",
+    "googleSignInSaveFailed": "Orca 无法在此电脑上保存 Google 账号。请重试。",
+    "googleSignInExpired": "Google 登录已过期。请在 Orca 中重新开始。",
+    "googleSignInCancelled": "Google 登录已取消。",
+    "googleSignInPortUnavailable": "Orca 无法打开本地端口以接收 Google 的回调。",
+    "googleSignInFailed": "Google 登录失败。请在 Orca 中重新开始。",
+    "googleSignInNotStarted": "Google 登录未能启动。",
+    "desktopClientSteps": "在 Google Cloud Console 中打开“凭据”（{{page}}），选择“创建凭据”›“OAuth 客户端 ID”›“桌面应用”，然后在“已创建 OAuth 客户端”对话框中点击“下载 JSON”。",
+    "googleClientFileTooLarge": "此文件过大，不是有效的 Google 客户端文件。{{steps}}",
+    "googleClientFileNotJson": "这不是 Google 客户端文件（不是 JSON 格式）。{{steps}}",
+    "googleClientFileNotClient": "这不是 Google 客户端文件。{{steps}}",
+    "googleClientFileServiceAccount": "这是服务账号密钥，无法用于个人登录。请改选桌面应用客户端。{{steps}}",
+    "googleClientFileSavedSignIn": "这是已保存的 Google 登录信息，而非客户端文件。请勿分享；Orca 会自行替你登录。{{steps}}",
+    "googleClientFileWebClient": "这是 Web 应用客户端。请选择桌面应用客户端。{{steps}}",
+    "googleClientFileNotOAuth": "这不是 Google OAuth 客户端文件。{{steps}}",
+    "googleClientFileNoSecret": "此桌面应用客户端文件不包含客户端密钥。Google 仅在创建客户端后立即下载的文件中包含该密钥。{{steps}}",
+    "googleClientFileDamaged": "此桌面应用客户端文件已损坏。{{steps}}",
+    "googleReadinessUnreachable": "无法连接到 Google。",
+    "claudeUnrenderableContent": "Claude 发送了 Orca 暂无法显示的内容",
+    "commandNotStarted": "命令尚未开始。",
+    "piDialogTooLarge": "Pi 请求的对话框过大或超出了同时打开的对话框数量限制，因此 Orca 已将其取消。"
   }
 }

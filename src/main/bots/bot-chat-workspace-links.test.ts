@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { makeTestBot } from '../../shared/bots/bot.test-fixture'
 import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
-import { makeRepo } from '../persistence/persistence-test-harness'
+import { createStore, makeRepo } from '../persistence/persistence-test-harness'
 import {
   authorityProfile,
   openAuthorityRuntime,
@@ -11,6 +11,7 @@ import {
 } from '../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { getRuntimeFolderWorkspaceInstanceId } from '../runtime/workspaces/catalog/runtime-folder-workspace'
 import { saveChatWorkspaceLink } from './bot-chat-workspace-links'
+import { watchLinkedBotWorkspaces } from './bot-chat-workspace-changes'
 import { readSharedBotChatTreeParts } from './bot-chat-tree-host'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { resolveOrcaSessionParty } from '../runtime/orchestration/addressing/orchestration-party'
@@ -19,6 +20,31 @@ import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
+
+it('invalidates linked instances once per removal batch and preserves same-locator links on another host', () => {
+  const profile = createStore()
+  const links = ['draft', 'appendix'].map((name) => ({
+    chatId: 'notes',
+    workspaceId: `sample::/${name}`,
+    instanceId: `sample-${name}`
+  }))
+  const local = links.map((link) => hostWorktreeTarget({ id: link.workspaceId, hostId: 'local' }))
+  const remote = hostWorktreeTarget({ id: links[0].workspaceId, hostId: 'ssh:sample' })
+  profile.setWorktreeMetaBatch(
+    local.map((target, i) => ({ target, meta: { instanceId: links[i].instanceId } }))
+  )
+  profile.setWorktreeMeta(remote, { instanceId: links[0].instanceId })
+  const notices: string[][] = []
+  const watch = watchLinkedBotWorkspaces(profile, (ids) => notices.push(ids))
+  watch('writer', links)
+  watch('archivist', [{ ...links[0], instanceId: 'earlier-draft' }])
+
+  profile.removeWorktreeMetaBatch([remote])
+  expect(notices).toEqual([])
+  expect(profile.peekWorktreeMetaForHost(local[0].id, 'local')?.instanceId).toBe('sample-draft')
+  profile.removeWorktreeMetaBatch(local)
+  expect(notices).toEqual([['writer']])
+})
 
 it('projects only the assigned folder instance and keeps a later assignment when the old chat unlinks', async () => {
   const first = 'design-notes'

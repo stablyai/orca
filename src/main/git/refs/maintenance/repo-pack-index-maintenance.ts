@@ -6,6 +6,7 @@ import type { RefMaintenanceSpan } from '../../../../shared/git/maintenance/repo
 import {
   PACK_INDEX_TIMEOUT_MS,
   clearRepoPackIndexProbeCache,
+  isPackStoreBelowThreshold,
   probeRepoPackIndexDirectoryCached,
   readRepoPackDirectoryStamp
 } from './repo-pack-index-state'
@@ -101,6 +102,15 @@ export async function maintainRepoPackIndex(
   }
   const gitOptions = { ...routeOptions, signal }
   try {
+    if (
+      !args.forceRepair &&
+      !pendingPromisorMidxRepairs.has(packIndexCacheKey(args.commonDir, args.wslDistro)) &&
+      (await isPackStoreBelowThreshold(args.commonDir, PACK_INDEX_THRESHOLD, signal).catch(
+        () => false
+      ))
+    ) {
+      return outcome('below_threshold')
+    }
     // Re-resolve git-dir, common-dir, and objects path on every attempt (Git 2.25+ compatible) and reject redirected object stores.
     const { stdout: dirMetaOut } = await gitExecFileAsync(
       ['rev-parse', '--git-dir', '--git-common-dir', '--git-path', 'objects'],
