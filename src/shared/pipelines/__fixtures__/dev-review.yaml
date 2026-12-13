@@ -1,0 +1,71 @@
+version: 1
+id: dev-review
+name: Development and review
+inputs:
+  task:
+    type: string
+    required: true
+limits:
+  maxSpendUsd: 20
+  maxDurationMin: 60
+defaults:
+  worktree: current
+stages:
+  - id: dev
+    type: agent
+    needs: []
+    agent: claude
+    model: sonnet
+    effort: high
+    permission: accept-edits
+    worktree: current
+    prompt: 'Implement {{inputs.task}}'
+  - id: tests
+    type: command
+    needs: [dev]
+    run: pnpm check:changed
+    timeoutMin: 10
+    onFailure:
+      fixWith: dev
+      rerun: [tests]
+      maxAttempts: 2
+  - id: review
+    type: agent
+    needs: [tests]
+    agent: codex
+    model: gpt-5.1-codex-max
+    effort: high
+    permission: ask
+    worktree: current
+    prompt: 'Review {{stages.dev.result}}'
+    output: review-findings/v1
+    review:
+      independence: fresh-session
+  - id: gate
+    type: gate
+    needs: [review]
+    auto:
+      - stages.tests.exitCode == 0
+      - review.maxSeverity < high
+      - spend.usd < limits.maxSpendUsd
+    manual:
+      when: auto-failed
+  - id: open-pr
+    type: action
+    needs: [gate]
+    action: open-pr
+    with:
+      draft: true
+      title: Pipeline change
+  - id: watch-pr
+    type: action
+    needs: [open-pr]
+    action: watch-pr
+    with:
+      fixChecks: true
+      fixComments: true
+      maxAttempts: 3
+triggers:
+  - manual
+  - on: agent-finished
+    startAt: dev
