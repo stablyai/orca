@@ -1,6 +1,12 @@
 import { getUtf8ByteLength } from '../../../../src/shared/text/utf8-byte-limits'
 import type { MobileFilePreviewResult } from './mobile-file-preview-response'
 
+export const MOBILE_SINGLE_READ_MAX_BYTES = 512 * 1024
+
+export function exceedsMobileSingleReadLimit(fileText: string): boolean {
+  return getUtf8ByteLength(fileText) > MOBILE_SINGLE_READ_MAX_BYTES
+}
+
 /** Whole text the phone can round-trip; U+FFFD may stand for bytes the read could not decode, which the host refuses to save over. */
 export function isEditableMobileFilePreview(
   preview: MobileFilePreviewResult,
@@ -14,6 +20,7 @@ export function isEditableMobileFilePreview(
       preview.kind !== 'image' &&
       preview.kind !== 'media' &&
       !preview.truncated &&
+      preview.byteLength <= MOBILE_SINGLE_READ_MAX_BYTES &&
       !preview.content.includes('�')) ||
     preview.status === 'empty'
   )

@@ -6,6 +6,7 @@ import {
 } from '../media/mobile-file-media'
 import { buildImageDataUri } from '../../../../src/shared/file-preview/image-data-uri'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
+import { readMobileHtmlFileViaChunks } from '../preview/mobile-html-chunk-read'
 import { isFileTooLargePreviewRefusal } from '../preview/mobile-file-preview-response'
 import {
   buildMobileDiffLines,
@@ -97,6 +98,25 @@ export async function resolveMobileFileTabDoc(
   const reply = await fileTabTextRead.request(client, { worktree, relativePath })
   const result = fileTabTextRead.interpret(reply)
   if (artifactKind === 'html') {
+    if (result.truncated) {
+      const chunked = await readMobileHtmlFileViaChunks(client, {
+        worktreeId: request.worktreeId,
+        relativePath
+      })
+      if (chunked.status === 'ready') {
+        return { status: 'ready', kind: 'html', content: chunked.content }
+      }
+      if (chunked.status === 'empty') {
+        return { status: 'ready', kind: 'html', content: '' }
+      }
+      return {
+        status: 'ready',
+        kind: 'file',
+        content: result.content,
+        truncated: result.truncated,
+        byteLength: result.byteLength
+      }
+    }
     return { status: 'ready', kind: 'html', content: result.content }
   }
   return {

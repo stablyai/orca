@@ -1,5 +1,6 @@
 import type * as FileMutationOwnershipModule from '../../../../files/mutation-ownership/mobile-file-mutation-ownership'
 import type * as FilePreviewRequestModule from '../../../../files/preview/mobile-file-preview-request'
+import type * as TerminalArtifactSaveModule from '../../../../files/preview/mobile-terminal-artifact-save'
 import type * as FileTabDocModule from '../../../../files/session-documents/mobile-file-tab-doc'
 import type { MountAdapter } from '../../scenarios/recording-scenario'
 import type { operationModuleLoader } from '../../module-mounting/operation-module-loader'
@@ -62,8 +63,8 @@ export function fileRequestMountAdapters(
       }
     },
     'files.preview-save': ({ client, effect }) => {
-      const save = modules.load<typeof FilePreviewRequestModule>(
-        'mobile/src/files/preview/mobile-file-preview-request.ts'
+      const save = modules.load<typeof TerminalArtifactSaveModule>(
+        'mobile/src/files/preview/mobile-terminal-artifact-save.ts'
       ).saveMobileTerminalArtifactPreview
       let saved: unknown = 'unsaved'
       return {
