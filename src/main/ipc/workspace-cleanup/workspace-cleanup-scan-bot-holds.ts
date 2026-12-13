@@ -1,5 +1,4 @@
 import { toManualCleanupSummary } from './workspace-cleanup-scan-bot-summary'
-// Pass-level bot hold snapshot for manual Review workspaces scans (local and remote hosts).
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -110,6 +109,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
   giteaReviews?: WorkspaceCleanupGiteaReviews
 }): Promise<ManualScanBotHoldsSnapshot | null> {
   const { store, runtime, prCache, scannedAt, signal, shared } = args
+  const giteaReviewAt = Date.now()
   const localReposById = new Map<string, Repo>()
   const localEntries = args.entries.filter(({ repo }) => {
     if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
@@ -157,7 +157,8 @@ export async function collectManualScanBotHoldsSnapshot(args: {
     worktrees: summaries,
     repos: localReposById,
     orchestrationSnapshot,
-    giteaReviews: args.giteaReviews
+    giteaReviews: args.giteaReviews,
+    giteaReviewAt
   })
   const queriedPrsLower = new Set(initialQuery.prs.map((pr) => pr.toLowerCase()))
   const existingStore = shared
@@ -199,7 +200,8 @@ export async function collectManualScanBotHoldsSnapshot(args: {
       readWorkspaceCleanupGiteaReview(
         { ...meta, id: summary.worktreeId, hostId: summary.hostId },
         repo,
-        args.giteaReviews
+        args.giteaReviews,
+        giteaReviewAt
       )
     )
     const pending = new Set<Promise<void>>()
@@ -283,7 +285,8 @@ export async function collectManualScanBotHoldsSnapshot(args: {
         ownInstallationId,
         now: scannedAt,
         readPrVerifiedAt,
-        giteaReviews: args.giteaReviews
+        giteaReviews: args.giteaReviews,
+        giteaReviewAt
       })
       const effective =
         isFolderRepo(repo) || summary.isMainWorktree

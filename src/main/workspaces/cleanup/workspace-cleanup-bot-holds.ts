@@ -156,6 +156,7 @@ export function evaluateBotWorkspaceEvidence(args: {
   input: WorkspaceCleanupEvaluationInput
   prCache: PRCacheView<PRInfo>
   giteaReviews?: WorkspaceCleanupGiteaReviews
+  giteaReviewAt?: number
   botHomeKeys: ReadonlySet<string>
   automationIndex: BotAutomationIndex
   orchestrationSnapshot: BotOrchestrationSnapshot
@@ -236,7 +237,7 @@ export function evaluateBotWorkspaceEvidence(args: {
     { ...meta, id: summary.worktreeId, hostId: summary.hostId },
     repo,
     args.giteaReviews,
-    args.now
+    args.giteaReviewAt ?? args.now
   )
   const prItemRefs = collectWorktreePrItemRefs(worktreeView, repo, prCache, giteaReview)
   if (botItemsHolds.status === 'ok') {

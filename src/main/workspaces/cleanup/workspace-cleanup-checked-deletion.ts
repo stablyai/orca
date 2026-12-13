@@ -33,6 +33,8 @@ import {
   evaluateWithCleanupBlocker,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
+import { readWorkspaceCleanupGiteaReview } from './workspace-cleanup-gitea-review'
+import { readLocalWorktreeMeta } from './workspace-cleanup-bot-ownership'
 
 export function describeRemovalError(error: unknown): string {
   return errorMessage(error).split(/\r?\n/)[0] || 'Removal failed.'
@@ -115,8 +117,24 @@ export async function deleteCheckedWorkspace(args: {
   const selector = `id:${worktreeId}`
   // Cleanup only collects checkouts owned by this execution host.
   const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
+  const hadGiteaReview = workspace.giteaReviews?.has(worktreeIdentityKey(worktreeId)) === true
+  const assertGiteaReview = (at = now()) => {
+    if (
+      hadGiteaReview &&
+      !readWorkspaceCleanupGiteaReview(
+        { ...readLocalWorktreeMeta(store, worktreeId), id: worktreeId, hostId },
+        workspace.repo,
+        workspace.giteaReviews,
+        at
+      )
+    ) {
+      throw new WorkspaceCleanupHold('bot-storage-unverified')
+    }
+  }
   const run = async (): Promise<RemovalOutcome> => {
     assertCleanupRunning(signal)
+    const giteaReviewAt = now()
+    assertGiteaReview(giteaReviewAt)
     const readOrchestration = () =>
       readBotOrchestrationSnapshot({
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
@@ -129,6 +147,7 @@ export async function deleteCheckedWorkspace(args: {
         store,
         prCache: store.getGitHubCache().pr,
         giteaReviews: workspace.giteaReviews,
+        giteaReviewAt,
         worktrees: [workspace.ref],
         repos: new Map([[repoId, workspace.repo]]),
         orchestrationSnapshot
@@ -144,6 +163,7 @@ export async function deleteCheckedWorkspace(args: {
       existingStore: itemHost ? () => itemHost.existingStore(false) : undefined
     })
     assertCleanupRunning(signal)
+    assertGiteaReview()
     if (items.status === 'unverified') {
       throw new WorkspaceCleanupHold('bot-storage-unverified')
     }
@@ -177,6 +197,7 @@ export async function deleteCheckedWorkspace(args: {
     const beforePtyStop = async (): Promise<void> => {
       const evidence = await readWorkspaceCleanupRemovalEvidence(runtime, worktreeId)
       assertCleanupRunning(signal)
+      assertGiteaReview()
       if (!evidence) {
         throw new WorkspaceCleanupHold('terminal-unknown')
       }

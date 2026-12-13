@@ -97,6 +97,7 @@ export function applyBotWorkspaceEvidence(args: {
     input: hostInput,
     prCache: botCtx.prCache,
     giteaReviews: botCtx.giteaReviews,
+    giteaReviewAt: botCtx.giteaReviewAt,
     botHomeKeys: botCtx.botHomeKeys,
     automationIndex: botCtx.automationIndex,
     orchestrationSnapshot: botCtx.orchestrationSnapshot,
@@ -128,7 +129,7 @@ export function applyBotWorkspaceEvidence(args: {
           { ...meta, id: summary.worktreeId, hostId: summary.hostId },
           repo,
           botCtx.giteaReviews,
-          now
+          botCtx.giteaReviewAt
         )
       ).some((ref) => items.prsLower.has(ref.toLowerCase())))
   const recurringBotTargets = botCtx.automationIndex.recurringBotTargetWorktreeIds
@@ -173,6 +174,7 @@ export type BotCleanupPreGitContext = {
 export type BotCleanupPostGitContext = BotCleanupPreGitContext & {
   prCache: PRCacheView<PRInfo>
   giteaReviews?: WorkspaceCleanupGiteaReviews
+  giteaReviewAt: number
   botItemsHolds: BotItemsCleanupHolds
   heldFileWorktreeIds: ReadonlySet<string>
 }
@@ -240,6 +242,7 @@ export async function collectBotCleanupPostGitContext(args: {
   giteaReviews?: WorkspaceCleanupGiteaReviews
 }): Promise<BotCleanupPostGitContext> {
   const { store, runtime, repos, summaries, anyGeneralRuleEnabled, preGit } = args
+  const giteaReviewAt = Date.now()
   const prCache = store.getGitHubCache().pr
   const shouldReadBotItems = anyGeneralRuleEnabled || preGit.potentialBotIds.size > 0
   if (!shouldReadBotItems) {
@@ -247,6 +250,7 @@ export async function collectBotCleanupPostGitContext(args: {
       ...preGit,
       prCache,
       giteaReviews: args.giteaReviews,
+      giteaReviewAt,
       botItemsHolds: { status: 'absent' },
       heldFileWorktreeIds: new Set()
     }
@@ -256,6 +260,7 @@ export async function collectBotCleanupPostGitContext(args: {
     runtime,
     prCache,
     giteaReviews: args.giteaReviews,
+    giteaReviewAt,
     worktrees: summaries,
     repos,
     orchestrationSnapshot: preGit.orchestrationSnapshot
@@ -273,5 +278,12 @@ export async function collectBotCleanupPostGitContext(args: {
       }
     }
   }
-  return { ...preGit, prCache, giteaReviews: args.giteaReviews, botItemsHolds, heldFileWorktreeIds }
+  return {
+    ...preGit,
+    prCache,
+    giteaReviews: args.giteaReviews,
+    giteaReviewAt,
+    botItemsHolds,
+    heldFileWorktreeIds
+  }
 }

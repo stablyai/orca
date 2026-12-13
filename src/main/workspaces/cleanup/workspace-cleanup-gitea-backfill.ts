@@ -75,11 +75,24 @@ export async function readWorkspaceCleanupGiteaReviews(args: {
   if (targets.length === 0) {
     return reviews
   }
+  const grouped = new Map<string, (typeof targets)[number] & { worktreeIds: string[] }>()
+  for (const target of targets) {
+    const key = JSON.stringify([target.repo.id, target.repo.path, target.number])
+    const existing = grouped.get(key)
+    if (existing) {
+      existing.worktreeIds.push(target.id)
+    } else {
+      grouped.set(key, { ...target, worktreeIds: [target.id] })
+    }
+  }
+  const uniqueTargets = [...grouped.values()]
   const rotate = args.rotate ?? !selected
-  const start = rotate ? (nextTargetByRuntime.get(runtime) ?? 0) % targets.length : 0
-  const batch = [...targets.slice(start), ...targets.slice(0, start)].slice(0, MAX_READS_PER_PASS)
+  const start = rotate ? (nextTargetByRuntime.get(runtime) ?? 0) % uniqueTargets.length : 0
+  const ordered = [...uniqueTargets.slice(start), ...uniqueTargets.slice(0, start)]
+  // A selected folder must cover every member; the shared deadline still bounds the pass.
+  const batch = selected ? ordered : ordered.slice(0, MAX_READS_PER_PASS)
   if (rotate) {
-    nextTargetByRuntime.set(runtime, (start + batch.length) % targets.length)
+    nextTargetByRuntime.set(runtime, (start + batch.length) % uniqueTargets.length)
   }
   try {
     await withWorkspaceCleanupTimeout(
@@ -111,13 +124,16 @@ export async function readWorkspaceCleanupGiteaReviews(args: {
               review?.provider === 'gitea' &&
               review.number === target.number
             ) {
-              reviews.set(worktreeIdentityKey(target.id), {
-                repoId: target.repo.id,
-                repoPath: target.repo.path,
-                number: target.number,
-                review: { ...review },
-                verifiedAt: Date.now()
-              })
+              const verifiedAt = Date.now()
+              for (const id of target.worktreeIds) {
+                reviews.set(worktreeIdentityKey(id), {
+                  repoId: target.repo.id,
+                  repoPath: target.repo.path,
+                  number: target.number,
+                  review: { ...review },
+                  verifiedAt
+                })
+              }
             }
           } catch {
             // Unavailable reviews cannot clear a review hold or prove a merge.

@@ -88,6 +88,7 @@ export function collectWorktreeBotItemsCleanupQuery(args: {
   store: RuntimeStore
   prCache: PRCacheView<PRInfo>
   giteaReviews?: WorkspaceCleanupGiteaReviews
+  giteaReviewAt?: number
   worktrees: readonly (Pick<
     RuntimeWorktreePsSummary,
     'worktreeId' | 'repoId' | 'branch' | 'path' | 'hostId'
@@ -118,7 +119,8 @@ export function collectWorktreeBotItemsCleanupQuery(args: {
       readWorkspaceCleanupGiteaReview(
         { ...meta, id: summary.worktreeId, hostId },
         repo,
-        args.giteaReviews
+        args.giteaReviews,
+        args.giteaReviewAt
       )
     )) {
       prs.add(prRef)
