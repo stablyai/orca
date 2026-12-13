@@ -7,9 +7,11 @@ import type {
   AgentCompletionIdentityScope,
   LastCompletionIdentity
 } from './agent-completion-identity-store'
-import { createAgentCompletionAttentionHold } from './agent-completion-attention-hold'
 import { isPiCompatibleAgentType } from '../../../../../shared/agent-launch/catalog/pi-agent-kind'
-import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
+import {
+  AGENT_DONE_QUIET_MS,
+  createAuthBlockQuietGate
+} from '../../../../../shared/agent-status/lifecycle/agent-transitions'
 
 type CompletionSource = 'hook' | 'title' | 'process-exit'
 
@@ -229,9 +231,13 @@ export function createAgentCompletionNotificationController({
   const canDispatchAttention = (): boolean =>
     Boolean(options.dispatchAttention && options.isLive() && processState.hasAgentRunEvidence)
 
-  const attention = createAgentCompletionAttentionHold(options, deliverAttention)
+  const authAttention = createAuthBlockQuietGate<AgentCompletionStatusSnapshot>({
+    readCurrent: options.readCurrentAgentStatus,
+    subscribe: options.subscribeCurrentAgentStatus,
+    deliver: deliverAttention
+  })
 
-  function deliverAttention(payload: AgentCompletionStatusSnapshot, publishLifecycle = true): void {
+  function deliverAttention(payload: AgentCompletionStatusSnapshot): void {
     if (!canDispatchAttention()) {
       return
     }
@@ -241,9 +247,7 @@ export function createAgentCompletionNotificationController({
     }
     state.lastAttentionToken = token
     // Why: the visual "needs input" row is driven by the lifecycle hook, the OS banner by the dispatch below.
-    if (publishLifecycle) {
-      options.dispatchHookLifecycle?.(payload)
-    }
+    options.dispatchHookLifecycle?.(payload)
     options.dispatchAttention?.(payload.agentType ?? options.paneKey, {
       source: 'hook',
       agentStatus: payload
@@ -254,7 +258,7 @@ export function createAgentCompletionNotificationController({
     if (!canDispatchAttention() || hookAttentionToken(payload) === state.lastAttentionToken) {
       return
     }
-    attention.submit(payload)
+    authAttention.submit(payload)
   }
 
   function scheduleHookDoneCompletion(title: string, payload: AgentCompletionStatusSnapshot): void {
@@ -304,7 +308,7 @@ export function createAgentCompletionNotificationController({
     hookCompletionAgentIdentity,
     doneShouldUseQuietWindow,
     clearPendingHookDone,
-    clearPendingAttention: attention.clear,
+    clearPendingAuthAttention: authAttention.clear,
     dispatchCompletion,
     dispatchAttention,
     scheduleHookDoneCompletion,

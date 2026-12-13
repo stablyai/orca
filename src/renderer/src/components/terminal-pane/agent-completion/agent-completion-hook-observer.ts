@@ -24,7 +24,7 @@ type HookObserverOptions = {
   establishAgentEvidence: () => void
   recordPaneActivity: () => void
   clearPendingHookDone: () => void
-  clearPendingAttention: () => void
+  clearPendingAuthAttention: () => void
   dispatchAttention: (payload: AgentCompletionStatusSnapshot) => void
   dispatchCompletion: (source: 'hook', title: string, override?: Record<string, unknown>) => boolean
   scheduleHookDoneCompletion: (title: string, payload: AgentCompletionStatusSnapshot) => void
@@ -57,7 +57,7 @@ export function createAgentCompletionHookObserver({
   establishAgentEvidence,
   recordPaneActivity,
   clearPendingHookDone,
-  clearPendingAttention,
+  clearPendingAuthAttention,
   dispatchAttention,
   dispatchCompletion,
   scheduleHookDoneCompletion,
@@ -81,7 +81,7 @@ export function createAgentCompletionHookObserver({
       establishAgentEvidence()
     }
     if (!isAttentionHookState(payload.state)) {
-      clearPendingAttention()
+      clearPendingAuthAttention()
     }
     if (payload.state === 'working') {
       const turnCompletedAt = isFiniteTurnCompletedAt(payload.turnCompletedAt)
@@ -137,7 +137,11 @@ export function createAgentCompletionHookObserver({
     }
     if (isAttentionHookState(payload.state)) {
       clearPendingHookDone()
-      dispatchAttention(payload)
+      if (payload.claudePermissionWait) {
+        options.dispatchHookLifecycle?.(payload)
+      } else {
+        dispatchAttention(payload)
+      }
       return
     }
     if (payload.state === 'done' && payload.sessionBoundary === true) {

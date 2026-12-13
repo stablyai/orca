@@ -22,6 +22,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
   private restoredOwnersChecked: Promise<void> = Promise.resolve()
 
   protected stopStatusHookLifecycle(): void {
+    this.claudePermissionAttention.clearAll()
     this.claudeContinuations.requests.clear()
     this.claudeAgentViews.close()
     this.claudePermissionHooks.drain()

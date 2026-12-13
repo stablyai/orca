@@ -83,8 +83,11 @@ export abstract class AgentHookServerStatusFile extends AgentHookServerHydration
         ...persistedPayload
       } = enrichedPayload
       const launchTokenHash = this.hydratedLaunchTokenHashByPaneKey.get(paneKey)
-      const { claudeTaskWakeupPending: _pendingWakeup, ...persistedStatus } =
-        persistedPayload.payload
+      const {
+        claudeTaskWakeupPending: _pendingWakeup,
+        claudePermissionWait: _permissionAttention,
+        ...persistedStatus
+      } = persistedPayload.payload
       entries[paneKey] = {
         ...persistedPayload,
         agentPresence: toSavedAgentPresence(persistedPayload.agentPresence),

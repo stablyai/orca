@@ -17,7 +17,7 @@ type LifecycleOptions = {
   processState: { disposed: boolean; lastForegroundAgent: unknown; hasAgentRunEvidence: boolean }
   identityScope: AgentCompletionIdentityScope
   clearPendingHookDone: () => void
-  clearPendingAttention: () => void
+  clearPendingAuthAttention: () => void
   dropPendingTitle: () => void
   clearWorkingBoundary: () => void
   incrementGeneration: () => void
@@ -32,7 +32,7 @@ export function createAgentCompletionLifecycle({
   processState,
   identityScope,
   clearPendingHookDone,
-  clearPendingAttention,
+  clearPendingAuthAttention,
   dropPendingTitle,
   clearWorkingBoundary,
   incrementGeneration,
@@ -43,7 +43,7 @@ export function createAgentCompletionLifecycle({
 }: LifecycleOptions) {
   function resetCompletionState(options: { requireFreshWorking?: boolean } = {}): void {
     clearPendingHookDone()
-    clearPendingAttention()
+    clearPendingAuthAttention()
     dropPendingTitle()
     clearEvidence()
     clearTitleStatus()
@@ -68,7 +68,7 @@ export function createAgentCompletionLifecycle({
     processState.disposed = true
     clearPollTimer()
     clearPendingHookDone()
-    clearPendingAttention()
+    clearPendingAuthAttention()
     dropPendingTitle()
     clearWorkingBoundary()
     identityScope.dispose(isLive())

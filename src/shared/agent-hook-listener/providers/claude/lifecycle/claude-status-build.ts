@@ -49,7 +49,6 @@ export function buildClaudeStatusPayload(
     agentType: 'claude',
     model: mainAgentRecord?.model,
     toolName: snapshot.toolName,
-    claudePermissionWait: mainAgentRecord?.permissionWait,
     toolInput: snapshot.toolInput,
     interactivePrompt: snapshot.interactivePrompt,
     lastAssistantMessage: snapshot.lastAssistantMessage,

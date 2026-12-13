@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_AUTH_BLOCK_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
-import { createHookListenerState } from '../../../../../shared/agent-hook-listener/listener-state'
-import { normalizeClaudeEvent } from '../../../../../shared/agent-hook-listener/providers/claude/claude-events'
 import { useAppStore } from '@/store'
 import { createAgentCompletionCoordinator } from './agent-completion-coordinator'
 import type { AgentCompletionStatusSnapshot } from './agent-completion-coordinator-types'
@@ -162,30 +160,5 @@ describe('AgentCompletionCoordinator transient auth-block attention', () => {
 
     store.removeAgentStatus(paneA)
     expect(onChange).toHaveBeenCalledTimes(3)
-  })
-  it('announces only the Claude tool permission still pending after the hook settles', () => {
-    const resolved = createHarness()
-    const pending = createHarness()
-    const listener = createHookListenerState()
-    const paneKey = 'pane'
-    const tool = {
-      tool_name: 'Read',
-      tool_input: { file_path: 'example.txt' },
-      tool_use_id: 'tool-1'
-    }
-    const wait = normalizeClaudeEvent(listener, 'PermissionRequest', '', paneKey, tool)
-    const resumed = normalizeClaudeEvent(listener, 'PostToolUse', '', paneKey, tool)
-    if (!wait || !resumed) {
-      throw new Error('Expected both Claude lifecycle updates')
-    }
-
-    resolved.observe({ ...wait, stateStartedAt: 1_000 })
-    pending.observe({ ...wait, stateStartedAt: 1_000 })
-    vi.advanceTimersByTime(400)
-    resolved.observe({ ...resumed, stateStartedAt: 1_400 })
-    vi.advanceTimersByTime(1_000)
-
-    expect(resolved.alerts).toEqual([])
-    expect(pending.alerts).toMatchObject([{ agentType: 'claude', state: 'waiting' }])
   })
 })

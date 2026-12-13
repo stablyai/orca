@@ -163,7 +163,7 @@ export type AgentStatusPayload = {
   modelSwitchCommand?: 'orca-model'
   toolName?: string
   toolInput?: string
-  /** A Claude terminal tool permission hook can be answered before a prompt appears. */
+  /** The execution host is checking whether a Claude permission wait needs an alert. */
   claudePermissionWait?: true
   /** JSON string of the AskUserQuestion tool input, captured live. See the
    *  AgentStatusEntry field for semantics. Not truncated like toolInput. */
