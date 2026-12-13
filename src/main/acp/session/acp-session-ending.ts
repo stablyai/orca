@@ -10,6 +10,7 @@ import {
 } from '../../native-chat/agent-session-wire/termination/structured-agent-session-stale-turn-verdict'
 
 import { providerExitStatusText } from '../../provider-process/provider-process-exit-status'
+import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mode'
 import type { AcpStructuredSession } from './acp-structured-session-contract'
 
 /** Close journaling once; unproven exits remain unverifiable until the host settles them. */
@@ -24,6 +25,8 @@ export function closeAcpSessionJournal(
     return
   }
   session.events?.observeExit?.(session.turns.heldSends)
+  disposeAcpPermissionMode(session)
+  session.historyCatchUp?.abort()
   session.journalClosed = reason
   session.prompts.clear()
   session.turns.end(reason, cause)
@@ -70,15 +73,18 @@ export function endAcpStructuredSession(
     ...(session.connection.lastCloseResult?.killDelivered && !session.connection.exited
       ? { deathEvidenceKind: 'kill-delivered' as const }
       : {}),
+    ...(session.connection.exitStatus?.outcomeLost ? { outcomeLost: true as const } : {}),
     sessionId: session.sessionId,
     reason,
-    failure: session.closeRequested
-      ? agentSessionFailureFact('hostFault')
-      : agentSessionFailureFact('providerExited', detail ? { detail } : {}),
+    failure:
+      session.closeRequested || session.connection.exitStatus?.outcomeLost
+        ? agentSessionFailureFact('hostFault')
+        : agentSessionFailureFact('providerExited', detail ? { detail } : {}),
     cause: session.closeRequested ? 'requested-close' : 'unexpected-exit',
     ...(failureClose !== null && !session.closeRequested ? { closedByOrca: true as const } : {}),
     fence: session.fence,
     acquisitionGeneration: session.acquisitionGeneration,
+    ...(session.endedBeforeAcquire ? { endedBeforeAcquire: true as const } : {}),
     observedAt
   })
 }

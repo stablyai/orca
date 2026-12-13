@@ -3,13 +3,16 @@ import { offlineGitEnv } from '../../git/command-runner/git-environment/git-proc
 import { resolveDefaultBaseRefViaExec } from '../../../shared/git/refs/git-default-base-ref'
 import { localBranchHasNoUnmergedChanges } from '../../git/refs/resolution/local-branch-merge-proof'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../shared/repo-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import {
   readWorkspaceReviewPR,
   type PRCacheView
-} from '../../../shared/sidebar-list/workspace-review-facts'
+} from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
-import { resolveWorktreeAddBaseRef, worktreeBaseRefFamily } from '../../../shared/worktree/base-ref'
+import {
+  resolveWorktreeAddBaseRef,
+  worktreeBaseRefFamily
+} from '../../../shared/worktree/base-refs/base-ref'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { WorkspaceCleanupMergeEvidence } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import {
@@ -28,7 +31,13 @@ export type WorkspaceCleanupRepoRefs = {
 
 function cleanupGit(cwd: string, signal: AbortSignal | undefined): CleanupGit {
   const env = offlineGitEnv()
-  return (argv) => gitExecFileAsync(argv, { cwd, env, ...(signal ? { signal } : {}) })
+  return (argv) =>
+    gitExecFileAsync(argv, {
+      cwd,
+      env,
+      admissionTier: 'background',
+      ...(signal ? { signal } : {})
+    })
 }
 
 /** Runs under the scan's signal, not a row's deadline, so one slow row cannot leave a cancelled answer for the rest. */
@@ -59,11 +68,21 @@ export async function readWorkspaceCleanupMergeEvidence(
   prCache: PRCacheView<PRInfo>,
   repoRefs: WorkspaceCleanupRepoRefs,
   signal?: AbortSignal,
-  coordinatorBranch?: string | null
+  coordinatorBranch?: string | null,
+  options?: { missingCheckout?: boolean }
 ): Promise<WorkspaceCleanupMergeEvidence | undefined> {
   try {
     return await withWorkspaceCleanupTimeout(
-      (signal) => readMergeEvidence(worktree, repoRefs, repo, prCache, signal, coordinatorBranch),
+      (signal) =>
+        readMergeEvidence(
+          worktree,
+          repoRefs,
+          repo,
+          prCache,
+          signal,
+          coordinatorBranch,
+          options?.missingCheckout === true
+        ),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out reading merge evidence.',
       signal
@@ -76,18 +95,41 @@ export async function readWorkspaceCleanupMergeEvidence(
   }
 }
 
+/** Resolves a missing worktree's commit from the main repo without reading the main checkout's HEAD. */
+export async function resolveWorkspaceCleanupMissingCheckoutHeadOid(
+  worktree: Pick<Worktree, 'branch' | 'head'>,
+  repoRefs: WorkspaceCleanupRepoRefs
+): Promise<string | null> {
+  const branchName = worktree.branch.replace(/^refs\/heads\//, '').trim()
+  if (branchName.length > 0) {
+    const branchOid = await repoRefs.commitOid(`refs/heads/${branchName}`)
+    if (branchOid) {
+      return branchOid
+    }
+  }
+  const head = worktree.head.trim()
+  if (isFullGitObjectId(head) && !/^0+$/.test(head)) {
+    return repoRefs.commitOid(head)
+  }
+  return null
+}
+
 async function readMergeEvidence(
   worktree: Worktree,
   repoRefs: WorkspaceCleanupRepoRefs,
   repo: Repo,
   prCache: PRCacheView<PRInfo>,
   signal: AbortSignal,
-  coordinatorBranch: string | null | undefined
+  coordinatorBranch: string | null | undefined,
+  missingCheckout: boolean
 ): Promise<WorkspaceCleanupMergeEvidence | undefined> {
-  const git = cleanupGit(worktree.path, signal)
+  const gitCwd = missingCheckout ? repo.path : worktree.path
+  const git = cleanupGit(gitCwd, signal)
   const baseOid = await resolveWorkspaceCleanupBaseOid(worktree, repo, repoRefs)
   // Read HEAD now: the listing's head can predate an agent's newest commit.
-  const headOid = await resolveCommitOid(git, 'HEAD')
+  const headOid = missingCheckout
+    ? await resolveWorkspaceCleanupMissingCheckoutHeadOid(worktree, repoRefs)
+    : await resolveCommitOid(git, 'HEAD')
   if (!baseOid || !headOid) {
     return undefined
   }
@@ -102,13 +144,15 @@ async function readMergeEvidence(
   // The proof reads the branch ref, so it only speaks for HEAD while HEAD is still that branch.
   // Prove against the target alone: the default target list includes the worktree's HEAD, the branch itself.
   let branchAtHead: Promise<boolean> | undefined
+  const isBranchAtHead = (): Promise<boolean> =>
+    (branchAtHead ??=
+      branchName.length > 0
+        ? resolveCommitOid(git, `refs/heads/${branchName}`).then((oid) => oid === headOid)
+        : Promise.resolve(false))
   const headLandedIn = async (targetOid: string): Promise<boolean> =>
-    branchName.length > 0 &&
-    (await (branchAtHead ??= resolveCommitOid(git, `refs/heads/${branchName}`).then(
-      (oid) => oid === headOid
-    ))) &&
+    (await isBranchAtHead()) &&
     localBranchHasNoUnmergedChanges({
-      cwd: worktree.path,
+      cwd: gitCwd,
       branchName,
       targetRefs: [targetOid],
       refreshRemoteTargets: false,
@@ -117,14 +161,28 @@ async function readMergeEvidence(
   const headInDefaultBranch = aheadOfDefault === 0 || (await headLandedIn(baseOid))
   const review = readWorkspaceReviewPR(worktree, repo, prCache)
   const head = headOid.toLowerCase()
+  const reviewContainsHead =
+    review?.state === 'merged' &&
+    [review.headSha, review.confirmedContainedHeadOid].some(
+      (oid) => oid?.trim().toLowerCase() === head
+    )
   const mergedReview =
     review?.state === 'merged'
       ? {
           number: review.number,
           provider: 'github' as const,
-          containsHead: [review.headSha, review.confirmedContainedHeadOid].some(
-            (oid) => oid?.trim().toLowerCase() === head
-          )
+          containsHead: reviewContainsHead,
+          // aheadOfDefault === 0 already lands via Git ancestry; skip extra branch ref reads on already-merged rows.
+          ...(reviewContainsHead && aheadOfDefault > 0 && (await isBranchAtHead())
+            ? { headOid }
+            : {})
+        }
+      : undefined
+  const closedReview =
+    review?.state === 'closed'
+      ? {
+          number: review.number,
+          provider: 'github' as const
         }
       : undefined
   // Only worth proving when HEAD has not already landed another way.
@@ -141,12 +199,13 @@ async function readMergeEvidence(
     headInDefaultBranch,
     aheadOfDefault,
     ...(headInCoordinatorBranch !== undefined ? { headInCoordinatorBranch } : {}),
-    ...(mergedReview ? { mergedReview } : {})
+    ...(mergedReview ? { mergedReview } : {}),
+    ...(closedReview ? { closedReview } : {})
   }
 }
 
 /** First resolvable of worktree base, project base, repo default; a pinned OID is not a branch the work could land in. */
-async function resolveWorkspaceCleanupBaseOid(
+export async function resolveWorkspaceCleanupBaseOid(
   worktree: Worktree,
   repo: Repo,
   repoRefs: WorkspaceCleanupRepoRefs
@@ -193,6 +252,47 @@ async function resolveCommitOid(git: CleanupGit, ref: string): Promise<string | 
       (await git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).stdout.trim() || null
     )
   } catch {
+    return null
+  }
+}
+
+export async function readWorkspaceCleanupUnpushedCommitCount(
+  worktree: Worktree,
+  repo: Repo,
+  repoRefs: WorkspaceCleanupRepoRefs,
+  missingCheckout: boolean,
+  signal?: AbortSignal
+): Promise<number | null> {
+  try {
+    const cwd = missingCheckout ? repo.path : worktree.path
+    const result = await withWorkspaceCleanupTimeout(
+      async (timeoutSignal) => {
+        const commitRef = missingCheckout
+          ? await resolveWorkspaceCleanupMissingCheckoutHeadOid(worktree, repoRefs)
+          : 'HEAD'
+        if (!commitRef) {
+          return null
+        }
+        return gitExecFileAsync(['rev-list', '--count', commitRef, '--not', '--remotes'], {
+          cwd,
+          env: offlineGitEnv(),
+          admissionTier: 'background',
+          signal: timeoutSignal
+        })
+      },
+      WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
+      'Timed out checking unpushed commits.',
+      signal
+    )
+    if (!result) {
+      return null
+    }
+    const count = Number.parseInt(result.stdout.trim(), 10)
+    return Number.isFinite(count) ? count : null
+  } catch (error) {
+    if (error instanceof WorkspaceCleanupScanCancelledError) {
+      throw error
+    }
     return null
   }
 }

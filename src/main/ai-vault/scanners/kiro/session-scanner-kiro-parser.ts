@@ -4,7 +4,7 @@ import { wslGatedReadFile } from '../../../native-chat/transcript-filesystem/wsl
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { kiroTranscriptPathForMetadata } from '../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   createAccumulator,
   finalizeSession,
@@ -16,9 +16,12 @@ import type { FileWithMtime, SessionAccumulator } from '../../session-scanner-ty
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import type { SkippedTranscriptRecord } from '../../transcripts/session-transcript-record-budget'
 import { arrayValue, asRecord } from '../../parsing/session-record-fields'
-import { extractString } from '../../../../shared/trimmed-string'
+import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
-import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
+import {
+  extractContentText,
+  normalizeTitleText
+} from '../../parsing/session-scanner-text-normalization'
 
 type ParserSessionOptions = {
   executionHostId?: ExecutionHostId
@@ -76,6 +79,9 @@ function consumeKiroTranscriptLine(accumulator: SessionAccumulator, line: string
       const timestamp = asRecord(data.meta)?.timestamp
       updateTimeline(accumulator, timestamp)
       accumulator.messageCount++
+      if (!accumulator.title && !accumulator.fallbackTitle) {
+        accumulator.fallbackTitle = extractContentText(content)
+      }
       addSessionContent(accumulator, 'user', content, timestamp)
       break
     }
@@ -94,7 +100,11 @@ function consumeKiroTranscriptLine(accumulator: SessionAccumulator, line: string
 /** Exclude child sessions reached through their parent. */
 export function listedKiroMetadata(metadataContent: string): Record<string, unknown> | null {
   const metadata = parseJsonObject(metadataContent)
-  return metadata && !extractString(metadata.parent_session_id) ? metadata : null
+  return metadata &&
+    !extractString(metadata.parent_session_id) &&
+    !extractString(metadata.parentSessionId)
+    ? metadata
+    : null
 }
 
 function createKiroAccumulator(

@@ -1,18 +1,18 @@
 import { resolve as resolvePath } from 'node:path'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import { projectGroupIdFromRepoId } from '../../shared/folder-workspaces/folder-workspace-worktree'
-import { isFloatingWorkspaceId } from '../../shared/floating-workspace-worktree'
-import { parseWorkspaceKey } from '../../shared/workspace-scope'
+import { isFloatingWorkspaceId } from '../../shared/workspace/identity/floating-workspace-worktree'
+import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../shared/execution-host'
+} from '../../shared/execution-host/execution-host'
 import { readOrchestrationCompatibilityEvidence } from '../../shared/orchestration/orchestration-compatibility-evidence'
-import type { RuntimeWorktreeListResult } from '../../shared/runtime-worktree-contracts'
+import type { RuntimeWorktreeListResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { RuntimeClient } from '../runtime/client'
-import { RuntimeClientError } from '../runtime/types'
+import { RuntimeClientError } from '../runtime/connection/types'
 import { refuseUnresolvedOwner, type CatalogRow } from './workspace-catalog-row'
 import { createCwdContainment, isOnCallerFilesystem } from './caller-cwd-containment'
 
@@ -128,6 +128,15 @@ function enclosingWorkspaceOwners(
     }
   }
   return [...owners.values()]
+}
+
+/** More than one workspace owns cwd, so only the caller's own workspace can pick between them. */
+export function hasEnclosingOwnerTie(
+  catalog: readonly CatalogRow[],
+  cwd: string,
+  hostId: ExecutionHostId
+): boolean {
+  return enclosingWorkspaceOwners(catalog, cwd, hostId).length > 1
 }
 
 /** Workspace ownership stays separate from project inference: siblings can share a checkout. */

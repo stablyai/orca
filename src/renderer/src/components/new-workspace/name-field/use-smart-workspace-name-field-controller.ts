@@ -3,7 +3,7 @@ import {
   getActiveWorkspaceEmojiShortcode,
   searchWorkspaceEmojiShortcodes
 } from '@/lib/workspace/display/workspace-emoji-shortcodes'
-import type { StandardEmojiShortcodeEntry } from '../../../../../shared/emoji-shortcode-catalog'
+import type { StandardEmojiShortcodeEntry } from '../../../../../shared/text/emoji-shortcode-catalog'
 import type { SmartWorkspaceNameFieldProps } from './smart-workspace-name-field-model'
 import { useWorkItemSourceSearch } from '../source-search/use-work-item-source-search'
 import { useSmartWorkspaceFieldFocusControls } from './use-smart-workspace-field-focus-controls'
@@ -29,7 +29,13 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     },
     state: search
   })
-  const { value, selectedSource, disabled = false, onActiveSourceModeChange } = props
+  const {
+    value,
+    selectedSource,
+    disabled = false,
+    onActiveSourceModeChange,
+    onClearSelectedSource
+  } = props
   const { mode: sourceMode } = search
   // Why: the composer's value handler changes identity per keystroke; a stable wrapper lets the memoized emoji button skip re-renders.
   const handleEmojiPickerValueChange = useLatestHandler(props.onValueChange)
@@ -62,8 +68,11 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     onActiveSourceModeChange?.(sourceMode)
   }, [sourceMode, onActiveSourceModeChange])
   const handleModeChange = (mode: typeof search.mode): void => {
+    if (selectedSource !== null) {
+      onClearSelectedSource()
+    }
     search.setMode(mode)
-    if (!search.disabled && mode !== 'text' && selectedSource === null) {
+    if (!search.disabled && mode !== 'text') {
       focus.markSourcePopoverUserEngaged()
       focus.setOpen(true)
     } else {

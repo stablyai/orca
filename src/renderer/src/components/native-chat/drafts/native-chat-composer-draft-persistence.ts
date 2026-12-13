@@ -2,7 +2,7 @@
 
 import { basename } from '@/lib/path'
 import { isNativeChatKeptPastePath } from '../paste/native-chat-image-paste'
-import { isNativeChatPastedImagePath } from '../../../../../shared/native-chat/native-chat-image-label'
+import { isNativeChatPastedImagePath } from '../../../../../shared/native-chat/attachments/native-chat-image-label'
 import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
 import {
   dirtyScopes,
@@ -80,7 +80,7 @@ function savedForm(record: DraftRecord): StoredNativeChatComposerDraft | null {
       : image
   )
   const text = saved.text === unsavedText ? '' : saved.text
-  if (text === '' && images.length === 0) {
+  if (text === '' && images.length === 0 && !saved.targetSelection) {
     return null
   }
   return { ...saved, text, images }

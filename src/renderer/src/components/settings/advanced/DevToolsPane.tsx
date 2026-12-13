@@ -5,12 +5,13 @@ import { Badge } from '../../ui/badge'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { showDeleteWorktreeFailureToast } from '../../sidebar/workspace-actions/deletion/delete-worktree-failure-toast'
 import { showLocalBaseRefUpdateSuggestionToast } from '../../sidebar/workspace-creation/base-ref-update/local-base-ref-suggestion-toast'
-import { useOrcaProfileAuthStatusRefresh } from '@/hooks/use-orca-profile-auth-status-refresh'
+import { useOrcaProfileAuthStatusRefresh } from '@/components/orca-profiles/use-orca-profile-auth-status-refresh'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../OrcaSignInProgress'
+import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../orca-profiles/OrcaSignInProgress'
+import { appStoreActions } from '@/store/actions'
 
 const LONG_WORKSPACE_NAME = 'feature/dev-toast-layout-with-a-long-workspace-name'
 const DEV_TOAST_DESCRIPTION =
@@ -140,8 +141,8 @@ function showDeleteFailureToast(): void {
 function OrcaCloudDevSubsection(): React.JSX.Element {
   const t = useTranslate()
   const authStatus = useAppStore((s) => s.orcaProfileAuthStatus)
-  const signOut = useAppStore((s) => s.signOutCurrentOrcaProfile)
-  const refresh = useAppStore((s) => s.fetchOrcaProfileAuthStatus)
+  const signOut = appStoreActions.signOutCurrentOrcaProfile
+  const refresh = appStoreActions.fetchOrcaProfileAuthStatus
   const configured = authStatus?.configured === true
   const connected = authStatus?.state === 'connected'
   useOrcaProfileAuthStatusRefresh()

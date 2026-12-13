@@ -1,14 +1,16 @@
-import { textGenerationFailure } from '../../../shared/text-generation-failure-copy'
+import { StringDecoder } from 'node:string_decoder'
+import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
+import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
 import { killSourceControlAgentProcess } from './source-control-agent-termination'
-import { wslDistroForCommand } from '../../../shared/wsl-paths'
+import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { prepareWslPrompt, stageLocalPromptFiles } from '../prompts/source-control-prompt-files'
 import { producePromptRecords } from '../prompts/source-control-prompt-producer'
 import { argumentBudgetFailure } from './source-control-command-line-budget'
-import { removeTree } from '../../../shared/windows-transient-lock-removal'
+import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
 import { WindowsCmdLineBreakError } from '@orca/process-host/windows-command-line'
-import { WindowsCommandLineBudgetError } from '../../../shared/windows-command-line-budget'
-import { supervisedProviderSpawnFailure } from '../../provider-process/provider-spawn-failure-report'
+import { WindowsCommandLineBudgetError } from '../../../shared/shell/launch/windows-command-line-budget'
 import {
+  agentHostFailure,
   finalizeFromAgentOutput,
   userFacingUnsafeWindowsBatchArgs
 } from '../failures/source-control-agent-failure'
@@ -24,7 +26,6 @@ import {
 import type {
   InternalTextGenerationResult,
   LocalProcessExecution,
-  SpawnedSourceControlAgentProcess,
   LocalSourceControlPlanInput
 } from '../source-control-text-generation-types'
 
@@ -55,7 +56,7 @@ export function runLocalSourceControlPlan(
   const labelValue = { label: plan.label }
   const couldNotStart = textGenerationFailure('agentCouldNotStart', labelValue)
   const result = new Promise<InternalTextGenerationResult>((resolve) => {
-    let child: SpawnedSourceControlAgentProcess
+    let child: ReturnType<LocalSourceControlPlanInput['spawnAgent']>
     try {
       plan =
         guest?.plan ??
@@ -71,7 +72,10 @@ export function runLocalSourceControlPlan(
       }
       child = input.spawnAgent({
         binary: plan.binary,
-        args: plan.args,
+        args: plan.args.map(generationArgumentText),
+        literalArgIndices: plan.args.flatMap((arg, index) =>
+          typeof arg === 'string' ? [] : [index]
+        ),
         cwd,
         env: input.env,
         commandEnv: plan.env,
@@ -103,11 +107,12 @@ export function runLocalSourceControlPlan(
     const deadline = Date.now() + timeoutMs
     let stdout = ''
     let stderr = ''
+    const stdoutDecoder = new StringDecoder('utf8')
+    const stderrDecoder = new StringDecoder('utf8')
     let stdoutBytes = 0
     let stderrBytes = 0
     let outputLimitExceeded = false
     let settled = false
-    let canceledByUser = false
     const laneKey = localGenerationLaneKey(operation, cwd, laneId)
     let timer: ReturnType<typeof setTimeout> | null = null
     let terminal = false
@@ -142,7 +147,6 @@ export function runLocalSourceControlPlan(
       markClosedAfterTermination()
     }
     const cancel = (): void => {
-      canceledByUser = true
       startTermination()
       finalize({
         success: false,
@@ -156,7 +160,7 @@ export function runLocalSourceControlPlan(
       finalize({
         success: false,
         ...textGenerationFailure('timedOut', {
-          seconds: SOURCE_CONTROL_GENERATION_TIMEOUT_MS / 1000
+          seconds: Math.round(timeoutMs / 1000)
         })
       })
     }, timeoutMs)
@@ -168,7 +172,7 @@ export function runLocalSourceControlPlan(
         startTermination()
         return
       }
-      stdout += chunk.toString('utf-8')
+      stdout += stdoutDecoder.write(chunk)
     }
     const onStderrData = (chunk: Buffer): void => {
       if (settled) {
@@ -180,7 +184,7 @@ export function runLocalSourceControlPlan(
         startTermination()
         return
       }
-      stderr += chunk.toString('utf-8')
+      stderr += stderrDecoder.write(chunk)
     }
     const onError = (error: Error): void => {
       if (!child.pid) {
@@ -206,30 +210,22 @@ export function runLocalSourceControlPlan(
       stop.abort()
       child.off?.('close', onClose)
       markClosedAfterTermination()
-      if (canceledByUser) {
-        finalize({
-          success: false,
-          error: 'Generation canceled.',
-          canceled: true
-        })
+      if (settled) {
         return
       }
       if (outputLimitExceeded) {
         finalize({ success: false, ...textGenerationFailure('outputTooLarge', labelValue) })
         return
       }
-      const spawnFailure = supervisedProviderSpawnFailure(code, stderr)
-      if (spawnFailure?.thrown) {
-        console.error('[commit-message] Failed to spawn local generator:', spawnFailure.error)
-        finalize({ success: false, ...couldNotStart })
+      if (child.outcomeLost) {
+        finalize({ success: false, ...agentHostFailure(plan.label) })
         return
       }
-      if (spawnFailure) {
-        onError(spawnFailure.error)
-        return
-      }
-      finalize(
-        finalizeFromAgentOutput({
+      let outputResult: InternalTextGenerationResult
+      try {
+        stdout += stdoutDecoder.end()
+        stderr += stderrDecoder.end()
+        outputResult = finalizeFromAgentOutput({
           code,
           stdout,
           stderr,
@@ -237,7 +233,14 @@ export function runLocalSourceControlPlan(
           outputFormat: plan.outputFormat,
           operation
         })
-      )
+      } catch (error) {
+        console.error('[commit-message] Failed to parse local generator output:', error)
+        outputResult = {
+          success: false,
+          ...textGenerationFailure('agentReportedError', labelValue)
+        }
+      }
+      finalize(outputResult)
     }
     child.stdin?.on?.('error', (error: Error) => {
       if (active()) {

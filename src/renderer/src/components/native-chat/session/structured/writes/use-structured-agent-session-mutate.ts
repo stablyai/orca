@@ -1,9 +1,11 @@
+import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 // Give each press its own operation ID; join pending targeted Stops only for older hosts. Command settlement survives provider changes; late pane presentation does not.
 
 import { AGENT_SESSION_GOAL_CONTROL_COPY as GOAL_COPY } from '../../../../../../../shared/agent-session/view/agent-session-goal-control-copy'
 import { agentSessionGoalControlWords } from '../../goals/agent-session-goal-control-words'
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type { AgentSessionMutationResult } from '../../../../../../../shared/agent-session/agent-session-wire'
 import {
   agentSessionRefusalFailure,
@@ -11,9 +13,9 @@ import {
   agentSessionWriteKindForMethod as writeKind,
   type AgentSessionWriteFailure
 } from '../../../../../../../shared/agent-session/failures/agent-session-write-failure'
-import { structuredAgentSessionPayloadFingerprint } from '../../../../../../../shared/agent-session/lifecycle/structured-agent-session-mutation'
+import { structuredAgentSessionPayloadFingerprint } from '../../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { structuredSessionOperationId } from './structured-agent-session-operation-id'
-import type { RuntimeClientTarget } from '../../../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { supportsStructuredAgentSessionQuietRepeatedStop } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
@@ -23,6 +25,9 @@ import {
   joinStructuredAgentSessionStop,
   structuredAgentSessionStopIsJoinable
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-stop-join'
+import { useNativeChatViewRef } from '../../../pane/ownership/native-chat-view-memory'
+import { queueBatchBlockText } from '../../../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { QUEUE_BATCH_METHOD } from '../../../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 
 export type StructuredAgentSessionWriteOutcome<T> =
   | { kind: 'done'; value: T }
@@ -35,7 +40,12 @@ type ExecutionResult<T> = StructuredAgentSessionWriteOutcome<T> & {
   reportFailure?: (notice: string) => void
 }
 
-type WriteArgs = [method: string, fingerprintMethod: string, fields: Record<string, unknown>]
+type WriteArgs = [
+  method: string,
+  fingerprintMethod: string,
+  fields: Record<string, unknown>,
+  operationId?: string
+]
 
 export type StructuredAgentSessionWrite = <T>(
   ...args: WriteArgs
@@ -64,7 +74,7 @@ function notDone(
     kind: 'not-done',
     notice: agentSessionWriteFailureText(
       failure,
-      writeKind(fingerprintMethod, fields),
+      fingerprintMethod === QUEUE_BATCH_METHOD ? 'send' : writeKind(fingerprintMethod, fields),
       agentName ? { agentName } : {}
     ),
     failure,
@@ -86,15 +96,21 @@ export function useStructuredAgentSessionMutate(args: {
   capturePresentation: CaptureStructuredAgentSessionPresentation
 } {
   const { agentName, enabled = true, sessionId, stateRef, target } = args
-  const inFlightStops = useRef(new Map<string, Promise<ExecutionResult<unknown>>>())
+  // Kept with the chat tab: a view released mid-Stop joins the Stop already sent rather than sending another.
+  const inFlightStops = useNativeChatViewRef(
+    'inflight-stops',
+    new Map<string, Promise<ExecutionResult<unknown>>>()
+  )
   const presentation = useRef<object | null>(null)
   const hostKey = structuredAgentSessionHostKey(target)
-  useLayoutEffect(() => {
-    presentation.current = enabled ? {} : null
-    return () => {
-      presentation.current = null
-    }
-  }, [enabled, hostKey, sessionId])
+  useNativeChatPaneLifetimeEffect(
+    useCallback(() => {
+      presentation.current = enabled ? {} : null
+      return () => {
+        presentation.current = null
+      }
+    }, [enabled, hostKey, sessionId])
+  )
   const capturePresentation = useCallback(() => {
     const visit = presentation.current
     return () => visit !== null && presentation.current === visit
@@ -106,14 +122,15 @@ export function useStructuredAgentSessionMutate(args: {
       fingerprintMethod: string,
       fields: Record<string, unknown>,
       /** The fence when the press happened, read before any await, so a write never retargets. */
-      pressedFence: number
+      pressedFence: number,
+      operationId?: string
     ): Promise<ExecutionResult<T>> => {
       let result: AgentSessionMutationResult<T>
       try {
         result = await callStructuredAgentSession<AgentSessionMutationResult<T>>(target, method, {
           envelope: {
             sessionId,
-            clientOperationId: structuredSessionOperationId(),
+            clientOperationId: operationId ?? structuredSessionOperationId(),
             expectedRuntimeFence: pressedFence,
             payloadFingerprint: structuredAgentSessionPayloadFingerprint({
               method: fingerprintMethod,
@@ -142,7 +159,14 @@ export function useStructuredAgentSessionMutate(args: {
           agentName
         )
         const message = result.refusal.message
-        if (
+        const batchNotice =
+          fingerprintMethod === QUEUE_BATCH_METHOD &&
+          result.refusal.code === 'agent_session_operation_invalid'
+            ? queueBatchBlockText(message, translate)
+            : undefined
+        if (batchNotice) {
+          outcome.notice = batchNotice
+        } else if (
           fingerprintMethod === 'agentSession.threadGoal' &&
           (message === GOAL_COPY.settingsRejected ||
             message === GOAL_COPY.settingsUnconfirmed ||
@@ -166,16 +190,18 @@ export function useStructuredAgentSessionMutate(args: {
     const execute = async <T>(
       method: string,
       fingerprintMethod: string,
-      fields: Record<string, unknown>
+      fields: Record<string, unknown>,
+      operationId?: string
     ): Promise<ExecutionResult<T>> => {
       if (
         !structuredAgentSessionStopIsJoinable(fingerprintMethod, fields) ||
         (await supportsStructuredAgentSessionQuietRepeatedStop(target))
       ) {
-        return send<T>(method, fingerprintMethod, fields, pressedFence)
+        return send<T>(method, fingerprintMethod, fields, pressedFence, operationId)
       }
-      // Older hosts lack quiet repeated Stops; retain joining until none remain supported.
-      const key = `${hostKey}:${sessionId}:${method}:${JSON.stringify(fields)}`
+      // Older hosts lack quiet repeated Stops; retain joining until none remain supported. Only within one fence: a
+      // Stop pressed after the runtime moved on must reach the new runtime.
+      const key = `${hostKey}:${sessionId}:${pressedFence}:${method}:${JSON.stringify(fields)}`
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the key names the method and fields, so the joined promise is this very call and settles to its T.
       return joinStructuredAgentSessionStop(inFlightStops.current, key, () =>
         send<T>(method, fingerprintMethod, fields, pressedFence)
@@ -191,7 +217,7 @@ export function useStructuredAgentSessionMutate(args: {
       return outcome.kind === 'done' ? outcome.value : null
     }
     return { target, write: execute, mutate }
-  }, [capturePresentation, enabled, hostKey, send, sessionId, stateRef, target])
+  }, [capturePresentation, enabled, hostKey, inFlightStops, send, sessionId, stateRef, target])
 
   const write = useCallback(
     async <T>(...writeArgs: WriteArgs): Promise<StructuredAgentSessionWriteOutcome<T>> =>

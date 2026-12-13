@@ -1,16 +1,17 @@
 import {
   endedRunningAgentJournalToolCall,
   type AgentJournalRunningCallEnd
-} from '../../../../shared/agent-journal-tool-call-lifecycle'
+} from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import type {
   AgentJournalItemBody,
-  AgentJournalMessageItem
+  AgentJournalMessageItem,
+  AgentJournalPromptCancelCause
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import {
   isRunningAgentJournalTurn,
   readAgentJournalTurn
-} from '../../../../shared/agent-session/lifecycle/agent-session-turn-record'
+} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { cancelledJournalPromptBody } from './journal-prompt-body-bounds'
 import { endedJournalReasoning } from './journal-reasoning-row'
 
@@ -37,13 +38,16 @@ export function endedUnseenMessageBody(body: AgentJournalItemBody): AgentJournal
 /** Settle abandoned calls/prompts; null end leaves calls to their provider, and turn rows to their writer. */
 export function terminalAgentJournalBody(
   body: AgentJournalItemBody,
-  end: AgentJournalRunningCallEnd | null
+  end: AgentJournalRunningCallEnd | null,
+  cancelCause: AgentJournalPromptCancelCause
 ): AgentJournalItemBody | null {
   if (body.kind === 'tool-call') {
     return body.state === 'running' && end ? endedRunningAgentJournalToolCall(body, end) : null
   }
   if (body.kind === 'approval' || body.kind === 'question') {
-    return body.resolution.state === 'pending' ? cancelledJournalPromptBody(body) : null
+    return body.resolution.state === 'pending'
+      ? cancelledJournalPromptBody(body, cancelCause)
+      : null
   }
   return null
 }

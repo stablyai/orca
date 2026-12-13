@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Mic } from 'lucide-react'
-import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech-types'
+import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
 import { useAppStore } from '@/store/index'
 import { useVoiceMicrophoneTest } from './use-voice-microphone-test'
 import { VoiceMicrophoneTestPanel } from './VoiceMicrophoneTestPanel'
@@ -20,6 +20,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { cn } from '@/lib/class-names'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useVoiceMicrophoneDevices } from './use-voice-microphone-devices'
+import { speechModelLabel } from './speech-model-label'
 
 type VoiceMicrophoneSettingProps = {
   voiceSettings: VoiceSettings
@@ -306,7 +307,7 @@ export function VoiceMicrophoneSetting({
         phase={test.phase}
         heard={test.heard}
         level={test.meter.level}
-        modelLabel={readyModel?.label}
+        modelLabel={readyModel ? speechModelLabel(readyModel, t) : undefined}
         microphoneError={microphoneAccessErrorMessage}
         onStop={test.stopRecording}
         onSkip={test.skipPlayback}

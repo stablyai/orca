@@ -8,7 +8,9 @@ import {
 
 type BundledScript = { code: string; moduleIds: string[] }
 
-// Unminified preload keeps dependency JSDoc whose em dashes would force two-byte storage in every renderer.
+const SANDBOXED_MINIFY: 'oxc' | false = process.env.ORCA_UNMINIFIED_MAIN === '1' ? false : 'oxc'
+
+// Keep ASCII escapes so V8 stores preload scripts as one-byte strings in every renderer.
 export const ONE_BYTE_UNMINIFIED_OUTPUT = {
   charset: 'ascii',
   comments: { legal: true, annotation: true, jsdoc: false }
@@ -18,8 +20,16 @@ const GUEST_PRELOADS = [
   { entry: 'src/preload/browser-extension-preload.ts', fileName: 'browser-extension-preload.js' },
   { entry: 'src/preload/browser-guest.ts', fileName: 'browser-guest-preload.js' },
   {
-    entry: 'src/preload/browser-passkey-request.ts',
-    fileName: 'browser-passkey-request-preload.js'
+    entry: 'src/preload/browser-offscreen-page.ts',
+    fileName: 'browser-offscreen-page-preload.js'
+  },
+  {
+    entry: 'src/preload/browser-shared-worker-guard.ts',
+    fileName: 'browser-shared-worker-guard-preload.js'
+  },
+  {
+    entry: 'src/preload/browser-system-dialogs.ts',
+    fileName: 'browser-system-dialogs-preload.js'
   },
   { entry: 'src/preload/doc-preview-link.ts', fileName: 'doc-preview-link-preload.js' },
   { entry: 'src/preload/plugin-frame-guest.ts', fileName: 'plugin-frame-guest-preload.js' }
@@ -49,7 +59,7 @@ async function bundleScript(
     logLevel: 'silent',
     build: {
       write: false,
-      minify: false,
+      minify: SANDBOXED_MINIFY,
       target: 'es2022',
       lib: {
         entry: resolve(entry),
@@ -89,14 +99,21 @@ export function createSandboxedScriptBundlesPlugin(): Plugin {
   return {
     name: 'orca-sandboxed-script-bundles',
     async buildStart() {
-      for (const script of [WORKER_SHIM, CONTENT_SCRIPT, ...GUEST_PRELOADS]) {
-        const { entry, fileName } = script
-        const format = GUEST_PRELOADS.includes(script) ? 'cjs' : 'iife'
-        const { code, moduleIds } = await bundleScript(entry, fileName, format)
-        for (const id of moduleIds) {
+      const scripts = [WORKER_SHIM, CONTENT_SCRIPT, ...GUEST_PRELOADS]
+      const results = await Promise.all(
+        scripts.map((script) => {
+          const format = GUEST_PRELOADS.includes(script) ? 'cjs' : 'iife'
+          return bundleScript(script.entry, script.fileName, format).then((bundled) => ({
+            fileName: script.fileName,
+            bundled
+          }))
+        })
+      )
+      for (const { fileName, bundled } of results) {
+        for (const id of bundled.moduleIds) {
           this.addWatchFile(id)
         }
-        this.emitFile({ type: 'asset', fileName, source: code })
+        this.emitFile({ type: 'asset', fileName, source: bundled.code })
       }
     }
   }

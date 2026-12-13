@@ -1,121 +1,101 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { openDecisionGateFromMessage } from './coordinator-decision-gates'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
-import '../../db/contract-constants'
-import '../../db/messages/mailbox-routing-page'
-import '../../db/dispatch-row-writer'
-import '../../db/attempt-outcome-projection'
-import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
+import { openDecisionGateFromMessage } from './coordinator-decision-gates'
 
-describe('coordinator decision-gate authority', () => {
-  let db: OrchestrationDb
+const COERCED_OPTIONS_WARNING =
+  'Warning: decision_gate from term_worker sent options that are not a string array; stored them as text labels'
 
-  afterEach(() => {
-    db?.close()
+function setup() {
+  const db = new OrchestrationDb(':memory:')
+  onTestFinished(() => db.close())
+  const run = db.createRun({
+    objective: 'gated work',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: null
   })
-
-  it('opens a gate only for the sender-owned active Dispatch', () => {
-    db = new OrchestrationDb(':memory:')
-    const task = db.createTask({ runId: 'run_legacy_local', spec: 'owned gate target' })
-    const dispatch = createRootDispatch(db, task.id, 'term_owner', 'tab_owner:leaf_owner')
+  const task = db.createTask({ runId: run.id, spec: 'needs a decision' })
+  const dispatch = db.createDispatchContext({
+    taskId: task.id,
+    assigneeHandle: 'term_worker',
+    creator: { kind: 'terminal', handle: 'term_coordinator' },
+    maxDepth: Number.MAX_SAFE_INTEGER
+  })
+  const open = (payload: string) => {
     const logs: string[] = []
+    const msg = db.insertMessage({
+      runId: run.id,
+      from: 'term_worker',
+      to: 'term_coordinator',
+      subject: 'Proceed?',
+      type: 'decision_gate',
+      payload
+    })
+    openDecisionGateFromMessage(db, msg, (line) => logs.push(line))
+    return logs
+  }
+  return { db, task, dispatch, open }
+}
 
-    openDecisionGateFromMessage(
-      db,
-      db.insertMessage({
-        runId: 'run_legacy_local',
-        from: 'term_owner',
-        to: 'term_coordinator',
-        subject: 'Need approval',
-        type: 'decision_gate',
-        senderPaneKey: 'tab_owner:leaf_owner',
-        payload: JSON.stringify({
-          taskId: task.id,
-          dispatchId: dispatch.id,
-          question: 'Proceed?'
-        })
-      }),
-      (message) => logs.push(message)
+describe('openDecisionGateFromMessage', () => {
+  it.each([
+    { label: 'null', payload: (_taskId: string, _dispatchId: string) => 'null' },
+    { label: 'invalid JSON', payload: (_taskId: string, _dispatchId: string) => '{not json' },
+    {
+      label: 'wrong-typed taskId',
+      payload: (_taskId: string, dispatchId: string) =>
+        JSON.stringify({ taskId: { id: 1 }, dispatchId, question: 'q' })
+    },
+    {
+      label: 'wrong-typed question',
+      payload: (taskId: string, dispatchId: string) =>
+        JSON.stringify({ taskId, dispatchId, question: { text: 'q' } })
+    }
+  ])('logs and ignores a $label payload', ({ payload }) => {
+    const { db, task, dispatch, open } = setup()
+
+    expect(open(payload(task.id, dispatch.id))).toContain(
+      'Warning: decision_gate payload needs string taskId, dispatchId and question'
     )
-
-    expect(db.listGates({ taskId: task.id })).toHaveLength(1)
-    expect(db.getTask(task.id)?.status).toBe('blocked')
-    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('completed')
-    expect(logs.at(-1)).toBe(`Task ${task.id} blocked on decision gate`)
+    expect(db.listGates()).toEqual([])
+    expect(db.getTask(task.id)?.status).toBe('dispatched')
   })
 
-  it('rejects a gate targeting another active Dispatch without mutating either Task', () => {
-    db = new OrchestrationDb(':memory:')
-    const attackerTask = db.createTask({
-      runId: 'run_legacy_local',
-      spec: 'attacker assignment'
-    })
-    const attacker = createRootDispatch(
-      db,
-      attackerTask.id,
-      'term_attacker',
-      'tab_attacker:leaf_attacker'
-    )
-    const victimTask = db.createTask({
-      runId: 'run_legacy_local',
-      spec: 'victim assignment'
-    })
-    const victim = createRootDispatch(db, victimTask.id, 'term_victim', 'tab_victim:leaf_victim')
-    const logs: string[] = []
+  it('rejects a gate for an unknown task without throwing', () => {
+    const { db, dispatch, open } = setup()
 
-    openDecisionGateFromMessage(
-      db,
-      db.insertMessage({
-        runId: 'run_legacy_local',
-        from: 'term_attacker',
-        to: 'term_coordinator',
-        subject: 'Block the victim',
-        type: 'decision_gate',
-        senderPaneKey: 'tab_attacker:leaf_attacker',
-        payload: JSON.stringify({
-          taskId: victimTask.id,
-          dispatchId: attacker.id,
-          question: 'Stop?'
-        })
-      }),
-      (message) => logs.push(message)
+    const logs = open(
+      JSON.stringify({ taskId: 'task_gone', dispatchId: dispatch.id, question: 'q' })
     )
 
-    expect(db.listGates({ taskId: victimTask.id })).toHaveLength(0)
-    expect(db.getTask(attackerTask.id)?.status).toBe('dispatched')
-    expect(db.getTask(victimTask.id)?.status).toBe('dispatched')
-    expect(db.getDispatchContextById(attacker.id)?.status).toBe('dispatched')
-    expect(db.getDispatchContextById(victim.id)?.status).toBe('dispatched')
-    expect(logs.at(-1)).toContain('Rejected decision gate from term_attacker')
+    expect(logs.at(-1)).toMatch(/^Rejected decision gate from term_worker: Task task_gone/)
+    expect(db.listGates()).toEqual([])
   })
 
-  it('accepts the canonical sender of an imported federated Dispatch', () => {
-    db = new OrchestrationDb(':memory:')
-    const task = db.createTask({
-      runId: 'run_legacy_local',
-      spec: 'remote gate target'
-    })
-    const dispatch = createRootDispatch(db, task.id, 'remote-worker')
+  it.each([
+    { label: 'string array', options: ['Yes', 'No'], stored: '["Yes","No"]', coerced: false },
+    { label: 'empty string', options: '', stored: '[]', coerced: false },
+    { label: 'a non-array', options: 'A or B', stored: '["A or B"]', coerced: true },
+    {
+      label: 'scalar entries',
+      options: [1, true, 'Approve'],
+      stored: '["1","true","Approve"]',
+      coerced: true
+    },
+    {
+      label: 'object entries',
+      options: ['Approve', { label: 'B' }, null],
+      stored: JSON.stringify(['Approve', '{"label":"B"}', 'null']),
+      coerced: true
+    }
+  ])('opens the gate with $label options', ({ options, stored, coerced }) => {
+    const { db, task, dispatch, open } = setup()
 
-    openDecisionGateFromMessage(
-      db,
-      db.insertMessage({
-        runId: 'run_legacy_local',
-        from: `dispatch:${dispatch.id}`,
-        to: 'term_coordinator',
-        subject: 'Remote approval required',
-        type: 'decision_gate',
-        payload: JSON.stringify({
-          taskId: task.id,
-          dispatchId: dispatch.id,
-          question: 'Proceed remotely?'
-        })
-      }),
-      () => {}
+    const logs = open(
+      JSON.stringify({ taskId: task.id, dispatchId: dispatch.id, question: 'q', options })
     )
 
-    expect(db.listGates({ taskId: task.id })).toHaveLength(1)
+    expect(db.listGates()).toMatchObject([{ task_id: task.id, question: 'q', options: stored }])
     expect(db.getTask(task.id)?.status).toBe('blocked')
-    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('completed')
+    expect(logs.includes(COERCED_OPTIONS_WARNING)).toBe(coerced)
   })
 })

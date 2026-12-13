@@ -14,5 +14,13 @@
     }
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-fixture.ts", "harmonyos"]
+  "exclude": [
+    "node_modules",
+    "android",
+    "ios",
+    "harmonyos",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.test-fixture.ts"
+  ]
 }

@@ -1,6 +1,6 @@
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { GitHubIssueUpdate } from '../../../../../../shared/issue-mutation-types'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { GitHubIssueUpdate } from '../../../../../../shared/work-items/issue-mutation-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import React, { useState, useMemo, useCallback } from 'react'
 import {
@@ -9,7 +9,7 @@ import {
   updateTaskPageGitHubStatusLocalState
 } from '@/components/task-page/github/issue-status/task-page-github-status-state'
 import { useAppStore } from '@/store/index'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
 import {

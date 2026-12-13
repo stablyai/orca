@@ -1,23 +1,31 @@
-import type { RuntimeDesktopWindowStatus } from '../../../shared/runtime-session-contracts'
+import type { RuntimeDesktopWindowStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 type ActivationGateState = Exclude<RuntimeDesktopWindowStatus, 'available' | 'openable'> | 'ready'
 
+export type DesktopActivationRequest = { background?: boolean }
+
 export type ServeDesktopActivationGate = {
   getState: () => ActivationGateState
-  requestActivation: () => void
+  requestActivation: (request?: DesktopActivationRequest) => void
   markReady: () => void
   markBlocked: (reason: string) => void
 }
 
 export const SERVE_DESKTOP_ACTIVATION_BLOCKED_REASON = 'persistent PTY provider unavailable'
+export const SERVE_OWN_VIRTUAL_DISPLAY_BLOCKED_REASON = 'serve runs on its own virtual display'
 
 /** Fail closed unless daemon-backed PTYs can survive desktop promotion and renderer reattachment (#8457). */
 export function settleServeDesktopActivation(
   gate: ServeDesktopActivationGate,
-  options: { hasPersistentPtyProvider: boolean }
+  options: { hasPersistentPtyProvider: boolean; onOwnVirtualDisplay: boolean }
 ): void {
   if (!options.hasPersistentPtyProvider) {
     gate.markBlocked(SERVE_DESKTOP_ACTIVATION_BLOCKED_REASON)
+    return
+  }
+  // Nobody sees a window on Orca's own Xvfb, and it keeps rendering until serve restarts (#64575).
+  if (options.onOwnVirtualDisplay) {
+    gate.markBlocked(SERVE_OWN_VIRTUAL_DISPLAY_BLOCKED_REASON)
     return
   }
   gate.markReady()
@@ -30,29 +38,38 @@ export function releaseDesktopActivationAfter<TArgs extends unknown[], TResult>(
 ): (...args: TArgs) => TResult {
   return (...args) => {
     const result = open(...args)
-    gate?.markReady()
+    if (result instanceof Promise) {
+      void result.then(
+        () => gate?.markReady(),
+        () => {}
+      )
+    } else {
+      gate?.markReady()
+    }
     return result
   }
 }
 
 export function createServeDesktopActivationGate(options: {
   initialState: 'initializing' | 'ready'
-  activateWindow: () => void
+  activateWindow: (request: DesktopActivationRequest) => void
   onBlocked?: (reason: string) => void
 }): ServeDesktopActivationGate {
   let state: ActivationGateState = options.initialState
-  let pendingActivation = false
+  let pendingActivation: DesktopActivationRequest | null = null
   let blockedReason = 'desktop activation is unavailable'
 
   return {
     getState: () => state,
-    requestActivation: () => {
+    requestActivation: (request = {}) => {
       if (state === 'ready') {
-        options.activateWindow()
+        options.activateWindow(request)
         return
       }
       if (state === 'initializing') {
-        pendingActivation = true
+        // Any queued user activation keeps its claim to the foreground.
+        const background = request.background === true && pendingActivation?.background !== false
+        pendingActivation = { background }
         return
       }
       options.onBlocked?.(blockedReason)
@@ -63,8 +80,9 @@ export function createServeDesktopActivationGate(options: {
       }
       state = 'ready'
       if (pendingActivation) {
-        pendingActivation = false
-        options.activateWindow()
+        const request = pendingActivation
+        pendingActivation = null
+        options.activateWindow(request)
       }
     },
     markBlocked: (reason) => {
@@ -74,7 +92,7 @@ export function createServeDesktopActivationGate(options: {
       state = 'blocked'
       blockedReason = reason
       if (pendingActivation) {
-        pendingActivation = false
+        pendingActivation = null
         options.onBlocked?.(blockedReason)
       }
     }

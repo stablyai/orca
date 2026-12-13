@@ -4,7 +4,8 @@ import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import {
   createRecentlyClosedTabPositionIndex,
-  restoreRecentlyClosedTabPosition
+  restoreRecentlyClosedTabPosition,
+  type RecentlyClosedTabPosition
 } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
@@ -20,12 +21,13 @@ import {
 } from '../tabs/untitled-file-cleanup'
 import { unifiedTabsKeepWorktreeSelected } from '../tabs/unified-tabs-keep-worktree-selected'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   afterPendingTabs,
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import type { AppState } from '../../../types'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 export function createRecentlyClosedEditorTabs(
   set: EditorSet,
@@ -45,16 +47,33 @@ export function createRecentlyClosedEditorTabs(
         }
       }))
       const { position, reopenId, ...file } = next
+      const groups = get().groupsByWorktree[worktreeId] ?? []
+      // A collapsed split's indices describe a group that no longer exists; reopen where an untargeted open would.
+      const placement =
+        position?.groupId === undefined || groups.some((group) => group.id === position.groupId)
+          ? position
+          : undefined
+      const tabIdsBeforeReopen = new Set(
+        (get().unifiedTabsByWorktree[worktreeId] ?? []).map(({ id }) => id)
+      )
       // Switch point: main opens a new tab at its old place in one command.
       const restoredFileId = get().openFile(file, {
-        targetGroupId: position?.groupId,
+        targetGroupId: placement?.groupId,
         placementWorkspaceId: worktreeId,
         reopenId,
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN && position?.groupIndex !== undefined
-          ? { groupIndex: position.groupIndex }
+        ...(ORCA_LAYOUT_OWNER_IS_MAIN && placement?.groupIndex !== undefined
+          ? { groupIndex: placement.groupIndex }
           : {})
       })
-      restoreRecentlyClosedTabPosition(get, worktreeId, restoredFileId, position)
+      const drawnTab = (get().unifiedTabsByWorktree[worktreeId] ?? []).find(
+        (tab) => tab.entityId === restoredFileId && !tabIdsBeforeReopen.has(tab.id)
+      )
+      restoreRecentlyClosedTabPosition(
+        get,
+        worktreeId,
+        restoredFileId,
+        reopenedEditorTabPosition(placement, position?.isPinned === true, drawnTab)
+      )
       return true
     },
 
@@ -271,6 +290,18 @@ export function createRecentlyClosedEditorTabs(
       }
     }
   }
+}
+
+/** Pins only a tab this reopen drew, in its group; an open that focused an existing copy leaves that copy's pin alone. */
+function reopenedEditorTabPosition(
+  placement: RecentlyClosedTabPosition | undefined,
+  wasPinned: boolean,
+  drawnTab: Pick<Tab, 'groupId'> | undefined
+): RecentlyClosedTabPosition | undefined {
+  const unpinned = placement && { ...placement, isPinned: false }
+  return wasPinned && drawnTab
+    ? { ...unpinned, groupId: drawnTab.groupId, isPinned: true }
+    : unpinned
 }
 
 export function closedEditorTabOrder(

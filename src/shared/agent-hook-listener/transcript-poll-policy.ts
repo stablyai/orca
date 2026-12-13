@@ -1,9 +1,10 @@
+import { agentSubagentsEqual } from '../agent-status/contracts/agent-status-subagent-snapshot'
 import type { AgentHookSource } from './transport/agent-hook-relay'
 import type { AgentHookEventPayload } from './listener-event'
 import type { HookListenerState } from './listener-state'
 import { hasCodexTranscriptSubagents } from './providers/codex/codex-state'
 import { hasMuseSessionLog } from './providers/muse/muse-events'
-import { hasPendingCodexSubagentIdentity } from '../codex-subagent-roster'
+import { hasPendingCodexSubagentIdentity } from './providers/codex/codex-subagent-roster'
 import { parseHookEnvelope } from './hook-envelope'
 
 export function shouldPollHookTranscript(
@@ -89,8 +90,10 @@ export function transcriptPollUpdate<T extends AgentHookEventPayload>(
       ? { ...polled, hasExplicitPrompt: undefined, hookEventName: undefined }
       : undefined
   }
-  const subagentsChanged =
-    JSON.stringify(polled.payload.subagents) !== JSON.stringify(original.payload.subagents)
+  const subagentsChanged = !agentSubagentsEqual(
+    polled.payload.subagents,
+    original.payload.subagents
+  )
   const leadChanged =
     polled.payload.mainAgent?.state !== original.payload.mainAgent?.state ||
     polled.payload.mainAgent?.outcome !== original.payload.mainAgent?.outcome

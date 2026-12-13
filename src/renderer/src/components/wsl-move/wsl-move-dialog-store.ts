@@ -17,6 +17,7 @@ import type {
 import type { LazyChunkRecoveryReloadOutcome } from '@/app-shell/startup/lazy-chunk-recovery-reload'
 import { useAppStore } from '@/store/index'
 import { collectWslMoveSleptPaneBindings } from './wsl-move-slept-pane-bindings'
+import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
 
 /** Projects listed with a checkbox; from main's whole-distro preview, or the catalog fallback. */
 export type WslMoveCandidates = { repoIds: string[]; folderWorkspaceIds: string[] }
@@ -33,6 +34,8 @@ export type WslMoveDialogState =
       selected: WslMoveRowRef[]
       /** The preview of `selected`; null while it is being checked. */
       preview: WslMovePreview | null
+      /** How it was opened, so checking a refused distro again keeps "only this project". */
+      opened?: Omit<WslMoveOpenRequest, 'distro'>
     }
   | {
       stage: 'running'
@@ -56,8 +59,8 @@ export type WslMoveDialogState =
 
 export type WslMoveOpenRequest = {
   distro: string
-  /** Opened from one project: only it starts checked. Otherwise every project does. */
-  only?: WslMoveRowRef
+  /** Opened from some projects: only they start checked. Otherwise every project does. */
+  only?: WslMoveRowRef | readonly WslMoveRowRef[]
   /** Fallback list when main refuses the whole-distro preview. */
   catalogCandidates?: () => WslMoveCandidates
 }
@@ -174,9 +177,11 @@ export async function openWslMoveDialog(request: WslMoveOpenRequest): Promise<vo
     candidates = request.catalogCandidates()
   }
   const all = refsOf(candidates)
-  const only = request.only
-  // Opened from one project that cannot move: check nothing; "Not moving" says why.
-  const selected = only ? all.filter((ref) => ref.kind === only.kind && ref.id === only.id) : all
+  const only = request.only === undefined ? undefined : [request.only].flat()
+  // Opened from projects that cannot move: check nothing; "Not moving" says why.
+  const selected = only
+    ? all.filter((ref) => only.some((wanted) => ref.kind === wanted.kind && ref.id === wanted.id))
+    : all
   const wholeDistro = selected.length === all.length && distroPreview.outcome === 'ready'
   setDialog({
     stage: 'preview',
@@ -184,7 +189,8 @@ export async function openWslMoveDialog(request: WslMoveOpenRequest): Promise<vo
     candidates,
     distroPreview,
     selected,
-    preview: wholeDistro || selected.length === 0 ? distroPreview : null
+    preview: wholeDistro || selected.length === 0 ? distroPreview : null,
+    opened: { only: request.only, catalogCandidates: request.catalogCandidates }
   })
   if (!wholeDistro && selected.length > 0) {
     await recheckWslMove()
@@ -197,9 +203,9 @@ export async function recheckWslMove(): Promise<void> {
   if (dialog.stage !== 'preview') {
     return
   }
-  // Nothing listed (the distro preview was refused): check the whole distro again.
+  // Nothing listed (the distro preview was refused): check the whole distro again, as it was opened.
   if (dialog.candidates.repoIds.length + dialog.candidates.folderWorkspaceIds.length === 0) {
-    await openWslMoveDialog({ distro: dialog.distro })
+    await openWslMoveDialog({ ...dialog.opened, distro: dialog.distro })
     return
   }
   const token = ++previewToken
@@ -239,6 +245,8 @@ export async function startWslMove(): Promise<void> {
     return
   }
   const { distro, selected } = dialog
+  // Main moves only if the drives still map where this preview read them.
+  const fromPreview = wslMoveStartFieldsOf(dialog.preview)
   ++previewToken
   setDialog({ stage: 'running', distro, selected, progress: null, cancel: 'idle' })
   const unsubscribe = window.api.wslMove.onProgress((progress) => {
@@ -251,7 +259,8 @@ export async function startWslMove(): Promise<void> {
   try {
     result = await window.api.wslMove.start({
       ...requestOf(distro, selected),
-      sleptPanes: collectWslMoveSleptPaneBindings(useAppStore.getState())
+      sleptPanes: collectWslMoveSleptPaneBindings(useAppStore.getState()),
+      ...fromPreview
     })
   } catch (error) {
     // The IPC itself failed; main's own failures arrive as results.

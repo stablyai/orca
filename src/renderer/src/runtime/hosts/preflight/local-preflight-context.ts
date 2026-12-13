@@ -1,5 +1,5 @@
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/constants'
-import { parseWslUncPath } from '../../../../../shared/wsl-paths'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { deriveGlobalWindowsRuntimeDefaultFromLegacySettings } from '../../../../../shared/execution-host/project-runtime-legacy-migration'
 import { getWorkspaceRuntimePreference } from '../../../../../shared/execution-host/project-runtime-preference'
 import { resolveProjectExecutionRuntime } from '../../../../../shared/execution-host/project-execution-runtime'
@@ -7,12 +7,13 @@ import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/ex
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
-import { projectMatchesRepo } from '../../../../../shared/project-repo-match'
+} from '../../../../../shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { projectMatchesRepo } from '../../../../../shared/project/project-repo-match'
 import { getIndexedRepoMap, getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { defaultScopeHost } from '../selection/default-creation-host'
 import { getLocalProjectRuntimeWorkspace } from '../wsl/local-project-runtime-workspace'
+import { getMultiRepoFolder, getMultiRepoFolderRuntime } from './local-folder-runtime-context'
 import { getActiveWorkspaceOwnerTarget } from '../../../lib/workspace/ownership/resolved-worktree-execution-host'
 import { getEnvironmentRuntimeContextKey } from '../observations/provider-runtime-context'
 import { getRendererAppPlatform } from '../../../app-shell/platform/renderer-app-platform'
@@ -27,7 +28,7 @@ import type {
 } from './local-preflight-context-cache'
 import './local-preflight-context-key'
 import type { AppState } from '@/store/types'
-import type { Repo } from '../../../../../shared/repo-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 
 type LocalProjectRuntimeState = Pick<
@@ -62,7 +63,7 @@ export function getLocalProjectExecutionRuntimeContext(
     !worktree &&
     parseWorkspaceKey(worktreeId ?? state.activeWorktreeId ?? '')?.type === 'folder'
   ) {
-    return undefined
+    return getMultiRepoFolderRuntime(state, worktreeId, appPlatform, wslContext)
   }
   const repo = resolvedTarget?.repo ?? getLocalRuntimeRepoForWorktree(state, worktree)
   if (!isLocalRuntimeRepo(repo) || !isLocalRuntimeWorktree(worktree)) {
@@ -261,10 +262,9 @@ function getLocalPreflightWslDistro(
   const activeWorktree = getLocalProjectRuntimeWorkspace(state, worktreeId)
   const repo = getLocalRuntimeRepoForWorktree(state, activeWorktree)
   if (!isLocalRuntimeRepo(repo) || !isLocalRuntimeWorktree(activeWorktree)) {
-    return null
+    return getWslDistroFromPath(getMultiRepoFolder(state, worktreeId)?.folderPath)
   }
-  const activePath = activeWorktree?.path ?? repo.path
-  return getWslDistroFromPath(activePath)
+  return getWslDistroFromPath(activeWorktree?.path ?? repo.path)
 }
 
 function getLocalRuntimeRepoForWorktree(

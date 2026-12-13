@@ -3,6 +3,7 @@ import { NativeChatMessageList } from '../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
+import { NativeChatWorkerDockFrame } from '../tools/tasks/dock/NativeChatWorkerDockFrame'
 import {
   NativeChatWorkerApprovalReceipt,
   NativeChatWorkerApprovalStack
@@ -50,7 +51,7 @@ function approval(
   }
 }
 
-const bash = { title: 'Allow Bash?', detail: command, reason }
+const bash = { title: 'Allow Bash?', tool: 'Bash', detail: command, reason }
 const github = worker('github-install-dialog')
 const docs = worker('docs-copy-pass')
 // Far enough out that the countdown line always renders.
@@ -141,7 +142,11 @@ export const answered = defineFixture({
         }),
         closed('i', { by: 'unknown', decision: null, reason: null, reasonDelivered: false })
       ].map((entry) => (
-        <NativeChatWorkerApprovalReceipt key={entry.approval.approvalId} entry={entry} />
+        <NativeChatWorkerApprovalReceipt
+          key={entry.approval.approvalId}
+          entry={entry}
+          target={target}
+        />
       ))}
     </div>
   )
@@ -201,11 +206,15 @@ function pane(
           {
             key: allowed.approval.approvalId,
             at: Date.parse(allowed.at),
-            node: <NativeChatWorkerApprovalReceipt entry={allowed} />
+            node: <NativeChatWorkerApprovalReceipt entry={allowed} target={target} />
           }
         ]}
       />
-      <NativeChatWorkerApprovalStack approvals={stack} target={target} />
+      {stack.length ? (
+        <NativeChatWorkerDockFrame>
+          <NativeChatWorkerApprovalStack approvals={stack} target={target} />
+        </NativeChatWorkerDockFrame>
+      ) : null}
       {ownPrompt ? (
         <NativeChatApprovalCard
           approval={{
@@ -240,13 +249,9 @@ export const twoOpenWithOwnPromptShort = defineFixture({
   render: () => pane([openBash, openDocs], true, 'h-[520px]')
 })
 
-// The click's outcome where the card was, for the moment before it moves into the transcript.
-export const settling = defineFixture({
-  width: 760,
-  render: () =>
-    pane([
-      closed('settled', { by: 'person', decision: 'allow', reason: null, reasonDelivered: false })
-    ])
-})
-
 export const receiptInPlace = defineFixture({ width: 760, render: () => pane([]) })
+
+export const openWithOwnPromptNarrow = defineFixture({
+  width: 360,
+  render: () => pane([openBash], true, 'h-[1000px]')
+})

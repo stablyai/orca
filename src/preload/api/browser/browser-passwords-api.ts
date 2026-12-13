@@ -1,5 +1,5 @@
 import type {
-  BrowserPasswordCopyResult,
+  BrowserPasswordProtectedActionResult,
   BrowserPasswordEntrySummary,
   BrowserPasswordFieldBlurEvent,
   BrowserPasswordFieldFocusEvent,
@@ -11,7 +11,7 @@ import type {
   BrowserPasswordSavePrompt,
   BrowserPasswordSavePromptResponse,
   BrowserPasswordsStatus
-} from '../../../shared/browser-passwords-types'
+} from '../../../shared/browser/passwords/browser-passwords-types'
 
 type ProfileArgs = { browserProfileId: string }
 type EntryArgs = ProfileArgs & { entryId: string }
@@ -26,8 +26,8 @@ export type BrowserPasswordsApi = {
   updateEntry: (
     args: EntryArgs & Omit<BrowserPasswordEntryInput, 'site'>
   ) => Promise<BrowserPasswordEntryEditResult>
-  deleteAll: (args: ProfileArgs) => Promise<boolean>
-  copyPassword: (args: EntryArgs) => Promise<BrowserPasswordCopyResult>
+  deleteAll: (args: ProfileArgs) => Promise<BrowserPasswordProtectedActionResult>
+  copyPassword: (args: EntryArgs) => Promise<BrowserPasswordProtectedActionResult>
   deleteEntry: (args: EntryArgs) => Promise<boolean>
   listNever: (args: ProfileArgs) => Promise<string[] | null>
   removeNever: (args: ProfileArgs & { origin: string }) => Promise<boolean>

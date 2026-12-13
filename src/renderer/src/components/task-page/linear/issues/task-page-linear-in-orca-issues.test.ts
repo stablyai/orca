@@ -1,74 +1,48 @@
 import { describe, expect, it } from 'vitest'
+import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
+import { filterLinearIssuesBySearchQuery } from './task-page-linear-in-orca-issues'
 
-import { collectLinkedLinearIssueRefsFromWorktrees } from './task-page-linear-in-orca-issues'
+const makeIssue = (
+  identifier: string,
+  title: string,
+  teamName: string,
+  assigneeName?: string
+): LinearIssue => ({
+  id: identifier,
+  identifier,
+  title,
+  url: `https://linear.app/team/issue/${identifier}`,
+  state: { name: 'Todo', type: 'unstarted', color: '#888' },
+  team: { id: 'team-1', name: teamName, key: 'TEAM' },
+  labels: [],
+  labelIds: [],
+  ...(assigneeName ? { assignee: { id: 'user-1', displayName: assigneeName } } : {}),
+  priority: 0,
+  updatedAt: '2026-01-01T00:00:00Z'
+})
 
-describe('collectLinkedLinearIssueRefsFromWorktrees', () => {
-  it('dedupes linked Linear identifiers case-insensitively', () => {
+describe('filterLinearIssuesBySearchQuery', () => {
+  it('matches NFD-stored fields with NFC queries and vice versa', () => {
+    const issues = [
+      makeIssue('TEAM-1', 'Café crash'.normalize('NFD'), 'Core'),
+      makeIssue('TEAM-2', 'Login bug', 'Münich'.normalize('NFD'), 'José'.normalize('NFD')),
+      makeIssue('TEAM-3', 'Résumé upload'.normalize('NFC'), 'Docs')
+    ]
+
     expect(
-      collectLinkedLinearIssueRefsFromWorktrees([
-        { linkedLinearIssue: 'ENG-1', linkedLinearIssueWorkspaceId: 'ws-a' },
-        { linkedLinearIssue: 'eng-1', linkedLinearIssueWorkspaceId: null },
-        { linkedLinearIssue: 'ENG-2', linkedLinearIssueWorkspaceId: 'ws-b' },
-        { linkedLinearIssue: null, linkedLinearIssueWorkspaceId: null },
-        { linkedLinearIssue: '  ', linkedLinearIssueWorkspaceId: 'ws-a' }
-      ])
-    ).toEqual([
-      { identifier: 'ENG-1', workspaceId: 'ws-a' },
-      { identifier: 'ENG-2', workspaceId: 'ws-b' }
-    ])
-  })
-
-  it('prefers a concrete workspace id when later worktrees provide one', () => {
+      filterLinearIssuesBySearchQuery(issues, 'café'.normalize('NFC')).map((i) => i.identifier)
+    ).toEqual(['TEAM-1'])
     expect(
-      collectLinkedLinearIssueRefsFromWorktrees([
-        { linkedLinearIssue: 'ENG-1', linkedLinearIssueWorkspaceId: null },
-        { linkedLinearIssue: 'ENG-1', linkedLinearIssueWorkspaceId: 'ws-a' }
-      ])
-    ).toEqual([{ identifier: 'ENG-1', workspaceId: 'ws-a' }])
-  })
-
-  it('keeps identical identifiers from different Linear workspaces distinct', () => {
+      filterLinearIssuesBySearchQuery(issues, 'josé'.normalize('NFC')).map((i) => i.identifier)
+    ).toEqual(['TEAM-2'])
     expect(
-      collectLinkedLinearIssueRefsFromWorktrees([
-        { linkedLinearIssue: 'ENG-1', linkedLinearIssueWorkspaceId: 'ws-a' },
-        { linkedLinearIssue: 'ENG-1', linkedLinearIssueWorkspaceId: 'ws-b' }
-      ])
-    ).toEqual([
-      { identifier: 'ENG-1', workspaceId: 'ws-a' },
-      { identifier: 'ENG-1', workspaceId: 'ws-b' }
-    ])
-  })
-
-  it('resolves URL organization scope and excludes archived worktrees', () => {
+      filterLinearIssuesBySearchQuery(issues, 'münich'.normalize('NFC')).map((i) => i.identifier)
+    ).toEqual(['TEAM-2'])
     expect(
-      collectLinkedLinearIssueRefsFromWorktrees(
-        [
-          {
-            linkedLinearIssue: 'https://linear.app/acme/issue/eng-1/title',
-            linkedLinearIssueWorkspaceId: null
-          },
-          { linkedLinearIssue: 'ENG-2', isArchived: true }
-        ],
-        {
-          workspaces: [{ id: 'ws-a', organizationUrlKey: 'acme' }]
-        }
-      )
-    ).toEqual([{ identifier: 'ENG-1', workspaceId: 'ws-a', organizationUrlKey: 'acme' }])
-  })
-
-  it('filters by selected workspace when worktrees carry workspace ids', () => {
-    expect(
-      collectLinkedLinearIssueRefsFromWorktrees(
-        [
-          { linkedLinearIssue: 'ENG-1', linkedLinearIssueWorkspaceId: 'ws-a' },
-          { linkedLinearIssue: 'ENG-2', linkedLinearIssueWorkspaceId: 'ws-b' },
-          { linkedLinearIssue: 'ENG-3', linkedLinearIssueWorkspaceId: null }
-        ],
-        { workspaceId: 'ws-a' }
-      )
-    ).toEqual([
-      { identifier: 'ENG-1', workspaceId: 'ws-a' },
-      { identifier: 'ENG-3', workspaceId: null }
+      filterLinearIssuesBySearchQuery(issues, 'résumé'.normalize('NFD')).map((i) => i.identifier)
+    ).toEqual(['TEAM-3'])
+    expect(filterLinearIssuesBySearchQuery(issues, 'cafe').map((i) => i.identifier)).toEqual([
+      'TEAM-1'
     ])
   })
 })

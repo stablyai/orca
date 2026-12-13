@@ -1,5 +1,7 @@
+import { onAgentsRefreshedOnHost } from '../../preflight/agents-refreshed-on-host'
+import { onManagedRuntimeReleasesChanged } from '../../node-runtime/managed-runtime-installation'
 import { onLiveAccount } from './agent-model-catalog-running-account'
-import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/agent-session-conversation-view'
+import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { readAccountList } from './agent-model-catalog-account-list'
 import { captureAgentModelCatalogRead } from './agent-model-catalog-operation'
@@ -24,8 +26,9 @@ import {
   agentModelCatalogMemoryBinding,
   type AgentModelCatalogBinding
 } from './agent-model-catalog-snapshot'
-import { PrioritySemaphore } from '../../../shared/priority-semaphore'
+import { AgentModelCatalogAdmission } from './agent-model-catalog-admission'
 import {
+  AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS,
   AGENT_MODEL_CATALOG_PICKER_WAIT_MS,
   waitForAgentModelCatalogRead,
   waitWithinAgentModelCatalogRead
@@ -34,9 +37,19 @@ import {
 export function createAgentModelCatalogService(
   deps: AgentModelCatalogServiceDeps
 ): AgentModelCatalogService {
+  const unbindRefresh = onAgentsRefreshedOnHost((userInitiated) =>
+    deps.store.refreshInputs(userInitiated)
+  )
+  // Retire bound scopes when Orca's installed copy changes, and clear missing-CLI failures on any settle.
+  const unbindReleases = onManagedRuntimeReleasesChanged((agent, releaseChanged) => {
+    if (releaseChanged) {
+      deps.store.expireLaunchScopes((catalogAgent) => catalogAgent === agent)
+    }
+    deps.store.refreshInputs(false)
+  })
   const tasks = new Set<Promise<unknown>>()
   const lifetime = new AbortController()
-  const admission = new PrioritySemaphore(2)
+  const admission = new AgentModelCatalogAdmission()
 
   const bindings = new Map<string, AgentModelCatalogBinding>()
   const requestKey = agentModelCatalogRequestKey.bind(null, deps)
@@ -78,9 +91,18 @@ export function createAgentModelCatalogService(
     const operation = params.operation ?? captureRead(params)
     await waitWithinAgentModelCatalogRead(operation, lookup.request(params, operation)?.done)
   }
+  const flush = (params: AgentModelCatalogReadParams) => {
+    const bound = memoryBinding(params)
+    if (!params.savedOnly && bound?.current()) {
+      deps.store.flushProgress(bound.fingerprint)
+    }
+  }
   return {
     captureRead,
-    snapshot,
+    snapshot: (params) => {
+      flush(params)
+      return snapshot(params)
+    },
     demand: async (params) => {
       if (!params.savedOnly) {
         await demand(params)
@@ -108,7 +130,7 @@ export function createAgentModelCatalogService(
           params,
           reader: { deadline, signal: operation.signal },
           store: deps.store,
-          refresh: lookup.request(params, operation),
+          refresh: () => lookup.request(params, operation),
           binding: () => bindings.get(requestKey(params))
         })
       }
@@ -118,6 +140,7 @@ export function createAgentModelCatalogService(
         expired && params.operation?.current({ ignoreDeadline: true })
           ? { ...params, operation: undefined }
           : params
+      flush(answerParams)
       const result = snapshot(answerParams)
       const answer = lifetime.signal.aborted
         ? result
@@ -133,6 +156,27 @@ export function createAgentModelCatalogService(
       // Expiring a reader cannot settle the listing, including for clients predating waitExpired.
       return { ...answer, waitExpired: true }
     },
+    async demandAndRead(params) {
+      const operation = params.operation ?? captureRead(params)
+      const refresh = lookup.request(params, operation)
+      let inputsChecked = !refresh
+      void refresh?.inputsChecked.then(() => {
+        inputsChecked = true
+      })
+      // Inputs this refresh finds changed already report their listing; the listing is never waited on.
+      const inputCheckDeadline = Date.now() + AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS
+      await waitWithinAgentModelCatalogRead(
+        {
+          deadline: Math.min(operation.deadline ?? Infinity, inputCheckDeadline),
+          signal: operation.signal
+        },
+        refresh?.inputsChecked
+      )
+      const settled = inputsChecked || !operation.current()
+      const answer = await this.read(params)
+      // The refresh may still find its inputs changed, so the client follows with a waiting read.
+      return settled ? answer : { ...answer, listingInProgress: true }
+    },
     recordLiveListing: live.recordLiveListing,
     async prewarm() {
       await prewarmAgentModelCatalog(deps, lifetime.signal, (params) => this.read(params))
@@ -140,6 +184,8 @@ export function createAgentModelCatalogService(
     async stop() {
       lifetime.abort()
       unbindRetirement()
+      unbindRefresh()
+      unbindReleases()
       retireContext()
       deps.store.clearPartialAttempts()
       await Promise.allSettled(tasks)
@@ -160,7 +206,12 @@ function expireAgentModelCatalogBoundFailure(
       agent: record.provider,
       sessionId: record.sessionId,
       inSessionWorkspace: true,
-      records: { record: view, scoped: onLiveAccount(deps, view), savedOnly: false }
+      records: {
+        record: view,
+        scoped: onLiveAccount(deps, view),
+        savedOnly: false,
+        live: !!deps.liveAccountHome?.(record.sessionId)
+      }
     })
   )
   if (bound?.current() && source?.() !== false) {

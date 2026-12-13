@@ -1,18 +1,35 @@
 import { describe, expect, it } from 'vitest'
 import { readSvgIntrinsicSize } from './svg-document'
 
+const SIZE = { width: 640, height: 480 }
+const XMLNS = 'xmlns="http://www.w3.org/2000/svg"'
+
 describe('readSvgIntrinsicSize', () => {
   it.each([
-    ['<svg viewBox="0 0 1200 240">', { width: 1200, height: 240 }],
-    ['<svg width="100%" height="100%" viewBox="0 0 1200 240">', { width: 1200, height: 240 }],
-    ['<svg width="24" height="24" viewBox="0 0 48 48">', { width: 24, height: 24 }],
-    ["<svg width='1in' height='72pt'>", { width: 96, height: 96 }],
-    ['<svg width="600" viewBox="0,0,1200,240">', { width: 600, height: 120 }],
     [
-      '<?xml version="1.0"?>\n<svg\n  xmlns="http://www.w3.org/2000/svg"\n  viewBox="0 0 10 20"\n>',
-      { width: 10, height: 20 }
+      'a quoted > before the size',
+      `<svg ${XMLNS} aria-label="A > B" width="640" height="480"></svg>`
+    ],
+    [
+      'an svg tag inside a leading comment',
+      `<!-- <svg width="1" height="1"> --><svg ${XMLNS} width="640" height="480"/>`
+    ],
+    [
+      'a size inside another attribute value',
+      `<svg ${XMLNS} aria-label='w width="1" height="1"' width="640" height="480"/>`
+    ],
+    [
+      'a prolog with a declaration, instruction and internal subset',
+      `<?xml version="1.0"?>\n<?xml-stylesheet href="a.css" note="<svg width='1' height='1'>"?>\n` +
+        `<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [\n` +
+        `  <!ENTITY e "<svg width='1' height='1'>">\n  <!-- ]> <svg width="1" height="1"> -->\n]>\n` +
+        `<svg:svg xmlns:svg="http://www.w3.org/2000/svg" width="640" height="480"/>`
     ]
-  ])('sizes %s', (markup, size) => {
-    expect(readSvgIntrinsicSize(markup)).toEqual(size)
+  ])('reads the root size past %s', (_, markup) => {
+    expect(readSvgIntrinsicSize(markup)).toEqual(SIZE)
+  })
+
+  it('has no size for an unterminated comment', () => {
+    expect(readSvgIntrinsicSize(`<!-- <svg width="640" height="480">`)).toBeNull()
   })
 })

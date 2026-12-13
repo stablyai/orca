@@ -1,138 +1,212 @@
 import { describe, expect, it } from 'vitest'
 import type { AutomationRun } from './automation-run'
-import { findReusableAutomationRun } from './automation-session-reuse'
+import {
+  findReusableAutomationRun,
+  type AutomationSessionReuseCandidate,
+  type AutomationSessionReuseStatus
+} from './automation-session-reuse'
 
-function run(overrides: Partial<AutomationRun>): AutomationRun {
-  const createdAt = overrides.createdAt ?? 1
+function makeRun(overrides: Partial<AutomationRun> & { workspaceId?: string } = {}): AutomationRun {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reuse reads only these fields.
   return {
-    id: 'run-1',
-    automationId: 'auto-1',
-    title: 'Run 1',
-    scheduledFor: 1,
+    id: 'previous',
+    automationId: 'automation',
+    workspaceId: 'repo::C:/app',
     status: 'completed',
-    trigger: 'manual',
-    workspaceId: 'wt-1',
-    workspaceDisplayName: 'Workspace',
-    sessionKind: 'terminal',
-    chatSessionId: null,
-    terminalSessionId: 'tab-1',
-    terminalPaneKey: 'tab-1:leaf-1',
-    terminalPtyId: 'pty-1',
-    outputSnapshot: null,
-    precheckResult: null,
-    usage: null,
-    error: null,
-    startedAt: createdAt,
-    dispatchedAt: createdAt,
-    createdAt,
+    terminalPaneKey: 'pane',
+    terminalPtyId: 'pty',
+    createdAt: 1,
+    startedAt: null,
+    dispatchedAt: 100,
     ...overrides
-  }
+  } as AutomationRun
 }
 
-function find(
-  runs: AutomationRun[],
-  options: {
-    status?: { state: string; agentType?: string }
-    livePtyIds?: string[]
-  } = {}
-): string | null {
-  const livePtyIds = new Set(options.livePtyIds ?? runs.map((entry) => entry.terminalPtyId))
-  const statusesByPaneKey = new Map(
-    runs.map((entry) => [
-      entry.terminalPaneKey,
-      options.status ?? { state: 'done', agentType: 'claude' }
-    ])
-  )
+function reuse(
+  savedWorkspaceId: string,
+  worktreeId: string,
+  status: AutomationSessionReuseStatus | undefined = { state: 'done', agentType: 'claude' }
+): AutomationSessionReuseCandidate<string> {
   return findReusableAutomationRun({
-    automationId: 'auto-1',
+    automationId: 'automation',
     agentId: 'claude',
-    worktreeId: 'wt-1',
-    target: { hostId: 'local', repoId: 'repo-1', path: '/repo' },
-    currentRunId: 'run-current',
-    runs,
-    agentStatusForPane: (paneKey) => statusesByPaneKey.get(paneKey),
-    liveSession: (candidate) => (livePtyIds.has(candidate.terminalPtyId) ? candidate.id : null)
+    worktreeId,
+    target: { hostId: 'local', repoId: 'repo', path: 'C:/app' },
+    currentRunId: 'current',
+    runs: [makeRun({ workspaceId: savedWorkspaceId })],
+    agentStatusForPane: () => status,
+    liveSession: () => 'session'
   })
 }
 
-describe('automation session reuse selection', () => {
-  it('picks the newest completed run of this automation in this workspace', () => {
-    expect(
-      find([
-        run({ id: 'run-old', terminalPaneKey: 'tab-old:leaf-1', createdAt: 1 }),
-        run({ id: 'run-new', createdAt: 2 }),
-        run({ id: 'run-current', status: 'dispatching', createdAt: 3 }),
-        run({ id: 'run-other-automation', automationId: 'auto-2', createdAt: 4 }),
-        run({
-          id: 'run-other-workspace',
-          workspaceId: 'wt-2',
-          terminalPaneKey: 'tab-wt-2:leaf-1',
-          createdAt: 5
-        })
-      ])
-    ).toBe('run-new')
+describe('automation terminal reuse across drive-separator spellings', () => {
+  it('reuses a run saved under the other spelling of the same worktree', () => {
+    expect(reuse('repo::C:\\app', 'repo::C:/app')).toEqual({ kind: 'reuse', session: 'session' })
+    expect(reuse('repo::C:/app', 'repo::C:\\app')).toEqual({ kind: 'reuse', session: 'session' })
   })
 
-  it('falls back to an older run when the newer one no longer holds its PTY', () => {
+  it('still never reuses another worktree', () => {
+    expect(reuse('repo::C:\\other', 'repo::C:/app')).toEqual({ kind: 'none' })
+  })
+})
+
+describe('automation terminal reuse candidate classification', () => {
+  function classify(
+    runs: readonly AutomationRun[],
+    statusByPane: Record<string, AutomationSessionReuseStatus | undefined>,
+    livePanes: ReadonlySet<string> = new Set(['pane', 'pane-new', 'pane-old'])
+  ): AutomationSessionReuseCandidate<string> {
+    return findReusableAutomationRun({
+      automationId: 'automation',
+      agentId: 'claude',
+      worktreeId: 'repo::C:/app',
+      target: { hostId: 'local', repoId: 'repo', path: 'C:/app' },
+      currentRunId: 'current',
+      runs,
+      agentStatusForPane: (paneKey) => statusByPane[paneKey],
+      liveSession: (run) => (livePanes.has(run.terminalPaneKey) ? run.terminalPaneKey : null)
+    })
+  }
+
+  it('reuses done and monitoring panes whose main agent is done', () => {
     expect(
-      find(
-        [
-          run({
-            id: 'run-old',
-            terminalPaneKey: 'tab-old:leaf-1',
-            terminalPtyId: 'pty-old',
-            createdAt: 1
-          }),
-          run({ id: 'run-new', createdAt: 2 })
-        ],
-        { livePtyIds: ['pty-old'] }
-      )
-    ).toBe('run-old')
+      classify([makeRun()], {
+        pane: {
+          state: 'working',
+          workingMode: 'monitoring',
+          agentType: 'claude',
+          mainAgent: { state: 'done' }
+        }
+      })
+    ).toEqual({ kind: 'reuse', session: 'pane' })
   })
 
-  it('orders panes by dispatch, not creation: a run created first may dispatch last', () => {
-    // run-early waited in its precheck while run-late dispatched into the pane and finished.
-    expect(
-      find([
-        run({ id: 'run-late', createdAt: 2, dispatchedAt: 3 }),
-        run({ id: 'run-early', status: 'dispatch_failed', createdAt: 1, dispatchedAt: 4 })
-      ])
-    ).toBeNull()
-    expect(
-      find([
-        run({ id: 'run-early', createdAt: 1, dispatchedAt: 4 }),
-        run({ id: 'run-late', status: 'dispatch_failed', createdAt: 2, dispatchedAt: 3 })
-      ])
-    ).toBe('run-early')
+  it.each<[string, AutomationSessionReuseStatus]>([
+    ['working non-monitoring', { state: 'working', agentType: 'claude' }],
+    ['waiting on approval', { state: 'waiting', agentType: 'claude' }],
+    ['blocked', { state: 'blocked', agentType: 'claude' }],
+    [
+      'monitoring whose main agent is still working',
+      {
+        state: 'working',
+        workingMode: 'monitoring',
+        agentType: 'claude',
+        mainAgent: { state: 'working' }
+      }
+    ],
+    [
+      'monitoring with a pending Claude task wakeup notification',
+      {
+        state: 'working',
+        workingMode: 'monitoring',
+        claudeTaskWakeupPending: 'notification',
+        agentType: 'claude',
+        mainAgent: { state: 'done' }
+      }
+    ]
+  ])('classifies %s as busy', (_label, status) => {
+    expect(classify([makeRun()], { pane: status })).toEqual({ kind: 'busy', session: 'pane' })
   })
 
-  it('never picks a pane whose newest run is still working in it', () => {
+  it('short-circuits on a live dispatched newest pane before any older idle pane', () => {
+    const runs = [
+      makeRun({
+        id: 'old',
+        status: 'completed',
+        terminalPaneKey: 'pane-old',
+        terminalPtyId: 'pty-old',
+        dispatchedAt: 100
+      }),
+      makeRun({
+        id: 'new',
+        status: 'dispatched',
+        terminalPaneKey: 'pane-new',
+        terminalPtyId: 'pty-new',
+        dispatchedAt: 200
+      })
+    ]
     expect(
-      find([
-        run({ id: 'run-done', createdAt: 1 }),
-        run({ id: 'run-working', status: 'dispatched', createdAt: 2 })
-      ])
-    ).toBeNull()
+      classify(runs, {
+        'pane-old': { state: 'done', agentType: 'claude' },
+        'pane-new': { state: 'done', agentType: 'claude' }
+      })
+    ).toEqual({ kind: 'busy', session: 'pane-new' })
   })
 
-  it('never picks an older record of a pane a newer run since used', () => {
+  it('classifies a live completed pane with missing or stale non-done status as unreported', () => {
+    expect(classify([makeRun()], {})).toEqual({ kind: 'unreported', session: 'pane' })
     expect(
-      find([
-        run({ id: 'run-done', createdAt: 1 }),
-        run({ id: 'run-reused-failed', status: 'dispatch_failed', createdAt: 2 })
-      ])
-    ).toBeNull()
+      classify([makeRun()], {
+        pane: { state: 'working', agentType: 'claude', freshNonDone: false }
+      })
+    ).toEqual({ kind: 'unreported', session: 'pane' })
+    expect(
+      classify([makeRun()], {
+        pane: {
+          state: 'working',
+          workingMode: 'monitoring',
+          agentType: 'claude',
+          mainAgent: { state: 'done' },
+          freshNonDone: false
+        }
+      })
+    ).toEqual({ kind: 'unreported', session: 'pane' })
   })
 
-  it('does not reuse legacy runs without exact pane and PTY identity', () => {
-    expect(find([run({ terminalPaneKey: null })])).toBeNull()
-    expect(find([run({ terminalPtyId: null })])).toBeNull()
+  it('returns none for exited PTYs or panes running a different agent', () => {
+    expect(
+      classify([makeRun()], { pane: { state: 'done', agentType: 'claude' } }, new Set())
+    ).toEqual({ kind: 'none' })
+    expect(classify([makeRun()], { pane: { state: 'done', agentType: 'codex' } })).toEqual({
+      kind: 'none'
+    })
+  })
+})
+
+describe('automation terminal reuse of a pane its last run left watching', () => {
+  const lead = { stateStartedAt: 1 }
+  it('reuses a pane whose finished turn left only background shells running', () => {
+    expect(
+      reuse('repo::C:/app', 'repo::C:/app', {
+        state: 'working',
+        workingMode: 'monitoring',
+        agentType: 'claude',
+        mainAgent: { ...lead, state: 'done' }
+      })
+    ).toEqual({ kind: 'reuse', session: 'session' })
   })
 
-  it.each([
-    ['a working agent', { state: 'working', agentType: 'claude' }],
-    ['another agent', { state: 'done', agentType: 'codex' }]
-  ])('rejects a pane holding %s', (_label, status) => {
-    expect(find([run({})], { status })).toBeNull()
+  it('never reuses a pane whose agent is working, missing mainAgent, or about to wake', () => {
+    expect(
+      reuse('repo::C:/app', 'repo::C:/app', {
+        state: 'working',
+        workingMode: 'monitoring',
+        agentType: 'claude',
+        mainAgent: { ...lead, state: 'working' }
+      })
+    ).toEqual({ kind: 'busy', session: 'session' })
+    expect(
+      reuse('repo::C:/app', 'repo::C:/app', {
+        state: 'working',
+        workingMode: 'monitoring',
+        agentType: 'claude'
+      })
+    ).toEqual({ kind: 'busy', session: 'session' })
+    expect(
+      reuse('repo::C:/app', 'repo::C:/app', {
+        state: 'working',
+        agentType: 'claude',
+        mainAgent: { ...lead, state: 'done' }
+      })
+    ).toEqual({ kind: 'busy', session: 'session' })
+    expect(
+      reuse('repo::C:/app', 'repo::C:/app', {
+        state: 'working',
+        workingMode: 'monitoring',
+        agentType: 'claude',
+        mainAgent: { ...lead, state: 'done' },
+        claudeTaskWakeupPending: 'notification'
+      })
+    ).toEqual({ kind: 'busy', session: 'session' })
   })
 })

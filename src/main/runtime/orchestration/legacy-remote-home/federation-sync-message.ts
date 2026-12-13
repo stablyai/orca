@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   MESSAGE_TYPES,
   type MessagePriority,
@@ -7,6 +8,10 @@ import {
 } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
 import { parseFederatedWorkerReportPayload } from './federation-worker-report-payload'
+import {
+  encodeTurnFailureResult,
+  PROVIDER_TURN_FAILURE_KIND
+} from '../db/dispatch-context/dispatch-worker-result'
 
 export type RelayedMessage = {
   from: string
@@ -15,6 +20,8 @@ export type RelayedMessage = {
   type: MessageType
   priority: MessagePriority
   threadId: string | null
+  /** The message a reply answers; an older worker's Orca omits it. */
+  replyTo?: string
   payload: string | null
 }
 
@@ -48,6 +55,7 @@ export function parseRelayedMessage(payload: string): RelayedMessage {
     priority:
       message.priority === 'high' || message.priority === 'urgent' ? message.priority : 'normal',
     threadId: typeof message.threadId === 'string' ? message.threadId : null,
+    ...(typeof message.replyTo === 'string' ? { replyTo: message.replyTo } : {}),
     payload: typeof message.payload === 'string' ? message.payload : null
   }
 }
@@ -85,40 +93,47 @@ export function parseFederatedLifecycle(
       reason: `Federated report does not match Dispatch ${dispatchId}.`
     }
   }
+  const report = {
+    outcome: payload.outcome,
+    messageId,
+    reportedBy: `dispatch:${dispatchId}`,
+    subject: message.subject,
+    body: message.body,
+    completedBy: `dispatch:${dispatchId}`,
+    filesModified: payload.filesModified,
+    reportPath: payload.reportPath,
+    completedAt: new Date().toISOString()
+  }
   return {
     kind: 'worker_report',
     taskId: payload.taskId,
     outcome: payload.outcome,
-    result: JSON.stringify({
-      provenance: 'worker_report',
-      outcome: payload.outcome,
-      messageId,
-      reportedBy: `dispatch:${dispatchId}`,
-      subject: message.subject,
-      body: message.body,
-      completedBy: `dispatch:${dispatchId}`,
-      filesModified: payload.filesModified,
-      reportPath: payload.reportPath,
-      completedAt: new Date().toISOString()
-    })
+    result:
+      payload.outcome === 'failed' &&
+      payload.failureKind === PROVIDER_TURN_FAILURE_KIND &&
+      messageId.startsWith('msg_stop_')
+        ? encodeTurnFailureResult({ ...report, failureKind: payload.failureKind })
+        : JSON.stringify({ provenance: 'worker_report', ...report })
   }
 }
 
 // Decode untrusted peer pages before import to report malformed input as an orchestration error.
-export const PulledRelayPage = z
-  .object({
-    runtimeEpoch: z.string().min(1),
-    items: z.array(
-      z
-        .object({
-          dispatch_id: z.string(),
-          direction: z.literal('to_home'),
-          sequence: z.number(),
-          message_id: z.string(),
-          kind: z.string(),
-          payload: z.string()
-        })
-        .passthrough()
-    )
-  })
-  .passthrough()
+export const PulledRelayPage = lazyZodSchema(() =>
+  z
+    .object({
+      runtimeEpoch: z.string().min(1),
+      items: z.array(
+        z
+          .object({
+            dispatch_id: z.string(),
+            direction: z.literal('to_home'),
+            sequence: z.number(),
+            message_id: z.string(),
+            kind: z.string(),
+            payload: z.string()
+          })
+          .passthrough()
+      )
+    })
+    .passthrough()
+)

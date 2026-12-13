@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, Star } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
@@ -59,8 +60,8 @@ export function TaskPageJiraFavouriteFilters({
       <PopoverTrigger asChild>
         <Button
           variant="outline"
-          size="sm"
-          className="max-w-64"
+          size="toolbar"
+          className="max-w-44"
           title={active?.name}
           aria-label={
             active
@@ -71,7 +72,7 @@ export function TaskPageJiraFavouriteFilters({
           }
         >
           <Star />
-          <span className="truncate">
+          <span className="truncate @max-[40rem]/rail-page:hidden">
             {active ? active.name : t('jira.favourites.label', 'Jira favourites')}
           </span>
         </Button>
@@ -128,7 +129,10 @@ export function TaskPageJiraFavouriteFilters({
                 {t('jira.favourites.loading', 'Loading favourites…')}
               </p>
             ) : (
-              <Command label={t('jira.favourites.label', 'Jira favourites')}>
+              <Command
+                label={t('jira.favourites.label', 'Jira favourites')}
+                filter={composedCommandFilter}
+              >
                 <CommandInput placeholder={t('jira.favourites.find', 'Find a Jira favourite')} />
                 <CommandList
                   label={t('jira.favourites.label', 'Jira favourites')}

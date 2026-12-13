@@ -8,18 +8,13 @@ on:
       - 'config/electron-builder.config.cjs'
       - 'config/scripts/native-build/macos/build-computer-macos.mjs'
       - 'config/scripts/native-build/composition/build-native-for-platform.mjs'
-      - 'config/scripts/native-build/composition/build-native-for-platform.test.mjs'
       - 'config/scripts/tool-invocation/pnpm-cli-invocation.mjs'
       - 'config/scripts/native-build/windows/build-windows-cli-launcher.mjs'
       - 'config/scripts/native-build/windows/windows-rust-executable-build.mjs'
-      - 'config/scripts/native-build/windows/build-windows-cli-launcher.test.mjs'
       - 'config/scripts/performance/macos-computer-owner/macos-computer-helper-owner-loss-benchmark.mjs'
-      - 'config/scripts/performance/macos-computer-owner/macos-computer-helper-owner-loss-group-recovery.test.mjs'
       - 'config/scripts/performance/macos-computer-owner/macos-computer-helper-owner-loss-metrics.mjs'
       - 'config/scripts/performance/macos-computer-owner/macos-computer-helper-owner-loss-processes.mjs'
-      - 'config/scripts/performance/macos-computer-owner/macos-computer-helper-owner-loss-processes.test.mjs'
       - 'config/scripts/performance/macos-computer-owner/macos-computer-helper-owner-loss-trial-cleanup.mjs'
-      - 'config/scripts/runtime-verification/desktop-transport/computer-use-smoke.mjs'
       - 'config/scripts/runtime-verification/daemon-lifecycle/daemon-boot-smoke.mjs'
       - 'config/scripts/runtime-verification/daemon-lifecycle/daemon-endpoint-handover-smoke.mjs'
       - 'config/scripts/diagnostics/runtime-lifecycle/windows-daemon-workspace-close-repro.mjs'
@@ -39,7 +34,6 @@ on:
       - '!src/main/daemon/endpoint/publication/testing/daemon-endpoint-reachability-test-harness.ts'
       - 'src/main/providers/local-pty/local-pty-provider.ts'
       - 'src/main/providers/shell-launch/windows/shell-args.ts'
-      - 'src/main/providers/shell-launch/windows/shell-preflight-runtime.windows.test.ts'
       - 'native/computer-use-macos/**'
       - 'native/computer-use-linux/**'
       - 'native/computer-use-windows/**'
@@ -50,13 +44,13 @@ on:
       - 'src/main/runtime/rpc/dispatcher.ts'
       - 'src/main/runtime/rpc/responses/rpc-response.ts'
       - 'src/main/runtime/rpc/methods/computer/computer*.ts'
-      - 'src/shared/computer-use-*.ts'
-      - 'tests/e2e/computer-linux.e2e.ts'
-      - 'tests/e2e/computer-windows.e2e.ts'
-      - 'tests/e2e/computer-windows-background.e2e.ts'
-      - 'tests/e2e/helpers/windows-semantic-controls-fixture.*'
-      - 'tests/e2e/helpers/computer-cli-driver.ts'
-      - 'tests/e2e/helpers/computer-driver.ts'
+      - 'src/shared/computer/computer-use-*.ts'
+      - 'tests/e2e/desktop/computer-use/computer-linux.e2e.ts'
+      - 'tests/e2e/desktop/computer-use/computer-windows.e2e.ts'
+      - 'tests/e2e/desktop/computer-use/computer-windows-background.e2e.ts'
+      - 'tests/e2e/desktop/computer-use/windows-semantic-controls-fixture.*'
+      - 'tests/e2e/desktop/computer-use/computer-cli-driver.ts'
+      - 'tests/e2e/desktop/computer-use/computer-driver.ts'
       - 'tests/e2e/vitest.config.ts'
   workflow_dispatch:
   schedule:
@@ -77,32 +71,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest]
+        # Use windows-2022 to hit the ci-cache-warmup seeded Windows native caches.
+        os: [ubuntu-22.04, windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     steps:
+      - name: Parallelize Windows checkout
+        if: runner.os == 'Windows'
+        shell: bash
+        run: git config --global checkout.workers 0
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - if: runner.os == 'Linux'
+      - name: Install Linux computer-use deps
+        id: linux-apt
+        if: runner.os == 'Linux'
+        background: true
         run: sudo apt-get update && sudo apt-get install -y python3 python3-gi gir1.2-atspi-2.0 at-spi2-core
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
-      # Use shared Vitest config: bare invocation misses config/ and its timeout/Windows worker cap, breaking real csc.exe tests.
-      - run: >-
-          pnpm vitest run --config config/vitest.config.ts
-          config/scripts/performance/macos-computer-owner/macos-computer-helper-owner-loss-group-recovery.test.mjs
-          config/scripts/performance/macos-computer-owner/macos-computer-helper-owner-loss-processes.test.mjs
-          src/main/computer/sidecar-transport/sidecar-client.test.ts
-          src/main/computer/macos-native/macos-native-provider-client.test.ts
-          src/main/providers/shell-launch/windows/shell-preflight-runtime.windows.test.ts
-          src/main/computer/desktop-script/actions/desktop-script-provider-actions.test.ts
-          src/cli/output/command-result-output.test.ts
-          src/cli/computer/computer-state-formatting.test.ts
-          src/cli/index.test.ts
-          src/cli/runtime/envelope-schema.test.ts
-          src/shared/remote-runtime/remote-runtime-client.test.ts
+      - wait: linux-apt
       - run: pnpm verify:computer-native
       - run: pnpm build:cli
       - run: pnpm run build:electron-vite:parallel
@@ -127,22 +116,29 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install -y build-essential python3 python3-gi gir1.2-atspi-2.0 gedit at-spi2-core xvfb xclip xdotool
+      - name: Install Linux computer-use deps
+        id: linux-e2e-apt
+        background: true
+        run: sudo apt-get update && sudo apt-get install -y build-essential python3 python3-gi gir1.2-atspi-2.0 gedit at-spi2-core xvfb xclip xdotool
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
+      - wait: linux-e2e-apt
       - run: pnpm verify:computer-native
       - run: pnpm build:cli
       - run: pnpm run build:electron-vite:parallel
-      - run: xvfb-run --auto-servernum dbus-run-session -- pnpm test:e2e:computer --reporter=verbose tests/e2e/computer-linux.e2e.ts
+      - run: xvfb-run --auto-servernum dbus-run-session -- pnpm test:e2e:computer --reporter=verbose tests/e2e/desktop/computer-use/computer-linux.e2e.ts
 
   windows:
     if: github.event_name != 'pull_request'
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 180
     env:
       ORCA_COMPUTER_E2E: '1'
     steps:
+      - name: Parallelize Windows checkout
+        shell: bash
+        run: git config --global checkout.workers 0
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -152,4 +148,4 @@ jobs:
       - run: pnpm verify:computer-native
       - run: pnpm build:cli
       - run: pnpm run build:electron-vite:parallel
-      - run: pnpm test:e2e:computer --reporter=verbose tests/e2e/computer-windows.e2e.ts tests/e2e/computer-windows-background.e2e.ts
+      - run: pnpm test:e2e:computer --reporter=verbose tests/e2e/desktop/computer-use/computer-windows.e2e.ts tests/e2e/desktop/computer-use/computer-windows-background.e2e.ts

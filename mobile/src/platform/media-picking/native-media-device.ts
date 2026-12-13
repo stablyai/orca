@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker'
 import { Directory, File as FsFile, Paths } from 'expo-file-system'
 import * as ImagePicker from 'expo-image-picker'
 import { agentReadableLibraryImageOptions } from '../../files/attachments/mobile-image-source-picker'
-import type { MediaHandleRegistry } from '../../mobile-web-shell/media-handle-registry'
+import type { MediaHandleRegistry } from '../../mobile-web-shell/native-capabilities/media-handle-registry'
 import type { NativeMediaDeps } from './native-media'
 
 // Isolate native imports so handlers can be tested with injected device calls.
@@ -54,7 +54,10 @@ export function discardStagedMedia(uri: string): void {
   new FsFile(uri).delete()
 }
 
-export function nativeMediaDeviceDeps(registry: MediaHandleRegistry): NativeMediaDeps {
+export function nativeMediaDeviceDeps(
+  registry: MediaHandleRegistry,
+  reportsSkipped: () => boolean
+): NativeMediaDeps {
   return {
     registry,
     // Use remaining capacity, never zero (unlimited), to bound copies before registry admission.
@@ -84,6 +87,7 @@ export function nativeMediaDeviceDeps(registry: MediaHandleRegistry): NativeMedi
     openFile: (uri) => new FsFile(uri),
     ownsStagedUri: ownsStagedMediaUri,
     copyIntoCache: copyPickedMediaIntoCache,
-    discard: discardStagedMedia
+    discard: discardStagedMedia,
+    reportsSkipped
   }
 }

@@ -1,14 +1,16 @@
 import { spawnProcess } from '@orca/process-host'
-import { withCliRuntimeOnPath } from '../../../shared/node-cli-command-resolution'
+import { buildWindowsCmdShimCommandLine } from '@orca/process-host/windows-command-line'
+import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
   buildWindowsHostInteractiveLoginSpawn,
   type WindowsHostInteractiveLoginSpawn
-} from '../../../shared/windows-interactive-login-spawn'
+} from '../../providers/shell-launch/windows/windows-interactive-login-spawn'
 import {
   buildWslExecArgs,
   buildWslLoginShellCommand
-} from '../../../shared/wsl-login-shell-command'
+} from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { resolveClaudeCommand } from '../../codex-cli/command'
 import {
   isSpawnEnoent,
@@ -16,9 +18,13 @@ import {
   windowsOnlyCliMessage
 } from '../../codex-cli/windows-only-agent-cli'
 import { resolveWslExecutablePath } from '../../wsl/execution/wsl-executable-path'
-import { buildWindowsCommandInvocation } from './windows-command-invocation'
 import { terminateClaudeProcess } from './claude-login-process-termination'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import {
+  buildConfiguredProxyEnv,
+  type NetworkProxySettings
+} from '../../../shared/network/network-proxy'
+import { CLAUDE_CLI_NOT_FOUND_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
 
 const MAX_COMMAND_OUTPUT_CHARS = 4_000
 const CLAUDE_AUTH_DENIED_PATTERN =
@@ -38,6 +44,7 @@ export type ClaudeCommandOptions = {
   onStdout?: (text: string) => void
   /** Requires `keepStdinOpen`. */
   onStdin?: (send: (text: string) => void) => void
+  networkProxySettings?: NetworkProxySettings
 }
 
 export function runClaudeCommandProcess(
@@ -75,7 +82,8 @@ export function runClaudeCommandProcess(
       configDir,
       interactiveLogin,
       hostClaudeCommand,
-      options?.browser
+      options?.browser,
+      options?.networkProxySettings
     )
     const child = spawnProcess({
       program: spawnConfig.command,
@@ -121,7 +129,7 @@ export function runClaudeCommandProcess(
       child.off('error', onError)
       child.off(completionEvent, onDone)
       options?.signal?.removeEventListener('abort', onAbort)
-      interactiveLogin?.cleanup?.()
+      void interactiveLogin?.cleanup()
       if (options?.keepStdinOpen) {
         child.stdin?.destroy()
       }
@@ -168,21 +176,25 @@ export function runClaudeCommandProcess(
         settle(() => rejectPromise(windowsOnly ? new Error(windowsOnly) : error))
       }
     }
-    const onDone = (code: number | null): void => {
+    const onDone = async (exitEventCode: number | null): Promise<void> => {
       if (terminationPending) {
         return
       }
+      const code = (await interactiveLogin?.readExitCode()) ?? exitEventCode
       settle(() => {
         if (code === 0) {
           resolvePromise(output)
           return
         }
         const trimmedOutput = output.trim()
+        // A bare name means no install was found; the console that said so has already closed.
         rejectPromise(
           new Error(
             trimmedOutput
               ? `Claude command failed: ${trimmedOutput}`
-              : `Claude command exited with code ${code ?? 'unknown'}.`
+              : interactiveLogin && hostClaudeCommand() === 'claude'
+                ? CLAUDE_CLI_NOT_FOUND_MESSAGE
+                : `Claude command exited with code ${code ?? 'unknown'}.`
           )
         )
       })
@@ -227,11 +239,17 @@ type ClaudeSpawnConfig = {
   windowsVerbatimArguments: boolean
 }
 
-// Match account terminals by using CLAUDE_CONFIG_DIR for login identity.
-function claudeConfigDirEnv(configDir: string, browser: string | undefined): NodeJS.ProcessEnv {
-  return browser
-    ? { CLAUDE_CONFIG_DIR: configDir, BROWSER: browser }
-    : { CLAUDE_CONFIG_DIR: configDir }
+// Match account terminals; the token exchange after the browser callback needs the configured proxy.
+function claudeLoginEnv(
+  configDir: string,
+  browser: string | undefined,
+  networkProxySettings: NetworkProxySettings | undefined
+): NodeJS.ProcessEnv {
+  return {
+    ...buildConfiguredProxyEnv(networkProxySettings),
+    CLAUDE_CONFIG_DIR: configDir,
+    ...(browser ? { BROWSER: browser } : {})
+  }
 }
 
 function wslClaudeCommand(linuxPath: string, args: string[], browser: string | undefined): string {
@@ -250,18 +268,21 @@ function resolveClaudeInvocation(
   configDir: ClaudeCommandConfig,
   interactiveLogin: WindowsHostInteractiveLoginSpawn | null,
   hostClaudeCommand: () => string,
-  browser: string | undefined
+  browser: string | undefined,
+  networkProxySettings: NetworkProxySettings | undefined
 ): ClaudeSpawnConfig {
   const inheritedEnv = { ...process.env }
   stripInheritedAgentSessionEnv(inheritedEnv)
+  const loginEnv = (overrides: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+    overlayEnvironmentVariables(inheritedEnv, overrides, process.platform)
   const spawnConfig = interactiveLogin
     ? {
         command: interactiveLogin.command,
         args: interactiveLogin.args,
-        env: withCliRuntimeOnPath(hostClaudeCommand(), {
-          ...inheritedEnv,
-          ...claudeConfigDirEnv(configDir.windowsPath, browser)
-        }),
+        env: withCliRuntimeOnPath(
+          hostClaudeCommand(),
+          loginEnv(claudeLoginEnv(configDir.windowsPath, browser, networkProxySettings))
+        ),
         windowsVerbatimArguments: false
       }
     : configDir.linuxPath && configDir.wslDistro
@@ -278,19 +299,21 @@ function resolveClaudeInvocation(
         }
       : process.platform === 'win32'
         ? {
-            ...buildWindowsCommandInvocation(hostClaudeCommand(), args),
-            env: withCliRuntimeOnPath(hostClaudeCommand(), {
-              ...inheritedEnv,
-              ...claudeConfigDirEnv(configDir.windowsPath, browser)
-            })
+            command: process.env.ComSpec ?? 'cmd.exe',
+            args: [buildWindowsCmdShimCommandLine(hostClaudeCommand(), args)],
+            env: withCliRuntimeOnPath(
+              hostClaudeCommand(),
+              loginEnv(claudeLoginEnv(configDir.windowsPath, browser, networkProxySettings))
+            ),
+            windowsVerbatimArguments: true
           }
         : {
             command: hostClaudeCommand(),
             args,
-            env: withCliRuntimeOnPath(hostClaudeCommand(), {
-              ...inheritedEnv,
-              ...claudeConfigDirEnv(configDir.windowsPath, browser)
-            }),
+            env: withCliRuntimeOnPath(
+              hostClaudeCommand(),
+              loginEnv(claudeLoginEnv(configDir.windowsPath, browser, networkProxySettings))
+            ),
             windowsVerbatimArguments: false
           }
   return spawnConfig

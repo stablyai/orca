@@ -4,8 +4,9 @@ import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
+import { recordRecentTerminalImage } from '../recent-terminal-images'
 import {
   isResolvedWorkspaceFileDragExecutionHost,
   readWorkspaceFileDragPaths,
@@ -18,7 +19,9 @@ import { resolveInternalTerminalDropPane } from './terminal-drop-pane-resolution
 import { showTerminalDropWriteFailure } from './terminal-drop-write-failure'
 import type { TerminalDropWriteFailureReason } from './terminal-drop-write-failure'
 import { getTerminalInternalFileDropRejectionMessage } from './terminal-drop-internal-rejection-message'
-import { resolveTerminalDropWorktreePath } from './terminal-drop-worktree-path'
+import { resolveAgentStagingWorktreePath } from '@/runtime/files/imports/agent-file-staging'
+import { useAppStore } from '@/store/index'
+import { getLocalWslDropTarget, toLocalWslDropPath } from './terminal-drop-local-wsl'
 import './terminal-native-file-drop-destination'
 import type { NativeTerminalFileDropArgs } from './terminal-native-file-drop-destination'
 
@@ -91,7 +94,7 @@ export async function handleInternalTerminalFileDrop({
     return { status: 'rejected', reason: 'source-host-mismatch' }
   }
   const dropTargetSnapshot = captureTerminalDropTarget(pane, transport)
-  const worktreePath = resolveTerminalDropWorktreePath(
+  const worktreePath = resolveAgentStagingWorktreePath(
     worktreeId,
     runtimeEnvironmentId ? undefined : cwd,
     host?.id,
@@ -111,22 +114,34 @@ export async function handleInternalTerminalFileDrop({
     )
     return { status: 'ignored', reason: 'worktree-unavailable' }
   }
-  const targetShell = resolveTerminalDropTargetShell({
-    activeRuntimeEnvironmentId: runtimeEnvironmentId,
-    worktreePath,
-    connectionId
-  })
+  // A local WSL shell cannot open the Windows spelling of an explorer path.
+  const localWslDrop =
+    !runtimeEnvironmentId && connectionId === null
+      ? getLocalWslDropTarget(useAppStore.getState(), worktreeId, worktreePath)
+      : null
+  const targetShell = localWslDrop
+    ? 'posix'
+    : resolveTerminalDropTargetShell({
+        activeRuntimeEnvironmentId: runtimeEnvironmentId,
+        worktreePath,
+        connectionId
+      })
 
   const writeResult = await writeTerminalDropPathsToCapturedTarget({
     dropTarget: dropTargetSnapshot,
     manager,
     paneTransports,
-    paths,
+    paths: localWslDrop ? paths.map((path) => toLocalWslDropPath(path, localWslDrop)) : paths,
     targetShell
   })
   showTerminalDropWriteFailure(writeResult.failureReason)
   if (writeResult.sentAnyPath) {
     recordTerminalUserInputForLeaf(tabId, pane.leafId)
+    if (!runtimeEnvironmentId && connectionId === null && host?.kind === 'local') {
+      for (const path of paths.slice(0, writeResult.pathsWritten)) {
+        recordRecentTerminalImage(pane.terminal, path)
+      }
+    }
   }
   if (writeResult.targetCurrent) {
     pane.terminal.focus()

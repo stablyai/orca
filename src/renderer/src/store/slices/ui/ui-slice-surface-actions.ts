@@ -1,14 +1,14 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { revokeCustomPetBlobUrl } from '../../../components/pet/pet-blob-cache'
-import { DEFAULT_PET_ID } from '../../../components/pet/pet-models'
+import { DEFAULT_PET_ID } from '../../../components/pet/pet-model-ids'
 import {
   PET_SIZE_DEFAULT,
   PET_SIZE_MAX,
   PET_SIZE_MIN,
   type CustomPet
-} from '../../../../../shared/pet-types'
+} from '../../../../../shared/pets/pet-types'
 import { clampPetSize } from './ui-slice-hydration-sanitizers'
-import { readPersistedFloatingTerminalPanelViewState } from '../../../components/floating-terminal/floating-terminal-panel-view-state'
+import { readPersistedFloatingTerminalPanelViewState } from '../../../components/floating-terminal/state/floating-terminal-panel-view-state'
 
 export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
   return {
@@ -205,6 +205,11 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
     setFloatingWorkspacePanelOpen: (open) =>
       set((state) =>
         state.floatingWorkspacePanelOpen === open ? state : { floatingWorkspacePanelOpen: open }
-      )
+      ),
+    floatingWorkspaceEnabledForWindow: false,
+    openFloatingWorkspaceForWindow: () =>
+      set({ floatingWorkspaceEnabledForWindow: true, floatingWorkspacePanelOpen: true }),
+    hideFloatingWorkspaceForWindow: () =>
+      set({ floatingWorkspaceEnabledForWindow: false, floatingWorkspacePanelOpen: false })
   }
 }

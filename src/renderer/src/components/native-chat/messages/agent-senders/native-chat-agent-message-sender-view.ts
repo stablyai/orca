@@ -2,40 +2,20 @@ import { useCallback, useMemo } from 'react'
 import {
   useAgentMessageSenderSource,
   useAgentMessageSenderSources,
-  useLeasedSenderSelector
+  useLeasedSenderSelector,
+  useStableSenderTarget
 } from './native-chat-agent-message-sender-source'
 import type { AgentMessageSenderTarget } from './native-chat-agent-message-sender-target'
 import type { AppState } from '@/store/types'
-import type { AgentMessageSender } from '../../../../../../shared/agent-session/agent-session-message-source'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import type { AgentMessageSender } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   agentMessageSenderCandidateLocation,
   agentMessageSenderOpens,
   resolveAgentMessageSenderTarget
 } from './native-chat-agent-message-sender-target'
-import { parseOrcaSessionAddress } from '../../../../../../shared/orca-session-address'
-import { agentMessageSavedKind } from '../../../../../../shared/agent-session/agent-message-presentation'
-
-/** A terminal may outlive its sender; only a saved actor reference selects current activity. */
-function activitySender(
-  sender: AgentMessageSender | undefined,
-  dispatchId?: string
-): AgentMessageSender | undefined {
-  if (!sender) {
-    return
-  }
-  const session = sender.party.orcaSessionId ?? parseOrcaSessionAddress(sender.party.address)
-  const address = session
-    ? `orca_session_id:${session}`
-    : dispatchId
-      ? `dispatch:${dispatchId}`
-      : sender.party.address.startsWith('dispatch:')
-        ? sender.party.address
-        : undefined
-  return address
-    ? { ...sender, party: { address, orcaSessionId: session, terminalHandle: null } }
-    : undefined
-}
+import { agentMessageActivitySender } from '../../../../../../shared/orchestration/mailbox/agent-sender-resolution'
+import { agentMessageSavedKind } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 
 function viewLocation(target: AgentMessageSenderTarget | undefined, activity = true) {
   if (target?.kind === 'legacy') {
@@ -64,17 +44,7 @@ function useSenderLocation(
   const sessionId = sender?.party.orcaSessionId
   const handle = sender?.party.terminalHandle
   const savedAgent = agentMessageSavedKind(sender)
-  const targetKind = target?.kind
-  const environmentId = target?.kind === 'environment' ? target.environmentId : undefined
-  const stableTarget = useMemo<RuntimeClientTarget | undefined>(
-    () =>
-      targetKind === 'local'
-        ? { kind: 'local' }
-        : environmentId !== undefined
-          ? { kind: 'environment', environmentId }
-          : undefined,
-    [targetKind, environmentId]
-  )
+  const stableTarget = useStableSenderTarget(target)
   const identity = useMemo<AgentMessageSender | undefined>(
     () =>
       address
@@ -93,7 +63,10 @@ function useSenderLocation(
         : undefined,
     [identity, chatWorktreeId, stableTarget, dispatchId]
   )
-  const activity = useMemo(() => activitySender(identity, dispatchId), [identity, dispatchId])
+  const activity = useMemo(
+    () => agentMessageActivitySender(identity, dispatchId),
+    [identity, dispatchId]
+  )
   const locate = useCallback(
     (state: AppState) => {
       const resolved = activity
@@ -183,15 +156,8 @@ export function useAgentMessageSenderViews(
   inputs: readonly AgentMessageSenderInput[],
   target?: RuntimeClientTarget
 ) {
-  const targetKind = target?.kind
-  const environmentId = target?.kind === 'environment' ? target.environmentId : undefined
+  const stable = useStableSenderTarget(target)
   const lookups = useMemo(() => {
-    const stable: RuntimeClientTarget | undefined =
-      targetKind === 'local'
-        ? { kind: 'local' }
-        : environmentId !== undefined
-          ? { kind: 'environment', environmentId }
-          : undefined
     return inputs.map(({ sender, worktreeId }) => ({
       locate: (state: AppState) => {
         const resolved = sender
@@ -209,6 +175,6 @@ export function useAgentMessageSenderViews(
           : undefined,
       savedAgent: agentMessageSavedKind(sender)
     }))
-  }, [inputs, targetKind, environmentId])
+  }, [inputs, stable])
   return useAgentMessageSenderSources(lookups)
 }

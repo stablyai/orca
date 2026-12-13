@@ -1,5 +1,5 @@
-import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
 
 type FullDiskAccessNudgeToastProps = {
@@ -35,41 +35,34 @@ export function FullDiskAccessNudgeToast({
   const t = useTranslate()
   const title =
     promptCount > 1
-      ? t(
-          'auto.hooks.useMacosTccPromptNotice.titleMany',
-          'macOS interrupted your agents {{count}}×',
-          { count: promptCount }
-        )
-      : t('auto.hooks.useMacosTccPromptNotice.titleOne', 'macOS just interrupted an agent')
+      ? t('auto.hooks.useMacosTccPromptNotice.titleMany', 'macOS showed {{count}} file prompts', {
+          count: promptCount
+        })
+      : t('auto.hooks.useMacosTccPromptNotice.titleOne', 'macOS just showed a file prompt')
 
   return (
     <div className="@container relative w-[26rem] max-w-full rounded-lg border border-border bg-popover px-3.5 py-3.5 text-popover-foreground shadow-floating">
-      <Button
-        variant="ghost"
-        size="icon"
-        className="absolute top-2 right-2 size-7"
-        data-close-button
+      <NoticeCloseButton
+        label={t('auto.hooks.useMacosTccPromptNotice.close', 'Close')}
         onClick={onClose}
-        aria-label={t('auto.hooks.useMacosTccPromptNotice.close', 'Close')}
-      >
-        <X className="size-3.5" />
-      </Button>
+      />
       <div className="flex items-center gap-4">
         <StackedPromptsIllustration promptCount={promptCount} />
-        <div className="min-w-0 space-y-1 pr-6">
+        <div className="min-w-0 space-y-1">
           <div className="text-[13.5px] leading-snug font-semibold">{title}</div>
           <p className="text-[12.5px] leading-snug text-muted-foreground">
             {t(
               'auto.hooks.useMacosTccPromptNotice.subtitle',
-              'Full Disk Access stops these file prompts.'
+              'Full Disk Access stops these prompts.'
             )}
           </p>
         </div>
       </div>
       {/* Why: on a roomy card, indent by illustration width + gap so the actions start
-          under the title. Below ~22rem of card width (20rem content box) that indent would
-          push the button past the border, so the row drops it and stacks full width. */}
-      <div className="mt-3 flex flex-col items-start gap-y-1.5 @[20rem]:ml-[90px] @[20rem]:flex-row @[20rem]:flex-wrap @[20rem]:items-center @[20rem]:gap-x-2">
+          under the title; below a 20rem content box that indent would overflow, so stack.
+          Each property is set only by a container variant so late-loaded utility sheets
+          cannot win a base-vs-variant tie. */}
+      <div className="mt-3 flex flex-wrap gap-x-2 gap-y-1.5 @[20rem]:ml-[90px] @[20rem]:items-center @max-[20rem]:flex-col @max-[20rem]:items-start">
         {/* Why: Button is nowrap/shrink-0 by default; let the label wrap rather than overflow. */}
         <Button
           variant="default"
@@ -81,7 +74,7 @@ export function FullDiskAccessNudgeToast({
         </Button>
         <button
           type="button"
-          className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          className="rounded-sm text-xs text-muted-foreground underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
           onClick={onDontShowAgain}
         >
           {t('auto.hooks.useMacosTccPromptNotice.dismiss', "Don't show again")}

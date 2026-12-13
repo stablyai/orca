@@ -6,11 +6,14 @@ import {
 } from './github-repository-identity'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
 import { shouldProbeGitRemote } from '../../git/remotes/remote-name-listing'
+import { resolveOriginWithStandIn } from '../../git/remotes/origin-stand-in-remote'
 
 import {
   getEnterpriseGitHubRepoSlug,
-  getEnterpriseGitHubRepoSlugForRemote
+  getEnterpriseGitHubRepoSlugForRemote,
+  getEnterpriseGitHubRepoSlugForRemoteUrl
 } from './github-enterprise-repository'
+import { classifyGitHubOwnerRepoFromRemoteUrl } from './github-ssh-host-alias-resolution'
 import {
   githubApiRepositoryProbeCacheKey,
   resolveGitHubApiRepositoryProbe
@@ -59,8 +62,12 @@ export async function getGitHubApiRepositoryForRemote(
       return null
     }
     // Generic PR resolution prefers upstream; this entry point must honor the selected remote.
-    const requireVerifiedSshProbe = probeOptions.requireVerifiedSshProbe === true
-    const verifiedIdentityArgs = requireVerifiedSshProbe ? ([probeOptions] as const) : []
+    const verification = probeOptions.requireVerifiedProbe
+      ? 'all'
+      : probeOptions.requireVerifiedSshProbe
+        ? 'ssh'
+        : 'none'
+    const verifiedIdentityArgs = verification === 'none' ? [] : ([probeOptions] as const)
     const ownerRepo = await getOwnerRepoForRemote(
       repoPath,
       remoteName,
@@ -76,7 +83,7 @@ export async function getGitHubApiRepositoryForRemote(
       remoteName,
       connectionId,
       localGitOptions,
-      requireVerifiedSshProbe
+      verification
     )
     const now = Date.now()
     pruneOriginRepoCache(now)
@@ -91,21 +98,20 @@ export async function getGitHubApiRepositoryForRemote(
     const probe = (async () => {
       const enterpriseOptions =
         Object.keys(localGitOptions).length > 0 ? { localGitExecOptions: localGitOptions } : {}
-      const verifiedEnterpriseArgs = requireVerifiedSshProbe ? ([true] as const) : []
       const slug =
         remoteName === 'origin'
           ? await getEnterpriseGitHubRepoSlug(
               repoPath,
               connectionId,
               enterpriseOptions,
-              ...verifiedEnterpriseArgs
+              ...verifiedIdentityArgs
             )
           : await getEnterpriseGitHubRepoSlugForRemote(
               repoPath,
               remoteName,
               connectionId,
               enterpriseOptions,
-              ...verifiedEnterpriseArgs
+              ...verifiedIdentityArgs
             )
       // Undefined means auth inventory was unreadable; do not cache transient probe failures.
       if (slug !== undefined) {
@@ -115,7 +121,7 @@ export async function getGitHubApiRepositoryForRemote(
         })
         pruneOriginRepoCache(Date.now())
       }
-      return resolveGitHubApiRepositoryProbe(slug, requireVerifiedSshProbe)
+      return resolveGitHubApiRepositoryProbe(slug, verification !== 'none')
     })()
     originRepoInFlight.set(cacheKey, probe)
     try {
@@ -128,10 +134,39 @@ export async function getGitHubApiRepositoryForRemote(
   })
 }
 
+/** The repo origin names; a project whose origin is missing or a local path reads its stand-in remote. */
 export async function getOriginGitHubApiRepository(
   repoPath: string,
   connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {},
+  probeOptions: GitHubRemoteIdentityProbeOptions = {}
+): Promise<GitHubApiRepository | null> {
+  return resolveOriginWithStandIn(repoPath, connectionId, localGitOptions, (name) =>
+    getGitHubApiRepositoryForRemote(repoPath, name, connectionId, localGitOptions, probeOptions)
+  )
+}
+
+/** A remote URL's repository, for URLs no remote name resolves to (a separate `pushurl`). */
+export async function getGitHubApiRepositoryForRemoteUrl(
+  repoPath: string,
+  remoteUrl: string,
+  connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitHubApiRepository | null> {
-  return getGitHubApiRepositoryForRemote(repoPath, 'origin', connectionId, localGitOptions)
+  const github = await classifyGitHubOwnerRepoFromRemoteUrl(remoteUrl, {
+    repoPath,
+    connectionId,
+    ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {})
+  })
+  if (github.kind === 'github') {
+    return { ...github.ownerRepo, host: 'github.com' }
+  }
+  return (
+    (await getEnterpriseGitHubRepoSlugForRemoteUrl(
+      repoPath,
+      remoteUrl,
+      connectionId,
+      localGitOptions
+    )) ?? null
+  )
 }

@@ -1,7 +1,8 @@
-import type { CodexManagedAccount } from '../../../shared/managed-account-types'
+import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { CodexCredentialAbsenceGrace } from '../credentials/codex-credential-absence-grace'
 import type {
+  CodexHomeLaunchOptions,
   CodexMirroredHomeStatus,
   CodexRateLimitHomeResolution,
   CodexReadBackMatch,
@@ -14,8 +15,7 @@ import type {
   CodexSharedRuntimeAuthProvenanceStatus,
   CodexSystemDefaultSnapshot
 } from './runtime-home-service-types'
-import type { CodexSessionBackfillDate } from '../../codex/history/backfill/codex-session-backfill-types'
-import type { CodexAccountSelectionTarget } from '../../../shared/codex-selection-lane'
+import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { LegacyWslRuntimeAuthDestination } from '../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain'
 import type { WslCodexAuthRead } from './wsl/wsl-codex-auth-batch-reader'
 
@@ -38,12 +38,12 @@ export abstract class CodexRuntimeHomeState {
   abstract prepareForCodexLaunch(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
-    options?: { unavailableManagedHomePath?: string }
+    options?: CodexHomeLaunchOptions
   ): string | null
   abstract prepareForCodexLaunchAsync(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
-    options?: { unavailableManagedHomePath?: string }
+    options?: CodexHomeLaunchOptions
   ): Promise<string | null>
   abstract beginHostSystemDefaultSessionMigrationLaunch(
     codexHomePath: string | null,
@@ -51,7 +51,8 @@ export abstract class CodexRuntimeHomeState {
   ): boolean | null
   abstract isHostSystemDefaultSessionMigrationEligible(): boolean
   abstract prepareHostSystemDefaultSessionMigrationPass(
-    scanDates?: readonly CodexSessionBackfillDate[]
+    fullScanRequired?: boolean,
+    newFullScanRequest?: boolean
   ): boolean
   abstract finishHostSystemDefaultSessionMigrationPass(): void
 
@@ -62,12 +63,13 @@ export abstract class CodexRuntimeHomeState {
     account: CodexManagedAccount,
     unavailableManagedHomePath?: string
   ): string | null
-  protected abstract startSelfContainedSessionBridgeForLaunch(perAccountHome: string): void
-  protected abstract getSelfContainedSessionBridgeSourceHomes(): string[]
   protected abstract syncSelfContainedManagedSelection(account: CodexManagedAccount): void
   protected abstract resolveSelfContainedManagedHome(
     account: CodexManagedAccount
   ): CodexSelfContainedManagedHomeResolution
+  protected abstract resolveSelfContainedManagedHomeAsync(
+    account: CodexManagedAccount
+  ): Promise<CodexSelfContainedManagedHomeResolution>
   protected abstract getTrustedSelfContainedManagedHomePath(
     account: CodexManagedAccount
   ): string | null
@@ -78,17 +80,17 @@ export abstract class CodexRuntimeHomeState {
   protected abstract invalidateBackfillAfterManagedSystemDefaultLaunch(
     launchEnv?: NodeJS.ProcessEnv
   ): boolean | null
-  protected abstract startWslSessionBridgeForLaunch(
+  protected abstract prepareWslAccountHistory(
     target: CodexAccountSelectionTarget,
     runtimeHomePath: string | null
-  ): void
+  ): Promise<void>
 
   abstract getHostCodexHomePathsForSessionDiscovery(): string[]
   abstract getSelectedHostAccountCodexHomePath(): string | null
   abstract resolveSelectedHostAccountCodexHomePathForResume(): string | null
   abstract resolveCodexManagedAccountHomeForInactiveFetch(
     account: CodexManagedAccount
-  ): { kind: 'ready'; homePath: string } | { kind: 'skip' }
+  ): Promise<{ kind: 'ready'; homePath: string } | { kind: 'skip' }>
   abstract getRetainedHostCodexHookHomePaths(ptyIds: readonly string[]): string[]
   abstract isHostSystemDefaultRealHomeSelected(launchEnv?: NodeJS.ProcessEnv): boolean
   abstract reconcileLegacySharedHomeForRetainedPanes(): void
@@ -98,19 +100,15 @@ export abstract class CodexRuntimeHomeState {
     target: CodexAccountSelectionTarget,
     options?: { probeHome?: boolean }
   ): string | null
-  protected abstract finishWslLaunchPreparation(
-    target: CodexAccountSelectionTarget,
-    homePath: string | null
-  ): void
   protected abstract syncWslConfigAndGlobalInstructionsForLaunch(
     target: CodexAccountSelectionTarget,
     runtimeHomePath: string | null
-  ): void
+  ): Promise<void>
   /** `pinnedWslDistro`: the distro a background poll gated, read as launch reads its named target. */
   abstract prepareForRateLimitFetch(
     target?: CodexAccountSelectionTarget,
     pinnedWslDistro?: string
-  ): CodexRateLimitHomeResolution
+  ): Promise<CodexRateLimitHomeResolution>
   abstract syncForCurrentSelection(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv
@@ -131,9 +129,10 @@ export abstract class CodexRuntimeHomeState {
   protected abstract getWslManagedHomeIdentity(
     account: CodexManagedAccount | null
   ): { distro: string; linuxHomePath: string } | null
-  protected abstract getPreparedWslRateLimitHomePath(
-    target: CodexAccountSelectionTarget
-  ): string | null
+  protected abstract getPreparedWslRateLimitHome(
+    target: CodexAccountSelectionTarget,
+    pinnedWslDistro?: string
+  ): CodexRateLimitHomeResolution
   protected abstract getWslCodexHomePathForSelection(
     target: CodexAccountSelectionTarget
   ): string | null
@@ -170,7 +169,7 @@ export abstract class CodexRuntimeHomeState {
   protected abstract safeMigrateLegacyManagedState(): void
   protected abstract safeMigrateLegacyActiveHomePointer(): void
   protected abstract getRuntimeHomePath(): string
-  abstract getMirroredHostHomePathForStatus(): CodexMirroredHomeStatus
+  abstract getMirroredHostHomePathForStatus(): Promise<CodexMirroredHomeStatus>
   protected abstract getRuntimeAuthPath(): string
   protected abstract getSystemDefaultSnapshotPath(): string
   protected abstract getRuntimeLogoutMarkerPath(): string
@@ -199,14 +198,19 @@ export abstract class CodexRuntimeHomeState {
   protected abstract isWindowsReadableLink(targetPath: string): boolean
   protected abstract migrateLegacyManagedStateIfNeeded(): void
   protected abstract getLegacyManagedHomes(): string[]
-  protected abstract migrateLegacyHistory(managedHomePath: string): void
   protected abstract migrateLegacySessions(managedHomePath: string, accountId: string): void
   protected abstract listFilesRecursively(rootPath: string): string[]
   protected abstract appendListedFiles(target: string[], source: readonly string[]): void
   protected abstract getPreservedLegacySessionPath(
     runtimeFilePath: string,
-    accountId: string
+    accountId: string,
+    attempt: number
   ): string
+  protected abstract copyLegacyFileWithoutOverwrite(
+    legacyFilePath: string,
+    targetPath: string,
+    readLegacy: () => Buffer
+  ): 'copied' | 'identical' | 'conflict'
   protected abstract appendMigrationDiagnostic(record: Record<string, string>): void
 
   protected abstract captureSystemDefaultSnapshot(options: { force: boolean }): void

@@ -14,7 +14,7 @@ import {
   releaseDeferredSplitPaneHandoff,
   type DeferredSplitPaneHandoffHandle
 } from '../layout/split/deferred-split-pane-handoff'
-import { isTerminalTabPresent } from '@/store/terminals/terminal-tab-retirement'
+import { isTerminalTabPresent } from '@/store/terminals/retirement/terminal-tab-retirement'
 import { clearTerminalFontSizeOverride } from '../appearance/terminal-font-size-overrides'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import { useAppStore } from '@/store/index'
@@ -67,9 +67,12 @@ export function cleanupTerminalPaneMount(args: {
     window.clearTimeout(timer)
   }
   refs.selectionCaptureTimersRef.current.clear()
+  disposeAll(refs.osc52DisposablesRef.current)
+  disposeAll(refs.osc7DisposablesRef.current)
   disposeAll(refs.mouseHideDisposablesRef.current)
   disposeAll(refs.imeCompositionDisposablesRef.current)
   disposeAll(refs.imeNativeTextForwarderDisposablesRef.current)
+  refs.restoredViewportBlankingPanesRef.current.clear()
 
   captureParkedTerminalPaneCandidates(
     tabId,

@@ -2,8 +2,8 @@
 import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison
-} from '../../../../shared/cross-platform-path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+} from '../../../../shared/file-access/cross-platform-path'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { getRendererAppPlatform } from '../../app-shell/platform/renderer-app-platform'
 
 export type LatencyPercentiles = {
@@ -85,10 +85,21 @@ export function summarizeWorktreeNesting(
   let nestedWorktrees = 0
   for (const paths of pathsByHost.values()) {
     for (const candidate of paths) {
-      let depth = 0
-      for (const ancestor of paths) {
-        const ancestorPrefix = ancestor.endsWith('/') ? ancestor : `${ancestor}/`
-        if (ancestor !== candidate && candidate.startsWith(ancestorPrefix)) {
+      const len = candidate.length
+      // Count the POSIX root once: a UNC path's second slash yields the same `/` prefix.
+      let depth = len > 1 && candidate.charCodeAt(0) === 0x2f && paths.has('/') ? 1 : 0
+      // Walk slash-delimited ancestor prefixes in O(pathDepth) instead of O(N) per worktree.
+      for (
+        let slash = candidate.indexOf('/', 1);
+        slash !== -1 && slash < len - 1;
+        slash = candidate.indexOf('/', slash + 1)
+      ) {
+        const prefix = candidate.slice(0, slash)
+        if (prefix !== '/' && paths.has(prefix)) {
+          depth += 1
+        }
+        // Windows drive roots normalize to `c:/` (keeping the trailing slash).
+        if (slash === 2 && candidate.charCodeAt(1) === 0x3a && paths.has(candidate.slice(0, 3))) {
           depth += 1
         }
       }
@@ -115,14 +126,11 @@ export type FocusedPaneCensus = {
   statusAgentType: string | null
 }
 
-type CountableRecord = Record<string, unknown> | null | undefined
-
 export type TypingCensusStoreView = {
   worktreesByRepo?: Record<string, WorktreeLike[]> | null
   tabsByWorktree?: Record<string, unknown[]> | null
   unifiedTabsByWorktree?: Record<string, unknown[]> | null
-  agentStatusByPaneKey?: CountableRecord
-  retainedAgentsByPaneKey?: CountableRecord
+  agentStatusByPaneKey?: ReadonlyMap<string, unknown> | null
   activeTabId?: string | null
   activeTabType?: string | null
   settings?: Record<string, unknown> | null
@@ -146,7 +154,6 @@ export type TypingScaleCensus = {
   panes: { live: number | null; instrumented: number }
   agentRows: {
     storeLive: number
-    storeRetained: number
     storeTotal: number
     /** Mounted rows only; compact mode collapses most agents behind CompactAgentExpansion. */
     mountedDom: number | null
@@ -155,10 +162,6 @@ export type TypingScaleCensus = {
   settings: TypingSettingsCensus
   activeTab: { id: string | null; type: string | null }
   focusedPane: FocusedPaneCensus | null
-}
-
-function countRecord(record: CountableRecord): number {
-  return record ? Object.keys(record).length : 0
 }
 
 function sumArrayLengths(byKey: Record<string, unknown[]> | null | undefined): number {
@@ -229,8 +232,7 @@ export function summarizeTypingScaleCensus(input: {
   const state = input.state
   const settings = state?.settings ?? null
   const worktrees = collectWorktrees(state?.worktreesByRepo)
-  const storeLive = countRecord(state?.agentStatusByPaneKey)
-  const storeRetained = countRecord(state?.retainedAgentsByPaneKey)
+  const storeLive = state?.agentStatusByPaneKey?.size ?? 0
   return {
     appVersion: input.appVersion,
     repos: state?.worktreesByRepo ? Object.keys(state.worktreesByRepo).length : 0,
@@ -243,8 +245,7 @@ export function summarizeTypingScaleCensus(input: {
     panes: { live: input.livePaneCount, instrumented: input.instrumentedPaneCount },
     agentRows: {
       storeLive,
-      storeRetained,
-      storeTotal: storeLive + storeRetained,
+      storeTotal: storeLive,
       mountedDom: input.mountedAgentRowCount
     },
     storeListeners: input.storeListenerCount,

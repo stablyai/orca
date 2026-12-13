@@ -1,13 +1,21 @@
-import { lstat, opendir, readFile, realpath, stat } from 'node:fs/promises'
+import { lstat, readFile, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isPathInsideOrEqual } from '../../../../shared/cross-platform-path'
-import { isDefinitiveAbsence } from '../../../../shared/definitive-filesystem-absence'
+import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
-import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/at-risk-local-files'
+import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { createAbortError } from '../../command-runner/process-capture/abort-error'
+import { openDirectory } from '../../../../shared/open-directory'
+import { withRepositoryGitCause } from '../../repository-git-cause'
+import { isRegenerableEntry, isRegenerablePath } from './regenerable-local-paths'
+import {
+  dropProjectOutputPaths,
+  isProjectFileEntry,
+  isProjectOutputDirectoryName
+} from './msbuild-project-output'
 
 // --directory collapses wholly ignored directories (node_modules/) into one row.
 const LIST_IGNORED_ARGS = [
@@ -25,52 +33,7 @@ const MAX_VISITED_ENTRIES = 1_000
 const MAX_COMPARED_BYTES = 32 * 1024 * 1024
 const MAX_COMPARED_FILE_BYTES = 4 * 1024 * 1024
 const SAMPLE_PATH_LIMIT = 3
-
-// Dependency, build and cache output that a fresh checkout regenerates.
-const REGENERABLE_DIRECTORY_NAMES: ReadonlySet<string> = new Set([
-  'node_modules',
-  'bower_components',
-  '.pnpm-store',
-  '.yarn',
-  'dist',
-  'build',
-  'out',
-  '.next',
-  '.nuxt',
-  '.svelte-kit',
-  '.angular',
-  '.expo',
-  '.output',
-  '.vite',
-  '.turbo',
-  '.parcel-cache',
-  '.cache',
-  'target',
-  '.gradle',
-  '.dart_tool',
-  'Pods',
-  'vendor',
-  '_build',
-  '.terraform',
-  'DerivedData',
-  '.build',
-  '.venv',
-  'venv',
-  '__pycache__',
-  '.pytest_cache',
-  '.mypy_cache',
-  '.ruff_cache',
-  '.tox',
-  'coverage',
-  '.nyc_output'
-])
-const DISPOSABLE_FILE_NAMES: ReadonlySet<string> = new Set([
-  '.DS_Store',
-  'Thumbs.db',
-  'desktop.ini',
-  '.eslintcache'
-])
-const DISPOSABLE_FILE_SUFFIXES = ['.pyc', '.pyo', '.tsbuildinfo', '.log']
+const MAX_RETURNED_PATHS = 200
 
 /** saved: a copy survives removal; unsaved: removal loses it; unknown: a budget or deadline cut the check. */
 type EntryVerdict = 'saved' | 'unsaved' | 'unknown'
@@ -98,14 +61,12 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   }
   const deadlineMs = args.deadlineMs ?? DEFAULT_DEADLINE_MS
   // Git's own timer starts after admission, so queueing behind other git work cannot cut the listing short.
-  const listing = await listIgnoredPaths(args.worktreePath, args.gitOptions, deadlineMs)
-  if (args.mainCheckoutPath === null) {
-    return {
-      count: listing.paths.length,
-      samplePaths: pickNotablePaths(listing.paths),
-      complete: listing.complete
-    }
-  }
+  const listing = await withRepositoryGitCause(
+    args.worktreePath,
+    args.gitOptions ?? {},
+    { family: 'status', reason: 'at-risk-files', cache: 'uncached' },
+    () => listIgnoredPaths(args.worktreePath, args.gitOptions, deadlineMs)
+  )
   const signal = abortSignalWithTimeout(parentSignal, deadlineMs)
   // File reads cannot all take a signal; racing the deadline keeps a stalled mount from hanging the scan.
   const deadline = new Promise<'unknown'>((resolve) => {
@@ -114,6 +75,20 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     }
     signal.addEventListener('abort', () => resolve('unknown'), { once: true })
   })
+  const listedPaths = await Promise.race([
+    dropProjectOutputPaths(args.worktreePath, listing.paths, signal),
+    deadline
+  ])
+  if (listedPaths === 'unknown') {
+    if (parentSignal?.aborted) {
+      throw createAbortError()
+    }
+    // With a main checkout, only compared paths are at risk; the rest stay unverified.
+    return summarizeAtRiskPaths(args.mainCheckoutPath === null ? listing.paths : [], false)
+  }
+  if (args.mainCheckoutPath === null) {
+    return summarizeAtRiskPaths(listedPaths, listing.complete)
+  }
   const worktreeRealPath = await Promise.race([
     realpath(args.worktreePath).catch(() => args.worktreePath),
     deadline
@@ -126,7 +101,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   }
   const atRiskPaths: string[] = []
   let unverified = false
-  for (const relativePath of listing.paths) {
+  for (const relativePath of listedPaths) {
     if (!hasBudgetLeft(budget)) {
       unverified = true
       break
@@ -148,11 +123,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   if (parentSignal?.aborted) {
     throw createAbortError()
   }
-  return {
-    count: atRiskPaths.length,
-    samplePaths: pickNotablePaths(atRiskPaths),
-    complete: listing.complete && !unverified
-  }
+  return summarizeAtRiskPaths(atRiskPaths, listing.complete && !unverified)
 }
 
 async function listIgnoredPaths(
@@ -196,27 +167,6 @@ async function listIgnoredPaths(
   }
 }
 
-function isRegenerablePath(relativePath: string): boolean {
-  const isDirectory = relativePath.endsWith('/')
-  const segments = relativePath.split('/').filter((segment) => segment.length > 0)
-  const name = segments.pop() ?? ''
-  return (
-    segments.some((segment) => REGENERABLE_DIRECTORY_NAMES.has(segment)) ||
-    isRegenerableEntry(name, isDirectory)
-  )
-}
-
-function isRegenerableEntry(name: string, isDirectory: boolean): boolean {
-  return isDirectory ? REGENERABLE_DIRECTORY_NAMES.has(name) : isDisposableFileName(name)
-}
-
-function isDisposableFileName(name: string): boolean {
-  return (
-    DISPOSABLE_FILE_NAMES.has(name) ||
-    DISPOSABLE_FILE_SUFFIXES.some((suffix) => name.endsWith(suffix))
-  )
-}
-
 async function readEntryVerdict(
   worktreeEntry: string,
   mainEntry: string,
@@ -248,17 +198,42 @@ async function readDirectoryVerdict(
   budget: ComparisonBudget
 ): Promise<EntryVerdict> {
   try {
-    // Streamed so a huge directory costs at most the entry budget, never a full listing.
-    for await (const child of await opendir(worktreeDirectory)) {
+    let hasProjectFile = false
+    // Held until the listing ends, since the project file may come after them.
+    const projectOutputNames: string[] = []
+    // Streamed so a huge directory costs at most the entry budget (Windows lists it in full).
+    for await (const child of await openDirectory(worktreeDirectory)) {
       if (isRegenerableEntry(child.name, child.isDirectory())) {
         if (!spendBudgetEntry(budget)) {
           return 'unknown'
         }
         continue
       }
+      if (child.isDirectory() && isProjectOutputDirectoryName(child.name)) {
+        projectOutputNames.push(child.name)
+        continue
+      }
+      hasProjectFile ||= await isProjectFileEntry(worktreeDirectory, child)
       const verdict = await readEntryVerdict(
         join(worktreeDirectory, child.name),
         join(mainDirectory, child.name),
+        budget
+      )
+      if (verdict !== 'saved') {
+        return verdict
+      }
+    }
+    // Build output beside a project file is regenerable; without one it is compared like any entry.
+    for (const name of projectOutputNames) {
+      if (hasProjectFile) {
+        if (!spendBudgetEntry(budget)) {
+          return 'unknown'
+        }
+        continue
+      }
+      const verdict = await readEntryVerdict(
+        join(worktreeDirectory, name),
+        join(mainDirectory, name),
         budget
       )
       if (verdict !== 'saved') {
@@ -315,14 +290,21 @@ function hasBudgetLeft(budget: ComparisonBudget): boolean {
   return budget.entries > 0 && !budget.signal.aborted
 }
 
-function pickNotablePaths(paths: readonly string[]): string[] {
+function summarizeAtRiskPaths(
+  paths: readonly string[],
+  complete: boolean
+): WorktreeAtRiskLocalFiles {
   const rank = (relativePath: string): number => (/(^|\/)\.env[^/]*\/?$/.test(relativePath) ? 0 : 1)
-  return [...paths]
-    .sort(
-      (left, right) =>
-        rank(left) - rank(right) ||
-        left.split('/').length - right.split('/').length ||
-        left.localeCompare(right)
-    )
-    .slice(0, SAMPLE_PATH_LIMIT)
+  const sorted = [...paths].sort(
+    (left, right) =>
+      rank(left) - rank(right) ||
+      left.split('/').length - right.split('/').length ||
+      left.localeCompare(right)
+  )
+  return {
+    count: paths.length,
+    samplePaths: sorted.slice(0, SAMPLE_PATH_LIMIT),
+    paths: sorted.slice(0, MAX_RETURNED_PATHS),
+    complete
+  }
 }

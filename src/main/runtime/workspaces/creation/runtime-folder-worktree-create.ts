@@ -1,18 +1,19 @@
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { readableWslDistroHoldText } from '../../../../shared/wsl-distro-stopped-hold'
+import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { RuntimeLineageError } from '../lineage/runtime-lineage-error'
 import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
-import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree-first-surface'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import { randomUUID } from 'node:crypto'
-import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project-host-setup-lookup'
-import { resolveWorktreeCreateDisplayNameRequest } from '../../../ipc/worktree-display-name'
+import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
+import { resolveWorktreeCreateDisplayNameRequest } from '../../../ipc/worktrees/creation/worktree-display-name'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { Repo } from '../../../../shared/repo-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { WorktreeStartupLaunch } from '../../../../shared/worktree/launch-types'
+import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import {
+  folderCreateResultWorktree,
   getRuntimeFolderWorkspaceInstanceId,
   mergeRuntimeFolderWorkspace
 } from '../catalog/runtime-folder-workspace'
@@ -32,6 +33,11 @@ import {
 } from './runtime-folder-worktree-setup'
 import { buildRuntimeSetupReceipt } from './runtime-local-worktree-setup'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
+import {
+  maybeMaterializePlainFolderTaskFolder,
+  persistWithTaskFolderRollback,
+  taskFolderMetaFields
+} from '../task-folder/plain-folder-task-folder-plan'
 
 type RuntimeFolderWorktreeCreateDeps = {
   store: RuntimeStore
@@ -70,7 +76,6 @@ export async function createRuntimeFolderWorktree(args: {
   deps: RuntimeFolderWorktreeCreateDeps
 }): Promise<CreateWorktreeResult> {
   const { request, repo, deps } = args
-  // Inferred parents fall away here, as same-machine folder creates record none.
   if (request.lineage?.crossStoreParent && !request.lineage.crossStoreParentInferredFrom) {
     throw new RuntimeLineageError(
       'LINEAGE_PARENT_CONTEXT_CONFLICT',
@@ -89,56 +94,68 @@ export async function createRuntimeFolderWorktree(args: {
     request.nameWasGenerated === true
   )
   const resolvedFolderDisplayName = displayNameRequest.value
-  const meta = deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
-    instanceId,
-    ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups?.() ?? [], repo),
-    displayName: resolvedFolderDisplayName ?? request.name,
-    ...(displayNameRequest.kind === 'user' && resolvedFolderDisplayName
-      ? { displayNameIsPinned: true }
-      : {}),
-    lastActivityAt: now,
-    createdAt: now,
-    orcaCreatedAt: now,
-    orcaCreationSource: 'runtime',
-    orcaCreationWorkspaceLayout: {
-      path: settings.workspaceDir,
-      nestWorkspaces: settings.nestWorkspaces
-    },
-    ...(request.automationProvenance ? { automationProvenance: request.automationProvenance } : {}),
-    ...(request.cliProvenance ? { cliProvenance: request.cliProvenance } : {}),
-    creatorProvenance: request.creatorProvenance ?? { kind: 'host' },
-    ...(request.linkedIssue !== undefined ? { linkedIssue: request.linkedIssue } : {}),
-    ...(request.linkedPR !== undefined ? { linkedPR: request.linkedPR } : {}),
-    ...(request.linkedLinearIssue !== undefined
-      ? { linkedLinearIssue: request.linkedLinearIssue }
-      : {}),
-    ...(request.linkedLinearIssueWorkspaceId !== undefined
-      ? { linkedLinearIssueWorkspaceId: request.linkedLinearIssueWorkspaceId }
-      : {}),
-    ...(request.linkedLinearIssueOrganizationUrlKey !== undefined
-      ? { linkedLinearIssueOrganizationUrlKey: request.linkedLinearIssueOrganizationUrlKey }
-      : {}),
-    ...(request.linkedGitLabIssue !== undefined
-      ? { linkedGitLabIssue: request.linkedGitLabIssue }
-      : {}),
-    ...(request.linkedGitLabMR !== undefined ? { linkedGitLabMR: request.linkedGitLabMR } : {}),
-    ...(request.linkedBitbucketPR !== undefined
-      ? { linkedBitbucketPR: request.linkedBitbucketPR }
-      : {}),
-    ...(request.linkedAzureDevOpsPR !== undefined
-      ? { linkedAzureDevOpsPR: request.linkedAzureDevOpsPR }
-      : {}),
-    ...(request.linkedGiteaPR !== undefined ? { linkedGiteaPR: request.linkedGiteaPR } : {}),
-    ...(request.linkedWorkItem !== undefined ? { linkedWorkItem: request.linkedWorkItem } : {}),
-    ...(request.linkedItems !== undefined ? { linkedItems: request.linkedItems } : {}),
-    ...(request.linkedTaskSourceContext !== undefined
-      ? { linkedTaskSourceContext: request.linkedTaskSourceContext }
-      : {}),
-    ...(args.createdWithAgent ? { createdWithAgent: args.createdWithAgent } : {}),
-    ...(request.comment !== undefined ? { comment: request.comment } : {}),
-    ...(request.manualOrder !== undefined ? { manualOrder: request.manualOrder } : {}),
-    ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {})
+  const materializedTaskFolder = await maybeMaterializePlainFolderTaskFolder({
+    store: deps.store,
+    repo,
+    settings,
+    requestedName: request.branchNameOverride || resolvedFolderDisplayName || request.name,
+    baseBranch: request.baseBranch,
+    memberBaseBranches: request.memberBaseBranches,
+    fallbackId: instanceId
   })
+  const meta = await persistWithTaskFolderRollback(materializedTaskFolder, () =>
+    deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
+      instanceId,
+      ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups?.() ?? [], repo),
+      ...taskFolderMetaFields(materializedTaskFolder, resolvedFolderDisplayName || request.name),
+      ...(displayNameRequest.kind === 'user' && resolvedFolderDisplayName
+        ? { displayNameIsPinned: true }
+        : {}),
+      lastActivityAt: now,
+      createdAt: now,
+      orcaCreatedAt: now,
+      orcaCreationSource: 'runtime',
+      orcaCreationWorkspaceLayout: {
+        path: settings.workspaceDir,
+        nestWorkspaces: settings.nestWorkspaces
+      },
+      automationProvenance: request.automationProvenance,
+      cliProvenance: request.cliProvenance,
+      botOwner: request.botOwner,
+      creatorProvenance: request.creatorProvenance ?? { kind: 'host' },
+      ...(request.linkedIssue !== undefined ? { linkedIssue: request.linkedIssue } : {}),
+      ...(request.linkedPR !== undefined ? { linkedPR: request.linkedPR } : {}),
+      ...(request.linkedLinearIssue !== undefined
+        ? { linkedLinearIssue: request.linkedLinearIssue }
+        : {}),
+      ...(request.linkedLinearIssueWorkspaceId !== undefined
+        ? { linkedLinearIssueWorkspaceId: request.linkedLinearIssueWorkspaceId }
+        : {}),
+      ...(request.linkedLinearIssueOrganizationUrlKey !== undefined
+        ? { linkedLinearIssueOrganizationUrlKey: request.linkedLinearIssueOrganizationUrlKey }
+        : {}),
+      ...(request.linkedGitLabIssue !== undefined
+        ? { linkedGitLabIssue: request.linkedGitLabIssue }
+        : {}),
+      ...(request.linkedGitLabMR !== undefined ? { linkedGitLabMR: request.linkedGitLabMR } : {}),
+      ...(request.linkedBitbucketPR !== undefined
+        ? { linkedBitbucketPR: request.linkedBitbucketPR }
+        : {}),
+      ...(request.linkedAzureDevOpsPR !== undefined
+        ? { linkedAzureDevOpsPR: request.linkedAzureDevOpsPR }
+        : {}),
+      ...(request.linkedGiteaPR !== undefined ? { linkedGiteaPR: request.linkedGiteaPR } : {}),
+      ...(request.linkedWorkItem !== undefined ? { linkedWorkItem: request.linkedWorkItem } : {}),
+      ...(request.linkedItems !== undefined ? { linkedItems: request.linkedItems } : {}),
+      ...(request.linkedTaskSourceContext !== undefined
+        ? { linkedTaskSourceContext: request.linkedTaskSourceContext }
+        : {}),
+      ...(args.createdWithAgent ? { createdWithAgent: args.createdWithAgent } : {}),
+      ...(request.comment !== undefined ? { comment: request.comment } : {}),
+      ...(request.manualOrder !== undefined ? { manualOrder: request.manualOrder } : {}),
+      ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {})
+    })
+  )
   args.onWorkspaceCreated?.(worktreeId)
   const worktree = mergeRuntimeFolderWorkspace(repo, worktreeId, meta)
   deps.invalidateResolvedWorktrees()
@@ -234,22 +251,10 @@ export async function createRuntimeFolderWorktree(args: {
       console.warn(`[worktree-create] ${warning}`)
     }
   }
-  if (shouldActivate) {
-    deps.activate(
-      repo.id,
-      worktree.id,
-      undefined,
-      // Main retains failed startup presentation; the window must not take it over.
-      ORCA_LAYOUT_OWNER_IS_MAIN
-        ? undefined
-        : args.startup && !didSpawnStartup
-          ? args.startup
-          : undefined,
-      ...(args.promisedAgentChat && !args.startup ? ([true] as const) : [])
-    )
-  }
   if (
-    (!shouldActivate || deps.terminals.provisionInBackground?.() === true) &&
+    (!shouldActivate ||
+      (!args.startup && request.terminalImageViewerSupported !== undefined) ||
+      deps.terminals.provisionInBackground?.() === true) &&
     deps.terminals.canSpawn &&
     shouldSeedWorktreePrimaryTerminal({
       // Failed agents retain their panes; do not seed a shell beside them.
@@ -272,6 +277,20 @@ export async function createRuntimeFolderWorktree(args: {
       console.warn(`[worktree-create] ${warning}`)
     }
   }
+  if (shouldActivate) {
+    deps.activate(
+      repo.id,
+      worktree.id,
+      undefined,
+      // Main retains failed startup presentation; the window must not take it over.
+      ORCA_LAYOUT_OWNER_IS_MAIN
+        ? undefined
+        : args.startup && !didSpawnStartup
+          ? args.startup
+          : undefined,
+      ...(args.promisedAgentChat && !args.startup ? ([true] as const) : [])
+    )
+  }
   return {
     worktree: folderCreateResultWorktree(worktree),
     ...(startupTerminal ? { startupTerminal } : {}),
@@ -283,23 +302,5 @@ export async function createRuntimeFolderWorktree(args: {
       ? { setupTrustMismatch: preparedSetup.setupTrustMismatch }
       : {}),
     ...(warning ? { warning } : {})
-  }
-}
-
-function folderCreateResultWorktree(
-  worktree: ReturnType<typeof mergeRuntimeFolderWorkspace>
-): CreateWorktreeResult['worktree'] {
-  return {
-    ...worktree,
-    parentWorktreeId: null,
-    childWorktreeIds: [],
-    lineage: null,
-    git: {
-      path: worktree.path,
-      head: worktree.head,
-      branch: worktree.branch,
-      isBare: worktree.isBare,
-      isMainWorktree: worktree.isMainWorktree
-    }
   }
 }

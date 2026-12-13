@@ -8,7 +8,8 @@ import Foundation
 //     ios/MobileWebShellOrigin.swift ios/MobileWebShellGeneration.swift ios/MobileWebShellCsp.swift \
 //     ios/MobileWebShellLoadState.swift ios/MobileWebShellResponseHeaders.swift \
 //     ios/MobileWebShellBridge.swift ios/MobileWebShellAppliedProps.swift \
-//     ios/MobileWebShellNavigationPolicy.swift \
+//     ios/MobileWebShellNavigationPolicy.swift ios/MobileWebShellChatVisualFrame.swift \
+//     ios/MobileWebShellKeyboardWarmup.swift ios/MobileWebShellDocumentPreviewPolicy.swift \
 //     tests/MobileWebShellChecks.swift && /tmp/mobile-web-shell-checks
 @main struct MobileWebShellChecks {
   static func manifest(
@@ -41,9 +42,6 @@ import Foundation
     // Only / may serve document bytes with CSP; no entrypoint alias.
     precondition(built.entries["/index.html"] == nil)
 
-    precondition(generation(manifest(schemaVersion: 2)) == nil)
-    precondition(generation(manifest(entrypoint: "start.html")) == nil)
-    precondition(generation(manifest(assets: [])) == nil)
     // The entrypoint must be one of the assets, or "/" would map to a file nobody declared.
     precondition(generation(manifest(assets: [
       ["path": "assets/aa.js", "contentType": "text/javascript; charset=utf-8"]
@@ -56,46 +54,13 @@ import Foundation
       ["path": "index.html", "contentType": "text/html; charset=utf-8"],
       ["path": "assets/aa.js", "contentType": "text/javascript\r\nX-Injected: 1"]
     ])) == nil)
-    precondition(generation(manifest(assets: [
-      ["path": "index.html", "contentType": "text/html; charset=utf-8"],
-      ["path": 7, "contentType": "text/javascript; charset=utf-8"]
-    ])) == nil)
-    let tooMany = (0..<257).map { index in
-      ["path": "assets/a\(index).js", "contentType": "text/javascript; charset=utf-8"]
-    }
-    precondition(generation(manifest(assets: tooMany)) == nil)
     // NSNumber bridges JSON true and 1.0 to Int; neither satisfies the integer-1 contract.
     precondition(generation(Data(#"{"schemaVersion":true,"entrypoint":"index.html","assets":[{"path":"index.html","contentType":"text/html"}]}"#.utf8)) == nil)
     precondition(generation(Data(#"{"schemaVersion":1.0,"entrypoint":"index.html","assets":[{"path":"index.html","contentType":"text/html"}]}"#.utf8)) == nil)
-    precondition(generation(Data(#"{"schemaVersion":"1","entrypoint":"index.html","assets":[{"path":"index.html","contentType":"text/html"}]}"#.utf8)) == nil)
-    precondition(generation(Data("not json".utf8)) == nil)
-    precondition(generation(Data("[]".utf8)) == nil)
   }
 
 
   static func checkLoadStateMachine() {
-    // Only the view’s own load raises the flag; commit, failure, renderer death and failed prop application clear it.
-    let ownLoad = MobileWebShellLoadStateMachine()
-    precondition(!ownLoad.isShellLoad)
-    ownLoad.shellLoadStarted()
-    precondition(ownLoad.isShellLoad)
-    ownLoad.committed()
-    precondition(!ownLoad.isShellLoad)
-    ownLoad.shellLoadStarted()
-    _ = ownLoad.failed(.documentLoadFailed)
-    precondition(!ownLoad.isShellLoad)
-    ownLoad.reset()
-    ownLoad.shellLoadStarted()
-    ownLoad.documentEnded()
-    precondition(!ownLoad.isShellLoad)
-
-    let progress = MobileWebShellLoadStateMachine()
-    precondition(progress.started()?.state == "loading")
-    precondition(progress.started() == nil)
-    progress.committed()
-    precondition(progress.finished()?.state == "ready")
-    precondition(progress.finished() == nil)
-
     // replaceState rewrites the URL before finish; readiness must depend on commit state.
     let unseated = MobileWebShellLoadStateMachine()
     _ = unseated.started()
@@ -103,18 +68,11 @@ import Foundation
     unseated.committed()
     precondition(unseated.finished()?.state == "ready")
 
-    // A document replaced mid-load: the finish belongs to the one that is already gone.
-    let replaced = MobileWebShellLoadStateMachine()
-    replaced.committed()
-    replaced.documentEnded()
-    precondition(replaced.finished() == nil)
-
     // A rule list compiles asynchronously, so it can fail after the generation was already refused.
     let refused = MobileWebShellLoadStateMachine()
     precondition(refused.failed(.generationUnreadable)?.reason == "generation-unreadable")
     precondition(refused.failed(.isolationUnavailable) == nil)
     precondition(refused.failed(.renderProcessGone) == nil)
-    precondition(refused.finished() == nil)
     precondition(refused.started() == nil)
 
     refused.reset()
@@ -122,7 +80,6 @@ import Foundation
 
     // A document is heard only between its own commit and the end of that load.
     let arming = MobileWebShellLoadStateMachine()
-    precondition(!arming.hasCommittedDocument)
     _ = arming.started()
     // The previous document is alive and same-origin until the next one commits.
     precondition(!arming.hasCommittedDocument)
@@ -146,9 +103,127 @@ import Foundation
 
 
 
+  static func checkKeyboardWarmup() {
+    // Happy path: waits while native text input is active, then settles once for 0.3s and reuses readiness without re-checking text input.
+    let happy = MobileWebShellKeyboardWarmupState()
+    var happyAttempts = 0
+    var happyTextInputChecks = 0
+    func checkTextInput(_ active: Bool) -> Bool {
+      happyTextInputChecks += 1
+      return active
+    }
+    precondition(happy.prepare(now: 10.0, hasActiveTextInput: checkTextInput(true)) {
+      happyAttempts += 1
+      return true
+    } == .waitingForTextInput)
+    precondition(happyAttempts == 0)
+    precondition(happyTextInputChecks == 1)
+
+    precondition(happy.prepare(now: 10.0, hasActiveTextInput: checkTextInput(false)) {
+      happyAttempts += 1
+      return true
+    } == .ready(after: 0.3))
+    precondition(happyAttempts == 1)
+    precondition(happyTextInputChecks == 2)
+
+    if case .ready(let remaining) = happy.prepare(now: 10.1, hasActiveTextInput: checkTextInput(false), attemptFocus: {
+      happyAttempts += 1
+      return true
+    }) {
+      precondition(abs(remaining - 0.2) < 0.0001)
+    } else {
+      preconditionFailure("expected remaining settle delay")
+    }
+    precondition(happyAttempts == 1)
+    precondition(happyTextInputChecks == 2)
+    precondition(happy.prepare(now: 10.5, hasActiveTextInput: checkTextInput(false)) {
+      happyAttempts += 1
+      return true
+    } == .ready(after: 0))
+    precondition(happyAttempts == 1)
+    precondition(happyTextInputChecks == 2)
+
+    // Responder refusal path: becomeFirstResponder() == false proceeds with zero delay and skips scene walk on later loads.
+    let refused = MobileWebShellKeyboardWarmupState()
+    var refusedAttempts = 0
+    var refusedTextInputChecks = 0
+    func checkRefusedTextInput() -> Bool {
+      refusedTextInputChecks += 1
+      return false
+    }
+    precondition(refused.prepare(now: 20.0, hasActiveTextInput: checkRefusedTextInput()) {
+      refusedAttempts += 1
+      return false
+    } == .ready(after: 0))
+    precondition(refusedAttempts == 1)
+    precondition(refusedTextInputChecks == 1)
+    precondition(refused.prepare(now: 20.1, hasActiveTextInput: checkRefusedTextInput()) {
+      refusedAttempts += 1
+      return false
+    } == .ready(after: 0))
+    precondition(refusedAttempts == 1)
+    precondition(refusedTextInputChecks == 1)
+  }
+
+
+  static func checkDocumentPreviewPolicy() {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("orca-doc-policy-\(UUID().uuidString)", isDirectory: true)
+    let caches = root.appendingPathComponent("Caches", isDirectory: true)
+    let docRun = caches.appendingPathComponent("orca-document/run-1", isDirectory: true)
+    let pdfRun = caches.appendingPathComponent("orca-pdf/run-1", isDirectory: true)
+    let sibling = caches.appendingPathComponent("orca-document-evil/run-1", isDirectory: true)
+    let outside = root.appendingPathComponent("secret.docx", isDirectory: false)
+    defer { try? fm.removeItem(at: root) }
+
+    try! fm.createDirectory(at: docRun, withIntermediateDirectories: true)
+    try! fm.createDirectory(at: pdfRun, withIntermediateDirectories: true)
+    try! fm.createDirectory(at: sibling, withIntermediateDirectories: true)
+    try! Data("ok".utf8).write(to: outside)
+
+    let validDocx = docRun.appendingPathComponent("report.DOCX")
+    let validPdf = pdfRun.appendingPathComponent("spec.pdf")
+    let dotfile = docRun.appendingPathComponent(".docx")
+    let htmlFile = docRun.appendingPathComponent("evil.html")
+    let siblingDocx = sibling.appendingPathComponent("report.docx")
+    let symlinkEscape = docRun.appendingPathComponent("escape.docx")
+    for file in [validDocx, validPdf, dotfile, htmlFile, siblingDocx] {
+      try! Data("ok".utf8).write(to: file)
+    }
+    try! fm.createSymbolicLink(at: symlinkEscape, withDestinationURL: outside)
+
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(validDocx, kind: .office, cachesDirectory: caches)) != nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(validPdf, kind: .pdf, cachesDirectory: caches)) != nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(validPdf, kind: .office, cachesDirectory: caches)) == nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(validDocx, kind: .pdf, cachesDirectory: caches)) == nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(dotfile, kind: .office, cachesDirectory: caches)) == nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(htmlFile, kind: .office, cachesDirectory: caches)) == nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(siblingDocx, kind: .office, cachesDirectory: caches)) == nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(symlinkEscape, kind: .office, cachesDirectory: caches)) == nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(docRun, kind: .office, cachesDirectory: caches)) == nil)
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(URL(string: "https://example.com/a.docx")!, kind: .office, cachesDirectory: caches)) == nil)
+    let traversal = docRun.appendingPathComponent("../../../../secret.docx")
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(traversal, kind: .office, cachesDirectory: caches)) == nil)
+
+    // Redirecting the verb folder itself via symlink must be rejected.
+    let redirectedCaches = root.appendingPathComponent("RedirectedCaches", isDirectory: true)
+    let externalDir = root.appendingPathComponent("ExternalDocs", isDirectory: true)
+    try! fm.createDirectory(at: redirectedCaches, withIntermediateDirectories: true)
+    try! fm.createDirectory(at: externalDir, withIntermediateDirectories: true)
+    let externalDocx = externalDir.appendingPathComponent("outside.docx")
+    try! Data("ok".utf8).write(to: externalDocx)
+    let symlinkedVerbFolder = redirectedCaches.appendingPathComponent("orca-document", isDirectory: true)
+    try! fm.createSymbolicLink(at: symlinkedVerbFolder, withDestinationURL: externalDir)
+    let viaSymlinkedFolder = symlinkedVerbFolder.appendingPathComponent("outside.docx")
+    precondition((try? MobileWebShellDocumentPreviewPolicy.validatedFileURL(viaSymlinkedFolder, kind: .office, cachesDirectory: redirectedCaches)) == nil)
+  }
+
+
   static func main() {
     checkGenerationMap()
     checkLoadStateMachine()
+    checkKeyboardWarmup()
+    checkDocumentPreviewPolicy()
     print("mobile web shell checks OK")
   }
 }

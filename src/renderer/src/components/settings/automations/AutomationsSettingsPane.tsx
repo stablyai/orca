@@ -1,10 +1,10 @@
 import { ArrowRight, CalendarClock } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { Button } from '@/components/ui/button'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export function AutomationsSettingsPane({
   settings,
@@ -14,7 +14,7 @@ export function AutomationsSettingsPane({
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
-  const openAutomationsPage = useAppStore((state) => state.openAutomationsPage)
+  const openAutomationsPage = appStoreActions.openAutomationsPage
 
   return (
     <div className="space-y-8">

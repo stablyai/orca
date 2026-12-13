@@ -3,8 +3,8 @@ import type { RemoteFilePreviewAddress } from '../../shared/file-preview/remote-
 import { remoteFileRequest } from '../../shared/file-access/remote-file-locator'
 import { isRenewableTerminalFileGrantRefusal } from '../../shared/file-access/terminal-file-grant-refusal'
 import type { RuntimeFileReadChunkResult } from '../../shared/file-content/runtime-file-read'
-import { callRuntimeEnvironment } from '../ipc/runtime-environments/runtime-environment-transport-routing'
-import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/runtime-environment-registry-root'
+import { callRuntimeEnvironment } from '../ipc/runtime-environments/requests/runtime-environment-transport-routing'
+import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
 
 const STAT_TIMEOUT_MS = 15_000
 // Why: previews share a two-call lane; a stalled chunk must free it well before a download's minute.
@@ -157,12 +157,14 @@ export async function readRemotePreviewRange(
   offset: number,
   length: number,
   size: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  beforeChunk?: () => void
 ): Promise<Uint8Array> {
   const end = Math.min(offset + length, size)
   const range = new Uint8Array(Math.max(0, end - offset))
   let read = 0
   while (offset + read < end) {
+    beforeChunk?.()
     const chunk = await readRemotePreviewChunk(
       address,
       offset + read,

@@ -1,6 +1,6 @@
 import type React from 'react'
 import type { AppState } from '@/store/types'
-import type { ProjectGroup } from '../../../../../../shared/project-group-types'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { LineageRowProjection } from '../listing/lineage-row-projection'
 import type { RenderRow } from '../listing/render-row'
@@ -34,6 +34,7 @@ type BuildArgs = {
   settings: AppState['settings']
   projectActions: RepoHeaderProjectActions
   newCardStyle: boolean
+  newCardStyleV2: boolean
   session: WorktreeDragSession
   runtime: WorktreeDragRuntime
   primaryActive: ReturnType<typeof usePrimaryActiveWorktreeRow>
@@ -59,11 +60,11 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     dragUnitsByRow: args.dragUnitsByRow,
     hiddenDragRanges: args.hiddenDragRanges,
     projection: args.projection,
+    newCardStyleV2: args.newCardStyleV2,
     activeFamilyRoots: args.activeFamilyRoots,
     renderRows: args.renderRows,
     firstHeaderIndex: args.firstHeaderIndex,
-    activeStickyHeaderIndexRef: args.virtualization.activeStickyHeaderIndexRef,
-    activeStickyHostIndexRef: args.virtualization.activeStickyHostIndexRef,
+    activeStickyRef: args.virtualization.activeStickyRef,
     measureVirtualRowElement: args.measureVirtualRowElement,
     groupBy: props.groupBy,
     workspaceStatuses: props.workspaceStatuses,
@@ -140,9 +141,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       selectedWorktreeIds: props.selectedWorktreeIds,
       repoMap: props.repoMap,
       worktreeMap: props.worktreeMap,
-      worktreeLineageById: props.worktreeLineageById,
-      workspaceLineageByChildKey: props.workspaceLineageByChildKey,
-      crossStoreChildrenByFolderId: props.crossStoreChildrenByFolderId,
+      childrenByParentIdentity: props.childrenByParentIdentity,
       prCache: props.prCache,
       hostedReviewCache: props.hostedReviewCache,
       getCachedFolderWorkspacePathStatus: args.getCachedFolderWorkspacePathStatus,

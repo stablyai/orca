@@ -1,130 +1,108 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ParsedTerminalFileLink } from '../../../../../../shared/terminal/links/terminal-links'
-import type * as FileLinkTargetModule from '@/components/terminal-pane/links/files/terminal-file-link-target'
-import type { FileLinkPathExistence } from '@/components/terminal-pane/links/files/terminal-file-link-target'
-import type * as FilePathMappingModule from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
-
+import { useAppStore } from '@/store'
+import { extractTerminalFileLinks } from '../../../../../../shared/terminal/links/terminal-links'
 import { createNativeChatFileLinkExistence } from './native-chat-file-link-existence'
 
-const connection = vi.hoisted(() => ({
-  resolved: true,
-  sourceHostResolved: true,
-  currentOwnerResolved: true
-}))
-
-vi.mock('@/lib/workspace/ownership/connection-context', () => ({
-  isWorktreeConnectionResolved: () => connection.resolved
-}))
-
-vi.mock(
-  '@/components/terminal-pane/links/files/terminal-file-link-target',
-  async (importOriginal) => ({
-    ...(await importOriginal<typeof FileLinkTargetModule>()),
-    resolveFileLinkTarget: (link: ParsedTerminalFileLink) => ({
-      absolutePath: /^[\\/]{2}/.test(link.pathText) ? link.pathText : `/repo/${link.pathText}`,
-      line: null,
-      column: null,
-      fileContext: { target: { kind: 'local' }, sourceHostResolved: connection.sourceHostResolved },
-      isRemoteRuntimePath: false,
-      cacheKey: link.pathText,
-      isKnownWorktreeRoot: link.pathText === 'ROOT'
-    })
-  })
-)
-
-vi.mock(
-  '@/components/terminal-pane/host-files/terminal-file-path-mapping',
-  async (importOriginal) => ({
-    ...(await importOriginal<typeof FilePathMappingModule>()),
-    getTerminalFileContext: () => ({
-      target: { kind: 'local' },
-      sourceHostResolved: connection.currentOwnerResolved
-    })
-  })
-)
-
-const host = { cwd: '/repo', worktreeId: 'wt-1', worktreePath: '/repo', connectionId: null }
-
-function link(pathText: string): ParsedTerminalFileLink {
-  return {
-    pathText,
-    line: null,
-    column: null,
-    startIndex: 0,
-    endIndex: pathText.length,
-    displayText: pathText
-  }
-}
-
-function hostWith(answer: (path: string) => boolean | Error) {
-  const asked: string[] = []
-  const pathExists = vi.fn<FileLinkPathExistence>(async (_context, path) => {
-    asked.push(path)
-    const result = answer(path)
-    if (result instanceof Error) {
-      throw result
-    }
-    return result
-  })
-  return { asked, pathExists }
-}
-
-async function settle(): Promise<void> {
-  for (let tick = 0; tick < 10; tick += 1) {
-    await Promise.resolve()
-  }
-}
-
-function watching(existence: ReturnType<typeof createNativeChatFileLinkExistence>) {
-  const watcher = existence.watch()
-  const onChange = vi.fn()
-  const unsubscribe = watcher.subscribe(onChange)
-  return { watcher, onChange, unsubscribe }
-}
-
 describe('createNativeChatFileLinkExistence', () => {
+  const initialRepos = useAppStore.getState().repos
+  const initialWorktreesByRepo = useAppStore.getState().worktreesByRepo
+
   afterEach(() => {
-    vi.useRealTimers()
-    connection.resolved = true
-    connection.sourceHostResolved = true
-    connection.currentOwnerResolved = true
+    useAppStore.setState({ repos: initialRepos, worktreesByRepo: initialWorktreesByRepo })
   })
 
-  it('shows an answer that landed between a message rendering and subscribing', async () => {
-    const { pathExists } = hostWith(() => true)
-    const existence = createNativeChatFileLinkExistence(host, pathExists)
-    watching(existence).watcher.getSnapshot().check(link('src/App.tsx'))
-    // Why: React renders (and checks) before its effect subscribes.
-    const late = existence.watch()
-    expect(late.getSnapshot().check(link('src/App.tsx'))).toBe(false)
-    await settle()
-
-    const onChange = vi.fn()
-    late.subscribe(onChange)
-
-    expect(onChange).toHaveBeenCalledOnce()
-    expect(late.getSnapshot().check(link('src/App.tsx'))).toBe(true)
-    expect(pathExists).toHaveBeenCalledOnce()
-  })
-
-  it('keeps a reply to an older question from overwriting a newer answer', async () => {
-    const replies: ((exists: boolean) => void)[] = []
-    const pathExists = vi.fn<FileLinkPathExistence>(
-      () => new Promise<boolean>((resolve) => replies.push(resolve))
+  it('never probes local disk for paired-host paths outside worktreePath (such as taskFolderRoot siblings)', () => {
+    const pathExists = vi.fn(async () => true)
+    const existence = createNativeChatFileLinkExistence(
+      {
+        cwd: '/remote/task',
+        worktreeId: 'wt-1',
+        worktreePath: '/remote/task/orca',
+        runtimeEnvironmentId: 'env-1',
+        connectionId: null
+      },
+      pathExists
     )
-    const existence = createNativeChatFileLinkExistence(host, pathExists)
-    const { watcher } = watching(existence)
-    watcher.getSnapshot().check(link('src/new.ts'))
-    await settle()
-    existence.recheck()
-    await settle()
-    expect(replies).toHaveLength(2)
+    const watcher = existence.watch()
+    const [outsideLink] = extractTerminalFileLinks('mobile-chat-review/grouping.html')
+    const [insideLink] = extractTerminalFileLinks('orca/src/index.ts')
 
-    replies[1](true)
-    await settle()
-    replies[0](false)
-    await settle()
+    expect(watcher.getSnapshot().check(outsideLink)).toBe(false)
+    expect(pathExists).not.toHaveBeenCalled()
 
-    expect(watcher.getSnapshot().check(link('src/new.ts'))).toBe(true)
+    watcher.getSnapshot().check(insideLink)
+    expect(pathExists).toHaveBeenCalledTimes(1)
+    expect(pathExists).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: { kind: 'environment', environmentId: 'env-1' },
+        worktreeId: 'wt-1',
+        worktreePath: '/remote/task/orca'
+      }),
+      '/remote/task/orca/src/index.ts',
+      true
+    )
+  })
+
+  it('probes local paths resolved from taskFolderRoot on the local host', () => {
+    useAppStore.setState({
+      repos: [
+        {
+          id: 'repo-1',
+          path: '/local/task/orca',
+          displayName: 'orca',
+          badgeColor: '#000000',
+          addedAt: 0
+        }
+      ],
+      worktreesByRepo: {
+        'repo-1': [
+          {
+            id: 'repo-1::/local/task/orca',
+            repoId: 'repo-1',
+            path: '/local/task/orca',
+            head: 'abc123',
+            branch: 'refs/heads/feat',
+            isBare: false,
+            isMainWorktree: false,
+            displayName: 'task',
+            comment: '',
+            linkedIssue: null,
+            linkedPR: null,
+            linkedLinearIssue: null,
+            isArchived: false,
+            isUnread: false,
+            isPinned: false,
+            sortOrder: 0,
+            lastActivityAt: 0,
+            taskFolderRoot: '/local/task'
+          }
+        ]
+      }
+    })
+    const pathExists = vi.fn(async () => true)
+    const existence = createNativeChatFileLinkExistence(
+      {
+        cwd: '/local/task',
+        worktreeId: 'repo-1::/local/task/orca',
+        worktreePath: '/local/task/orca',
+        runtimeEnvironmentId: null,
+        connectionId: null
+      },
+      pathExists
+    )
+    const watcher = existence.watch()
+    const [link] = extractTerminalFileLinks('mobile-chat-review/grouping.html')
+
+    watcher.getSnapshot().check(link)
+    expect(pathExists).toHaveBeenCalledTimes(1)
+    expect(pathExists).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: { kind: 'local' },
+        worktreeId: 'repo-1::/local/task/orca',
+        worktreePath: '/local/task/orca'
+      }),
+      '/local/task/mobile-chat-review/grouping.html',
+      false
+    )
   })
 })

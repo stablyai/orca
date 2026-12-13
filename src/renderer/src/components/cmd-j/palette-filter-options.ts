@@ -1,22 +1,23 @@
-import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal-visibility'
+import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
+import type { ProjectGroupingSettings } from '../../../../shared/project/grouping/project-grouping-settings'
 import {
   getRepoDisplayLabelKey,
   getRepoDisplayLabelsByPath
-} from '../../../../shared/repo-display-labels'
+} from '../../../../shared/repository/appearance/repo-display-labels'
 import {
   getRepoExecutionHostId,
   getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host'
-import type { Project, ProjectHostSetup } from '../../../../shared/project-types'
-import type { Repo } from '../../../../shared/repo-types'
-import { withoutHiddenRepos } from '../../../../shared/hidden-projects'
+} from '../../../../shared/execution-host/execution-host'
+import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { withoutHiddenRepos } from '../../../../shared/project/catalog/hidden-projects'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { getProjectHeaderRevealTarget } from '../../../../shared/project-section-grouping'
-import type { ProjectGroupingModel } from '../../../../shared/project-section-grouping'
+import { getProjectHeaderRevealTarget } from '../../../../shared/sidebar-list/sections/project-section-grouping'
+import type { ProjectGroupingModel } from '../../../../shared/sidebar-list/sections/project-section-grouping'
 import type { SidebarHostOption } from '../sidebar/worktree-list/controls/sidebar-host-options'
-import { translateHostDisplayLabel } from '../sidebar/execution-host-label'
+import { translateHostDisplayLabel } from '../../runtime/hosts/display/execution-host-label'
 import {
   expandEquivalentExecutionHostIds,
   pickerExecutionHosts
@@ -72,6 +73,11 @@ export type PaletteFilterModel = {
   equivalentHostIdsById?: ReadonlyMap<string, readonly ExecutionHostId[]>
 }
 
+/** Single-choice axes are hidden, so the Filter menu only exists with two or more of either. */
+export function hasPaletteFilterChoices(model: PaletteFilterModel): boolean {
+  return model.hosts.length > 1 || model.repositories.length > 1
+}
+
 function buildRepoHostIndex(
   repos: readonly Repo[],
   defaultHostId: ExecutionHostId
@@ -122,6 +128,7 @@ export function buildPaletteFilterModel({
   hostOptions,
   projects,
   projectHostSetups,
+  groupingSettings,
   defaultHostId = LOCAL_EXECUTION_HOST_ID
 }: {
   repos: readonly Repo[]
@@ -129,13 +136,15 @@ export function buildPaletteFilterModel({
   hostOptions: readonly SidebarHostOption[]
   projects: readonly Project[]
   projectHostSetups: readonly ProjectHostSetup[]
+  groupingSettings?: ProjectGroupingSettings
   defaultHostId?: ExecutionHostId
 }): PaletteFilterModel {
   const repoById = new Map(repos.map((repo) => [repo.id, repo]))
   const hostIdsByRepoId = buildRepoHostIndex(repos, defaultHostId)
   const repoIdsByProjectKey = buildRepoIdsByProjectKey([...repoById.values()], repoById, {
     projects,
-    projectHostSetups
+    projectHostSetups,
+    groupingSettings
   })
 
   const worktreeCountByHostId = new Map<string, number>()

@@ -1,4 +1,5 @@
-import { modelMenuOptions } from '../../../../../shared/agent-session/options/model-menu-options'
+import { modelMenuOptions } from '../../../../../shared/agent-session/options/view/model-menu-options'
+import { orderEffortLevels } from '../../../../../shared/agent-session/options/view/effort-level-order'
 import type {
   AgentChoicePatch,
   AgentDedicatedChoices
@@ -12,19 +13,37 @@ import {
   sourceControlActionAgentPicksModel,
   sourceControlActionOptions
 } from '../../../../../shared/source-control/ai/recipes/source-control-action-options'
-import { encodeCatalogOptionValue } from '../../../../../shared/agent-session/options/structured-agent-session-option-codec'
+import { encodeCatalogOptionValue } from '../../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentSessionModelCatalogResult } from '../../../../../shared/agent-session/agent-session-wire'
 import {
   agentPickerEntryOptions,
-  agentPickerModels
+  agentPickerModels,
+  withComposedParts
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
 import { AgentChoiceMenu } from './AgentChoiceMenu'
 import { sourceControlActionRouteHint } from './agent-choice-route-hint'
 import { useTranslate } from '@/i18n/use-translate'
-import { classifyAgentModels } from '../../../../../shared/legacy-agent-models'
+import {
+  nativeChatSessionChoiceLabel,
+  nativeChatSessionOptionLabel,
+  sayNativeChatSessionOptionEnglish,
+  type NativeChatSessionOptionSay
+} from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { sayNativeChatSessionOptionTranslated } from '@/components/native-chat/session/options/controls/native-chat-session-option-labels-text'
+import { modelPickerSections } from '../../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
 
 const AGENT_DEFAULT_VALUE = '__agent_default__'
+
+// Catalog labels are English; only words the shared picker copy says the same way take its translation.
+function translatedCatalogLabel(
+  english: string,
+  sharedLabel: (say: NativeChatSessionOptionSay) => string
+): string {
+  return sharedLabel(sayNativeChatSessionOptionEnglish) === english
+    ? sharedLabel(sayNativeChatSessionOptionTranslated)
+    : english
+}
 
 export type AgentChoiceControlsProps = {
   agent: TuiAgent | null | undefined
@@ -102,16 +121,26 @@ export function AgentChoiceFields({
         })
       : undefined
   const effort = menu?.descriptors.find(({ id }) => id === 'effort')
-  const inventory = live ? (menu?.rows ?? agentPickerModels(live)) : (catalog?.models ?? [])
-  const classes = classifyAgentModels(agent, inventory)
-  // A hidden row stays listed while it is the saved choice.
-  const listedModels = inventory.filter(
-    ({ id }) => !classes.hidden.has(id) || id === selected?.model
-  )
+  const inventory: readonly {
+    id: string
+    label: string
+    resolvedModel?: string | null
+    isDefault?: boolean
+  }[] = live ? (menu?.rows ?? agentPickerModels(live)) : (catalog?.models ?? [])
+  const modelSections = modelPickerSections({
+    agent,
+    models: inventory,
+    current: selected?.model,
+    expanded: true
+  })
+  const listedModels = [...modelSections.rows, ...(modelSections.legacy?.rows ?? [])]
   const unlistedModel =
     selected?.model && !(live ? listedModels.some(({ id }) => id === selected.model) : model)
       ? selected.model
       : undefined
+  const listedRow = live
+    ? (menu?.rows ?? agentPickerModels(live)).find(({ id }) => id === selected?.model)
+    : undefined
   const liveEffort = live
     ? agentPickerEntryOptions(live, selected?.model, 'terminal').find(({ id }) => id === 'effort')
     : undefined
@@ -152,10 +181,10 @@ export function AgentChoiceFields({
                 defaultLabels?.model ??
                 t('settings.sourceControl.actionModel.agentDefault', 'Agent default')
             },
-            ...listedModels.map(({ id, label }) => ({
+            ...listedModels.map(({ id, label, legacy }) => ({
               value: id,
               label,
-              legacy: classes.legacy.has(id)
+              ...(legacy ? { legacy } : {})
             })),
             ...(unlistedModel ? [{ value: unlistedModel, label: unlistedModel }] : [])
           ]}
@@ -171,9 +200,33 @@ export function AgentChoiceFields({
         </p>
       ) : null}
       {options.map(({ option, route }) => {
+        const optionLabel =
+          option.label === 'Reasoning effort'
+            ? t('settings.agents.reasoningEffort', 'Reasoning effort')
+            : translatedCatalogLabel(option.label, (say) =>
+                nativeChatSessionOptionLabel(
+                  {
+                    id: option.id,
+                    label: option.label,
+                    kind:
+                      option.kind.type === 'select'
+                        ? { type: 'select', choices: option.kind.choices }
+                        : { type: 'boolean', currentValue: option.kind.defaultValue },
+                    valueSource: 'default',
+                    transport: 'catalog',
+                    settable: true
+                  },
+                  say
+                )
+              )
         const choices =
           option.kind.type === 'select'
-            ? option.kind.choices
+            ? option.kind.choices.map((choice) => ({
+                ...choice,
+                label: translatedCatalogLabel(choice.label, (say) =>
+                  nativeChatSessionChoiceLabel(choice, say, option.id)
+                )
+              }))
             : [
                 {
                   value: 'true',
@@ -185,25 +238,26 @@ export function AgentChoiceFields({
                 }
               ]
         const current = selected?.options?.[option.id]
+        const menu = [
+          {
+            value: AGENT_DEFAULT_VALUE,
+            label: defaultLabels?.options?.[option.id] ?? defaultLabel
+          },
+          ...choices,
+          ...(current && !choices.some((choice) => choice.value === current)
+            ? [{ value: current, label: current }]
+            : [])
+        ]
         return (
           <AgentChoiceMenu
             key={option.id}
-            label={option.label}
+            label={optionLabel}
             row={layout === 'rows'}
             hint={sourceControlActionRouteHint(route, t)}
             value={current ?? AGENT_DEFAULT_VALUE}
             disabled={disabled || (option.id === 'effort' && effort?.settable === false)}
             onOpenChange={onOpenChange}
-            choices={[
-              {
-                value: AGENT_DEFAULT_VALUE,
-                label: defaultLabels?.options?.[option.id] ?? defaultLabel
-              },
-              ...choices,
-              ...(current && !choices.some((choice) => choice.value === current)
-                ? [{ value: current, label: current }]
-                : [])
-            ]}
+            choices={option.category === 'thought_level' ? orderEffortLevels(menu) : menu}
             onChange={(next) => {
               const encoded =
                 next === AGENT_DEFAULT_VALUE
@@ -212,7 +266,14 @@ export function AgentChoiceFields({
                       option.kind,
                       option.kind.type === 'boolean' ? next === 'true' : next
                     )
-              onSelect({ options: { [option.id]: encoded } })
+              onSelect(
+                withComposedParts(
+                  listedRow,
+                  selected ?? {},
+                  model?.options ?? catalog?.unknownModelOptions ?? [],
+                  { options: { [option.id]: encoded } }
+                )
+              )
             }}
           />
         )

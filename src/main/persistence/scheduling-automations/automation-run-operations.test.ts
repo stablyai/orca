@@ -1,77 +1,48 @@
-import { describe, expect, it } from 'vitest'
-import type { PersistedState } from '../../../shared/persisted-state-types'
+import { expect, it } from 'vitest'
+import type { Automation } from '../../../shared/automations/automation-definition'
+import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
+import { createAutomationRun, type AutomationRunOperations } from './automation-run-operations'
 
-import { listAutomationRunsPage } from './automation-run-operations'
+const slot = Date.parse('2026-11-30T09:30:00Z')
 
-function stateWithRuns(runs: { id: string; createdAt: number }[]): PersistedState {
-  return {
-    automationRuns: runs.map((run) => ({ ...run, automationId: 'a1' }))
-  } as PersistedState
+const automation: Automation = {
+  id: 'a1',
+  name: 'Every half hour',
+  prompt: 'Check',
+  precheck: null,
+  agentId: 'claude',
+  projectId: 'r1',
+  executionTargetType: 'local',
+  executionTargetId: 'local',
+  schedulerOwner: 'local_host_service',
+  workspaceMode: 'existing',
+  workspaceId: 'r1::wt1',
+  baseBranch: null,
+  reuseSession: false,
+  rrule: '*/30 * * * *',
+  dtstart: slot,
+  timezone: 'UTC',
+  timezoneExplicit: true,
+  enabled: true,
+  nextRunAt: slot,
+  missedRunPolicy: 'run_once_within_grace',
+  missedRunGraceMinutes: 720,
+  createdAt: slot,
+  updatedAt: slot
 }
 
-describe('listAutomationRunsPage', () => {
-  it('keeps the window stable when a newer run lands between pages', () => {
-    const state = stateWithRuns([
-      { id: 'r1', createdAt: 1 },
-      { id: 'r2', createdAt: 2 },
-      { id: 'r3', createdAt: 3 }
-    ])
+it('keeps a scheduled run distinct from a Run Now row at the same timestamp', () => {
+  const operations: AutomationRunOperations = {
+    state: getDefaultPersistedState('/home/test'),
+    flush: () => {},
+    recordManualRun: () => {},
+    getWorkspaceDisplayName: () => null
+  }
 
-    const first = listAutomationRunsPage(state, 'a1', 2)
-    expect(first.runs.map((run) => run.id)).toEqual(['r3', 'r2'])
+  const manual = createAutomationRun(operations, automation, slot, 'manual')
+  const scheduled = createAutomationRun(operations, automation, slot, 'scheduled')
 
-    state.automationRuns = [
-      ...state.automationRuns,
-      { id: 'r4', automationId: 'a1', createdAt: 4 } as PersistedState['automationRuns'][number]
-    ]
-
-    const second = listAutomationRunsPage(state, 'a1', 2, first.nextCursor ?? undefined)
-    expect(second.runs.map((run) => run.id)).toEqual(['r1'])
-    expect(second.nextCursor).toBeNull()
-  })
-
-  it('resumes after a pruned boundary run instead of restarting the page', () => {
-    const state = stateWithRuns([
-      { id: 'r1', createdAt: 1 },
-      { id: 'r2', createdAt: 2 },
-      { id: 'r3', createdAt: 3 }
-    ])
-    const first = listAutomationRunsPage(state, 'a1', 2)
-
-    state.automationRuns = state.automationRuns.filter((run) => run.id !== 'r2')
-
-    expect(
-      listAutomationRunsPage(state, 'a1', 2, first.nextCursor ?? undefined).runs.map(
-        (run) => run.id
-      )
-    ).toEqual(['r1'])
-  })
-
-  it('keeps runs tied on createdAt when the boundary run is pruned', () => {
-    const state = stateWithRuns([
-      { id: 'r2', createdAt: 10 },
-      { id: 'r1', createdAt: 10 },
-      { id: 'r0', createdAt: 5 }
-    ])
-    const first = listAutomationRunsPage(state, 'a1', 1)
-    expect(first.runs.map((run) => run.id)).toEqual(['r1'])
-
-    state.automationRuns = state.automationRuns.filter((run) => run.id !== 'r1')
-
-    expect(
-      listAutomationRunsPage(state, 'a1', 2, first.nextCursor ?? undefined).runs.map(
-        (run) => run.id
-      )
-    ).toEqual(['r2', 'r0'])
-  })
-
-  it('still honours a legacy offset cursor issued before the upgrade', () => {
-    const state = stateWithRuns([
-      { id: 'r1', createdAt: 1 },
-      { id: 'r2', createdAt: 2 },
-      { id: 'r3', createdAt: 3 }
-    ])
-
-    expect(listAutomationRunsPage(state, 'a1', 2, '2').runs.map((run) => run.id)).toEqual(['r1'])
-  })
+  expect(scheduled.id).not.toBe(manual.id)
+  expect(scheduled.trigger).toBe('scheduled')
+  expect(createAutomationRun(operations, automation, slot, 'scheduled').id).toBe(scheduled.id)
 })

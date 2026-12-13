@@ -16,9 +16,8 @@ const BYTES_PER_GIB = 1024 ** 3
 export const TYPECHECK_PROJECTS = [
   { config: 'config/tsconfig.node.json', heapGib: 7 },
   { config: 'config/tsconfig.tc.web.json', heapGib: 6 },
-  { config: 'config/tsconfig.tc.cli.json', heapGib: 2 },
-  // This typed IPC integration follows both main and renderer imports with their ambient inputs.
-  { config: 'config/tsconfig.test.pane-launch.json', heapGib: 7 },
+  { config: 'config/tsconfig.cli.json', heapGib: 2 },
+  { config: 'config/tsconfig.tc.bot-evals.json', heapGib: 2 },
   // Root projects exclude workspace package tests; each runs with its package's compiler.
   { config: 'src/packages/process-host/tsconfig.test.json', heapGib: 1 }
 ]
@@ -87,7 +86,7 @@ export function parseTypecheckOptions(args) {
     checkers: null,
     projects: TYPECHECK_PROJECTS
   }
-  const selected = []
+  const selected = new Set()
   for (const argument of args) {
     if (/^--compiler=(auto|tsrs|bun|native)$/.test(argument)) {
       options.compiler = argument.slice('--compiler='.length)
@@ -105,7 +104,7 @@ export function parseTypecheckOptions(args) {
       if (!project) {
         throw new Error(`Unknown typecheck project: ${config}`)
       }
-      selected.push(project)
+      selected.add(project)
     } else {
       throw new Error(`Unknown typecheck option: ${argument}`)
     }
@@ -118,8 +117,8 @@ export function parseTypecheckOptions(args) {
   if (options.checkers !== null && (!Number.isInteger(options.checkers) || options.checkers < 1)) {
     throw new Error('Checkers must be a positive integer')
   }
-  if (selected.length > 0) {
-    options.projects = selected
+  if (selected.size > 0) {
+    options.projects = [...selected]
   }
   return options
 }
@@ -190,9 +189,6 @@ export function typecheckBatches(projects, { compiler, bunConcurrency, memoryByt
   )
 }
 
-// Uncapped tsrs runs ~40 threads on 24 cores; 8 checkers matched its wall time with 16% less CPU under load.
-export const TSRS_DEFAULT_CHECKERS = 8
-
 const checkerArgs = (checkers) => (checkers ? ['--checkers', String(checkers)] : [])
 
 export function resolveTypecheckCommand(
@@ -203,7 +199,7 @@ export function resolveTypecheckCommand(
     const command = resolveTsrsTypecheckCommand(config, root)
     return {
       ...command,
-      args: [...command.args, ...checkerArgs(checkers ?? TSRS_DEFAULT_CHECKERS)]
+      args: [...command.args, ...checkerArgs(checkers)]
     }
   }
   const installedCompiler = resolveProjectCompilerInfo(config, root)
@@ -248,6 +244,12 @@ function checkProject(
   })
 }
 
+// A container can expose host RAM while enforcing a smaller limit on the compilers.
+function typecheckMemoryBytes() {
+  const limit = process.constrainedMemory()
+  return limit > 0 ? Math.min(totalmem(), limit) : totalmem()
+}
+
 export async function runTypecheckProjects({
   compiler = 'native',
   bunExecutable = 'bun',
@@ -257,7 +259,7 @@ export async function runTypecheckProjects({
   root = repoRoot,
   projects = TYPECHECK_PROJECTS,
   spawnCompiler = spawnProcess,
-  memoryBytes = totalmem(),
+  memoryBytes = typecheckMemoryBytes(),
   parallelism = availableParallelism()
 } = {}) {
   const batches = typecheckBatches(projects, { compiler, bunConcurrency, memoryBytes, parallelism })

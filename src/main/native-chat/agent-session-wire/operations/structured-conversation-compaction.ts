@@ -1,4 +1,4 @@
-import type { AgentSessionConversationCommandResult } from '../../../../shared/agent-session/agent-session-conversation-command'
+import type { AgentSessionConversationCommandResult } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 import {
   agentSessionFailureFact,
   readAgentSessionFailureFact
@@ -7,6 +7,7 @@ import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-s
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { AgentSessionMutationResult } from '../../../../shared/agent-session/agent-session-wire'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import {
   runStructuredAgentSessionMutation,
@@ -30,10 +31,7 @@ import {
   conversationCommandFailure,
   type ConversationCommandParams
 } from './structured-conversation-command'
-import {
-  compactionChildWork,
-  conversationCommandBlocked
-} from './structured-conversation-command-admission'
+import { compactionAdmissionBlocked } from './structured-conversation-command-admission'
 import { maybeQueueStructuredAgentSessionSend } from '../delivery/structured-agent-session-queued-messages'
 import { structuredAgentSessionCompactBody } from './structured-agent-session-command-turn'
 
@@ -102,7 +100,8 @@ function compactionReply(
   submission: AgentJournalSubmission | undefined,
   context: AgentSessionFailureWordsContext
 ): AgentSessionConversationCommandResult {
-  const error = (reason: string | null, fallback: string) => (reason ?? fallback).slice(0, 4096)
+  const error = (reason: string | null, fallback: string) =>
+    sliceAtCodeUnitLimit(reason ?? fallback, 4096)
   if (!submission || isQueuedAgentJournalSubmission(submission)) {
     return { command: 'compact', state: 'unknown', error: 'The command has not started yet.' }
   }
@@ -141,6 +140,7 @@ function acceptStructuredConversationCommand(
     envelope: params.envelope,
     ...(params.instructions ? { instructions: params.instructions } : {}),
     ...(params.delivery ? { delivery: params.delivery } : {}),
+    ...(params.idle ? { idle: true } : {}),
     priorRecord
   })
   return runAfterRewindStart(context, caller.callerKey, params.envelope, plan, (selection) =>
@@ -164,12 +164,15 @@ function acceptUnderSerialize(
       ...plan,
       run: async (ctx) => {
         // Queue first so commands obey the same holds as sends before active-work admission.
-        const queued = await maybeQueueStructuredAgentSessionSend(context, ctx, {
-          envelope: params.envelope,
-          body: structuredAgentSessionCompactBody(params.instructions),
-          ...(params.userSend ? { userSend: params.userSend } : {}),
-          ...(params.delivery ? { delivery: params.delivery } : {})
-        })
+        // An idle compaction never waits: anything that would queue it means the chat isn't idle.
+        const queued = params.idle
+          ? null
+          : await maybeQueueStructuredAgentSessionSend(context, ctx, {
+              envelope: params.envelope,
+              body: structuredAgentSessionCompactBody(params.instructions),
+              ...(params.userSend ? { userSend: params.userSend } : {}),
+              ...(params.delivery ? { delivery: params.delivery } : {})
+            })
         if (queued && !queued.ok) {
           return queued
         }
@@ -184,17 +187,7 @@ function acceptUnderSerialize(
           }
         }
         const record = context.deps.store.requireWritableRecord(ctx.sessionId)
-        const refusal =
-          record &&
-          conversationCommandBlocked(
-            ctx,
-            record,
-            compactionChildWork(ctx.agents.capabilities(record.provider), () => ({
-              views: context.readChildWork(ctx.sessionId),
-              open: context.childWorkOpen(ctx.sessionId)
-            })),
-            context.sessions.get(ctx.sessionId)?.child ? undefined : 'at-rest'
-          )
+        const refusal = record && (await compactionAdmissionBlocked(context, ctx, record))
         const blocked =
           structuredAgentSessionSendBlock(record) ??
           (refusal ? { ok: false as const, refusal } : null)

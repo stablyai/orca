@@ -4,7 +4,6 @@ import {
 } from '../startup/cold-restore-resume-startup'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
 import { armPaneOwnerRetry } from '../host-ownership/pane-owner-recovery'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { warnTerminalLifecycleAnomaly } from '../../layout/reconciliation/terminal-lifecycle-diagnostics'
 import { isSshSessionGoneError } from '../../pty-transport/host-ownership/ssh-session-gone-verdict'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
@@ -13,24 +12,28 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { HeldPaneReopenOutcome } from '../../session-restore/newer-daemon/newer-daemon-hold-state'
 import { holdForNewerDaemon } from '../spawn/newer-daemon-hold-pane'
 import { holdForStoppedWslDistro, wslRestoreStartArgs } from '../spawn/wsl-distro-stopped-hold-pane'
-import { parseWslDistroHold } from '../../../../../../shared/wsl-distro-stopped-hold'
-import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/newer-daemon-hold'
-import { PANE_NOT_LIVE_ERROR } from '../../../../../../shared/pane-attach-only-view'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
+import { parseWslDistroHold } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
+import { PANE_NOT_LIVE_ERROR } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { holdInPlaceResumeUntilSettled } from '../startup/in-place-resume-hold'
 import { mainStartsPane, startMainPaneOnFirstView } from '../spawn/main-starts-pane'
 import { attachResumeCheck } from '../spawn/main-pane-resume-banner'
+import {
+  buildDeferredReattachConnectFields,
+  declareReattachPendingSerializer
+} from './reattach-pending-serializer'
 
 import {
   awaitAgentStatusStartupSnapshot,
   isAgentStatusStartupSnapshotReady
-} from '@/hooks/ipc-events/agent-status-startup-snapshot'
+} from '@/hooks/ipc-events/agent-status/agent-status-startup-snapshot'
 
 const PANE_OWNER_UNVERIFIED_ERROR = 'terminal_pane_owner_unverified'
 const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 
 /** Layout-owner build: `afterMainStart` attaches to the terminal main just started for the pane. */
-type ReattachOptions = { afterMainStart?: true; userAct?: true }
+type ReattachOptions = { afterMainStart?: true; userAct?: true; wslUserAct?: true }
 
 export function startDeferredSessionReattach(
   session: ConnectPanePtySession,
@@ -84,11 +87,7 @@ function connectDeferredSessionReattach(
   session.allowInitialIdleCacheSeed = true
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> REATTACH ${deferredReattachSessionId}`)
 
-  // Declare before connect; Electron’s ordered IPC suppresses daemon seeding before reattach (docs/mobile-prefer-renderer-scrollback.md, prerequisite #4).
-  const preSignalPromise =
-    session.runtimeEnvironmentId || isRemoteRuntimePtyId(deferredReattachSessionId)
-      ? Promise.resolve(null)
-      : window.api.pty.declarePendingPaneSerializer(session.cacheKey).catch(() => null)
+  const pendingSerializer = declareReattachPendingSerializer(session, deferredReattachSessionId)
 
   let expiredReattachError = false
   let paneNotLive = false
@@ -134,41 +133,37 @@ function connectDeferredSessionReattach(
   )
   session.beginReattachLiveDataDeferral(outputCallbacks.generation)
   session.transportConnectInFlightSince = Date.now()
+  session.pendingSpawnDeferral = null
+  const requestedUserResume = session.deps.isVisibleRef.current === true || options.userAct === true
+  const wslArgs = wslRestoreStartArgs(
+    session,
+    options.userAct === true || options.wslUserAct === true
+  )
   const reattachPromise = session.transport.connect({
     url: '',
     cols: session.cols,
     rows: session.rows,
     sessionId: deferredReattachSessionId,
-    ...(coldRestoreStartup?.command ? { command: coldRestoreStartup.command } : {}),
-    ...(coldRestoreStartup?.env
-      ? { env: session.mergeStartupEnvWithPaneIdentity(coldRestoreStartup.env) }
-      : {}),
-    ...(coldRestoreStartup?.launchConfig ? { launchConfig: coldRestoreStartup.launchConfig } : {}),
-    ...(coldRestoreStartup?.resumeProviderSession
-      ? { resumeProviderSession: coldRestoreStartup.resumeProviderSession }
-      : {}),
-    ...(coldRestoreStartup ? { resumeOrigin: coldRestoreStartup.resumeOrigin } : {}),
-    ...(coldRestoreStartup?.launchToken ? { launchToken: coldRestoreStartup.launchToken } : {}),
-    ...(coldRestoreStartup?.agent ? { launchAgent: coldRestoreStartup.agent } : {}),
-    ...(session.shouldDeclareHiddenAtSpawn() ? { initiallyHidden: true } : {}),
-    ...(attachOnlyView ? { attachOnlyView: true as const } : {}),
-    ...wslRestoreStartArgs(session, options.userAct === true),
+    ...buildDeferredReattachConnectFields({
+      session,
+      coldRestoreStartup,
+      requestedUserResume,
+      wslArgs,
+      attachOnlyView,
+      afterMainStart: options.afterMainStart === true
+    }),
     callbacks: outputCallbacks.callbacks
   })
   const isCurrentReattach = (): boolean =>
     !session.disposed &&
     session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport &&
     outputCallbacks.generation === session.transportStreamGeneration
-  // A reattach that did not take: drop the serializer this pane declared for it.
-  const abandonPendingSerializer = async (): Promise<void> => {
-    session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
-    const gen = await preSignalPromise
-    if (typeof gen === 'number') {
-      void window.api.pty.clearPendingPaneSerializer(session.cacheKey, gen).catch(() => {})
-    }
-  }
+  const abandonPendingSerializer = (): Promise<void> =>
+    pendingSerializer.abandon(outputCallbacks.generation)
   const startFreshInstead = (): Promise<HeldPaneReopenOutcome> =>
     reopenPaneAfterMissingReattach(session, coldRestoreStartup, resumedAgent)
+  const retrySameTarget = (extra?: ReattachOptions): Promise<HeldPaneReopenOutcome> =>
+    connectDeferredSessionReattach(session, deferredReattachSessionId, { ...options, ...extra })
 
   void Promise.resolve(reattachPromise)
     .catch(() => null)
@@ -181,31 +176,55 @@ function connectDeferredSessionReattach(
         await abandonPendingSerializer()
         return NOT_REOPENED
       }
+      const deferral = result ? null : session.pendingSpawnDeferral
+      session.pendingSpawnDeferral = null
+      if (deferral) {
+        await abandonPendingSerializer()
+        if (isCurrentReattach()) {
+          const extra =
+            wslArgs.wslPassiveRestore !== true ? { ...options, wslUserAct: true as const } : options
+          session.enterSpawnDeferredSleep(
+            deferral,
+            coldRestoreStartup,
+            {},
+            requestedUserResume,
+            () =>
+              retrySameTarget(extra).then((res) =>
+                res.reopened ? (session.transport.getPtyId() ?? deferredReattachSessionId) : null
+              )
+          )
+        }
+        return NOT_REOPENED
+      }
       if (!result && (heldByNewerDaemon || heldForStoppedDistro)) {
         await abandonPendingSerializer()
         if (isCurrentReattach() && heldForStoppedDistro) {
           // Start is the user's act: this reconnect may start the distro.
           holdForStoppedWslDistro(session, deferredReattachSessionId, heldForStoppedDistro, () =>
-            connectDeferredSessionReattach(session, deferredReattachSessionId, { userAct: true })
+            retrySameTarget({ userAct: true })
           )
         } else if (isCurrentReattach()) {
-          holdForNewerDaemon(session, deferredReattachSessionId, () =>
-            connectDeferredSessionReattach(session, deferredReattachSessionId)
-          )
+          holdForNewerDaemon(session, deferredReattachSessionId, () => retrySameTarget())
         }
         return NOT_REOPENED
       }
       if (!result && paneOwnerChanged) {
         await abandonPendingSerializer()
-        armPaneOwnerRetry(session, outputCallbacks.generation, () =>
-          connectDeferredSessionReattach(session, deferredReattachSessionId)
+        armPaneOwnerRetry(
+          session,
+          outputCallbacks.generation,
+          () => retrySameTarget(),
+          coldRestoreStartup
         )
         session.settlePaneAttachAttempt('failed')
         return NOT_REOPENED
       }
       if (!result && paneOwnerUnverified) {
-        armPaneOwnerRetry(session, outputCallbacks.generation, () =>
-          connectDeferredSessionReattach(session, deferredReattachSessionId)
+        armPaneOwnerRetry(
+          session,
+          outputCallbacks.generation,
+          () => retrySameTarget(),
+          coldRestoreStartup
         )
         await abandonPendingSerializer()
         session.settlePaneAttachAttempt('failed')
@@ -243,24 +262,7 @@ function connectDeferredSessionReattach(
         writeStartupCwdFallbackNotice(session, result)
       }
       session.finishReattachLiveDataDeferral(accepted, outputCallbacks.generation)
-      const gen = await preSignalPromise
-      if (typeof gen === 'number') {
-        if (!accepted) {
-          await window.api.pty.clearPendingPaneSerializer(session.cacheKey, gen).catch(() => {})
-        } else if (!isRemoteRuntimePtyId(deferredReattachSessionId)) {
-          const settledPtyId =
-            result && typeof result === 'object' && 'id' in result
-              ? result.id
-              : (session.transport.getPtyId() ?? deferredReattachSessionId)
-          const hasRestorePayload =
-            result &&
-            typeof result === 'object' &&
-            ('snapshot' in result || 'replay' in result || 'coldRestore' in result)
-          await (hasRestorePayload
-            ? session.settlePaneSerializerAfterReplay(settledPtyId, gen)
-            : window.api.pty.settlePaneSerializer(session.cacheKey, gen))
-        }
-      }
+      await pendingSerializer.settle(accepted, result)
       return {
         reopened: accepted,
         agentResumed: accepted && resumedAgent(deferredReattachSessionId, result)
@@ -277,8 +279,11 @@ function connectDeferredSessionReattach(
         message.includes(PANE_OWNER_CHANGED_ERROR)
       ) {
         outputCallbacks.callbacks.onError(message)
-        armPaneOwnerRetry(session, outputCallbacks.generation, () =>
-          connectDeferredSessionReattach(session, deferredReattachSessionId)
+        armPaneOwnerRetry(
+          session,
+          outputCallbacks.generation,
+          () => retrySameTarget(),
+          coldRestoreStartup
         )
         session.settlePaneAttachAttempt('failed')
         return NOT_REOPENED
@@ -303,7 +308,7 @@ function connectDeferredSessionReattach(
   })
   // Switch point: main clears the gone terminal's binding before this reattach's fresh start.
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    holdInPlaceResumeUntilSettled(() => !session.disposed, coldRestoreStartup, outcome)
+    holdInPlaceResumeUntilSettled(session, coldRestoreStartup, outcome)
   }
   return outcome
 }

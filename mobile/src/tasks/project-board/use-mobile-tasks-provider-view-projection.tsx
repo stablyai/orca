@@ -1,17 +1,18 @@
 import type { PickerProjectionModel } from './use-mobile-tasks-picker-projection'
-import { JIRA_FILTER_LABELS } from '../providers/jira/mobile-jira-issue-filters'
+import { jiraFilterLabel as labelJiraFilter } from '../providers/jira/mobile-jira-issue-filters'
 import { jiraSiteLabel } from '../providers/jira/jira-mobile-connection'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import type { PickerOption } from '../../components/PickerModal'
+import type { PickerOption } from '../../components/sheets/PickerModal'
 import { githubProjectIdentityKey as githubProjectKey } from '../../../../src/shared/github/projects/project-identity'
+import { filterGitHubProjectPickerProjects } from '../../../../src/shared/github/projects/project-picker-filter'
 import { useCallback, useMemo } from 'react'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
-  GITLAB_FILTER_OPTIONS,
-  ISSUE_PRESETS,
-  LINEAR_FILTER_OPTIONS,
+  gitlabFilterOptions,
+  issuePresetOptions,
+  linearFilterOptions,
   type LinearListEntry,
-  PR_PRESETS
+  prPresetOptions
 } from '../task-list/mobile-tasks-options'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import {
@@ -21,10 +22,9 @@ import {
 
 export function useMobileTasksProviderViewProjection(model: PickerProjectionModel) {
   const t = useMobileTranslation()
-  const colorScheme = useMobileColorScheme()
+  const colors = useMobileColors()
   const {
     activeGitHubProject,
-    defaultGitHubPreset,
     githubKind,
     githubMode,
     githubPreset,
@@ -52,30 +52,14 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
     setSelectedRepoIds,
     effectiveRepoIds
   } = model
-  const githubPresetOptions = githubKind === 'prs' ? PR_PRESETS : ISSUE_PRESETS
-  const githubPresetPickerOptions = useMemo(
-    () =>
-      githubPresetOptions.map((option) =>
-        option.value === defaultGitHubPreset
-          ? {
-              ...option,
-              subtitle: option.subtitle
-                ? t('tasks.providerViewProjection.defaultSubtitle', '{{subtitle}} · Default', {
-                    subtitle: option.subtitle
-                  })
-                : t('tasks.providerViewProjection.default', 'Default')
-            }
-          : option
-      ),
-    [defaultGitHubPreset, githubPresetOptions, t]
-  )
+  const githubPresetOptions = githubKind === 'prs' ? prPresetOptions(t) : issuePresetOptions(t)
   const githubPresetLabel =
     githubPresetOptions.find((preset) => preset.value === githubPreset)?.label ??
     t('tasks.providerViewProjection.openState', 'Open')
   const gitlabFilterLabel =
-    GITLAB_FILTER_OPTIONS.find((filter) => filter.value === gitlabFilter)?.label ??
+    gitlabFilterOptions(t).find((filter) => filter.value === gitlabFilter)?.label ??
     t('tasks.providerViewProjection.openState', 'Open')
-  const jiraFilterLabel = JIRA_FILTER_LABELS[jiraFilter]
+  const jiraFilterLabel = labelJiraFilter(t, jiraFilter)
   const jiraSelectedSite =
     jiraConnection.selection && jiraConnection.selection !== 'all'
       ? (jiraConnection.sites.find((site) => site.id === jiraConnection.selection) ?? null)
@@ -84,7 +68,7 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
     ? jiraSiteLabel(jiraSelectedSite)
     : t('tasks.providerViewProjection.allSites', 'All sites')
   const linearFilterLabel =
-    LINEAR_FILTER_OPTIONS.find((filter) => filter.value === linearFilter)?.label ??
+    linearFilterOptions(t).find((filter) => filter.value === linearFilter)?.label ??
     t('tasks.providerViewProjection.all', 'All')
   const linearWorkspaceLabel =
     selectedLinearWorkspaceId === 'all'
@@ -151,8 +135,8 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
     [items, linearOrderBy]
   )
   const linearIssueSections = useMemo(
-    () => groupSortedLinearIssues(linearIssuesForView, linearGroupBy),
-    [colorScheme, linearGroupBy, linearIssuesForView, t]
+    () => groupSortedLinearIssues(linearIssuesForView, linearGroupBy, t, colors),
+    [colors, linearGroupBy, linearIssuesForView, t]
   )
   // Preserve FlatList data identity across unrelated renders.
   const linearListEntries = useMemo<LinearListEntry[]>(
@@ -171,9 +155,9 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
   const linearBoardSections = useMemo(
     () =>
       linearGroupBy === 'none'
-        ? groupSortedLinearIssues(linearIssuesForView, 'status')
+        ? groupSortedLinearIssues(linearIssuesForView, 'status', t, colors)
         : linearIssueSections,
-    [linearGroupBy, linearIssueSections, linearIssuesForView, t]
+    [colors, linearGroupBy, linearIssueSections, linearIssuesForView, t]
   )
   const githubModeLabel =
     githubMode === 'project'
@@ -216,31 +200,21 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
         })),
     [githubProjectSettings.pinned, githubProjectSettings.recent, githubProjectsByKey]
   )
-  const browseGitHubProjects = useMemo(() => {
-    const queryText = githubProjectPickerSearch.trim().toLowerCase()
-    const pinnedOrRecentKeys = new Set([
-      ...githubProjectSettings.pinned.map(githubProjectKey),
-      ...githubProjectSettings.recent.map(githubProjectKey)
-    ])
-    return githubProjects.filter((project) => {
-      if (pinnedOrRecentKeys.has(githubProjectKey(project))) {
-        return false
-      }
-      if (!queryText) {
-        return true
-      }
-      return (
-        project.title.toLowerCase().includes(queryText) ||
-        project.owner.toLowerCase().includes(queryText) ||
-        String(project.number).includes(queryText)
-      )
-    })
-  }, [
-    githubProjectPickerSearch,
-    githubProjectSettings.pinned,
-    githubProjectSettings.recent,
-    githubProjects
-  ])
+  const browseGitHubProjects = useMemo(
+    () =>
+      filterGitHubProjectPickerProjects({
+        projects: githubProjects,
+        pinned: githubProjectSettings.pinned,
+        recent: githubProjectSettings.recent,
+        query: githubProjectPickerSearch
+      }),
+    [
+      githubProjectPickerSearch,
+      githubProjectSettings.pinned,
+      githubProjectSettings.recent,
+      githubProjects
+    ]
+  )
 
   const toggleRepoSelection = useCallback(
     (repoId: string) => {
@@ -264,9 +238,9 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
     const next = githubProjectSearch
     setAppliedGithubProjectSearch(next === viewFilter ? undefined : next)
   }, [githubProjectSearch, githubProjectTable?.selectedView.filter])
-  return Object.assign(model, {
+  return {
+    ...model,
     githubPresetOptions,
-    githubPresetPickerOptions,
     githubPresetLabel,
     gitlabFilterLabel,
     jiraFilterLabel,
@@ -289,7 +263,7 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
     browseGitHubProjects,
     toggleRepoSelection,
     applyGitHubProjectSearch
-  })
+  }
 }
 
 export type ProviderViewProjectionModel = ReturnType<typeof useMobileTasksProviderViewProjection>

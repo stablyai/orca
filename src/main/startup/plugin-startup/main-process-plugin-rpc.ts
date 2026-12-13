@@ -1,17 +1,20 @@
 import type { Store } from '../../persistence/loading-store/store'
-import { applyPluginConsent, applyPluginEnablement } from '../../plugins/plugin-enablement'
+import {
+  applyPluginConsent,
+  applyPluginEnablement
+} from '../../plugins/activation/plugin-enablement'
 import type { PluginService } from '../../plugins/plugin-service'
-import type { PluginCliCatalogs } from '../../plugins/plugin-cli-catalog-candidates'
-import { clearPluginFrameStorage } from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
-import { openPluginFrameGuestDevTools } from '../../plugins/panels/guest-isolation/plugin-frame-guest-diagnostics'
-import { setPluginServiceForRpc } from '../../runtime/rpc/methods/plugins/plugins'
-import { setPluginInstallServicesForRpc } from '../../runtime/rpc/methods/plugins/plugin-install-methods'
+import {
+  setPluginInstallServicesForRpc,
+  setPluginServiceForRpc,
+  type PluginCliCatalogsSource
+} from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 
 /** Headless RPC resolves these too; consent shares the desktop hash-keyed write path. */
 export function bindPluginRpcServices(
   store: Store,
   pluginService: PluginService,
-  catalogs: PluginCliCatalogs
+  catalogs: PluginCliCatalogsSource
 ): void {
   setPluginServiceForRpc(pluginService, {
     applyConsent: (request) => applyPluginConsent({ store, pluginService, ...request }),
@@ -21,13 +24,21 @@ export function bindPluginRpcServices(
       store.updateSettings({ pluginSystemEnabled }, { notifyListeners: true }),
     setDevPluginPaths: (devPluginPaths) =>
       store.updateSettings({ devPluginPaths }, { notifyListeners: true }),
-    openFrameDevTools: openPluginFrameGuestDevTools
+    openFrameDevTools: async (pluginKey) => {
+      const { openPluginFrameGuestDevTools } =
+        await import('../../plugins/panels/guest-isolation/plugin-frame-guest-diagnostics')
+      return openPluginFrameGuestDevTools(pluginKey)
+    }
   })
   setPluginInstallServicesForRpc({
     pluginService,
     catalogs,
     applyConsent: (request) => applyPluginConsent({ store, pluginService, ...request }),
     store,
-    afterUninstall: clearPluginFrameStorage
+    afterUninstall: async (pluginKey) => {
+      const { clearPluginFrameStorage } =
+        await import('../../plugins/panels/guest-isolation/plugin-frame-guest-sessions')
+      return clearPluginFrameStorage(pluginKey)
+    }
   })
 }

@@ -1,9 +1,9 @@
-import type { PersistedUIState } from '../persisted-ui-state-types'
+import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import type {
   AgentActivityDisplayMode,
   ProjectOrderBy,
   WorktreeCardProperty
-} from '../ui-chrome-types'
+} from '../ui-chrome/ui-chrome-types'
 
 // Every surface renders an exhaustive option-key table. Desktop localizes these English labels; tests check parity.
 
@@ -73,6 +73,7 @@ export const WORKSPACE_CARD_DISPLAY_CHOICES = [
   { id: 'issue', label: 'GitHub issues' },
   { id: 'linear-issue', label: 'Linear issues' },
   { id: 'jira-issue', label: 'Jira issues' },
+  { id: 'pr', label: 'PR/MR link' },
   { id: 'comment', label: 'Notes' },
   { id: 'automation', label: 'Automation' },
   { id: 'cli', label: 'Orca CLI' },

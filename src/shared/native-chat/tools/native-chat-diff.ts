@@ -1,3 +1,7 @@
+import { countLinesLikeSplit } from '../../source-control/diff/large-diff-render-limit'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { isRecord } from '../../agent-status/child-work/agent-status-child-work-value-guards'
+
 export type NativeChatDiffLineKind = 'add' | 'del' | 'context' | 'meta'
 
 export type NativeChatDiffLine = {
@@ -6,7 +10,19 @@ export type NativeChatDiffLine = {
 }
 
 /** Tools whose call carries the edit itself, so its row is a file change. */
-export const EDIT_TOOL_NAMES = new Set(['Edit', 'MultiEdit', 'Write', 'str_replace', 'apply_patch'])
+export const EDIT_TOOL_NAMES = new Set([
+  'Edit',
+  'MultiEdit',
+  'Write',
+  'str_replace',
+  'apply_patch',
+  // agy's edit tools, so their edits open the diff card instead of printing their arguments.
+  'write_to_file',
+  'write_file',
+  'replace_file_content',
+  'multi_replace_file_content',
+  'edit_file'
+])
 const MAX_DIFF_CHARS = 32_000
 const DEFAULT_MAX_DIFF_LINES = 120
 const DIFF_TRUNCATED_LINE: NativeChatDiffLine = {
@@ -33,13 +49,18 @@ export function isFileHeaderPair(lines: readonly string[], index: number): boole
   return (lines[index] ?? '').startsWith('--- ') && (lines[index + 1] ?? '').startsWith('+++ ')
 }
 
-/** Locates the file headers and rules that are structure rather than content. */
-function scanDiffStructure(lines: string[]): DiffStructure {
+/** Locates the file headers, rules and no-newline notes that are structure rather than content. */
+function scanDiffStructure(lines: string[], headerLineIndices: ReadonlySet<number>): DiffStructure {
   const metaIndices = new Set<number>()
   let isStructuredDiff = false
   let inHunk = false
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] ?? ''
+    if (headerLineIndices.has(index)) {
+      metaIndices.add(index)
+      inHunk = false
+      continue
+    }
     if (line.startsWith('@@')) {
       inHunk = true
       isStructuredDiff ||= HUNK_HEADER.test(line)
@@ -48,6 +69,11 @@ function scanDiffStructure(lines: string[]): DiffStructure {
     if (FILE_SECTION_START.test(line)) {
       inHunk = false
       isStructuredDiff ||= line.startsWith('diff --git ')
+      continue
+    }
+    // Git's `\ No newline at end of file` note; requiring the space keeps prose like `\Users\me` as text.
+    if (inHunk && line.startsWith('\\ ')) {
+      metaIndices.add(index)
       continue
     }
     // Only marker lines can be a header or a rule; skip context and prose early.
@@ -67,32 +93,52 @@ function scanDiffStructure(lines: string[]): DiffStructure {
   return { metaIndices, isStructuredDiff }
 }
 
-function toLines(value: unknown, maxLines: number): { lines: string[]; truncated: boolean } {
+type BoundedLines = {
+  lines: string[]
+  truncated: boolean
+  /** Characters kept from the value, charged against the caller's budget. */
+  chars: number
+}
+
+function toLines(value: unknown, maxLines: number, maxChars = MAX_DIFF_CHARS): BoundedLines {
   if (typeof value !== 'string') {
-    return { lines: [], truncated: false }
+    return { lines: [], truncated: false, chars: 0 }
   }
-  const clipped = value.slice(0, MAX_DIFF_CHARS)
-  const lines = clipped.split('\n', maxLines + 1)
-  const truncated = value.length > MAX_DIFF_CHARS || lines.length > maxLines
+  const clipped = sliceAtCodeUnitLimit(value, maxChars)
+  const lines = clipped === '' ? [] : clipped.split('\n', maxLines + 1)
+  const truncated = value.length > maxChars || lines.length > maxLines
   const bounded = lines.slice(0, maxLines)
   if (!truncated && bounded.at(-1) === '') {
     bounded.pop()
   }
-  return { lines: bounded, truncated }
+  return { lines: bounded, truncated, chars: clipped.length }
 }
 
-function patchTextFromToolInput(value: Record<string, unknown>): string | null {
+type PatchText = {
+  text: string
+  /** Line indices of the ---/+++ headers written for each change, known to be headers rather than content. */
+  headerLineIndices: ReadonlySet<number>
+}
+
+const NO_HEADER_LINES: ReadonlySet<number> = new Set()
+
+function patchTextFromToolInput(
+  value: Record<string, unknown>,
+  maxLines: number
+): PatchText | null {
   if (typeof value.patch === 'string') {
-    return value.patch
+    return { text: value.patch, headerLineIndices: NO_HEADER_LINES }
   }
   if (typeof value.diff === 'string') {
-    return value.diff
+    return { text: value.diff, headerLineIndices: NO_HEADER_LINES }
   }
   if (!Array.isArray(value.changes)) {
     return null
   }
   const sections: string[] = []
+  const headerLineIndices = new Set<number>()
   let length = 0
+  let sectionStartLine = 0
   for (const entry of value.changes) {
     if (typeof entry !== 'object' || entry === null) {
       continue
@@ -108,14 +154,22 @@ function patchTextFromToolInput(value: Record<string, unknown>): string | null {
         : null
     const nextPath = kind && typeof kind.move_path === 'string' ? kind.move_path : path
     const section = `--- ${path}\n+++ ${nextPath}\n${change.diff}`
+    // Headers past the line cap are never shown, so their lines need no counting.
+    const showsHeader = sectionStartLine < maxLines
+    if (showsHeader) {
+      headerLineIndices.add(sectionStartLine).add(sectionStartLine + 1)
+    }
     length += section.length + (sections.length > 0 ? 1 : 0)
     sections.push(section)
     // Keep the extra character that tells toLines the diff was truncated.
     if (length > MAX_DIFF_CHARS) {
       break
     }
+    if (showsHeader) {
+      sectionStartLine += 2 + countLinesLikeSplit(change.diff)
+    }
   }
-  return sections.length > 0 ? sections.join('\n') : null
+  return sections.length > 0 ? { text: sections.join('\n'), headerLineIndices } : null
 }
 
 export function diffFromToolCall(
@@ -123,41 +177,64 @@ export function diffFromToolCall(
   input: unknown,
   maxLines = DEFAULT_MAX_DIFF_LINES
 ): NativeChatDiffLine[] | null {
-  if (!EDIT_TOOL_NAMES.has(name) || typeof input !== 'object' || input === null) {
+  if (!EDIT_TOOL_NAMES.has(name) || !isRecord(input)) {
     return null
   }
-  const value = input as Record<string, unknown>
-  const patchText = patchTextFromToolInput(value)
+  const patchText = patchTextFromToolInput(input, maxLines)
   if (patchText !== null) {
-    return diffFromText(patchText, maxLines)
+    return diffFromText(patchText.text, maxLines, patchText.headerLineIndices)
   }
-  const oldLines = toLines(value.old_string ?? value.oldString ?? value.old, maxLines)
-  const newLines = toLines(
-    value.new_string ?? value.newString ?? value.new ?? value.content ?? value.file_text,
-    maxLines
-  )
-  const deleted = oldLines.lines.map((text): NativeChatDiffLine => ({ kind: 'del', text }))
-  const added = newLines.lines.map((text): NativeChatDiffLine => ({ kind: 'add', text }))
-  if (deleted.length === 0 && added.length === 0) {
+  const changed: NativeChatDiffLine[] = []
+  let truncated = false
+  // One budget per side across every entry, so a multi-edit card stays as small as one edit.
+  let remainingOld = MAX_DIFF_CHARS
+  let remainingNew = MAX_DIFF_CHARS
+  const edits: unknown[] = Array.isArray(input.edits) ? input.edits : [input]
+  for (const edit of edits) {
+    if (truncated || changed.length > maxLines) {
+      break
+    }
+    if (!isRecord(edit)) {
+      continue
+    }
+    const oldLines = toLines(edit.old_string ?? edit.oldString ?? edit.old, maxLines, remainingOld)
+    const newLines = toLines(
+      edit.new_string ?? edit.newString ?? edit.new ?? edit.content ?? edit.file_text,
+      maxLines,
+      remainingNew
+    )
+    remainingOld -= oldLines.chars
+    remainingNew -= newLines.chars
+    truncated = oldLines.truncated || newLines.truncated
+    for (const text of oldLines.lines) {
+      changed.push({ kind: 'del', text })
+    }
+    for (const text of newLines.lines) {
+      changed.push({ kind: 'add', text })
+    }
+  }
+  if (changed.length === 0) {
     return null
   }
-  const path = value.file_path ?? value.path
+  const path = input.file_path ?? input.path
   const prefix: NativeChatDiffLine[] =
     typeof path === 'string' ? [{ kind: 'meta', text: path }] : []
-  const combined = [...prefix, ...deleted, ...added]
-  const truncated = oldLines.truncated || newLines.truncated || combined.length > maxLines
-  return truncated ? [...combined.slice(0, maxLines - 1), DIFF_TRUNCATED_LINE] : combined
+  const combined = [...prefix, ...changed]
+  return truncated || combined.length > maxLines
+    ? [...combined.slice(0, maxLines - 1), DIFF_TRUNCATED_LINE]
+    : combined
 }
 
 export function diffFromText(
   text: string,
-  maxLines = DEFAULT_MAX_DIFF_LINES
+  maxLines = DEFAULT_MAX_DIFF_LINES,
+  headerLineIndices: ReadonlySet<number> = NO_HEADER_LINES
 ): NativeChatDiffLine[] | null {
   if (text.length === 0) {
     return null
   }
   const bounded = toLines(text, maxLines)
-  const { metaIndices, isStructuredDiff } = scanDiffStructure(bounded.lines)
+  const { metaIndices, isStructuredDiff } = scanDiffStructure(bounded.lines, headerLineIndices)
   let added = 0
   let removed = 0
   const lines = bounded.lines.map((line, index): NativeChatDiffLine => {

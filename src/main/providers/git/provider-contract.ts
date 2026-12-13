@@ -12,7 +12,12 @@ import type {
   GitForkSyncResult
 } from '../../../shared/git/remotes/git-fork-sync'
 import type {
+  GitAbortOperationRequest,
+  ContinueRebaseAction,
+  ContinueRebaseRequest,
+  ContinueRebaseResult,
   GitConflictOperation,
+  RebaseFromBaseResult,
   GitStagingArea,
   GitStatusResult,
   GitUpstreamStatus
@@ -29,8 +34,10 @@ import type { CommitMessageDraftContext } from '../../../shared/source-control/a
 import type { ConflictResolution } from '../../../shared/source-control/listing/source-control-entry-actions'
 import type { GitProviderStatusOptions } from './status-options'
 import type { BranchSwitchCreation } from '../../../shared/git/branch-switch-target'
-import type { RuntimeGitLocalBranches } from '../../../shared/runtime-worktree-contracts'
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/git-admission-tier-params'
+import type { RuntimeGitLocalBranches } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
+import type { DiscardStagedResult } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
 
 export type IGitProvider = {
   getStatus(worktreePath: string, options?: GitProviderStatusOptions): Promise<GitStatusResult>
@@ -56,7 +63,8 @@ export type IGitProvider = {
   recoverSequencer(
     worktreePath: string,
     operation: GitCommitAction,
-    action: 'abort' | 'continue'
+    action: 'abort' | 'continue',
+    request?: GitAbortOperationRequest
   ): Promise<GitCommitActionResult | void>
   completeMerge(worktreePath: string): Promise<{ success: boolean; error?: string }>
   getStagedCommitContext(worktreePath: string): Promise<CommitMessageDraftContext | null>
@@ -67,6 +75,7 @@ export type IGitProvider = {
     compareAgainstHead?: boolean,
     oldPath?: string
   ): Promise<GitDiffResult>
+  getBlame(worktreePath: string, filePath: string, knownHeadOid?: string): Promise<GitBlameResult>
   stageFile(worktreePath: string, filePath: string): Promise<void>
   resolveConflict(
     worktreePath: string,
@@ -82,9 +91,16 @@ export type IGitProvider = {
   bulkUnstageFiles(worktreePath: string, filePaths: string[]): Promise<void>
   discardChanges(worktreePath: string, filePath: string): Promise<void>
   bulkDiscardChanges(worktreePath: string, filePaths: string[]): Promise<void>
+  discardStagedChanges(worktreePath: string, filePaths: string[]): Promise<DiscardStagedResult>
   detectConflictOperation(worktreePath: string): Promise<GitConflictOperation>
-  abortMerge(worktreePath: string): Promise<void>
-  abortRebase(worktreePath: string): Promise<void>
+  abortMerge(worktreePath: string, request?: GitAbortOperationRequest): Promise<void>
+  abortRebase(worktreePath: string, request?: GitAbortOperationRequest): Promise<void>
+  continueRebase(
+    worktreePath: string,
+    action: ContinueRebaseAction,
+    request?: ContinueRebaseRequest
+  ): Promise<ContinueRebaseResult>
+  readRebaseAutoStash(worktreePath: string): Promise<boolean>
   /** `skippedPaths`: files git could not replace (held open on Windows) though the switch landed. */
   checkoutBranch(
     worktreePath: string,
@@ -108,11 +124,15 @@ export type IGitProvider = {
   ): Promise<void>
   pullBranch(worktreePath: string, pushTarget?: GitPushTarget): Promise<void>
   fastForwardBranch(worktreePath: string, pushTarget?: GitPushTarget): Promise<void>
-  rebaseFromBase(worktreePath: string, baseRef: string): Promise<void>
+  rebaseFromBase(worktreePath: string, baseRef: string): Promise<RebaseFromBaseResult>
   fetchRemote(worktreePath: string, pushTarget?: GitPushTarget): Promise<void>
   syncForkDefaultBranch(
     worktreePath: string,
-    expectedUpstream: GitForkSyncExpectedUpstream
+    expectedUpstream: GitForkSyncExpectedUpstream,
+    resolveForkParent?: (
+      originPath: string,
+      signal: AbortSignal
+    ) => Promise<GitForkSyncExpectedUpstream | null>
   ): Promise<GitForkSyncResult>
   getBranchDiff(
     worktreePath: string,
@@ -141,7 +161,6 @@ export type IGitProvider = {
     branchName: string,
     expectedHead: string
   ): Promise<void>
-  isGitRepo(path: string): boolean
   isGitRepoAsync(dirPath: string): Promise<{ isRepo: boolean; rootPath: string | null }>
   exec(
     args: string[],

@@ -1,11 +1,18 @@
-import { orchestrationMailNotice } from '../../../../shared/agent-session/agent-session-message-source'
+import { createHash } from 'node:crypto'
+import type { JournalQueueReadCard } from '../journal-domain-queue-reads'
+import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type * as journalTypes from '../../../../shared/agent-session/journal/agent-session-journal-types'
 // Derive pauses from journal state: failed turns, personal Stop, clear and reopen.
 // Later accepted turns/Resume lift pauses; per-card holds still require their own action.
 
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
-import { journalUserStopInForce, type JournalQueuePauseMarks } from './queued-message-pause-marks'
+import {
+  journalQueueReopenBoundary,
+  journalUserStopInForce,
+  type JournalQueuePauseMarks,
+  type JournalReopenFloor
+} from './queued-message-pause-marks'
 
 export type QueuePauseReason = 'stopped' | 'failed' | 'cleared' | 'restarted'
 
@@ -14,6 +21,29 @@ export type DerivedQueuePause = {
   /** Clear holds exact IDs; other pauses use the cursor boundary. */
   since: AgentJournalCursor | null
   messageIds?: readonly string[]
+  /** Other agents' mail runs as the next turn: no usage-limited request waits on automatic continue. */
+  mailRuns?: true
+  /** The failed turn itself stopped at a usage limit. */
+  usageLimit?: true
+}
+
+/** Edit lease renewals leave the ordered rows and pause marks untouched. */
+export function queueBatchRevision(
+  epoch: string,
+  rows: readonly JournalQueueReadCard[],
+  pauses: readonly DerivedQueuePause[]
+): string {
+  const members = rows
+    .filter((row) => row.state === 'waiting' || row.state === 'returned')
+    .map(({ messageId, position, rowRevision, holdReason }) => [
+      messageId,
+      position,
+      rowRevision,
+      holdReason
+    ])
+  return createHash('sha256')
+    .update(JSON.stringify([epoch, members, pauses]))
+    .digest('hex')
 }
 
 type QueueCard = {
@@ -72,7 +102,12 @@ export type QueuePauseFacts = {
   latestAcceptedTurnSequence: number
   latestPersonAcceptedTurnSequence?: number
   failedAt?: number
-  reopenFloor: AgentJournalCursor | null
+  /** Whether the failed turn itself stopped at a usage limit, command turns included. */
+  failedAtUsageLimit?: boolean
+  /** Whether the failed turn's usage limit holds other agents' mail for automatic continue: a request
+   *  turn's own limit, or a command turn that hit a usage limit only while the chat's cut stands. */
+  limitAwaitsContinue?: boolean
+  reopenFloor: JournalReopenFloor | null
 }
 export type QueuePauseContext = QueuePauseFacts & {
   pauses: readonly DerivedQueuePause[]
@@ -95,14 +130,18 @@ export function createQueuePauseContext(
   }
   const failed = failedQueueTurnSequence(input.failedAt ?? 0, marks.resumedSequence)
   if (failed) {
-    pauses.push({ reason: 'failed', since: { epoch, sequence: failed } })
+    pauses.push({
+      reason: 'failed',
+      since: { epoch, sequence: failed },
+      ...(input.limitAwaitsContinue === false ? { mailRuns: true as const } : {}),
+      ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {})
+    })
   }
   const cleared = marks.cleared
   if (cleared && !cleared.lifted) {
     pauses.push({ reason: 'cleared', since: { epoch, sequence: cleared.sequence } })
   }
-  const floor = input.reopenFloor?.epoch === epoch ? input.reopenFloor.sequence : 0
-  const sequence = Math.max(marks.reopenedSequence, floor)
+  const sequence = journalQueueReopenBoundary(epoch, marks, input.reopenFloor)
   if (sequence > 0) {
     pauses.push({ reason: 'restarted', since: { epoch, sequence } })
   }
@@ -129,11 +168,16 @@ function contextPauseHolds(
   )
 }
 
+/** `passesFailure`: a pick with no held card ahead skips a failure owned by the agent it leaves. */
 export function queuePauseHoldingInContext(
   context: QueuePauseContext,
-  card: QueueCard
+  card: QueueCard,
+  passesFailure = false
 ): DerivedQueuePause | undefined {
-  return context.pauses.find((pause) => contextPauseHolds(context, pause, card))
+  return context.pauses.find(
+    (pause) =>
+      !(passesFailure && pause.reason === 'failed') && contextPauseHolds(context, pause, card)
+  )
 }
 
 /** Full membership is needed only when publishing or restating the pause. */
@@ -171,7 +215,7 @@ function heldSince(
 const pauseMembership = new WeakMap<DerivedQueuePause, ReadonlySet<string>>()
 
 function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
-  if (pause.reason === 'stopped' && orchestrationMailNotice(card.body?.from)) {
+  if ((pause.reason === 'stopped' || pause.mailRuns) && orchestrationMailNotice(card.body?.from)) {
     return false
   }
   if (pause.messageIds) {
@@ -197,6 +241,11 @@ function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
     card.queuedAt.epoch !== since.epoch ||
     card.queuedAt.sequence < since.sequence
   )
+}
+
+/** A failed-turn pause keeping other agents' mail until automatic continue resumes the request. */
+export function failureHoldsMail(pause: DerivedQueuePause): boolean {
+  return pause.reason === 'failed' && !pause.mailRuns
 }
 
 /** Share pause selection across drain, consume and publication; an empty Stop cannot hide a restart. */
@@ -241,8 +290,44 @@ export function resumableQueuePause(
   return null
 }
 
-/** A turn sent after `pause` began that the agent has not answered yet: its acceptance lifts the
- *  pause, whoever sent it, so the pause is not shown meanwhile; a refusal shows it again. A send
+/** A clear hides the queue-wide pause banner. A newer reopen outranks Stop and failure, and shows
+ *  only while it holds a card the person queued: held mail alone waits silently, as before. */
+export function visibleResumableQueuePause(
+  pauses: readonly DerivedQueuePause[],
+  cards: readonly QueueCard[]
+): DerivedQueuePause | null {
+  if (pauses.some((pause) => pause.reason === 'cleared')) {
+    return null
+  }
+  const visible = Math.max(
+    0,
+    ...pauses
+      .filter((pause) => pause.reason === 'stopped' || pause.reason === 'failed')
+      .map((pause) => pause.since?.sequence ?? 0)
+  )
+  const reopened = pauses.find(
+    (pause) =>
+      pause.reason === 'restarted' && (!visible || !pause.since || visible < pause.since.sequence)
+  )
+  const pause = reopened ?? resumableQueuePause(pauses, cards)
+  if (pause?.reason !== 'restarted') {
+    return pause
+  }
+  return cards.some((card) => queuePauseHoldsPersonalCard(pause, card)) ? pause : null
+}
+
+function queuePauseHoldsPersonalCard(pause: DerivedQueuePause, card: QueueCard): boolean {
+  return (
+    card.state === 'waiting' &&
+    card.holdReason === null &&
+    card.unattended !== true &&
+    card.body?.from === undefined &&
+    queuedBefore(pause, card)
+  )
+}
+
+/** A turn sent after `pause` began that the agent has not answered yet and whose acceptance lifts
+ *  the pause (`owesSend`), so the pause is not shown meanwhile; a refusal shows it again. A send
  *  made before a Stop lifts nothing, so it never counts. */
 export function queuePauseLiftOnItsWay<
   Submission extends Pick<journalTypes.AgentJournalSubmission, 'dispatchState' | 'acceptedSequence'>

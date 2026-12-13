@@ -1,3 +1,5 @@
+import { forgetProviderRelayRunVerdict } from '../../../provider-relay/app-provider-relays'
+import { takeProviderRelayFrontRefused } from '../../../provider-relay/provider-relay-front-pins'
 import { observeNativeChatPromptSubmissions } from '../../../telemetry/native-chat-prompt-submissions'
 import { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
@@ -13,6 +15,7 @@ export function createStructuredAgentSessionPublicationWiring(input: {
   client: () => StructuredAgentSessionClientDelivery
   delivery: () => StructuredAgentSessionConversationDelivery
   opened: (id: string) => void
+  workChanged?: (id: string) => void
   logger: () => StructuredAgentSessionLogger
   now: () => number
   observeRows: () => StructuredAgentSessionHostDeps['observeCommittedRows']
@@ -23,15 +26,27 @@ export function createStructuredAgentSessionPublicationWiring(input: {
       input.observeRows()?.(id, journal, rows)
       observeNativeChatPromptSubmissions(journal, rows)
     },
-    forget: (id) => input.client().requestFailures.forget(id),
-    deliver: (id, journal, inputChanged) => {
-      input.client().subscribers.deliverFrames(id, journal)
-      input.client().publishJournal(id, journal, true, inputChanged)
-      input.delivery().afterCommit(id, journal)
+    forget: (id) => {
+      input.client().requestFailures.forget(id)
+      // A closed chat's undecided run is asked again at its next open.
+      forgetProviderRelayRunVerdict(id)
+      takeProviderRelayFrontRefused(id)
+      input.delivery().closed(id)
+    },
+    deliver: (id, journal, { inputChanged, operational }) => {
+      const client = input.client()
+      client.subscribers.deliverFrames(id, journal, undefined, inputChanged)
+      if (operational) {
+        client.publishJournal(id, journal, true, inputChanged)
+      }
+      if (inputChanged) {
+        input.delivery().afterCommit(id, journal)
+      }
     },
     deliverSettleEdge: (id, journal) => input.delivery().afterSettleEdge(id, journal),
     logger: deferredStructuredAgentSessionLogger(input.logger),
     onOpened: input.opened,
+    workChanged: input.workChanged,
     now: input.now
   })
 }

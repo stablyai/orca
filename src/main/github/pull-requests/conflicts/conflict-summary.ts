@@ -4,19 +4,16 @@ import {
   isUnsupportedMergeTreeWriteTreeError
 } from '../../../../shared/git/branches/git-merge-tree-capability'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { offlineGitEnv } from '../../../git/command-runner/git-environment/git-process-env'
 import {
   gitOptionsForWorktree,
   type GitRuntimeOptions
 } from '../../../git/command-runner/git-runtime-options'
 import { createLocalGitObjectQuarantine } from '../../../git/objects/local-git-object-quarantine'
-import { _resetCanonicalRepoKeyCacheForTests } from '../../../git/repositories/canonical-repo-key'
+import { exitedWithStatus } from '../../../../shared/git/objects/git-object-quarantine'
 import { RuntimeRemoteFetchController } from '../../../runtime/repositories/runtime-remote-fetch-controller'
+import { withLocalGitCapabilityCacheForExecution } from '../../../git/command-runner/host-routing/git-capability-state'
 import {
-  clearGitCapabilityStateForTests,
-  withLocalGitCapabilityCacheForExecution
-} from '../../../git/command-runner/host-routing/git-capability-state'
-import {
-  __resetPRConflictSummaryDerivationCachesForTests,
   buildConflictSummaryCacheKey,
   dedupeBaseOidResolve,
   dedupeSummaryDerivation,
@@ -40,11 +37,9 @@ export function setPRConflictSummaryRemoteFetches(controller: BaseRefreshControl
   remoteFetches = controller
 }
 
-export function __resetPRConflictSummaryCachesForTests(): void {
-  clearGitCapabilityStateForTests()
-  __resetPRConflictSummaryDerivationCachesForTests()
-  _resetCanonicalRepoKeyCacheForTests()
-  remoteFetches = null
+// Why offline: a background preview must not lazy-fetch a partial clone's missing objects.
+function backgroundReadOptions(repoPath: string, localGitOptions: LocalGitExecOptions) {
+  return { ...gitOptionsForWorktree(repoPath, localGitOptions), env: offlineGitEnv() }
 }
 
 export async function getPRConflictSummary(
@@ -175,7 +170,7 @@ async function resolveLatestBaseOid(
   for (const ref of [trackingRef, `${remoteName}/${baseRefName}`]) {
     try {
       const { stdout } = await gitExecFileAsync(['rev-parse', '--verify', ref], {
-        ...gitOptionsForWorktree(repoPath, localGitOptions)
+        ...backgroundReadOptions(repoPath, localGitOptions)
       })
       const oid = stdout.trim()
       if (oid) {
@@ -196,7 +191,7 @@ async function resolveMergeBase(
   localGitOptions: LocalGitExecOptions
 ): Promise<string> {
   const { stdout } = await gitExecFileAsync(['merge-base', headOid, baseOid], {
-    ...gitOptionsForWorktree(repoPath, localGitOptions)
+    ...backgroundReadOptions(repoPath, localGitOptions)
   })
   return stdout.trim()
 }
@@ -207,7 +202,7 @@ async function countCommits(
   localGitOptions: LocalGitExecOptions
 ): Promise<number> {
   const { stdout } = await gitExecFileAsync(['rev-list', '--count', range], {
-    ...gitOptionsForWorktree(repoPath, localGitOptions)
+    ...backgroundReadOptions(repoPath, localGitOptions)
   })
   return Number.parseInt(stdout.trim(), 10) || 0
 }
@@ -246,15 +241,17 @@ async function loadConflictingFiles(
     { cwd: repoPath, wslDistro: localGitOptions.wslDistro },
     (capabilities) => {
       const runMergeTree = (args: string[]): Promise<{ stdout: string }> => {
-        const run = (env: NodeJS.ProcessEnv | undefined) =>
+        const run = (
+          env?: NodeJS.ProcessEnv,
+          observeChildTermination?: (terminated: Promise<void>) => void
+        ) =>
           gitExecFileAsync(args, {
-            ...gitOptionsForWorktree(repoPath, localGitOptions),
-            ...(env ? { env } : {})
+            ...backgroundReadOptions(repoPath, localGitOptions),
+            ...(env ? { env } : {}),
+            ...(observeChildTermination ? { observeChildTermination } : {})
           })
         // Probe support before creating a quarantine that older Git cannot prune.
-        return capabilities.isKnownSupported('merge-tree-write-tree')
-          ? quarantine.run(run)
-          : run(undefined)
+        return capabilities.isKnownSupported('merge-tree-write-tree') ? quarantine.run(run) : run()
       }
       return capabilities.runWithFallback(
         'merge-tree-write-tree',
@@ -270,9 +267,9 @@ async function loadConflictingFiles(
                   throw error
                 }
                 // Conflicts exit 1 but still provide the file list; option rejection alone triggers fallback.
-                const stdoutFromError = getGitErrorOutput(error, 'stdout')
-                if (stdoutFromError) {
-                  return parseMergeTreeNameOnlyOutput(stdoutFromError)
+                const conflictOutput = conflictListOutput(error)
+                if (conflictOutput) {
+                  return parseMergeTreeNameOnlyOutput(conflictOutput)
                 }
                 throw error
               }
@@ -298,12 +295,24 @@ async function loadConflictingFilesWithLegacyMergeTree(
     const result = await runMergeTree(legacyArgs)
     return parseMergeTreeNameOnlyOutput(result.stdout)
   } catch (fallbackError) {
-    const fallbackStdout = getGitErrorOutput(fallbackError, 'stdout')
-    if (fallbackStdout) {
-      return parseMergeTreeNameOnlyOutput(fallbackStdout)
+    const fallbackOutput = conflictListOutput(fallbackError)
+    if (fallbackOutput) {
+      return parseMergeTreeNameOnlyOutput(fallbackOutput)
     }
     throw fallbackError
   }
+}
+
+/** Only a merge-tree that exited 1 printed a complete conflict list; a killed, failed or
+ * overflowed run can leave partial stdout that must not read as a clean or partial list. */
+function conflictListOutput(error: unknown): string {
+  if (!exitedWithStatus(error) || typeof error !== 'object' || error === null) {
+    return ''
+  }
+  if (!('code' in error) || error.code !== 1 || !('stdout' in error)) {
+    return ''
+  }
+  return typeof error.stdout === 'string' ? error.stdout : ''
 }
 
 function parseMergeTreeNameOnlyOutput(stdout: string): string[] {
@@ -314,12 +323,4 @@ function parseMergeTreeNameOnlyOutput(stdout: string): string[] {
 
   const [, ...files] = entries
   return files
-}
-
-function getGitErrorOutput(error: unknown, key: 'stdout' | 'stderr'): string {
-  if (typeof error !== 'object' || error === null) {
-    return ''
-  }
-  const output = (error as Partial<Record<'stdout' | 'stderr', unknown>>)[key]
-  return typeof output === 'string' ? output : ''
 }

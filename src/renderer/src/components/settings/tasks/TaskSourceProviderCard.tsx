@@ -1,7 +1,8 @@
 import { useId, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
-import { IntegrationStatusPill } from '@/components/integration-status-pill'
+import { ChevronRight } from 'lucide-react'
+import { IntegrationStatusPill } from '@/components/integrations/presentation/integration-status-pill'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import { getShowInTasksActionLabel, getShowInTasksLabel } from './TaskSourceShowInTasksStep'
 import {
@@ -151,16 +152,19 @@ export function TaskSourceProviderCard({
             }
             onClick={() => setExpanded(!expanded)}
           >
-            {expanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+            <ChevronRight
+              className={cn(
+                'size-4 transition-transform motion-reduce:transition-none',
+                expanded && 'rotate-90'
+              )}
+            />
           </Button>
         </div>
       </div>
 
-      {expanded ? (
-        <div id={setupId} className="border-t border-border/50 py-1 pl-12">
-          {children}
-        </div>
-      ) : null}
+      <Collapse open={expanded} id={setupId}>
+        <div className="border-t border-border/50 py-1 pl-12">{children}</div>
+      </Collapse>
     </div>
   )
 }

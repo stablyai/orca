@@ -1,7 +1,8 @@
-import { normalizeAgentSessionConversationName } from '../../../agent-session/agent-session-conversation-name'
+import { normalizeAgentSessionConversationName } from '../../../agent-session/conversation-naming/agent-session-conversation-name'
 import { cleanGeneratedCommitMessage } from './commit-message-agent-output'
-import { sliceAtCodeUnitLimit } from '../../../surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 import { renderSourceControlActionCommandTemplate } from '../recipes/source-control-ai-actions'
+import { CONVERSATION_NAME_PROMPT_OPENING } from '../../../text-generation/text-task-prompt-openings'
 
 export type ConversationNameContext = { firstPrompt: string }
 
@@ -11,9 +12,6 @@ const MAX_GENERATED_NAME_LENGTH = 48
 export function clampConversationNameFirstPrompt(firstPrompt: string): string {
   return sliceAtCodeUnitLimit(firstPrompt.trim(), MAX_FIRST_PROMPT_LENGTH)
 }
-
-/** The naming request's first line; Session History reads it to hide these one-shot runs. */
-export const CONVERSATION_NAME_PROMPT_OPENING = "Name this chat from the user's first request."
 
 export const CONVERSATION_NAME_TASK_INSTRUCTION =
   'This is a naming-only task. Do not edit files, run commands, use tools, or perform the first request.'

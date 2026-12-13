@@ -5,24 +5,89 @@ import {
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import { HISTORY_CATCH_UP_MAX_OPERATIONS } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
-import type { StructuredAgentSessionTransitionJournal } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-transition'
-import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { claudePromptUuidForSubmission } from '../structured/claude-structured-session-id'
+import type { AgentSessionJournalReads } from '../../native-chat/agent-session-journal/journal-reads'
+import { createJournalHistoryItems } from '../../native-chat/agent-session-journal/journal-history-items'
+import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  claudeRecord,
+  claudeText,
+  claudeToolIdentity,
+  claudeToolResults,
+  claudeToolUses,
+  readClaudeMessageEnvelope
+} from '../structured/journal/claude-structured-item-translation'
+import { claudeTranscriptPrompt } from './claude-transcript-prompt'
+import { claudeTranscriptAssistantIdentities } from './claude-reused-message-ids'
+import { claudeTranscriptRowFrame } from './claude-local-command-reply'
+import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
+import { isAgentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import { isWholeOfCutOutput } from '../../native-chat/agent-session-journal/journal-tool-output-cap'
+
+/** Prompt UUID candidates for a transcript row; non-user rows never match native user prompts. */
+export function claudeTranscriptPromptUuids(row: Record<string, unknown>): string[] {
+  if (row.type !== 'user' && row.type !== 'attachment') {
+    return []
+  }
+  const attachment = row.attachment
+  const source =
+    attachment && typeof attachment === 'object' && 'source_uuid' in attachment
+      ? attachment.source_uuid
+      : undefined
+  return [row.uuid, source].filter((uuid): uuid is string => typeof uuid === 'string')
+}
 
 /** Every saved item used by the projection is a conditional commit dependency, even if equal. */
-export function createClaudeTranscriptItemReader(
-  journal: StructuredAgentSessionTransitionJournal,
-  sessionId: string
+export async function createClaudeTranscriptItemReader(
+  reads: Pick<AgentSessionJournalReads, 'historyItems' | 'claudeHistoryPrompts'>,
+  sessionId: string,
+  promptUuids: readonly string[],
+  itemIds: readonly string[],
+  /** The running turn this import itself catches up (a gone run's): its rows may join it. */
+  ownRunningTurnItemId?: string,
+  signal?: AbortSignal
 ) {
   const dependencies = new Map<string, AgentJournalRenderItem>()
-  let localPrompts: Map<string, string> | undefined
-  let promptTurns: Map<string, string[]> | undefined
+  const journal = createJournalHistoryItems()
+  const loaded = new Set<string>()
+  const checkedPrompts = new Set<string>()
+  const initialPromptUuids = [...new Set(promptUuids)]
+  const localPrompts = new Map(
+    (initialPromptUuids.length
+      ? await reads.claudeHistoryPrompts(sessionId, initialPromptUuids, signal)
+      : []
+    ).map(({ uuid, itemId }) => [uuid, itemId])
+  )
+  for (const uuid of initialPromptUuids) {
+    checkedPrompts.add(uuid)
+  }
+  const load = async (keys: readonly string[]) => {
+    const missing = keys.filter((key) => !loaded.has(key))
+    if (!missing.length) {
+      return
+    }
+    const items = await reads.historyItems(missing, { signal })
+    journal.adopt(items)
+    for (const { key } of items) {
+      loaded.add(key)
+    }
+  }
+  const initialKeys = [...itemIds, ...localPrompts.values()]
+  const initial = initialKeys.length
+    ? await reads.historyItems(initialKeys, {
+        includeOpeners: true,
+        signal
+      })
+    : []
+  journal.adopt(initial)
+  for (const { key } of initial) {
+    loaded.add(key)
+  }
   const saved = (key: string) => {
     const held = dependencies.get(key)
     if (held) {
       return held
     }
-    const item = journal.item(journal.canonicalItemId(key))
+    const item = journal.item(key)
     if (item) {
       dependencies.set(key, item)
     }
@@ -33,19 +98,6 @@ export function createClaudeTranscriptItemReader(
   }
   // Lost acknowledgements lose aliases, but the prompt UUID can still name its saved submission.
   const localPrompt = (uuid: string) => {
-    if (!localPrompts) {
-      const prompts = new Map<string, string>()
-      journal.visitItems((itemId, _sequence, body) => {
-        if (
-          body.kind === 'message' &&
-          body.role === 'user' &&
-          parseAgentJournalItemKey(itemId)?.provider === 'orca'
-        ) {
-          prompts.set(claudePromptUuidForSubmission(sessionId, itemId), itemId)
-        }
-      })
-      localPrompts = prompts
-    }
     const key = localPrompts.get(uuid)
     // Depend on the persisted key, without creating a provider alias or acknowledging delivery.
     return key ? saved(key) : null
@@ -54,7 +106,12 @@ export function createClaudeTranscriptItemReader(
     const scope = item.turnScope ?? AGENT_JOURNAL_THREAD_SCOPE
     if (scope.kind === 'turn') {
       const parent = saved(scope.turnItemId)
-      if (!parent || parent.body.kind !== 'turn' || parent.body.state === 'running') {
+      const running = parent?.body.kind === 'turn' && parent.body.state === 'running'
+      if (
+        !parent ||
+        parent.body.kind !== 'turn' ||
+        (running && scope.turnItemId !== ownRunningTurnItemId)
+      ) {
         throw new Error('unsettled-history-turn')
       }
     }
@@ -65,31 +122,96 @@ export function createClaudeTranscriptItemReader(
       const scope = scopeOf(item)
       return scope.kind === 'turn' ? scope : undefined
     }
-    // One pass, like localPrompts: a stale entry cannot commit past the catch-up guard.
-    if (!promptTurns) {
-      const turns = new Map<string, string[]>()
-      journal.visitItems((itemId, _sequence, body) => {
-        if (body.kind === 'turn' && body.userItemId) {
-          const user = journal.canonicalItemId(body.userItemId)
-          const held = turns.get(user)
-          if (held) {
-            held.push(itemId)
-          } else {
-            turns.set(user, [itemId])
-          }
-        }
-      })
-      promptTurns = turns
-    }
     let scope: AgentJournalTurnScope | undefined
-    for (const turnItemId of promptTurns.get(item.itemId) ?? []) {
+    for (const turnItemId of journal.openedTurnIds(item.itemId)) {
       if (saved(turnItemId)) {
         scope = scopeOf({ ...item, turnScope: { kind: 'turn', turnItemId } })
       }
     }
     return scope
   }
-  return { saved, localPrompt, scopeOf, promptScope, dependencies }
+  const loadRows = async (rows: readonly Record<string, unknown>[], providerSessionId: string) => {
+    const unchecked = [
+      ...new Set(
+        rows.flatMap(claudeTranscriptPromptUuids).filter((uuid) => !checkedPrompts.has(uuid))
+      )
+    ]
+    const prompts = unchecked.length
+      ? await reads.claudeHistoryPrompts(sessionId, unchecked, signal)
+      : []
+    for (const uuid of unchecked) {
+      checkedPrompts.add(uuid)
+    }
+    for (const { uuid, itemId } of prompts) {
+      localPrompts.set(uuid, itemId)
+    }
+    const keys = [
+      ...new Set([
+        ...rows.flatMap((row) => claudeTranscriptItemKeys(row, providerSessionId)),
+        ...prompts.map(({ itemId }) => itemId)
+      ])
+    ]
+    const missing = keys.filter((key) => !loaded.has(key))
+    if (missing.length) {
+      const items = await reads.historyItems(missing, { includeOpeners: true, signal })
+      journal.adopt(items)
+      for (const { key } of items) {
+        loaded.add(key)
+      }
+    }
+  }
+  const loadRow = (row: Record<string, unknown>, providerSessionId: string) =>
+    loadRows([row], providerSessionId)
+  return { saved, localPrompt, scopeOf, promptScope, dependencies, load, loadRow, loadRows }
+}
+
+export type ClaudeTranscriptItemReader = Awaited<
+  ReturnType<typeof createClaudeTranscriptItemReader>
+>
+
+/** Source matches must be read before the synchronous transcript translator chooses its scope. */
+export function claudeTranscriptItemKeys(
+  row: Record<string, unknown>,
+  providerSessionId: string
+): string[] {
+  const frame = claudeTranscriptRowFrame(row)
+  if (!frame) {
+    return []
+  }
+  const keys: string[] = []
+  const boundary = claudeCompactionIdentity(frame)
+  if (boundary) {
+    keys.push(agentJournalItemKey(boundary))
+  }
+  const envelope = readClaudeMessageEnvelope(frame)
+  if (envelope?.role === 'assistant') {
+    const { source, frame: own } = claudeTranscriptAssistantIdentities(envelope, row)
+    if (source) {
+      keys.push(agentJournalItemKey(source))
+    }
+    keys.push(agentJournalItemKey(own))
+  }
+  if (envelope) {
+    for (const tool of claudeToolUses(envelope)) {
+      keys.push(agentJournalItemKey(claudeToolIdentity(envelope.sessionId, tool.id)))
+    }
+    for (const result of claudeToolResults(envelope)) {
+      keys.push(agentJournalItemKey(claudeToolIdentity(envelope.sessionId, result.toolUseId)))
+    }
+  }
+  const { decoded } = claudeTranscriptPrompt(row, envelope, providerSessionId)
+  if (decoded) {
+    const sourceUuid =
+      row.type === 'attachment' ? claudeText(claudeRecord(row.attachment)?.source_uuid) : null
+    keys.push(
+      agentJournalItemKey({
+        provider: 'claude',
+        sessionId: providerSessionId,
+        uuid: sourceUuid ?? decoded.id
+      })
+    )
+  }
+  return keys
 }
 
 /** A restored call cannot undo its saved result or discard its original call metadata. */
@@ -98,12 +220,22 @@ export function claudeRestoredItemBody(
   existing: AgentJournalItemBody
 ): AgentJournalItemBody {
   if (body.kind === 'tool-call' && existing.kind === 'tool-call') {
-    return body.state === 'running'
-      ? existing
-      : { ...existing, ...body, name: existing.name, input: existing.input }
+    if (body.state === 'running') {
+      return existing
+    }
+    const restored = { ...existing, ...body, name: existing.name, input: existing.input }
+    // The transcript holds the whole of an output the journal saved cut: the saved copy stands.
+    return body.output && existing.output && isWholeOfCutOutput(body.output.head, existing.output)
+      ? { ...restored, output: existing.output }
+      : restored
   }
   if (body.kind === 'message' && body.role === 'reasoning' && existing.kind === 'message') {
     return { ...existing, ...body }
+  }
+  // The live boundary can carry sizes the saved transcript omits.
+  if (isAgentSessionCompactionRow(existing) && existing.compaction) {
+    const saved = isAgentSessionCompactionRow(body) ? body.compaction : undefined
+    return { ...existing, compaction: { ...saved, ...existing.compaction } }
   }
   return body
 }

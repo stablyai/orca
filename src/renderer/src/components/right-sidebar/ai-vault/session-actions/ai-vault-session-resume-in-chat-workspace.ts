@@ -1,26 +1,41 @@
-import { resolveHostCapabilities } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import { workspaceKindForWorktreeId } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import {
+  readRuntimeHostStatusEntry,
+  readRuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { runtimeHostContactForEntry } from '../../../../../../shared/remote-runtime/host-status/runtime-host-contact'
+import {
+  hostCapabilitiesFrom,
+  worktreeLaunchWorkspace,
+  type AgentLaunchRouteArgs
+} from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import {
+  awaitStructuredRouteHostAnswer,
   structuredAgentSessionLaunchFeasible,
   type AgentSessionStructuredFeasibilityRequest
 } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { resolveStructuredAgentSessionOwner } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useAppStore } from '@/store/index'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { normalizeExecutionHostId } from '../../../../../../shared/execution-host'
+import {
+  normalizeExecutionHostId,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { HOST_ANSWER_WAIT_MS } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
 import {
   adoptsCliConversations,
-  CLI_CONVERSATION_ADOPTING_AGENTS
-} from '../../../../../../shared/structured-agent-cli-conversation-adoption'
+  CLI_CONVERSATION_ADOPTING_AGENTS,
+  hostSupportsCliConversationResume
+} from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import {
-  STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY,
-  STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY
-} from '../../../../../../shared/agent-session/structured-agent-session-surface-capabilities'
+  STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY
+} from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { resolveAiVaultTargetWorkspacePath } from './ai-vault-session-launch-target'
 import {
   resolveAiVaultSessionResumeInChatEligibility,
   aiVaultSessionResumeInChatWorkspaceMatters,
-  aiVaultSessionCwdMatchesWorkspace,
+  aiVaultSessionCwdInWorkspace,
   type AiVaultResumeInChatEligibility
 } from './ai-vault-session-resume-in-chat'
 import {
@@ -39,43 +54,71 @@ export function resolveAiVaultSessionResumeInChatForWorkspace(args: {
   const targetWorkspaceId = args.resumeState.usesSessionWorktree
     ? args.resumeState.worktreeId
     : (args.resumeState.worktreeId ?? args.activeWorkspaceId)
-  const targetWorkspacePath = targetWorkspaceId
-    ? resolveAiVaultTargetWorkspacePath(args.targetState, targetWorkspaceId)
-    : null
   const state = useAppStore.getState()
   // Like terminal resume, native resume requires the recording host, which also owns capability checks.
   const targetOwner = targetWorkspaceId
     ? resolveStructuredAgentSessionOwner(state, targetWorkspaceId)
     : null
+  const targetWorkspacePath =
+    targetWorkspaceId && targetOwner
+      ? resolveAiVaultTargetWorkspacePath(args.targetState, targetWorkspaceId, targetOwner)
+      : null
+  const workspaceMatters = aiVaultSessionResumeInChatWorkspaceMatters(args.session.agent)
   const aliasDependent =
     args.session.agent !== 'pi' &&
-    aiVaultSessionResumeInChatWorkspaceMatters(args.session.agent) &&
-    !aiVaultSessionCwdMatchesWorkspace(args.session.cwd, targetWorkspacePath)
-  const capabilities = targetOwner ? resolveHostCapabilities(state, targetOwner) : null
-  return resolveAiVaultSessionResumeInChatEligibility({
+    workspaceMatters &&
+    aiVaultSessionCwdInWorkspace(args.session.cwd, targetWorkspacePath) !== 'same'
+  const subfolderDependent =
+    workspaceMatters &&
+    aiVaultSessionCwdInWorkspace(args.session.cwd, targetWorkspacePath, args.session.cwdAliases) ===
+      'inside'
+  const capabilities = targetOwner ? hostCapabilitiesFrom(readRuntimeStatuses(), targetOwner) : null
+  const eligibility = resolveAiVaultSessionResumeInChatEligibility({
     session: args.session,
     targetWorkspaceId,
     targetWorkspacePath,
     structuredRouteAvailable:
-      adoptsCliConversations(args.session.agent) &&
-      targetWorkspaceId !== null &&
-      targetOwner !== null &&
       targetOwner === normalizeExecutionHostId(args.session.executionHostId) &&
-      CLI_CONVERSATION_ADOPTING_AGENTS[args.session.agent].some((agent) =>
-        structuredAgentSessionLaunchFeasible(state, {
-          agent,
-          workspace: {
-            kind: workspaceKindForWorktreeId(targetWorkspaceId),
-            worktreeId: targetWorkspaceId
-          },
-          settings: args.settings
-        })
-      ) &&
       (!aliasDependent ||
         capabilities?.includes(STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY) ===
           true) &&
-      capabilities?.includes(STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY) === true
+      (!subfolderDependent ||
+        capabilities?.includes(STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY) ===
+          true) &&
+      hostSupportsCliConversationResume(args.session.agent, capabilities)
   })
+  if (!eligibility.available || !targetOwner || !adoptsCliConversations(args.session.agent)) {
+    return eligibility
+  }
+  const workspace = worktreeLaunchWorkspace(eligibility.workspaceId)
+  const agents = CLI_CONVERSATION_ADOPTING_AGENTS[args.session.agent]
+  if (
+    agents.some((agent) =>
+      structuredAgentSessionLaunchFeasible(state, { agent, workspace, settings: args.settings })
+    )
+  ) {
+    return eligibility
+  }
+  return {
+    available: false,
+    reason: 'workspace',
+    waitForHost: () =>
+      waitForResumeCatalog(targetOwner, { agent: agents[0], workspace, preferredSurface: 'chat' })
+  }
+}
+
+function waitForResumeCatalog(
+  owner: ExecutionHostId,
+  request: AgentLaunchRouteArgs
+): Promise<void> | null {
+  const host = parseExecutionHostId(owner)
+  if (
+    host?.kind === 'runtime' &&
+    runtimeHostContactForEntry(readRuntimeHostStatusEntry(host.environmentId)).verdict !== 'live'
+  ) {
+    return null
+  }
+  return awaitStructuredRouteHostAnswer(useAppStore.getState(), request, HOST_ANSWER_WAIT_MS)
 }
 
 /** Share history-row resume eligibility across Session History and tab-menu actions. */

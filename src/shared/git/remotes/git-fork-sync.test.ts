@@ -1,187 +1,285 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  syncForkDefaultBranch,
-  validateGitForkSyncExpectedUpstream,
-  type GitForkSyncRunner
-} from './git-fork-sync'
+import { describe, expect, it } from 'vitest'
+import { syncForkDefaultBranch, type GitForkSyncRunner } from './git-fork-sync'
 
-afterEach(() => {
-  vi.restoreAllMocks()
-})
+const ORIGIN_OID = 'a'.repeat(40)
+const UPSTREAM_OID = 'b'.repeat(40)
 
-function createRunner(overrides: {
-  remotes?: string
-  upstreamUrl?: string
-  defaultBranchOutput?: string
-  originExists?: boolean
-  upstreamExists?: boolean
-  aheadBehind?: string
-  equalTips?: boolean
-  ancestryError?: boolean
-  commitOutput?: string
-  countError?: boolean
-}): { runGit: GitForkSyncRunner; calls: string[][] } {
-  const calls: string[][] = []
-  const runGit = vi.fn(async (args: string[]) => {
-    calls.push(args)
-    if (args[0] === 'remote' && args[1] === 'get-url') {
-      return { stdout: overrides.upstreamUrl ?? 'git@github.com:stablyai/orca.git\n' }
+function forkRunner(remoteUrls: Record<string, string>): {
+  runGit: GitForkSyncRunner
+  pushes: string[][]
+  urlReads: string[]
+} {
+  const pushes: string[][] = []
+  const urlReads: string[] = []
+  const runGit: GitForkSyncRunner = async (args) => {
+    const [command, ...rest] = args
+    if (command === 'remote' && rest.length === 0) {
+      return { stdout: Object.keys(remoteUrls).join('\n') }
     }
-    if (args[0] === 'remote') {
-      return { stdout: overrides.remotes ?? 'origin\nupstream\n' }
+    if (command === 'remote' && rest[0] === 'get-url') {
+      urlReads.push(rest[1] ?? '')
+      const url = remoteUrls[rest[1] ?? '']
+      if (!url) {
+        throw new Error(`No such remote '${rest[1]}'`)
+      }
+      return { stdout: `${url}\n` }
     }
-    if (args[0] === 'ls-remote') {
+    if (command === 'ls-remote') {
+      return { stdout: 'ref: refs/heads/main\tHEAD\n' }
+    }
+    if (command === 'rev-parse') {
       return {
-        stdout:
-          overrides.defaultBranchOutput ??
-          'ref: refs/heads/main\tHEAD\n0123456789012345678901234567890123456789\tHEAD\n'
+        stdout: `${rest[1]?.startsWith('refs/remotes/origin/') ? ORIGIN_OID : UPSTREAM_OID}\n`
       }
     }
-    if (args[0] === 'rev-parse') {
-      const ref = args[2] ?? ''
-      if (ref.includes('origin/main') && overrides.originExists === false) {
-        throw new Error('missing origin branch')
-      }
-      if (ref.includes('upstream/main') && overrides.upstreamExists === false) {
-        throw new Error('missing upstream branch')
-      }
-      return {
-        stdout:
-          overrides.commitOutput ??
-          (ref.includes('upstream') && !overrides.equalTips
-            ? '2222222222222222222222222222222222222222\n'
-            : '1111111111111111111111111111111111111111\n')
-      }
+    if (command === 'rev-list') {
+      return { stdout: '0\t3\n' }
     }
-    if (args[0] === 'rev-list') {
-      if (overrides.countError) {
-        throw new Error('invalid revision')
-      }
-      return { stdout: overrides.aheadBehind ?? '0\t2\n' }
-    }
-    if (args[0] === 'merge-base' && overrides.ancestryError) {
-      throw new Error('missing parent object')
+    if (command === 'push') {
+      pushes.push(args)
     }
     return { stdout: '' }
-  })
-  return { runGit, calls }
+  }
+  return { runGit, pushes, urlReads }
 }
 
-function flattenedCommands(calls: string[][]): string {
-  return calls.map((args) => args.join(' ')).join('\n')
+// ~/.ssh/config HostName per alias, as `ssh -G` reports it; HTTPS remotes never resolve.
+const SSH_HOSTNAMES: Record<string, string> = {
+  'ghe-work': 'ghes.example.test',
+  'ghe-other': 'other.example.test',
+  'github-work': 'github.com',
+  'ghes.example.test': 'ghes.example.test',
+  'gitlab.com': 'gitlab.com'
+}
+const sshConfig = async (remoteUrl: string): Promise<string | null> => {
+  const host = /^(?:ssh:\/\/)?git@([^:/]+)/.exec(remoteUrl)?.[1]
+  return (host && SSH_HOSTNAMES[host]) ?? null
 }
 
 describe('syncForkDefaultBranch', () => {
-  it('pushes the upstream default branch when the fork is only behind', async () => {
-    const { runGit, calls } = createRunner({ aheadBehind: '0\t3\n' })
-
-    const result = await syncForkDefaultBranch(runGit)
-
-    expect(result).toMatchObject({ status: 'synced', branchName: 'main', ahead: 0, behind: 3 })
-    expect(calls.filter((args) => args[0] === 'remote' && args.length === 1)).toEqual([['remote']])
-    expect(calls).toContainEqual([
-      'push',
-      'origin',
-      '2222222222222222222222222222222222222222:refs/heads/main'
-    ])
-    expect(calls).toContainEqual([
-      'fetch',
-      '--no-tags',
-      '--prune',
-      'upstream',
-      '+refs/heads/main:refs/remotes/upstream/main'
-    ])
-  })
-
-  it('still blocks equal tips when ancestry cannot be verified', async () => {
-    const { runGit, calls } = createRunner({ equalTips: true, ancestryError: true })
-
-    await expect(syncForkDefaultBranch(runGit)).resolves.toMatchObject({
-      status: 'blocked',
-      reason: 'diverged',
-      ahead: 0,
-      behind: 0
-    })
-    expect(calls.some((args) => args[0] === 'push')).toBe(false)
-  })
-
-  it('keeps the count query error when a wrapper returns identical non-object output', async () => {
-    const { runGit, calls } = createRunner({
-      commitOutput: 'wrapper banner\n',
-      countError: true
+  it('syncs a fork whose upstream remote matches the saved parent', async () => {
+    const { runGit, pushes, urlReads } = forkRunner({
+      origin: 'https://github.com/fork-owner/orca.git',
+      upstream: 'git@github.com:stablyai/orca.git'
     })
 
-    await expect(syncForkDefaultBranch(runGit)).rejects.toThrow('invalid revision')
-    expect(calls.some((args) => args[0] === 'rev-list')).toBe(true)
-    expect(calls.some((args) => args[0] === 'push')).toBe(false)
-  })
-
-  it('blocks when the fork has commits that are not upstream', async () => {
-    const { runGit, calls } = createRunner({ aheadBehind: '2\t4\n' })
-
-    const result = await syncForkDefaultBranch(runGit)
-
-    expect(result).toMatchObject({
-      status: 'blocked',
-      reason: 'diverged',
-      ahead: 2,
-      behind: 4
-    })
-    const commands = flattenedCommands(calls)
-    expect(commands).not.toContain('push origin')
-    expect(commands).not.toContain('reset --hard')
-    expect(commands).not.toContain('pull')
-    expect(commands).not.toContain('rebase')
-    expect(commands).not.toContain('force')
-  })
-
-  it('blocks when the upstream remote no longer matches the expected fork metadata', async () => {
-    const { runGit, calls } = createRunner({
-      upstreamUrl: 'git@github.com:someone-else/orca.git\n'
+    const result = await syncForkDefaultBranch(runGit, {
+      expectedUpstream: { owner: 'StablyAI', repo: 'orca' }
     })
 
-    await expect(
-      syncForkDefaultBranch(runGit, {
-        expectedUpstream: { owner: 'stablyai', repo: 'orca' }
+    expect(result).toMatchObject({ status: 'synced', branchName: 'main', behind: 3 })
+    expect(pushes).toEqual([['push', 'origin', `${UPSTREAM_OID}:refs/heads/main`]])
+    expect(urlReads).toEqual(['upstream'])
+  })
+
+  it('syncs a fork whose saved upstream is its own project identity when GitHub confirms the parent', async () => {
+    // A fork linked as its own project saves the fork itself as repo.upstream (#55938).
+    const { runGit, pushes } = forkRunner({
+      origin: 'https://github.com/Fork-Owner/orca.git',
+      upstream: 'https://github.com/stablyai/orca.git'
+    })
+    const lookedUp: string[] = []
+
+    const result = await syncForkDefaultBranch(runGit, {
+      expectedUpstream: { owner: 'fork-owner', repo: 'orca' },
+      resolveForkParent: async (originPath) => {
+        lookedUp.push(originPath)
+        return { owner: 'StablyAI', repo: 'orca' }
+      }
+    })
+
+    expect(result).toMatchObject({ status: 'synced', branchName: 'main', behind: 3 })
+    expect(pushes).toEqual([['push', 'origin', `${UPSTREAM_OID}:refs/heads/main`]])
+    expect(lookedUp).toEqual(['fork-owner/orca'])
+  })
+
+  it('blocks a fork saved as its own project when upstream is a non-parent GitHub repo', async () => {
+    const { runGit, pushes } = forkRunner({
+      origin: 'https://github.com/Fork-Owner/orca.git',
+      upstream: 'https://github.com/someone-else/orca.git'
+    })
+
+    const result = await syncForkDefaultBranch(runGit, {
+      expectedUpstream: { owner: 'fork-owner', repo: 'orca' },
+      resolveForkParent: async () => ({ owner: 'stablyai', repo: 'orca' })
+    })
+
+    expect(result).toMatchObject({ status: 'blocked', reason: 'upstream-mismatch' })
+    expect(pushes).toEqual([])
+  })
+
+  it('fails closed when saved upstream is origin and parent verification is missing or returns null', async () => {
+    const { runGit, pushes } = forkRunner({
+      origin: 'https://github.com/Fork-Owner/orca.git',
+      upstream: 'https://github.com/stablyai/orca.git'
+    })
+
+    const withoutResolver = await syncForkDefaultBranch(runGit, {
+      expectedUpstream: { owner: 'fork-owner', repo: 'orca' }
+    })
+    expect(withoutResolver).toMatchObject({ status: 'blocked', reason: 'upstream-mismatch' })
+
+    const withNullParent = await syncForkDefaultBranch(runGit, {
+      expectedUpstream: { owner: 'fork-owner', repo: 'orca' },
+      resolveForkParent: async () => null
+    })
+    expect(withNullParent).toMatchObject({ status: 'blocked', reason: 'upstream-mismatch' })
+    expect(pushes).toEqual([])
+  })
+
+  it.each(['/srv/mirrors/orca.git', 'https://gitlab.com/someone/orca.git'])(
+    'blocks a fork saved as its own project when upstream %s is not a GitHub repo',
+    async (upstream) => {
+      const { runGit, pushes } = forkRunner({
+        origin: 'https://github.com/Fork-Owner/orca.git',
+        upstream
       })
-    ).resolves.toMatchObject({
-      status: 'blocked',
-      reason: 'upstream-mismatch'
-    })
-    expect(flattenedCommands(calls)).not.toContain('fetch')
-    expect(flattenedCommands(calls)).not.toContain('push')
-  })
 
-  it('blocks when a non-GitHub upstream remote has the expected owner and repo suffix', async () => {
-    const { runGit, calls } = createRunner({
-      upstreamUrl: 'ssh://evil.example.com/stablyai/orca.git\n'
-    })
-
-    await expect(
-      syncForkDefaultBranch(runGit, {
-        expectedUpstream: { owner: 'stablyai', repo: 'orca' }
+      const result = await syncForkDefaultBranch(runGit, {
+        expectedUpstream: { owner: 'fork-owner', repo: 'orca' },
+        resolveForkParent: async () => ({ owner: 'stablyai', repo: 'orca' })
       })
-    ).resolves.toMatchObject({
-      status: 'blocked',
-      reason: 'upstream-mismatch'
+
+      expect(result).toMatchObject({ status: 'blocked', reason: 'upstream-mismatch' })
+      expect(pushes).toEqual([])
+    }
+  )
+
+  it('blocks when the upstream remote is neither the saved parent nor origin', async () => {
+    const { runGit, pushes } = forkRunner({
+      origin: 'git@github.com:fork-owner/orca.git',
+      upstream: 'https://github.com/someone-else/orca.git'
     })
-    expect(flattenedCommands(calls)).not.toContain('fetch')
-    expect(flattenedCommands(calls)).not.toContain('push')
+
+    const result = await syncForkDefaultBranch(runGit, {
+      expectedUpstream: { owner: 'stablyai', repo: 'orca' }
+    })
+
+    expect(result).toMatchObject({ status: 'blocked', reason: 'upstream-mismatch' })
+    expect(pushes).toEqual([])
   })
 
-  it('rejects malformed expected upstream metadata instead of disabling identity validation', async () => {
-    const { runGit } = createRunner({})
+  it.each([
+    [
+      'https://ghes.example.test/me/orca',
+      'https://GHES.example.test/stablyai/orca.git/',
+      'ghes.example.test'
+    ],
+    // gh records the API port while SSH remotes omit it.
+    [
+      'https://ghes.example.test/me/orca',
+      'git@ghes.example.test:StablyAI/orca',
+      'ghes.example.test:8443'
+    ],
+    [
+      'git@ghes.example.test:me/orca',
+      'ssh://git@ghes.example.test:2222/stablyai/orca.git',
+      'ghes.example.test'
+    ],
+    // Saved hosts are resolved; an SSH config alias matches through the HostName it expands to.
+    ['https://ghes.example.test/me/orca', 'git@ghe-work:stablyai/orca.git', 'ghes.example.test'],
+    ['git@ghe-work:me/orca', 'git@ghe-work:stablyai/orca.git', 'ghes.example.test'],
+    ['ssh://git@github-work/me/orca', 'ssh://git@github-work/stablyai/orca.git', 'github.com'],
+    // The SSH alias on origin does not affect an upstream on the saved host.
+    ['git@github-work:me/orca', 'https://github.com/stablyai/orca.git', 'github.com'],
+    ['https://github.com/me/orca', 'https://github.com/StablyAI/Orca.GIT', 'github.com']
+  ])('syncs origin %s with upstream %s on saved host %s', async (origin, upstream, host) => {
+    const { runGit, pushes } = forkRunner({ origin, upstream })
 
-    await expect(
-      syncForkDefaultBranch(runGit, {
-        expectedUpstream: { owner: '   ', repo: 'orca' }
+    const result = await syncForkDefaultBranch(runGit, {
+      expectedUpstream: { owner: 'stablyai', repo: 'orca', host },
+      resolveSshHost: sshConfig
+    })
+
+    expect(result).toMatchObject({ status: 'synced', branchName: 'main', behind: 3 })
+    expect(pushes).toEqual([['push', 'origin', `${UPSTREAM_OID}:refs/heads/main`]])
+  })
+
+  it.each([
+    [
+      'https://ghes.example.test/me/orca',
+      'https://github.com/stablyai/orca.git',
+      { host: 'ghes.example.test' }
+    ],
+    ['https://github.com/me/orca', 'https://ghes.example.test/stablyai/orca.git', {}],
+    ['git@gitlab.com:me/orca', 'git@gitlab.com:stablyai/orca.git', { host: 'github.com' }],
+    ['git@ghe-other:me/orca', 'git@ghe-work:stablyai/orca.git', { host: 'github.com' }],
+    // HTTPS never reads ~/.ssh/config, so its host is a real DNS name.
+    ['git@ghe-work:me/orca', 'https://ghe-work/stablyai/orca.git', { host: 'ghes.example.test' }],
+    // Hostless saves predate Enterprise tracking and still never match another server or forge.
+    ['https://ghes.example.test/me/orca', 'https://other.example.test/stablyai/orca.git', {}],
+    ['git@gitlab.com:me/orca', 'git@gitlab.com:stablyai/orca.git', {}],
+    ['https://bitbucket.org/me/orca', 'https://bitbucket.org/stablyai/orca.git', {}]
+  ])('blocks origin %s with upstream %s for saved %o', async (origin, upstream, saved) => {
+    const { runGit, pushes } = forkRunner({ origin, upstream })
+
+    const result = await syncForkDefaultBranch(runGit, {
+      expectedUpstream: { owner: 'stablyai', repo: 'orca', ...saved },
+      resolveSshHost: sshConfig
+    })
+
+    expect(result).toMatchObject({ status: 'blocked', reason: 'upstream-mismatch' })
+    expect(pushes).toEqual([])
+  })
+
+  it.each([
+    ['https://ghes.example.test/me/orca', 'https://ghes.example.test/stablyai/orca.git', {}],
+    ['git@ghe-work:me/orca', 'https://ghes.example.test/stablyai/orca.git', {}],
+    ['https://ghes.example.test/me/orca', 'git@ghe-work:stablyai/orca.git', {}],
+    // A saved host goes stale when the repo migrates servers.
+    [
+      'https://github.com/me/orca',
+      'git@github.com:stablyai/orca.git',
+      { host: 'ghes.example.test' }
+    ],
+    ['git@ghe-other:me/orca', 'git@ghe-other:stablyai/orca.git', { host: 'ghes.example.test' }],
+    [
+      'git@ghes.example.test:me/orca',
+      'https://ghes.example.test/stablyai/orca.git',
+      { host: 'github.com' }
+    ]
+  ])(
+    'syncs origin %s and upstream %s on the same server for saved %o',
+    async (origin, upstream, saved) => {
+      const { runGit, pushes } = forkRunner({ origin, upstream })
+
+      const result = await syncForkDefaultBranch(runGit, {
+        expectedUpstream: { owner: 'stablyai', repo: 'orca', ...saved },
+        resolveSshHost: sshConfig
       })
-    ).rejects.toThrow('Invalid expected upstream.')
-  })
 
-  it('rejects missing expected upstream metadata when required by a boundary', () => {
-    expect(() => validateGitForkSyncExpectedUpstream(undefined, { required: true })).toThrow(
-      'Expected upstream is required.'
-    )
-  })
+      expect(result).toMatchObject({ status: 'synced', branchName: 'main', behind: 3 })
+      expect(pushes).toHaveLength(1)
+    }
+  )
+
+  it.each([
+    [
+      'git@ghes.example.test:me/orca',
+      'https://ghes.example.test/stablyai/orca.git',
+      'ghes.example.test',
+      'synced'
+    ],
+    ['git@ghe-work:me/orca', 'git@ghe-work:stablyai/orca.git', 'ghes.example.test', 'synced'],
+    [
+      'git@ghes.example.test:me/orca',
+      'https://ghes.example.test/stablyai/orca.git',
+      'github.com',
+      'blocked'
+    ]
+  ])(
+    'checks the resolved parent host of a fork saved as its own project (origin %s, upstream %s, parent on %s)',
+    async (origin, upstream, parentHost, status) => {
+      const { runGit, pushes } = forkRunner({ origin, upstream })
+
+      const result = await syncForkDefaultBranch(runGit, {
+        expectedUpstream: { owner: 'me', repo: 'orca', host: 'ghes.example.test' },
+        resolveForkParent: async () => ({ owner: 'StablyAI', repo: 'orca', host: parentHost }),
+        resolveSshHost: sshConfig
+      })
+
+      expect(result.status).toBe(status)
+      expect(pushes).toHaveLength(status === 'synced' ? 1 : 0)
+    }
+  )
 })

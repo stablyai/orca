@@ -1,6 +1,6 @@
 import type { AgentStatusEntry } from '../../agent-status/contracts/agent-status-types'
 import { hookRowAgentPhase } from '../../agent-status/lifecycle/agent-transitions'
-import { parseNativeChatApprovalEnvelope } from '../../native-chat/input/native-chat-approval-envelope'
+import { parseNativeChatApprovalEnvelope } from '../../native-chat/input/approvals/native-chat-approval-envelope'
 import { parseAskFromStatus } from '../../native-chat/input/native-chat-ask'
 import { resolveNativeChatTranscriptAgent } from '../../native-chat/native-chat-agent-support'
 
@@ -118,6 +118,21 @@ const STATE_KEYS: Record<
       word('reject', 'Esc', [ESC])
     ]
   }
+}
+
+/** The bytes of a working agent's Stop key when one write presses it; null when it has none or
+ *  needs paced presses (OpenCode's Esc Esc). */
+export function agentTurnStopWrite(agentId: string | null | undefined): string | null {
+  // Antigravity has no phone smart-key row, but single Esc cancels an active turn.
+  if (agentId === 'antigravity') {
+    return ESC
+  }
+  const agent = resolveNativeChatTranscriptAgent(agentId)
+  const stop =
+    agent === 'claude' || agent === 'codex' || agent === 'opencode'
+      ? STATE_KEYS[agent].working?.find((key) => key.name === 'stop')
+      : undefined
+  return stop?.writes.length === 1 ? (stop.writes[0] ?? null) : null
 }
 
 function questionKeys(

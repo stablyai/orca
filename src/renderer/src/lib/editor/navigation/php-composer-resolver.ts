@@ -1,0 +1,219 @@
+import { parse as parseJsonc } from 'jsonc-parser'
+import { createTimedLruCache } from './definition-candidate-ranking'
+import { joinWorktreePath, normalizePosixUnderRoot } from './import-candidate-paths'
+import type { LanguageImportMatch } from './language-import-resolvers'
+
+export type ComposerPsr4Rule = {
+  namespacePrefix: string
+  directories: readonly string[]
+}
+
+const MAX_COMPOSER_BYTES = 256 * 1024
+const MAX_PSR4_RULES = 128
+const MAX_PSR4_DIRS_PER_RULE = 8
+const MAX_PHP_CANDIDATES = 32
+
+const composerCache = createTimedLruCache<readonly ComposerPsr4Rule[]>(32, 30_000)
+const composerInFlight = new Map<string, Promise<readonly ComposerPsr4Rule[]>>()
+
+export function clearComposerPsr4Cache(): void {
+  composerCache.clear()
+  composerInFlight.clear()
+}
+
+/** Parses `autoload["psr-4"]` and `autoload-dev["psr-4"]` rules from `composer.json`. */
+export function parseComposerPsr4Json(jsonText: string): readonly ComposerPsr4Rule[] {
+  const raw: unknown = parseJsonc(jsonText)
+  if (typeof raw !== 'object' || raw === null) {
+    return []
+  }
+  const rules: ComposerPsr4Rule[] = []
+  for (const sectionName of ['autoload', 'autoload-dev']) {
+    const section: unknown = Reflect.get(raw, sectionName)
+    if (typeof section !== 'object' || section === null) {
+      continue
+    }
+    const psr4: unknown = Reflect.get(section, 'psr-4')
+    if (typeof psr4 !== 'object' || psr4 === null) {
+      continue
+    }
+    for (const [ns, rawDirs] of Object.entries(psr4)) {
+      if (rules.length >= MAX_PSR4_RULES) {
+        break
+      }
+      const list = Array.isArray(rawDirs) ? rawDirs : typeof rawDirs === 'string' ? [rawDirs] : []
+      const dirs = list
+        .filter((d): d is string => typeof d === 'string')
+        .slice(0, MAX_PSR4_DIRS_PER_RULE)
+        .map((d) => (d.trim() === '' ? '' : normalizePosixUnderRoot(d, { allowRoot: true })))
+        .filter((d): d is string => d !== null)
+      if (dirs.length > 0) {
+        const normalizedNs = ns.replace(/^\\+/, '').replace(/\\*$/, '\\')
+        rules.push({
+          namespacePrefix: normalizedNs === '\\' ? '' : normalizedNs,
+          directories: dirs
+        })
+      }
+    }
+  }
+  rules.sort((a, b) => b.namespacePrefix.length - a.namespacePrefix.length)
+  return rules
+}
+
+/** Loads & caches `composer.json` PSR-4 mappings per worktree and host scope. */
+export async function loadWorktreeComposerPsr4(
+  worktreePath: string,
+  readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
+  cacheScopeKey = 'local'
+): Promise<readonly ComposerPsr4Rule[]> {
+  const key = `${cacheScopeKey}\0${worktreePath}`
+  const cached = composerCache.get(key)
+  if (cached) {
+    return cached
+  }
+  const inFlight = composerInFlight.get(key)
+  if (inFlight) {
+    return inFlight
+  }
+  const promise = (async () => {
+    try {
+      const data = await readFile(joinWorktreePath(worktreePath, 'composer.json'))
+      const rules =
+        data && !data.isBinary && data.content.length <= MAX_COMPOSER_BYTES
+          ? parseComposerPsr4Json(data.content)
+          : []
+      composerCache.set(key, rules)
+      return rules
+    } catch (error) {
+      // Negative-cache ENOENT so repos without composer.json do not hit disk/RPC on every hover.
+      const msg = error instanceof Error ? error.message : String(error)
+      if (/ENOENT|no such file|not found/i.test(msg)) {
+        composerCache.set(key, [])
+      }
+      return []
+    } finally {
+      composerInFlight.delete(key)
+    }
+  })()
+  composerInFlight.set(key, promise)
+  return promise
+}
+
+/** Maps a PHP FQCN (`App\Services\InvoiceService`) to bounded candidate `.php` paths via PSR-4 rules. */
+export function buildPhpPsr4Candidates(fqcn: string, rules: readonly ComposerPsr4Rule[]): string[] {
+  const cleanFqcn = fqcn.replace(/^\\+/, '')
+  if (!cleanFqcn || cleanFqcn.includes('\0')) {
+    return []
+  }
+  const results: string[] = []
+  const seen = new Set<string>()
+  for (const rule of rules) {
+    if (rule.namespacePrefix && !cleanFqcn.startsWith(rule.namespacePrefix)) {
+      continue
+    }
+    const remainder = cleanFqcn.slice(rule.namespacePrefix.length).replace(/\\/g, '/')
+    if (!remainder) {
+      continue
+    }
+    for (const dir of rule.directories) {
+      const joined = dir ? `${dir}/${remainder}.php` : `${remainder}.php`
+      const normalized = normalizePosixUnderRoot(joined)
+      if (normalized && !seen.has(normalized)) {
+        seen.add(normalized)
+        results.push(normalized)
+        if (results.length >= MAX_PHP_CANDIDATES) {
+          return results
+        }
+      }
+    }
+  }
+  return results
+}
+
+const PHP_GROUP_USE_PATTERN =
+  /^[^\S\r\n]*use\s+(?:(?:function|const)\s+)?\\?([A-Za-z_]\w*(?:\\[A-Za-z_]\w*)*)\\\{([^};]{0,1024})\}\s*;/gm
+const PHP_USE_STMT_PATTERN = /^[^\S\r\n]*use\s+(?:(?:function|const)\s+)?([^;{}\r\n]{1,1024});/gm
+const PHP_REQUIRE_PATTERN =
+  /\b(?:require|include)(?:_once)?\s*(?:\(\s*)?(__DIR__\s*\.\s*)?['"]([^'"\n]{1,512})['"]/g
+
+/** Resolves PHP `use Namespace\Class;`, PHP 7+ group `use App\{Foo, Bar};`, and `require_once` files. */
+export async function findPhpLocalSymbolImport(
+  worktreePath: string,
+  currentRelativePath: string,
+  sourceText: string,
+  symbolName: string,
+  readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
+  cacheScopeKey = 'local'
+): Promise<LanguageImportMatch | null> {
+  const matchFqcn = async (
+    fqcn: string,
+    shortName: string
+  ): Promise<LanguageImportMatch | null> => {
+    const rules = await loadWorktreeComposerPsr4(worktreePath, readFile, cacheScopeKey)
+    const candidates = buildPhpPsr4Candidates(fqcn, rules)
+    return candidates.length > 0 ? { candidates, importedName: shortName } : null
+  }
+
+  for (const match of sourceText.matchAll(PHP_GROUP_USE_PATTERN)) {
+    const prefix = match[1]
+    for (const rawItem of match[2].split(',')) {
+      const item = rawItem.trim()
+      const aliasParts = /^([A-Za-z_]\w*(?:\\[A-Za-z_]\w*)*)(?:\s+as\s+([A-Za-z_]\w*))?$/.exec(item)
+      if (!aliasParts) {
+        continue
+      }
+      const shortName = aliasParts[1].split('\\').at(-1)
+      if ((aliasParts[2] ?? shortName) === symbolName && shortName) {
+        const hit = await matchFqcn(`${prefix}\\${aliasParts[1]}`, shortName)
+        if (hit) {
+          return hit
+        }
+      }
+    }
+  }
+
+  for (const match of sourceText.matchAll(PHP_USE_STMT_PATTERN)) {
+    for (const rawItem of match[1].split(',')) {
+      const item = rawItem.trim().replace(/^\\+/, '')
+      const aliasParts = /^([A-Za-z_]\w*(?:\\[A-Za-z_]\w*)+)(?:\s+as\s+([A-Za-z_]\w*))?$/.exec(item)
+      if (!aliasParts) {
+        continue
+      }
+      const shortName = aliasParts[1].split('\\').at(-1)
+      if ((aliasParts[2] ?? shortName) === symbolName && shortName) {
+        const hit = await matchFqcn(aliasParts[1], shortName)
+        if (hit) {
+          return hit
+        }
+      }
+    }
+  }
+
+  const curDir = currentRelativePath
+    .replace(/\\/g, '/')
+    .replace(/^\/+/, '')
+    .split('/')
+    .slice(0, -1)
+    .join('/')
+  const requireCandidates: string[] = []
+  const seen = new Set<string>()
+  for (const match of sourceText.matchAll(PHP_REQUIRE_PATTERN)) {
+    const hasDirPrefix = Boolean(match[1])
+    const rawRel = match[2].replace(/\\/g, '/')
+    if (!hasDirPrefix && rawRel.startsWith('/')) {
+      continue
+    }
+    const stripped = hasDirPrefix && rawRel.startsWith('/') ? rawRel.slice(1) : rawRel
+    const norm = normalizePosixUnderRoot(curDir ? `${curDir}/${stripped}` : stripped)
+    if (norm && norm.endsWith('.php') && !seen.has(norm)) {
+      seen.add(norm)
+      requireCandidates.push(norm)
+      if (requireCandidates.length >= MAX_PHP_CANDIDATES) {
+        break
+      }
+    }
+  }
+  return requireCandidates.length > 0
+    ? { candidates: requireCandidates, importedName: symbolName, searchAllExisting: true }
+    : null
+}

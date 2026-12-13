@@ -1,4 +1,4 @@
-import type { RuntimeTerminalAttention } from '../../../../shared/runtime-terminal-contracts'
+import type { RuntimeTerminalAttention } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { getPtyIpc } from '../pty-host-bindings'
 import type { PtyRendererDelivery } from '../session'
@@ -17,9 +17,13 @@ export function installPtyTerminalAttentionIpcHandler(deps: {
     'pty:getTerminalAttention',
     (event, ids: unknown): Record<string, RuntimeTerminalAttention> => {
       const { runtime } = deps
+      const trustedMainWindow =
+        deps.mainWindow !== undefined
+          ? isMainWindowPtyIpcEvent(event, deps.mainWindow)
+          : 'trustedMainWindow' in event && event.trustedMainWindow === true
       if (
         !runtime ||
-        !isMainWindowPtyIpcEvent(event, deps.mainWindow) ||
+        !trustedMainWindow ||
         !Array.isArray(ids) ||
         ids.length > MAX_ATTENTION_PTY_IDS
       ) {

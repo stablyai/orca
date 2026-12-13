@@ -8,10 +8,10 @@ import type {
 } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { lastInputBlocksHibernation } from './agent-hibernation-input-guard'
-import { isLiveResumeAnchorForCompletedAgent } from '../../../../../shared/agent-session/lifecycle/live-resume-anchor-record'
+import { isLiveResumeAnchorForCompletedAgent } from '../../../../../shared/agent-session/lifecycle/resume/live-resume-anchor-record'
 import { agentTurnEndedUncleanly } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentHibernationPlannerSnapshot } from './agent-hibernation-planner-snapshot'
-import type { RuntimeTerminalAttention } from '../../../../../shared/runtime-terminal-contracts'
+import type { RuntimeTerminalAttention } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 export type EligiblePane = {
   paneKey: string
@@ -53,7 +53,7 @@ function getPaneLivePtyId(
 }
 
 // Why: provider done hooks can fire mid-Dispatch; only runtime-confirmed settlement makes sleep safe.
-const hasUnsettledOrUnknownDispatch = ({ orchestration }: AgentStatusEntry): boolean =>
+export const hasUnsettledOrUnknownDispatch = ({ orchestration }: AgentStatusEntry): boolean =>
   orchestration
     ? !['completed', 'failed', 'circuit_broken'].includes(orchestration.dispatchStatus ?? '')
     : false
@@ -162,7 +162,7 @@ export function getEligiblePane(args: {
   }
 }
 
-function latestFinite(...values: (number | undefined)[]): number | null {
+export function latestFinite(...values: (number | undefined)[]): number | null {
   const finite = values.filter(
     (value): value is number => typeof value === 'number' && Number.isFinite(value)
   )

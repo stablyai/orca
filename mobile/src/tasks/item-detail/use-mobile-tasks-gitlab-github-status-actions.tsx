@@ -1,4 +1,6 @@
-import { withGitHubTargetOperation } from '../../source-control/review/github-work-item-operation'
+import { translate } from '../../i18n/mobile-i18n'
+import { triggerError } from '../../platform/haptics/haptics'
+import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
 import { githubTaskKey, sameGitHubTask, requireGitHubTaskTarget } from './github-task-identity'
 import type { ProjectFileMergeActionsModel } from '../project-board/use-mobile-tasks-project-file-merge-actions'
 import { useCallback } from 'react'
@@ -15,6 +17,7 @@ export function useMobileTasksGitlabGithubStatusActions<
     | 'claimPublication'
     | 'client'
     | 'detailPayload'
+    | 'isOtherItemOpen'
     | 'captureTaskListRefresh'
     | 'tryBeginMutation'
     | 'setActionItem'
@@ -31,6 +34,7 @@ export function useMobileTasksGitlabGithubStatusActions<
     claimPublication,
     client,
     detailPayload,
+    isOtherItemOpen,
     captureTaskListRefresh,
     tryBeginMutation,
     setActionItem,
@@ -74,17 +78,32 @@ export function useMobileTasksGitlabGithubStatusActions<
                 })
               )
         if (updated.ok === false) {
-          throw new Error(updated.error ?? 'Failed to update GitLab item')
+          throw new Error(
+            updated.error ??
+              translate('tasks.itemActions.updateGitLabItemFailed', 'Failed to update GitLab item')
+          )
         }
-        setActionItem(null)
+        if (!isOtherItemOpen(item)) {
+          setActionItem(null)
+        }
         refreshList()
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to update GitLab item')
+        if (!isOtherItemOpen(item)) {
+          triggerError()
+          setError(
+            err instanceof Error
+              ? err.message
+              : translate(
+                  'tasks.itemActions.updateGitLabItemFailed',
+                  'Failed to update GitLab item'
+                )
+          )
+        }
       } finally {
         finish()
       }
     },
-    [claimPublication, client, captureTaskListRefresh, tryBeginMutation]
+    [client, captureTaskListRefresh, isOtherItemOpen, tryBeginMutation]
   )
 
   const updateGitHubIssueMetadata = useCallback(
@@ -122,7 +141,13 @@ export function useMobileTasksGitlabGithubStatusActions<
         })
         const result = githubIssueUpdate.interpret(reply)
         if (result.ok === false) {
-          throw new Error(result.error ?? 'Failed to update GitHub issue')
+          throw new Error(
+            result.error ??
+              translate(
+                'tasks.itemActions.updateGitHubIssueFailed',
+                'Failed to update GitHub issue'
+              )
+          )
         }
 
         refreshList()
@@ -199,14 +224,22 @@ export function useMobileTasksGitlabGithubStatusActions<
         if (!isCurrent()) {
           return
         }
-        setError(err instanceof Error ? err.message : 'Failed to update GitHub issue')
+        triggerError()
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate(
+                'tasks.itemActions.updateGitHubIssueFailed',
+                'Failed to update GitHub issue'
+              )
+        )
       } finally {
         finish()
       }
     },
     [claimPublication, client, detailPayload, captureTaskListRefresh, tryBeginMutation]
   )
-  return Object.assign(model, { toggleGitLabStatus, updateGitHubIssueMetadata })
+  return { ...model, toggleGitLabStatus, updateGitHubIssueMetadata }
 }
 
 export type GitlabGithubStatusActionsModel = ProjectFileMergeActionsModel &

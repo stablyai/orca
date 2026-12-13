@@ -17,8 +17,15 @@ import {
 import { validateGitPushTarget } from './push-target-validation'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { fetchForkRemoteWithStaleRefspecRepair } from '../refs/fork-remotes/fork-remote-stale-branch-refspec'
-import { runWithGitReadCacheInvalidation } from '../source-control/git-read-cache-invalidation'
+import {
+  runWithGitReadCacheInvalidation,
+  statusReadLeaseOwner
+} from '../source-control/git-read-cache-invalidation'
+import { readOperationInProgress } from '../source-control/mutations/git-conflict-operation'
+import { clearEffectiveUpstreamStatusCachesForWorktree } from '../source-control/upstream/effective-upstream-status-cache'
+import { invalidateGitUpstreamStatusReads } from '../source-control/upstream/upstream'
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
+import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
 
 function explicitPushTarget(target: GitPushTarget): { remote: string; refspec: string } {
   return { remote: target.remoteName, refspec: `HEAD:${target.branchName}` }
@@ -30,21 +37,35 @@ export async function gitPush(
   pushTarget?: GitPushTarget,
   options: { forceWithLease?: boolean } & GitRuntimeOptions = {}
 ): Promise<void> {
+  // Mid-am HEAD holds only part of the patch series; publishing it would push an incomplete branch.
+  if ((await readOperationInProgress(worktreePath, options)) === 'git am') {
+    throw new Error('Finish or abort the git am in progress before pushing.')
+  }
   try {
     if (pushTarget) {
       await validateGitPushTarget(worktreePath, pushTarget, options)
     }
     // Honor configured fork push targets; use origin/HEAD only for first publication.
-    const target = pushTarget
-      ? explicitPushTarget(pushTarget)
+    const resolution = pushTarget
+      ? { kind: 'target' as const, ...explicitPushTarget(pushTarget) }
       : await resolveConfiguredGitPushTarget((args) =>
           gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
         )
+    if (resolution.kind === 'rejected') {
+      throw new Error(resolution.message)
+    }
+    const forceWithLeaseArg = options.forceWithLease
+      ? resolution.kind === 'first-publish' && resolution.requireAbsentRemoteBranch
+        ? `--force-with-lease=refs/heads/${resolution.requireAbsentRemoteBranch}:`
+        : '--force-with-lease'
+      : null
     const args = [
       'push',
-      ...(options.forceWithLease ? ['--force-with-lease'] : []),
+      ...(forceWithLeaseArg ? [forceWithLeaseArg] : []),
       '--set-upstream',
-      ...(target ? [target.remote, target.refspec] : ['origin', 'HEAD'])
+      ...(resolution.kind === 'target'
+        ? [resolution.remote, resolution.refspec]
+        : [resolution.remote ?? 'origin', 'HEAD'])
     ]
     await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
   } catch (error) {
@@ -58,6 +79,11 @@ async function gitPullWithArgs(
   pushTarget?: GitPushTarget,
   options: GitRuntimeOptions = {}
 ): Promise<void> {
+  // Pulling under any paused operation (including git am, which Git allows) would move HEAD mid-operation.
+  const operation = await readOperationInProgress(worktreePath, options)
+  if (operation) {
+    throw new Error(`Finish or abort the ${operation} in progress before pulling.`)
+  }
   const runPull = async (effectiveArgs: string[]): Promise<void> => {
     if (pushTarget) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
@@ -86,6 +112,9 @@ async function gitPullWithArgs(
     await runPullWithDivergenceFallback(pullArgs, runPull)
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'pull'))
+  } finally {
+    // Pull fetches and can create origin/<branch> for a branch with no upstream; drop cached upstream answers for this repo.
+    await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
   }
 }
 
@@ -96,10 +125,20 @@ export async function gitPull(
 ): Promise<void> {
   // Respect the configured pull strategy and surface conflicts through the existing resolution flow.
   postponeRepoRefMaintenance()
-  await withRepoRefMaintenancePaused('git-pull', () =>
-    runWithGitWorktreeOperationLock(worktreePath, options.signal, () =>
-      runWithGitReadCacheInvalidation(() => gitPullWithArgs(worktreePath, [], pushTarget, options))
-    )
+  const lifetime = trackGitOperationWriters(options)
+  await withRepoRefMaintenancePaused(
+    'git-pull',
+    () =>
+      runWithGitWorktreeOperationLock(
+        worktreePath,
+        options.signal,
+        () =>
+          runWithGitReadCacheInvalidation(() =>
+            gitPullWithArgs(worktreePath, [], pushTarget, lifetime.options)
+          ),
+        lifetime.waitForWriters
+      ),
+    lifetime.waitForWriters
   )
 }
 
@@ -109,12 +148,20 @@ export async function gitFastForward(
   options: GitRuntimeOptions = {}
 ): Promise<void> {
   postponeRepoRefMaintenance()
-  await withRepoRefMaintenancePaused('git-fast-forward', () =>
-    runWithGitWorktreeOperationLock(worktreePath, options.signal, () =>
-      runWithGitReadCacheInvalidation(() =>
-        gitPullWithArgs(worktreePath, ['--ff-only'], pushTarget, options)
-      )
-    )
+  const lifetime = trackGitOperationWriters(options)
+  await withRepoRefMaintenancePaused(
+    'git-fast-forward',
+    () =>
+      runWithGitWorktreeOperationLock(
+        worktreePath,
+        options.signal,
+        () =>
+          runWithGitReadCacheInvalidation(() =>
+            gitPullWithArgs(worktreePath, ['--ff-only'], pushTarget, lifetime.options)
+          ),
+        lifetime.waitForWriters
+      ),
+    lifetime.waitForWriters
   )
 }
 
@@ -125,25 +172,41 @@ export async function gitFetch(
 ): Promise<void> {
   // Pruning needs packed-refs.lock; wait for an idle pack's rewrite window rather than failing Fetch.
   postponeRepoRefMaintenance()
+  const lifetime = trackGitOperationWriters(options)
+  invalidateGitUpstreamStatusReads()
   try {
-    await withRepoRefMaintenancePaused('git-fetch', async () => {
-      if (pushTarget) {
-        const target = await validateGitPushTarget(worktreePath, pushTarget, options)
-        const runtimeOptions = gitOptionsForWorktree(worktreePath, options)
-        await fetchForkRemoteWithStaleRefspecRepair(
-          (args, cwd) => gitExecFileAsync(args, { ...runtimeOptions, cwd }),
-          worktreePath,
-          target.remoteName,
-          () =>
-            gitExecFileAsync(['fetch', '--prune', target.remoteName], runtimeOptions).then(
-              () => undefined
-            )
+    await withRepoRefMaintenancePaused(
+      'git-fetch',
+      async () => {
+        if (pushTarget) {
+          const target = await validateGitPushTarget(worktreePath, pushTarget, options)
+          const runtimeOptions = gitOptionsForWorktree(worktreePath, lifetime.options)
+          await fetchForkRemoteWithStaleRefspecRepair(
+            (args, cwd) => gitExecFileAsync(args, { ...runtimeOptions, cwd }),
+            worktreePath,
+            target.remoteName,
+            () =>
+              gitExecFileAsync(['fetch', '--prune', target.remoteName], runtimeOptions).then(
+                () => undefined
+              )
+          )
+          return
+        }
+        await gitExecFileAsync(
+          ['fetch', '--prune'],
+          gitOptionsForWorktree(worktreePath, lifetime.options)
         )
-        return
-      }
-      await gitExecFileAsync(['fetch', '--prune'], gitOptionsForWorktree(worktreePath, options))
-    })
+      },
+      lifetime.waitForWriters
+    )
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'fetch'))
+  } finally {
+    // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
+    invalidateGitUpstreamStatusReads()
+    // Fetch can create origin/<branch> for a branch with no upstream; drop cached upstream answers for this repo.
+    await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
+    // A status read still pending across Fetch may hold the old answer; later polls must start fresh.
+    statusReadLeaseOwner.invalidate()
   }
 }

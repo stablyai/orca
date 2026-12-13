@@ -3,7 +3,7 @@ import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-option
 import type {
   RuntimeTerminalPromptDelivery,
   RuntimeTerminalSend
-} from '../../../../shared/runtime-terminal-send-contract'
+} from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
 import { OrcaRuntimeWithWriteTerminalAgentPrompt } from './terminal-agent-prompt'
 import {
@@ -21,7 +21,7 @@ export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRunti
     generation: number,
     pastePayload: string,
     options: RuntimeAgentPromptWriteOptions
-  ): Promise<{ submits: number; prompt?: RuntimeTerminalPromptDelivery }> {
+  ): Promise<{ submits: number; bytesWritten: number; prompt?: RuntimeTerminalPromptDelivery }> {
     const write = () =>
       super.writeTerminalAgentPrompt(handle, ptyId, generation, pastePayload, options)
     return this.refreshRestoredWait(handle, ptyId)?.then(write) ?? write()
@@ -49,11 +49,10 @@ export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRunti
             promptForSchedule: prompt
           })
         })
-        const bytesWritten = Buffer.byteLength(payload, 'utf8') + delivery.submits
         return {
           handle,
           accepted: true,
-          bytesWritten,
+          bytesWritten: delivery.bytesWritten,
           ...(delivery.prompt ? { prompt: delivery.prompt } : {})
         }
       } catch (error) {

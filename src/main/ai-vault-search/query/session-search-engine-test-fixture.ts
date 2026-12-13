@@ -91,12 +91,3 @@ export function addSyntheticSession(db: SyncDatabase, session: SyntheticSession)
     ).run(messageId, user, assistant, tool, identifierShadowText(`${text} ${toolText}`))
   }
 }
-
-export function markFork(db: SyncDatabase, ids: readonly number[], hash: string): void {
-  for (const id of ids) {
-    db.prepare('UPDATE sessions SET content_hash = ?, content_hash_count = 8 WHERE id = ?').run(
-      hash,
-      id
-    )
-  }
-}

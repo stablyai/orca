@@ -1,7 +1,7 @@
 /** Plain-language copy for converting a WSL project on a Windows drive to Windows Git. */
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { WslDriveProjectBlocker } from '../../../../shared/wsl-drive-project-types'
+import type { WslDriveProjectBlocker } from '../../../../shared/wsl-move/wsl-drive-project-types'
 
 export function wslDriveProjectBlockerMessage(
   blocker: WslDriveProjectBlocker,
@@ -28,7 +28,7 @@ export function wslDriveProjectBlockerMessage(
     case 'wsl-authored-worktrees':
       return t(
         'wslDriveProject.blocker.wslWorktrees',
-        'WSL Git created these workspaces, and Git for Windows cannot read them: {{paths}}. Remove them, or keep this project on WSL Git.',
+        'WSL Git created these workspaces, and Git for Windows cannot read them: {{paths}}. Choose Repair to point them at Windows paths (git in WSL terminals then can’t use them, as with workspaces Git for Windows creates), remove them, or keep this project on WSL Git.',
         { paths: blocker.paths.join(', ') }
       )
     case 'worktree-folder-in-distro':

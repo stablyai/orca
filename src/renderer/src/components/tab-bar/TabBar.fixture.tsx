@@ -4,6 +4,10 @@ import { defineFixture } from '../../component-fixtures/component-fixture'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import TabBar from './TabBar'
 import type { TabBarProps } from './tab-bar-props'
+import {
+  buildBrowserPage,
+  buildWorkspaceFromPage
+} from '../../store/slices/browser/pages/browser-page-records'
 
 const WORKSPACE_ID = 'tab-width-fixture'
 const TITLES = [
@@ -20,14 +24,15 @@ function TabWidthFixture({
   browserTabs,
   clientHostedBrowserRows,
   editorFiles,
-  tabBarOrder
+  tabBarOrder,
+  hoveredTabInsertion
 }: {
   count: number
   titles?: string[]
   agentTabs?: boolean
 } & Pick<
   TabBarProps,
-  'browserTabs' | 'clientHostedBrowserRows' | 'editorFiles' | 'tabBarOrder'
+  'browserTabs' | 'clientHostedBrowserRows' | 'editorFiles' | 'tabBarOrder' | 'hoveredTabInsertion'
 >): React.JSX.Element {
   const [activeTabId, setActiveTabId] = useState('tab-0')
   const tabs: TerminalTab[] = Array.from({ length: count }, (_, index) => ({
@@ -44,7 +49,7 @@ function TabWidthFixture({
 
   return (
     <DndContext>
-      <div className="@container/tab-strip h-8 bg-card">
+      <div className="@container/tab-strip h-(--workspace-tab-row-height) border-b border-strip-border bg-tab-bar">
         <TabBar
           tabs={tabs}
           activeTabId={activeTabId}
@@ -55,6 +60,7 @@ function TabWidthFixture({
           clientHostedBrowserRows={clientHostedBrowserRows}
           editorFiles={editorFiles}
           tabBarOrder={tabBarOrder}
+          hoveredTabInsertion={hoveredTabInsertion}
           expandedPaneByTabId={{}}
           showAgentLaunchItems={false}
           onActivate={setActiveTabId}
@@ -164,6 +170,42 @@ export const singleBrowser = defineFixture({
   )
 })
 
+const audioPreview = buildBrowserPage(
+  'audio-preview',
+  WORKSPACE_ID,
+  '',
+  'HTML preview',
+  undefined,
+  'preview-page',
+  { kind: 'workspace-doc', worktreeId: WORKSPACE_ID, filePath: '/docs/audio.html' }
+)
+const audioBrowser = buildBrowserPage(
+  'audio-browser',
+  WORKSPACE_ID,
+  'https://example.com',
+  'Browser page',
+  undefined,
+  'browser-page'
+)
+
+export const documentAudioProtection = defineFixture({
+  width: 760,
+  store: {
+    browserPagesByWorkspace: { 'audio-preview': [audioPreview], 'audio-browser': [audioBrowser] },
+    browserAudiblePageIds: { 'browser-page': true },
+    browserAudioMutedTabIds: {}
+  },
+  render: () => (
+    <TabWidthFixture
+      count={0}
+      browserTabs={[
+        buildWorkspaceFromPage('audio-preview', WORKSPACE_ID, audioPreview, [audioPreview.id]),
+        buildWorkspaceFromPage('audio-browser', WORKSPACE_ID, audioBrowser, [audioBrowser.id])
+      ]}
+    />
+  )
+})
+
 export const singleFile = defineFixture({
   width: 1000,
   render: () => (
@@ -260,7 +302,7 @@ export const nonAgentTabsOverflowing = defineFixture({
 })
 
 export const constrainedFiles = defineFixture({
-  width: 590,
+  width: 380,
   render: () => (
     <TabWidthFixture
       count={0}
@@ -290,4 +332,19 @@ function AgentIdentityFixture(): React.JSX.Element {
 export const agentIdentityChanges = defineFixture({
   width: 900,
   render: () => <AgentIdentityFixture />
+})
+
+export const dragInsertion = defineFixture({
+  width: 900,
+  render: () => (
+    <TabWidthFixture
+      count={3}
+      titles={['Fix git fetch maintenance lock', 'orca', 'README.md']}
+      hoveredTabInsertion={{
+        groupId: 'tab-width-group',
+        visibleTabId: 'tab-1',
+        side: 'right'
+      }}
+    />
+  )
 })

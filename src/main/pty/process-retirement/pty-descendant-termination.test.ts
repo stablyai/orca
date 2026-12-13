@@ -22,7 +22,7 @@ beforeEach(() => {
   execFileMock.mockReset()
   execFileMock.mockImplementation((...args: unknown[]) => {
     const callback = args.at(-1) as (error: Error | null, stdout: string) => void
-    callback(null, '10 1 10 Mon Jul 13 12:54:47 2026')
+    callback(null, '10 1 10 -1 S Mon Jul 13 12:54:47 2026')
   })
 })
 
@@ -110,6 +110,14 @@ describe('collectDescendantRows', () => {
 })
 
 describe('captureDescendantSnapshot', () => {
+  it('refuses a partial inventory when a descendant row omits process status', async () => {
+    execFileMock.mockImplementation((...args: unknown[]) => {
+      const callback = args.at(-1) as (error: Error | null, stdout: string) => void
+      callback(null, '10 1 10 -1 S Mon Jul 13 12:54:47 2026\n20 10 20 -1 Mon Jul 13 12:54:47 2026')
+    })
+    await expect(captureDescendantSnapshot(10)).resolves.toBeNull()
+  })
+
   beforeEach(() => {
     vi.useFakeTimers()
   })
@@ -124,7 +132,7 @@ describe('captureDescendantSnapshot', () => {
       vi.setSystemTime(CAPTURED_AT_MS + 1_100)
       callback(
         null,
-        ['10 1 10 0 Tue Jul 14 12:00:00 2026', '20 10 20 0 Tue Jul 14 12:00:00 2026'].join('\n')
+        ['10 1 10 0 S Tue Jul 14 12:00:00 2026', '20 10 20 0 S Tue Jul 14 12:00:00 2026'].join('\n')
       )
     })
 
@@ -219,6 +227,38 @@ describe('terminateDescendantSnapshotAndWait', () => {
 
     await expect(pending).resolves.toBe('unverifiable')
     expect(sendSignal).not.toHaveBeenCalled()
+  })
+
+  it('hangs up the login shell only after a fresh read shows its children gone', async () => {
+    const shell = row(20, 10, 20)
+    const child = row(30, 20, 30)
+    let reads = 0
+    const signals: string[] = []
+    const pending = terminateDescendantSnapshotWithVerdict(snapshot([shell, child]), {
+      sendSignal: (pid, signal) => {
+        signals.push(`${pid} ${signal} after read ${reads}`)
+      },
+      readTable: async () => {
+        reads += 1
+        // Read 1 started before the snapshot and missed the just-forked child; its absence is not fresh.
+        return reads === 1
+          ? tableCapture([shell], CAPTURED_AT_MS - 1)
+          : tableCapture(reads <= 3 ? [shell, child] : reads <= 5 ? [shell] : [], Date.now())
+      },
+      verifyMs: 5_000,
+      keepAlive: true,
+      requireIdentityBeforeSignal: true,
+      shellPid: 20
+    })
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    await expect(pending).resolves.toBe('exited')
+    // The shell forwards SIGHUP to its jobs, so the child keeps its SIGTERM grace until it leaves the table.
+    expect(signals).toEqual([
+      '20 SIGTERM after read 1',
+      '30 SIGTERM after read 2',
+      '20 SIGHUP after read 4'
+    ])
   })
 
   it('uses row-scoped boundaries for forced cleanup in the exit verifier', async () => {

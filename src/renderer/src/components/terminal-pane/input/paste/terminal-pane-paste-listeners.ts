@@ -1,15 +1,23 @@
+import { recordRecentTerminalImage } from '../recent-terminal-images'
 import { useAppStore } from '../../../../store/index'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { resolveTerminalPasteRuntimeEnvironmentId } from './terminal-paste-runtime'
-import '../../../../../../shared/keybindings'
+
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import {
   firesNativePasteEvent,
   getClipboardEventText,
-  isClipboardEventPasteRequired
+  isClipboardEventPasteRequired,
+  shouldSuppressNativePaste
 } from '../../clipboard/terminal-clipboard-event-paste'
-import { assertClipboardTextWithinLimitWithYield } from '../../../../../../shared/clipboard-text'
+import { assertClipboardTextWithinLimitWithYield } from '../../../../../../shared/clipboard/clipboard-text'
 import { pasteTerminalClipboard } from '../../clipboard/terminal-clipboard-paste'
+import {
+  clipboardEventCarriesFiles,
+  consumeUnreadWindowsClipboardNativePaste,
+  requestNativePasteForUnreadWindowsClipboard
+} from './terminal-unread-clipboard-native-paste'
+import { clipboardEventCopiedFilePaths } from '@/components/native-chat/paste/native-chat-clipboard-payload'
 import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
 import {
   APP_MENU_SELECTION_ACTION_EVENT,
@@ -18,6 +26,10 @@ import {
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { copyTerminalSelection } from '../../clipboard/terminal-selection-copy'
 import { isInsideNativeChatCover } from '../../chat/native-chat-covered-pane'
+import {
+  resolveTerminalKeyboardPane,
+  synchronizeTerminalKeyboardPane
+} from '../keyboard/terminal-keyboard-pane-resolution'
 import type { TerminalPaneCloseController } from '../../layout/close/use-terminal-pane-close-actions'
 import {
   formatClipboardImagePasteError,
@@ -46,24 +58,6 @@ export function registerTerminalPanePasteListeners({
   } = execution
   let suppressNextNativePaste = false
   let pasteSuppressionTimerId: number | null = null
-  const shouldSuppressNativePaste = (event: KeyboardEvent): boolean => {
-    const key = event.key.toLowerCase()
-    return (
-      (isMac &&
-        key === 'v' &&
-        event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !event.shiftKey) ||
-      (!isMac && key === 'v' && event.ctrlKey && !event.metaKey && !event.altKey) ||
-      (!isMac &&
-        event.key === 'Insert' &&
-        event.shiftKey &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey)
-    )
-  }
   const onKeyPaste = (event: KeyboardEvent): void => {
     const target = event.target
     if (
@@ -80,7 +74,7 @@ export function registerTerminalPanePasteListeners({
       { context: 'terminal' }
     )
     if (!matchesPaste) {
-      if (shouldSuppressNativePaste(event)) {
+      if (shouldSuppressNativePaste(event, shortcutPlatform)) {
         suppressNextNativePaste = true
         if (pasteSuppressionTimerId !== null) {
           window.clearTimeout(pasteSuppressionTimerId)
@@ -140,18 +134,37 @@ export function registerTerminalPanePasteListeners({
     if (!manager) {
       return
     }
-    const pane = manager.getActivePane() ?? manager.getPanes()[0]
+    const pane = resolveTerminalKeyboardPane(manager, target)
     if (!pane) {
       return
     }
+    const isUnreadWindowsClipboardFallback = consumeUnreadWindowsClipboardNativePaste(pane)
+    // Reading clipboardData.files encodes bitmaps synchronously in Chromium; only read it on the armed Windows fallback.
+    const eventCopiedFilePaths = isUnreadWindowsClipboardFallback
+      ? clipboardEventCopiedFilePaths(event)
+      : []
+    const eventCarriedFiles = clipboardEventCarriesFiles(event)
     if (isClipboardEventPasteRequired()) {
       const eventText = getClipboardEventText(event)
-      pasteFromClipboard(pane, 'paste-event', (options) =>
-        assertClipboardTextWithinLimitWithYield(eventText, options)
-      )
+      pasteFromClipboard(pane, 'paste-event', {
+        // Web-only: browsers expose copied files only to the paste event itself.
+        readClipboardContent: async (options) => ({
+          text: await assertClipboardTextWithinLimitWithYield(eventText, options),
+          filePaths: [],
+          linkHtml: '',
+          hasImage: null
+        }),
+        eventCopiedFilePaths,
+        eventCarriedFiles,
+        isUnreadWindowsClipboardFallback
+      })
       return
     }
-    pasteFromClipboard(pane, 'paste-event')
+    pasteFromClipboard(pane, 'paste-event', {
+      eventCopiedFilePaths,
+      eventCarriedFiles,
+      isUnreadWindowsClipboardFallback
+    })
   }
 
   const onAppMenuPaste = (event: Event): void => {
@@ -173,7 +186,8 @@ export function registerTerminalPanePasteListeners({
     if (!manager) {
       return
     }
-    const pane = manager.getActivePane() ?? manager.getPanes()[0]
+    // Menu pastes skip keydown's active-pane repair, so focus moved without a pointerdown (e.g. file drop) would target a stale pane.
+    const pane = synchronizeTerminalKeyboardPane(manager, activeElementAtDispatch)
     if (!pane) {
       return
     }
@@ -184,18 +198,21 @@ export function registerTerminalPanePasteListeners({
       paneTransportsRef.current.get(pane.id)
     )
     void pasteTerminalClipboard({
-      readClipboardText: window.api.ui.readClipboardText,
+      readClipboardContent: window.api.ui.readClipboardPasteContent,
       saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
       copiedFiles: createPaneClipboardCopiedFiles(pane),
       connectionId,
       runtimeEnvironmentId,
+      onLocalImagePasted: (path) => recordRecentTerminalImage(pane.terminal, path, true),
       protectedMultilineTextPasteOptions: resolvePaneProtectedMultilinePasteOptions(pane),
       pasteText: (text, options) =>
         executePanePasteText(pane, 'app-menu', activeElementAtDispatch, text, options),
       onTextPasteError: () =>
         setTerminalError('Paste failed: clipboard text is too large for a safe terminal paste.'),
       onImagePasteError: (error) => setTerminalError(formatClipboardImagePasteError(error))
-    }).catch(() => setTerminalError('Paste failed.'))
+    })
+      .then((result) => requestNativePasteForUnreadWindowsClipboard(result, pane))
+      .catch(() => setTerminalError('Paste failed.'))
   }
 
   const onAppMenuSelectionAction = (event: Event): void => {

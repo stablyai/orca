@@ -4,6 +4,7 @@ import { exposeQuestionTimestamps } from '../utc-timestamp'
 import type { OrchestrationDb } from '../orchestration-db'
 import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
+import { everyColumnOf } from '../row-column-lists'
 
 export function createQuestion(
   this: OrchestrationDb,
@@ -69,10 +70,26 @@ export function getQuestion(this: OrchestrationDb, messageId: string): QuestionR
   return question ? exposeQuestionTimestamps(question) : undefined
 }
 
+const QUESTION_THREAD_COLUMNS = everyColumnOf<QuestionRow>()([
+  'message_id',
+  'run_id',
+  'dispatch_id',
+  'asker_handle',
+  'status',
+  'answer_message_id',
+  'answer_body',
+  'answered_by_generation',
+  'created_at',
+  'answered_at',
+  'closed_at',
+  'told'
+])
+
 export function getQuestionRaw(this: OrchestrationDb, messageId: string): QuestionRow | undefined {
-  return this.db.prepare('SELECT * FROM question_threads WHERE message_id = ?').get(messageId) as
-    | QuestionRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: QUESTION_THREAD_COLUMNS names every column of QuestionRow.
+  return this.db
+    .prepare(`SELECT ${QUESTION_THREAD_COLUMNS} FROM question_threads WHERE message_id = ?`)
+    .get(messageId) as QuestionRow | undefined
 }
 
 export function answerQuestion(
@@ -123,6 +140,7 @@ export function answerQuestion(
         `Question ${params.messageId} is closed because its Dispatch is inactive.`
       )
     }
+    this.markAsRead([question.message_id], { kind: 'reply' })
     if (question.status === 'answered') {
       if (question.answer_body !== params.body || !question.answer_message_id) {
         throw new OrchestrationError(
@@ -145,17 +163,18 @@ export function answerQuestion(
       answerSenderSnapshot: params.captureSender?.(),
       body: params.body,
       threadId: question.message_id,
+      replyTo: question.message_id,
       runId: params.runId
     })
     // The answer is the worker's mail; a federated worker's copy lives on its execution host.
     if (this.getFederatedDispatch(question.dispatch_id)) {
-      this.markAsReadAndDelivered([message.id])
+      this.markAsReadAndDelivered([message.id], { kind: 'orca' })
     }
     this.db
       .prepare(
         `UPDATE question_threads
          SET status = 'answered', answer_message_id = ?, answer_body = ?,
-             answered_by_generation = ?, answered_at = datetime('now')
+             answered_by_generation = ?, answered_at = datetime('now'), awaiting = NULL
          WHERE message_id = ? AND status = 'pending'`
       )
       .run(message.id, params.body, generation, question.message_id)
@@ -209,7 +228,7 @@ export function closeQuestionsForDispatch(this: OrchestrationDb, dispatchId: str
   }
   this.db
     .prepare(
-      "UPDATE question_threads SET status = 'closed', closed_at = datetime('now') WHERE dispatch_id = ? AND status = 'pending'"
+      "UPDATE question_threads SET status = 'closed', closed_at = datetime('now'), awaiting = NULL WHERE dispatch_id = ? AND status = 'pending'"
     )
     .run(dispatchId)
   return rows.map((row) => row.message_id)

@@ -12,6 +12,7 @@ export type AcpTurnFailureReport = Pick<
   AcpTurnEnding,
   | 'stopReason'
   | 'failureDetail'
+  | 'failureFrame'
   | 'notSignedIn'
   | 'modelNotSelected'
   | 'usageLimit'
@@ -20,6 +21,8 @@ export type AcpTurnFailureReport = Pick<
 
 export type AcpTurnFailureEvidence = {
   text: string
+  /** The agent's verbatim failure line behind a shorter `text`. */
+  frame?: string
   notSignedIn: boolean
   modelNotSelected?: boolean
   usageLimited: boolean
@@ -33,6 +36,7 @@ export function mergeAcpTurnFailureEvidence(
   {
     stopReason,
     failureDetail: text,
+    failureFrame,
     notSignedIn,
     modelNotSelected,
     usageLimit,
@@ -40,10 +44,18 @@ export function mergeAcpTurnFailureEvidence(
   }: AcpTurnFailureReport
 ): AcpTurnFailureEvidence {
   const authenticationRequired = notSignedIn === true || previous?.notSignedIn === true
+  const needsDetail =
+    !previous?.text || (previous.frame === undefined && failureFrame !== undefined)
+  const detail =
+    needsDetail && text !== undefined ? (providerDiagnostic(text, 'person')?.text ?? '') : ''
+  // Later details can fill a missing frame only for the same diagnostic.
+  const frame = previous?.text
+    ? (previous.frame ??
+      (failureFrame !== undefined && previous.text === detail ? failureFrame : undefined))
+    : failureFrame
   return {
-    text:
-      previous?.text ||
-      (text === undefined ? '' : (providerDiagnostic(text, 'person')?.text ?? '')),
+    text: previous?.text || detail,
+    ...(frame !== undefined && { frame }),
     notSignedIn: authenticationRequired,
     modelNotSelected: modelNotSelected === true || previous?.modelNotSelected === true,
     usageLimited:

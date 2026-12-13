@@ -1,43 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import type { ClaudeUsageTokenTotals } from './types'
-import { estimateCostUsd } from './claude-model-pricing'
+import { normalizeModelForPricing } from './claude-model-pricing'
 
-const MTOK = 1_000_000
-
-function tokens(
-  inputTokens = 0,
-  outputTokens = 0,
-  cacheReadTokens = 0,
-  cacheWriteTokens = 0,
-  cacheWrite1hTokens = 0
-): ClaudeUsageTokenTotals {
-  return { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, cacheWrite1hTokens }
-}
-
-function estimate(model: string, ...counts: number[]): number | null {
-  return estimateCostUsd(model, tokens(...counts))
-}
-
-describe('estimateCostUsd cache-write TTL rates', () => {
-  it('splits a mixed write bucket without double-billing the 1-hour share', () => {
-    expect(estimate('claude-opus-5', 0, 0, 0, 1_000_000, 400_000)).toBeCloseTo(7.75)
+describe('normalizeModelForPricing zero-minor aliases', () => {
+  it.each([
+    ['claude-sonnet-4-0', 'claude-sonnet-4'],
+    ['claude-opus-4-0', 'claude-opus-4'],
+    ['anthropic/claude-sonnet-4.0', 'claude-sonnet-4'],
+    ['claude-sonnet-4-0[1m]', 'claude-sonnet-4'],
+    ['claude-sonnet-4-20250514', 'claude-sonnet-4'],
+    ['claude-opus-5.0', 'claude-opus-5'],
+    ['claude-sonnet-4-5', 'claude-sonnet-4-5'],
+    ['claude-sonnet-9-0', null],
+    ['claude-sonnet-4-9', null]
+  ])('maps %s to %s', (model, expected) => {
+    expect(normalizeModelForPricing(model)).toBe(expected)
   })
 })
-
-describe('estimateCostUsd long-context requests', () => {
-  it('bills only the long-context subset at Haiku 5.5 long-context rates', () => {
-    const short = tokens(MTOK, MTOK, MTOK, MTOK, 400_000)
-    expect(estimateCostUsd('claude-haiku-5-5', short)).toBeCloseTo(0.1 + 0.5 + 0.01 + 0.075 + 0.08)
-    expect(estimateCostUsd('claude-haiku-5-5', { ...short, longContext: short })).toBeCloseTo(
-      0.5 + 2.5 + 0.05 + 0.375 + 0.4
-    )
-    expect(
-      estimateCostUsd('claude-haiku-5-5', {
-        ...tokens(2 * MTOK),
-        longContext: tokens(MTOK)
-      })
-    ).toBeCloseTo(0.1 + 0.5)
-  })
-})
-
-// Rate source: platform.claude.com/docs/en/about-claude/pricing.

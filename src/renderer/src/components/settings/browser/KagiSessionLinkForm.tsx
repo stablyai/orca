@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { normalizeKagiSessionLink } from '../../../../../shared/browser-url'
+import { normalizeKagiSessionLink } from '../../../../../shared/browser/navigation/browser-url'
 import { useAppStore } from '../../../store/index'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export type KagiSessionLinkDraftState = {
   persisted: string
@@ -28,7 +29,7 @@ export function resolveKagiSessionLinkDraftState(
 export function KagiSessionLinkForm(): React.JSX.Element {
   const t = useTranslate()
   const browserKagiSessionLink = useAppStore((s) => s.browserKagiSessionLink)
-  const setBrowserKagiSessionLink = useAppStore((s) => s.setBrowserKagiSessionLink)
+  const setBrowserKagiSessionLink = appStoreActions.setBrowserKagiSessionLink
   const persistedDraft = browserKagiSessionLink ?? ''
   const [draftState, setDraftState] = useState(() =>
     createKagiSessionLinkDraftState(persistedDraft)

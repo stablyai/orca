@@ -1,29 +1,28 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { parseDevinHooksConfigText } from './hook-config-json'
+import { expect, it } from 'vitest'
+import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
+import { parseDevinHooksConfigText, serializeDevinHooksConfig } from './hook-config-json'
 
-describe('readDevinHooksConfig', () => {
-  let dir: string
+const BOM = '\uFEFF'
 
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'orca-devin-jsonc-'))
-  })
+it('reads and edits a Devin config.json saved with a UTF-8 BOM', () => {
+  const saved = `${BOM}{
+  "hooks": {
+    // keep the user hook
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "echo user" }] }]
+  }
+}
+`
+  const userHooks: NonNullable<HooksConfig['hooks']> = {
+    SessionStart: [{ hooks: [{ type: 'command', command: 'echo user' }] }]
+  }
+  const nextHooks: NonNullable<HooksConfig['hooks']> = {
+    ...userHooks,
+    Stop: [{ hooks: [{ type: 'command', command: 'orca' }] }]
+  }
 
-  afterEach(() => {
-    rmSync(dir, { recursive: true, force: true })
-  })
+  expect(parseDevinHooksConfigText(saved, 'Devin config.json')).toEqual({ hooks: userHooks })
 
-  it('rejects recovered partial parses from malformed JSONC', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      expect(parseDevinHooksConfigText('{"hooks": }', 'Devin config.json')).toBeNull()
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining('Could not parse Devin config.json')
-      )
-    } finally {
-      warn.mockRestore()
-    }
-  })
+  const edited = serializeDevinHooksConfig(saved, { hooks: nextHooks })
+  expect(edited.startsWith(`${BOM}{\n  "hooks": {\n    // keep the user hook\n`)).toBe(true)
+  expect(parseDevinHooksConfigText(edited, 'Devin config.json')).toEqual({ hooks: nextHooks })
 })

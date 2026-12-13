@@ -1,0 +1,284 @@
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { useTranslate } from '@/i18n/use-translate'
+import { AgentLaunchPickerPane } from './AgentLaunchPickerPane'
+import { useScrollRevealScrollbar } from './agent-picker-rail-scroll'
+import {
+  AGENT_PICKER_FOOTER_ROW_HEIGHT,
+  AgentPickerAgentRail,
+  agentPickerBodyHeight,
+  AgentPickerBlankTerminalPane,
+  returnToAgentRail,
+  SWITCHER_GEOMETRY,
+  useAgentPickerRailPane,
+  type AgentPickerAgentRailProps,
+  type AgentPickerRailVariant
+} from './AgentPickerAgentRail'
+import { AgentPickerChoiceRows, type AgentPickerChoice } from './agent-picker-search-rows'
+import { useRetiredAgentPickerDrafts } from './AgentLaunchPickerMenu'
+import {
+  agentPickerOpeningAgent,
+  listAgentPickerEntries
+} from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { agentMenuRowReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import type {
+  AgentPickerDraft,
+  AgentPickerDraftOwner,
+  AgentPickerEntry,
+  AgentPickerSurface
+} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+
+type Agent = AgentPickerEntry['agent']
+
+/** Height the effort column needs past the list cap: Default + levels, Ultracode and Fast without clipping. */
+const EFFORT_COLUMN_EXTRA_PX = 96
+
+export type AgentLaunchPickerDropdownPick = (
+  agent: Agent,
+  /** Absent when the user picked the agent itself, which keeps the form's own setup. */
+  draft?: AgentPickerDraft,
+  entry?: AgentPickerEntry,
+  /** Set when the user named where the agent opens. */
+  surface?: AgentPickerSurface,
+  /** The user chose the draft's permission in this pane, even one it already showed. */
+  permissionPicked?: boolean
+) => void
+
+export type AgentLaunchPickerDropdownProps = {
+  entries: AgentPickerEntry[]
+  /** The agent the form holds now. */
+  agent: Agent | null
+  /** The agent already running, which the picker opens on and keeps listed though no row is ready. */
+  keptAgent?: Agent
+  value?: AgentPickerDraft
+  draftForEntry?: (entry: AgentPickerEntry) => AgentPickerDraft
+  draftScope: AgentPickerDraftOwner
+  disabled?: boolean
+  selectAgentOnTab?: boolean
+  /** Rail tabs and search agent rows only browse; picking a model commits. */
+  browseOnTab?: boolean
+  initialQuery?: string
+  searchInputRef?: Ref<HTMLInputElement>
+  defaultAgent?: Agent | 'blank' | null
+  onSetDefault?: (agent: Agent) => void
+  /** The agent whose pane is showing, so its catalog loads. */
+  onPaneChange: (agent: Agent) => void
+  onPick: AgentLaunchPickerDropdownPick
+  onClose: () => void
+  /** Rows under the card that are not agents; `leading` ones go over the agent rail instead. */
+  choices?: readonly AgentPickerChoice[]
+  /** A tile atop the agent rail, also listed by search; current when the form holds no agent. */
+  blankTerminal?: AgentPickerChoice
+  /** Visual variant; `switcher` matches the in-chat switcher mock with a fixed whole-row list. */
+  variant?: AgentPickerRailVariant
+  /** True when mounted inside a popover instead of `DropdownMenuContent`, so fallback avoids menu items. */
+  inPopover?: boolean
+  effortDefault?: boolean
+  /** Returns why a rail agent is locked out, or null when selectable. */
+  agentDisabledReason?: (entry: AgentPickerEntry) => string | null
+  /** A row under the setup. */
+  footer?: ReactNode
+}
+
+/** A form's agent dropdown: the agent rail beside the shared setup card, then where the agent opens. */
+export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps) {
+  const t = useTranslate()
+  const { entries, agent, draftScope, onPaneChange, blankTerminal, variant = 'launch' } = props
+  const isSwitcher = variant === 'switcher'
+  const leadingChoices = props.choices?.filter((choice) => choice.leading)
+  const underChoices = props.choices?.filter((choice) => !choice.leading)
+  const leadingRows = useRef<HTMLDivElement>(null)
+  useRetiredAgentPickerDrafts(entries, draftScope, 'select')
+  const [paneAgent, setPaneAgent] = useState<Agent | null>(() =>
+    agentPickerOpeningAgent(entries, agent, props.keptAgent)
+  )
+  // Carries a cross-agent search pick into the newly mounted pane so async form writes can't show a stale model.
+  const [searchPick, setSearchPick] = useState<AgentPickerDraft>()
+  const railPane = useAgentPickerRailPane()
+  // A typed-in query opens on an agent's search instead.
+  const [terminalPane, setTerminalPane] = useState(
+    () => Boolean(blankTerminal) && agent === null && !props.initialQuery
+  )
+  // A typed-in query seeds only the first pane; switching agents starts a clean search.
+  const [switched, setSwitched] = useState(false)
+  const [searching, setSearching] = useState(() => Boolean(props.initialQuery?.trim()))
+  const [matchingAgents, setMatchingAgents] = useState<readonly string[]>([])
+  const scrollReveal = useScrollRevealScrollbar()
+  const refocusSearch = useRef(false)
+  const pane: AgentPickerEntry | undefined =
+    entries.find((entry) => entry.agent === paneAgent) ??
+    entries.find((entry) => entry.rows.some(agentMenuRowReady)) ??
+    entries.find((entry) => entry.surfaces.length > 0) ??
+    entries[0]
+  useEffect(() => {
+    if (!refocusSearch.current) {
+      return
+    }
+    refocusSearch.current = false
+    railPane.searchSlot
+      ?.querySelector<HTMLInputElement>('[cmdk-input]')
+      ?.focus({ preventScroll: true })
+  }, [pane?.agent, railPane.searchSlot])
+  if (!pane) {
+    if (!props.selectAgentOnTab) {
+      return null
+    }
+    if (props.inPopover) {
+      return (
+        <>
+          {props.choices?.length ? (
+            props.choices.map((choice) => (
+              <Button
+                key={choice.id}
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={choice.onSelect}
+              >
+                {choice.icon}
+                {choice.label}
+              </Button>
+            ))
+          ) : (
+            <div role="status" className="px-2.5 py-2 text-xs text-muted-foreground">
+              {t('auto.components.tab.bar.QuickLaunchButton.e518f544b1', 'No agents detected')}
+            </div>
+          )}
+          {props.footer}
+        </>
+      )
+    }
+    return props.choices?.length ? (
+      props.choices.map((choice) => (
+        <DropdownMenuItem key={choice.id} onSelect={choice.onSelect}>
+          {choice.icon}
+          {choice.label}
+        </DropdownMenuItem>
+      ))
+    ) : (
+      <DropdownMenuItem disabled>
+        {t('auto.components.tab.bar.QuickLaunchButton.e518f544b1', 'No agents detected')}
+      </DropdownMenuItem>
+    )
+  }
+  const showPane = (next: Agent, focusSearch = false, picked?: AgentPickerDraft) => {
+    if (focusSearch && next !== pane.agent) {
+      refocusSearch.current = true
+    }
+    setSearchPick(picked)
+    setPaneAgent(next)
+    setSwitched(true)
+    if (next !== pane.agent) {
+      setSearching(false)
+    }
+    onPaneChange(next)
+  }
+  const listedEntries = listAgentPickerEntries(entries, '', [pane.agent, props.keptAgent, agent])
+  const railEntries = searching
+    ? entries.filter(
+        (entry) => listedEntries.includes(entry) || matchingAgents.includes(entry.agent)
+      )
+    : listedEntries
+  const rail: AgentPickerAgentRailProps = {
+    entries: railEntries,
+    pane: terminalPane ? null : pane.agent,
+    blankTerminal,
+    defaultAgent: props.defaultAgent,
+    onSetDefault: props.onSetDefault,
+    matchingAgents: isSwitcher && searching ? matchingAgents : undefined,
+    agentDisabledReason: props.agentDisabledReason,
+    onSelect: (next) => {
+      const nextEntry = entries.find((entry) => entry.agent === next)
+      if (nextEntry && props.agentDisabledReason?.(nextEntry)) {
+        return
+      }
+      setTerminalPane(false)
+      showPane(next)
+      if (props.selectAgentOnTab && !props.browseOnTab && next !== agent) {
+        props.onPick(next)
+      }
+    },
+    onLeaveUp: leadingChoices?.length
+      ? () =>
+          [...(leadingRows.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])]
+            .at(-1)
+            ?.focus()
+      : undefined
+  }
+  const hasPermissions = entries.some((entry) => Boolean(entry.keptSetup?.permissions))
+  const hasOpenAs = !props.selectAgentOnTab && entries.some((entry) => !entry.textGeneration)
+  return (
+    <div
+      {...scrollReveal}
+      // Why: search and two model rows stay whole in a short window; the menu scrolls instead.
+      className="scrollbar-sleek flex min-h-0 flex-col overflow-x-hidden overflow-y-auto [&_[cmdk-list]]:min-h-18 [&_[cmdk-root]]:min-h-28"
+      // Room for the rows around the rail: leading and trailing choices, effort, permission, Open as.
+      style={
+        isSwitcher
+          ? undefined
+          : {
+              height: agentPickerBodyHeight(
+                // Effort sits in its own column; the footer holds permission and Open in.
+                AGENT_PICKER_FOOTER_ROW_HEIGHT *
+                  ((hasPermissions ? 1 : 0) + (hasOpenAs ? 1 : 0) + (props.choices?.length ?? 0)) +
+                  EFFORT_COLUMN_EXTRA_PX
+              )
+            }
+      }
+      data-agent-launch-picker="true"
+      onKeyDownCapture={returnToAgentRail}
+    >
+      {leadingChoices?.length ? (
+        <AgentPickerChoiceRows
+          ref={leadingRows}
+          top
+          choices={leadingChoices}
+          disabled={props.disabled}
+          onLeaveDown={() =>
+            leadingRows.current?.parentElement
+              ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+              ?.focus()
+          }
+        />
+      ) : null}
+      <AgentPickerAgentRail
+        {...rail}
+        variant={variant}
+        paneRef={railPane.paneRef}
+        searchRef={terminalPane && blankTerminal ? undefined : railPane.searchRef}
+        sideRef={isSwitcher || (terminalPane && blankTerminal) ? undefined : railPane.sideRef}
+        searching={searching}
+        listPx={isSwitcher ? SWITCHER_GEOMETRY.list : undefined}
+      />
+      {terminalPane && blankTerminal ? (
+        railPane.frame(
+          <AgentPickerBlankTerminalPane
+            label={blankTerminal.label}
+            disabled={props.disabled}
+            onClose={props.onClose}
+          />
+        )
+      ) : (
+        // Why keyed: each agent's pane owns its own kept setup and search.
+        <AgentLaunchPickerPane
+          key={pane.agent}
+          {...props}
+          choices={underChoices}
+          leadingChoices={leadingChoices}
+          initialQuery={switched ? '' : props.initialQuery}
+          entry={pane}
+          searchPick={searchPick?.agent === pane.agent ? searchPick : undefined}
+          onShowAgent={(next, picked) => showPane(next, true, picked)}
+          onSearchQueryChange={(query) => setSearching(query.trim().length > 0)}
+          onSearchMatches={setMatchingAgents}
+          frame={railPane.frame}
+          searchSlot={railPane.searchSlot}
+          effortSlot={isSwitcher ? null : railPane.sideSlot}
+        />
+      )}
+      {props.footer}
+    </div>
+  )
+}

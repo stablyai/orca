@@ -1,6 +1,6 @@
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { createTerminalZeroDimensionsMessage } from '../../../../../shared/terminal/viewport/terminal-zero-dimensions-diagnostic'
-import { isWorktreeRemovalFenceError } from '../../../../../shared/worktree/removal-fence-error'
+import { isWorktreeRemovalFenceError } from '../../../../../shared/worktree/removal/removal-fence-error'
 import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import '@/lib/pane-manager/terminal-rendering/pane-webgl-renderer'
 import {
@@ -15,6 +15,7 @@ import {
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { recordPtyConnectDiagnostic } from './instrumentation/pty-connect-diagnostics'
 import { defersToMainPaneStart } from './spawn/main-pane-start-request'
+import { attachesMainStartedPane, waitsForPaneStartOwner } from './attach/main-pane-attach'
 import { findTerminalTabForPane } from './terminal-tab-id'
 import { isDeferredSplitInputHold } from './pane-transport-options'
 import { bindBuildColdRestoreAgentResumeStartup } from './startup/cold-restore-resume-startup'
@@ -169,7 +170,12 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
       session.connectFrame = requestAnimationFrame(session.runDeferredConnect)
       return
     }
-    if (defersToMainPaneStart(session, session.runDeferredConnect)) {
+    // A pane main starts attaches in main's order, never on a frame's status.
+    if (
+      waitsForPaneStartOwner(session, session.runDeferredConnect) ||
+      (!attachesMainStartedPane(session) &&
+        defersToMainPaneStart(session, session.runDeferredConnect))
+    ) {
       session.cancelScheduledConnectFrame()
       if (session.connectFallbackTimer !== null) {
         clearTimeout(session.connectFallbackTimer)

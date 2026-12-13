@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { VirtualizedScrollAnchor } from '@/hooks/useVirtualizedScrollAnchor'
+import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { buildCombinedGitStatusSignature } from '../resolve-changes/combined-diff-git-status-signature'
@@ -82,6 +82,7 @@ export function useCombinedDiffViewRestore({
     loadSchedulerRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    pendingIndexOidReloadsRef,
     reloadTimersRef,
     sectionLoadTokensRef,
     sectionsRef,
@@ -216,6 +217,7 @@ export function useCombinedDiffViewRestore({
         })
       )
       loadingIndicesRef.current.clear()
+      pendingIndexOidReloadsRef.current.clear()
       scrollOffsetRef.current = memory?.scrollTop ?? 0
       scrollAnchorRef.current = memory?.scrollAnchor ?? null
       latestDomScrollAnchorRef.current = scrollAnchorRef.current
@@ -260,6 +262,7 @@ export function useCombinedDiffViewRestore({
     setSectionHeights({})
     loadedIndicesRef.current.clear()
     loadingIndicesRef.current.clear()
+    pendingIndexOidReloadsRef.current.clear()
     sectionLoadTokensRef.current.clear()
     supersededLoadIndicesRef.current.clear()
     clearPendingSectionReloadTimers(reloadTimersRef.current)
@@ -277,6 +280,7 @@ export function useCombinedDiffViewRestore({
     loadSchedulerRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    pendingIndexOidReloadsRef,
     reloadTimersRef,
     sectionLoadTokensRef,
     sectionsRef,

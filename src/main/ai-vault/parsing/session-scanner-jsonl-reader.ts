@@ -2,7 +2,7 @@ import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
 } from '../scan-lifecycle/ai-vault-scan-cancellation'
-import type { Hash } from 'node:crypto'
+import type { PrefixHasher } from '../transcripts/transcript-prefix-hasher'
 import { openTranscriptReadStream } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
   isZstdTranscriptPath,
@@ -13,6 +13,18 @@ import {
   type SkippedTranscriptRecord
 } from '../transcripts/session-transcript-record-budget'
 
+const sourceFailures = new WeakSet<object>()
+
+export function noteTranscriptSourceFailure(error: unknown): void {
+  if (typeof error === 'object' && error !== null) {
+    sourceFailures.add(error)
+  }
+}
+
+export function isTranscriptSourceFailure(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && sourceFailures.has(error)
+}
+
 const NEWLINE_BYTE = 0x0a
 const CARRIAGE_RETURN_BYTE = 0x0d
 
@@ -22,7 +34,7 @@ type JsonlReadResult = {
   bytesRead: number
   skippedRecords: SkippedTranscriptRecord[]
   /** Hash of bytes [0, consumedThrough), present when the caller supplied one for [0, start). */
-  prefixHash?: Hash
+  prefixHash?: PrefixHasher
 }
 
 export type JsonlPrefixCheckpoints = {
@@ -35,13 +47,17 @@ export type JsonlPrefixCheckpoints = {
 export async function consumeCompleteJsonlLines(args: {
   path: string
   start: number
+  /** Inclusive raw-file byte bound (for compressed snapshots whose cursor is fixed to stat size). */
+  end?: number
   onLine: (line: string) => void
   drain?: () => Promise<void>
   onLineBytes?: (line: Buffer) => void
   /** Covers [0, start); extended through each complete line and returned for the new end. */
-  prefixHash?: Hash | null
+  prefixHash?: PrefixHasher | null
   prefixCheckpoints?: JsonlPrefixCheckpoints
   shouldStop?: () => boolean
+  /** Concatenated standalone Zstd frames (DSH v4) can resume from a frame boundary byte offset. */
+  allowCompressedFrameResume?: boolean
   signal?: AbortSignal
 }): Promise<JsonlReadResult> {
   throwIfAiVaultScanCancelled(args.signal)
@@ -56,7 +72,7 @@ export async function consumeCompleteJsonlLines(args: {
   }
   const hash = args.prefixHash ?? null
   // Set once hash has absorbed a partial tail, so it no longer ends at consumedThrough.
-  let committedHash: Hash | null = null
+  let committedHash: PrefixHasher | null = null
   let consumedThrough = args.start
   let bytesRead = 0
   // A piece list avoids O(record^2) copying when one record spans many chunks.
@@ -67,18 +83,31 @@ export async function consumeCompleteJsonlLines(args: {
   let discarding = false
   const skippedRecords: SkippedTranscriptRecord[] = []
 
-  // Compressed transcripts are immutable archives; every read starts from zero and decodes.
   const compressed = isZstdTranscriptPath(args.path)
-  if (compressed && args.start !== 0) {
+  if (compressed && args.start !== 0 && !args.allowCompressedFrameResume) {
     throw new Error(`compressed transcript cannot resume at byte ${args.start}: ${args.path}`)
   }
-  const rawStream = openTranscriptReadStream(
-    args.path,
-    { start: compressed ? 0 : args.start },
-    'scan',
-    args.signal
-  )
-  const stream = compressed ? zstdTranscriptStream(rawStream) : rawStream
+  let rawStream: ReturnType<typeof openTranscriptReadStream>
+  let stream: ReturnType<typeof zstdTranscriptStream>
+  try {
+    rawStream = openTranscriptReadStream(
+      args.path,
+      {
+        start: compressed && !args.allowCompressedFrameResume ? 0 : args.start,
+        ...(args.end !== undefined ? { end: args.end } : {})
+      },
+      'scan',
+      args.signal
+    )
+    rawStream.on('error', noteTranscriptSourceFailure)
+    stream = compressed ? zstdTranscriptStream(rawStream) : rawStream
+    if (stream !== rawStream) {
+      stream.on('error', noteTranscriptSourceFailure)
+    }
+  } catch (error) {
+    noteTranscriptSourceFailure(error)
+    throw error
+  }
   let chunkStart = args.start
   try {
     for await (const chunk of stream as AsyncIterable<Buffer>) {
@@ -155,6 +184,11 @@ export async function consumeCompleteJsonlLines(args: {
   } catch (error) {
     throwIfAiVaultScanCancelled(args.signal)
     throw error
+  } finally {
+    rawStream.off('error', noteTranscriptSourceFailure)
+    if (stream !== rawStream) {
+      stream.off('error', noteTranscriptSourceFailure)
+    }
   }
 
   if (discarding) {

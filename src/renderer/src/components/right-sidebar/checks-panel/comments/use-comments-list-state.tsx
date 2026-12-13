@@ -34,9 +34,10 @@ import {
 import { usePRBotAuthorOverrides } from '@/lib/source-control/review/pr-bot-author-overrides'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { checksPanelReviewStableKey } from './pr-comments-ai-launch-ack'
 import { PRCommentGroupView } from './comment-group'
-import { useNow } from '@/hooks/use-now'
-import { motionSafeScrollBehavior } from '@/hooks/usePrefersReducedMotion'
+import { useNow } from '@/lib/window-activity/use-now'
+import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 
 export type PRCommentsListDisplayMode = 'triage' | 'timeline'
 export const PR_COMMENT_LIST_DISPLAY_MODES: PRCommentsListDisplayMode[] = ['triage', 'timeline']
@@ -141,7 +142,12 @@ export function useCommentsListState({
   const [commentFilter, setCommentFilter] = useState<PRCommentAudienceFilter>('all')
   const [displayMode, setDisplayMode] = useState<PRCommentsListDisplayMode>('triage')
   const [replyingCommentId, setReplyingCommentId] = useState<number | null>(null)
-  const [isAddingComment, setIsAddingComment] = useState(false)
+  const reviewKey = checksPanelReviewStableKey(selectionContextKey ?? '')
+  const [addingComment, setAddingComment] = useState<{ reviewKey: string } | null>(null)
+  if (addingComment && addingComment.reviewKey !== reviewKey) {
+    setAddingComment(null)
+  }
+  const isAddingComment = addingComment !== null
   const addCommentSurfaceRef = useRef<HTMLDivElement>(null)
   const shouldScrollAddCommentRef = useRef(false)
   const botAuthorOverrides = usePRBotAuthorOverrides()
@@ -202,13 +208,14 @@ export function useCommentsListState({
 
   const startAddComment = useCallback(() => {
     shouldScrollAddCommentRef.current = true
-    setIsAddingComment(true)
-  }, [])
+    setAddingComment({ reviewKey })
+  }, [reviewKey])
 
   const cancelAddComment = useCallback(() => {
     shouldScrollAddCommentRef.current = false
-    setIsAddingComment(false)
-  }, [])
+    // A send that ends late must not close a box opened after it.
+    setAddingComment((current) => (current === addingComment ? null : current))
+  }, [addingComment])
 
   const renderSelectionControl = (group: PRCommentGroup): React.ReactNode => {
     if (!isSelectingForAI || !selectableGroupsById.has(getPRCommentGroupId(group))) {

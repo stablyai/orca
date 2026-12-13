@@ -7,7 +7,7 @@ import {
   readFileExplorerDirectory,
   type FileExplorerDirectoryListing
 } from './file-explorer-directory-listing'
-import { splitPathSegments } from '../../../../../../shared/cross-platform-path'
+import { splitPathSegments } from '../../../../../../shared/file-access/cross-platform-path'
 import { dirname } from '@/lib/path'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import { describeFileExplorerReadError } from '../panel/file-explorer-read-error'
@@ -143,6 +143,8 @@ export async function loadMoreFileExplorerDir({
         ? { ...prev, [dirPath]: { ...prev[dirPath], error: describeFileExplorerReadError(error) } }
         : prev
     )
+  } finally {
+    dirLoadTracker.finish(loadToken)
   }
   updateLoadingDirPaths((prev) => clearFileExplorerDirsLoading(prev, [dirPath]))
 }

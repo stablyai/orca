@@ -3,7 +3,10 @@ import { FolderOpen, Plus } from 'lucide-react'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import type { SshConnectionState, SshTarget } from '../../../../../../shared/ssh-types'
+import type {
+  SshConnectionState,
+  SshTarget
+} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { RemoteFileBrowser } from '../../host-path-browser/RemoteFileBrowser'
 import { SshTargetRow } from '../../host-admission/ssh/SshTargetRow'
 import { AddServerSshHostDialog } from '../../host-admission/ssh/AddServerSshHostDialog'
@@ -174,6 +177,10 @@ export function RemoteStep({
               size="sm"
               className="h-8 px-2 shrink-0"
               onClick={() => setBrowsing(true)}
+              aria-label={t(
+                'auto.components.sidebar.AddRepoRemoteStep.dd3ff65486',
+                'Browse remote filesystem'
+              )}
               disabled={!selectedTargetId || !selectedTargetConnected || isAddingRemote}
             >
               <FolderOpen className="size-3.5" />
@@ -181,7 +188,9 @@ export function RemoteStep({
           </div>
         </div>
 
-        {remoteError ? <p className="text-[11px] text-destructive">{remoteError}</p> : null}
+        {remoteError ? (
+          <p className="text-[11px] text-destructive [overflow-wrap:anywhere]">{remoteError}</p>
+        ) : null}
 
         <Button
           onClick={onAdd}
@@ -192,7 +201,7 @@ export function RemoteStep({
         >
           {isAddingRemote
             ? t('auto.components.sidebar.AddRepoRemoteStep.35831a7312', 'Adding...')
-            : t('auto.components.sidebar.AddRepoRemoteStep.36d427bb66', 'Add project on SSH host')}
+            : t('auto.components.sidebar.AddRepoRemoteStep.36d427bb66', 'Add SSH project')}
         </Button>
       </div>
     </>

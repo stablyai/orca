@@ -1,8 +1,8 @@
 import {
   isBrowserSiteColorScheme,
   type BrowserSiteDisplay
-} from '../../../../shared/browser-site-display'
-import { normalizeBrowserPageZoomLevel } from '../../../../shared/browser-page-zoom'
+} from '../../../../shared/browser/site-settings/browser-site-display'
+import { normalizeBrowserPageZoomLevel } from '../../../../shared/browser/site-settings/browser-page-zoom'
 import { createBrowserProfileSiteStore } from '../browser-profile-site-store'
 
 function parseSiteDisplay(value: unknown): BrowserSiteDisplay | null {
@@ -15,6 +15,9 @@ function parseSiteDisplay(value: unknown): BrowserSiteDisplay | null {
   }
   if ('colorScheme' in value && isBrowserSiteColorScheme(value.colorScheme)) {
     display.colorScheme = value.colorScheme
+  }
+  if ('fitWidth' in value && value.fitWidth === true) {
+    display.fitWidth = true
   }
   return Object.keys(display).length > 0 ? display : null
 }

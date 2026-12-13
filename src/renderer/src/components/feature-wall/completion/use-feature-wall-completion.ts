@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { FeatureWallWorkflowId } from '../../../../../shared/feature-wall-workflows'
-import type { AgentsStepId } from '../../../../../shared/agents-orchestration-steps'
-import type { WorkbenchStepId } from '../../../../../shared/workbench-steps'
-import type { ReviewStepId } from '../../../../../shared/review-steps'
-import type { FeatureWallTourDepthSummary } from '../../../../../shared/feature-wall-tour-depth'
+import type { FeatureWallWorkflowId } from '../../../../../shared/feature-education/explore/feature-wall-workflows'
+import type { AgentsStepId } from '../../../../../shared/feature-education/explore/agents-orchestration-steps'
+import type { WorkbenchStepId } from '../../../../../shared/feature-education/explore/workbench-steps'
+import type { ReviewStepId } from '../../../../../shared/feature-education/explore/review-steps'
+import type { FeatureWallTourDepthSummary } from '../../../../../shared/feature-education/explore/feature-wall-tour-depth'
 import {
   getCommitMessageAgentCapability,
+  isNamingOnlyTextAgent,
   isCustomAgentId,
   resolveCommitMessageAgentChoice
 } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
@@ -20,6 +21,7 @@ import { hasFeatureWallUsageTracking } from './feature-wall-usage-tracking'
 import { usePersistedFeatureWallCompletion } from './use-persisted-feature-wall-completion'
 import { useFeatureWallSessionDepth } from './use-feature-wall-session-depth'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { appStoreActions } from '@/store/actions'
 
 export type FeatureWallCompletionState = {
   workflowDone: Record<FeatureWallWorkflowId, boolean>
@@ -47,7 +49,7 @@ export function useFeatureWallCompletion(
   const mountedRef = useMountedRef()
   const preflightStatus = useAppStore((s) => s.preflightStatus)
   const rateLimits = useAppStore((s) => s.rateLimits)
-  const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
+  const fetchRateLimits = appStoreActions.fetchRateLimits
   const githubConfigured =
     preflightStatus?.gh.installed === true && preflightStatus.gh.authenticated === true
   const commitMessageAi = settings?.commitMessageAi
@@ -64,7 +66,8 @@ export function useFeatureWallCompletion(
     (isCustomAgentId(resolvedCommitMessageAgent)
       ? (commitMessageAi.customAgentCommand ?? '').trim().length > 0
       : resolvedCommitMessageAgent
-        ? getCommitMessageAgentCapability(resolvedCommitMessageAgent) !== undefined
+        ? getCommitMessageAgentCapability(resolvedCommitMessageAgent) !== undefined &&
+          !isNamingOnlyTextAgent(resolvedCommitMessageAgent)
         : false)
 
   const [hasUsageAccount, setHasUsageAccount] = useState(false)

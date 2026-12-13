@@ -23,6 +23,7 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
     visibleTerminalHandlesRef,
     terminalPaneViewportsRef,
     terminalRefs,
+    terminalUnsubsRef,
     terminalFrameRef,
     viewportRef,
     viewportMeasuredRef,
@@ -31,7 +32,7 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
     deviceTokenRef,
     connState,
     tabStripVisible,
-    textScale,
+    fontMetricsKey,
     unsubscribeTerminal,
     subscribeToTerminal
   } = options
@@ -125,6 +126,10 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
             }
             viewportRef.current = dims
             viewportMeasuredRef.current = true
+            // An unsubscribed handle will carry these dims on its first subscribe; avoid spuriously refitting it.
+            if (terminalUnsubsRef && !terminalUnsubsRef.current.has(handle)) {
+              return
+            }
             // Why: prefer in-place updateViewport over resubscribe to keep the mobile subscriber record alive. See docs/mobile-presence-lock.md.
             const rpc = clientRef.current
             const deviceToken = deviceTokenRef.current
@@ -206,16 +211,16 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
     scheduleViewportRefit()
   }, [windowWidth, windowHeight, viewportMeasuredRef, scheduleViewportRefit])
 
-  // Debounce font changes so the WebView applies fontSize before native measures new cells.
-  const prevTextScaleRef = useRef(textScale)
+  // Debounce font changes so the WebView applies them before native measures new cells; unmounted panes refit on return.
+  const prevFontMetricsKeyRef = useRef(fontMetricsKey)
   useEffect(() => {
-    if (prevTextScaleRef.current === textScale) {
+    if (prevFontMetricsKeyRef.current === fontMetricsKey) {
       return
     }
-    prevTextScaleRef.current = textScale
+    prevFontMetricsKeyRef.current = fontMetricsKey
     invalidateViewports()
     scheduleViewportRefit()
-  }, [textScale, viewportMeasuredRef, scheduleViewportRefit])
+  }, [fontMetricsKey, viewportMeasuredRef, scheduleViewportRefit])
 
   // Dock/sidebar changes alter width without window changes; the refit keeps the grid if it still fits.
   const notifyTerminalFrameWidth = useCallback(() => {
@@ -233,7 +238,7 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
       invalidateViewports()
       scheduleViewportRefit({ heightOriginated: true })
     },
-    [viewportMeasuredRef, scheduleViewportRefit]
+    [invalidateViewports, scheduleViewportRefit]
   )
   // Notify imperatively so layout churn cannot rerender the whole session.
   const notifyTerminalFrameHeight = useCallback(
@@ -258,7 +263,7 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
       invalidateViewports()
       scheduleViewportRefit()
     },
-    [activeHandleRef, viewportMeasuredRef, scheduleViewportRefit]
+    [activeHandleRef, invalidateViewports, scheduleViewportRefit]
   )
 
   useEffect(() => {

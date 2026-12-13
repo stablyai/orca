@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { getHostDisplayLabelOverrides } from '../../../../../shared/host-setting-overrides'
-import { translateLocalExecutionHostLabel } from '@/components/sidebar/execution-host-label'
+import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
+import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
 import type { StableAutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
@@ -47,6 +47,7 @@ import {
 } from './automation-authority-identity'
 import { useAutomationDesktopSshRegistrations } from './use-automation-desktop-ssh-registrations'
 import { useAutomationHostCatalogSourceState } from './use-automation-host-catalog-source-state'
+import { appStoreActions } from '@/store/actions'
 
 /** Keep query and display catalogs separate: apply mirrored membership to the controller, then fold query health into display without cancelling work on every cache commit. */
 
@@ -54,6 +55,8 @@ export type AutomationHostCatalogView = {
   catalog: AutomationHostCatalog
   entries: readonly AutomationHostCatalogEntry[]
   resolution: AutomationHostFilterResolution
+  /** The server this client's local transport reaches (a paired web client); null on a desktop. */
+  desktopAliasEnvironmentId: string | null
   rows: AutomationHostListRows
   loadCounts: AutomationHostLoadCounts
   selectHost: (filter: AutomationHostFilter) => void
@@ -80,9 +83,9 @@ export function useAutomationHostCatalog(
   const repos = useAppStore((s) => s.repos)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const automationHostFilter = useAppStore((s) => s.automationHostFilter)
-  const setAutomationHostFilter = useAppStore((s) => s.setAutomationHostFilter)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const setAutomationHostFilter = appStoreActions.setAutomationHostFilter
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const desktopSshGenerations = useAutomationDesktopSshRegistrations()
 
   const desktopLabel = useMemo(
@@ -257,6 +260,7 @@ export function useAutomationHostCatalog(
     catalog,
     entries: catalog.entries,
     resolution,
+    desktopAliasEnvironmentId: sourceState.desktopAliasEnvironmentId ?? null,
     rows,
     loadCounts: useMemo(() => automationHostLoadCounts(catalog), [catalog]),
     selectHost: setAutomationHostFilter,

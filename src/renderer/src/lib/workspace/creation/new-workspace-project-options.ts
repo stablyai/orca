@@ -1,19 +1,20 @@
-import { projectHostSetupProjectionFromRepos } from '../../../../../shared/project-host-setup-projection'
-import type { ProjectGroup } from '../../../../../shared/project-group-types'
-import type { Project, ProjectHostSetup } from '../../../../../shared/project-types'
-import type { Repo } from '../../../../../shared/repo-types'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard-text'
+import { projectHostSetupProjectionFromRepos } from '../../../../../shared/project/host-setup/project-host-setup-projection'
+import type { ProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
+import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
+import type { Project, ProjectHostSetup } from '../../../../../shared/project/project-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
 import {
   getExecutionHostLabel,
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/execution-host'
 import {
   buildProjectGroupingIndex,
   isCheckoutScopedProjectSetup
-} from '../../../../../shared/project-section-grouping'
+} from '../../../../../shared/sidebar-list/sections/project-section-grouping'
 import {
   getDuplicateProjectDetailsById,
   type ProjectSetupDirectory
@@ -36,6 +37,7 @@ export type NewWorkspaceProjectOption =
       projectId: string
       displayName: string
       badgeColor: string
+      repo?: Repo
       detail: string
       checkout?: NewWorkspaceProjectCheckout
     }
@@ -64,9 +66,10 @@ type BuildNewWorkspaceProjectOptionsInput = {
   projectHostSetups: readonly ProjectHostSetup[]
   eligibleRepos: readonly Repo[]
   hosts?: readonly Pick<ExecutionHostRegistryEntry, 'id' | 'label'>[]
+  groupingSettings?: ProjectGroupingSettings
 }
 
-type BuildNewWorkspaceCreateTargetOptionsInput = BuildNewWorkspaceProjectOptionsInput & {
+export type BuildNewWorkspaceCreateTargetOptionsInput = BuildNewWorkspaceProjectOptionsInput & {
   projectGroups: readonly ProjectGroup[]
 }
 
@@ -106,15 +109,21 @@ export function buildNewWorkspaceProjectOptions(
   const eligibleRepoById = new Map(eligibleRepos.map((repo) => [repo.id, repo]))
   const hostLabelById = new Map((input.hosts ?? []).map((host) => [host.id, host.label]))
   const liveHostIds = input.hosts ? new Set(input.hosts.map((host) => host.id)) : null
-  const groupingIndex = buildProjectGroupingIndex({ projects, projectHostSetups })
+  const groupingIndex = buildProjectGroupingIndex({
+    projects,
+    projectHostSetups,
+    groupingSettings: input.groupingSettings
+  })
   const readySetupCountsByProjectId = new Map<string, number>()
+  const representativeRepoByProjectId = new Map<string, Repo>()
   const setupDirectoriesByProjectId = new Map<string, ProjectSetupDirectory[]>()
   const checkoutSetups: ProjectHostSetup[] = []
 
   for (const setup of projectHostSetups) {
+    const eligibleRepo = eligibleRepoById.get(setup.repoId)
     if (
       setup.setupState !== 'ready' ||
-      !eligibleRepoById.has(setup.repoId) ||
+      !eligibleRepo ||
       (liveHostIds && !liveHostIds.has(setup.hostId))
     ) {
       continue
@@ -128,6 +137,10 @@ export function buildNewWorkspaceProjectOptions(
       setup.projectId,
       (readySetupCountsByProjectId.get(setup.projectId) ?? 0) + 1
     )
+    const existingRepresentative = representativeRepoByProjectId.get(setup.projectId)
+    if (!existingRepresentative || setup.hostId === LOCAL_EXECUTION_HOST_ID) {
+      representativeRepoByProjectId.set(setup.projectId, eligibleRepo)
+    }
     const directories = setupDirectoriesByProjectId.get(setup.projectId) ?? []
     directories.push({ path: setup.path, hostId: setup.hostId })
     setupDirectoriesByProjectId.set(setup.projectId, directories)
@@ -141,6 +154,7 @@ export function buildNewWorkspaceProjectOptions(
       projectId: project.id,
       displayName: project.displayName,
       badgeColor: project.badgeColor,
+      repo: representativeRepoByProjectId.get(project.id),
       detail: getProjectDetail(project, readySetupCountsByProjectId.get(project.id) ?? 0),
       detailSource: project.providerIdentity ? ('provider' as const) : ('generic' as const)
     }))
@@ -154,14 +168,16 @@ export function buildNewWorkspaceProjectOptions(
   const projectById = new Map(projects.map((project) => [project.id, project]))
   const checkoutOptions = checkoutSetups.flatMap((setup) => {
     const project = projectById.get(setup.projectId)
+    const checkoutRepo = eligibleRepoById.get(setup.repoId)
     return project
       ? [
           {
             kind: 'project' as const,
             id: getProjectCheckoutOptionId(setup),
             projectId: project.id,
-            displayName: eligibleRepoById.get(setup.repoId)?.displayName || setup.displayName,
+            displayName: checkoutRepo?.displayName || setup.displayName,
             badgeColor: project.badgeColor,
+            repo: checkoutRepo,
             detail: getCheckoutDetail(setup, hostLabelById),
             checkout: { projectHostSetupId: setup.id, hostId: setup.hostId, repoId: setup.repoId }
           }

@@ -10,11 +10,11 @@ import {
   type CrashReportCreateInput,
   type CrashReportRecord,
   type CrashReportStatus
-} from '../../../shared/crash-reporting'
+} from '../../../shared/crash-reporting/crash-reporting'
 import {
   sanitizeCrashReportBreadcrumbs,
   sanitizeCrashReportDetails
-} from '../../../shared/crash-report-redaction'
+} from '../../../shared/crash-reporting/crash-report-redaction'
 
 const MAX_REPORTS = 5
 const RELATED_CRASH_WINDOW_MS = 5_000
@@ -92,21 +92,47 @@ export class CrashReportStore {
 
   async record(input: CrashReportCreateInput): Promise<CrashReportRecord> {
     return this.withWrite(async (reports) => {
-      const report: CrashReportRecord = {
-        ...input,
-        id: crypto.randomUUID(),
-        createdAt: new Date().toISOString(),
-        status: 'pending',
-        details: sanitizeCrashReportDetails(input.details),
-        breadcrumbs: sanitizeCrashReportBreadcrumbs(input.breadcrumbs)?.map(
-          ({ origin: _origin, ...breadcrumb }) => breadcrumb
-        )
-      }
+      const report = this.createRecord(input)
       return {
         reports: [report, ...reports].slice(0, MAX_REPORTS),
         result: report
       }
     })
+  }
+
+  async importHangReport(input: CrashReportCreateInput): Promise<CrashReportRecord | null> {
+    return this.withWrite(async (reports) => {
+      const existing = reports.find(
+        (report) =>
+          report.reason === 'main-thread-hang' &&
+          report.details.captureId === input.details.captureId
+      )
+      if (existing) {
+        return { reports, result: existing }
+      }
+      if (
+        reports.some(
+          (report) => report.status === 'pending' && report.reason !== 'main-thread-hang'
+        )
+      ) {
+        return { reports, result: null }
+      }
+      const report: CrashReportRecord = { ...this.createRecord(input), status: 'dismissed' }
+      return { reports: [report, ...reports].slice(0, MAX_REPORTS), result: report }
+    })
+  }
+
+  private createRecord(input: CrashReportCreateInput): CrashReportRecord {
+    return {
+      ...input,
+      id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+      status: 'pending',
+      details: sanitizeCrashReportDetails(input.details),
+      breadcrumbs: sanitizeCrashReportBreadcrumbs(input.breadcrumbs)?.map(
+        ({ origin: _origin, ...breadcrumb }) => breadcrumb
+      )
+    }
   }
 
   /** Crashpad may finish writing after process-gone; merge its signature into the existing report. */
@@ -126,7 +152,7 @@ export class CrashReportStore {
         }
         return result
       })
-      return { reports: nextReports, result }
+      return { reports: result ? nextReports : reports, result }
     })
   }
 
@@ -175,18 +201,17 @@ export class CrashReportStore {
     status: Exclude<CrashReportStatus, 'pending'>
   ): Promise<CrashReportRecord | null> {
     return this.withWrite(async (reports) => {
-      let result: CrashReportRecord | null = null
       const anchor = reports.find((report) => report.id === id)
+      if (!anchor || anchor.status !== from) {
+        return { reports, result: anchor ?? null }
+      }
+      let result: CrashReportRecord | null = null
       const nextReports = reports.map((report) => {
         if (report.id !== id) {
           // Dismiss related exit-burst records so handling one crash does not reopen sibling prompts.
-          if (anchor && anchor.status === from && isRelatedCrashEvent(anchor, report)) {
+          if (isRelatedCrashEvent(anchor, report)) {
             return { ...report, status: 'dismissed' as const }
           }
-          return report
-        }
-        if (report.status !== from) {
-          result = report
           return report
         }
         result = { ...report, status }
@@ -203,7 +228,9 @@ export class CrashReportStore {
       // Reading directly avoids waiting on the write chain this callback already owns.
       const reports = await this.readReportsFromDisk()
       const { reports: nextReports, result } = await mutate(reports)
-      await this.writeReports(nextReports)
+      if (nextReports !== reports) {
+        await this.writeReports(nextReports)
+      }
       return result
     })
     this.writeChain = run.then(

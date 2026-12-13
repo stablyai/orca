@@ -27,7 +27,7 @@ import { renderSourceControlActionCommandTemplate } from '../../../shared/source
 import {
   textGenerationFailure,
   textGenerationFailureCodeFields
-} from '../../../shared/text-generation-failure-copy'
+} from '../../../shared/text-generation/text-generation-failure-copy'
 import { captureAgentGenerationFailureOutput } from '../failures/agent-failure-output'
 import { commandBackslashMode, runGenerationRequest } from '../agent-generation-request'
 import { fitsLocalCommandLine } from '../execution/source-control-command-line-budget'
@@ -233,7 +233,7 @@ export async function generateBranchName(input: {
   }
   const slug = sanitizeBranchSlug(result.rawOutput)
   return slug
-    ? { success: true, slug, agentLabel: result.agentLabel }
+    ? { success: true, slug, rawOutput: result.rawOutput, agentLabel: result.agentLabel }
     : {
         success: false,
         error: 'Generated branch name was empty after sanitization.',

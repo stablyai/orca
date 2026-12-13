@@ -15,6 +15,7 @@ import type { ScriptedAgentChild } from '../../runtime/agent-session/installatio
 import type { PiRpcConnection } from './rpc-session'
 
 type PiScriptOptions = {
+  spawned?: PiRpcConnection['spawned']
   signedOut?: boolean
   model?: {
     provider: string
@@ -27,6 +28,10 @@ type PiScriptOptions = {
 }
 
 class ScriptedPiConnection implements PiRpcConnection {
+  get spawned(): PiRpcConnection['spawned'] {
+    return this.options.spawned
+  }
+
   closed = false
   rootVerdict: PiRpcConnection['rootVerdict'] = 'live'
   processless = false
@@ -198,12 +203,12 @@ class ScriptedPiConnection implements PiRpcConnection {
     this.closed = true
     this.rootVerdict = 'exited'
     this.lastCloseResult = { root: 'exited', tree: 'exited' }
-    this.exitListeners.forEach((listener) => listener())
-    this.exitListeners.clear()
     this.handlers.onExit?.(error, {
       expected: false,
       exit: { code: 0, signal: null, processless: false }
     })
+    this.exitListeners.forEach((listener) => listener())
+    this.exitListeners.clear()
   }
 
   private endTurn(stopReason: string): void {

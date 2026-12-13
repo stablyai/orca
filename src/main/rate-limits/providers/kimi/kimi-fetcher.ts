@@ -1,12 +1,13 @@
 import { readFile } from 'node:fs/promises'
 import { join, win32 as pathWin32 } from 'node:path'
+import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
+import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { getMainHttpClient } from '../../../network/http-client'
 import type {
   ProviderRateLimits,
-  RateLimitWindow,
   UsageRateLimitMetadata
-} from '../../../../shared/rate-limit-types'
-import { parseWslUncPath } from '../../../../shared/wsl-paths'
+} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { getHostKimiHome, type KimiHomeResolution } from '../../../kimi/kimi-runtime-home'
 import { resolveKimiCodeRuntimeAuth } from '../../../kimi/kimi-code-runtime-auth'
 import {
@@ -14,12 +15,10 @@ import {
   type SharedAuthFilesystemOperation
 } from '../auth-filesystem-operation'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
+import { mapKimiUsageResponse } from './kimi-usage-mapping'
 
 const API_TIMEOUT_MS = 10_000
 const CREDENTIALS_READ_TIMEOUT_MS = 5_000
-
-const SESSION_WINDOW_MINUTES = 300
-const WEEKLY_WINDOW_MINUTES = 10080
 
 function kimiHomePath(kimiHome: string, ...segments: string[]): string {
   // WSL homes arrive as `\\wsl.localhost\<distro>\...`, which only win32 join keeps intact.
@@ -94,9 +93,12 @@ function getTextRead(path: string): SharedAuthFilesystemOperation<TextReadResult
   return read
 }
 
-async function readCredentials(kimiHome: string): Promise<CredentialsReadResult> {
+async function readCredentials(
+  kimiHome: string,
+  callerSignal?: AbortSignal
+): Promise<CredentialsReadResult> {
   // Bound both stopped-distro UNC reads so one WSL account cannot stall the poll cycle.
-  const signal = AbortSignal.timeout(CREDENTIALS_READ_TIMEOUT_MS)
+  const signal = abortSignalWithTimeout(callerSignal, CREDENTIALS_READ_TIMEOUT_MS)
   try {
     const config = await getTextRead(kimiHomePath(kimiHome, 'config.toml')).wait(signal)
     const auth = resolveKimiCodeRuntimeAuth(config.status === 'ok' ? config.raw : '')
@@ -122,131 +124,6 @@ function isAccessTokenFresh(creds: KimiCredentials): boolean {
     // Leave expiry skew for requests in flight; the CLI refreshes on next use.
     creds.expires_at - Math.floor(Date.now() / 1000) > 5
   )
-}
-
-type KimiUsageDetail = {
-  limit?: string | number
-  remaining?: string | number
-  used?: string | number
-  resetTime?: string
-  resetAt?: string
-}
-
-type KimiUsageWindow = {
-  duration?: number
-  timeUnit?: string
-}
-
-type KimiUsageLimit = {
-  window?: KimiUsageWindow
-  detail?: KimiUsageDetail
-}
-
-type KimiUsageResponse = {
-  usage?: KimiUsageDetail
-  limits?: KimiUsageLimit[]
-}
-
-function toInt(value: string | number | undefined): number | null {
-  if (typeof value === 'number') {
-    return Number.isFinite(value) ? value : null
-  }
-  if (typeof value === 'string') {
-    const parsed = Number(value)
-    return Number.isFinite(parsed) ? parsed : null
-  }
-  return null
-}
-
-function windowToMinutes(window: KimiUsageWindow | undefined): number | null {
-  const duration = toInt(window?.duration)
-  if (duration === null) {
-    return null
-  }
-  const unit = (window?.timeUnit ?? '').toUpperCase()
-  if (unit.includes('MINUTE')) {
-    return duration
-  }
-  if (unit.includes('HOUR')) {
-    return duration * 60
-  }
-  if (unit.includes('DAY')) {
-    return duration * 60 * 24
-  }
-  if (unit.includes('SECOND')) {
-    return Math.round(duration / 60)
-  }
-  return duration
-}
-
-function parseResetDescription(isoString: string | undefined): string | null {
-  if (!isoString) {
-    return null
-  }
-  const date = new Date(isoString)
-  if (Number.isNaN(date.getTime())) {
-    return null
-  }
-  const isToday = date.toDateString() === new Date().toDateString()
-  return isToday
-    ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : date.toLocaleDateString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
-}
-
-function mapWindow(
-  detail: KimiUsageDetail | undefined,
-  windowMinutes: number
-): RateLimitWindow | null {
-  if (!detail) {
-    return null
-  }
-  const limit = toInt(detail.limit)
-  let used = toInt(detail.used)
-  if (used === null) {
-    const remaining = toInt(detail.remaining)
-    if (remaining !== null && limit !== null) {
-      used = limit - remaining
-    }
-  }
-  if (limit === null || limit <= 0 || used === null) {
-    return null
-  }
-  const reset = detail.resetTime ?? detail.resetAt
-  return {
-    usedPercent: Math.min(100, Math.max(0, (used / limit) * 100)),
-    windowMinutes,
-    resetsAt: reset ? new Date(reset).getTime() || null : null,
-    resetDescription: parseResetDescription(reset)
-  }
-}
-
-function mapUsageResponse(data: KimiUsageResponse): ProviderRateLimits {
-  // Top-level usage is weekly; limits carries shorter rolling windows, including the 5h session.
-  const weekly = mapWindow(data.usage, WEEKLY_WINDOW_MINUTES)
-  let session: RateLimitWindow | null = null
-  for (const limit of data.limits ?? []) {
-    const minutes = windowToMinutes(limit.window) ?? SESSION_WINDOW_MINUTES
-    const mapped = mapWindow(limit.detail, minutes)
-    if (!mapped) {
-      continue
-    }
-    // Prefer the window closest to a 5h session; otherwise keep the first seen.
-    if (
-      session === null ||
-      Math.abs(minutes - SESSION_WINDOW_MINUTES) <
-        Math.abs(session.windowMinutes - SESSION_WINDOW_MINUTES)
-    ) {
-      session = mapped
-    }
-  }
-  return {
-    provider: 'kimi',
-    session,
-    weekly,
-    updatedAt: Date.now(),
-    error: session || weekly ? null : 'Kimi usage response did not include quota windows',
-    status: session || weekly ? 'ok' : 'error'
-  }
 }
 
 // A bare "operation was aborted due to timeout" hides which machine stalled.
@@ -283,51 +160,66 @@ function result(
  * Use GET /usages, never the completion endpoint. */
 export async function fetchKimiRateLimits(options?: {
   home?: KimiHomeResolution
+  signal?: AbortSignal
 }): Promise<ProviderRateLimits> {
   const home: KimiHomeResolution = options?.home ?? {
     runtime: 'host',
     wslDistro: null,
     path: getHostKimiHome()
   }
+  const authProvenance = `${home.runtime}:${home.wslDistro ?? ''}`
   if (home.path === null) {
-    return result('error', `WSL Kimi home unavailable for ${home.wslDistro ?? 'default distro'}`)
+    return result('error', `WSL Kimi home unavailable for ${home.wslDistro ?? 'default distro'}`, {
+      authProvenance
+    })
   }
-  const readResult = await readCredentials(home.path)
+  const readResult = await readCredentials(home.path, options?.signal)
   if (readResult.status === 'missing') {
     return result('unavailable', 'Not signed in to Kimi Code')
   }
   if (readResult.status === 'error') {
-    return result('error', readErrorContext(home, readResult.error))
+    return result('error', readErrorContext(home, readResult.error), { authProvenance })
   }
   const creds = readResult.credentials
   if (typeof creds.access_token !== 'string' || creds.access_token.length === 0) {
-    return result('error', 'Kimi credentials file is missing an access token')
+    return result('error', 'Kimi credentials file is missing an access token', { authProvenance })
   }
   if (!isAccessTokenFresh(creds)) {
     // Let Kimi refresh on next use; transient error preserves the last good usage snapshot.
     return result('error', expiredSessionMessage(home), {
       failureKind: 'delegated-refresh-required',
-      source: 'oauth'
+      source: 'oauth',
+      authProvenance
     })
   }
 
   try {
+    const signal = abortSignalWithTimeout(options?.signal, API_TIMEOUT_MS)
     const res = await getMainHttpClient().fetch(readResult.usageUrl, {
       // Match CLI fetchManagedUsage headers; this token-authenticated endpoint needs no custom User-Agent.
       headers: { Authorization: `Bearer ${creds.access_token}`, Accept: 'application/json' },
-      signal: AbortSignal.timeout(API_TIMEOUT_MS)
+      signal
     })
     if (res.status === 401 || res.status === 403) {
-      return result('error', `Kimi usage request unauthorized (HTTP ${res.status})`)
+      await cancelUnreadResponseBody(res)
+      return result('error', `Kimi usage request unauthorized (HTTP ${res.status})`, {
+        authProvenance
+      })
     }
     if (!res.ok) {
-      return result('error', `Kimi usage request failed (HTTP ${res.status})`)
+      await cancelUnreadResponseBody(res)
+      return result('error', `Kimi usage request failed (HTTP ${res.status})`, { authProvenance })
     }
     const data: unknown = await res.json()
-    return mapUsageResponse(typeof data === 'object' && data !== null ? data : {})
+    const mapped = mapKimiUsageResponse(typeof data === 'object' && data !== null ? data : {})
+    return {
+      ...mapped,
+      usageMetadata: { ...mapped.usageMetadata, authProvenance }
+    }
   } catch (err) {
     return result('error', err instanceof Error ? err.message : 'Kimi usage request failed', {
-      failureKind: classifyThrownUsageRequestError(err)
+      failureKind: classifyThrownUsageRequestError(err),
+      authProvenance
     })
   }
 }

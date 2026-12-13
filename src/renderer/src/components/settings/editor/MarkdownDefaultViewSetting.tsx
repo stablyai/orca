@@ -1,15 +1,15 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
 import type React from 'react'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   normalizeMarkdownDefaultViewMode,
   type MarkdownDefaultViewMode
-} from '../../../../../shared/markdown-default-view-mode'
+} from '../../../../../shared/editor/markdown/markdown-default-view-mode'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
+import { appStoreActions } from '@/store/actions'
 
 type MarkdownDefaultViewSettingProps = {
   settings: Pick<GlobalSettings, 'markdownDefaultViewMode'>
@@ -20,7 +20,7 @@ export function MarkdownDefaultViewSetting({
 }: MarkdownDefaultViewSettingProps): React.JSX.Element {
   const t = useTranslate()
   // Why: the store action keeps already-open Markdown tabs on the view they show.
-  const setMarkdownDefaultViewMode = useAppStore((s) => s.setMarkdownDefaultViewMode)
+  const setMarkdownDefaultViewMode = appStoreActions.setMarkdownDefaultViewMode
   const title = t(
     'auto.components.settings.GeneralEditorSettingsSection.1dd79964bf',
     'Default Markdown view'

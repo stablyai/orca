@@ -4,14 +4,22 @@ import type {
   NotificationDispatchRequest,
   NotificationDispatchResult,
   NotificationSettings
-} from '../../shared/notification-settings-types'
+} from '../../shared/notifications/notification-settings-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { buildNotificationOptions } from '../ipc/notification-options'
+import {
+  buildNotificationOptions,
+  notificationNeedsSlackReplyCheck
+} from '../ipc/notifications/notification-options'
 import { translateMain } from '../i18n/main-i18n'
-import { reserveNotificationCooldown } from '../../shared/notification-burst-cooldown'
+import { reserveNotificationCooldown } from '../../shared/notifications/notification-burst-cooldown'
 import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
-import { isNotificationSourceEnabled } from '../../shared/notification-source-gate'
-import { notificationDeliveryId } from '../../shared/notification-delivery-id'
+import { isQuietBotResult } from '../../shared/bot-quiet-result'
+import {
+  alertsOnViewedPrompts,
+  isNotificationSourceEnabled
+} from '../../shared/notifications/notification-source-gate'
+import { notificationDeliveryId } from '../../shared/notifications/notification-delivery-id'
+import { unscopeSharedFolderWorkspaceKey } from '../../shared/workspace/identity/shared-folder-workspace-id'
 
 type NativeNotificationReservation = {
   isCurrent: () => boolean
@@ -40,8 +48,14 @@ export type NotificationDeliveryDependencies = {
     request: NotificationDispatchRequest
   ) => NativeNotificationReservation | undefined
   wasRead?: (request: NotificationDispatchRequest) => boolean
+  /** The prompt was answered before its dispatch arrived, so a viewer has no banner to keep. */
+  promptWasSettled?: (request: NotificationDispatchRequest) => boolean
   /** Called for each actual desktop banner or mobile alert. */
   recordAnnounced?: (request: NotificationDispatchRequest) => void
+  /** Whether the chat behind a structured notification answers a Slack thread. */
+  repliesInSlack?: (sessionId: string) => boolean
+  /** Authoritative local check for bot chats when the renderer's bot catalog is not yet hydrated. */
+  isBotSession?: (request: NotificationDispatchRequest) => boolean
 }
 
 export type NotificationDeliveryService = {
@@ -90,8 +104,30 @@ export function createNotificationDeliveryService(
           notificationId: notificationDeliveryId(request.notificationId, request.executionHost)
         }
       }
-      if (deps.wasRead?.(request)) {
+      const settings = deps.readNotificationSettings()
+      if (
+        request.viewedPrompt &&
+        (!alertsOnViewedPrompts(settings) ||
+          request.structuredOrigin?.cause.kind !== 'prompt' ||
+          deps.promptWasSettled?.(request))
+      ) {
+        request = { ...request, viewedPrompt: undefined }
+      }
+      const alreadyRead = deps.wasRead?.(request) === true
+      if (alreadyRead && !request.viewedPrompt) {
         return { delivered: false, reason: 'already-read' }
+      }
+      const isBotSession =
+        request.source === 'agent-task-complete' &&
+        (request.agentBotSession === true || deps.isBotSession?.(request) === true)
+      if (
+        isBotSession &&
+        request.agentState === 'done' &&
+        (request.agentTurnOutcome === undefined || request.agentTurnOutcome === 'success') &&
+        request.agentLastAssistantMessage &&
+        isQuietBotResult(request.agentLastAssistantMessage)
+      ) {
+        return { delivered: false, reason: 'quiet-bot-reply' }
       }
       // Desktop gates must not suppress tray attention.
       if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
@@ -100,7 +136,6 @@ export function createNotificationDeliveryService(
         }
       }
 
-      const settings = deps.readNotificationSettings()
       const hostMuted =
         request.notificationSourceId !== undefined &&
         settings.mutedNotificationSourceIds.includes(request.notificationSourceId)
@@ -111,11 +146,35 @@ export function createNotificationDeliveryService(
         request.agentState
       )
 
-      const notificationOptions = buildNotificationOptions(request, translateMain)
+      let notificationOptions: ReturnType<typeof buildNotificationOptions> | undefined
+      const readNotificationOptions = (): ReturnType<typeof buildNotificationOptions> => {
+        if (!notificationOptions) {
+          const sessionId = request.structuredOrigin?.sessionId
+          const agentRepliesInSlack =
+            sessionId &&
+            notificationNeedsSlackReplyCheck(request) &&
+            deps.repliesInSlack?.(sessionId)
+              ? true
+              : undefined
+          notificationOptions = buildNotificationOptions(
+            agentRepliesInSlack || (isBotSession && !request.agentBotSession)
+              ? {
+                  ...request,
+                  ...(agentRepliesInSlack ? { agentRepliesInSlack: true as const } : {}),
+                  ...(isBotSession ? { agentBotSession: true as const } : {})
+                }
+              : request,
+            translateMain
+          )
+        }
+        return notificationOptions
+      }
 
       // Desktop focus need not silence phones; execution hosts retire their own delivered alerts.
+      // A viewed prompt the user already read alerts only this desktop, never phones.
       if (
         !request.mobileDeliveredByHost &&
+        !alreadyRead &&
         deps.dispatchMobileNotification &&
         request.source !== 'test'
       ) {
@@ -131,14 +190,29 @@ export function createNotificationDeliveryService(
             deps.now()
           )
         ) {
+          const options = readNotificationOptions()
+          const mobileWorktreeId = request.worktreeId
+            ? unscopeSharedFolderWorkspaceKey(request.worktreeId)
+            : request.worktreeId
+          const mobileStructuredOrigin = request.structuredOrigin
+            ? {
+                ...request.structuredOrigin,
+                scope: {
+                  ...request.structuredOrigin.scope,
+                  workspaceId: unscopeSharedFolderWorkspaceKey(
+                    request.structuredOrigin.scope.workspaceId
+                  )
+                }
+              }
+            : undefined
           deps.dispatchMobileNotification({
             type: 'notification',
             emittedAt: deps.now(),
             source: request.source,
             ...(!desktopAllowed ? { desktopAllowed: false } : {}),
-            title: notificationOptions.title,
-            body: notificationOptions.body,
-            worktreeId: request.worktreeId,
+            title: options.title,
+            body: options.body,
+            worktreeId: mobileWorktreeId,
             ...(request.workspaceExecutionHostId !== undefined
               ? { workspaceExecutionHostId: request.workspaceExecutionHostId }
               : {}),
@@ -149,7 +223,7 @@ export function createNotificationDeliveryService(
             // Push needs real agent state to distinguish input/completion and silence running agents.
             ...(request.agentState ? { agentState: request.agentState } : {}),
             ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
-            ...(request.structuredOrigin ? { structuredOrigin: request.structuredOrigin } : {})
+            ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})
           })
           deps.recordAnnounced?.(request)
         }
@@ -192,14 +266,17 @@ export function createNotificationDeliveryService(
 
       const reservation = deps.reserveNative?.(request)
       const deliverNative = () =>
-        deliverNativeAndRecord(request, notificationOptions, settings, reservation)
+        deliverNativeAndRecord(request, readNotificationOptions(), settings, reservation)
       try {
         // macOS swallows denied/undecided notifications; allow the renderer fallback instead.
         const result =
           deps.platform !== 'darwin'
             ? deliverNative()
             : deps.readAuthorizationStatus().then((authorization) => {
-                if (deps.wasRead?.(request) || reservation?.isCurrent() === false) {
+                if (
+                  (!request.viewedPrompt && deps.wasRead?.(request)) ||
+                  reservation?.isCurrent() === false
+                ) {
                   return { delivered: false, reason: 'already-read' } as const
                 }
                 if (authorization === 'denied' || authorization === 'not-determined') {

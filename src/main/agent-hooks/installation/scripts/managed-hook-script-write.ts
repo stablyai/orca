@@ -1,4 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, unlinkSync } from 'node:fs'
+import {
+  readObservedFileSync as readFileSync,
+  observedExistsSync as existsSync,
+  observeFilePublication
+} from '../../../filesystem/file-content-observation'
+import { mkdirSync, writeFileSync, chmodSync, statSync, unlinkSync } from 'node:fs'
 
 import { dirname, join } from 'node:path'
 
@@ -19,7 +24,8 @@ export function writeManagedScript(
   if (existsSync(scriptPath)) {
     try {
       if (readFileSync(scriptPath).equals(Buffer.from(content))) {
-        if (process.platform !== 'win32') {
+        // chmod bumps ctime, so only repair the mode when it is actually wrong.
+        if (process.platform !== 'win32' && (statSync(scriptPath).mode & 0o7777) !== 0o755) {
           chmodSync(scriptPath, 0o755)
         }
         return
@@ -37,6 +43,7 @@ export function writeManagedScript(
       chmodSync(tmpPath, 0o755)
     }
     renameOverLockedTarget(tmpPath, scriptPath, options.moveLockedTargetAside === true)
+    observeFilePublication(scriptPath, content)
   } finally {
     if (existsSync(tmpPath)) {
       try {

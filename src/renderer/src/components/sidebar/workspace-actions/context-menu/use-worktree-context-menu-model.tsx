@@ -9,7 +9,7 @@ import {
   hasSleepableWorkspaceActivity,
   useWorkspaceLineageMenuActions
 } from './workspace-lineage-menu-actions'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getDeleteStateForWorktreeHost } from '../deletion/worktree-delete-state-host-match'
 import {
   EMPTY_AGENT_STATUS_BY_PANE_KEY,
@@ -26,7 +26,11 @@ import {
   selectMenuScopedMap,
   shouldRemoveProjectFromContextMenu
 } from './worktree-context-menu-policy'
-import { useWorktreeContextMenuCommands } from './use-worktree-context-menu-commands'
+import {
+  type OpenedWorktreeDeleteTarget,
+  useWorktreeContextMenuCommands
+} from './use-worktree-context-menu-commands'
+import { selectWorkspaceShowsUnread } from '../../workspace-card/slots/worktree-card-slot-rollup'
 import {
   useWorktreeParentPickerTransition,
   type PendingParentPicker
@@ -35,6 +39,7 @@ import { useWorktreeContextMenuSecondaryActions } from './use-worktree-context-m
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { getWorktreeContextMenuBatchLabels } from './workspace-batch-action-labels'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export type WorktreeContextMenuProps = {
   worktree: Worktree
@@ -60,18 +65,22 @@ export function useWorktreeContextMenuModel({
   const t = useTranslate()
   const defaultSelectedWorktrees = useMemo(() => [worktree], [worktree])
   const effectiveSelectedWorktrees = selectedWorktrees ?? defaultSelectedWorktrees
-  const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
-  const setWorkspaceUnreadByUser = useAppStore((s) => s.setWorkspaceUnreadByUser)
-  const setWorktreesPinnedAndReveal = useAppStore((s) => s.setWorktreesPinnedAndReveal)
-  const openModal = useAppStore((s) => s.openModal)
+  const updateWorktreeMeta = appStoreActions.updateWorktreeMeta
+  const setWorkspaceUnreadByUser = appStoreActions.setWorkspaceUnreadByUser
+  const setWorktreesPinnedAndReveal = appStoreActions.setWorktreesPinnedAndReveal
+  const openModal = appStoreActions.openModal
   const projectGroups = useAppStore((s) => s.projectGroups)
-  const createProjectGroup = useAppStore((s) => s.createProjectGroup)
-  const moveProjectToGroup = useAppStore((s) => s.moveProjectToGroup)
+  const createProjectGroup = appStoreActions.createProjectGroup
+  const moveProjectToGroup = appStoreActions.moveProjectToGroup
   const repo = useRepoById(worktree.repoId)
   const deleteState = useAppStore((s) =>
     getDeleteStateForWorktreeHost(worktree, s.deleteStateByWorktreeId)
   )
-  const [menuOpen, setMenuOpen] = useState(false)
+  // Delete stays tied to the checkout that opened the menu, including after a same-key replacement.
+  const [openedDeleteTarget, setOpenedDeleteTarget] = useState<OpenedWorktreeDeleteTarget | null>(
+    null
+  )
+  const menuOpen = openedDeleteTarget !== null
   // Capture Option/Alt at menu open so Developer visibility cannot move items under the pointer.
   const [developerMenuRevealed, setDeveloperMenuRevealed] = useState(false)
   const [menuPoint, setMenuPoint] = useState({ x: 0, y: 0 })
@@ -99,7 +108,7 @@ export function useWorktreeContextMenuModel({
       EMPTY_WORKSPACE_LINEAGE_BY_CHILD_KEY
     )
   )
-  const updateWorktreeLineage = useAppStore((s) => s.updateWorktreeLineage)
+  const updateWorktreeLineage = appStoreActions.updateWorktreeLineage
   const tabsByWorktree = useAppStore((s) =>
     selectMenuScopedMap(menuOpen, s.tabsByWorktree, EMPTY_TABS_BY_WORKTREE)
   )
@@ -111,6 +120,10 @@ export function useWorktreeContextMenuModel({
   )
   const unifiedTabsByWorktree = useAppStore((s) =>
     selectMenuScopedMap(menuOpen, s.unifiedTabsByWorktree, EMPTY_UNIFIED_TABS_BY_WORKTREE)
+  )
+  // The menu offers what the card shows: unread when any agent result or the flag is unread.
+  const showsUnread = useAppStore((s) =>
+    menuOpen ? selectWorkspaceShowsUnread(s, worktree) : worktree.isUnread
   )
   const agentStatusByPaneKey = useAppStore((s) =>
     selectMenuScopedMap(menuOpen, s.agentStatusByPaneKey, EMPTY_AGENT_STATUS_BY_PANE_KEY)
@@ -216,14 +229,25 @@ export function useWorktreeContextMenuModel({
 
   const setMenuOpenState = useCallback(
     (open: boolean) => {
-      setMenuOpen(open)
+      setOpenedDeleteTarget(
+        open
+          ? {
+              worktree: {
+                id: worktree.id,
+                instanceId: worktree.instanceId,
+                hostId: worktree.hostId
+              },
+              folderWorkspaceId
+            }
+          : null
+      )
       if (!open) {
         // Why: the reveal is per-open, so a later plain right-click can't inherit it.
         setDeveloperMenuRevealed(false)
       }
       onOpenChange?.(open)
     },
-    [onOpenChange]
+    [folderWorkspaceId, onOpenChange, worktree.hostId, worktree.id, worktree.instanceId]
   )
 
   useEffect(() => {
@@ -254,19 +278,18 @@ export function useWorktreeContextMenuModel({
   }, [createGroupDialogOpen, menuOpen, onLifecycleComplete, parentPicker])
 
   useEffect(() => {
+    if (!menuOpen) {
+      return
+    }
     const closeMenu = (): void => setMenuOpenState(false)
     window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
     return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [setMenuOpenState])
+  }, [menuOpen, setMenuOpenState])
 
   useEffect(
     () => () => {
-      if (parentPickerFallbackTimerRef.current != null) {
-        window.clearTimeout(parentPickerFallbackTimerRef.current)
-      }
-      if (parentPickerUnmountTimerRef.current != null) {
-        window.clearTimeout(parentPickerUnmountTimerRef.current)
-      }
+      window.clearTimeout(parentPickerFallbackTimerRef.current ?? undefined)
+      window.clearTimeout(parentPickerUnmountTimerRef.current ?? undefined)
     },
     []
   )
@@ -281,6 +304,7 @@ export function useWorktreeContextMenuModel({
     isMultiContext,
     moveProjectToGroup,
     onAssignWorkspaceStatus,
+    openedDeleteTarget,
     openModal,
     repo,
     scopeRef,
@@ -288,6 +312,7 @@ export function useWorktreeContextMenuModel({
     setMenuOpenState,
     setWorkspaceUnreadByUser,
     setWorktreesPinnedAndReveal,
+    showsUnread,
     sleepableWorktrees,
     subtreeSleepableWorktrees,
     statusesForWorktree,
@@ -322,15 +347,22 @@ export function useWorktreeContextMenuModel({
         return
       }
       const sidebar = scopeRef.current?.closest('[data-worktree-sidebar]')
-      if (sidebar instanceof HTMLElement) {
-        sidebar.focus({ preventScroll: true })
+      if (!(sidebar instanceof HTMLElement)) {
+        return
       }
+      const active = sidebar.ownerDocument.activeElement
+      // Why: an outside click, or a dialog opened by an item, already owns focus (#46550).
+      if (active && active !== sidebar.ownerDocument.body && !sidebar.contains(active)) {
+        return
+      }
+      sidebar.focus({ preventScroll: true })
     },
     [openPendingParentPicker]
   )
 
   return {
     ...commands,
+    showsUnread,
     activeContextWorktrees,
     batchDeleteWorktrees,
     browserTabsByWorktree,
