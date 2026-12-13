@@ -28,7 +28,7 @@ export type OrcaCloudTeamFeatureFlag =
 export function getGoverningTeamCapabilities(
   capabilities: OrcaCloudCapabilities | undefined
 ): OrcaCloudCapabilities | undefined {
-  return capabilities?.flags[ORCA_CLOUD_TEAM_SETTINGS] === true &&
+  return capabilities?.flags?.[ORCA_CLOUD_TEAM_SETTINGS] === true &&
     capabilities.teamPolicy?.orgIds?.length
     ? capabilities
     : undefined
@@ -88,4 +88,21 @@ export function teamDisablesUpdatesFor(
     return false
   }
   return !teamRequiresMinimumUpdateFor(policy, currentVersion)
+}
+
+export function managesUpdates(
+  policy:
+    | Pick<
+        OrcaCloudTeamPolicy,
+        'updateChannel' | 'updateDelayDays' | 'minimumVersion' | 'disableUpdates' | 'forceUpdates'
+      >
+    | undefined
+): boolean {
+  return (
+    policy?.updateChannel !== undefined ||
+    policy?.updateDelayDays !== undefined ||
+    policy?.minimumVersion !== undefined ||
+    policy?.disableUpdates === true ||
+    policy?.forceUpdates === true
+  )
 }

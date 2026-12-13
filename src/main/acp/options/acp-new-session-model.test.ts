@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
+import { DSH_LAUNCH_SPEC } from '../../dsh/dsh-acp-launch-spec'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { resolveAcpLaunchUserOverrides } from '../launch/acp-launch-invocation'
@@ -268,5 +269,92 @@ describe('a new Antigravity chat and the model in agy settings.json', () => {
     })
     expect(writes).toEqual([])
     expect(JSON.parse(resumeCursor ?? '{}').model).toBe('gemini-3.1-pro-low')
+  })
+})
+
+describe('a new DSH chat and the model in DSH Desktop config', () => {
+  it('applies a DSH Desktop default when session/new lists models only through config options', async () => {
+    const officialFlash = '["deepseek-official","deepseek-v4-flash"]'
+    const accountFlash = '["deepseek-account","deepseek-flash"]'
+    const home = mkdtempSync(join(tmpdir(), 'orca-dsh-configured-model-'))
+    const dshConfig = (currentValue: string): SessionConfigOption[] => [
+      {
+        id: 'model',
+        category: 'model',
+        name: 'Model',
+        type: 'select',
+        currentValue,
+        options: [
+          { value: officialFlash, name: 'deepseek-v4-flash' },
+          { value: accountFlash, name: 'DeepSeek-V4.1-Flash' }
+        ]
+      }
+    ]
+    const startDsh = async (opts: {
+      emptyAvailableModels?: boolean
+      intendedOptions?: { model?: string }
+    }) => {
+      const options = new AcpStructuredOptions(DSH_LAUNCH_SPEC.dialect)
+      const response = {
+        sessionId: 'dsh-1',
+        ...(opts.emptyAvailableModels
+          ? { models: { currentModelId: officialFlash, availableModels: [] } }
+          : {}),
+        configOptions: dshConfig(officialFlash)
+      }
+      options.adoptSession(response, 'new')
+      const writes: string[] = []
+      const connection = {
+        exited: false,
+        closed: false,
+        setModel: async () => ({}),
+        setConfigOption: async (configId: string, value: string) => {
+          writes.push(`${configId}=${value}`)
+          return { configOptions: dshConfig(value) }
+        }
+      }
+      await completeAcpHandshakeLink(
+        {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the link reads only these launch members.
+          launch: {
+            spec: DSH_LAUNCH_SPEC,
+            env: { DSH_HOME: home },
+            cwd: '/tmp',
+            ...(opts.intendedOptions ? { intendedOptions: opts.intendedOptions } : {})
+          } as unknown as Parameters<typeof completeAcpHandshakeLink>[0]['launch'],
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option writes use only these members.
+          connection: connection as unknown as Parameters<
+            typeof completeAcpHandshakeLink
+          >[0]['connection'],
+          options,
+          acquire: { fence: 1 },
+          deps: {},
+          signal: new AbortController().signal
+        },
+        { kind: 'new', sessionId: 'dsh-1', response },
+        null
+      )
+      return { writes, options }
+    }
+
+    try {
+      mkdirSync(join(home, 'profiles', 'desktop'), { recursive: true })
+      writeFileSync(
+        join(home, 'profiles', 'desktop', 'cordis.patch.yml'),
+        '- id: agent-default-model\n  config:\n    provider: deepseek-account\n    model: deepseek-flash\n'
+      )
+
+      const unpicked = await startDsh({})
+      expect(unpicked.writes).toEqual([`model=${accountFlash}`])
+      expect(unpicked.options.configuredDefault()).toMatchObject({ modelId: accountFlash })
+
+      const emptyAvailable = await startDsh({ emptyAvailableModels: true })
+      expect(emptyAvailable.writes).toEqual([`model=${accountFlash}`])
+
+      const picked = await startDsh({ intendedOptions: { model: officialFlash } })
+      expect(picked.writes).toEqual([])
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
   })
 })

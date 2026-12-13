@@ -432,8 +432,8 @@ describe('Telegram reply drain', () => {
     ])
     await drain(h, m.journal)
     expect(h.posts().map((p) => p.text)).toEqual([
-      'I finished without writing a reply. Ask again if you still need one. I may have already taken some actions, so check before asking again.',
-      'I finished without writing a reply. Ask again if you still need one.'
+      '<i>No reply was written. Ask again if you still need one. Some actions may have run; check before asking again.</i>',
+      '<i>No reply was written. Ask again if you still need one.</i>'
     ])
     expect(m.sentIds).toEqual(['d-1', 'd-2'])
   })

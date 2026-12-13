@@ -1,5 +1,3 @@
-// One machine's notice re-reads every paired machine's list: a machine that is just offline then
-// answers null, so the window keeps its hosts, and a failed read is retried on its next socket.
 import { beforeEach, expect, it, vi } from 'vitest'
 
 type Environment = { id: string; name: string; orcadDeployment?: unknown }
@@ -42,6 +40,14 @@ beforeEach(() => {
   mocks.request.mockReset()
   mocks.relistOnNextReady.mockReset()
   mocks.readsOpen.clear()
+})
+
+it('opens a list read only on the machine that announced a change', async () => {
+  mocks.environments = ['B', 'A', 'C'].map((id) => ({ id, name: id }))
+  mocks.request.mockResolvedValue({ ok: true, result: { hosts: [] } })
+  expect(await listRelayedWslHosts('/tmp', 'A')).toEqual([{ pairedEnvironmentId: 'A', hosts: [] }])
+  expect([...mocks.readsOpen.keys()]).toEqual(['A'])
+  expect(mocks.request).toHaveBeenCalledTimes(1)
 })
 
 it('answers null for a paired machine that is offline, and omits one its user disconnected', async () => {

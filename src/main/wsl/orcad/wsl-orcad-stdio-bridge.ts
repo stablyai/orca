@@ -10,6 +10,8 @@ import {
   type OrcadStdioBridgeDependencies
 } from '../../managed-server/lifecycle/orcad-stdio-bridge-provider'
 import type { StartedPortForward } from '../../ssh/port-forwarding/ssh-port-forward-provider'
+import { wasWslDistroLastSeenRunningSettled } from '../discovery/wsl-background-distro-gate'
+import { WSL_UNC_RUNNING_LEASE_MS } from '../filesystem/wsl-path-blocked-distro'
 import { assertWslUncPathRunning } from '../filesystem/wsl-unc-access-gate'
 
 // One wsl.exe per socket and no SSH MaxSessions to share; this only bounds a leaky client's spawns.
@@ -48,12 +50,13 @@ export function listenWslOrcadStdioBridge(
     {
       ...dependencies,
       openChannel: async (conn, bridge) => {
-        // A dial (a client's reconnect, a runtime call, the watch) is never a user act, and each
-        // spawns wsl.exe, which boots a stopped distro. A user act boots it by connecting first.
-        // Read now, not trusted from the last 15 s: a redial just after any stop (idle, 1012,
-        // 1006, or one the user started) must see it. One `wsl -l --running` per accepted socket,
-        // shared by dials that land together; a dial's own wsl.exe costs more.
-        await assertWslUncPathRunning('', distro, { fresh: true })
+        // Without a live bridge, an external stop can go unnoticed and the next spawn would boot WSL.
+        if (
+          !events?.proving() ||
+          !wasWslDistroLastSeenRunningSettled(distro, { maxAgeMs: WSL_UNC_RUNNING_LEASE_MS })
+        ) {
+          await assertWslUncPathRunning('', distro, { fresh: true })
+        }
         const channel = await dependencies.openChannel(conn, bridge)
         return events ? observeWslOrcadBridgeChannel(channel, events) : channel
       }

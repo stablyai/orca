@@ -64,11 +64,21 @@ export function closePane(model: WorkspaceLayoutModel, command: CommandOf<'close
   if (!tab || !layoutContainsLeafId(tab.panes.root, command.leafId)) {
     return applied(model, { alreadyClosed: true })
   }
-  const leaf = model.workspaces[command.workspace]!.leaves?.[command.leafId]
+  const workspace = model.workspaces[command.workspace]!
+  const leaf = workspace.leaves?.[command.leafId]
   if (command.userPaneClose && tab.panes.root?.type === 'leaf') {
     return refuse('last_pane')
   }
   const ptyId = leaf?.ptyId
+  const stoppedPtys = ptyId
+    ? [
+        {
+          ptyId,
+          worktreeId: workspace.worktreeId,
+          ...(leaf.incarnationId ? { incarnationId: leaf.incarnationId } : {})
+        }
+      ]
+    : undefined
   const retired = retireTerminalPane(
     model,
     { workspaceKey: command.workspace, tab },
@@ -77,7 +87,11 @@ export function closePane(model: WorkspaceLayoutModel, command: CommandOf<'close
   const tabClosed = !retired.workspaces[command.workspace]!.tabs.some(
     (entry) => entry.id === tab.id
   )
-  return applied(retired, { tabClosed }, { stopPtyIds: ptyId ? [ptyId] : [] })
+  return applied(
+    retired,
+    { tabClosed },
+    { stopPtyIds: ptyId ? [ptyId] : [], ...(stoppedPtys ? { stoppedPtys } : {}) }
+  )
 }
 
 export function movePane(model: WorkspaceLayoutModel, command: CommandOf<'movePane'>): Applied {

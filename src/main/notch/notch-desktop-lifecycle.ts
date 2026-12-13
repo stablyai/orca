@@ -2,6 +2,7 @@ import { NotchRemoteSessions } from './notch-remote-sessions'
 import { app, type Event } from 'electron'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { mainProcessState as state } from '../startup/main-process-state'
+import { mainWindow } from '../window/app-window-registry'
 import { focusExistingWindow } from '../startup/main-window/main-window-actions'
 import { registerNotchHandlers } from '../ipc/notch'
 import { translateMain } from '../i18n/main-i18n'
@@ -27,7 +28,7 @@ let readyRendererId: number | null = null
 
 export function clearNotchViewedPanes(): void {
   service?.setViewedPanes([])
-  const window = state.mainWindow
+  const window = mainWindow()
   if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
     window.webContents.send(NOTCH_VIEWED_PANES_RESET_CHANNEL)
   }
@@ -39,7 +40,7 @@ export function resetNotchRevealReadiness(): void {
 }
 
 function deliverPendingReveal(): void {
-  const window = state.mainWindow
+  const window = mainWindow()
   if (
     !pendingReveal ||
     !window ||
@@ -155,7 +156,7 @@ export function initializeNotchAgentStatus(): void {
       focusExistingWindow()
     },
     onRevealRendererReady: () => {
-      readyRendererId = state.mainWindow?.webContents.id ?? null
+      readyRendererId = mainWindow()?.webContents.id ?? null
       deliverPendingReveal()
     }
   })

@@ -84,7 +84,7 @@ export function DictationPillElapsed({
       aria-hidden
       className={cn(
         'w-9 shrink-0 text-right text-xs tabular-nums text-muted-foreground',
-        warning && 'text-status-warning'
+        warning && 'text-status-warning-text'
       )}
     >
       {formatElapsed(seconds)}

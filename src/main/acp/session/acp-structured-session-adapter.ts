@@ -231,6 +231,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   launchAccountKey = (id: string) =>
     relayWork.acpChildLaunchAccountKey(this.children.sessions.get(id), this.deps.spec.launchAccount)
 
+  launchAuthRetired = (id: string) => relayWork.acpChildAuthRetired(this.children.sessions.get(id))
+
   permissionModeRequiresAcquisition = (id: string, mode: AgentChatPermissionChoice) => {
     const s = this.children.sessions.get(id)
     return childState.isAcpReadySession(s)
@@ -343,7 +345,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   releaseAcquisition = (input: { sessionId: string }) => this.closeSession(input.sessionId)
   hasOwnedAcquisition = (sessionId: string): boolean =>
     this.children.sessions.has(sessionId) ||
-    this.children.starts.failedSessionIds().includes(sessionId)
+    this.children.starts.failedSessionIds().includes(sessionId) ||
+    this.children.retiringCompactions.has(sessionId)
   forceCloseSession = (sessionId: string): Promise<boolean> => this.children.close(sessionId, false)
 
   closeAll = (): Promise<void> =>

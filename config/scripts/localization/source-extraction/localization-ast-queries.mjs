@@ -58,12 +58,24 @@ export function hasAncestorObjectPropertyName(node, names) {
   return false
 }
 
-export function findAncestor(node, predicate) {
+export function isDeferredScopeBoundary(current, child) {
+  return (
+    (ts.isParameter(current) && !ts.isDecorator(child)) ||
+    (ts.isFunctionLike(current) && current.body === child)
+  )
+}
+
+export function findAncestor(node, predicate, shouldStop) {
+  let child = node
   let current = node.parent
   while (current) {
-    if (predicate(current)) {
+    if (shouldStop?.(current, child)) {
+      return undefined
+    }
+    if (predicate(current, child)) {
       return current
     }
+    child = current
     current = current.parent
   }
   return undefined
@@ -81,20 +93,15 @@ export function nearestAncestorObjectPropertyName(node, stopAt) {
 }
 
 export function isInsideConditionalConditionOrElementKey(node, isVisibleCall = () => false) {
-  let child = node
-  let current = node.parent
-  while (current) {
-    if (ts.isElementAccessExpression(current) && current.argumentExpression === child) {
-      return true
-    }
-    if (ts.isConditionalExpression(current) && current.condition === child) {
-      return true
-    }
-    if (ts.isCallExpression(current) && current.expression !== child && isVisibleCall(current)) {
-      return false
-    }
-    child = current
-    current = current.parent
-  }
-  return false
+  return Boolean(
+    findAncestor(
+      node,
+      (current, child) =>
+        (ts.isElementAccessExpression(current) && current.argumentExpression === child) ||
+        (ts.isConditionalExpression(current) && current.condition === child),
+      (current, child) =>
+        isDeferredScopeBoundary(current, child) ||
+        (ts.isCallExpression(current) && current.expression !== child && isVisibleCall(current))
+    )
+  )
 }

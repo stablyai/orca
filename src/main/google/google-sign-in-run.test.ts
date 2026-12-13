@@ -15,6 +15,7 @@ const { runGoogleSignIn } = await import('./google-sign-in-run')
 const { googleAccountView } = await import('./google-connect')
 const { googleAccountApp } = await import('../../shared/google/google-account-app')
 const { setActiveSink } = await import('../observability/tracer')
+const { HostCopyError } = await import('../../shared/host-copy/host-copy-error')
 
 const CURRENT = {
   clientId: 'current-id',
@@ -192,11 +193,17 @@ async function failedSignIn(
     }
   ).then(
     () => null,
-    (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
+    (failure: unknown) => failure
   )
   const logged = warn.mock.calls.map((call) => String(call[0]))
   warn.mockRestore()
-  return { error, page: await page, logged }
+  return {
+    error: error instanceof Error ? error.message : error === null ? null : String(error),
+    // The HOST_COPY code a client translates, beside the same English.
+    code: error instanceof HostCopyError ? error.data.hostCopy.code : null,
+    page: await page,
+    logged
+  }
 }
 
 const tokens = (overrides: Record<string, unknown> = {}) =>
@@ -215,9 +222,10 @@ describe('a Google sign-in that fails after Google returned', () => {
   it('says Orca couldn’t reach Google, in the tab and the app log too, when the exchange can’t connect', async () => {
     const traced: unknown[] = []
     setActiveSink({ push: (record) => traced.push(record), flush: () => {}, close: () => {} })
-    const { error, page, logged } = await failedSignIn(() =>
+    const { error, code, page, logged } = await failedSignIn(() =>
       Promise.reject(new TypeError('fetch failed'))
     ).finally(() => setActiveSink(null))
+    expect(code).toBe('googleSignInNetwork')
     expect(traced).toEqual([
       expect.objectContaining({
         name: 'google.sign-in',
@@ -233,9 +241,10 @@ describe('a Google sign-in that fails after Google returned', () => {
   })
 
   it('names the client secret when Google rejects the app', async () => {
-    const { error, logged } = await failedSignIn(() =>
+    const { error, code, logged } = await failedSignIn(() =>
       Promise.resolve(Response.json({ error: 'invalid_client' }, { status: 401 }))
     )
+    expect(code).toBe('googleSignInInvalidClient')
     expect(error).toBe(
       'Google rejected this app’s client secret. Download the client file again and import it in Orca.'
     )
@@ -283,10 +292,12 @@ describe('a Google sign-in that fails after Google returned', () => {
   })
 
   it('fails, in the tab too, when the device that started it stops answering during the exchange', async () => {
-    const { error, page, logged } = await failedSignIn((init, stop) => {
+    const { error, code, page, logged } = await failedSignIn((init, stop) => {
       stop('silent')
       return Promise.reject(init?.signal?.reason)
     })
+    // The flow codes a silent owner itself.
+    expect(code).toBeNull()
     expect(error).toBe('The device that started this sign-in stopped answering.')
     expect(page).toContain('Couldn’t sign in to Google')
     expect(page).toContain('The device that started this sign-in stopped answering.')

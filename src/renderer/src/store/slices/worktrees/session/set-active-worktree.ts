@@ -24,6 +24,10 @@ import { agentHomeHostId } from '@/runtime/hosts/shared-bot-hosts/shared-bot-hos
 import { resolveActivatedWorktreeSurface } from './active-worktree-surface'
 import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import {
+  isCurrentTabWindowWorkspace,
+  routeWorkspaceSelectionToOwner
+} from '@/lib/workspace/ownership/window-ownership-client'
+import {
   pendingActivationTerminalPrepCancels,
   shouldDeferActivationTerminalPrep
 } from './activation-terminal-prep'
@@ -43,6 +47,16 @@ export function createSetActiveWorktree(
             rows: selectFolderWorkspaces(get())
           })
         : null) ?? requestedExecutionHostId
+    if (worktreeId && options?.fromOwnerRouting !== true) {
+      const hostId =
+        executionHostId ?? findKnownWorktreeById(get(), worktreeId, executionHostId)?.hostId
+      if (
+        !isCurrentTabWindowWorkspace(worktreeId, hostId) &&
+        routeWorkspaceSelectionToOwner(worktreeId, hostId)
+      ) {
+        return false
+      }
+    }
     const stateTransition = options?.stateTransition?.(get())
     const createdTabIds = new Set(options?.createdTabIds)
     // A tab its caller just created is not asleep: its first bind is new work, not a wake.

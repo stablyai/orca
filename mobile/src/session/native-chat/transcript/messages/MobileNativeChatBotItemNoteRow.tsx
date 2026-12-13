@@ -23,10 +23,7 @@ import { botItemStatusName } from '../../../../../../src/shared/bots/bot-item-st
 import { BotChatOpenContext, BotItemOpenContext } from '../../../../bots/bot-item-open'
 import { MobileBotItemCommentImages } from '../../../../bots/items/MobileBotItemCommentAttachments'
 import { MobileBotItemStatusIcon } from '../../../../bots/items/MobileBotItemStatusIcon'
-import {
-  ASK_TEXT_SIZE,
-  MobileNativeChatBotItemAskPreview
-} from './MobileNativeChatBotItemAskPreview'
+import { MobileNativeChatBotItemAskPreview } from './MobileNativeChatBotItemAskPreview'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
@@ -55,17 +52,15 @@ const LEAD_BESIDE_CHIPS_MAX = 16
 function ItemChip({
   item,
   fontScale,
-  open,
-  ask = false
+  open
 }: {
   item: BotItemNoteItem
   fontScale: number
-  ask?: boolean
   open: ((itemUid: string) => void) | null
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesThemedSheet)
   const t = useMobileTranslation()
-  const { minHeight, type } = chipLook(fontScale, ask)
+  const { minHeight, type } = chipLook(fontScale)
   const body = (
     <>
       <MobileBotItemStatusIcon status={item.status} />
@@ -100,18 +95,16 @@ function ItemChip({
 /** The chat that made a change, opening that chat where the screen can. */
 function ChatChip({
   chat,
-  fontScale,
-  ask
+  fontScale
 }: {
   chat: BotItemNoteLineChat
   fontScale: number
-  ask: boolean
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesThemedSheet)
   const t = useMobileTranslation()
   const open = useContext(BotChatOpenContext)
-  const { minHeight, type } = chipLook(fontScale, ask)
+  const { minHeight, type } = chipLook(fontScale)
   const body = (
     <>
       <MessageSquare size={12 * fontScale} strokeWidth={2} color={colors.textSecondary} />
@@ -141,13 +134,11 @@ function ChatChip({
 function Lead({
   line,
   type,
-  fontScale,
-  ask = false
+  fontScale
 }: {
   line: BotItemNoteLine & { kind: 'line' }
   type: ReturnType<typeof scaledType>
   fontScale: number
-  ask?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesThemedSheet)
   const { chat } = line
@@ -156,7 +147,7 @@ function Lead({
   return (
     <>
       {chat && line.lead ? <Text style={[styles.text, type]}>{line.lead}</Text> : null}
-      {chat ? <ChatChip chat={chat} fontScale={fontScale} ask={ask} /> : null}
+      {chat ? <ChatChip chat={chat} fontScale={fontScale} /> : null}
       {words ? <Text style={[styles.text, type]}>{words}</Text> : null}
     </>
   )
@@ -191,8 +182,7 @@ function QuietLine({
   const t = useMobileTranslation()
   const open = useContext(BotItemOpenContext)
   const [allChips, setAllChips] = useState(false)
-  const ask = Boolean(line.askPreview)
-  const type = ask ? scaledType(ASK_TEXT_SIZE, fontScale, 5) : chatRowType(fontScale)
+  const type = chatRowType(fontScale)
   const chips = allChips ? line.items : line.items.slice(0, CHIPS_SHOWN)
   const hiddenChips = line.items.length - chips.length
   const end = lineEnd(line)
@@ -200,9 +190,9 @@ function QuietLine({
   // A detail's colon stays on the chip's line when the rest wraps.
   const glued = !line.tail && line.detail ? ':' : null
   const icon = (
-    <View style={[ask ? styles.askIcon : styles.icon, { height: type.lineHeight }]}>
+    <View style={[styles.icon, { height: type.lineHeight }]}>
       <ListTodo
-        size={ask ? 18 * fontScale : scaledTranscriptGlyphSize(fontScale)}
+        size={scaledTranscriptGlyphSize(fontScale)}
         strokeWidth={2}
         color={colors.textMuted}
       />
@@ -216,10 +206,10 @@ function QuietLine({
           <View style={styles.line}>
             {icon}
             <View style={styles.flow}>
-              <Lead line={line} type={type} fontScale={fontScale} ask />
+              <Lead line={line} type={type} fontScale={fontScale} />
               {end ? (
                 <>
-                  <ItemChip item={onlyItem} fontScale={fontScale} open={open} ask />
+                  <ItemChip item={onlyItem} fontScale={fontScale} open={open} />
                   <Text style={[styles.text, type]}>{end}</Text>
                 </>
               ) : null}

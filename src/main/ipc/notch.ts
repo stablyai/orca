@@ -16,7 +16,7 @@ import {
   setNotchExpanded,
   setNotchInteractive
 } from '../notch/notch-window'
-import { getTrustedUIRendererWindow } from './ui'
+import { mainWindow } from '../window/app-window-registry'
 import type { NotchStatusService } from '../notch/notch-status-service'
 
 const MAX_ACK_PANE_KEYS = 512
@@ -84,15 +84,12 @@ export function registerNotchHandlers({
   })
   ipcMain.removeAllListeners(NOTCH_VIEWED_PANES_CHANNEL)
   ipcMain.on(NOTCH_VIEWED_PANES_CHANNEL, (event, paneKeys: unknown) => {
-    const mainWindow = getTrustedUIRendererWindow()
-    if (event.senderFrame !== event.sender.mainFrame || event.sender !== mainWindow?.webContents) {
+    const window = mainWindow()
+    if (event.senderFrame !== event.sender.mainFrame || event.sender !== window?.webContents) {
       return
     }
     const viewing =
-      mainWindow.isVisible() &&
-      mainWindow.isFocused() &&
-      !mainWindow.isMinimized() &&
-      !app.isHidden()
+      window.isVisible() && window.isFocused() && !window.isMinimized() && !app.isHidden()
     getService()?.setViewedPanes(viewing ? sanitizePaneKeys(paneKeys) : [])
   })
   ipcMain.removeAllListeners(NOTCH_ACKNOWLEDGE_CHANNEL)
@@ -105,10 +102,7 @@ export function registerNotchHandlers({
     if (event.senderFrame !== event.sender.mainFrame) {
       return
     }
-    if (
-      !isNotchRenderer(event.sender) &&
-      event.sender !== getTrustedUIRendererWindow()?.webContents
-    ) {
+    if (!isNotchRenderer(event.sender) && event.sender !== mainWindow()?.webContents) {
       return
     }
     const service = getService()
@@ -128,7 +122,7 @@ export function registerNotchHandlers({
     }
     if (
       isNotchRenderer(event.sender) ||
-      (next === false && event.sender === getTrustedUIRendererWindow()?.webContents)
+      (next === false && event.sender === mainWindow()?.webContents)
     ) {
       setNotchExpanded(next === 'toggle' ? !isNotchExpanded() : next === true)
     }
@@ -165,7 +159,7 @@ export function registerNotchHandlers({
   ipcMain.on(NOTCH_RENDERER_READY_CHANNEL, (event) => {
     if (
       event.senderFrame === event.sender.mainFrame &&
-      event.sender === getTrustedUIRendererWindow()?.webContents
+      event.sender === mainWindow()?.webContents
     ) {
       onRevealRendererReady()
     }
