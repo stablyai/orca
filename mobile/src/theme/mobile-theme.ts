@@ -304,6 +304,7 @@ export const type = {
   /** Done takes fontWeight 600. */
   navAction: { fontSize: 16, lineHeight: 20, fontWeight: '400' },
   sectionHeader: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
+  sectionHeaderProminent: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
   rowTitle: { fontSize: 15, lineHeight: 20 },
   rowSubtitle: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
   rowValue: { fontSize: 15, lineHeight: 20, fontWeight: '400' },
