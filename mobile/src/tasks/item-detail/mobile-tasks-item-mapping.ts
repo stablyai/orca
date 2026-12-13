@@ -229,7 +229,7 @@ export function taskStatusLabel(item: TaskItem, t: Translate = translate): strin
       ? gitLabStatusLabel(item.source, t)
       : item.provider === 'gitlabTodo'
         ? gitLabTodoActionLabel(item.source.actionName, t)
-        : item.status
+        : giteaOrStoredStatusLabel(item, t)
 }
 
 function gitLabTodoTargetRef(todo: Pick<GitLabTodo, 'targetType' | 'targetIid'>): string {

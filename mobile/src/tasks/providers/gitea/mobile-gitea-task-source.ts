@@ -5,6 +5,8 @@ import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-re
 import type { TaskItem } from '../../mobile-tasks-project-workspace-types'
 import type { GiteaTaskWorkItem, RepoSummary } from '../../mobile-tasks-provider-detail-types'
 import type { GiteaView } from '../../mobile-tasks-view-state-types'
+import { englishStatusFallback } from '../../item-detail/mobile-tasks-item-mapping'
+import { giteaStatusLabel } from './mobile-gitea-status-label'
 import { giteaWorkItemListSchema, type GiteaWorkItemRow } from './gitea-reply-schema'
 
 // Matches the desktop Tasks page's per-repo page size.
@@ -19,16 +21,6 @@ export const giteaWorkItemListRead = bindDeferredRpcOperation(
     read: rpcResultVariant('gitea-work-items', giteaWorkItemListSchema)
   })
 )
-
-export function giteaStatusLabel(item: Pick<GiteaTaskWorkItem, 'type' | 'state' | 'draft'>) {
-  if (item.type === 'pr' && item.state === 'merged') {
-    return 'Merged'
-  }
-  if (item.type === 'pr' && item.draft && item.state === 'open') {
-    return 'Draft'
-  }
-  return item.state === 'closed' ? 'Closed' : 'Open'
-}
 
 export function createGiteaTask(
   repo: RepoSummary,
@@ -53,7 +45,7 @@ export function createGiteaTask(
     provider: 'gitea',
     title: row.title,
     subtitle: `${repo.displayName} #${row.number}`,
-    status: giteaStatusLabel(source),
+    status: giteaStatusLabel(source, englishStatusFallback),
     updatedAt: row.updatedAt,
     source
   }
