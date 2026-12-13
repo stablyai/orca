@@ -227,13 +227,14 @@ export async function withTerminalMcpServers(
   }
   // Codex also takes servers from `-c mcp_servers.*` on the user's own command line.
   const parsed =
-    adapter.agent === 'codex' || (wsl && adapter.agent === 'claude')
+    adapter.agent === 'codex' || wsl
       ? tokenizeStartupCommand(command.slice(commandSlice.start, commandSlice.end), input.shell)
       : null
   const ownConfig = distro
     ? await wslAgentOwnMcpConfig(adapter.agent, ownEnv, {
         cwd: resolvedCwd.cwd ?? null,
         distro,
+        prefix: command.slice(0, commandSlice.start),
         tokens: parsed?.ok ? parsed.tokens : []
       })
     : !wsl && (await agentOwnMcpConfig(adapter.agent, ownEnv, resolvedCwd.cwd ?? null))

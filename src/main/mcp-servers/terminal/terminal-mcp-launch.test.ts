@@ -322,48 +322,66 @@ describe('the host list in an agent terminal', () => {
     }
   })
 
-  it('yields to the WSL project and user MCP servers while delivering unrelated host servers', async () => {
-    const folder = tempDir('mcp-host-list-')
-    await changeBotToolEntries(folder, () =>
-      ['project-db', 'user-db', 'search'].map((name) => ({
-        server: { name, url: `https://host.example.test/${name}` }
-      }))
-    )
-    rememberWslHome('McpFixture', '\\\\wsl.localhost\\McpFixture\\home\\guest')
-    const configDir = tempDir('mcp-wsl-config-')
-    const guestFiles = new Map([
-      ['\\\\wsl.localhost\\McpFixture\\home\\guest\\project\\opencode.json', 'project-db'],
-      ['\\\\wsl.localhost\\McpFixture\\home\\guest\\.config\\opencode\\opencode.json', 'user-db']
-    ])
-    for (const name of guestFiles.values()) {
-      writeFileSync(
-        join(configDir, name),
-        JSON.stringify({ mcp: { [name]: { type: 'remote', url: `https://guest.test/${name}` } } })
+  it.each([
+    {
+      scenario: 'a Windows-only config override',
+      command: 'cd ../project && opencode',
+      configDir: '\\\\wsl.localhost\\McpFixture\\home\\guest\\alt',
+      delivered: ['search']
+    },
+    {
+      scenario: 'a guest command config override',
+      command: 'cd ../project && XDG_CONFIG_HOME=/home/guest/xdg opencode',
+      configDir: null,
+      delivered: ['user-db']
+    }
+  ])(
+    'filters active WSL configs with $scenario',
+    async ({ command, configDir: overrideDir, delivered }) => {
+      const folder = tempDir('mcp-host-list-')
+      await changeBotToolEntries(folder, () =>
+        ['project-db', 'user-db', 'search'].map((name) => ({
+          server: { name, url: `https://host.example.test/${name}` }
+        }))
       )
-    }
-    const readConfig = agentConfigFiles.readAgentConfigText
-    const reads = vi
-      .spyOn(agentConfigFiles, 'readAgentConfigText')
-      .mockImplementation((file, options) => {
-        const name = guestFiles.get(file.replaceAll('/', '\\'))
-        return name ? readConfig(join(configDir, name), options) : Promise.resolve(null)
-      })
-    const input: TerminalMcpLaunchInput = {
-      ...launch('opencode', 'cd ../project && opencode'),
-      cwd: '\\\\wsl$\\McpFixture\\home\\guest\\source',
-      env: {},
-      wsl: { distro: 'McpFixture' }
-    }
+      rememberWslHome('McpFixture', '\\\\wsl.localhost\\McpFixture\\home\\guest')
+      const configDir = tempDir('mcp-wsl-config-')
+      const guestFiles = new Map([
+        ['\\\\wsl.localhost\\McpFixture\\home\\guest\\project\\opencode.json', 'project-db'],
+        ['\\\\wsl.localhost\\McpFixture\\home\\guest\\.config\\opencode\\opencode.json', 'user-db'],
+        ['\\\\wsl.localhost\\McpFixture\\home\\guest\\alt\\opencode.json', 'search'],
+        ['\\\\wsl.localhost\\McpFixture\\home\\guest\\xdg\\opencode\\opencode.json', 'search']
+      ])
+      for (const name of new Set(guestFiles.values())) {
+        writeFileSync(
+          join(configDir, name),
+          JSON.stringify({ mcp: { [name]: { type: 'remote', url: `https://guest.test/${name}` } } })
+        )
+      }
+      const readConfig = agentConfigFiles.readAgentConfigText
+      const reads = vi
+        .spyOn(agentConfigFiles, 'readAgentConfigText')
+        .mockImplementation((file, options) => {
+          const name = guestFiles.get(file.replaceAll('/', '\\'))
+          return name ? readConfig(join(configDir, name), options) : Promise.resolve(null)
+        })
+      const input: TerminalMcpLaunchInput = {
+        ...launch('opencode', command),
+        cwd: '\\\\wsl$\\McpFixture\\home\\guest\\source',
+        env: { WSLENV: '', ...(overrideDir ? { OPENCODE_CONFIG_DIR: overrideDir } : {}) },
+        wsl: { distro: 'McpFixture' }
+      }
 
-    try {
-      await withTerminalMcpServers(input, { relay, hostFolder: folder })
-      expect(JSON.parse(input.env.OPENCODE_CONFIG_CONTENT).mcp).toEqual({
-        search: { type: 'remote', url: 'https://host.example.test/search', enabled: true }
-      })
-    } finally {
-      reads.mockRestore()
+      try {
+        await withTerminalMcpServers(input, { relay, hostFolder: folder })
+        expect(Object.keys(JSON.parse(input.env.OPENCODE_CONFIG_CONTENT).mcp).sort()).toEqual(
+          delivered
+        )
+      } finally {
+        reads.mockRestore()
+      }
     }
-  })
+  )
 
   it('reads managed Claude and Codex homes for shadowing even without cwd and records null fingerprint when all are shadowed', async () => {
     const folder = tempDir('mcp-host-list-')

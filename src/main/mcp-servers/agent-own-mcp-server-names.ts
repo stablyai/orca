@@ -73,7 +73,13 @@ export async function agentOwnMcpConfig(
   const context =
     homeDir === null
       ? null
-      : { homeDir, env, platform: wsl ? ('win32' as const) : process.platform, forLaunch: true }
+      : {
+          homeDir,
+          env,
+          platform: wsl ? ('win32' as const) : process.platform,
+          forLaunch: true,
+          readOnly: Boolean(wsl)
+        }
   const compareKey = wsl
     ? (value: string): string => posix.normalize(value).replace(/\/$/, '') || '/'
     : (value: string): string =>

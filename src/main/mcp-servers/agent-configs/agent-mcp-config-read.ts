@@ -3,7 +3,6 @@
 import { createHash } from 'node:crypto'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { parse as parseToml } from 'smol-toml'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { rawOrcaBridgeEntry } from '../../../shared/mcp/agent-mcp-bridge-entry'
 import {
   agentMcpConfigEntry,
@@ -144,10 +143,13 @@ function serversInBlocks(
   )
 }
 
-async function readLocationText(location: AgentMcpConfigLocation): Promise<string | null> {
+async function readLocationText(
+  location: AgentMcpConfigLocation,
+  readOnly = false
+): Promise<string | null> {
   try {
-    // Publication cannot take project configs or WSL UNC files aside.
-    const recoverHeld = location.scope === 'user' && !isWslUncPath(location.path)
+    // Orca only publishes its local user-level configs.
+    const recoverHeld = location.scope === 'user' && !readOnly
     return await readAgentConfigText(location.path, { recoverHeld })
   } catch (error) {
     console.warn(`[mcp-servers] Couldn't read ${location.path}:`, error)
@@ -251,15 +253,10 @@ export async function readAgentMcpServerNames(
   /** Names a read folder's block switches off whatever file defines them (Claude's `/mcp disable`). */
   folderDisabled: ReadonlySet<string>
 }> {
-  const { projectPath } = options
-  const locations = context
-    ? await agentMcpConfigLocations(agent, context, projectPath)
-    : projectPath
-      ? agentMcpProjectConfigLocations(agent, projectPath)
-      : []
+  const locations = await agentMcpConfigLocations(agent, context, options.projectPath)
   const read = await Promise.all(
     locations.map(async (location) => {
-      const text = await readLocationText(location)
+      const text = await readLocationText(location, context?.readOnly)
       const parsed = text === null ? null : parseAgentMcpConfigText(text, location.format)
       if (!parsed) {
         if (text !== null) {

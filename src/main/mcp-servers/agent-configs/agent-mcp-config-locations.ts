@@ -37,6 +37,8 @@ export type AgentMcpConfigContext = {
   platform: NodeJS.Platform
   /** `env` is one session's launch environment, not Orca's own. */
   forLaunch?: boolean
+  /** Guest config reads must not recover held files. */
+  readOnly?: boolean
 }
 
 const envDir = (env: NodeJS.ProcessEnv, name: string): string | undefined =>
@@ -162,12 +164,12 @@ export function agentMcpProjectConfigLocations(
 /** The agent's user files, plus its files in `projectPath`'s repo when one is given. */
 export async function agentMcpConfigLocations(
   agent: McpConfigAgent,
-  context: AgentMcpConfigContext,
+  context: AgentMcpConfigContext | null,
   projectPath?: string
 ): Promise<AgentMcpConfigLocation[]> {
   const format = formatOf(agent)
   return [
-    ...(await userFiles(agent, context)).map((path) => ({
+    ...(context ? await userFiles(agent, context) : []).map((path) => ({
       agent,
       path,
       format,
