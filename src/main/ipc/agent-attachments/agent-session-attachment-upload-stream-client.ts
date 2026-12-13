@@ -1,4 +1,11 @@
 import {
+  attachmentUploadConnectionChangedMessage,
+  attachmentUploadConnectionClosedMessage,
+  attachmentUploadHostRestartedMessage,
+  attachmentUploadHostStoppedReceivingMessage,
+  attachmentUploadUnexpectedReplyMessage
+} from './agent-session-attachment-upload-copy'
+import {
   AGENT_SESSION_ATTACHMENT_STREAM_METHOD,
   ATTACHMENT_STREAM_FRAME_BYTES,
   ATTACHMENT_STREAM_STALL_MS,
@@ -34,10 +41,10 @@ export async function streamAgentSessionAttachmentUpload(
     ? AbortSignal.any([controller.signal, context.signal])
     : controller.signal
   const fail = (message: string): void => controller.abort(new Error(message))
-  const stalled = () => fail('The host stopped receiving the attachment.')
+  const stalled = () => fail(attachmentUploadHostStoppedReceivingMessage())
   const stopRetirement = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
     if (retired === environmentId) {
-      fail('The connection to the host changed during the attachment upload.')
+      fail(attachmentUploadConnectionChangedMessage())
     }
   })
   const stall = setTimeout(stalled, ATTACHMENT_STREAM_STALL_MS).unref()
@@ -81,7 +88,7 @@ export async function streamAgentSessionAttachmentUpload(
     }
     const onClose = (): void => {
       if (!ended) {
-        fail('The connection to the host closed during the attachment upload.')
+        fail(attachmentUploadConnectionClosedMessage())
       }
     }
     const stream = await subscribeRuntimeEnvironment(
@@ -104,7 +111,7 @@ export async function streamAgentSessionAttachmentUpload(
             return
           }
           if (event.type !== 'response') {
-            fail('The host sent an unexpected attachment upload reply.')
+            fail(attachmentUploadUnexpectedReplyMessage())
             return
           }
           const { response } = event
@@ -113,12 +120,12 @@ export async function streamAgentSessionAttachmentUpload(
             return
           }
           if (response._meta.runtimeId !== expectedEnvironmentRuntimeId) {
-            fail('The host restarted during the attachment upload.')
+            fail(attachmentUploadHostRestartedMessage())
             return
           }
           const reply = response.result
           if (typeof reply !== 'object' || reply === null || !('type' in reply)) {
-            fail('The host sent an unexpected attachment upload reply.')
+            fail(attachmentUploadUnexpectedReplyMessage())
             return
           }
           if (reply.type === 'start' && !started) {
@@ -137,7 +144,7 @@ export async function streamAgentSessionAttachmentUpload(
           } else if (reply.type === 'end' && started && acked === size) {
             ended = true
           } else {
-            fail('The host sent an unexpected attachment upload reply.')
+            fail(attachmentUploadUnexpectedReplyMessage())
             return
           }
           stall.refresh()
@@ -159,7 +166,7 @@ export async function streamAgentSessionAttachmentUpload(
         await waitFor(() => next - acked <= ATTACHMENT_STREAM_WINDOW_BYTES)
         sent = next
         if (!stream.sendBinary(bytes)) {
-          throw new Error('The connection to the host closed during the attachment upload.')
+          throw new Error(attachmentUploadConnectionClosedMessage())
         }
       },
       signal,

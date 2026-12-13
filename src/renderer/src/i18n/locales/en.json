@@ -29198,6 +29198,16 @@
       "removedOne": "1 hidden character removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
       "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
       "listSeparator": ", "
+    },
+    "attachments": {
+      "upload": {
+        "hostStoppedReceiving": "The host stopped receiving the attachment.",
+        "connectionChanged": "The connection to the host changed during the attachment upload.",
+        "connectionClosed": "The connection to the host closed during the attachment upload.",
+        "unexpectedReply": "The host sent an unexpected attachment upload reply.",
+        "hostRestarted": "The host restarted during the attachment upload.",
+        "overLimit": "'{{fileName}}' is {{fileSize}}, over the {{limit}} chat attachment limit"
+      }
     }
   },
   "quitAndStopAllSessions": {

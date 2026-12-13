@@ -32,11 +32,11 @@ import {
 } from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
 import { stageOneSourceForRuntimeUpload } from '../filesystem/imports/filesystem-runtime-upload-staging'
 import { streamExternalFileSlices } from '../runtime-transfers/runtime-upload-file-stream'
-import { formatByteCeiling } from '../runtime-transfers/runtime-import-limits'
 import {
   ATTACHMENT_STREAM_FRAME_BYTES,
   ATTACHMENT_STREAM_WINDOW_FRAMES
 } from '../../../shared/agent-session/agent-session-attachment-upload-stream'
+import { attachmentUploadOverLimitMessage } from './agent-session-attachment-upload-copy'
 import {
   streamAgentSessionAttachmentUpload,
   type AttachmentUploadBody
@@ -276,7 +276,11 @@ export async function uploadExternalPathsToAgentSessionAttachments(
         return () => result.skipped.push({ sourcePath, reason: 'unsupported', sourceIndex })
       }
       if (entry.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-        const reason = `'${basename(sourcePath)}' is ${formatByteCeiling(entry.byteLength)}, over the ${formatByteCeiling(AGENT_SESSION_ATTACHMENT_MAX_BYTES)} chat attachment limit`
+        const reason = attachmentUploadOverLimitMessage(
+          basename(sourcePath),
+          entry.byteLength,
+          AGENT_SESSION_ATTACHMENT_MAX_BYTES
+        )
         return () => result.failed.push({ sourcePath, reason, sourceIndex })
       }
       try {

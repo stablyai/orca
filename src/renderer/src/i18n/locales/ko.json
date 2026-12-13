@@ -29161,6 +29161,16 @@
       "removedOne": "보이지 않는 문자 1개를 제거했습니다({{kinds}}). 이런 문자에는 화면에 표시되지 않는 지시가 담길 수 있습니다.",
       "removedMany": "보이지 않는 문자 {{count}}개를 제거했습니다({{kinds}}). 이런 문자에는 화면에 표시되지 않는 지시가 담길 수 있습니다.",
       "listSeparator": ", "
+    },
+    "attachments": {
+      "upload": {
+        "hostStoppedReceiving": "호스트가 첨부 파일 수신을 중단했습니다.",
+        "connectionChanged": "첨부 파일을 업로드하는 동안 호스트 연결이 변경되었습니다.",
+        "connectionClosed": "첨부 파일을 업로드하는 동안 호스트 연결이 닫혔습니다.",
+        "unexpectedReply": "호스트가 첨부 파일 업로드에 대해 예기치 않은 응답을 보냈습니다.",
+        "hostRestarted": "첨부 파일을 업로드하는 동안 호스트가 다시 시작되었습니다.",
+        "overLimit": "'{{fileName}}' 파일의 크기({{fileSize}})가 채팅 첨부 용량 한도({{limit}})를 초과합니다"
+      }
     }
   },
   "runtime": {

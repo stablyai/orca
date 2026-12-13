@@ -28809,6 +28809,16 @@
       "removedOne": "1 gizli karakter kaldırıldı ({{kinds}}). Gizli karakterler göremediğiniz talimatlar içerebilir.",
       "removedMany": "{{count}} gizli karakter kaldırıldı ({{kinds}}). Gizli karakterler göremediğiniz talimatlar içerebilir.",
       "listSeparator": ", "
+    },
+    "attachments": {
+      "upload": {
+        "hostStoppedReceiving": "Ana makine eki almayı durdurdu.",
+        "connectionChanged": "Ek yüklenirken ana makineyle bağlantı değişti.",
+        "connectionClosed": "Ek yüklenirken ana makineyle bağlantı kapandı.",
+        "unexpectedReply": "Ana makine ek yüklemesi için beklenmeyen bir yanıt gönderdi.",
+        "hostRestarted": "Ek yüklenirken ana makine yeniden başlatıldı.",
+        "overLimit": "'{{fileName}}' dosyası {{fileSize}} boyutunda ve {{limit}} sohbet eki sınırını aşıyor"
+      }
     }
   },
   "quitAndStopAllSessions": {

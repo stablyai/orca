@@ -29694,6 +29694,16 @@
       "removedOne": "1 caractère masqué supprimé ({{kinds}}). Les caractères masqués peuvent contenir des instructions invisibles.",
       "removedMany": "{{count}} caractères masqués supprimés ({{kinds}}). Les caractères masqués peuvent contenir des instructions invisibles.",
       "listSeparator": ", "
+    },
+    "attachments": {
+      "upload": {
+        "hostStoppedReceiving": "L'hôte a cessé de recevoir la pièce jointe.",
+        "connectionChanged": "La connexion à l'hôte a changé pendant l'envoi de la pièce jointe.",
+        "connectionClosed": "La connexion à l'hôte s'est fermée pendant l'envoi de la pièce jointe.",
+        "unexpectedReply": "L'hôte a envoyé une réponse inattendue lors de l'envoi de la pièce jointe.",
+        "hostRestarted": "L'hôte a redémarré pendant l'envoi de la pièce jointe.",
+        "overLimit": "« {{fileName}} » fait {{fileSize}}, ce qui dépasse la limite de {{limit}} pour les pièces jointes du chat"
+      }
     }
   },
   "runtime": {

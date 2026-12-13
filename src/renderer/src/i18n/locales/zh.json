@@ -28809,6 +28809,16 @@
       "removedOne": "已移除 1 个隐藏字符（{{kinds}}）。隐藏字符可能包含你看不到的指令。",
       "removedMany": "已移除 {{count}} 个隐藏字符（{{kinds}}）。隐藏字符可能包含你看不到的指令。",
       "listSeparator": "、"
+    },
+    "attachments": {
+      "upload": {
+        "hostStoppedReceiving": "主机已停止接收该附件。",
+        "connectionChanged": "上传附件期间与主机的连接已更改。",
+        "connectionClosed": "上传附件期间与主机的连接已关闭。",
+        "unexpectedReply": "主机返回了意外的附件上传响应。",
+        "hostRestarted": "上传附件期间主机已重新启动。",
+        "overLimit": "“{{fileName}}”大小为 {{fileSize}}，超过了 {{limit}} 的聊天附件上限"
+      }
     }
   },
   "quitAndStopAllSessions": {

@@ -28871,6 +28871,16 @@
       "removedOne": "已移除 1 個隱藏字元（{{kinds}}）。隱藏字元可能夾帶你看不見的指示。",
       "removedMany": "已移除 {{count}} 個隱藏字元（{{kinds}}）。隱藏字元可能夾帶你看不見的指示。",
       "listSeparator": "、"
+    },
+    "attachments": {
+      "upload": {
+        "hostStoppedReceiving": "主機已停止接收該附件。",
+        "connectionChanged": "上傳附件期間與主機的連線已變更。",
+        "connectionClosed": "上傳附件期間與主機的連線已關閉。",
+        "unexpectedReply": "主機傳回了非預期的附件上傳回應。",
+        "hostRestarted": "上傳附件期間主機已重新啟動。",
+        "overLimit": "「{{fileName}}」大小為 {{fileSize}}，超過 {{limit}} 的聊天附件大小上限"
+      }
     }
   },
   "quitAndStopAllSessions": {
