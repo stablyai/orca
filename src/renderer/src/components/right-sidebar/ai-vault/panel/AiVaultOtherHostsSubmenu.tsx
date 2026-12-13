@@ -78,7 +78,7 @@ export function AiVaultOtherHostsSubmenu({
             'Other configured hosts'
           )}
         </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent className="min-w-44 max-w-64">
+        <DropdownMenuSubContent scrollable className="min-w-44 max-w-64">
           <AiVaultOtherHostsSubmenuContent
             executionHostScope={executionHostScope}
             options={options}
