@@ -598,6 +598,7 @@
 2 src/main/ipc/pty/ipc/pty-management.ts
 1 src/main/ipc/pty/provider/local-configure.ts
 1 src/main/ipc/pty/register-handlers.ts
+1 src/main/ipc/pty/register-headless-runtime.ts
 1 src/main/ipc/pty/spawn/spawn-begin.ts
 1 src/main/ipc/pty/spawn/spawn-options-assembly.ts
 1 src/main/ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers.ts # diagnostics charge moved from direct registration; the module imports on first invoke, so mkdirSync never runs at boot
@@ -1350,7 +1351,7 @@
 1 src/main/webhooks/webhook-call-runs.ts
 1 src/main/webhooks/webhook-host-ledger.ts
 2 src/main/webhooks/webhook-host-newer-agent-hooks.ts # the ledger's two secure writes, moved out of webhook-host-ledger.ts (its count dropped by 2)
-4 src/main/window/attach-main-window-services.ts
+5 src/main/window/attach-main-window-services.ts
 2 src/main/window/createMainWindow.ts # superseded-session unlink on a rare memory-only sign-in or rotation stays ordered with the sync saves, sign-out and quit flush (#44285)
 3 src/main/window/desktop-integration/app-icon.ts
 1 src/main/window/desktop-integration/custom-app-icon.ts
