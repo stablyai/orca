@@ -42,7 +42,7 @@ const draftBox = () => screen.findByPlaceholderText<HTMLTextAreaElement>('Inline
 async function writeInlineComment(body: string): Promise<void> {
   openTab(/Files/)
   fireEvent.change(await draftBox(), { target: { value: body } })
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'a.ts' } })
+  fireEvent.change(screen.getByRole('combobox', { name: 'File' }), { target: { value: 'a.ts' } })
   fireEvent.change(screen.getByPlaceholderText('Line'), { target: { value: '1' } })
 }
 
