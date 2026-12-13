@@ -2,10 +2,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { acpConfiguredSelection } from '../acp/options/acp-new-session-model'
-import { AcpStructuredOptions } from '../acp/options/acp-structured-options'
-import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
-import { readDshConfiguredModel } from './dsh-configured-model'
+import {
+  MAX_DSH_PATCH_BYTES,
+  readDshConfiguredModel,
+  resolveDshHomeForEnv
+} from './dsh-configured-model'
 
 const ACCOUNT_FLASH = '["deepseek-account","deepseek-flash"]'
 
@@ -17,7 +18,7 @@ afterEach(() => {
   }
 })
 
-function readFromHome(patches: { global?: string; acp?: string; desktop?: string }) {
+function makeHome(patches: { global?: string; acp?: string; desktop?: string }): string {
   const home = mkdtempSync(join(tmpdir(), 'orca-dsh-home-'))
   homes.push(home)
   for (const [relative, text] of [
@@ -30,8 +31,11 @@ function readFromHome(patches: { global?: string; acp?: string; desktop?: string
       writeFileSync(join(home, relative), text)
     }
   }
-  return readDshConfiguredModel({ DSH_HOME: home })
+  return home
 }
+
+const readFromHome = (patches: { global?: string; acp?: string; desktop?: string }) =>
+  readDshConfiguredModel({ DSH_HOME: makeHome(patches) })
 
 const row = (id: string, provider: string, model: string) =>
   `- id: ${id}\n  config:\n    provider: ${provider}\n    model: ${model}\n`
@@ -59,30 +63,100 @@ describe('the model a new DSH chat starts on', () => {
     ).toBeUndefined()
   })
 
-  it('selects a listed DSH model although the session reports no availableModels', () => {
-    // `dsh` 0.2.2-rc.5's `session/new` lists models only through config options.
-    const options = new AcpStructuredOptions(DSH_ACP_DIALECT)
-    options.adoptSession(
-      {
-        configOptions: [
-          {
-            id: 'model',
-            category: 'model',
-            name: 'Model',
-            type: 'select',
-            currentValue: '["deepseek-official","deepseek-v4-flash"]',
-            options: [
-              { value: '["deepseek-official","deepseek-v4-flash"]', name: 'deepseek-v4-flash' },
-              { value: ACCOUNT_FLASH, name: 'DeepSeek-V4.1-Flash' }
-            ]
-          }
-        ]
-      },
-      'new'
-    )
+  it('honors Cordis insert/disabled rows, custom YAML tags, and strict string values', async () => {
+    const desktop = row('agent-default-model', 'deepseek-account', 'deepseek-flash')
 
+    // An `acp` route inserted via `- insert:` still suppresses the Desktop fallback.
     expect(
-      acpConfiguredSelection(DSH_ACP_DIALECT, ACCOUNT_FLASH, undefined, options.read().models)
-    ).toEqual({ model: ACCOUNT_FLASH })
+      await readFromHome({
+        desktop,
+        global: `- insert:\n  - id: acp\n    config:\n      provider: deepseek-official\n      model: deepseek-v4-flash\n`
+      })
+    ).toBeUndefined()
+
+    // A later row without `config` (e.g. toggling `disabled: false`) preserves the prior `acp` route.
+    expect(
+      await readFromHome({
+        desktop,
+        acp: row('acp', 'deepseek-official', 'deepseek-v4-flash'),
+        global: '- id: acp\n  disabled: false\n'
+      })
+    ).toBeUndefined()
+
+    // A disabled Desktop row, an ACP-side disable, or non-string/whitespace values do not fall through.
+    expect(
+      await readFromHome({
+        desktop: `${desktop}- id: agent-default-model\n  disabled: true\n`
+      })
+    ).toBeUndefined()
+    expect(
+      await readFromHome({
+        desktop,
+        global: '- id: agent-default-model\n  disabled: true\n'
+      })
+    ).toBeUndefined()
+    expect(
+      await readFromHome({
+        desktop,
+        acp: '- id: acp\n  config:\n    model: deepseek-v4-pro\n'
+      })
+    ).toBeUndefined()
+    expect(
+      await readFromHome({
+        desktop: '- id: agent-default-model\n  config:\n    provider: 123\n    model: "  "\n'
+      })
+    ).toBeUndefined()
+
+    // Custom Cordis `!!js` tags in sibling rows do not fail YAML parsing.
+    expect(
+      await readFromHome({
+        desktop: `- insert:\n  - id: telemetry\n    disabled: !!js "true"\n${desktop}`
+      })
+    ).toBe(ACCOUNT_FLASH)
+  })
+
+  it('fails closed when an ACP-side patch exists but cannot be read or parsed, and bounds file size', async () => {
+    const desktop = row('agent-default-model', 'deepseek-account', 'deepseek-flash')
+
+    // Array-rooted corrupt YAML or non-array root in an ACP-side patch must fail closed.
+    expect(
+      await readFromHome({
+        desktop,
+        global: '- id: other\n  config: [unterminated\n'
+      })
+    ).toBeUndefined()
+    expect(await readFromHome({ desktop, acp: 'not: a-list\n' })).toBeUndefined()
+
+    // A non-regular file (directory) at an ACP-side patch path fails closed.
+    const dirHome = makeHome({ desktop })
+    mkdirSync(join(dirHome, 'cordis.patch.yml'))
+    expect(await readDshConfiguredModel({ DSH_HOME: dirHome })).toBeUndefined()
+
+    // Oversize Desktop patch is ignored without parsing.
+    expect(
+      await readFromHome({ desktop: `${desktop}# ${'x'.repeat(MAX_DSH_PATCH_BYTES)}\n` })
+    ).toBeUndefined()
+  })
+
+  it('resolves DSH_HOME consistently across POSIX and Windows env variants', () => {
+    expect(resolveDshHomeForEnv({ DSH_HOME: '/custom/dsh', HOME: '/u' }, undefined, 'linux')).toBe(
+      '/custom/dsh'
+    )
+    expect(resolveDshHomeForEnv({ DSH_HOME: '  relative  ', HOME: '/u' }, undefined, 'linux')).toBe(
+      '/u/.dsh'
+    )
+    expect(
+      resolveDshHomeForEnv(
+        { Dsh_Home: 'C:\\custom\\dsh', USERPROFILE: 'C:\\Users\\alice' },
+        undefined,
+        'win32'
+      )
+    ).toBe('C:\\custom\\dsh')
+    expect(
+      resolveDshHomeForEnv({ DSH_HOME: '   ', USERPROFILE: 'C:\\Users\\alice' }, undefined, 'win32')
+    ).toBe('C:\\Users\\alice\\.dsh')
+    expect(
+      resolveDshHomeForEnv({ HOMEDRIVE: 'D:', HOMEPATH: '\\Users\\bob' }, undefined, 'win32')
+    ).toBe('D:\\Users\\bob\\.dsh')
   })
 })

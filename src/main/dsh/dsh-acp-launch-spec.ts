@@ -12,7 +12,7 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
-import { readDshConfiguredModel } from './dsh-configured-model'
+import { readDshConfiguredModel, resolveDshHomeForEnv } from './dsh-configured-model'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -23,11 +23,6 @@ const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
       targetless: [],
       markers: ['-r', '--resume']
     })
-}
-
-function resolveDshHomeForEnv(env: Readonly<Record<string, string>>, homePath: string): string {
-  const configured = env.DSH_HOME?.trim()
-  return configured ? configured : join(homePath, '.dsh')
 }
 
 function dshInstallDirectories(input: {
