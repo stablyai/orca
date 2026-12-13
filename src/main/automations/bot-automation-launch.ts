@@ -4,6 +4,7 @@ import type {
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import * as facts from './bot-automation-launch-facts'
+import { notStartedCard } from './bot-automation-not-started-card'
 import { onceDueAt } from '../../shared/automation-once'
 import { automationRunMemoryLabel } from '../bots/bot-turn-source'
 import { automationRunOperationId } from './launch/automation-run-operation'
@@ -24,7 +25,6 @@ import {
 import { captureAutomationRunMessage } from './automation-run-message-capture'
 import type { BotRunFields } from '../bots/bot-run-message-body'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
-import { BotSessionRefusedError } from '../bots/bot-session-refused-error'
 import { AutomationLaunchWithdrawnError } from './launch/automation-launch-gate'
 
 /** Where a bot run's prompt goes; each resolves to the structured session and message that took it. */
@@ -329,15 +329,7 @@ export function createBotAutomationDispatcher(
         automation,
         automationRun && {
           destination,
-          card: {
-            kind: 'automation-run-not-started',
-            run: automationRun,
-            actsFor,
-            error: facts.notStartedError(error),
-            ...(error instanceof BotSessionRefusedError ? { refusal: error.data.refusal } : {}),
-            text,
-            at: Date.now()
-          }
+          card: notStartedCard({ run: automationRun, actsFor, text }, error)
         }
       )
       throw facts.failedPullRequestChat(error, prChat, target, sessions.readCreatedConversation)
