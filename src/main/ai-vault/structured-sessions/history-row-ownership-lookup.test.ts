@@ -56,3 +56,56 @@ describe('parseResumeInvocations for qwen-code', () => {
     expect(targets(command)).toEqual(expected)
   })
 })
+
+describe('parseResumeInvocations for Claude and CodeBuddy --fork-session and --session-id', () => {
+  it('treats --fork-session without --session-id as a new conversation', () => {
+    expect(targets('claude --resume sess-1 --fork-session')).toEqual([])
+    expect(targets('claude --continue --fork-session')).toEqual([])
+    expect(targets('claude --fork-session --resume sess-1')).toEqual([])
+  })
+
+  it('targets --session-id instead of the resumed source when forking', () => {
+    expect(targets('claude --resume sess-1 --fork-session --session-id sess-2')).toEqual([
+      { provider: 'claude', target: 'sess-2' }
+    ])
+    expect(targets('claude --resume sess-1 --fork-session --session-id=sess-2')).toEqual([
+      { provider: 'claude', target: 'sess-2' }
+    ])
+    expect(targets('claude --continue --fork-session --session-id sess-2')).toEqual([
+      { provider: 'claude', target: 'sess-2' }
+    ])
+    expect(targets('codebuddy --resume sess-1 --fork-session --session-id sess-2')).toEqual([
+      { provider: 'codebuddy', target: 'sess-2' }
+    ])
+  })
+
+  it('treats a CodeBuddy fork without a --resume ID as a new conversation', () => {
+    expect(targets('codebuddy --continue --fork-session --session-id=sess-2')).toEqual([])
+    expect(targets('codebuddy --session-id sess-2 --fork-session')).toEqual([])
+  })
+
+  it('targets standalone --session-id invocations', () => {
+    expect(targets('claude --session-id sess-2')).toEqual([
+      { provider: 'claude', target: 'sess-2' }
+    ])
+    expect(targets('codebuddy --session-id sess-2')).toEqual([
+      { provider: 'codebuddy', target: 'sess-2' }
+    ])
+    expect(targets('codebuddy -r sess-1 --session-id sess-2')).toEqual([
+      { provider: 'codebuddy', target: 'sess-2' }
+    ])
+  })
+})
+
+describe('parseResumeInvocations CLI command aliases', () => {
+  it.each([
+    ['dsh-tui --backend=dsh --resume sess-1', 'dsh', 'sess-1'],
+    ['dsh-tui.exe --backend=dsh --resume sess-1', 'dsh', 'sess-1'],
+    ['dst --resume sess-1', 'dsh', 'sess-1'],
+    ['kimi-code --session sess-1', 'kimi', 'sess-1'],
+    ['cbc --resume sess-1', 'codebuddy', 'sess-1'],
+    ['qodercn --resume sess-1', 'qoder-cn', 'sess-1']
+  ] as const)('matches %s to provider %s', (command, provider, target) => {
+    expect(targets(command)).toEqual([{ provider, target }])
+  })
+})

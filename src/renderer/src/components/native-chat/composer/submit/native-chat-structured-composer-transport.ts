@@ -25,6 +25,8 @@ export type NativeChatStructuredComposerTransport = {
   capturePresentation: CaptureStructuredAgentSessionPresentation
   /** The chat's agent; mode-command vs same-named-skill collision checks read it. */
   agent?: AgentType
+  /** A group addresses a quoted reply before the composer adds its quote. */
+  addressReply?: (text: string, botId?: string) => { text: string } | { error: string }
   conversationCommands?: readonly AgentSessionConversationCommand[]
   compactInstructions?: boolean
   send: (

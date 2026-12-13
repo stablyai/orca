@@ -123,7 +123,7 @@ describe('checkAgentCliUpdatesOnOpen', () => {
       .mockResolvedValueOnce({ ok: true })
     const store = createTestStore()
     await store.getState().checkAgentCliUpdates(LOCAL)
-    vi.setSystemTime(Date.now() + 1_000)
+    vi.setSystemTime(Date.now() + 11_000)
     await store
       .getState()
       .checkAgentCliUpdatesOnOpen(LOCAL, { agents: ['codex'], refreshModelList: true })
@@ -151,6 +151,54 @@ describe('checkAgentCliUpdatesOnOpen', () => {
       runs: {},
       updated: { codex: true }
     })
+  })
+
+  it('lets a full check inside the open interval answer a scoped picker check', async () => {
+    let answer = (): void => {}
+    callRuntimeRpc.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ updates: [stale] })
+        })
+    )
+    const store = createTestStore()
+    const scoped = { agents: ['claude'], refreshModelList: true } as const
+    const full = store.getState().checkAgentCliUpdates(LOCAL)
+    vi.setSystemTime(Date.now() + 1_000)
+    let joined = false
+    const open = store
+      .getState()
+      .checkAgentCliUpdatesOnOpen(LOCAL, scoped)
+      .then(() => {
+        joined = true
+      })
+    await Promise.resolve()
+    expect(joined).toBe(false)
+    answer()
+    await Promise.all([full, open])
+    await store.getState().checkAgentCliUpdatesOnOpen(LOCAL, scoped)
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(1)
+
+    // Past the open interval the picker asks for its own agent again.
+    callRuntimeRpc.mockResolvedValue({ updates: [] })
+    vi.setSystemTime(Date.now() + 10_000)
+    await store.getState().checkAgentCliUpdatesOnOpen(LOCAL, scoped)
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(2)
+    expect(callRuntimeRpc).toHaveBeenLastCalledWith(
+      LOCAL,
+      'agentCliUpdate.check',
+      { agents: ['claude'], refreshModelList: true },
+      expect.anything()
+    )
+
+    // A full check that failed answers for no one.
+    callRuntimeRpc
+      .mockRejectedValueOnce(new Error('unavailable'))
+      .mockResolvedValue({ updates: [] })
+    vi.setSystemTime(Date.now() + 11 * 60_000)
+    await store.getState().checkAgentCliUpdates(LOCAL)
+    await store.getState().checkAgentCliUpdatesOnOpen(LOCAL, scoped)
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(4)
   })
 })
 
@@ -318,6 +366,7 @@ describe('runAgentCliUpdate', () => {
 
   it('filters atLatest by eligible agents so an older full check cannot clear a superseded agent failed run', async () => {
     callRuntimeRpc.mockReset()
+    vi.useFakeTimers({ toFake: ['Date'] })
     let settleFull!: (value: unknown) => void
     callRuntimeRpc
       .mockImplementationOnce(() => new Promise((r) => (settleFull = r)))
@@ -333,6 +382,8 @@ describe('runAgentCliUpdate', () => {
       ])
     })
     const oldFull = store.getState().checkAgentCliUpdates(target)
+    // Past the open interval, so the picker asks on its own while the full check is still out.
+    vi.setSystemTime(Date.now() + 11_000)
     await store
       .getState()
       .checkAgentCliUpdatesOnOpen(target, { agents: ['claude'], refreshModelList: true })

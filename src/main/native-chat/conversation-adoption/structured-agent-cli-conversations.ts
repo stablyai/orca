@@ -7,7 +7,10 @@ import {
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { TUI_AGENT_CONFIG } from '../../../shared/agent-launch/catalog/tui-agent-config'
+import {
+  getTuiAgentDetectCommands,
+  TUI_AGENT_CONFIG
+} from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { sessionIdFromFileName } from '../../ai-vault/parsing/session-scanner-accumulator'
 
 export type StructuredAgentTranscriptImportSettings = {
@@ -112,10 +115,16 @@ export function sessionHistoryBinaryNames(history: StructuredAgentSessionHistory
   const agents: readonly TuiAgent[] = history.resumeAgents?.length
     ? [...new Set<TuiAgent>([...history.rowAgents, ...history.resumeAgents])]
     : history.rowAgents
-  return agents.flatMap((agent) => {
-    const binary = TUI_AGENT_CONFIG[agent].expectedProcess.toLowerCase()
-    return [binary, `${binary}.exe`]
-  })
+  const binaries = new Set<string>()
+  for (const agent of agents) {
+    const config = TUI_AGENT_CONFIG[agent]
+    for (const command of [config.expectedProcess, ...getTuiAgentDetectCommands(config)]) {
+      const binary = command.toLowerCase()
+      binaries.add(binary)
+      binaries.add(`${binary}.exe`)
+    }
+  }
+  return [...binaries]
 }
 
 /** Marker flags match case-insensitively; another option is never a target. */

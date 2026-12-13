@@ -29,6 +29,12 @@ export type OrcaProfileCloudSummary = {
   activeOrgId?: string
   activeOrgName?: string
   linkedAt: number
+  lastAgentCliLock?: {
+    profileId: string
+    userId: string
+    cloudProfileId: string
+    mode: 'not_governed' | 'member' | 'off' | 'remind' | 'auto' | 'unknown'
+  }
 }
 
 export type OrcaCloudOrgSummary = {

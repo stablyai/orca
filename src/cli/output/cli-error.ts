@@ -12,7 +12,7 @@ import {
 } from '../workspace-selection/selector-ambiguity-recovery'
 import type { RuntimeRpcFailure } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
-import { readableWslDistroCliRefusal } from '../hosts/wsl-distro-cli-refusal'
+import { readableCliErrorMessage } from './cli-error-explanations'
 import {
   resolveInvokedCliCommand,
   withInvokedCliCommandInErrorData,
@@ -72,9 +72,7 @@ export function cliErrorCode(error: unknown): string | undefined {
 }
 
 export function formatCliError(error: unknown, context: CliErrorContext = {}): string {
-  const message = withInvokedCliCommandInNextStep(
-    readableWslDistroCliRefusal(error instanceof Error ? error.message : String(error))
-  )
+  const message = withInvokedCliCommandInNextStep(readableCliErrorMessage(error))
   const selector = contextRecovery(error, context)
   const workspaceChoices =
     error instanceof RuntimeClientError &&

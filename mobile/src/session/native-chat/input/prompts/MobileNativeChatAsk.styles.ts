@@ -70,6 +70,12 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.xsm
   },
+  titleRowFlush: {
+    minHeight: 24,
+    gap: spacing.sm,
+    paddingHorizontal: 0,
+    paddingVertical: 0
+  },
   titleMark: {
     width: PROMPT_CARD_MARK_SLOT,
     height: type.rowTitle.lineHeight,

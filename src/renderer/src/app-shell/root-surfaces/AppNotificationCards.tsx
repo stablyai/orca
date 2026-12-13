@@ -1,5 +1,8 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { resolveAgentCliUpdateMode } from '../../../../shared/updater/agent-cli-update-mode'
+import {
+  effectiveAgentCliUpdateMode,
+  agentCliPolicy
+} from '../../../../shared/updater/agent-cli-update-mode'
 import type { AppState } from '@/store/types'
 import { Suspense, type JSX } from 'react'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
@@ -35,8 +38,13 @@ const UnexpectedSignoutCard = lazy(() =>
 )
 
 // The CLI invitation is independent of the app updater's sidebar pill.
-function agentCliCardGate({ agentCliUpdates, settings }: AppState) {
+function agentCliCardGate({ agentCliUpdates, settings, orcaProfileAuthStatus }: AppState) {
   if (!agentCliUpdates.size) {
+    return null
+  }
+  const policy = agentCliPolicy(orcaProfileAuthStatus)
+  const mode = effectiveAgentCliUpdateMode(settings, policy)
+  if (mode === 'off') {
     return null
   }
   const local = agentCliUpdates.get('')
@@ -44,7 +52,8 @@ function agentCliCardGate({ agentCliUpdates, settings }: AppState) {
     local &&
     settings &&
     settings.agentCliUpdateMode === undefined &&
-    resolveAgentCliUpdateMode(settings) === 'remind' &&
+    policy === 'member' &&
+    mode === 'remind' &&
     !local.runs.claude &&
     !isPairedWebClientWindow() &&
     window.api?.agentCliAutoUpdate

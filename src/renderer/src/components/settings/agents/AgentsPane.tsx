@@ -1,3 +1,4 @@
+import { Lock } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { appStoreActions } from '@/store/actions'
@@ -7,7 +8,8 @@ import {
 } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
   agentCliUpdateSettingsForMode,
-  resolveAgentCliUpdateMode,
+  effectiveAgentCliUpdateMode,
+  agentCliPolicy,
   type AgentCliUpdateMode
 } from '../../../../../shared/updater/agent-cli-update-mode'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -81,7 +83,7 @@ export function AgentsPane({
 }: AgentsPaneProps): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <AgentLaunchSettingsSection
         settings={settings}
         updateSettings={updateSettings}
@@ -165,26 +167,41 @@ function AgentStatusHooksSetting({ settings, updateSettings }: AgentSettingProps
 export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps, 'settings'>) {
   const t = useTranslate()
   const [saving, setSaving] = useState(false)
-  const managed = useAppStore((s) =>
+  const paired = isPairedWebClientWindow()
+  const policy = useAppStore((s) => agentCliPolicy(s.orcaProfileAuthStatus))
+  const veto = useAppStore((s) =>
     managesUpdates(getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy)
   )
+  const locked = policy !== 'member'
   const title = getAgentCliUpdateCheckTitle(t)
-  const mode = resolveAgentCliUpdateMode(settings)
-  const paired = isPairedWebClientWindow()
-  const description = managed
-    ? t('agentCliUpdate.policy', 'Your team manages updates')
-    : mode === 'off'
-      ? t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
-      : mode === 'auto' && !paired
-        ? getAgentCliUpdateCheckDescription(t)
-        : t('agentCliUpdate.remindHelp', 'Show a reminder when updates are available')
+  const mode = effectiveAgentCliUpdateMode(settings, policy)
+  const description = locked ? (
+    <span className="inline-flex items-center gap-1">
+      <Lock aria-hidden className="size-3" />
+      {policy === 'pending'
+        ? t('agentCliUpdate.waiting', 'Waiting for team policy')
+        : t('agentCliUpdate.managed', 'Managed by your team')}
+    </span>
+  ) : veto ? (
+    t('agentCliUpdate.policy', 'Your team manages updates')
+  ) : mode === 'off' ? (
+    t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
+  ) : mode === 'auto' && !paired ? (
+    getAgentCliUpdateCheckDescription(t)
+  ) : (
+    t('agentCliUpdate.remindHelp', 'Show a reminder when updates are available')
+  )
   const labels = {
     off: t('settings.automaticUpdates.modeOff', 'Off'),
     remind: t('agentCliUpdate.remind', 'Update reminder'),
     auto: t('agentCliUpdate.auto', 'Auto-update')
   }
-  const modes: AgentCliUpdateMode[] = paired ? ['off', 'remind'] : ['off', 'remind', 'auto']
+  const modes: AgentCliUpdateMode[] =
+    paired && !locked ? ['off', 'remind'] : ['off', 'remind', 'auto']
   const select = async (next: AgentCliUpdateMode) => {
+    if (locked || agentCliPolicy(useAppStore.getState().orcaProfileAuthStatus) !== 'member') {
+      return
+    }
     setSaving(true)
     try {
       await appStoreActions.updateSettingsOrThrow(
@@ -209,12 +226,12 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
             size="sm"
             wrap
             ariaLabel={title}
-            value={paired && mode === 'auto' ? 'remind' : mode}
+            value={paired && !locked && mode === 'auto' ? 'remind' : mode}
             onChange={select}
             options={modes.map((value) => ({
               value,
               label: labels[value],
-              disabled: saving || (value === 'auto' && managed)
+              disabled: locked || saving || (value === 'auto' && veto)
             }))}
           />
         }

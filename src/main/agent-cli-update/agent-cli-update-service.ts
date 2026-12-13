@@ -2,7 +2,11 @@
 
 import { installedVersion, forgetInstalledVersion } from './agent-cli-installed-version'
 import { homedir } from 'node:os'
-import { resolveAgentCliUpdateMode } from '../../shared/updater/agent-cli-update-mode'
+import {
+  getActiveAgentCliPolicy,
+  captureAgentCliPolicy
+} from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { effectiveAgentCliUpdateMode } from '../../shared/updater/agent-cli-update-mode'
 import {
   isAgentCliUpdateAgent,
   LEGACY_AGENT_CLI_UPDATE_AGENTS,
@@ -35,11 +39,10 @@ import {
 import { checkThroughGate, updateThroughGate } from './agent-cli-update-gate'
 import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
-import { plainUpdaterOutput } from './agent-cli-updater-output'
+import { manualUpdateResult } from './agent-cli-updater-output'
 import { agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
-import { agentCliVersionReadNote } from './agent-cli-version-read-note'
 
 export {
   announceAgentCliUpdatesFinished,
@@ -55,6 +58,7 @@ type AutoUpdate = {
   cli: OwnAgentCli
   targetVersion: string
   signal: AbortSignal
+  valid: () => boolean
   onStart: () => void
   admit: (cli: OwnAgentCli, version: string) => Promise<boolean>
 }
@@ -141,7 +145,11 @@ export async function checkAgentCliUpdates(
   requested: readonly string[] = LEGACY_AGENT_CLI_UPDATE_AGENTS,
   options?: { refreshModelList?: boolean }
 ): Promise<AgentCliUpdateCheckResult & { current: AgentCliUpdateAgent[] }> {
-  if (resolveAgentCliUpdateMode(settings) === 'off') {
+  const fence = captureAgentCliPolicy()
+  const disabled = () =>
+    fence !== captureAgentCliPolicy() ||
+    effectiveAgentCliUpdateMode(settings, getActiveAgentCliPolicy()) === 'off'
+  if (disabled()) {
     return { updates: [], current: [] }
   }
   const agents = [...new Set(requested)].filter(
@@ -154,6 +162,9 @@ export async function checkAgentCliUpdates(
   let list: AgentCliModelRequirementList | undefined
   if (options?.refreshModelList) {
     const refreshed = await refreshModelRequirementsOnDemand()
+    if (disabled()) {
+      return { updates: [], current: [] }
+    }
     list = refreshed.list
     if (refreshed.changed) {
       invalidateAgentCliReleaseCache()
@@ -165,13 +176,16 @@ export async function checkAgentCliUpdates(
   try {
     const reads = await Promise.all(agents.map((agent) => sharedCheck(agent, settings, list)))
     // An agent updated while this was out is read again, after its update.
-    while (call.updated.size > 0) {
+    while (call.updated.size > 0 && !disabled()) {
       const again = [...call.updated]
       call.updated.clear()
       const fresh = await Promise.all(again.map((agent) => sharedCheck(agent, settings)))
       again.forEach((agent, index) => {
         reads[agents.indexOf(agent)] = fresh[index]
       })
+    }
+    if (disabled()) {
+      return { updates: [], current: [] }
     }
     const channelLags = reads.flatMap((read) => (read?.channelLag ? [read.channelLag] : []))
     return {
@@ -230,15 +244,16 @@ async function updateAgentCli(
   const release = await installers.acquire(() => (run.manual ? 0 : 1), run.auto?.signal)
   try {
     const { auto } = run
-    if (
-      auto &&
-      (!version || auto.signal.aborted || !(await auto.admit(cli, version)) || auto.signal.aborted)
-    ) {
+    const valid = () => !auto || (run.auto === auto && auto.valid() && !auto.signal.aborted)
+    if (auto && (!version || !valid() || !(await auto.admit(cli, version)) || !valid())) {
       return { ok: false, output: 'Update deferred' }
     }
-    run.started = true
-    run.auto?.onStart()
     result = await runAgentCliUpdater({
+      valid,
+      onStart: () => {
+        run.started = true
+        run.auto?.onStart()
+      },
       program: cli.program,
       args: plan.args,
       cwd: homedir(),
@@ -266,29 +281,8 @@ async function updateAgentCli(
     }
     return { ok: true }
   }
-  // Spinners and colours mean nothing outside a terminal; every client shows this as plain text.
-  const output = [result.stdout, result.stderr, result.stoppedBecause ?? '']
-    .map((text) => plainUpdaterOutput(text))
-    .filter(Boolean)
-    .join('\n')
   const latest = after ? await latestRelease(agent, after, updated.realPath, updated.env) : null
-  // The version decides when readable: a failed run that leaves the CLI at the latest release is done
-  // (e.g. a wrapper around a desktop app's CLI), and a clean exit still behind it (e.g. Homebrew) is not.
-  const current =
-    after && latest
-      ? compareAppVersions(after, latest) >= 0
-      : result.code === 0 && result.stoppedBecause === null
-  if (current) {
-    return { ok: true }
-  }
-  // Names the copy Orca reads, so an update that landed in another install (e.g. one shadowed by an
-  // earlier PATH entry) is visible in the failure view.
-  const location =
-    updated.realPath === updated.program
-      ? updated.program
-      : `${updated.program} (${updated.realPath})`
-  const reads = agentCliVersionReadNote(agent, location, after, latest)
-  return { ok: false, output: [output, reads].filter(Boolean).join('\n\n'), command }
+  return manualUpdateResult(agent, updated, after, latest, result, command)
 }
 
 /** Joins an update of `agent` already running on this host. */
@@ -323,7 +317,7 @@ export function runAgentCliUpdate(
     return run.manual && !run.started ? updateAgentCli(agent, run.manual, run) : answer
   }).finally(() => {
     runs.delete(agent)
-    if (!auto || run.started) {
+    if (!run.auto) {
       notifyAgentCliUpdateFinished(agent)
     }
   })
