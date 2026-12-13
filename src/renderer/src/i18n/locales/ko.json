@@ -6210,7 +6210,8 @@
             "floatingTerminalNewActivity": "{{label}}, 새 활동",
             "4fba7dc1e7": "잔액 {{value0}}",
             "4025a6f62f": "무제한",
-            "a95969101f": "크레딧 {{value0}}",
+            "a95969101f_one": "크레딧 {{value0}}",
+            "a95969101f_other": "크레딧 {{value0}}",
             "codexSignInSuccess": "Codex에 로그인했습니다",
             "codexSignInError": "Codex 로그인에 실패했습니다. 다시 시도해 주세요.",
             "cursorUsageMenu": "Cursor 사용량",
@@ -6429,7 +6430,8 @@
             "473d45cd0f": "잔액 {{value0}}",
             "f21b2ba897": "크레딧",
             "56c0d70577": "무제한",
-            "87b5bda4d3": "크레딧 {{value0}} 사용 가능",
+            "87b5bda4d3_one": "크레딧 {{value0}} 사용 가능",
+            "87b5bda4d3_other": "크레딧 {{value0}} 사용 가능",
             "minimax": {
               "expired": {
                 "label": "로그인이 만료되었습니다",
