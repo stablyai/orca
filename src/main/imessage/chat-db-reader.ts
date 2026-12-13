@@ -13,7 +13,7 @@ import {
   type SelfChat
 } from './imessage-state'
 import { requireIMessageHost } from './imessage-switch'
-import { canonicalEmail, canonicalPeer } from '../../shared/imessage-address'
+import { canonicalPeer } from '../../shared/imessage-address'
 import { decodeBody, MAX_BODY_BYTES } from './text-codec'
 
 const APPLE_EPOCH_MS = Date.UTC(2001, 0, 1)
@@ -84,6 +84,7 @@ export function loadRows(
 ) {
   const { address } = target
   const login = target.dedicatedAccount ?? address
+  const destinations = new Set([login, ...(target.destinations ?? [])])
   const { db, chat } = source
   const envelopes = db.prepare(`SELECT m.ROWID AS id, m.guid, m.account, m.destination_caller_id,
     m.is_from_me, m.date, m.handle_id, h.id AS sender, h.service AS sender_service
@@ -108,8 +109,8 @@ export function loadRows(
       typeof row.guid !== 'string' ||
       !row.guid ||
       typeof row.date !== 'bigint' ||
-      canonicalEmail(row.destination_caller_id) !== login ||
-      (row.account && canonicalEmail(row.account) !== login)
+      !destinations.has(canonicalPeer(row.destination_caller_id) ?? '') ||
+      (row.account && !destinations.has(canonicalPeer(row.account) ?? ''))
     ) {
       continue
     }
@@ -178,8 +179,15 @@ export function scan(
       const { connected, cursor: previous, baseline: initial, file } = saved
       return snapshot(path, target, (source) => {
         const prior = { cursor: previous, baseline: initial, file }
-        const { cursor, baseline } = reconcileCursor(state, source, prior)
         const since = Math.max(connected, now - (reader.firstScan ? 120_000 : RECOVERY_MS))
+        const appleDate = (time: number) => BigInt(time - APPLE_EPOCH_MS) * 1000000n
+        const { cursor, baseline } = reconcileCursor(
+          state,
+          source,
+          prior,
+          appleDate(since),
+          appleDate(connected)
+        )
         if (reader.firstScan && since > connected) {
           state.prepare('UPDATE checkpoint SET connected=?').run(since)
         }
@@ -199,7 +207,7 @@ export function scan(
         const remember = state.prepare('INSERT OR IGNORE INTO missing_join VALUES (?,?)')
         for (const { id } of page) {
           if (!linked.get(id)) {
-            remember.run(id, now + 120_000)
+            remember.run(id, now + RECOVERY_MS)
           }
         }
         const late: SelfRow[] = []

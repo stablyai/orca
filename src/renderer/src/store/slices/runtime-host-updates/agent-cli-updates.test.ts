@@ -1,3 +1,4 @@
+import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AGENT_CLI_UPDATE_AGENTS,
@@ -9,6 +10,7 @@ import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/run
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import { agentCliUpdateHostTarget } from './agent-cli-updates'
+import { AGENT_CLI_UPDATE_RUN_TIMEOUT_MS } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 
 const { callRuntimeRpc } = vi.hoisted(() => ({ callRuntimeRpc: vi.fn() }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc }))
@@ -42,6 +44,26 @@ describe('checkAgentCliUpdatesOnOpen', () => {
     vi.setSystemTime(Date.now() + hour * 60 * 60_000)
   })
   afterEach(() => vi.useRealTimers())
+
+  it('keeps remote answers and checks when local consent is off', async () => {
+    const store = createTestStore()
+    store.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'other' })])
+    store.setState({
+      settings: createGlobalSettingsFixture({ agentCliUpdateMode: 'off' }),
+      runtimeStatusByEnvironmentId: new Map([['other', hostStatus()]]),
+      agentCliUpdates: new Map([
+        ['', listed],
+        ['other', listed]
+      ])
+    })
+    store.getState().clearAgentCliUpdates()
+    expect([...store.getState().agentCliUpdates.keys()]).toEqual(['other'])
+    callRuntimeRpc.mockResolvedValue({ updates: [{ ...stale, latestVersion: '3.0.0' }] })
+    await store.getState().checkAgentCliUpdates(LOCAL)
+    await store.getState().checkAgentCliUpdates(agentCliUpdateHostTarget('other'))
+    expect(callRuntimeRpc).toHaveBeenCalledOnce()
+    expect(store.getState().agentCliUpdates.get('other')?.updates[0]?.latestVersion).toBe('3.0.0')
+  })
 
   it('only signals a fresh check for a successful scheduled request', async () => {
     const store = createTestStore()
@@ -283,7 +305,7 @@ describe('runAgentCliUpdate', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(store.getState().agentCliUpdates.get('')?.runs.claude?.phase).toBe('running')
 
-    await vi.advanceTimersByTimeAsync(12 * 60_000)
+    await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS)
 
     expect(await run).toBe(false)
     expect(store.getState().agentCliUpdates.get('')?.runs.claude?.phase).toBe('failed')
@@ -301,7 +323,7 @@ describe('runAgentCliUpdate', () => {
     const store = createTestStore()
     store.setState({ agentCliUpdates: new Map([['', listed]]) })
     const run = store.getState().runAgentCliUpdate(LOCAL, 'claude')
-    await vi.advanceTimersByTimeAsync(12 * 60_000)
+    await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS)
     expect(await run).toBe(false)
 
     answer()

@@ -26,6 +26,7 @@ export function ClaudeOAuthUsageSetting({
   )
   return (
     <SearchableSetting
+      forceVisible
       title={title}
       description={description}
       keywords={getAccountsClaudeSearchEntries()[2]?.keywords}
