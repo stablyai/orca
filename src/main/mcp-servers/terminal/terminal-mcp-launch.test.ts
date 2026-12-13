@@ -343,10 +343,10 @@ describe('the host list in an agent terminal', () => {
       delivered: ['user-db']
     },
     {
-      scenario: 'an unresolved startup directory',
-      command: 'cd /home/guest/new ; opencode',
+      scenario: 'an unresolved startup directory before a config override',
+      command: 'cd /home/guest/new ; XDG_CONFIG_HOME=/home/guest/alt opencode',
       configDir: null,
-      delivered: ['project-db', 'search']
+      delivered: ['project-db', 'search', 'user-db']
     }
   ])(
     'filters active WSL configs with $scenario',

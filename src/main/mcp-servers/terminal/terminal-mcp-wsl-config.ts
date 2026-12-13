@@ -33,7 +33,7 @@ const CONFIG_PATH_KEYS: Readonly<Record<string, readonly string[]>> = {
 function startupEnv(
   prefix: string,
   invocation: readonly string[]
-): { env: Map<string, string | null>; unresolvedCwd: boolean } | null {
+): Map<string, string | null> | null {
   const parsed = tokenizeStartupCommand(prefix, 'posix')
   const tokens = parsed.ok
     ? [...parsed.tokens.slice(parsed.tokens.lastIndexOf('&&') + 1), ...invocation]
@@ -58,10 +58,10 @@ function startupEnv(
       }
       continue
     }
-    // A cd still in the invocation was not resolved by the setup parser.
-    return { env, unresolvedCwd: token.toLowerCase() === 'cd' }
+    // An unconsumed cd can precede assignments we haven't parsed.
+    return token.toLowerCase() === 'cd' ? null : env
   }
-  return { env, unresolvedCwd: false }
+  return env
 }
 
 function absoluteGuestConfigPath(value: string): string | null {
@@ -145,11 +145,10 @@ export async function wslAgentOwnMcpConfig(
   ) {
     return null
   }
-  const startup = startupEnv(prefix, tokens)
-  if (!startup) {
+  const commandEnv = startupEnv(prefix, tokens)
+  if (!commandEnv) {
     return null
   }
-  const { env: commandEnv, unresolvedCwd } = startup
   const userEnv: NodeJS.ProcessEnv = {}
   const forwarded = new Map(
     (readEnvironmentVariable(env, 'WSLENV', 'win32') ?? '').split(':').map((entry) => {
@@ -203,11 +202,10 @@ export async function wslAgentOwnMcpConfig(
     guestHome && !unknownConfigRoot && !unknownClaudeProfile
       ? toWindowsWslUncPath(guestHome, distro)
       : null
-  const projectCwd = unresolvedCwd ? null : cwd
   return withTimeout(
     (agent === 'codex'
-      ? trustedCodexCwd(projectCwd, homeDir, userEnv, tokens)
-      : Promise.resolve(projectCwd)
+      ? trustedCodexCwd(cwd, homeDir, userEnv, tokens)
+      : Promise.resolve(cwd)
     ).then((configCwd) => agentOwnMcpConfig(agent, userEnv, configCwd, { distro, homeDir })),
     WSL_CONFIG_READ_BUDGET_MS,
     null
