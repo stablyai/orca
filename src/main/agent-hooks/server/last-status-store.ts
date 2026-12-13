@@ -58,14 +58,15 @@ export class LastStatusStore {
 
   /** The saved rows from the last read, for when hydration rejects a legacy file. */
   readRows(): SavedStatus | undefined {
-    return this.savedRows.length > 0
-      ? { document: assemble(this.savedRows), source: 'rows' }
-      : undefined
+    const rows = this.savedRows
+    this.savedRows = []
+    return rows.length > 0 ? { document: assemble(rows), source: 'rows' } : undefined
   }
 
   /** Hydration admitted the legacy file; the next commit records it imported and removes it. */
   confirmLegacyImport(): void {
     this.pendingImport = this.legacyReceipt
+    this.savedRows = []
   }
 
   /** Hydration rejected the legacy file: remove it and keep the rows. */

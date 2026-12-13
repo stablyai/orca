@@ -1,4 +1,6 @@
+import type { AgentCliAutoUpdateState } from '../../../shared/updater/agent-cli-update-mode'
 import { ipcRenderer } from 'electron'
+import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
 import type {
   TerminalConfigImportPreview,
   TerminalConfigImportSource
@@ -15,6 +17,9 @@ export const settingsApi = {
   getSync: () => ipcRenderer.sendSync('settings:get-sync'),
 
   set: (args: Record<string, unknown>) => ipcRenderer.invoke('settings:set', args),
+
+  setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) =>
+    ipcRenderer.invoke('settings:set-perf-notice-off', args),
 
   setActiveRuntimeEnvironmentPreference: (args: { environmentId: string | null }) =>
     ipcRenderer.invoke('settings:set-active-runtime-environment-preference', args),
@@ -42,3 +47,17 @@ export const settingsApi = {
     return () => ipcRenderer.removeListener('settings:changed', listener)
   }
 } satisfies PreloadApi['settings']
+
+export const agentCliAutoUpdateApi = {
+  getState: (): Promise<AgentCliAutoUpdateState> =>
+    ipcRenderer.invoke('agentCliAutoUpdate:getState'),
+  evaluate: (): Promise<void> => ipcRenderer.invoke('agentCliAutoUpdate:evaluate'),
+  claimPrompt: (): Promise<{ claimed: boolean }> =>
+    ipcRenderer.invoke('agentCliAutoUpdate:claimPrompt'),
+  onChanged: (callback: (state: AgentCliAutoUpdateState) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: AgentCliAutoUpdateState) =>
+      callback(state)
+    ipcRenderer.on('agentCliAutoUpdate:changed', listener)
+    return () => ipcRenderer.removeListener('agentCliAutoUpdate:changed', listener)
+  }
+}

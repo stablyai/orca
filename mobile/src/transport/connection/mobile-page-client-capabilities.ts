@@ -1,5 +1,9 @@
 import { BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY } from '../../../../src/shared/browser/runtime/browser-runtime-capabilities'
-import { MOBILE_WEB_PAGE_VERSION_SHOWS_CLIENT_HOST_ROWS } from '../web-bundle/mobile-web-bundle-compat'
+import { ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import {
+  MOBILE_WEB_PAGE_VERSION_DECODES_ACCOUNT_USAGE_UPDATES,
+  MOBILE_WEB_PAGE_VERSION_SHOWS_CLIENT_HOST_ROWS
+} from '../web-bundle/mobile-web-bundle-compat'
 
 // The host's page, not this shell, draws what these capabilities unlock; an older cached page would mount a
 // streamed pane for a This-device tab and fail. Advertise each only while the page loaded for that host declares it.
@@ -7,6 +11,10 @@ const PAGE_DRAWN_CAPABILITIES = [
   {
     capability: BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY,
     sincePageVersion: MOBILE_WEB_PAGE_VERSION_SHOWS_CLIENT_HOST_ROWS
+  },
+  {
+    capability: ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY,
+    sincePageVersion: MOBILE_WEB_PAGE_VERSION_DECODES_ACCOUNT_USAGE_UPDATES
   }
 ] as const
 
@@ -18,15 +26,15 @@ export function pageClientCapabilities(hostId: string | undefined): readonly str
   return (hostId && capabilitiesByHost.get(hostId)) || []
 }
 
+export function sameClientCapabilities(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((capability, i) => capability === b[i])
+}
+
 export function notePageVersion(hostId: string, pageVersion: number): void {
   const next = PAGE_DRAWN_CAPABILITIES.filter((entry) => pageVersion >= entry.sincePageVersion).map(
     (entry) => entry.capability
   )
-  const previous = pageClientCapabilities(hostId)
-  if (
-    previous.length === next.length &&
-    previous.every((capability, i) => capability === next[i])
-  ) {
+  if (sameClientCapabilities(pageClientCapabilities(hostId), next)) {
     return
   }
   capabilitiesByHost.set(hostId, next)

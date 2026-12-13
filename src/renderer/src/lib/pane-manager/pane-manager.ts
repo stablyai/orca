@@ -18,7 +18,7 @@ import {
 import { beginPaneDragFromPointerDown } from './pane-layout/pane-drag-pointer'
 import { setLigaturesEnabled, disposePane } from './pane-lifecycle'
 import { setInlineImagesEnabled } from './terminal-rendering/pane-inline-images'
-import { fitAllPanesInternal } from './pane-layout/pane-tree-ops'
+import { clearPendingReparentBatch, fitAllPanesInternal } from './pane-layout/pane-tree-ops'
 import { collectPublicPanes, toPublicPane } from './pane-public-view'
 import { applyTerminalGpuAcceleration } from './terminal-rendering/pane-terminal-gpu-acceleration'
 import { detachPanesWebglForRebuild } from './terminal-rendering/pane-webgl-reattach'
@@ -272,6 +272,15 @@ export class PaneManager {
     presentPaneViewports(this.panes.values())
   }
 
+  forEachInternalPane(visit: (pane: ManagedPaneInternal) => boolean | void): boolean {
+    for (const pane of this.panes.values()) {
+      if (visit(pane) === true) {
+        return true
+      }
+    }
+    return false
+  }
+
   setAtlasRecoveryVisible(visible: boolean): void {
     this.atlasRecoveryVisible = visible
     notePaneManagerVisibility(this)
@@ -330,6 +339,7 @@ export class PaneManager {
     releaseHiddenWebglRetention(this)
     cancelActivePaneDrag(this.dragState)
     this.reparentFrames.cancelPending()
+    clearPendingReparentBatch(this.root)
     for (const pane of this.panes.values()) {
       disposePane(pane, this.panes)
     }

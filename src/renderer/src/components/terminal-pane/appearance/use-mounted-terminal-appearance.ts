@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { applyTerminalAppearance } from './terminal-appearance'
 import { useThemeBackgroundStore } from '@/store/appearance/theme-background'
 import { usePluginFontLoadKey } from '@/store/plugins/appearance/plugin-fonts'
+import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 import type { MountedTerminalPaneLifecycleDeps } from '../mounting/terminal-pane-lifecycle-types'
 import type { TerminalPaneLifecycleRefs } from '../mounting/use-terminal-pane-lifecycle-refs'
 
@@ -25,6 +26,8 @@ export function useMountedTerminalAppearance(
   const themeBackgroundActive = useThemeBackgroundStore((state) => state.active)
   // Why: a plugin terminal font joins the font list only once it loads, so cells re-measure then.
   const terminalFontLoadKey = usePluginFontLoadKey(deps.settings?.terminalFontFamily)
+  // Why: OS forced colors repaint every pane; the resolver reads the palette itself.
+  const forcedColors = useForcedColorsPalette()
   useEffect(() => {
     const manager = deps.managerRef.current
     const currentSettings = deps.settingsRef.current
@@ -50,6 +53,7 @@ export function useMountedTerminalAppearance(
     deps.settings,
     themeBackgroundActive,
     terminalFontLoadKey,
+    forcedColors,
     deps.systemPrefersDark,
     deps.effectiveMacOptionAsAlt,
     deps.managerRef,

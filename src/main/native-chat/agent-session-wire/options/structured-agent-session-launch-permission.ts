@@ -11,25 +11,25 @@ import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-se
 
 /** null for unregistered agents or agents without permission modes. */
 export async function structuredAgentSessionLaunchPermission(
-  deps: Pick<StructuredAgentSessionHostDeps, 'agents'>,
-  record: Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'options' | 'permissionMode'>
+  deps: Pick<StructuredAgentSessionHostDeps, 'agents' | 'toolFreeSession'>,
+  record: Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'permissionMode'>
 ): Promise<AgentChatPermissionChoice | null> {
-  const support = agentChatPermissionModes(record.provider)
-  if (!support || !deps.agents.definition(record.provider)) {
-    return null
-  }
-  return savedChatPermissionMode(support, record.permissionMode)
+  return structuredAgentSessionImmediatePermission(deps, record)
 }
 
 /** A synchronous admission read for providers whose modes need no model-catalog evidence. */
 export function structuredAgentSessionImmediatePermission(
-  deps: Pick<StructuredAgentSessionHostDeps, 'agents'>,
-  record: Pick<AgentSessionRecord, 'provider' | 'permissionMode'>
+  deps: Pick<StructuredAgentSessionHostDeps, 'agents' | 'toolFreeSession'>,
+  record: Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'permissionMode'>
 ): AgentChatPermissionChoice | null {
   const support = agentChatPermissionModes(record.provider)
-  return support && deps.agents.definition(record.provider)
-    ? savedChatPermissionMode(support, record.permissionMode)
-    : null
+  if (!support || !deps.agents.definition(record.provider)) {
+    return null
+  }
+  // A tool-free run's child asks whatever the chat chose; reading the chat's mode would replace it.
+  return deps.toolFreeSession?.(record.sessionId)
+    ? 'ask'
+    : savedChatPermissionMode(support, record.permissionMode)
 }
 
 /** Only the exact live, positively unwritten input pins its acquisition compiler to Auto. */

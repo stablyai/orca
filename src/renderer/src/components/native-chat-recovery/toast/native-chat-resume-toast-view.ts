@@ -1,3 +1,9 @@
+import type { Bot } from '../../../../../shared/bot-types'
+import { resolveWorkspaceAgent } from '../../../../../shared/bots/workspace-agent-resolution'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { ResumeCandidate, ResumeFailure } from '../tree/native-chat-resume-on-restart-grouping'
 import {
   resumeFailureGuidance,
@@ -14,18 +20,49 @@ export type ResumeToastRow = Readonly<{
   failure?: ResumeFailure
   /** The host refused it without filing a failure: nothing to retry or dismiss, only to open. */
   openOnly?: true
+  /** Its chat is in the resume in flight: only Open is available until that resume settles. */
+  held?: true
 }>
 
 export type ResumeToastView = Readonly<{
   /** offer: nothing sent yet; resuming: an action is in flight; finished: its reply settled. */
   phase: 'offer' | 'resuming' | 'finished'
   rows: readonly ResumeToastRow[]
-  counts: Readonly<{ resumed: number; resuming: number; needsYou: number; total: number }>
+  /** failed: needs the person because resuming it went wrong, not because it was left for them. */
+  counts: Readonly<{
+    resumed: number
+    resuming: number
+    needsYou: number
+    failed: number
+    total: number
+  }>
   /** What the toast's one Resume button sends: every chat a retry could still help. */
   resumable: readonly string[]
+  /** What the toast's Retry sends: failures a retry could fix, never a chat left for the person. */
+  retryable: readonly string[]
   interruptedByUpdate: boolean
   startedBy: ResumeRunStarter | null
 }>
+
+/** The bot whose chat a resumed row is, among `bots` of `hostId`, the host the report came from. */
+export function resumeRowBot(
+  bots: readonly Bot[],
+  candidate: Pick<ResumeCandidate, 'workspaceId' | 'surface' | 'executionHostId'>,
+  hostId: ExecutionHostId
+): Bot | null {
+  if (
+    candidate.surface === 'terminal' ||
+    (candidate.executionHostId ?? LOCAL_EXECUTION_HOST_ID) !== hostId
+  ) {
+    return null
+  }
+  return resolveWorkspaceAgent(bots, candidate.workspaceId, hostId)?.agent ?? null
+}
+
+/** A lone agent's line says it all; Details stays for several agents, the offer, or a failure. */
+export function resumeToastShowsDetails(view: ResumeToastView): boolean {
+  return view.phase === 'offer' || view.rows.length !== 1 || view.rows[0]?.state === 'needs-you'
+}
 
 const ORDER: Record<ResumeToastRowState, number> = {
   'needs-you': 0,
@@ -56,21 +93,29 @@ export function resumeToastView(
   const failureFor = (sessionId: string) => failureBySession.get(sessionId)
   const view = run ? resumeRunView(run, listed, failureFor, 'all') : null
   const phase = run === null ? 'offer' : run.inFlight ? 'resuming' : 'finished'
+  // One pass over the run, so a large settled run stays linear.
+  const refused = refusedWithoutRecord(run)
   const rows = (view?.rows ?? listed).map((candidate): ResumeToastRow => {
     const failure = failureFor(candidate.sessionId)
+    if (!failure && refused.has(candidate.sessionId)) {
+      return { candidate, state: 'needs-you', openOnly: true }
+    }
     const status = view?.statusBySession.get(candidate.sessionId)
+    // While chats resume, one outside their run still needs the person and keeps its own Resume.
     const state: ResumeToastRowState =
       status?.kind === 'resumed'
         ? 'resumed'
         : status?.kind === 'in-flight'
           ? 'resuming'
-          : failure || status || phase === 'finished'
+          : failure || status || phase !== 'offer'
             ? 'needs-you'
             : 'stopped'
-    return failure ? { candidate, state, failure } : { candidate, state }
+    const held = phase === 'resuming' && status !== undefined && state === 'needs-you'
+    // A failure record describes the last attempt; once a chat is resuming or resumed it is stale.
+    const row =
+      failure && state === 'needs-you' ? { candidate, state, failure } : { candidate, state }
+    return held ? { ...row, held: true } : row
   })
-  // One pass over the run, so a large settled run stays linear.
-  const refused = refusedWithoutRecord(run)
   if (refused.size > 0) {
     const shown = new Set(rows.map((row) => row.candidate.sessionId))
     for (const { candidate } of run?.entries ?? []) {
@@ -78,6 +123,14 @@ export function resumeToastView(
         shown.add(candidate.sessionId)
         rows.push({ candidate, state: 'needs-you', openOnly: true })
       }
+    }
+  }
+  // A retry replaced the run; what earlier runs resumed is still part of the report.
+  const reported = new Set(rows.map((row) => row.candidate.sessionId))
+  for (const candidate of run?.resumedBefore ?? []) {
+    if (!reported.has(candidate.sessionId)) {
+      reported.add(candidate.sessionId)
+      rows.push({ candidate, state: 'resumed' })
     }
   }
   rows.sort((a, b) => ORDER[a.state] - ORDER[b.state])
@@ -90,12 +143,23 @@ export function resumeToastView(
       resumed: count('resumed'),
       resuming: count('resuming'),
       needsYou,
+      failed: rows.filter((row) => row.state === 'needs-you' && (row.failure || row.openOnly))
+        .length,
       total: rows.length
     },
     resumable: rows
       .filter(
         (row) =>
           (row.state === 'stopped' || row.state === 'needs-you') &&
+          !row.openOnly &&
+          resumableByDefault(row.failure)
+      )
+      .map((row) => row.candidate.sessionId),
+    retryable: rows
+      .filter(
+        (row) =>
+          row.state === 'needs-you' &&
+          row.failure !== undefined &&
           !row.openOnly &&
           resumableByDefault(row.failure)
       )

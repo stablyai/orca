@@ -64,7 +64,7 @@ export const worktreesApi = {
 
   updateMeta: (args) => ipcRenderer.invoke('worktrees:updateMeta', args),
 
-  listLineage: () => ipcRenderer.invoke('worktrees:listLineage'),
+  listLineage: (args) => ipcRenderer.invoke('worktrees:listLineage', args),
 
   updateLineage: (args) => ipcRenderer.invoke('worktrees:updateLineage', args),
 
@@ -77,6 +77,11 @@ export const worktreesApi = {
     ipcRenderer.invoke('worktrees:getBranchAutoRenameRetryAvailability', args),
 
   retryBranchAutoRename: (args) => ipcRenderer.invoke('worktrees:retryBranchAutoRename', args),
+
+  dismissBranchAutoRename: (args) => ipcRenderer.invoke('worktrees:dismissBranchAutoRename', args),
+
+  waitBranchAutoRenameAttempt: (args) =>
+    ipcRenderer.invoke('worktrees:waitBranchAutoRenameAttempt', args),
 
   onBranchAutoRenameAttempt: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, data: BranchAutoRenameAttemptEvent) =>

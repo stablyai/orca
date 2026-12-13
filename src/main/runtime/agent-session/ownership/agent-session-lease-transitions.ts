@@ -1,3 +1,10 @@
+import {
+  agentSessionRunPlacement,
+  deathEvidenceProvesRelayedRootExit,
+  withRelayedRunRootExited,
+  type AgentSessionRunPlacement,
+  type AgentSessionRunPlacementLaunch
+} from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { acquiredAccountAcrossLease } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 /** Pure transitions applied by the store in one durable transaction.
  * Writer admission requires reservation, observed process identity and provider-handle proof at one fence. */
@@ -71,9 +78,18 @@ export function reserveAgentSessionOwner(args: {
   if (decision.decision === 'retry-reservation') {
     return { record, disposition: 'retry-reservation' }
   }
+  // Preserve proven root exit from pre-fix persisted records before clearing lease.deathEvidence.
+  const placement = agentSessionRunPlacement(record)
+  const preserved =
+    record.lease.ownerProcess === null &&
+    placement?.kind === 'relayed' &&
+    placement.outcomeLost !== true &&
+    deathEvidenceProvesRelayedRootExit(record.lease.deathEvidence, placement.fence)
+      ? withRelayedRunRootExited(record, placement.fence)
+      : record
   return {
     disposition: 'reserved',
-    record: withLease(record, {
+    record: withLease(preserved, {
       ...record.lease,
       runtimeKind: 'native',
       runtimeFence: decision.nextFence,
@@ -96,6 +112,8 @@ export type AgentSessionProcessIdentityCommit = {
   sessionId: string
   fence: number
   process: AgentSessionProcessIdentity
+  /** Absent: the run started in this app. */
+  placement?: AgentSessionRunPlacementLaunch
   now: number
 }
 
@@ -115,11 +133,18 @@ export function commitAgentSessionProcessIdentity(
       reason: 'spawnIdentityMismatch'
     })
   }
-  return withLease(record, {
-    ...record.lease,
-    ownerProcess: args.process,
-    lastRenewedAt: args.now
-  })
+  const launch = args.placement ?? { kind: 'direct' as const }
+  return {
+    ...withLease(record, {
+      ...record.lease,
+      ownerProcess: args.process,
+      lastRenewedAt: args.now
+    }),
+    lastRunPlacement:
+      launch.kind === 'relayed'
+        ? relayedPlacement(launch, args)
+        : { kind: 'direct', fence: args.fence }
+  }
 }
 
 /** Admit the proven owner; record a supplied provider link now or leave it unproven until the adapter reports one. */
@@ -220,7 +245,15 @@ export function evictAgentSessionOwner(args: {
   if (adjudication.disposition !== 'evicted') {
     throw new Error('agent_session_ownership_unknown')
   }
-  return releasedAgentSessionLease(record, adjudication.nextFence, adjudication.evidence, args.now)
+  const released = releasedAgentSessionLease(
+    record,
+    adjudication.nextFence,
+    adjudication.evidence,
+    args.now
+  )
+  return deathEvidenceProvesRelayedRootExit(adjudication.evidence, record.lease.runtimeFence)
+    ? withRelayedRunRootExited(released, record.lease.runtimeFence)
+    : released
 }
 
 /** Release recovery when identity/stop remains unproven and the dead runtime's transport cannot drive the session.
@@ -255,4 +288,17 @@ function releasedAgentSessionLease(
     handoffOperationId: null,
     deathEvidence
   })
+}
+
+/** The run's agent as its exit proof needs it: a shared agent's start time, which its chat's owner
+ *  identity leaves out, so a reused pid never reads as that agent. */
+function relayedPlacement(
+  { agentStartTimeMs, ...launch }: Extract<AgentSessionRunPlacementLaunch, { kind: 'relayed' }>,
+  args: { fence: number; process: AgentSessionProcessIdentity }
+): AgentSessionRunPlacement {
+  const agent =
+    agentStartTimeMs !== undefined && args.process.processStartTimeMs === null
+      ? { ...args.process, processStartTimeMs: agentStartTimeMs }
+      : args.process
+  return { ...launch, fence: args.fence, agent }
 }

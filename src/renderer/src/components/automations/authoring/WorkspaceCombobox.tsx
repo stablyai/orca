@@ -1,5 +1,4 @@
 import React from 'react'
-import { defaultFilter } from 'cmdk'
 import { Check, ChevronsUpDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList, CommandOption } from '@/components/ui/command'
@@ -13,6 +12,7 @@ import {
 import { useWindowedCommandVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { useTranslate } from '@/i18n/use-translate'
+import { filterWorkspaceComboboxOptions } from './automation-picker-search'
 
 // Why: `py-1.5` around a 20px text line; fixed so rows never need measuring.
 const WORKSPACE_OPTION_HEIGHT = 32
@@ -22,18 +22,6 @@ const WORKSPACE_LIST_MAX_HEIGHT = 288
 
 function estimateWorkspaceOptionSize(): number {
   return WORKSPACE_OPTION_HEIGHT
-}
-
-/** cmdk's own ranking, run over every worktree so windowing never drops a match. */
-function filterWorkspaces(worktrees: readonly Worktree[], query: string): readonly Worktree[] {
-  if (!query) {
-    return worktrees
-  }
-  return worktrees
-    .map((worktree) => ({ worktree, score: defaultFilter(worktree.displayName.trim(), query, []) }))
-    .filter((scored) => scored.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .map((scored) => scored.worktree)
 }
 
 function WorkspaceComboboxList({
@@ -54,7 +42,10 @@ function WorkspaceComboboxList({
   const [query, setQuery] = React.useState('')
   const [highlightedId, setHighlightedId] = React.useState<string | null>(null)
 
-  const filtered = React.useMemo(() => filterWorkspaces(worktrees, query), [worktrees, query])
+  const filtered = React.useMemo(
+    () => filterWorkspaceComboboxOptions(worktrees, query),
+    [worktrees, query]
+  )
   const itemIds = React.useMemo(() => filtered.map((worktree) => worktree.id), [filtered])
   const indexById = React.useMemo(() => new Map(itemIds.map((id, index) => [id, index])), [itemIds])
   // A highlight that left the results falls back to the first match, as cmdk does.
@@ -62,7 +53,7 @@ function WorkspaceComboboxList({
     highlightedId !== null && indexById.has(highlightedId) ? highlightedId : (itemIds[0] ?? null)
   const activeIndex = activeId === null ? -1 : (indexById.get(activeId) ?? -1)
 
-  const virtualizer = useWindowedCommandVirtualizer({
+  const { virtualItems, totalSize, scrollToIndex, scrollToOffset } = useWindowedCommandVirtualizer({
     itemKeys: itemIds,
     scrollElement: () => listRef.current,
     estimateSize: estimateWorkspaceOptionSize,
@@ -86,7 +77,7 @@ function WorkspaceComboboxList({
   const handleQueryChange = (nextQuery: string): void => {
     setQuery(nextQuery)
     setHighlightedId(null)
-    virtualizer.scrollToOffset(0)
+    scrollToOffset(0)
   }
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
@@ -95,7 +86,7 @@ function WorkspaceComboboxList({
       event.preventDefault()
       if (navigation.targetId !== null) {
         setHighlightedId(navigation.targetId)
-        virtualizer.scrollToIndex(indexById.get(navigation.targetId) ?? 0, { align: 'auto' })
+        scrollToIndex(indexById.get(navigation.targetId) ?? 0, { align: 'auto' })
       }
       return
     }
@@ -123,8 +114,8 @@ function WorkspaceComboboxList({
             {t('auto.components.automations.WorkspaceCombobox.ee5b280eba', 'No workspaces found.')}
           </div>
         ) : (
-          <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
-            {virtualizer.getVirtualItems().map((virtualRow) => {
+          <div className="relative w-full" style={{ height: totalSize }}>
+            {virtualItems.map((virtualRow) => {
               const worktree = filtered[virtualRow.index]
               if (!worktree) {
                 return null

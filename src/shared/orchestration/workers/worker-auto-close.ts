@@ -52,6 +52,9 @@ function readBoundWorker(value: unknown): BoundWorker | null {
     : null
 }
 
+/** How long after a temporary worker finishes its host closes it; the banner's copy and progress follow it. */
+export const WORKER_AUTO_CLOSE_GRACE_MS = 2 * 60_000
+
 /** m:ss until the host's deadline, never below 0:00. */
 export function formatWorkerAutoCloseCountdown(closesAt: string, nowMs: number): string {
   const seconds = Math.max(0, Math.ceil((Date.parse(closesAt) - nowMs) / 1000))
@@ -63,10 +66,15 @@ export function formatWorkerAutoCloseCountdown(closesAt: string, nowMs: number):
 const TEMPORARY_POLL_MS = 15_000
 const SETTLED_POLL_MS = 60_000
 
+export function workerAutoClosePollIntervalMs(state: WorkerAutoCloseState | null): number {
+  return state && !state.kept ? TEMPORARY_POLL_MS : SETTLED_POLL_MS
+}
+
 /** Reads now and again until the returned stop is called. */
 export function pollWorkerAutoClose(
   read: () => Promise<WorkerAutoCloseState | null>,
-  onState: (state: WorkerAutoCloseState | null) => void
+  onState: (state: WorkerAutoCloseState | null) => void,
+  initialDelayMs = 0
 ): () => void {
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -74,11 +82,15 @@ export function pollWorkerAutoClose(
     void read().then((state) => {
       if (!stopped) {
         onState(state)
-        timer = setTimeout(poll, state && !state.kept ? TEMPORARY_POLL_MS : SETTLED_POLL_MS)
+        timer = setTimeout(poll, workerAutoClosePollIntervalMs(state))
       }
     })
   }
-  poll()
+  if (initialDelayMs > 0) {
+    timer = setTimeout(poll, initialDelayMs)
+  } else {
+    poll()
+  }
   return () => {
     stopped = true
     clearTimeout(timer)

@@ -2,16 +2,23 @@ import { AGENT_SESSION_FORKED_FROM_PRESENTATION } from '../records/agent-session
 import { isAgentSessionRewindTarget, savedRewindKeys } from './agent-session-rewind'
 import { readAgentJournalTurn } from '../records/agent-session-turn-record'
 import type { StructuredAgentSessionState } from '../../view/live-read/structured-agent-session-reducer'
+import type { AgentJournalRenderItem } from '../../journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../journal/agent-session-journal-identity'
 import {
   agentSessionContextFloorSequence,
   isAgentSessionContextClear
 } from '../../conversation-context/agent-session-context-clear'
 
-/** User messages past `floor` the host can rewind to. */
+/** User messages past `floor` the host can rewind to; a native rewind needs each message's provider id. */
 export function agentSessionRewindTargetIds(
-  { items, submissions }: Pick<StructuredAgentSessionState, 'items' | 'submissions'>,
-  floor: number
+  {
+    items,
+    submissions
+  }: Pick<StructuredAgentSessionState, 'submissions'> & {
+    items: readonly AgentJournalRenderItem[]
+  },
+  floor: number,
+  portable = false
 ): ReadonlySet<string> {
   const opener = turnOpeners(items)
   const keys = savedRewindKeys(submissions)
@@ -20,14 +27,16 @@ export function agentSessionRewindTargetIds(
       .filter(
         (item) =>
           item.sequence > floor &&
-          (keys.nativeIdentity(item.itemId) !== null || !keys.hasSubmission(item.itemId)) &&
+          (portable
+            ? !keys.omitted.has(item.itemId)
+            : keys.nativeIdentity(item.itemId) !== null || !keys.hasSubmission(item.itemId)) &&
           isAgentSessionRewindTarget(item, (turn) => opener.get(turn))
       )
       .map((item) => item.itemId)
   )
 }
 
-function turnOpeners(items: StructuredAgentSessionState['items']): Map<string, string> {
+function turnOpeners(items: readonly AgentJournalRenderItem[]): Map<string, string> {
   const openers = new Map<string, string>()
   for (const item of items) {
     const opener = readAgentJournalTurn(item.body)?.userItemId
@@ -40,7 +49,7 @@ function turnOpeners(items: StructuredAgentSessionState['items']): Map<string, s
 
 /** Rewind stays after inherited history, the latest /clear and the host's context floor. */
 export function agentSessionRewindContextFloor(
-  state: Pick<StructuredAgentSessionState, 'items' | 'epoch'>,
+  state: Pick<StructuredAgentSessionState, 'epoch'> & { items: readonly AgentJournalRenderItem[] },
   contextFloor: AgentJournalCursor | undefined
 ): number {
   let floor = agentSessionContextFloorSequence(contextFloor, state.epoch)

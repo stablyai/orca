@@ -13,6 +13,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { isBotMascotId } from '../../../../../shared/bot-avatar'
+import { botInitial } from '../../../../../shared/bots/bot-avatar-fallback'
 import type { BotShareReview } from '../../../../../shared/bots/bot-share-received'
 import { BOT_MASCOT_URLS } from '../bot-mascots'
 import { BotAvatarTile } from '../BotAvatar'
@@ -55,7 +56,7 @@ function ReviewPicture({ review }: { review: BotShareReview }): React.JSX.Elemen
     <BotAvatarTile
       src={look?.src ?? reviewPictureSrc(review)}
       outfit={look?.outfit}
-      fallback={review.bot.name.slice(0, 1)}
+      fallback={botInitial(review.bot.name)}
       className="size-11 shrink-0 rounded-lg"
     />
   )

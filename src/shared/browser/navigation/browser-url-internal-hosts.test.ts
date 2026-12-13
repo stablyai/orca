@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest'
+import { looksLikeSearchQuery, normalizeBrowserNavigationUrl } from './browser-url'
+
+describe('internal addresses with paths or query params', () => {
+  it('navigates single-label hosts with paths, queries, or fragments instead of searching', () => {
+    expect(normalizeBrowserNavigationUrl('intranet/docs?token=secret', 'google')).toBe(
+      'https://intranet/docs?token=secret'
+    )
+    expect(normalizeBrowserNavigationUrl('go/design', 'google')).toBe('https://go/design')
+    expect(normalizeBrowserNavigationUrl('staging?api_key=123', 'google')).toBe(
+      'https://staging/?api_key=123'
+    )
+    expect(normalizeBrowserNavigationUrl('intranet/', 'google')).toBe('https://intranet/')
+    expect(normalizeBrowserNavigationUrl('intranet#section', 'google')).toBe(
+      'https://intranet/#section'
+    )
+  })
+
+  it('keeps bare single words and prose questions as search queries', () => {
+    expect(looksLikeSearchQuery('intranet')).toBe(true)
+    expect(looksLikeSearchQuery('why?')).toBe(true)
+    expect(looksLikeSearchQuery('react hooks')).toBe(true)
+    expect(normalizeBrowserNavigationUrl('why?', 'google')).toBe(
+      'https://www.google.com/search?q=why%3F'
+    )
+    expect(normalizeBrowserNavigationUrl('c#', 'google')).toBe(
+      'https://www.google.com/search?q=c%23'
+    )
+  })
+
+  it('keeps numeric fractions as search queries instead of IPv4 single-label hosts', () => {
+    expect(looksLikeSearchQuery('24/7')).toBe(true)
+    expect(looksLikeSearchQuery('9/11')).toBe(true)
+    expect(looksLikeSearchQuery('3/4')).toBe(true)
+    expect(normalizeBrowserNavigationUrl('24/7', 'google')).toBe(
+      'https://www.google.com/search?q=24%2F7'
+    )
+    expect(normalizeBrowserNavigationUrl('9/11', 'google')).toBe(
+      'https://www.google.com/search?q=9%2F11'
+    )
+    expect(normalizeBrowserNavigationUrl('3/4', 'google')).toBe(
+      'https://www.google.com/search?q=3%2F4'
+    )
+  })
+
+  it.each([
+    ['2.5', 'https://www.google.com/search?q=2.5'],
+    ['3.14', 'https://www.google.com/search?q=3.14'],
+    ['10.5', 'https://www.google.com/search?q=10.5'],
+    ['1.2.3', 'https://www.google.com/search?q=1.2.3'],
+    ['0.4.2', 'https://www.google.com/search?q=0.4.2'],
+    ['192.168.1', 'https://www.google.com/search?q=192.168.1'],
+    ['127.1', 'http://127.0.0.1/'],
+    ['127.0.1', 'http://127.0.0.1/'],
+    ['10.0.0.5', 'http://10.0.0.5/'],
+    ['192.168.1.1:8080', 'http://192.168.1.1:8080/'],
+    ['10.5:3000', 'http://10.0.0.5:3000/'],
+    ['1.2.3/x', 'https://1.2.0.3/x'],
+    ['example.com', 'https://example.com/'],
+    ['localhost', 'http://localhost/'],
+    ['http://2.5', 'http://2.0.0.5/']
+  ])('resolves %s from the address bar', (input, url) => {
+    expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(url)
+  })
+
+  it('leaves dotted numbers to the URL parser when search is off', () => {
+    expect(normalizeBrowserNavigationUrl('2.5')).toBe('https://2.0.0.5/')
+  })
+
+  it('opens private IPv4 addresses over http and public ones over https', () => {
+    expect(normalizeBrowserNavigationUrl('192.168.1.20:3000', 'google')).toBe(
+      'http://192.168.1.20:3000/'
+    )
+    expect(normalizeBrowserNavigationUrl('10.0.0.5/app?x=1', 'google')).toBe(
+      'http://10.0.0.5/app?x=1'
+    )
+    expect(normalizeBrowserNavigationUrl('100.64.0.1:3000', 'google')).toBe(
+      'http://100.64.0.1:3000/'
+    )
+    expect(normalizeBrowserNavigationUrl('172.31.0.2:8080', 'google')).toBe(
+      'http://172.31.0.2:8080/'
+    )
+    expect(normalizeBrowserNavigationUrl('172.32.0.2:8080', 'google')).toBe(
+      'https://172.32.0.2:8080/'
+    )
+    expect(normalizeBrowserNavigationUrl('8.8.8.8', 'google')).toBe('https://8.8.8.8/')
+    expect(normalizeBrowserNavigationUrl('192.168.1.20:443', 'google')).toBe(
+      'https://192.168.1.20/'
+    )
+    expect(normalizeBrowserNavigationUrl('https://192.168.1.20:3000', 'google')).toBe(
+      'https://192.168.1.20:3000/'
+    )
+  })
+})

@@ -7,9 +7,12 @@ import { handleSourceControlCommitShortcut } from '../commit/commit-shortcut'
 import type { SourceControlFileListing } from '../listing/use-file-listing'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlConflictAbort } from '../sync/use-conflict-abort'
+import type { SourceControlRebaseContinue } from '../sync/use-rebase-continue'
 import type { SourceControlRemoteActionRunner } from '../sync/use-remote-action-runner'
 import type { SourceControlActionModel } from './use-action-model'
 import type { SourceControlHostedReviewCreation } from './use-hosted-review-creation'
+import type { CreatePrIntentRunOptions } from './use-create-pr-intent-run'
+import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 
 /** Share the in-flight guard across primary/dropdown/header actions and the commit shortcut. */
 export function useSourceControlActionDispatch({
@@ -17,8 +20,10 @@ export function useSourceControlActionDispatch({
   handleAbortMerge,
   handleAbortRebase,
   handleCommit,
+  handleContinueRebase,
   handleCreatePullRequest,
   handleStageAllPrimary,
+  hostedReviewCreation,
   isCreatePrIntentInFlight,
   isCreatingPr,
   primaryAction,
@@ -32,9 +37,11 @@ export function useSourceControlActionDispatch({
   createPrHeaderAction: SourceControlActionModel['createPrHeaderAction']
   handleAbortMerge: SourceControlConflictAbort['handleAbortMerge']
   handleAbortRebase: SourceControlConflictAbort['handleAbortRebase']
+  handleContinueRebase: SourceControlRebaseContinue['handleContinueRebase']
   handleCommit: SourceControlCommitAction['handleCommit']
   handleCreatePullRequest: SourceControlHostedReviewCreation['handleCreatePullRequest']
   handleStageAllPrimary: SourceControlFileListing['handleStageAllPrimary']
+  hostedReviewCreation: HostedReviewCreationEligibility | null | undefined
   isCreatePrIntentInFlight: boolean
   isCreatingPr: boolean
   primaryAction: SourceControlActionModel['primaryAction']
@@ -42,7 +49,7 @@ export function useSourceControlActionDispatch({
   remoteStatus: SourceControlWorktreeContext['remoteStatus']
   remoteStatusForActions: SourceControlWorktreeContext['remoteStatus']
   runCompoundCommitAction: SourceControlRemoteActionRunner['runCompoundCommitAction']
-  runCreatePrIntent: () => Promise<void>
+  runCreatePrIntent: (options?: CreatePrIntentRunOptions) => Promise<void>
   runRemoteAction: SourceControlRemoteActionRunner['runRemoteAction']
 }) {
   const handleActionInvoke = useCallback(
@@ -66,7 +73,16 @@ export function useSourceControlActionDispatch({
         case 'abort_rebase':
           void handleAbortRebase()
           return
+        case 'continue_rebase':
+          void handleContinueRebase()
+          return
         case 'create_pr':
+          // Unpushed commits only need a plain push, so push and then create instead of refusing.
+          // Never escalate to Force Push if the branch was rewritten after the menu rendered.
+          if (hostedReviewCreation?.blockedReason === 'needs_push') {
+            void runCreatePrIntent({ allowForcePush: false })
+            return
+          }
           void handleCreatePullRequest()
           return
         case 'push_create_pr':
@@ -88,6 +104,8 @@ export function useSourceControlActionDispatch({
       handleCreatePullRequest,
       handleAbortMerge,
       handleAbortRebase,
+      handleContinueRebase,
+      hostedReviewCreation,
       isCreatingPr,
       isCreatePrIntentInFlight,
       prGenerating,

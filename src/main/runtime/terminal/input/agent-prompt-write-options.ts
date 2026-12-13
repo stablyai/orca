@@ -3,7 +3,10 @@ import type { TerminalInputKind } from '../../../../shared/terminal/input/termin
 import type { RuntimeTerminalSend } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 
 /** Agent-prompt writes add the correlation inputs a queued-acceptance receipt needs. */
-export type RuntimeAgentPromptWriteOptions = Omit<RuntimeTerminalWriteOptions, 'inputKind'> & {
+export type RuntimeAgentPromptWriteOptions = Omit<
+  RuntimeTerminalWriteOptions,
+  'inputKind' | 'bypassPluginHooks'
+> & {
   /** `launch` for the prompt an agent starts with; `driving` for any prompt sent to a running one. */
   inputKind: Exclude<TerminalInputKind, 'query-reply'>
   /** Caller observation may end without cancelling a paste already accepted by the host. */
@@ -27,7 +30,7 @@ export type RuntimeAgentPromptWriteOptions = Omit<RuntimeTerminalWriteOptions, '
   withholdSubmitOnDialog?: boolean
   /** Run on accepted Enter write, including OMP paste framing; later abort cannot undo submitted text. */
   onSubmitWritten?: () => void
-  /** Receives the held-paste retry an OpenCode send leaves running after it resolves; keep
+  /** Receives the held-prompt retry an OpenCode or OMP send leaves running after it resolves; keep
    *  `beforeWrite` valid until the retry settles. */
   onHeldPromptRetry?: (retry: Promise<void>) => void
 }

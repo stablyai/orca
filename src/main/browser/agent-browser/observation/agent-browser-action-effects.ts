@@ -1,3 +1,4 @@
+import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { WebContents } from 'electron'
 import type { BrowserActionEffects } from '../../../../shared/browser/runtime/runtime-browser-contracts'
@@ -8,6 +9,7 @@ import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-
 import { readPageChange } from './agent-browser-snapshot-delta'
 import { isLoadingMainFrame } from '../commands/agent-browser-navigation-settle'
 import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-requests'
+import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
 
 // Settle like ChatGPT's browser: wait for a started navigation, then for a short DOM-quiet window.
 const NAVIGATION_START_GRACE_MS = 50
@@ -138,6 +140,22 @@ async function settle(
     await waitForRequestedTabs()
   }
   const effects: BrowserActionEffects = { settled: false }
+  // The read can wait its turn behind other pages' reads, so the page is described only after it.
+  let reply: unknown
+  const reading = liveGuest()
+  // A replacement guest was never admitted for this caller, so only the original is read.
+  if (reading && reading.id === start.guestId && !host.withholdsPageText()) {
+    host.admit(reading.id)
+    const navigations = watch.navigations()
+    // Unread: no `page`, so the agent snapshots.
+    reply = await host.snapshotDelta().catch(() => undefined)
+    if (watch.navigations() !== navigations) {
+      // A navigation began meanwhile: the reading may be of either document, and the quiet is the old one's.
+      reply = undefined
+      quiet = false
+      loading = !(await watch.navigationSettled(navigationDeadline))
+    }
+  }
   // Registration can replace the guest while settling; a vanished one has nothing left to read.
   const current = liveGuest()
   if (current) {
@@ -145,25 +163,17 @@ async function settle(
     const url = current.getURL()
     const title = current.getTitle()
     if (url !== start.url) {
-      effects.url = clip(url, URL_CHARS)
+      effects.url = clip(redactKagiSessionToken(url), URL_CHARS)
     }
     if (url !== start.url || title !== start.title) {
-      effects.title = clip(title)
+      effects.title = clip(redactKagiSessionToken(title))
     }
     const replaced = current.id !== start.guestId
     const stillLoading = loading || (replaced && isLoadingMainFrame(current))
-    // A replacement guest was never admitted for this caller, so only the original is read.
-    if (!replaced && !host.withholdsPageText()) {
-      try {
-        const reply = await host.snapshotDelta()
-        host.admit(current.id)
-        // An unfinished navigation would show the outgoing document.
-        if (!stillLoading) {
-          effects.page = readPageChange(reply)
-        }
-      } catch {
-        // Unread: no `page`, so the agent snapshots.
-      }
+    // An unfinished navigation would show the outgoing document; a guest replaced or a page
+    // withheld since the read began is not the one read.
+    if (!replaced && !stillLoading && !host.withholdsPageText()) {
+      effects.page = readPageChange(reply)
     }
     if (stillLoading) {
       effects.loading = true
@@ -180,21 +190,25 @@ async function settle(
     // The agent did not see this reading, so the next action must not diff against it.
     host.forgetDeltaBaseline()
   }
-  effects.newTabs = firstItems(matchRequestedTabs().map((tab) => ({ ...tab, url: clip(tab.url) })))
+  effects.newTabs = firstItems(
+    matchRequestedTabs().map((tab) => ({ ...tab, url: clip(redactKagiSessionToken(tab.url)) }))
+  )
   const popups = events.flatMap((event) =>
-    event.kind === 'popup' ? [{ action: event.action, origin: clip(event.origin) }] : []
+    event.kind === 'popup'
+      ? [{ action: event.action, origin: clip(redactKagiSessionToken(event.origin)) }]
+      : []
   )
   effects.popups = firstItems(popups)
   effects.downloads = firstItems(
     events.flatMap((event) =>
       event.kind === 'download'
-        ? [{ filename: clip(event.filename), origin: clip(event.origin) }]
+        ? [{ filename: clip(event.filename), origin: clip(redactKagiSessionToken(event.origin)) }]
         : []
     )
   )
   const print = events.find((event) => event.kind === 'print')
   if (print) {
-    effects.blockedPrint = { origin: clip(print.origin) }
+    effects.blockedPrint = { origin: clip(redactKagiSessionToken(print.origin)) }
   }
   effects.consoleErrors = firstItems(watch.consoleErrors.map((error) => clip(error)))
   return effects
@@ -317,5 +331,5 @@ function firstItems<T>(items: T[]): T[] | undefined {
 }
 
 function clip(text: string, max = TEXT_CHARS): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text
+  return ellipsizeCodeUnits(text, max)
 }

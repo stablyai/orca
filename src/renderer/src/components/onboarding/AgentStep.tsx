@@ -23,6 +23,7 @@ import {
   TerminalModeChatTip,
   chatAvailableDetail
 } from './AgentStepSurfaceSections'
+import { shownRowCount } from '../../../../shared/list-overflow'
 
 const NO_CHAT_AGENTS: readonly TuiAgent[] = []
 
@@ -94,6 +95,7 @@ export function AgentStep({
   const primary = chatMode ? [] : hasDetected ? detected : agentCatalog.slice(0, 6)
   const listed = new Set([...primary, ...chatSection, ...terminalSection].map((agent) => agent.id))
   const fallbackRest = agentCatalog.filter((agent) => !listed.has(agent.id))
+  const fallbackRestFolds = shownRowCount(fallbackRest.length, 0) < fallbackRest.length
   // Placeholders until detection settles, so labels and the auto-pick don't flip under the pointer.
   const showSkeleton = agentSurface !== undefined && isDetecting && !hasDetected
   const selectedEntry =
@@ -262,7 +264,12 @@ export function AgentStep({
                 </div>
               </div>
             )}
-            {fallbackRest.length > 0 && (
+            {fallbackRest.length > 0 && !fallbackRestFolds && (
+              <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
+                {fallbackRest.map((agent) => renderTile(agent, false))}
+              </div>
+            )}
+            {fallbackRestFolds && (
               <Collapsible open={openState} onOpenChange={setOpenState}>
                 <CollapsibleTrigger className="cursor-pointer text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:mb-3">
                   {fallbackRestLabel}

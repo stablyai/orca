@@ -1,5 +1,7 @@
-import { useCallback, useDeferredValue, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
+import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { isRunningActivityState } from '../events/activity-event-state'
 import {
@@ -8,11 +10,13 @@ import {
 } from './use-agent-pane-thread-store-data'
 import {
   getActivityThreadInputs,
+  readActivityInboxThreadSnapshot,
   readActivityThreadSnapshot,
   subscribeActivityThreads,
   type ActivityThreadSnapshot
 } from './activity-thread-projection'
 import { collectHiddenChildAgentPaneKeys } from './activity-thread-child-agent'
+import { holdInboxOverflowThreads } from './activity-inbox-overflow-threads'
 import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
   getPairedDeviceIdsByEnvironment
@@ -36,10 +40,27 @@ const EMPTY_PANE_KEYS: ReadonlySet<string> = new Set()
 const EMPTY_THREADS: AgentPaneThread[] = []
 const EMPTY_GROUPS: ActivityThreadGroup[] = []
 
+const selectAgentsVisibleHostIds = (s: AppState) => s.agentsVisibleHostIds
+const selectAgentsFilterRepoIds = (s: AppState) => s.agentsFilterRepoIds
+const selectHideWorkspacesFromOtherDevices = (s: AppState) => s.agentsHideWorkspacesFromOtherDevices
+const selectHideAutomationGeneratedWorkspaces = (s: AppState) =>
+  s.agentsHideAutomationGeneratedWorkspaces
+const selectHideCliCreatedWorkspaces = (s: AppState) => s.agentsHideCliCreatedWorkspaces
+// Why gated selectors: runtime status churns, and only the other-device filter reads it.
+const selectRuntimeEnvironmentsIfFiltered = (s: AppState) =>
+  s.agentsHideWorkspacesFromOtherDevices ? s.runtimeEnvironments : null
+const selectPairedHostStatusesIfFiltered = (s: AppState, statuses: RuntimeStatuses) =>
+  s.agentsHideWorkspacesFromOtherDevices ? statuses : null
+
 /** Every Activity thread before any view filter, read from the window's shared projection. */
 export function useAllAgentPaneThreads({
-  badgeOnly = false
-}: { badgeOnly?: boolean } = {}): ActivityThreadSnapshot {
+  badgeOnly = false,
+  inbox = false
+}: {
+  badgeOnly?: boolean
+  /** Also read panes past the history budget, which only the inbox lists. */
+  inbox?: boolean
+} = {}): ActivityThreadSnapshot {
   const mode = badgeOnly ? 'live' : 'all'
   const subscribe = useCallback(
     (listener: () => void) => subscribeActivityThreads(mode, listener),
@@ -47,7 +68,11 @@ export function useAllAgentPaneThreads({
   )
   const getInputs = useCallback(() => getActivityThreadInputs(mode), [mode])
   const inputs = useSyncExternalStore(subscribe, getInputs)
-  return readActivityThreadSnapshot(mode, inputs)
+  const readsOverflow = inbox && mode === 'all'
+  useEffect(() => (readsOverflow ? holdInboxOverflowThreads() : undefined), [readsOverflow])
+  return readsOverflow
+    ? readActivityInboxThreadSnapshot(inputs)
+    : readActivityThreadSnapshot(mode, inputs)
 }
 
 /** Shared Activity/sidebar pipeline: store data to events, threads, filters and groups. */
@@ -78,20 +103,13 @@ export function useAgentPaneThreads(args: {
     showChildAgents = false,
     badgeOnly = false
   } = args
-  const agentsVisibleHostIds = useAppStore((s) => s.agentsVisibleHostIds)
-  const agentsFilterRepoIds = useAppStore((s) => s.agentsFilterRepoIds)
-  const hideWorkspacesFromOtherDevices = useAppStore((s) => s.agentsHideWorkspacesFromOtherDevices)
-  const hideAutomationGeneratedWorkspaces = useAppStore(
-    (s) => s.agentsHideAutomationGeneratedWorkspaces
-  )
-  const hideCliCreatedWorkspaces = useAppStore((s) => s.agentsHideCliCreatedWorkspaces)
-  // Why gated selectors: runtime status churns, and only the other-device filter reads it.
-  const runtimeEnvironments = useAppStore((s) =>
-    s.agentsHideWorkspacesFromOtherDevices ? s.runtimeEnvironments : null
-  )
-  const pairedHostStatuses = useAppStoreWithHostStatuses((s, statuses) =>
-    s.agentsHideWorkspacesFromOtherDevices ? statuses : null
-  )
+  const agentsVisibleHostIds = useAppStore(selectAgentsVisibleHostIds)
+  const agentsFilterRepoIds = useAppStore(selectAgentsFilterRepoIds)
+  const hideWorkspacesFromOtherDevices = useAppStore(selectHideWorkspacesFromOtherDevices)
+  const hideAutomationGeneratedWorkspaces = useAppStore(selectHideAutomationGeneratedWorkspaces)
+  const hideCliCreatedWorkspaces = useAppStore(selectHideCliCreatedWorkspaces)
+  const runtimeEnvironments = useAppStore(selectRuntimeEnvironmentsIfFiltered)
+  const pairedHostStatuses = useAppStoreWithHostStatuses(selectPairedHostStatusesIfFiltered)
   const pairedDeviceIdsByEnvironment = useMemo(
     () =>
       runtimeEnvironments && pairedHostStatuses

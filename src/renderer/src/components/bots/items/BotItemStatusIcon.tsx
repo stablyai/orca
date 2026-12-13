@@ -1,24 +1,22 @@
-// An item's status glyph: Planned a dashed ring, In progress a spinner while a linked worker runs (a ring
-// otherwise), Waiting a grey ring with its lower half filled, Needs you an orange dot (grey once
-// stale), Done a check, Canceled a slashed circle.
+// An item's status glyph: Planned a dashed ring, In progress a still yellow ring with its right half
+// filled (still, so a list of open items does not spin; the worker chip keeps the spinner), Waiting a
+// grey ring with its lower half filled, Needs you an orange dot (grey once stale), Done a check,
+// Canceled a slashed circle.
 import { CircleCheck, CircleSlash } from 'lucide-react'
-import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { cn } from '@/lib/class-names'
 import type { BotItemStatus } from '../../../../../shared/bots/bot-items'
 
-// Every glyph shares the spinner's 10 px box and 2 px stroke, so a group's rows read at one weight.
+// Every glyph shares one 10 px box and 2 px stroke, so a group's rows read at one weight.
 const BOX = 'size-2.5 shrink-0'
 const RING = `${BOX} rounded-full border-2`
 const LUCIDE = { size: 10, strokeWidth: 2, absoluteStrokeWidth: true } as const
 
 export function BotItemStatusIcon({
   status,
-  live = false,
   stale = false,
   className
 }: {
   status: BotItemStatus
-  live?: boolean
   stale?: boolean
   className?: string
 }): React.JSX.Element {
@@ -36,10 +34,19 @@ export function BotItemStatusIcon({
         />
       )
     case 'working':
-      return live ? (
-        <AgentWorkingSpinner className={cn(BOX, className)} />
-      ) : (
-        <span aria-hidden className={cn(RING, 'border-agent-working', className)} />
+      return (
+        // Waiting's ring, yellow, with its right half filled.
+        <svg
+          aria-hidden
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={4.8}
+          className={cn(BOX, 'overflow-visible text-agent-working', className)}
+        >
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 4.4a7.6 7.6 0 0 1 0 15.2z" fill="currentColor" stroke="none" />
+        </svg>
       )
     case 'waiting':
       return (

@@ -1,10 +1,8 @@
-import { createContext, useEffect, useState } from 'react'
+import { createContext, useEffect } from 'react'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { createNativeChatHostOutageLatch } from './native-chat-host-outage-latch'
+import { retainNativeChatHostOutage } from './native-chat-host-outage-latch'
 
-export const NativeChatHostOutageContext = createContext<ReturnType<
-  typeof createNativeChatHostOutageLatch
-> | null>(null)
+export const NativeChatHostOutageContext = createContext<boolean>(false)
 
 export function NativeChatHostOutageOwner({
   target,
@@ -14,10 +12,9 @@ export function NativeChatHostOutageOwner({
   children: React.ReactNode
 }) {
   const environmentId = target.kind === 'environment' ? target.environmentId : null
-  const [latch] = useState(createNativeChatHostOutageLatch)
   useEffect(
-    () => (environmentId === null ? undefined : latch.track(environmentId)),
-    [environmentId, latch]
+    () => (environmentId === null ? undefined : retainNativeChatHostOutage(environmentId)),
+    [environmentId]
   )
-  return <NativeChatHostOutageContext value={latch}>{children}</NativeChatHostOutageContext>
+  return <NativeChatHostOutageContext value={true}>{children}</NativeChatHostOutageContext>
 }

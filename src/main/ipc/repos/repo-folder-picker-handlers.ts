@@ -8,6 +8,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import { withoutWslMovedRepos } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { resolveSenderWindow } from '../../window/app-window-routing'
 import { showSingleFlightOpenDialog } from '../dialogs/single-flight-open-dialog'
 
 // Why: the OS's last-used folder is shared with attachment and save dialogs, so start beside the newest local project.
@@ -26,16 +27,18 @@ function newestLocalProjectParent(store: Pick<Store, 'getRepos'>): string | unde
 
 export function registerRepoFolderPickerHandlers(
   mainWindow: BrowserWindow,
-  store: Pick<Store, 'getRepos'>
+  store: Pick<Store, 'getRepos'>,
+  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
 ): void {
   const projectPickerOptions = (
     properties: OpenDialogOptions['properties']
   ): OpenDialogOptions => ({ defaultPath: newestLocalProjectParent(store), properties })
 
-  ipcMain.handle('repos:pickFolder', async () => {
+  ipc.handle('repos:pickFolder', async (event) => {
+    const parentWindow = resolveSenderWindow(event.sender) ?? mainWindow
     const result = await showSingleFlightOpenDialog(
       projectPickerOptions(['openDirectory']),
-      mainWindow
+      parentWindow
     )
     if (result.canceled || result.filePaths.length === 0) {
       return null
@@ -43,10 +46,11 @@ export function registerRepoFolderPickerHandlers(
     return result.filePaths[0]
   })
 
-  ipcMain.handle('repos:pickFolders', async () => {
+  ipc.handle('repos:pickFolders', async (event) => {
+    const parentWindow = resolveSenderWindow(event.sender) ?? mainWindow
     const result = await showSingleFlightOpenDialog(
       projectPickerOptions(['openDirectory', 'multiSelections']),
-      mainWindow
+      parentWindow
     )
     if (result.canceled || result.filePaths.length === 0) {
       return []
@@ -55,11 +59,12 @@ export function registerRepoFolderPickerHandlers(
   })
 
   // Clone destinations need a generic picker because they may not contain a Git repo.
-  ipcMain.handle('repos:pickDirectory', async () => {
+  ipc.handle('repos:pickDirectory', async (event) => {
+    const parentWindow = resolveSenderWindow(event.sender) ?? mainWindow
     const result = await showSingleFlightOpenDialog(
       // macOS creates typed partial paths when directory creation is enabled; defer creation to submit.
       projectPickerOptions(['openDirectory']),
-      mainWindow
+      parentWindow
     )
     if (result.canceled || result.filePaths.length === 0) {
       return null

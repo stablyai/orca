@@ -4,7 +4,10 @@ import { randomBytes } from 'node:crypto'
 import { serveLoopbackCallback } from '../orca-profiles/cloud-auth/loopback-callback'
 import { orcaCallbackSuccessPage } from '../orca-profiles/cloud-auth/profile-cloud-callback-page'
 import type { BotSlackResult } from '../../shared/connector-bot-slack-contract'
-import type { ConnectorConnectSource } from '../../shared/connectors/connector-cloud-contract'
+import {
+  CONNECT_ACCOUNT_CHANGED,
+  type ConnectorConnectSource
+} from '../../shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_CONNECT_CODE_PATTERN,
   CONNECTOR_CONNECT_LOOPBACK_PATH,
@@ -16,6 +19,8 @@ import {
   openConnectLogin,
   type ConnectLogin
 } from '../../../cloud/packages/connector-contract/src/connect-login-seal'
+import { englishTranslate } from '../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import type { botsCloudClient } from './bots-cloud-client'
 
 type ConnectClient = Pick<ReturnType<typeof botsCloudClient>, 'startConnect' | 'redeemConnect'>
@@ -23,7 +28,12 @@ type ConnectClient = Pick<ReturnType<typeof botsCloudClient>, 'startConnect' | '
 // The life of the cloud's connect session and of its result code.
 const CONNECT_TIMEOUT_MS = 10 * 60_000
 
-const SOURCE_LABELS: Record<ConnectorConnectSource, string> = { linear: 'Linear', github: 'GitHub' }
+const SOURCE_LABELS: Record<ConnectorConnectSource, string> = {
+  linear: 'Linear',
+  github: 'GitHub',
+  slack: 'Slack',
+  discord: 'Discord'
+}
 
 const EXPIRED: ConnectorConnectError = 'expired'
 
@@ -37,6 +47,8 @@ const FLOW_ERRORS = {
 type LoginKey = ReturnType<typeof createConnectLoginKey>
 /** GitHub: the trip adds access, for the org or user login named if any. */
 export type ConnectAddAccess = { workspace?: string }
+/** The asking device signs in in its own browser, whose "Open Orca" link it hands back to redeem. */
+export type ConnectReturnTo = 'client'
 // Saves the person's own login a trip handed this computer (Linear), with whom it linked.
 export type KeepConnectLogin = (
   login: ConnectLogin,
@@ -47,9 +59,6 @@ const running = new Map<ConnectorConnectSource, AbortController>()
 // When a trip that ended at "Open Orca" stops accepting its deep link, and the key its login is
 // sealed to; only such a trip redeems one.
 const fallbacks = new Map<ConnectorConnectSource, { until: number; loginKey: LoginKey | null }>()
-
-/** A trip the host's Orca account changed under: its redeem would be refused, so it ends now. */
-export const CONNECT_ACCOUNT_CHANGED = 'account_changed'
 
 /** Stops a trip still waiting on the browser; its listener closes and its "Open Orca" link is refused. */
 export function cancelConnectorConnect(source: ConnectorConnectSource): void {
@@ -130,6 +139,7 @@ export async function connectConnector(
     // Also ask for the person's own login, sealed to a key this trip alone holds.
     keepLogin?: KeepConnectLogin
     addAccess?: ConnectAddAccess
+    returnTo?: ConnectReturnTo
   }
 ): Promise<BotSlackResult<ConnectorConnectRedeem | null>> {
   running.get(source)?.abort()
@@ -139,6 +149,12 @@ export async function connectConnector(
   const nonce = base64Url(randomBytes(32))
   const loginKey = options.keepLogin ? createConnectLoginKey() : null
   let listening = false
+  let fallback: { until: number; loginKey: LoginKey | null } | null = null
+  const clearFallback = (): void => {
+    if (fallback && fallbacks.get(source) === fallback) {
+      fallbacks.delete(source)
+    }
+  }
 
   const start = async (loopback: { port: number; nonce: string } | null): Promise<void> => {
     const started = await client.startConnect(source, {
@@ -155,19 +171,40 @@ export async function connectConnector(
       throw new Error(FLOW_ERRORS.cancelled)
     }
     if (loopback === null) {
-      fallbacks.set(source, { until: Date.now() + CONNECT_TIMEOUT_MS, loginKey })
+      fallback = { until: Date.now() + CONNECT_TIMEOUT_MS, loginKey }
+      fallbacks.set(source, fallback)
     }
     await options.openExternal(started.value.authorizeUrl)
   }
 
+  if (options.returnTo === 'client') {
+    // This computer's port is out of the device's reach: the trip ends at "Open Orca" there.
+    try {
+      await start(null)
+      return { ok: true, value: null }
+    } catch (error) {
+      clearFallback()
+      return { ok: false, error: errorCode(error) }
+    } finally {
+      if (running.get(source) === controller) {
+        running.delete(source)
+      }
+    }
+  }
   try {
+    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
     const result = await serveLoopbackCallback<string>({
       path: CONNECTOR_CONNECT_LOOPBACK_PATH,
       timeoutMs: CONNECT_TIMEOUT_MS,
       signal: controller.signal,
-      successPage: orcaCallbackSuccessPage(`Signed in to ${SOURCE_LABELS[source]}`),
+      successPage: orcaCallbackSuccessPage(
+        translate('connectors.callback.signedInToSource', 'Signed in to {{source}}', {
+          source: SOURCE_LABELS[source]
+        })
+      ),
       errors: FLOW_ERRORS,
       read: (url) => {
+        const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
         const code = url.searchParams.get('r')
         // Only this trip's nonce counts; probes and stale tabs leave the trip waiting.
         return url.searchParams.get('n') === nonce &&
@@ -176,7 +213,10 @@ export async function connectConnector(
           ? { kind: 'accept', value: code }
           : {
               kind: 'stray',
-              message: 'This sign-in is not for this Orca. Return to Orca and try again.'
+              message: translate(
+                'auth.callback.notForThisOrca',
+                'This sign-in is not for this Orca. Return to Orca and try again.'
+              )
             }
       },
       onListening: (port) => {
@@ -195,7 +235,7 @@ export async function connectConnector(
         await start(null)
         return { ok: true, value: null }
       } catch (fallbackError) {
-        fallbacks.delete(source)
+        clearFallback()
         return { ok: false, error: errorCode(fallbackError) }
       }
     }

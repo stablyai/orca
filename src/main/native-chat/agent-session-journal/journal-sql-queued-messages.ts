@@ -1,3 +1,4 @@
+import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import type {
   JournalSqlQueueFacts,
   JournalSqlQueueRead,
@@ -16,9 +17,9 @@ import {
 } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from './queued-messages/queued-message-consume-error'
 import type { JournalMailCustody } from './journal-writer-host-facts'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   AgentSessionQueuedMessageMoveAnchor,
   AgentSessionQueuedMessageMoveResult,
@@ -37,6 +38,7 @@ import type {
 import { journalMailSenderKey } from './journal-writer-host-facts'
 import type { JournalOperationReceipt } from './writing/journal-row-writer'
 import { SqlQueuedMessageEditLeases } from './journal-sql-edit-leases'
+import type { JournalReturnedCard } from './journal-domain-queue-reads'
 export type JournalSqlQueuePort = {
   read: <K extends JournalSqlQueueRead['kind']>(
     operation: Extract<JournalSqlQueueRead, { kind: K }>
@@ -55,16 +57,20 @@ export type JournalSqlQueueWrite =
         /** A card moved from another chat keeps whatever hold it had there. */
         holdReason?: string
         options?: AgentSessionExecutionOptions
+        optionsAgent?: string
+        targetSelection?: StructuredAgentSessionTargetSelection
         deliveryMode?: 'queue' | 'steer'
         unattended?: boolean
       }
     }
   | { kind: 'queue-update'; input: QueuedMessageUpdate }
   | { kind: 'queue-hold'; messageIds: readonly string[]; reason: QueuedMessageHoldReason }
+  /** A Stop took these waiting cards back: they return, read as stopped before they were sent. */
+  | { kind: 'queue-return'; messageIds: readonly string[] }
   | { kind: 'queue-withdraw'; messageIds: readonly string[]; systemMail?: true }
   | { kind: 'queue-move'; input: { messageId: string } & AgentSessionQueuedMessageMoveAnchor }
   /** Sends the card into the running turn once the agent can take it. */
-  | { kind: 'queue-steer'; messageId: string }
+  | { kind: 'queue-steer'; messageId: string; keepQueued?: true }
 
 /**
  * The one ordered queue of a SQL journal: every read is a named procedure on a reader snapshot and
@@ -75,14 +81,17 @@ export class SqlJournalQueuedMessages {
   mailOwed: ((source: AgentMessageSource) => QueuedMessageOwed) | undefined
   readonly editLeases: SqlQueuedMessageEditLeases
   private revisionKey: string
+  private waitingCardCount: number | undefined
 
   constructor(
     private readonly port: JournalSqlQueuePort,
-    private readonly reopenFloor: () => AgentJournalCursor | null,
+    private readonly reopenFloor: () => JournalReopenFloor | null,
     private readonly now: () => number,
-    revision: string
+    revision: string,
+    waitingCount?: number
   ) {
     this.revisionKey = revision
+    this.waitingCardCount = waitingCount
     this.editLeases = new SqlQueuedMessageEditLeases(port.edit, now)
   }
 
@@ -118,7 +127,12 @@ export class SqlJournalQueuedMessages {
     return (await this.read({ kind: 'edit-held', messageId, now: this.now() }, 'edit-held')).held
   }
 
-  async list(): Promise<QueuedMessageRow[]> {
+  /** The cards failed sends returned, in queue order. */
+  async returned(): Promise<JournalReturnedCard[]> {
+    return (await this.read({ kind: 'returned', now: this.now() }, 'returned')).cards
+  }
+
+  async list() {
     return (await this.read({ kind: 'list' }, 'list')).cards
   }
 
@@ -129,6 +143,35 @@ export class SqlJournalQueuedMessages {
   revision = (): string => this.revisionKey
   adoptRevision = (revision: string): void => {
     this.revisionKey = revision
+  }
+
+  waitingCount = (): number | undefined => this.waitingCardCount
+  adoptWaitingCount = (count: number): void => {
+    this.waitingCardCount = count
+  }
+  invalidateWaitingCount = (): void => {
+    this.waitingCardCount = undefined
+  }
+
+  adoptCommit(
+    commit: {
+      queueRevision?: string
+      queueWaitingCount?: number
+      publication?: { editDeadline?: number | null }
+    },
+    operationKind: string
+  ): void {
+    if (commit.queueRevision !== undefined) {
+      this.revisionKey = commit.queueRevision
+    }
+    if (commit.queueWaitingCount !== undefined) {
+      this.waitingCardCount = commit.queueWaitingCount
+    }
+    if (commit.publication?.editDeadline !== undefined) {
+      this.editLeases.adoptDeadline(commit.publication.editDeadline)
+    } else if (operationKind === 'epoch-replace') {
+      this.editLeases.adoptDeadline(null)
+    }
   }
 
   async clearedThrough(): Promise<number> {
@@ -204,6 +247,10 @@ export class SqlJournalQueuedMessages {
     await this.port.write({ kind: 'queue-hold', ...input })
   }
 
+  async returnStopped(messageIds: readonly string[]): Promise<void> {
+    await this.port.write({ kind: 'queue-return', messageIds })
+  }
+
   async withdraw(
     messageIds: readonly string[],
     receipt?: JournalOperationReceipt,
@@ -230,9 +277,13 @@ export class SqlJournalQueuedMessages {
     ) as Promise<AgentSessionQueuedMessageMoveResult>
   }
 
-  steerWhenReady(messageId: string): Promise<QueuedMessageRow | null> {
+  steerWhenReady(messageId: string, keepQueued = false): Promise<QueuedMessageRow | null> {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: queue-steer returns the card from its writer command.
-    return this.port.write({ kind: 'queue-steer', messageId }) as Promise<QueuedMessageRow | null>
+    return this.port.write({
+      kind: 'queue-steer',
+      messageId,
+      ...(keepQueued ? { keepQueued: true as const } : {})
+    }) as Promise<QueuedMessageRow | null>
   }
 
   private async read<K extends Exclude<JournalSqlQueueRead['kind'], 'next-input-card'>>(

@@ -65,6 +65,9 @@ export function MobilePairedDevicesSection({
                 size="sm"
                 onClick={() => onRevokeDevice(device.deviceId)}
                 className="text-destructive hover:text-destructive"
+                aria-label={t('auto.components.mobile.MobileHero.34f878d04f', 'Revoke {{value0}}', {
+                  value0: device.name
+                })}
               >
                 <Trash2 className="size-3.5" />
               </Button>
