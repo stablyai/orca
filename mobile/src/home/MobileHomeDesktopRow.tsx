@@ -10,6 +10,7 @@ import { useHostDisplay } from '../host-descriptors/use-host-display'
 import type { MobileConnectionPath } from '../transport/connection/stable-logical-rpc-client'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { HostCatalogEntry, HostProfile } from '../host-catalog/host-profile'
+import { pairedRemotePath } from '../transport/hosts/host-direct-routes'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import {
   homeHostWorktreeSummary,
@@ -85,6 +86,7 @@ export function MobileHomeDesktopRow(props: {
     props.verdict.kind === 'unreachable' &&
     !props.verdict.hint &&
     !props.host.relay &&
+    !pairedRemotePath(props.host) &&
     !credentialMissing &&
     props.credentialStatus !== 'temporarily-unavailable'
   const connected = props.state === 'connected' && !credentialUnavailable && !credentialMissing

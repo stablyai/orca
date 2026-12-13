@@ -4,7 +4,7 @@ import type { MobileEndpointHysteresis } from '../connection/mobile-endpoint-hys
 import type { DirectReturnProbe } from './mobile-direct-return-probe'
 
 // Give direct a head start, then race relay so a black-holed LAN cannot block recovery for its whole connect deadline.
-const DIRECT_DIAL_GRACE_MS = 2500
+export const DIRECT_DIAL_GRACE_MS = 2500
 
 type DirectGraceTimerDependencies = Pick<
   MobileEndpointSupervisorDependencies,
@@ -13,6 +13,7 @@ type DirectGraceTimerDependencies = Pick<
   | 'lastGoodPathWasDirectHere'
   | 'recordGoodPath'
   | 'directUnavailable'
+  | 'directFallback'
   | 'now'
 >
 
@@ -63,6 +64,21 @@ export class MobileRelayDirectGraceTimer {
     await this.readLastGoodPath()
   }
 
+  onNetworkMoved(abortPendingRelay: () => void): void {
+    const fallback = this.dependencies.directFallback
+    if (!fallback || this.stopped) {
+      return
+    }
+    fallback.onNetworkMoved()
+    if (
+      this.logical.getActivePath() !== 'relay' &&
+      this.logical.getState() !== 'connected' &&
+      fallback.deferRelay(this.dialRelay)
+    ) {
+      abortPendingRelay()
+    }
+  }
+
   onConnected(): void {
     if (this.stopped) {
       return
@@ -86,8 +102,24 @@ export class MobileRelayDirectGraceTimer {
 
   // On a network where direct last worked, Relay waits out the head start: a dropped direct socket
   // redials on its own, and a suspended Relay has nothing live to keep, so direct is tried first.
-  holdsRelayForDirect(): boolean {
+  holdsRelayForDirect(forceReplacement: boolean): boolean {
     const state = this.logical.getState()
+    if (this.dependencies.directFallback) {
+      if (this.logical.getActivePath() !== 'relay') {
+        return this.dependencies.directFallback.deferRelay(this.dialRelay)
+      }
+      if (
+        (state === 'disconnected' || state === 'reconnecting') &&
+        this.direct.hysteresis.canProbe(this.dependencies.now())
+      ) {
+        this.direct.directProbe().probeNow()
+        return true
+      }
+      return false
+    }
+    if (forceReplacement) {
+      return false
+    }
     if (this.logical.getActivePath() !== 'relay') {
       return state === 'reconnecting' && this.holdRelay()
     }

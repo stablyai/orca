@@ -24,6 +24,7 @@ import {
   useForgetHostClient
 } from '../transport/connection/host-client-hooks'
 import { hostEndpointLabel } from '../transport/hosts/host-endpoint-label'
+import { pairedRemotePath } from '../transport/hosts/host-direct-routes'
 import { resolveHomeHostConnectionState } from '../transport/hosts/home-host-auto-connect'
 import { removeHostAndCloseClient } from '../host-catalog/host-removal-lifecycle'
 import { loadHostCatalog } from '../host-catalog/host-store'
@@ -210,9 +211,11 @@ export function MobileHomeScreen() {
       allClients.find((entry) => entry.hostId === pairedHostId)?.client ?? null,
     [allClients]
   )
-  const actionTargetPath = actionTarget ? data.hostConnections[actionTarget.id]?.path : undefined
-  const actionTargetConnected =
-    actionTarget != null && data.hostStates[actionTarget.id] === 'connected'
+  const targetConnected = actionTarget && data.hostStates[actionTarget.id] === 'connected'
+  const targetPath = targetConnected && data.hostConnections[actionTarget.id]?.path
+  const targetEndpoint = targetConnected
+    ? clientOf(actionTarget.id)?.getActiveEndpoint?.()
+    : actionTarget?.endpoint
 
   const automationsHostConnected =
     automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
@@ -339,15 +342,13 @@ export function MobileHomeScreen() {
             actionTarget
               ? [
                   [
-                    actionTargetConnected && actionTargetPath
-                      ? mobileConnectionPathLabel(actionTargetPath, t)
-                      : null,
-                    hostEndpointLabel(actionTarget.endpoint, t)
+                    targetPath ? mobileConnectionPathLabel(targetPath, t) : null,
+                    targetEndpoint ? hostEndpointLabel(targetEndpoint, t) : null
                   ]
                     .filter(Boolean)
                     .join(' · '),
                   // The why behind a row's "same Wi-Fi only".
-                  actionTarget.relay
+                  actionTarget.relay || pairedRemotePath(actionTarget)
                     ? null
                     : t(
                         'home.screen.sameNetworkOnly',

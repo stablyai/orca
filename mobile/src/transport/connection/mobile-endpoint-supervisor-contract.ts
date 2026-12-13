@@ -6,6 +6,7 @@ import type { MobileRelayRpcSession } from '../relay/mobile-relay-rpc-session-co
 import type { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { MobileConnectionPath } from './stable-logical-rpc-client'
+import type { MobileDirectFallback } from './mobile-direct-fallback'
 import type { ScheduleTimer } from '../../platform/timer-scheduler'
 import type { ConnectionLogSink } from '../../diagnostics/connection/connection-log-types'
 
@@ -13,6 +14,7 @@ export type MobileEndpointSupervisorDependencies = {
   openDirect: () => RpcClient
   directPath: Exclude<MobileConnectionPath, 'relay'>
   directProbeTimeoutMs: number
+  directFallback?: MobileDirectFallback
   /** The stored direct endpoint can never answer (link-local), so never probe a return to it. */
   directUnavailable?: boolean
   openRelay: (

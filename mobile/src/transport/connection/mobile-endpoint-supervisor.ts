@@ -87,6 +87,7 @@ export class MobileEndpointSupervisor {
     }
     this.nudgeRouter = createSupervisorNudgeRouter({
       ...shared,
+      abortPendingRelay: this.dialAbort.abortAll,
       setForeground: this.setForeground.bind(this)
     })
     this.leaseRotation = new RelayLeaseRotationTimer(dependencies, () => {
@@ -173,6 +174,7 @@ export class MobileEndpointSupervisor {
   private isActive = (): boolean => !this.stopped && this.backgroundGrace.isForeground()
   nudge = (reason: ForegroundNudgeReason): void => this.nudgeRouter.nudge(reason)
   setHeld = (held: boolean): void => this.relayReconnect.setHeld(held)
+  onDirectEndpointsChanged = (): void => this.directProbe.arrive()
 
   private clearQueuedWork(): void {
     this.dialAbort.abortAll()
@@ -211,11 +213,8 @@ export class MobileEndpointSupervisor {
     this.operationOwner = 'none'
     const hedge = this.pendingHedge
     this.pendingHedge = null
-    if (
-      this.pendingReplace ||
-      this.relayRotationPending ||
-      this.logical.getState() !== 'connected'
-    ) {
+    const disconnected = this.logical.getState() !== 'connected'
+    if (this.pendingReplace || this.relayRotationPending || disconnected) {
       void this.recoverRelay(this.relayRotationPending)
     } else if (hedge) {
       void this.hedgeForegroundResume(hedge.inboundBefore, hedge.resumeGeneration)
@@ -250,7 +249,7 @@ export class MobileEndpointSupervisor {
         this.replaceQueuedBehindRecovery ||= forceReplacement && ownsRecovery
         this.recoveryQueuedBehindOperation ||= !forceReplacement
       } else if (forceReplacement || this.relayReconnect.needsRecovery(this.logical.getState())) {
-        this.directProbe.abort()
+        this.directProbe.yieldToRelay(forceReplacement)
       }
       return
     }
@@ -260,7 +259,7 @@ export class MobileEndpointSupervisor {
     if (!forceReplacement && !this.relayReconnect.needsRecovery(this.logical.getState())) {
       return
     }
-    if (!forceReplacement && this.directGrace.holdsRelayForDirect()) {
+    if (this.directGrace.holdsRelayForDirect(forceReplacement)) {
       return
     }
     const deferral = this.relayReconnect.deferral()

@@ -825,6 +825,7 @@
       "relayPendingNextStep": "Keep this page open while the next recovery event is recorded.",
       "unknown": "No single failure cause can be determined from the recorded events.",
       "unknownNextStep": "Run diagnostics and copy the report again after the next connection attempt.",
+      "pathGatewayDirect": "Gateway/direct",
       "pathTailscaleDirect": "Tailscale/direct",
       "pathLanDirect": "LAN/direct",
       "relayHostOffline": "Relay answered, but the desktop is not connected to it (close code {{code}}, host offline).",
@@ -1347,6 +1348,8 @@
     },
     "connectionPathLabel": {
       "directTailscale": "Direct · Tailscale",
+      "directCustom": "Direct · Gateway",
+      "directViaCustom": "Direct via custom gateway",
       "directLan": "Direct · LAN",
       "directViaTailscale": "Direct via Tailscale",
       "directViaLan": "Direct via LAN"

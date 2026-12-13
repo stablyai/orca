@@ -17,6 +17,7 @@ export const BRIDGE_CONNECTION_STATES = [
 export const BRIDGE_CONNECTION_PATHS = [
   'lan',
   'tailscale',
+  'fallback',
   'relay'
 ] as const satisfies readonly MobileConnectionPath[]
 

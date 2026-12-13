@@ -61,9 +61,13 @@ export function buildConnectionDiagnosticsReport(args: {
     `Host Orca version: ${desktopAppVersion ?? (args.state === 'connected' ? 'unknown' : 'unknown (not currently connected)')}`
   )
   lines.push(`Host: ${redactConnectionLogText(args.hostName)}`)
-  lines.push(
-    `Endpoint: ${formatEndpoint(args.endpoint)}${isTailscaleEndpoint(args.endpoint) ? ' (Tailscale)' : ''}`
-  )
+  if (args.state === 'connected' && args.activePath === 'relay') {
+    lines.push('Endpoint: Orca Relay')
+  } else {
+    lines.push(
+      `Endpoint: ${formatEndpoint(args.endpoint)}${isTailscaleEndpoint(args.endpoint) ? ' (Tailscale)' : ''}`
+    )
+  }
   lines.push(`State: ${args.state} (reconnect attempts: ${args.reconnectAttempts})`)
   if (args.activePath) {
     lines.push(

@@ -2276,6 +2276,8 @@
     },
     "connectionPathLabel": {
       "directLan": "直连 · LAN",
+      "directCustom": "直连 · 自建网关",
+      "directViaCustom": "通过自建网关直连",
       "directTailscale": "直连 · Tailscale",
       "directViaLan": "通过 LAN 直连",
       "directViaTailscale": "通过 Tailscale 直连"
@@ -2302,6 +2304,9 @@
     }
   },
   "diagnostics": {
+    "analysis": {
+      "pathGatewayDirect": "自建网关／直连"
+    },
     "connectionDiagnosticsView": {
       "copyReport": "复制报告",
       "noEvents": "暂无连接事件。应用尝试连接此主机时，会显示相关事件",

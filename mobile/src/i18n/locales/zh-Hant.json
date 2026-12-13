@@ -2276,6 +2276,8 @@
     },
     "connectionPathLabel": {
       "directLan": "直接連線 · LAN",
+      "directCustom": "直接連線 · 自建閘道",
+      "directViaCustom": "透過自建閘道直接連線",
       "directTailscale": "直接連線 · Tailscale",
       "directViaLan": "透過 LAN 直接連線",
       "directViaTailscale": "透過 Tailscale 直接連線"
@@ -2471,6 +2473,7 @@
       "relayPendingNextStep": "請保持此頁面開啟，以記錄下一次復原事件。",
       "unknown": "無法從已記錄的事件判定單一失敗原因。",
       "unknownNextStep": "請在下一次連線嘗試後再次執行診斷並複製報告。",
+      "pathGatewayDirect": "自建閘道／直接連線",
       "pathTailscaleDirect": "Tailscale／直接連線",
       "pathLanDirect": "LAN／直接連線",
       "relayHostOffline": "Relay 已回應，但電腦尚未連線至 Relay（關閉代碼 {{code}}，主機離線）。",

@@ -147,8 +147,10 @@ describe('direct E2EE v2 handshake error routing', () => {
     logical.close()
   })
 
-  it('latches auth-failed and triggers revocation after three explicit encrypted e2ee_error rejections', async () => {
-    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
+  it.each([false, true])('honors encrypted revocation (LAN learned: %s)', async (discoveredLan) => {
+    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64, {
+      discoveredLan
+    })
     const logical = createStableLogicalRpcClient(client, 'lan')
     const revocations: boolean[] = []
     const stopWatch = watchHostRevocation(logical, (revoked) => revocations.push(revoked))
@@ -171,8 +173,29 @@ describe('direct E2EE v2 handshake error routing', () => {
     logical.close()
   })
 
-  it('still latches auth-failed when a re-keyed host sends a mismatched e2ee_ready', async () => {
-    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
+  it('does not revoke a pairing on a bare 4001 after ready from an unverified LAN address', async () => {
+    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64, {
+      discoveredLan: true
+    })
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const socket = attempt === 0 ? sockets[0]! : await nextSocket()
+      socket.open()
+      socket.receive(JSON.stringify(createHostSession(socket).ready))
+      await flush()
+      socket.onclose?.({ code: 4001 })
+      await flush()
+    }
+    expect(client.getState()).toBe('reconnecting')
+    client.close()
+  })
+
+  it.each([
+    { discoveredLan: false, state: 'auth-failed' },
+    { discoveredLan: true, state: 'reconnecting' }
+  ])('wrong host key: $state when learned=$discoveredLan', async ({ discoveredLan, state }) => {
+    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64, {
+      discoveredLan
+    })
     const rekeyed = nacl.box.keyPair()
 
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -184,7 +207,7 @@ describe('direct E2EE v2 handshake error routing', () => {
       expect(socket.sent).toHaveLength(1)
     }
 
-    expect(client.getState()).toBe('auth-failed')
+    expect(client.getState()).toBe(state)
     client.close()
   })
 })
