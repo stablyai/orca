@@ -12,7 +12,6 @@ type HostImageRead = {
   readonly worktreeId: string
   readonly path: string
   readonly uri: string | null
-  readonly decodeFailed?: true
 }
 
 /** Resolves a composer thumbnail's URI, reading back from the host when a restored draft lacks one or a local URI fails. */
@@ -45,45 +44,59 @@ export function useMobileComposerImagePreview(
       : null
   const uri = directUri ?? read?.uri ?? null
   const loading = hostPath !== null && read === null
-  const readFailed = read !== null && read.uri === null && !read.decodeFailed
 
   useEffect(() => {
     if (!client || !hostPath) {
       return
     }
     const controller = new AbortController()
+    let settled = false
+    let reconnectedWhilePending = false
+    const unsubscribeState = client.onStateChange((state) => {
+      if (state !== 'connected') {
+        reconnectedWhilePending = false
+        return
+      }
+      if (settled) {
+        unsubscribeState()
+        setHostRead(null)
+        setRetryGeneration((generation) => generation + 1)
+      } else {
+        reconnectedWhilePending = true
+      }
+    })
     void readHostChatImage({ client, worktreeId }, hostPath, controller.signal)
       .catch(() => null)
       .then((resolved) => {
-        if (!controller.signal.aborted) {
-          setHostRead({
-            client,
-            worktreeId,
-            path: hostPath,
-            uri: resolved !== null && isRenderableImageUri(resolved) ? resolved : null
-          })
+        if (controller.signal.aborted) {
+          return
         }
+        const renderable = resolved !== null && isRenderableImageUri(resolved) ? resolved : null
+        if (renderable !== null) {
+          unsubscribeState()
+          setHostRead({ client, worktreeId, path: hostPath, uri: renderable })
+          return
+        }
+        if (reconnectedWhilePending) {
+          unsubscribeState()
+          setHostRead(null)
+          setRetryGeneration((generation) => generation + 1)
+          return
+        }
+        settled = true
+        setHostRead({ client, worktreeId, path: hostPath, uri: null })
       })
-    return () => controller.abort()
-  }, [client, worktreeId, hostPath, retryGeneration])
-
-  useEffect(() => {
-    if (!client || !readFailed) {
-      return
+    return () => {
+      controller.abort()
+      unsubscribeState()
     }
-    return client.onStateChange((state) => {
-      if (state === 'connected') {
-        setHostRead(null)
-        setRetryGeneration((generation) => generation + 1)
-      }
-    })
-  }, [client, readFailed])
+  }, [client, worktreeId, hostPath, retryGeneration])
 
   const onError = (): void => {
     if (directUri) {
       setFailedDirectUri(directUri)
     } else if (client && hostPath) {
-      setHostRead({ client, worktreeId, path: hostPath, uri: null, decodeFailed: true })
+      setHostRead({ client, worktreeId, path: hostPath, uri: null })
     }
   }
 

@@ -7,6 +7,7 @@ import {
   type MobileNativeChatRowOverlays,
   type MobileNativeChatViewedImage
 } from '../../transcript/message-actions/mobile-native-chat-row-overlays'
+import type * as MobileNativeChatImagePreviewModule from '../../visual/mobile-native-chat-image-preview'
 import type { MobileNativeChatImageSource } from '../../visual/mobile-native-chat-image-preview'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import { MobileNativeChatComposerAttachments } from './MobileNativeChatComposerAttachments'
@@ -22,8 +23,7 @@ const readHostChatImageMock = vi.hoisted(() =>
 )
 
 vi.mock('../../visual/mobile-native-chat-image-preview', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('../../visual/mobile-native-chat-image-preview')>()
+  const actual = await importOriginal<typeof MobileNativeChatImagePreviewModule>()
   return {
     ...actual,
     readHostChatImage: readHostChatImageMock
@@ -81,20 +81,29 @@ function mockRpcClient(): {
   emitState: (state: ConnectionState) => void
   listenerCount: () => number
 } {
-  const listeners = new Set<(state: ConnectionState) => void>()
-  // SAFETY: test stub only supplies the RpcClient connection-state surface used by ComposerImageThumb.
-  const client = {
-    onStateChange: (listener: (state: ConnectionState) => void) => {
+  let state: ConnectionState = 'connected'
+  const listeners = new Set<(next: ConnectionState) => void>()
+  const client: RpcClient = {
+    sendRequest: () => Promise.reject(new Error('unused')),
+    subscribe: () => () => {},
+    updateTerminalSubscriptionViewport: () => {},
+    getState: () => state,
+    getReconnectAttempt: () => 0,
+    getLastConnectedAt: () => null,
+    onStateChange: (listener) => {
       listeners.add(listener)
       return () => {
         listeners.delete(listener)
       }
-    }
-  } as unknown as RpcClient
+    },
+    notifyForeground: () => {},
+    close: () => {}
+  }
   return {
     client,
-    emitState: (state) => {
-      listeners.forEach((listener) => listener(state))
+    emitState: (next) => {
+      state = next
+      listeners.forEach((listener) => listener(next))
     },
     listenerCount: () => listeners.size
   }
@@ -398,7 +407,7 @@ describe('MobileNativeChatComposerAttachments', () => {
   })
 
   it('recovers from a broken local previewUri via host read and falls back cleanly on host decode error', async () => {
-    const { client } = mockRpcClient()
+    const { client, listenerCount } = mockRpcClient()
     readHostChatImageMock.mockResolvedValueOnce(DATA_URI_B)
     const image: PendingNativeChatImage = {
       id: 'img-stale-file',
@@ -416,8 +425,9 @@ describe('MobileNativeChatComposerAttachments', () => {
       )
     })
 
-    // Valid local URI skips host read initially.
+    // Valid local URI skips host read and registers no connection-state listener.
     expect(readHostChatImageMock).not.toHaveBeenCalled()
+    expect(listenerCount()).toBe(0)
     const initialImg = nodesByTag(renderer!.root, 'Image')[0]!
     expect(initialImg.props.source).toEqual({ uri: image.previewUri })
 
@@ -427,6 +437,7 @@ describe('MobileNativeChatComposerAttachments', () => {
     })
 
     expect(readHostChatImageMock).toHaveBeenCalledTimes(1)
+    expect(listenerCount()).toBe(0)
     const recoveredImg = nodesByTag(renderer!.root, 'Image')[0]!
     expect(recoveredImg.props.source).toEqual({ uri: DATA_URI_B })
 
@@ -437,6 +448,41 @@ describe('MobileNativeChatComposerAttachments', () => {
     expect(nodesByTag(renderer!.root, 'Image')).toHaveLength(0)
     expect(nodesByTag(renderer!.root, 'ImageIcon')).toHaveLength(1)
     expect(readHostChatImageMock).toHaveBeenCalledTimes(1)
+    expect(listenerCount()).toBe(0)
+  })
+
+  it('retries once if the client reconnects while a failing host read is still pending', async () => {
+    const { client, emitState, listenerCount } = mockRpcClient()
+    const firstRead = deferred<string | null>()
+    readHostChatImageMock.mockReturnValueOnce(firstRead.promise).mockResolvedValueOnce(DATA_URI_A)
+
+    act(() => {
+      renderer = create(
+        <MobileNativeChatComposerAttachments
+          images={[{ id: 'img-race', path: '/tmp/race.png', previewUri: '' }]}
+          files={[]}
+          imageSource={{ client, worktreeId: 'wt-1' }}
+        />
+      )
+    })
+
+    expect(readHostChatImageMock).toHaveBeenCalledTimes(1)
+    expect(listenerCount()).toBe(1)
+
+    // Reconnect happens before the failing first read settles.
+    act(() => {
+      emitState('connected')
+    })
+
+    await act(async () => {
+      firstRead.resolve(null)
+      await firstRead.promise
+      await Promise.resolve()
+    })
+
+    expect(readHostChatImageMock).toHaveBeenCalledTimes(2)
+    expect(listenerCount()).toBe(0)
+    expect(nodesByTag(renderer!.root, 'Image')[0]!.props.source).toEqual({ uri: DATA_URI_A })
   })
 
   it('retries a failed host preview read once the client reconnects and aborts on chip removal', async () => {
@@ -467,11 +513,11 @@ describe('MobileNativeChatComposerAttachments', () => {
     })
 
     expect(readHostChatImageMock).toHaveBeenCalledTimes(2)
-    expect(listenerCount()).toBe(0)
+    expect(listenerCount()).toBe(1)
     const secondSignal = readHostChatImageMock.mock.calls[1]![2]
     expect(secondSignal.aborted).toBe(false)
 
-    // Removing the chip aborts its in-flight read immediately.
+    // Removing the chip aborts its in-flight read and unsubscribes immediately.
     act(() => {
       renderer!.update(
         <MobileNativeChatComposerAttachments
@@ -482,5 +528,6 @@ describe('MobileNativeChatComposerAttachments', () => {
       )
     })
     expect(secondSignal.aborted).toBe(true)
+    expect(listenerCount()).toBe(0)
   })
 })
