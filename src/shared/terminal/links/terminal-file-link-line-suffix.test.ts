@@ -202,4 +202,18 @@ describe('terminal file-link line suffix', () => {
       expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
     }
   )
+
+  it.each([
+    ['    (file "/home/u/app/proc.tcl" line 12)', 22, '/home/u/app/proc.tcl', 12, null],
+    ['    (file "C:\\src\\proc.tcl" line 3)', 19, 'C:\\src\\proc.tcl', 3, null],
+    ['    (file "my scripts/proc.tcl" line 4)', 24, 'my scripts/proc.tcl', 4, null],
+    ['    (file "/home/u/app/proc.tcl\' line 12)', 22, '/home/u/app/proc.tcl', null, null],
+    ['    (file "/home/u/app/proc.tcl" line 12', 22, '/home/u/app/proc.tcl', null, null],
+    ['see "proc.tcl" line 3 later', 6, 'proc.tcl', null, null]
+  ])(
+    'reads the line Tcl prints in its (file "path" line N) wrapper in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
 })
