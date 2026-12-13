@@ -162,6 +162,8 @@ export function BotPeopleStack({ members }: { members: readonly BotMember[] }): 
 
 const CHIP_CLASSES =
   'group/chip inline-flex h-7 max-w-60 items-center gap-1.5 rounded-full border border-border pr-2.5 pl-0.5 text-xs dark:border-input'
+const REMOVABLE_CHIP_CLASSES =
+  'group/chip inline-flex h-7 max-w-60 items-center gap-1.5 rounded-full border border-border pr-1 pl-0.5 text-xs dark:border-input'
 
 /** People with access as wrapping chips: the owner first, then a few, then "+N" that shows the rest in place. */
 export function BotPeopleChips({
@@ -188,8 +190,15 @@ export function BotPeopleChips({
     members,
     showAll ? members.length : CHIP_LIMIT
   )
+  const expanded = showAll && members.length > CHIP_LIMIT
   return (
-    <ul className="mt-1 flex flex-wrap gap-1.5">
+    <ul
+      className={
+        expanded
+          ? 'scrollbar-sleek mt-1 flex max-h-40 flex-wrap content-start gap-1.5 overflow-y-auto pr-1'
+          : 'mt-1 flex flex-wrap gap-1.5'
+      }
+    >
       <li className={CHIP_CLASSES}>
         <span className="size-5.5 shrink-0">
           <BotOwnerAvatar />
@@ -202,26 +211,13 @@ export function BotPeopleChips({
         ) : null}
       </li>
       {shown.map((member) => (
-        <li key={member.id} className={CHIP_CLASSES}>
-          {/* The avatar turns into × on hover or focus, so the chip never changes width. */}
-          <span className="relative size-5.5 shrink-0">
-            <span className="block size-full group-focus-within/chip:invisible group-hover/chip:invisible">
-              <BotMemberAvatar
-                member={member}
-                roleColor={member.kind === 'role' ? roleMeta?.(member.id)?.color : undefined}
-                muted={member.kind === 'role' && roleMeta?.(member.id)?.deleted === true}
-              />
-            </span>
-            <button
-              type="button"
-              aria-label={t('bots.whoCanAsk.removePerson', 'Remove {{name}}', {
-                name: memberName(member)
-              })}
-              onClick={() => onRemove(member)}
-              className="absolute inset-0 flex items-center justify-center rounded-full bg-muted text-foreground opacity-0 outline-none group-hover/chip:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            >
-              <X className="size-3" />
-            </button>
+        <li key={member.id} className={REMOVABLE_CHIP_CLASSES}>
+          <span className="size-5.5 shrink-0">
+            <BotMemberAvatar
+              member={member}
+              roleColor={member.kind === 'role' ? roleMeta?.(member.id)?.color : undefined}
+              muted={member.kind === 'role' && roleMeta?.(member.id)?.deleted === true}
+            />
           </span>
           <span
             className={
@@ -232,6 +228,16 @@ export function BotPeopleChips({
           >
             {memberName(member)}
           </span>
+          <button
+            type="button"
+            aria-label={t('bots.whoCanAsk.removePerson', 'Remove {{name}}', {
+              name: memberName(member)
+            })}
+            onClick={() => onRemove(member)}
+            className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-55 transition-opacity outline-none group-hover/chip:opacity-100 hover:bg-accent hover:text-foreground hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <X className="size-3" />
+          </button>
         </li>
       ))}
       {hidden > 0 ? (
@@ -245,6 +251,17 @@ export function BotPeopleChips({
             className="inline-flex h-7 items-center rounded-full border border-border px-2.5 text-xs text-muted-foreground transition-colors outline-none hover:bg-accent/40 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:border-input"
           >
             +{hidden}
+          </button>
+        </li>
+      ) : null}
+      {expanded ? (
+        <li>
+          <button
+            type="button"
+            onClick={() => setShowAll(false)}
+            className="inline-flex h-7 items-center rounded-full border border-border px-2.5 text-xs text-muted-foreground transition-colors outline-none hover:bg-accent/40 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:border-input"
+          >
+            {t('bots.whoCanAsk.showLess', 'Show less')}
           </button>
         </li>
       ) : null}

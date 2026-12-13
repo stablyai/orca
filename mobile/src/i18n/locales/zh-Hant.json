@@ -2901,6 +2901,7 @@
       "failedPolicy": "你的更新政策不允許此更新。",
       "failedServerPolicy": "此伺服器管理員的原則不允許這次更新。",
       "failedVersionMismatch": "已下載的更新在安裝前有所變更。請先重新檢查再重試。",
+      "failedRuntimeChanged": "Orca 自上次檢查以來已重新啟動。請先重新檢查再重試。",
       "failedGone": "電腦已不再提供此更新。",
       "failedDownload": "下載已中斷。",
       "failedTimeout": "電腦已停止回報更新狀態。",
@@ -4009,6 +4010,7 @@
       "showMoreHint": "顯示完整訊息"
     },
     "queuedMessageCardRow": {
+      "automation": "自動化",
       "images_one": "{{count}} 張圖片",
       "images_other": "{{count}} 張圖片",
       "moreActions": "更多操作",
@@ -4692,8 +4694,12 @@
       "troubleshooting": "疑難排解",
       "voice": "語音"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "在聊天中開啟代理程式工作階段"
+    "defaultAgentView": {
+      "title": "代理程式預設檢視",
+      "chat": "聊天介面",
+      "tui": "TUI",
+      "chatDescription": "閱讀排版清晰的訊息和程式碼。",
+      "tuiDescription": "在終端機中操控代理程式。"
     },
     "menuScreen": {
       "privacyPolicy": "隱私權政策",
@@ -6583,7 +6589,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "沒有來自 {{server}} 的用量資料",
-            "remoteOwnerNotConfigured": "{{server}} 上尚未設定",
+            "remoteOwnerNotConfigured": "未設定",
             "claudeUnknownOnHost": "無法從 {{server}} 取得 Claude 用量。可能尚未在該主機登入，或使用 API 金鑰計費。",
             "remoteOwnerSignInSavedHere": "登入資訊僅儲存在這台電腦上。",
             "f8b8dbed85": "用量不可用",
@@ -6900,8 +6906,6 @@
       "folder": "資料夾",
       "copyPath": "複製路徑",
       "pathCopied": "已複製路徑",
-      "tidyNightLine": "每晚凌晨 3 點後",
-      "tidyWeekLine": "每週一次，凌晨 3 點後",
       "withAccess": "{{service}}：{{people}} 有存取權限",
       "requests_one": "{{count}} 個請求",
       "requests_other": "{{count}} 個請求",
@@ -7517,12 +7521,8 @@
       "nowFailed": "無法開始整理。請再試一次。",
       "undoSuperseded": "記憶在這次整理之後已有變更，因此維持現狀。",
       "undoFailed": "無法復原整理。",
-      "everyNight": "每晚",
-      "everyWeek": "每週一次",
       "title": "記憶維護",
-      "on": "夜間整理記憶",
       "turnedOff": "連續 10 次整理失敗後已關閉。",
-      "every": "頻率",
       "lastTidied": "上次整理",
       "never": "尚未",
       "tidying": "整理中…",
@@ -7540,7 +7540,6 @@
       "summaryTitle": "上次整理",
       "undoStale": "之後又執行了較新的整理。復原前請先檢視。",
       "backToTidyUp": "返回記憶維護",
-      "footerShort": "只會更改記憶檔案。會消耗你的代理程式方案額度。",
       "undoNoteShort": "將 MEMORY.md 恢復到這次整理之前的狀態。",
       "merged_one": "已合併 {{count}} 行重複內容",
       "filed_one": "已將 {{count}} 行歸入 memory/{{topic}}.md",
@@ -8961,7 +8960,9 @@
         "off": "關閉",
         "suggested": "建議 · {{when}}",
         "memoryIndex": "它的記憶索引，包含分享的筆記",
-        "flagIn": "{{where}} 中：{{flag}}"
+        "flagIn": "{{where}} 中：{{flag}}",
+        "files_one": "{{count}} 個檔案",
+        "files_other": "{{count}} 個檔案"
       },
       "lines": "{{count}} 行",
       "backToSharing": "返回分享",

@@ -148,6 +148,8 @@ export function useSettingsNavigationActions(
         }
         releaseNativeAccounts()
       }
+      setProjectSubPage(result.entry.projectSubPage ?? null)
+      setMcpServerSubPage(null)
       cancelSettingsListReveal()
       setHighlightedSettingsTarget(null)
       // No result opens a plugin's page, so any one of them ends the page that was open.
@@ -167,6 +169,8 @@ export function useSettingsNavigationActions(
       pendingFocusWatchRef,
       releaseNativeAccounts,
       setHighlightedSettingsTarget,
+      setProjectSubPage,
+      setMcpServerSubPage,
       setPendingNavRequestTick
     ]
   )

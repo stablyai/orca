@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
+  expire,
   findOwnAgentCli,
   invalidateAgentCliReleaseCache,
   latestAgentCliRelease,
@@ -9,6 +10,7 @@ const {
   refreshModelRequirementsOnDemand,
   runProcess
 } = vi.hoisted(() => ({
+  expire: vi.fn(),
   findOwnAgentCli: vi.fn(),
   invalidateAgentCliReleaseCache: vi.fn(),
   latestAgentCliRelease: vi.fn(),
@@ -18,7 +20,10 @@ const {
   runProcess: vi.fn()
 }))
 
-vi.mock('@orca/process-host', () => ({ runProcess }))
+vi.mock('@orca/process-host', () => ({
+  runProcess,
+  spawnProcess: () => ({ pid: 123, once: vi.fn() })
+}))
 vi.mock('./agent-cli-own-install', () => ({ findOwnAgentCli }))
 vi.mock('../agent-launch/preflight/agent-cli-version-probe', () => ({ readAgentCliVersion }))
 // The launcher file stays put while the version behind it changes.
@@ -26,7 +31,7 @@ vi.mock('../native-chat/agent-model-catalog/agent-model-catalog-input-stamp', ()
   agentModelCatalogInputStamp: async () => 'launcher'
 }))
 vi.mock('../native-chat/agent-model-catalog/agent-model-catalog-store', () => ({
-  agentModelCatalogStore: { expireLaunchScopes: () => {} }
+  agentModelCatalogStore: { expireLaunchScopes: expire }
 }))
 vi.mock('./agent-cli-latest-release', () => ({
   invalidateAgentCliReleaseCache,
@@ -59,7 +64,8 @@ beforeEach(() => {
   readAgentCliVersion.mockImplementation(async ({ program }: { program: string }) => ({
     version: onDisk.get(program) ?? null
   }))
-  runProcess.mockImplementation(async () => {
+  runProcess.mockImplementation(async (spec) => {
+    spec.launch(spec)
     update()
     return { code: 0, stdout: '', stderr: '', timedOut: false }
   })
@@ -257,4 +263,140 @@ describe('runAgentCliUpdate', () => {
       (await checkAgentCliUpdates({}, ['claude'])).channelLags?.[0].switchCommand
     ).toBeUndefined()
   })
+})
+
+function unattended() {
+  return {
+    cli: cliAt(found),
+    targetVersion: '2.0.0',
+    signal: new AbortController().signal,
+    valid: () => true,
+    onStart: vi.fn(),
+    admit: async () => true
+  }
+}
+
+it.each([null, '1.9.0', '2.0.0', '2.0.1'])(
+  'verifies an automatic update against its admitted target with %s',
+  async (after) => {
+    found = '/native/verify'
+    onDisk = new Map([[found, '1.0.0']])
+    update = () => {
+      if (after) {
+        onDisk.set(found, after)
+      } else {
+        onDisk.delete(found)
+      }
+    }
+    const result = await runAgentCliUpdate('claude', {}, unattended())
+    expect(expire).toHaveBeenCalledOnce()
+    expect(result.ok).toBe(after === '2.0.0' || after === '2.0.1')
+    if (!after) {
+      expect(result).toMatchObject({ output: "Couldn't verify update" })
+    }
+    expect(latestAgentCliRelease).not.toHaveBeenCalled()
+  }
+)
+
+it('requires a readable version before unattended mutation', async () => {
+  found = '/native/unread'
+  onDisk.clear()
+  expect(await runAgentCliUpdate('claude', {}, unattended())).toMatchObject({ ok: false })
+  expect(runProcess).not.toHaveBeenCalled()
+})
+
+it.each([false, true])(
+  'gives manual installs precedence and promotes a joined run (%s)',
+  async (promote) => {
+    const slots = Promise.withResolvers<void>()
+    const first = Promise.withResolvers<void>()
+    const order: string[] = []
+    findOwnAgentCli.mockImplementation(async (agent) => cliAt(`/bin/${agent}`))
+    readAgentCliVersion.mockResolvedValue({ version: '1.0.0' })
+    runProcess.mockImplementation(async ({ program }) => {
+      order.push(program)
+      if (order.length === 1) {
+        await slots.promise
+      } else if (order.length <= 3) {
+        await first.promise
+      } else if (order.length === 4) {
+        first.resolve()
+      }
+      return { code: 0, stdout: '', stderr: '', timedOut: false }
+    })
+    const active = (['opencode', 'omp', 'kilo'] as const).map((agent) =>
+      runAgentCliUpdate(agent, {})
+    )
+    await vi.waitFor(() => expect(order).toHaveLength(3))
+    const auto = runAgentCliUpdate('claude', {}, { ...unattended(), cli: cliAt('/bin/claude') })
+    await vi.waitFor(() =>
+      expect(readAgentCliVersion).toHaveBeenCalledWith(
+        expect.objectContaining({ program: '/bin/claude' })
+      )
+    )
+    const manual = runAgentCliUpdate('antigravity', {})
+    await vi.waitFor(() => expect(findOwnAgentCli).toHaveBeenCalledWith('antigravity', {}))
+    if (promote) {
+      expect(runAgentCliUpdate('claude', {})).toBe(auto)
+    }
+    slots.resolve()
+    await Promise.all([...active, auto, manual, first.promise])
+    expect(order[3]).toBe(promote ? '/bin/claude' : '/bin/antigravity')
+  }
+)
+
+it.each(['busy', 'opt-out', 'admitted'])(
+  'preserves a manual request joining during automatic admission (%s)',
+  async (reason) => {
+    found = `/native/promote-${reason}`
+    onDisk = new Map([[found, '1.0.0']])
+    update = () => {
+      onDisk.set(found, '2.0.0')
+    }
+    const queued = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const controller = new AbortController()
+    const onStart = vi.fn()
+    const auto = runAgentCliUpdate(
+      'claude',
+      {},
+      {
+        ...unattended(),
+        onStart,
+        signal: controller.signal,
+        admit: async () => {
+          queued.resolve()
+          await resume.promise
+          return reason !== 'busy'
+        }
+      }
+    )
+    await queued.promise
+    const manual = runAgentCliUpdate('claude', {})
+    if (reason === 'opt-out') {
+      controller.abort()
+    }
+    resume.resolve()
+    expect(await manual).toEqual({ ok: true })
+    await auto
+    expect(onStart).not.toHaveBeenCalled()
+    expect(runProcess).toHaveBeenCalledOnce()
+  }
+)
+
+it('checks authority inside launch before starting or expiring launch scopes', async () => {
+  found = '/native/revoked'
+  onDisk = new Map([[found, '1.0.0']])
+  let valid = true
+  const auto = { ...unattended(), valid: () => valid }
+  runProcess.mockImplementationOnce(async (spec) => {
+    valid = false
+    spec.launch(spec)
+  })
+  expect(await runAgentCliUpdate('claude', {}, auto)).toMatchObject({
+    ok: false,
+    output: 'Update deferred'
+  })
+  expect(auto.onStart).not.toHaveBeenCalled()
+  expect(expire).not.toHaveBeenCalled()
 })

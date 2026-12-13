@@ -170,6 +170,7 @@ export function WslMoveDialogModal(): React.JSX.Element | null {
     >
       <DialogContent
         className="sm:max-w-lg"
+        scrollable
         showCloseButton={!locked}
         data-testid="wsl-move-dialog"
         // A stray click must not hide a running move, nor Esc skip a pending reload.

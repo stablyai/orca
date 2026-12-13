@@ -1,5 +1,6 @@
 import { ownRetainedString } from '../text/own-retained-string'
 import { clampUtf8TextPrefix } from '../text/utf8-byte-limits'
+import { withoutTerminalEscapePrefix } from './terminal-escape-prefix'
 
 export const NDJSON_MAX_LINE_BYTES = 16 * 1024 * 1024
 
@@ -193,9 +194,10 @@ export function createIncrementalNdjsonFramer(
           const line = lineSegments.length === 1 ? lineSegments[0] : lineSegments.join('')
           clearLine()
           if (!/^\s*$/.test(line) && (options.acceptLine?.(line) ?? true)) {
+            const text = withoutTerminalEscapePrefix(line)
             let parsed: unknown
             try {
-              parsed = JSON.parse(line)
+              parsed = JSON.parse(text)
             } catch (error) {
               onRejected({
                 kind: 'invalid-json',
@@ -204,7 +206,7 @@ export function createIncrementalNdjsonFramer(
               })
               continue
             }
-            onRecord(parsed, line)
+            onRecord(parsed, text)
           }
         }
       }

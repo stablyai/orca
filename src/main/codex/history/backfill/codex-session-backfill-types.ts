@@ -45,3 +45,46 @@ export type CodexSessionBackfillScanProgress = {
   cursor?: readonly string[]
   truncated: boolean
 }
+
+export function createBackfillSummary(stopped: boolean): CodexSessionBackfillSummary {
+  return {
+    stopped,
+    scannedFiles: 0,
+    linkedFiles: 0,
+    copiedFiles: 0,
+    skippedExistingFiles: 0,
+    skippedArchivedFiles: 0,
+    skippedUnexpectedFiles: 0,
+    skippedSymlinkFiles: 0,
+    skippedUnsupportedFilesystemFiles: 0,
+    failedDirectories: 0,
+    failedFiles: 0,
+    failedHealAuditRecords: 0
+  }
+}
+
+export type CodexSessionBackfillBaseline = {
+  hasBaseline: boolean
+  scanFrom?: CodexSessionBackfillDate
+  scanCursor?: readonly string[]
+  scanCursorFrom?: CodexSessionBackfillDate
+  scanCheckpoint?: CodexSessionBackfillDate
+  needsScan: boolean
+  /** Legacy pending dates remain inclusive lower bounds. */
+  pendingScanDates: readonly CodexSessionBackfillDate[]
+}
+
+export type CodexSessionBackfillMarkerRecord = {
+  raw: Record<string, unknown>
+  systemSessionsRoot: string
+  hasBaseline: boolean
+  pendingScanDates: CodexSessionBackfillDate[]
+  needsFullScan: boolean
+  fullScanReplayRequired: boolean
+  launchActive: boolean
+  scanFrom?: CodexSessionBackfillDate
+  scanCursor?: readonly string[]
+  scanCursorFrom?: CodexSessionBackfillDate
+  scanCheckpoint?: CodexSessionBackfillDate
+  baselineScannedFiles: number | undefined
+}
