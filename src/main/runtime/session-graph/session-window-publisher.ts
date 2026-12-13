@@ -219,4 +219,24 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
     }
     return rendererGeneration
   }
+
+  protected recordWindowShownWorkspace(
+    windowId: number,
+    graph: RuntimeSyncWindowGraph,
+    republishedByMain = false
+  ): void {
+    if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
+      this.windowShownWorkspace = undefined
+      return
+    }
+    if (
+      !republishedByMain &&
+      windowId === this.authoritativeWindowId &&
+      graph.shownWorkspace !== undefined
+    ) {
+      this.windowShownWorkspace = graph.shownWorkspace
+        ? { hostId: graph.shownWorkspace.hostId, worktreeId: graph.shownWorkspace.worktreeId }
+        : null
+    }
+  }
 }

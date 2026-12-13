@@ -25,6 +25,7 @@ import type {
 import type { CliStatusCaller } from '../../orchestration/orchestration-caller-status'
 import type { RuntimeHostDescriptor } from '../host-status/runtime-host-descriptor'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
+import type { RuntimeShownWorkspace } from '../../worktree/catalog/runtime-worktree-contracts'
 
 export type RuntimeGraphStatus = 'ready' | 'reloading' | 'unavailable'
 
@@ -196,6 +197,8 @@ export type RuntimeSyncWindowGraph = {
   agentOrchestrationBase?: number
   /** The sidebar's Project grouping inputs for paired phones; sent only when they changed. */
   projectSectionCatalog?: MobileProjectSectionCatalog
+  /** The workspace this window is currently displaying, including transient teammate views. Window-to-main only. */
+  shownWorkspace?: RuntimeShownWorkspace | null
 }
 
 export type RuntimeRendererSyncWindowGraph = RuntimeSyncWindowGraph & {

@@ -24,6 +24,7 @@ import type {
   WorktreeLineage,
   WorktreeLineageWarning
 } from '../lineage-types'
+import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { RuntimeListingHostScope } from '../../execution-host/runtime-listing-host-scope'
 import type { GitWorktreeInfo, Worktree } from '../types'
 import type { WorkspaceStatusWarning } from '../../workspace/status/workspace-status-warning'
@@ -240,7 +241,14 @@ export type RuntimeWorktreeRemoveResult = RemoveWorktreeResult & {
   stopsCaller?: true
 }
 
+export type RuntimeShownWorkspace = {
+  hostId: ExecutionHostId | null
+  worktreeId: string
+}
+
 export type RuntimeWorktreePsResult = {
+  /** Local CLI only. Null on the start screen, absent without a live desktop or on older hosts. */
+  shownWorkspace?: RuntimeShownWorkspace | null
   worktrees: RuntimeWorktreePsSummary[]
   totalCount: number
   truncated: boolean

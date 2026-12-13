@@ -42,6 +42,8 @@ import {
   applyOrchestrationReply
 } from './orchestration-graph-revision'
 import type { RuntimeRendererSyncWindowGraph } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeShownWorkspace } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
+import { getLiveShownWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 
 export async function syncRuntimeGraph(): Promise<void> {
   if (!graphState.syncEnabled || !graphState.getStoreState) {
@@ -75,10 +77,15 @@ export async function syncRuntimeGraph(): Promise<void> {
   const senderWhole = state.agentSenderPublicationsByHost?.local?.['*']
   const senderBase = senderWhole && deliveredAgentSenderRevision(senderWhole)
   const orchestrationBase = appliedOrchestrationRevision(state)
+  const shownWorktreeId = getLiveShownWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId)
+  const shownWorkspace: RuntimeShownWorkspace | null = shownWorktreeId
+    ? { hostId: state.activeWorkspaceExecutionHostId ?? null, worktreeId: shownWorktreeId }
+    : null
   const graph: RuntimeRendererSyncWindowGraph = {
     tabs: [],
     leaves: [],
     rendererGeneration: mobilePublicationEpoch,
+    shownWorkspace,
     mobileSessionTabs: publication.changed,
     unchangedMobileSessionWorktrees: publication.unchangedWorktrees,
     ...(gridSizes ? { terminalGroupGridSizes: gridSizes.groups } : {}),

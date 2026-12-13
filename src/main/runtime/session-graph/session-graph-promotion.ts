@@ -214,6 +214,7 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
       this.persistWindowlessPtyBindingsForDesktopAttach()
       this.pendingHeadlessPromotionWindowId = windowId
       this.authoritativeWindowId = windowId
+      this.windowShownWorkspace = undefined
       this.beginGraphReload(windowId)
       return
     }
@@ -221,6 +222,7 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
       // Every windowless gap needs handoff: promoted serve windows can close while new PTYs arrive.
       this.persistWindowlessPtyBindingsForDesktopAttach()
       this.authoritativeWindowId = windowId
+      this.windowShownWorkspace = undefined
     }
   }
 
