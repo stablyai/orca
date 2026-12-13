@@ -509,7 +509,7 @@
         "imported_one": "{{count}} 件のパスワードをインポートしました",
         "deleteAllFailed": "パスワードデータを削除できませんでした",
         "csvMalformed": "CSV ファイルの形式が正しくありません。",
-        "csvMissingColumns": "CSV ファイルに必要な列がありません。URL、ユーザー名、パスワードの列が必要です。",
+        "csvMissingColumns": "CSV ファイルに必要な列がありません。url、username、password の列が必要です。",
         "csvTooLarge": "ファイルが大きすぎてインポートできません。",
         "csvTooManyRows": "CSV ファイルの行数が多すぎます。"
       },

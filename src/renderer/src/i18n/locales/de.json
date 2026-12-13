@@ -1492,7 +1492,7 @@
         "httpSuffix": " · http",
         "deleteAllFailed": "Passwortdaten konnten nicht gelöscht werden",
         "csvMalformed": "Die CSV-Datei ist ungültig.",
-        "csvMissingColumns": "Der CSV-Datei fehlen erforderliche Spalten. Sie benötigt Spalten für URL, Benutzername und Passwort.",
+        "csvMissingColumns": "Der CSV-Datei fehlen erforderliche Spalten. Sie benötigt die Spalten url, username und password.",
         "csvTooLarge": "Die Datei ist zu groß zum Importieren.",
         "csvTooManyRows": "Die CSV-Datei enthält zu viele Zeilen."
       },

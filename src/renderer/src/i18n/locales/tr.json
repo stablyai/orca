@@ -1492,7 +1492,7 @@
         "httpSuffix": " · http",
         "deleteAllFailed": "Parola verileri silinemedi",
         "csvMalformed": "CSV dosyası geçerli değil.",
-        "csvMissingColumns": "CSV dosyasında gerekli sütunlar eksik. URL, kullanıcı adı ve parola sütunları gereklidir.",
+        "csvMissingColumns": "CSV dosyasında gerekli sütunlar eksik. url, username ve password sütunları gereklidir.",
         "csvTooLarge": "Dosya içe aktarılamayacak kadar büyük.",
         "csvTooManyRows": "CSV dosyasında çok fazla satır var."
       },

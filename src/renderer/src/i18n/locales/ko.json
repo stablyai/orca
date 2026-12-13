@@ -509,7 +509,7 @@
         "imported_one": "비밀번호 {{count}}개 가져옴",
         "deleteAllFailed": "비밀번호 데이터를 삭제할 수 없습니다",
         "csvMalformed": "CSV 파일이 올바르지 않습니다.",
-        "csvMissingColumns": "CSV 파일에 필수 열이 누락되었습니다. URL, 사용자 이름, 비밀번호 열이 필요합니다.",
+        "csvMissingColumns": "CSV 파일에 필수 열이 누락되었습니다. url, username, password 열이 필요합니다.",
         "csvTooLarge": "파일이 너무 커서 가져올 수 없습니다.",
         "csvTooManyRows": "CSV 파일의 행 수가 너무 많습니다."
       },

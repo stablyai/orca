@@ -509,7 +509,7 @@
         "imported_one": "已导入 {{count}} 个密码",
         "deleteAllFailed": "无法删除密码数据",
         "csvMalformed": "CSV 文件格式无效。",
-        "csvMissingColumns": "CSV 文件缺少必需列。需要包含 URL、用户名和密码列。",
+        "csvMissingColumns": "CSV 文件缺少必需列。需要包含 url、username 和 password 列。",
         "csvTooLarge": "文件过大，无法导入。",
         "csvTooManyRows": "CSV 文件行数过多。"
       },

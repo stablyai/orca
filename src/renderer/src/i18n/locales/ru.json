@@ -1574,7 +1574,7 @@
         "deleteAllFailed": "Не удалось удалить данные паролей",
         "importFromBrowser": "Из другого браузера…",
         "csvMalformed": "Некорректный CSV-файл.",
-        "csvMissingColumns": "В CSV-файле отсутствуют обязательные столбцы. Нужны столбцы URL, имени пользователя и пароля.",
+        "csvMissingColumns": "В CSV-файле отсутствуют обязательные столбцы. Нужны столбцы url, username и password.",
         "csvTooLarge": "Файл слишком большой для импорта.",
         "csvTooManyRows": "В CSV-файле слишком много строк."
       },

@@ -2359,7 +2359,7 @@
         "accountCount": "{{count}} contas",
         "deleteAllFailed": "Não foi possível excluir os dados de senha",
         "csvMalformed": "O arquivo CSV não é válido.",
-        "csvMissingColumns": "O arquivo CSV está sem colunas obrigatórias. Ele precisa das colunas URL, nome de usuário e senha.",
+        "csvMissingColumns": "O arquivo CSV está sem colunas obrigatórias. Ele precisa das colunas url, username e password.",
         "csvTooLarge": "O arquivo é grande demais para importar.",
         "csvTooManyRows": "O arquivo CSV tem linhas demais."
       },

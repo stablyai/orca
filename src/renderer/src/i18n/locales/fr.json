@@ -1131,7 +1131,7 @@
         "httpSuffix": " · http",
         "deleteAllFailed": "Impossible de supprimer les données de mots de passe",
         "csvMalformed": "Le fichier CSV n'est pas valide.",
-        "csvMissingColumns": "Des colonnes obligatoires manquent dans le fichier CSV. Il faut les colonnes URL, nom d'utilisateur et mot de passe.",
+        "csvMissingColumns": "Des colonnes obligatoires manquent dans le fichier CSV. Il faut les colonnes url, username et password.",
         "csvTooLarge": "Le fichier est trop volumineux pour être importé.",
         "csvTooManyRows": "Le fichier CSV contient trop de lignes."
       },

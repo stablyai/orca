@@ -512,7 +512,7 @@
         "httpSuffix": " · http",
         "deleteAllFailed": "No se pudieron eliminar los datos de contraseñas",
         "csvMalformed": "El archivo CSV no es válido.",
-        "csvMissingColumns": "Al archivo CSV le faltan columnas obligatorias. Necesita columnas de URL, nombre de usuario y contraseña.",
+        "csvMissingColumns": "Al archivo CSV le faltan columnas obligatorias. Necesita las columnas url, username y password.",
         "csvTooLarge": "El archivo es demasiado grande para importarlo.",
         "csvTooManyRows": "El archivo CSV tiene demasiadas filas."
       },
