@@ -248,13 +248,16 @@ export function subscribeRelayedWslHost(
  *  For a relayed host every Connect is a person's click (status bar, Settings, composer,
  *  add-project, outage cards), so it may wake a host its machine stopped idle. The one connect
  *  from an effect, New bot's auto-wake of a picked sleeping host, is for local WSL hosts only and
- *  never reaches here. */
+ *  never reaches here. Its machine wakes for a status read at most once per 15 minutes, so a call
+ *  goes first, which wakes on any machine; the status read then reaches a running host. */
 export async function connectRelayedWslHost(
   userDataPath: string,
   target: RelayedWslHostTarget,
   timeoutMs?: number
 ): Promise<RuntimeRpcResponse<RuntimeStatus>> {
   clearRelayDialHolds(target.pairedEnvironmentId)
+  // Its answer is the status read's to give: a host still unreachable fails that read too.
+  await callRelayedWslHost(userDataPath, target, { method: 'ui.get', timeoutMs, wake: true })
   return await callRelayedWslHost<RuntimeStatus>(userDataPath, target, {
     method: 'status.get',
     timeoutMs,

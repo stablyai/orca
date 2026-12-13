@@ -294,7 +294,7 @@ describe('relayed WSL host calls', () => {
     snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
     await connectRelayedWslHost('/data', target)
     expect(holdsCleared).toEqual(['windows'])
-    expect(sent.map((args) => args[2])).toEqual(['status.get'])
+    expect(sent.map((args) => args[2])).toEqual(['ui.get', 'status.get'])
   })
 })
 
