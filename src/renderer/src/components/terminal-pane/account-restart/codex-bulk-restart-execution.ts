@@ -5,16 +5,14 @@ import {
   resolveCodexBulkRuntimeLaneKey
 } from '@/components/status-bar/accounts/codex-restart-status-summary'
 import { createAccountRestartStartupLookupCache } from '@/lib/agent-session/accounts/agent-account-restart-startup'
-import { isForeignMachineCodexPtyId } from '@/lib/agent-session/accounts/codex-pane-selection-lane'
 import { isOwnWorkspaceKey } from '@/lib/workspace/ownership/own-workspace-entries'
-import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import type { CodexRestartConsent } from '@/store/terminals/terminal-contracts'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { ptyDataHandlers } from '../pty-transport/shutdown/pty-shutdown-data-suspension'
 import { awaitsCodexRestartAnswer } from './codex-restart-notice-state'
 import {
   assessCodexBulkCandidateRisk,
+  isUnmountedForeignCodexPane,
   type FrozenCodexBulkCandidate,
   type FrozenCodexBulkRestartSnapshot
 } from './codex-bulk-restart-scope'
@@ -23,18 +21,6 @@ export type RevalidatedCodexBulkRestartResult =
   | { kind: 'empty' }
   | { kind: 'renew-consent'; updatedSnapshot: FrozenCodexBulkRestartSnapshot }
   | { kind: 'ready'; survivors: FrozenCodexBulkCandidate[] }
-
-export function isUnmountedForeignCodexPane(
-  ptyId: string,
-  tabId: string,
-  worktreeId: string
-): boolean {
-  return (
-    isForeignMachineCodexPtyId(ptyId) &&
-    !ptyDataHandlers.has(ptyId) &&
-    !hasRegisteredRuntimeTerminalTab(tabId, worktreeId)
-  )
-}
 
 /** Rechecks a frozen confirmation snapshot without expanding; requires renewed consent if risk escalated. */
 export function revalidateFrozenCodexBulkRestart(
@@ -48,7 +34,6 @@ export function revalidateFrozenCodexBulkRestart(
   let freshCount = 0
   let busyCount = 0
   let uncertainCount = 0
-  let unmountedForeignCount = 0
   let needsRenewedConsent = false
 
   for (const frozen of snapshot.candidates) {
@@ -100,7 +85,6 @@ export function revalidateFrozenCodexBulkRestart(
     freshCount += risk.isFresh ? 1 : 0
     busyCount += risk.isBusy ? 1 : 0
     uncertainCount += risk.isUncertain ? 1 : 0
-    unmountedForeignCount += risk.isUnmountedForeign ? 1 : 0
     survivors.push({
       ...frozen,
       wasBusyOrUncertain: frozen.wasBusyOrUncertain || risk.isBusy || risk.isUncertain,
@@ -119,8 +103,7 @@ export function revalidateFrozenCodexBulkRestart(
         worktreeCount: survivingWorktrees.size,
         freshCount,
         busyCount,
-        uncertainCount,
-        unmountedForeignCount
+        uncertainCount
       }
     }
   }

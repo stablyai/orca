@@ -160,6 +160,7 @@ function LoudRestartOverlay({
     if (!singleWorktreeId) {
       return
     }
+    const expectedDestinationKey = group.destinationKey
     const requestGen = ++bulkCheckGenRef.current
     setCheckingBulk(true)
     void collectCodexBulkHostAttention(state, singleWorktreeId).then((hostAttention) => {
@@ -169,7 +170,11 @@ function LoudRestartOverlay({
       setCheckingBulk(false)
       const latestState = useAppStore.getState()
       const latestGroup = collectCodexBulkRestartGroup(latestState, ptyId)
-      if (!latestGroup || latestGroup.candidates.length === 0) {
+      if (
+        !latestGroup ||
+        latestGroup.candidates.length === 0 ||
+        latestGroup.destinationKey !== expectedDestinationKey
+      ) {
         return
       }
       if (latestGroup.candidates.length === 1) {

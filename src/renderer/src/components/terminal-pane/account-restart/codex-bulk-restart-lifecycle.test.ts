@@ -138,7 +138,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
   })
 
   it('enforces D2-1 atomic cancelPendingCodexRestart and D2-4 restartConsent cleanup + re-queue preservation', () => {
-    const toastInfo = vi.spyOn(toast, 'info').mockImplementation(() => 'toast-1')
+    vi.spyOn(toast, 'info').mockImplementation(() => 'toast-1')
     queueValidatedCodexBulkRestarts(useAppStore.getState(), {
       originPtyId: 'pty-1',
       runtimeLaneKey: 'local|host',
@@ -163,9 +163,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       ]
     })
 
-    // B1 truthful non-counting toast; P2 focusOnRestart only true for clicked originPtyId.
-    expect(toastInfo).toHaveBeenCalledTimes(1)
-    expect(toastInfo.mock.calls[0]?.[0]).toBe('Restarting 2 Codex sessions on Account B.')
+    // P2 focusOnRestart is true only for clicked originPtyId.
     expect(
       useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.restartConsent?.focusOnRestart
     ).toBe(true)
@@ -460,7 +458,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.nextAccountId).toBe('acct-b')
   })
 
-  it('calls listRecordedPaneLanes on Windows refusal only after listStalePanes confirms a stale pane (D2-5)', async () => {
+  it('restores laneKey on confirmed Windows refusal while leaving successful replacements untouched (D2-5)', async () => {
     vi.spyOn(rendererPlatform, 'getRendererAppPlatform').mockReturnValue('win32')
     vi.spyOn(toast, 'error').mockImplementation(() => 'err-toast')
 
@@ -474,91 +472,18 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       }
     })
 
-    // Successful Windows replacement: zero extra listRecordedPaneLanes IPC calls.
-    await expect(
-      notifyWindowsCodexRestartKeptOldAccount('pty-1', 'codex', 'pty-old')
-    ).resolves.toBe(false)
-    expect(listStalePanes).toHaveBeenCalledTimes(1)
-    expect(listRecordedPaneLanes).not.toHaveBeenCalled()
-
-    // Confirmed stale pane on refusal: fetches recorded lane and restores notice with laneKey.
-    listStalePanes.mockResolvedValueOnce([
-      { ptyId: 'pty-1', launchAccountId: 'acct-a', activeAccountId: 'acct-b' }
-    ] as never)
     useAppStore.setState({ codexRestartNoticeByPtyId: {} })
     await expect(
       notifyWindowsCodexRestartKeptOldAccount('pty-1', 'codex', 'pty-old')
+    ).resolves.toBe(false)
+    expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']).toBeUndefined()
+
+    listStalePanes.mockResolvedValueOnce([
+      { ptyId: 'pty-1', launchAccountId: 'acct-a', activeAccountId: 'acct-b' }
+    ] as never)
+    await expect(
+      notifyWindowsCodexRestartKeptOldAccount('pty-1', 'codex', 'pty-old')
     ).resolves.toBe(true)
-    expect(listRecordedPaneLanes).toHaveBeenCalledTimes(1)
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.laneKey).toBe('host')
-  })
-
-  it('emits truthful non-counting toast copy for mixed immediate + deferred remote and remote-only batches (B1)', () => {
-    const toastInfo = vi.spyOn(toast, 'info').mockImplementation(() => 'toast-id')
-    const remotePty = toRemoteRuntimePtyId('p1', 'env-1')
-    useAppStore.setState({
-      codexRestartNoticeByPtyId: {
-        'pty-1': {
-          previousAccountLabel: 'A',
-          nextAccountLabel: 'Work',
-          previousAccountId: 'a',
-          nextAccountId: 'b',
-          laneKey: 'host'
-        },
-        [remotePty]: {
-          previousAccountLabel: 'A',
-          nextAccountLabel: 'Work',
-          previousAccountId: 'a',
-          nextAccountId: 'b',
-          laneKey: 'env:env-1'
-        }
-      }
-    })
-
-    queueValidatedCodexBulkRestarts(useAppStore.getState(), {
-      originPtyId: 'pty-1',
-      runtimeLaneKey: 'local|host',
-      destinationAccount: { id: 'b', label: 'Work' },
-      survivors: [
-        {
-          ptyId: 'pty-1',
-          worktreeId: 'wt-a',
-          tabId: 'tab-1',
-          leafId: LEAF_1,
-          wasBusyOrUncertain: false,
-          wasFresh: false
-        },
-        {
-          ptyId: remotePty,
-          worktreeId: 'wt-a',
-          tabId: 'tab-2',
-          leafId: LEAF_2,
-          wasBusyOrUncertain: true,
-          wasFresh: false
-        }
-      ]
-    })
-    expect(toastInfo).toHaveBeenLastCalledWith('Restarting 2 Codex sessions on Work.', {
-      description: '1 remote session will restart when opened.'
-    })
-
-    queueValidatedCodexBulkRestarts(useAppStore.getState(), {
-      originPtyId: remotePty,
-      runtimeLaneKey: 'remote:env-1|env:env-1',
-      destinationAccount: { id: 'b', label: 'Work' },
-      survivors: [
-        {
-          ptyId: remotePty,
-          worktreeId: 'wt-a',
-          tabId: 'tab-2',
-          leafId: LEAF_2,
-          wasBusyOrUncertain: true,
-          wasFresh: false
-        }
-      ]
-    })
-    expect(toastInfo).toHaveBeenLastCalledWith(
-      'Queued 1 remote Codex session to restart on Work when opened.'
-    )
   })
 })

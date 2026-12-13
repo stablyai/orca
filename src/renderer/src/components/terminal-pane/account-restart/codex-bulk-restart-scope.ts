@@ -8,6 +8,7 @@ import {
   resolveAgentAccountRestartResumeStartup,
   type AccountRestartStartupLookupCache
 } from '@/lib/agent-session/accounts/agent-account-restart-startup'
+import { isForeignMachineCodexPtyId } from '@/lib/agent-session/accounts/codex-pane-selection-lane'
 import {
   collectHostPtyEvidence,
   type HostPtyEvidence
@@ -18,13 +19,14 @@ import {
   isHostAttentionBusyForIdlePane
 } from '@/lib/provider-accounts/account-switch-prompt'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
+import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import type { AppState } from '@/store/types'
 import {
   isTerminalLeafId,
   makePaneKey
 } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { ptyDataHandlers } from '../pty-transport/shutdown/pty-shutdown-data-suspension'
 import { awaitsCodexRestartAnswer } from './codex-restart-notice-state'
-import { isUnmountedForeignCodexPane } from './codex-bulk-restart-execution'
 
 export {
   codexDestinationAccountKey,
@@ -52,7 +54,6 @@ export type CodexBulkCandidateRisk = {
   isFresh: boolean
   isBusy: boolean
   isUncertain: boolean
-  isUnmountedForeign: boolean
 }
 
 export type CodexBulkCandidateAssessment = CodexBulkCandidateRisk & {
@@ -66,14 +67,11 @@ export type CodexBulkRestartPlan = {
   destinationAccount: { id?: string | null; label: string }
   destinationKey: string
   assessments: CodexBulkCandidateAssessment[]
-  sessionCount: number
   worktreeCount: number
   freshCount: number
   busyCount: number
   uncertainCount: number
-  unmountedForeignCount: number
   requiresConfirmation: boolean
-  needsHostAttentionForDirectExecute: boolean
 }
 
 export type FrozenCodexBulkCandidate = {
@@ -95,19 +93,37 @@ export type FrozenCodexBulkRestartSnapshot = {
   freshCount: number
   busyCount: number
   uncertainCount: number
-  unmountedForeignCount: number
 }
 
 const EMPTY_HOST_ATTENTION: Pick<HostPtyEvidence, 'attentionByWorktreeId'> = {
   attentionByWorktreeId: {}
 }
 
-function findBoundLeafId(state: AppState, tabId: string, ptyId: string): string | null {
-  const leafId =
-    Object.entries(state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId ?? {}).find(
-      ([, boundPtyId]) => boundPtyId === ptyId
-    )?.[0] ?? null
-  return leafId !== null && isTerminalLeafId(leafId) ? leafId : null
+export function isUnmountedForeignCodexPane(
+  ptyId: string,
+  tabId: string,
+  worktreeId: string
+): boolean {
+  return (
+    isForeignMachineCodexPtyId(ptyId) &&
+    !ptyDataHandlers.has(ptyId) &&
+    !hasRegisteredRuntimeTerminalTab(tabId, worktreeId)
+  )
+}
+
+function buildLeafIdByPtyId(
+  ptyIdsByLeafId: Record<string, string> | undefined
+): ReadonlyMap<string, string> | null {
+  if (!ptyIdsByLeafId) {
+    return null
+  }
+  const byPtyId = new Map<string, string>()
+  for (const [leafId, boundPtyId] of Object.entries(ptyIdsByLeafId)) {
+    if (isTerminalLeafId(leafId) && !byPtyId.has(boundPtyId)) {
+      byPtyId.set(boundPtyId, leafId)
+    }
+  }
+  return byPtyId
 }
 
 /** Shared single-pane risk assessment used by both initial gating and confirm-time revalidation. */
@@ -146,7 +162,7 @@ export function assessCodexBulkCandidateRisk(
       isBusy = true
     }
   }
-  return { isFresh, isBusy, isUncertain, isUnmountedForeign }
+  return { isFresh, isBusy, isUncertain }
 }
 
 /** Collects owned-workspace panes matching originPtyId's provider, destination account, and runtime+selection lane. */
@@ -167,6 +183,7 @@ export function collectCodexBulkRestartGroup(
   const seenPtyIds = new Set<string>()
   for (const [worktreeId, tabs] of ownWorkspaceEntries(state.tabsByWorktree)) {
     for (const tab of tabs) {
+      let leafIdByPtyId: ReadonlyMap<string, string> | null | undefined
       for (const ptyId of state.ptyIdsByTabId[tab.id] ?? []) {
         if (seenPtyIds.has(ptyId)) {
           continue
@@ -181,11 +198,15 @@ export function collectCodexBulkRestartGroup(
           continue
         }
         seenPtyIds.add(ptyId)
+        if (leafIdByPtyId === undefined) {
+          const layout = state.terminalLayoutsByTabId[tab.id]
+          leafIdByPtyId = buildLeafIdByPtyId(layout?.ptyIdsByLeafId)
+        }
         candidates.push({
           ptyId,
           worktreeId,
           tabId: tab.id,
-          leafId: findBoundLeafId(state, tab.id, ptyId),
+          leafId: leafIdByPtyId?.get(ptyId) ?? null,
           startupCwd: tab.startupCwd ?? null,
           shellOverride: tab.shellOverride
         })
@@ -215,7 +236,6 @@ export function evaluateCodexBulkRestartPlan(
   let freshCount = 0
   let busyCount = 0
   let uncertainCount = 0
-  let unmountedForeignCount = 0
 
   for (const candidate of group.candidates) {
     worktreeIds.add(candidate.worktreeId)
@@ -223,7 +243,6 @@ export function evaluateCodexBulkRestartPlan(
     freshCount += risk.isFresh ? 1 : 0
     busyCount += risk.isBusy ? 1 : 0
     uncertainCount += risk.isUncertain ? 1 : 0
-    unmountedForeignCount += risk.isUnmountedForeign ? 1 : 0
     assessments.push({
       candidate,
       ...risk,
@@ -240,14 +259,11 @@ export function evaluateCodexBulkRestartPlan(
     destinationAccount: group.destinationAccount,
     destinationKey: group.destinationKey,
     assessments,
-    sessionCount: assessments.length,
     worktreeCount,
     freshCount,
     busyCount,
     uncertainCount,
-    unmountedForeignCount,
-    requiresConfirmation,
-    needsHostAttentionForDirectExecute: !requiresConfirmation && hostAttention === undefined
+    requiresConfirmation
   }
 }
 
@@ -282,7 +298,6 @@ export function freezeCodexBulkRestartSnapshot(
     worktreeCount: plan.worktreeCount,
     freshCount: plan.freshCount,
     busyCount: plan.busyCount,
-    uncertainCount: plan.uncertainCount,
-    unmountedForeignCount: plan.unmountedForeignCount
+    uncertainCount: plan.uncertainCount
   }
 }

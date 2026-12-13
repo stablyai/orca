@@ -400,10 +400,9 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
     const state = useAppStore.getState()
     const group = collectCodexBulkRestartGroup(state, 'pty-1')!
 
-    // Synchronous check on 1-worktree locally idle & resumable panes requests host attention before direct execute.
+    // Synchronous check on 1-worktree locally idle & resumable panes does not trigger confirmation yet.
     const syncPlan = evaluateCodexBulkRestartPlan(state, group)
     expect(syncPlan.requiresConfirmation).toBe(false)
-    expect(syncPlan.needsHostAttentionForDirectExecute).toBe(true)
 
     // Positive per-PTY attention for EVERY candidate allows direct execution.
     const positivePlan = evaluateCodexBulkRestartPlan(state, group, {
@@ -498,7 +497,7 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
       collectCodexBulkRestartGroup(remoteState, remoteP1)!
     )
     expect(remotePlan.requiresConfirmation).toBe(true)
-    expect(remotePlan.unmountedForeignCount).toBe(2)
+    expect(remotePlan.uncertainCount).toBe(2)
     expect(remotePlan.assessments.every((a) => a.wasBusyOrUncertain)).toBe(true)
   })
 
@@ -627,13 +626,11 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
     expect(freshEscalated.kind).toBe('renew-consent')
   })
 
-  it('uses normalized startupCwd null without scanning tabsByWorktree while preserving worktree path fallback (C3)', () => {
-    const tabsByWorktree = {
-      'wt-a': [makeTab('tab-1', 'wt-a', 'pty-1'), makeTab('tab-5', 'wt-a', 'pty-5')]
-    }
-    const findSpy = vi.spyOn(tabsByWorktree['wt-a'], 'find')
+  it('falls back to worktree path when tab startupCwd is unset so resumable panes stay non-fresh (C3)', () => {
     useAppStore.setState({
-      tabsByWorktree,
+      tabsByWorktree: {
+        'wt-a': [makeTab('tab-1', 'wt-a', 'pty-1'), makeTab('tab-5', 'wt-a', 'pty-5')]
+      },
       ptyIdsByTabId: { 'tab-1': ['pty-1'], 'tab-5': ['pty-5'] },
       terminalLayoutsByTabId: {
         'tab-1': makeLayout(LEAF_1, 'pty-1'),
@@ -664,7 +661,7 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
     const state = useAppStore.getState()
     const group = collectCodexBulkRestartGroup(state, 'pty-1')!
     const plan = evaluateCodexBulkRestartPlan(state, group)
+    expect(group.candidates.every((candidate) => candidate.startupCwd === null)).toBe(true)
     expect(plan.freshCount).toBe(0)
-    expect(findSpy).not.toHaveBeenCalled()
   })
 })
