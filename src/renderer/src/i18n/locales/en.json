@@ -7678,9 +7678,6 @@
             "noUsageData": "No usage data",
             "detailed": "Detailed",
             "compact": "Compact",
-            "detailedTooltip": "Full usage with bars, labels, and percentages",
-            "compactTooltip": "Condensed usage: one summary per provider",
-            "footerDetailAria": "Usage footer detail",
             "notChecked": "Not checked",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
             "resetsIn": "Resets in {{duration}}",
@@ -7893,7 +7890,8 @@
             "machine": "Machine",
             "currentWorkspace": "Current workspace",
             "unreachable": "Can’t reach",
-            "show": "Show"
+            "show": "Show",
+            "view": "View"
           }
         }
       },
@@ -24903,10 +24901,6 @@
         "settings": "Sign-in settings…",
         "switched": "Antigravity now uses {{method}}.",
         "switchFailed": "Orca couldn't change how Antigravity signs in. Try again.",
-        "confirmTitle": "Switch to {{method}}?",
-        "confirmBody": "Antigravity chats running on this host restart. A reply in progress stops; your conversations stay.",
-        "cancel": "Cancel",
-        "confirm": "Switch",
         "otherWays": "You can sign in with an API key or gcloud instead.",
         "moreOptions": "More options…",
         "useApiKey": "Use your Gemini API key",
@@ -34691,6 +34685,7 @@
     "offline": "Offline",
     "unconfirmed": "Unconfirmed",
     "loading": "Loading…",
+    "choose": "Choose…",
     "automaticHelp": "Update supported CLIs between sessions",
     "veto": "Auto-update unavailable on {{host}}",
     "saved": "Saved",

@@ -518,6 +518,7 @@ import {
   FileSearch,
   FileTreePath,
   FileUnwatch,
+  HostPathsExist,
   ResolveTerminalPath,
   ServerDirectoryBrowse
 } from './filesystem/files-params'
@@ -1856,6 +1857,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.createFile': FileMutationOpen,
   'files.delete': FileDelete,
   'files.formatText': FileFormatText,
+  'files.hostPathsExist': HostPathsExist,
   'files.list': WorktreeSelector,
   'files.listAll': FileListAll,
   'files.listMarkdownDocuments': WorktreeSelector,
