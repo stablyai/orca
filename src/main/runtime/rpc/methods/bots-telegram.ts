@@ -67,11 +67,15 @@ export const BOT_TELEGRAM_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     params: BotTelegramStartPairing,
-    handler: ({ botId, replaceTelegramBotId }, ctx) =>
+    handler: ({ botId, replaceTelegramBotId, profilePhotoJpeg }, ctx) =>
       telegramRpc.withSetupHost(ctx, async () => {
         const bot = ctx.runtime.bots.list().find((e) => e.id === botId)
+        const account = ctx.runtime.getConnectorCloud()?.knownAccount?.()
         return bot
-          ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId)
+          ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId, undefined, {
+              account,
+              profilePhotoJpeg
+            })
           : fail('bot_not_found')
       })
   }),
@@ -88,7 +92,8 @@ export const BOT_TELEGRAM_METHODS = [
             host: host ?? recovery!.overwriteAndStart,
             updateBot: updateBot(ctx),
             pairingId,
-            apiBaseUrl: ctx.runtime.telegramHostLifecycle?.endpointOverride
+            apiBaseUrl: ctx.runtime.telegramHostLifecycle?.endpointOverride,
+            getCurrentAccount: () => ctx.runtime.getConnectorCloud()?.knownAccount?.()
           })
         )
       )

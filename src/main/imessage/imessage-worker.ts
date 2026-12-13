@@ -47,6 +47,9 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
         try {
           retryRead(() => connect(state, path, current.target, now(), current.connection))
         } catch (error) {
+          if (error instanceof Error && error.message === 'IMESSAGE_BUSY') {
+            throw error
+          }
           return { outcome: readProblem(error) ?? 'database' }
         }
       } else if (command.setup) {
@@ -118,11 +121,12 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
         }
         return { positions: { baseline: row.baseline, cursor: row.cursor, pending: row.pending } }
       }
-      case 'pause':
-        state
-          .prepare('UPDATE checkpoint SET paused=? WHERE generation=?')
-          .run(command.automatic ? WAIT_FOR_ACCESS : 1, command.generation)
-        return {}
+      case 'pause': {
+        const { changes } = state
+          .prepare('UPDATE checkpoint SET paused=? WHERE generation=? AND paused<>?')
+          .run(command.automatic ? WAIT_FOR_ACCESS : 1, command.generation, DELIVERY_UNKNOWN)
+        return changes ? {} : { outcome: 'unknown' }
+      }
       case 'scan': {
         try {
           retryRead(() => readSelfChat(current, now(), command.signature))
@@ -137,7 +141,9 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
         }
       }
       case 'ack':
-        state.prepare('DELETE FROM pending WHERE key=?').run(command.key)
+        state
+          .prepare('DELETE FROM pending WHERE key IN (SELECT value FROM json_each(?))')
+          .run(JSON.stringify(command.keys))
         return {}
       case 'reply':
         return {

@@ -126,6 +126,10 @@ export function CloneForm({
   onSubmit: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const cloneUrlLabel = t(
+    'auto.components.settings.RepositoryPane.cloneUrlPlaceholder',
+    'Repository URL'
+  )
   return (
     <div className="space-y-3">
       <StepBackButton
@@ -135,10 +139,8 @@ export function CloneForm({
       <Input
         value={cloneUrl}
         onChange={(event) => onCloneUrlChange(event.target.value)}
-        placeholder={t(
-          'auto.components.settings.RepositoryPane.cloneUrlPlaceholder',
-          'Repository URL'
-        )}
+        aria-label={cloneUrlLabel}
+        placeholder={cloneUrlLabel}
         className="h-9 min-w-0"
         spellCheck={false}
       />

@@ -434,7 +434,7 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       expectedNames: ['Service', 'Run']
     },
     ruby: {
-      code: `class Client\n  def fetch\n  end\nend\n`,
+      code: `class Client\n  DEFAULT_TIMEOUT = 30\n  def fetch\n  end\nend\n`,
       expectedNames: ['Client', 'fetch']
     },
     php: {
@@ -468,6 +468,9 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
 
     const pySymbols = await findAllDefinitionsInText('python', SAMPLES.python.code)
     expect(pySymbols.find((s) => s.name === 'run')?.kind).toBe('method')
+
+    const rbSymbols = await findAllDefinitionsInText('ruby', SAMPLES.ruby.code)
+    expect(rbSymbols.find((s) => s.name === 'DEFAULT_TIMEOUT')?.kind).toBe('constant')
 
     // Minified single-line bundles (>4,000 chars on line 1) are skipped immediately.
     const minified = `const a=1;${'function f(){return 1;}'.repeat(250)}`
