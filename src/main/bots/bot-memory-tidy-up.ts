@@ -299,13 +299,14 @@ function chatsText(chats: readonly TidyUpChat[]): string {
   let left: number = TIDY_UP_CHATS.total
   const parts: string[] = []
   for (const chat of chats.slice(0, TIDY_UP_CHATS.max)) {
+    // slice(-0) below would keep the whole chat once the budget is spent.
+    if (left <= 0) {
+      break
+    }
     const lines = chat.lines.map(
       ({ by, text }) => `${by === 'owner' ? 'Owner' : 'You'}: ${text.replace(/\s+/g, ' ').trim()}`
     )
     const text = lines.join('\n').slice(-Math.min(TIDY_UP_CHATS.chars, left))
-    if (text === '') {
-      break
-    }
     left -= text.length
     parts.push(`## Chat${chat.title ? ` "${chat.title}"` : ''}\n${text}`)
   }
