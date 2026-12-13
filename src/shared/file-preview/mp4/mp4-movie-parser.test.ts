@@ -204,6 +204,7 @@ describe('mp4-movie-parser', () => {
     const movie = parseMp4Movie(moov!, mov.byteLength)
     expect(movie).not.toBeNull()
     expect(movie!.mimeCodec).toBe('video/mp4; codecs="avc1.4D401F, mp4a.40.2"')
+    expect(Array.from(movie!.video!.sampleOffsets)).toEqual([28, 128, 228, 328])
     expect(movie!.durationSec).toBe(2)
     expect(movie!.video!.cttsSigned).toBe(true)
     expect(Array.from(movie!.video!.sampleCtts!)).toEqual([0, 0, -1000, -1000])

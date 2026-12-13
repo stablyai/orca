@@ -67,7 +67,7 @@ function parseTrack(
   const mdia = findBox(bytes, trak.dataStart, trak.end, 'mdia')
   const hdlr = mdia ? findBox(bytes, mdia.dataStart, mdia.end, 'hdlr') : null
   if (!mdia || !hdlr || hdlr.end - hdlr.dataStart < 12) {
-    return 'skip'
+    return null
   }
   const handler = ascii4(bytes, hdlr.dataStart + 8)
   if (handler !== 'vide' && handler !== 'soun') {
@@ -100,7 +100,10 @@ function parseTrack(
     mdhdVer === 1
       ? readU64Safe(view, mdhd.dataStart + 24)
       : view.getUint32(mdhd.dataStart + 16, false)
-  const edit = timescale ? parseEditList(bytes, trak, movieTimescale, timescale, kind) : null
+  const edit =
+    timescale && duration !== null
+      ? parseEditList(bytes, trak, movieTimescale, timescale, duration, kind)
+      : null
   const stsd = findBox(bytes, stbl.dataStart, stbl.end, 'stsd')
   if (!timescale || duration === null || !edit || !stsd || stsd.end - stsd.dataStart < 16) {
     return null
@@ -135,7 +138,7 @@ function parseTrack(
 
 /** Parses an unfragmented MP4/MOV moov box into track sample tables ready for fMP4 muxing. */
 export function parseMp4Movie(moovBytes: Uint8Array, fileSize: number): Mp4Movie | null {
-  const moov = iterateBoxes(moovBytes, 0, moovBytes.byteLength).find((b) => b.type === 'moov')
+  const moov = iterateBoxes(moovBytes, 0, moovBytes.byteLength, true).find((b) => b.type === 'moov')
   if (!moov) {
     return null
   }
@@ -207,12 +210,12 @@ function trackEndSec(track: Mp4Track, end: number): number {
 export function planMp4Segments(movie: Mp4Movie): Mp4Segment[] {
   const { video, audio } = movie
   const segments: Mp4Segment[] = []
+  let audioCursor = 0
   if (video) {
     if (video.keyframes.length > 0 && video.keyframes[0] !== 0) {
       return []
     }
     const keyframeSet = video.keyframes.length > 0 ? new Set(video.keyframes) : null
-    let audioCursor = 0
     let sample = 0
     let currentKeyframeSeg = 0
     while (sample < video.sampleCount) {
@@ -236,16 +239,13 @@ export function planMp4Segments(movie: Mp4Movie): Mp4Segment[] {
         let nextBytes = bytes + video.sampleSizes[end]!
         let nextAudioEnd = audioEnd
         if (audio) {
-          const cutTick = end + 1 < video.sampleCount ? video.sampleDts[end + 1]! : null
+          const cutTick =
+            end + 1 < video.sampleCount
+              ? video.sampleDts[end + 1]!
+              : video.sampleDts[end]! + video.sampleDurations[end]!
           while (
             nextAudioEnd < audio.sampleCount &&
-            (cutTick === null ||
-              tickLessThan(
-                audio.sampleDts[nextAudioEnd]!,
-                audio.timescale,
-                cutTick,
-                video.timescale
-              ))
+            tickLessThan(audio.sampleDts[nextAudioEnd]!, audio.timescale, cutTick, video.timescale)
           ) {
             nextBytes += audio.sampleSizes[nextAudioEnd++]!
           }
@@ -277,12 +277,14 @@ export function planMp4Segments(movie: Mp4Movie): Mp4Segment[] {
       audioCursor = audioEnd
       sample = end
     }
-    return segments
+    if (!audio || audioCursor >= audio.sampleCount) {
+      return segments
+    }
   }
   if (!audio) {
     return segments
   }
-  for (let sample = 0; sample < audio.sampleCount;) {
+  for (let sample = audioCursor; sample < audio.sampleCount;) {
     const segIndex = segments.length
     const startSec = audio.sampleDts[sample]! / audio.timescale
     const maxBytes = segIndex === 0 ? FIRST_SEGMENT_MAX_BYTES : SEGMENT_MAX_BYTES

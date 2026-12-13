@@ -72,7 +72,7 @@ function parseSampleSizesAndOffsets(
   }
   const sampleOffsets = new Float64Array(sampleCount)
   let sampleIdx = 0
-  for (let i = 0; i < stscCount && sampleIdx < sampleCount; i += 1) {
+  for (let i = 0; i < stscCount; i += 1) {
     const firstChunk = view.getUint32(stsc.dataStart + 8 + i * 12, false)
     const samplesPerChunk = view.getUint32(stsc.dataStart + 12 + i * 12, false)
     const sampleDescIndex = view.getUint32(stsc.dataStart + 16 + i * 12, false)
@@ -85,12 +85,16 @@ function parseSampleSizesAndOffsets(
     }
     const nextFirstChunk =
       i + 1 < stscCount ? view.getUint32(stsc.dataStart + 8 + (i + 1) * 12, false) : chunkCount + 1
-    if (nextFirstChunk < firstChunk || nextFirstChunk - 1 > chunkCount) {
+    if (nextFirstChunk <= firstChunk || nextFirstChunk - 1 > chunkCount) {
       return null
     }
-    for (let chunk = firstChunk; chunk < nextFirstChunk && sampleIdx < sampleCount; chunk += 1) {
+    const runSamples = (nextFirstChunk - firstChunk) * samplesPerChunk
+    if (runSamples > sampleCount - sampleIdx) {
+      return null
+    }
+    for (let chunk = firstChunk; chunk < nextFirstChunk; chunk += 1) {
       let pos = chunkOffsets[chunk - 1]!
-      for (let s = 0; s < samplesPerChunk && sampleIdx < sampleCount; s += 1) {
+      for (let s = 0; s < samplesPerChunk; s += 1) {
         const size = sampleSizes[sampleIdx]!
         if (pos < 0 || pos + size > fileSize) {
           return null
@@ -132,7 +136,10 @@ export function parseTrackSampleTable(
   for (let i = 0; i < sttsCount; i += 1) {
     const count = view.getUint32(stts.dataStart + 8 + i * 8, false)
     const delta = view.getUint32(stts.dataStart + 12 + i * 8, false)
-    for (let j = 0; j < count && durIdx < sampleCount; j += 1) {
+    if (count > sampleCount - durIdx) {
+      return null
+    }
+    for (let j = 0; j < count; j += 1) {
       sampleDurations[durIdx] = delta
       sampleDts[durIdx] = dts
       dts += delta
@@ -191,7 +198,10 @@ export function parseTrackSampleTable(
   let keyframes = new Uint32Array(0)
   if (kind === 'video') {
     const stss = findBox(bytes, stbl.dataStart, stbl.end, 'stss')
-    if (stss && stss.end - stss.dataStart >= 8) {
+    if (stss) {
+      if (stss.end - stss.dataStart < 8) {
+        return null
+      }
       const count = view.getUint32(stss.dataStart + 4, false)
       if (count === 0 || stss.dataStart + 8 + count * 4 > stss.end) {
         return null
