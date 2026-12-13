@@ -40,6 +40,7 @@ import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/Stal
 import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
+import { SidebarBoardHosts } from './SidebarBoardHosts'
 import {
   SidebarSectionDragOverlay,
   sidebarSectionDragModifiers,
@@ -47,7 +48,6 @@ import {
 } from './SidebarSectionDragOverlay'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { selectSidebarBotsShown } from './worktree-list/navigation/sidebar-keyboard-cycle-state'
-import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { StartupWorktreeRefreshStatus } from './worktree-list/listing/StartupWorktreeRefreshStatus'
 import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
@@ -67,11 +67,6 @@ const SidebarBotsSection = lazyWithRetry(() =>
     default: module.SidebarBotsSection
   }))
 )
-
-const AgentDashboardSidebarHost = lazyWithRetry(
-  () => import('../dashboard/sidebar/AgentDashboardSidebarHost')
-)
-const BotDashboardSidebarHost = lazyWithRetry(() => import('../bots/dashboard/BotDashboardDrawer'))
 
 const MIN_WIDTH = 220
 const MAX_WIDTH = 500
@@ -202,17 +197,10 @@ function Sidebar({
   const sidebarSectionDragSensors = useSidebarSectionDragSensors()
   // One reading with the workspace shortcut, which must know a Projects fold applies before Bots mounts.
   const botsShown = useAppStore((s) => !setScoped && selectSidebarBotsShown(s))
-  const botsEnabled = useAppStore(selectBotsEnabled)
-  const botDrawerOpen = botsShown && botDashboardDrawerOpen
   const drawerCoversSeam =
-    workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen) || botDrawerOpen
-  const boardHostProps = {
-    sidebarOpen,
-    workspaceBoardOpen,
-    closeWorkspaceBoard,
-    leftSidebarStyle,
-    statusBarVisible
-  }
+    workspaceBoardRenderedOpen ||
+    (showAgentDashboard && agentDashboardDrawerOpen) ||
+    (botsShown && botDashboardDrawerOpen)
   // Projects folds only when Bots is shown, so turning bots off always brings the list back.
   const projectsCollapsed = useAppStoreKey(
     'collapsedGroups',
@@ -418,16 +406,15 @@ function Sidebar({
           onMenuOpenChange={setWorkspaceBoardMenuOpen}
         />
       ) : null}
-      {showAgentDashboard ? (
-        <React.Suspense fallback={null}>
-          <AgentDashboardSidebarHost {...boardHostProps} />
-        </React.Suspense>
-      ) : null}
-      {botsEnabled ? (
-        <React.Suspense fallback={null}>
-          <BotDashboardSidebarHost boardShown={botsShown} {...boardHostProps} />
-        </React.Suspense>
-      ) : null}
+      <SidebarBoardHosts
+        showAgentDashboard={showAgentDashboard}
+        botsShown={botsShown}
+        sidebarOpen={sidebarOpen}
+        workspaceBoardOpen={workspaceBoardOpen}
+        closeWorkspaceBoard={closeWorkspaceBoard}
+        leftSidebarStyle={leftSidebarStyle}
+        statusBarVisible={statusBarVisible}
+      />
     </TooltipProvider>
   )
 }
