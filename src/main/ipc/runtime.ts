@@ -12,7 +12,7 @@ import type { ClientHostedBrowserRowsEvent } from '../../shared/browser/client-h
 import { createRuntimeTerminalFitHandlers } from './runtime-terminal-fit-handlers'
 import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from './runtime-client/desktop-renderer-runtime-capabilities'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
-import { OWNER_RPC_CALLER_SCOPE } from '../runtime/rpc/callers/rpc-caller-scope'
+import { desktopRuntimeCaller } from '../runtime/rpc/callers/rpc-caller-scope'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import {
@@ -161,12 +161,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         },
         {
           clientId: 'desktop-renderer',
-          caller: DESKTOP_RPC_CALLER,
-          callerScope:
-            args.method === 'agentCliUpdate.consentGet' ||
-            args.method === 'agentCliUpdate.consentSet'
-              ? OWNER_RPC_CALLER_SCOPE
-              : undefined,
+          ...desktopRuntimeCaller(args.method),
           clientKind: 'runtime',
           connectionId: desktopSenders.connectionIdFor(event.sender),
           clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES

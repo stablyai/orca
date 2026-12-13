@@ -1,3 +1,7 @@
+import { desktopRuntimeDispatchOptions } from '../../../../ipc/runtime-client/desktop-renderer-runtime-capabilities'
+import { RpcDispatcher } from '../../dispatcher'
+import { ProfileStateSqliteAuthority } from '../../../../persistence/profile-state/profile-state-sqlite-authority'
+import { ProfileStateWriterError } from '../../../../persistence/profile-state/writer/profile-state-writer-errors'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -34,6 +38,7 @@ beforeEach(() => {
 })
 afterEach(async () => {
   Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   await closeTestStores()
@@ -95,7 +100,7 @@ it('tracks a Windows owner independently of installer support and fences stale p
   expect(advertised()).toBe(false)
   registerAgentCliConsent(runtime, store)
   expect(advertised()).toBe(true)
-  const initial = get.handler({}, owner)
+  const initial = await get.handler({}, owner)
   expect(initial).toMatchObject({ effective: 'remind', canAuto: false })
   await expect(
     set.handler({ mode: 'auto', expectedRevision: initial.revision }, paired)
@@ -107,11 +112,11 @@ it('tracks a Windows owner independently of installer support and fences stale p
     set.handler({ mode: 'remind', expectedRevision: initial.revision }, owner)
   ).rejects.toThrow('changed')
   await set.handler({ mode: 'remind', expectedRevision: saved.revision }, owner)
-  const last = get.handler({}, owner)
+  const last = await get.handler({}, owner)
   unregisterAgentCliConsent(runtime)
   expect(advertised()).toBe(false)
   registerAgentCliConsent(runtime, store)
-  expect(get.handler({}, owner).revision).not.toBe(last.revision)
+  expect((await get.handler({}, owner)).revision).not.toBe(last.revision)
 })
 
 it('hides optimistic Auto from reads and admission through an indeterminate flush', async () => {
@@ -128,17 +133,17 @@ it('hides optimistic Auto from reads and admission through an indeterminate flus
   const busy = vi.fn(() => true)
   const runner = createAgentCliAutoUpdate(store, busy, vi.fn())
   const save = set.handler(
-    { mode: 'auto', expectedRevision: get.handler({}, owner).revision },
+    { mode: 'auto', expectedRevision: (await get.handler({}, owner)).revision },
     owner
   )
   expect(store.getSettings().agentCliUpdateMode).toBe('auto')
   const blocked = async () => {
-    expect(() => get.handler({}, owner)).toThrow('unavailable')
+    await expect(get.handler({}, owner)).rejects.toThrow('unavailable')
     expect(await runner.autoPlan()).toBeNull()
     expect(busy).not.toHaveBeenCalled()
   }
   await blocked()
-  pending.reject(new Error('disk error'))
+  pending.reject(new ProfileStateWriterError('io', 'disk error', 'indeterminate'))
   await expect(save).rejects.toThrow('disk error')
   await blocked()
   runner.dispose()
@@ -147,6 +152,7 @@ it('hides optimistic Auto from reads and admission through an indeterminate flus
 it('treats a forced Auto conflicting with managed app updates as pending across admission and reads', async () => {
   const { store, runtime, owner } = setup()
   registerAgentCliConsent(runtime, store)
+  vi.useFakeTimers({ toFake: ['Date'], now: 10_000 })
   const cloud = { userId: 'u', cloudProfileId: 'c', email: 'u@example.test', linkedAt: 1 }
   const profile = { ...createDefaultLocalOrcaProfile(1), cloud }
   initializeActiveTeamProfile(
@@ -156,17 +162,17 @@ it('treats a forced Auto conflicting with managed app updates as pending across 
     identity: cloud,
     accessToken: 'a',
     refreshToken: 'r',
-    expiresAt: Date.now() + 60000,
+    expiresAt: 70_000,
     capabilities: {
       flags: { team_settings: true },
       refreshedAt: 1,
-      receivedAt: Date.now(),
+      receivedAt: 10_000,
       refreshedAtSource: 'server',
       teamPolicy: { orgIds: ['o'], agentCliUpdateMode: 'auto', disableUpdates: true }
     }
   })
   expect(getActiveAgentCliPolicy()).toBe('pending')
-  expect(get.handler({}, owner)).toMatchObject({
+  expect(await get.handler({}, owner)).toMatchObject({
     policy: 'pending',
     effective: 'off',
     canAuto: false
@@ -177,3 +183,63 @@ it('treats a forced Auto conflicting with managed app updates as pending across 
   expect(busy).not.toHaveBeenCalled()
   runner.dispose()
 })
+
+it('uses owner scope for both desktop backend unary consent calls', async () => {
+  vi.stubEnv('ORCA_DESKTOP_CORE_OWNER', 'backend')
+  const { runtime, store, owner } = setup()
+  registerAgentCliConsent(runtime, store)
+  const dispatcher = new RpcDispatcher({ runtime, methods: AGENT_CLI_UPDATE_METHODS })
+  const call = (method: string, params: unknown) =>
+    dispatcher.dispatch(
+      { id: 'desktop-ipc', authToken: 'desktop-ipc', method, params },
+      desktopRuntimeDispatchOptions('desktop', new AbortController().signal, method)
+    )
+  const { revision } = await get.handler({}, owner)
+  await expect(call(get.name, {})).resolves.toMatchObject({
+    ok: true,
+    result: { revision, canAuto: false }
+  })
+  await expect(call(set.name, { mode: 'off', expectedRevision: revision })).resolves.toMatchObject({
+    ok: true,
+    result: { effective: 'off' }
+  })
+})
+
+it.each(['known-failure', 'indeterminate'] as const)(
+  'reconciles a %s flush and accepts a fresh edit',
+  async (outcome) => {
+    const { runtime, store, owner } = setup()
+    registerAgentCliConsent(runtime, store)
+    store.updateSettings({ checkAgentCliUpdates: false })
+    await store.flushPendingOrThrowAsync()
+    const initial = await get.handler({}, owner)
+    vi.spyOn(
+      ProfileStateSqliteAuthority.prototype,
+      'writeSerializedDomains'
+    ).mockImplementationOnce(() => {
+      throw new ProfileStateWriterError('io', 'disk full', outcome)
+    })
+    await expect(
+      set.handler({ mode: 'remind', expectedRevision: initial.revision }, owner)
+    ).rejects.toThrow('disk full')
+    expect(store.getSettings().checkAgentCliUpdates).toBe(false)
+    if (outcome === 'indeterminate') {
+      vi.spyOn(
+        ProfileStateSqliteAuthority.prototype,
+        'assertCurrentRevision'
+      ).mockImplementationOnce(() => {
+        throw new Error('unreadable')
+      })
+      await expect(get.handler({}, owner)).rejects.toThrow('unavailable')
+      await expect(
+        set.handler({ mode: 'remind', expectedRevision: initial.revision }, owner)
+      ).rejects.toThrow('unavailable')
+    }
+    const confirmed = await get.handler({}, owner)
+    expect(confirmed.effective).toBe('off')
+    expect(confirmed.revision).not.toBe(initial.revision)
+    await expect(
+      set.handler({ mode: 'remind', expectedRevision: confirmed.revision }, owner)
+    ).resolves.toMatchObject({ effective: 'remind' })
+  }
+)

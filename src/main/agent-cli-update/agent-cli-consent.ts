@@ -13,6 +13,7 @@ import {
   getActiveTeamCapabilities,
   isActiveManagedAuthBlocked
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { profileStateWriterFailureOutcome } from '../persistence/profile-state/writer/profile-state-writer-errors'
 import type { Store } from '../persistence/loading-store/store'
 import {
   type AgentCliConsentOwner,
@@ -24,7 +25,7 @@ const revisions = new WeakMap<
   Store,
   { owner: AgentCliConsentOwner; fence: Fence; key: string; revision: string }
 >()
-const uncertain = new WeakSet<object>()
+const uncertain = new WeakMap<object, string>()
 const writes = new WeakMap<object, Promise<void>>()
 
 export function consentWrite(store: object) {
@@ -43,13 +44,41 @@ export function allowed(fence: Fence): boolean {
   )
 }
 
+function consentKeys(settings: GlobalSettings) {
+  return JSON.stringify([settings.agentCliUpdateMode, settings.checkAgentCliUpdates])
+}
+
+// A reopened writer accepts only the last acknowledged SQLite revision.
+async function reconcile(store: Store) {
+  const prior = uncertain.get(store)
+  if (prior === undefined || writes.has(store)) {
+    return
+  }
+  const verified = store.verifyPersistedRevision()
+  writes.set(store, verified)
+  try {
+    await verified
+    if (consentKeys(store.getSettings()) === prior) {
+      uncertain.delete(store)
+      revisions.delete(store)
+    }
+  } catch {
+    // Retry on the next explicit read or edit, never from automatic admission.
+  } finally {
+    writes.delete(store)
+  }
+}
+
 function requireAvailable(store: Store) {
   if (consentWrite(store)) {
     throw new Error('Agent CLI consent unavailable until durable settings are loaded')
   }
 }
 
-export function readAgentCliConsent(owner: AgentCliConsentOwner) {
+export async function readAgentCliConsent(owner: AgentCliConsentOwner) {
+  if (uncertain.has(owner.store)) {
+    await reconcile(owner.store)
+  }
   if (!owner.active) {
     throw new Error('Agent CLI consent unavailable')
   }
@@ -107,27 +136,34 @@ export function prepareAgentCliConsent(
     }
     return undefined
   }
-  requireAvailable(store)
+  if (rpc) {
+    requireAvailable(store)
+  }
   const denied = refusal()
   if (denied) {
     throw new Error(denied)
   }
   Object.assign(updates, agentCliUpdateSettingsForMode(mode))
   return async (originWebContentsId?: number) => {
+    if (uncertain.has(store)) {
+      await reconcile(store)
+    }
     requireAvailable(store)
     const settled = Promise.withResolvers<void>()
     writes.set(store, settled.promise)
     let refused: string | undefined
-    let admitted = false
+    let prior: string | undefined
     try {
       const result = await store.updateSettingsAndFlush(updates, {
         notifyListeners: true,
         originWebContentsId,
-        shouldUpdate: () => {
+        shouldUpdate: (current) => {
           // Throwing inside a durable mutation freezes all profile writes.
           refused = refusal()
-          admitted = !refused
-          return admitted
+          if (!refused) {
+            prior = consentKeys(current)
+          }
+          return !refused
         }
       })
       if (refused) {
@@ -136,9 +172,14 @@ export function prepareAgentCliConsent(
       revisions.delete(store)
       return result
     } catch (error) {
-      if (admitted) {
-        // A failed flush can be indeterminate. Only a fresh store reload restores authority.
-        uncertain.add(store)
+      if (prior !== undefined) {
+        revisions.delete(store)
+        if (
+          profileStateWriterFailureOutcome(error) === 'indeterminate' ||
+          consentKeys(store.getSettings()) !== prior
+        ) {
+          uncertain.set(store, prior)
+        }
       }
       throw error
     } finally {
