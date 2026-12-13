@@ -99,22 +99,31 @@ export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGet
         ? { terminalImageViewerSupported: args.terminalImageViewerSupported }
         : {})
     }
+    // A startup terminal carries its create request's own signal when it has one, which this port's
+    //  builder, as for a group folder, may not have been given.
+    const withLaunchContext = (options: TerminalCreateOptions): TerminalCreateOptions => ({
+      ...options,
+      ...launchContext,
+      signal: options.signal ?? signal
+    })
     return {
       canSpawn: Boolean(this.ptyController?.spawn),
       provisionInBackground: () => this.shouldProvisionWorktreeInBackground(args.navigation),
       createTerminal: (selector, options) =>
         worktree
-          ? this.createTerminal(selector, { ...options, ...launchContext, signal }, worktree)
-          : this.createTerminal(selector, { ...options, ...launchContext, signal }),
+          ? this.createTerminal(selector, withLaunchContext(options), worktree)
+          : this.createTerminal(selector, withLaunchContext(options)),
       pasteDraft: (handle, draft, onNotPasted, guard) =>
         this.pasteStartupDraftWhenReady(handle, draft, onNotPasted, guard),
-      sendFollowup: (handle, followup, terminal, guard) => {
-        void this.deliverStartupFollowup(handle, followup, {
+      sendFollowup: (handle, followup, terminal, guard) =>
+        this.deliverStartupFollowup(handle, followup, {
           ...guard,
           terminalCreation: terminal,
-          signal
-        })
-      },
+          signal: guard?.signal ?? signal
+        }),
+      // The pane is told as it is of a window tab's draft that never landed.
+      onPromptWithheld: ({ tabId, ...withheld }) =>
+        tabId ? this.notifier?.startupDraftNotPasted?.({ ...withheld, tabId }) : undefined,
       provision: (options) =>
         this.provisionManagedWorktreeTerminals({ ...options, ...launchContext, signal }, worktree),
       activate

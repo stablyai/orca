@@ -231,6 +231,12 @@ export function agentLaunchSurfaceFactory(
           beforeEffect?.()
           assertAgentPromptRequestActive(launchSignal)
           terminalSpawn.onPtySpawnDispatched()
+        },
+        // The launch hooks and preparation are still awaited after dispatch: approve again where the
+        // provider spawns, the last point at which a refusal starts nothing.
+        onBeforeProviderSpawn: () => {
+          beforeEffect?.()
+          assertAgentPromptRequestActive(launchSignal)
         }
       })
       const terminal = await created.catch(terminalSpawn.rethrow)

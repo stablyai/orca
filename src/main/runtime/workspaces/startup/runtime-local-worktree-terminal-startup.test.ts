@@ -100,6 +100,30 @@ it('answers with the workspace and starts no agent once its caller is refused wh
   })
 })
 
+it('answers with the workspace and starts no agent once its caller is refused after dispatch but before the provider spawns', async () => {
+  let approved = true
+  const ports = terminalPorts(async (_selector, options) => {
+    options.onPtySpawnDispatched?.()
+    // The launch hooks and preparation are awaited from there.
+    await Promise.resolve()
+    approved = false
+    // Asked by the runtime where the provider spawns; its throw refuses the start.
+    options.onBeforeProviderSpawn?.()
+    return terminal
+  })
+
+  expectNothingStarted(
+    ports,
+    await agentCreate(ports, {
+      beforeEffect: () => {
+        if (!approved) {
+          revoked()
+        }
+      }
+    })
+  )
+})
+
 it('delivers no prompt and says so once its caller is refused after the agent started', async () => {
   const ports = terminalPorts(async () => terminal)
 

@@ -14,6 +14,17 @@ import type {
 } from './runtime-worktree-agent-startup'
 import type { StartupPromptDeliveryGuard } from './runtime-worktree-startup-readiness'
 
+/** A startup agent's draft or prompt that never reached it because its caller was refused or ended
+ *  once the agent was up. The create has answered by then, so this is how anyone learns of it. */
+export type StartupPromptWithheld = {
+  worktreeId: string
+  /** Absent for a terminal no window shows, which leaves nobody to tell. */
+  tabId?: string
+  agent: TuiAgent
+  /** A prompt that was to be submitted, rather than notes left in the composer. */
+  submitted: boolean
+}
+
 /** The terminal operations a workspace's startup agent needs. */
 export type StartupAgentTerminalPorts = {
   createTerminal: (
@@ -26,12 +37,15 @@ export type StartupAgentTerminalPorts = {
     onNotPasted: (() => void) | undefined,
     guard?: StartupPromptDeliveryGuard
   ) => void
+  /** Resolves false once it is known that its prompt was not sent. */
   sendFollowup: (
     handle: string,
     followup: WorktreeStartupFollowup,
     terminal: RuntimeTerminalCreate,
     guard?: StartupPromptDeliveryGuard
-  ) => void
+  ) => Promise<boolean> | void
+  /** Hears of a draft or prompt withheld because its caller was refused or ended once the agent was up. */
+  onPromptWithheld?: (withheld: StartupPromptWithheld) => void
 }
 
 /** A trusted create's approval of the agent it starts, asked again after each wait; a throw refuses the effect. */
@@ -52,11 +66,20 @@ export function startupEffectApproval(
       }
       return false
     },
-    /** The startup terminal's preparation awaits, so its caller is approved again right before the PTY spawns. */
+    /** The startup terminal's preparation awaits, so its caller is approved again right before the PTY
+     *  spawns and, the launch hooks and preparation being awaited after that, before the provider does. */
     spawnOptions: {
       ...(request.signal ? { signal: request.signal } : {}),
-      ...(request.beforeEffect ? { onPtySpawnDispatched: request.beforeEffect } : {})
-    } satisfies Pick<TerminalCreateOptions, 'signal' | 'onPtySpawnDispatched'>,
+      ...(request.beforeEffect
+        ? {
+            onPtySpawnDispatched: request.beforeEffect,
+            onBeforeProviderSpawn: request.beforeEffect
+          }
+        : {})
+    } satisfies Pick<
+      TerminalCreateOptions,
+      'signal' | 'onPtySpawnDispatched' | 'onBeforeProviderSpawn'
+    >,
     /** A draft or follow-up waits for the agent; its caller's approval travels to the write. */
     promptGuard: {
       ...(request.signal ? { signal: request.signal } : {}),
@@ -106,7 +129,8 @@ export type StartupAgentStart =
   | { refused: true; warning: string }
 
 /** Start the workspace's agent, then hand it the draft or prompt its create owes it. Approval is asked
- *  again right before the PTY spawns and, once the agent is up, before anything is pasted into it. */
+ *  again right before the PTY spawns, right before its provider does and, once the agent is up, before
+ *  anything is pasted into it. */
 export async function startStartupAgentTerminal(args: {
   worktreeId: string
   /** The workspace's path, as the create's warnings name it. */
@@ -123,7 +147,8 @@ export async function startStartupAgentTerminal(args: {
   try {
     terminal = await ports.createTerminal(`id:${worktreeId}`, {
       ...options,
-      ...approval.spawnOptions
+      ...approval.spawnOptions,
+      ...beforeProviderSpawnOf(options, approval)
     })
   } catch (error) {
     // Nothing started for a caller that ended or was refused while the terminal was prepared.
@@ -133,14 +158,40 @@ export async function startStartupAgentTerminal(args: {
     throw error
   }
   args.onStartupTerminalCreated?.(terminal)
+  /** Approval can change while the agent gets ready. The create has answered by then, so a draft or
+   *  prompt its refused or ended caller can no longer ask for is the pane's to say, not a warning of
+   *  this create. A draft or prompt that merely never got there stays the console's to report. */
+  const reportWithheld = (submitted: boolean, agent: TuiAgent): void => {
+    if (approval.refused()) {
+      ports.onPromptWithheld?.({
+        worktreeId,
+        ...(terminal.tabId ? { tabId: terminal.tabId } : {}),
+        agent,
+        submitted
+      })
+    }
+  }
   // The agent is up; its prompt is still the caller's to have approved.
   const promptWithheld = Boolean(args.draftPaste || args.startupFollowup) && approval.refused()
   if (!promptWithheld) {
     if (args.draftPaste) {
-      ports.pasteDraft(terminal.handle, args.draftPaste, undefined, approval.promptGuard)
+      const { agent } = args.draftPaste
+      ports.pasteDraft(
+        terminal.handle,
+        args.draftPaste,
+        () => reportWithheld(false, agent),
+        approval.promptGuard
+      )
     }
     if (args.startupFollowup) {
-      ports.sendFollowup(terminal.handle, args.startupFollowup, terminal, approval.promptGuard)
+      const { agent } = args.startupFollowup
+      void Promise.resolve(
+        ports.sendFollowup(terminal.handle, args.startupFollowup, terminal, approval.promptGuard)
+      ).then((sent) => {
+        if (sent === false) {
+          reportWithheld(true, agent)
+        }
+      })
     }
   }
   return {
@@ -148,6 +199,24 @@ export async function startStartupAgentTerminal(args: {
     terminal,
     ...(promptWithheld ? { warning: startupPromptNotSentWarning(worktreePath) } : {})
   }
+}
+
+/** The terminal's own last check, when its options carry one, still runs ahead of the approval's. */
+function beforeProviderSpawnOf(
+  options: TerminalCreateOptions,
+  approval: Pick<ReturnType<typeof startupEffectApproval>, 'spawnOptions'>
+): Pick<TerminalCreateOptions, 'onBeforeProviderSpawn'> {
+  const checks = [
+    options.onBeforeProviderSpawn,
+    approval.spawnOptions.onBeforeProviderSpawn
+  ].filter((check): check is () => void => check !== undefined)
+  return checks.length > 0
+    ? {
+        onBeforeProviderSpawn: () => {
+          checks.forEach((check) => check())
+        }
+      }
+    : {}
 }
 
 /** A terminal that failed to start, as its workspace's create words the failure. */

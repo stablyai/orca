@@ -65,6 +65,38 @@ it('refuses terminal dispatch when preparation outlives its approval', async () 
   ).rejects.toThrow('plugin_approval_revoked')
 })
 
+it('refuses the provider spawn when the launch hooks outlive its approval', async () => {
+  const runtime = runtimeStub()
+  let approved = true
+  runtime.createTerminal.mockImplementation(async (_selector, options) => {
+    const onDispatch = options?.onPtySpawnDispatched
+    if (typeof onDispatch === 'function') {
+      onDispatch()
+    }
+    await Promise.resolve()
+    approved = false
+    const beforeProviderSpawn = options?.onBeforeProviderSpawn
+    if (typeof beforeProviderSpawn === 'function') {
+      beforeProviderSpawn()
+    }
+    return { handle: 'term_1' }
+  })
+  const context = rpcContext(runtime, {
+    beforeEffect: () => {
+      if (!approved) {
+        throw new Error('plugin_approval_revoked')
+      }
+    }
+  })
+
+  await expect(
+    agentLaunchSurfaceFactory(context).createTerminalAgent({
+      worktreeId: 'wt-7',
+      agent: 'claude'
+    })
+  ).rejects.toThrow('plugin_approval_revoked')
+})
+
 it('refuses an agent-first worktree when repository resolution outlives its approval', async () => {
   const runtime = runtimeStub()
   let approved = true
