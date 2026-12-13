@@ -1,3 +1,4 @@
+import type { ForkOptions, SpawnOptions } from 'node:child_process'
 import {
   getAppEnvironment,
   hasAppEnvironment
@@ -10,6 +11,24 @@ import { resolveDesktopBunAotRuntimePath } from '../../../../shared/runtime/desk
 import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
+import { PLUGIN_WORKER_PARENT_WATCHDOG_ENV } from '../child-runtime/plugin-worker-parent-watchdog'
+
+export const pluginWorkerStdio = ['ignore', 'pipe', 'pipe', 'ipc'] satisfies SpawnOptions['stdio']
+
+export function pluginWorkerForkOptions(
+  env: NodeJS.ProcessEnv,
+  electron = process.versions.electron !== undefined
+): ForkOptions {
+  if (process.platform !== 'win32' || !electron) {
+    return { env, stdio: pluginWorkerStdio }
+  }
+  // Electron workers can leave libuv's job without detaching a hidden Windows console.
+  return {
+    detached: true,
+    stdio: [...pluginWorkerStdio, 'pipe'],
+    env: { ...env, [PLUGIN_WORKER_PARENT_WATCHDOG_ENV]: '1' }
+  }
+}
 
 // Allowlist worker environment to exclude shell/CI credentials from third-party code.
 

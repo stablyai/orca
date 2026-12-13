@@ -6,14 +6,17 @@ import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pluginEvent } from '../../../shared/plugins/frames/plugin-protocol'
 import { WORKER_EVENTS } from '../../../shared/plugins/workers/plugin-host-protocol'
+import { pluginWorkerForkOptions } from './parent-process/plugin-worker-env'
 
 // Stands in for Electron main: forks the worker as production does and relays to the test.
 const PARENT_SOURCE = `
 import { fork } from 'node:child_process'
+const options = ${JSON.stringify(pluginWorkerForkOptions({}, true))}
 const child = fork(process.argv[2], [], {
+  ...options,
   execArgv: ['--import', 'tsx'],
   serialization: 'advanced',
-  stdio: ['ignore', 'pipe', 'pipe', 'ipc']
+  env: { ...process.env, ...options.env }
 })
 child.stdout.resume()
 child.stderr.resume()

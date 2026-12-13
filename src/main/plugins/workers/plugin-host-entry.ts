@@ -1,5 +1,9 @@
 // ELECTRON_RUN_AS_NODE entry: imports must stay transitively Electron-free.
 import { createPluginWorkerRuntime } from './child-runtime/plugin-host-runtime'
+import {
+  PLUGIN_WORKER_PARENT_WATCHDOG_ENV,
+  startWindowsPluginWorkerParentWatchdog
+} from './child-runtime/plugin-worker-parent-watchdog'
 import { registerPluginWorkerSourceHooks } from './child-runtime/plugin-worker-source-hooks'
 import { pluginWorkerFatal } from '../../../shared/plugins/workers/plugin-host-protocol'
 import { pluginError, type PluginEnvelope } from '../../../shared/plugins/frames/plugin-protocol'
@@ -22,10 +26,6 @@ const runtime = createPluginWorkerRuntime({
   prepareModuleLoading: registerPluginWorkerSourceHooks
 })
 
-process.on('message', (raw: unknown) => {
-  void runtime.handleMessage(raw)
-})
-
 // Escaped third-party errors must terminate the worker so supervision can restart it.
 function dieFatally(error: unknown): void {
   try {
@@ -37,6 +37,21 @@ function dieFatally(error: unknown): void {
   }
   process.exit(1)
 }
+
+let parentWatchdog: Promise<void> | undefined
+if (process.platform === 'win32' && process.env[PLUGIN_WORKER_PARENT_WATCHDOG_ENV] === '1') {
+  parentWatchdog = startWindowsPluginWorkerParentWatchdog(dieFatally).then(() => {
+    parentWatchdog = undefined
+  })
+}
+
+process.on('message', (raw: unknown) => {
+  if (parentWatchdog) {
+    void parentWatchdog.then(() => runtime.handleMessage(raw))
+  } else {
+    void runtime.handleMessage(raw)
+  }
+})
 
 process.on('uncaughtException', dieFatally)
 process.on('unhandledRejection', dieFatally)
