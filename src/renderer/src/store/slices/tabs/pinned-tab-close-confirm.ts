@@ -17,7 +17,8 @@ export type PinnedTabCloseConfirmSlice = {
   pinnedTabCloseConfirm: PinnedTabCloseConfirmRequest | null
   requestPinnedTabCloseConfirm: (request: PinnedTabCloseConfirmRequest) => void
   cancelPinnedTabCloseRequest: (request: PinnedTabCloseConfirmRequest) => void
-  confirmPinnedTabClose: () => void
+  /** False when no request is open or the inter-request guard drops the click. */
+  confirmPinnedTabClose: () => boolean
   dismissPinnedTabClose: () => void
 }
 
@@ -67,15 +68,16 @@ export const createPinnedTabCloseConfirmSlice: StateCreator<
 
     confirmPinnedTabClose: () => {
       if (Date.now() < nextRequestActionAllowedAt) {
-        return
+        return false
       }
       const request = get().pinnedTabCloseConfirm
       if (!request) {
-        return
+        return false
       }
       // Advance before onConfirm so reentrant closes queue behind next real request, not stale prompt.
       advanceAfterAction()
       request.onConfirm()
+      return true
     },
 
     dismissPinnedTabClose: () => {

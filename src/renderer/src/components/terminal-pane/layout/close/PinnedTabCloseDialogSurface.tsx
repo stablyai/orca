@@ -37,12 +37,12 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
   }
 
   const handleConfirm = (): void => {
-    if (dontAskAgain) {
+    // A click the inter-request guard drops must not save the opt-out.
+    if (confirmPinnedTabClose() && dontAskAgain) {
       void updateSettings(
         unpinned ? { confirmCloseUnpinnedTab: false } : { confirmClosePinnedTab: false }
       )
     }
-    confirmPinnedTabClose()
   }
 
   return (
