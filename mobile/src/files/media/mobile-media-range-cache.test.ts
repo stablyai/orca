@@ -16,7 +16,7 @@ describe('createCachedRangeReader', () => {
     let inFlight = 0
     let maxInFlight = 0
     const fetchedOffsets: number[] = []
-    const pending: Array<() => void> = []
+    const pending: (() => void)[] = []
     const reader = createCachedRangeReader(
       (offset, length) => {
         inFlight += 1
