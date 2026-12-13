@@ -1,0 +1,172 @@
+import { constants } from 'node:fs'
+import { access, mkdir, mkdtemp, realpath, rename, stat } from 'node:fs/promises'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { runProcess } from '@orca/process-host'
+import { cloneMacTree } from '../../../filesystem/macos-tree-clone'
+import { rm } from '../../../filesystem/asar-transparent-fs'
+import { ensurePrivateDir } from '../../endpoint/publication/daemon-private-file-modes'
+import { inspectMacProcessCodeIdentity } from './daemon-mac-code-identity'
+import { withMacBundlePublishLock } from './macos-bundle-publish-lock'
+
+/** Plain Node helper packaged by config/scripts/macos/terminal-host-bundle/macos-terminal-host-bundle.cjs. */
+export const MAC_TERMINAL_HOST_BUNDLE = 'Orca Agents.app'
+export const MAC_TERMINAL_HOST_EXECUTABLE = 'Orca Agents'
+export const MAC_DAEMON_COPY_PREFIX = 'terminal-host-'
+
+export type MacDaemonBundle = {
+  directory: string
+  execPath: string
+  entryPath: string
+}
+
+/** Keep signed copies outside paths replaced by the updater. */
+export function getMacDaemonBundleRoot(userDataPath: string): string {
+  return join(userDataPath, 'daemon-host', 'macos')
+}
+
+/** .noindex suppresses Spotlight indexing; direct execution can still register with LaunchServices. */
+export function macDaemonCopyBundlePath(directory: string): string {
+  return join(directory, 'app.noindex', MAC_TERMINAL_HOST_BUNDLE)
+}
+
+function describeCopy(
+  directory: string,
+  entryFileName: 'daemon-entry.js' | 'daemon-relay-entry.js' = 'daemon-entry.js'
+): MacDaemonBundle {
+  const contents = join(macDaemonCopyBundlePath(directory), 'Contents')
+  return {
+    directory,
+    execPath: join(contents, 'MacOS', MAC_TERMINAL_HOST_EXECUTABLE),
+    entryPath: join(contents, 'Resources', 'daemon', 'out', 'main', entryFileName)
+  }
+}
+
+function appBundleForMainExecutable(executable: string): string {
+  const bundle = resolve(dirname(executable), '..', '..')
+  if (
+    !isAbsolute(executable) ||
+    !bundle.endsWith('.app') ||
+    dirname(executable) !== join(bundle, 'Contents', 'MacOS')
+  ) {
+    throw new Error('The running macOS process is not an app bundle executable')
+  }
+  return bundle
+}
+
+// codesign display fields normally arrive on stderr.
+async function readCodesignField(
+  args: string[],
+  prefix: string,
+  signal: AbortSignal
+): Promise<string> {
+  const result = await runProcess({
+    program: '/usr/bin/codesign',
+    args,
+    timeoutMs: 5_000,
+    maxOutputBytes: 64 * 1024,
+    signal
+  })
+  const line = `${result.stderr}\n${result.stdout}`
+    .split(/\r?\n/)
+    .find((candidate) => candidate.startsWith(prefix))
+  if (result.code !== 0 || result.timedOut || result.outputTruncated || !line) {
+    throw new Error(`Could not read ${prefix.trim()} from codesign`)
+  }
+  return line.slice(prefix.length)
+}
+
+export async function materializeMacDaemonBundle(
+  root: string,
+  signal: AbortSignal,
+  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
+): Promise<MacDaemonBundle> {
+  // After an update, process.execPath may name the new bundle instead of the running one.
+  const running = await inspectMacProcessCodeIdentity(process.pid)
+  if (!running.executablePath) {
+    throw new Error('Could not resolve the running macOS app bundle')
+  }
+  const appBundle = await realpath(appBundleForMainExecutable(running.executablePath))
+  const source = join(appBundle, 'Contents', 'Helpers', MAC_TERMINAL_HOST_BUNDLE)
+  const cdhash = await readCodesignField(['-dvvv', source], 'CDHash=', signal)
+  if (!/^[0-9a-f]{40,64}$/.test(cdhash)) {
+    throw new Error('The macOS terminal host has an unexpected CDHash')
+  }
+  const name = `${MAC_DAEMON_COPY_PREFIX}${cdhash}`
+  const resolvedEntry =
+    entryFileName && entryFileName !== 'daemon-entry.js'
+      ? await access(join(source, 'Contents', 'Resources', 'daemon', 'out', 'main', entryFileName))
+          .then(() => entryFileName)
+          .catch(() => 'daemon-entry.js' as const)
+      : 'daemon-entry.js'
+  const copy = describeCopy(join(root, name), resolvedEntry)
+  const isNodeCopyReady = async (): Promise<boolean> => {
+    const [execOk, entryOk] = await Promise.all([
+      Promise.all([
+        access(copy.execPath, constants.X_OK).then(
+          () => true,
+          () => false
+        ),
+        stat(copy.execPath).then(
+          (st) => st.isFile(),
+          () => false
+        )
+      ]).then(([a, f]) => a && f),
+      Promise.all([
+        access(copy.entryPath, constants.R_OK).then(
+          () => true,
+          () => false
+        ),
+        stat(copy.entryPath).then(
+          (st) => st.isFile(),
+          () => false
+        )
+      ]).then(([a, f]) => a && f)
+    ])
+    return execOk && entryOk
+  }
+  // Only reuse a published copy when its executable and entry script are actually present.
+  if (await isNodeCopyReady()) {
+    return copy
+  }
+  ensurePrivateDir(root)
+  // The PID keeps our collector from deleting an in-progress staging copy.
+  const staging = await mkdtemp(join(root, `${name}.staging-${process.pid}-`))
+  try {
+    const stagedBundle = macDaemonCopyBundlePath(staging)
+    await mkdir(dirname(stagedBundle))
+    await cloneMacTree(source, stagedBundle, signal)
+    // Matching the running app’s designated requirement preserves its privacy grants.
+    const requirement = await readCodesignField(
+      ['--display', '-r-', appBundle],
+      'designated => ',
+      signal
+    )
+    const verified = await runProcess({
+      program: '/usr/bin/codesign',
+      args: ['--verify', '--strict', '-R', `=${requirement}`, stagedBundle],
+      maxOutputBytes: 8192,
+      signal
+    })
+    if (verified.code !== 0 || verified.timedOut) {
+      throw new Error("The macOS terminal host copy does not satisfy the app's signature")
+    }
+    await withMacBundlePublishLock(join(root, `${name}.lock`), signal, async () => {
+      if (await isNodeCopyReady()) {
+        return
+      }
+      await rename(staging, copy.directory).catch(async (error: unknown) => {
+        if (await isNodeCopyReady()) {
+          return
+        }
+        if (signal.aborted) {
+          throw error
+        }
+        await rm(copy.directory, { recursive: true, force: true }).catch(() => {})
+        await rename(staging, copy.directory)
+      })
+    })
+    return copy
+  } finally {
+    await rm(staging, { recursive: true, force: true }).catch(() => {})
+  }
+}

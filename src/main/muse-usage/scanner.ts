@@ -1,12 +1,12 @@
 import { stat } from 'node:fs/promises'
-import { attributeUsageEvent } from '../usage/usage-event-attribution'
-import { createUsageEventAggregation } from '../usage/usage-event-aggregation'
-import { readJsonlLinesFromOffset } from '../usage/jsonl-line-offsets'
-import type { UsageScanWorktreeRef } from '../usage/usage-provider-contract'
+import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
+import { createUsageEventAggregation } from '../usage/rollups/usage-event-aggregation'
+import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
+import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
 import {
   createUsageWorktreeResolver,
   type UsageWorktreeResolver
-} from '../usage/usage-worktree-resolver'
+} from '../usage/worktree-attribution/usage-worktree-resolver'
 import { listMuseSessionLogFiles, type MuseSessionLogRef } from './muse-session-log-discovery'
 import { parseMuseUsageLine, type MuseUsageParseContext } from './muse-usage-record-parser'
 import type {
@@ -113,13 +113,17 @@ export async function scanMuseUsageFiles(
   const previousByPath = new Map(previousProcessedFiles.map((file) => [file.path, file]))
   const resolveWorktree = await createUsageWorktreeResolver(worktrees)
 
+  const STAT_BATCH_SIZE = 16
   const logs: MuseSessionLogInfo[] = []
-  for (const [index, ref] of refs.entries()) {
-    const info = await statSessionLog(ref)
-    if (info) {
-      logs.push(info)
+  for (let start = 0; start < refs.length; start += STAT_BATCH_SIZE) {
+    const batch = refs.slice(start, start + STAT_BATCH_SIZE)
+    const infos = await Promise.all(batch.map((ref) => statSessionLog(ref)))
+    for (const info of infos) {
+      if (info) {
+        logs.push(info)
+      }
     }
-    if ((index + 1) % YIELD_EVERY_FILES === 0) {
+    if ((start + batch.length) % YIELD_EVERY_FILES < batch.length) {
       await yieldToEventLoop()
     }
   }

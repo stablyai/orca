@@ -1,128 +1,104 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
-import { getDefaultWorkspaceSession } from '../../../../shared/constants'
-import {
-  PaneGridRecorder,
-  PANE_GRID_FLUSH_BUDGET_MS,
-  PANE_GRID_RECORD_DELAY_MS
-} from './pane-grid-recording'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { PaneGridRecorder, startGridToRecord } from './pane-grid-recording'
 
-const WORKSPACE = 'repo-1::/repo'
+vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: true
+}))
 
-function sessionBinding(ptyId: string): WorkspaceSessionState {
-  return {
-    ...getDefaultWorkspaceSession(),
-    tabsByWorktree: {
-      [WORKSPACE]: [
-        {
-          id: 'tab-1',
-          ptyId,
-          worktreeId: WORKSPACE,
-          title: 'Terminal 1',
-          customTitle: null,
-          color: null,
-          sortOrder: 0,
-          createdAt: 1
-        }
-      ]
-    },
-    terminalLayoutsByTabId: {
-      'tab-1': {
-        root: { type: 'leaf', leafId: 'leaf-1' },
-        activeLeafId: 'leaf-1',
-        expandedLeafId: null,
-        ptyIdsByLeafId: { 'leaf-1': ptyId }
+type Grid = { cols: number; rows: number }
+
+// One pane `tab:leaf` bound to terminal `pty-1`; `setPaneGrid` writes land in its saved grids.
+function harness(saved?: Grid) {
+  const lastGridsByLeafId: Record<string, Grid> = saved ? { leaf: saved } : {}
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the recorder reads.
+  const session = {
+    tabsByWorktree: { ws: [{ id: 'tab' }] },
+    terminalLayoutsByTabId: { tab: { ptyIdsByLeafId: { leaf: 'pty-1' }, lastGridsByLeafId } }
+  } as unknown as WorkspaceSessionState
+  const recorder = new PaneGridRecorder({
+    sessions: () => [session],
+    apply: async (command) => {
+      if (command.type === 'setPaneGrid') {
+        lastGridsByLeafId[command.leafId] = command.grid
       }
     }
+  })
+  return { recorder, saved: () => lastGridsByLeafId.leaf }
+}
+
+/** What a spawn commit records for its start, through the real recorder. */
+function commitStart(
+  recorder: PaneGridRecorder,
+  committed: Grid,
+  unmeasured: boolean,
+  coldRestore?: Grid
+): void {
+  const start = startGridToRecord(coldRestore, committed, unmeasured)
+  if (start) {
+    recorder.recordStart('pty-1', start.grid, start.keepSaved)
   }
 }
 
-afterEach(() => {
-  vi.useRealTimers()
-})
+describe('PaneGridRecorder start grids', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
 
-describe('PaneGridRecorder', () => {
-  it('writes one grid per resize burst, the last one, to the pane showing the terminal', async () => {
-    vi.useFakeTimers()
-    const apply = vi.fn(async () => ({ ok: true }))
-    const recorder = new PaneGridRecorder({ sessions: () => [sessionBinding('pty-1')], apply })
+  it('never lets a start grid replace a resize, in either order', async () => {
+    const first = harness()
+    first.recorder.record('pty-1', { cols: 90, rows: 30 })
+    await vi.runAllTimersAsync()
+    commitStart(first.recorder, { cols: 120, rows: 40 }, false)
+    await vi.runAllTimersAsync()
+    expect(first.saved()).toEqual({ cols: 90, rows: 30 })
 
-    recorder.record('pty-1', { cols: 80, rows: 24 })
-    recorder.record('pty-1', { cols: 100, rows: 30 })
-    await vi.advanceTimersByTimeAsync(PANE_GRID_RECORD_DELAY_MS - 1)
-    expect(apply).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(1)
+    const pending = harness()
+    pending.recorder.record('pty-1', { cols: 90, rows: 30 })
+    commitStart(pending.recorder, { cols: 120, rows: 40 }, false)
+    await vi.runAllTimersAsync()
+    expect(pending.saved()).toEqual({ cols: 90, rows: 30 })
 
-    expect(apply).toHaveBeenCalledTimes(1)
-    expect(apply).toHaveBeenCalledWith({
-      type: 'setPaneGrid',
-      workspace: WORKSPACE,
-      tabId: 'tab-1',
-      leafId: 'leaf-1',
-      grid: { cols: 100, rows: 30 }
-    })
+    const later = harness()
+    commitStart(later.recorder, { cols: 120, rows: 40 }, false)
+    later.recorder.record('pty-1', { cols: 90, rows: 30 })
+    await vi.runAllTimersAsync()
+    expect(later.saved()).toEqual({ cols: 90, rows: 30 })
   })
 
-  it('writes nothing for a terminal no pane shows, or an unmeasured grid', async () => {
-    vi.useFakeTimers()
-    const apply = vi.fn(async () => ({ ok: true }))
-    const recorder = new PaneGridRecorder({ sessions: () => [sessionBinding('pty-1')], apply })
+  it('saves a measured start, but never an unmeasured one over or in place of a saved grid', async () => {
+    const measured = harness()
+    commitStart(measured.recorder, { cols: 66, rows: 59 }, false)
+    await vi.runAllTimersAsync()
+    expect(measured.saved()).toEqual({ cols: 66, rows: 59 })
 
-    recorder.record('pty-other', { cols: 80, rows: 24 })
-    recorder.record('pty-1', { cols: 0, rows: 0 })
-    await vi.advanceTimersByTimeAsync(PANE_GRID_RECORD_DELAY_MS)
+    const hidden = harness({ cols: 66, rows: 59 })
+    commitStart(hidden.recorder, { cols: 80, rows: 24 }, true)
+    await vi.runAllTimersAsync()
+    expect(hidden.saved()).toEqual({ cols: 66, rows: 59 })
 
-    expect(apply).not.toHaveBeenCalled()
+    const headless = harness()
+    commitStart(headless.recorder, { cols: 120, rows: 40 }, true)
+    await vi.runAllTimersAsync()
+    expect(headless.saved()).toBeUndefined()
+
+    const restoredOverSaved = harness({ cols: 66, rows: 59 })
+    commitStart(restoredOverSaved.recorder, { cols: 80, rows: 24 }, true, { cols: 100, rows: 30 })
+    await vi.runAllTimersAsync()
+    expect(restoredOverSaved.saved()).toEqual({ cols: 66, rows: 59 })
+
+    const restoredUnsaved = harness()
+    commitStart(restoredUnsaved.recorder, { cols: 80, rows: 24 }, true, { cols: 100, rows: 30 })
+    await vi.runAllTimersAsync()
+    expect(restoredUnsaved.saved()).toEqual({ cols: 100, rows: 30 })
   })
 
-  it('writes a waiting grid at once on flush, and has nothing to flush after', async () => {
-    vi.useFakeTimers()
-    const apply = vi.fn(async () => ({ ok: true }))
-    const recorder = new PaneGridRecorder({ sessions: () => [sessionBinding('pty-1')], apply })
-
-    recorder.record('pty-1', { cols: 90, rows: 20 })
-    await recorder.flush()
-
-    expect(apply).toHaveBeenCalledTimes(1)
-    expect(recorder.flush()).toBeNull()
-    await vi.advanceTimersByTimeAsync(PANE_GRID_RECORD_DELAY_MS)
-    expect(apply).toHaveBeenCalledTimes(1)
-  })
-
-  it('lets a quit go on once its budget is spent while a grid write hangs', async () => {
-    vi.useFakeTimers()
-    const apply = vi.fn(() => new Promise<never>(() => {}))
-    const recorder = new PaneGridRecorder({ sessions: () => [sessionBinding('pty-1')], apply })
-    recorder.record('pty-1', { cols: 90, rows: 20 })
-    let settled = false
-    void recorder.flush()?.then(() => {
-      settled = true
-    })
-
-    await vi.advanceTimersByTimeAsync(PANE_GRID_FLUSH_BUDGET_MS - 1)
-    expect(settled).toBe(false)
-    await vi.advanceTimersByTimeAsync(1)
-    expect(settled).toBe(true)
-    expect(apply).toHaveBeenCalledTimes(1)
-  })
-
-  it('clears its budget once the writes finish first, and survives a session read that throws', async () => {
-    vi.useFakeTimers()
-    const recorder = new PaneGridRecorder({
-      sessions: () => [sessionBinding('pty-1')],
-      apply: vi.fn(async () => ({ ok: true }))
-    })
-    recorder.record('pty-1', { cols: 90, rows: 20 })
-    await recorder.flush()
-    expect(vi.getTimerCount()).toBe(0)
-
-    const broken = new PaneGridRecorder({
-      sessions: () => {
-        throw new Error('store closed')
-      },
-      apply: vi.fn(async () => ({ ok: true }))
-    })
-    broken.record('pty-1', { cols: 90, rows: 20 })
-    await expect(broken.flush()).resolves.toBeUndefined()
+  it('records a start again once the exited terminal id is reused', async () => {
+    const { recorder, saved } = harness()
+    recorder.record('pty-1', { cols: 90, rows: 30 })
+    await vi.runAllTimersAsync()
+    recorder.forget('pty-1')
+    commitStart(recorder, { cols: 70, rows: 20 }, false)
+    await vi.runAllTimersAsync()
+    expect(saved()).toEqual({ cols: 70, rows: 20 })
   })
 })

@@ -10,13 +10,14 @@ import {
   createMuseProvider,
   createOpenCodeProvider
 } from './usage-provider-normalization'
+import type { Translate } from '@/i18n/use-translate'
 
-export function buildUsageOverview(input: UsageOverviewInput): UsageOverviewModel {
+export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): UsageOverviewModel {
   const providers = [
-    createClaudeProvider(input.claude),
-    createCodexProvider(input.codex),
-    createOpenCodeProvider(input.opencode),
-    createMuseProvider(input.muse)
+    createClaudeProvider(input.claude, t),
+    createCodexProvider(input.codex, t),
+    createOpenCodeProvider(input.opencode, t),
+    createMuseProvider(input.muse, t)
   ]
   const daily = buildDailyOverview(input)
   const bestDay =
@@ -75,19 +76,6 @@ export function buildUsageOverview(input: UsageOverviewInput): UsageOverviewMode
     bestDay,
     lastUpdatedAt
   }
-}
-
-export function formatUsageTokens(value: number): string {
-  if (value >= 1_000_000_000) {
-    return `${(value / 1_000_000_000).toFixed(1)}B`
-  }
-  if (value >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(1)}M`
-  }
-  if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(1)}k`
-  }
-  return value.toLocaleString()
 }
 
 export function formatUsageCost(value: number | null): string {

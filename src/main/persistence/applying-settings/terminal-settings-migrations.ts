@@ -1,15 +1,51 @@
-import type { GlobalSettings, OrcaWorkspaceLayout } from '../../../shared/global-settings-types'
-import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
+import { homedir } from 'node:os'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { OrcaWorkspaceLayout } from '../../../shared/worktree/paths/orca-workspace-layout'
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { parseAgentCommand } from '../../../shared/agent-launch/startup/agent-command-plan'
 import {
   legacyTerminalScrollbackBytesToRows,
   normalizeDesktopTerminalScrollbackRows
-} from '../../../shared/terminal-scrollback-policy'
+} from '../../../shared/terminal/replay/terminal-scrollback-policy'
 import {
   DEFAULT_TUI_AGENT_ARGS,
   DEFAULT_TUI_AGENT_ENV,
   normalizeTuiAgentArgsRecord,
   normalizeTuiAgentEnvRecord
-} from '../../../shared/tui-agent-launch-defaults'
+} from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
+import { normalizeWorkspaceDirInput } from '../../../shared/worktree/paths/workspace-dir-input'
+
+/** A raw ~ or padded absolute path resolves inside each repo (#34944, STA-14308); normalize at the store boundary. */
+export function normalizeWorkspaceDirSetting(
+  settings: Partial<GlobalSettings>
+): Partial<GlobalSettings> {
+  return typeof settings.workspaceDir === 'string'
+    ? {
+        ...settings,
+        workspaceDir: expandLeadingHomePath(
+          normalizeWorkspaceDirInput(settings.workspaceDir, process.platform === 'win32'),
+          homedir()
+        )
+      }
+    : settings
+}
+
+/** Keep a repaired saved spelling in history so checkouts under its old root keep their visibility. */
+export function normalizeLoadedWorkspaceDirSetting(
+  settings: Partial<GlobalSettings>,
+  defaults: GlobalSettings
+): Partial<GlobalSettings> {
+  const normalized = normalizeWorkspaceDirSetting(settings)
+  if (normalized.workspaceDir === settings.workspaceDir) {
+    return normalized
+  }
+  const history = buildWorkspaceDirHistoryForUpdate(
+    { ...defaults, ...settings },
+    { workspaceDir: normalized.workspaceDir }
+  )
+  return history ? { ...normalized, workspaceDirHistory: history } : normalized
+}
 
 export function buildWorkspaceDirHistoryForUpdate(
   current: GlobalSettings,
@@ -68,6 +104,51 @@ type RetiredGlobalSettings = {
   opencodeGoApiKey?: unknown
   experimentalStructuredNativeChat?: unknown
   openAgentTabsInChatByDefault?: unknown
+  // Chat UI left Experimental; the per-agent Chat | CLI choice decides what opens.
+  experimentalNativeChat?: unknown
+  orchestrationHeartbeatsEnabled?: unknown
+  orchestrationHeartbeatIntervalMinutes?: unknown
+  // Full-access plugins now need only their own approval.
+  pluginFullAccessEnabled?: unknown
+  // Extensions left Experimental and default on; browserExtensionsEnabled replaces this.
+  experimentalBrowserExtensions?: unknown
+  // Orca no longer keeps its own agy, so its kill switch has nothing to turn off.
+  antigravityManagedAgyEnabled?: unknown
+  // Antigravity usage is enabled by default via the standard status-bar toggle again.
+  antigravityUsageEnabled?: unknown
+  // Account order and auto-switching left Experimental; automaticAccountSwitching stays user-opted-in.
+  experimentalAccountSwitching?: unknown
+  // Skip on the first-bot card now turns Enable bots off; the old flag hid bots with that switch still on.
+  botsOnboardingCardHidden?: unknown
+  // Experimental terminal-pane attention highlight was removed.
+  experimentalTerminalAttention?: unknown
+  // Rust terminal host graduated out of Experimental and is now enabled by default.
+  experimentalRustTerminalHost?: unknown
+}
+
+// Orca's own agy and its retired ACP server lived here; users install agy themselves now.
+const RETIRED_AGY_COPY = /[\\/]agent-runtimes[\\/](?:agy|antigravity)[\\/]/i
+
+/** Whether the program `command` runs (never an argument) is in Orca's retired agy folders. */
+function runsRetiredAgyCopy(command: string): boolean {
+  // PowerShell needs `&` before a quoted path; the path after it is the program.
+  const input = command.trim().replace(/^&\s*/, '')
+  const windowsPath = /^["']?(?:[A-Za-z]:[\\/]|\\\\)/.test(input)
+  const parsed = parseAgentCommand('', input, windowsPath ? 'literal' : 'escape')
+  return parsed.ok && RETIRED_AGY_COPY.test(parsed.binary)
+}
+
+/** An Antigravity Command naming Orca's deleted copy would leave terminals launching nothing. */
+function withoutRetiredAgyCommand(
+  overrides: GlobalSettings['agentCmdOverrides'] | undefined
+): GlobalSettings['agentCmdOverrides'] | undefined {
+  const command = overrides?.antigravity
+  if (typeof command !== 'string' || !runsRetiredAgyCopy(command)) {
+    return overrides
+  }
+  const { antigravity: _retiredCopy, ...rest } = overrides ?? {}
+  void _retiredCopy
+  return rest
 }
 
 export function stripRetiredGlobalSettings(
@@ -83,6 +164,17 @@ export function stripRetiredGlobalSettings(
     opencodeGoApiKey: _legacyOpenCodeGoApiKey,
     experimentalStructuredNativeChat: _legacyStructuredNativeChat,
     openAgentTabsInChatByDefault: _legacyChatDefaultView,
+    experimentalNativeChat: _retiredChatUiExperiment,
+    orchestrationHeartbeatsEnabled: _retiredHeartbeatsEnabled,
+    orchestrationHeartbeatIntervalMinutes: _retiredHeartbeatInterval,
+    pluginFullAccessEnabled: _retiredPluginFullAccessSwitch,
+    experimentalBrowserExtensions: _retiredBrowserExtensionsExperiment,
+    antigravityManagedAgyEnabled: _retiredManagedAgySwitch,
+    antigravityUsageEnabled: _retiredAntigravityUsageOptIn,
+    experimentalAccountSwitching: retiredAccountSwitchingExperiment,
+    botsOnboardingCardHidden: _retiredBotsOnboardingCardHidden,
+    experimentalTerminalAttention: _retiredTerminalAttentionExperiment,
+    experimentalRustTerminalHost: _retiredRustTerminalHostExperiment,
     ...rest
   } = (settings ?? {}) as Partial<GlobalSettings> & RetiredGlobalSettings
   void _retiredChatPermissionCopies
@@ -94,10 +186,46 @@ export function stripRetiredGlobalSettings(
   void _legacyOpenCodeGoApiKey
   void _legacyStructuredNativeChat
   void _legacyChatDefaultView
-  return rest
+  void _retiredChatUiExperiment
+  void _retiredHeartbeatsEnabled
+  void _retiredHeartbeatInterval
+  void _retiredPluginFullAccessSwitch
+  void _retiredBrowserExtensionsExperiment
+  void _retiredManagedAgySwitch
+  void _retiredAntigravityUsageOptIn
+  void _retiredBotsOnboardingCardHidden
+  void _retiredTerminalAttentionExperiment
+  void _retiredRustTerminalHostExperiment
+  // Keep auto-switching off for profiles where the retired experiment had been turned back off,
+  // and migrate legacy { acceptedAt } / null records to booleans.
+  if (
+    settings &&
+    'experimentalAccountSwitching' in settings &&
+    retiredAccountSwitchingExperiment !== true
+  ) {
+    delete rest.automaticAccountSwitching
+  } else if ('automaticAccountSwitching' in rest) {
+    const raw: unknown = rest.automaticAccountSwitching
+    if (typeof raw === 'boolean') {
+      rest.automaticAccountSwitching = raw
+    } else if (
+      raw &&
+      typeof raw === 'object' &&
+      'acceptedAt' in raw &&
+      typeof raw.acceptedAt === 'number' &&
+      Number.isSafeInteger(raw.acceptedAt) &&
+      raw.acceptedAt > 0
+    ) {
+      rest.automaticAccountSwitching = true
+    } else {
+      delete rest.automaticAccountSwitching
+    }
+  }
+  const agentCmdOverrides = withoutRetiredAgyCommand(rest.agentCmdOverrides)
+  return agentCmdOverrides === rest.agentCmdOverrides ? rest : { ...rest, agentCmdOverrides }
 }
 
-/** Preserve terminal-first behavior for pre-retirement profiles whose Chat UI was enabled. */
+/** A profile saved before the default-view switch retired, with Chat UI on and new tabs opening in the terminal. */
 export function savedChatUiWithTerminalDefaultView(settings: unknown): boolean {
   return (
     typeof settings === 'object' &&

@@ -1,12 +1,18 @@
+import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
+  getPtyEffectiveShell,
   isNativeWindowsLocalPtySpawn,
   markNativeWindowsConptyPty
-} from '../../../runtime/terminal-model-query-authority'
+} from '../../../runtime/terminal/output/terminal-model-query-authority'
 import { registerPty } from '../../../memory/pty-registry'
-import { createTerminalSessionStateSaveFailureMessage } from '../../../../shared/terminal-session-state-save-failure'
-import { makePaneKey } from '../../../../shared/stable-pane-id'
-import type { StablePaneSpawnContext, StablePaneOwner } from './stable-owner'
-import { persistAdmittedStablePaneBinding } from './stable-owner'
+import { createTerminalSessionStateSaveFailureMessage } from '../../../../shared/workspace-session/terminal-session-state-save-failure'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+
+import {
+  type StablePaneSpawnContext,
+  type StablePaneOwner,
+  persistAdmittedStablePaneBinding
+} from './stable-owner'
 import { attemptStablePaneAttach } from './stable-pane-attach'
 import { PaneOwnerContentionError } from './pane-spawn-operation'
 import { admitPtySpawnOwnership, registerPersistedPtySpawn } from './spawn-registration'
@@ -15,8 +21,12 @@ import {
   seedTerminalRestoreRecordsFromSpawnResult
 } from './agent-session-owners'
 import { seedHeadlessTerminalFromSpawnResult } from './terminal-spawn-restore'
-import { admitProviderReattachLaunchIdentity } from './launch-authority'
-import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-hook-relay-reattach'
+import { admitProviderReattachLaunchIdentity, reattachLaunchBinding } from './launch-authority'
+import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
+import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
+import '../spawn/spawn-outcome'
+import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
+import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
 import { ptySizes } from '../delivery/visibility-state'
 import {
   resolveCommittedPtySize,
@@ -68,6 +78,9 @@ export async function completePaneAdoption(
     assertSpawnReplyWasLive(result)
     runtime?.assertPtyRegistrationAllowed?.(result.id, result.incarnationId)
     const beforeReconcile = runtime?.getPtyOutputSequence?.(result.id) ?? 0
+    const continuedSnapshotSeq = result.providerSequence
+      ? runtime?.resolveProviderSnapshotSequence?.(result.id, result.providerSequence, beforeAttach)
+      : undefined
     const snapshotSeq = result.providerSequence
       ? runtime?.synchronizePtyOutputSequenceFromProvider?.(
           result.id,
@@ -76,6 +89,9 @@ export async function completePaneAdoption(
         )
       : undefined
     ensureWslHookRelayForReattach(result, args.connectionId)
+    if (result.wslDistro && !args.connectionId) {
+      wslBridgePtyPresence.noteLive(result.id, result.wslDistro)
+    }
     runtime?.preparePtyExecutionContext?.(result.id, result.wslDistro ?? null, {
       preserveExisting: result.wslDistro === undefined
     })
@@ -118,6 +134,7 @@ export async function completePaneAdoption(
       runtime,
       args.store,
       claim,
+      { ...result, isReattach: true },
       result.id,
       args.worktreeId,
       args.connectionId ?? null,
@@ -126,21 +143,46 @@ export async function completePaneAdoption(
         leafId: owner.leafId,
         ...(terminalHandle ? { terminalHandle } : {}),
         ...(result.incarnationId ? { incarnationId: result.incarnationId } : {}),
-        providerReattachLaunchIdentity: admitProviderReattachLaunchIdentity(result) ?? undefined
+        providerReattachLaunchIdentity: admitProviderReattachLaunchIdentity(result) ?? undefined,
+        ...reattachLaunchBinding({ ...result, isReattach: true })
       }
     )
+    const cachedShell = getPtyEffectiveShell(result.id)
+    const effectiveShellOverride = !args.connectionId
+      ? result.wslDistro
+        ? 'wsl.exe'
+        : result.wslDistro === null
+          ? cachedShell && !/(?:^|[/\\])wsl(?:\.exe)?$/i.test(cachedShell)
+            ? cachedShell
+            : undefined
+          : cachedShell
+      : undefined
+    const provedSnapshotSeq =
+      continuedSnapshotSeq ??
+      (beforeReconcile <= beforeAttach && snapshotSeq !== undefined && result.providerSequence
+        ? snapshotSeq + providerSnapshotLead(result.providerSequence)
+        : undefined)
+    const response = {
+      ...provenSpawnResponse(result, provedSnapshotSeq),
+      ...(effectiveShellOverride ? { effectiveShellOverride } : {})
+    }
     if (rejected) {
       try {
         await rejected
       } catch (error) {
-        if (
-          !args.renderer ||
-          !(error instanceof Error) ||
-          error.message !== 'agent_session_exited_during_start'
-        ) {
+        if (!(error instanceof Error) || error.message !== 'agent_session_exited_during_start') {
           throw error
         }
-        return { result, owner, materialized: true as const }
+        return {
+          result: response,
+          outcome: {
+            kind: 'registration-exited' as const,
+            result: response,
+            terminalStartFailure: readTerminalStartFailure(error)
+          },
+          owner,
+          materialized: true as const
+        }
       }
     }
     runtime?.noteTerminalSpawnCommit?.(result)
@@ -176,12 +218,8 @@ export async function completePaneAdoption(
       pendingPtyIdBySerializerGeneration.set(pending.gen, result.id)
     }
     return {
-      result: {
-        ...result,
-        ...(typeof snapshotSeq === 'number' && beforeReconcile <= beforeAttach
-          ? { snapshotSeq }
-          : { snapshotKittyKeyboardFlags: undefined })
-      },
+      result: response,
+      outcome: { kind: 'adopted' as const, result: response },
       owner: { ...owner, ...(terminalHandle ? { handle: terminalHandle } : {}) },
       materialized: true as const
     }

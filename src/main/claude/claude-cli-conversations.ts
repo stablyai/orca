@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { getClaudeProfileRouter } from '../claude-accounts/claude-profile-installed-router'
+import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
 import {
   directoryTranscriptImport,
@@ -8,7 +8,7 @@ import {
   type StructuredAgentResumeInvocation,
   type StructuredAgentCliConversations,
   type StructuredAgentSessionHistory
-} from '../native-chat/structured-agent-cli-conversations'
+} from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
 const CLAUDE_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'projects'),
@@ -17,8 +17,12 @@ const CLAUDE_TRANSCRIPT_IMPORT = directoryTranscriptImport({
     join(homedir(), '.claude'),
     ...(getClaudeProfileRouter()?.accountHomes() ?? [])
   ],
-  findTranscript: ({ providerSessionId, store, strictErrors }) =>
-    resolveSessionFilePath('claude', providerSessionId, { claudeProjectsDir: store, strictErrors })
+  findTranscript: ({ providerSessionId, store, workspaceCwd, strictErrors }) =>
+    resolveSessionFilePath('claude', providerSessionId, {
+      claudeProjectsDir: store,
+      cwd: workspaceCwd,
+      strictErrors
+    })
 })
 
 const CLAUDE_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -32,24 +36,21 @@ export const CLAUDE_CLI_CONVERSATIONS: StructuredAgentCliConversations = {
   sessionHistory: CLAUDE_SESSION_HISTORY
 }
 
-function parseClaudeResumeArgs(args: readonly string[]): StructuredAgentResumeInvocation | null {
+export function parseClaudeResumeArgs(
+  args: readonly string[]
+): StructuredAgentResumeInvocation | null {
   // Flags and session IDs compare without case, including -C.
   const folded = args.map((token) => token.toLowerCase())
+  if (folded.includes('--fork-session')) {
+    // Forks avoid a second writer unless --session-id explicitly chooses the output conversation.
+    return resumeInvocationFromOptions(folded, {
+      targetless: [],
+      markers: ['--session-id']
+    })
+  }
   // --continue/-c take no ID; a following token is a prompt.
-  return isClaudeForkInvocation(folded)
-    ? null
-    : resumeInvocationFromOptions(folded, {
-        targetless: ['--continue', '-c'],
-        markers: ['--resume', '-r']
-      })
-}
-
-/** Forks avoid a second writer unless --session-id explicitly chooses the output conversation. */
-function isClaudeForkInvocation(args: readonly string[]): boolean {
-  const terminatorIndex = args.indexOf('--')
-  const options = terminatorIndex === -1 ? args : args.slice(0, terminatorIndex)
-  return (
-    options.includes('--fork-session') &&
-    !options.some((token) => token === '--session-id' || token.startsWith('--session-id='))
-  )
+  return resumeInvocationFromOptions(folded, {
+    targetless: ['--continue', '-c'],
+    markers: ['--resume', '-r', '--session-id']
+  })
 }

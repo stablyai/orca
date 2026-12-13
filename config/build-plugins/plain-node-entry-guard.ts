@@ -1,7 +1,10 @@
+import { WORKER_THREAD_ENTRY_NAMES } from './worker-thread-entry-names'
 import { spawn } from 'node:child_process'
 import { isBuiltin } from 'node:module'
 import { join } from 'node:path'
 import type { Plugin, Rollup } from 'vite'
+import { ELECTRON_REQUIRE_RE, MAIN_ONLY_CHUNK_RE } from './built-main-entry-isolation'
+import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 
 type NormalizedInputOptions = Rollup.NormalizedInputOptions
 type NormalizedOutputOptions = Rollup.NormalizedOutputOptions
@@ -11,54 +14,23 @@ type OutputChunk = Rollup.OutputChunk
 // A shared-chunk Electron import killed plain-Node daemons in v1.4.129-rc.1 (#7642).
 // Scan every reachable fork/worker chunk for Electron requires; smoke-load daemon-entry to verify module resolution.
 
-// The CLI loads these paths after electron-vite replaces out/main.
-export const CLI_MAIN_ENTRY_NAMES = [
-  'agent-hooks/managed-agent-hook-controls',
-  'gitlab/project-ref-parser',
-  'orca-profiles/profile-index-store',
-  'claude-accounts/keychain',
-  'skills/bundled-skill-install/cli-entry',
-  'macos-tree-clone',
-  'orcad/orcad-stale-lock-reclaim',
-  ...[
-    'access',
-    'active-location',
-    'storage-classification',
-    'offline-settings',
-    'backup-path',
-    'database-recovery',
-    'domain-reader',
-    'recovery-command'
-  ].map((module) => `persistence/profile-state/profile-state-${module}`),
-  'persistence/profile-state/legacy-json/profile-state-export-path',
-  'persistence/profile-state/legacy-json/profile-state-recovery',
-  'startup/http1-compatibility-marker'
-] as const
-
 // Plain-Node processes and CLI modules cannot load Electron's API.
 const PLAIN_NODE_ENTRY_NAMES = [
+  'backend-entry',
+  'browser-extension-native-host-supervisor-entry',
   'daemon-entry',
+  'daemon-relay-entry',
   'parcel-watcher-process-entry',
+  // Utility process on desktop, forked child in orcad.
+  'stt-worker',
+  'utility-worker-host-entry',
   'session-scanner-service-entry',
   'computer-sidecar',
   'wsl-transcript-fs-process-entry',
   'orcad/orcad-local-serve-selection-entry',
+  // ELECTRON_RUN_AS_NODE plugin worker host; it now bundles sucrase for TypeScript workers.
+  'plugin-host-entry',
   ...CLI_MAIN_ENTRY_NAMES
-] as const
-
-// Electron is unavailable in main-process worker threads too (verified Electron 43); scan their graphs rather than trusting entry comments.
-const WORKER_THREAD_ENTRY_NAMES = [
-  'stt-worker',
-  'warp-theme-parser-worker',
-  'foreign-sqlite-reader-entry',
-  'main-thread-hang-watchdog-entry',
-  'port-scan-command-worker-entry',
-  'worker-thread-child-process-entry',
-  'usage-scan-worker-entry',
-  'workspace-space-scan-worker-entry',
-  'claude-profile-setup-worker-entry',
-  'profile-state-backup-worker-entry',
-  'profile-state-writer-worker-entry'
 ] as const
 
 export const GUARDED_ENTRY_NAMES = [
@@ -68,10 +40,9 @@ export const GUARDED_ENTRY_NAMES = [
 
 type EntryRuntime = 'plain-Node process' | 'worker thread'
 
-// Subpaths (electron/main) are as unloadable as the bare module under plain Node.
-const ELECTRON_REQUIRE_RE = /require\(\s*["'`]electron(?:\/[^"'`]+)?["'`]\s*\)/
+const ELECTRON_MAIN_ENTRY_NAMES = new Set(['index'])
 
-// Pin guarded names to Rollup inputs or renames silently remove entries from the guard.
+// Pin guarded names to Rollup inputs in both directions so neither renames nor new worker entries silently escape the guard.
 function assertEntryNamesAreRollupInputs(input: NormalizedInputOptions['input']): void {
   if (typeof input === 'string' || Array.isArray(input)) {
     return
@@ -84,6 +55,19 @@ function assertEntryNamesAreRollupInputs(input: NormalizedInputOptions['input'])
         `${missing.length === 1 ? 'is not a rollup input' : 'are not rollup inputs'} anymore. ` +
         `Update PLAIN_NODE_ENTRY_NAMES/WORKER_THREAD_ENTRY_NAMES in plain-node-entry-guard.ts to ` +
         `the current entry names — a stale name silently stops guarding that entry.`
+    )
+  }
+  const guardedSet = new Set<string>(GUARDED_ENTRY_NAMES)
+  const unguarded = [...inputNames].filter(
+    (name) => !ELECTRON_MAIN_ENTRY_NAMES.has(name) && !guardedSet.has(name)
+  )
+  if (unguarded.length > 0) {
+    throw new Error(
+      `[plain-node-entry-guard] rollup ${unguarded.length === 1 ? 'input' : 'inputs'} ` +
+        `${unguarded.map((name) => `"${name}"`).join(', ')} ` +
+        `${unguarded.length === 1 ? 'is' : 'are'} not registered in ` +
+        `PLAIN_NODE_ENTRY_NAMES or WORKER_THREAD_ENTRY_NAMES. Every non-index main-build entry ` +
+        `must be guarded so it stays isolated from Electron and main-startup/main-lazy chunks.`
     )
   }
 }
@@ -121,6 +105,13 @@ function assertNoElectronRequire(
   runtime: EntryRuntime = 'plain-Node process'
 ): void {
   for (const chunk of collectReachableChunks(entry, byFileName)) {
+    const normalizedFileName = chunk.fileName.replaceAll('\\', '/')
+    if (MAIN_ONLY_CHUNK_RE.test(normalizedFileName)) {
+      throw new Error(
+        `[plain-node-entry-guard] "${entryName}" reaches Electron-main chunk "${normalizedFileName}". ` +
+          `"${entryName}" runs as a ${runtime} and must stay isolated from main-startup/main-lazy chunks.`
+      )
+    }
     const code = chunk.code
     if (electronFreeChunkCode.get(chunk) === code) {
       continue
@@ -171,7 +162,7 @@ function assertDaemonExternalsAreMirrored(
   }
 }
 
-// Owned by the argv parser in src/main/daemon/daemon-entry.ts — keep in sync.
+// Owned by the argv parser in src/main/daemon/launch/daemon-command-arguments.ts — keep in sync.
 const DAEMON_USAGE_PREFIX = 'Usage: daemon-entry'
 
 export type SmokeTimings = {

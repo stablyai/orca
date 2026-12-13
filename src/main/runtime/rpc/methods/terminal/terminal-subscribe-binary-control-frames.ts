@@ -2,10 +2,10 @@ import {
   TerminalStreamOpcode,
   decodeTerminalStreamJson,
   decodeTerminalStreamText
-} from '../../../../../shared/terminal-stream-protocol'
+} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
 import { isTerminalInputLockedForClient, sendTerminalStreamInput } from './terminal-input-delivery'
 import type { TerminalSubscriptionArgs } from './terminal-subscribe-types'
-import { updateViewportForClient } from './terminal-viewport-update'
+import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-viewport-update'
 
 type TerminalSubscribeBinaryControlState = {
   isClosed: () => boolean
@@ -36,6 +36,7 @@ export function registerTerminalSubscribeBinaryControlFrames(
   if (!registerBinaryStreamHandler) {
     return () => {}
   }
+  let inputTail: Promise<unknown> = Promise.resolve()
   return registerBinaryStreamHandler(streamId, (frame) => {
     if (controls.isClosed()) {
       return
@@ -48,20 +49,26 @@ export function registerTerminalSubscribeBinaryControlFrames(
       if (isTerminalInputLockedForClient(runtime, ptyId, params.client)) {
         return
       }
-      void controls.getDesktopClaimTail().then(async (claimed) => {
-        if (!claimed || isTerminalInputLockedForClient(runtime, ptyId, params.client)) {
-          return
-        }
-        const outcome = await sendTerminalStreamInput(runtime, {
-          terminal: params.terminal,
-          text,
-          client: params.client,
-          isMobile
+      const claimTail = controls.getDesktopClaimTail()
+      const arrivedAt = performance.now()
+      inputTail = inputTail
+        .then(() => claimTail)
+        .then(async (claimed) => {
+          if (!claimed || isTerminalInputLockedForClient(runtime, ptyId, params.client)) {
+            return
+          }
+          const outcome = await sendTerminalStreamInput(runtime, {
+            terminal: params.terminal,
+            text,
+            client: params.client,
+            isMobile,
+            arrivedAt
+          })
+          if (!controls.isClosed() && outcome === 'rejected' && supportsWriteUnavailable) {
+            controls.sendFrame(TerminalStreamOpcode.WriteUnavailable)
+          }
         })
-        if (!controls.isClosed() && outcome === 'rejected' && supportsWriteUnavailable) {
-          controls.sendFrame(TerminalStreamOpcode.WriteUnavailable)
-        }
-      })
+        .catch(() => undefined)
       return
     }
     if (frame.opcode === TerminalStreamOpcode.Resize && params.client) {
@@ -79,10 +86,11 @@ export function registerTerminalSubscribeBinaryControlFrames(
         }
       }
       controls.setDesktopClaimTail(
-        controls
-          .getDesktopClaimTail()
-          .then(async (priorClaimed) => {
-            const result = await updateViewportForClient(
+        chainPassiveDesktopResize(
+          controls.getDesktopClaimTail(),
+          supportsDesktopViewportClaims,
+          () =>
+            updateViewportForClient(
               runtime,
               ptyId,
               remoteDesktopSubscriptionKey,
@@ -92,9 +100,7 @@ export function registerTerminalSubscribeBinaryControlFrames(
               'register',
               !supportsDesktopViewportClaims
             )
-            return supportsDesktopViewportClaims ? priorClaimed && result.applied : result.applied
-          })
-          .catch(() => false)
+        )
       )
       return
     }

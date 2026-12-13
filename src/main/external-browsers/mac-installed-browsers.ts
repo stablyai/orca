@@ -1,5 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { DetectedBrowser } from './installed-browser-catalog'
 
 const OSASCRIPT_PATH = '/usr/bin/osascript'
@@ -23,7 +24,7 @@ for (let i = 0; i < appUrls.count; i++) {
 JSON.stringify(browsers)
 `
 
-const jxaBrowserSchema = z.object({ id: z.string(), name: z.string() })
+const jxaBrowserSchema = lazyZodSchema(() => z.object({ id: z.string(), name: z.string() }))
 
 export function parseMacInstalledBrowsers(output: string): DetectedBrowser[] {
   let parsed: unknown

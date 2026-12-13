@@ -1,4 +1,4 @@
-import type { InstalledBrowser } from '../../shared/external-browser-types'
+import type { InstalledBrowser } from '../../shared/shell/opening/external-browser-types'
 import { readLinuxInstalledBrowsers } from './linux-installed-browsers'
 import { readMacInstalledBrowsers } from './mac-installed-browsers'
 import { readWindowsInstalledBrowsers } from './windows-installed-browsers'

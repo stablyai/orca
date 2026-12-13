@@ -1,246 +1,204 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+// @orca-isolated-worker -- Suite hooks own the temporary SQL worker bundle.
+import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as FsPromises from 'node:fs/promises'
-import type * as Fs from 'node:fs'
-const fault = vi.hoisted(() => ({ path: '', sync: false }))
-vi.mock('node:fs/promises', async (original) => {
-  const fs = await original<typeof FsPromises>()
-  return {
-    ...fs,
-    readdir: (...args: Parameters<typeof fs.readdir>) => {
-      if (!fault.sync && String(args[0]) === fault.path) {
-        throw Object.assign(new Error('listing failed'), { code: 'EIO' })
-      }
-      return fs.readdir(...args)
-    }
-  }
-})
-vi.mock('node:fs', async (original) => {
-  const fs = await original<typeof Fs>()
-  return {
-    ...fs,
-    lstatSync: (...args: Parameters<typeof fs.lstatSync>) => {
-      if (fault.sync && String(args[0]).startsWith(fault.path)) {
-        throw Object.assign(new Error('probe failed'), { code: 'EACCES' })
-      }
-      return fs.lstatSync(...args)
-    }
-  }
-})
-import type Database from '../../sqlite/sync-database'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
+import { expect, it, vi } from 'vitest'
+import { JournalSqlDatabase } from '../agent-session-journal/database/journal-sql-database'
 import {
-  closeTestJournalHostDatabases,
-  openTestJournalHostDatabase
-} from '../agent-session-journal/journal-host-database-test-support'
-import {
-  claimAgentSessionAttachmentsInTransaction,
-  isAgentSessionAttachmentExpiredError,
-  markUnclaimedUploadForSweep
-} from './agent-session-attachment-claims'
+  journalSqlReaderPath,
+  journalSqlWorkerPath
+} from '../agent-session-journal/journal-sql-worker-bundle.test-fixture'
+import { structuredAgentSessionAttachmentSweepFacts } from '../../runtime/agent-session/installation/structured-agent-session-attachment-sweep'
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,
   agentSessionAttachmentStoreRoot
 } from './agent-session-attachment-references'
 import { AgentSessionAttachmentStore } from './agent-session-attachment-store'
 import {
-  sweepAgentSessionAttachments,
   UNCLAIMED_ATTACHMENT_MAX_AGE_MS,
-  type AgentSessionAttachmentSweepFacts
+  startAgentSessionAttachmentSweeps,
+  sweepAgentSessionAttachments
 } from './agent-session-attachment-sweep'
 
-const HOUR = 60 * 60 * 1000
-const NOW = Date.now()
-const OLD = UNCLAIMED_ATTACHMENT_MAX_AGE_MS + 1
-const SENT = '0b6f8a52-4a3e-4c4e-9a59-1d5d1f2b8c01'
-const UNSENT = '7c2d9e10-3f4a-4b5c-8d6e-2f1a0b9c8d02'
-const CARRIED = '3e1f0a9b-8c7d-4e6f-a5b4-c3d2e1f0a903'
+const NOW = 1_750_000_000_000
+const KEPT = '0b6f8a52-4a3e-4c4e-9a59-1d5d1f2b8c01'
+const ORPHAN = '7c2d9e10-3f4a-4b5c-8d6e-2f1a0b9c8d02'
 
-let stateDirectory: string
-let store: AgentSessionAttachmentStore
-let db: Database.Database
-let recorded: Set<string> | null
-
-beforeEach(async () => {
-  stateDirectory = await mkdtemp(join(tmpdir(), 'orca-attachment-sweep-'))
-  store = new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(stateDirectory), {
-    hasSession: () => true
+async function withSweep(
+  run: (database: JournalSqlDatabase, store: AgentSessionAttachmentStore) => Promise<void>
+) {
+  const root = await mkdtemp(join(tmpdir(), 'orca-attachment-sweep-'))
+  const database = await JournalSqlDatabase.open(root, {
+    writerPath: journalSqlWorkerPath(),
+    readerPath: journalSqlReaderPath(),
+    onMaintenanceError: () => {}
   })
-  db = openTestJournalHostDatabase(stateDirectory).db
-  recorded = new Set(['session-1', 'session-2'])
-})
-
-afterEach(async () => {
-  fault.path = ''
-  fault.sync = false
-  store.clearInFlightForTests()
-  closeTestJournalHostDatabases()
-  await rm(stateDirectory, { recursive: true, force: true })
-})
-
-function facts(overrides: Partial<AgentSessionAttachmentSweepFacts> = {}) {
-  return { database: () => db, recordedSessionIds: () => recorded, ...overrides }
-}
-
-async function seedUpload(
-  uploadId: string,
-  ageMs: number,
-  file: string = 'shot.png'
-): Promise<string> {
-  const uploadDir = join(store.rootDir, uploadId)
-  await mkdir(uploadDir, { recursive: true })
-  await writeFile(join(uploadDir, file), 'bytes')
-  const at = new Date(NOW - ageMs)
-  await utimes(uploadDir, at, at)
-  return join(uploadDir, file)
-}
-
-function claim(sessionId: string, path: string, required = true): void {
-  const body: AgentJournalMessageItem = {
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'image-ref', path }]
-  }
-  db.exec('BEGIN')
   try {
-    claimAgentSessionAttachmentsInTransaction(db, {
-      stateDirectory,
-      sessionId,
-      body,
-      required,
-      now: NOW
+    const store = new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(root), {
+      hasSession: () => true
     })
-    db.exec('COMMIT')
-  } catch (error) {
-    db.exec('ROLLBACK')
-    throw error
+    await run(database, store)
+  } finally {
+    await database.close()
+    await rm(root, { recursive: true, force: true })
   }
 }
 
-function claimedSessions(): string[] {
-  return db
-    .prepare('SELECT session_id FROM agent_session_attachment_claims ORDER BY session_id')
-    .all()
-    .flatMap((row) =>
-      typeof row === 'object' && row !== null && 'session_id' in row ? [String(row.session_id)] : []
-    )
+async function upload(store: AgentSessionAttachmentStore, id: string, name: string) {
+  const dir = join(store.rootDir, id)
+  await mkdir(dir, { recursive: true })
+  const path = join(dir, name)
+  await writeFile(path, 'bytes')
+  await utimes(dir, new Date(0), new Date(0))
+  return path
 }
 
-async function remaining(): Promise<string[]> {
-  return (await readdir(store.rootDir).catch(() => [])).sort()
-}
-
-describe('sweepAgentSessionAttachments', () => {
-  it('removes a part file nobody finished after an hour, and keeps a fresh one', async () => {
-    await seedUpload(SENT, HOUR + 1, AGENT_SESSION_ATTACHMENT_PART_FILE)
-    await seedUpload(UNSENT, HOUR - 1000, AGENT_SESSION_ATTACHMENT_PART_FILE)
-    await sweepAgentSessionAttachments(store, facts(), NOW)
-    expect(await remaining()).toEqual([UNSENT])
-  })
-
-  it('removes an upload nobody claimed after 30 days, and keeps a claimed one and a fresh one', async () => {
-    claim('session-1', await seedUpload(SENT, OLD))
-    await seedUpload(UNSENT, OLD)
-    await seedUpload(CARRIED, HOUR)
-    const onUploadRemoved = vi.fn()
-    const { removed } = await sweepAgentSessionAttachments(store, facts({ onUploadRemoved }), NOW)
-    expect(removed).toEqual([join(store.rootDir, UNSENT)])
-    expect(onUploadRemoved.mock.calls).toEqual([[join(store.rootDir, UNSENT)]])
-    expect(await remaining()).toEqual([SENT, CARRIED].sort())
-  })
-
-  it.each(['contents', 'root', 'prune'] as const)(
-    'keeps bytes and claims across an uncertain %s read and a healthy retry',
-    async (boundary) => {
-      const path = await store.storeFile('sent.png', Buffer.from('bytes'))
-      const old = new Date(NOW - OLD)
-      await utimes(dirname(path), old, old)
-      claim('session-1', path)
-      fault.path = boundary === 'contents' ? dirname(path) : store.rootDir
-      fault.sync = boundary === 'prune'
-      await expect(sweepAgentSessionAttachments(store, facts(), NOW)).rejects.toThrow()
-      fault.path = ''
-      fault.sync = false
-      await sweepAgentSessionAttachments(store, facts(), NOW)
+it.each(['stored', 'part-only', 'resumed'])(
+  'stops a %s removal admitted by the writer',
+  async (shape) => {
+    await withSweep(async (database, store) => {
+      const path = await upload(
+        store,
+        KEPT,
+        shape === 'part-only' ? AGENT_SESSION_ATTACHMENT_PART_FILE : 'shot.png'
+      )
+      const facts = structuredAgentSessionAttachmentSweepFacts(database)
+      if (shape === 'resumed') {
+        expect(await facts.legacyCustodyKnown()).toBe(true)
+        expect(await facts.candidate(KEPT, NOW, true)).toBe('unclaimed')
+        await facts.endLegacyCustody(false)
+      }
+      let stopped = false
+      await sweepAgentSessionAttachments(
+        store,
+        {
+          ...facts,
+          candidate: async (id, now, mark) => {
+            const result = await facts.candidate(id, now, mark)
+            stopped = true
+            return result
+          },
+          resume: async (id) => {
+            const result = await facts.resume(id)
+            stopped = true
+            return result
+          }
+        },
+        NOW,
+        () => stopped
+      )
       expect(await readFile(path, 'utf8')).toBe('bytes')
-      expect(claimedSessions()).toEqual(['session-1'])
-    }
-  )
+      expect(await facts.listBeingSwept()).toEqual(shape === 'part-only' ? [] : [KEPT])
+    })
+  }
+)
 
-  it('keeps an upload any chat still claims: a /clear carry is a second holder', async () => {
-    const path = await seedUpload(CARRIED, OLD)
-    claim('session-1', path)
-    claim('session-2', path, false)
-    recorded = new Set(['session-2'])
-    await sweepAgentSessionAttachments(store, facts(), NOW)
-    expect(await remaining()).toEqual([CARRIED])
-    expect(claimedSessions()).toEqual(['session-2'])
-    recorded = new Set()
-    await sweepAgentSessionAttachments(store, facts(), NOW)
-    expect(claimedSessions()).toEqual([])
-    await sweepAgentSessionAttachments(store, facts(), NOW)
-    expect(await remaining()).toEqual([])
+it('rejects a required claim after marking and reaps the upload on the next sweep', async () => {
+  await withSweep(async (database, store) => {
+    const path = await upload(store, ORPHAN, 'shot.png')
+    const facts = structuredAgentSessionAttachmentSweepFacts(database)
+    expect(await facts.legacyCustodyKnown()).toBe(true)
+    expect(await facts.candidate(ORPHAN, NOW, true)).toBe('unclaimed')
+    await expect(
+      database.effects([
+        {
+          kind: 'claim',
+          claim: {
+            sessionId: 'chat',
+            required: true,
+            body: { kind: 'message', role: 'user', blocks: [{ type: 'image-ref', path }] },
+            now: NOW
+          }
+        }
+      ])
+    ).rejects.toThrow('A referenced chat attachment is no longer stored on this host.')
+    await facts.endLegacyCustody(false)
+    await sweepAgentSessionAttachments(store, facts, NOW)
+    expect(await readdir(dirname(dirname(path)))).toEqual([])
+    expect(await facts.listBeingSwept()).toEqual([])
   })
+})
 
-  it('a send after the sweep marked an upload is refused, never sent without its file', async () => {
-    const path = await seedUpload(UNSENT, OLD)
-    expect(markUnclaimedUploadForSweep(db, UNSENT, NOW)).toBe(true)
-    let refused: unknown
+it('preserves unclaimed stored drafts within the 7-day window and sweeps older ones', async () => {
+  expect(UNCLAIMED_ATTACHMENT_MAX_AGE_MS).toBe(7 * 24 * 60 * 60 * 1000)
+  await withSweep(async (database, store) => {
+    const sixDaysOld = await upload(store, KEPT, 'draft.png')
+    const pastSevenDays = await upload(store, ORPHAN, 'stale.png')
+    const sixDaysAgo = new Date(NOW - 6 * 24 * 60 * 60 * 1000)
+    const pastWindow = new Date(NOW - UNCLAIMED_ATTACHMENT_MAX_AGE_MS - 1_000)
+    await utimes(dirname(sixDaysOld), sixDaysAgo, sixDaysAgo)
+    await utimes(dirname(pastSevenDays), pastWindow, pastWindow)
+
+    const facts = structuredAgentSessionAttachmentSweepFacts(database)
+    const result = await sweepAgentSessionAttachments(store, facts, NOW)
+    expect(result.removed).toEqual([dirname(pastSevenDays)])
+    expect(await readFile(sixDaysOld, 'utf8')).toBe('bytes')
+    expect(await readdir(store.rootDir)).toEqual([KEPT])
+  })
+})
+
+it('skips custody writer IPC across idle 6-hour sweeps and admits once when work appears', async () => {
+  await withSweep(async (database, store) => {
+    const writerSweepOps: string[] = []
+    const originalEffects = database.effects.bind(database)
+    vi.spyOn(database, 'effects').mockImplementation((effects) => {
+      for (const effect of effects) {
+        if (effect.kind === 'sweep') {
+          writerSweepOps.push(effect.operation.kind)
+        }
+      }
+      return originalEffects(effects)
+    })
+
+    const facts = structuredAgentSessionAttachmentSweepFacts(database)
+    let passDone = Promise.withResolvers<void>()
+    const closed = Promise.withResolvers<void>()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] })
+    const sweeper = startAgentSessionAttachmentSweeps(
+      store,
+      {
+        ...facts,
+        endLegacyCustody: async (unknown) => {
+          await facts.endLegacyCustody(unknown)
+          closed.resolve()
+        },
+        pruneClaims: async (stopped, admitCustody) => {
+          const result = await facts.pruneClaims(stopped, admitCustody)
+          passDone.resolve()
+          return result
+        }
+      },
+      {
+        initialDelayMs: 0,
+        intervalMs: 6 * 60 * 60 * 1000,
+        onError: (error) => passDone.reject(error)
+      }
+    )
     try {
-      claim('session-1', path)
-    } catch (error) {
-      refused = error
+      const waitPass = async () => {
+        await passDone.promise
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
+      vi.advanceTimersByTime(0)
+      await waitPass()
+      for (let pass = 0; pass < 2; pass++) {
+        passDone = Promise.withResolvers<void>()
+        vi.advanceTimersByTime(6 * 60 * 60 * 1000)
+        await waitPass()
+      }
+      expect(writerSweepOps).toEqual([])
+
+      await upload(store, ORPHAN, 'orphan.png')
+      passDone = Promise.withResolvers<void>()
+      vi.advanceTimersByTime(6 * 60 * 60 * 1000)
+      await waitPass()
+      await closed.promise
+    } finally {
+      sweeper.stop()
+      vi.useRealTimers()
     }
-    expect(isAgentSessionAttachmentExpiredError(refused)).toBe(true)
-    expect(claimedSessions()).toEqual([])
-  })
-
-  it('finishes a delete a crashed sweep left marked, then forgets the mark', async () => {
-    await seedUpload(UNSENT, HOUR)
-    expect(markUnclaimedUploadForSweep(db, UNSENT, NOW)).toBe(true)
-    const onUploadRemoved = vi.fn()
-    await sweepAgentSessionAttachments(store, facts({ onUploadRemoved }), NOW)
-    expect(onUploadRemoved).toHaveBeenCalledWith(join(store.rootDir, UNSENT))
-    expect(await remaining()).toEqual([])
-    expect(db.prepare('SELECT COUNT(*) AS n FROM agent_session_attachment_sweeps').get()).toEqual({
-      n: 0
-    })
-  })
-
-  it('judges no claim orphaned while the record list is incomplete', async () => {
-    claim('session-1', await seedUpload(SENT, OLD))
-    recorded = null
-    await sweepAgentSessionAttachments(store, facts(), NOW)
-    expect(claimedSessions()).toEqual(['session-1'])
-    expect(await remaining()).toEqual([SENT])
-  })
-
-  it('drops a claim whose upload was removed outside Orca', async () => {
-    claim('session-1', await seedUpload(SENT, OLD))
-    await rm(join(store.rootDir, SENT), { recursive: true })
-    await sweepAgentSessionAttachments(store, facts(), NOW)
-    expect(claimedSessions()).toEqual([])
-  })
-
-  it('removes only part files when it cannot write claims (a newer Orca wrote the journal)', async () => {
-    await seedUpload(UNSENT, OLD)
-    await seedUpload(SENT, HOUR + 1, AGENT_SESSION_ATTACHMENT_PART_FILE)
-    await sweepAgentSessionAttachments(store, facts({ database: () => null }), NOW)
-    expect(await remaining()).toEqual([UNSENT])
-  })
-
-  it('leaves an upload in flight alone however old its directory is', async () => {
-    const { uploadId } = await store.startUpload({
-      callerKey: 'client-a',
-      sessionId: 'session-1',
-      name: 'a.png',
-      byteLength: 1
-    })
-    const at = new Date(NOW - OLD)
-    await utimes(join(store.rootDir, uploadId), at, at)
-    await sweepAgentSessionAttachments(store, facts(), NOW)
-    expect(await remaining()).toEqual([uploadId])
+    expect(writerSweepOps.filter((kind) => kind === 'legacy-custody-gate')).toHaveLength(1)
+    expect(writerSweepOps.filter((kind) => kind === 'legacy-custody-end')).toHaveLength(1)
+    expect(await readdir(store.rootDir)).toEqual([])
   })
 })

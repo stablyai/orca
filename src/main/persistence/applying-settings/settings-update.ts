@@ -1,48 +1,51 @@
+import { publishSettingsUpdate } from './settings-update-effects'
 import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
-import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat-appearance-settings'
-import type { GlobalSettings } from '../../../shared/global-settings-types'
-import { retireAtRestCommandSettings } from '../../native-chat/agent-session-wire/at-rest-command-context'
-import { normalizeDisabledTuiAgents } from '../../../shared/tui-agent-selection'
-import { normalizeNativeChatProviderChoices } from '../../../shared/native-chat/native-chat-providers'
-import { resolveNestedWorkerMaxDepth } from '../../../shared/nested-worker-depth'
-import { sanitizeAgentLaunchProfileUpdates } from '../../../shared/tui-agent-launch-defaults'
-import { normalizeTerminalQuickCommands } from '../../../shared/terminal-quick-commands'
-import { assertTerminalQuickCommandsStorable } from '../../../shared/terminal-quick-command-prompt-limit'
-import { normalizeTerminalCustomThemes } from '../../../shared/terminal-custom-themes'
-import { normalizeTerminalDefaultShell } from '../../../shared/terminal-default-shell'
-import { normalizeTerminalCursorStyleDefault } from '../../../shared/terminal-cursor-style-settings'
-import { normalizeDesktopTerminalScrollbackRows } from '../../../shared/terminal-scrollback-policy'
-import { normalizeTerminalMinimumContrastRatio } from '../../../shared/terminal-minimum-contrast-settings'
-import { normalizeTaskProviderSettings } from '../../../shared/task-providers'
-import { normalizeOpenInApplications } from '../../../shared/open-in-applications'
-import { normalizeTerminalShortcutPolicy } from '../../../shared/keybindings'
-import { normalizeSourceControlGroupOrder } from '../../../shared/source-control-group-order'
-import { normalizeAppIconId } from '../../../shared/app-icon'
-import { normalizeUiLanguage } from '../../../shared/ui-language'
-import { normalizeWorktreeVisibilityDefaults } from '../../../shared/external-worktree-visibility'
-import { normalizePRBotAuthorOverrides } from '../../../shared/pr-bot-author-overrides'
-import { normalizeMachineName } from '../../../shared/machine-name'
-import type { PersistedState } from '../../../shared/persisted-state-types'
+import { stampDefaultOnMigrationGuards } from './default-on-migration-guards'
+import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
+import {
+  normalizeAgentDefaultSurface,
+  normalizeNativeChatProviderChoices
+} from '../../../shared/native-chat/settings/native-chat-providers'
+import { resolveNestedWorkerMaxDepth } from '../../../shared/orchestration/workers/nested-worker-depth'
+import { sanitizeAgentLaunchProfileUpdates } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import { normalizeTerminalQuickCommands } from '../../../shared/terminal/quick-commands/terminal-quick-commands'
+import { assertTerminalQuickCommandsStorable } from '../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+import { normalizeTerminalCustomThemes } from '../../../shared/terminal-themes/terminal-custom-themes'
+import { normalizePluginOwnedSettings } from '../../../shared/plugins/capabilities/plugin-owned-settings'
+import { legacyMatchTerminalSidebarWrite } from '../../../shared/plugins/appearance/plugin-theme-settings'
+import { normalizeTerminalDefaultShell } from '../../../shared/shell/launch/terminal-default-shell'
+import { normalizeTerminalCursorStyleDefault } from '../../../shared/terminal/appearance/terminal-cursor-style-settings'
+import { normalizeDesktopTerminalScrollbackRows } from '../../../shared/terminal/replay/terminal-scrollback-policy'
+import { normalizeTerminalMinimumContrastRatio } from '../../../shared/terminal-themes/terminal-minimum-contrast-settings'
+import { normalizeTaskProviderSettings } from '../../../shared/work-items/task-providers'
+import { normalizeOpenInApplications } from '../../../shared/editor/launch/open-in-applications'
+import { normalizeTerminalShortcutPolicy } from '../../../shared/keybindings/effective'
+import { normalizeSourceControlGroupOrder } from '../../../shared/source-control/listing/source-control-group-order'
+import { normalizeAppIconId } from '../../../shared/app-lifecycle/identity/app-icon'
+import { normalizeUiLanguage } from '../../../shared/i18n/ui-language'
+import { normalizeWorktreeVisibilityDefaults } from '../../../shared/worktree/visibility/external-worktree-visibility'
+import { normalizePRBotAuthorOverrides } from '../../../shared/source-control/review-comments/pr-bot-author-overrides'
+import { normalizeMachineName } from '../../../shared/remote-runtime/host-metadata/machine-name'
+import { mergeWorkspaceCleanupRulesInput } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
   addMobilePairingCustomAddress,
   normalizeMobilePairingCustomAddress,
   normalizeMobilePairingCustomAddresses
-} from '../../../shared/mobile-pairing-custom-address'
-import {
-  mergeLegacyCommitMessageAiIntoSourceControlAi,
-  normalizeSourceControlAiSettings,
-  projectSourceControlAiToLegacyCommitMessageAi
-} from '../../../shared/source-control-ai'
-import {
-  PROTECTED_SECRET_SLOT,
-  type ProtectedSecretPersistence
-} from '../../protected-secret-persistence'
+} from '../../../shared/remote-runtime/pairing/mobile-pairing-custom-address'
+import type { ProtectedSecretPersistence } from '../../credentials/protected-secret-persistence'
 import { normalizeNotificationSettings } from './onboarding-normalization'
-import { retireLegacyInstructionsForClearedTextActionRecipes } from './source-control-settings'
+import { reconcileSourceControlSettingsUpdate } from './source-control-settings'
 import {
   buildWorkspaceDirHistoryForUpdate,
+  normalizeWorkspaceDirSetting,
   stripRetiredGlobalSettings
 } from './terminal-settings-migrations'
+import { chatHistoryDeletionUpdates } from '../../../shared/settings/workspace-chat-history-settings'
+import { applyProviderAccountOrderUpdate } from './provider-account-order-update'
+import { applyAutomaticAccountSwitchSettingsUpdate } from './automatic-account-switch-settings-update'
 
 export type SettingsMutationOperations = {
   state: PersistedState
@@ -57,11 +60,26 @@ export function updateSettings(
   updates: Partial<GlobalSettings>,
   options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
 ): GlobalSettings {
-  const sanitizedUpdates = stripRetiredGlobalSettings(updates)
+  const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
+  applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
+  applyAutomaticAccountSwitchSettingsUpdate(operations.state.settings, updates, sanitizedUpdates)
+  if (
+    Object.keys(updates).length === 1 &&
+    (('providerAccountOrder' in updates && sanitizedUpdates.providerAccountOrder === undefined) ||
+      ('pausedAccounts' in updates && sanitizedUpdates.pausedAccounts === undefined))
+  ) {
+    return operations.state.settings
+  }
+  Object.assign(sanitizedUpdates, chatHistoryDeletionUpdates(operations.state.settings, updates))
   const linkBehavior = updates.terminalLinkClickBehavior
   if (linkBehavior === 'actions' || linkBehavior === 'open' || linkBehavior === 'none') {
     // Loaded defaults are ambiguous; synchronize the legacy switch only on an explicit write.
     sanitizedUpdates.terminalLinkActionPopoverEnabled = linkBehavior === 'actions'
+  }
+  const windowMaterial = updates.windowMaterial
+  if (windowMaterial === 'off' || windowMaterial === 'translucent' || windowMaterial === 'blur') {
+    // Every writer (settings, Ghostty import) mirrors the legacy switch an older Orca reads after rollback.
+    sanitizedUpdates.windowBackgroundBlur = windowMaterial !== 'off'
   }
   // Normalize at the store boundary so every writer rejects truthy non-booleans.
   if ('minimizeToTrayOnClose' in updates) {
@@ -70,11 +88,31 @@ export function updateSettings(
   if ('showMenuBarIcon' in updates) {
     sanitizedUpdates.showMenuBarIcon = updates.showMenuBarIcon === true
   }
+  if ('linuxTilingWindowMode' in updates) {
+    sanitizedUpdates.linuxTilingWindowMode = updates.linuxTilingWindowMode === true
+  }
   if ('artifactSharingEnabled' in updates) {
     sanitizedUpdates.artifactSharingEnabled = updates.artifactSharingEnabled === true
   }
   if ('agentSkillSharingEnabled' in updates) {
     sanitizedUpdates.agentSkillSharingEnabled = updates.agentSkillSharingEnabled === true
+  }
+  if ('experimentalAppRail' in updates) {
+    sanitizedUpdates.experimentalAppRail = updates.experimentalAppRail === true
+    if (!sanitizedUpdates.experimentalAppRail) {
+      sanitizedUpdates.experimentalActivityCenter = false
+    }
+  }
+  if ('appRailAutoHide' in updates) {
+    sanitizedUpdates.appRailAutoHide = updates.appRailAutoHide === true
+  }
+  if ('experimentalActivityCenter' in updates) {
+    const railEnabled =
+      'experimentalAppRail' in sanitizedUpdates
+        ? sanitizedUpdates.experimentalAppRail
+        : operations.state.settings.experimentalAppRail === true
+    sanitizedUpdates.experimentalActivityCenter =
+      updates.experimentalActivityCenter === true && railEnabled
   }
   if ('nestedWorkerMaxDepth' in updates) {
     sanitizedUpdates.nestedWorkerMaxDepth = resolveNestedWorkerMaxDepth({
@@ -89,6 +127,9 @@ export function updateSettings(
   if ('disabledTuiAgents' in updates) {
     sanitizedUpdates.disabledTuiAgents = normalizeDisabledTuiAgents(updates.disabledTuiAgents)
   }
+  if ('agentDefaultSurface' in updates) {
+    sanitizedUpdates.agentDefaultSurface = normalizeAgentDefaultSurface(updates.agentDefaultSurface)
+  }
   if ('nativeChatProviders' in updates) {
     sanitizedUpdates.nativeChatProviders = normalizeNativeChatProviderChoices(
       updates.nativeChatProviders
@@ -101,6 +142,12 @@ export function updateSettings(
         external: 'hide'
       })
     }
+  }
+  if ('workspaceCleanupPolicy' in updates) {
+    sanitizedUpdates.workspaceCleanupPolicy = mergeWorkspaceCleanupRulesInput(
+      operations.state.settings.workspaceCleanupPolicy,
+      updates.workspaceCleanupPolicy
+    )
   }
   sanitizeAgentLaunchProfileUpdates(sanitizedUpdates, updates)
   if ('nativeChatPermissionMode' in updates || 'agentPermissionDefault' in updates) {
@@ -124,6 +171,11 @@ export function updateSettings(
       updates.terminalCustomThemes
     )
   }
+  Object.assign(sanitizedUpdates, normalizePluginOwnedSettings(updates))
+  Object.assign(
+    sanitizedUpdates,
+    legacyMatchTerminalSidebarWrite(operations.state.settings, sanitizedUpdates)
+  )
   if ('terminalCursorStyle' in updates) {
     Object.assign(
       sanitizedUpdates,
@@ -144,12 +196,6 @@ export function updateSettings(
       updates.terminalMinimumContrastRatio
     )
   }
-  if (
-    'terminalTuiScrollSensitivity' in updates ||
-    'terminalTuiScrollSensitivityDefaultedToOne' in updates
-  ) {
-    sanitizedUpdates.terminalTuiScrollSensitivityDefaultedToOne = true
-  }
   if ('visibleTaskProviders' in updates || 'defaultTaskSource' in updates) {
     const taskProviderSettings = normalizeTaskProviderSettings({
       visibleTaskProviders:
@@ -167,9 +213,7 @@ export function updateSettings(
       sanitizedUpdates.visibleTaskProvidersDefaultedForJira = true
     }
   }
-  if ('autoRenameBranchFromWork' in updates || 'autoRenameBranchFromWorkDefaultedOn' in updates) {
-    sanitizedUpdates.autoRenameBranchFromWorkDefaultedOn = true
-  }
+  stampDefaultOnMigrationGuards(updates, sanitizedUpdates)
   if ('openInApplications' in updates) {
     sanitizedUpdates.openInApplications = normalizeOpenInApplications(updates.openInApplications)
   }
@@ -236,26 +280,7 @@ export function updateSettings(
     sanitizedUpdates.telemetry !== undefined
       ? { ...operations.state.settings.telemetry, ...sanitizedUpdates.telemetry }
       : operations.state.settings.telemetry
-  if ('sourceControlAi' in sanitizedUpdates) {
-    sanitizedUpdates.sourceControlAi = retireLegacyInstructionsForClearedTextActionRecipes(
-      sanitizedUpdates.sourceControlAi,
-      operations.state.settings
-    )
-    const normalizedSourceControlAi = normalizeSourceControlAiSettings(
-      sanitizedUpdates.sourceControlAi,
-      operations.state.settings.commitMessageAi
-    )
-    sanitizedUpdates.sourceControlAi = normalizedSourceControlAi
-    sanitizedUpdates.commitMessageAi = projectSourceControlAiToLegacyCommitMessageAi(
-      normalizedSourceControlAi,
-      operations.state.settings.commitMessageAi
-    )
-  } else if ('commitMessageAi' in sanitizedUpdates) {
-    sanitizedUpdates.sourceControlAi = mergeLegacyCommitMessageAiIntoSourceControlAi(
-      operations.state.settings.sourceControlAi,
-      sanitizedUpdates.commitMessageAi
-    )
-  }
+  reconcileSourceControlSettingsUpdate(operations.state.settings, sanitizedUpdates)
   const previousSettings = operations.state.settings
   operations.state.settings = {
     ...operations.state.settings,
@@ -266,32 +291,6 @@ export function updateSettings(
     }),
     ...(mergedTelemetry !== undefined ? { telemetry: mergedTelemetry } : {})
   }
-  if ('opencodeSessionCookie' in updates && !updates.opencodeSessionCookie) {
-    operations.removeRetainedBlob(PROTECTED_SECRET_SLOT.opencodeSessionCookie)
-  }
-  if ('httpProxyUrl' in updates && !updates.httpProxyUrl) {
-    operations.removeRetainedBlob(PROTECTED_SECRET_SLOT.httpProxyUrl)
-  }
-  if (
-    !Object.is(
-      previousSettings.localWindowsRuntimeDefault,
-      operations.state.settings.localWindowsRuntimeDefault
-    )
-  ) {
-    for (const repoId of new Set(operations.state.repos.map(({ id }) => id))) {
-      operations.bumpLocalWorktreeScanGeneration(repoId)
-    }
-  }
-  operations.scheduleSave()
-  const changedUpdates = {} as Partial<GlobalSettings> & Record<string, unknown>
-  for (const key of Object.keys(sanitizedUpdates) as (keyof GlobalSettings)[]) {
-    if (!Object.is(previousSettings[key], operations.state.settings[key])) {
-      changedUpdates[String(key)] = operations.state.settings[key]
-    }
-  }
-  retireAtRestCommandSettings(Object.keys(changedUpdates))
-  if (options.notifyListeners === true && Object.keys(changedUpdates).length > 0) {
-    operations.notifySettingsChanged(changedUpdates, options.originWebContentsId)
-  }
+  publishSettingsUpdate(operations, updates, sanitizedUpdates, previousSettings, options)
   return operations.state.settings
 }

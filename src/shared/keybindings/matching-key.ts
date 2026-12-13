@@ -1,6 +1,10 @@
-import type { KeybindingInput, ModifierToken, ParsedKeybinding } from './types'
-import { getKeybindingPlatform } from './definitions'
-import { hasModifier } from './parser'
+import type { KeybindingActionId, KeybindingInput, ModifierToken, ParsedKeybinding } from './types'
+import {
+  DIGIT_INDEX_KEY_PATTERN,
+  getKeybindingPlatform,
+  isDigitIndexActionId
+} from './definitions-support'
+import { hasModifier, parseKeybinding } from './parser'
 import {
   canFallBackToPhysicalCode,
   logicalKeyTokenFromInput,
@@ -8,7 +12,7 @@ import {
   numpadCodeKeyTokenFromInput,
   shouldUseMacOptionComposedCaptureFallback,
   isPunctuationKeyToken
-} from './input'
+} from './input-key-identities'
 
 export function platformModifiers(
   parsed: ParsedKeybinding,
@@ -120,17 +124,26 @@ export function shouldUseSemanticPunctuation(
   input: KeybindingInput,
   platform: NodeJS.Platform
 ): boolean {
-  // Why: Windows/Linux expose AltGr as Ctrl+Alt; don't turn international text input into Mod+Alt app shortcuts.
+  // Why: Windows/Linux expose AltGr as Ctrl+Alt; don't turn international text input into Ctrl/Mod+Alt punctuation shortcuts (#62241).
   if (
     getKeybindingPlatform(platform) !== 'darwin' &&
-    parsed.mod &&
+    (parsed.mod || parsed.control) &&
     parsed.alt &&
     hasModifier(input, 'control') &&
     hasModifier(input, 'alt') &&
-    !hasModifier(input, 'meta') &&
-    physicalPunctuationKey(input) === null
+    !hasModifier(input, 'meta')
   ) {
-    return false
+    const altGraphState = input.altGraph ?? input.getModifierState?.('AltGraph')
+    if (altGraphState === true) {
+      return false
+    }
+    const physicalKey = physicalPunctuationKey(input)
+    if (
+      physicalKey === null ||
+      (altGraphState === undefined && physicalKey !== semanticPunctuationKey(input))
+    ) {
+      return false
+    }
   }
   return true
 }
@@ -196,4 +209,44 @@ export function resolveModifierToken(
     case 'Shift':
       return 'shift'
   }
+}
+
+export function keybindingConflictIdentityForParsed(
+  parsed: ParsedKeybinding,
+  platform: NodeJS.Platform
+): string {
+  if (parsed.doubleTapModifier) {
+    return `DoubleTap:${resolveModifierToken(parsed.doubleTapModifier, platform)}`
+  }
+  const modifiers = platformModifiers(parsed, platform)
+  return [
+    modifiers.meta ? 'Meta' : '',
+    modifiers.control ? 'Control' : '',
+    modifiers.alt ? 'Alt' : '',
+    modifiers.shift && !isShiftAgnosticKeyToken(parsed.key) ? 'Shift' : '',
+    parsed.key
+  ].join('+')
+}
+
+export function getKeybindingConflictIdentity(binding: string, platform: NodeJS.Platform): string {
+  const parsed = parseKeybinding(binding)
+  return parsed ? keybindingConflictIdentityForParsed(parsed, platform) : binding
+}
+
+export function keybindingConflictIdentities(
+  actionId: KeybindingActionId,
+  binding: string,
+  platform: NodeJS.Platform
+): readonly string[] {
+  const exact = getKeybindingConflictIdentity(binding, platform)
+  if (!isDigitIndexActionId(actionId)) {
+    return [exact]
+  }
+  const parsed = parseKeybinding(binding)
+  if (!parsed || parsed.doubleTapModifier || !DIGIT_INDEX_KEY_PATTERN.test(parsed.key)) {
+    return [exact]
+  }
+  return Array.from({ length: 9 }, (_, index) =>
+    keybindingConflictIdentityForParsed({ ...parsed, key: String(index + 1) }, platform)
+  )
 }

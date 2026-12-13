@@ -2,8 +2,16 @@ import {
   isRuntimePathAbsolute,
   isWindowsAbsolutePathLike,
   resolveRuntimePath
-} from '../../../shared/cross-platform-path'
-import { parseWslPath, toWindowsWslPath } from '../../wsl'
+} from '../../../shared/file-access/cross-platform-path'
+import {
+  isPosixPathRoot,
+  normalizeAbsolutePath,
+  normalizeWindowsHostMsysCwd,
+  parseWindowsDriveRelativePath,
+  resolveWindowsDriveRelativePath
+} from '../../../shared/file-links/file-link-path-normalization'
+import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
+import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 
 export function resolveTerminalAbsolutePath(args: {
   base: string
@@ -11,13 +19,22 @@ export function resolveTerminalAbsolutePath(args: {
   worktreePath: string
   connectionId?: string
   terminalFileUriHostname?: string | null
-}): string {
+}): string | null {
   const expanded = normalizeTerminalFileUriAuthorityPath(
     args.expanded,
     args.connectionId,
     args.terminalFileUriHostname,
     args.worktreePath
   )
+  const driveRelative = parseWindowsDriveRelativePath(expanded)
+  if (driveRelative) {
+    const normalizedBase = normalizeAbsolutePath(
+      normalizeWindowsHostMsysCwd(args.base, args.worktreePath)
+    )
+    if (normalizedBase && !isPosixPathRoot(normalizedBase)) {
+      return resolveWindowsDriveRelativePath(driveRelative, normalizedBase)
+    }
+  }
   const absolutePath = isRuntimePathAbsolute(expanded)
     ? expanded
     : resolveRuntimePath(args.base, expanded)
@@ -53,10 +70,6 @@ export function normalizeTerminalFileUriAuthorityPath(
   }
   // Why: without a verified host match, stripping the file-URI authority could open a same-path artifact on the wrong machine.
   return pathText
-}
-
-export function provenancePathCandidate(pathText: string, absolutePath: string): string {
-  return pathText.startsWith('//') ? pathText : absolutePath
 }
 
 export function isLoopbackFileUriHostname(hostname: string): boolean {

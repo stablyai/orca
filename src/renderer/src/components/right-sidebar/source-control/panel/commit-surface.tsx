@@ -1,6 +1,7 @@
-import { CreateHostedReviewComposer } from '../../CreateHostedReviewComposer'
+import { useStore } from 'zustand'
+import { githubCreationImageUploadAddress } from '@/components/github/github-creation-image-upload-address'
+import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import { CommitArea } from '../commit/commit-area'
-import { writeCommitDraftForWorktree } from '../commit/commit-drafts'
 import type { SourceControlPanelReadyProps } from './panel-props'
 
 type SourceControlCommitSurfaceProps = SourceControlPanelReadyProps & {
@@ -21,7 +22,6 @@ export function SourceControlCommitSurface({
     branchName,
     commitError,
     commitFailureRecoveryPrompt,
-    commitMessage,
     createPrIntentNotice,
     directCreatePrAction,
     dropdownItems,
@@ -78,13 +78,22 @@ export function SourceControlCommitSurface({
     sourceControlAiActionsVisible,
     stackParentReview,
     unresolvedConflicts,
-    updateCommitDrafts
+    updateCommitDraft,
+    operationView
   } = model
+  const commitMessage = useStore(operationView, (s) => s.draft)
 
   if (directCreatePrAction) {
     return (
       <CreateHostedReviewComposer
         key={`${activeRepo.id}:${activeWorktreeId ?? worktreePath}:${branchName}`}
+        imageUploadPending={model.prImageUploadPending}
+        imageUpload={githubCreationImageUploadAddress(
+          activeRepo,
+          worktreePath,
+          hostedReviewCreateProvider,
+          model.onPrImageUploadPending
+        )}
         provider={hostedReviewCreateProvider}
         branch={branchName}
         base={prBase}
@@ -161,7 +170,7 @@ export function SourceControlCommitSurface({
         if (!activeWorktreeId) {
           return
         }
-        updateCommitDrafts((prev) => writeCommitDraftForWorktree(prev, activeWorktreeId, value))
+        updateCommitDraft(value)
       }}
       onGenerate={handleGenerateCommitMessageClick}
       onCancelGenerate={handleCancelGenerate}

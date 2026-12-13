@@ -1,7 +1,9 @@
 import { shell } from 'electron'
-import type { GlobalSettings } from '../../shared/global-settings-types'
-import { parseHttpUrl, SYSTEM_DEFAULT_BROWSER_ID } from '../../shared/external-browser-types'
-import { openUrlInInstalledBrowser } from './external-browser-launch'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import {
+  parseHttpUrl,
+  SYSTEM_DEFAULT_BROWSER_ID
+} from '../../shared/shell/opening/external-browser-types'
 
 type ExternalBrowserSettingsReader = () => Pick<GlobalSettings, 'externalBrowserId'>
 
@@ -29,6 +31,8 @@ export async function openExternalUrl(
   // Read at call time so a settings change applies to the next open.
   const browserId = options.browserId ?? readConfiguredExternalBrowserId()
   if (browserId && browserId !== SYSTEM_DEFAULT_BROWSER_ID) {
+    // Loaded on demand: detection is only needed once a browser was chosen.
+    const { openUrlInInstalledBrowser } = await import('./external-browser-launch')
     if (await openUrlInInstalledBrowser(browserId, url)) {
       return
     }

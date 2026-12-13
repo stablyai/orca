@@ -1,5 +1,7 @@
+import type { ProfileSaveDomains } from '../profile-save-domains'
 import type {
   Project,
+  ProjectCreateArgs,
   ProjectHostSetup,
   ProjectHostSetupCreateArgs,
   ProjectHostSetupCreateResult,
@@ -8,14 +10,26 @@ import type {
   ProjectHostSetupUpdateArgs,
   ProjectHostSetupUpdateResult,
   ProjectUpdateArgs
-} from '../../../shared/project-types'
-import type { PersistedState } from '../../../shared/persisted-state-types'
-import type { Repo } from '../../../shared/repo-types'
-import type { RepoHostTarget } from '../../../shared/repo-host-identity'
-import { getRepoExecutionHostId, normalizeExecutionHostId } from '../../../shared/execution-host'
-import { normalizeProjectRuntimePreference } from '../../../shared/project-execution-runtime'
-import { findProjectHostSetup } from '../../../shared/project-host-setup-target'
+} from '../../../shared/project/project-types'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { Repo } from '../../../shared/repository/repo-types'
+import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
+import {
+  getRepoExecutionHostId,
+  normalizeExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import {
+  createRepoRowExecutionHostLookup,
+  type RepoRowExecutionHostLookup
+} from '../../../shared/execution-host/worktree-execution-host-resolution'
+import { findProjectHostSetup } from '../../../shared/project/host-setup/project-host-setup-target'
 import { makeProjectHostSetupId } from './project-host-compatibility'
+import {
+  applyProjectRecordUpdates,
+  buildStandaloneProjectRecord,
+  removeStandaloneProjectRecord
+} from './project-record-mutations'
 import { repoGitUsernameCacheKey } from './repo-hydration'
 
 export type ProjectHostMutationOperations = {
@@ -33,11 +47,50 @@ export type ProjectHostMutationOperations = {
     updates: ProjectHostSetupUpdateArgs['updates']
   ) => ProjectHostSetup
   removeProjectForHost: (target: RepoHostTarget) => void
-  scheduleSave: () => void
+  scheduleSave: (domains: ProfileSaveDomains) => void
 }
 
 export class ProjectHostPersistenceOperations {
+  /** Repo rows by id, for keyed reads; dropped by every `repos` write and rebuilt on next use. */
+  private repoIndex: { source: Repo[]; lookup: RepoRowExecutionHostLookup<Repo> } | null = null
+  /** Hydrated rows, dropped with the index; reads at sidebar polling rates must not re-sanitize every repo. */
+  private hydratedRows = new WeakMap<Repo, Repo>()
+  private hydratedList: { source: Repo[]; rows: Repo[] } | null = null
+
   constructor(private readonly operations: ProjectHostMutationOperations) {}
+
+  /** A write changed the repo collection or any row's fields; every row edit must save `repos`. */
+  invalidateRepoIndex(): void {
+    this.repoIndex = null
+    this.hydratedRows = new WeakMap()
+    this.hydratedList = null
+  }
+
+  /** The repo registered under `id` on `hostId`, by key: never a pass over every registration. */
+  getRepoForHost(id: string, hostId: ExecutionHostId): Repo | undefined {
+    const repo = this.repoLookup().byHost(id, hostId)
+    return repo ? this.readHydratedRepo(repo) : undefined
+  }
+
+  private repoLookup(): RepoRowExecutionHostLookup<Repo> {
+    // A replaced collection is a new array, even with no write notice.
+    if (this.repoIndex?.source !== this.state.repos) {
+      this.repoIndex = {
+        source: this.state.repos,
+        lookup: createRepoRowExecutionHostLookup(this.state.repos)
+      }
+    }
+    return this.repoIndex.lookup
+  }
+
+  private readHydratedRepo(repo: Repo): Repo {
+    let hydrated = this.hydratedRows.get(repo)
+    if (!hydrated) {
+      hydrated = this.hydrateRepo(repo)
+      this.hydratedRows.set(repo, hydrated)
+    }
+    return hydrated
+  }
 
   private get state(): PersistedState {
     return this.operations.state
@@ -70,16 +123,39 @@ export class ProjectHostPersistenceOperations {
     this.operations.removeProjectForHost(target)
   }
 
-  private scheduleSave(): void {
-    this.operations.scheduleSave()
+  private scheduleSave(domains: ProfileSaveDomains): void {
+    this.operations.scheduleSave(domains)
   }
 
   getRepos(): Repo[] {
-    return this.state.repos.map((repo) => this.hydrateRepo(repo))
+    // A replaced collection is a new array, even with no write notice.
+    if (this.hydratedList?.source !== this.state.repos) {
+      this.hydratedList = {
+        source: this.state.repos,
+        rows: this.state.repos.map((repo) => this.readHydratedRepo(repo))
+      }
+    }
+    return [...this.hydratedList.rows]
   }
 
   getProjects(): Project[] {
     return [...this.state.projects]
+  }
+
+  createProject(args: ProjectCreateArgs): Project {
+    const project = buildStandaloneProjectRecord(this.state.projects, args)
+    this.state.projects.push(project)
+    this.scheduleSave(['projects'])
+    return { ...project }
+  }
+
+  deleteStandaloneProject(target: { projectId: string }): Project | null {
+    const removed = removeStandaloneProjectRecord(this.state, target.projectId)
+    if (!removed) {
+      return null
+    }
+    this.scheduleSave(removed.removedSetups ? ['projects', 'projectHostSetups'] : ['projects'])
+    return removed.project
   }
 
   updateProject(id: string, updates: ProjectUpdateArgs['updates']): Project | null {
@@ -87,20 +163,10 @@ export class ProjectHostPersistenceOperations {
     if (!project) {
       return null
     }
-    if ('localWindowsRuntimePreference' in updates) {
-      for (const repoId of project.sourceRepoIds) {
-        this.operations.bumpLocalWorktreeScanGeneration(repoId)
-      }
-      if (updates.localWindowsRuntimePreference === undefined) {
-        delete project.localWindowsRuntimePreference
-      } else {
-        project.localWindowsRuntimePreference = normalizeProjectRuntimePreference(
-          updates.localWindowsRuntimePreference
-        )
-      }
-    }
-    project.updatedAt = Date.now()
-    this.scheduleSave()
+    applyProjectRecordUpdates(project, updates, (repoId) =>
+      this.operations.bumpLocalWorktreeScanGeneration(repoId)
+    )
+    this.scheduleSave(['projects'])
     return { ...project }
   }
 
@@ -117,8 +183,12 @@ export class ProjectHostPersistenceOperations {
     if (!hostId) {
       throw new Error(`Invalid host ID: ${args.hostId}`)
     }
+    const memberId = args.memberId?.trim() || undefined
     const duplicateSetup = this.state.projectHostSetups.find(
-      (entry) => entry.projectId === project.id && entry.hostId === hostId
+      (entry) =>
+        entry.projectId === project.id &&
+        entry.hostId === hostId &&
+        (entry.memberId ?? undefined) === memberId
     )
     if (duplicateSetup) {
       throw new Error(`Project host setup already exists: ${duplicateSetup.id}`)
@@ -128,6 +198,7 @@ export class ProjectHostPersistenceOperations {
     const setup: ProjectHostSetup = {
       id: makeProjectHostSetupId(project.id, hostId, existingIds, args.setupId),
       projectId: project.id,
+      ...(memberId ? { memberId } : {}),
       hostId,
       repoId: '',
       path: args.path?.trim() ?? '',
@@ -142,7 +213,7 @@ export class ProjectHostPersistenceOperations {
     }
     // Independent setup persistence survives future repo projection sync.
     this.state.projectHostSetups.push(setup)
-    this.scheduleSave()
+    this.scheduleSave(['projectHostSetups'])
     return { project, setup }
   }
 
@@ -197,7 +268,7 @@ export class ProjectHostPersistenceOperations {
       return { project, setup, repo: this.hydrateRepo(repo) }
     }
     this.state.projectHostSetups = this.state.projectHostSetups.filter((entry) => entry !== setup)
-    this.scheduleSave()
+    this.scheduleSave(['projectHostSetups'])
     return { project, setup }
   }
 
@@ -205,9 +276,15 @@ export class ProjectHostPersistenceOperations {
     return this.state.repos.length
   }
 
+  /** Every registration under `id`, by key: never a pass over every registration. */
+  getRepoRegistrations(id: string): readonly RepoHostTarget[] {
+    return this.repoLookup().rowsFor(id)
+  }
+
+  /** The first registration under `id`, by key. */
   getRepo(id: string): Repo | undefined {
-    const repo = this.state.repos.find((r) => r.id === id)
-    return repo ? this.hydrateRepo(repo) : undefined
+    const repo = this.repoLookup().rowsFor(id)[0]
+    return repo ? this.readHydratedRepo(repo) : undefined
   }
 
   /** Store probed usernames by exact repo/host; renderer patches cannot author this cache. Returns whether hydration changed. */
@@ -234,7 +311,7 @@ export class ProjectHostPersistenceOperations {
     } else {
       delete repo.gitUsername
     }
-    this.scheduleSave()
+    this.scheduleSave(['repos'])
     return true
   }
 }

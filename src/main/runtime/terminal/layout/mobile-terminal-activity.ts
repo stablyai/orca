@@ -1,15 +1,17 @@
 import { OrcaRuntimeWithMarkPtyLivenessUnverifiable } from './terminal-input-floor'
-import type { ApplyLayoutResult, DriverState } from '../../orca-runtime-core'
-import { clampTerminalViewport } from '../../../../shared/terminal-viewport'
+import type { ApplyLayoutResult } from './terminal-layout-state'
+import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { clampTerminalViewport } from '../../../../shared/terminal/viewport/terminal-viewport'
 
 export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMarkPtyLivenessUnverifiable {
   abstract applyMobileDisplayMode(ptyId: string): Promise<boolean>
+  abstract setMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop'): void
 
   // Mobile gestures reclaim desktop take-back and fit the active viewport; mobile-to-mobile handoffs preserve resize.
   async mobileTookFloor(
     ptyId: string,
     clientId: string,
-    previousFloor?: DriverState,
+    previousFloor?: RuntimeTerminalDriverState,
     isCurrent?: () => boolean
   ): Promise<void> {
     if (!isCurrent) {
@@ -28,11 +30,11 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
       sub.lastActedAt = Date.now()
     }
     const prev = previousFloor ?? this.getDriver(ptyId)
-    const currentMode = this.mobileDisplayModes.get(ptyId)
+    const currentMode = this.getMobileDisplayMode(ptyId)
     // A deliberate mobile gesture clears desktop mode so phone-fit can reclaim the PTY (docs/mobile-presence-lock.md).
     if (prev.kind === 'desktop' || currentMode === 'desktop') {
       if (currentMode === 'desktop') {
-        this.mobileDisplayModes.delete(ptyId)
+        this.setMobileDisplayMode(ptyId, 'auto')
       }
       await this.applyMobileDisplayMode(ptyId)
     }
@@ -51,12 +53,22 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
   async updateMobileViewport(
     ptyId: string,
     clientId: string,
-    viewport: { cols: number; rows: number }
+    viewport: { cols: number; rows: number },
+    claim = false
   ): Promise<{ updated: boolean; applied: boolean }> {
     const inner = this.mobileSubscribers.get(ptyId)
     const sub = inner?.get(clientId)
     if (!sub) {
       return { updated: false, applied: false }
+    }
+    if (claim) {
+      if (this.mobileDisplayModes.get(ptyId) !== 'desktop-restore-hold') {
+        return { updated: true, applied: false }
+      }
+      this.mobileDisplayModes.delete(ptyId)
+      const sz = this.lastRendererSizes.get(ptyId) ?? this.getTerminalSize(ptyId)
+      sub.previousCols ??= sz?.cols ?? null
+      sub.previousRows ??= sz?.rows ?? null
     }
     sub.viewport = viewport
     sub.lastActedAt = Date.now()
@@ -66,7 +78,7 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
       // Watching at desktop dims — viewport is informational only.
       return { updated: true, applied: false }
     }
-    if (this.getDriver(ptyId).kind === 'desktop') {
+    if (!claim && this.getDriver(ptyId).kind === 'desktop') {
       return { updated: true, applied: false }
     }
     // Drive PTY dims by the most-recent-actor (just updated to this client).

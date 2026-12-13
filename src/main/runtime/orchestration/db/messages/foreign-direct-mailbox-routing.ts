@@ -1,12 +1,14 @@
-import { parsePaneKey } from '../../../../../shared/stable-pane-id'
-import type { DispatchContextRow, MessageType } from '../../types'
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import type { DispatchContextRow, MessageType } from '../orchestration-records'
 import { DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL, paneKeyMatchSuffix } from '../pane-key-match'
 import type { OrchestrationDb } from '../orchestration-db'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
+import { workerSeatGrabSql } from '../runs/run-coordinator-mail-routing'
 import {
   ORCHESTRATION_DELIVERY_BATCH_LIMIT,
   type ForeignDirectMailboxRoutingPage
 } from './mailbox-routing-page'
+import { noteRoutedMessagesToRunMailbox } from './run-mailbox-audience-cache'
 
 export function findActiveDispatchForDirectMessageOwner(
   this: OrchestrationDb,
@@ -58,6 +60,7 @@ export function routeForeignDirectMessagesToOwnedMailboxes(
          ON candidate.run_id = coordinator.run_id
         AND candidate.to_handle = coordinator.terminal_handle
        WHERE coordinator.terminal_handle = ?${runExclusion}
+         AND NOT ${workerSeatGrabSql('coordinator')}
          AND candidate.read = 0 AND candidate.delivered_at IS NULL
          AND candidate.delivery_contract = 'current_delivery'`,
       `SELECT candidate.id, candidate.run_id, candidate.type, candidate.sequence
@@ -109,7 +112,8 @@ export function routeForeignDirectMessagesToOwnedMailboxes(
       ])
     }
     const limitedBranches = branches.map(
-      (branch) => `SELECT * FROM (${branch} ORDER BY candidate.sequence LIMIT ?)`
+      (branch) =>
+        `SELECT id, run_id, type, sequence FROM (${branch} ORDER BY candidate.sequence LIMIT ?)`
     )
     const rows = this.db
       .prepare(
@@ -157,6 +161,9 @@ export function routeForeignDirectMessagesToOwnedMailboxes(
         .run(mailboxHandle, directHandle, ...ids)
     }
     this.db.exec('COMMIT')
+    for (const [mailboxHandle, ids] of idsByMailbox) {
+      noteRoutedMessagesToRunMailbox(this, mailboxHandle, ids)
+    }
     return {
       routedCount: page.length,
       hasMore: rows.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT,

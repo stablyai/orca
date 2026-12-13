@@ -1,7 +1,5 @@
-import {
-  recordHiddenRendererPtyDataDrop,
-  shouldDropHiddenRendererPtyData
-} from './pty-hidden-delivery-gate'
+import { shouldDropHiddenRendererPtyData } from './pty-hidden-delivery-gate'
+import { advanceEscapeBoundary } from './pty-escape-boundary'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
 import { activeRendererPtys } from './visibility-state'
 import {
@@ -10,9 +8,10 @@ import {
   PTY_BATCH_FLUSH_MAX_WRITES,
   PTY_DISPATCHER_READY_WATCHDOG_MS
 } from './constants'
-import { getDroppedMode2031RendererData, getDroppedSynchronizedOutputRendererData } from './pending'
-import { resolveSynchronizedOutputSafeSplit } from '../../../../shared/terminal-synchronized-output-scan'
+import { makeDroppedOutputPayload } from './pending'
+import { pendingPtyDataLength, takePendingPtyFlushSlice } from './pending-pty-chunks'
 import { makePtyDataPayload, sendModelRestoreNeededMarker, sendPtyDataToRenderer } from './payload'
+import { dropHiddenPendingPtyData } from './hidden-transition'
 import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
 import type { PtyIpcSession } from '../session'
 
@@ -104,12 +103,15 @@ export function flushPendingData(session: PtyIpcSession): void {
       }
       const { id, pending } = selection
       // The model already owns hidden bytes; discard delivery and restore from its snapshot on reveal.
-      if (shouldDropHiddenRendererPtyData(id, settings)) {
+      if (
+        shouldDropHiddenRendererPtyData(id, settings) &&
+        !(pending.droppedOutput === true && pending.data)
+      ) {
         session.pendingData.remove(selection)
         session.pendingOverflowMarkedPtys.delete(id)
         session.updateProducerFlowControl(id)
-        const drop = recordHiddenRendererPtyDataDrop(id, pending.data.length)
-        warnIfDroppingHiddenBytesForVisiblePty(session, id, pending.data.length)
+        const drop = dropHiddenPendingPtyData(session, id, pending)
+        warnIfDroppingHiddenBytesForVisiblePty(session, id, pendingPtyDataLength(pending))
         if (drop.shouldEmitRestoreMarker) {
           sendModelRestoreNeededMarker(
             session,
@@ -129,38 +131,34 @@ export function flushPendingData(session: PtyIpcSession): void {
         session.pendingData.remove(selection)
         session.updateProducerFlowControl(id)
         // A pending-cap gap requires snapshot repaint; only salvaged query bytes remain in data.
-        if (
-          !sendPtyDataToRenderer(session, id, {
-            id,
-            // Release DEC 2026 before salvaged partial mode-2031 CSI so a later ESC cannot abort it.
-            data:
-              pending.data +
-              getDroppedSynchronizedOutputRendererData(pending) +
-              getDroppedMode2031RendererData(pending),
-            droppedOutput: true
-          })
-        ) {
+        if (!sendPtyDataToRenderer(session, id, makeDroppedOutputPayload(id, pending))) {
           sendFailed = true
           break
         }
         writes++
         continue
       }
-      const { data } = pending
       const indivisible = pending.transformed === true
       // Keep synchronized frames intact or xterm holds painting until the closing escape or its timeout.
-      const splitAt = indivisible
-        ? data.length
-        : resolveSynchronizedOutputSafeSplit(data, PTY_BATCH_FLUSH_CHUNK_CHARS)
-      const chunk = indivisible ? data : data.slice(0, splitAt)
-      const remaining = indivisible ? '' : data.slice(splitAt)
-      if (remaining) {
-        const nextPending: PendingPtyData = { data: remaining }
+      const { chunk, remainder } = takePendingPtyFlushSlice(
+        pending,
+        PTY_BATCH_FLUSH_CHUNK_CHARS,
+        indivisible
+      )
+      if (remainder) {
+        const nextPending: PendingPtyData = remainder
         if (typeof pending.startSeq === 'number') {
           nextPending.startSeq = pending.startSeq + chunk.length
         }
         if (pending.containsBackgroundOutput === true) {
           nextPending.containsBackgroundOutput = true
+        }
+        const remainderEscapeBoundary = advanceEscapeBoundary(
+          pending.startEscapeBoundary === undefined ? '' : pending.startEscapeBoundary,
+          chunk
+        )
+        if (remainderEscapeBoundary !== '') {
+          nextPending.startEscapeBoundary = remainderEscapeBoundary
         }
         session.pendingData.replaceWithRemainder(selection, nextPending)
       } else {
@@ -177,7 +175,8 @@ export function flushPendingData(session: PtyIpcSession): void {
           pending.startSeq,
           pending.containsBackgroundOutput,
           pending.rawLength,
-          pending.transformed
+          pending.transformed,
+          pending.startEscapeBoundary
         )
       )
       if (!sent) {

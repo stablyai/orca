@@ -1,19 +1,17 @@
-import type { IPtyProvider, PtySpawnResult } from '../../../providers/pty-provider-contract'
-import { LocalPtyProvider } from '../../../providers/local-pty-provider'
-import { makePaneKey, isTerminalLeafId } from '../../../../shared/stable-pane-id'
-import { isValidTerminalTabId } from '../../../../shared/terminal-tab-id'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { makePaneKey, isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
+import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import {
   routesFreshSpawnsToLocalProvider,
   beginPtySpawnForWorktree
 } from '../host-env/fresh-spawn-routing'
 import { makePaneSpawnReservationKey } from '../pane/spawn-reservation'
-import {
-  assemblePtySpawnEnvDeletions,
-  assemblePtySpawnLaunchOptions,
-  seedPtySpawnSize
-} from '../spawn-options-assembly'
-import type { RuntimePtySpawnState } from './spawn-state'
-import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'
+import { assemblePtySpawnLaunchOptions, seedPtySpawnSize } from '../spawn/spawn-options-assembly'
+import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
+import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-state'
+import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/native-account-launch'
 
 export async function buildRuntimePtySpawnOptions(
   ctx: RuntimePtySpawnState
@@ -44,14 +42,6 @@ export async function buildRuntimePtySpawnOptions(
     settings
   })
   ctx.env = deletions.env
-  await prepareAntigravityAccountForLaunch({
-    launchAgent: args.launchAgent,
-    command: ctx.launchCommand,
-    connectionId: args.connectionId,
-    isWsl: ctx.codexSelectionTarget.runtime === 'wsl',
-    env: ctx.env,
-    envToDelete: deletions.envToDelete
-  })
   ctx.materializedPaneKey = ctx.hostSessionBinding
     ? makePaneKey(ctx.hostSessionBinding.tabId, ctx.hostSessionBinding.leafId)
     : null
@@ -74,34 +64,59 @@ export async function buildRuntimePtySpawnOptions(
     prevalidatedCwd: ctx.prevalidatedCwd,
     isDaemonHostSpawn: ctx.isDaemonHostSpawn,
     preAdoptedStablePane: ctx.preAdoptedStablePane !== null,
-    isNewSession: ctx.isNewDaemonSession,
+    isNewSession: ctx.ownsNewIncarnation,
     codexRuntime: ctx.codexSelectionTarget.runtime,
     expectedWslDistro: ctx.expectedWslDistro,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     selectedCodexHomePath: ctx.selectedCodexHomePath,
     shellOverride: ctx.daemonShellOverride,
+    gitBashAvailable: ctx.gitBashAvailable,
     paneKey: ctx.spawnIdentityPaneKey,
     sessionId: ctx.sessionId,
     spawnIntent: ctx.preAdoptedStablePane ? undefined : args.spawnIntent,
     historyIsolationEnabled,
+    headlessHost: ctx.deps.runtime?.servesWithoutWindow?.() === true,
     getSettings: ctx.deps.getSettings,
     store: ctx.deps.store,
     claudeAuth: ctx.claudeAuth
   })
   ctx.spawnOptions = launch.spawnOptions
   ctx.env = launch.env
+  if (launch.env) {
+    ctx.deps.runtime?.shareClaudeAgentTeamsLeadMcpEnv(launch.env)
+  }
   ctx.launchCommand = launch.launchCommand
-  const seeded = seedPtySpawnSize({
+  ctx.terminalMcp = launch.terminalMcp
+  ctx.antigravityAccountNotice = ctx.preAdoptedStablePane
+    ? undefined
+    : await prepareAntigravityAccountForSpawnOptions({
+        launchAgent: args.launchAgent,
+        command:
+          launch.spawnOptions.command ??
+          args.command ??
+          launch.launchCommand ??
+          args.launchConfig?.agentCommand,
+        connectionId: args.connectionId,
+        isWsl: ctx.codexSelectionTarget.runtime === 'wsl',
+        env: launch.env,
+        envToDelete: deletions.envToDelete,
+        isDaemonHostSpawn: ctx.isDaemonHostSpawn,
+        spawnOptions: launch.spawnOptions,
+        onAccountPrepared: (accountId, selectionRevision) => {
+          ctx.antigravityLaunchAccountId = accountId
+          ctx.antigravityLaunchSelectionRevision = selectionRevision
+        }
+      })
+  ctx.provisionalPtySize = seedPtySpawnSize({
     sessionId: ctx.sessionId,
     sessionAppId: ctx.effectiveSessionAppId,
-    isFreshSessionId: ctx.isNewDaemonSession,
-    // Runtime requests are measured; only cached geometry can outrank them here.
+    isFreshSessionId: ctx.ownsNewIncarnation,
+    // Host requests, including defaults, are intentional; only a live cached grid outranks them.
     requestIsUnmeasured: false,
+    startGridUnmeasured: args.startGridUnmeasured === true,
     cols: args.cols,
     rows: args.rows
   })
-  ctx.hadSessionSizeBeforeAttach = seeded.hadSessionSizeBeforeAttach
-  ctx.sessionSizeBeforeAttach = seeded.sessionSizeBeforeAttach
   if (
     !ctx.preAdoptedStablePane &&
     args.agentSessionEnsure &&
@@ -123,8 +138,17 @@ export async function buildRuntimePtySpawnOptions(
   if (!ctx.preAdoptedStablePane && args.agentSessionCreateOperationId) {
     ctx.spawnOptions.agentSessionCreateOperationId = args.agentSessionCreateOperationId
   }
+  if (!ctx.preAdoptedStablePane && args.historySeed) {
+    ctx.spawnOptions.historySeed = args.historySeed
+  }
   if (args.signal) {
     ctx.spawnOptions.signal = args.signal
+  }
+  if (isRuntimeWslBackgroundStart(ctx)) {
+    ctx.spawnOptions.wslBackgroundStart = true
+  }
+  if (ctx.wslHoldReadAnchor !== undefined) {
+    ctx.spawnOptions.wslHoldReadAnchor = ctx.wslHoldReadAnchor
   }
   if (
     args.onPtySpawnCommitted &&
@@ -151,10 +175,7 @@ export async function buildRuntimePtySpawnOptions(
   ctx.stablePaneBindingPersisted = false
   ctx.rejectedRegistrationCandidate = null
   ctx.pendingRegistrationPtyId = null
-  // Carry renderer-domain sequence reconciliation into the reply beside proven kitty flags.
-  ctx.reconciledSnapshotSeq = null
-  // Bytes arriving during spawn can postdate proven flags; preserve any negotiation scanned live.
-  ctx.snapshotKittyFlagsCoverReconciledSeq = true
+  ctx.provedSnapshotSeq = undefined
   ctx.preparedProvisionalExecutionContext = false
 
   return null

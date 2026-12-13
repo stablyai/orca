@@ -1,11 +1,31 @@
+import type { IUnicodeHandling } from '@xterm/xterm'
+import type { XtermUnicodeServiceCore } from '../../../../src/shared/terminal/appearance/terminal-unicode-provider'
+
 // Describe only xterm members the document consumes; native globals and embedded imports satisfy the same seam.
 
 export type TerminalOscLinkService = { getLinkData?: (id: number) => { uri?: string } | undefined }
 
-export type TerminalDocumentCore = {
+export type TerminalDocumentCore = XtermUnicodeServiceCore & {
   _renderService?: { dimensions?: { css: { cell: { height: number; width: number } } } }
   _oscLinkService?: TerminalOscLinkService
   _inputHandler?: { _oscLinkService?: TerminalOscLinkService }
+  coreService?: {
+    decPrivateModes?: {
+      cursorStyle?: 'block' | 'underline' | 'bar'
+    }
+  }
+  _coreBrowserService?: {
+    isFocused?: boolean
+  }
+  _themeService?: {
+    colors?: {
+      foreground?: { css?: string }
+      background?: { css?: string }
+      cursor?: { css?: string }
+      cursorAccent?: { css?: string }
+      ansi?: readonly ({ css?: string } | undefined)[]
+    }
+  }
 }
 
 export type TerminalInitialOscLink = {
@@ -20,18 +40,29 @@ export type TerminalInitialOscLink = {
 export type TerminalDocumentCell = {
   getChars?: () => string
   getWidth?: () => number
+  isFgDefault?: () => boolean
+  isFgRGB?: () => boolean
+  isFgPalette?: () => boolean
+  getFgColor?: () => number
   isBgDefault: () => boolean
   isBgRGB?: () => boolean
+  isBgPalette?: () => boolean
   getBgColor?: () => number
   extended?: { urlId?: number }
   isInverse: () => number
+  isInvisible?: () => number
+  isBold?: () => number
+  isItalic?: () => number
+  isDim?: () => number
   isUnderline?: () => number
+  getUnderlineStyle?: () => number
   isStrikethrough?: () => number
   isOverline?: () => number
 }
 
 export type TerminalDocumentLine = {
   readonly length: number
+  readonly isWrapped: boolean
   translateToString: (trimRight: boolean, startColumn?: number, endColumn?: number) => string
   getCell?: (x: number, cell?: TerminalDocumentCell) => TerminalDocumentCell | undefined
 }
@@ -40,6 +71,7 @@ export type TerminalDocumentBuffer = {
   readonly length: number
   readonly viewportY: number
   readonly baseY: number
+  readonly cursorX?: number
   readonly cursorY: number
   readonly type: string
   getNullCell?: () => TerminalDocumentCell
@@ -52,12 +84,21 @@ export type TerminalDocumentTerminalOptions = {
   theme: TerminalDocumentTheme
   minimumContrastRatio: number
   fontSize: number
+  fontFamily: string
+  fontWeight: string
+  fontWeightBold: string
+  drawBoldTextInBrightColors?: boolean
+  cursorStyle?: 'block' | 'underline' | 'bar'
+  cursorInactiveStyle?: 'outline' | 'block' | 'bar' | 'underline' | 'none'
+  cursorWidth?: number
+  lineHeight: number
+  scrollback: number
 }
 
 export type TerminalDocumentTerminal = {
   readonly cols: number
   readonly rows: number
-  readonly buffer: { readonly active: TerminalDocumentBuffer }
+  readonly buffer: { readonly active: TerminalDocumentBuffer; readonly normal?: { length: number } }
   options: TerminalDocumentTerminalOptions
   write: (data: string, callback?: () => void) => void
   open: (element: HTMLElement) => void
@@ -68,19 +109,22 @@ export type TerminalDocumentTerminal = {
   getSelection?: () => string
   select: (col: number, row: number, length: number) => void
   clearSelection: () => void
-  readonly unicode: { activeVersion: string }
+  readonly unicode: IUnicodeHandling
   attachCustomKeyEventHandler: (handler: () => boolean) => void
   onData: (listener: (data: string) => void) => TerminalDocumentDisposable
   readonly parser?: {
     registerOscHandler: (
       ident: number,
       callback: (data: string) => boolean
-    ) => TerminalDocumentDisposable
+    ) => { dispose: () => void }
   }
   readonly textarea?: {
     readOnly: boolean
     tabIndex: number
     setAttribute: (name: string, value: string) => void
+    addEventListener?: (type: string, listener: () => void) => void
+    removeEventListener?: (type: string, listener: () => void) => void
+    ownerDocument?: { defaultView?: Window | null } | null
   }
   readonly element?: HTMLElement
   readonly _core?: TerminalDocumentCore
@@ -88,6 +132,8 @@ export type TerminalDocumentTerminal = {
     bracketedPasteMode?: boolean
     mouseTrackingMode?: string
     applicationCursorKeysMode?: boolean
+    showCursor?: boolean
+    synchronizedOutputMode?: boolean
   }
   onLineFeed?: (listener: () => void) => TerminalDocumentDisposable
   onScroll?: (listener: () => void) => TerminalDocumentDisposable

@@ -1,0 +1,38 @@
+name: Journal file lock
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - 'native/journal-file-lock/**'
+      - 'config/scripts/native-build/build-journal-file-lock.mjs'
+      - 'src/main/native-chat/agent-session-journal/journal-legacy*'
+      - 'src/main/native-chat/agent-session-journal/database/journal-legacy*'
+      - '.github/workflows/journal-file-lock.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: journal-file-lock-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  lock:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          node-version: '24'
+      - run: node config/scripts/native-build/build-journal-file-lock.mjs
+      - run: node node_modules/vitest/vitest.mjs run --config config/vitest.config.ts src/main/native-chat/agent-session-journal/journal-legacy-file-lock.test.ts src/main/native-chat/agent-session-journal/journal-legacy-retirement.test.ts
+        env:
+          ORCA_BACKGROUND_LAUNCH: '1'
+          ORCA_JOURNAL_NATIVE_LOCK_TEST: '1'

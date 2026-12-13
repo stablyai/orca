@@ -1,12 +1,14 @@
-import { closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
+import { open, readFile, stat } from 'node:fs/promises'
+import { ClaudeContinuationReads } from './claude-continuation-reads'
 import path from 'node:path'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
-} from '../agent-session-resume'
+} from '../agent-session/lifecycle/agent-session-resume'
 import type { AgentHookEventPayload } from './listener-event'
-import { scanFileRegionsBackward } from './reverse-file-region-scan'
+import { scanFileRegionsBackwardAsync } from './reverse-file-region-scan'
 import { TRANSCRIPT_CHUNK_BYTES } from './transcript-reader'
+import { isCompletedClaudeTurn } from './providers/claude/transcripts/claude-completed-turn'
 
 const FIRST_SCAN_BYTES = 1024 * 1024
 // Why: a rescan reads only what was appended, plus enough to re-read a line split at the old end.
@@ -16,7 +18,6 @@ const MAX_CONTINUATION_HOPS = 8
 const MAX_REMEMBERED_ENTRIES = 256
 // Claude Code accepts only this shape for continuedInSessionId; it also keeps ids out of path joins.
 // Claude Code skips tagged text (commands, reminders) and interrupt markers when finding prompts.
-const NOT_A_PROMPT = /^\s*<[a-z][\w-]*[\s>]|^\[Request interrupted by user/
 const CLAUDE_SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
@@ -30,23 +31,37 @@ export class ClaudeSessionContinuationTracker {
   /** A session `/clear` started inside a job → that job's first session, which names its state dir. */
   private readonly jobSessionBySession = new Map<string, string>()
 
-  resolve(session: AgentProviderSessionMetadata): AgentProviderSessionMetadata | null {
+  readonly requests = new ClaudeContinuationReads()
+
+  resolve(
+    session: AgentProviderSessionMetadata,
+    current: () => boolean = () => true,
+    paneKey = session.transcriptPath ?? session.id
+  ): Promise<AgentProviderSessionMetadata | null> {
+    return this.requests.run(paneKey, current, (valid) => this.resolveSession(session, valid))
+  }
+
+  private async resolveSession(
+    session: AgentProviderSessionMetadata,
+    valid: () => boolean
+  ): Promise<AgentProviderSessionMetadata | null> {
     const visited = new Set([session.id])
     let current = session
-    for (let hop = 0; hop < MAX_CONTINUATION_HOPS; hop++) {
-      const next = this.findNextSession(current)
+    for (let hop = 0; hop < MAX_CONTINUATION_HOPS && valid(); hop++) {
+      const next = await this.findNextSession(current, valid)
       if (!next || visited.has(next.id)) {
         break
       }
       visited.add(next.id)
       current = next
     }
-    return current === session ? null : current
+    return current === session || !valid() ? null : current
   }
 
-  private findNextSession(
-    session: AgentProviderSessionMetadata
-  ): AgentProviderSessionMetadata | null {
+  private async findNextSession(
+    session: AgentProviderSessionMetadata,
+    valid: () => boolean
+  ): Promise<AgentProviderSessionMetadata | null> {
     const transcriptPath = session.transcriptPath
     if (session.key !== 'session_id' || !transcriptPath?.endsWith('.jsonl')) {
       return null
@@ -54,14 +69,17 @@ export class ClaudeSessionContinuationTracker {
     // Why before the size memo: after `/clear` the old transcript stops growing, so only the job's
     // state says where the conversation went.
     const jobSessionId = this.jobSessionBySession.get(session.id) ?? session.id
-    const cleared = resolveClearedJobSession(transcriptPath, jobSessionId, session)
+    const cleared = await resolveClearedJobSession(transcriptPath, jobSessionId, session)
+    if (!valid()) {
+      return null
+    }
     if (cleared) {
       remember(this.jobSessionBySession, cleared.id, jobSessionId)
       return cleared
     }
     let size: number
     try {
-      size = statSync(transcriptPath).size
+      size = (await stat(transcriptPath)).size
     } catch {
       return null
     }
@@ -69,13 +87,24 @@ export class ClaudeSessionContinuationTracker {
     let pointer = scan?.pointer
     if (scan?.size !== size) {
       const isRescan = scan !== undefined && scan.size < size
-      const found = readContinuationPointer(
+      const found = await readContinuationPointer(
         transcriptPath,
         session.id,
-        isRescan ? size - scan.size + RESCAN_OVERLAP_BYTES : FIRST_SCAN_BYTES
+        isRescan
+          ? Math.min(FIRST_SCAN_BYTES, size - scan.size + RESCAN_OVERLAP_BYTES)
+          : FIRST_SCAN_BYTES,
+        valid
       )
+      if (!valid()) {
+        return null
+      }
       // Why keep the old pointer on an empty rescan: only the appended bytes were read.
-      pointer = found === undefined && isRescan ? scan.pointer : (found ?? undefined)
+      pointer =
+        found === undefined &&
+        isRescan &&
+        size - scan.size + RESCAN_OVERLAP_BYTES <= FIRST_SCAN_BYTES
+          ? scan.pointer
+          : (found ?? undefined)
       remember(this.scanByTranscript, transcriptPath, { size, pointer })
     }
     // Why retry a remembered pointer: its fork may reach disk after the old file stops growing.
@@ -97,11 +126,12 @@ function remember<V>(map: Map<string, V>, key: string, value: V): void {
 
 /** The fork a pane's Claude row should now point at. A fork another pane reports belongs to that
  *  pane, whose own hooks keep it current. */
-export function resolvePaneClaudeContinuation(
+export async function resolvePaneClaudeContinuation(
   tracker: ClaudeSessionContinuationTracker,
   rows: ReadonlyMap<string, AgentHookEventPayload>,
-  paneKey: string
-): AgentProviderSessionMetadata | null {
+  paneKey: string,
+  current: () => boolean = () => true
+): Promise<AgentProviderSessionMetadata | null> {
   const row = rows.get(paneKey)
   if (
     !row?.providerSession ||
@@ -111,7 +141,14 @@ export function resolvePaneClaudeContinuation(
   ) {
     return null
   }
-  const next = tracker.resolve(row.providerSession)
+  const next = await tracker.resolve(
+    row.providerSession,
+    () => current() && rows.get(paneKey) === row,
+    paneKey
+  )
+  if (rows.get(paneKey) !== row) {
+    return null
+  }
   if (!next) {
     return null
   }
@@ -136,79 +173,57 @@ function parseRecord(line: string): Record<string, unknown> | undefined {
 
 /** The newest pointer out of `sessionId`, or null when a later turn continued this session
  *  instead (close to Claude Code's own reader); undefined when the scan saw neither. */
-function readContinuationPointer(
+async function readContinuationPointer(
   transcriptPath: string,
   sessionId: string,
-  maxScanBytes: number
-): string | null | undefined {
-  return scanFileRegionsBackward<{ pointer: string | null }>(
-    transcriptPath,
-    { chunkBytes: TRANSCRIPT_CHUNK_BYTES, maxScanBytes },
-    (region) => {
-      const lines = region.toString('utf8').split('\n')
-      for (let index = lines.length - 1; index >= 0; index--) {
-        const text = lines[index]
-        if (
-          !text.includes('"continued-in"') &&
-          !text.includes('"type":"user"') &&
-          !text.includes('"type":"assistant"')
-        ) {
-          continue
+  maxScanBytes: number,
+  valid: () => boolean
+): Promise<string | null | undefined> {
+  return (
+    await scanFileRegionsBackwardAsync<{ pointer: string | null }>(
+      transcriptPath,
+      { chunkBytes: TRANSCRIPT_CHUNK_BYTES, maxScanBytes },
+      (region) => {
+        const lines = region.toString('utf8').split('\n')
+        for (let index = lines.length - 1; index >= 0; index--) {
+          const text = lines[index]
+          if (
+            !text.includes('"continued-in"') &&
+            !text.includes('"type":"user"') &&
+            !text.includes('"type":"assistant"')
+          ) {
+            continue
+          }
+          const record = parseRecord(text.trim())
+          if (
+            record?.type === 'continued-in' &&
+            record.sessionId === sessionId &&
+            isClaudeSessionId(record.continuedInSessionId)
+          ) {
+            return { pointer: record.continuedInSessionId }
+          }
+          if (record && isCompletedClaudeTurn(record)) {
+            return { pointer: null }
+          }
         }
-        const record = parseRecord(text.trim())
-        if (
-          record?.type === 'continued-in' &&
-          record.sessionId === sessionId &&
-          isClaudeSessionId(record.continuedInSessionId)
-        ) {
-          return { pointer: record.continuedInSessionId }
-        }
-        if (record && isCompletedTurn(record)) {
-          return { pointer: null }
-        }
-      }
-      return undefined
-    }
+        return undefined
+      },
+      valid
+    )
   )?.pointer
-}
-
-/** A real prompt or a finished, non-error reply: the old session went on after any older pointer. */
-function isCompletedTurn(record: Record<string, unknown>): boolean {
-  const message = record.message
-  const fields =
-    typeof message === 'object' && message !== null && !Array.isArray(message)
-      ? Object.fromEntries(Object.entries(message))
-      : {}
-  if (record.type === 'assistant') {
-    return record.isApiErrorMessage !== true && typeof fields.stop_reason === 'string'
-  }
-  if (record.type !== 'user' || record.isMeta === true || record.isCompactSummary === true) {
-    return false
-  }
-  const content: unknown = fields.content
-  const texts: unknown[] = typeof content === 'string' ? [content] : []
-  if (Array.isArray(content)) {
-    if (content.some((block) => block?.type === 'tool_result')) {
-      return false
-    }
-    texts.push(...content.filter((block) => block?.type === 'text').map((block) => block.text))
-  }
-  return texts.some(
-    (text) => typeof text === 'string' && text.trim() !== '' && !NOT_A_PROMPT.test(text)
-  )
 }
 
 function isClaudeSessionId(value: unknown): value is string {
   return typeof value === 'string' && CLAUDE_SESSION_ID.test(value)
 }
 
-function resolveForkedSession(
+async function resolveForkedSession(
   transcriptPath: string,
   forkedSessionId: string,
   cwd: string | undefined
-): AgentProviderSessionMetadata | null {
-  const forkedPath = findForkedTranscript(transcriptPath, forkedSessionId)
-  if (!forkedPath || !forkHeadNamesSession(forkedPath, forkedSessionId)) {
+): Promise<AgentProviderSessionMetadata | null> {
+  const forkedPath = await findForkedTranscript(transcriptPath, forkedSessionId)
+  if (!forkedPath || !(await forkHeadNamesSession(forkedPath, forkedSessionId))) {
     return null
   }
   return normalizeAgentProviderSession({
@@ -220,29 +235,37 @@ function resolveForkedSession(
 }
 
 /** The fork lives beside the old transcript; the job's state names it when the file is not `<id>.jsonl`. */
-function findForkedTranscript(transcriptPath: string, sessionId: string): string | undefined {
+async function findForkedTranscript(
+  transcriptPath: string,
+  sessionId: string
+): Promise<string | undefined> {
   const byId = path.join(path.dirname(transcriptPath), `${sessionId}.jsonl`)
-  if (isFile(byId)) {
+  if (await isFile(byId)) {
     return byId
   }
-  const state = readJobState(transcriptPath, sessionId)
-  return state && isSiblingFile(transcriptPath, state.linkScanPath) ? state.linkScanPath : undefined
+  const state = await readJobState(transcriptPath, sessionId)
+  return state &&
+    isSiblingTranscript(transcriptPath, state.linkScanPath) &&
+    (await isFile(state.linkScanPath))
+    ? state.linkScanPath
+    : undefined
 }
 
 /** `/clear` inside a job starts a new transcript without writing `continued-in`; the job's state
  *  keeps its first session id and names the current one as `resumeSessionId`. */
-function resolveClearedJobSession(
+async function resolveClearedJobSession(
   transcriptPath: string,
   jobSessionId: string,
   session: AgentProviderSessionMetadata
-): AgentProviderSessionMetadata | null {
-  const state = readJobState(transcriptPath, jobSessionId)
+): Promise<AgentProviderSessionMetadata | null> {
+  const state = await readJobState(transcriptPath, jobSessionId)
   if (
     !state ||
     !isClaudeSessionId(state.resumeSessionId) ||
     state.resumeSessionId === session.id ||
-    !isSiblingFile(transcriptPath, state.linkScanPath) ||
-    !forkHeadNamesSession(state.linkScanPath, state.resumeSessionId)
+    !isSiblingTranscript(transcriptPath, state.linkScanPath) ||
+    !(await isFile(state.linkScanPath)) ||
+    !(await forkHeadNamesSession(state.linkScanPath, state.resumeSessionId))
   ) {
     return null
   }
@@ -257,7 +280,10 @@ function resolveClearedJobSession(
 type JobState = { linkScanPath: unknown; resumeSessionId: unknown }
 
 /** <config>/projects/<cwd slug>/<id>.jsonl → <config>/jobs/<first 8 of id>/state.json, when it is this session's job. */
-function readJobState(transcriptPath: string, sessionId: string): JobState | undefined {
+async function readJobState(
+  transcriptPath: string,
+  sessionId: string
+): Promise<JobState | undefined> {
   if (!isClaudeSessionId(sessionId)) {
     return undefined
   }
@@ -265,7 +291,7 @@ function readJobState(transcriptPath: string, sessionId: string): JobState | und
   const statePath = path.join(configDir, 'jobs', sessionId.slice(0, 8), 'state.json')
   let state: Record<string, unknown> | undefined
   try {
-    state = parseRecord(readFileSync(statePath, 'utf8'))
+    state = parseRecord(await readFile(statePath, 'utf8'))
   } catch {
     return undefined
   }
@@ -274,35 +300,34 @@ function readJobState(transcriptPath: string, sessionId: string): JobState | und
     : undefined
 }
 
-function isSiblingFile(transcriptPath: string, candidate: unknown): candidate is string {
+function isSiblingTranscript(transcriptPath: string, candidate: unknown): candidate is string {
   return (
     typeof candidate === 'string' &&
     path.dirname(candidate) === path.dirname(transcriptPath) &&
     isClaudeSessionId(path.basename(candidate, '.jsonl')) &&
-    path.extname(candidate) === '.jsonl' &&
-    isFile(candidate)
+    path.extname(candidate) === '.jsonl'
   )
 }
 
-function isFile(filePath: string): boolean {
+async function isFile(filePath: string): Promise<boolean> {
   try {
-    return statSync(filePath).isFile()
+    return (await stat(filePath)).isFile()
   } catch {
     return false
   }
 }
 
 /** The fork's own records must carry the new id; a stray file under that name proves nothing. */
-function forkHeadNamesSession(forkedPath: string, sessionId: string): boolean {
+async function forkHeadNamesSession(forkedPath: string, sessionId: string): Promise<boolean> {
   let head: string
   try {
-    const fd = openSync(forkedPath, 'r')
+    const handle = await open(forkedPath, 'r')
     try {
       const buffer = Buffer.alloc(FORK_HEAD_SCAN_BYTES)
-      const read = readSync(fd, buffer, 0, FORK_HEAD_SCAN_BYTES, 0)
+      const { bytesRead: read } = await handle.read(buffer, 0, FORK_HEAD_SCAN_BYTES, 0)
       head = buffer.subarray(0, read).toString('utf8')
     } finally {
-      closeSync(fd)
+      await handle.close()
     }
   } catch {
     return false

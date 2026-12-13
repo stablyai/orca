@@ -2,29 +2,29 @@ import type {
   Project,
   ProjectHostSetup,
   ProjectHostSetupExistingFolderArgs
-} from '../../../../shared/project-types'
-import type { Repo } from '../../../../shared/repo-types'
-import {
-  projectHostSetupProjectionFromRepos,
-  type ProjectHostSetupProjection
-} from '../../../../shared/project-host-setup-projection'
+} from '../../../../shared/project/project-types'
+import type { DeferredCatalogIcons } from '../../../../shared/repository/appearance/deferred-catalog-icons'
+import type { ProjectHostSetupProjection } from '../../../../shared/project/host-setup/project-host-setup-projection'
 import {
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY
-} from '../../../../shared/protocol-version'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
+} from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
-  assertRuntimeEnvironmentCapability,
-  callRuntimeRpc
-} from '../../runtime/runtime-rpc-client'
-import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
-import { adoptEndpointProjectCatalog } from '../../../../shared/endpoint-catalog-adoption'
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { assertRuntimeEnvironmentCapability } from '../../runtime/rpc/compatibility/runtime-capability-proof'
+import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { adoptEndpointProjectCatalog } from '../../../../shared/project/catalog/endpoint-catalog-adoption'
 import {
   SERVER_SSH_PROJECT_ADD_UNAVAILABLE_MESSAGE,
+  sshHostWithoutServerMessage,
   type ProjectHostSetupTarget
-} from '../../../../shared/project-host-setup-target'
-import { isWebClientLocation } from '@/lib/web-client-location'
+} from '../../../../shared/project/host-setup/project-host-setup-target'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { AppState } from '../types'
+import { findSoleHostCopy } from '../../../../shared/worktree/host-qualified-identity'
 
 export function getProjectSetupRuntimeTarget(
   hostId: ProjectHostSetupExistingFolderArgs['hostId']
@@ -33,6 +33,13 @@ export function getProjectSetupRuntimeTarget(
   return parsedHost?.kind === 'runtime'
     ? { kind: 'environment', environmentId: parsedHost.environmentId }
     : { kind: 'local' }
+}
+
+/** Null for SSH hosts: setup refuses them before a folder check could matter. */
+export function getProjectCloneCheckTarget(
+  hostId: ProjectHostSetupExistingFolderArgs['hostId']
+): RuntimeClientTarget | null {
+  return parseExecutionHostId(hostId)?.kind === 'ssh' ? null : getProjectSetupRuntimeTarget(hostId)
 }
 
 // Why before dispatch: no process sets up `ssh:` hosts (managed ones are `runtime:`), and a
@@ -45,11 +52,23 @@ export function assertNotSshProjectHost(
   if (parsed?.kind !== 'ssh') {
     return
   }
-  throw new Error(
-    isPairedServerSshTarget(state, parsed.targetId)
-      ? SERVER_SSH_PROJECT_ADD_UNAVAILABLE_MESSAGE
-      : `SSH connection "${parsed.targetId}" not found or not connected`
+  if (isPairedServerSshTarget(state, parsed.targetId)) {
+    throw new Error(SERVER_SSH_PROJECT_ADD_UNAVAILABLE_MESSAGE)
+  }
+  throw new SshProjectHostWithoutServerError(
+    parsed.targetId,
+    state.sshTargetLabels.get(parsed.targetId) || parsed.targetId
   )
+}
+
+/** This computer's SSH host has no Orca server yet; Connect sets one up. */
+export class SshProjectHostWithoutServerError extends Error {
+  constructor(
+    readonly targetId: string,
+    hostLabel: string
+  ) {
+    super(sshHostWithoutServerMessage(hostLabel))
+  }
 }
 
 /**
@@ -83,10 +102,13 @@ async function assertProjectHostSetupRuntimeCapability(target: RuntimeClientTarg
   )
 }
 
+// Older hosts send both sets of uploads. Keep the combined reply budget of two sequential reads.
+export const CATALOG_READ_TIMEOUTS = { timeoutMs: 15_000, responseTimeoutMs: 30_000 }
+
 export async function fetchProjectHostSetupCompatibility(
   target: RuntimeClientTarget,
-  repos: readonly Repo[]
-): Promise<ProjectHostSetupProjection> {
+  params?: { deferInlineIcons: true }
+): Promise<(ProjectHostSetupProjection & DeferredCatalogIcons) | null> {
   try {
     if (target.kind === 'local') {
       const projectsApi = (
@@ -108,17 +130,26 @@ export async function fetchProjectHostSetupCompatibility(
     }
     await assertProjectHostSetupRuntimeCapability(target)
     const [projectResponse, setupResponse] = await Promise.all([
-      callRuntimeRpc<{ projects: Project[] }>(target, 'project.list', undefined, {
-        timeoutMs: 15_000
-      }),
-      callRuntimeRpc<{ setups: ProjectHostSetup[] }>(target, 'projectHostSetup.list', undefined, {
-        timeoutMs: 15_000
-      })
+      callRuntimeRpc<{ projects: Project[] } & DeferredCatalogIcons>(
+        target,
+        'project.list',
+        params,
+        CATALOG_READ_TIMEOUTS
+      ),
+      callRuntimeRpc<{ setups: ProjectHostSetup[] }>(
+        target,
+        'projectHostSetup.list',
+        undefined,
+        CATALOG_READ_TIMEOUTS
+      )
     ])
-    return adoptEndpointProjectCatalog(target, projectResponse.projects, setupResponse.setups)
+    return {
+      ...adoptEndpointProjectCatalog(target, projectResponse.projects, setupResponse.setups),
+      deferredIcons: projectResponse.deferredIcons
+    }
   } catch {
-    // Why: newer clients must hydrate against older runtimes that only know repo.list; derive the transitional model locally.
-    return projectHostSetupProjectionFromRepos(repos)
+    // Older runtimes only know repo.list.
+    return null
   }
 }
 
@@ -156,13 +187,17 @@ export async function prepareProjectHostSetupMutation<T extends ProjectHostSetup
   setups: readonly ProjectHostSetup[],
   args: T
 ): Promise<{ target: RuntimeClientTarget; hostArgs: T }> {
-  const setup = setups.find(
+  const matches = setups.filter(
     (entry) =>
       entry.id === args.setupId && (args.hostId === undefined || entry.hostId === args.hostId)
   )
+  const setup = findSoleHostCopy(matches, (entry) => entry.hostId)
   if (!setup && args.hostId !== undefined) {
     // Why: an id-only fallback could land on a same-id setup of another host.
     throw new Error(`Project host setup not found on ${args.hostId}: ${args.setupId}`)
+  }
+  if (!setup && matches.length > 0) {
+    throw new Error(`Project host setup ${args.setupId} exists on several hosts; name one`)
   }
   const target = setup ? getProjectSetupRuntimeTarget(setup.hostId) : { kind: 'local' as const }
   await assertProjectHostSetupMutationRuntimeCapabilities(target)

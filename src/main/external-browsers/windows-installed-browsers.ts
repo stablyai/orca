@@ -1,7 +1,7 @@
 import { win32 } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { expandWindowsEnvironmentVariables } from '../../shared/windows-environment-expansion'
-import { getRegExePath } from '../win32-utils'
+import { expandWindowsEnvironmentVariables } from '../../shared/shell/launch/windows-environment-expansion'
+import { getRegExePath } from '../windows/windows-command-paths'
 import type { DetectedBrowser } from './installed-browser-catalog'
 
 // HKCU first so a per-user install wins over a machine-wide one with the same key.

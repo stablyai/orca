@@ -1,17 +1,17 @@
 // Main restores unshown live terminals and reconnect facts at startup/window load, including headless hosts.
 
-import type { ExecutionHostId } from '../../../../shared/execution-host'
-import { parsePaneKey } from '../../../../shared/stable-pane-id'
+import { teammateOfPty } from '../../terminal/records/runtime-terminal-state-records'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getSshConnectionManager } from '../../../ssh/targets/ssh-target-registry'
 import {
   recordPtySurface,
   SURFACE_CLAIM_WITHOUT_STANDING
-} from '../../pty-recorded-surface-topology'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
-import type { WindowLayoutCommand } from '../../runtime-layout-apply'
+} from '../../terminal/surface/pty-recorded-surface-topology'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import {
   placeUnshownLiveTerminals,
   placeUnshownLiveTerminalsBestEffort,
@@ -22,18 +22,21 @@ import {
   deriveShutdownReconnectFacts,
   type ShutdownReconnectFacts
 } from '../../terminal/recovery/shutdown-reconnect-facts'
-import { OrcaRuntimeWithAutomationOperations } from './automation-operations'
+import { LegacyWorkerRuntimeRecovery } from '../../orchestration/terminal-authority/legacy-worker-runtime-recovery'
 import {
   panesBoundToAnotherWorkspace,
   panesBoundToGoneLocalTerminals
 } from '../../terminal/recovery/foreign-pane-bindings'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
-import { getExplicitWorktreeIdSelector } from '../../runtime-worktree-selection'
+import {
+  type ExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
+import { getExplicitWorktreeIdSelector } from '../catalog/runtime-worktree-selection'
 import { followExportedPaneKeys } from '../../terminal/identity/exported-pane-key-follow'
 
 export const FIRST_SURFACE_PLACEMENT_WAIT_MS = 500
 
-export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends OrcaRuntimeWithAutomationOperations {
+export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWorkerRuntimeRecovery {
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
   protected abstract notePaneSleeping(paneKey: string): void
 
@@ -143,12 +146,14 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends OrcaRunti
         censusRead = inventory !== null
         return inventory && { ...inventory, workspaceIds }
       },
+      // A teammate's terminal comes back in their own list, never as a tab of the host's window.
       ptys: () =>
-        scope === 'all'
-          ? this.ptysById.values()
-          : [...this.ptysById.values()].filter((pty) =>
-              [...scope].some((worktreeId) => worktreeIdsEqual(worktreeId, pty.worktreeId))
-            ),
+        [...this.ptysById.values()].filter(
+          (pty) =>
+            !teammateOfPty(pty) &&
+            (scope === 'all' ||
+              [...scope].some((worktreeId) => worktreeIdsEqual(worktreeId, pty.worktreeId)))
+        ),
       paneOf: (pty) => this.paneOfPty(pty),
       // Window spawns hold the workspace lock through pane recording; pending registration also reserves its binding.
       isStillBinding: (pty) =>
@@ -162,7 +167,13 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends OrcaRunti
         const pane = parsePaneKey(paneKey)
         if (pty && pane) {
           // This claim has no graph standing; a later window graph wins.
-          recordPtySurface(pty, pane.tabId, paneKey, SURFACE_CLAIM_WITHOUT_STANDING)
+          recordPtySurface(
+            this.terminalIdentity,
+            pty,
+            pane.tabId,
+            paneKey,
+            SURFACE_CLAIM_WITHOUT_STANDING
+          )
           followExportedPaneKeys(this.ptysById.values(), (record) => this.paneOfPty(record).paneKey)
         }
       }

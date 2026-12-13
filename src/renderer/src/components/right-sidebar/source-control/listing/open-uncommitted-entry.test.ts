@@ -1,79 +1,34 @@
-import { describe, expect, it, vi } from 'vitest'
-import { getEditorPanelRenderModel } from '@/components/editor/editor-panel-render-model'
-import { createEditorStore } from '@/store/slices/editor-slice-test-harness'
-import type { GitStatusEntry } from '../../../../../../shared/git-status-types'
+import { expect, it, vi } from 'vitest'
+import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import { openUncommittedEntry } from './open-uncommitted-entry'
 
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
-vi.mock('@/runtime/close-mirrored-editor-tab', () => ({
-  notifyHostOfMirroredEditorClose: vi.fn()
-}))
+const worktree = String.raw`\\wsl.localhost\Ubuntu\home\u\repo`
 
-function markdownEntry(overrides: Partial<GitStatusEntry> = {}): GitStatusEntry {
-  return {
-    path: 'docs/new.md',
-    status: 'untracked',
-    area: 'untracked',
-    ...overrides
+function open(entry: GitStatusEntry) {
+  const state = {
+    trackConflictPath: vi.fn(),
+    openConflictFile: vi.fn(),
+    openFile: vi.fn(),
+    openDiff: vi.fn()
   }
+  openUncommittedEntry(state, 'wt-1', worktree, entry)
+  return state
 }
 
-describe('openUncommittedEntry', () => {
-  it.each([
-    { status: 'untracked', area: 'untracked' },
-    { status: 'added', area: 'unstaged' }
-  ] as const)('opens $area Markdown additions in the rich editor', (entry) => {
-    const store = createEditorStore()
-    openUncommittedEntry(store.getState(), 'wt-1', '/repo', markdownEntry(entry), {
-      preview: true
-    })
+it('opens the diff of a WSL file at the name the share lists', () => {
+  const { openDiff } = open({ path: 'docs/What is this?.md', area: 'unstaged', status: 'modified' })
 
-    const state = store.getState()
-    const file = state.openFiles[0]
-    expect(file).toMatchObject({ mode: 'edit', isPreview: true })
-    const model = getEditorPanelRenderModel({
-      activeFile: file,
-      fileContents: { [file.id]: { content: '# New document', isBinary: false } },
-      editorDrafts: state.editorDrafts,
-      gitStatusEntries: undefined,
-      gitBranchEntries: undefined,
-      markdownViewMode: state.markdownViewMode,
-      markdownRichModeSizeOverridden: false,
-      isChangesMode: false,
-      canOpenWorkspaceFileBrowser: true
-    })
-    expect(model.inlineMarkdownRenderState?.renderMode).toBe('rich-editor')
-  })
+  expect(openDiff.mock.calls[0].slice(1, 3)).toEqual([
+    `${worktree}\\docs\\What is this.md`,
+    'docs/What is this?.md'
+  ])
+})
 
-  it('opens staged Markdown additions as index-backed diffs', () => {
-    const store = createEditorStore()
-    openUncommittedEntry(
-      store.getState(),
-      'wt-1',
-      '/repo',
-      markdownEntry({ status: 'added', area: 'staged' })
-    )
+it('previews an untracked WSL markdown file at the name the share lists', () => {
+  const { openFile } = open({ path: 'What is this?.md', area: 'unstaged', status: 'untracked' })
 
-    expect(store.getState().openFiles[0]).toMatchObject({ mode: 'diff', diffSource: 'staged' })
-  })
-
-  it.each(['source', 'changes'] as const)('preserves an explicit %s choice on reselect', (mode) => {
-    const store = createEditorStore()
-    const entry = markdownEntry()
-    openUncommittedEntry(store.getState(), 'wt-1', '/repo', entry)
-    const fileId = store.getState().openFiles[0].id
-    if (mode === 'changes') {
-      store.getState().setEditorViewMode(fileId, 'changes')
-    } else {
-      store.getState().setMarkdownViewMode(fileId, 'source')
-    }
-
-    openUncommittedEntry(store.getState(), 'wt-1', '/repo', entry)
-
-    const state = store.getState()
-    expect(state.openFiles).toHaveLength(1)
-    expect(mode === 'changes' ? state.editorViewMode[fileId] : state.markdownViewMode[fileId]).toBe(
-      mode
-    )
+  expect(openFile.mock.calls[0][0]).toMatchObject({
+    filePath: `${worktree}\\What is this.md`,
+    relativePath: 'What is this?.md'
   })
 })

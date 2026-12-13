@@ -1,28 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { AgentLaunch } from '../../../../shared/rpc-contract/agent-launch-params'
-import { toAgentLaunchPreferences } from '../../../../shared/agent-launch-preferences'
-import { hasClosedTerminalTabRecord } from '../../../../shared/closed-terminal-tab-tombstones'
-import { parsePaneKey } from '../../../../shared/stable-pane-id'
-import { AgentLaunchTabClosedError } from '../../../../shared/agent-launch-tab-closed'
-import { trackRunningAgentLaunchPane } from '../../../agent-launch/agent-launch-pane-attachment'
 import { agentLaunchTokenFor } from '../../../agent-launch/agent-launch-token'
-import { resolveUnlaunchedIntent } from '../../../runtime/rpc/methods/agent-launch-intent-resolution'
+import { beginPaneAgentLaunch } from '../../../agent-launch/pane-agent-launch-lifecycle'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { Store } from '../../../persistence'
 import { resolveEarlyPaneKey } from './spawn-begin'
 import type { PtyIpcSpawnState } from './spawn-state'
 import type { PtySpawnIpcArgs } from './spawn-types'
-
-function closedInSession(store: Store | undefined, paneKey: string): boolean {
-  const pane = parsePaneKey(paneKey)
-  const session = store?.getWorkspaceSession()
-  return Boolean(
-    pane &&
-    session &&
-    (session.terminalSurfaceTombstonesByPaneKey?.[paneKey] ||
-      hasClosedTerminalTabRecord(session.closedTerminalTabTombstonesByTabId, pane.tabId))
-  )
-}
 
 function withPlannedLaunch(
   args: PtySpawnIpcArgs,
@@ -59,9 +41,11 @@ function withPlannedLaunch(
     ...(launchToken ? { launchToken } : {}),
     ...(planned.launchConfig ? { launchConfig: planned.launchConfig } : {}),
     ...(planned.launchAgent ? { launchAgent: planned.launchAgent } : {}),
-    ...(planned.startupCommandDelivery
-      ? { startupCommandDelivery: planned.startupCommandDelivery }
-      : {}),
+    ...(args.connectionId && args.startupCommandDelivery
+      ? { startupCommandDelivery: args.startupCommandDelivery }
+      : planned.startupCommandDelivery
+        ? { startupCommandDelivery: planned.startupCommandDelivery }
+        : {}),
     ...(planned.telemetry ? { telemetry: planned.telemetry } : {})
   }
 }
@@ -72,56 +56,18 @@ export async function planPaneAgentLaunch(ctx: PtyIpcSpawnState): Promise<void> 
   if (args.agentLaunch === undefined || ctx.earlyStablePaneOwner) {
     return
   }
-  const runtime = deps.runtime
-  const paneKey = resolveEarlyPaneKey(args)
-  const pane = paneKey ? parsePaneKey(paneKey) : null
-  const request = typeof args.agentLaunch === 'object' ? args.agentLaunch : null
-  const launch =
-    request && 'launch' in request && typeof request.launch === 'object'
-      ? request.launch
-      : undefined
-  const params = AgentLaunch.safeParse({ ...launch, paneKey })
-  const suppressStartupUpdatePrompt =
-    request !== null &&
-    'suppressStartupUpdatePrompt' in request &&
-    request.suppressStartupUpdatePrompt === true
-  if (
-    !runtime ||
-    !paneKey ||
-    !pane ||
-    !args.worktreeId ||
-    !params.success ||
-    params.data.reuseTerminal ||
-    params.data.prompt
-  ) {
-    throw new Error('agent_launch_request_invalid')
-  }
-  const running = trackRunningAgentLaunchPane({ worktreeId: args.worktreeId, paneKey })
-  ctx.paneAgentLaunch = {
-    runtime,
-    address: { worktreeId: args.worktreeId, tabId: pane.tabId, leafId: pane.leafId },
-    paneKey,
-    running,
-    dispatched: false,
-    refuseIfClosed: () => {
-      if (running.closedByUser() || closedInSession(deps.store, paneKey)) {
-        throw new AgentLaunchTabClosedError()
-      }
+  const { launch, worktree, options, sessionOptions } = await beginPaneAgentLaunch({
+    runtime: deps.runtime,
+    store: deps.store,
+    worktreeId: args.worktreeId,
+    paneKey: resolveEarlyPaneKey(args),
+    request: args.agentLaunch,
+    onTracked: (launch) => {
+      ctx.paneAgentLaunch = launch
     }
-  }
-  const intent = await resolveUnlaunchedIntent(params.data, runtime, null)
-  if (intent.target.kind !== 'existing') {
-    throw new Error('agent_launch_request_invalid')
-  }
-  const launchPreferences = toAgentLaunchPreferences(intent.sessionOptions)
-  const planned = await runtime.planAgentPaneLaunch(intent.target.worktree, {
-    startupAgent: intent.agent,
-    ...(intent.agentArgs !== undefined ? { agentArgs: intent.agentArgs } : {}),
-    ...(launchPreferences ? { launchPreferences } : {}),
-    ...(intent.launchSource ? { launchSource: intent.launchSource } : {}),
-    ...(intent.cwd ? { cwd: intent.cwd } : {}),
-    ...(suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt } : {})
   })
-  ctx.paneAgentLaunch.launchRuntime = planned.launchRuntime
+  const planned = await launch.runtime.planAgentPaneLaunch(worktree, options, sessionOptions)
+  launch.launchRuntime = planned.launchRuntime
+  ctx.startupFollowup = planned.startupFollowup
   ctx.args = withPlannedLaunch(args, planned)
 }

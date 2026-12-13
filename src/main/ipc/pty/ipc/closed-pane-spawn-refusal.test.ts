@@ -1,69 +1,41 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getDefaultWorkspaceSession } from '../../../../shared/constants'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
-import type { Store } from '../../../persistence'
-import {
-  _resetClosedPaneFencesForTests,
-  fencedIfLayoutOwner,
-  partitionsFence
-} from '../../../persistence/terminal-topology/closed-pane-binding-fence'
+import { describe, expect, it } from 'vitest'
 import { refuseClosedPaneSpawn } from './closed-pane-spawn-refusal'
+import { fenceExitClosedPane } from '../../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
+import {
+  isClosedPaneRefusal,
+  unboundSpawnOutcome
+} from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 
-vi.mock('../../../../shared/layout-owner-switch', () => ({ ORCA_LAYOUT_OWNER_IS_MAIN: true }))
+const TAB = 'tab_c'
+const LEAF = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 
-function session(leafIds: string[]): WorkspaceSessionState {
-  const [first, second] = leafIds
-  return {
-    ...getDefaultWorkspaceSession(),
-    terminalLayoutsByTabId: {
-      t: {
-        root: second
-          ? {
-              type: 'split',
-              direction: 'vertical',
-              first: { type: 'leaf', leafId: first! },
-              second: { type: 'leaf', leafId: second }
-            }
-          : { type: 'leaf', leafId: first! },
-        activeLeafId: first!,
-        expandedLeafId: null
-      }
-    }
-  }
-}
-
-function storeHolding(current: { value: WorkspaceSessionState }): Store {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refuseClosedPaneSpawn reads only these two Store members.
+function storeHolding(leafIds: string[]): Parameters<typeof refuseClosedPaneSpawn>[0] {
+  const root = leafIds.length === 0 ? null : { type: 'leaf' as const, leafId: leafIds[0] }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refusal reads only these two store methods.
   return {
     getWorkspaceSessionHostIds: () => ['local'],
-    getWorkspaceSession: () => current.value
-  } as unknown as Store
+    getWorkspaceSession: () => ({ terminalLayoutsByTabId: { [TAB]: { root } } })
+  } as never
 }
 
-describe('a spawn for a pane main closed while it waited', () => {
-  afterEach(() => _resetClosedPaneFencesForTests())
-
-  it('starts nothing once main took the pane back', () => {
-    const current = { value: session(['a', 'b']) }
-    fencedIfLayoutOwner(
-      () => partitionsFence(['local'], () => current.value, true),
-      () => ((current.value = session(['a'])), { value: null })
-    )()
-
-    expect(() => refuseClosedPaneSpawn(storeHolding(current), 't', 'b')).toThrow(
-      'terminal_pane_closed'
+describe('a window start into a pane main closed', () => {
+  it('is refused, and the window pane waits for main to drop it instead of remounting', () => {
+    fenceExitClosedPane(`${TAB}:${LEAF}`)
+    let message = ''
+    try {
+      refuseClosedPaneSpawn(storeHolding([]), TAB, LEAF)
+    } catch (error) {
+      // As the window reads it back from the spawn IPC.
+      message = `Error invoking remote method 'pty:spawn': ${String(error)}`
+    }
+    expect(isClosedPaneRefusal(message)).toBe(true)
+    expect(unboundSpawnOutcome({ ownerRefused: false, paneClosed: true, deferred: false })).toBe(
+      'wait'
     )
   })
 
-  it('starts a pane main never closed, or one it holds again', () => {
-    const current = { value: session(['a', 'b']) }
-    expect(() => refuseClosedPaneSpawn(storeHolding(current), 't', 'b')).not.toThrow()
-
-    fencedIfLayoutOwner(
-      () => partitionsFence(['local'], () => current.value, true),
-      () => ((current.value = session(['a'])), { value: null })
-    )()
-    current.value = session(['a', 'b'])
-    expect(() => refuseClosedPaneSpawn(storeHolding(current), 't', 'b')).not.toThrow()
+  it('still starts a fenced pane main holds again', () => {
+    fenceExitClosedPane(`${TAB}:${LEAF}`)
+    expect(() => refuseClosedPaneSpawn(storeHolding([LEAF]), TAB, LEAF)).not.toThrow()
   })
 })

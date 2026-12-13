@@ -1,19 +1,25 @@
-import { extractHiddenStartupRendererQueryData } from '../../../../shared/terminal-reply-query-extraction'
+import { extractHiddenStartupRendererQueryData } from '../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import {
   INITIAL_MODE_2031_REPLY_SCAN_STATE,
   scanMode2031ReplyDecision,
   type Mode2031ReplyScanState
-} from '../../../../shared/terminal-color-scheme-protocol'
+} from '../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 import {
   INITIAL_SYNCHRONIZED_OUTPUT_LATCH_STATE,
   advanceDroppedSynchronizedOutputLatch
-} from '../../../../shared/terminal-synchronized-output-scan'
-import { redactPtyIdForDiagnostics } from '../../../../shared/pty-delivery-diagnostics'
-import { recordCrashBreadcrumb } from '../../../crash-reporting/crash-breadcrumb-store'
-import { terminalOutputBacklogCapChars } from '../../../../shared/terminal-scrollback-policy'
+} from '../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
+import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+import { recordCrashBreadcrumb } from '../../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
+import { terminalOutputBacklogCapChars } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { isHiddenPtyDeliveryGateEnabled } from './pty-hidden-delivery-gate'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
+import type { PtyEscapeBoundary } from './pty-escape-boundary'
 import { DROPPED_QUERY_SALVAGE_MAX_CHARS } from './constants'
+import {
+  appendPendingPtyChunkFields,
+  pendingPtyDataLength,
+  pendingPtyDataText
+} from './pending-pty-chunks'
 import type { PtyIpcSession } from '../session'
 
 export function pendingDataCapChars(session: PtyIpcSession): number {
@@ -51,6 +57,21 @@ export function getDroppedMode2031RendererData(pending: PendingPtyData): string 
   return (pending.droppedMode2031Data ?? '') + pendingSubscribe + state.tail
 }
 
+/** The drop sentinel's renderer bytes: salvaged queries, then the DEC 2026 release before a partial mode-2031 CSI so a later ESC cannot abort it. */
+export function makeDroppedOutputPayload(
+  id: string,
+  pending: PendingPtyData
+): { id: string; data: string; droppedOutput: true } {
+  return {
+    id,
+    data:
+      pending.data +
+      getDroppedSynchronizedOutputRendererData(pending) +
+      getDroppedMode2031RendererData(pending),
+    droppedOutput: true
+  }
+}
+
 /** Release DEC 2026 left open by dropped bytes so xterm need not wait for its forced-flush timeout. */
 export function getDroppedSynchronizedOutputRendererData(pending: PendingPtyData): string {
   return pending.droppedSynchronizedOutputState?.active === true ? '\x1b[?2026l' : ''
@@ -62,17 +83,18 @@ export function dropOversizedPendingPtyData(
   pending: PendingPtyData
 ): PendingPtyData {
   const capChars = pendingDataCapChars(session)
-  if (pending.droppedOutput === true || pending.data.length <= capChars) {
+  const pendingChars = pendingPtyDataLength(pending)
+  if (pending.droppedOutput === true || pendingChars <= capChars) {
     return pending
   }
   if (!session.pendingDataDropWarnedPtys.has(id)) {
     session.pendingDataDropWarnedPtys.add(id)
     console.error(
-      `[pty] dropped ${pending.data.length} buffered chars for ${redactPtyIdForDiagnostics(id)}: renderer not receiving and per-PTY pending cap exceeded; pane will restore from the main-owned snapshot`
+      `[pty] dropped ${pendingChars} buffered chars for ${redactPtyIdForDiagnostics(id)}: renderer not receiving and per-PTY pending cap exceeded; pane will restore from the main-owned snapshot`
     )
     // Report cap pressure without session IDs, which can contain workspace paths (#2836, #7017).
     recordCrashBreadcrumb('terminal_pending_output_dropped', {
-      droppedChars: pending.data.length,
+      droppedChars: pendingChars,
       capChars
     })
   }
@@ -82,15 +104,21 @@ export function dropOversizedPendingPtyData(
   ) {
     session.pendingOverflowMarkedPtys.add(id)
   }
-  session.pendingDroppedChars += pending.data.length
-  const mode2031 = scanDroppedMode2031Data(pending.data, INITIAL_MODE_2031_REPLY_SCAN_STATE)
+  session.pendingDroppedChars += pendingChars
+  // A trimmed tail would retain a corrupting gap; restore from snapshot and salvage only bounded query bytes.
+  return toDroppedOutputSentinel(pending)
+}
+
+/** Replace queued output with the drop sentinel: bounded query bytes plus the mode state they leave. */
+export function toDroppedOutputSentinel(pending: PendingPtyData): PendingPtyData {
+  const text = pendingPtyDataText(pending)
+  const mode2031 = scanDroppedMode2031Data(text, INITIAL_MODE_2031_REPLY_SCAN_STATE)
   const synchronizedOutput = advanceDroppedSynchronizedOutputLatch(
-    pending.data,
+    text,
     INITIAL_SYNCHRONIZED_OUTPUT_LATCH_STATE
   )
-  // A trimmed tail would retain a corrupting gap; restore from snapshot and salvage only bounded query bytes.
   return {
-    data: extractDroppedPtyQueryBytes(pending.data).slice(0, DROPPED_QUERY_SALVAGE_MAX_CHARS),
+    data: extractDroppedPtyQueryBytes(text).slice(0, DROPPED_QUERY_SALVAGE_MAX_CHARS),
     droppedOutput: true,
     droppedMode2031Data: mode2031.data,
     droppedMode2031ScanState: mode2031.state,
@@ -107,7 +135,8 @@ export function appendPendingPtyData(
   preservesSeq: boolean,
   containsBackgroundOutput: boolean,
   rawLength = data.length,
-  transformed = false
+  transformed = false,
+  startEscapeBoundary: PtyEscapeBoundary = ''
 ): PendingPtyData {
   // Once dropped, keep bounded query/mode state while the restore sentinel supersedes ordinary output.
   if (existing?.droppedOutput === true) {
@@ -140,17 +169,23 @@ export function appendPendingPtyData(
       ...(typeof startSeq === 'number' ? { startSeq } : {}),
       ...(rawLength !== data.length ? { rawLength } : {}),
       ...(transformed ? { transformed: true } : {}),
-      ...(nextContainsBackgroundOutput ? { containsBackgroundOutput: true } : {})
+      ...(nextContainsBackgroundOutput ? { containsBackgroundOutput: true } : {}),
+      ...(startEscapeBoundary !== '' ? { startEscapeBoundary } : {})
     }
     return dropOversizedPendingPtyData(session, id, pending)
   }
-  const existingRawLength = existing.rawLength ?? existing.data.length
-  const next: PendingPtyData = {
-    data: existing.data + data,
-    ...(!preservesSeq || existing.transformed || transformed
-      ? { rawLength: existingRawLength + rawLength, transformed: true as const }
-      : {}),
-    ...(nextContainsBackgroundOutput ? { containsBackgroundOutput: true } : {})
+  const existingRawLength = existing.rawLength ?? pendingPtyDataLength(existing)
+  const next: PendingPtyData = appendPendingPtyChunkFields(existing, data)
+  if (!preservesSeq || existing.transformed || transformed) {
+    next.rawLength = existingRawLength + rawLength
+    next.transformed = true
+  }
+  if (nextContainsBackgroundOutput) {
+    next.containsBackgroundOutput = true
+  }
+  // Describes the batch start; gaps discard the batch, so appended bytes continue it.
+  if (existing.startEscapeBoundary !== undefined) {
+    next.startEscapeBoundary = existing.startEscapeBoundary
   }
   if (typeof existing.startSeq === 'number') {
     next.startSeq = existing.startSeq
