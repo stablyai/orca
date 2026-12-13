@@ -7,6 +7,7 @@ import type {
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider,
+  TargetUsageReadProvider,
   RuntimeTargetUsageRead,
   UseClaudeResetGrantRequest
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -46,7 +47,7 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:refreshAntigravity'),
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,
-    providers: RuntimeTargetUsageProvider[],
+    providers: TargetUsageReadProvider[],
     explicit?: boolean
   ): Promise<RuntimeTargetUsageRead | null> =>
     ipcRenderer.invoke('rateLimits:readUsageForRuntimeTarget', target, providers, explicit),

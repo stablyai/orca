@@ -17,7 +17,7 @@ import {
 } from './codex-session-backfill-date'
 import {
   captureCodexSessionBackfillMarkerGeneration,
-  readCodexSessionBackfillBaseline,
+  readCodexSessionBackfillBaseline as readBaseline,
   markCodexSessionBackfillMarkerNeedsFullScan,
   writeCodexSessionBackfillMarker as writeBackfillMarker
 } from './codex-session-backfill-marker'
@@ -76,7 +76,7 @@ async function runCodexSessionBackfillOncePerHost(
     markCodexSessionBackfillMarkerNeedsFullScan(paths.markerPath)
   }
   const markerGeneration = captureCodexSessionBackfillMarkerGeneration()
-  const baseline = readCodexSessionBackfillBaseline(paths.markerPath, paths.systemSessionsRoot)
+  const baseline = readBaseline(paths.markerPath, paths.systemSessionsRoot, true)
   const scanPlan = resolveCodexSessionBackfillScanPlan(baseline, options)
   if (!scanPlan) {
     return null
@@ -84,11 +84,12 @@ async function runCodexSessionBackfillOncePerHost(
   const progress: CodexSessionBackfillScanProgress = { recentDates: [], truncated: false }
   const summary = await backfillManagedCodexSessionsIntoSystemHome(
     paths,
-    {
-      ...options,
-      ...scanPlan
-    },
-    progress
+    { ...options, ...scanPlan },
+    progress,
+    // Resumed scans also visit a moving window of fresh dates that a restart can miss.
+    !options.scanCursor &&
+      !baseline?.scanCursor &&
+      (!baseline || (baseline.needsScan && !options.fullScanRequired && !options.scanFrom))
   )
   // Leave failed passes uncertified so the next startup retries without overwriting published files.
   if (
@@ -119,7 +120,8 @@ async function runCodexSessionBackfillOncePerHost(
 export async function backfillManagedCodexSessionsIntoSystemHome(
   paths: CodexSessionBackfillPaths,
   options: CodexSessionBackfillOptions = {},
-  progress: CodexSessionBackfillScanProgress = { recentDates: [], truncated: false }
+  progress: CodexSessionBackfillScanProgress = { recentDates: [], truncated: false },
+  canReplay = false
 ): Promise<CodexSessionBackfillSummary> {
   const summary: CodexSessionBackfillSummary = {
     stopped: false,
@@ -135,47 +137,51 @@ export async function backfillManagedCodexSessionsIntoSystemHome(
     failedFiles: 0,
     failedHealAuditRecords: 0
   }
-  const auditPass = await createCodexSessionBackfillAuditPass(paths.auditLogPath)
-  const ensuredTargetDirectories = new Set<string>()
-  const managedSessionsRootExists = await checkManagedSessionsRoot(paths, summary, auditPass)
-  if (managedSessionsRootExists) {
-    for await (const managedSessionFilePath of listCodexSessionBackfillFilesForDates(
-      paths.managedSessionsRoot,
-      options,
-      progress,
-      async (directoryPath, error) => {
-        // Incomplete walks must remain retryable instead of certifying unreadable dates.
-        summary.failedDirectories += 1
-        await auditPass.appendRecord({
-          action: 'scan-failed',
-          source: directoryPath,
-          error: describeError(error)
-        })
+  const auditPass = await createCodexSessionBackfillAuditPass(paths.auditLogPath, canReplay)
+  try {
+    const ensuredTargetDirectories = new Set<string>()
+    if (await checkManagedSessionsRoot(paths, summary, auditPass)) {
+      for await (const managedSessionFilePath of listCodexSessionBackfillFilesForDates(
+        paths.managedSessionsRoot,
+        options,
+        progress,
+        async (directoryPath, error) => {
+          // Incomplete walks must remain retryable instead of certifying unreadable dates.
+          summary.failedDirectories += 1
+          await auditPass.appendRecord({
+            action: 'scan-failed',
+            source: directoryPath,
+            error: describeError(error)
+          })
+        }
+      )) {
+        if (options.shouldStop?.()) {
+          // Opt-out permits at most the file mutation already in flight.
+          summary.stopped = true
+          break
+        }
+        summary.scannedFiles += 1
+        if (!isCodexSessionRolloutPath(paths.managedSessionsRoot, managedSessionFilePath)) {
+          summary.skippedUnexpectedFiles += 1
+          continue
+        }
+        // Sequential async writes bound disk pressure without blocking UI or PTY work.
+        await backfillOneManagedSessionFile(
+          paths,
+          managedSessionFilePath,
+          summary,
+          ensuredTargetDirectories,
+          auditPass
+        )
       }
-    )) {
-      if (options.shouldStop?.()) {
-        // Opt-out permits at most the file mutation already in flight.
-        summary.stopped = true
-        break
-      }
-      summary.scannedFiles += 1
-      if (!isCodexSessionRolloutPath(paths.managedSessionsRoot, managedSessionFilePath)) {
-        summary.skippedUnexpectedFiles += 1
-        continue
-      }
-      // Sequential async writes bound disk pressure without blocking UI or PTY work.
-      await backfillOneManagedSessionFile(
-        paths,
-        managedSessionFilePath,
-        summary,
-        ensuredTargetDirectories,
-        auditPass
-      )
     }
+    summary.scanTruncated = progress.truncated
+    summary.stopped ||= options.shouldStop?.() === true
+    await auditPass.finish(summary)
+  } finally {
+    await auditPass.flush().catch(() => {})
+    auditPass.release()
   }
-  summary.scanTruncated = progress.truncated
-  summary.stopped ||= options.shouldStop?.() === true
-  await auditPass.finish(summary)
   // Recheck opt-out after the async append so a stopped pass cannot certify completion.
   summary.stopped ||= options.shouldStop?.() === true
   return summary
@@ -246,12 +252,7 @@ async function backfillOneManagedSessionFile(
       return
     }
     summary.linkedFiles += 1
-    await auditPass.recordPublished(
-      summary,
-      'hardlink',
-      managedSessionFilePath,
-      systemSessionFilePath
-    )
+    await auditPass.recordPublished('hardlink', managedSessionFilePath, systemSessionFilePath)
   } catch (linkError) {
     if (linkAttempted && isExistsError(linkError)) {
       // A concurrent publisher may have died before auditing; enqueue its existing target for healing.

@@ -1,0 +1,225 @@
+import { createTimedLruCache } from './definition-candidate-ranking'
+import { joinWorktreePath, normalizePosixUnderRoot } from './import-candidate-paths'
+import { clearComposerPsr4Cache as clearPhpComposerCache } from './php-composer-resolver'
+
+export {
+  buildPhpPsr4Candidates,
+  findPhpLocalSymbolImport,
+  loadWorktreeComposerPsr4,
+  parseComposerPsr4Json,
+  type ComposerPsr4Rule
+} from './php-composer-resolver'
+
+export type LanguageImportMatch = {
+  /** Relative worktree candidate paths to test with `pathsExist`, ordered by precedence. */
+  candidates: string[]
+  /** Symbol name to locate inside the resolved file. */
+  importedName: string
+  /** True only for direct module imports (`mod foo;`) where line 1 of the file is a valid target. */
+  isModuleTarget?: boolean
+  /** True for PHP `require_once` lists where multiple distinct existing files should be searched. */
+  searchAllExisting?: boolean
+  /** True for wildcard imports (`import q.*;`) that have lower precedence than same-package siblings. */
+  isWildcard?: boolean
+}
+
+const MAX_LANGUAGE_CANDIDATES = 32
+const MAX_GO_SIBLINGS = 24
+const goDirCache = createTimedLruCache<readonly string[]>(64, 15_000)
+
+export function clearComposerPsr4Cache(): void {
+  clearPhpComposerCache()
+  goDirCache.clear()
+}
+
+const RUST_USE_PATTERN =
+  /^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?use\s+((?:crate|super|self)(?:::[A-Za-z_]\w*)*)(?:::\{([^};]{0,1024})\}|\s+as\s+([A-Za-z_]\w*))?\s*;/gm
+const RUST_MOD_PATTERN = /^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?mod\s+([A-Za-z_]\w*)\s*;/gm
+
+/** Resolves Rust `use crate::...` / `use super::...` / `use self::...` / `mod foo;` imports for `symbolName`. */
+export function findRustLocalSymbolImport(
+  sourceText: string,
+  currentRelativePath: string,
+  symbolName: string
+): LanguageImportMatch | null {
+  for (const match of sourceText.matchAll(RUST_USE_PATTERN)) {
+    const basePath = match[1]
+    const braceList = match[2]
+    const alias = match[3]
+    if (braceList !== undefined) {
+      for (const rawItem of braceList.split(',')) {
+        const item = rawItem.trim()
+        if (!item) {
+          continue
+        }
+        const aliasParts = /^([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)$/.exec(item)
+        const itemPath = aliasParts ? aliasParts[1] : item
+        const localName = aliasParts ? aliasParts[2] : itemPath.split('::').at(-1)
+        if (localName === symbolName) {
+          const fullSegments = `${basePath}::${itemPath}`.split('::')
+          const importedName = itemPath.split('::').at(-1) ?? symbolName
+          const candidates = buildRustModuleCandidates(currentRelativePath, fullSegments)
+          if (candidates.length > 0) {
+            return { candidates, importedName }
+          }
+        }
+      }
+      continue
+    }
+
+    const segments = basePath.split('::')
+    const tail = segments.at(-1)
+    if ((alias ?? tail) === symbolName && tail) {
+      const candidates = buildRustModuleCandidates(currentRelativePath, segments)
+      if (candidates.length > 0) {
+        return { candidates, importedName: tail }
+      }
+    }
+  }
+
+  for (const match of sourceText.matchAll(RUST_MOD_PATTERN)) {
+    if (match[1] === symbolName) {
+      const candidates = buildRustModuleCandidates(currentRelativePath, ['self', symbolName], {
+        childModuleOnly: true
+      })
+      if (candidates.length > 0) {
+        return { candidates, importedName: symbolName, isModuleTarget: true }
+      }
+    }
+  }
+  return null
+}
+
+/** Converts Rust path segments (`['crate', 'net', 'frame', 'parse']`) into candidate `.rs` paths. */
+export function buildRustModuleCandidates(
+  currentRelativePath: string,
+  segments: readonly string[],
+  options?: { childModuleOnly?: boolean }
+): string[] {
+  if (segments.length < 2) {
+    return []
+  }
+  const normCur = currentRelativePath.replace(/\\/g, '/').replace(/^\/+/, '')
+  const curDirParts = normCur.split('/').slice(0, -1)
+  const fileName = normCur.split('/').at(-1) ?? ''
+  const isModEntry = fileName === 'mod.rs' || fileName === 'lib.rs' || fileName === 'main.rs'
+  const stem = fileName.replace(/\.rs$/i, '')
+
+  let baseParts: string[]
+  let idx = 1
+  if (segments[0] === 'crate') {
+    const srcIdx = curDirParts.lastIndexOf('src')
+    baseParts = srcIdx !== -1 ? curDirParts.slice(0, srcIdx + 1) : ['src']
+  } else if (segments[0] === 'self') {
+    baseParts = isModEntry ? [...curDirParts] : [...curDirParts, stem]
+  } else if (segments[0] === 'super') {
+    baseParts = isModEntry ? curDirParts.slice(0, -1) : [...curDirParts]
+    while (idx < segments.length && segments[idx] === 'super') {
+      if (baseParts.length === 0) {
+        return []
+      }
+      baseParts.pop()
+      idx += 1
+    }
+  } else {
+    return []
+  }
+
+  const tailParts = segments.slice(idx)
+  if (tailParts.length === 0) {
+    return []
+  }
+  const candidates: string[] = []
+  const seen = new Set<string>()
+  const addFile = (raw: string): void => {
+    const norm = normalizePosixUnderRoot(raw)
+    if (norm && !seen.has(norm) && candidates.length < MAX_LANGUAGE_CANDIDATES) {
+      seen.add(norm)
+      candidates.push(norm)
+    }
+  }
+  const addModule = (parts: readonly string[]): void => {
+    const raw = parts.join('/')
+    if (raw) {
+      addFile(`${raw}.rs`)
+      addFile(`${raw}/mod.rs`)
+    }
+  }
+
+  if (options?.childModuleOnly) {
+    addModule([...baseParts, ...tailParts])
+    return candidates
+  }
+  if (tailParts.length >= 2) {
+    addModule([...baseParts, ...tailParts.slice(0, -1)])
+  } else {
+    if (segments[0] === 'crate' || baseParts.at(-1) === 'src') {
+      addFile([...baseParts, 'lib.rs'].join('/'))
+      addFile([...baseParts, 'main.rs'].join('/'))
+    }
+    if (segments[0] === 'super' && baseParts.length > 0) {
+      addModule(baseParts)
+    }
+  }
+  addModule([...baseParts, ...tailParts])
+  return candidates
+}
+
+/** Lists same-package sibling `.go` files (cached, root-validated, prioritized by symbol tokens & impl before `_test.go`). */
+export async function listGoPackageSiblingFiles(
+  worktreePath: string,
+  currentRelativePath: string,
+  symbolName: string,
+  listDir: (dirPath: string) => Promise<readonly { name: string; isDirectory: boolean }[]>,
+  cacheScopeKey = 'local'
+): Promise<{ filePath: string; relativePath: string }[]> {
+  const normCur = normalizePosixUnderRoot(currentRelativePath)
+  if (!normCur) {
+    return []
+  }
+  const lastSlash = normCur.lastIndexOf('/')
+  const dirRel = lastSlash === -1 ? '' : normCur.slice(0, lastSlash)
+  const curName = lastSlash === -1 ? normCur : normCur.slice(lastSlash + 1)
+  const dirAbs = dirRel ? joinWorktreePath(worktreePath, dirRel) : worktreePath
+  const cacheKey = `${cacheScopeKey}\0${dirAbs}`
+
+  let allGoNames = goDirCache.get(cacheKey)
+  if (!allGoNames) {
+    let entries: readonly { name: string; isDirectory: boolean }[]
+    try {
+      entries = await listDir(dirAbs)
+    } catch {
+      // Do not cache transient host/read failures as an empty directory.
+      return []
+    }
+    allGoNames = entries
+      .filter(
+        (e) =>
+          !e.isDirectory &&
+          e.name.endsWith('.go') &&
+          !e.name.includes('/') &&
+          !e.name.includes('\\') &&
+          !e.name.includes('\0') &&
+          e.name !== '..'
+      )
+      .map((e) => e.name)
+    goDirCache.set(cacheKey, allGoNames)
+  }
+
+  const symLower = symbolName.toLowerCase()
+  const scoreName = (name: string): number => {
+    const stem = name.slice(0, -3).toLowerCase()
+    const testPenalty = name.endsWith('_test.go') ? -50 : 0
+    const tokenBonus = symLower.includes(stem) || stem.includes(symLower) ? 25 : 0
+    return tokenBonus + testPenalty
+  }
+
+  return allGoNames
+    .filter((name) => name !== curName)
+    .sort((a, b) => scoreName(b) - scoreName(a) || a.localeCompare(b))
+    .slice(0, MAX_GO_SIBLINGS)
+    .map((name) => {
+      const relativePath = dirRel ? `${dirRel}/${name}` : name
+      return { filePath: joinWorktreePath(worktreePath, relativePath), relativePath }
+    })
+}

@@ -1,6 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
-import { googleSetupWaitingCard } from './google-setup-chat-cards'
+import { googleSetupWaitingCard, rewriteGoogleSetupWaitingCard } from './google-setup-chat-cards'
+import { GoogleSetupRuns } from './google-setup-runs'
+
+const state = vi.hoisted((): { runs: GoogleSetupRuns | null } => ({ runs: null }))
+vi.mock('./google-setup-runs', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  googleSetupRuns: () => state.runs
+}))
 
 function run(overrides: Partial<GoogleSetupRun> = {}): GoogleSetupRun {
   return {
@@ -56,9 +66,57 @@ describe('googleSetupWaitingCard', () => {
     }
   })
 
+  it('picks the path card until the owner picks a path, after any step or sign-in waiting', () => {
+    for (const mode of ['unchosen', 'guide-here'] as const) {
+      expect(googleSetupWaitingCard(run({ mode }))).toEqual({ ...ref, card: 'path' })
+    }
+    // A step the person is on, or Take over from here with no path recorded, isn't the path's wait.
+    const onAccount: GoogleSetupRun['steps'] = { account: { status: 'active', at: 2 } }
+    expect(googleSetupWaitingCard(run({ mode: 'unchosen', steps: onAccount }))).toEqual({
+      ...ref,
+      card: 'step',
+      step: 'account'
+    })
+    expect(googleSetupWaitingCard(run({ mode: 'do-it-for-me' }))).toBeNull()
+    // A typed path counts as picked; an imported app goes on to its sign-in.
+    const typed = { path: { values: ['guide-here'], at: 2, typed: true as const } }
+    expect(googleSetupWaitingCard(run({ mode: 'guide-here', answers: typed }))).toBeNull()
+    const imported = { path: { values: ['import'], at: 2 } }
+    const steps: GoogleSetupRun['steps'] = { client: { status: 'skipped', at: 2 } }
+    expect(googleSetupWaitingCard(run({ mode: 'unchosen', answers: imported, steps }))).toEqual({
+      ...ref,
+      card: 'connect'
+    })
+  })
+
   it("picks nothing while the setup isn't waiting on the person", () => {
     const steps: GoogleSetupRun['steps'] = { client: { status: 'active', at: 4 } }
     expect(googleSetupWaitingCard(run({ mode: 'do-it-for-me', steps }))).toBeNull()
     expect(googleSetupWaitingCard(run({ state: 'failed', steps, keyMissed }))).toBeNull()
+  })
+})
+
+describe('writing the waiting card again', () => {
+  let dir: string
+  let runs: GoogleSetupRuns
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-google-setup-cards-'))
+    runs = new GoogleSetupRuns(() => join(dir, 'runs.json'))
+    state.runs = runs
+  })
+  afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+  const current = (botId: string): GoogleSetupRun => {
+    const found = runs.get(botId)
+    if (!found) {
+      throw new Error('no run')
+    }
+    return found
+  }
+
+  it('stamps no copy when there is no chat to write it in', () => {
+    const started = runs.apply('bot-no-chat', 'owner', { action: 'start', mode: 'unchosen' })
+    rewriteGoogleSetupWaitingCard(undefined, started)
+    expect(current('bot-no-chat')).toEqual(started)
   })
 })

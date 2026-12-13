@@ -188,3 +188,55 @@ it('confirms N resting agents polled together with one native read', async () =>
   // Past 256 named pids one kinfo-only table read is cheaper, by design; still one read per round, not one per pane.
   expect(await steadyRoundNativeReads(1_000)).toEqual(['whole table'])
 })
+
+/** A live Windows Rust-host pane whose tracker names a running agent; counts fresh confirmations. */
+function windowsRustAgentPane(hasRustPtyJob: boolean): { session: Session; confirms: Mock } {
+  const confirms = vi.fn(async () => 'claude.exe')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a Windows foreground read touches only these members
+  const session = {
+    isAlive: true,
+    incarnationId: 'incarnation-1',
+    pid: 20_000,
+    shellPath: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+    processNameIsSpawnFile: true,
+    hasRustPtyJob,
+    shellIsRootChild: false,
+    outputChunks: 0,
+    inputWrites: 0,
+    lastActivityAt: 0,
+    startupInputQueued: () => false,
+    confirmForegroundProcess: confirms,
+    settleForegroundRefresh: async () => {},
+    getForegroundProcess: () => 'claude.exe',
+    inspectChildProcesses: async () => 'children'
+  } as unknown as Session
+  return { session, confirms }
+}
+
+function inspectWindowsPane(session: Session, steadyState: boolean) {
+  return inspectTerminalHostProcess({
+    sessionId: 'pane-0',
+    session,
+    ...(steadyState ? { steadyState: true } : {}),
+    authorityGeneration: 'generation-1',
+    nextObservationEpoch: () => 0
+  })
+}
+
+// Perf contract (#60780): each steady poll of a Windows Rust-host agent pane ran a fresh confirmation, whose
+// process-table read and console helper fork block the daemon that carries keystrokes; node-pty panes read the tracker.
+it('answers steady Windows polls of a Rust-host agent pane without fresh confirmations', async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const { session, confirms } = windowsRustAgentPane(true)
+  for (let poll = 0; poll < 20; poll++) {
+    expect((await inspectWindowsPane(session, true)).foregroundProcess).toBe('claude.exe')
+  }
+  expect(confirms).not.toHaveBeenCalled()
+
+  // Decisions still confirm fresh, and a pane without a job keeps the fresh read that sees its agent exit.
+  await inspectWindowsPane(session, false)
+  expect(confirms).toHaveBeenCalledWith({ decision: true })
+  const jobless = windowsRustAgentPane(false)
+  await inspectWindowsPane(jobless.session, true)
+  expect(jobless.confirms).toHaveBeenCalledTimes(1)
+})

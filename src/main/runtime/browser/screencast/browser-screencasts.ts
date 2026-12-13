@@ -92,6 +92,7 @@ export class RuntimeBrowserScreencasts {
       registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       emit?: (event: BrowserScreencastResult) => void
       pairedDeviceId?: string
+      isBotShare?: boolean
     }
   ): Promise<BrowserScreencastStartResult> {
     if (await this.catalog.resolveClientHostedBrowserPage(params)) {
@@ -152,6 +153,9 @@ export class RuntimeBrowserScreencasts {
         ...budget,
         ...viewport,
         holdPaint: () => browserManager.holdPaintForCapture(guest.id),
+        setHostViewport: (size, opts) =>
+          browserManager.setScreencastViewportInPane?.(browserPageId, guest.id, size, opts) ??
+          Promise.resolve(false),
         ...screencastLaneViewers(pendingRecord, firstLaneViewers),
         onEvent: (event) => {
           for (const subscriber of pendingRecord.subscribers.values()) {

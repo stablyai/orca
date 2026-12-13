@@ -37,7 +37,7 @@ export function getTaskEligibleRepos<T extends TaskRepo>(repos: readonly T[]): T
   )
 }
 
-export function getDefaultTaskRepoSelection(repos: readonly TaskRepo[]): Set<string> {
+function getDefaultTaskRepoSelection(repos: readonly TaskRepo[]): Set<string> {
   const selectedByProject = new Map<string, TaskRepo>()
   for (const repo of repos) {
     const projectKey = getTaskRepoProjectKey(repo)
@@ -47,6 +47,21 @@ export function getDefaultTaskRepoSelection(repos: readonly TaskRepo[]): Set<str
     }
   }
   return new Set([...selectedByProject.values()].map((repo) => repo.id))
+}
+
+/** The selection Tasks opens on. An explicit preselection beats saved defaults so repo-scoped entry points stay single-repo. */
+export function getInitialTaskRepoSelection(
+  eligibleRepos: readonly TaskRepo[],
+  preselectedRepoId: string | undefined,
+  persistedSelection: readonly string[] | null | undefined
+): Set<string> {
+  if (preselectedRepoId && eligibleRepos.some((repo) => repo.id === preselectedRepoId)) {
+    return new Set([preselectedRepoId])
+  }
+  if (Array.isArray(persistedSelection)) {
+    return normalizeTaskRepoSelection(eligibleRepos, new Set(persistedSelection))
+  }
+  return getDefaultTaskRepoSelection(eligibleRepos)
 }
 
 export function getTaskProjectPickerGroups<T extends TaskRepo>(

@@ -16,6 +16,7 @@ import { botErrorMessage } from './bot-presentation'
 import { handOffConnectorSetup } from './connector-setup-handoff'
 import { useOwnedDiscordSetup } from './discord/DiscordSetupMount'
 import { useOwnedSlackSetup } from './slack/slack-setup-request'
+import { openTelegramSetup } from './telegram/TelegramSetupMount'
 import type { Bot } from '../../../../shared/bot-types'
 import { googleBotConnectState } from '../../../../shared/google/google-bot-connect-state'
 
@@ -24,9 +25,9 @@ const BotLinearSetupDialog = lazy(() =>
     default: module.BotLinearSetupDialog
   }))
 )
-const BotTelegramSetupDialog = lazy(() =>
-  import('./telegram/BotTelegramSetupDialog').then((module) => ({
-    default: module.BotTelegramSetupDialog
+const BotLarkSetupDialog = lazy(() =>
+  import('./lark/BotLarkSetupDialog').then((module) => ({
+    default: module.BotLarkSetupDialog
   }))
 )
 const GoogleAccountsDialog = lazy(() =>
@@ -101,6 +102,10 @@ export function useConnectorSetup(bot: Bot): {
       openDiscordSetup()
       return
     }
+    if (connector === 'telegram') {
+      openTelegramSetup(bot)
+      return
+    }
     setSetupOpen(connector)
   }
   const dialogs = (
@@ -112,11 +117,11 @@ export function useConnectorSetup(bot: Bot): {
           onOpenChange={(next) => setSetupOpen(next ? 'linear' : null)}
         />
       ) : null}
-      {setupOpen === 'telegram' ? (
-        <BotTelegramSetupDialog
+      {setupOpen === 'lark' ? (
+        <BotLarkSetupDialog
           bot={bot}
           open
-          onOpenChange={(next) => setSetupOpen(next ? 'telegram' : null)}
+          onOpenChange={(next) => setSetupOpen(next ? 'lark' : null)}
         />
       ) : null}
       {setupOpen === 'google-accounts' ? (

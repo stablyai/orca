@@ -10,11 +10,13 @@ import {
   localAccess
 } from '../runtime-file-routing'
 import { callRuntimeFileMutation } from './runtime-file-mutation-rpc'
+import { isRuntimeFileWriteRefusal } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
 import { REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 import {
   FILE_WRITE_OK,
+  FileWriteRefusedError,
   parseFileWriteResult,
   type FileWriteDiskPrecondition,
   type FileWriteResult
@@ -153,7 +155,7 @@ export async function renameRuntimePath(
   const newRelativePath = getRelativePathInsideWorktree(context.worktreePath, newPath)
   if (!oldRemoteArgs || newRelativePath === null) {
     assertLocalFilesystemFallbackAllowed(context)
-    await window.api.fs.rename(
+    const result = await window.api.fs.rename(
       withSshMutationExpectation(context, {
         oldPath,
         newPath,
@@ -161,18 +163,25 @@ export async function renameRuntimePath(
         ...localAccess(context.connectionId, access)
       })
     )
+    if (result?.ok === false) {
+      throw new FileWriteRefusedError(result.message)
+    }
     return
   }
-  await callRuntimeFileMutation(
-    oldRemoteArgs.target,
-    'files.rename',
-    withSshMutationExpectation(context, {
-      worktree: oldRemoteArgs.worktreeSelector,
-      oldRelativePath: oldRemoteArgs.relativePath,
-      newRelativePath
-    }),
-    15_000
-  )
+  try {
+    await callRuntimeFileMutation(
+      oldRemoteArgs.target,
+      'files.rename',
+      withSshMutationExpectation(context, {
+        worktree: oldRemoteArgs.worktreeSelector,
+        oldRelativePath: oldRemoteArgs.relativePath,
+        newRelativePath
+      }),
+      15_000
+    )
+  } catch (error) {
+    throw isRuntimeFileWriteRefusal(error) ? new FileWriteRefusedError(error.message) : error
+  }
 }
 
 export async function copyRuntimePath(

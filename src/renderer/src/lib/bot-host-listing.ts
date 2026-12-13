@@ -11,6 +11,17 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import {
+  readAnsweredRelayedWslMachines,
+  readRelayedWslHosts,
+  subscribeRelayedWslHosts
+} from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { RelayedWslHostView } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+import {
+  hostInvalidatedByRepair,
+  listRelayedWslBotHosts,
+  relayedWslHostPairing
+} from './bot-host-listing-relayed'
 import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import type { AppState } from '@/store/types'
@@ -25,6 +36,7 @@ import {
 } from './bot-catalog-snapshot'
 import {
   markKeptBotHostDirty,
+  readKeptBotHostIds,
   readKeptBotHostList,
   retainKeptBotHostLists,
   setKeptBotHomesReader
@@ -52,11 +64,16 @@ export type BotHostListingInput = BotHostListingStoreState & {
   sharedBotHosts?: readonly SharedBotHostView[]
   /** Whether `sharedBotHosts` is main's answer yet; before it, no shared agent's kept list is dropped. */
   sharedBotHostsHydrated?: boolean
+  /** Paired machines' own WSL hosts, reached through those machines (relayed-wsl-hosts.ts). */
+  relayedWslHosts?: readonly RelayedWslHostView[]
+  /** Paired machines that have answered a WSL host list this session; omitted hosts on them are gone. */
+  answeredRelayedMachines?: ReadonlySet<string>
 }
 
 type HostRead = {
   state: (hostId: ExecutionHostId) => BotHostState | null
   updateNeeded: readonly ExecutionHostId[]
+  keptHostIds?: readonly ExecutionHostId[]
 }
 
 /**
@@ -91,6 +108,8 @@ export function computeBotHostListing(
       updateNeeded.push(hostId)
     }
   }
+  const pairedMachineIds = new Set((input.runtimeEnvironments ?? []).map((env) => env.id))
+  listRelayedWslBotHosts(input, pairedMachineIds, previous, hosts, updateNeeded)
   const sharedBotHosts = input.sharedBotHosts ?? []
   for (const shared of sharedBotHosts) {
     hosts.push({
@@ -102,33 +121,66 @@ export function computeBotHostListing(
   return { hosts, updateNeeded }
 }
 
+const NO_DROPPED_HOSTS: ReadonlySet<ExecutionHostId> = new Set()
+let lastMachinePairings: ReadonlyMap<string, string> = new Map()
+
 /**
  * Keeps the bot hosts in step with the app store. A server that comes back, or is newly listed,
  * re-reads through its own bots-changed event, so every bot view reads that one server again.
  */
 export function syncBotHostListing(input: BotHostListingInput, webClient: boolean): void {
+  let keptHostIds: readonly ExecutionHostId[]
+  let droppedHostIds: ReadonlySet<ExecutionHostId> = NO_DROPPED_HOSTS
+  const repairedMachines = new Set<string>()
   if (input.runtimeEnvironmentCatalogHydrated && (input.sharedBotHostsHydrated ?? true)) {
-    retainKeptBotHostLists(
-      new Map([
-        ...(input.runtimeEnvironments ?? []).map((env): [ExecutionHostId, string] => [
-          toRuntimeExecutionHostId(env.id),
-          // The server's key and its pairing: a re-pair to another server under the same id changes it.
-          `${env.hostKeyFingerprint ?? ''}|${env.pairingRevision ?? ''}`
-        ]),
-        ...(input.sharedBotHosts ?? []).map((shared): [ExecutionHostId, string] => [
-          toRuntimeExecutionHostId(shared.environmentId),
-          `share|${shared.shareId}`
-        ])
+    const machines = new Map(
+      (input.runtimeEnvironments ?? []).map((env): [string, string] => [
+        env.id,
+        // The server's key and its pairing: a re-pair to another server under the same id changes it.
+        `${env.hostKeyFingerprint ?? ''}|${env.pairingRevision ?? ''}`
       ])
     )
+    for (const [id, pairing] of machines) {
+      const previousPairing = lastMachinePairings.get(id)
+      if (previousPairing !== undefined && previousPairing !== pairing) {
+        repairedMachines.add(id)
+      }
+    }
+    lastMachinePairings = machines
+    const paired = new Map([
+      ...[...machines].map(([id, pairing]): [ExecutionHostId, string] => [
+        toRuntimeExecutionHostId(id),
+        pairing
+      ]),
+      ...(input.sharedBotHosts ?? []).map((shared): [ExecutionHostId, string] => [
+        toRuntimeExecutionHostId(shared.environmentId),
+        `share|${shared.shareId}`
+      ])
+    ])
+    const listedRelayed = new Set(
+      (input.relayedWslHosts ?? []).map((host) => toRuntimeExecutionHostId(host.environmentId))
+    )
+    const retained = retainKeptBotHostLists(
+      (hostId) =>
+        paired.get(hostId) ??
+        relayedWslHostPairing(hostId, machines, listedRelayed, input.answeredRelayedMachines)
+    )
+    keptHostIds = retained.keptHostIds
+    droppedHostIds = retained.droppedHostIds
+  } else {
+    keptHostIds = readKeptBotHostIds()
   }
   const listing = computeBotHostListing(
     input,
     {
-      // A server not listed yet this session, but read before, is listed from that read.
+      // A server not listed yet this session, but read before, is listed from that read unless its
+      // pairing just changed or its kept record was dropped.
       state: (hostId) =>
-        readBotHostState(hostId) ?? (readKeptBotHostList(hostId) ? 'offline' : null),
-      updateNeeded: readUpdateNeededBotHosts()
+        droppedHostIds.has(hostId) || hostInvalidatedByRepair(hostId, repairedMachines)
+          ? null
+          : (readBotHostState(hostId) ?? (readKeptBotHostList(hostId) ? 'offline' : null)),
+      updateNeeded: readUpdateNeededBotHosts(),
+      keptHostIds
     },
     { webClient }
   )
@@ -181,7 +233,9 @@ export function installBotHostListing(
         ...pickListingState(state),
         runtimeStatusByEnvironmentId: statuses,
         sharedBotHosts: readSharedBotHosts(),
-        sharedBotHostsHydrated: sharedBotHostsHydrated()
+        sharedBotHostsHydrated: sharedBotHostsHydrated(),
+        relayedWslHosts: readRelayedWslHosts(),
+        answeredRelayedMachines: readAnsweredRelayedWslMachines()
       },
       webClient
     )
@@ -192,6 +246,9 @@ export function installBotHostListing(
     keptBotHomes(hostId, list, selectFolderWorkspaces(store.getState()) ?? [])
   )
   const stopShared = subscribeSharedBotHosts(() =>
+    sync(store.getState(), statusReads.readStatuses())
+  )
+  const stopRelayed = subscribeRelayedWslHosts(() =>
     sync(store.getState(), statusReads.readStatuses())
   )
   const stopStore = subscribeStoreWithStatuses(
@@ -212,6 +269,7 @@ export function installBotHostListing(
   )
   return () => {
     stopShared()
+    stopRelayed()
     stopStore()
   }
 }

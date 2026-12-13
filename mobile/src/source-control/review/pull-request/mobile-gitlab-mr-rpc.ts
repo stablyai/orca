@@ -146,7 +146,12 @@ export async function detectMobileHostedReviewProvider(
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : 'Request failed: hostedReview.detectProvider'
+      error:
+        error instanceof Error
+          ? error.message
+          : translate('session.githubPrRpc.requestFailed', 'Request failed: {{method}}', {
+              method: 'hostedReview.detectProvider'
+            })
     }
   }
   if (reply.ok) {
@@ -161,7 +166,9 @@ export async function detectMobileHostedReviewProvider(
       ok: false,
       error: refusedRpcMessageOrFallback(
         new Error(reply.error.message),
-        'Request failed: hostedReview.detectProvider'
+        translate('session.githubPrRpc.requestFailed', 'Request failed: {{method}}', {
+          method: 'hostedReview.detectProvider'
+        })
       )
     }
   }

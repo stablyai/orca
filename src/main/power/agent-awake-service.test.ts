@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AgentAwakeService } from './agent-awake-service'
-import type { AgentAwakeStatus } from './agent-awake-status-lease'
+import {
+  AGENT_MAINTENANCE_ACTIVE_AFTER_MS,
+  type AgentAwakeStatus
+} from './agent-awake-status-lease'
 
 function createService(start: () => number, isStarted: () => boolean = () => true) {
   const assertion = { start: vi.fn(() => false), stop: vi.fn(), dispose: vi.fn() }
@@ -63,6 +66,50 @@ describe('AgentAwakeService', () => {
       service.observeStatusFreshness(working)
     }
     expect(start).toHaveBeenCalledTimes(1)
+    expect(start).toHaveBeenCalledWith('prevent-app-suspension')
+    service.dispose()
+  })
+
+  it('excludes monitoring/remote panes and ages silent panes into pseudo-inactive for maintenance without dropping keep-awake', () => {
+    vi.useFakeTimers({ now: 1_000_000 })
+    const { service } = createService(() => 7)
+    service.setMode('auto')
+
+    service.updateStatus('monitor-pane', {
+      paneKey: 'monitor-pane',
+      state: 'working',
+      receivedAt: 1_000_000,
+      observedInCurrentRuntime: true,
+      monitoring: true,
+      worktreeId: 'repo-a::/repos/a'
+    })
+    service.updateStatus('ssh-pane', {
+      paneKey: 'ssh-pane',
+      state: 'working',
+      receivedAt: 1_000_000,
+      observedInCurrentRuntime: true,
+      isRemoteHost: true,
+      worktreeId: 'repo-ssh::/srv/repo'
+    })
+    // Both still keep the machine awake, but neither blocks local repo maintenance.
+    expect(service.getStatus()).toEqual({ mode: 'auto', active: true })
+    expect(service.getMaintenanceActiveWorktreeIds()).toEqual([])
+
+    service.updateStatus('active-pane', {
+      paneKey: 'active-pane',
+      state: 'working',
+      receivedAt: 1_000_000,
+      observedInCurrentRuntime: true,
+      worktreeId: 'repo-a::/repos/a'
+    })
+    expect(service.getMaintenanceActiveWorktreeIds()).toEqual(['repo-a::/repos/a'])
+
+    // Still active at 59m; after 60m with no fresh hook activity, the pane becomes pseudo-inactive for maintenance while keep-awake stays active.
+    vi.advanceTimersByTime(AGENT_MAINTENANCE_ACTIVE_AFTER_MS - 60_000)
+    expect(service.getMaintenanceActiveWorktreeIds()).toEqual(['repo-a::/repos/a'])
+    vi.advanceTimersByTime(60_001)
+    expect(service.getMaintenanceActiveWorktreeIds()).toEqual([])
+    expect(service.getStatus()).toEqual({ mode: 'auto', active: true })
     service.dispose()
   })
 })

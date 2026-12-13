@@ -4,18 +4,24 @@ import type { ConnectorTelegramBotStatus } from '../../shared/connector-bot-tele
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { redactTelegramTokenFromText } from './telegram-api-types'
+import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-types'
+import { displayNameOf } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
+import { TelegramClaimCodes } from './telegram-claim-codes'
 import {
   defaultTelegramCredentialStorePath,
   TelegramCredentialStore,
   type TelegramBotCredential
 } from './telegram-credential-store'
+import { disableTelegramGroupPrivacy } from './telegram-group-privacy'
 import { TelegramPollerManager, type TelegramPollerDiagnosticsSnapshot } from './telegram-poller'
+import { telegramOwnerEdit } from './telegram-link-record'
 import { TelegramRecentContext } from './telegram-recent-context'
 import { TelegramRouter } from './telegram-router'
+import type { UpdateBotFn } from './telegram-setup-service'
 import { defaultTelegramStatePath, TelegramStateStore } from './telegram-state-store'
 import { telegramConnectorOn } from './telegram-switch'
 
@@ -31,6 +37,8 @@ export type TelegramHostServiceDeps = {
   apiBaseUrl?: string
   fetchFn?: typeof fetch
   now?: () => number
+  /** Writes the bot record; a claimed owner is saved on its Telegram link. */
+  updateBot?: UpdateBotFn
   onStateChanged?: () => void
 }
 
@@ -41,6 +49,7 @@ export class TelegramHostService {
   readonly poller: TelegramPollerManager
   readonly router: TelegramRouter
   readonly bridge: TelegramBridge
+  readonly claimCodes: TelegramClaimCodes
   private readonly isEnabled: () => boolean
   private readonly botsCache = new Map<string, TelegramBotCredential>()
   private readonly clients = new Map<string, TelegramBotApiClient>()
@@ -48,9 +57,12 @@ export class TelegramHostService {
 
   constructor(private readonly deps: TelegramHostServiceDeps) {
     this.isEnabled = deps.isEnabled ?? telegramConnectorOn
+    this.claimCodes = new TelegramClaimCodes(deps.now)
     this.credentialStore =
-      deps.credentialStore ?? new TelegramCredentialStore(defaultTelegramCredentialStorePath())
-    this.stateStore = deps.stateStore ?? new TelegramStateStore(defaultTelegramStatePath())
+      deps.credentialStore ??
+      new TelegramCredentialStore(defaultTelegramCredentialStorePath(deps.userDataPath))
+    this.stateStore =
+      deps.stateStore ?? new TelegramStateStore(defaultTelegramStatePath(deps.userDataPath))
     const findBot = (botId: string) => deps.getBots().find((b) => b.id === botId) ?? null
     this.bridge = new TelegramBridge({
       seam: deps.seam,
@@ -62,6 +74,13 @@ export class TelegramHostService {
         const cred = this.botsCache.get(id)
         return cred ? findBot(cred.botId) : null
       },
+      saveFile: async (name, bytes) => {
+        const attachments = getAgentSessionAttachmentStore()
+        if (!attachments) {
+          throw new Error('no attachment store')
+        }
+        return await attachments.storeFile(name, bytes)
+      },
       replyJournal:
         deps.replyJournal ??
         (() => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null),
@@ -71,6 +90,7 @@ export class TelegramHostService {
       stateStore: this.stateStore,
       recentContext: this.recentContext,
       getBot: findBot,
+      claimOwner: (id, from, text) => this.claimOwner(id, from, text),
       now: deps.now
     })
     this.poller = new TelegramPollerManager({
@@ -126,6 +146,9 @@ export class TelegramHostService {
       // Token file is machine-wide: an unknown record may be another profile's, so skip it.
       if (known.has(cred.botId)) {
         this.activateCredential(cred)
+        if (cred.canReadAllGroupMessages !== true) {
+          this.disableGroupPrivacy(cred.telegramBotId)
+        }
       }
     }
     if (!this.started) {
@@ -143,6 +166,21 @@ export class TelegramHostService {
     for (const id of this.botsCache.keys()) {
       this.recentContext.clearBot(id)
     }
+  }
+
+  disableGroupPrivacy(telegramBotId: string): void {
+    const client = this.clients.get(telegramBotId)
+    if (!client || !this.started) {
+      return
+    }
+    disableTelegramGroupPrivacy({
+      client,
+      isActive: () => this.started && this.botsCache.has(telegramBotId),
+      needsMetadataUpdate: () =>
+        this.botsCache.get(telegramBotId)?.canReadAllGroupMessages !== true,
+      markDisabled: () => this.updateBotMetadata(telegramBotId, { canReadAllGroupMessages: true }),
+      recordError: (err) => this.poller.recordApiError(telegramBotId, err)
+    })
   }
 
   private startPoller(c: TelegramBotCredential): boolean {
@@ -184,14 +222,42 @@ export class TelegramHostService {
     patch: Partial<Omit<TelegramBotCredential, 'telegramBotId' | 'botToken'>>
   ): Promise<TelegramBotCredential | null> {
     const updated = await this.credentialStore.updateBot(telegramBotId, patch)
-    if (updated) {
+    // A Disconnect that started meanwhile already dropped it from the cache; do not bring it back.
+    if (updated && this.botsCache.has(telegramBotId)) {
       this.botsCache.set(telegramBotId, updated)
       this.deps.onStateChanged?.()
     }
     return updated
   }
 
+  /** The first DM with the current pair code makes its sender the owner, here and on the record. */
+  private async claimOwner(telegramBotId: string, from: TelegramUser, text: string) {
+    const cred = this.botsCache.get(telegramBotId)
+    if (!cred || cred.ownerUserId || this.claimCodes.check(telegramBotId, text) !== 'match') {
+      return false
+    }
+    const owner = {
+      ownerUserId: String(from.id),
+      ownerName: displayNameOf(from),
+      ...(from.username ? { ownerUsername: from.username } : {})
+    }
+    // The record first: if it cannot be written the bot stays unclaimed, and the dialog shows a new code.
+    try {
+      await this.deps.updateBot?.(cred.botId, (saved) =>
+        telegramOwnerEdit(saved, telegramBotId, owner)
+      )
+    } catch (error) {
+      console.warn(
+        '[telegram-host] could not save the bot owner:',
+        redactTelegramTokenFromText(String(error))
+      )
+      return false
+    }
+    return Boolean(await this.updateBotMetadata(telegramBotId, owner))
+  }
+
   async detachBot(telegramBotId: string): Promise<void> {
+    this.claimCodes.clear(telegramBotId)
     this.bridge.clearBot(telegramBotId)
     this.clients.delete(telegramBotId)
     this.botsCache.delete(telegramBotId)

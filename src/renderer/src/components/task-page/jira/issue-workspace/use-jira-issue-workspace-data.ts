@@ -44,11 +44,12 @@ export function useJiraIssueWorkspaceData({
     setTransitionsError,
     setTransitionsLoading
   } = remoteDetails
-  const loadedRequestKeyRef = useRef<string | null>(null)
+  // Null means closed. An invalidated effect must resync even if it resumes closed.
+  const loadedRequestKeyRef = useRef<string | null | undefined>(null)
 
   // oxlint-disable-next-line react-doctor/no-derived-state-effect -- Why: seeds editable issue drafts while IPC hydration runs and invalidates obsolete requests.
   useEffect(() => {
-    if (issue && loadedRequestKeyRef.current === requestKey) {
+    if (loadedRequestKeyRef.current === requestKey) {
       return
     }
     loadedRequestKeyRef.current = requestKey
@@ -132,7 +133,7 @@ export function useJiraIssueWorkspaceData({
   useEffect(
     () => () => {
       requestIdRef.current += 1
-      loadedRequestKeyRef.current = null
+      loadedRequestKeyRef.current = undefined
     },
     []
   )

@@ -12,6 +12,8 @@ import {
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { getEligibleWorktreeParents } from '../parenting/worktree-parent-candidates'
 import { useEligibleFolderParents } from '../parenting/use-eligible-folder-parents'
+import { useBotOwnerMatcher } from '@/components/bots/use-worktree-bot'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
 import {
   EMPTY_CROSS_STORE_LINEAGE_BY_STORE_KEY,
   EMPTY_CYCLIC_LINEAGE_IDS,
@@ -42,7 +44,11 @@ export function useMenuLineageParent(args: {
   const parentIdentities = useAppStoreWithHostStatuses((s, statuses) =>
     menuOpen ? selectSidebarLineageParentIdentities(s, statuses) : undefined
   )
-  const hasLink = (item: Worktree): boolean =>
+  const botsEnabled = useAppStore((s) => (menuOpen ? selectBotsEnabled(s) : false))
+  const matchBotOwner = useBotOwnerMatcher(
+    botsEnabled && Boolean(worktree.botOwner && !worktree.botOwner.released)
+  )
+  const hasLineageLink = (item: Worktree): boolean =>
     hasWorktreeParentLink(
       item,
       worktreeLineageById,
@@ -97,8 +103,14 @@ export function useMenuLineageParent(args: {
     ]
   )
   return {
-    hasParentLink: hasLink(worktree),
-    hasAnyContextLineage: args.activeContextWorktrees.some(hasLink),
+    hasParentLink: hasWorktreeParentLink(
+      worktree,
+      worktreeLineageById,
+      args.workspaceLineageByChildKey,
+      crossStoreLineageByStoreKey,
+      matchBotOwner
+    ),
+    hasAnyContextLineage: args.activeContextWorktrees.some(hasLineageLink),
     cyclicLineageIds,
     validParent,
     eligibleParentCount

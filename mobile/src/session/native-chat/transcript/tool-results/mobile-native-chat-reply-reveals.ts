@@ -7,7 +7,7 @@ import {
   trackNativeChatReplyRows,
   type NativeChatReplyReveals
 } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reply-reveals'
-import { useReducedMotionEnabled } from '../../../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../../../platform/accessibility/use-reduced-motion'
 
 // Retain reveal state above list remounts/view toggles so replies resume instead of replaying.
 export type MobileNativeChatReplyReveals = NativeChatReplyReveals & { reducedMotion: boolean }
@@ -32,6 +32,6 @@ export function useMobileNativeChatReplyReveals(
     loaded
   )
   // Default to reduced motion until the OS preference is known.
-  const reducedMotion = useReducedMotionEnabled() !== false
+  const reducedMotion = useReduceMotion()
   return useMemo(() => ({ ...reveals, reducedMotion }), [reveals, reducedMotion])
 }

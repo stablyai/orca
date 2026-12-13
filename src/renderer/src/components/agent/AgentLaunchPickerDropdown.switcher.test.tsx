@@ -6,6 +6,7 @@ import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/ag
 import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
 import { agentLaunchSetupModelFilter } from './agent-launch-setup-option-rows'
 import { TooltipProvider } from '../ui/tooltip'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
 
 afterEach(cleanup)
 
@@ -41,10 +42,18 @@ const entry = (
 })
 
 const ENTRIES = [entry('claude', 'Claude'), entry('codex', 'Codex')]
+const READY_ENTRIES = ENTRIES.map((item) => ({
+  ...item,
+  rows: [{ kind: 'chat' as const, agent: item.agent }]
+}))
 const search = () => document.querySelector<HTMLInputElement>('[cmdk-input]')!
 
 function renderDropdown(props: {
+  agent?: AgentPickerEntry['agent']
+  keptAgent?: AgentPickerEntry['agent']
   variant?: 'launch' | 'switcher'
+  inPopover?: boolean
+  browseOnTab?: boolean
   entries?: AgentPickerEntry[]
   agentDisabledReason?: (entry: AgentPickerEntry) => string | null
   onPaneChange?: (agent: AgentPickerEntry['agent']) => void
@@ -54,10 +63,13 @@ function renderDropdown(props: {
     <TooltipProvider>
       <AgentLaunchPickerDropdown
         entries={props.entries ?? ENTRIES}
-        agent="claude"
+        agent={props.agent ?? 'claude'}
+        keptAgent={props.keptAgent}
         draftScope={{}}
         variant={props.variant}
+        inPopover={props.inPopover}
         selectAgentOnTab={props.variant === 'switcher'}
+        browseOnTab={props.browseOnTab}
         agentDisabledReason={props.agentDisabledReason}
         onPaneChange={props.onPaneChange ?? vi.fn()}
         onPick={props.onPick ?? vi.fn()}
@@ -129,6 +141,36 @@ it('draws 30px rounded rail tiles centered in the 40px rail in switcher variant'
   expect(rail?.nextElementSibling?.className).not.toMatch(/bg-muted\/55|rounded-lg/)
 })
 
+it('opens on the running agent and keeps it on the rail when the host has no ready row for it', () => {
+  renderDropdown({
+    variant: 'switcher',
+    agent: 'opencode',
+    keptAgent: 'opencode',
+    entries: [entry('opencode', 'OpenCode'), ...READY_ENTRIES]
+  })
+  expect(screen.getByRole('tab', { name: 'OpenCode' }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))).toEqual([
+    'OpenCode',
+    'Claude',
+    'Codex'
+  ])
+})
+
+it('keeps a pending pick with no ready row on the rail while open on the running agent', () => {
+  renderDropdown({
+    variant: 'switcher',
+    agent: 'opencode',
+    keptAgent: 'claude',
+    entries: [entry('opencode', 'OpenCode'), ...READY_ENTRIES]
+  })
+  expect(screen.getByRole('tab', { name: 'Claude' }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))).toEqual([
+    'OpenCode',
+    'Claude',
+    'Codex'
+  ])
+})
+
 it('uses 36px full-bleed rows in a 216px whole-row list and 38px footer in switcher variant', async () => {
   renderDropdown({ variant: 'switcher' })
   const cmd = document.querySelector<HTMLElement>('[data-slot="command"]')
@@ -197,7 +239,7 @@ it('disables locked rail agents with aria-disabled, blocks switching, and scopes
   const onPaneChange = vi.fn()
   const onPick = vi.fn()
   const reason = (item: AgentPickerEntry) =>
-    item.agent === 'claude' ? null : `Update Orca on Prod Box to switch to ${item.label}`
+    item.agent === 'claude' ? null : 'Switching needs a newer version on Prod Box'
   renderDropdown({
     variant: 'switcher',
     agentDisabledReason: reason,
@@ -206,15 +248,25 @@ it('disables locked rail agents with aria-disabled, blocks switching, and scopes
   })
 
   const activeTab = screen.getByRole('tab', { name: 'Claude' })
-  const lockedTab = screen.getByRole('tab', { name: 'Update Orca on Prod Box to switch to Codex' })
+  const lockedTab = screen.getByRole('tab', { name: 'Codex' })
   expect(activeTab.getAttribute('aria-disabled')).toBeNull()
+  expect(activeTab.getAttribute('aria-description')).toBeNull()
   expect(lockedTab.getAttribute('aria-disabled')).toBe('true')
+  expect(lockedTab.getAttribute('aria-description')).toBe(
+    'Switching needs a newer version on Prod Box'
+  )
   expect(lockedTab.hasAttribute('disabled')).toBe(false)
 
-  await act(async () => fireEvent.click(lockedTab))
+  await act(async () => {
+    fireEvent.pointerDown(lockedTab, { pointerType: 'mouse', button: 0 })
+    fireEvent.click(lockedTab)
+  })
   expect(onPaneChange).not.toHaveBeenCalled()
   expect(onPick).not.toHaveBeenCalled()
   expect(activeTab.getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByRole('tooltip').textContent).toBe(
+    'Switching needs a newer version on Prod Box'
+  )
 
   const input = search()
   expect(input.getAttribute('placeholder')).toBe('Search models…')
@@ -222,4 +274,72 @@ it('disables locked rail agents with aria-disabled, blocks switching, and scopes
   expect(screen.queryByRole('option', { name: /GPT-6\.2-Sol/ })).toBeNull()
   await act(async () => fireEvent.change(input, { target: { value: 'Opus' } }))
   expect(screen.getByRole('option', { name: /Opus 5\.5/ })).toBeTruthy()
+})
+
+it('commits on rail click for switcher variant without browseOnTab, and only browses when browseOnTab is set', async () => {
+  const onPick = vi.fn()
+  renderDropdown({ variant: 'switcher', onPick })
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(onPick).toHaveBeenCalledWith('codex')
+
+  cleanup()
+  const onBrowsePick = vi.fn()
+  renderDropdown({
+    variant: 'switcher',
+    browseOnTab: true,
+    entries: [...ENTRIES, entry('opencode', 'OpenCode', { surfaces: [] })],
+    onPick: onBrowsePick
+  })
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'OpenCode' })))
+  expect(onBrowsePick).not.toHaveBeenCalled()
+  const uninstalledFooter = document.querySelector<HTMLElement>(
+    '[data-agent-launch-picker] > [data-agent-launch-setup] > div:last-child'
+  )
+  expect(uninstalledFooter?.childElementCount).toBeGreaterThan(0)
+  expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-disabled')).toBe('true')
+
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(onBrowsePick).not.toHaveBeenCalled()
+  expect(document.querySelector('[data-agent-launch-setup] [data-current="true"]')).toBeNull()
+  const footer = document.querySelector<HTMLElement>(
+    '[data-agent-launch-picker] > [data-agent-launch-setup] > div:last-child'
+  )
+  expect(footer?.childElementCount).toBeGreaterThan(0)
+  expect(screen.getByRole('slider', { name: 'Effort' })).toBeTruthy()
+
+  await act(async () => fireEvent.change(search(), { target: { value: 'Codex' } }))
+  await act(async () => fireEvent.keyDown(search(), { key: 'Enter' }))
+  expect(onBrowsePick).not.toHaveBeenCalled()
+  expect(search().value).toBe('')
+})
+
+it('does not crash when rendered with empty entries under React Compiler', () => {
+  renderDropdown({ entries: [] })
+  expect(document.querySelector('[data-agent-launch-picker]')).toBeNull()
+  cleanup()
+  renderDropdown({ variant: 'switcher', inPopover: true, entries: [] })
+  expect(screen.getByRole('status')).toBeTruthy()
+  expect(document.querySelector('[data-agent-launch-picker]')).toBeNull()
+  cleanup()
+  render(
+    <TooltipProvider>
+      <DropdownMenu open modal={false}>
+        <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <AgentLaunchPickerDropdown
+            entries={[]}
+            agent="claude"
+            draftScope={{}}
+            variant="switcher"
+            selectAgentOnTab
+            choices={[{ id: 'default', label: 'Use chat default', onSelect: vi.fn() }]}
+            onPaneChange={vi.fn()}
+            onPick={vi.fn()}
+            onClose={vi.fn()}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </TooltipProvider>
+  )
+  expect(screen.getByRole('menuitem', { name: 'Use chat default' })).toBeTruthy()
 })

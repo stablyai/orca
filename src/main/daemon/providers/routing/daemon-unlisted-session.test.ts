@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mayUnaskedDaemonRunSessions } from './daemon-unlisted-session'
+import { readSystemBootId } from '../../../system/system-boot'
+import { mayAnyDaemonRunSession, mayUnaskedDaemonRunSessions } from './daemon-unlisted-session'
 
 describe('daemons outside the inventory', () => {
   const dirs: string[] = []
@@ -26,6 +27,43 @@ describe('daemons outside the inventory', () => {
     await expect(mayUnaskedDaemonRunSessions(dir, new Set())).resolves.toBe(true)
     await expect(mayUnaskedDaemonRunSessions(dir, new Set([5]))).resolves.toBe(false)
   })
+
+  it('reads a daemon recorded in another boot as gone even when a process reuses its pid', async () => {
+    const thisBoot = await readSystemBootId()
+    expect(thisBoot).not.toBeNull()
+    const recorded = (bootId?: string): string => JSON.stringify({ pid: process.pid, bootId })
+    await expect(
+      mayUnaskedDaemonRunSessions(
+        runtimeDir({ 'daemon-v5.pid': recorded('another-boot') }),
+        new Set()
+      )
+    ).resolves.toBe(false)
+    // This boot's id, an empty id, or none keeps probing the live pid.
+    for (const bootId of [thisBoot!, '', undefined]) {
+      await expect(
+        mayUnaskedDaemonRunSessions(runtimeDir({ 'daemon-v5.pid': recorded(bootId) }), new Set())
+      ).resolves.toBe(true)
+    }
+  })
+
+  // pid 1 is another user's (EPERM) unless this runs as root or as a container's init.
+  const pidOneIsAnotherUsers = ((): boolean => {
+    try {
+      process.kill(1, 0)
+      return false
+    } catch (error) {
+      return error instanceof Error && 'code' in error && error.code === 'EPERM'
+    }
+  })()
+
+  it.skipIf(process.platform === 'win32' || !pidOneIsAnotherUsers)(
+    "reads a pid naming another user's process as no daemon",
+    async () => {
+      const dir = runtimeDir({ 'daemon-v5.pid': 1 })
+      await expect(mayUnaskedDaemonRunSessions(dir, new Set())).resolves.toBe(false)
+      await expect(mayAnyDaemonRunSession('session', dir, [])).resolves.toBe(false)
+    }
+  )
 
   it('ignores pid files that name no live process or no older protocol', async () => {
     await expect(mayUnaskedDaemonRunSessions(runtimeDir({}), new Set())).resolves.toBe(false)

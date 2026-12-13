@@ -23,6 +23,7 @@ import geistMonoLatinUrl from '../../../assets/fonts/GeistMono-Latin.woff2'
 import geistMonoLatinExtUrl from '../../../assets/fonts/GeistMono-LatinExt.woff2'
 import { terminalBundledFontCss, terminalNerdFontCss } from '../fonts/terminal-font-face-css.mjs'
 import { createTerminalDocument } from './create-terminal-document'
+import { pageTextZoom, unzoomTerminalText, unzoomedTerminalTextStyle } from './terminal-text-unzoom'
 import type { TerminalWebViewCommand } from '../webview/terminal-webview-messages'
 
 // Mount the native document factory with page-owned seams and fresh scope so overlapping terminals cannot share state.
@@ -48,7 +49,7 @@ function ensureDocumentStyle() {
   const prefix = `.${HOST_CLASS}`
   const engine = scopeStyleToHost(XTERM_ENGINE_CSS, prefix)
   const elements = scopeStyleToHost(TERMINAL_DOCUMENT_ELEMENT_STYLE, prefix)
-  style.textContent = `${terminalNerdFontCss(terminalNerdFontUrl)}\n${TERMINAL_SYMBOLS_FONT_CSS}\n${bundledFontCss()}\n${engine}\n${elements}\n${hostFrameStyle(prefix)}`
+  style.textContent = `${terminalNerdFontCss(terminalNerdFontUrl)}\n${TERMINAL_SYMBOLS_FONT_CSS}\n${bundledFontCss()}\n${engine}\n${elements}\n${hostFrameStyle(prefix)}\n${unzoomedTerminalTextStyle(prefix)}`
   document.head.appendChild(style)
 }
 
@@ -209,8 +210,12 @@ function startPageDocument(
 
     observeViewport: viewport.observe,
 
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shape is xterm's own, except that `getCell` takes back the cell xterm allocated and the document declares only the members it reads on one.
-    createTerminal: (options) => new Terminal(options) as unknown as TerminalDocumentTerminal,
+    createTerminal: (options) =>
+      unzoomTerminalText(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shape is xterm's own, except that `getCell` takes back the cell xterm allocated and the document declares only the members it reads on one.
+        new Terminal(options) as unknown as TerminalDocumentTerminal,
+        pageTextZoom(host.ownerDocument)
+      ),
     createUnicode11Addon: () => new Unicode11Addon(),
     createWebglAddon: () =>
       createPageWebglAddon((reason) =>

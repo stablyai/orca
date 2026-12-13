@@ -171,7 +171,16 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
       'people',
       z.array(z.looseObject({ accountId: z.string(), name: z.string() }))
     ),
-    question: z.looseObject({ eventId: z.string(), text: z.string() }).nullable(),
+    question: z
+      .looseObject({
+        eventId: z.string(),
+        text: z.string(),
+        images: salvagedOptional(
+          'images',
+          salvagingArray(z.looseObject({ path: z.string(), name: z.string(), bytes: z.number() }))
+        )
+      })
+      .nullable(),
     closeNote: z.string().nullable(),
     // Hosts before Waiting send none.
     wait: z.looseObject({ text: z.string(), at: z.number() }).nullable().catch(null),

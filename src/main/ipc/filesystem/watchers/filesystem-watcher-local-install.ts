@@ -4,6 +4,7 @@ import {
   watchForPathAvailability
 } from '../../../filesystem/path-availability-watch'
 import { isWslPath } from '../../../wsl/filesystem/unc-path-access'
+import { wslBridgeOfflineDistroOfPath } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import type { WatchedRoot } from './filesystem-watcher-wsl'
 import { WatcherChildCapacityError } from '../watcher-process/child-lifecycle/parcel-watcher-child-registry'
@@ -57,6 +58,12 @@ export async function installLocalWatcher(
     )
   const wslPath = isWslPath(worktreePath)
   let root: WatchedRoot
+  // An offline bridge project is never watched: no probe, no 9P stat, no WSL watcher (slice 10).
+  // The gate is fixed for the run, so nothing waits to retry it.
+  if (wslBridgeOfflineDistroOfPath(worktreePath)) {
+    rememberUnwatchableRoot(rootKey)
+    return 'unavailable'
+  }
   try {
     // The stat and the watcher spawn would both boot a stopped distro; wait for it to run instead.
     const blocked = await blockedWslDistroForPath(worktreePath)

@@ -240,7 +240,7 @@ export function CreateStep({
 
         {notice}
         {createError && (
-          <p className="text-[11px] text-destructive" role="alert">
+          <p className="text-[11px] text-destructive [overflow-wrap:anywhere]" role="alert">
             {createError}
           </p>
         )}

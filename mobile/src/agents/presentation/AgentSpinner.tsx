@@ -7,7 +7,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { ArrivalFade } from '../../components/motion/ArrivalFade'
 import { agentStateLabel } from '../../worktree/agent-lineage/agent-row-display'
 import { AGENT_FAILURE_COLOR, AgentQuestionIcon, WorkingRing } from './AgentStateDot'
@@ -54,7 +54,7 @@ export function AgentSpinner(props: AgentSpinnerProps) {
 // Mounted with the empty slot, so the motion preference is read before the dot arrives and fades in.
 function ArrivingAgentStatus(props: AgentSpinnerProps) {
   const styles = useThemedStyles(stylesSheet)
-  const reducedMotion = useReducedMotionEnabled()
+  const reducedMotion = useReduceMotion()
   if (props.status === null) {
     return <View style={styles.wrapper} />
   }

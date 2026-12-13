@@ -1,11 +1,16 @@
-// Pure state machine and countdown helpers for Telegram one-tap Managed Bots setup.
-import type {
-  ConnectorTelegramBotStatus,
-  ConnectorTelegramPairingPollResult,
-  ConnectorTelegramPairingStartResult
+// Pure state machine and countdown helpers for Telegram setup: one-tap Managed Bots or a pasted token.
+import {
+  BOT_TELEGRAM_NOT_CONNECTED,
+  BOT_TELEGRAM_TOKEN_REJECTED,
+  type ConnectorTelegramBotStatus,
+  type ConnectorTelegramClaimResult,
+  type ConnectorTelegramPairingPollResult,
+  type ConnectorTelegramPairingStartResult
 } from '../../../../../shared/connector-bot-telegram-contract'
 
-export const TELEGRAM_COUNTDOWN_THRESHOLD_MS = 120_000
+import { formatQrCountdown, QR_COUNTDOWN_THRESHOLD_MS } from '../connector-qr-countdown'
+
+export const TELEGRAM_COUNTDOWN_THRESHOLD_MS = QR_COUNTDOWN_THRESHOLD_MS
 
 export type TelegramSetupStep =
   | {
@@ -20,6 +25,9 @@ export type TelegramSetupStep =
       webhookUrl: string
       error: string | null
     }
+  | { kind: 'token'; error: string | null }
+  /** Connected by token: waits for the owner to send `code` to the bot. */
+  | { kind: 'claim'; bot: ConnectorTelegramBotStatus; code: string; error: string | null }
   | {
       kind: 'connected'
       bot: ConnectorTelegramBotStatus
@@ -34,6 +42,8 @@ export type TelegramSetupAction =
   | { type: 'expired' }
   | { type: 'webhook_conflict'; pairingId: string; webhookUrl: string }
   | { type: 'connected'; bot: ConnectorTelegramBotStatus }
+  | { type: 'show_token' }
+  | { type: 'claim'; bot: ConnectorTelegramBotStatus; code: string }
   | { type: 'error'; error: string }
 
 export const INITIAL_TELEGRAM_SETUP_STEP: TelegramSetupStep = {
@@ -69,20 +79,16 @@ export function reduceTelegramSetupStep(
       }
     case 'connected':
       return { kind: 'connected', bot: action.bot, error: null }
+    case 'show_token':
+      return { kind: 'token', error: null }
+    case 'claim':
+      return { kind: 'claim', bot: action.bot, code: action.code, error: null }
     case 'error':
       return { ...step, error: action.error }
   }
 }
 
-export function formatTelegramCountdown(remainingMs: number): string | null {
-  if (remainingMs <= 0 || remainingMs >= TELEGRAM_COUNTDOWN_THRESHOLD_MS) {
-    return null
-  }
-  const totalSec = Math.ceil(remainingMs / 1000)
-  const mins = Math.floor(totalSec / 60)
-  const secs = String(totalSec % 60).padStart(2, '0')
-  return `${mins}:${secs}`
-}
+export const formatTelegramCountdown = formatQrCountdown
 
 export function formatTelegramOwnerLabel(bot: {
   ownerName?: string
@@ -135,4 +141,21 @@ export function startTelegramPairingPollLoop(options: {
       clearTimeout(timer)
     }
   }
+}
+
+/** Only a token Telegram rejected waits for an edit; any other error can be sent again as is. */
+export function telegramTokenNeedsEdit(error: string | null): boolean {
+  return error === BOT_TELEGRAM_TOKEN_REJECTED
+}
+
+/** A token connect that finished after its screen was left: the unclaimed bot it left behind. */
+export function telegramTokenConnectLeftover(
+  res: { ok: true; value: ConnectorTelegramClaimResult } | { ok: false; error: string }
+): string | null {
+  return res.ok && res.value.status === 'pending' ? res.value.bot.telegramBotId : null
+}
+
+/** The claim poll found the bot gone from its host: that code can never finish, unlike a dropped call. */
+export function telegramClaimGone(res: { ok: boolean; error?: string } | null): boolean {
+  return res?.ok === false && res.error === BOT_TELEGRAM_NOT_CONNECTED
 }

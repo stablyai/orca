@@ -60,10 +60,12 @@ export type LocalFilesystemProvider = Required<
     | 'copy'
     | 'search'
   > & {
+    /** `beforeWrite` runs with the authorized path just before the write, under a guarded save's lock. */
     writeFileWithDiskPrecondition(
       filePath: string,
       content: string,
-      precondition: FileWriteDiskPrecondition | undefined
+      precondition: FileWriteDiskPrecondition | undefined,
+      beforeWrite?: (authorizedPath: string) => Promise<void>
     ): Promise<FileWriteResult>
   }
 
@@ -102,7 +104,8 @@ export function createLocalFilesystemProvider(
   const writeTextFile = async (
     filePath: string,
     content: string,
-    precondition: FileWriteDiskPrecondition | undefined
+    precondition: FileWriteDiskPrecondition | undefined,
+    beforeWrite?: (authorizedPath: string) => Promise<void>
   ): Promise<FileWriteResult> => {
     const authorizedPath = await authorize(filePath)
     try {
@@ -114,7 +117,12 @@ export function createLocalFilesystemProvider(
         throw error
       }
     }
-    return writeLocalTextFileWithDiskPrecondition(authorizedPath, content, precondition)
+    return writeLocalTextFileWithDiskPrecondition(
+      authorizedPath,
+      content,
+      precondition,
+      beforeWrite
+    )
   }
   return {
     readDir: async (dirPath, readOptions = {}) => {

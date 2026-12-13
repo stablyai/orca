@@ -98,12 +98,29 @@ const start = (conversation: ConnectorConversation, prompt: string, extra = {}) 
 
 let orchestration: OrchestrationDb
 
+// A leave line waits behind a save to disk: the fake cloud's posts, timers and saves wake the checks
+// waiting on them, so a slow disk delays a test rather than failing it.
+const waiting = new Set<() => void>()
+const noteChange = () => waiting.forEach((check) => check())
+const waitUntil = (done: () => boolean) =>
+  new Promise<void>((resolve) => {
+    const check = () => {
+      if (done()) {
+        waiting.delete(check)
+        resolve()
+      }
+    }
+    waiting.add(check)
+    check()
+  })
+
 beforeEach(() => {
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-thread-mute-'))
   orchestration = new OrchestrationDb(join(testState.dir, 'orchestration.db'))
 })
 
 afterEach(async () => {
+  waiting.clear()
   orchestration.close()
   await closeTestStores()
   rmSync(testState.dir, { recursive: true, force: true })
@@ -261,15 +278,22 @@ function leaver(
   const features = ['sends.mentioned']
   // The cloud's hello answered (else its features are unknown), and the turn end still queued for it.
   const cloudState = { answered: true, endPending: false }
+  // Whether a try read an empty feature set, so a test can wait for the try that saw it.
+  const featureReads = { sawNone: false }
   // What the cloud answers each post, in turn; it posts while it answers ok.
   const answers: ({ ok: true } | { ok: false; status: number | null; error: string | null })[] = []
   const cloud = {
-    cloudFeatures: () => (cloudState.answered ? new Set(features) : null),
+    cloudFeatures: () => {
+      featureReads.sawNone ||= features.length === 0
+      noteChange()
+      return cloudState.answered ? new Set(features) : null
+    },
     turnEndPending: () => cloudState.endPending,
     reply: async (reply: unknown) => {
       const answer = answers.shift() ?? { ok: true as const }
       if (answer.ok) {
         posted.push(reply)
+        noteChange()
       }
       return answer
     }
@@ -304,15 +328,20 @@ function leaver(
     )
   // What the turn's end, or a restart, posts with.
   const timers: (() => void)[] = []
-  const lines = (on = store) =>
+  const lines = (on = store, deps: Partial<Parameters<typeof leaveLines>[0]> = {}) =>
     leaveLines({
       store: on,
       cloud: () => cloud,
-      setTimer: (run) => timers.push(run),
-      flush: () => on.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+      setTimer: (run) => {
+        timers.push(run)
+        noteChange()
+      },
+      flush: () =>
+        on.flushPendingOrThrowAsync({ drainToStableGeneration: false }).finally(noteChange),
+      ...deps
     })
   const link = () => findLink(store, FIRST)!.link
-  return { leave, posted, lines, link, answers, timers, features, cloudState }
+  return { leave, posted, lines, link, answers, timers, features, featureReads, cloudState }
 }
 
 describe('a muted bot thread', () => {
@@ -571,7 +600,7 @@ describe('a bot that leaves its thread', () => {
     expect(readThreadMute(reopened, SECOND)).toEqual({ botId: 'bot2', muted: false })
     expect(readThreadMute(reopened, ELSEWHERE)).toEqual({ botId: 'bot1', muted: false })
     lines(reopened).resume(() => null)
-    await expect.poll(() => posted.length).toBe(1)
+    await waitUntil(() => !lines(reopened).owed(FIRST, TURN_ID))
     lines(reopened).resume(() => null)
     expect(posted).toEqual([
       expect.objectContaining({ text: THREAD_LEFT_LINE, turnId: TURN_ID, turnFor: 'none' })
@@ -640,7 +669,7 @@ describe('a bot that leaves its thread', () => {
   it('keeps a line that couldn\u2019t post owed until it posts, and drops one refused for good', async () => {
     const store = await botHome({})
     const { leave, posted, lines, link, answers, timers } = leaver(store)
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(noteChange)
     await leave()
     const own = lines()
     // A turn end deciding its line holds it from a reconnect's resume.
@@ -655,25 +684,23 @@ describe('a bot that leaves its thread', () => {
     )
     own.post(link(), TURN_ID)
     for (let tries = 0; tries < 6; tries++) {
-      await expect.poll(() => timers.length).toBe(1)
+      await waitUntil(() => timers.length === 1)
       timers.shift()!()
     }
     // The last wait ran out: it says so, and is still owed.
-    await expect
-      .poll(() => warn.mock.calls.some(([said]) => String(said).includes('could not post')))
-      .toBe(true)
+    await waitUntil(() => warn.mock.calls.some(([said]) => String(said).includes('could not post')))
     expect(own.owed(link(), TURN_ID) && timers.length === 0).toBe(true)
     expect(posted).toEqual([])
     own.resume(() => null)
-    await expect.poll(() => posted.length).toBe(1)
-    expect(own.owed(link(), TURN_ID)).toBe(false)
+    await waitUntil(() => !own.owed(link(), TURN_ID))
+    expect(posted).toHaveLength(1)
     recheck()
     expect(posted).toHaveLength(1)
   })
 
   it('posts a line once the cloud took its turn end, and keeps it owed where mentions go unmarked', async () => {
     const store = await botHome({})
-    const { leave, posted, lines, link, features, cloudState, timers } = leaver(store)
+    const { leave, posted, lines, link, features, featureReads, cloudState, timers } = leaver(store)
     await leave()
     const own = lines()
     // Its answer's end is still queued for the cloud (after a restart too): nothing posts, even when
@@ -682,25 +709,26 @@ describe('a bot that leaves its thread', () => {
     own.afterTurnEnd(link(), TURN_ID, true)
     timers.shift()!()
     // It waits and looks again later.
-    await expect.poll(() => timers.length).toBe(1)
+    await waitUntil(() => timers.length === 1)
     timers.shift()!()
-    await expect.poll(() => timers.length).toBe(1)
+    await waitUntil(() => timers.length === 1)
     // A hello not answered yet: whether mentions are marked is unknown, so it waits and tries again.
     cloudState.endPending = false
     cloudState.answered = false
     timers.shift()!()
-    await expect.poll(() => timers.length).toBe(1)
+    await waitUntil(() => timers.length === 1)
     expect(posted).toEqual([])
     cloudState.answered = true
     // A cloud that stopped marking mentions: saying so would be false, so it waits, still owed.
     features.length = 0
     own.turnEndsTaken([{ kind: 'turn-ended', conversation: FIRST, turnId: TURN_ID }])
-    await expect.poll(() => own.owed(link(), TURN_ID)).toBe(true)
+    await waitUntil(() => featureReads.sawNone)
+    expect(own.owed(link(), TURN_ID)).toBe(true)
     expect(posted).toEqual([])
     features.push('sends.mentioned')
     own.post(link(), TURN_ID)
-    await expect.poll(() => posted.length).toBe(1)
-    expect(own.owed(link(), TURN_ID)).toBe(false)
+    await waitUntil(() => !own.owed(link(), TURN_ID))
+    expect(posted).toHaveLength(1)
   })
 
   it('keeps a leave whose save may have reached disk, and says it is unconfirmed', async () => {
@@ -719,10 +747,10 @@ describe('a bot that leaves its thread', () => {
     // Its line posts only after a save known to be on disk.
     flush.mockRejectedValueOnce(unknown())
     lines().post(link(), TURN_ID)
-    await expect.poll(() => timers.length).toBe(1)
+    await waitUntil(() => timers.length === 1)
     expect(posted).toEqual([])
     timers.shift()!()
-    await expect.poll(() => posted.length).toBe(1)
+    await waitUntil(() => posted.length === 1)
   })
 
   it('drops a line the cloud refuses for good', async () => {
@@ -732,7 +760,7 @@ describe('a bot that leaves its thread', () => {
     await leave()
     answers.push({ ok: false, status: 404, error: 'not_this_hosts_thread' })
     lines().post(link(), TURN_ID)
-    await expect.poll(() => lines().owed(link(), TURN_ID)).toBe(false)
+    await waitUntil(() => !lines().owed(link(), TURN_ID))
     expect(posted).toEqual([])
     expect(timers).toEqual([])
     expect(readThreadMute(store, FIRST)).toMatchObject({ muted: true })
@@ -824,35 +852,23 @@ describe('a bot that leaves its thread', () => {
 
   it('after a quit, posts the line once its answer has left the reply outbox', async () => {
     const store = await botHome({})
-    const { leave, posted, timers } = leaver(store)
+    const { leave, posted, lines, timers } = leaver(store)
     await leave()
     await closeTestStores()
     const reopened = createStore()
     const linked = () => findLink(reopened, FIRST)!.link
     // The turn's answer is still in the reply outbox, waiting for the cloud.
     const outbox = { holdsAnswer: true }
-    const restarted = leaveLines({
-      store: reopened,
-      cloud: () => ({
-        cloudFeatures: () => new Set(['sends.mentioned']),
-        reply: async (reply: unknown) => {
-          posted.push(reply)
-          return { ok: true as const }
-        }
-      }),
-      setTimer: (run) => timers.push(run),
-      answerPending: async () => outbox.holdsAnswer
-    })
+    const restarted = lines(reopened, { answerPending: async () => outbox.holdsAnswer })
     restarted.resume(() => null)
-    await expect.poll(() => readThreadMute(reopened, FIRST)).toMatchObject({ muted: true })
-    await Promise.resolve()
+    await waitUntil(() => timers.length === 1 || posted.length > 0)
     expect(posted).toEqual([])
     expect(restarted.owed(linked(), TURN_ID)).toBe(true)
     // The cloud took the answer: the line follows it, once.
     outbox.holdsAnswer = false
     restarted.turnEndsTaken([{ kind: 'turn-ended', conversation: FIRST, turnId: TURN_ID }])
-    await expect.poll(() => posted.length).toBe(1)
-    expect(restarted.owed(linked(), TURN_ID)).toBe(false)
+    await waitUntil(() => !restarted.owed(linked(), TURN_ID))
+    expect(posted).toHaveLength(1)
     restarted.resume(() => null)
     await Promise.resolve()
     expect(posted).toHaveLength(1)
@@ -860,27 +876,19 @@ describe('a bot that leaves its thread', () => {
 
   it('posts no line when an @mention brought it back while it looked for the answer', async () => {
     const store = await botHome({})
-    const { leave, posted, link, timers } = leaver(store)
+    const { leave, posted, lines, link } = leaver(store)
     await leave()
-    const lines = leaveLines({
-      store,
-      cloud: () => ({
-        cloudFeatures: () => new Set(['sends.mentioned']),
-        reply: async (reply: unknown) => {
-          posted.push(reply)
-          return { ok: true as const }
-        }
-      }),
-      setTimer: (run) => timers.push(run),
+    const checked = { done: false }
+    const own = lines(store, {
       answerPending: async () => {
         await threadMuteSaves(store)(FIRST, false)
         checked.done = true
+        noteChange()
         return false
       }
     })
-    const checked = { done: false }
-    lines.post(link(), TURN_ID)
-    await expect.poll(() => checked.done).toBe(true)
+    own.post(link(), TURN_ID)
+    await waitUntil(() => checked.done)
     // The attempt goes on in the same few ticks; it would have posted by now.
     for (let tick = 0; tick < 5; tick++) {
       await Promise.resolve()
