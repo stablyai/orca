@@ -23,8 +23,32 @@ import { hasTerminalAgentPainted, isShellInFront } from '../input/terminal-comma
 import { createSetupCompletionScanner } from '../../orchestration/workers/launch/setup-completion-signal'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 const TUI_IDLE_VISIBLE_PROBE_SETTLE_MARGIN_MS = 10
+const MAX_AUTO_CLOSED_SETUPS = 100
 
 export abstract class OrcaRuntimeWithStartTuiIdleVisibleReadProbe extends OrcaRuntimeWithCreateAgentPromptRenderGate {
+  /** Setup terminals that finished with exit 0, kept so a waiter arriving after the tab closed still gets the result. */
+  private readonly succeededSetupHandles = new Set<string>()
+
+  /** Provided by the layer that closes finished Setup tabs. */
+  abstract armSetupTabAutoClose(
+    ptyId: string,
+    completionToken: string,
+    options?: { handle?: string }
+  ): void
+  abstract expectSetupTabAutoClose(worktreeId: string, completionToken: string): void
+  abstract isSetupTabAutoCloseEnabled(): boolean
+
+  protected rememberSucceededSetup(handle: string): void {
+    this.succeededSetupHandles.delete(handle)
+    this.succeededSetupHandles.add(handle)
+    for (const oldest of this.succeededSetupHandles) {
+      if (this.succeededSetupHandles.size <= MAX_AUTO_CLOSED_SETUPS) {
+        break
+      }
+      this.succeededSetupHandles.delete(oldest)
+    }
+  }
+
   /** One bounded readiness read for adopted PTYs with lost metadata; later working-to-idle transitions belong to the poll. */
   protected startTuiIdleVisibleReadProbe(
     waiter: TerminalWaiter,
@@ -127,6 +151,9 @@ export abstract class OrcaRuntimeWithStartTuiIdleVisibleReadProbe extends OrcaRu
     handle: string,
     signal?: AbortSignal
   ): Promise<{ exitCode: number | null }> {
+    if (this.succeededSetupHandles.has(handle)) {
+      return { exitCode: 0 }
+    }
     // Why: once the window adopts the setup pane, the handle names its leaf, not a pty: record.
     const ptyId = this.getTerminalPtyIdForHandle(handle)
     if (!ptyId) {

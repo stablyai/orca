@@ -16,6 +16,7 @@ import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import {
   getGeneralCliSearchEntries,
+  getAutoCloseSetupTerminalSearchEntries,
   getGeneralNavigationSearchEntries,
   getGeneralPreviewTabsSearchEntry,
   getGeneralUpdatesCardSearchEntries
@@ -31,6 +32,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsNavigationRow } from '../form-controls/SettingsNavigationRow'
 import { useTranslate } from '@/i18n/use-translate'
+import { AutoCloseSetupTerminalSetting } from './AutoCloseSetupTerminalSetting'
 import { DefaultWindowsProjectRuntimeSetting } from './project-runtime/DefaultWindowsProjectRuntimeSetting'
 import {
   DefaultWorktreeHostSetting,
@@ -182,6 +184,8 @@ function GeneralRootSettings({
   const runtimeEntries = getGeneralProjectRuntimeSearchEntries()
   const showRuntime = shouldShowProjectRuntimeSection(wslSupportedPlatform, query, runtimeEntries)
   const hasDefaultWorktreeHostChoice = useAppStore(selectHasDefaultWorktreeHostChoice)
+  const showAutoCloseSetup =
+    showNavigation || matchesSettingsSearch(query, getAutoCloseSetupTerminalSearchEntries())
   const showDefaultWorktreeHost =
     hasDefaultWorktreeHostChoice &&
     matchesSettingsSearch(query, [getDefaultWorktreeHostSearchEntry()])
@@ -204,7 +208,7 @@ function GeneralRootSettings({
   }
   return (
     <>
-      {showNavigation || showRuntime || showDefaultWorktreeHost ? (
+      {showNavigation || showRuntime || showDefaultWorktreeHost || showAutoCloseSetup ? (
         <SettingsGroup title={t('settings.general.workspaces.title', 'Workspaces')}>
           {showNavigation ? (
             <>
@@ -245,6 +249,13 @@ function GeneralRootSettings({
                 onClick={() => onSelectSubPage('open-in')}
               />
             </>
+          ) : null}
+          {showAutoCloseSetup ? (
+            <AutoCloseSetupTerminalSetting
+              hostScope={hostScope}
+              settings={settings}
+              updateSettings={updateSettings}
+            />
           ) : null}
           {showDefaultWorktreeHost ? (
             <DefaultWorktreeHostSetting settings={settings} updateSettings={updateSettings} />

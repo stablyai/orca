@@ -97,7 +97,8 @@ export function ensureWorktreeHasInitialTerminal(
       runnerScriptPath: setup.runnerScriptPath,
       startupCommand: startup.command,
       platform,
-      shell: setup.shell
+      shell: setup.shell,
+      ...(setup.setupCompletionToken ? { completionToken: setup.setupCompletionToken } : {})
     })
     sequencedStartup = {
       ...startup,

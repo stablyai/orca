@@ -16,6 +16,8 @@ export type WorktreeSetupLaunch = {
   shell?: SetupRunnerShell
   command?: string
   waitForAgentStartup?: boolean
+  /** Set by the host that will watch this Setup finish (its auto-close is on); the command prints this token. */
+  setupCompletionToken?: string
 }
 
 export type WorktreeStartupLaunch = {

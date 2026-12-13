@@ -10,6 +10,7 @@ import { existsSync } from 'node:fs'
 import { rmdir } from 'node:fs/promises'
 import { join as joinPath } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { attachExpectedSetupAutoCloseToken } from '../../runtime/workspaces/startup/setup-launch-sequencing'
 import {
   cleanupCompanionMembersForWorktree,
   materializeCompanionMembersForWorktree,
@@ -182,6 +183,7 @@ import {
   buildSetupRunnerCommand,
   getSetupRunnerCommandPlatformForPath
 } from '../../../shared/agent-launch/startup/setup-runner-command'
+import { buildObservedSetupCommand } from '../../../shared/agent-launch/startup/observed-setup-command'
 import { createSequencedSetupAgentCommands } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
   createWorktreeCreateTimingRecorder,
@@ -454,6 +456,8 @@ async function spawnLocalStartupAndSetupTerminals(args: {
 
   let sequencedStartup = startup
   let wrappedSetupCommandStr: string | undefined
+  // Setup prints its completion line so the runtime can close its tab on success.
+  const setupCompletionToken = runtime.isSetupTabAutoCloseEnabled() ? randomUUID() : undefined
   if (startup && setup?.waitForAgentStartup === true) {
     const platform = getSetupRunnerCommandPlatformForLaunch(
       setup,
@@ -463,7 +467,8 @@ async function spawnLocalStartupAndSetupTerminals(args: {
       runnerScriptPath: setup.runnerScriptPath,
       startupCommand: startup.command,
       platform,
-      shell: setup.shell
+      shell: setup.shell,
+      ...(setupCompletionToken ? { completionToken: setupCompletionToken } : {})
     })
     sequencedStartup = {
       ...startup,
@@ -510,22 +515,29 @@ async function spawnLocalStartupAndSetupTerminals(args: {
   let didSpawnSetup = false
   if (setup) {
     try {
+      const setupPlatform = getSetupRunnerCommandPlatformForLaunch(
+        setup,
+        process.platform === 'win32' ? 'windows' : 'posix'
+      )
+      const observed =
+        !wrappedSetupCommandStr && setupCompletionToken
+          ? buildObservedSetupCommand(
+              setup.runnerScriptPath,
+              setupPlatform,
+              setupCompletionToken,
+              setup.shell
+            )
+          : null
       const setupCommand =
         wrappedSetupCommandStr ??
-        buildSetupRunnerCommand(
-          setup.runnerScriptPath,
-          getSetupRunnerCommandPlatformForLaunch(
-            setup,
-            process.platform === 'win32' ? 'windows' : 'posix'
-          ),
-          setup.shell
-        )
-      await runtime.createTerminal(
+        observed?.command ??
+        buildSetupRunnerCommand(setup.runnerScriptPath, setupPlatform, setup.shell)
+      const setupTerminal = await runtime.createTerminal(
         `id:${worktree.id}`,
         {
           title: runtime.getSetupTerminalTitle(),
           command: setupCommand,
-          env: setup.envVars,
+          env: { ...setup.envVars, ...observed?.env },
           activate: false,
           surfaceOwner: false,
           ...userAct
@@ -533,6 +545,9 @@ async function spawnLocalStartupAndSetupTerminals(args: {
         worktree
       )
       didSpawnSetup = true
+      if (setupCompletionToken && setupTerminal.ptyId) {
+        runtime.armSetupTabAutoClose(setupTerminal.ptyId, setupCompletionToken)
+      }
     } catch (error) {
       const message = readableWslDistroHoldText(
         error instanceof Error ? error.message : String(error)
@@ -543,11 +558,16 @@ async function spawnLocalStartupAndSetupTerminals(args: {
     }
   }
 
+  if (setup && !didSpawnSetup && setupCompletionToken) {
+    // The window starts this Setup; main arms the PTY that prints the token.
+    runtime.expectSetupTabAutoClose(worktree.id, setupCompletionToken)
+  }
   return {
     ...(setup && !didSpawnSetup
       ? {
           activationSetup: {
             ...setup,
+            ...(setupCompletionToken ? { setupCompletionToken } : {}),
             ...(startupTerminalHandle && wrappedSetupCommandStr
               ? { command: wrappedSetupCommandStr }
               : {})
@@ -2238,11 +2258,15 @@ async function performLocalWorktreeCreate(
     ...(provisionedByHost
       ? {}
       : {
-          ...(stagedStartup.activationSetup
-            ? { setup: stagedStartup.activationSetup }
-            : setup && !stagedStartup.didSpawnSetup
-              ? { setup }
-              : {}),
+          ...(stagedStartup.activationSetup || (setup && !stagedStartup.didSpawnSetup)
+            ? {
+                setup: attachExpectedSetupAutoCloseToken(
+                  runtime,
+                  worktree.id,
+                  stagedStartup.activationSetup ?? setup
+                )
+              }
+            : {}),
           ...(defaultTabs ? { defaultTabs } : {})
         }),
     ...(addResult.localBaseRefRefresh

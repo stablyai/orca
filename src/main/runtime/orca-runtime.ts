@@ -15,7 +15,7 @@ import { publishBotViewChanges } from '../bots/bot-view-change-publication'
 import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
 import { followBotPermissionDefault } from '../bots/bot-home-permission-sync'
 import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
-import { OrcaRuntimeWithWindowOwnership } from './window-ownership/orca-runtime-window-ownership'
+import { OrcaRuntimeWithSetupTabAutoClose } from './workspaces/startup/setup-tab-auto-close-runtime'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { RuntimeCommandSurfaceHost } from './construction/runtime-installed-command-surfaces'
 import type {
@@ -68,7 +68,7 @@ import { publishEveryonesActivityMarkChanges } from './client/activity-marks/tea
 import { createBotHomeTabGuard } from './window-ownership/window-bot-home-tab-lock'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
-class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
+class OrcaRuntimeService extends OrcaRuntimeWithSetupTabAutoClose {
   protected override assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
     botGroups.assertBotGroupQueuedMessageAllowed(this, sessionId, messageId)
   }
@@ -199,7 +199,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     return this.references.find(params)
   }
 
-  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithWindowOwnership>) {
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithSetupTabAutoClose>) {
     super(...args)
     // Headless hosts must register both invalidators themselves; they never load desktop IPC.
     registerDetectedWorktreeScanInvalidation()

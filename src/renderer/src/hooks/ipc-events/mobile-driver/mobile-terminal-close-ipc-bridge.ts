@@ -5,6 +5,7 @@ import {
 import { createRuntimeFilePositionQueue } from './runtime-file-position'
 import { applyClosedTerminalLeafNotice } from '@/components/terminal-pane/layout/close/closed-terminal-leaf-notice'
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
+import { autoCloseSetupTab } from '@/components/terminal/tab-lifecycle/setup-tab-auto-close'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { followWorkspaceSleep } from '@/components/sidebar/workspace-actions/sleep/workspace-sleep-follower'
 import { createProjectMovePauseFollower } from '@/components/sidebar/workspace-actions/sleep/project-move-pause-follower'
@@ -176,7 +177,7 @@ export function registerMobileAndTerminalCloseIpcBridge(
   if (window.api.ui.onTerminalTabCloseRequest) {
     unsubs.push(
       window.api.ui.onTerminalTabCloseRequest(
-        ({ requestId, tabId, localPtyTeardownOwnedExternally, force }) => {
+        ({ requestId, tabId, localPtyTeardownOwnedExternally, force, autoCloseSetup }) => {
           let responded = false
           const respond = (error?: string): void => {
             if (responded) {
@@ -185,25 +186,33 @@ export function registerMobileAndTerminalCloseIpcBridge(
             responded = true
             window.api.ui.respondTerminalTabClose({ requestId, ...(error ? { error } : {}) })
           }
+          const onClosed = (): void => {
+            void (async () => {
+              const state = useAppStore.getState()
+              await persistWorkspaceSessionByHost(
+                window.api.session,
+                buildWorkspaceSessionPayload(state),
+                state
+              )
+              respond()
+            })().catch((error: unknown) => {
+              respond(error instanceof Error ? error.message : 'terminal_tab_close_failed')
+            })
+          }
+          if (autoCloseSetup) {
+            autoCloseSetupTab(useAppStore.getState(), tabId, {
+              onClosed,
+              onCancel: () => respond('setup_tab_kept')
+            })
+            return
+          }
           closeTerminalTab(tabId, {
             reason: 'requested',
             rejectPinned: true,
             ...(force ? { force: true } : {}),
             ...(localPtyTeardownOwnedExternally ? { localPtyTeardownOwnedExternally: true } : {}),
             onCancel: () => respond('terminal_tab_pinned'),
-            onClosed: () => {
-              void (async () => {
-                const state = useAppStore.getState()
-                await persistWorkspaceSessionByHost(
-                  window.api.session,
-                  buildWorkspaceSessionPayload(state),
-                  state
-                )
-                respond()
-              })().catch((error: unknown) => {
-                respond(error instanceof Error ? error.message : 'terminal_tab_close_failed')
-              })
-            }
+            onClosed
           })
         }
       )

@@ -16,6 +16,10 @@ import { collectTerminalLayoutPaneLeafIds } from '../../../../shared/workspace-l
 import { advanceTerminalTopologyRevision } from '../../../persistence/terminal-topology/pane-ownership/terminal-topology-membership'
 import type { DurableProfileStateMutation } from '../../../persistence/loading-store/store-runtime-state'
 import {
+  refusePersistedSetupAutoClose,
+  type PersistedSetupAutoCloseGuard
+} from '../../session-lifecycle/close/mobile-session-setup-close-guard'
+import {
   capturePersistedTerminalTabCopy,
   isSamePersistedTerminalTabCopy,
   type PersistedTerminalTabCopy
@@ -146,6 +150,8 @@ export type TerminalSurfaceCloseOptions = {
   /** The desktop renderer's own close: its layout owner already removed the tab. Goes away with
    *  D1, once main owns the terminal layout. */
   closedByLayoutOwner?: boolean
+  /** Re-verified inside the durable mutation before committing a Setup auto-close. */
+  autoCloseSetup?: PersistedSetupAutoCloseGuard
 }
 
 /** The desktop renderer's close intent as its IPC delivers it; main alone passes 'pty-exit'. */
@@ -243,6 +249,17 @@ export function terminalSurfaceCloseMutation(
         )
     if (changedCopy) {
       return { value: new Error('terminal_pane_owner_changed'), persist: false }
+    }
+    if (commit.options.autoCloseSetup && target.kind === 'tab') {
+      const setupRefusal = refusePersistedSetupAutoClose(
+        commit.options.autoCloseSetup,
+        results.map(({ session, result }) => ({ before: session, after: result.session })),
+        commit.worktreeId,
+        target.tabId
+      )
+      if (setupRefusal) {
+        return { value: setupRefusal, persist: false }
+      }
     }
     const closed = results.filter(({ result }) => result.closed)
     if (closed.length === 0) {
