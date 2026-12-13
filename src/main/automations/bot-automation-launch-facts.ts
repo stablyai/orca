@@ -1,3 +1,5 @@
+import { errorMessage } from '../../shared/errors/error-message'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { randomUUID } from 'node:crypto'
 import type { AutomationConnectorEventTrigger } from '../../shared/automation-event-triggers'
 import type { Automation } from '../../shared/automations/automation-definition'
@@ -183,4 +185,11 @@ export function failedPullRequestChat(
         }
       )
     : error
+}
+
+// Shown word for word; bounded like the chat's other recorded errors.
+const MAX_NOT_STARTED_ERROR_LENGTH = 2000
+
+export function notStartedError(error: unknown): string {
+  return sliceAtCodeUnitLimit(errorMessage(error), MAX_NOT_STARTED_ERROR_LENGTH)
 }
