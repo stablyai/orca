@@ -162,6 +162,10 @@ async function mutateReferences(context: HandlerContext, operation: 'add' | 'rem
       .map(({ key, changed, reason }) => `${operation}\t${changed ? 'changed' : reason}\t${key}`)
       .join('\n')
   )
+  // Removing nothing is a no-op, so `orca reference remove && next` must stop.
+  if (operation === 'remove' && !changes.some((change) => change.changed)) {
+    process.exitCode = 1
+  }
 }
 
 export const REFERENCE_HANDLERS: Record<string, CommandHandler> = {
