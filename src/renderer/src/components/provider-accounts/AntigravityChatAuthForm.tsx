@@ -21,8 +21,7 @@ import {
   type AntigravityChatAuthConfig
 } from '../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { AntigravityChatAuthSettingRow } from './AntigravityChatAuthSettingRow'
-import { antigravityChatBillingWords } from './antigravity-chat-billing-words'
-import { Badge } from '../ui/badge'
+import { antigravityChatBillingSource } from './antigravity-chat-billing-words'
 import { AntigravityChatApiKeyField } from './AntigravityChatApiKeyField'
 import { AntigravityChatGcpFields } from './AntigravityChatGcpFields'
 import type { AntigravityChatApiKeyStatus } from '../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
@@ -306,7 +305,7 @@ function AuthForm({
   }
   const methodName = antigravityChatAuthMethodLabel(method, t, { gateway: gatewayAvailable })
   const usesGcp = method === 'oauth-business' || method === 'agent-platform'
-  const chatBilling = loaded && !unavailable ? antigravityChatBillingWords(method, t) : null
+  const chatBilling = loaded && !unavailable ? antigravityChatBillingSource(method, t) : null
   const keyMissing =
     method === 'gemini-api-key' &&
     keyStatus !== null &&
@@ -345,10 +344,7 @@ function AuthForm({
               </Select>
             </AntigravityChatAuthSettingRow>
             {chatBilling ? (
-              <p className="flex flex-wrap items-center gap-2 text-xs text-status-warning-text">
-                <Badge variant="warning">{chatBilling.tag}</Badge>
-                {chatBilling.sentence}
-              </p>
+              <p className="text-xs text-muted-foreground">{chatBilling.label}</p>
             ) : null}
             {usesGcp && (
               <AntigravityChatGcpFields

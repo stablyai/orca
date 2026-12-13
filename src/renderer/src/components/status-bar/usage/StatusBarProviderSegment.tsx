@@ -5,8 +5,8 @@ import {
   getUsageFormatResetTimestamps,
   renderUsageFormatTemplate
 } from './usage-format-template'
-import { AlertTriangle, KeyRound } from 'lucide-react'
-import { antigravityChatBillingWords } from '@/components/provider-accounts/antigravity-chat-billing-words'
+import { AlertTriangle } from 'lucide-react'
+import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import React from 'react'
 import { useSectionOnScreen } from '../../right-sidebar/source-control/panel/section-viewport-presence'
 import type {
@@ -308,6 +308,16 @@ export function ProviderSegment({
     )
   }
 
+  const chatBilling = antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)
+  if (chatBilling) {
+    return (
+      <span className={chipClass} title={measuring ? undefined : chatBilling.label}>
+        <ProviderIcon provider={provider} size={12} />
+        {compact ? null : <span>{chatBilling.name}</span>}
+      </span>
+    )
+  }
+
   if (p.status === 'unavailable') {
     return (
       <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
@@ -360,7 +370,6 @@ export function ProviderSegment({
       : undefined
 
   const balanceLabel = sections.length === 0 ? formatBalanceOnlyLabel(p, t) : ''
-  const chatBilling = antigravityChatBillingWords(p.usageMetadata?.chatBilledMethod, t)
 
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
@@ -413,11 +422,6 @@ export function ProviderSegment({
         </>
       ) : null}
       {isStale && <AlertTriangle size={11} className="text-muted-foreground/80" />}
-      {chatBilling ? (
-        <span title={measuring ? undefined : chatBilling.sentence}>
-          <KeyRound size={11} className="text-status-warning-text" aria-label={chatBilling.tag} />
-        </span>
-      ) : null}
     </span>
   )
 }

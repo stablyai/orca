@@ -122,8 +122,8 @@ export type UsageRateLimitMetadata = {
   signedOutAt?: number
   /** Claude/Codex/Muse: this login bills an API key or custom endpoint, so it has no plan windows. */
   apiKeyBilling?: true
-  /** Antigravity: chats on this host sign in with this, so they bill a key or a Google Cloud
-   *  project and spend none of the plan these windows show. Older hosts omit it. */
+  /** Antigravity: chats on this host sign in with this, so they bill Google Cloud per use; the
+   *  reading then carries no plan windows. Older hosts omit it. */
   chatBilledMethod?: AntigravityChatBilledMethod
 }
 

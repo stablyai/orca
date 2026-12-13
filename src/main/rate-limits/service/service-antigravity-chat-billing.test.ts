@@ -30,7 +30,7 @@ const planReading: ProviderRateLimits = {
   usageMetadata: { account: { id: 'acct', email: 'alex@example.com' } }
 }
 
-it('marks the Antigravity plan reading while chats bill a key or gcloud instead, and republishes on a switch', async () => {
+it('publishes the billing source instead of plan windows while chats bill a key, and republishes on a switch', async () => {
   const service = new SeededService()
   service.seed(planReading)
   let method: AntigravityChatBilledMethod | undefined
@@ -49,9 +49,15 @@ it('marks the Antigravity plan reading while chats bill a key or gcloud instead,
   switched()
   await vi.waitFor(() => expect(published).toHaveLength(1))
 
+  // Chats don't spend the plan, so its windows must not be shown as their usage.
   expect(published[0]).toEqual({
-    ...planReading,
-    usageMetadata: { ...planReading.usageMetadata, chatBilledMethod: 'gemini-api-key' }
+    provider: 'antigravity',
+    session: null,
+    weekly: null,
+    updatedAt: 1,
+    error: null,
+    status: 'unavailable',
+    usageMetadata: { chatBilledMethod: 'gemini-api-key' }
   })
   // One object per reading: a republish must not re-render every usage surface.
   expect((await service.getState()).antigravity).toBe(published[0])

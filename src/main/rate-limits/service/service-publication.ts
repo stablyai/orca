@@ -32,7 +32,9 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
     onChanged(() => this.pushToRenderer())
   }
 
-  /** The Antigravity reading clients get; one object per reading, so republishing re-renders nothing. */
+  /** The Antigravity reading clients get. While chats bill a key or gcloud it names that source
+   *  and carries no plan windows, which chats don't spend. One object per reading, so
+   *  republishing re-renders nothing. */
   protected publishedAntigravity(): ProviderRateLimits | null {
     const source = this.state.antigravity
     const method = this.antigravityChatBilledMethod()
@@ -43,9 +45,14 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
     if (kept?.source === source && kept.published.usageMetadata?.chatBilledMethod === method) {
       return kept.published
     }
-    const published = {
-      ...source,
-      usageMetadata: { ...source.usageMetadata, chatBilledMethod: method }
+    const published: ProviderRateLimits = {
+      provider: 'antigravity',
+      session: null,
+      weekly: null,
+      updatedAt: source.updatedAt,
+      error: null,
+      status: 'unavailable',
+      usageMetadata: { chatBilledMethod: method }
     }
     this.billedAntigravity = { source, published }
     return published

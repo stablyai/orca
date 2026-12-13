@@ -30,7 +30,6 @@ import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { AccountSwitchSection } from './AccountSwitchList'
-import { antigravityChatBillingWords } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { AccountUsageGauge } from './AccountUsageGauge'
 import { AntigravityUnreadUsage, antigravityUnreadStatusResolver } from './AntigravityUnreadUsage'
@@ -284,7 +283,8 @@ function AntigravitySwitcherForOwner({
 
   const renderRowUsage = (row: AntigravitySwitcherRow): React.ReactNode => {
     const showsLiveReading = row.active && (liveAccountId === null || liveAccountId === row.id)
-    if (showsLiveReading) {
+    // Chats billing Google Cloud leave the live reading without windows; the account keeps its own.
+    if (showsLiveReading && !(antigravity.usageMetadata?.chatBilledMethod && row.cachedUsage)) {
       if (antigravity.status === 'fetching' && !hasUsageData(antigravity)) {
         return <InlineUsageSkeleton />
       }
@@ -298,8 +298,6 @@ function AntigravitySwitcherForOwner({
     const unread = unreadStatusFor(row.id)
     return unread === null ? null : <AntigravityUnreadUsage status={unread} />
   }
-
-  const chatBilling = antigravityChatBillingWords(antigravity.usageMetadata?.chatBilledMethod, t)
 
   const resetCreditCount = antigravity.rateLimitResetCredits?.availableCount ?? 0
   const resetCreditsFooter =
@@ -330,12 +328,9 @@ function AntigravitySwitcherForOwner({
       variant="account"
       accountLabel={accountLabel}
       panelFooter={
-        changed || resetCreditsFooter || chatBilling ? (
+        changed || resetCreditsFooter ? (
           <div className="space-y-2">
             {resetCreditsFooter}
-            {chatBilling ? (
-              <p className="text-[11px] text-status-warning-text">{chatBilling.sentence}</p>
-            ) : null}
             {changed ? (
               <p className="text-[11px] text-muted-foreground">
                 {t(

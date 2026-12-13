@@ -1,28 +1,23 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { antigravityChatAuthMethodLabel } from './AntigravityChatAuthMethodItems'
 
-/** Says that chats bill a key or gcloud, not the Google plan the meters show; null under Google sign-in. */
-export function antigravityChatBillingWords(
+/** What Antigravity chats bill when it is not a Google plan: the sign-in's name, and that name
+ *  with how Google Cloud charges it. Null under Google sign-in. */
+export function antigravityChatBillingSource(
   method: string | null | undefined,
   t: Translate = translate
-): { tag: string; sentence: string } | null {
-  if (method === 'gemini-api-key') {
-    return {
-      tag: t('accounts.antigravity.chatsBilledTagApiKey', 'Chats billed to API key'),
-      sentence: t(
-        'accounts.antigravity.chatsBilledToApiKey',
-        'Antigravity chats on this host are billed to your Gemini API key, not to your Google plan.'
-      )
-    }
-  }
-  if (method === 'agent-platform') {
-    return {
-      tag: t('accounts.antigravity.chatsBilledTagGcloud', 'Chats billed to gcloud'),
-      sentence: t(
-        'accounts.antigravity.chatsBilledToGcloud',
-        'Antigravity chats on this host are billed to your Google Cloud project, not to your Google plan.'
-      )
-    }
-  }
-  return null
+): { name: string; label: string } | null {
+  const name =
+    method === 'gemini-api-key' || method === 'agent-platform'
+      ? antigravityChatAuthMethodLabel(method, t)
+      : null
+  return name
+    ? {
+        name,
+        label: t('accounts.antigravity.chatBillingSource', '{{source}} (GCP) · pay per use', {
+          source: name
+        })
+      }
+    : null
 }
