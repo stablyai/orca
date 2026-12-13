@@ -1,4 +1,10 @@
-import { nativeImage, type BrowserWindow } from 'electron'
+import {
+  ipcMain,
+  nativeImage,
+  type BrowserWindow,
+  type IpcMainInvokeEvent,
+  type WebContents
+} from 'electron'
 import { translateMain } from '../i18n/main-i18n'
 
 // A 3×5 numeral stays legible on the taskbar's 16px overlay, including at 100% scaling.
@@ -16,6 +22,18 @@ const digits = [
 ]
 
 const applied = new WeakMap<BrowserWindow, { count: number; description: string }>()
+
+export function registerUnreadTaskbarBadgeHandler(
+  isTrustedMainFrame: (event: IpcMainInvokeEvent) => boolean,
+  resolveWindow: (sender: WebContents) => BrowserWindow | null
+): void {
+  ipcMain.handle('app:setUnreadTaskbarBadgeCount', (event, count: number) => {
+    const window = isTrustedMainFrame(event) ? resolveWindow(event.sender) : null
+    if (window) {
+      setUnreadTaskbarBadgeCount(window, count)
+    }
+  })
+}
 
 export function setUnreadTaskbarBadgeCount(window: BrowserWindow, count: number): void {
   if (process.platform !== 'win32' || window.isDestroyed()) {

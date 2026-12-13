@@ -159,7 +159,10 @@ describe('shell failure recovery invariants', () => {
       flow: cacheAfterReconnect.session.flow,
       manifest: manifest('build-a')
     })
-    expect(sameBuild.effects.map((effect) => effect.kind)).toEqual(['open-generation'])
+    expect(sameBuild.effects.map((effect) => effect.kind)).toEqual([
+      'open-generation',
+      'forget-update-failures'
+    ])
 
     const reopened = reduceMobileWebShellSession(sameBuild.session, {
       type: 'activated',
@@ -272,7 +275,10 @@ describe('shell failure recovery invariants', () => {
       flow: cache2.session.flow,
       manifest: manifest('build-a')
     })
-    expect(sameAgain.effects.map((effect) => effect.kind)).toEqual(['open-generation'])
+    expect(sameAgain.effects.map((effect) => effect.kind)).toEqual([
+      'open-generation',
+      'forget-update-failures'
+    ])
   })
 
   it('allows one post-activation cache repair on generation-unreadable even after download, then prevents infinite redownloads', () => {
@@ -342,7 +348,10 @@ describe('shell failure recovery invariants', () => {
       flow: cache.session.flow,
       manifest: manifest('build-a')
     })
-    expect(same.effects.map((effect) => effect.kind)).toEqual(['open-generation'])
+    expect(same.effects.map((effect) => effect.kind)).toEqual([
+      'open-generation',
+      'forget-update-failures'
+    ])
     const reopened = reduceMobileWebShellSession(same.session, {
       type: 'activated',
       flow: same.session.flow,

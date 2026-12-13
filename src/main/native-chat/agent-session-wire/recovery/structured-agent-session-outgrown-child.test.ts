@@ -1,14 +1,57 @@
 import { describe, expect, it, vi } from 'vitest'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalSubmission
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { childResetKeys } from '../options/structured-agent-session-launch-reset'
 import { retireOutgrownStructuredAgentSessionChild } from './structured-agent-session-outgrown-child'
 
 type Session = NonNullable<Parameters<typeof retireOutgrownStructuredAgentSessionChild>[1]>
 
-function usageLimitedSession() {
+const MAIL_NOTICE_MESSAGE: AgentJournalMessageItem = {
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text: 'New agent mail arrived.' }],
+  from: {
+    kind: 'agent',
+    senders: [],
+    orchestration: {
+      message: 'mail-notice',
+      mailbox: 'bot-home',
+      dispatchId: null,
+      messages: []
+    }
+  }
+}
+
+const MAIL_NOTICE_SUBMISSION: AgentJournalSubmission = {
+  clientMessageId: 'mail-1',
+  fence: 1,
+  payloadFingerprint: 'fp-mail-1',
+  dispatchState: 'pending',
+  providerItemId: null,
+  reason: null,
+  submittedAt: 1000,
+  resolvedAt: null,
+  options: { model: 'claude-opus-4-6' }
+}
+
+function usageLimitedSession(
+  options: {
+    usageLimited?: boolean
+    accountKey?: string
+    nextMessage?: AgentJournalMessageItem | null
+  } = {}
+) {
   let sequence = 1
   let physicalEpoch = 'e'
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retirement reads only the child's identity, phase, fence and close, the revision and these journal members.
   const session = {
-    child: { phase: 'ready', fence: 1 },
+    child: {
+      phase: 'ready',
+      fence: 1,
+      ...(options.accountKey !== undefined ? { accountKey: options.accountKey } : {})
+    },
     operationalRevision: 0,
     journal: {
       cursor: () => ({ epoch: 'e', sequence }),
@@ -16,8 +59,8 @@ function usageLimitedSession() {
       reads: {
         outgrownChild: async () => ({
           signedOut: false,
-          usageLimited: true,
-          nextMessage: null,
+          usageLimited: options.usageLimited ?? true,
+          nextMessage: options.nextMessage ?? null,
           newestTurnCompletedAt: undefined
         })
       }
@@ -32,26 +75,66 @@ function usageLimitedSession() {
 
 async function retire(
   session: Session,
-  race: { duringWorkRead?: () => void; childWorkOpensBeforeStop?: boolean } = {}
+  race: {
+    duringWorkRead?: () => void
+    childWorkOpensBeforeStop?: boolean
+    settledChildWork?: boolean
+    activeTurn?: boolean
+    launchAccountKey?: string
+    accountSwitch?: boolean
+    next?: AgentJournalSubmission
+    requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
+  } = {}
 ): Promise<boolean> {
   let stopped = false
   let childWorkOpen = false
+  const childWork = race.settledChildWork
+    ? [
+        {
+          id: 'sub-1',
+          kind: 'agent' as const,
+          state: 'done' as const,
+          membership: 'settled' as const,
+          firstObservedAt: 100,
+          observedAt: 500,
+          settledAt: 500,
+          stoppable: false,
+          invocation: { invocationId: 'inv-1', generation: 1 }
+        }
+      ]
+    : []
+  const workAnswer = {
+    kind: 'child-work' as const,
+    working: race.activeTurn === true,
+    activeTurn: race.activeTurn === true,
+    actionablePrompt: false,
+    newestTurnCompletedAt: undefined
+  }
   await retireOutgrownStructuredAgentSessionChild('s1', session, {
     work: {
       currentWork: async () => {
         race.duringWorkRead?.()
-        return {
-          kind: 'child-work',
-          working: false,
-          activeTurn: false,
-          actionablePrompt: false,
-          newestTurnCompletedAt: undefined
-        }
+        return workAnswer
       },
-      childWork: () => [],
+      childWork: () => childWork,
       childWorkOpen: () => childWorkOpen,
       providerHoldsDispatch: () => false
     },
+    ...(race.next ? { next: race.next } : {}),
+    ...(race.requiresModelTransitionRestart
+      ? { requiresModelTransitionRestart: race.requiresModelTransitionRestart }
+      : {}),
+    ...(race.launchAccountKey !== undefined
+      ? { launchAccountKey: () => race.launchAccountKey! }
+      : {}),
+    ...(race.accountSwitch
+      ? {
+          accountSwitch: {
+            committed: () => true,
+            currentWorkOnce: async () => workAnswer
+          }
+        }
+      : {}),
     stopAgent: async (_id, onlyIf) => {
       childWorkOpen = race.childWorkOpensBeforeStop === true
       stopped = !onlyIf || onlyIf()
@@ -91,5 +174,57 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
   it('keeps the agent when child work opens just before the stop decides', async () => {
     const { session } = usageLimitedSession()
     expect(await retire(session, { childWorkOpensBeforeStop: true })).toBe(false)
+  })
+
+  it('retires a usage-limited child with a settled subagent on send while keeping accountSwitch wake-ups and healthy children', async () => {
+    const limited = usageLimitedSession({ usageLimited: true, accountKey: 'acct-a' })
+    expect(await retire(limited.session, { settledChildWork: true })).toBe(true)
+    expect(
+      await retire(limited.session, {
+        settledChildWork: true,
+        launchAccountKey: 'acct-b',
+        accountSwitch: true
+      })
+    ).toBe(false)
+
+    const healthy = usageLimitedSession({ usageLimited: false, accountKey: 'acct-a' })
+    expect(
+      await retire(healthy.session, {
+        settledChildWork: true,
+        launchAccountKey: 'acct-b'
+      })
+    ).toBe(false)
+    expect(
+      await retire(healthy.session, {
+        settledChildWork: true,
+        launchAccountKey: 'acct-b',
+        accountSwitch: true
+      })
+    ).toBe(false)
+  })
+
+  it('retires an idle child on mail-notice for a model transition restart while keeping an active child', async () => {
+    const { session } = usageLimitedSession({
+      usageLimited: false,
+      nextMessage: MAIL_NOTICE_MESSAGE
+    })
+    const opts = {
+      next: MAIL_NOTICE_SUBMISSION,
+      requiresModelTransitionRestart: () => true
+    }
+
+    expect(await retire(session, { ...opts, activeTurn: true })).toBe(false)
+    expect(await retire(session, opts)).toBe(true)
+  })
+
+  it('retires an idle child on mail-notice for options-reset while keeping an active child', async () => {
+    const { session } = usageLimitedSession({
+      usageLimited: false,
+      nextMessage: MAIL_NOTICE_MESSAGE
+    })
+    childResetKeys.set(session.child!, new Set(['model']))
+
+    expect(await retire(session, { next: MAIL_NOTICE_SUBMISSION, activeTurn: true })).toBe(false)
+    expect(await retire(session, { next: MAIL_NOTICE_SUBMISSION })).toBe(true)
   })
 })

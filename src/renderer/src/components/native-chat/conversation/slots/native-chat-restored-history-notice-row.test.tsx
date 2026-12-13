@@ -86,7 +86,6 @@ function shownRow(text: string): string {
       expandedTurnIds: new Set(),
       onToggleExpandedTurn: () => {},
       onScrollMessageToTop: () => {},
-      readerAtEnd: () => true,
       onRevealDiff: () => {}
     })
   )

@@ -7,7 +7,7 @@ import {
   inspectFolderToGitConversion,
   proveRepoKindChange
 } from '../../../workspaces/catalog/folder-repo-git-conversion'
-import { inspectGitRepoForRegistrationAsync, isGitRepo } from './repo-detection'
+import { inspectGitRepoAccessAsync, inspectGitRepoForRegistrationAsync } from './repo-detection'
 import {
   localGitRuntimeDistro,
   setLocalGitRuntimeRouter
@@ -48,7 +48,7 @@ it('reports Git ownership refusals instead of accepting the .git marker', async 
     rootPath: root,
     mainRepoPath: null
   })
-  expect(isGitRepo(root)).toBe(false)
+  expect((await inspectGitRepoAccessAsync(root)).isRepo).toBe(false)
   const folderProject = {
     id: 'r1',
     path: root,

@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type {
   OrcaCloudSignInProgress,
   OrcaProfileAuthStatus,
@@ -34,12 +35,13 @@ export type OrcaProfilesSlice = OrcaProfilesAuthActions & {
 }
 
 function formatAuthStatusError(err: unknown): string {
-  return err instanceof Error && err.message.trim().length > 0
-    ? err.message
-    : translate(
-        'auto.store.slices.orca.profiles.authStatusFailed',
-        'Could not verify your organization sign-in status.'
-      )
+  return (
+    readIpcErrorDetail(err) ??
+    translate(
+      'auto.store.slices.orca.profiles.authStatusFailed',
+      'Could not verify your organization sign-in status.'
+    )
+  )
 }
 
 export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfilesSlice> = (
@@ -108,7 +110,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
       toast.error(
         translate('auto.store.slices.orca.profiles.612f7f6861', 'Failed to create profile'),
         {
-          description: err instanceof Error ? err.message : String(err)
+          description: readIpcErrorDetail(err) ?? String(err)
         }
       )
       return null
@@ -124,8 +126,8 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
     set({ orcaProfileSwitching: true })
     try {
       const result = await window.api.orcaProfiles.switchProfile({ profileId })
-      if (result?.status !== 'relaunching') {
-        // Only actual relaunch locks switcher; stale already-active answers must unlock it.
+      if (result?.status !== 'relaunching' && result?.status !== 'relaunch-failed') {
+        // Only a committed switch locks the switcher; stale already-active answers must unlock it.
         set({ orcaProfileSwitching: false })
       }
       return result
@@ -135,7 +137,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
       toast.error(
         translate('auto.store.slices.orca.profiles.7d4bc516ee', 'Failed to switch profile'),
         {
-          description: err instanceof Error ? err.message : String(err)
+          description: readIpcErrorDetail(err) ?? String(err)
         }
       )
       return null
@@ -153,7 +155,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
           )
         )
       }
-      if (result.status === 'transferred' && result.willRelaunch) {
+      if (result.status === 'transferred' && result.appExit) {
         set({ orcaProfileSwitching: true })
       }
       return result
@@ -162,7 +164,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
       toast.error(
         translate('auto.store.slices.orca.profiles.f03ae7f27b', 'Failed to transfer project'),
         {
-          description: err instanceof Error ? err.message : String(err)
+          description: readIpcErrorDetail(err) ?? String(err)
         }
       )
       return null

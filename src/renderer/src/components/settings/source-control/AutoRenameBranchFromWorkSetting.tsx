@@ -22,7 +22,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
 import { Switch } from '../../ui/switch'
 import {
   AUTO_RENAME_BRANCH_TEMPLATE_SETTING_ID,
-  getAutoRenameBranchAdvancedSearchEntries
+  getAutoRenameBranchAdvancedSearchEntries,
+  getAutoRenameBranchParentSearchEntry
 } from './auto-rename-branch-search'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -134,18 +135,7 @@ export function AutoRenameBranchFromWorkSetting({
         'auto.components.settings.AutoRenameBranchFromWorkSetting.6a051586d2',
         'Rename the auto-generated branch based on the work once an agent starts.'
       )}
-      keywords={[
-        'branch',
-        'rename',
-        'auto',
-        'creature name',
-        'agent',
-        'prompt',
-        'command',
-        'template',
-        'worktree',
-        'slug'
-      ]}
+      keywords={getAutoRenameBranchParentSearchEntry().keywords}
       forceVisible={forceVisible || branchNamePromptDirty || advancedSearchOpen}
       className="space-y-3 py-3"
     >

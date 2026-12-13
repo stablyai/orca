@@ -4,6 +4,13 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
+function getNotificationsSearchKeywords(): string[] {
+  return translateSearchKeyword(
+    'auto.components.settings.notifications.search.ca8faa40d7',
+    'notifications'
+  )
+}
+
 const getNotificationsCatalog = createLocalizedCatalog(() => [
   {
     title: translate(
@@ -15,10 +22,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
       'Master switch for Orca desktop notifications.'
     ),
     keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
+      ...getNotificationsSearchKeywords(),
       ...translateSearchKeyword(
         'auto.components.settings.notifications.search.51ae2183e1',
         'desktop'
@@ -43,10 +47,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
       'Notify when a coding agent transitions from working to idle.'
     ),
     keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
+      ...getNotificationsSearchKeywords(),
       ...translateSearchKeyword(
         'auto.components.settings.notifications.search.7fa07e9600',
         'agent'
@@ -69,10 +70,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
       'Notify when a coding agent asks for permission or has a question.'
     ),
     keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
+      ...getNotificationsSearchKeywords(),
       ...translateSearchKeyword(
         'auto.components.settings.notifications.search.7fa07e9600',
         'agent'
@@ -95,10 +93,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
       'Notify when a background terminal emits a bell character.'
     ),
     keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
+      ...getNotificationsSearchKeywords(),
       ...translateSearchKeyword(
         'auto.components.settings.notifications.search.c638ae989d',
         'terminal'
@@ -117,10 +112,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
       'Choose which machines can show notifications on this computer, such as SSH machines or paired servers.'
     ),
     keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
+      ...getNotificationsSearchKeywords(),
       ...translateSearchKeyword('auto.components.settings.notifications.search.host', 'host'),
       ...translateSearchKeyword('auto.components.settings.notifications.search.remote', 'remote'),
       ...translateSearchKeyword('auto.components.settings.notifications.search.ssh', 'ssh'),
@@ -137,10 +129,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
       'Avoid notifying when Orca is focused on the active worktree.'
     ),
     keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
+      ...getNotificationsSearchKeywords(),
       ...translateSearchKeyword(
         'auto.components.settings.notifications.search.a4c3b29a3c',
         'focused'
@@ -165,10 +154,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
       'Choose the built-in, system, or local audio file Orca plays for desktop notifications.'
     ),
     keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
+      ...getNotificationsSearchKeywords(),
       ...translateSearchKeyword(
         'auto.components.settings.notifications.search.dc7d7c07cd',
         'sound'
@@ -197,10 +183,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
       'Playback volume for non-system notification sounds.'
     ),
     keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
+      ...getNotificationsSearchKeywords(),
       ...translateSearchKeyword(
         'auto.components.settings.notifications.search.dc7d7c07cd',
         'sound'
@@ -239,6 +222,21 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
   },
   {
     title: translate(
+      'settings.notifications.perfNotices.orcaChatHistory.label',
+      'Large chat history'
+    ),
+    description: translate(
+      'settings.notifications.perfNotices.orcaChatHistory.description',
+      'Suggest deleting Orca chats with their workspace when chat history grows large.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.notifications.perfNotices.search.chat', 'chat'),
+      ...translateSearchKeyword('settings.notifications.perfNotices.search.history', 'history'),
+      ...translateSearchKeyword('settings.notifications.perfNotices.search.disk', 'disk')
+    ]
+  },
+  {
+    title: translate(
       'auto.components.settings.notifications.search.55ecae5b7e',
       'Send test notification'
     ),
@@ -247,10 +245,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
       'Trigger a sample desktop notification using the native delivery path.'
     ),
     keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
+      ...getNotificationsSearchKeywords(),
       ...translateSearchKeyword('auto.components.settings.notifications.search.aa288005c3', 'test')
     ]
   }

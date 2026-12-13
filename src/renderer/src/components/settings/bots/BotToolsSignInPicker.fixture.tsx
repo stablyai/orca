@@ -64,8 +64,6 @@ function stubTools(bot: Bot): void {
         return { ok: true, result: { agent: 'claude', own: [acmeTool], inherited: [] } }
       case 'bots.tools.problems':
         return { ok: true, result: { problems: {} } }
-      case 'bots.tools.cancelProblems':
-        return { ok: true, result: { cancelled: true } }
       case 'bots.composio.status':
         return { ok: true, result: { key: 'ok', limit: null, added: false } }
       case 'bots.composio.connections':
@@ -107,7 +105,15 @@ function stubTools(bot: Bot): void {
   })
   Reflect.set(window.api, 'runtimeEnvironments', {
     ...window.api.runtimeEnvironments,
-    call: handleCall
+    call: handleCall,
+    // The bot's check is abortable, so it rides a subscription.
+    subscribe: async (
+      request: { method: string },
+      { onResponse }: { onResponse: (response: unknown) => void }
+    ) => {
+      onResponse(await handleCall(request))
+      return { unsubscribe: () => {} }
+    }
   })
 }
 

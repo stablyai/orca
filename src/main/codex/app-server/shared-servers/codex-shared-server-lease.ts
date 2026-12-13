@@ -167,10 +167,8 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     this.host.connection.notify(method, params)
   }
 
-  respond(id: number | string, result: unknown): void {
-    if (this.state === 'open' && this.host.answer(id)) {
-      this.host.connection.respond(id, result)
-    }
+  respond(id: number | string, result: unknown): boolean {
+    return this.state === 'open' && this.host.answer(id) && this.host.connection.respond(id, result)
   }
 
   respondWithError(id: number | string, code: number, message: string): void {
