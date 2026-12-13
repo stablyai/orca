@@ -13,6 +13,8 @@ import { webTerminalMirroredTabId } from '../placement/web-session-terminal-plac
 import { relayedWslHostUnavailable } from '../../hosts/platform/relayed-wsl-host-platform-fact'
 import { relistRelayedWslHostAfterRefusal } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   startStoppedWslHostForUserAct,
   stoppedWslHostMessage
@@ -56,10 +58,6 @@ async function createWebRuntimeTerminal(
   if (options.userAct && args.activate !== false) {
     cancelPendingBotThreadOpen()
   }
-  if (options.userAct && !(await startStoppedWslHostForUserAct(args.environmentId))) {
-    // The start (or wake) already told the user why; the host is still stopped (or asleep).
-    return { status: 'failed', message: stoppedWslHostMessage(args.environmentId) }
-  }
   const notify = (message: string): void => {
     if (options.notifyFailure !== false) {
       notifyWebRuntimeTerminalCreateFailure(message, {
@@ -67,6 +65,26 @@ async function createWebRuntimeTerminal(
         worktreeId: args.worktreeId
       })
     }
+  }
+  const relayedHost =
+    options.userAct && args.environmentId
+      ? relayedWslHostOf(toRuntimeExecutionHostId(args.environmentId))
+      : null
+  if (relayedHost && args.environmentId) {
+    // Woken quietly: this act says why it failed once, through its own notice or its caller's.
+    const { relayedWslHostWakeFailedMessage, wakeIdleRelayedWslHostForUserAct } =
+      await import('@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake')
+    if (
+      (await wakeIdleRelayedWslHostForUserAct(args.environmentId, { quiet: true })) ===
+      'wake-failed'
+    ) {
+      const message = relayedWslHostWakeFailedMessage(relayedHost)
+      notify(message)
+      return { status: 'failed', message }
+    }
+  } else if (options.userAct && !(await startStoppedWslHostForUserAct(args.environmentId))) {
+    // The start already told the user why; the host is still stopped.
+    return { status: 'failed', message: stoppedWslHostMessage(args.environmentId) }
   }
   // Why: a relayed WSL host's machine already says why nothing reaches it; the relay would not.
   const relayed = environmentId

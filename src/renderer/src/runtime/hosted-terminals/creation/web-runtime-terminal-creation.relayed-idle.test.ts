@@ -26,7 +26,8 @@ vi.mock('@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog', () => ({
   refreshRelayedWslHostsFresh: relist,
   relistRelayedWslHostAfterRefusal: () => null
 }))
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }))
+vi.mock('sonner', () => ({ toast: { error: toastError, warning: vi.fn(), info: vi.fn() } }))
 
 const { createWebRuntimeSessionTerminalOnHost } = await import('./web-runtime-terminal-creation')
 
@@ -51,7 +52,8 @@ const host: RelayedWslHostView = {
   relay: 'ready'
 }
 // As its machine lists a host it stopped idle: unrelayable until woken.
-const listIdle = () => setRelayedWslHosts([{ ...host, relay: 'unavailable', idle: true }])
+const listIdle = (patch: Partial<RelayedWslHostView> = {}) =>
+  setRelayedWslHosts([{ ...host, relay: 'unavailable', idle: true, ...patch }])
 const listAwake = () => setRelayedWslHosts([host])
 const ASLEEP = 'Ubuntu on hostbox is asleep. Wake it to continue.'
 const terminal = (userAct: boolean) =>
@@ -72,6 +74,7 @@ beforeEach(() => {
   rpc.mockReset()
   rpc.mockResolvedValue({})
   relist.mockReset()
+  toastError.mockReset()
   listIdle()
 })
 
@@ -79,6 +82,18 @@ afterEach(() => {
   vi.useRealTimers()
   setRelayedWslHosts([])
 })
+
+// Lets a wait inside the act run to its end under fake timers.
+async function settle<T>(pending: Promise<T>): Promise<T> {
+  let done = false
+  void pending.finally(() => {
+    done = true
+  })
+  for (let step = 0; step < 40 && !done; step += 1) {
+    await vi.advanceTimersByTimeAsync(1_000)
+  }
+  return await pending
+}
 
 describe('a terminal on a relayed WSL host its machine stopped idle', () => {
   it('wakes it for a person’s New Terminal, then opens the terminal once the list says awake', async () => {
@@ -96,7 +111,23 @@ describe('a terminal on a relayed WSL host its machine stopped idle', () => {
     expect(outcome).toMatchObject({ status: 'created' })
   })
 
-  it('never reaches it for an automatic terminal (bootstrap, respawn): refused as asleep', async () => {
+  it('keeps reading the list until its machine relays to the woken host again', async () => {
+    vi.useFakeTimers()
+    // First the machine lists it awake but not yet relayable (its socket to the host reconnects).
+    relist
+      .mockImplementationOnce(async () => listIdle({ idle: undefined, relay: 'unavailable' }))
+      .mockImplementation(async () => listAwake())
+    const outcome = await settle(terminal(true))
+    expect(relist).toHaveBeenCalledTimes(2)
+    expect(create).toHaveBeenCalledOnce()
+    expect(outcome).toMatchObject({ status: 'created' })
+  })
+
+  it.each([
+    ['listed idle but unrelayable', { relay: 'unavailable' as const }],
+    ['listed idle with its relay ready', { relay: 'ready' as const }]
+  ])('never reaches it for an automatic terminal (%s): refused as asleep', async (_case, patch) => {
+    listIdle(patch)
     const outcome = await terminal(false)
     expect(rpc).not.toHaveBeenCalled()
     expect(create).not.toHaveBeenCalled()
@@ -107,20 +138,43 @@ describe('a terminal on a relayed WSL host its machine stopped idle', () => {
     vi.useFakeTimers()
     // The machine's list never answers: the wait gives up, and the idle verdict still holds.
     relist.mockReturnValue(new Promise(() => {}))
-    const pending = terminal(true)
-    await vi.advanceTimersByTimeAsync(15_000)
-    const outcome = await pending
+    const outcome = await settle(terminal(true))
     expect(rpc).toHaveBeenCalledOnce()
     expect(create).not.toHaveBeenCalled()
     expect(outcome).toEqual({ status: 'failed', message: ASLEEP })
     expect(notify).toHaveBeenCalledWith(ASLEEP, expect.anything())
   })
 
-  it('opens nothing when the wake itself failed, and says it is asleep', async () => {
+  it('opens nothing when the wake failed, and says so once', async () => {
     rpc.mockRejectedValue(new Error('unreachable'))
     const outcome = await terminal(true)
+    const failed = 'Couldn’t wake Ubuntu on hostbox. Check it in Orca on hostbox.'
     expect(relist).not.toHaveBeenCalled()
     expect(create).not.toHaveBeenCalled()
-    expect(outcome).toEqual({ status: 'failed', message: ASLEEP })
+    expect(outcome).toEqual({ status: 'failed', message: failed })
+    expect(notify).toHaveBeenCalledOnce()
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it('wakes nothing while its machine is offline, though its last list said idle', async () => {
+    useAppStore.getState().setRuntimeEnvironmentStatus('windows', { status: null, checkedAt: 1 })
+    const outcome = await terminal(true)
+    expect(rpc).not.toHaveBeenCalled()
+    expect(create).not.toHaveBeenCalled()
+    expect(outcome).toMatchObject({
+      status: 'failed',
+      message: expect.stringMatching(/Orca on hostbox isn’t connected/)
+    })
+  })
+
+  it('wakes nothing that needs an update before it can be opened from here', async () => {
+    listIdle({ needsUpdate: true })
+    const outcome = await terminal(true)
+    expect(rpc).not.toHaveBeenCalled()
+    expect(create).not.toHaveBeenCalled()
+    expect(outcome).toMatchObject({
+      status: 'failed',
+      message: expect.stringMatching(/Update Orca/)
+    })
   })
 })

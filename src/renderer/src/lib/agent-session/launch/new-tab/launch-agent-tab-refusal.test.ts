@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { setRelayedWslHosts } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
+import { useAppStore } from '@/store'
+import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 
 const { toastError, rpc } = vi.hoisted(() => ({ toastError: vi.fn(), rpc: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { error: toastError } }))
@@ -33,6 +35,20 @@ const lastToast = (): ToastOptions => {
 }
 
 beforeEach(() => {
+  useAppStore.setState(useAppStore.getInitialState(), true)
+  useAppStore.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'windows' })])
+  // Its machine is connected, so the host is asleep there and wakeable.
+  useAppStore.getState().setRuntimeEnvironmentStatus('windows', {
+    status: {
+      runtimeId: 'windows-runtime',
+      rendererGraphEpoch: 1,
+      graphStatus: 'ready',
+      authoritativeWindowId: null,
+      liveTabCount: 0,
+      liveLeafCount: 0
+    },
+    checkedAt: 1
+  })
   toastError.mockReset()
   rpc.mockReset()
   rpc.mockResolvedValue({})

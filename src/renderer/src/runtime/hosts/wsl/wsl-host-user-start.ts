@@ -5,15 +5,9 @@ import { selectStoppedWslDistro } from './wsl-host-stopped-status'
 import { selectWslHostAwaitingUserConnect } from './wsl-host-awaiting-user-connect'
 import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { relayedWslHostAsleepMessage } from '../platform/relayed-wsl-host-platform-fact'
 
 /** "<distro> is stopped", the same words the chat and terminal Start offers use. */
 export function stoppedWslHostMessage(environmentId: string | null | undefined): string {
-  // A relayed host's act fails here only when its wake did; it is asleep, not stopped.
-  const relayed = environmentId ? relayedWslHostOf(toRuntimeExecutionHostId(environmentId)) : null
-  if (relayed?.idle) {
-    return relayedWslHostAsleepMessage(relayed)
-  }
   return translate('components.native-chat.hostOutage.stopped', '{{distro}} is stopped', {
     distro: selectStoppedWslDistro(useAppStore.getState(), environmentId) ?? environmentId ?? ''
   })
@@ -69,7 +63,7 @@ export async function startStoppedWslHostForUserAct(
     // Why lazy: terminal creation imports this module, and most acts wake nothing.
     const { wakeIdleRelayedWslHostForUserAct } =
       await import('@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake')
-    return await wakeIdleRelayedWslHostForUserAct(environmentId)
+    return (await wakeIdleRelayedWslHostForUserAct(environmentId)) !== 'wake-failed'
   }
   const state = useAppStore.getState()
   return environmentId &&

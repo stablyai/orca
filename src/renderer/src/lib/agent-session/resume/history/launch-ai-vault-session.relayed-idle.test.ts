@@ -32,7 +32,8 @@ vi.mock('@/lib/workspace/ownership/worktree-runtime-owner', () => ({
 vi.mock('@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment', () => ({
   isWebRuntimeSessionActive: () => true
 }))
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }))
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
 
 const { launchAiVaultSessionInNewTab } = await import('./launch-ai-vault-session')
 
@@ -53,7 +54,21 @@ const machineStatus: RuntimeStatus = {
   liveLeafCount: 0
 }
 
-afterEach(() => setRelayedWslHosts([]))
+afterEach(() => {
+  setRelayedWslHosts([])
+  rpc.mockReset()
+  create.mockReset()
+  toastError.mockReset()
+})
+
+function asleepOnLiveMachine(): void {
+  useAppStore.setState(useAppStore.getInitialState(), true)
+  useAppStore.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'windows' })])
+  useAppStore
+    .getState()
+    .setRuntimeEnvironmentStatus('windows', { status: machineStatus, checkedAt: 1 })
+  setRelayedWslHosts([{ ...host, relay: 'unavailable', idle: true }])
+}
 
 it('wakes a relayed host asleep on its machine, then resumes the session there', async () => {
   useAppStore.setState(useAppStore.getInitialState(), true)
@@ -81,4 +96,25 @@ it('wakes a relayed host asleep on its machine, then resumes the session there',
     expect.objectContaining({ wake: true })
   )
   expect(create).toHaveBeenCalledOnce()
+})
+
+it('leaves telling a failed wake to its caller, so the person sees one toast', async () => {
+  asleepOnLiveMachine()
+  rpc.mockRejectedValue(new Error('unreachable'))
+
+  const result = launchAiVaultSessionInNewTab({
+    agent: 'claude',
+    worktreeId: 'repo::/w',
+    command: 'claude --resume s1'
+  })
+  if (result.tabId !== null) {
+    throw new Error('expected a runtime launch')
+  }
+  // The vault caller toasts this message; nothing on the way may toast its own.
+  await expect(result.runtimeLaunch).resolves.toEqual({
+    status: 'failed',
+    message: 'Couldn’t wake Ubuntu on hostbox. Check it in Orca on hostbox.'
+  })
+  expect(toastError).not.toHaveBeenCalled()
+  expect(create).not.toHaveBeenCalled()
 })
