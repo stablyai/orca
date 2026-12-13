@@ -118,6 +118,19 @@ describe('localization coverage audit', () => {
     expect(scan('src/renderer/src/components/settings/Demo.tsx', searchKeywordsSource)).toEqual([
       'user-visible-call: raw keyword'
     ])
+
+    const objectPropSearchKeywordsSource = [
+      'export const ENTRY = {',
+      "  cmdJKeywords: searchKeywords(['new raw keyword', { key: 'auto.x', fallback: 'ok' }]),",
+      "  otherKeywords: searchKeywords([{ key: 'auto.y', fallback: 'ok' }])",
+      '}'
+    ].join('\n')
+    expect(
+      scan(
+        'src/renderer/src/components/settings/general/general-search.ts',
+        objectPropSearchKeywordsSource
+      )
+    ).toEqual(['user-visible-call: new raw keyword'])
   })
 
   it('enforces file+kind count-capped allowlist entries without covering other kinds', () => {

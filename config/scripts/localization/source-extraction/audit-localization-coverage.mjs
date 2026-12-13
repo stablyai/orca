@@ -239,9 +239,9 @@ function isRenderedJsxExpression(node) {
   return false
 }
 
-function nearestAncestorObjectPropertyName(node) {
+function nearestAncestorObjectPropertyName(node, stopAt) {
   let current = node.parent
-  while (current) {
+  while (current && current !== stopAt) {
     if (ts.isPropertyAssignment(current) || ts.isShorthandPropertyAssignment(current)) {
       return propertyNameText(current.name)
     }
@@ -261,7 +261,7 @@ function findAncestor(node, predicate) {
   return undefined
 }
 
-function isUserVisibleCallArgument(node) {
+function isUserVisibleCallArgument(node, includeNativeDialogFields = false) {
   const call = findAncestor(node, ts.isCallExpression)
   if (!call) {
     return false
@@ -273,13 +273,17 @@ function isUserVisibleCallArgument(node) {
   const parts = expressionName.split('.')
   const methodName = parts.at(-1)
   const objectName = parts.at(-2)
-  return (
+  const isVisibleCall =
     USER_VISIBLE_FUNCTION_NAMES.has(expressionName) ||
     USER_VISIBLE_FUNCTION_NAMES.has(methodName ?? '') ||
     (objectName !== undefined &&
       USER_VISIBLE_OBJECT_NAMES.has(objectName) &&
       USER_VISIBLE_OBJECT_METHODS.has(methodName ?? ''))
-  )
+  if (!isVisibleCall) {
+    return false
+  }
+  const callPropertyName = nearestAncestorObjectPropertyName(node, call)
+  return !callPropertyName || isVisibleObjectKey(callPropertyName, includeNativeDialogFields)
 }
 
 function isInsideNonCopyJsxElement(node) {
@@ -329,6 +333,10 @@ function classifyStringNode(node, includeNativeDialogFields = false) {
     return undefined
   }
 
+  if (isUserVisibleCallArgument(node, includeNativeDialogFields)) {
+    return 'user-visible-call'
+  }
+
   const ancestorObjectPropertyName = nearestAncestorObjectPropertyName(node)
   if (
     ancestorObjectPropertyName &&
@@ -339,10 +347,6 @@ function classifyStringNode(node, includeNativeDialogFields = false) {
 
   if (isRenderedJsxExpression(node)) {
     return 'jsx-expression'
-  }
-
-  if (isUserVisibleCallArgument(node)) {
-    return 'user-visible-call'
   }
 
   if (objectPropertyName) {
