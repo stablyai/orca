@@ -742,8 +742,6 @@
 3 src/main/linear/projects/linear-project-queries.ts
 1 src/main/linear/projects/linear-project-team-queries.ts
 5 src/main/linear/teams/linear-team-queries.ts
-1 src/main/local-commands/local-command-service.ts
-1 src/main/local-commands/local-command-settings-store.ts
 6 src/main/macos-permissions/macos-tcc-prompt-notice.ts
 7 src/main/managed-data-accounts/credential-capture.ts
 1 src/main/managed-data-accounts/profile-removal.ts
@@ -942,6 +940,7 @@
 1 src/main/orcad/orcad-orca-account.ts # once at startup: installs Orca Cloud delegation (its profile read is per sync pass, counted in cloud-delegation-install.ts)
 2 src/main/orcad/profile-state/orcad-host-identity-reset.ts
 3 src/main/orcad/profile-state/orcad-profile-state-startup.ts
+1 src/main/orcad/retire-local-command-mcp-server.ts # one-shot after orcad is ready on cloud VMs; replaces the removed local-command-mcp-registration.ts row
 6 src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
 10 src/main/orcad/runtime-launch/orcad-profile-preflight.ts # disposable preflight child only: a staging preflight records the startup qualification around its full check
 2 src/main/orcad/runtime-launch/orcad-startup-qualification.ts # disposable preflight child only: the key is taken before and after the full check
@@ -1149,7 +1148,6 @@
 1 src/main/runtime/integrations/git/runtime-git-command-target.ts
 3 src/main/runtime/integrations/git/runtime-git-generation-commands.ts
 1 src/main/runtime/integrations/linear/runtime-linear-connection-commands.ts
-1 src/main/runtime/local-commands/local-command-mcp-registration.ts
 2 src/main/runtime/mobile-cloud-relay/authentication/relay-auth-context.ts
 1 src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts
 2 src/main/runtime/mobile-cloud-relay/pairing/relay-revoke-outbox.ts

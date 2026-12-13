@@ -44,10 +44,7 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   ...CONNECTOR_POST_METHOD_NAMES
 ])
 /** Methods where orcad names the calling terminal (and its agent) from the shell's launch evidence. */
-const TERMINAL_CALLER_METHODS: ReadonlySet<string> = new Set([
-  'secrets.request',
-  'localCommands.request'
-])
+const TERMINAL_CALLER_METHODS: ReadonlySet<string> = new Set(['secrets.request'])
 
 const BOT_ITEM_READS: ReadonlySet<string> = new Set(BOT_ITEM_READ_METHOD_NAMES)
 

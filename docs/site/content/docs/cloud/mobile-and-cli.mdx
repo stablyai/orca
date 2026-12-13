@@ -114,11 +114,10 @@ orca ssh web-login-fix                # a shell in the sandbox; wakes it if asle
 
 Agents in a cloud workspace have a few commands of their own:
 
-| Command                                 | What it does                                                                                                                                  |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `orca secret list`                      | Names of the secrets set in this workspace, never values. See [Cloud secrets](/docs/cloud/secrets).                                           |
-| `orca secret request NAME --reason "…"` | Asks you for a value with a card in Orca.                                                                                                     |
-| `orca local-command run "…"`            | Asks to run a command on your computer, if you allowed it. See [Commands on this computer](/docs/cloud/workspaces#commands-on-this-computer). |
+| Command                                 | What it does                                                                                        |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `orca secret list`                      | Names of the secrets set in this workspace, never values. See [Cloud secrets](/docs/cloud/secrets). |
+| `orca secret request NAME --reason "…"` | Asks you for a value with a card in Orca.                                                           |
 
 <Callout title="Errors are explicit">
   When a key lacks a scope, the CLI says which one and where to create a key that has it.

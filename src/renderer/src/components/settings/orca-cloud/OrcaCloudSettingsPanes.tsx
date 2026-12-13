@@ -10,7 +10,6 @@ import {
   useOrcaCloudEnvironmentsAvailability
 } from '../../cloud-environment/CloudEnvironmentSection'
 import { CloudSecretsSection } from '../cloud-secrets/CloudSecretsSection'
-import { OrcaCloudLocalCommandsPane } from './OrcaCloudLocalCommandsPane'
 import { OrcaCloudSkillsPane } from './cloud-skills/OrcaCloudSkillsPane'
 import { TeamWorkspacesSettings } from '../cloud-workspaces/TeamWorkspacesSettings'
 import { OrcaCloudSignedOutNotice } from './OrcaCloudSignedOutNotice'
@@ -104,14 +103,6 @@ export function OrcaCloudEnvironmentsPane(): React.JSX.Element {
           )}
         </div>
       )}
-    </OrcaCloudAccountGate>
-  )
-}
-
-export function OrcaCloudLocalCommandsSettingsPane(): React.JSX.Element {
-  return (
-    <OrcaCloudAccountGate scope="local-commands">
-      {() => <OrcaCloudLocalCommandsPane />}
     </OrcaCloudAccountGate>
   )
 }

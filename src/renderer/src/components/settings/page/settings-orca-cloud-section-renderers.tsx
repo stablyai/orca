@@ -1,6 +1,5 @@
 import {
   OrcaCloudEnvironmentsPane,
-  OrcaCloudLocalCommandsSettingsPane,
   OrcaCloudSecretsPane,
   OrcaCloudWorkspacesPane
 } from '../orca-cloud/OrcaCloudSettingsPanes'
@@ -31,7 +30,6 @@ export function renderOrcaCloudSettingsSections(
     { id: 'cloud-workspaces', pane: <OrcaCloudWorkspacesPane />, navOnly: true },
     { id: 'cloud-secrets', pane: <OrcaCloudSecretsPane /> },
     { id: 'cloud-environments', pane: <OrcaCloudEnvironmentsPane /> },
-    { id: 'cloud-local-commands', pane: <OrcaCloudLocalCommandsSettingsPane /> },
     // Managed in the web console; the desktop keeps one row that opens it.
     {
       id: 'cloud-api-keys',

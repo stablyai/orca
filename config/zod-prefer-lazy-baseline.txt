@@ -41,9 +41,6 @@
 4 src/main/ipc/cloud-workspaces-pairings.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
 8 src/main/ipc/cloud-workspaces.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
 3 src/main/ipc/profiles/orca-profile-billing-handlers.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
-2 src/main/local-commands/local-command-request-checks.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
-2 src/main/local-commands/local-command-service.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
-4 src/main/local-commands/local-command-settings-store.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
 1 src/main/managed-data-accounts/service.ts
 23 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format-1.ts
 2 src/main/native-chat/agent-session-journal/outcomes/journal-state-schema.ts
@@ -99,7 +96,6 @@
 25 src/shared/hosted-sandbox/hosted-sandbox-wire.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
 1 src/shared/hosted-sandbox/hosted-session-events.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
 3 src/shared/hosted-sandbox/hosted-workspace-vm-wire.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
-10 src/shared/local-commands/local-command-contract.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
 8 src/shared/orca-cloud-agents/orca-cloud-agents-wire.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
 3 src/shared/orca-cloud-device-enrollment-contract.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)
 3 src/shared/orcad-disk-usage.ts # cloud-owned, predates this ratchet (sync-1207); lazify in a follow-up (orca-cloud imports the shared wire schemas)

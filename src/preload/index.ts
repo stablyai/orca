@@ -112,7 +112,6 @@ import { agentApiKeysApi } from './api/agent-api-keys-bridge'
 import { cloudApiBridge } from './api/cloud-api-bridge'
 import { cloudBotsApi } from './api/cloud-bots-bridge'
 import { cloudSecretsApi } from './api/cloud-secrets-bridge'
-import { localCommandsApi } from './api/local-commands-bridge'
 import { orcaCloudAgentsApi } from './api/orca-cloud-agents-bridge'
 import { sshAgentSignInApi } from './api/ssh-agent-sign-in-bridge'
 import { legacyRelayBridgeApi } from './api/mobile/legacy-relay-bridge-api'
@@ -249,7 +248,6 @@ const api = {
   cloudApi: cloudApiBridge,
   cloudSecrets: cloudSecretsApi,
   cloudBots: cloudBotsApi,
-  localCommands: localCommandsApi,
   orcaCloudAgents: orcaCloudAgentsApi,
   sshAgentSignIn: sshAgentSignInApi,
   legacyRelayBridge: legacyRelayBridgeApi,

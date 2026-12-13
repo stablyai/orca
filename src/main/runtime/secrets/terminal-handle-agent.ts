@@ -1,4 +1,4 @@
-/** The agent a terminal runs and its worktree, as a secret or local-command request's caller. */
+/** The agent a terminal runs and its worktree, as a secret request's caller. */
 export type TerminalHandleAgent = { agent: string | null; worktreeId: string }
 
 /** Reads a terminal handle's host record; never derived from request params. */

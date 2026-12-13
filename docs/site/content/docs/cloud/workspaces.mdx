@@ -1,6 +1,6 @@
 ---
 title: Work in a cloud workspace
-description: 'Everything that is different in a cloud workspace: forwarded ports, share links, the remote desktop, the synced .context folder, commands on this computer, and moving work back.'
+description: 'Everything that is different in a cloud workspace: forwarded ports, share links, the remote desktop, the synced .context folder, and moving work back.'
 keywords:
   [
     'cloud workspace',
@@ -63,17 +63,6 @@ Under **Settings → Orca Cloud**, you choose what follows you into every cloud 
 | **Cloud secrets**           | API keys and variables. See [Cloud secrets](/docs/cloud/secrets).                                                                                                   |
 | **Skills, agents & memory** | Copies what you turn on into each cloud workspace, without overwriting changes made there. Anything that looks like a key stays on this computer.                   |
 | **MCP servers**             | Syncs the MCP servers from Claude and Codex on this computer. Servers that use a secret header, a local command, a local file or `localhost` stay on this computer. |
-
-## Commands on this computer
-
-Sometimes an agent in the cloud needs something only your computer has: a VPN, a local database, a signed-in CLI. Under **Settings → Orca Cloud → Commands on this computer**, turn on **Allow local commands from _workspace_**.
-
-- It's off by default, per workspace, and only the workspace's owner can turn it on.
-- You approve each command. You can mark exact commands as **Always allowed** for that workspace and folder.
-- Commands run only while Orca is open on this computer, with a minimal environment, a timeout, and output capped at 128 KB. Output is never kept.
-- **Recent requests** lists every request and what happened to it.
-
-It works on macOS and Linux. The agent asks with `orca local-command run`.
 
 ## Move to this computer
 

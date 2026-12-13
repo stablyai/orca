@@ -12,7 +12,7 @@ type OrcadPostReadyDeps = {
   startAgentStateRules: () => Promise<void>
   /** Paired phones dictate through this host; keep its model loaded the same way the desktop does. */
   startSpeechWarmup: () => Promise<void>
-  /** Orca Cloud: gives agent CLIs run_local_command; the person's desktop decides every run. */
+  /** Orca Cloud: takes back the retired run_local_command MCP server an older orcad registered. */
   startCloudAgentTools: () => Promise<void>
 }
 
@@ -34,9 +34,7 @@ export async function startOrcadPostReadyWork(deps: OrcadPostReadyDeps): Promise
       console.warn(`[speech] Could not start the speech model warm-up: ${errorMessage(error)}`)
     }),
     deps.startCloudAgentTools().catch((error: unknown) => {
-      console.warn(
-        `[orcad] Could not register the local-command MCP server: ${errorMessage(error)}`
-      )
+      console.warn(`[orcad] Could not remove the local-command MCP server: ${errorMessage(error)}`)
     })
   ])
 }
@@ -66,9 +64,8 @@ export function orcadPostReadyDeps(
     startCloudAgentTools: async () => {
       const { isCloudWorkspaceOrcad } = await import('../runtime/secrets/session-env-names')
       if (isCloudWorkspaceOrcad()) {
-        const { registerLocalCommandMcpServer } =
-          await import('../runtime/local-commands/local-command-mcp-registration')
-        await registerLocalCommandMcpServer()
+        const { retireLocalCommandMcpServer } = await import('./retire-local-command-mcp-server')
+        await retireLocalCommandMcpServer()
       }
     }
   }

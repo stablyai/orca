@@ -2,7 +2,6 @@ import {
   getOrcaCloudApiConsoleSearchEntries,
   getOrcaCloudBillingSearchEntries,
   getOrcaCloudEnvironmentsSearchEntries,
-  getOrcaCloudLocalCommandsSearchEntries,
   getOrcaCloudMcpSearchEntries,
   getOrcaCloudPredictiveWakeSearchEntries,
   getOrcaCloudSkillsSearchEntries,
@@ -23,7 +22,7 @@ import type {
   SettingsNavTarget
 } from '@/components/settings/navigation/settings-navigation-types'
 import type { OrcaProfileAuthStatus } from '../../../shared/orca-profiles/orca-profiles'
-import { Boxes, Cloud, CreditCard, KeySquare, LockKeyhole, SquareTerminal } from 'lucide-react'
+import { Boxes, Cloud, CreditCard, KeySquare, LockKeyhole } from 'lucide-react'
 import type { SettingsNavigationBuildOptions } from '../components/settings/navigation/settings-navigation-build-options'
 
 /** One home for everything Orca Cloud; only builds with a control plane show it. */
@@ -87,17 +86,6 @@ export function buildOrcaCloudSettingsSections(
       ),
       icon: Boxes,
       searchEntries: getOrcaCloudEnvironmentsSearchEntries(),
-      group
-    },
-    {
-      id: 'cloud-local-commands',
-      title: t('localCommands.settings.title', 'Commands on this computer'),
-      description: t(
-        'localCommands.settings.description',
-        'Let agents in your cloud workspaces ask to run a command on this computer. You approve each one.'
-      ),
-      icon: SquareTerminal,
-      searchEntries: getOrcaCloudLocalCommandsSearchEntries(),
       group
     },
     // Orca API keys (for the Orca CLI and MCP clients, not agents' model keys) and connected apps are
