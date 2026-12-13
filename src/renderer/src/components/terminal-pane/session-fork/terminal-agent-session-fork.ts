@@ -16,6 +16,7 @@ import { slugifyForWorkspaceName } from '../../../../../shared/workspace/naming/
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { translate } from '@/i18n/i18n'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
@@ -83,12 +84,11 @@ async function copyForkContext(prompt: string, focusSource: () => void): Promise
     return true
   } catch (error) {
     toast.error(
-      error instanceof Error
-        ? error.message
-        : translate(
-            'auto.components.terminal.pane.terminal.agent.session.fork.2317900211',
-            'Failed to copy fork context.'
-          )
+      translate(
+        'auto.components.terminal.pane.terminal.agent.session.fork.2317900211',
+        'Failed to copy fork context.'
+      ),
+      { description: describeClipboardWriteFailure(error) }
     )
     focusSource()
     return false

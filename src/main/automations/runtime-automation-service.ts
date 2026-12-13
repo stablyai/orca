@@ -1,6 +1,7 @@
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
 import { readAutomationRunReceipt } from './launch/automation-run-receipt'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
+import { automationRunFailure } from '../../shared/automations/history/automation-run-failure-copy'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { AutomationService } from './automation-service'
@@ -202,7 +203,7 @@ export function createRuntimeAutomationService(input: {
               }
               return {
                 status: 'dispatch_failed',
-                error: `${agent} could not confirm this run after Orca restarted. Open its workspace before running again.`
+                ...automationRunFailure('agentUnconfirmedAfterRestart', { agent })
               }
             }
             const target =
@@ -219,19 +220,21 @@ export function createRuntimeAutomationService(input: {
                     terminalSessionId: null,
                     terminalPtyId: null
                   }
+            // The code travels with the English so readers can translate both the run and the result.
+            const failure = receipt.accepted
+              ? { error: null }
+              : automationRunFailure('agentCouldNotConfirmPromptOpenRun', { agent })
             run = await service.markDispatchResult({
               ...target,
               runId: run.id,
               status: receipt.accepted ? 'dispatched' : 'dispatch_failed',
-              error: receipt.accepted
-                ? null
-                : `${agent} could not confirm this run's prompt. Open the run before trying again.`
+              ...failure
             })
             if (!receipt.accepted) {
               if (automation && bot) {
                 runtimeBotRunsNotLaunched(runtime)(automation)
               }
-              return { status: 'dispatch_failed', error: run.error }
+              return { status: 'dispatch_failed', ...failure }
             }
             if (receipt.kind === 'terminal') {
               handle = receipt.launch.outcome.handle
@@ -265,7 +268,7 @@ export function createRuntimeAutomationService(input: {
                 ) ?? 'Agent'
               return {
                 status: 'dispatch_failed',
-                error: `${agent} stopped reporting this run's result. Open the chat before running again.`
+                ...automationRunFailure('agentStoppedReporting', { agent })
               }
             }
           }

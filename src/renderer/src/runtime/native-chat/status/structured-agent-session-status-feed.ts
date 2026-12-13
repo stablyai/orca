@@ -21,6 +21,7 @@ import { agentSessionStatusSleptAt } from '../../../../../shared/agent-session/v
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeStructuredAgentSessionStatus } from '../requests/structured-agent-session-subscriptions'
+import { holdUntilRelayedHostFollowable } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-follow-hold'
 import {
   createStructuredAgentSessionStatusDispatch,
   membershipChanges,
@@ -73,6 +74,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   let handle: { unsubscribe: () => void } | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let reconnectAttempt = 0
+  let held: (() => void) | null = null
 
   const applyEvent = (event: AgentSessionStatusEvent): void => {
     const touched = new Set<string>()
@@ -124,6 +126,8 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   }
   const active = (candidate: number): boolean => activations.size > 0 && candidate === generation
   const clearReconnect = (): void => {
+    held?.()
+    held = null
     if (reconnectTimer) {
       clearTimeout(reconnectTimer)
       reconnectTimer = null
@@ -203,6 +207,17 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       return
     }
     const environmentId = target.environmentId
+    held?.()
+    // Asleep on its machine: reopen once it is listed awake, not on a timer that is only refused.
+    held = holdUntilRelayedHostFollowable(environmentId, () => {
+      held = null
+      if (active(candidate)) {
+        open()
+      }
+    })
+    if (held) {
+      return
+    }
     void Promise.all([
       runtimeEnvironmentSupportsCapability(
         environmentId,

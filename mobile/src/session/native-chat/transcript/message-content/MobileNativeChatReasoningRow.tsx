@@ -16,10 +16,10 @@ import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatLongPressContent } from './MobileNativeChatLongPressContent'
 import {
+  chatRowType,
   scaledTranscriptGlyphSize,
-  scaledType,
   stylesSheet,
-  TEXT_SIZE
+  TRANSCRIPT_CHEVRON_SIZE
 } from '../messages/mobile-native-chat-message-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
@@ -69,7 +69,7 @@ export function MobileNativeChatReasoningRow({
     onToggle ? onToggle(nativeChatReasoningDisclosureKey(message.id)) : setLocalExpanded(!expanded)
   const headline = nativeChatReasoningHeadlineText(nativeChatReasoningHeadline(message, { live }))
   const label = nativeChatReasoningHeadlineText({ kind: 'reasoning' })
-  const headlineType = scaledType(TEXT_SIZE, fontScale, 5)
+  const headlineType = chatRowType(fontScale)
   const glyphSize = scaledTranscriptGlyphSize(fontScale)
   return (
     <View testID={mobileNativeChatMemberId(`thought:${message.id}`)}>
@@ -92,7 +92,11 @@ export function MobileNativeChatReasoningRow({
           {headline}
         </Text>
         <View style={expanded ? styles.reasoningCaretOpen : undefined}>
-          <ChevronRight size={16 * fontScale} color={colors.textMuted} strokeWidth={2} />
+          <ChevronRight
+            size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+            color={colors.textMuted}
+            strokeWidth={2}
+          />
         </View>
       </Pressable>
       {expanded ? (
