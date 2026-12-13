@@ -128,9 +128,12 @@ export class DeviceRegistry extends DeviceRegistryOffers {
     )
   }
 
+  // A 'runtime' row stores a browser tab's web push subscription the same way a phone's 'mobile'
+  // row stores its token; DesktopPushService vets platform-vs-scope eligibility before writing here.
   setPushRegistration(deviceId: string, registration: MobilePushRegistration | null): boolean {
+    const scope = this.getDevice(deviceId)?.scope
     return (
-      this.getDevice(deviceId)?.scope === 'mobile' &&
+      (scope === 'mobile' || scope === 'runtime') &&
       this.replaceRow(deviceId, (device) => withPushRegistration(device, registration))
     )
   }

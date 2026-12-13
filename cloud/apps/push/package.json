@@ -12,23 +12,30 @@
     "pretest": "pnpm --filter @topo-cloud/postgres-schema build && pnpm --filter @topo-cloud/push-contract build && pnpm --filter @topo-cloud/cloud-database build",
     "start": "node dist/index.js",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "solo:dev": "wrangler dev --config wrangler.solo.jsonc --port 8789 --ip 127.0.0.1",
+    "solo:deploy": "wrangler deploy --config wrangler.solo.jsonc"
   },
   "dependencies": {
+    "@cloudflare/containers": "^0.0.34",
     "@hono/node-server": "^2.1.6",
     "@topo-cloud/cloud-database": "workspace:*",
     "@topo-cloud/push-contract": "workspace:*",
     "google-auth-library": "^11.3.1",
     "hono": "^4.13.17",
     "tweetnacl": "^1.0.3",
+    "web-push": "^3.6.7",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261103.1",
     "@types/node": "^24.19.2",
     "@types/pg": "^8.23.1",
+    "@types/web-push": "^3.6.4",
     "pg": "^8.23.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "wrangler": "^4.157.0"
   }
 }

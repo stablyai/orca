@@ -7,7 +7,9 @@ export type MobilePushSource = (typeof MOBILE_PUSH_SOURCES)[number]
 export const MOBILE_PUSH_AGENT_STATES = ['needs-input', 'finished'] as const
 export type MobilePushAgentState = (typeof MOBILE_PUSH_AGENT_STATES)[number]
 
-export const MOBILE_PUSH_PLATFORMS = ['ios', 'android'] as const
+// 'web' registers a browser tab's Push API subscription, reusing the phone pipeline end to end
+// (cloud/packages/push-contract's PushPlatformSchema matches this set).
+export const MOBILE_PUSH_PLATFORMS = ['ios', 'android', 'web'] as const
 export type MobilePushPlatform = (typeof MOBILE_PUSH_PLATFORMS)[number]
 
 export const MOBILE_PUSH_APNS_ENVIRONMENTS = ['sandbox', 'production'] as const
@@ -51,6 +53,8 @@ export type MobilePushRegisterResult =
         | 'gateway_unreachable'
         | 'gateway_rejected'
         | 'not_mobile'
+        // The web path's caller-kind mismatch (not a paired browser tab); mirrors 'not_mobile'.
+        | 'not_browser'
         | 'registration_storage_failed'
         | 'throttled'
     }

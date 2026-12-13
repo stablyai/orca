@@ -1,0 +1,51 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Single-owner push gateway on Cloudflare Containers (src/container-worker.ts): a tiny edge
+  // Worker fronts the same Docker image apps/push already builds for Cloud Run (../../Dockerfile),
+  // unmodified — the push server itself does not know it is running in a container.
+  //
+  // Copy to wrangler.solo.jsonc (gitignored), set "name" and "image", then:
+  //   docker build -f Dockerfile -t <registry>/topo-push:<tag> ..   (run from cloud/apps/push)
+  //   docker push <registry>/topo-push:<tag>
+  //   wrangler secret put TOPO_PUSH_TURSO_URL --config wrangler.solo.jsonc
+  //   wrangler secret put TOPO_PUSH_TURSO_AUTH_TOKEN --config wrangler.solo.jsonc
+  //   wrangler secret put TOPO_PUSH_APNS_KEY --config wrangler.solo.jsonc
+  //   wrangler secret put TOPO_PUSH_APNS_KEY_ID --config wrangler.solo.jsonc
+  //   wrangler secret put TOPO_PUSH_APPLE_TEAM_ID --config wrangler.solo.jsonc
+  //   wrangler secret put TOPO_PUSH_VAPID_PUBLIC_KEY --config wrangler.solo.jsonc
+  //   wrangler secret put TOPO_PUSH_VAPID_PRIVATE_KEY --config wrangler.solo.jsonc
+  //   wrangler secret put TOPO_PUSH_VAPID_SUBJECT --config wrangler.solo.jsonc
+  //   wrangler deploy --config wrangler.solo.jsonc
+  // (FCM is out of scope for now; omit TOPO_PUSH_FCM_PROJECT_ID and the dispatcher simply
+  // errors android sends as "fcm_not_configured" instead of sending them.)
+  //
+  // NOT verified against a live Cloudflare account from this environment (no network access
+  // here) — the Containers product is newer than the rest of this repo's Cloudflare usage.
+  // Validate the "containers" block, the Container class wiring in src/container-worker.ts,
+  // and the image reference with `wrangler dev`/`wrangler deploy` against a real account before
+  // relying on this, and fix field names here if the current wrangler schema disagrees.
+  "name": "topo-push-solo",
+  "main": "src/container-worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // https://<name>.<account>.workers.dev, or a custom route if push.topolabs.app is attached
+  // to this Worker via the Cloudflare dashboard (DNS/Routes), to be set up separately.
+  "workers_dev": true,
+  "containers": [
+    {
+      "class_name": "PushContainer",
+      // Built and pushed manually (see comment above), not built in place by wrangler — apps/push's
+      // Dockerfile COPYs from the cloud/ workspace root, not from this directory, so a plain
+      // "./Dockerfile" build context here would not see packages/push-contract etc.
+      "image": "<registry>/topo-push:<tag>",
+      "max_instances": 1
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "PUSH_CONTAINER", "class_name": "PushContainer" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PushContainer"] }],
+  "vars": {
+    "TOPO_PUSH_PUBLIC_URL": "https://topo-push-solo.<account>.workers.dev"
+  }
+}

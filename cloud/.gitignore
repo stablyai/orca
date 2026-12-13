@@ -25,6 +25,10 @@ data/
 apps/relay-edge/wrangler.solo.jsonc
 apps/relay-edge/.solo-secrets.json
 apps/artifact-store/wrangler.solo.jsonc
+
+# Solo push gateway (apps/push): deploy config and generated secrets stay local.
+apps/push/wrangler.solo.jsonc
+apps/push/.solo-secrets.json
 .dev.vars
 .dev.vars.*
 .wrangler/

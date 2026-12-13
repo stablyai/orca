@@ -24,6 +24,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
     "@topo-cloud/postgres-schema": "workspace:*",
     "pg": "^8.23.1",
     "pg-connection-string": "2.14.1"

@@ -13,6 +13,9 @@ const EnvSchema = z.object({
   PORT: z.coerce.number().int().positive().default(8080),
   TOPO_PUSH_PUBLIC_URL: z.string().url(),
   TOPO_PUSH_DATABASE_URL: OptionalTextSchema,
+  // Turso (libSQL) takes priority over TOPO_PUSH_DATABASE_URL when set.
+  TOPO_PUSH_TURSO_URL: OptionalTextSchema,
+  TOPO_PUSH_TURSO_AUTH_TOKEN: OptionalTextSchema,
   TOPO_PUSH_DATA_DIR: z.string().min(1).default('./data/push'),
   TOPO_PUSH_DATABASE_POOL_MAX: z.coerce.number().int().positive().max(100).optional(),
   TOPO_PUSH_APNS_KEY: OptionalTextSchema,
@@ -31,7 +34,17 @@ const EnvSchema = z.object({
       .optional()
   ),
   TOPO_PUSH_APNS_TOPIC: z.string().min(1).max(255).default(PUSH_DEFAULTS.apnsTopic),
-  TOPO_PUSH_FCM_PROJECT_ID: z.string().regex(/^[a-z0-9-]{4,64}$/),
+  // Android/FCM is out of scope for now; keep optional so iOS+Web can run without it.
+  TOPO_PUSH_FCM_PROJECT_ID: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z
+      .string()
+      .regex(/^[a-z0-9-]{4,64}$/)
+      .optional()
+  ),
+  TOPO_PUSH_VAPID_PUBLIC_KEY: OptionalTextSchema,
+  TOPO_PUSH_VAPID_PRIVATE_KEY: OptionalTextSchema,
+  TOPO_PUSH_VAPID_SUBJECT: OptionalTextSchema,
   // How many proxies append to x-forwarded-for after the client. 0 is Cloud Run
   // alone; raise it to 1 when a load balancer fronts the service.
   TOPO_PUSH_TRUSTED_PROXY_HOPS: z.coerce.number().int().nonnegative().max(8).default(0)
@@ -39,16 +52,21 @@ const EnvSchema = z.object({
 
 export type ApnsCredentials = { keyPem: string; keyId: string; teamId: string }
 
+export type VapidCredentials = { publicKey: string; privateKey: string; subject: string }
+
 export type PushConfig = {
   mode: 'active' | 'validation'
   port: number
   publicUrl: string
   databaseUrl?: string
+  tursoUrl?: string
+  tursoAuthToken?: string
   dataDir: string
   databasePoolMax: number
   apns?: ApnsCredentials
   apnsTopic: string
-  fcmProjectId: string
+  fcmProjectId?: string
+  webPush?: VapidCredentials
   trustedProxyHops: number
 }
 
@@ -84,6 +102,26 @@ function readApnsCredentials(parsed: z.infer<typeof EnvSchema>): ApnsCredentials
   }
 }
 
+// The VAPID public key, private key, and subject are one credential; a partial
+// set would pass startup and then fail every web push send at runtime.
+function readVapidCredentials(parsed: z.infer<typeof EnvSchema>): VapidCredentials | undefined {
+  const parts = [
+    parsed.TOPO_PUSH_VAPID_PUBLIC_KEY,
+    parsed.TOPO_PUSH_VAPID_PRIVATE_KEY,
+    parsed.TOPO_PUSH_VAPID_SUBJECT
+  ]
+  const present = parts.filter((value) => value !== undefined).length
+  if (present === 0) return undefined
+  if (present !== parts.length) {
+    throw new Error('VAPID public key, private key, and subject must be configured together')
+  }
+  return {
+    publicKey: parsed.TOPO_PUSH_VAPID_PUBLIC_KEY!,
+    privateKey: parsed.TOPO_PUSH_VAPID_PRIVATE_KEY!,
+    subject: parsed.TOPO_PUSH_VAPID_SUBJECT!
+  }
+}
+
 export function loadPushConfig(env: NodeJS.ProcessEnv = process.env): PushConfig {
   const parsed = EnvSchema.parse(
     Object.fromEntries(
@@ -98,11 +136,14 @@ export function loadPushConfig(env: NodeJS.ProcessEnv = process.env): PushConfig
     port: parsed.PORT,
     publicUrl: canonicalOrigin(parsed.TOPO_PUSH_PUBLIC_URL, 'TOPO_PUSH_PUBLIC_URL'),
     databaseUrl: parsed.TOPO_PUSH_DATABASE_URL,
+    tursoUrl: parsed.TOPO_PUSH_TURSO_URL,
+    tursoAuthToken: parsed.TOPO_PUSH_TURSO_AUTH_TOKEN,
     dataDir: parsed.TOPO_PUSH_DATA_DIR,
     databasePoolMax: parsed.TOPO_PUSH_DATABASE_POOL_MAX ?? PUSH_DATABASE_POOL_MAX,
     apns: readApnsCredentials(parsed),
     apnsTopic: parsed.TOPO_PUSH_APNS_TOPIC,
     fcmProjectId: parsed.TOPO_PUSH_FCM_PROJECT_ID,
+    webPush: readVapidCredentials(parsed),
     trustedProxyHops: parsed.TOPO_PUSH_TRUSTED_PROXY_HOPS
   }
 }

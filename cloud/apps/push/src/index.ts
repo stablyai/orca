@@ -6,6 +6,8 @@ import { createPushServer } from './push-server.js'
 const config = loadPushConfig()
 const database = await openPushDatabase({
   ...(config.databaseUrl === undefined ? {} : { databaseUrl: config.databaseUrl }),
+  ...(config.tursoUrl === undefined ? {} : { tursoUrl: config.tursoUrl }),
+  ...(config.tursoAuthToken === undefined ? {} : { tursoAuthToken: config.tursoAuthToken }),
   dataDir: config.dataDir,
   poolMax: config.databasePoolMax,
   applicationName: 'topo-push',

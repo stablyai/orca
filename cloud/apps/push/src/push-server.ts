@@ -29,6 +29,11 @@ import {
   FcmClient,
   type FcmTransport
 } from './providers/fcm/fcm-client.js'
+import { WebPushClient } from './providers/webpush/web-push-client.js'
+import {
+  createWebPushFetchTransport,
+  type WebPushTransport
+} from './providers/webpush/web-push-transport.js'
 import { PushHostChallengeStore } from './host-auth/host-challenge-store.js'
 import { PushHostSessionStore } from './host-auth/host-session-store.js'
 import type { CloudDatabase as PushDatabase } from '@topo-cloud/cloud-database/cloud-database'
@@ -43,6 +48,7 @@ export type PushServerOptions = {
   apnsTransport?: ApnsTransport
   fcmTransport?: FcmTransport
   fcmAccessToken?: () => Promise<string>
+  webPushTransport?: WebPushTransport
 }
 
 type PushVariables = { hostFingerprint: string }
@@ -88,12 +94,25 @@ export function createPushServer(
           })
         }
       : {}),
-    fcm: new FcmClient({
-      now,
-      projectId: config.fcmProjectId,
-      accessToken: options.fcmAccessToken ?? createFcmAccessTokenProvider(),
-      transport: options.fcmTransport ?? createFcmFetchTransport()
-    }),
+    ...(config.fcmProjectId
+      ? {
+          fcm: new FcmClient({
+            now,
+            projectId: config.fcmProjectId,
+            accessToken: options.fcmAccessToken ?? createFcmAccessTokenProvider(),
+            transport: options.fcmTransport ?? createFcmFetchTransport()
+          })
+        }
+      : {}),
+    ...(config.webPush
+      ? {
+          webPush: new WebPushClient({
+            now,
+            credentials: config.webPush,
+            transport: options.webPushTransport ?? createWebPushFetchTransport()
+          })
+        }
+      : {}),
     onOutcome: (status) =>
       observability.record(
         status === 'sent' ? 'delivery_sent' : status === 'dead' ? 'delivery_dead' : 'delivery_error'
