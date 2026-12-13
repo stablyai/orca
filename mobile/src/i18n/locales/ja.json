@@ -478,7 +478,6 @@
       "moreActions": "その他の操作"
     },
     "messageActionsSheet": {
-      "editAndResend": "編集して再送信",
       "copyAndStartNewChat": "コピーして新規チャット",
       "clipboardRejected": "クリップボードがテキストを受け付けませんでした。",
       "copyFailed": "コピーに失敗しました",
@@ -630,9 +629,19 @@
       "reason": "理由: ",
       "denyAndSend": "拒否して送信",
       "sendAndKeepPlanning": "送信してプランを続行",
-      "declineWords": "または {{agent}} に別の指示を入力…",
+      "declineWords": "代わりに {{agent}} へ指示…",
       "declineWordsPlan": "または {{agent}} に変更内容を入力…",
-      "declineWordsHint": "メモは「{{option}}」と一緒に送信されます"
+      "declineWordsHint": "メモは「{{option}}」と一緒に送信されます",
+      "runCommandTitle": "このコマンドを実行しますか？",
+      "allowForSession": "このセッションで許可",
+      "denyAndStop": "拒否して停止",
+      "showAll": "すべて表示",
+      "showMore": "もっと見る",
+      "showLess": "折りたたむ",
+      "showMoreReason": "理由の全文を表示",
+      "showLessReason": "理由を折りたたむ",
+      "declineWordsLabel": "拒否して {{agent}} に別の指示を送る",
+      "declineWordsPlanLabel": "計画を続けて {{agent}} に変更内容を伝える"
     },
     "promptCard": {
       "queueLabel": "待機中の {{total}} 件のうち {{position}} 番目",
@@ -1529,7 +1538,9 @@
     },
     "fileAttachment": {
       "attachFailed": "そのファイルを添付できませんでした",
-      "uploadFailed": "{{name}} をアップロードできませんでした"
+      "uploadFailed": "{{name}} をアップロードできませんでした",
+      "overLimit": "{{fileName}} は {{max}} MB を超えています",
+      "thatFile": "そのファイル"
     },
     "promptSend": {
       "answerInTerminalView": "この質問にはターミナルビューで回答してください",
@@ -1544,6 +1555,29 @@
       "responseNotSent": "応答が送信されませんでした",
       "responseNotSentDisconnected": "応答未送信（切断中）",
       "responseUnconfirmed": "応答の送信を確認できませんでした — 再試行する前にチャットを確認してください"
+    },
+    "listHeader": {
+      "earlierUnavailable": "以前のメッセージを読み込めません。",
+      "loadEarlierFailed": "以前のメッセージを読み込めませんでした",
+      "loadingEarlier": "以前のメッセージを読み込み中",
+      "tryAgain": "再試行"
+    },
+    "approval": {
+      "title": "{{value0}} を許可しますか？",
+      "allow": "許可",
+      "deny": "拒否",
+      "allowForSession": "このセッションで許可",
+      "stop": "停止",
+      "yes": "はい",
+      "no": "いいえ",
+      "approvePlan": "プランを承認",
+      "keepPlanning": "計画を続ける",
+      "planReviewTitle": "提案されたプランをレビュー",
+      "applyFileChangesTitle": "ファイル変更を適用しますか？",
+      "writeAccess": "書き込みアクセス: {{value0}}",
+      "runCommandTitle": "コマンドを実行しますか？",
+      "approveActionTitle": "この操作を承認しますか？",
+      "allowToolCallTitle": "このツール呼び出しを許可しますか？"
     }
   },
   "common": {
@@ -2215,6 +2249,28 @@
         "notAnswered": "未回答",
         "notAnsweredStop": "停止前に未回答",
         "unread": "割り込み送信 · 未読"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}}時間 {{minutes}}分 {{seconds}}秒",
+        "minutesSeconds": "{{minutes}}分 {{seconds}}秒",
+        "seconds": "{{seconds}}秒"
+      },
+      "memoryUpdated": {
+        "summaryAdded_one": "{{count}} 件追加",
+        "summaryAdded_other": "{{count}} 件追加",
+        "summaryChanges_one": "{{count}} 件の変更",
+        "summaryChanges_other": "{{count}} 件の変更",
+        "summaryNotesChanged_one": "{{count}} 件のメモを変更",
+        "summaryNotesChanged_other": "{{count}} 件のメモを変更",
+        "summaryRemoved_one": "{{count}} 件削除",
+        "summaryRemoved_other": "{{count}} 件削除",
+        "summarySeparator": "、",
+        "title": "メモリを更新しました"
+      },
+      "subagents": {
+        "role": {
+          "generalPurpose": "汎用"
+        }
       }
     },
     "hostOfflineBanner": {
@@ -2440,12 +2496,61 @@
         "pageRouteGrantMissing": "この画面には、より新しいバージョンのアプリが必要です",
         "pageRouteUnlisted": "ホストのワークスペースにこの画面は含まれていません"
       }
+    },
+    "analysis": {
+      "authRejected": "認証中にデスクトップがこのデバイスを拒否しました。",
+      "authRejectedNextStep": "デバイスがまだペアリングされているか確認してください。拒否が続く場合は再ペアリングしてください。",
+      "beforeBoundary": "{{boundary}}の前: {{likelyCause}}",
+      "boundaryAppResumed": "前回のアプリ再開",
+      "boundaryNetworkChanged": "前回のネットワーク変更",
+      "checkNetworkAndDesktop": "ローカル／VPN ネットワークを確認し、デスクトップがスリープしていないか確認してください。",
+      "connectedHost": "接続済みホスト",
+      "directTimeout": "保存された直接接続エンドポイントがタイムアウト前に応答しませんでした。",
+      "handshakeTimeout": "エンドポイントは開きましたが、Orca の暗号化ハンドシェイクが完了しませんでした。",
+      "handshakeTimeoutNextStep": "デスクトップで互換性のある Orca バージョンが実行されていることを確認し、再試行してください。",
+      "healthy": "接続は正常です。",
+      "healthyViaPath": "{{path}} 経由の接続は正常です。",
+      "keepOpenRetryAuto": "Orca を開いたままにしてください。自動的に再試行して復旧します。",
+      "livenessTimeout": "{{path}} が認証済みヘルスチェックに応答しなくなりました。",
+      "livenessTimeoutNextStep": "Orca は古いセッションを閉じて復旧を開始しました。",
+      "noActionNeeded": "対応は不要です。",
+      "pathLanDirect": "LAN／直接接続",
+      "pathTailscaleDirect": "Tailscale／直接接続",
+      "relayCredentialRefused": "Relay がこのデバイスの Relay 認証情報を拒否しました（終了コード {{code}}）。",
+      "relayCredentialRefusedNextStep": "デスクトップと同じネットワークで一度接続して Relay アクセスを更新するか、再ペアリングしてください。",
+      "relayDialBeforeCell": "Relay セルが応答する前に接続が失敗しました。",
+      "relayDialClosedNextStep": "Relay の復旧が再試行されている間、Orca を開いたままにしてください。",
+      "relayDialClosedRetry": "Relay がコード {{code}} で接続を閉じました。復旧を再試行します。",
+      "relayHostOffline": "Relay は応答しましたが、デスクトップが接続されていません（終了コード {{code}}、ホストがオフライン）。",
+      "relayHostOfflineNextStep": "デスクトップが起動していること、Orca が実行中であること、および Orca Cloud にサインインしていることを確認してください。",
+      "relayPending": "Relay 復旧が選択されていますが、より具体的な失敗理由はまだ記録されていません。",
+      "relayPendingNextStep": "次の復旧イベントが記録されるまでこのページを開いたままにしてください。",
+      "relayRecoveryInProgress": "Relay の復旧が進行中です。再試行中は Orca を開いたままにしてください。",
+      "relayResumeRejected": "Relay が保存済みの再開認証情報を拒否しました。",
+      "relaySessionFailed": "アクティブな Relay セッションが予期せず終了しました。",
+      "relaySessionFailedNextStep": "Orca は Relay 復旧を開始しました。イベント履歴にセルの終了理由が含まれています。",
+      "relayUnavailable": "Relay サービスが一時的に利用できませんでした。",
+      "relayUnavailableRetry": "Relay サービスが一時的に利用できず、{{delay}} 後に再試行するよう Orca に要求しました。",
+      "relayUnreachable": "スマートフォンから Relay セルに接続できませんでした（トランスポート終了コード {{code}}）。",
+      "relayUnreachableNextStep": "このスマートフォンのネットワーク接続を確認してください。Relay 復旧は自動的に再試行されます。",
+      "repairPhone": "このスマートフォンを再ペアリングしてください。",
+      "suspendedDial": "接続タイムアウト通知の配信が遅延しました。アプリが一時停止されていた可能性があります。",
+      "suspendedDialNextStep": "Orca は接続を確認するために再接続しています。再試行中はアプリを開いたままにしてください。",
+      "tailscaleTimeout": "保存された Tailscale エンドポイントがタイムアウト前に応答しませんでした。",
+      "unknown": "記録されたイベントから単一の失敗原因を特定できません。",
+      "unknownNextStep": "次回の接続試行後に診断を再実行し、レポートをもう一度コピーしてください。"
+    },
+    "hostReachability": {
+      "cannotReach": "{{host}} に接続できません",
+      "cannotReachTailscale": "{{host}} に接続できません — Tailscale を確認してください",
+      "invalidEndpoint": "無効なエンドポイント"
     }
   },
   "dictation": {
     "setup": {
       "alreadyActive": "コンピュータまたは別のスマートフォンで、すでにディクテーションを使用中です。複数のデバイスから同時にディクテーションするには、コンピュータの Orca をアップデートしてください。",
       "cloudModelNeedsKey": "OpenAI キーが必要",
+      "openAiCompatibleLabel": "OpenAI 互換",
       "inUseNeedsUpdate": "別のデバイスで、すでにディクテーションを使用中です。両方のデバイスでディクテーションするには、{{update}}。",
       "deleteFailed": "モデルの削除に失敗しました。",
       "desktopUpdateRequired": "モバイルの音声設定を使用するには、ペアリング済みのデスクトップの Orca アプリを更新してください。",
@@ -2900,6 +3005,7 @@
       "failedPolicy": "この更新は更新ポリシーで許可されていません。",
       "failedServerPolicy": "このサーバーの管理者が設定したポリシーにより、この更新は許可されていません。",
       "failedVersionMismatch": "ダウンロードした更新がインストール前に変更されました。再試行する前にもう一度確認してください。",
+      "failedRuntimeChanged": "確認後に Orca が再起動しました。再試行する前にもう一度確認してください。",
       "failedGone": "コンピュータはこのアップデートを提供しなくなりました。",
       "failedDownload": "ダウンロードが中断されました。",
       "failedTimeout": "更新について、コンピュータからの応答がなくなりました。",
@@ -2920,7 +3026,15 @@
       "serverUpdatedTo": "{{server}} を {{version}} に更新しました",
       "updateComputerFirst": "先に {{computer}} をアップデート",
       "terminals_one": "{{count}} 個のターミナル",
-      "updateInstructions": "更新手順："
+      "updateInstructions": "更新手順：",
+      "failure": {
+        "restartToInstallFailedMac": "アップデートをインストールするための再起動に失敗しました。Orca を終了して再度開いてから、もう一度お試しください。",
+        "installerStartFailed": "アップデートインストーラーを起動できませんでした。Orca は開いたままです。",
+        "runningInstancesCheckFailed": "他の実行中の Orca インスタンスを確認できませんでした。Orca は開いたままです。もう一度お試しください。確認が引き続き失敗する場合は、他の Orca インスタンスとバックグラウンドの orca serve サーバーを閉じてから Orca を終了し、終了時にアップデートをインストールさせてください。その後、Orca を再度開いてください。",
+        "serveRestartPrepareFailed": "監視対象サーバーの再起動を準備できませんでした。Orca は引き続き実行中です。",
+        "serveNotSupervised": "この orca serve プロセスはアップデート対応のスーパーバイザーによって起動されていません。このまま実行を続け、サービスマネージャーから Orca を更新してください。",
+        "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}"
+      }
     },
     "updateNotice": {
       "toast": "{{host}} の Orca を更新する必要があります",
@@ -4008,6 +4122,7 @@
       "showMoreHint": "メッセージ全体を表示します。"
     },
     "queuedMessageCardRow": {
+      "automation": "オートメーション",
       "images_one": "画像 {{count}} 枚",
       "images_other": "画像 {{count}} 枚",
       "moreActions": "その他の操作",
@@ -4400,9 +4515,11 @@
       "pickUnavailable": "このチャットを実行しているコンピューターでは選んだ Agent を利用できないため、現在の Agent を使い続けます。そのコンピューターにインストールするか、別の Agent を選んでください。"
     },
     "workerAutoClose": {
-      "keepOpen": "開いたままにする",
-      "running": "完了の 2 分後に閉じます",
-      "finished": "{{countdown}} 後に閉じます"
+      "badge": "ワーカー",
+      "badgeTooltip": "オーケストレーションワーカー",
+      "keepOpen": "閉じない",
+      "running": "完了2分後に閉じる",
+      "finished": "{{countdown}}後に閉じる"
     },
     "terminalLayoutSheet": {
       "title": "ターミナルのレイアウト",
@@ -4620,6 +4737,12 @@
       "runtimeIncompatible": "ホスト上のネイティブワークスペースでチャットを開いてから再試行してください。",
       "runtimeRepairRequired": "ホストのプロジェクトランタイム設定を確認し、このチャットのネイティブ Windows 実行を復元してから再試行してください。",
       "sourceUnavailable": "チャットに保存済みの会話があることを確認し、ホスト上の Agent コマンドと設定を見直してから再試行してください。"
+    },
+    "terminal": {
+      "inputLabel": "ターミナル入力"
+    },
+    "terminalSelection": {
+      "selectAll": "すべて選択"
     }
   },
   "settings": {
@@ -4691,8 +4814,12 @@
       "troubleshooting": "トラブルシューティング",
       "voice": "音声"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Agent セッションをチャットで開く"
+    "defaultAgentView": {
+      "title": "Agent の既定の表示",
+      "chat": "チャット UI",
+      "tui": "TUI",
+      "chatDescription": "整形されたメッセージやコードを読む。",
+      "tuiDescription": "ターミナルで Agent を操作する。"
     },
     "menuScreen": {
       "privacyPolicy": "プライバシーポリシー",
@@ -5225,73 +5352,81 @@
       "syncStatus": "{{ahead}} コミット先行、{{behind}} コミット遅れ"
     },
     "textGenerationFailure": {
-      "agentBinaryNotFound": "PATH に {{binary}} が見つかりません。AI コミットメッセージを使用するには、{{label}} をインストールしてください。",
-      "agentCannotGenerateBranchName": "Agent「{{agent}}」はソース管理 AI のブランチ名に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
-      "agentCannotGenerateChatName": "Agent「{{agent}}」はチャット名に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
-      "agentCannotGenerateCommitMessage": "Agent「{{agent}}」はソース管理 AI のコミットメッセージに対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
-      "agentCannotGeneratePullRequest": "Agent「{{agent}}」はソース管理 AI の PR の詳細に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
-      "agentCouldNotStart": "{{label}} を起動できませんでした。設定で Agent のコマンドを確認し、もう一度お試しください。",
-      "agentFailedToStart": "{{label}} の起動に失敗しました。設定で Agent のコマンドを確認し、もう一度お試しください。",
-      "agentReportedError": "{{label}} がエラーを報告しました。",
+      "openCodeInvalidEvents": "OpenCode が無効な JSON イベントを返しました。",
       "antigravityInvalidEvents": "Antigravity が無効な JSON イベントを返しました。",
       "antigravityInvalidResult": "Antigravity が無効な結果を返しました。",
       "antigravityNoFinalResult": "Antigravity が最終結果を返しませんでした。",
-      "chatNameAgentUnsupported": "この操作に対応するチャット名生成用の Agent を設定 -> チャット -> チャット名で選択してください。対応 Agent: {{agents}}、またはカスタムコマンド。",
-      "chatNameCustomCommandEmpty": "カスタムコマンドが空です。設定 -> チャット -> チャット名で追加してください。",
-      "cliFailed": "{{label}} の CLI コマンドがコード {{exitCode}} で失敗しました。",
-      "cliFailedWithDetail": "{{label}} の CLI コマンドがコード {{exitCode}} で失敗しました：{{detail}}",
-      "cliTerminated": "{{label}} の CLI コマンドは終了前に停止されました。",
-      "cliTerminatedWithDetail": "{{label}} の CLI コマンドは終了前に停止されました：{{detail}}",
-      "commandTemplateEmptyBranchName": "ブランチ名用のコマンドテンプレートが空です。",
-      "commandTemplateEmptyChatName": "チャット名用のコマンドテンプレートが空です。",
-      "commandTemplateEmptyCommitMessage": "コミットメッセージ用のコマンドテンプレートが空です。",
-      "commandTemplateEmptyPullRequest": "PR の詳細用のコマンドテンプレートが空です。",
-      "commitMessageUnparseable": "生成されたコミットメッセージを解析できませんでした。",
-      "emptyCommitMessage": "{{label}} が空のメッセージを返しました。",
-      "emptyCommitMessageWithDetail": "{{label}} が空のメッセージを返しました。CLI 出力: {{detail}}",
-      "emptyJiraSummary": "{{label}} が空の要約を返しました。",
-      "emptyJiraSummaryWithDetail": "{{label}} が空の要約を返しました。CLI 出力: {{detail}}",
-      "emptyPullRequestDetails": "{{label}} が返した詳細は空でした。",
-      "emptyPullRequestDetailsWithDetail": "{{label}} が返した詳細は空でした。CLI 出力: {{detail}}",
-      "jiraAccountDisconnected": "このホストで、選択した Jira アカウントを再接続してください。",
-      "jiraDescriptionRequired": "説明は必須です。",
-      "jiraSummaryBusyInOtherDraft": "別の下書きですでに Jira のタイトルを生成中です。",
-      "jiraSummaryEmptyAfterSanitization": "生成された要約はサニタイズ後に空になりました。",
-      "kimiAgentChangeOnResume": "Kimi はセッションの再開時に Agent を変更できません。テキスト生成レシピまたは CLI 引数で Agent の上書き指定を削除するか、新しいセッションを開始してください。",
+      "kimiUnreadableOutput": "Kimi が Orca で読み取れない出力を返しました。もう一度お試しください。",
+      "kimiSessionOccupied": "Kimi は、別のクライアントで使用中のため、このセッションを使用できませんでした。そのクライアントでセッションを停止するか、クライアントを終了してから、もう一度お試しください。",
+      "kimiInterrupted": "Kimi はテキストの生成が完了する前に中断されました。もう一度お試しください。",
+      "kimiFailed": "Kimi はテキストの生成を完了できませんでした。再試行する前に実行ホストで Kimi を開き、エラーを確認してください。",
       "kimiAgentOptionsConflict": "Kimi に競合または重複する Agent オプションが渡されました。テキスト生成レシピまたは CLI 引数に --agent または --agent-file オプションを 1 つだけ残して、再試行してください。",
-      "kimiAuthFailed": "Kimi で認証できませんでした。実行ホストでサインインするか、プロバイダーの認証情報を修正してから、再試行してください。",
-      "kimiCancelled": "Kimi がテキスト生成の完了前にリクエストをキャンセルしました。もう一度お試しください。",
-      "kimiConfigInvalid": "Kimi の設定が無効です。再試行する前に実行ホストのモデルとプロバイダーの設定を確認してください。",
-      "kimiConflictingOptions": "Kimi に競合するオプションが渡されました：{{option}} と {{otherOption}}。再試行する前にテキスト生成レシピまたは CLI 引数を修正してください。",
-      "kimiConnectionFailed": "Kimi はプロバイダーに接続できませんでした。実行ホストのネットワークを確認してから、再試行してください。",
-      "kimiContextOverflow": "Kimi のコンテキストを使い切りました。プロンプトを短くするか、新しいセッションを開始してから、再試行してください。",
-      "kimiContinueSessionConflict": "Kimi に競合するオプションが渡されました：--continue, --session。再試行する前にテキスト生成レシピまたは CLI 引数を修正してください。",
+      "kimiOptionRejected": "Kimi がオプションまたは引数を拒否しました。テキスト生成レシピまたは CLI 引数を修正してから、再試行してください。",
+      "kimiSessionNotFound": "Kimi は指定されたセッションを見つけられませんでした。既存のセッションを使用するか、新しいセッションを開始してください。",
+      "kimiSessionOtherDirectory": "この Kimi セッションは別のディレクトリに属しています。そのディレクトリで再開するか、このワークスペース用に作成したセッションを使用してください。",
       "kimiCredentialVariableMissing": "Kimi で認証情報用に指定されている環境変数がありません。再試行する前に実行ホストで設定してください。",
       "kimiCredentialsRequired": "Kimi にはプロバイダーの認証情報が必要です。実行ホストで Kimi を開き、プロバイダーを設定するかサインインしてから、再試行してください。",
+      "kimiModelMissing": "Kimi に使用可能なモデルが設定されていません。実行ホストで Kimi を開き、モデルを設定または選択してから、再試行してください。",
+      "kimiPromptHookBlocked": "Kimi のプロンプトフックがリクエストをブロックしたか、ターンを開始できませんでした。再試行する前に Kimi のフックと設定を確認してください。",
+      "kimiCancelled": "Kimi がテキスト生成の完了前にリクエストをキャンセルしました。もう一度お試しください。",
+      "kimiEmptyPrompt": "Kimi に空のプロンプトが渡されました。テキスト生成レシピまたは CLI 引数の該当する入力を修正してから、再試行してください。",
+      "kimiEmptyModel": "Kimi に空のモデル値が渡されました。テキスト生成レシピまたは CLI 引数の該当する入力を修正してから、再試行してください。",
       "kimiEmptyAgent": "Kimi に空の Agent 値が渡されました。テキスト生成レシピまたは CLI 引数の該当する入力を修正してから、再試行してください。",
       "kimiEmptyAgentFilePath": "Kimi に空の Agent ファイルパスが渡されました。テキスト生成レシピまたは CLI 引数の該当する入力を修正してから、再試行してください。",
-      "kimiEmptyModel": "Kimi に空のモデル値が渡されました。テキスト生成レシピまたは CLI 引数の該当する入力を修正してから、再試行してください。",
-      "kimiEmptyPrompt": "Kimi に空のプロンプトが渡されました。テキスト生成レシピまたは CLI 引数の該当する入力を修正してから、再試行してください。",
-      "kimiFailed": "Kimi はテキストの生成を完了できませんでした。再試行する前に実行ホストで Kimi を開き、エラーを確認してください。",
-      "kimiInterrupted": "Kimi はテキストの生成が完了する前に中断されました。もう一度お試しください。",
-      "kimiModelMissing": "Kimi に使用可能なモデルが設定されていません。実行ホストで Kimi を開き、モデルを設定または選択してから、再試行してください。",
-      "kimiOptionRejected": "Kimi がオプションまたは引数を拒否しました。テキスト生成レシピまたは CLI 引数を修正してから、再試行してください。",
       "kimiOutputFormatInvalid": "Kimi の出力形式には、プロンプトモードと、サポートされている値 text または stream-json が必要です。再試行する前にテキスト生成レシピまたは CLI 引数を修正してください。",
-      "kimiPromptHookBlocked": "Kimi のプロンプトフックがリクエストをブロックしたか、ターンを開始できませんでした。再試行する前に Kimi のフックと設定を確認してください。",
-      "kimiProviderLimited": "Kimi がプロバイダーの制限に達したか、プロバイダーが混雑しています。しばらく待ってから再試行するか、リクエストの頻度を減らしてください。",
-      "kimiResponseBlocked": "ブロックされたため、Kimi は応答を返せませんでした。再試行する前にプロンプトまたはモデル設定を見直してください。",
       "kimiSessionIdRequired": "Kimi のプロンプトモードでセッションを再開するには、セッション ID が必要です。テキスト生成レシピまたは CLI 引数を修正してから、再試行してください。",
-      "kimiSessionNotFound": "Kimi は指定されたセッションを見つけられませんでした。既存のセッションを使用するか、新しいセッションを開始してください。",
-      "kimiSessionOccupied": "Kimi は、別のクライアントで使用中のため、このセッションを使用できませんでした。そのクライアントでセッションを停止するか、クライアントを終了してから、もう一度お試しください。",
-      "kimiSessionOtherDirectory": "この Kimi セッションは別のディレクトリに属しています。そのディレクトリで再開するか、このワークスペース用に作成したセッションを使用してください。",
-      "kimiUnreadableOutput": "Kimi が Orca で読み取れない出力を返しました。もう一度お試しください。",
-      "noBranchChanges": "要約するブランチの変更はありません。",
-      "noModelForAgent": "{{label}} で利用できるモデルがありません。",
-      "noStagedChanges": "要約するステージ済みの変更はありません。",
-      "openCodeInvalidEvents": "OpenCode が無効な JSON イベントを返しました。",
+      "kimiConflictingOptions": "Kimi に競合するオプションが渡されました：{{option}} と {{otherOption}}。再試行する前にテキスト生成レシピまたは CLI 引数を修正してください。",
+      "kimiContinueSessionConflict": "Kimi に競合するオプションが渡されました：--continue, --session。再試行する前にテキスト生成レシピまたは CLI 引数を修正してください。",
+      "kimiAgentChangeOnResume": "Kimi はセッションの再開時に Agent を変更できません。テキスト生成レシピまたは CLI 引数で Agent の上書き指定を削除するか、新しいセッションを開始してください。",
+      "kimiResponseBlocked": "ブロックされたため、Kimi は応答を返せませんでした。再試行する前にプロンプトまたはモデル設定を見直してください。",
+      "kimiAuthFailed": "Kimi で認証できませんでした。実行ホストでサインインするか、プロバイダーの認証情報を修正してから、再試行してください。",
+      "kimiConnectionFailed": "Kimi はプロバイダーに接続できませんでした。実行ホストのネットワークを確認してから、再試行してください。",
+      "kimiProviderLimited": "Kimi がプロバイダーの制限に達したか、プロバイダーが混雑しています。しばらく待ってから再試行するか、リクエストの頻度を減らしてください。",
+      "kimiContextOverflow": "Kimi のコンテキストを使い切りました。プロンプトを短くするか、新しいセッションを開始してから、再試行してください。",
+      "kimiConfigInvalid": "Kimi の設定が無効です。再試行する前に実行ホストのモデルとプロバイダーの設定を確認してください。",
+      "promptTooLargeForWindows": "{{label}} のプロンプトが Windows のコマンドラインには大きすぎます。ステージする変更を減らして、もう一度お試しください。",
+      "promptTooLargeForArgument": "{{label}} のプロンプトが大きすぎるため、単一のコマンドライン引数として渡せません。ステージする変更を減らして、もう一度お試しください。",
+      "agentCouldNotStart": "{{label}} を起動できませんでした。設定で Agent のコマンドを確認し、もう一度お試しください。",
+      "agentFailedToStart": "{{label}} の起動に失敗しました。設定で Agent のコマンドを確認し、もう一度お試しください。",
+      "agentBinaryNotFound": "PATH に {{binary}} が見つかりません。AI コミットメッセージを使用するには、{{label}} をインストールしてください。",
+      "timedOut": "生成が {{seconds}} 秒でタイムアウトしました。",
       "outputTooLarge": "{{label}} の CLI コマンドの出力が多すぎます。Agent の CLI 設定を確認し、もう一度お試しください。",
-      "planAgentUnsupported": "Agent「{{agent}}」は AI コミットメッセージに対応していません。",
+      "windowsBatchUnsafeArguments": "{{label}} の実行に使われる Windows バッチスクリプトは、複数行のプロンプトを引数として受け取れません。設定で Agent の実行ファイルを指定するか、{prompt} を含まないカスタムコマンドを使用して、Orca がプロンプトを stdin に送信できるようにしてください。",
+      "cliTerminated": "{{label}} の CLI コマンドは終了前に停止されました。",
+      "cliTerminatedWithDetail": "{{label}} の CLI コマンドは終了前に停止されました：{{detail}}",
+      "cliFailed": "{{label}} の CLI コマンドがコード {{exitCode}} で失敗しました。",
+      "cliFailedWithDetail": "{{label}} の CLI コマンドがコード {{exitCode}} で失敗しました：{{detail}}",
+      "agentReportedError": "{{label}} がエラーを報告しました。",
+      "emptyCommitMessage": "{{label}} が空のメッセージを返しました。",
+      "emptyCommitMessageWithDetail": "{{label}} が空のメッセージを返しました。CLI 出力: {{detail}}",
+      "emptyPullRequestDetails": "{{label}} が返した詳細は空でした。",
+      "emptyPullRequestDetailsWithDetail": "{{label}} が返した詳細は空でした。CLI 出力: {{detail}}",
+      "emptyJiraSummary": "{{label}} が空の要約を返しました。",
+      "emptyJiraSummaryWithDetail": "{{label}} が空の要約を返しました。CLI 出力: {{detail}}",
+      "commitMessageUnparseable": "生成されたコミットメッセージを解析できませんでした。",
+      "pullRequestDetailsUnparseable": "生成された PR の詳細を解析できませんでした。",
+      "jiraSummaryEmptyAfterSanitization": "生成された要約はサニタイズ後に空になりました。",
+      "jiraDescriptionRequired": "説明は必須です。",
+      "jiraAccountDisconnected": "このホストで、選択した Jira アカウントを再接続してください。",
+      "jiraSummaryBusyInOtherDraft": "別の下書きですでに Jira のタイトルを生成中です。",
+      "stagedChangesReadFailed": "ステージ済みの変更を読み取れませんでした。",
+      "noStagedChanges": "要約するステージ済みの変更はありません。",
+      "noBranchChanges": "要約するブランチの変更はありません。",
+      "commandTemplateEmptyCommitMessage": "コミットメッセージ用のコマンドテンプレートが空です。",
+      "commandTemplateEmptyPullRequest": "PR の詳細用のコマンドテンプレートが空です。",
+      "commandTemplateEmptyBranchName": "ブランチ名用のコマンドテンプレートが空です。",
+      "commandTemplateEmptyChatName": "チャット名用のコマンドテンプレートが空です。",
+      "sourceControlAgentUnsupported": "この操作に対応する Agent を設定 -> Git -> ソース管理 AI で選択してください。対応 Agent: {{agents}}、またはカスタムコマンド。",
+      "chatNameAgentUnsupported": "この操作に対応するチャット名生成用の Agent を設定 -> チャット -> チャット名で選択してください。対応 Agent: {{agents}}、またはカスタムコマンド。",
+      "sourceControlCustomCommandEmpty": "カスタムコマンドが空です。設定 -> Git -> ソース管理 AI で追加してください。",
+      "chatNameCustomCommandEmpty": "カスタムコマンドが空です。設定 -> チャット -> チャット名で追加してください。",
+      "agentCannotGenerateCommitMessage": "Agent「{{agent}}」はソース管理 AI のコミットメッセージに対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
+      "agentCannotGeneratePullRequest": "Agent「{{agent}}」はソース管理 AI の PR の詳細に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
+      "agentCannotGenerateBranchName": "Agent「{{agent}}」はソース管理 AI のブランチ名に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
+      "agentCannotGenerateChatName": "Agent「{{agent}}」はチャット名に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
+      "noModelForAgent": "{{label}} で利用できるモデルがありません。",
       "planCustomCommandEmpty": "カスタムコマンドが空です。設定 → Git → AI コミットメッセージで追加してください。",
+      "planAgentUnsupported": "Agent「{{agent}}」は AI コミットメッセージに対応していません。",
       "planModelUnavailable": "モデル「{{model}}」は {{label}} で利用できません。",
       "planModelWithoutThinking": "モデル「{{model}}」は思考の強度設定に対応していません。",
       "planThinkingLevelInvalid": "思考レベル「{{level}}」は {{model}} では無効です。",
@@ -5299,14 +5434,9 @@
       "claudeCliCannotRunToolFree": "Claude Code の更新が必要です。",
       "dictationCleanupAgentUnsupported": "設定 -> 音声 -> クリーンアップ で、AI クリーンアップに対応した Agent を選択してください。対応している Agent: {{agents}}、またはカスタムコマンド。",
       "agentCannotGenerateDictationCleanup": "Agent「{{agent}}」は音声入力のクリーンアップに対応していません。対応している Agent: {{agents}}、またはカスタムコマンド。",
-      "promptTooLargeForArgument": "{{label}} のプロンプトが大きすぎるため、単一のコマンドライン引数として渡せません。ステージする変更を減らして、もう一度お試しください。",
-      "promptTooLargeForWindows": "{{label}} のプロンプトが Windows のコマンドラインには大きすぎます。ステージする変更を減らして、もう一度お試しください。",
-      "pullRequestDetailsUnparseable": "生成された PR の詳細を解析できませんでした。",
-      "sourceControlAgentUnsupported": "この操作に対応する Agent を設定 -> Git -> ソース管理 AI で選択してください。対応 Agent: {{agents}}、またはカスタムコマンド。",
-      "sourceControlCustomCommandEmpty": "カスタムコマンドが空です。設定 -> Git -> ソース管理 AI で追加してください。",
-      "stagedChangesReadFailed": "ステージ済みの変更を読み取れませんでした。",
-      "timedOut": "生成が {{seconds}} 秒でタイムアウトしました。",
-      "windowsBatchUnsafeArguments": "{{label}} の実行に使われる Windows バッチスクリプトは、複数行のプロンプトを引数として受け取れません。設定で Agent の実行ファイルを指定するか、{prompt} を含まないカスタムコマンドを使用して、Orca がプロンプトを stdin に送信できるようにしてください。"
+      "agentAccountPrepareFailed": "コミットメッセージ生成用に選択した Agent アカウントを準備できませんでした。",
+      "branchNameEmptyAfterSanitization": "生成されたブランチ名はサニタイズ後に空になりました。",
+      "dictationReturnedNoText": "{{agent}} からテキストが返されませんでした。"
     },
     "useMobileCommitFailureRecovery": {
       "launchFailed": "Agent の起動に失敗しました。"
@@ -5415,6 +5545,10 @@
       "connectionChanged": "Orca サーバーとの接続が変更されました。再試行してください。",
       "targetCheckTimedOut": "実行中の Orca サーバーの確認がタイムアウトしました。",
       "desktopUpdateRequired": "この項目を編集するかリポジトリのオプションを読み込むには、Orca デスクトップを更新してください。"
+    },
+    "createReviewFailure": {
+      "baseAndTitleRequired": "ベースブランチとタイトルは必須です。",
+      "withDetail": "{{shortLabel}} の作成に失敗しました: {{detail}}"
     }
   },
   "tasks": {
@@ -5692,7 +5826,23 @@
     "itemComments": {
       "noComments": "コメントはまだありません",
       "oneComment": "コメント 1 件",
-      "commentCount": "コメント {{commentCount}} 件"
+      "commentCount": "コメント {{commentCount}} 件",
+      "closeIssue": "Issue を閉じる",
+      "closeMergeRequest": "MR を閉じる",
+      "closePullRequest": "PR を閉じる",
+      "gitlabTodoKind": "{{target}} の ToDo",
+      "linearTicket": "Linear チケット",
+      "openInGitLab": "GitLab で開く",
+      "openInJira": "Jira で開く",
+      "openInLinear": "Linear で開く",
+      "reopenIssue": "Issue を再開する",
+      "reopenMergeRequest": "MR を再開する",
+      "reopenPullRequest": "PR を再開する",
+      "resolvedReview": "解決済みのレビュー",
+      "resolvedReviewThread": "解決済みのレビュースレッド",
+      "review": "レビュー",
+      "reviewThread": "レビュースレッド",
+      "topLevelComment": "トップレベルコメント"
     },
     "listState": {
       "loading": "タスクを読み込み中…"
@@ -6082,6 +6232,29 @@
       "partialLoadFailed_other": "{{count}} 件中 {{failed}} 件のリポジトリを読み込めませんでした。",
       "localHooks": "ローカルフック",
       "repositoryHooks": "リポジトリフック"
+    },
+    "itemMapping": {
+      "gitlabTodoAction": {
+        "approvalRequired": "承認が必要",
+        "assigned": "割り当て済み",
+        "buildFailed": "ビルド失敗",
+        "directlyAddressed": "直接メンション",
+        "marked": "マーク済み",
+        "memberAccessRequested": "メンバー権限のリクエスト",
+        "mentioned": "メンション済み",
+        "mergeTrainRemoved": "マージトレインから削除",
+        "okToMerge": "マージ可能",
+        "reviewRequested": "レビュー依頼",
+        "reviewSubmitted": "レビュー送信済み",
+        "unmergeable": "マージ不可"
+      },
+      "status": {
+        "locked": "ロック済み",
+        "restricted": "制限あり"
+      },
+      "target": {
+        "gitlabTodo": "GitLab ToDo"
+      }
     }
   },
   "terminal": {
@@ -6454,11 +6627,24 @@
       "botFolderMissing": "ボットのフォルダーは利用できなくなりました。",
       "botPaused": "{{bot}} は一時停止中のため、Orca はこの実行をスキップしました。",
       "earlierRunQueued": "以前のスケジュール実行がまだ開始待ちだったため、Orca はこの実行をスキップしました。",
+      "sessionBusy": "セッションが使用中",
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
       "chatDidNotTakeRun": "Agent のチャットが {{seconds}} 秒以内にこの実行を受け取りませんでした。",
       "terminalDidNotStart": "Agent のターミナルが {{seconds}} 秒以内に開始しませんでした。",
-      "runCancelled": "Orca が完了を確認する前にキャンセルされました。"
+      "runCancelled": "Orca が完了を確認する前にキャンセルされました。",
+      "agentDidNotReceiveQueuedPrompt": "{{agent}} はキューに入ったこのプロンプトを受信できませんでした。チャットを開いてから再実行してください。",
+      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}} は今回の実行のプロンプトを確認できませんでした。チャットを開いてから再実行してください。",
+      "agentCouldNotConfirmPromptOpenChat": "{{agent}} は今回の実行のプロンプトを確認できませんでした。チャットを開いてから再実行してください。",
+      "agentCouldNotConfirmPromptOpenRun": "{{agent}} は今回の実行のプロンプトを確認できませんでした。実行を開いてからもう一度お試しください。",
+      "agentInterruptedOpenChat": "{{agent}} が中断されました。チャットを開くか、オートメーションを再実行してください。",
+      "agentDidNotComplete": "{{agent}} は今回の実行を完了しませんでした。チャットを開いてもう一度お試しください。",
+      "agentDidNotStartSlept": "{{agent}} が起動しなかったため（マシンがスリープしたか起動がタイムアウトした可能性があります）、今回の実行のプロンプトを受信できませんでした。オートメーションを再実行してください。",
+      "agentResultNotRecorded": "今回の実行結果が記録される前に Orca が再起動しました。{{agent}} のチャットを開いて終了状態を確認してください。",
+      "agentCommandMissing": "オートメーション Agent を起動できませんでした。このホストでコマンド（{{missingCommandLine}}）を実行できませんでした。",
+      "agentNoResultWithin6h": "{{agent}} は 6 時間以内に結果を報告しませんでした。チャットを開いてから再実行してください。",
+      "agentUnconfirmedAfterRestart": "Orca の再起動後、{{agent}} は今回の実行を確認できませんでした。ワークスペースを開いてから再実行してください。",
+      "agentStoppedReporting": "{{agent}} は今回の実行結果の報告を停止しました。チャットを開いてから再実行してください。"
     },
     "botTarget": {
       "fieldLabel": "ボットまたはプロジェクト",
@@ -6581,7 +6767,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "{{server}} から使用状況なし",
-            "remoteOwnerNotConfigured": "{{server}} では未構成",
+            "remoteOwnerNotConfigured": "未設定",
             "claudeUnknownOnHost": "{{server}} から Claude の使用状況を取得できません。そこでサインインしていないか、API キー課金を使用している可能性があります。",
             "remoteOwnerSignInSavedHere": "サインイン情報はこのコンピュータにのみ保存されています。",
             "f8b8dbed85": "使用量を取得できません",
@@ -6647,6 +6833,7 @@
     "lib": {
       "rateLimits": {
         "errors": {
+          "opencodeInvalidWorkspaceId": "ワークスペース ID の形式が無効です",
           "sessionCookieNotConfigured": "セッション Cookie が設定されていません",
           "opencodeNoAuthCookie": "認証 Cookie が見つかりません — opencode.ai の DevTools から Cookie ヘッダー全体を貼り付けてください",
           "opencodeNoWorkspaceId": "ワークスペース ID が見つかりません — 設定でワークスペース ID の上書きを設定してください",
@@ -6727,7 +6914,44 @@
           "noSubscriptionApiKeyBilling": "サブスクリプションプランなし — APIキーによる課金",
           "claudeWaitingCredentialRotate": "Claude の使用量の更新は、実行中の Claude ターミナルが認証情報をローテーションするのを待っています。",
           "unknown": "不明なエラー",
-          "opencodeInvalidWorkspaceId": "ワークスペース ID の形式が無効です"
+          "codexTemporarilyRateLimited": "Codex の使用量は一時的にレート制限されています。",
+          "copilotNoLocalSignIn": "このコンピューターに GitHub Copilot CLI のサインインが見つかりません — ターミナルで `copilot login` を実行してください。",
+          "copilotNoWslSignIn": "WSL（{{distro}}）に GitHub Copilot CLI のサインインが見つかりません — そこで `copilot login` を実行してください。",
+          "copilotUnexpectedUsageResponse": "GitHub Copilot 使用量 API から予期しない応答が返されました。",
+          "copilotCreditsNotReadYet": "Copilot CLI のログインは見つかりましたが、AI クレジットをまだ読み取れませんでした。Copilot CLI コマンドを実行するか、`gh auth login` で同じアカウントにサインインしてください。",
+          "grokRefreshCancelled": "Grok 使用量の更新がキャンセルされました。",
+          "grokCapabilityCheckFailed": "Grok CLI の機能確認に失敗しました",
+          "grokUsageTimedOut": "Grok 使用量リクエストがタイムアウトしました",
+          "grokUsageUnparseable": "Grok 使用量の応答を解析できませんでした",
+          "museApiKeySignIn": "Muse の使用量は利用できません。Muse はサブスクリプションではなく API キーでサインインしています。",
+          "museNoAllowance": "Muse の使用量は利用できません。このアカウントには Muse サブスクリプションの上限枠がありません。",
+          "museAllowanceNotReported": "Muse の使用量は利用できません。Muse からサブスクリプションの上限枠が報告されませんでした。",
+          "opencodeGoFailedStatus": "OpenCode Go の使用量リクエストに失敗しました（{{status}}）",
+          "opencodeGoFailedNetwork": "OpenCode Go の使用量リクエストに失敗しました（ネットワークエラー）",
+          "opencodeGoFailedErrorName": "OpenCode Go の使用量リクエストに失敗しました（{{errorName}}）",
+          "opencodeGoUnparseable": "OpenCode Go の使用量応答を解析できませんでした",
+          "opencodeGoNoSubscription": "この OpenCode アカウントには OpenCode Go サブスクリプションがありません。Go の使用量を確認するには opencode.ai で登録してください。",
+          "opencodeConsoleSignInRejected": "OpenCode Console で保存済みサインインが拒否されました。OpenCode を開いて /connect を実行するか、設定で OpenCode Go キーを追加してください。",
+          "opencodeGoApiKeyRejected": "OpenCode Go API キーが拒否されました。OpenCode で /connect を実行するか、設定でキーを置き換えてください。",
+          "opencodeGoCancelled": "OpenCode Go の使用量リクエストがキャンセルされました",
+          "opencodeGoNoCredentials": "OpenCode Go の API キーまたはセッション Cookie が設定されていません",
+          "opencodeCredentialDatabaseUnreadable": "OpenCode の認証情報データベースを読み取れなかったため、OPENCODE_API_KEY は使用されませんでした（Zen キーの可能性があります）。設定で OpenCode Go キーを追加するか、再試行してください。",
+          "antigravityRateLimited": "現在 Antigravity の使用量は利用できません。Antigravity API がこのアカウントにレート制限を適用しています。",
+          "antigravityNotEntitled": "Antigravity の使用量は利用できません。このアカウントはサインインしていますが、Antigravity のクォータ利用権限がありません。",
+          "antigravityServerError": "現在 Antigravity の使用量は利用できません。Antigravity API がサーバーエラーを返しました。",
+          "antigravityUsageCommandUnsupported": "Antigravity の使用量は利用できません。このバージョンの Antigravity CLI は `/usage` をコマンドではなくプロンプトとして処理するため、クォータ消費を避けるために Orca は問い合わせを停止しました。`agy` を更新して Orca を再起動してください。",
+          "antigravityCliStartFailed": "Antigravity の使用量は利用できません。Antigravity CLI を起動できませんでした: {{error}}。",
+          "antigravityUnsupportedSystemProxy": "Antigravity の使用量は利用できません。OS のシステムプロキシが `agy` 非対応のプロトコル（SOCKS4/QUIC）を使用しています。設定 → 詳細設定 → ネットワーク で HTTP、HTTPS、または SOCKS5 プロキシを設定してください。",
+          "antigravityConflictingSystemProxy": "Antigravity の使用量は利用できません。OS の PAC プロキシが Antigravity のクォータと OAuth のエンドポイントを別々のプロキシにルーティングしているため、`agy` で同時に表現できません。設定 → 詳細設定 → ネットワーク で単一のプロキシを設定してください。",
+          "antigravityProxyAuthRequired": "Antigravity の使用量は利用できません。ネットワークプロキシで認証が必要です（HTTP 407）。設定 → 詳細設定 → ネットワーク でプロキシの認証情報を設定してください。",
+          "antigravityQuotaUnreadable": "Antigravity の使用量は利用できません。CLI がこのアカウントのクォータを読み取れませんでした。",
+          "antigravityAgyReported": "Antigravity の使用量は利用できません。agy の報告: {{detail}}",
+          "antigravityAgyReportedExit": "Antigravity の使用量は利用できません。agy の報告（終了コード {{code}}）: {{detail}}",
+          "antigravityNoQuotaReported": "Antigravity の使用量は利用できません。Antigravity CLI からクォータが報告されませんでした。",
+          "antigravityNoQuotaReportedExit": "Antigravity の使用量は利用できません。Antigravity CLI からクォータが報告されませんでした（終了コード {{code}}）。",
+          "antigravitySignedOut": "Antigravity の使用量は利用できません。このアカウントのクォータを報告するには `agy` でサインインしてください。",
+          "antigravityRefreshCancelled": "Antigravity 使用量の更新がキャンセルされました。",
+          "zcodeAccountChanged": "更新中に ZCode Coding Plan アカウントが変更されました"
         }
       },
       "codex": {
@@ -6893,8 +7117,6 @@
       "folder": "フォルダー",
       "copyPath": "パスをコピー",
       "pathCopied": "パスをコピーしました",
-      "tidyNightLine": "毎晩 3 時以降",
-      "tidyWeekLine": "週 1 回、3 時以降",
       "withAccess": "{{service}}: アクセスできる人 {{people}}",
       "requests_one": "リクエスト {{count}} 件",
       "requests_other": "リクエスト {{count}} 件",
@@ -6927,7 +7149,9 @@
       "deleteDetailNoPath": "ソウルとメモリーを含むフォルダーは {{host}} に残ります。",
       "backToAgent": "Agent とモデルに戻る",
       "useChatDefaults": "チャットのデフォルトを使用",
-      "memoryFiles_one": "{{count}} 個のファイル"
+      "memoryFiles_one": "{{count}} 個のファイル",
+      "tidyEveryDayLine": "毎日 {{time}} 以降",
+      "tidyEveryWeekLine": "7 日ごと {{time}} 以降"
     },
     "newHomeChat": {
       "action": "新規ホームチャット",
@@ -7503,12 +7727,8 @@
       "nowFailed": "整理を開始できませんでした。もう一度お試しください。",
       "undoSuperseded": "この整理の後にメモリーが変更されたため、そのままにしました。",
       "undoFailed": "整理を元に戻せませんでした。",
-      "everyNight": "毎晩",
-      "everyWeek": "週 1 回",
       "title": "メモリーのメンテナンス",
-      "on": "夜間にメモリーを整理",
       "turnedOff": "整理が 10 回連続で失敗したため、オフにしました。",
-      "every": "頻度",
       "lastTidied": "前回の整理",
       "never": "まだ",
       "tidying": "整理中…",
@@ -7526,12 +7746,20 @@
       "summaryTitle": "前回の整理",
       "undoStale": "この整理の後に別の整理が実行されました。元に戻す前に、そちらを確認してください。",
       "backToTidyUp": "メモリーのメンテナンスに戻る",
-      "footerShort": "メモリーファイルのみを変更します。Agent のプランを使います。",
       "undoNoteShort": "MEMORY.md をこの整理の前の状態に戻します。",
       "merged_one": "重複する {{count}} 行を統合しました",
       "filed_one": "{{count}} 行を memory/{{topic}}.md に整理しました",
       "moved_one": "古い {{count}} 行をアーカイブに移動しました",
-      "readChats_one": "{{count}} 件のチャットを読み取りました"
+      "readChats_one": "{{count}} 件のチャットを読み取りました",
+      "everyDay": "毎日",
+      "everySevenDays": "7 日ごと",
+      "everyDayAfter": "毎日 {{time}} 以降",
+      "everySevenDaysAfter": "7 日ごと {{time}} 以降",
+      "usesComputerClock": "コンピュータの時計を使用します。",
+      "onLabel": "メモリーを整理",
+      "schedule": "スケジュール",
+      "repeat": "繰り返し",
+      "runAfter": "実行時刻"
     },
     "items": {
       "chat": {
@@ -8719,7 +8947,9 @@
         "off": "オフ",
         "suggested": "提案 · {{when}}",
         "memoryIndex": "メモリーのインデックス（共有メモを含む）",
-        "flagIn": "{{flag}}: {{where}}"
+        "flagIn": "{{flag}}: {{where}}",
+        "files_one": "{{count}} 個のファイル",
+        "files_other": "{{count}} 個のファイル"
       },
       "lines": "{{count}} 行",
       "backToSharing": "共有に戻る",
@@ -9605,5 +9835,55 @@
     "endpointLabel": {
       "unknown": "不明なエンドポイント"
     }
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "最も困難で長時間のタスクに最適な高性能モデル",
+      "claudeHaiku": "素早い回答に最適な最速モデル",
+      "claudeOpus": "日常的な複雑なタスクに最適",
+      "claudeSonnet": "定型タスクに効率的",
+      "grok45": "xAI の旧世代フロンティアモデル",
+      "grok46": "xAI の前世代フロンティアモデル",
+      "grok47": "xAI の最新フロンティアモデル"
+    }
+  },
+  "hostCopy": {
+    "transcriptUnavailable": "トランスクリプトを利用できません",
+    "mcpServerRemoved": "Orca はこのサーバーを削除しました。次のメッセージでこのサーバーなしでチャットが再起動されます。",
+    "antigravitySigningInSelectLater": "Antigravity にサインインしています。完了してからアカウントを選択してください。",
+    "antigravityIdentifyUnreachable": "Google に接続できず Antigravity アカウントを特定できなかったため、何も保存されませんでした。",
+    "antigravityKeychainUnanswered": "キーチェーンから応答がありませんでした。ロックを解除してからもう一度お試しください。",
+    "antigravityKeychainDenied": "キーチェーン内の agy のログイン情報へのアクセスが Orca に拒否されました。アカウントを表示または切り替えるには、確認時に許可してください。",
+    "antigravityMultipleSignInRequests": "Antigravity が複数の Google サインイン要求を開始しました。",
+    "orcaAccountOrgPolicyInvalid": "このデバイスの組織ポリシーが無効です（{{error}}）。IT 管理者にお問い合わせください。",
+    "orcaAccountOrgNotApproved": "このデバイスは組織によって管理されています。承認された組織に属するアカウントでサインインしてください。",
+    "gitAmInProgress": "コミットする前に、進行中の git am を完了または中止してください。",
+    "noMergeInProgress": "進行中のマージはありません。",
+    "googleSignInNetwork": "Orca はこのコンピューターから Google に接続できませんでした。VPN、プロキシ、または HTTPS インスペクションを確認してからもう一度お試しください。",
+    "googleSignInInvalidClient": "Google がこのアプリのクライアントシークレットを拒否しました。クライアントファイルを再度ダウンロードして Orca にインポートしてください。",
+    "googleSignInInvalidGrant": "Google によると、このサインインは既に使用されているか有効期限が切れています。Orca でもう一度やり直してください。",
+    "googleSignInRefused": "Google でサインインが完了しませんでした。Orca でもう一度やり直してください。",
+    "googleSignInNoAccount": "サインインしたアカウントが Google から返されませんでした。もう一度お試しください。",
+    "googleSignInNoRefreshToken": "Google から持続的なサインインが返されませんでした。もう一度お試しください。",
+    "googleSignInSaveFailed": "Orca はこのコンピューターに Google アカウントを保存できませんでした。もう一度お試しください。",
+    "googleSignInExpired": "Google サインインの有効期限が切れました。Orca でもう一度やり直してください。",
+    "googleSignInCancelled": "Google サインインがキャンセルされました。",
+    "googleSignInPortUnavailable": "Google からのリダイレクトを受け取るローカルポートを Orca で開けませんでした。",
+    "googleSignInFailed": "Google サインインに失敗しました。Orca でもう一度やり直してください。",
+    "googleSignInNotStarted": "Google サインインが開始されませんでした。",
+    "desktopClientSteps": "Google Cloud Console で「認証情報」（{{page}}）を開き、「認証情報を作成」›「OAuth クライアント ID」›「デスクトップ アプリ」を選択してから、「OAuth クライアントを作成しました」ダイアログで「JSON をダウンロード」をクリックしてください。",
+    "googleClientFileTooLarge": "このファイルは Google クライアントファイルとしては大きすぎます。{{steps}}",
+    "googleClientFileNotJson": "これは Google クライアントファイルではありません（JSON 形式ではありません）。{{steps}}",
+    "googleClientFileNotClient": "これは Google クライアントファイルではありません。{{steps}}",
+    "googleClientFileServiceAccount": "これはサービスアカウントキーであり、個人のサインインには使用できません。代わりにデスクトップアプリのクライアントを選択してください。{{steps}}",
+    "googleClientFileSavedSignIn": "これはクライアントファイルではなく、保存済みの Google サインイン情報です。共有しないでください。Orca が自動でサインインします。{{steps}}",
+    "googleClientFileWebClient": "これはウェブアプリのクライアントです。デスクトップアプリのクライアントを選択してください。{{steps}}",
+    "googleClientFileNotOAuth": "これは Google OAuth クライアントファイルではありません。{{steps}}",
+    "googleClientFileNoSecret": "このデスクトップアプリクライアントファイルにはクライアントシークレットが含まれていません。Google はクライアントを作成した直後にダウンロードするファイルにのみこれを含めます。{{steps}}",
+    "googleClientFileDamaged": "このデスクトップアプリクライアントファイルは破損しています。{{steps}}",
+    "googleReadinessUnreachable": "Google に接続できませんでした。",
+    "claudeUnrenderableContent": "Claude から、Orca がまだ表示できないコンテンツが送信されました",
+    "commandNotStarted": "コマンドはまだ開始されていません。",
+    "piDialogTooLarge": "Pi が大きすぎるダイアログ、または同時に開けるダイアログの上限を超える要求を行ったため、Orca がキャンセルしました。"
   }
 }

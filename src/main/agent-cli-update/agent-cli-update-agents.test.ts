@@ -3,7 +3,8 @@ import {
   agentCliManualUpdate,
   type AgentCliUpdateAgent
 } from '../../shared/agent-launch/installation/agent-cli-update'
-import { agentCliUpdateDefinition } from './agent-cli-update-agents'
+import { agentCliUpdateDefinition, agentCliUpdaterLimits } from './agent-cli-update-agents'
+import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
 const SELF_UPDATE = { runnable: true, args: ['update'] }
 const claude = agentCliUpdateDefinition('claude')
@@ -97,6 +98,20 @@ describe('manual updates clients read from host plans', () => {
   })
 })
 
+describe('mimo-code update plan', () => {
+  const mimo = agentCliUpdateDefinition('mimo-code')
+
+  it.each([
+    [
+      '/opt/homebrew/Cellar/mimo-code/0.1.18/bin/mimo',
+      { runnable: false, command: 'brew upgrade mimo-code' }
+    ],
+    ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', { runnable: true, args: ['upgrade'] }]
+  ])('%s', (realPath, plan) => {
+    expect(mimo.plan('0.1.15', realPath)).toEqual(plan)
+  })
+})
+
 describe('cursor and grok unified CLI release sources', () => {
   it.each([
     [
@@ -152,5 +167,33 @@ describe('cursor and grok unified CLI release sources', () => {
     expect(parse('2026.12.04-3564be9')).toBe('2026.12.04')
     expect(parse('grok 2.0.15 (f5c6f2a85b5a, public 1.0.106) [unified]')).toBe('2.0.15')
     expect(parse('grok 2.0.18-alpha.1 (abc123, public 1.0.106) [unified]')).toBe('2.0.18-alpha.1')
+  })
+})
+
+describe('updater limits', () => {
+  it.each([
+    ['codex', '/Users/a/.local/bin/codex'],
+    ['antigravity', '/Users/a/.local/bin/agy']
+  ] as const)('lets %s download silently up to the longer limit', (agent, realPath) => {
+    expect(agentCliUpdaterLimits(agent, realPath)).toEqual({
+      idleStop: false,
+      timeoutMs: SILENT_DOWNLOAD_UPDATER_MAX_MS
+    })
+  })
+
+  it('lets an npm install go silent within the usual limit', () => {
+    expect(
+      agentCliUpdaterLimits(
+        'claude',
+        '/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js'
+      )
+    ).toEqual({ idleStop: false, timeoutMs: UPDATER_MAX_MS })
+  })
+
+  it('keeps the idle stop for a native claude install', () => {
+    expect(agentCliUpdaterLimits('claude', '/Users/a/.local/bin/claude')).toEqual({
+      idleStop: true,
+      timeoutMs: UPDATER_MAX_MS
+    })
   })
 })

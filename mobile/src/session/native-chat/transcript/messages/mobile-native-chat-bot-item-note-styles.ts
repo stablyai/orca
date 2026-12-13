@@ -1,7 +1,18 @@
-import { TRANSCRIPT_GLYPH_SLOT, TRANSCRIPT_TEXT_INDENT } from './mobile-native-chat-message-styles'
+import {
+  chatMetaType,
+  TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT
+} from './mobile-native-chat-message-styles'
 import { radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 import { MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } from './mobile-native-chat-activity-join'
+
+export function chipLook(fontScale: number) {
+  return {
+    minHeight: 20 * fontScale,
+    type: chatMetaType(fontScale)
+  }
+}
 
 export const mobileNativeChatBotItemNoteStyles = themedStyleSheet((colors) => ({
   row: {
@@ -9,7 +20,7 @@ export const mobileNativeChatBotItemNoteStyles = themedStyleSheet((colors) => ({
     paddingVertical: spacing.xs,
     gap: MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP
   },
-  ask: { gap: spacing.md, paddingVertical: spacing.md },
+  ask: { gap: spacing.sm, paddingVertical: spacing.xs },
   line: {
     flexDirection: 'row',
     alignItems: 'flex-start',

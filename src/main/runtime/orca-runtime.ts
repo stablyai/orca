@@ -46,7 +46,7 @@ import type { StructuredAgentAvailabilityReader as AvailabilityReader } from './
 import { LazyStructuredAgentAvailability } from './agent-session/launch/lazy-structured-agent-availability'
 import { PairedServerRowsProducer } from './sidebar-inputs/workspace-rows/paired-server-rows-producer'
 import { RepoIconDataUrls } from './sidebar-inputs/repo-icons/repo-icon-data-urls'
-import { runtimeIconFetch } from './sidebar-inputs/repo-icons/repo-icon-remote-fetch'
+import { getMainHttpClient } from '../network/http-client'
 import { WorkspaceRowsProducer } from './sidebar-inputs/workspace-rows/workspace-rows-producer'
 import { getRuntimeDesktopSurface } from './construction/runtime-desktop-surface'
 import { CollapseWriteOrder } from './client/settings/workspace-view-collapse-writes'
@@ -149,7 +149,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
   // The phone's page shell loads no https image, so it draws repo icons from these.
   readonly repoIconDataUrls = new RepoIconDataUrls({
     repos: () => this.store?.getRepos() ?? [],
-    fetch: runtimeIconFetch,
+    fetch: (url, init) => getMainHttpClient().fetch(url, init),
     encoder: () => getRuntimeDesktopSurface().encodeRepoIconPng
   })
   readonly collapseWriteOrder = ORCA_SIDEBAR_INPUTS_IS_MAIN ? new CollapseWriteOrder() : null
