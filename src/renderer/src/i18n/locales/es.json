@@ -653,7 +653,8 @@
         "keywordUpdate": "actualizar",
         "keywordUpdates": "actualizaciones",
         "keywordCheck": "comprobar",
-        "keywordVersion": "versión"
+        "keywordVersion": "versión",
+        "keywordCheckForUpdates": "Buscar actualizaciones de CLI de agentes"
       },
       "defaultAgentTitle": "Agente predeterminado",
       "defaultAgentAuto": "Automático",
@@ -1184,7 +1185,18 @@
         "undoConfirmLead": "MEMORY.md vuelve a estar como antes.",
         "undoTip": "Devuelve MEMORY.md a como estaba antes de esta limpieza. Las copias en los archivos temáticos y en el archivo histórico se conservan.",
         "undoAction": "Deshacer",
-        "showAll": "Mostrar todo ({{count}})"
+        "showAll": "Mostrar todo ({{count}})",
+        "everyDayAfterLine": "Todos los días después de las {{time}}",
+        "everySevenDaysAfterLine": "Cada 7 días después de las {{time}}",
+        "everyDay": "Todos los días",
+        "everySevenDays": "Cada 7 días",
+        "subtitle": "Ordena la memoria cuando hay chats nuevos.",
+        "schedule": "Programación",
+        "usesComputerClock": "Usa el reloj del equipo.",
+        "repeat": "Repetir",
+        "after": "después de",
+        "runAfter": "Ejecutar después de",
+        "neverAnyTime": "Todavía no. La primera vez se ejecuta tras nuevos chats."
       },
       "notifyCouldNotFinishOnHostDescription": "Falla una ejecución de automatización o un trabajador. Solo los teléfonos emparejados con {{host}} reciben el aviso.",
       "group": {
@@ -31136,7 +31148,9 @@
       "every2hWindow": "de {{from}} a {{to}}, cada 2 horas",
       "twiceDailyAt": "dos veces al día, {{first}} y {{second}}",
       "morningsAt": "cada mañana a las {{time}}",
-      "weekdays": "entre semana, {{schedule}}"
+      "weekdays": "entre semana, {{schedule}}",
+      "tidyEveryDayAfter": "Todos los días después de las {{time}}",
+      "tidyEveryWeekAfter": "Cada 7 días después de las {{time}}"
     },
     "toolApp": {
       "address": "Dirección",
@@ -32097,7 +32111,8 @@
       },
       "couldNotSignIn": "No se pudo iniciar sesión en {{app}}",
       "done": "Listo",
-      "back": "Atrás"
+      "back": "Atrás",
+      "startupFailedTag": "Error"
     },
     "row": {
       "deleteTitle": "¿Eliminar {{name}}?",
@@ -32820,7 +32835,14 @@
       "fullWorkspace": "No se agregó a nadie: con {{names}} se superaría el límite de {{count}} personas de este espacio de trabajo con acceso al bot.",
       "hostAccount": "Cuenta de {{host}}",
       "caption": "Quién puede preguntar",
-      "addPeople": "Agregar personas"
+      "addPeople": "Agregar personas",
+      "onlyMe": "Solo yo",
+      "removeAll": "Quitar todos",
+      "removeAllPrompt": "¿Quitar los {{count}}?",
+      "removeAllPrompt_one": "¿Quitar {{count}}?",
+      "removeAllPrompt_many": "¿Quitar los {{count}}?",
+      "removeAllPrompt_other": "¿Quitar los {{count}}?",
+      "showLess": "Mostrar menos"
     },
     "automations": {
       "paused": "En pausa",
@@ -32995,7 +33017,9 @@
       "titleSeparator": " · ",
       "removeFrom": "Quitar de {{place}}…",
       "actions": "Acciones de {{name}}",
-      "reconnecting": "Reconectando…"
+      "reconnecting": "Reconectando…",
+      "credentialsUnreadable": "No se pudieron leer las credenciales",
+      "failedToStart": "Error al iniciar"
     },
     "webhooks": {
       "hookCount": "{{count}} hooks",
@@ -33815,7 +33839,11 @@
       "youAndOthers_other": "Tú y {{count}} personas más",
       "youAndOthers_many": "Tú y {{count}} personas más",
       "shareAction": "Compartir",
-      "sharingOn": "Activado"
+      "sharingOn": "Activado",
+      "tidyUpShort": {
+        "day": "Todos los días",
+        "sevenDays": "Cada 7 días"
+      }
     },
     "failures": {
       "lookUnfinished": "La última revisión no terminó.",
@@ -34461,7 +34489,10 @@
         "privacyOn": "La privacidad de grupos está activada",
         "finishSetup": "Completar configuración",
         "waitingForPairCode": "Esperando el código de emparejamiento",
-        "diagnosticsCopyFailed": "No se pudo copiar el diagnóstico al portapapeles"
+        "diagnosticsCopyFailed": "No se pudo copiar el diagnóstico al portapapeles",
+        "setUpAgain": "Configurar de nuevo",
+        "credentialsUnreadableDetail": "No se pudieron leer las credenciales guardadas de Telegram en {{host}}. Puede que las haya guardado otra copia de Orca. Configurar de nuevo reemplaza los bots de Telegram guardados para todos los agentes aquí.",
+        "hostStartFailedDetail": "No se pudo iniciar Telegram en {{host}}. Revisa los permisos de archivo o reinicia Orca."
       },
       "whoCanAsk": {
         "loadFailed": "No se pudieron cargar las personas de Telegram. Inténtalo de nuevo.",
@@ -34592,7 +34623,9 @@
         "removeFailed": "No se pudo quitar {{service}}. Inténtalo de nuevo.",
         "updateCredentials": "Actualizar credenciales",
         "failedDetail": "{{service}} rechazó las credenciales guardadas. Es posible que se haya eliminado la app o cambiado su App Secret.",
-        "disconnectedRetrying": "Desconectado, reintentando"
+        "disconnectedRetrying": "Desconectado, reintentando",
+        "credentialsUnreadableDetail": "No se pudieron leer las credenciales guardadas de {{service}} en {{host}}. Puede que las haya guardado otra copia de Orca. Configurar de nuevo reemplaza las apps de {{service}} guardadas para todos los agentes aquí.",
+        "hostStartFailedDetail": "No se pudo iniciar {{service}} en {{host}}. Revisa los permisos de archivo o reinicia Orca."
       }
     },
     "toolOauth": {
@@ -34604,6 +34637,52 @@
     "sharedAgents": {
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",
       "unshared": "Este agente ya no está compartido."
+    },
+    "sideChats": "Chats secundarios",
+    "imessage": {
+      "description": "Chatea mediante iMessage en un Mac.",
+      "name": "iMessage",
+      "settings": "Abrir Configuración",
+      "disk": "Acceso total al disco",
+      "diskHint": "Esto otorga acceso amplio a archivos. Orca abre la base de datos de Mensajes en modo de solo lectura.",
+      "automation": "Automatización de Mensajes",
+      "send": "Permite que Orca pida a Mensajes enviar respuestas.",
+      "allow": "Permitir Mensajes",
+      "restartHint": "Si ya diste permiso a Orca, reinícialo para aplicar el cambio.",
+      "restart": "Reiniciar Orca",
+      "unsure": "Abre Mensajes e inicia sesión con una dirección de correo de iMessage verificada.",
+      "pick": "Elige una dirección de iMessage",
+      "owner": "Tu dirección de iMessage",
+      "risk": "La automatización puede poner en riesgo esta cuenta. Los mensajes permitidos pueden llegar a tu proveedor de modelos.",
+      "details": "Permisos y límites",
+      "limits": "El Acceso total al disco también abarca otros archivos. La Automatización de Mensajes puede enviar mensajes en tu nombre. Orca guarda la transcripción del chat y rastrea los ID de mensaje durante siete días. Solo se admite texto en una sola conversación directa.",
+      "done": "{{name}} está en iMessage",
+      "title": "Conectar iMessage",
+      "access": "Permitir acceso a Mensajes",
+      "personal": "Tu Cuenta de Apple",
+      "selfHint": "Envíate mensajes a ti mismo. Las respuestas desde tu dirección empiezan con [{{name}}].",
+      "separate": "Cuenta de Apple independiente",
+      "separateHint": "{{name}} responde desde su propia dirección. Requiere otro usuario de Mac u otro Mac.",
+      "host": "para {{name}} en {{host}}",
+      "mac": "este Mac",
+      "closed": "Abre Mensajes en este Mac y luego vuelve a Orca.",
+      "signIn": "Inicia sesión en Mensajes como {{name}} en {{host}}.",
+      "local": "Termina en {{host}}.",
+      "inUse": "Ya está conectado en este Mac.",
+      "missing": "Envíate un mensaje a {{login}} en Mensajes e inténtalo de nuevo.",
+      "claim": "Envía este código por mensaje desde {{owner}} a {{login}} en Mensajes en un plazo de cinco minutos.",
+      "copy": "Copiar código",
+      "expired": "Este código ya no es válido.",
+      "ready": "Envía un mensaje a {{login}} desde {{owner}}.",
+      "try": "Envíate un mensaje a {{login}}. Prueba con «¿Cómo fue la compilación?»",
+      "awake": "Mantén {{host}} activo con esta sesión iniciada.",
+      "error": "No se pudo verificar Mensajes en este Mac. Abre Mensajes e inténtalo de nuevo.",
+      "disconnect": "Desconectar",
+      "finish": "Listo",
+      "close": "Cerrar",
+      "continue": "Continuar",
+      "retry": "Reintentar",
+      "connect": "Conectar"
     }
   },
   "plugins": {
@@ -34881,7 +34960,11 @@
     "open": "Abrir",
     "updateInstructions": "Instrucciones de actualización:",
     "waiting": "Esperando la política del equipo",
-    "managed": "Gestionado por tu equipo"
+    "managed": "Gestionado por tu equipo",
+    "modelSectionRequires": "Requiere {{product}} {{version}}+",
+    "modelSectionSwitchTarget": "Cambiar a {{target}}",
+    "modelSectionChannelLag": "Requiere {{product}} {{version}}+ (canal v{{latest}})",
+    "retry": "Reintentar"
   },
   "backgroundWorkerPaused": {
     "title": "Parte del trabajo en segundo plano se pausó tras fallar repetidamente",

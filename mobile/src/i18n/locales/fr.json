@@ -7105,7 +7105,9 @@
       "deleteDetailNoPath": "Son dossier reste sur {{host}}, avec son âme et sa mémoire.",
       "backToAgent": "Retour à « Agent et modèle »",
       "useChatDefaults": "Utiliser les réglages par défaut du chat",
-      "requests_many": "{{count}} demandes"
+      "requests_many": "{{count}} demandes",
+      "tidyEveryDayLine": "Tous les jours après {{time}}",
+      "tidyEveryWeekLine": "Tous les 7 jours après {{time}}"
     },
     "newHomeChat": {
       "action": "Nouveau chat principal",
@@ -7715,7 +7717,16 @@
       "summaryTitle": "Dernier rangement",
       "undoStale": "Un rangement plus récent a eu lieu depuis. Examinez-le avant d’annuler.",
       "backToTidyUp": "Retour à l’entretien de la mémoire",
-      "undoNoteShort": "Remet MEMORY.md tel qu’il était avant ce rangement."
+      "undoNoteShort": "Remet MEMORY.md tel qu’il était avant ce rangement.",
+      "everyDay": "Tous les jours",
+      "everySevenDays": "Tous les 7 jours",
+      "everyDayAfter": "Tous les jours après {{time}}",
+      "everySevenDaysAfter": "Tous les 7 jours après {{time}}",
+      "usesComputerClock": "Utilise l’horloge de l’ordinateur.",
+      "onLabel": "Ranger la mémoire",
+      "schedule": "Planification",
+      "repeat": "Fréquence",
+      "runAfter": "Exécuter après"
     },
     "items": {
       "chat": {

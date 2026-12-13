@@ -1628,7 +1628,8 @@
         "keywordUpdate": "güncelleme",
         "keywordUpdates": "güncellemeler",
         "keywordCheck": "kontrol",
-        "keywordVersion": "sürüm"
+        "keywordVersion": "sürüm",
+        "keywordCheckForUpdates": "Ajan CLI güncellemelerini denetle"
       },
       "defaultAgentTitle": "Varsayılan ajan",
       "defaultAgentAuto": "Otomatik",
@@ -2188,7 +2189,18 @@
         "undoConfirmLead": "MEMORY.md eski hâline döner.",
         "undoTip": "MEMORY.md dosyasını bu temizlikten önceki hâline döndürür. Konu dosyalarındaki ve arşivdeki kopyalar kalır.",
         "undoAction": "Geri al",
-        "showAll": "Tümünü göster ({{count}})"
+        "showAll": "Tümünü göster ({{count}})",
+        "everyDayAfterLine": "Her gün {{time}} sonrası",
+        "everySevenDaysAfterLine": "Her 7 günde bir {{time}} sonrası",
+        "everyDay": "Her gün",
+        "everySevenDays": "Her 7 günde bir",
+        "subtitle": "Yeni sohbetler olduğunda belleği düzenler.",
+        "schedule": "Zamanlama",
+        "usesComputerClock": "Bilgisayar saatini kullanır.",
+        "repeat": "Yinele",
+        "after": "sonrası",
+        "runAfter": "Şu saatten sonra çalıştır",
+        "neverAnyTime": "Henüz değil. İlk çalışma yeni sohbetlerden sonra gerçekleşir."
       },
       "lookAround": {
         "title": "Etrafa göz at",
@@ -30067,7 +30079,9 @@
       "weekdays": "hafta içi, {{schedule}}",
       "empty": "{{name}} botundan sohbette bir işi belirli aralıklarla veya bir olay gerçekleştiğinde çalıştırmasını isteyin.",
       "today": "Bugün {{time}}",
-      "tomorrow": "Yarın {{time}}"
+      "tomorrow": "Yarın {{time}}",
+      "tidyEveryDayAfter": "Her gün {{time}} sonrası",
+      "tidyEveryWeekAfter": "Her 7 günde bir {{time}} sonrası"
     },
     "palette": {
       "description": "Bots’ta, sohbetlerde, terminallerde, çalışma alanlarında, görevlerde, ayarlarda ve işlemlerde ara",
@@ -30823,7 +30837,8 @@
       "unsupported": "Bu uygulama henüz desteklenmiyor",
       "cantReach": "{{app}} uygulamasına ulaşılamıyor",
       "accessNotAllowed": "Erişime izin verilmedi.",
-      "signInExpired": "Oturum açma süresi doldu."
+      "signInExpired": "Oturum açma süresi doldu.",
+      "startupFailedTag": "Başarısız"
     },
     "row": {
       "runsOn": "{{host}} üzerinde çalışıyor",
@@ -31817,7 +31832,11 @@
       "accountChecking": "Kontrol ediliyor…",
       "noHome": "{{name}} botunun kişilik ve bellek dosyaları buradan açılamıyor. Bu dosyalar {{path}} konumundaki klasöründe tutulur.",
       "unreadOffline": "{{host}} yeniden bağlandığında {{file}} açılır.",
-      "items": "Öğeler"
+      "items": "Öğeler",
+      "tidyUpShort": {
+        "day": "Her gün",
+        "sevenDays": "Her 7 günde bir"
+      }
     },
     "share": {
       "cancelSignIn": "Oturum açmayı iptal et",
@@ -32727,7 +32746,13 @@
       "fullWorkspace": "Kimse eklenmedi. Şu kişileri eklerseniz bu çalışma alanının {{count}} kişilik sınırı aşılır: {{names}}.",
       "hostAccount": "{{host}} hesabı",
       "caption": "Kimler sorabilir",
-      "addPeople": "Kişi ekle"
+      "addPeople": "Kişi ekle",
+      "onlyMe": "Yalnızca ben",
+      "removeAll": "Tümünü kaldır",
+      "removeAllPrompt": "{{count}} kişinin tümü kaldırılsın mı?",
+      "removeAllPrompt_one": "{{count}} kişi kaldırılsın mı?",
+      "removeAllPrompt_other": "{{count}} kişinin tümü kaldırılsın mı?",
+      "showLess": "Daha az göster"
     },
     "deepLink": {
       "missing": "Bu sohbet bu bilgisayarda açık değil.",
@@ -33059,7 +33084,9 @@
       "titleSeparator": " · ",
       "removeFrom": "{{place}} konumundan kaldır…",
       "actions": "{{name}} işlemleri",
-      "reconnecting": "Yeniden bağlanılıyor…"
+      "reconnecting": "Yeniden bağlanılıyor…",
+      "credentialsUnreadable": "Kimlik bilgileri okunamadı",
+      "failedToStart": "Başlatılamadı"
     },
     "firstScreen": {
       "namesMore": "{{names}} ve {{count}} tane daha",
@@ -33665,7 +33692,10 @@
         "privacyOn": "Grup gizliliği açık",
         "finishSetup": "Kurulumu tamamla",
         "waitingForPairCode": "Eşleştirme kodu bekleniyor",
-        "diagnosticsCopyFailed": "Tanılama verileri panoya kopyalanamadı"
+        "diagnosticsCopyFailed": "Tanılama verileri panoya kopyalanamadı",
+        "setUpAgain": "Yeniden kur",
+        "credentialsUnreadableDetail": "{{host}} üzerindeki kayıtlı Telegram kimlik bilgileri okunamadı. Başka bir Orca kopyası tarafından kaydedilmiş olabilir. Yeniden kurmak, buradaki tüm ajanlar için kayıtlı Telegram bots yapılandırmalarının yerini alır.",
+        "hostStartFailedDetail": "{{host}} üzerinde Telegram başlatılamadı. Dosya izinlerini kontrol edin veya Orca’yı yeniden başlatın."
       },
       "whoCanAsk": {
         "loadFailed": "Telegram kişileri yüklenemedi. Yeniden deneyin.",
@@ -33796,7 +33826,9 @@
         "removeFailed": "{{service}} kaldırılamadı. Yeniden deneyin.",
         "updateCredentials": "Kimlik bilgilerini güncelle",
         "failedDetail": "{{service}} kayıtlı kimlik bilgilerini reddetti. Uygulama silinmiş veya App Secret değiştirilmiş olabilir.",
-        "disconnectedRetrying": "Bağlantı kesildi, yeniden deneniyor"
+        "disconnectedRetrying": "Bağlantı kesildi, yeniden deneniyor",
+        "credentialsUnreadableDetail": "{{host}} üzerindeki kayıtlı {{service}} kimlik bilgileri okunamadı. Başka bir Orca kopyası tarafından kaydedilmiş olabilir. Yeniden kurmak, buradaki tüm ajanlar için kayıtlı {{service}} uygulamalarının yerini alır.",
+        "hostStartFailedDetail": "{{host}} üzerinde {{service}} başlatılamadı. Dosya izinlerini kontrol edin veya Orca’yı yeniden başlatın."
       }
     },
     "toolOauth": {
@@ -33808,6 +33840,52 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} kullanıcısının bilgisayarı çevrimdışı",
       "unshared": "Bu ajan artık paylaşılmıyor."
+    },
+    "sideChats": "Yan sohbetler",
+    "imessage": {
+      "description": "Bir Mac’te iMessage üzerinden sohbet edin.",
+      "name": "iMessage",
+      "settings": "Ayarları Aç",
+      "disk": "Tam Disk Erişimi",
+      "diskHint": "Bu, geniş dosya erişimi verir. Orca, Mesajlar veritabanını salt okunur olarak açar.",
+      "automation": "Mesajlar Otomasyonu",
+      "send": "Orca’nın yanıt göndermek için Mesajlar’ı kullanmasına izin verin.",
+      "allow": "Mesajlar’a İzin Ver",
+      "restartHint": "Orca’ya zaten izin verdiyseniz değişikliği uygulamak için yeniden başlatın.",
+      "restart": "Orca’yı Yeniden Başlat",
+      "unsure": "Mesajlar’ı açın ve doğrulanmış bir iMessage e-posta adresiyle giriş yapın.",
+      "pick": "Bir iMessage adresi seçin",
+      "owner": "iMessage adresiniz",
+      "risk": "Otomasyon bu hesabı riske atabilir. İzin verilen mesajlar model sağlayıcınıza ulaşabilir.",
+      "details": "İzinler ve sınırlar",
+      "limits": "Tam Disk Erişimi diğer dosyaları da kapsar. Mesajlar Otomasyonu sizin adınıza mesaj gönderebilir. Orca sohbet dökümünü saklar ve mesaj kimliklerini yedi gün boyunca izler. Yalnızca tek bir doğrudan sohbetteki metin desteklenir.",
+      "done": "{{name}} iMessage’ta",
+      "title": "iMessage’ı Bağla",
+      "access": "Mesajlar erişimine izin ver",
+      "personal": "Apple Hesabınız",
+      "selfHint": "Kendinize mesaj gönderin. Adresinizden gelen yanıtlar [{{name}}] ile başlar.",
+      "separate": "Ayrı Apple Hesabı",
+      "separateHint": "{{name}} kendi adresinden yanıt verir. Başka bir Mac kullanıcısı veya Mac gerekir.",
+      "host": "{{host}} üzerindeki {{name}} için",
+      "mac": "bu Mac",
+      "closed": "Bu Mac’te Mesajlar’ı açın, ardından Orca’ya dönün.",
+      "signIn": "{{host}} üzerinde Mesajlar’a {{name}} olarak giriş yapın.",
+      "local": "{{host}} üzerinde tamamlayın.",
+      "inUse": "Bu Mac’te zaten bağlı.",
+      "missing": "Mesajlar’da {{login}} adresine kendinize bir mesaj gönderin ve yeniden deneyin.",
+      "claim": "Beş dakika içinde Mesajlar’da {{owner}} adresinden {{login}} adresine bu kodu gönderin.",
+      "copy": "Kodu kopyala",
+      "expired": "Bu kod artık geçerli değil.",
+      "ready": "{{owner}} adresinden {{login}} adresine mesaj gönderin.",
+      "try": "{{login}} adresine kendinize mesaj gönderin. “Derleme nasıl geçti?” diye deneyin.",
+      "awake": "Bu oturum etkinken {{host}} aygıtını uyanık tutun.",
+      "error": "Bu Mac’te Mesajlar doğrulanamadı. Mesajlar’ı açıp yeniden deneyin.",
+      "disconnect": "Bağlantıyı kes",
+      "finish": "Bitti",
+      "close": "Kapat",
+      "continue": "Devam et",
+      "retry": "Yeniden dene",
+      "connect": "Bağlan"
     }
   },
   "plugins": {
@@ -34321,7 +34399,11 @@
     "open": "Aç",
     "updateInstructions": "Güncelleme talimatları:",
     "waiting": "Ekip politikası bekleniyor",
-    "managed": "Ekibiniz tarafından yönetiliyor"
+    "managed": "Ekibiniz tarafından yönetiliyor",
+    "modelSectionRequires": "{{product}} {{version}}+ gerekir",
+    "modelSectionSwitchTarget": "{{target}} hedefine geç",
+    "modelSectionChannelLag": "{{product}} {{version}}+ gerekir (kanal v{{latest}})",
+    "retry": "Yeniden dene"
   },
   "wslDriveProject": {
     "label": "Git",

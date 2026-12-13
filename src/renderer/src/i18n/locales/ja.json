@@ -645,7 +645,8 @@
         "keywordUpdate": "更新",
         "keywordUpdates": "アップデート",
         "keywordCheck": "確認",
-        "keywordVersion": "バージョン"
+        "keywordVersion": "バージョン",
+        "keywordCheckForUpdates": "Agent CLI の更新を確認"
       },
       "defaultAgentTitle": "デフォルトの Agent",
       "defaultAgentAuto": "自動",
@@ -1330,7 +1331,18 @@
         "undoConfirmLead": "MEMORY.md を元の状態に戻します。",
         "undoTip": "MEMORY.md をこの整理の前の状態に戻します。トピックファイルとアーカイブのコピーはそのまま残ります。",
         "undoAction": "元に戻す",
-        "showAll": "すべて表示（{{count}} 件）"
+        "showAll": "すべて表示（{{count}} 件）",
+        "everyDayAfterLine": "毎日 {{time}} 以降",
+        "everySevenDaysAfterLine": "7 日ごと {{time}} 以降",
+        "everyDay": "毎日",
+        "everySevenDays": "7 日ごと",
+        "subtitle": "新規チャットがあるときにメモリーを整理します。",
+        "schedule": "スケジュール",
+        "usesComputerClock": "コンピュータの時計を使用します。",
+        "repeat": "繰り返し",
+        "after": "以降",
+        "runAfter": "実行時刻",
+        "neverAnyTime": "まだ実行されていません。新規チャット後に初回が実行されます。"
       },
       "notifyCouldNotFinishOnHostDescription": "オートメーションの実行またはワーカーが失敗したとき。{{host}} とペアリングされているスマートフォンにのみ通知されます。",
       "group": {
@@ -30634,7 +30646,9 @@
       "every2hWindow": "{{from}}〜{{to}}、2時間ごと",
       "twiceDailyAt": "1日2回、{{first}}と{{second}}",
       "morningsAt": "毎朝{{time}}",
-      "weekdays": "平日、{{schedule}}"
+      "weekdays": "平日、{{schedule}}",
+      "tidyEveryDayAfter": "毎日 {{time}} 以降",
+      "tidyEveryWeekAfter": "7 日ごと {{time}} 以降"
     },
     "toolApp": {
       "address": "アドレス",
@@ -31587,7 +31601,8 @@
       },
       "couldNotSignIn": "{{app}} にサインインできませんでした",
       "done": "完了",
-      "back": "戻る"
+      "back": "戻る",
+      "startupFailedTag": "失敗"
     },
     "row": {
       "deleteTitle": "{{name}} を削除しますか？",
@@ -32297,7 +32312,13 @@
       "fullWorkspace": "誰も追加されませんでした: {{names}} を追加すると、このワークスペースの上限の {{count}} 人を超えます。",
       "hostAccount": "{{host}} のアカウント",
       "caption": "質問できる人",
-      "addPeople": "ユーザーを追加"
+      "addPeople": "ユーザーを追加",
+      "onlyMe": "自分のみ",
+      "removeAll": "すべて削除",
+      "removeAllPrompt": "{{count}} 人すべてを削除しますか？",
+      "removeAllPrompt_one": "{{count}} 人すべてを削除しますか？",
+      "removeAllPrompt_other": "{{count}} 人すべてを削除しますか？",
+      "showLess": "表示を減らす"
     },
     "automations": {
       "paused": "一時停止中",
@@ -32472,7 +32493,9 @@
       "titleSeparator": " · ",
       "removeFrom": "{{place}} との連携を解除…",
       "actions": "{{name}} の操作",
-      "reconnecting": "再接続中…"
+      "reconnecting": "再接続中…",
+      "credentialsUnreadable": "認証情報を読み取れませんでした",
+      "failedToStart": "起動に失敗しました"
     },
     "webhooks": {
       "hookCount": "フック {{count}} 件",
@@ -33286,7 +33309,11 @@
       "youAndOthers_one": "あなたと他 {{count}} 人",
       "youAndOthers_other": "あなたと他 {{count}} 人",
       "shareAction": "共有",
-      "sharingOn": "オン"
+      "sharingOn": "オン",
+      "tidyUpShort": {
+        "day": "毎日",
+        "sevenDays": "7 日ごと"
+      }
     },
     "failures": {
       "lookUnfinished": "前回の見回りは完了しませんでした。",
@@ -33932,7 +33959,10 @@
         "privacyOn": "グループプライバシーがオン",
         "finishSetup": "設定を完了",
         "waitingForPairCode": "ペアリングコードを待機中",
-        "diagnosticsCopyFailed": "診断情報をクリップボードにコピーできませんでした"
+        "diagnosticsCopyFailed": "診断情報をクリップボードにコピーできませんでした",
+        "setUpAgain": "再設定する",
+        "credentialsUnreadableDetail": "{{host}} に保存された Telegram の認証情報を読み取れませんでした。別の Orca によって保存された可能性があります。再設定すると、ここの全 Agent の保存済み Telegram bots が置き換わります。",
+        "hostStartFailedDetail": "{{host}} で Telegram を起動できませんでした。ファイルの権限を確認するか、Orca を再起動してください。"
       },
       "whoCanAsk": {
         "loadFailed": "Telegram からユーザーを読み込めませんでした。もう一度お試しください。",
@@ -34063,7 +34093,9 @@
         "removeFailed": "{{service}} を削除できませんでした。もう一度お試しください。",
         "updateCredentials": "認証情報を更新",
         "failedDetail": "保存された認証情報が {{service}} に拒否されました。アプリが削除されたか、App Secret が変更された可能性があります。",
-        "disconnectedRetrying": "切断されました・再試行中"
+        "disconnectedRetrying": "切断されました・再試行中",
+        "credentialsUnreadableDetail": "{{host}} に保存された {{service}} の認証情報を読み取れませんでした。別の Orca によって保存された可能性があります。再設定すると、ここの全 Agent の保存済み {{service}} アプリが置き換わります。",
+        "hostStartFailedDetail": "{{host}} で {{service}} を起動できませんでした。ファイルの権限を確認するか、Orca を再起動してください。"
       }
     },
     "toolOauth": {
@@ -34075,6 +34107,52 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} のコンピュータはオフラインです",
       "unshared": "この Agent の共有は解除されました。"
+    },
+    "sideChats": "サイドチャット",
+    "imessage": {
+      "description": "Mac の iMessage でチャットします。",
+      "name": "iMessage",
+      "settings": "設定を開く",
+      "disk": "フルディスクアクセス",
+      "diskHint": "広範なファイルアクセスが許可されます。Orca はメッセージのデータベースを読み取り専用で開きます。",
+      "automation": "メッセージのオートメーション",
+      "send": "Orca がメッセージ経由で返信を送信できるようにします。",
+      "allow": "メッセージを許可",
+      "restartHint": "すでに Orca を許可している場合は、変更を反映するために再起動してください。",
+      "restart": "Orca を再起動",
+      "unsure": "メッセージを開き、確認済みの iMessage メールアドレスでサインインしてください。",
+      "pick": "iMessage アドレスを選択",
+      "owner": "自分の iMessage アドレス",
+      "risk": "自動化によりこのアカウントがリスクにさらされる場合があります。許可されたメッセージはモデルプロバイダーに送信されることがあります。",
+      "details": "権限と制限",
+      "limits": "フルディスクアクセスは他のファイルにも適用されます。メッセージのオートメーションはあなたに代わって送信できます。Orca はチャット履歴を保持し、メッセージ ID を 7 日間追跡します。1 つの直接会話内のテキストのみサポートされます。",
+      "done": "{{name}} は iMessage に接続されています",
+      "title": "iMessage を接続",
+      "access": "メッセージへのアクセスを許可",
+      "personal": "自分の Apple Account",
+      "selfHint": "自分宛てにメッセージを送信します。自分のアドレスからの返信は [{{name}}] で始まります。",
+      "separate": "別の Apple Account",
+      "separateHint": "{{name}} は専用アドレスから返信します。別の Mac ユーザーまたは別の Mac が必要です。",
+      "host": "{{host}} 上の {{name}} 用",
+      "mac": "この Mac",
+      "closed": "この Mac でメッセージを開いてから、Orca に戻ってください。",
+      "signIn": "{{host}} で {{name}} としてメッセージにサインインしてください。",
+      "local": "{{host}} で完了してください。",
+      "inUse": "この Mac ですでに接続されています。",
+      "missing": "メッセージで {{login}} 宛てに自分へメッセージを送信してから、もう一度お試しください。",
+      "claim": "5 分以内にメッセージで {{owner}} から {{login}} へこのコードを送信してください。",
+      "copy": "コードをコピー",
+      "expired": "このコードは有効期限切れです。",
+      "ready": "{{owner}} から {{login}} へメッセージを送信してください。",
+      "try": "{{login}} 宛てに自分へメッセージを送信してみましょう。「ビルドはどうなった？」と試してみてください。",
+      "awake": "このログインを有効にしたまま {{host}} をスリープさせないでください。",
+      "error": "この Mac でメッセージを確認できませんでした。メッセージを開いてもう一度お試しください。",
+      "disconnect": "切断",
+      "finish": "完了",
+      "close": "閉じる",
+      "continue": "続行",
+      "retry": "再試行",
+      "connect": "接続"
     }
   },
   "speechModelUpdate": {
@@ -34297,7 +34375,11 @@
     "open": "開く",
     "updateInstructions": "更新手順：",
     "waiting": "チームポリシーを待機中",
-    "managed": "チームが管理しています"
+    "managed": "チームが管理しています",
+    "modelSectionRequires": "{{product}} {{version}}+ が必要",
+    "modelSectionSwitchTarget": "{{target}} に切り替え",
+    "modelSectionChannelLag": "{{product}} {{version}}+ が必要（チャンネル v{{latest}}）",
+    "retry": "再試行"
   },
   "backgroundWorkerPaused": {
     "title": "クラッシュが繰り返されたため、一部のバックグラウンド処理を一時停止しました",

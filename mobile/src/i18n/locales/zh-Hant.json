@@ -7061,7 +7061,9 @@
       "deleteDetailNoPath": "它的資料夾會保留在 {{host}} 上，包含靈魂和記憶。",
       "backToAgent": "返回代理程式和模型",
       "useChatDefaults": "使用聊天預設設定",
-      "memoryFiles_one": "{{count}} 個檔案"
+      "memoryFiles_one": "{{count}} 個檔案",
+      "tidyEveryDayLine": "每天 {{time}} 之後",
+      "tidyEveryWeekLine": "每 7 天 {{time}} 之後"
     },
     "newHomeChat": {
       "action": "新的主聊天",
@@ -7667,7 +7669,16 @@
       "merged_one": "已合併 {{count}} 行重複內容",
       "filed_one": "已將 {{count}} 行歸入 memory/{{topic}}.md",
       "moved_one": "已將 {{count}} 行舊內容移至封存",
-      "readChats_one": "讀取了 {{count}} 則聊天"
+      "readChats_one": "讀取了 {{count}} 則聊天",
+      "everyDay": "每天",
+      "everySevenDays": "每 7 天",
+      "everyDayAfter": "每天 {{time}} 之後",
+      "everySevenDaysAfter": "每 7 天 {{time}} 之後",
+      "usesComputerClock": "使用電腦時鐘。",
+      "onLabel": "整理記憶",
+      "schedule": "排程",
+      "repeat": "重複",
+      "runAfter": "執行時間"
     },
     "search": {
       "pausedMatches_other": "{{count}} 個已暫停的符合項目",

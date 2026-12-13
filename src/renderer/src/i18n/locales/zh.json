@@ -645,7 +645,8 @@
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
         "keywordCheck": "检查",
-        "keywordVersion": "版本"
+        "keywordVersion": "版本",
+        "keywordCheckForUpdates": "检查智能体 CLI 更新"
       },
       "defaultAgentTitle": "默认智能体",
       "defaultAgentAuto": "自动",
@@ -1243,7 +1244,18 @@
         "undoConfirmLead": "MEMORY.md 将恢复原状",
         "undoTip": "将 MEMORY.md 恢复到此次整理之前的状态。主题文件和归档中的副本会保留",
         "undoAction": "撤销",
-        "showAll": "显示全部（{{count}} 项）"
+        "showAll": "显示全部（{{count}} 项）",
+        "everyDayAfterLine": "每天 {{time}} 之后",
+        "everySevenDaysAfterLine": "每 7 天 {{time}} 之后",
+        "everyDay": "每天",
+        "everySevenDays": "每 7 天",
+        "subtitle": "有新聊天时整理记忆。",
+        "schedule": "计划",
+        "usesComputerClock": "使用电脑时钟。",
+        "repeat": "重复",
+        "after": "之后",
+        "runAfter": "运行时间",
+        "neverAnyTime": "尚未运行。首次将在有新聊天后运行。"
       },
       "fileChangedOnDisk": "{{file}} 已在磁盘上更改",
       "pictureCurrent": "当前头像",
@@ -30227,7 +30239,9 @@
       "every2hWindow": "{{from}}至{{to}}，每 2 小时",
       "twiceDailyAt": "每天两次，{{first}}和{{second}}",
       "morningsAt": "每天早上{{time}}",
-      "weekdays": "工作日，{{schedule}}"
+      "weekdays": "工作日，{{schedule}}",
+      "tidyEveryDayAfter": "每天 {{time}} 之后",
+      "tidyEveryWeekAfter": "每 7 天 {{time}} 之后"
     },
     "palette": {
       "description": "搜索 bots、聊天、终端、工作区、任务、设置和操作",
@@ -31088,7 +31102,8 @@
       "searchAdded": "搜索已添加的应用",
       "setUp": "设置",
       "setUpNamed": "设置 {{name}}",
-      "couldNotConnect": "无法连接 {{app}}"
+      "couldNotConnect": "无法连接 {{app}}",
+      "startupFailedTag": "失败"
     },
     "row": {
       "paused": "已暂停",
@@ -32410,7 +32425,11 @@
       "shareAction": "分享",
       "sharingOn": "已开启",
       "memoryFiles_one": "{{count}} 个文件",
-      "youAndOthers_one": "你和另外 {{count}} 人"
+      "youAndOthers_one": "你和另外 {{count}} 人",
+      "tidyUpShort": {
+        "day": "每天",
+        "sevenDays": "每 7 天"
+      }
     },
     "cloudSignIn": {
       "automationScheduledOnly": "仅按计划运行：未登录 Orca 期间，事件触发已暂停",
@@ -33199,7 +33218,13 @@
       "fullWorkspace": "未添加任何人：添加 {{names}} 将超过此工作区最多 {{count}} 人的上限",
       "hostAccount": "{{host}} 的账户",
       "caption": "谁可以提问",
-      "addPeople": "添加人员"
+      "addPeople": "添加人员",
+      "onlyMe": "仅自己",
+      "removeAll": "全部移除",
+      "removeAllPrompt": "确定移除全部 {{count}} 人？",
+      "removeAllPrompt_one": "确定移除全部 {{count}} 人？",
+      "removeAllPrompt_other": "确定移除全部 {{count}} 人？",
+      "showLess": "收起"
     },
     "workspaces": {
       "showMore": "再显示 {{count}} 个",
@@ -33219,7 +33244,9 @@
       "titleSeparator": " · ",
       "removeFrom": "从 {{place}} 移除…",
       "actions": "{{name}} 操作",
-      "reconnecting": "正在重新连接…"
+      "reconnecting": "正在重新连接…",
+      "credentialsUnreadable": "无法读取凭据",
+      "failedToStart": "启动失败"
     },
     "errors": {
       "nameTaken": "已有其他 bot 使用此名称",
@@ -33803,7 +33830,10 @@
         "privacyOn": "群组隐私模式已开启",
         "finishSetup": "完成设置",
         "waitingForPairCode": "正在等待配对码",
-        "diagnosticsCopyFailed": "无法将诊断信息复制到剪贴板"
+        "diagnosticsCopyFailed": "无法将诊断信息复制到剪贴板",
+        "setUpAgain": "重新设置",
+        "credentialsUnreadableDetail": "无法读取 {{host}} 上已保存的 Telegram 凭据。它们可能是由另一个 Orca 副本保存的。重新设置会替换此处所有智能体已保存的 Telegram bots。",
+        "hostStartFailedDetail": "无法在 {{host}} 上启动 Telegram。请检查文件权限或重启 Orca。"
       },
       "whoCanAsk": {
         "loadFailed": "无法从 Telegram 加载用户列表。请重试。",
@@ -33934,7 +33964,9 @@
         "removeFailed": "无法移除 {{service}}。请重试。",
         "updateCredentials": "更新凭据",
         "failedDetail": "{{service}} 拒绝了已保存的凭据。应用可能已被删除，或其 App Secret 已更改。",
-        "disconnectedRetrying": "已断开，正在重试"
+        "disconnectedRetrying": "已断开，正在重试",
+        "credentialsUnreadableDetail": "无法读取 {{host}} 上已保存的 {{service}} 凭据。它们可能是由另一个 Orca 副本保存的。重新设置会替换此处所有智能体已保存的 {{service}} 应用。",
+        "hostStartFailedDetail": "无法在 {{host}} 上启动 {{service}}。请检查文件权限或重启 Orca。"
       }
     },
     "toolOauth": {
@@ -33946,6 +33978,52 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的电脑处于离线状态",
       "unshared": "此智能体已停止共享。"
+    },
+    "sideChats": "支线聊天",
+    "imessage": {
+      "description": "在 Mac 上通过 iMessage 聊天。",
+      "name": "iMessage",
+      "settings": "打开设置",
+      "disk": "完全磁盘访问权限",
+      "diskHint": "这会授予广泛的文件访问权限。Orca 仅以只读方式打开“信息”数据库。",
+      "automation": "“信息”自动化",
+      "send": "允许 Orca 请求“信息”发送回复。",
+      "allow": "允许“信息”",
+      "restartHint": "如果你已经允许 Orca，请重启以应用更改。",
+      "restart": "重启 Orca",
+      "unsure": "打开“信息”并使用已验证的 iMessage 电子邮件地址登录。",
+      "pick": "选择 iMessage 地址",
+      "owner": "你的 iMessage 地址",
+      "risk": "自动化可能会使此账户面临风险。允许的消息可能会发送给你的模型提供商。",
+      "details": "权限与限制",
+      "limits": "完全磁盘访问权限也涵盖其他文件。“信息”自动化可以以你的名义发送消息。Orca 会保留聊天记录并将消息 ID 跟踪七天。仅支持单个私聊对话中的文本。",
+      "done": "{{name}} 已接入 iMessage",
+      "title": "连接 iMessage",
+      "access": "允许访问“信息”",
+      "personal": "你的 Apple 账户",
+      "selfHint": "给自己发消息。来自你地址的回复会以 [{{name}}] 开头。",
+      "separate": "独立的 Apple 账户",
+      "separateHint": "{{name}} 使用自己的地址回复。需要另一位 Mac 用户或另一台 Mac。",
+      "host": "用于 {{host}} 上的 {{name}}",
+      "mac": "这台 Mac",
+      "closed": "在这台 Mac 上打开“信息”，然后返回 Orca。",
+      "signIn": "在 {{host}} 上以 {{name}} 身份登录“信息”。",
+      "local": "请在 {{host}} 上完成。",
+      "inUse": "已在这台 Mac 上连接。",
+      "missing": "在“信息”中向 {{login}} 给自己发一条消息，然后重试。",
+      "claim": "请在五分钟内在“信息”中从 {{owner}} 向 {{login}} 发送此验证码。",
+      "copy": "复制验证码",
+      "expired": "此验证码已失效。",
+      "ready": "从 {{owner}} 向 {{login}} 发送消息。",
+      "try": "向 {{login}} 给自己发消息。试试“这次编译怎么样了？”",
+      "awake": "保持 {{host}} 处于唤醒状态并维持此登录。",
+      "error": "无法在这台 Mac 上验证“信息”。请打开“信息”后重试。",
+      "disconnect": "断开连接",
+      "finish": "完成",
+      "close": "关闭",
+      "continue": "继续",
+      "retry": "重试",
+      "connect": "连接"
     }
   },
   "speechModelUpdate": {
@@ -34297,7 +34375,11 @@
     "open": "打开",
     "updateInstructions": "更新说明：",
     "waiting": "正在等待团队策略",
-    "managed": "由团队管理"
+    "managed": "由团队管理",
+    "modelSectionRequires": "需要 {{product}} {{version}}+",
+    "modelSectionSwitchTarget": "切换到 {{target}}",
+    "modelSectionChannelLag": "需要 {{product}} {{version}}+（通道 v{{latest}}）",
+    "retry": "重试"
   },
   "backgroundWorkerPaused": {
     "title": "部分后台任务因反复崩溃已暂停",
