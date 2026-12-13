@@ -1,5 +1,5 @@
 import React from 'react'
-import { BookOpen, CalendarClock, EyeOff, Files, Search, Smartphone } from 'lucide-react'
+import { BookOpen, CalendarClock, EyeOff, Files, Plug, Search, Smartphone } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
@@ -11,6 +11,8 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SetupGuideSidebarEntry } from '../../setup-guide/SetupGuideSidebarEntry'
 import { HideSidebarMenu, SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME } from './sidebar-nav-controls'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { openMcpServersSettings } from '@/components/settings/navigation/open-mcp-servers-settings'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -41,6 +43,12 @@ export function shouldShowSkillsButton(
   settings: Partial<Pick<GlobalSettings, 'showSkillsButton'>> | null | undefined
 ): boolean {
   return settings?.showSkillsButton === true
+}
+
+export function shouldShowMcpServersButton(
+  settings: Partial<Pick<GlobalSettings, 'showMcpServersButton'>> | null | undefined
+): boolean {
+  return settings?.showMcpServersButton !== false && !isWebClientLocation()
 }
 
 export function shouldShowAgentDashboardButton(
@@ -78,8 +86,9 @@ const SidebarNav = React.memo(function SidebarNav() {
   const showMobileButton = useAppStore((s) => shouldShowMobileButton(s.settings))
   const showArtifactsButton = useAppStore((s) => shouldShowArtifactsButton(s.settings))
   const showSkillsButton = useAppStore((s) => shouldShowSkillsButton(s.settings))
+  const showMcpServersButton = useAppStore((s) => shouldShowMcpServersButton(s.settings))
   const automationsActive = activeView === 'automations'
-  // With the experimental rail on, Tasks, Automations, Artifacts, Skills and Orca Mobile live on the rail instead.
+  // With the experimental rail on, these shortcuts live on the rail instead.
   const appRailVisible = useAppStore(selectAppRailVisible)
   const mobileActive = activeView === 'mobile'
   const artifactsActive = activeView === 'artifacts'
@@ -199,6 +208,24 @@ const SidebarNav = React.memo(function SidebarNav() {
             </button>
           </ContextMenuTrigger>
           <HideSidebarMenu onHide={hideSkillsButton} />
+        </ContextMenu>
+      ) : null}
+      {showMcpServersButton && !appRailVisible ? (
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <button
+              type="button"
+              onClick={() => openMcpServersSettings()}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium tracking-tight text-worktree-sidebar-foreground/60 transition-colors hover:bg-worktree-sidebar-foreground/8"
+            >
+              <Plug
+                className={cn('size-4 shrink-0', SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME)}
+                strokeWidth={1.75}
+              />
+              {t('settings.mcpServers.title', 'MCP servers')}
+            </button>
+          </ContextMenuTrigger>
+          <HideSidebarMenu onHide={() => void updateSettings({ showMcpServersButton: false })} />
         </ContextMenu>
       ) : null}
       {showAutomationsButton && !appRailVisible ? (

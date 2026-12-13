@@ -4,13 +4,17 @@ import {
   shouldShowArtifactsButton,
   shouldShowAutomationsButton,
   shouldShowMobileButton,
+  shouldShowMcpServersButton,
   shouldShowSkillsButton
 } from '@/components/sidebar/chrome/SidebarNav'
 import { navigateFromRail } from './app-rail-navigation'
 import { shouldShowPluginsRailPage } from './plugins-rail-page-visibility'
-import { APP_RAIL_DESTINATION_IDS, type AppRailDestinationId } from './app-rail-layout'
+import { openMcpServersSettings } from '@/components/settings/navigation/open-mcp-servers-settings'
+import { APP_RAIL_PAGE_IDS } from './app-rail-layout'
 
-export { APP_RAIL_DESTINATION_IDS, type AppRailDestinationId } from './app-rail-layout'
+// MCP servers opens a Settings section, so it isn't a top-level page.
+export const APP_RAIL_DESTINATION_IDS = [...APP_RAIL_PAGE_IDS, 'mcp-servers'] as const
+export type AppRailDestinationId = (typeof APP_RAIL_DESTINATION_IDS)[number]
 
 // The same visibility preferences the list rows read.
 const DESTINATION_VISIBLE: Record<
@@ -22,7 +26,8 @@ const DESTINATION_VISIBLE: Record<
   artifacts: shouldShowArtifactsButton,
   skills: shouldShowSkillsButton,
   plugins: shouldShowPluginsRailPage,
-  mobile: shouldShowMobileButton
+  mobile: shouldShowMobileButton,
+  'mcp-servers': shouldShowMcpServersButton
 }
 
 // The settings Settings' "Show … button" switches write, so Customize persists through the same path.
@@ -34,13 +39,15 @@ const DESTINATION_SETTING: Record<
   | 'showSkillsButton'
   | 'showPluginsButton'
   | 'showMobileButton'
+  | 'showMcpServersButton'
 > = {
   tasks: 'showTasksButton',
   automations: 'showAutomationsButton',
   artifacts: 'showArtifactsButton',
   skills: 'showSkillsButton',
   plugins: 'showPluginsButton',
-  mobile: 'showMobileButton'
+  mobile: 'showMobileButton',
+  'mcp-servers': 'showMcpServersButton'
 }
 
 /** Show or hide a rail page. Like Settings' switch, hiding the current page leaves it open; only the button goes. */
@@ -54,7 +61,8 @@ const DESTINATION_OPEN: Record<AppRailDestinationId, (state: AppState) => void> 
   artifacts: (state) => state.openArtifactsPage(),
   skills: (state) => state.openSkillsPage(),
   plugins: (state) => state.openPluginsPage(),
-  mobile: (state) => state.openMobilePage()
+  mobile: (state) => state.openMobilePage(),
+  'mcp-servers': () => openMcpServersSettings()
 }
 
 function isRailDestinationId(value: string): value is AppRailDestinationId {

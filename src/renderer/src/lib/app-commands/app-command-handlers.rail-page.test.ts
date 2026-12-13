@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { TOGGLE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
-import { APP_RAIL_DESTINATION_IDS } from '@/components/app-rail/app-rail-layout'
+import { APP_RAIL_PAGE_IDS } from '@/components/app-rail/app-rail-layout'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { createAppCommandHandlers, type AppShortcutState } from './app-command-handlers'
 
@@ -11,7 +11,7 @@ import { createAppCommandHandlers, type AppShortcutState } from './app-command-h
 // Workspaces with the list showing, writing nothing else, and only then act. A board-open event that fires while the
 // view is still the page is lost to the collapsed list.
 
-const OPEN_PAGE: Record<(typeof APP_RAIL_DESTINATION_IDS)[number], (s: AppState) => void> = {
+const OPEN_PAGE: Record<(typeof APP_RAIL_PAGE_IDS)[number], (s: AppState) => void> = {
   tasks: (s) => s.openTaskPage(),
   automations: (s) => s.openAutomationsPage(),
   artifacts: (s) => s.openArtifactsPage(),
@@ -64,7 +64,7 @@ afterEach(() => {
 })
 
 it('on a rail page the list commands return to Workspaces with the list showing before acting', () => {
-  for (const id of APP_RAIL_DESTINATION_IDS) {
+  for (const id of APP_RAIL_PAGE_IDS) {
     for (const savedOpen of [true, false]) {
       setUp(true, savedOpen)
       OPEN_PAGE[id](useAppStore.getState())

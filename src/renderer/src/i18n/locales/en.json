@@ -2835,7 +2835,9 @@
         "protocol": "model context protocol",
         "tools": "tools",
         "servers": "servers"
-      }
+      },
+      "showButton": "Show MCP servers button",
+      "showButtonDescription": "Show the MCP servers shortcut in the sidebar."
     },
     "pairedServerAccess": {
       "thisServer": "this server",

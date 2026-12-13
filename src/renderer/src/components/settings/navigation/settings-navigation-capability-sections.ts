@@ -69,7 +69,7 @@ export function buildCapabilitySettingsSections(
               'Servers your agents can use. Changes apply to new sessions.'
             ),
             icon: Plug,
-            searchEntries: getMcpServersPaneSearchEntries(t),
+            searchEntries: getMcpServersPaneSearchEntries(t, showDesktopOnlySettings),
             group: 'capabilities' as const
           }
         ]
