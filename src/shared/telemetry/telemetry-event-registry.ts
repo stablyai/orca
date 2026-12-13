@@ -1,3 +1,9 @@
+import {
+  automaticAccountSwitchAttemptSchema,
+  automaticAccountSwitchContinuedSchema,
+  automaticAccountSwitchLimitReachedSchema,
+  automaticAccountSwitchingSettingChangedSchema
+} from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
 import { codexHistoryCopiesCleanupSchema } from './schemas/telemetry-codex-history-copies-event-schemas'
@@ -153,14 +159,7 @@ import {
   wslMoveUndoSchema,
   wslMoveSchema
 } from './schemas/telemetry-wsl-move-event-schemas'
-import {
-  cloudFirstStartAgentCoverageSchema,
-  cloudSetupFirstSandboxSchema,
-  cloudSetupPlanChosenSchema,
-  cloudSetupStepDoneSchema,
-  cloudSetupStepFailedSchema,
-  cloudSetupStepStartedSchema
-} from '../telemetry-cloud-setup-event-schemas'
+import { cloudSetupEventSchemas } from '../telemetry-cloud-setup-event-schemas'
 
 // Breaking payload changes require a new event name to keep historical rows distinguishable; optional additions are safe.
 export const eventSchemas = {
@@ -310,12 +309,11 @@ export const eventSchemas = {
   codex_history_move_status: codexHistoryMoveStatusSchema,
   codex_history_copies_cleanup: codexHistoryCopiesCleanupSchema,
 
-  ...browserExtensionsEventSchemas,
+  automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
+  automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
+  automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
+  automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
 
-  cloud_setup_step_started: cloudSetupStepStartedSchema,
-  cloud_setup_step_done: cloudSetupStepDoneSchema,
-  cloud_setup_step_failed: cloudSetupStepFailedSchema,
-  cloud_setup_first_sandbox: cloudSetupFirstSandboxSchema,
-  cloud_setup_plan_chosen: cloudSetupPlanChosenSchema,
-  cloud_first_start_agent_coverage: cloudFirstStartAgentCoverageSchema
+  ...browserExtensionsEventSchemas,
+  ...cloudSetupEventSchemas
 } as const

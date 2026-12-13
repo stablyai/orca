@@ -1,6 +1,6 @@
 /** Outside callers require linger: logout can stop the user manager while their own cgroup survives (#24201). */
-import { readFileSync } from 'node:fs'
-import { runProcessSync } from '@orca/process-host'
+import { readFile } from 'node:fs/promises'
+import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
 
 const LINGER_PROBE_TIMEOUT_MS = 2_000
@@ -8,13 +8,15 @@ const LINGER_PROBE_TIMEOUT_MS = 2_000
 export type LingerProbe = (
   uid: number,
   timeoutMs: number
-) => Pick<ProcessResult, 'code' | 'timedOut' | 'stdout'>
+) =>
+  | Promise<Pick<ProcessResult, 'code' | 'timedOut' | 'stdout'>>
+  | Pick<ProcessResult, 'code' | 'timedOut' | 'stdout'>
 
 function runLoginctlLingerProbe(
   uid: number,
   timeoutMs: number
-): Pick<ProcessResult, 'code' | 'timedOut' | 'stdout'> {
-  return runProcessSync({
+): Promise<Pick<ProcessResult, 'code' | 'timedOut' | 'stdout'>> {
+  return runProcess({
     program: 'loginctl',
     args: ['show-user', String(uid), '-p', 'Linger', '--value'],
     stdio: ['ignore', 'pipe', 'ignore'],
@@ -41,7 +43,9 @@ export type UserManagerLifetimeProbeOptions = {
   log?: (message: string) => void
 }
 
-export function userManagerOutlivesCaller(options: UserManagerLifetimeProbeOptions = {}): boolean {
+export async function userManagerOutlivesCaller(
+  options: UserManagerLifetimeProbeOptions = {}
+): Promise<boolean> {
   const uid = options.uid !== undefined ? options.uid : (process.getuid?.() ?? null)
   if (uid === null) {
     return false
@@ -49,7 +53,7 @@ export function userManagerOutlivesCaller(options: UserManagerLifetimeProbeOptio
   try {
     if (
       cgroupIsInsideUserManager(
-        readFileSync(options.cgroupPath ?? '/proc/self/cgroup', 'utf8'),
+        await readFile(options.cgroupPath ?? '/proc/self/cgroup', 'utf8'),
         uid
       )
     ) {
@@ -60,7 +64,10 @@ export function userManagerOutlivesCaller(options: UserManagerLifetimeProbeOptio
   }
   let lingering = false
   try {
-    const probe = (options.runLingerProbe ?? runLoginctlLingerProbe)(uid, LINGER_PROBE_TIMEOUT_MS)
+    const probe = await (options.runLingerProbe ?? runLoginctlLingerProbe)(
+      uid,
+      LINGER_PROBE_TIMEOUT_MS
+    )
     lingering = probe.code === 0 && !probe.timedOut && probe.stdout.trim() === 'yes'
   } catch {
     // An unavailable linger probe cannot establish durable scope ownership.

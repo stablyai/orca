@@ -38,3 +38,10 @@ export function isOrcaCloudExecutionHostId(hostId: string | null | undefined): b
   const parsed = parseExecutionHostId(hostId)
   return parsed?.kind === 'runtime' && isOrcaCloudEnvironmentId(parsed.environmentId)
 }
+
+/** The usage owner is an Orca Cloud sandbox (its environment is one). */
+export function isOrcaCloudUsageOwner(
+  owner: { environmentId?: string | null } | null | undefined
+): boolean {
+  return owner?.environmentId != null && isOrcaCloudEnvironmentId(owner.environmentId)
+}

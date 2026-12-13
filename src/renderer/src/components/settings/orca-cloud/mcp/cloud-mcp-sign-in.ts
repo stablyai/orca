@@ -3,6 +3,7 @@
 // reaches this computer. The listener is upstream's (remote-oauth-loopback.ts), as for a remote host.
 import { openOwnedRemoteLoopback } from '@/runtime/mcp-servers/remote-oauth-loopback'
 import type { OrcaCloudEnvironmentError } from '../../../../../../shared/hosted-sandbox/hosted-environment-api'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 export type CloudMcpSignInWords = { done: string; failed: string }
 
@@ -58,7 +59,8 @@ export async function signInCloudMcpServer(
           settle({ code: 'unavailable', message: '' })
           return
         }
-        void window.api.shell.openUrl(authorizeUrl)
+        // The provider's sign-in page belongs in the system browser, where the person's accounts are.
+        openAppHttpLink(authorizeUrl, { destination: 'system' })
       })
   })
 }

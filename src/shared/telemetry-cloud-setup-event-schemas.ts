@@ -61,3 +61,13 @@ export const cloudFirstStartAgentCoverageSchema = z
     coverage: z.enum(CLOUD_START_AGENT_COVERAGE_VALUES)
   })
   .strict()
+
+/** The Orca Cloud setup events, spread into the telemetry event registry. */
+export const cloudSetupEventSchemas = {
+  cloud_setup_step_started: cloudSetupStepStartedSchema,
+  cloud_setup_step_done: cloudSetupStepDoneSchema,
+  cloud_setup_step_failed: cloudSetupStepFailedSchema,
+  cloud_setup_first_sandbox: cloudSetupFirstSandboxSchema,
+  cloud_setup_plan_chosen: cloudSetupPlanChosenSchema,
+  cloud_first_start_agent_coverage: cloudFirstStartAgentCoverageSchema
+}

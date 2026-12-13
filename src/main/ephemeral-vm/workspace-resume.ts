@@ -55,7 +55,8 @@ export async function resumeEphemeralVmWorkspace(
   request: VmWakeRequest
 ): Promise<EphemeralVmRuntimeRecord | null> {
   const userDataPath = app.getPath('userData')
-  const found = findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
+  const readRuntime = () => findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
+  const found = readRuntime()
   if (!found) {
     return null
   }
@@ -91,7 +92,16 @@ export async function resumeEphemeralVmWorkspace(
       lifecycleLastError: ephemeralVmFailureFromError(error)
     })
   }
-  const recipeContext = getRuntimeRecipeContext(store, userDataPath, runtime.id)
+  const recipeContext = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
+  const latest = readRuntime()
+  if (
+    !latest ||
+    latest.id !== runtime.id ||
+    latest.status === 'cleaned' ||
+    latest.cleanupStatus === 'succeeded'
+  ) {
+    return latest?.id === runtime.id ? latest : null
+  }
   if (lostContact && runtime.connectionMode === 'orca-server' && !recipeContext.recipe.resume) {
     // Nothing can restart this VM, and only the user can tell whether it is gone. Retry the
     // server now, and say what is left; the record and the workspace stay as they are.

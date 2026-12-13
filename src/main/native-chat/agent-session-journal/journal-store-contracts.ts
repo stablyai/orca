@@ -68,6 +68,15 @@ export type JournalPromptMutationInput = {
   kind?: 'approval' | 'question'
   resolution: AgentJournalResolution
   options: JournalItemAppendOptions
+  /** A card Cancel after its own Stop or interrupt: its dismissal replaces the cancellation that
+   *  Stop or interrupt led the provider to write first. */
+  replacesProviderCancel?: true
+}
+
+/** Marks answered questions as handed to the provider; an item no longer resolved is left alone. */
+export type JournalPromptDeliveredInput = {
+  delivered: readonly string[]
+  options: JournalItemAppendOptions
 }
 
 export type AgentSessionJournalOptions = {

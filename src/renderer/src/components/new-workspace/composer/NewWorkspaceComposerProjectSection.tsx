@@ -249,7 +249,7 @@ export function NewWorkspaceComposerProjectSection({
               {...cloud.comboboxProps}
             />
             {projectError ? (
-              <p id={projectDescriptionId} className="text-[11px] text-destructive">
+              <p id={projectDescriptionId} className="wrap-anywhere text-[11px] text-destructive">
                 {projectError}
               </p>
             ) : cloud.projectLine ? (

@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { parseHangStacks, type MainJsCapture, type NativeHangCapture } from './hang-stacks'
 import type { HangObservation } from './hang-observation-schema'
 
@@ -117,8 +118,8 @@ export function admitHangObservation(record: HangObservation): HangObservation {
     if (bytes() > 7 * 1024) {
       for (const stack of capture.stacks) {
         for (const frame of stack.frames) {
-          frame.name = frame.name.slice(0, 24)
-          frame.module = frame.module.slice(0, 24)
+          frame.name = sliceAtCodeUnitLimit(frame.name, 24)
+          frame.module = sliceAtCodeUnitLimit(frame.module, 24)
           capture.truncated = true
         }
       }

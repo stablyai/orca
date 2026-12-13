@@ -1,7 +1,7 @@
 import { structuredAgentSessionTabId } from '../../src/shared/agent-session/view/structured-agent-session-projection'
 import {
-  DESKTOP_PROTOCOL_VERSION,
-  MIN_COMPATIBLE_MOBILE_VERSION
+  RUNTIME_PROTOCOL_VERSION,
+  MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
 } from '../../src/shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
@@ -202,8 +202,8 @@ export function handleMockForkedChatsRequest(
       respond(
         success(request.id, {
           runtimeId: 'mock-runtime',
-          protocolVersion: DESKTOP_PROTOCOL_VERSION,
-          minCompatibleMobileVersion: MIN_COMPATIBLE_MOBILE_VERSION,
+          protocolVersion: RUNTIME_PROTOCOL_VERSION,
+          minCompatibleMobileVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
           capabilities: ['aiVault.v1'],
           graphStatus: 'ready',
           windowCount: 1,

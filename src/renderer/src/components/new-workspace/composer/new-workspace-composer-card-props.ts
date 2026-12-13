@@ -55,6 +55,7 @@ export type NewWorkspaceComposerCardProps = {
   agentSurfaceRows?: AgentComboboxSurfaceRows
   /** One muted line under the agent picker (Orca Cloud: why another agent is selected). */
   agentNotice?: string
+  disabledTuiAgents?: readonly TuiAgent[]
   agentPickerDraft?: AgentPickerDraft
   agentSetupDisabled?: boolean
   onQuickAgentChange: (

@@ -23,7 +23,12 @@ type PageEvent = {
   download?: { savePath?: unknown; claimLabel?: unknown; status?: unknown }
 }
 
-const PROMPT_KINDS: ReadonlySet<string> = new Set(['site-permission', 'http-auth', 'external-app'])
+const PROMPT_KINDS: ReadonlySet<string> = new Set([
+  'cookie-import',
+  'site-permission',
+  'http-auth',
+  'external-app'
+])
 
 /** A host page's link the phone may open; never the app's own `orca:` links. */
 function phoneCanOpen(url: string | undefined): url is string {
@@ -122,7 +127,7 @@ export function useMobileBrowserPagePrompts(args: {
         answered = false
       }
       // A refused decline would trap the pane under the card; the host times it out anyway.
-      if (!answered && value !== null && value !== 'block') {
+      if (!answered && value !== null && value !== 'block' && value !== 'deny') {
         setPrompt((open) =>
           open?.request.requestId === request.requestId
             ? {

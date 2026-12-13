@@ -14,6 +14,7 @@ import {
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import { useActiveAccountOwner } from '@/runtime/provider-accounts/ownership/use-active-account-owner'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type {
   ProviderRateLimits,
   RateLimitState,
@@ -118,12 +119,15 @@ export type OwnerUsageRateLimits = {
     | null
 }
 
-/** Read provider usage from the focused workspace’s account owner, including that host’s own remote snapshot. */
-export function useOwnerUsageRateLimits(local: RateLimitState): OwnerUsageRateLimits {
+/** Read provider usage from the focused workspace’s account owner (or a picked machine's), including that host’s own remote snapshot. */
+export function useOwnerUsageRateLimits(
+  local: RateLimitState,
+  overrideHostId: ExecutionHostId | null = null
+): OwnerUsageRateLimits {
   // Why: route by the focused workspace's owner, never by the Active Server setting.
-  const owner = useActiveAccountOwner(LOCAL_TARGET)
+  const owner = useActiveAccountOwner(LOCAL_TARGET, overrideHostId)
   const visibleHostLabel = useAppStore((s) => {
-    const host = visibleAccountHostId(s)
+    const host = overrideHostId ?? visibleAccountHostId(s)
     return host ? selectExecutionHostDisplayLabel(s, host) : null
   })
   const previousOwner = useRef(owner)

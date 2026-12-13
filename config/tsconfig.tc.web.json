@@ -130,7 +130,8 @@
     "../src/main/startup/diagnostics/startup-diagnostics.ts",
     "../src/main/window/activation/focus-existing-window.ts",
     "../src/main/window/activation/foreground-activation-policy.ts",
-    "../src/main/window/activation/macos-app-activation.ts"
+    "../src/main/window/activation/macos-app-activation.ts",
+    "../src/main/window/main-window/pending-tray-close.ts"
   ],
   "compilerOptions": {
     "paths": {

@@ -1,5 +1,6 @@
 // Authenticated fetch transport for Feishu/Lark Open APIs: token cache, 429 backoff, and error ring.
 import { larkEndpoints, type LarkRegion } from '../../shared/connector-bot-lark-contract'
+import { mainSessionFetch } from '../network/main-session-fetch'
 
 const DEFAULT_TIMEOUT_MS = 15_000
 const DEFAULT_MAX_RATE_LIMIT_RETRIES = 3
@@ -50,9 +51,11 @@ export class LarkApiError extends Error {
 export const isLarkTokenExpiredError = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code !== null && TOKEN_EXPIRED_CODES.has(error.code)
 
+export const isLarkAuthErrorCode = (code: number): boolean => AUTH_ERROR_CODES.has(code)
+
 export const isLarkAuthError = (error: unknown): boolean =>
   error instanceof LarkApiError &&
-  (error.httpStatus === 401 || (error.code !== null && AUTH_ERROR_CODES.has(error.code)))
+  (error.httpStatus === 401 || (error.code !== null && isLarkAuthErrorCode(error.code)))
 
 export function isLarkPermissionPendingError(error: unknown): boolean {
   if (!(error instanceof LarkApiError)) {
@@ -131,7 +134,7 @@ export class LarkHttpTransport {
       /\/+$/,
       ''
     )
-    this.fetchImpl = options.fetchImpl ?? fetch
+    this.fetchImpl = options.fetchImpl ?? mainSessionFetch
     this.now = options.now ?? Date.now
     this.sleep = options.sleep ?? defaultSleep
     this.maxRateLimitRetries = options.maxRateLimitRetries ?? DEFAULT_MAX_RATE_LIMIT_RETRIES

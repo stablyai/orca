@@ -75,6 +75,23 @@ export async function readdGuard(
   }
 }
 
+/** What a turn end keeps out of the lines it added: those a change took out after `version`, back
+ *  from a copy the agent read before (their removal is in history), then what `guard` keeps out of
+ *  the rest. */
+export function turnEndKeepOut(
+  record: Pick<BotMemoryRecord, 'removedSince'>,
+  { botId }: { botId: string },
+  version: number,
+  guard: ((added: string[]) => Promise<string[]>) | undefined
+): (added: string[]) => Promise<string[]> {
+  return async (added) => {
+    const removed = record.removedSince(botId, version, added)
+    const out = new Set(removed)
+    const rest = added.filter((line) => !out.has(line))
+    return [...removed, ...(guard && rest.length > 0 ? await guard(rest) : [])]
+  }
+}
+
 /** Files lines a turn end kept out into memory/archive.md, so none is lost; false when it can't. */
 export async function fileKeptOutLines(
   fs: GuardFilesystem,

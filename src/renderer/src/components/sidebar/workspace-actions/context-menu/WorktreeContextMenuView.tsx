@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react'
+import React, { useEffect, useId, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { prefetchCloudWorkspaceRecord } from '@/components/orca-cloud/use-cloud-workspace-record'
@@ -16,6 +16,9 @@ import {
   shouldUseNativeContextMenu
 } from './worktree-context-menu-policy'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
+import { AgentRowMenuTargetContext, type AgentRowMenuTarget } from './agent-row-menu-target'
+
+const AGENT_ROW_MENU_OPEN_ATTR = 'data-agent-row-menu-open'
 
 const LazyWorktreeContextMenuPopup = lazyWithRetry(
   () =>
@@ -47,6 +50,16 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
   const isCloud = useIsCloudHostRow(worktree)
   const portalScope = useId()
   const [openedFromAgentRow, setOpenedFromAgentRow] = useState(false)
+  // Match by event (capture and portal opens order the report differently); outlives close for focus return.
+  const [openEvent, setOpenEvent] = useState<Event | null>(null)
+  const [reportedRow, reportAgentRow] = useState<AgentRowMenuTarget | null>(null)
+  const matchedRow = reportedRow?.event === openEvent ? reportedRow : null
+  const agentRow = menuOpen ? matchedRow : null
+  useEffect(() => {
+    const row = agentRow?.element
+    row?.setAttribute(AGENT_ROW_MENU_OPEN_ATTR, '')
+    return () => row?.removeAttribute(AGENT_ROW_MENU_OPEN_ATTR)
+  }, [agentRow])
   const hasOpenedPopup = useLatchedOpen(
     menuOpen || model.createGroupDialogOpen || Boolean(model.parentPicker)
   )
@@ -57,6 +70,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
     setDeveloperMenuRevealed(event.altKey)
     setOpenedFromAgentRow(fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target))
+    setOpenEvent(event.nativeEvent)
     setContextWorktrees(
       fromPortal ? [worktree] : (onContextMenuSelect?.(event) ?? effectiveSelectedWorktrees)
     )
@@ -69,6 +83,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     <div
       ref={scopeRef}
       className="relative"
+      data-agent-row-menu-scope={agentRow ? '' : undefined}
       {...{ [WORKTREE_CONTEXT_MENU_SCOPE_ATTR]: 'worktree' }}
       // The cloud menu's Share and link rows need the team's record: fetch it while the pointer is
       // on the row, so it's there when the menu opens (cached; a fresh one isn't fetched again).
@@ -106,11 +121,19 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
       }}
     >
       <WorktreeContextMenuPortalScope.Provider value={portalScope}>
-        {children}
+        <AgentRowMenuTargetContext.Provider value={reportAgentRow}>
+          {children}
+        </AgentRowMenuTargetContext.Provider>
       </WorktreeContextMenuPortalScope.Provider>
       {hasOpenedPopup ? (
         <React.Suspense fallback={null}>
-          <LazyWorktreeContextMenuPopup model={model} openedFromAgentRow={openedFromAgentRow} />
+          <LazyWorktreeContextMenuPopup
+            model={model}
+            openedFromAgentRow={openedFromAgentRow}
+            agentRow={matchedRow}
+            // Keyboard-opened contextmenu events carry no pointer type.
+            openedFromKeyboard={openEvent instanceof PointerEvent && openEvent.pointerType === ''}
+          />
         </React.Suspense>
       ) : null}
     </div>

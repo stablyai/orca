@@ -1,6 +1,7 @@
 import type {
   AgentJournalApprovalItem,
   AgentJournalItemBody,
+  AgentJournalPromptCancelCause,
   AgentJournalPromptOption,
   AgentJournalQuestion,
   AgentJournalQuestionItem,
@@ -19,7 +20,8 @@ const JOURNAL_PROMPT_TEXT_LIMITS = { inlineHeadBytes: 128 * 1024 }
 const JOURNAL_PROMPT_ID_MAX_BYTES = 1024
 
 export function cancelledJournalPromptBody(
-  body: AgentJournalItemBody
+  body: AgentJournalItemBody,
+  cancelCause: AgentJournalPromptCancelCause
 ): AgentJournalApprovalItem | AgentJournalQuestionItem | null {
   if (body.kind !== 'approval' && body.kind !== 'question') {
     return null
@@ -31,7 +33,8 @@ export function cancelledJournalPromptBody(
       state: 'cancelled',
       selectedOptionId: null,
       resolvedBy: null,
-      resolvedAt: null
+      resolvedAt: null,
+      cancelCause
     }
   }
 }

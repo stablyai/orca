@@ -68,7 +68,12 @@ afterEach(() => {
 
 describe('Option shows the trash on cloud rows', () => {
   it('the gate: a cloud primary is deletable, a local primary is not', () => {
-    const held = { deleteModifierPressed: true, isDeleting: false, isRuntimeUnreachable: false }
+    const held = {
+      deleteModifierPressed: true,
+      isDeleting: false,
+      isRuntimeUnreachable: false,
+      isRenaming: false
+    }
     expect(canShowWorkspaceDeleteQuickAction({ ...held, isMainWorktree: true })).toBe(false)
     expect(
       canShowWorkspaceDeleteQuickAction({ ...held, isMainWorktree: true, cloudPrimary: true })
@@ -97,7 +102,8 @@ describe('Option shows the trash on cloud rows', () => {
         isDeleting: false,
         isMainWorktree: true,
         cloudPrimary: true,
-        isRuntimeUnreachable: false
+        isRuntimeUnreachable: false,
+        isRenaming: false
       })
     ).toBe(false)
     expect(
@@ -106,7 +112,8 @@ describe('Option shows the trash on cloud rows', () => {
         isDeleting: true,
         isMainWorktree: true,
         cloudPrimary: true,
-        isRuntimeUnreachable: false
+        isRuntimeUnreachable: false,
+        isRenaming: false
       })
     ).toBe(false)
   })

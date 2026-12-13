@@ -70,6 +70,12 @@ function stopPluginsAndSessions(
   core.pluginUpdateReviewNotices = null
   const pluginHostShutdown = core.pluginService?.dispose() ?? Promise.resolve()
   const codexBackfillRecoveryShutdown = Promise.all([
+    import('../codex/history/rollouts/codex-session-ledger-cache').then(
+      ({ auditCoverageCache, healCache }) => {
+        auditCoverageCache.reset()
+        healCache.reset()
+      }
+    ),
     import('../codex/history/index/codex-state-db-backfill-recovery').then(
       ({ stopCodexStateDbBackfillRecoveries }) => stopCodexStateDbBackfillRecoveries()
     ),

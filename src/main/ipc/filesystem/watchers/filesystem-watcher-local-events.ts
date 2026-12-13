@@ -53,25 +53,24 @@ const directoryStatSlots = new PrioritySemaphore(DIRECTORY_STAT_CONCURRENCY)
 function coalesceEvents(
   raw: WatcherEvent[]
 ): { type: 'create' | 'update' | 'delete'; path: string }[] {
-  const lastByPath = new Map<string, { type: 'create' | 'update' | 'delete'; index: number }>()
+  const lastByPath = new Map<string, WatcherEvent['type']>()
   const deleteBeforeCreate = new Set<string>()
 
-  for (let i = 0; i < raw.length; i++) {
-    const evt = raw[i]
+  for (const evt of raw) {
     const p = normalizeWatcherEventPath(evt.path)
     const prev = lastByPath.get(p)
 
     if (prev) {
-      if (prev.type === 'delete' && evt.type === 'create') {
+      if (prev === 'delete' && evt.type === 'create') {
         deleteBeforeCreate.add(p)
       }
-      if (prev.type === 'create' && evt.type === 'delete' && !deleteBeforeCreate.has(p)) {
+      if (prev === 'create' && evt.type === 'delete' && !deleteBeforeCreate.has(p)) {
         lastByPath.delete(p)
         continue
       }
     }
 
-    lastByPath.set(p, { type: evt.type, index: i })
+    lastByPath.set(p, evt.type)
 
     // Later events can supersede delete→create; do not retain its stale delete.
     if (evt.type !== 'create' && deleteBeforeCreate.has(p)) {
@@ -85,8 +84,8 @@ function coalesceEvents(
     result.push({ type: 'delete', path: p })
   }
 
-  for (const [p, entry] of lastByPath) {
-    result.push({ type: entry.type, path: p })
+  for (const [path, type] of lastByPath) {
+    result.push({ type, path })
   }
 
   return result
@@ -146,7 +145,8 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
     root.batch.timer = null
   }
   const overflowed = root.batch.overflowed
-  const rawEvents = root.batch.events.splice(0)
+  const rawEvents = root.batch.events
+  root.batch.events = []
   root.batch.overflowed = false
   root.batch.lastFlushAt = Date.now()
   root.batch.flushing = { events: rawEvents, overflowed }

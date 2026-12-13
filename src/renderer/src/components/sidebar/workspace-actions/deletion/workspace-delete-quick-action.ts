@@ -100,12 +100,15 @@ export function canShowWorkspaceDeleteQuickAction(args: {
    */
   cloudPrimary?: boolean
   isRuntimeUnreachable: boolean
+  isRenaming: boolean
 }): boolean {
   // Why: an unreachable paired host cannot delete, and its placeholder rows never report a main worktree.
   // An Orca Cloud workspace's own row stays deletable: the cloud destroys the sandbox, not the host.
+  // While renaming, the button would sit over the rename input's end (Option also types dead keys).
   return (
     args.deleteModifierPressed &&
     !args.isDeleting &&
-    (args.cloudPrimary === true || (!args.isMainWorktree && !args.isRuntimeUnreachable))
+    (args.cloudPrimary === true || (!args.isMainWorktree && !args.isRuntimeUnreachable)) &&
+    !args.isRenaming
   )
 }

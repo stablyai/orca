@@ -23,6 +23,18 @@ import {
 import { listVisibleWorktreeGraphSharedStrict } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { annotateSparseCheckoutStatus } from '../../git/worktrees/catalog/worktree-listing'
 
+export const UNAVAILABLE_ROOT_BACKOFF_BASE_MS = 60_000
+export const MAX_UNAVAILABLE_ROOT_BACKOFF_MS = 15 * 60_000
+export const MAX_UNAVAILABLE_ROOT_BACKOFF_EXPONENT = 4
+
+export function computeUnavailableRootBackoffMs(consecutiveFailures: number): number {
+  const exponent = Math.min(
+    Math.max(0, consecutiveFailures - 1),
+    MAX_UNAVAILABLE_ROOT_BACKOFF_EXPONENT
+  )
+  return Math.min(MAX_UNAVAILABLE_ROOT_BACKOFF_MS, UNAVAILABLE_ROOT_BACKOFF_BASE_MS * 2 ** exponent)
+}
+
 // An unmounted volume can expose an empty mount directory without Git metadata.
 export function isUnavailableWorktreeCatalogRoot(error: unknown): boolean {
   return (

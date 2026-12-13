@@ -141,7 +141,8 @@ export function initializeMainProcessObservers(store: Store): void {
     trackRustNativeDaemonLaunch({
       daemon: 'terminal_host',
       outcome: status.outcome,
-      reason: status.reason
+      reason: status.reason,
+      ...(status.detail ? { detail: status.detail } : {})
     })
   }
   setRustPtyHostLaunchObserver(reportMainRustPtyHostLaunch)

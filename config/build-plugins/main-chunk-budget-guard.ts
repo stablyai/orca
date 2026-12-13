@@ -121,7 +121,7 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   // Carries the shared packed-worker-zodfree bucket, which grew ~15 KB with the GitHub cache writer
   // (#60825: 2.86 s of sync SQLite off main); splitting that bucket per consumer is the real lever.
   'profile-state-writer-worker-entry': 1040 * 1024,
-  // Orca Cloud: these two sit closest to 1 MiB, and cloud's stored-key redaction (redactor,
+  // Orca Cloud: this one sits closest to 1 MiB, and cloud's stored-key redaction (redactor,
   // crash-report-redaction, redacted-secret-values) rides the shared zod-free bucket into every
   // zod-free worker (~4.5 KB). Workers redact before the transport, so the patterns belong there.
   'codex-project-trust-worker-entry': 1032 * 1024,
@@ -131,8 +131,8 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'github-cache-writer-worker-entry': 1024 * 1024,
   'parcel-watcher-process-entry': 1024 * 1024,
   'wsl-transcript-fs-process-entry': 1024 * 1024,
-  // Orca Cloud: see codex-project-trust-worker-entry.
-  'stt-worker': 1032 * 1024
+  // Own packed-worker-stt bucket (~38 KB closure); keep it off the shared zod-free bucket.
+  'stt-worker': 128 * 1024
 }
 
 const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<

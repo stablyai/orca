@@ -26,7 +26,8 @@ export type VisibleWorktreeOptions = {
   filterRepoIds: readonly string[]
   showSleepingWorkspaces: boolean
   tabsByWorktree: Record<string, Pick<TerminalTab, 'id'>[]> | null
-  ptyIdsByTabId: Record<string, string[]> | null
+  ptyIdsByTabId?: Record<string, string[]> | null
+  worktreeIdsWithLivePty?: ReadonlySet<string>
   browserTabsByWorktree?: Record<string, { id: string }[]> | null
   /** Workspaces whose browser tabs Sleep put to rest: those tabs are not activity. */
   asleepBrowserWorktreeIds?: Record<string, number>
@@ -132,6 +133,7 @@ export function computeVisibleWorktrees(
     facts: buildDesktopWorkspaceRowFactReader(opts),
     worktreeLineageById: opts.worktreeLineageById,
     lineageParentIdentities: opts.lineageParentIdentities,
+    isFolderProjectAnchor: opts.hiddenProjects.isFolderProjectAnchor,
     filterRepoIds: opts.filterRepoIds,
     injectLineageAncestors: opts.injectLineageAncestors,
     preserveLineageParentOrder: opts.preserveLineageParentOrder,

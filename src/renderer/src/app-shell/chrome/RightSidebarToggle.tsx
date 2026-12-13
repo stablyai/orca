@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -7,10 +8,11 @@ import { useAppStore } from '../../store'
 import { useBotForWorkspace } from '../../components/bots/bot-workspace'
 import { useBotNeedsYouCount, useBotNow } from '../../components/bots/use-bot-now'
 import { selectVmBuildSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { appStoreActions } from '@/store/actions'
 
-export function RightSidebarToggle(): React.JSX.Element {
+export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.Element {
   const t = useTranslate()
-  const toggleRightSidebar = useAppStore((s) => s.toggleRightSidebar)
+  const toggleRightSidebar = appStoreActions.toggleRightSidebar
   const rightSidebarShortcutLabel = useShortcutLabel('sidebar.right.toggle')
   const open = useAppStore((s) => s.rightSidebarOpen)
   // A build sheet keeps the sidebar closed (it has no workspace to show yet), so say why instead of doing nothing.
@@ -60,4 +62,4 @@ export function RightSidebarToggle(): React.JSX.Element {
       </TooltipContent>
     </Tooltip>
   )
-}
+})

@@ -10,7 +10,11 @@ import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quo
 import { wslAwareSpawn } from '../../git/command-runner/host-routing/wsl-aware-spawn'
 import { AGENT_PANE_HOOK_ENV_KEYS } from '../../ipc/pty/host-env/spawn-env-keys'
 import { processEnvWithoutAgentSession } from '../../../shared/agent-launch/startup/parent-agent-session-env'
-import { spawnSupervisedAgent } from './source-control-supervised-agent-spawn'
+import {
+  nativeAgentLookupOptions,
+  spawnSupervisedAgent
+} from './source-control-supervised-agent-spawn'
+import { resolveGuestNativeProgramAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type {
   SourceControlAgentSpawnInput,
   SpawnedSourceControlAgentProcess,
@@ -50,6 +54,20 @@ function buildWslLauncherEnv(explicitEnv: NodeJS.ProcessEnv | undefined): NodeJS
   return env
 }
 
+/** The executable a native spawn of `input.binary` would run, found off the main thread; null when
+ *  there is none. Windows also accepts Store aliases, which process-host's PATH walk launches. */
+export async function findSourceControlAgentBinary(
+  input: Pick<SourceControlAgentSpawnInput, 'binary' | 'cwd' | 'env' | 'useCwdForNative'> & {
+    signal?: AbortSignal
+  }
+): Promise<string | null> {
+  const found = await resolveGuestNativeProgramAsync(input.binary, {
+    ...nativeAgentLookupOptions(input, input.env ?? processEnvWithoutAgentSession()),
+    signal: input.signal
+  })
+  return found !== null && isAbsolute(found) ? found : null
+}
+
 export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {
   const wslDistro = input.preparation
     ? wslDistroForCommand(input.cwd, input.wslDistro)
@@ -64,9 +82,19 @@ export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {
   spawnEnv[ORCA_AGENT_HOOKS_DISABLED_ENV] = '1'
   if (process.platform === 'win32' && wslDistro) {
     // Apply command assignments after guest login-shell setup, never to the Windows launcher.
-    const assignments = Object.entries(input.commandEnv ?? {})
-      .filter(([key]) => !BACKGROUND_HOOK_ENV_KEYS.has(key))
-      .map(([key, value]) => `${key}=${value}`)
+    const commandEntries = Object.entries(input.commandEnv ?? {}).filter(
+      ([key]) => !BACKGROUND_HOOK_ENV_KEYS.has(key)
+    )
+    // Export safe POSIX assignments in-shell so login-shell functions (e.g. `claude()`) remain callable instead of bypassing lookup via /usr/bin/env.
+    const shellExportable = commandEntries.every(
+      ([key, value]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && !/[\0\r\n]/.test(value)
+    )
+    const exportStatements = shellExportable
+      ? commandEntries.map(([key, value]) => `command export ${key}=${quotePosixShell(value)}`)
+      : []
+    const assignments = shellExportable
+      ? []
+      : commandEntries.map(([key, value]) => `${key}=${value}`)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WSL spawn pipes both output streams and supplies the configured stdin stream.
     return wslAwareSpawn(
       assignments.length ? '/usr/bin/env' : input.binary,
@@ -85,6 +113,7 @@ export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {
         wslShellCommand: [
           `command unset ${AGENT_PANE_HOOK_ENV_KEYS.join(' ')}`,
           `command export ${ORCA_AGENT_HOOKS_DISABLED_ENV}=1`,
+          ...exportStatements,
           quotePosixShell(assignments.length ? '/usr/bin/env' : input.binary)
         ].join(' && '),
         ...(input.preparation ? { preparation: input.preparation } : {})
@@ -109,7 +138,7 @@ function spawnWindowsAgent(
   // An absolute path is already resolved, so skip the sync PATH walk on the main thread.
   const resolvedBinary = isAbsolute(input.binary)
     ? input.binary
-    : resolveCliCommand(input.binary, { pathEnv: spawnEnv.PATH ?? spawnEnv.Path ?? null })
+    : resolveCliCommand(input.binary, nativeAgentLookupOptions(input, spawnEnv))
   // #28768: let process-host resolve npm shims as node + script so multiline argv survives.
   return spawnProcess({
     program: resolvedBinary,
