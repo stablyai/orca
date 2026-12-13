@@ -7,7 +7,15 @@ import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-la
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { recordDraft, tabBucketDraft } from '@/store/record-transitions/keyed-record-transitions'
 
-type RowBindingState = Pick<AppState, 'tabsByWorktree' | 'ptyIdsByTabId' | 'terminalLayoutsByTabId'>
+type RowBindingState = Pick<
+  AppState,
+  | 'tabsByWorktree'
+  | 'ptyIdsByTabId'
+  | 'terminalLayoutsByTabId'
+  | 'activeWorktreeId'
+  | 'groupsByWorktree'
+  | 'unifiedTabsByWorktree'
+>
 
 const sameIds = (a: readonly string[] | undefined, b: readonly string[]): boolean =>
   (a?.length ?? 0) === b.length && b.every((id, index) => a?.[index] === id)
@@ -28,28 +36,47 @@ function livePanesByTabId(
   return live
 }
 
-/** Each tab's terminals the frames name as slept: the server stopped them, so none is live. */
+/** Per tab with a slept pane: the terminals it no longer runs, or `all` when every pane sleeps. */
 function sleptPtyIdsByTabId(
   layout: WorkspaceLayoutCache[string],
   layouts: RowBindingState['terminalLayoutsByTabId']
-): Map<string, Set<string>> {
-  const slept = new Map<string, Set<string>>()
+): Map<string, Set<string> | 'all'> {
+  const slept = new Map<string, Set<string> | 'all'>()
   for (const tab of layout.tabs) {
-    for (const pane of tab.terminal?.panes ?? []) {
-      if (pane.status !== 'sleeping') {
-        continue
-      }
-      const ids = slept.get(tab.entityId) ?? new Set<string>()
-      const boundPtyId = layouts[tab.entityId]?.ptyIdsByLeafId?.[pane.leafId]
-      for (const ptyId of [pane.ptyId, boundPtyId]) {
+    const panes = tab.terminal?.panes ?? []
+    const sleeping = panes.filter((pane) => pane.status === 'sleeping')
+    if (sleeping.length === 0) {
+      continue
+    }
+    // A pane's binding may already be gone from the frame and layout, so a fully slept tab drops all.
+    if (sleeping.length === panes.length) {
+      slept.set(tab.entityId, 'all')
+      continue
+    }
+    const ids = new Set<string>()
+    for (const pane of sleeping) {
+      for (const ptyId of [pane.ptyId, layouts[tab.entityId]?.ptyIdsByLeafId?.[pane.leafId]]) {
         if (ptyId) {
           ids.add(ptyId)
         }
       }
-      slept.set(tab.entityId, ids)
     }
+    slept.set(tab.entityId, ids)
   }
   return slept
+}
+
+/** As the terminal overlay decides: the active workspace's tab that is its group's active tab. */
+function isTabShown(state: RowBindingState, key: string, tabId: string): boolean {
+  if (state.activeWorktreeId !== key) {
+    return false
+  }
+  const groups = state.groupsByWorktree[key] ?? []
+  return (state.unifiedTabsByWorktree[key] ?? []).some(
+    (tab) =>
+      tab.entityId === tabId &&
+      groups.some((group) => group.id === tab.groupId && group.activeTabId === tab.id)
+  )
 }
 
 /** The rows and binding lists of `keys` as the frames bind them; empty when they already are. */
@@ -78,13 +105,15 @@ export function frameRowLiveBindingsPatch(
       const panes = live.get(row.id)
       if (!panes) {
         // The layout's leaf bindings stay as the wake hint; only the live record drops a slept terminal.
+        // A shown pane keeps it: losing its binding reconnects the pane, and a shown slept pane wakes on connect.
         const sleptIds = slept.get(row.id)
         const current = state.ptyIdsByTabId[row.id]
-        if (sleptIds && current?.some((id) => sleptIds.has(id))) {
-          ptyIdsByTabId.set(
-            row.id,
-            current.filter((id) => !sleptIds.has(id))
-          )
+        if (!sleptIds || !current?.length || isTabShown(state, key, row.id)) {
+          return
+        }
+        const next = sleptIds === 'all' ? [] : current.filter((id) => !sleptIds.has(id))
+        if (next.length < current.length) {
+          ptyIdsByTabId.set(row.id, next)
         }
         return
       }

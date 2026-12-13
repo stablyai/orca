@@ -35,7 +35,10 @@ describe('frameRowLiveBindingsPatch', () => {
     const state = {
       tabsByWorktree: { ws: [row('held'), row('free')] },
       ptyIdsByTabId: { held: ['pty-window'] },
-      terminalLayoutsByTabId: {}
+      terminalLayoutsByTabId: {},
+      activeWorktreeId: null,
+      groupsByWorktree: {},
+      unifiedTabsByWorktree: {}
     }
     const patch = frameRowLiveBindingsPatch(state, cache, ['ws'], (_key, tabId) => tabId === 'held')
 
@@ -46,7 +49,7 @@ describe('frameRowLiveBindingsPatch', () => {
     expect(patch.ptyIdsByTabId).toEqual({ held: ['pty-window'], free: ['pty-free'] })
   })
 
-  it('drops a slept pane from the live record but keeps its layout binding as the wake hint', () => {
+  it('drops a slept pane from the live record, unless shown, and keeps its layout binding as the wake hint', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same minimal layout, with the server's sleeping mark.
     const sleptCache = {
       ws: {
@@ -73,12 +76,24 @@ describe('frameRowLiveBindingsPatch', () => {
     const state = {
       tabsByWorktree: { ws: [{ ...row('free'), ptyId: 'pty-free' }] },
       ptyIdsByTabId: { free: ['pty-free'] },
-      terminalLayoutsByTabId: layouts
+      terminalLayoutsByTabId: layouts,
+      activeWorktreeId: null,
+      groupsByWorktree: {},
+      unifiedTabsByWorktree: {}
     }
     const patch = frameRowLiveBindingsPatch(state, sleptCache, ['ws'])
 
     expect(patch.ptyIdsByTabId).toEqual({ free: [] })
     expect(patch.tabsByWorktree).toBeUndefined()
     expect(patch).not.toHaveProperty('terminalLayoutsByTabId')
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the ids the shown check reads.
+    const shown = {
+      ...state,
+      activeWorktreeId: 'ws',
+      groupsByWorktree: { ws: [{ id: 'g', activeTabId: 'u-free' }] },
+      unifiedTabsByWorktree: { ws: [{ id: 'u-free', entityId: 'free', groupId: 'g' }] }
+    } as unknown as typeof state
+    expect(frameRowLiveBindingsPatch(shown, sleptCache, ['ws']).ptyIdsByTabId).toBeUndefined()
   })
 })

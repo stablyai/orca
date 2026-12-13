@@ -7,9 +7,12 @@
  * Then, with the switch on and off: showing a slept server pane and typing into it wakes its terminal,
  * and the keys typed during the wake reach the woken terminal once, in order.
  *
- * A pane slept by another client stops counting as a live terminal on the desktop, so the workspace
- * dims and Hide sleeping drops its row; waking the pane brings the row back.
+ * A pane slept by another client while the desktop shows another workspace stops counting as a live
+ * terminal there, so the workspace dims and Hide sleeping drops its row; waking the pane brings it back.
  */
+import { mkdtempSync, rmSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/orca-app'
 import {
@@ -161,6 +164,7 @@ test.describe('a slept server pane', () => {
     const host = await launchHeadlessPairedRuntimeHost()
     const client = await launchPairedElectronClient(host.offer, testInfo, 'slept-pane-sidebar')
     const { page } = client
+    const awayDir = mkdtempSync(path.join(os.tmpdir(), 'orca-slept-pane-away-'))
     try {
       const added = await host.client.call<{ repo: { id: string } }>('repo.add', {
         path: testRepoPath,
@@ -169,9 +173,16 @@ test.describe('a slept server pane', () => {
       const worktreeId = await waitForWorktree(host, added.result.repo.id)
       const slept = await createServerTerminal(host, worktreeId)
       await showServerTab(page, client.environmentId, worktreeId, slept.webTabId)
-      // The desktop moves to another tab, so the slept pane has no attached view to report its exit.
       const other = await createServerTerminal(host, worktreeId)
       await showServerTab(page, client.environmentId, worktreeId, other.webTabId)
+      // A shown slept pane keeps its binding (it would wake on reconnect), so the desktop looks elsewhere.
+      const away = await host.client.call<{ repo: { id: string } }>('repo.add', {
+        path: awayDir,
+        kind: 'folder'
+      })
+      const awayId = await waitForWorktree(host, away.result.repo.id)
+      const awayTab = await createServerTerminal(host, awayId)
+      await showServerTab(page, client.environmentId, awayId, awayTab.webTabId)
       // The new-style card draws the sleeping dim; a folder workspace is the default-branch row,
       // which Hide sleeping keeps unless told otherwise.
       await page.evaluate(async () => {
@@ -228,6 +239,7 @@ test.describe('a slept server pane', () => {
     } finally {
       await client.dispose()
       await host.dispose()
+      rmSync(awayDir, { recursive: true, force: true })
     }
   })
 })
@@ -274,16 +286,10 @@ for (const [switchName, owner] of SWITCH_SETTINGS) {
           await sleepOnServer(host, worktreeId)
         }
         await expect
-          .poll(
-            async () =>
-              (
-                await host.client.call<{ totalCount: number }>('terminal.list', {
-                  worktree: `id:${worktreeId}`,
-                  requireFreshPtyLiveness: true
-                })
-              ).result.totalCount,
-            { timeout: 30_000, message: 'the server terminal never slept' }
-          )
+          .poll(() => serverTerminalCount(host, worktreeId), {
+            timeout: 30_000,
+            message: 'the server terminal never slept'
+          })
           .toBe(0)
 
         await showServerTab(client.page, client.environmentId, worktreeId, slept.webTabId)
