@@ -225,6 +225,40 @@ describe('OpenCode background shell tasks', () => {
     ])
   })
 
+  it('promotes a late receipt naming the external id of a handed-off unverifiable task evicted from the settled alias cache', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    startCall(h, 'call_bg', { command: 'gh run watch', background: true }, 100)
+    h.apply(h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 200), 200)
+    h.taskBlocks(shellUpdate('call_bg', { status: 'running', shellID: 'sh_1' }), 300)
+    h.update(chunk('msg_wake', 'Done.'), 400)
+    expect(h.blocks(h.apply(h.translator.endAgentTurn(450), 450))).toMatchObject([
+      { taskId: 'call_bg', state: 'unverifiable', settledAt: 450 }
+    ])
+
+    // Evict call_bg from the 128-entry settled caches (block and sh_1 alias) with handed-off completions.
+    for (let i = 0; i < 129; i++) {
+      const at = 500 + i * 10
+      h.translator.openPrompt(`msg_churn_${i}`, at)
+      startCall(h, `call_${i}`, { command: `job ${i}`, background: true }, at + 1)
+      h.apply(
+        h.translator.promptResult(`msg_churn_${i}`, { stopReason: 'end_turn' }, at + 2),
+        at + 2
+      )
+      h.update(shellUpdate(`call_${i}`, { status: 'running', shellID: `sh_${i + 2}` }), at + 3)
+      h.update(
+        shellUpdate(`call_${i}`, { shellID: `sh_${i + 2}`, status: 'completed', exit: 0 }),
+        at + 4
+      )
+    }
+    expect(
+      h.taskBlocks(
+        shellUpdate('call_poll', { shellID: 'sh_1', status: 'completed', exit: 0 }),
+        2_000
+      )
+    ).toMatchObject([{ taskId: 'call_bg', state: 'done', label: 'gh run watch', settledAt: 2_000 }])
+  })
+
   it('removes only shells acknowledged as stopped without waiting for a reactive wake', () => {
     const h = createHarness()
     h.translator.openPrompt('msg-1', 10)

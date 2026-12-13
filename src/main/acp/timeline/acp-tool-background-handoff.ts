@@ -54,6 +54,8 @@ export class AcpToolBackgroundHandoff {
   /** Maps external background ids (e.g. OpenCode shellID) to handed-off call ids; active never evict. */
   private readonly aliases = new Map<string, string>()
   private readonly settledAliases = new BoundedMap<string, string>({ maxEntries: 128 })
+  // Unverifiable aliases mirror the timeline's 128 settled + 512 provisional block retention.
+  private readonly provisionalAliases = new BoundedMap<string, string>({ maxEntries: 640 })
 
   /** Close a running call as launched and record its matching background task. */
   handoff(
@@ -132,18 +134,26 @@ export class AcpToolBackgroundHandoff {
     return this.pruneExpiredUnverified(now)
   }
 
-  private retireAliases(taskId: string): void {
+  private retireAliases(taskId: string, provisional: boolean): void {
+    const retained = provisional ? this.provisionalAliases : this.settledAliases
+    const source = provisional ? this.settledAliases : this.provisionalAliases
     for (const [ext, target] of this.aliases) {
       if (target === taskId) {
         this.aliases.delete(ext)
-        this.settledAliases.set(ext, target)
+        retained.set(ext, target)
+      }
+    }
+    for (const [ext, target] of source.entries()) {
+      if (target === taskId) {
+        source.delete(ext)
+        retained.set(ext, target)
       }
     }
   }
 
   private settleTask(taskId: string, update: AcpBackgroundTaskUpdate, liveInTurn: boolean): void {
     this.active.delete(taskId)
-    this.retireAliases(taskId)
+    this.retireAliases(taskId, update.state === 'unverifiable')
     this.settled.set(taskId, { state: 'settled', update, liveInTurn })
   }
 
@@ -171,7 +181,9 @@ export class AcpToolBackgroundHandoff {
   }
 
   alias = (externalId: string): string | undefined =>
-    this.aliases.get(externalId) ?? this.settledAliases.peek(externalId)
+    this.aliases.get(externalId) ??
+    this.settledAliases.peek(externalId) ??
+    this.provisionalAliases.get(externalId)
 
   /** Record external settlement (e.g. reactive wake or shell receipt) so late call frames stay consistent. */
   settleExternal(update: AcpBackgroundTaskUpdate): void {
@@ -329,6 +341,7 @@ export class AcpToolBackgroundHandoff {
     this.settled.clear()
     this.aliases.clear()
     this.settledAliases.clear()
+    this.provisionalAliases.clear()
   }
 }
 
