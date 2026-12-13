@@ -528,6 +528,14 @@
       },
       "sessionHost": {
         "sshDetail": "Las páginas de este host SSH se abren en este equipo."
+      },
+      "search": {
+        "hosted": "alojado",
+        "render": "renderizar",
+        "stream": "transmisión",
+        "streaming": "transmitido",
+        "egress": "salida",
+        "traffic": "tráfico"
       }
     },
     "agents": {

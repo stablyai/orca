@@ -1508,6 +1508,14 @@
       },
       "sessionHost": {
         "sshDetail": "此 SSH 主機的頁面會在這台電腦上開啟。"
+      },
+      "search": {
+        "hosted": "託管",
+        "render": "呈現",
+        "stream": "串流",
+        "streaming": "串流傳輸",
+        "egress": "出口",
+        "traffic": "流量"
       }
     },
     "agents": {

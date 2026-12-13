@@ -1508,6 +1508,14 @@
       },
       "sessionHost": {
         "sshDetail": "Bu SSH sunucusunun sayfaları bu bilgisayarda açılır."
+      },
+      "search": {
+        "hosted": "barındırılan",
+        "render": "render",
+        "stream": "akış",
+        "streaming": "yayın",
+        "egress": "çıkış",
+        "traffic": "trafik"
       }
     },
     "agents": {

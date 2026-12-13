@@ -525,6 +525,14 @@
       },
       "sessionHost": {
         "sshDetail": "此 SSH 主机的页面会在这台电脑上打开"
+      },
+      "search": {
+        "hosted": "托管",
+        "render": "渲染",
+        "stream": "流式传输",
+        "streaming": "串流",
+        "egress": "出口",
+        "traffic": "流量"
       }
     },
     "agents": {
