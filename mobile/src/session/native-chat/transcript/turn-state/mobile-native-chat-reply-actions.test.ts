@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { mobileNativeChatReplyHasActions } from './mobile-native-chat-reply-actions'
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only the fields the function under test reads
 const said = (id: string, role: 'user' | 'assistant', text: string) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only the fields the function under test reads
   ({ id, role, blocks: [{ type: 'text', text }], timestamp: 0 }) as unknown as NativeChatMessage
 const idle = () => false
 
