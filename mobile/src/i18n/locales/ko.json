@@ -822,7 +822,6 @@
       "moreActions": "추가 작업"
     },
     "messageActionsSheet": {
-      "editAndResend": "편집 후 다시 보내기",
       "copyAndStartNewChat": "복사하고 새 채팅 시작",
       "clipboardRejected": "클립보드에서 텍스트를 거부했습니다.",
       "copyFailed": "복사 실패",

@@ -269,7 +269,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   headerScrolled: { borderBottomColor: colors.separator },
   titleText: { ...type.detailTitle, color: colors.textPrimary },
   placeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm, minWidth: 0 },
-  placeText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textSecondary },
+  placeText: { fontSize: 13, lineHeight: 18, flexShrink: 1, color: colors.textMuted },
   pillAnchor: { position: 'absolute', right: spacing.lg },
   // Home's create button, as a labelled pill: the app's one create colour.
   pill: {

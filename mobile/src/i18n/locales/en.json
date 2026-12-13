@@ -4118,7 +4118,6 @@
       "clipboardRejected": "The clipboard rejected the text.",
       "selectText": "Select text",
       "rewind": "Rewind to here",
-      "editAndResend": "Edit & resend",
       "copyAndStartNewChat": "Copy & start new chat"
     },
     "notice": {
