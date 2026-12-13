@@ -256,6 +256,13 @@ export function collectLeftNavigationPluginPanels(
   return collectActivePluginPanels(plugins).filter((panel) => panel.placement === 'left-navigation')
 }
 
+/** The live left-navigation panels' tab keys as one string, so a subscription compares a primitive. */
+export function selectLeftNavigationPanelKeys(plugins: readonly PluginHostListEntry[]): string {
+  return collectLeftNavigationPluginPanels(plugins)
+    .map((panel) => panel.tabKey)
+    .join(',')
+}
+
 // The navigation history asks this for Back/Forward; see plugin-page-route-liveness.
 registerPluginPageRouteLiveness((tabKey) =>
   collectLeftNavigationPluginPanels(usePluginPanelsStore.getState().plugins).some(

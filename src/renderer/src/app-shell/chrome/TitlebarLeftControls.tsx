@@ -18,6 +18,7 @@ import {
 } from '@/store/slices/ui/workspace-navigation-history'
 import { useShortcutLabel } from '../../lib/keyboard/useShortcutLabel'
 import { useAppStore } from '../../store/index'
+import { usePluginPanelsStore } from '../../store/plugins/catalog/plugin-contribution-catalog'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { selectAppRailVisible } from '../../components/app-rail/app-rail-layout'
 import { hasCustomTitleBar, hasMacTrafficLights } from './app-window-chrome'
@@ -90,6 +91,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
   const t = useTranslate()
   const toggleSidebar = useAppStore((s) => s.toggleSidebar)
   const updateSettings = useAppStore((s) => s.updateSettings)
+  // Why subscribe: a plugin page in history is live only while the plugin list offers it, and that list is its own store.
+  usePluginPanelsStore((s) => s.plugins)
   const canGoBackWorktree = useAppStore(canGoBackWorktreeHistory)
   const canGoForwardWorktree = useAppStore(canGoForwardWorktreeHistory)
   const leftSidebarShortcutLabel = useShortcutLabel('sidebar.left.toggle')

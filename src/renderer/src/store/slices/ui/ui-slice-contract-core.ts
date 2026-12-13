@@ -241,6 +241,12 @@ export type UISliceCore = {
   closeMobilePage: () => void
   openPluginsPage: () => void
   closePluginsPage: () => void
+  /** Shows a plugin page (its route is the panel's tab key) and records the visit for Back/Forward. */
+  openPluginPage: (tabKey: `plugin:${string}`) => void
+  /** Leaves the plugin page on screen: back to the Plugins page that opened it, else one step back in history. */
+  closePluginPage: () => void
+  /** The plugin page the Plugins page opened, and the history step of that visit; Plugins itself is not in history. */
+  pluginPageOpenedFromPlugins: { tabKey: string; historyIndex: number } | null
   setNewWorkspaceDraft: (draft: NonNullable<UISliceCore['newWorkspaceDraft']>) => void
   clearNewWorkspaceDraft: () => void
   pendingRevealWorktree: PendingSidebarWorktreeReveal | null

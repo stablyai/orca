@@ -12,7 +12,9 @@ const mocks = vi.hoisted(() => {
 })
 
 vi.mock('@/store/plugins/catalog/plugin-contribution-catalog', () => ({
-  useLeftNavigationPluginPanels: () => mocks.panels
+  useLeftNavigationPluginPanels: () => mocks.panels,
+  usePluginPanelsStore: (select: (state: { fetchStatus: string }) => unknown) =>
+    select({ fetchStatus: 'ready' })
 }))
 
 vi.mock('@/components/right-sidebar/plugin-panels/PluginPanel', () => ({

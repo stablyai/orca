@@ -22,6 +22,8 @@ export type PluginSystemSettings = {
   pluginExternalHostGrants?: Record<string, string[]>
   /** Only toggles the app rail's Plugins page; Plugins stay reachable from Settings. */
   showPluginsButton?: boolean
+  /** Tab keys of plugin `page` panels the person hid from the app rail; the plugin stays enabled. */
+  hiddenPluginRailPages?: string[]
 }
 
 type PluginSystemDefaultOnSettings = Pick<

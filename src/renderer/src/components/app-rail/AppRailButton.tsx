@@ -1,6 +1,7 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { isPluginPanelTabKey } from '../../../../shared/plugins/frames/plugin-tab-key'
 
 export const APP_RAIL_ITEM_ATTRIBUTE = 'data-app-rail-item'
 
@@ -20,10 +21,14 @@ const APP_RAIL_ITEM_IDS = [
   'more',
   'account'
 ] as const
-export type AppRailItemId = (typeof APP_RAIL_ITEM_IDS)[number]
+/** Orca's own items, or a plugin page by its panel tab key. */
+export type AppRailItemId = (typeof APP_RAIL_ITEM_IDS)[number] | `plugin:${string}`
 
 export function isAppRailItemId(value: unknown): value is AppRailItemId {
-  return APP_RAIL_ITEM_IDS.some((id) => id === value)
+  return (
+    APP_RAIL_ITEM_IDS.some((id) => id === value) ||
+    (typeof value === 'string' && isPluginPanelTabKey(value))
+  )
 }
 
 type AppRailButtonProps = Omit<React.ComponentProps<'button'>, 'id'> & {

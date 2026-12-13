@@ -18,6 +18,7 @@ import { resolveVisibleWorkspaceHostIds } from '../../../../../shared/workspace-
 import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
 import '../../../../../shared/orca-profiles/constants'
 import type { UISlice } from './ui-slice-contract'
+import { isPluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
 import { isSafePersistedRecordKey } from '../../../../../shared/agent-session/view/pane-key-timestamp-record'
 
 export {
@@ -141,8 +142,8 @@ export function sanitizeHydratedActiveView(
   if (!isTopLevelView(value)) {
     return 'terminal'
   }
-  // Why: a paired web client reads the desktop's last view, but plugins run only in the desktop app.
-  if (value === 'plugins' && webClient) {
+  // Why: a paired web client reads the desktop's last view, but plugins (and their pages) run only in the desktop app.
+  if ((value === 'plugins' || isPluginPanelTabKey(value)) && webClient) {
     return 'terminal'
   }
   return value

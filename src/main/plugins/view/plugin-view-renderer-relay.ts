@@ -60,7 +60,8 @@ export function requestPluginViewFromRenderer(
       addFanoutListeners(webContents, ['destroyed', 'render-process-gone'], onGone)
     )
     try {
-      webContents.send(PLUGIN_VIEW_REQUEST_CHANNEL, { ...body, requestId })
+      // The window gets the same deadline, so it can withdraw what it still has pending when this side gives up.
+      webContents.send(PLUGIN_VIEW_REQUEST_CHANNEL, { ...body, requestId, timeoutMs })
     } catch {
       onGone()
     }

@@ -1,5 +1,6 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
+import { isPluginPanelTabKey } from '../../../../shared/plugins/frames/plugin-tab-key'
 
 /** Matches the right sidebar's side activity bar. */
 export const APP_RAIL_WIDTH = 40
@@ -33,7 +34,9 @@ type AppRailPageState = AppRailSettingsState & Pick<UISlice, 'activeView'>
 /** A rail destination is open with the rail on: the page fills the width and the workspace list body collapses. */
 export function selectRailPageHidesWorkspaceList(state: AppRailPageState): boolean {
   return (
-    selectAppRailVisible(state) && APP_RAIL_DESTINATION_IDS.some((id) => id === state.activeView)
+    selectAppRailVisible(state) &&
+    (isPluginPanelTabKey(state.activeView) ||
+      APP_RAIL_DESTINATION_IDS.some((id) => id === state.activeView))
   )
 }
 

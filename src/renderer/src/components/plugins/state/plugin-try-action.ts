@@ -113,7 +113,9 @@ export function pluginTryAction(
   if (contributes.panels.length > 0) {
     return () => {
       const panel = livePlugins(pluginKey)[0]?.panels[0]
-      if (panel) {
+      if (panel?.placement === 'left-navigation') {
+        openPluginPanelFromSettings(panel)
+      } else if (panel) {
         fromSettingsToWorkspace(() => openPluginPanelFromSettings(panel))
       }
     }

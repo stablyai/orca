@@ -86,7 +86,11 @@ export type PluginViewReplay = {
   timeoutMs: number
 }
 
-export type PluginViewRequest = PluginViewRequestBody & { requestId: string }
+/**
+ * `timeoutMs`: how long main waits for the reply, counted from when it sent the request. The window counts the same
+ * span from when the request arrived, so both give up on one deadline and a late answer changes nothing on screen.
+ */
+export type PluginViewRequest = PluginViewRequestBody & { requestId: string; timeoutMs?: number }
 
 export type PluginViewDrawnPanel = {
   /** CSS pixels in the window's viewport. */

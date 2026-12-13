@@ -25,27 +25,32 @@ export function registerSettingsLeaveGuard(confirmLeave: ConfirmLeave): () => vo
 
 /**
  * Run `leave` only after this Settings visit approves (nothing unsaved, or Discard). Cancel, a request while a
- * confirmation is open, or an approval that arrives after the visit ended runs nothing.
+ * confirmation is open, or an approval that arrives after the visit ended runs nothing. Aborting `signal` withdraws
+ * the request: an open confirmation closes, and `leave` never runs.
  */
 export async function leaveSettingsThen(
   isOnSettings: () => boolean,
-  leave: () => void
+  leave: () => void,
+  signal?: AbortSignal
 ): Promise<void> {
   const registration = current
   if (!isOnSettings() || !registration) {
     leave()
     return
   }
-  if (pending) {
+  if (pending || signal?.aborted) {
     return
   }
   const controller = new AbortController()
+  const withdraw = (): void => controller.abort()
+  signal?.addEventListener('abort', withdraw)
   const request = { registration, controller }
   pending = request
   let approved = false
   try {
     approved = await registration.confirmLeave(controller.signal)
   } finally {
+    signal?.removeEventListener('abort', withdraw)
     if (pending === request) {
       pending = null
     }

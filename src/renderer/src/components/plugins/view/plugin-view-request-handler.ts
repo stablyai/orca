@@ -1,4 +1,7 @@
-import { pluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
+import {
+  isPluginPanelTabKey,
+  pluginPanelTabKey
+} from '../../../../../shared/plugins/frames/plugin-tab-key'
 import {
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
   PLUGIN_VIEW_NOT_SHOWN_CODE,
@@ -36,6 +39,8 @@ import { captureOpenEditor } from './plugin-view-editor-capture'
 import { planEditorShotCleanup, runEditorShotCleanup } from './plugin-view-editor-shot-cleanup'
 import { captureChrome } from './plugin-view-chrome-capture'
 import { pickWorkspaceToShow } from './plugin-view-workspace-pick'
+import { openPluginRailPage } from '@/components/app-rail/app-rail-destinations'
+import { returnToTerminalView } from '@/components/app-rail/app-rail-navigation'
 import {
   openFolderWorkspace,
   openWorkspaceFile,
@@ -53,14 +58,28 @@ const fail = (requestId: string, code: string, message: string): Failure => ({
 
 const NO_WORKSPACE_MESSAGE =
   'Orca shows plugin panels and editors beside an open workspace, and none is showing or could be selected.'
+const SETTINGS_KEPT_MESSAGE =
+  'Orca is showing Settings and kept it open, so the plugin page was not shown.'
+const SETTINGS_UNANSWERED_MESSAGE =
+  'Orca is showing Settings with unsaved changes and its question was not answered in time, so the plugin page was not shown.'
+const OPEN_EXPIRED_MESSAGE =
+  'Orca took too long to get ready, so the plugin page was not shown. Run the command again.'
+// Time for the reply to reach main before its own timeout.
+const OPEN_REPLY_MARGIN_MS = 1_500
 const NO_EDITOR_WORKSPACE_MESSAGE =
   'No workspace shows the file, and Orca could not open its folder as a folder workspace.'
 
-/** `open` may leave Settings for the workspace behind it; a capture never changes the view. */
+/**
+ * `open` may leave Settings for the workspace behind it, and a plugin page for Workspaces (a page's own plugin often
+ * offers a sidebar panel beside it); a capture never changes the view.
+ */
 function showWorkspace(requestId: string, leaveSettings: boolean): Failure | null {
   const state = useAppStore.getState()
   if (leaveSettings && state.activeView === 'settings') {
     state.closeSettingsPage()
+  }
+  if (leaveSettings && isPluginPanelTabKey(useAppStore.getState().activeView)) {
+    returnToTerminalView(useAppStore)
   }
   const shown = useAppStore.getState()
   const pick =
@@ -82,35 +101,59 @@ function showWorkspace(requestId: string, leaveSettings: boolean): Failure | nul
 }
 
 async function openPanel(
-  request: Extract<PluginViewRequest, { kind: 'open-panel' }>
+  request: Extract<PluginViewRequest, { kind: 'open-panel' }>,
+  receivedAt: number
 ): Promise<PluginViewReply> {
   const { requestId, pluginKey, panelId, capture } = request
+  // The moment main stops listening, less the time a reply needs to reach it. Counted from arrival, so a slow plugin
+  // list below uses the same budget instead of starting a new one.
+  const deadline =
+    request.timeoutMs === undefined ? null : receivedAt + request.timeoutMs - OPEN_REPLY_MARGIN_MS
   // Why fetch first: a folder `dev load` just added is not in this window's list yet.
   await usePluginPanelsStore.getState().fetchPlugins()
   const tabKey = pluginPanelTabKey(pluginKey, panelId)
   const known = usePluginPanelsStore
     .getState()
-    .plugins.some(
-      (plugin) =>
-        plugin.pluginKey === pluginKey && plugin.panels.some((panel) => panel.tabKey === tabKey)
-    )
+    .plugins.find((plugin) => plugin.pluginKey === pluginKey)
+    ?.panels.find((panel) => panel.tabKey === tabKey)
   if (!known) {
     return fail(requestId, 'panel_unavailable', `This window does not list ${tabKey} yet.`)
   }
   if (capture?.ifShown) {
     // Never open or switch: the person may have moved on to another tab.
-    const away = pluginPanelNotShownReason(useAppStore.getState(), tabKey)
+    const away = pluginPanelNotShownReason(useAppStore.getState(), tabKey, known.placement)
     return away
       ? fail(requestId, PLUGIN_VIEW_NOT_SHOWN_CODE, away)
       : capturePanel(requestId, tabKey, capture)
   }
-  const blocked = showWorkspace(requestId, capture === undefined)
-  if (blocked) {
-    return blocked
+  if (known.placement === 'left-navigation') {
+    // A page needs no workspace. Leaving Settings asks its discard check, as the rail does; a
+    // capture never leaves Settings.
+    if (capture && useAppStore.getState().activeView === 'settings') {
+      return fail(requestId, PLUGIN_VIEW_NO_WORKSPACE_CODE, SETTINGS_KEPT_MESSAGE)
+    }
+    // Give up when main does, so nothing the command no longer waits for can still ask or navigate.
+    const remainingMs = deadline === null ? null : deadline - performance.now()
+    if (remainingMs !== null && remainingMs <= 0) {
+      return fail(requestId, 'open_expired', OPEN_EXPIRED_MESSAGE)
+    }
+    const expiry = remainingMs === null ? undefined : AbortSignal.timeout(remainingMs)
+    if (!(await openPluginRailPage(known.tabKey, expiry))) {
+      return fail(
+        requestId,
+        PLUGIN_VIEW_NO_WORKSPACE_CODE,
+        expiry?.aborted ? SETTINGS_UNANSWERED_MESSAGE : SETTINGS_KEPT_MESSAGE
+      )
+    }
+  } else {
+    const blocked = showWorkspace(requestId, capture === undefined)
+    if (blocked) {
+      return blocked
+    }
+    const state = useAppStore.getState()
+    state.setRightSidebarTab(tabKey)
+    state.setRightSidebarOpen(true)
   }
-  const state = useAppStore.getState()
-  state.setRightSidebarTab(tabKey)
-  state.setRightSidebarOpen(true)
   if (!capture) {
     return { requestId, ok: true }
   }
@@ -222,12 +265,14 @@ async function openEditor(
 }
 
 export async function handlePluginViewRequest(
-  request: PluginViewRequest
+  request: PluginViewRequest,
+  /** `performance.now()` when the request arrived; main's deadline is counted from then. */
+  receivedAt: number = performance.now()
 ): Promise<PluginViewReply> {
   try {
     switch (request.kind) {
       case 'open-panel':
-        return await openPanel(request)
+        return await openPanel(request, receivedAt)
       case 'open-editor':
         return await openEditor(request)
       case 'replay-panel':

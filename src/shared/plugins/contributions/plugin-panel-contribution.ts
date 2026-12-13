@@ -21,6 +21,8 @@ import {
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const PLUGIN_PANEL_LIMIT = 64
+/** Every left-navigation panel takes a slot of the app rail, which all plugins share. */
+export const PLUGIN_LEFT_NAVIGATION_PANEL_LIMIT = 1
 
 /** Icons a panel (and a component panel's controls) may name; the renderer bundles exactly
  *  these. One vocabulary for manifests and components. Grow additively, with a since below. */
@@ -130,7 +132,7 @@ export const pluginPanelContributionSchema = z
     ),
     icon: pluginPanelIconSchema.optional().meta({
       ...pluginFieldDoc(
-        `Icon shown in the right-sidebar activity bar. Defaults to \`puzzle\`. Either a built-in name, or (manifest format 2, needs \`engines.orca\` \`>=${PLUGIN_PANEL_PATH_ICON_SINCE}\`) an object with inline SVG path data that Orca draws in the theme color: \`path\` (required; up to ${PLUGIN_PANEL_PATH_ICON_MAX_LENGTH} characters of SVG path data starting with \`M\`, separated only by spaces, tabs, line breaks and commas), \`viewBox\` (\`"0 0 W H"\`, W and H from 1 to 1024; default \`"${PLUGIN_PANEL_PATH_ICON_DEFAULT_VIEW_BOX}"\`) and \`mode\` (\`stroke\`, the default, draws a 2-unit outline with round caps and joins like Lucide, which assumes a viewBox of about 24, so validation warns when W or H is above ${PLUGIN_PANEL_PATH_ICON_STROKE_VIEW_BOX_MAX}; \`fill\` fills the shape). Unknown keys are refused. SVG files are not supported. In format 2, an object icon that isn't a valid path icon, or a string ending in \`.svg\`, shows \`puzzle\` with a warning; any other value (a misspelled name, \`null\`, an array, a number or a boolean) is a manifest error. Format 1 shows \`puzzle\` with a warning for any icon that isn't a built-in name. Orca draws a single \`<path>\`: for an icon made of several \`<path>\` elements or other shapes (\`<circle>\`, \`<rect>\`, \`<line>\`), convert each shape to path commands and join every \`d\` into one \`path\`. Example: \`{ "path": "M4 4h16v16H4z", "mode": "stroke" }\`.`,
+        `Icon shown in the right-sidebar activity bar, or on the app rail for a \`left-navigation\` panel. Defaults to \`puzzle\`. Either a built-in name, or (manifest format 2, needs \`engines.orca\` \`>=${PLUGIN_PANEL_PATH_ICON_SINCE}\`) an object with inline SVG path data that Orca draws in the theme color: \`path\` (required; up to ${PLUGIN_PANEL_PATH_ICON_MAX_LENGTH} characters of SVG path data starting with \`M\`, separated only by spaces, tabs, line breaks and commas), \`viewBox\` (\`"0 0 W H"\`, W and H from 1 to 1024; default \`"${PLUGIN_PANEL_PATH_ICON_DEFAULT_VIEW_BOX}"\`) and \`mode\` (\`stroke\`, the default, draws a 2-unit outline with round caps and joins like Lucide, which assumes a viewBox of about 24, so validation warns when W or H is above ${PLUGIN_PANEL_PATH_ICON_STROKE_VIEW_BOX_MAX}; \`fill\` fills the shape). Unknown keys are refused. SVG files are not supported. In format 2, an object icon that isn't a valid path icon, or a string ending in \`.svg\`, shows \`puzzle\` with a warning; any other value (a misspelled name, \`null\`, an array, a number or a boolean) is a manifest error. Format 1 shows \`puzzle\` with a warning for any icon that isn't a built-in name. Orca draws a single \`<path>\`: for an icon made of several \`<path>\` elements or other shapes (\`<circle>\`, \`<rect>\`, \`<line>\`), convert each shape to path commands and join every \`d\` into one \`path\`. Example: \`{ "path": "M4 4h16v16H4z", "mode": "stroke" }\`.`,
 
         PLUGIN_SCHEMA_SINCE_V1,
         ['database']
@@ -142,7 +144,7 @@ export const pluginPanelContributionSchema = z
       .optional()
       .meta(
         pluginFieldDoc(
-          'Where Orca shows the panel. Defaults to `right-sidebar`; `left-navigation` opens a full page from the left navigation.',
+          `Where Orca shows the panel. Defaults to \`right-sidebar\`. \`left-navigation\` gives the panel an entry of its own, with its \`title\` and \`icon\`, among Orca's pages (the app rail, or the left sidebar's list when the rail is off); the entry opens the panel as a full page, with no workspace needed, and the panel gets no right-sidebar tab. The person can hide the entry from the rail's "…" menu. The page closes when the person leaves it, so \`whenHidden\` does nothing for it. At most ${PLUGIN_LEFT_NAVIGATION_PANEL_LIMIT} \`left-navigation\` panel per plugin.`,
           PLUGIN_PANEL_PLACEMENT_SINCE,
           ['left-navigation']
         )

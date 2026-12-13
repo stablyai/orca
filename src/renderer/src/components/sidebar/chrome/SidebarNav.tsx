@@ -15,7 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useBotsEnabled } from '@/lib/bot-catalog'
-import { useLeftNavigationPluginPanels } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { usePluginPagePanels } from '@/components/plugins/page/plugin-page-panels'
 import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
 import { selectAppRailVisible } from '../../app-rail/app-rail-layout'
 
@@ -75,10 +75,8 @@ const SidebarNav = React.memo(function SidebarNav() {
   const openModal = useAppStore((s) => s.openModal)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const activeView = useAppStore((s) => s.activeView)
-  const setActiveView = useAppStore((s) => s.setActiveView)
-  const recordViewVisit = useAppStore((s) => s.recordViewVisit)
-  const pluginPanels = useLeftNavigationPluginPanels()
-  const pluginSystemEnabled = useAppStore((s) => s.settings?.pluginSystemEnabled === true)
+  const openPluginPage = useAppStore((s) => s.openPluginPage)
+  const pluginPanels = usePluginPagePanels()
   const showAgentDashboardButton = useAppStore((s) => shouldShowAgentDashboardButton(s.settings))
   const showAutomationsButton = useAppStore((s) => shouldShowAutomationsButton(s.settings))
   const showMobileButton = useAppStore((s) => shouldShowMobileButton(s.settings))
@@ -207,23 +205,21 @@ const SidebarNav = React.memo(function SidebarNav() {
           <HideSidebarMenu onHide={hideSkillsButton} />
         </ContextMenu>
       ) : null}
-      {pluginSystemEnabled && pluginPanels.length > 0 ? (
+      {/* With the app rail on, plugin pages sit on the rail with Orca's own pages. */}
+      {!appRailVisible && pluginPanels.length > 0 ? (
         <div
           data-plugin-navigation
           className="worktree-sidebar-scrollbar max-h-[min(20vh,8rem)] min-h-0 overflow-y-auto"
         >
           <div className="flex flex-col gap-0.5">
             {pluginPanels.map((panel) => {
-              const Icon = resolvePluginPanelIcon(panel.icon)
+              const Icon = resolvePluginPanelIcon(panel.icon, panel.iconPath)
               const active = activeView === panel.tabKey
               return (
                 <button
                   key={panel.tabKey}
                   type="button"
-                  onClick={() => {
-                    recordViewVisit(panel.tabKey)
-                    setActiveView(panel.tabKey)
-                  }}
+                  onClick={() => openPluginPage(panel.tabKey)}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
                     'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium tracking-tight transition-colors',

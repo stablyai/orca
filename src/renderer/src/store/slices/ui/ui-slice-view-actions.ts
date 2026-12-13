@@ -1,5 +1,8 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import { rewindHistoryIndexPastView } from './workspace-navigation-history'
+import {
+  canGoBackWorktreeHistory,
+  rewindHistoryIndexPastView
+} from './workspace-navigation-history'
 import { isAutomationsHistoryEntry } from './automations-page-location'
 import { appendAutomationsPageEntry } from './automations-page-history'
 
@@ -155,6 +158,36 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       set((state) => ({
         activeView: state.previousViewBeforePlugins
       })),
+    openPluginPage: (tabKey) => {
+      const origin = get().activeView
+      if (origin === tabKey) {
+        return
+      }
+      get().recordViewVisit(tabKey)
+      set((state) => ({
+        activeView: tabKey,
+        pluginPageOpenedFromPlugins:
+          origin === 'plugins' ? { tabKey, historyIndex: state.worktreeNavHistoryIndex } : null
+      }))
+    },
+    closePluginPage: () => {
+      const state = get()
+      const opened = state.pluginPageOpenedFromPlugins
+      if (
+        opened?.tabKey === state.activeView &&
+        opened.historyIndex === state.worktreeNavHistoryIndex
+      ) {
+        // Why not openPluginsPage: that would make this page the view Plugins closes back to.
+        set({ activeView: 'plugins', pluginPageOpenedFromPlugins: null })
+        return
+      }
+      // A restored or revoked page may have no history to return to.
+      if (canGoBackWorktreeHistory(state)) {
+        state.goBackWorktree()
+      } else {
+        state.setActiveView('terminal')
+      }
+    },
     setNewWorkspaceDraft: (draft) => set({ newWorkspaceDraft: draft }),
     clearNewWorkspaceDraft: () => set({ newWorkspaceDraft: null })
   }
