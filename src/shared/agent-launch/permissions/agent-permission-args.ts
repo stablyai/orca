@@ -97,7 +97,8 @@ const EXTRA_VALUES: Partial<Record<TuiAgent, readonly string[]>> = {
   codex: CODEX_VALUES,
   antigravity: ['-mode'],
   grok: GROK_LAUNCH_VALUE_OPTIONS,
-  copilot: COPILOT_LAUNCH_VALUE_OPTIONS
+  copilot: COPILOT_LAUNCH_VALUE_OPTIONS,
+  doubao: ['--permission-mode']
 }
 const EXTRA_SWITCHES: Partial<Record<TuiAgent, readonly string[]>> = {
   claude: CLAUDE_SWITCHES,

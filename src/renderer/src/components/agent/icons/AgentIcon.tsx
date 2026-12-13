@@ -28,7 +28,7 @@ export function AgentIcon({
   monochrome?: boolean
 }): React.JSX.Element {
   // Track failed image URLs so offline/Google-blocked regions show the letter fallback, not a broken image.
-  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const [failedSrcs, setFailedSrcs] = useState<ReadonlySet<string>>(() => new Set())
   const mutedClass = monochrome ? cn('grayscale opacity-75', className) : className
   // Unknown identity gets a neutral glyph so Codex panes cannot briefly display Claude’s icon before hooks arrive.
   if (!agent) {
@@ -70,7 +70,7 @@ export function AgentIcon({
   const bundledFaviconUrl = AGENT_FAVICON_ASSETS[iconAgent]
   // Resolve src once so empty iconUrl cannot pass a truthy fallback guard yet render src="".
   const iconSrc = catalogEntry?.iconUrl ?? bundledFaviconUrl
-  if (iconSrc && failedSrc !== iconSrc) {
+  if (iconSrc && !failedSrcs.has(iconSrc)) {
     return (
       <img
         src={iconSrc}
@@ -80,14 +80,14 @@ export function AgentIcon({
         alt=""
         aria-hidden
         style={{ borderRadius: 2 }}
-        onError={() => setFailedSrc(iconSrc)}
+        onError={() => setFailedSrcs((prev) => new Set(prev).add(iconSrc))}
       />
     )
   }
   if (catalogEntry?.faviconDomain) {
     // Use Google’s favicon service only when no SVG or bundled favicon exists, as in the README badges.
     const faviconSrc = `https://www.google.com/s2/favicons?domain=${catalogEntry.faviconDomain}&sz=64`
-    if (failedSrc !== faviconSrc) {
+    if (!failedSrcs.has(faviconSrc)) {
       return (
         <img
           src={faviconSrc}
@@ -97,7 +97,7 @@ export function AgentIcon({
           alt=""
           aria-hidden
           style={{ borderRadius: 2 }}
-          onError={() => setFailedSrc(faviconSrc)}
+          onError={() => setFailedSrcs((prev) => new Set(prev).add(faviconSrc))}
         />
       )
     }
