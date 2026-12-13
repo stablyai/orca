@@ -34,6 +34,8 @@ export type SettingsNavigationBuildOptions = {
   mcpServersAvailable?: boolean
   /** At least one remote host is configured or a default worktree host is saved. */
   defaultWorktreeHostAvailable?: boolean
+  /** Settings host scope is a remote Orca server rather than this computer. */
+  isRemoteHostScope?: boolean
   projectGroups?: readonly ProjectGroupSettingsEntry[]
   repos: readonly Repo[]
   bots: readonly Bot[]

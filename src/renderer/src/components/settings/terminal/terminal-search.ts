@@ -76,16 +76,21 @@ export function getTerminalPaneSearchEntries(
     isWindows: boolean
     isWindowsTerminalHost?: boolean
     isMac: boolean
+    isRemoteHostScope?: boolean
   },
   t: Translate = translate
 ): SettingsSearchEntry[] {
-  const isWindowsTerminalHost = platform.isWindowsTerminalHost ?? platform.isWindows
+  const isRemoteHostScope = platform.isRemoteHostScope === true
+  const isWindowsTerminalHost =
+    !isRemoteHostScope && (platform.isWindowsTerminalHost ?? platform.isWindows)
   // Mirror visible platform controls so search cannot link to hidden options.
   return [
     ...getTerminalRenderingSearchEntries(),
     ...getTerminalPaneInteractionSearchEntries(),
-    ...(platform.isWindows ? getTerminalWindowsAdministratorSearchEntry() : []),
-    ...(!isWindowsTerminalHost
+    ...(!isRemoteHostScope && platform.isWindows
+      ? getTerminalWindowsAdministratorSearchEntry()
+      : []),
+    ...(!isRemoteHostScope && !isWindowsTerminalHost
       ? [
           {
             title: t('auto.components.settings.terminal.search.1733ccd3e9', 'Terminal shell'),
@@ -171,7 +176,7 @@ export function getTerminalPaneSearchEntries(
         ]
       : []),
     ...getTerminalRightClickToPasteSearchEntry(),
-    ...getManageSessionsSearchEntries(),
+    ...(!isRemoteHostScope ? getManageSessionsSearchEntries() : []),
     ...getTerminalAdvancedSearchEntries(),
     ...(platform.isMac
       ? [...getTerminalMacOptionSearchEntries(), ...getTerminalMacYenSearchEntries()]

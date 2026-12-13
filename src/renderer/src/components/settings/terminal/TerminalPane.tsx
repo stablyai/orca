@@ -65,8 +65,9 @@ export function TerminalPane({
 }: TerminalPaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
+  const isRemoteHostScope = hostScope?.target.kind === 'environment'
   const isWindows = isWindowsUserAgent()
-  const showWindowsHostSettings = isWindowsTerminalHost ?? isWindows
+  const showWindowsHostSettings = !isRemoteHostScope && (isWindowsTerminalHost ?? isWindows)
   const isMac = isMacUserAgent()
   const windowsShell = settings.terminalWindowsShell ?? 'powershell.exe'
   const showWindowsPowerShellImplementation =
@@ -103,6 +104,7 @@ export function TerminalPane({
   }
 
   const defaultShellSection =
+    !isRemoteHostScope &&
     !showWindowsHostSettings &&
     matchesSettingsSearch(searchQuery, getTerminalDefaultShellSearchEntry(t)) ? (
       <SettingsGroup
@@ -275,6 +277,7 @@ export function TerminalPane({
 
   const visibleSections = [
     defaultShellSection,
+    !isRemoteHostScope &&
     isWindows &&
     matchesSettingsSearch(searchQuery, getTerminalWindowsAdministratorSearchEntry()) ? (
       <SettingsGroup
@@ -313,7 +316,7 @@ export function TerminalPane({
         searchQuery={searchQuery}
       />
     ) : null,
-    matchesSettingsSearch(searchQuery, getManageSessionsSearchEntries()) ? (
+    !isRemoteHostScope && matchesSettingsSearch(searchQuery, getManageSessionsSearchEntries()) ? (
       <ManageSessionsSection key="manage-sessions" />
     ) : null,
     matchesSettingsSearch(searchQuery, getTerminalAdvancedSearchEntries()) ||

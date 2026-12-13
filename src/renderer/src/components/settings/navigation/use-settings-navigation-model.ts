@@ -24,6 +24,8 @@ import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-sear
 import { GENERAL_SUB_PAGE_ENTRY_ANCHORS } from '../general/general-setting-anchors'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { translate } from '@/i18n/i18n'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { createSettingsProjectHeaderRepoLookup } from './settings-project-tree'
 import { useSettingsProjectTree } from './use-settings-project-tree'
 import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
@@ -53,7 +55,12 @@ export function useSettingsNavigationModel(
     [model.settings]
   )
 
-  const displayedGitUsername = model.repos[0]?.gitUsername ?? ''
+  const isRemoteHostScope = model.settingsHostScope.target.kind === 'environment'
+  const scopedHostId = getRuntimeTargetHostId(model.settingsHostScope.target)
+  const displayedGitUsername =
+    model.repos.find((repo) => getRepoExecutionHostId(repo) === scopedHostId && repo.gitUsername)
+      ?.gitUsername ??
+    (isRemoteHostScope ? '' : (model.repos.find((repo) => repo.gitUsername)?.gitUsername ?? ''))
   const baseNavSections = useSettingsNavigationMetadata(
     model.settingsHostScope.target,
     true,

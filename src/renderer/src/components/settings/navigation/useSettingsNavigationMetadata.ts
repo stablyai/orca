@@ -81,6 +81,7 @@ export function buildSettingsNavigationMetadata(
     accountSelfDeleteAvailable = false,
     mcpServersAvailable = false,
     defaultWorktreeHostAvailable = false,
+    isRemoteHostScope = false,
     repos,
     bots = [],
     projectGroups,
@@ -92,7 +93,7 @@ export function buildSettingsNavigationMetadata(
   t?: Translate
 ): SettingsNavSection[] {
   const terminalPaneSearchEntries = getTerminalPaneSearchEntries(
-    { isWindows, isWindowsTerminalHost, isMac },
+    { isWindows, isWindowsTerminalHost, isMac, isRemoteHostScope },
     t
   )
   const runtimeEnvironmentsSearchEntry = isWebClient
@@ -128,6 +129,7 @@ export function buildSettingsNavigationMetadata(
     accountSelfDeleteAvailable,
     mcpServersAvailable,
     defaultWorktreeHostAvailable,
+    isRemoteHostScope,
     repos,
     bots,
     projectGroups,
@@ -198,6 +200,7 @@ export function useSettingsNavigationMetadata(
   )
   // Why: navigation is shared with the palette, which has no host picker.
   const runtimeTarget = defaultScopeHost(settings)
+  const isRemoteHostScope = !isWebClient && (pickedHost ?? runtimeTarget).kind === 'environment'
   const mcpServersAvailable = useMcpServersAvailable(
     isWebClient ? { kind: 'local' } : runtimeTarget,
     isWebClient ? undefined : pickedHost
@@ -237,6 +240,7 @@ export function useSettingsNavigationMetadata(
               accountSelfDeleteAvailable,
               mcpServersAvailable,
               defaultWorktreeHostAvailable,
+              isRemoteHostScope,
               repos,
               bots,
               projectGroups,
@@ -271,6 +275,7 @@ export function useSettingsNavigationMetadata(
       accountSelfDeleteAvailable,
       mcpServersAvailable,
       defaultWorktreeHostAvailable,
+      isRemoteHostScope,
       repos,
       bots,
       projectGroups,
