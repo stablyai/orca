@@ -18455,6 +18455,7 @@
             "workspaceName": "Nom de l'espace de travail",
             "loadingJira": "Chargement de l'issue Jira…",
             "jiraDisconnected": "Connectez Jira dans les réglages pour associer cette issue",
+            "jiraDisconnectedRelayedWsl": "Connectez Jira pour l'hôte WSL de ce projet dans Orca sur {{machine}} afin d'associer cette issue",
             "jiraSiteNotConnected": "Ce site Jira n'est pas connecté",
             "jiraRuntimeUpdate": "Mettez à jour le runtime distant pour associer Jira",
             "jiraReadFailed": "Impossible de charger cette issue Jira",
@@ -30299,7 +30300,14 @@
         "hostUpdate": "l'hôte doit d'abord être mis à jour",
         "attemptsExhausted": "il n'a pas abouti après plusieurs tentatives"
       },
-      "finishPending": "Un déplacement précédent vers l'hôte {{distro}} est terminé là-bas. Orca le finalise ici au redémarrage, ou dès maintenant avec Revérifier."
+      "finishPending": "Un déplacement précédent vers l'hôte {{distro}} est terminé là-bas. Orca le finalise ici au redémarrage, ou dès maintenant avec Revérifier.",
+      "pathConflict": "Le déplacement des projets vers l'hôte {{distro}} est en pause : {{path}} existe déjà sur l'hôte en tant qu'autre projet. Supprimez l'un d'eux, puis cliquez sur Revérifier.",
+      "pathConflictUnnamed": "Le déplacement des projets vers l'hôte {{distro}} est en pause : un projet existe déjà sur l'hôte en tant qu'autre projet. Supprimez l'un d'eux, puis cliquez sur Revérifier.",
+      "autoMovedNotice": "Orca a déplacé vos projets {{distro}} vers leur hôte WSL pendant votre absence.",
+      "autoMovedNoticeDetail": "Ils s'ouvrent désormais depuis l'hôte. La barre latérale les affiche sous Déplacés vers des hôtes WSL.",
+      "autoMovedNoticeOk": "OK",
+      "autoStoppedNotice": "Orca a cessé de déplacer vos projets {{distro}} de lui-même.",
+      "autoStoppedNoticeDetail": "Vérifiez l'hôte {{distro}} dans les réglages, puis sélectionnez Revérifier."
     },
     "bridgePrompt": {
       "label": "Déplacer les projets vers l'hôte {{distro}}",
@@ -30922,6 +30930,9 @@
     "allBranches": "Toutes les branches",
     "chosenBranches": "Branches choisies",
     "searchRefs": "Rechercher des branches et des tags",
+    "moreRefs_one": "{{count}} autre branche ou tag",
+    "moreRefs_other": "{{count}} autres branches et tags",
+    "moreRefs_many": "{{count}} autres branches et tags",
     "oldServer": "Cette version d’Orca sur le serveur affiche uniquement la branche actuelle",
     "copyBranch": "Copier le nom de la branche",
     "switchWorkspace": "Passer à l’espace de travail",
@@ -35707,5 +35718,14 @@
     "claudeUnrenderableContent": "Claude a envoyé du contenu qu'Orca ne peut pas encore afficher",
     "commandNotStarted": "La commande n'a pas encore démarré.",
     "piDialogTooLarge": "Pi a demandé une boîte de dialogue trop grande ou dépassant la limite de boîtes de dialogue ouvertes ; Orca l'a donc annulée."
+  },
+  "ports": {
+    "relayedForwards": {
+      "thisComputer": "L'ordinateur sur lequel s'exécute cet hôte WSL",
+      "machineOffline": "{{machine}} est hors ligne. Ces redirections fonctionneront à nouveau dès la reconnexion.",
+      "hostStopped": "{{host}} est arrêté. Démarrez-le sur {{machine}} pour utiliser ces redirections.",
+      "hostAsleep": "{{host}} est en veille. Ces redirections fonctionneront à nouveau dès son réveil : ouvrez un terminal dessus pour le réveiller.",
+      "hostNeedsUpdate": "{{host}} doit être mis à jour sur {{machine}} pour que ces redirections fonctionnent."
+    }
   }
 }

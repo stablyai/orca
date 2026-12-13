@@ -18550,6 +18550,7 @@
             "workspaceName": "Name des Arbeitsbereichs",
             "loadingJira": "Jira-Issue wird geladen…",
             "jiraDisconnected": "Jira in den Einstellungen verbinden, um dieses Issue zu verknüpfen",
+            "jiraDisconnectedRelayedWsl": "Jira für den WSL-Host dieses Projekts in Orca auf {{machine}} verbinden, um dieses Issue zu verknüpfen",
             "jiraSiteNotConnected": "Diese Jira-Website ist nicht verbunden",
             "jiraRuntimeUpdate": "Entfernte Laufzeitumgebung aktualisieren, um Jira zu verknüpfen",
             "jiraReadFailed": "Dieses Jira-Issue konnte nicht geladen werden",
@@ -28935,7 +28936,14 @@
         "hostUpdate": "Der Host benötigt zunächst ein Update",
         "attemptsExhausted": "Der Vorgang wurde nach mehreren Versuchen nicht abgeschlossen"
       },
-      "finishPending": "Ein früherer Verschiebevorgang auf den {{distro}}-Host wurde dort abgeschlossen. Orca schließt ihn hier beim Neustart oder sofort über „Erneut prüfen“ ab."
+      "finishPending": "Ein früherer Verschiebevorgang auf den {{distro}}-Host wurde dort abgeschlossen. Orca schließt ihn hier beim Neustart oder sofort über „Erneut prüfen“ ab.",
+      "pathConflict": "Das Verschieben von Projekten auf den {{distro}}-Host ist pausiert: {{path}} ist bereits als anderes Projekt auf dem Host vorhanden. Entferne eines davon und wähle dann „Erneut prüfen“.",
+      "pathConflictUnnamed": "Das Verschieben von Projekten auf den {{distro}}-Host ist pausiert: Ein Projekt ist bereits als anderes Projekt auf dem Host vorhanden. Entferne eines davon und wähle dann „Erneut prüfen“.",
+      "autoMovedNotice": "Orca hat deine {{distro}}-Projekte auf den zugehörigen WSL-Host verschoben, während du weg warst.",
+      "autoMovedNoticeDetail": "Sie werden jetzt vom Host geöffnet. In der Seitenleiste sind sie unter „Auf WSL-Hosts verschoben“ aufgeführt.",
+      "autoMovedNoticeOk": "OK",
+      "autoStoppedNotice": "Orca verschiebt deine {{distro}}-Projekte nicht mehr von selbst.",
+      "autoStoppedNoticeDetail": "Prüfe den {{distro}}-Host in den Einstellungen und wähle dann „Erneut prüfen“."
     },
     "bridgePrompt": {
       "label": "Projekte auf den Host {{distro}} verschieben",
@@ -34334,6 +34342,8 @@
     "allBranches": "Alle Branches",
     "chosenBranches": "Ausgewählte Branches",
     "searchRefs": "Branches und Tags suchen",
+    "moreRefs_one": "{{count}} weiterer Branch oder Tag",
+    "moreRefs_other": "{{count}} weitere Branches und Tags",
     "oldServer": "Diese Orca-Version auf dem Server zeigt nur den aktuellen Branch",
     "copyBranch": "Branch-Namen kopieren",
     "switchWorkspace": "Zum Arbeitsbereich wechseln",
@@ -35094,5 +35104,14 @@
     "claudeUnrenderableContent": "Claude hat Inhalte gesendet, die Orca noch nicht anzeigen kann",
     "commandNotStarted": "Der Befehl wurde noch nicht gestartet.",
     "piDialogTooLarge": "Pi hat einen Dialog angefordert, der zu groß war oder das Limit für offene Dialoge überschritt, daher hat Orca ihn abgebrochen."
+  },
+  "ports": {
+    "relayedForwards": {
+      "thisComputer": "Der Computer, auf dem dieser WSL-Host läuft",
+      "machineOffline": "{{machine}} ist offline. Diese Weiterleitungen funktionieren wieder, sobald die Verbindung erneut hergestellt ist.",
+      "hostStopped": "{{host}} ist gestoppt. Starte den Host auf {{machine}}, um diese Weiterleitungen zu nutzen.",
+      "hostAsleep": "{{host}} befindet sich im Ruhezustand. Diese Weiterleitungen funktionieren wieder, sobald er aufgeweckt wird: Öffne ein Terminal darauf, um ihn aufzuwecken.",
+      "hostNeedsUpdate": "{{host}} benötigt ein Update auf {{machine}}, bevor diese Weiterleitungen funktionieren."
+    }
   }
 }
