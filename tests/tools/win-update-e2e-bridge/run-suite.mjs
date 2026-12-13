@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { startControlledFeedProxy } from './cert-and-proxy.mjs'
+import { runOneHopCases } from './onehop-cases.mjs'
 import { runPartACases } from './part-a-cases.mjs'
 import { runPartBCases } from './part-b-cases.mjs'
 import { renderMarkdownReport } from './scenario-runner.mjs'
@@ -14,7 +15,9 @@ const EXPECTED_CASE_COUNTS = {
   'x64:part-a': 15,
   'arm64:part-a': 11,
   'x64:part-b': 5,
-  'x64:all': 20
+  'x64:all': 20,
+  'x64:onehop': 6,
+  'arm64:onehop': 6
 }
 
 function parseArgs(argv) {
@@ -103,8 +106,10 @@ async function main() {
   if (process.arch !== arch) {
     throw new Error(`Runner arch '${process.arch}' does not match requested --arch '${arch}'`)
   }
-  if (suite !== 'part-a' && suite !== 'part-b' && suite !== 'all') {
-    throw new Error(`Unsupported --suite '${suite}'; expected 'part-a', 'part-b', or 'all'`)
+  if (suite !== 'part-a' && suite !== 'part-b' && suite !== 'all' && suite !== 'onehop') {
+    throw new Error(
+      `Unsupported --suite '${suite}'; expected 'part-a', 'part-b', 'onehop', or 'all'`
+    )
   }
   const expectedCount = EXPECTED_CASE_COUNTS[`${arch}:${suite}`]
   if (!expectedCount) {
@@ -133,6 +138,19 @@ async function main() {
     if (suite === 'part-b' || suite === 'all') {
       results.push(
         ...(await runPartBCases({
+          arch,
+          builds: catalog.builds,
+          outDir,
+          proxy,
+          freezeHelperPath: args['freeze-helper'],
+          verifySourceDir: args['verify-source-dir'],
+          arm64BridgeManifestPath: args['arm64-bridge-manifest']
+        }))
+      )
+    }
+    if (suite === 'onehop') {
+      results.push(
+        ...(await runOneHopCases({
           arch,
           builds: catalog.builds,
           outDir,

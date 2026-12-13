@@ -1,0 +1,508 @@
+// Windows signing-bridge one-hop E2E cases (x64 and ARM64):
+// 1. onehop-1-single-restart: old (<1.4.307) -> B -> X in a single restart (no second prompt, B never opens main app).
+// 2. onehop-2-offline-fail-open: offline during finishing -> fails open to B main app.
+// 3. onehop-3-bad-signature-fail-open: wrong-publisher X -> Authenticode rejects -> fails open to B main app.
+// 4. onehop-4-window-closed-midway: user closes 'Finishing update…' window during download -> cancels & fails open to B.
+// 5. onehop-5-timeout-fail-open: stalled download exceeds 120s timeout -> cancels & fails open to B main app.
+// 6. onehop-6-loop-guard-after-failed-install: failed attempt persisted -> relaunching B with valid X opens B directly.
+
+import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import {
+  assertInstalledPublisherNames,
+  getDefaultInstallPaths,
+  isPidAlive,
+  listOrcaProcesses,
+  listPendingUpdaterFiles,
+  readAppLogsFromUserData,
+  readInstalledVersion,
+  resolveCaseUserDataDir,
+  sleep,
+  writeLogExcerpt
+} from './app-updater-driver.mjs'
+import { signWithWrongPublisherCert } from './ephemeral-ca.mjs'
+import {
+  buildCustomManifest,
+  ONEHOP_STATE_FILE,
+  readInstalledOriginVersion,
+  readOneHopStateFile,
+  triggerPreBridgeToBridgeUpgrade,
+  waitForAndCloseFinishingWindow
+} from './onehop-helpers.mjs'
+import { waitForAutoRelaunchedRuntime } from './runtime-rpc-client.mjs'
+import {
+  assert,
+  assertHopDownloadedExe,
+  assertHopFetchedManifest,
+  buildFrozenLegacyManifest,
+  extractUpdaterLogs,
+  loadManifestText,
+  makeReleaseEntry,
+  manifestNamesForArch,
+  runCase
+} from './scenario-runner.mjs'
+import { isCanonicalCiUserDataDir } from './win-install-utils.mjs'
+
+export async function runOneHopCases({
+  arch,
+  builds,
+  outDir,
+  proxy,
+  freezeHelperPath = null,
+  verifySourceDir = null,
+  arm64BridgeManifestPath = null
+}) {
+  const startBuild = builds['real-stable']
+  const bridgeBuild = builds['signpath-bridge'] ?? builds['bridge-new']
+  const targetBuild = builds['azure-latest']
+  assert(startBuild, `Missing 'real-stable' build in ${arch} catalog for one-hop suite`)
+  assert(bridgeBuild, `Missing bridge build ('signpath-bridge' or 'bridge-new') in ${arch} catalog`)
+  assert(targetBuild, `Missing 'azure-latest' build in ${arch} catalog for one-hop suite`)
+
+  const useRealHop1 = Boolean(builds['signpath-bridge'] && freezeHelperPath && verifySourceDir)
+  let frozen = null
+  if (useRealHop1) {
+    const arm64ManifestText = arm64BridgeManifestPath
+      ? readFileSync(arm64BridgeManifestPath, 'utf8')
+      : loadManifestText(bridgeBuild, 'latest-arm64.yml')
+    frozen = buildFrozenLegacyManifest({
+      bridgeBuild,
+      arm64ManifestText,
+      arch,
+      tempDir: outDir,
+      freezeHelperPath,
+      verifySourceDir
+    })
+  }
+
+  const { bridge, exe } = manifestNamesForArch(arch)
+  const { installDir, exePath } = getDefaultInstallPaths()
+  const standardPostHop1Scenario = {
+    releases: [
+      makeReleaseEntry(targetBuild, arch, {
+        includeBridge: true,
+        includeLegacy: true,
+        ...(frozen ? { legacyManifestOverride: frozen.frozenYaml } : {}),
+        publishedAt: new Date(Date.now() - 5 * 24 * 3600_000).toISOString()
+      }),
+      makeReleaseEntry(bridgeBuild, arch, {
+        ...(frozen ? { tagOverride: frozen.frozenBridgeTag } : {}),
+        includeBridge: true,
+        includeLegacy: true,
+        publishedAt: new Date(Date.now() - 10 * 24 * 3600_000).toISOString()
+      })
+    ]
+  }
+
+  const results = []
+
+  results.push(
+    await runCase({
+      id: 'onehop-1-single-restart',
+      title: `One-hop single restart (${startBuild.version} -> ${bridgeBuild.version} -> ${targetBuild.version})`,
+      outDir,
+      proxy,
+      fn: async (caseDir) => {
+        const userDataDir = resolveCaseUserDataDir(caseDir)
+        const markerRepoName = `e2e-marker-onehop-1-${arch}`
+        const { oldPid, oldRuntimeId, hop1Logs } = await triggerPreBridgeToBridgeUpgrade({
+          startBuild,
+          bridgeBuild,
+          targetBuild,
+          arch,
+          proxy,
+          caseDir,
+          userDataDir,
+          markerRepoName,
+          useRealHop1,
+          frozen,
+          postHop1Scenario: standardPostHop1Scenario
+        })
+
+        const runtime = await waitForAutoRelaunchedRuntime({
+          userDataDir,
+          oldPid,
+          oldRuntimeId,
+          expectedVersion: targetBuild.version,
+          expectedExePath: exePath,
+          expectedMarkerRepoName: markerRepoName,
+          listOrcaProcesses,
+          isPidAlive,
+          timeoutMs: 240_000
+        })
+        await runtime.stopRelaunched()
+
+        const reqs = proxy.getRequests()
+        assertHopFetchedManifest(reqs, {
+          tag: targetBuild.tag,
+          manifestName: bridge,
+          requireUpdaterNoCache: true
+        })
+        assertHopDownloadedExe(reqs, { tag: targetBuild.tag, exeName: exe, minBytes: 1 })
+        assert(
+          readInstalledVersion(installDir) === targetBuild.version,
+          `Expected disk version ${targetBuild.version}, got ${readInstalledVersion(installDir)}`
+        )
+        assertInstalledPublisherNames(targetBuild.publisherName)
+
+        const state = readOneHopStateFile(userDataDir)
+        assert(
+          state?.bridgeVersion === bridgeBuild.version &&
+            state?.attempts === 1 &&
+            state?.lastOutcome === 'installing',
+          `Unexpected one-hop state after single-restart success: ${JSON.stringify(state)}`
+        )
+        const appLogs = extractUpdaterLogs(readAppLogsFromUserData(userDataDir))
+        writeLogExcerpt(path.join(caseDir, 'updater-excerpt.log'), [...hop1Logs, ...appLogs])
+        return {
+          mode: useRealHop1 ? 'real-signpath-hop1' : 'nsis-updated-handoff',
+          landedVersion: runtime.status.appVersion,
+          oneHopState: state,
+          finalOrigin: readInstalledOriginVersion(installDir)
+        }
+      }
+    })
+  )
+
+  results.push(
+    await runCase({
+      id: 'onehop-2-offline-fail-open',
+      title: 'One-hop offline during finishing fails open to bridge main app',
+      outDir,
+      proxy,
+      fn: async (caseDir) => {
+        const userDataDir = resolveCaseUserDataDir(caseDir)
+        const markerRepoName = `e2e-marker-onehop-2-${arch}`
+        const { oldPid, oldRuntimeId } = await triggerPreBridgeToBridgeUpgrade({
+          startBuild,
+          bridgeBuild,
+          targetBuild,
+          arch,
+          proxy,
+          caseDir,
+          userDataDir,
+          markerRepoName,
+          useRealHop1,
+          frozen,
+          postHop1Scenario: { offline: true, releases: [] }
+        })
+
+        const runtime = await waitForAutoRelaunchedRuntime({
+          userDataDir,
+          oldPid,
+          oldRuntimeId,
+          expectedVersion: bridgeBuild.version,
+          expectedExePath: exePath,
+          expectedMarkerRepoName: markerRepoName,
+          listOrcaProcesses,
+          isPidAlive,
+          timeoutMs: 180_000
+        })
+        await runtime.stopRelaunched()
+
+        const state = readOneHopStateFile(userDataDir)
+        assert(
+          state?.attempts === 1 && state?.lastOutcome === 'offline-or-unavailable',
+          `Expected offline-or-unavailable state, got ${JSON.stringify(state)}`
+        )
+        assert(
+          readInstalledOriginVersion(installDir) === startBuild.version,
+          'Origin file mismatch'
+        )
+        return { landedVersion: runtime.status.appVersion, oneHopState: state }
+      }
+    })
+  )
+
+  results.push(
+    await runCase({
+      id: 'onehop-3-bad-signature-fail-open',
+      title: 'One-hop bad signature on target release fails open to bridge main app',
+      outDir,
+      proxy,
+      fn: async (caseDir) => {
+        const controlDir = path.join(caseDir, 'wrong-publisher-control')
+        mkdirSync(controlDir, { recursive: true })
+        const tamperedExe = path.join(controlDir, exe)
+        signWithWrongPublisherCert(targetBuild.installerPath, tamperedExe, proxy.certs)
+        const tamperedSha512 = createHash('sha512')
+          .update(readFileSync(tamperedExe))
+          .digest('base64')
+        const tamperedSize = statSync(tamperedExe).size
+        const tamperedManifest = buildCustomManifest(loadManifestText(targetBuild, bridge), {
+          version: targetBuild.version,
+          exeName: exe,
+          sha512: tamperedSha512,
+          size: tamperedSize
+        })
+
+        const userDataDir = resolveCaseUserDataDir(caseDir)
+        const markerRepoName = `e2e-marker-onehop-3-${arch}`
+        const { oldPid, oldRuntimeId } = await triggerPreBridgeToBridgeUpgrade({
+          startBuild,
+          bridgeBuild,
+          targetBuild,
+          arch,
+          proxy,
+          caseDir,
+          userDataDir,
+          markerRepoName,
+          useRealHop1,
+          frozen,
+          postHop1Scenario: {
+            releases: [
+              makeReleaseEntry(targetBuild, arch, {
+                includeBridge: true,
+                includeLegacy: true,
+                includeBlockmap: false,
+                bridgeManifestOverride: tamperedManifest,
+                exeFilePathOverride: tamperedExe,
+                publishedAt: new Date(Date.now() - 5 * 24 * 3600_000).toISOString()
+              }),
+              makeReleaseEntry(bridgeBuild, arch, {
+                includeBridge: true,
+                includeLegacy: true,
+                publishedAt: new Date(Date.now() - 10 * 24 * 3600_000).toISOString()
+              })
+            ]
+          }
+        })
+
+        const runtime = await waitForAutoRelaunchedRuntime({
+          userDataDir,
+          oldPid,
+          oldRuntimeId,
+          expectedVersion: bridgeBuild.version,
+          expectedExePath: exePath,
+          expectedMarkerRepoName: markerRepoName,
+          listOrcaProcesses,
+          isPidAlive,
+          timeoutMs: 180_000
+        })
+        await runtime.stopRelaunched()
+
+        const state = readOneHopStateFile(userDataDir)
+        assert(
+          state?.attempts === 1 && state?.lastOutcome === 'download-failed',
+          `Expected download-failed state after bad signature, got ${JSON.stringify(state)}`
+        )
+        const stagedExes = listPendingUpdaterFiles().filter((f) => f.toLowerCase().endsWith('.exe'))
+        assert(
+          stagedExes.length === 0,
+          `Bad-sig installer left in pending/: ${stagedExes.join(',')}`
+        )
+        assert(
+          readInstalledVersion(installDir) === bridgeBuild.version,
+          'Disk version changed on bad sig'
+        )
+        return { landedVersion: runtime.status.appVersion, oneHopState: state }
+      }
+    })
+  )
+
+  results.push(
+    await runCase({
+      id: 'onehop-4-window-closed-midway',
+      title: 'One-hop finishing window closed midway cancels download and opens bridge app',
+      outDir,
+      proxy,
+      fn: async (caseDir) => {
+        const userDataDir = resolveCaseUserDataDir(caseDir)
+        const markerRepoName = `e2e-marker-onehop-4-${arch}`
+        const { oldPid, oldRuntimeId } = await triggerPreBridgeToBridgeUpgrade({
+          startBuild,
+          bridgeBuild,
+          targetBuild,
+          arch,
+          proxy,
+          caseDir,
+          userDataDir,
+          markerRepoName,
+          useRealHop1,
+          frozen,
+          postHop1Scenario: {
+            ...standardPostHop1Scenario,
+            stallExeDownloads: true,
+            stallAfterBytes: 65_536
+          }
+        })
+
+        const closeResult = await waitForAndCloseFinishingWindow({ timeoutMs: 120_000 })
+        const runtime = await waitForAutoRelaunchedRuntime({
+          userDataDir,
+          oldPid,
+          oldRuntimeId,
+          expectedVersion: bridgeBuild.version,
+          expectedExePath: exePath,
+          expectedMarkerRepoName: markerRepoName,
+          listOrcaProcesses,
+          isPidAlive,
+          timeoutMs: 120_000
+        })
+        await runtime.stopRelaunched()
+
+        const state = readOneHopStateFile(userDataDir)
+        assert(
+          state?.attempts === 1 && state?.lastOutcome === 'user-closed',
+          `Expected user-closed state, got ${JSON.stringify(state)}`
+        )
+        return { closeResult, landedVersion: runtime.status.appVersion, oneHopState: state }
+      }
+    })
+  )
+
+  results.push(
+    await runCase({
+      id: 'onehop-5-timeout-fail-open',
+      title: 'One-hop stalled download times out (~120s) and fails open to bridge app',
+      outDir,
+      proxy,
+      fn: async (caseDir) => {
+        const userDataDir = resolveCaseUserDataDir(caseDir)
+        const markerRepoName = `e2e-marker-onehop-5-${arch}`
+        const startedAt = Date.now()
+        const { oldPid, oldRuntimeId } = await triggerPreBridgeToBridgeUpgrade({
+          startBuild,
+          bridgeBuild,
+          targetBuild,
+          arch,
+          proxy,
+          caseDir,
+          userDataDir,
+          markerRepoName,
+          useRealHop1,
+          frozen,
+          postHop1Scenario: {
+            ...standardPostHop1Scenario,
+            stallExeDownloads: true,
+            stallAfterBytes: 65_536
+          }
+        })
+
+        const runtime = await waitForAutoRelaunchedRuntime({
+          userDataDir,
+          oldPid,
+          oldRuntimeId,
+          expectedVersion: bridgeBuild.version,
+          expectedExePath: exePath,
+          expectedMarkerRepoName: markerRepoName,
+          listOrcaProcesses,
+          isPidAlive,
+          timeoutMs: 240_000
+        })
+        const elapsedMs = Date.now() - startedAt
+        await runtime.stopRelaunched()
+
+        const state = readOneHopStateFile(userDataDir)
+        assert(
+          state?.attempts === 1 && state?.lastOutcome === 'timeout',
+          `Expected timeout state, got ${JSON.stringify(state)}`
+        )
+        assert(elapsedMs >= 110_000, `Timeout fired unexpectedly early (${elapsedMs}ms)`)
+        return { elapsedMs, landedVersion: runtime.status.appVersion, oneHopState: state }
+      }
+    })
+  )
+
+  results.push(
+    await runCase({
+      id: 'onehop-6-loop-guard-after-failed-install',
+      title: 'One-hop loop guard prevents retriggering on next launch after a failed attempt',
+      outDir,
+      proxy,
+      fn: async (caseDir) => {
+        const userDataDir = resolveCaseUserDataDir(caseDir)
+        const markerRepoName = `e2e-marker-onehop-6-${arch}`
+        const { oldPid, oldRuntimeId } = await triggerPreBridgeToBridgeUpgrade({
+          startBuild,
+          bridgeBuild,
+          targetBuild,
+          arch,
+          proxy,
+          caseDir,
+          userDataDir,
+          markerRepoName,
+          useRealHop1,
+          frozen,
+          postHop1Scenario: { offline: true, releases: [] }
+        })
+
+        const firstRuntime = await waitForAutoRelaunchedRuntime({
+          userDataDir,
+          oldPid,
+          oldRuntimeId,
+          expectedVersion: bridgeBuild.version,
+          expectedExePath: exePath,
+          expectedMarkerRepoName: markerRepoName,
+          listOrcaProcesses,
+          isPidAlive,
+          timeoutMs: 180_000
+        })
+        const firstPid = firstRuntime.pid
+        const firstRuntimeId = firstRuntime.runtimeId
+        await firstRuntime.stopRelaunched()
+
+        const statePath = path.join(userDataDir, ONEHOP_STATE_FILE)
+        writeFileSync(
+          statePath,
+          `${JSON.stringify(
+            {
+              version: 1,
+              bridgeVersion: bridgeBuild.version,
+              fromVersion: startBuild.version,
+              attempts: 1,
+              lastAttemptAt: Date.now(),
+              lastOutcome: 'install-failed'
+            },
+            null,
+            2
+          )}\n`,
+          'utf8'
+        )
+
+        await sleep(1_000)
+        proxy.setScenario(standardPostHop1Scenario)
+        proxy.resetRequests()
+        const relaunchEnv = { ...process.env }
+        if (!isCanonicalCiUserDataDir(userDataDir)) {
+          relaunchEnv.ORCA_E2E_USER_DATA_DIR = userDataDir
+        }
+        const relaunched = spawn(exePath, ['--updated'], {
+          stdio: 'ignore',
+          detached: true,
+          windowsHide: false,
+          env: relaunchEnv
+        })
+        relaunched.unref()
+
+        const secondRuntime = await waitForAutoRelaunchedRuntime({
+          userDataDir,
+          oldPid: firstPid,
+          oldRuntimeId: firstRuntimeId,
+          expectedVersion: bridgeBuild.version,
+          expectedExePath: exePath,
+          expectedMarkerRepoName: markerRepoName,
+          listOrcaProcesses,
+          isPidAlive,
+          timeoutMs: 120_000
+        })
+        await secondRuntime.stopRelaunched()
+
+        const finalState = readOneHopStateFile(userDataDir)
+        assert(
+          finalState?.attempts === 1 && finalState?.lastOutcome === 'install-failed',
+          `Loop guard should not have re-attempted one-hop: ${JSON.stringify(finalState)}`
+        )
+        assert(
+          readInstalledVersion(installDir) === bridgeBuild.version,
+          `Loop guard must keep bridge version ${bridgeBuild.version}, got ${readInstalledVersion(installDir)}`
+        )
+        return { landedVersion: secondRuntime.status.appVersion, oneHopState: finalState }
+      }
+    })
+  )
+
+  return results
+}

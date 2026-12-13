@@ -2,7 +2,7 @@
 // Intercepts github.com, api.github.com, and objects.githubusercontent.com via HTTP CONNECT so unmodified
 // signed clients (including production SignPath stable builds) talk only to local test artifacts.
 
-import { createReadStream, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import http from 'node:http'
 import https from 'node:https'
 import { createRequire } from 'node:module'
@@ -15,6 +15,7 @@ import {
   installTrustedRootCaWindows,
   removeTrustedRootCaWindows
 } from './ephemeral-ca.mjs'
+import { serveBufferOrFile } from './proxy-asset-response.mjs'
 
 const INTERCEPTED_HOSTS = new Set([
   'github.com',
@@ -67,107 +68,6 @@ function buildRestReleases(releases, page, perPage) {
   }))
 }
 
-function parseSingleRangeHeader(rangeHeader, totalSize) {
-  const raw = String(rangeHeader).trim()
-  if (!raw.toLowerCase().startsWith('bytes=')) {
-    return { kind: 'invalid' }
-  }
-  const spec = raw.slice('bytes='.length).trim()
-  if (spec.includes(',')) {
-    return { kind: 'multi' }
-  }
-  const match = /^(\d*)-(\d*)$/.exec(spec)
-  if (!match || (match[1] === '' && match[2] === '')) {
-    return { kind: 'invalid' }
-  }
-  let start
-  let end
-  if (match[1] === '') {
-    const suffixLength = Number(match[2])
-    if (!Number.isFinite(suffixLength) || suffixLength <= 0) {
-      return { kind: 'unsatisfiable' }
-    }
-    start = Math.max(0, totalSize - suffixLength)
-    end = totalSize - 1
-  } else {
-    start = Number(match[1])
-    end = match[2] === '' ? totalSize - 1 : Math.min(Number(match[2]), totalSize - 1)
-  }
-  if (
-    !Number.isFinite(start) ||
-    !Number.isFinite(end) ||
-    start < 0 ||
-    start >= totalSize ||
-    end < start
-  ) {
-    return { kind: 'unsatisfiable' }
-  }
-  return { kind: 'ok', start, end }
-}
-
-function serveBufferOrFile({ req, res, asset, contentType, record }) {
-  const isHead = req.method === 'HEAD'
-  const totalSize =
-    asset.content !== undefined ? Buffer.byteLength(asset.content) : statSync(asset.filePath).size
-  const rangeHeader = req.headers.range
-
-  if (rangeHeader) {
-    const parsed = parseSingleRangeHeader(rangeHeader, totalSize)
-    if (parsed.kind === 'multi') {
-      record(501, 0)
-      res.writeHead(501, { 'Content-Type': 'text/plain' })
-      res.end('Multi-range requests are not supported')
-      return
-    }
-    if (parsed.kind !== 'ok') {
-      record(416, 0)
-      res.writeHead(416, { 'Content-Range': `bytes */${totalSize}` })
-      res.end()
-      return
-    }
-    const { start, end } = parsed
-    const chunkLen = end - start + 1
-    res.writeHead(206, {
-      'Content-Type': contentType,
-      'Content-Length': String(chunkLen),
-      'Content-Range': `bytes ${start}-${end}/${totalSize}`,
-      'Accept-Ranges': 'bytes'
-    })
-    if (isHead) {
-      record(206, 0)
-      res.end()
-      return
-    }
-    record(206, chunkLen)
-    if (asset.content !== undefined) {
-      const buf = Buffer.isBuffer(asset.content)
-        ? asset.content
-        : Buffer.from(asset.content, 'utf8')
-      res.end(buf.subarray(start, end + 1))
-    } else {
-      createReadStream(asset.filePath, { start, end }).pipe(res)
-    }
-    return
-  }
-
-  res.writeHead(200, {
-    'Content-Type': contentType,
-    'Content-Length': String(totalSize),
-    'Accept-Ranges': 'bytes'
-  })
-  if (isHead) {
-    record(200, 0)
-    res.end()
-    return
-  }
-  record(200, totalSize)
-  if (asset.content !== undefined) {
-    res.end(asset.content)
-  } else {
-    createReadStream(asset.filePath).pipe(res)
-  }
-}
-
 export async function startControlledFeedProxy({ installCa = false, certDir = null } = {}) {
   const ownCertDir = certDir ?? mkdtempSync(path.join(tmpdir(), 'orca-e2e-certs-'))
   const certs = generateEphemeralCerts(ownCertDir)
@@ -175,6 +75,19 @@ export async function startControlledFeedProxy({ installCa = false, certDir = nu
 
   let scenario = { releases: [] }
   let requests = []
+  const activeStalledResponses = new Set()
+  const destroyStalledResponses = () => {
+    for (const stalled of activeStalledResponses) {
+      if (!stalled.destroyed) {
+        stalled.destroy()
+      }
+    }
+    activeStalledResponses.clear()
+  }
+  const trackStalledResponse = (res) => {
+    activeStalledResponses.add(res)
+    res.once('close', () => activeStalledResponses.delete(res))
+  }
 
   const findRelease = (rawTag) => {
     const decoded = decodeURIComponent(rawTag)
@@ -242,7 +155,17 @@ export async function startControlledFeedProxy({ installCa = false, certDir = nu
       const contentType = assetName.endsWith('.yml')
         ? 'text/yaml; charset=utf-8'
         : 'application/octet-stream'
-      serveBufferOrFile({ req, res, asset, contentType, record })
+      const shouldStall =
+        scenario.stallExeDownloads === true && assetName.toLowerCase().endsWith('.exe')
+      serveBufferOrFile({
+        req,
+        res,
+        asset,
+        contentType,
+        record,
+        stallAfterBytes: shouldStall ? (scenario.stallAfterBytes ?? 65_536) : null,
+        trackStalledResponse
+      })
       return
     }
 
@@ -331,7 +254,8 @@ export async function startControlledFeedProxy({ installCa = false, certDir = nu
   proxyServer.on('connect', (req, clientSocket, head) => {
     const [rawHost] = String(req.url ?? '').split(':')
     const host = rawHost.toLowerCase()
-    if (!INTERCEPTED_HOSTS.has(host)) {
+    if (!INTERCEPTED_HOSTS.has(host) || scenario.offline === true) {
+      const offline = INTERCEPTED_HOSTS.has(host) && scenario.offline === true
       requests.push({
         ts: new Date().toISOString(),
         host,
@@ -340,11 +264,14 @@ export async function startControlledFeedProxy({ installCa = false, certDir = nu
         query: '',
         path: String(req.url ?? ''),
         range: null,
-        status: 502,
+        status: offline ? 503 : 502,
         bytesSent: 0,
-        blocked: true
+        blocked: !offline,
+        offline
       })
-      clientSocket.write('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n')
+      clientSocket.write(
+        `HTTP/1.1 ${offline ? '503 Service Unavailable' : '502 Bad Gateway'}\r\nConnection: close\r\n\r\n`
+      )
       clientSocket.destroy()
       return
     }
@@ -380,6 +307,7 @@ export async function startControlledFeedProxy({ installCa = false, certDir = nu
     certs,
     installedThumbprint,
     setScenario(nextScenario) {
+      destroyStalledResponses()
       scenario = nextScenario
     },
     resetRequests() {
@@ -389,6 +317,7 @@ export async function startControlledFeedProxy({ installCa = false, certDir = nu
       return [...requests]
     },
     async close() {
+      destroyStalledResponses()
       for (const socket of activeSockets) {
         socket.destroy()
       }
