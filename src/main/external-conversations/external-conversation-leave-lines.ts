@@ -1,4 +1,4 @@
-// The "I've left this thread" line a bot's thread is owed once the bot left it in a turn: kept on
+// The "Left this thread" line a bot's thread is owed once the bot left it in a turn: kept on
 // the thread's link with its mute, so it posts once however the turn ends, after a restart too,
 // and is dropped once an @mention brings the bot back.
 import { createHash } from 'node:crypto'

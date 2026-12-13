@@ -240,7 +240,11 @@ describe('LarkReplyDrainer', () => {
         msgType: 'interactive',
         content: {
           schema: '2.0',
-          config: { wide_screen_mode: true, update_multi: true },
+          config: {
+            wide_screen_mode: true,
+            update_multi: true,
+            summary: { content: 'No reply was written. Ask again if you still need one.' }
+          },
           body: {
             elements: [
               {
@@ -256,7 +260,14 @@ describe('LarkReplyDrainer', () => {
         msgType: 'interactive',
         content: {
           schema: '2.0',
-          config: { wide_screen_mode: true, update_multi: true },
+          config: {
+            wide_screen_mode: true,
+            update_multi: true,
+            summary: {
+              content:
+                'No reply was written. Ask again if you still need one. Some actions may have run; check before asking again.'
+            }
+          },
           body: {
             elements: [
               {

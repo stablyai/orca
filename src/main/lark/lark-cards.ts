@@ -5,7 +5,7 @@ export const LARK_CARD_MAX_BYTES = 24 * 1024
 
 export type LarkCard2 = {
   schema: '2.0'
-  config: { wide_screen_mode: true; update_multi: true }
+  config: { wide_screen_mode: true; update_multi: true; summary?: { content: string } }
   header?: {
     title: { tag: 'plain_text'; content: string }
     template?: 'blue' | 'wathet' | 'turquoise' | 'green' | 'yellow' | 'orange' | 'red' | 'grey'
@@ -23,10 +23,18 @@ export type LarkAnswerDelivery =
   | { mode: 'card'; card: LarkCard2 }
   | { mode: 'file_upload'; summaryCard: LarkCard2; fileName: string; fileBytes: Buffer }
 
-function makeCard(elements: Record<string, unknown>[], header?: LarkCard2['header']): LarkCard2 {
+function makeCard(
+  elements: Record<string, unknown>[],
+  header?: LarkCard2['header'],
+  summary?: string
+): LarkCard2 {
   return {
     schema: '2.0',
-    config: { wide_screen_mode: true, update_multi: true },
+    config: {
+      wide_screen_mode: true,
+      update_multi: true,
+      ...(summary ? { summary: { content: summary } } : {})
+    },
     ...(header ? { header } : {}),
     body: { elements }
   }
@@ -39,7 +47,7 @@ function footerElement(text: string): Record<string, unknown> {
 
 /** Compact Card JSON 2.0 grey subtext note (Lark has no unboxed context line). */
 export function buildNoteCard(text: string): LarkCard2 {
-  return makeCard([footerElement(text)])
+  return makeCard([footerElement(text)], undefined, text)
 }
 
 export function buildStatusCard(input: {

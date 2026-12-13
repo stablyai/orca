@@ -110,7 +110,11 @@ describe('Lark system notes', () => {
     expect(imgReply.msgType).toBe('interactive')
     expect(JSON.parse(imgReply.content!)).toEqual({
       schema: '2.0',
-      config: { wide_screen_mode: true, update_multi: true },
+      config: {
+        wide_screen_mode: true,
+        update_multi: true,
+        summary: { content: "Attachments can't be read here. Paste the text instead." }
+      },
       body: {
         elements: [
           {
@@ -175,7 +179,11 @@ describe('Lark system notes', () => {
     expect(failReply.msgType).toBe('interactive')
     expect(JSON.parse(failReply.content!)).toEqual({
       schema: '2.0',
-      config: { wide_screen_mode: true, update_multi: true },
+      config: {
+        wide_screen_mode: true,
+        update_multi: true,
+        summary: { content: "Couldn't start on this. Send it again." }
+      },
       body: {
         elements: [
           {
