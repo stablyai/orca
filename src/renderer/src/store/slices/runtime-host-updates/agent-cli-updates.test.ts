@@ -1,3 +1,4 @@
+import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AGENT_CLI_UPDATE_AGENTS,
@@ -42,6 +43,26 @@ describe('checkAgentCliUpdatesOnOpen', () => {
     vi.setSystemTime(Date.now() + hour * 60 * 60_000)
   })
   afterEach(() => vi.useRealTimers())
+
+  it('keeps remote answers and checks when local consent is off', async () => {
+    const store = createTestStore()
+    store.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'other' })])
+    store.setState({
+      settings: createGlobalSettingsFixture({ agentCliUpdateMode: 'off' }),
+      runtimeStatusByEnvironmentId: new Map([['other', hostStatus()]]),
+      agentCliUpdates: new Map([
+        ['', listed],
+        ['other', listed]
+      ])
+    })
+    store.getState().clearAgentCliUpdates()
+    expect([...store.getState().agentCliUpdates.keys()]).toEqual(['other'])
+    callRuntimeRpc.mockResolvedValue({ updates: [{ ...stale, latestVersion: '3.0.0' }] })
+    await store.getState().checkAgentCliUpdates(LOCAL)
+    await store.getState().checkAgentCliUpdates(agentCliUpdateHostTarget('other'))
+    expect(callRuntimeRpc).toHaveBeenCalledOnce()
+    expect(store.getState().agentCliUpdates.get('other')?.updates[0]?.latestVersion).toBe('3.0.0')
+  })
 
   it('only signals a fresh check for a successful scheduled request', async () => {
     const store = createTestStore()

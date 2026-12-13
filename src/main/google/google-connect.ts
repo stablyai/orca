@@ -142,7 +142,7 @@ export class GoogleConnect {
   async importClient(fileText: string): Promise<GoogleClientView> {
     const parsed = parseGoogleClientFile(fileText)
     if (!parsed.ok) {
-      throw new Error(parsed.message)
+      throw new HostCopyError(parsed.messageCode, parsed.messageParams)
     }
     const { clientId, clientSecret, projectId } = parsed
     const config = {

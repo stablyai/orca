@@ -27,8 +27,12 @@ export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.accounts.search.f2d666a886', 'optional')
     ]
   },
-  getRunningSessionSwitchSearchEntries().claude,
   {
+    ...getRunningSessionSwitchSearchEntries().claude,
+    targetSectionId: 'accounts-claude-terminals'
+  },
+  {
+    targetSectionId: 'accounts-claude-polling',
     title: translate('accounts.claude.oauthUsage.title', 'Claude usage polling'),
     description: translate(
       'accounts.claude.oauthUsage.description',

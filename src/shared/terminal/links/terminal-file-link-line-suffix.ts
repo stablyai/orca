@@ -45,6 +45,11 @@ function withQuotedLineSuffix(
   return { ...link, ...location }
 }
 
+// TSLint's verbose formatter prints `path[line, column]: message`. Brackets are valid path characters, so the path
+// scanner keeps `[line` (`app/[slug]/page.tsx[3`); read from the bracket and require `]:`.
+const BRACKET_LINE_SWALLOWED_REGEX = /\[\d+$/
+const BRACKET_LINE_SUFFIX_REGEX = /\[(\d+), (\d+)\]:/y
+
 // .NET prints `Program.cs:line 12`, bash `a.sh: line 12`, Perl `a.pl line 12`, PHP `a.php on line 12`,
 // JSHint `a.js: line 12, col 5`; Maven's javac prints `Foo.java:[12,5]`, SpotBugs `Foo.java:[lines 12-14]`
 // and kotlinc `A.kt: (12, 5)` (as VS Code reads); webpack `ERROR in ./a.js 12:5-9` and Rollup `src/a.js (12:5)`
@@ -95,16 +100,18 @@ function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): Parsed
 const PAREN_LINE_SWALLOWED_REGEX = /\(\d+$/
 const PAREN_LINE_SUFFIX_REGEX = /:?\((\d+)(?:, ?(\d+))?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\))/y
 
-function withParenLineSuffix(
+function withEnclosedLineSuffix(
   link: ParsedTerminalFileLink,
-  lineText: string
+  lineText: string,
+  swallowedRegex: RegExp,
+  suffixRegex: RegExp
 ): ParsedTerminalFileLink {
   if (link.line !== null) {
     return link
   }
-  const swallowed = PAREN_LINE_SWALLOWED_REGEX.exec(link.pathText)?.[0].length ?? 0
-  PAREN_LINE_SUFFIX_REGEX.lastIndex = link.endIndex - swallowed
-  const match = PAREN_LINE_SUFFIX_REGEX.exec(lineText)
+  const swallowed = swallowedRegex.exec(link.pathText)?.[0].length ?? 0
+  suffixRegex.lastIndex = link.endIndex - swallowed
+  const match = suffixRegex.exec(lineText)
   const location = parseLineColumn(match?.[1], match?.[2])
   return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
 }
@@ -169,13 +176,34 @@ const DOT_COLUMN_PATH_REGEX = /\.(?:vala|ypp|yy|y)$/
 const STYLESHEET_PATH_REGEX = /\.(?:s[ac]ss|css)$/
 const STYLESHEET_COLUMN_SUFFIX_REGEX = / \d+:(\d+)(?=  +\S)/y
 
+// gfortran before 5.0 prints `path:12.4:` (a second locus on the line adds `-15`) with the column counted
+// from 0, and no column at the first character; later versions use the colon form the path scanner already reads.
+const FORTRAN_PATH_REGEX = /\.(?:f|for|f90|f95|f03|f08|fpp|ftn)$/i
+const FORTRAN_COLUMN_SUFFIX_REGEX = /\.(\d+)(?:-\d+)?:/y
+
 function readColumnSuffix(regex: RegExp, lineText: string, index: number): number | null {
   regex.lastIndex = index
   const column = Number(regex.exec(lineText)?.[1])
   return isPositiveSafeInteger(column) ? column : null
 }
 
+export function readFortranColumnSuffix(
+  pathText: string,
+  lineText: string,
+  index: number
+): number | null {
+  if (!FORTRAN_PATH_REGEX.test(pathText)) {
+    return null
+  }
+  const zeroBasedColumn = readColumnSuffix(FORTRAN_COLUMN_SUFFIX_REGEX, lineText, index)
+  return zeroBasedColumn === null ? null : zeroBasedColumn + 1
+}
+
 function readPathColumnSuffix(pathText: string, lineText: string, index: number): number | null {
+  const fortranColumn = readFortranColumnSuffix(pathText, lineText, index)
+  if (fortranColumn !== null) {
+    return fortranColumn
+  }
   const columnRegex = AGDA_PATH_REGEX.test(pathText)
     ? AGDA_COLUMN_SUFFIX_REGEX
     : STYLESHEET_PATH_REGEX.test(pathText)
@@ -207,7 +235,18 @@ export function createTerminalLineSuffixReader(
   const lineEnd = readLineEndLocation(lineText)
   return (link) => {
     let resolved = withQuotedLineSuffix(link, lineText)
-    resolved = withParenLineSuffix(resolved, lineText)
+    resolved = withEnclosedLineSuffix(
+      resolved,
+      lineText,
+      BRACKET_LINE_SWALLOWED_REGEX,
+      BRACKET_LINE_SUFFIX_REGEX
+    )
+    resolved = withEnclosedLineSuffix(
+      resolved,
+      lineText,
+      PAREN_LINE_SWALLOWED_REGEX,
+      PAREN_LINE_SUFFIX_REGEX
+    )
     resolved = withToolLineSuffix(resolved, lineText)
     resolved = withMessageLocationSuffix(resolved, lineText, lineEnd)
     return withTrailingColumnSuffix(resolved, lineText)
