@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useCallback, useRef, useState } from 'react'
 import { FilePlus, Globe, Smartphone, TerminalSquare, X } from 'lucide-react'
@@ -34,19 +34,23 @@ import { LandingAgentResults, LandingDefaultAgentItem } from './split-pane-landi
 import { LandingFileResults } from './split-pane-landing-files'
 import { LandingItemShortcut, landingQueryMatches } from './split-pane-landing-item'
 import { PaneCard } from '../panel/PaneCard'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 
 /** Fills an empty split pane so the user picks what opens there; each action creates into this group. */
 export function SplitPaneLanding({
   worktreeId,
   groupId,
   autoFocus,
-  onClosePane
+  onClosePane,
+  header
 }: {
   worktreeId: string
   groupId: string
   autoFocus: boolean
   /** Absent when this is the workspace's only pane. */
   onClosePane: (() => void) | undefined
+  /** Context shown above the card, e.g. that this workspace's tabs are in other windows. */
+  header?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const listRef = useRef<HTMLDivElement>(null)
@@ -220,10 +224,11 @@ export function SplitPaneLanding({
         <div
           className={
             onClosePane
-              ? 'flex min-h-full w-full flex-col items-center justify-center px-4 pt-4 pb-10'
-              : 'flex min-h-full w-full flex-col items-center justify-center px-4 py-10'
+              ? 'flex min-h-full w-full flex-col items-center justify-center gap-6 px-4 pt-4 pb-10'
+              : 'flex min-h-full w-full flex-col items-center justify-center gap-6 px-4 py-10'
           }
         >
+          {header}
           <div ref={measureCard} className="split-pane-landing @container w-full max-w-[380px]">
             <Command
               density="card"
@@ -315,6 +320,8 @@ export function SplitPaneLanding({
                 variant="ghost-muted-inset"
                 size="icon-xs"
                 aria-label={closePaneLabel}
+                // Why: focusing this pane first would hand focus to its sibling, not the pane the user was in.
+                {...keepFocusPressProps}
                 onClick={onClosePane}
                 // Why: guard IME composition and key repeats so Enter/Space closes once.
                 onKeyDown={(event) => {

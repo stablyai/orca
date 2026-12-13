@@ -30,11 +30,10 @@ export function setWebRuntimeTabProps(args: {
     return false
   }
   const callEnvironment = captureRuntimeEnvironmentCall(environmentId)
-  const state = useAppStore.getState()
   void import('../../web-session-tabs-sync/identity/tracking-mappings')
     .then(({ resolveHostSessionTabIdForWebSessionTab }) => {
       const hostTabId =
-        resolveHostSessionTabIdForWebSessionTab(state, {
+        resolveHostSessionTabIdForWebSessionTab({
           environmentId,
           worktreeId: args.worktreeId,
           tabId: args.tabId

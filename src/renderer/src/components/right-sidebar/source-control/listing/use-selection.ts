@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { SourceControlRowOpenEvent } from './split-open'
 
@@ -175,7 +176,7 @@ export function useSourceControlSelection({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && selectedKeys.size > 0) {
+      if (e.key === 'Escape' && !isImeOwnedKeyboardEvent(e) && selectedKeys.size > 0) {
         e.preventDefault()
         clearSelection()
       }

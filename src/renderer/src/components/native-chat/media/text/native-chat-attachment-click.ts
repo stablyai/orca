@@ -12,7 +12,7 @@ export type ChatAttachmentClickTarget = {
   /** Live unsaved paste text; always opens in the preview, never as a file link. */
   text?: string
   onLinkClick: CommentMarkdownLinkClickHandler | undefined
-  /** Opens this attachment in the preview dialog, or null when preview is unavailable. */
+  /** Preview dialog fallback for when the link handler can't open the file, or null when unavailable. */
   openPreview: (() => void) | null
   /** Explicit opener for non-stored file paths (chat cards and composer pills). */
   openFile?: (() => void) | null
@@ -49,18 +49,10 @@ export function handleChatAttachmentClick(
   event: MouseEvent<HTMLElement>,
   { path, text, onLinkClick, openPreview, openFile }: ChatAttachmentClickTarget
 ): void {
-  const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
   const stored = text !== undefined || isChatAttachmentStorePath(path)
   if (stored) {
-    if (text === undefined && isHtmlFilePath(path)) {
-      if (linkHandlerHandlesEvent(event, onLinkClick)) {
-        onLinkClick(event, createNativeChatFileHref(path, 'literal'))
-        return
-      }
-      openPreview?.()
-      return
-    }
-    if (text === undefined && onLinkClick && (modified || !openPreview)) {
+    // Stored files open like any chat file link (editor tab); the preview is only for unsaved pastes and surfaces without links.
+    if (text === undefined && linkHandlerHandlesEvent(event, onLinkClick)) {
       onLinkClick(event, createNativeChatFileHref(path, 'literal'))
       return
     }

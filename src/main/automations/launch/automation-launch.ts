@@ -41,6 +41,8 @@ export type AutomationLaunch = {
       status: 'completed' | 'dispatch_failed'
       outputSnapshot?: AutomationRunOutputSnapshot | null
       error?: string | null
+      notStarted?: true
+      retryableStartFailure?: true
     } & AutomationRunFailureCodeFields
   >
 }
@@ -75,6 +77,14 @@ export class AutomationRunLaunchError extends Error {
     readonly target?: AutomationLaunch
   ) {
     super(message)
+  }
+}
+
+/** Transient pre-start failure (e.g. unreachable kept relay) that a one-time wait may retry with backoff. */
+export class AutomationRetryableStartError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'AutomationRetryableStartError'
   }
 }
 

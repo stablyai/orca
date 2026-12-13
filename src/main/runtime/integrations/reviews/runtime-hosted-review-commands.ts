@@ -29,10 +29,12 @@ import {
   type HostedReviewCreationEligibility,
   type HostedReviewCreationEligibilityArgs,
   type HostedReviewForBranchReply,
+  type HostedReviewProvider,
   hostedReviewForBranchReply
 } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 
+import { detectHostedReviewProvider } from '../../../source-control/forge-provider-detection'
 import { readHostedReviewForBranch } from '../../../source-control/hosted-review'
 import { getStoredRepoExecutionHostId } from '../../../workspaces/execution-host/repo-execution-host'
 import { hostedReviewSshConnectionId } from '../../../source-control/hosted-review-execution-host'
@@ -166,6 +168,22 @@ export class RuntimeHostedReviewCommands {
       )
     }
     return recordOutcome(await runHostedPRRead(candidate, prepared))
+  }
+
+  async detectHostedReviewProvider(repoSelector: string): Promise<HostedReviewProvider> {
+    const repo = await this.deps.resolveRepo(repoSelector)
+    const executionOptions = this.deps.getExecutionOptions(repo)
+    // Mobile probes on mount; do not wake a stopped WSL distro just to detect the forge.
+    return guardWslUncPathAccess(
+      repo.path,
+      () =>
+        detectHostedReviewProvider({
+          repoPath: repo.path,
+          executionHostId: getStoredRepoExecutionHostId(repo),
+          ...executionOptions
+        }),
+      { wslDistro: executionOptions?.localGitExecOptions?.wslDistro }
+    )
   }
 
   async getHostedReviewForBranch(args: {

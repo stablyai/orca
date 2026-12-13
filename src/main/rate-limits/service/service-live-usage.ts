@@ -187,14 +187,38 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       ['seven_day', [weekly, previous?.weekly]],
       ['seven_day_overage_included', [fableWeekly, previous?.fableWeekly]]
     ])
+    const didWindowRollOver = (
+      next: RateLimitWindow | null,
+      prev: RateLimitWindow | null | undefined
+    ): boolean =>
+      Boolean(
+        next &&
+        prev &&
+        (next.usedPercent < prev.usedPercent ||
+          (typeof prev.resetsAt === 'number' &&
+            typeof next.resetsAt === 'number' &&
+            next.resetsAt > prev.resetsAt + 60_000))
+      )
+    const didWindowReset = (
+      next: RateLimitWindow | null,
+      prev: RateLimitWindow | null | undefined
+    ): boolean => Boolean(next && (next.usedPercent <= 0 || didWindowRollOver(next, prev)))
+    const inheritedExhausted = inherited?.claudeResetGrants?.exhausted ?? []
+    const retainedExhausted = inheritedExhausted.filter((limit) => {
+      const pair = liveByLimit.get(limit)
+      return !pair || (pair[0] ? !didWindowReset(pair[0], pair[1]) : !pair[1])
+    })
+    const clearedExhausted =
+      inheritedExhausted.length > 0
+        ? retainedExhausted.length === 0
+        : didWindowRollOver(session, previous?.session) ||
+          didWindowRollOver(weekly, previous?.weekly)
     const claudeResetGrants =
       sameLogin && inherited.claudeResetGrants
         ? {
             ...inherited.claudeResetGrants,
-            exhausted: inherited.claudeResetGrants.exhausted.filter((limit) => {
-              const pair = liveByLimit.get(limit)
-              return !pair || (pair[0] ? pair[0].usedPercent >= 100 : !pair[1])
-            })
+            exhausted: retainedExhausted,
+            ...(clearedExhausted ? { atLimit: false } : {})
           }
         : undefined
     this.applyLiveUsage(

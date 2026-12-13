@@ -24,6 +24,7 @@ import {
 } from './provider-process-teardown'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { providerSpawnAbsence, type ProviderSpawnAbsence } from './provider-executable-missing'
+import type { ProviderRelayFailure } from '../daemon/protocol/daemon-provider-relay-protocol'
 import {
   acceptProviderWriterClose,
   closeProviderProcess,
@@ -36,12 +37,16 @@ import {
 
 export { STDERR_TAIL_MAX_CHARS }
 
+export type ProviderRelayStopReason = ProviderRelayFailure | 'idle-stopped' | 'cap-stopped'
+
 export type ProviderProcessExit = {
   code: number | null
   signal: NodeJS.Signals | null
   processless: boolean
   /** Root absence is known independently of the missing CLI wait status. */
   outcomeLost?: true
+  /** Why the terminal daemon stopped a relayed agent itself; absent for the agent's own exit. */
+  relayStop?: ProviderRelayStopReason
 }
 
 type ManagedProviderProcessOptions = {

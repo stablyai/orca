@@ -10,6 +10,7 @@ import type {
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import { resolveHostId } from '../../../persistence/loading-store/workspace-sessions/session-host-partitions'
+import type { LayoutCommandRunOptions } from './runtime-layout-apply'
 import {
   withDurableRuntimeStore,
   withRuntimePaneAdmission
@@ -88,14 +89,32 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
       },
       setWorkspaceSession: (next: WorkspaceSessionState) => write(next),
       // Queued behind earlier writes, as the Store's durable mutations are.
-      applyLayoutCommand: (command: LayoutCommand, hostIds: readonly string[] = []) =>
-        store.runDurableMutation(() => {
-          const change = applyCommandToSession(resolveHostId(hostIds[0]), current, command)
-          if (change.session) {
-            write(change.session)
-          }
-          return { value: change.value, persist: false }
-        }),
+      applyLayoutCommand: (
+        command: LayoutCommand,
+        hostIds: readonly string[] = [],
+        run: LayoutCommandRunOptions = {}
+      ) =>
+        store
+          .runDurableMutation(() => {
+            const live = { ...run.live, visibility: run.visibility }
+            const change = applyCommandToSession(
+              resolveHostId(hostIds[0]),
+              current,
+              command,
+              undefined,
+              live
+            )
+            if (change.session) {
+              write(change.session)
+            }
+            return { value: change, persist: false }
+          })
+          .then((change) => {
+            if (change.value.ok && change.effects) {
+              run.onEffects?.(change.effects)
+            }
+            return change.value
+          }),
       applyTabRenames: (batches: { hostId: string; renames: CommandOf<'renameTab'>[] }[]) =>
         store.runDurableMutation(() => {
           const refused: { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[] = []

@@ -24,6 +24,11 @@ export const CONNECTOR_PATHS = {
   github: '/v1/connector/github',
   // POST `${slack}/connect` and `…/connect/redeem`: Sign in with Slack links the person there.
   slack: '/v1/connector/slack',
+  // POST `${discord}/connect` and `…/connect/redeem` link a Discord account; POST `…/install`
+  // starts a server install; GET `…/state` and `…/guilds`; POST `…/guilds/<id>/join`;
+  // PUT `…/default-bot` and `…/guilds/<id>/default-bot`; GET `…/guilds/<id>/people?q=`;
+  // DELETE `…/guilds/<id>` disconnects.
+  discord: '/v1/connector/discord',
   // GET lists pending access requests; POST `…/redeem` {v:1, token} opens one from
   // orca://bot/access-request?t=<token>; POST `…/<request id>/decision` {v:1, decision} closes one.
   accessRequests: '/v1/connector/access-requests',

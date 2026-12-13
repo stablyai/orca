@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 import { _resetGiteaPullRequestScanCache } from '../gitea/pull-request-scan-cache'
 import { invalidateHostedReviewBranchCache } from './hosted-review-branch-cache'
 import { createHostedReview, getHostedReviewCreationEligibility } from './hosted-review-creation'
@@ -71,25 +72,28 @@ beforeEach(() => {
   submissions = []
   vi.stubEnv('ORCA_GITEA_TOKEN', 'fixture-token')
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://codeberg.org')
-  vi.stubGlobal('fetch', async (_url: URL, init?: RequestInit) => {
-    if (init?.method !== 'POST') {
-      return Response.json([])
-    }
-    submissions.push(JSON.parse(String(init.body)))
-    return Response.json({
-      number: 17,
-      html_url: 'https://codeberg.org/fixture/repo/pulls/17',
-      title: 'Review refs',
-      state: 'open',
-      head: { ref: 'Feature' }
-    })
+  setMainHttpClient({
+    fetch: async (_url: string | URL, init?: RequestInit) => {
+      if (init?.method !== 'POST') {
+        return Response.json([])
+      }
+      submissions.push(JSON.parse(String(init.body)))
+      return Response.json({
+        number: 17,
+        html_url: 'https://codeberg.org/fixture/repo/pulls/17',
+        title: 'Review refs',
+        state: 'open',
+        head: { ref: 'Feature' }
+      })
+    },
+    proxySession: () => null
   })
 })
 
 afterEach(() => {
   _resetGiteaPullRequestScanCache()
   invalidateHostedReviewBranchCache(repoPath, 'local')
-  vi.unstubAllGlobals()
+  setMainHttpClient(null)
   vi.unstubAllEnvs()
 })
 
@@ -157,19 +161,23 @@ it.each([
     })
   }
   let headLookups = 0
-  vi.stubGlobal('fetch', async (url: URL, init?: RequestInit) => {
-    if (init?.method === 'POST') {
-      submissions.push(JSON.parse(String(init.body)))
-      return Response.json(forgeReview(17, 'Feature'))
-    }
-    if (url.searchParams.get('head') !== 'Feature' || url.searchParams.get('state') !== 'all') {
-      throw new Error(`Unexpected lookup ${url}`)
-    }
-    headLookups++
-    if (lookup === 'failed') {
-      return new Response(null, { status: 503 })
-    }
-    return Response.json(lookup === 'found' ? [forgeReview(700, 'Feature', 'closed')] : [])
+  setMainHttpClient({
+    fetch: async (target: string | URL, init?: RequestInit) => {
+      const url = new URL(target)
+      if (init?.method === 'POST') {
+        submissions.push(JSON.parse(String(init.body)))
+        return Response.json(forgeReview(17, 'Feature'))
+      }
+      if (url.searchParams.get('head') !== 'Feature' || url.searchParams.get('state') !== 'all') {
+        throw new Error(`Unexpected lookup ${url}`)
+      }
+      headLookups++
+      if (lookup === 'failed') {
+        return new Response(null, { status: 503 })
+      }
+      return Response.json(lookup === 'found' ? [forgeReview(700, 'Feature', 'closed')] : [])
+    },
+    proxySession: () => null
   })
 
   expect(await submitReview('origin/main')).toMatchObject(expected)
@@ -197,50 +205,54 @@ it.each([
   'uses a capped scan when the server ignores head filtering (%s)',
   async (lookup, expected) => {
     let exactLookups = 0
-    vi.stubGlobal('fetch', async (url: URL, init?: RequestInit) => {
-      if (init?.method === 'POST') {
-        submissions.push(JSON.parse(String(init.body)))
-        return Response.json(forgeReview(17, 'Feature'))
-      }
-      if (url.pathname === '/api/v1/repos/fixture/repo/pulls') {
-        if (lookup === 'permission-masked 404' && exactLookups > 0) {
-          return forgeApiNotFound()
+    setMainHttpClient({
+      fetch: async (target: string | URL, init?: RequestInit) => {
+        const url = new URL(target)
+        if (init?.method === 'POST') {
+          submissions.push(JSON.parse(String(init.body)))
+          return Response.json(forgeReview(17, 'Feature'))
         }
-        // The older server ignores the head parameter and returns an unrelated PR first.
-        const page = Number(url.searchParams.get('page') ?? '1')
-        const limit = Number(url.searchParams.get('limit'))
-        return Response.json(
-          Array.from({ length: limit }, (_, index) =>
-            forgeReview(
-              (page - 1) * 50 + index + 1,
-              lookup === 'scan match' && page === 5 ? 'Feature' : 'other'
+        if (url.pathname === '/api/v1/repos/fixture/repo/pulls') {
+          if (lookup === 'permission-masked 404' && exactLookups > 0) {
+            return forgeApiNotFound()
+          }
+          // The older server ignores the head parameter and returns an unrelated PR first.
+          const page = Number(url.searchParams.get('page') ?? '1')
+          const limit = Number(url.searchParams.get('limit'))
+          return Response.json(
+            Array.from({ length: limit }, (_, index) =>
+              forgeReview(
+                (page - 1) * 50 + index + 1,
+                lookup === 'scan match' && page === 5 ? 'Feature' : 'other'
+              )
             )
           )
-        )
-      }
-      if (
-        lookup === 'exact match' &&
-        url.pathname === '/api/v1/repos/fixture/repo/pulls/main/fixture%3AFeature'
-      ) {
-        return forgeApiNotFound()
-      }
-      if (url.pathname !== '/api/v1/repos/fixture/repo/pulls/origin%2Ftopic/fixture%3AFeature') {
-        throw new Error(`Unexpected lookup ${url}`)
-      }
-      exactLookups++
-      switch (lookup) {
-        case 'exact match':
-          return Response.json(forgeReview(700, 'Feature'))
-        case 'exact miss':
-        case 'permission-masked 404':
+        }
+        if (
+          lookup === 'exact match' &&
+          url.pathname === '/api/v1/repos/fixture/repo/pulls/main/fixture%3AFeature'
+        ) {
           return forgeApiNotFound()
-        case 'unsupported exact lookup':
-          return new Response('404 page not found\n', { status: 404 })
-        case 'failed exact lookup':
-          return new Response(null, { status: 503 })
-        case 'scan match':
-          throw new Error('A review within the scan should block creation')
-      }
+        }
+        if (url.pathname !== '/api/v1/repos/fixture/repo/pulls/origin%2Ftopic/fixture%3AFeature') {
+          throw new Error(`Unexpected lookup ${url}`)
+        }
+        exactLookups++
+        switch (lookup) {
+          case 'exact match':
+            return Response.json(forgeReview(700, 'Feature'))
+          case 'exact miss':
+          case 'permission-masked 404':
+            return forgeApiNotFound()
+          case 'unsupported exact lookup':
+            return new Response('404 page not found\n', { status: 404 })
+          case 'failed exact lookup':
+            return new Response(null, { status: 503 })
+          case 'scan match':
+            throw new Error('A review within the scan should block creation')
+        }
+      },
+      proxySession: () => null
     })
 
     if (lookup === 'exact match') {

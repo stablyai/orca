@@ -223,7 +223,7 @@ export const REMOTE_DISPATCH_ATTACHMENT_COLUMN_LIST = selectColumns(
 )
 
 /** A projection naming every `Row` column; leaving one out fails compilation. */
-function everyColumnOf<Row>() {
+export function everyColumnOf<Row>() {
   return <const Columns extends readonly (keyof Row & string)[]>(
     columns: Columns & (Exclude<keyof Row, Columns[number]> extends never ? unknown : never)
   ): string => selectColumns(columns)

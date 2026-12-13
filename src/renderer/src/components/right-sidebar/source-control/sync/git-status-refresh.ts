@@ -1,4 +1,4 @@
-import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
+import { getRuntimeGitStatusNotingWslRefusal } from './wsl-status-refusals'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
 import { getBranchLineTotalMergeBase } from './branch-line-total-request-gate'
 import {
@@ -18,8 +18,9 @@ import {
   beginAutomaticUpstreamRefresh,
   beginStrictUpstreamRefresh,
   claimAutomaticUpstreamRefreshApply,
+  claimAutomaticUpstreamStatusApply,
   finishAutomaticUpstreamRefresh,
-  shouldApplyAutomaticUpstreamRefresh,
+  shouldApplyAutomaticUpstreamStatus,
   type AutomaticRefreshOrder
 } from './git-status-refresh-ordering'
 
@@ -66,7 +67,7 @@ async function fetchAndApplyAutomaticUpstreamStatus({
   shouldApply?: () => boolean
   background?: boolean
 }): Promise<GitUpstreamStatus | null> {
-  if (!shouldApplyAutomaticUpstreamRefresh(worktreeId, order, shouldApply)) {
+  if (!shouldApplyAutomaticUpstreamStatus(worktreeId, order, shouldApply)) {
     return null
   }
   const upstreamStatus = await deps.fetchUpstreamStatus(
@@ -89,7 +90,7 @@ async function fetchAndApplyAutomaticUpstreamStatus({
     }
     return null
   }
-  if (!claimAutomaticUpstreamRefreshApply(worktreeId, order, shouldApply)) {
+  if (!claimAutomaticUpstreamStatusApply(worktreeId, order, shouldApply)) {
     return null
   }
   deps.setUpstreamStatus(worktreeId, upstreamStatus)
@@ -128,7 +129,7 @@ export async function refreshGitStatusForWorktree({
   // Every status path needs the merge base or polls omitting it will blank the total chip.
   const branchLineTotalMergeBase = getBranchLineTotalMergeBase(worktreeId)
   try {
-    const status = await getRuntimeGitStatus(
+    const status = await getRuntimeGitStatusNotingWslRefusal(
       { target, worktreeId, worktreePath, connectionId },
       {
         admissionTier: request?.admissionTier ?? 'status',
@@ -215,7 +216,7 @@ export async function refreshGitStatusForWorktree({
         })
         return
       }
-      if (claimAutomaticUpstreamRefreshApply(worktreeId, refreshOrder, request?.shouldApply)) {
+      if (claimAutomaticUpstreamStatusApply(worktreeId, refreshOrder, request?.shouldApply)) {
         deps.setUpstreamStatus(worktreeId, status.upstreamStatus)
       }
       return
@@ -260,7 +261,7 @@ export async function refreshGitStatusForWorktreeStrict({
   beginStrictUpstreamRefresh(worktreeId)
   clearAutomaticPushTargetUpstreamStatusCache()
   const strictBranchLineTotalMergeBase = getBranchLineTotalMergeBase(worktreeId)
-  const status = await getRuntimeGitStatus(
+  const status = await getRuntimeGitStatusNotingWslRefusal(
     {
       target,
       worktreeId,

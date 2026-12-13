@@ -1,6 +1,13 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { AutomationDetail } from './AutomationDetail'
-import { makeAutomation, makeRun, makeRunUsage } from '../automations-page-fixtures'
+import { stubBots } from '../../../component-fixtures/fixture-bots'
+import {
+  makeAutomation,
+  makeBot,
+  makeBotAutomation,
+  makeRun,
+  makeRunUsage
+} from '../automations-page-fixtures'
 
 const NOW = Date.UTC(2026, 10, 9, 15, 0)
 const HOUR = 60 * 60 * 1000
@@ -148,5 +155,42 @@ export const createdByEndedPlugin = defineFixture({
           endedAt: Date.UTC(2026, 10, 9, 12, 0)
         }
       }
+    })
+})
+
+const BOT_PROMPT = 'Summarize what changed overnight and flag anything that needs a reply.'
+
+function renderBotDetail(target: Parameters<typeof makeBotAutomation>[0]): React.JSX.Element {
+  return renderDetail({
+    automation: makeBotAutomation(target, {
+      name: 'Morning digest',
+      prompt: BOT_PROMPT,
+      nextRunAt: NOW + 18 * HOUR
+    }),
+    projectName: 'Bot · Ops Helper',
+    workspaceName: 'Ops Helper',
+    botName: 'Ops Helper'
+  })
+}
+
+export const botNewConversation = defineFixture({
+  width: 1000,
+  setup: () => stubBots([makeBot()]),
+  render: () => renderBotDetail({ runsIn: 'new' })
+})
+
+export const botInBotChat = defineFixture({
+  width: 1000,
+  setup: () => stubBots([makeBot()]),
+  render: () => renderBotDetail({ runsIn: 'chat' })
+})
+
+export const botInNamedChat = defineFixture({
+  width: 1000,
+  setup: () => stubBots([makeBot()]),
+  render: () =>
+    renderBotDetail({
+      runsIn: 'chat',
+      chat: { sessionId: 'chat-fixture-release', title: 'Release triage' }
     })
 })
