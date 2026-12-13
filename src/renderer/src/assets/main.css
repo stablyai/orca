@@ -2278,6 +2278,12 @@ body[data-modal-overlay-open]
   background-color: var(--shell-frame);
 }
 
+/* Shared image: non-workspace and stacked titlebars follow the chrome veil instead of the opaque frame. */
+:root[data-window-background] [data-shell-card] .titlebar {
+  background-color: transparent;
+  background-image: linear-gradient(var(--orca-chrome-veil) 0 0);
+}
+
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
   [data-tab-group-strip-id] {
