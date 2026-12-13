@@ -146,6 +146,11 @@ export function publishProbedRelayedWslHostStatuses(store: RelayedWslHostStatusS
   return subscribeRuntimeCompatibilityStatus((environmentId) => {
     const status = runtimeCompatibilityChecks.get(environmentId)?.status
     if (status && relayedWslHostOf(toRuntimeExecutionHostId(environmentId))) {
+      // The newest answer: a list's read still out for the host must not replace it.
+      const reads = readsByStore.get(store)
+      if (reads?.has(environmentId)) {
+        reads.set(environmentId, { read: Promise.resolve(status), answeredAt: Date.now() })
+      }
       store.publish(environmentId, status)
     }
   })

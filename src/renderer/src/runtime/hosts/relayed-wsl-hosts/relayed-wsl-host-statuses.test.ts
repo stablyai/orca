@@ -185,6 +185,25 @@ describe('a paired machine’s relayed WSL host status', () => {
     expect(lastVerifiedRuntimeStatus(entry)?.runtimeId).toBe('wsl-restarted')
   })
 
+  it('keeps a call’s probe answer when a list’s read sent before it answers after', async () => {
+    const store = appStore()
+    setRelayedWslHosts([view])
+    const stop = publishProbedRelayedWslHostStatuses(store)
+    const older = Promise.withResolvers<RuntimeStatus | null>()
+    const read = vi.fn(() => older.promise)
+    const first = syncRelayedWslHostStatuses([view], store, read)
+    const restarted = { ...status, runtimeId: 'wsl-restarted' }
+    rememberRuntimeEnvironmentCompatibility(relayedId, compatibilityEntry(restarted))
+    older.resolve(status)
+    await first
+    // The next catalog load takes the probe's answer as the host's.
+    await syncRelayedWslHostStatuses([view], store, read)
+    stop()
+    const entry = useAppStore.getState().runtimeStatusByEnvironmentId.get(relayedId)
+    expect(lastVerifiedRuntimeStatus(entry)?.runtimeId).toBe('wsl-restarted')
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
   it('asks again on the next list read after a failed status read', async () => {
     const store = appStore()
     const read = vi.fn(async (): Promise<RuntimeStatus | null> => null)
