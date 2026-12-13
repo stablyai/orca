@@ -70,13 +70,18 @@ export async function sessionProviderSwitchOwedWorkBlock(
   if (context.childWorkOpen(sessionId)) {
     return 'backgroundTasksRunning'
   }
-  const childWork = context.readChildWork(sessionId)
-  if (childWork?.some((work) => work.settledAt !== undefined)) {
+  if (context.readChildWork(sessionId)?.some((work) => work.settledAt !== undefined)) {
     const workHost = { store: context.deps.store, sessions: context.sessions }
     const current = await readHostStructuredAgentSessionWork(workHost, sessionId, {
       kind: 'child-work'
     })
-    if (structuredAgentSessionChildOwesWakeUp(current.newestTurnCompletedAt, childWork)) {
+    if (
+      context.childWorkOpen(sessionId) ||
+      structuredAgentSessionChildOwesWakeUp(
+        current.newestTurnCompletedAt,
+        context.readChildWork(sessionId)
+      )
+    ) {
       return 'backgroundTasksRunning'
     }
   }
