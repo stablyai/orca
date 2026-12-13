@@ -84,6 +84,9 @@ export function useRemoteBrowserPageKeyboard({
 }) {
   const t = useTranslate()
   const lastCopyWriteRef = useRef<CopyWrite | null>(null)
+  const onCopied = (text: string): void => {
+    lastCopyWriteRef.current = { text }
+  }
   const typingBatchRef = useRemoteBrowserTypingBatch({
     inputQueue,
     runtimeWorktree,
@@ -150,9 +153,6 @@ export function useRemoteBrowserPageKeyboard({
           return
         }
         const isCurrent = () => isCurrentRemoteOperationToken(operationToken)
-        const onCopied = (text: string) => {
-          lastCopyWriteRef.current = { text }
-        }
         const key =
           input.method === 'clipboardCommand'
             ? await runRemoteClipboardCommand({
@@ -309,6 +309,7 @@ export function useRemoteBrowserPageKeyboard({
     handleRemoteScreenshotBlur: resetAllProxyInputState,
     handleRemoteScreenshotPaste,
     handleRemoteKeyboardProxyText,
-    runRemoteEditCommand
+    runRemoteEditCommand,
+    onCopied
   }
 }

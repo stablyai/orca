@@ -37,6 +37,7 @@ type SendBrowserRequest = (
 type MobileBrowserCommandArgs = {
   client: RpcClient | null
   frameMetadataRef: { current: BrowserScreencastFrameMetadata | null }
+  isAppActive?: () => boolean
   layoutRef: { current: BrowserTouchLayout | null }
   onToast: (message: string, durationMs?: number) => void
   pageParams: () => BrowserPageParams | null
@@ -50,6 +51,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
   const {
     client,
     frameMetadataRef,
+    isAppActive,
     layoutRef,
     onToast,
     pageParams,
@@ -59,7 +61,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     zoomRef
   } = args
 
-  const writeClipboard = useMobileBrowserClipboard(onToast)
+  const writeClipboard = useMobileBrowserClipboard(onToast, isAppActive)
   const dialogAnswerTokenRef = useRef(0)
   const { commandGenerationRef, commandsMountedRef, sendWheel, retireWheels } =
     useMobileBrowserWheelQueue({

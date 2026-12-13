@@ -20,8 +20,12 @@ export type WriteMobileClipboardFn = (reply: unknown) => Promise<boolean>
 export async function writeMobileStreamedClipboardText(
   reply: unknown,
   clipboard: ClipboardWriter,
-  onToast: (message: string, durationMs?: number) => void
+  onToast: (message: string, durationMs?: number) => void,
+  isAppActive?: () => boolean
 ): Promise<boolean> {
+  if (isAppActive && !isAppActive()) {
+    return false
+  }
   const text = readStreamedBrowserClipboardText(reply)
   if (text === undefined) {
     return false
@@ -33,12 +37,13 @@ export async function writeMobileStreamedClipboardText(
 }
 
 export function useMobileBrowserClipboard(
-  onToast: (message: string, durationMs?: number) => void
+  onToast: (message: string, durationMs?: number) => void,
+  isAppActive?: () => boolean
 ): WriteMobileClipboardFn {
   const clipboard = useClipboardWriter()
   return useCallback(
-    (reply: unknown) => writeMobileStreamedClipboardText(reply, clipboard, onToast),
-    [clipboard, onToast]
+    (reply: unknown) => writeMobileStreamedClipboardText(reply, clipboard, onToast, isAppActive),
+    [clipboard, isAppActive, onToast]
   )
 }
 

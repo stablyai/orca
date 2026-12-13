@@ -22,7 +22,7 @@ import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-p
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { AgentBrowserBridgeCaptureCommands } from './agent-browser-bridge-capture-commands'
 import {
-  clearStreamedBrowserClipboardCreditForCaller,
+  clearStreamedBrowserClipboardCredit,
   runWithViewerClipboardCapture,
   type StreamedBrowserClipboardCaptureOption
 } from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
@@ -45,10 +45,7 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
         if (!parsed) {
           const wc = this.getWebContents(target.webContentsId)
           if (wc && !wc.isDestroyed()) {
-            clearStreamedBrowserClipboardCreditForCaller(
-              wc.id,
-              this.browserManager.isPersonCommandRunning(wc.id)
-            )
+            clearStreamedBrowserClipboardCredit(wc.id)
           }
           // Unknown keys need the helper; create its session only on this fallback path.
           await this.ensureSession(sessionName, target.browserPageId, target.webContentsId)
@@ -117,10 +114,7 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
     captureClipboard?: StreamedBrowserClipboardCaptureOption
   ): Promise<string | undefined> {
     const wc = this.requireTargetWebContents(target)
-    clearStreamedBrowserClipboardCreditForCaller(
-      wc.id,
-      this.browserManager.isPersonCommandRunning(wc.id)
-    )
+    clearStreamedBrowserClipboardCredit(wc.id)
     let releaseDebugger = (): void => {}
     try {
       releaseDebugger = acquireElectronDebugger(wc).release

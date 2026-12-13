@@ -36,6 +36,7 @@ export async function sendPositionedMouseButtonRpc(args: {
   modifiers?: readonly BrowserMouseModifier[]
   onBeforeButton?: () => void
   shouldWriteClipboard?: () => boolean
+  onCopied?: (text: string) => void
 }): Promise<void> {
   const { target, method, worktree, pageId, point, button, modifiers, onBeforeButton } = args
   const base = { worktree, page: pageId }
@@ -59,7 +60,7 @@ export async function sendPositionedMouseButtonRpc(args: {
   )
   positionedButtonSupportByHost.set(cacheKey, isPositionedResult(result))
   if (captureClipboard && args.shouldWriteClipboard?.()) {
-    await writeRemoteStreamedClipboardText(result)
+    await writeRemoteStreamedClipboardText(result, args.onCopied)
   }
 }
 
