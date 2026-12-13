@@ -747,7 +747,9 @@ it.each(['linux', 'win32'] as const)(
       antigravityChatSignIn.set({ auth: 'signedOut', flow: null })
       await writeFile(desktopFlag(), '')
       await vi.waitFor(() => expect(revisions()[2]).toBe(3), { timeout: 3_000 })
-      expect(revisions()).toEqual([1, 3, 3])
+      // Moving to a locked slot retires the previous slot's pooled servers without counting a login or clearing signedOut.
+      expect(revisions()).toEqual([1, 4, 3])
+      expect(retireScopes).toEqual(['direct', 'direct', 'direct', 'direct'])
       expect(antigravityChatSignIn.get().value.auth).toBe('signedOut')
     } finally {
       stopRetire()
@@ -799,13 +801,13 @@ it.each(['linux', 'win32'] as const)(
     await watches[0]!.ready
     await writeFile(desktopFlag(), '')
     await vi.waitFor(() => expect(revisions()[2]).toBe(1), { timeout: 3_000 })
-    expect(revisions()).toEqual([0, 1, 1])
+    expect(revisions()).toEqual([0, 2, 1])
     expect((await reconcileAgyDirectLoginFromDisk()).changed).toBe(false)
 
     state.keyring = {}
     await rm(desktopFlag())
     await vi.waitFor(() => expect(revisions()[2]).toBe(2), { timeout: 3_000 })
     await writeFile(desktopFlag(), '')
-    await vi.waitFor(() => expect(revisions()).toEqual([1, 3, 3]), { timeout: 3_000 })
+    await vi.waitFor(() => expect(revisions()).toEqual([1, 4, 3]), { timeout: 3_000 })
   }
 )

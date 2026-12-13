@@ -311,14 +311,18 @@ export async function publishAgyLoginStoreChange(
   const wasSignedOut = lastAntigravityAgySignedOut()
   const slotLogin = options?.slotLogin
   let directLoginChanged = false
-  if (slotLogin !== 'unreadable' && (effective?.readable || slotLogin === 'present')) {
+  if (effective?.readable || slotLogin === 'present' || slotLogin === 'unreadable') {
     const selected = await currentSelectedAccount()
     if (!isCurrent()) {
       return false
     }
     const grantId = effective?.grantId ?? null
-    if (selected === '' && slotLogin === 'absent') {
-      noteAgyDirectLoginSignedOut(() => invalidateDirectLoginCaches(false))
+    if (selected === '' && (slotLogin === 'absent' || slotLogin === 'unreadable')) {
+      // Retire the previous slot's pooled servers without bumping the quota-release login revision;
+      // only a confirmed sign-out (`absent`) clears signed-in/catalog caches.
+      noteAgyDirectLoginSignedOut(
+        slotLogin === 'absent' ? () => invalidateDirectLoginCaches(false) : undefined
+      )
     } else if (selected === '') {
       // A keyring login no store shows counts once, with no grant, as later reads see none either.
       const force = slotLogin === 'present'
