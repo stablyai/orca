@@ -5910,6 +5910,7 @@
       "gitlabTodoKind": "{{target}}待辦",
       "linearTicket": "Linear 工單",
       "openInGitLab": "在 GitLab 中開啟",
+      "openInGitea": "在 Gitea 中開啟",
       "openInJira": "在 Jira 中開啟",
       "openInLinear": "在 Linear 中開啟",
       "reopenPullRequest": "重新開啟 PR",

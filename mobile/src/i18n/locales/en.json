@@ -6540,6 +6540,7 @@
       "gitlabTodoKind": "{{target}} todo",
       "linearTicket": "Linear ticket",
       "openInGitLab": "Open in GitLab",
+      "openInGitea": "Open in Gitea",
       "openInJira": "Open in Jira",
       "openInLinear": "Open in Linear",
       "reopenPullRequest": "Reopen pull request",

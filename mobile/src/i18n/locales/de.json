@@ -5900,6 +5900,7 @@
       "gitlabTodoKind": "{{target}}-Aufgabe",
       "linearTicket": "Linear-Ticket",
       "openInGitLab": "In GitLab öffnen",
+      "openInGitea": "In Gitea öffnen",
       "openInJira": "In Jira öffnen",
       "openInLinear": "In Linear öffnen",
       "reopenIssue": "Issue wieder öffnen",

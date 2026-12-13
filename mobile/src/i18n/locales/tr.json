@@ -6356,6 +6356,7 @@
       "gitlabTodoKind": "{{target}} yapılacak",
       "linearTicket": "Linear bileti",
       "openInGitLab": "GitLab'de aç",
+      "openInGitea": "Gitea'da aç",
       "openInJira": "Jira'da aç",
       "openInLinear": "Linear'da aç",
       "reopenIssue": "Sorunu yeniden aç",

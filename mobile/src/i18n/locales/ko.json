@@ -5902,6 +5902,7 @@
       "gitlabTodoKind": "{{target}} 할 일",
       "linearTicket": "Linear 티켓",
       "openInGitLab": "GitLab에서 열기",
+      "openInGitea": "Gitea에서 열기",
       "openInJira": "Jira에서 열기",
       "openInLinear": "Linear에서 열기",
       "reopenIssue": "이슈 다시 열기",

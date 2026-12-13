@@ -6690,6 +6690,7 @@
       "gitlabTodoKind": "Задача {{target}}",
       "linearTicket": "Тикет Linear",
       "openInGitLab": "Открыть в GitLab",
+      "openInGitea": "Открыть в Gitea",
       "openInJira": "Открыть в Jira",
       "openInLinear": "Открыть в Linear",
       "reopenIssue": "Открыть задачу заново",
