@@ -165,6 +165,7 @@ patchedDependencies:
   ssh2@1.17.0: config/patches/ssh2@1.17.0.patch
   electron-updater@6.8.12: config/patches/electron-updater@6.8.12.patch
   tar@8.0.2: config/patches/tar@8.0.2.patch
+  marked@17.0.6: config/patches/marked@17.0.6.patch
 permissions:
   agent-browser:
     skills: false
