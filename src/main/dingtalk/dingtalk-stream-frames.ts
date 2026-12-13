@@ -68,6 +68,21 @@ export function parseStreamFrame(raw: string): DingTalkStreamFrame | null {
   }
 }
 
+async function tokenRejected(opts: DingTalkStreamOpenOptions, base: string): Promise<boolean> {
+  try {
+    const res = await (opts.fetchImpl ?? mainSessionFetch)(`${base}/v1.0/oauth2/accessToken`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ appKey: opts.clientId, appSecret: opts.clientSecret }),
+      signal: AbortSignal.timeout(OPEN_TIMEOUT_MS)
+    })
+    void res.body?.cancel().catch(() => undefined)
+    return res.status === 400 || res.status === 401
+  } catch {
+    return false
+  }
+}
+
 export async function openDingTalkStream(opts: DingTalkStreamOpenOptions): Promise<OpenResult> {
   const base = (opts.baseUrl ?? DINGTALK_API_BASE_URL).replace(/\/+$/, '')
   try {
@@ -100,8 +115,12 @@ export async function openDingTalkStream(opts: DingTalkStreamOpenOptions): Promi
     } catch {}
     const code = asDingTalkString(body?.code) ?? null
     if (!res.ok) {
-      // connections/open answers bad credentials with 401 (authFailed).
-      if (isDingTalkCredentialCode(code) || res.status === 401) {
+      // connections/open answers bad credentials with 401 (authFailed); a 400 is checked on the token call.
+      if (
+        isDingTalkCredentialCode(code) ||
+        res.status === 401 ||
+        (res.status === 400 && (await tokenRejected(opts, base)))
+      ) {
         return {
           ok: false,
           retryable: false,

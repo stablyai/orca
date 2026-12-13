@@ -78,7 +78,7 @@ describe('DingTalk REST client', () => {
     writeFileSync(file, JSON.stringify({ version: 2, future: true }))
     const store = new DingTalkStateStore(file, { persistDebounceMs: 1 })
     await store.load()
-    store.markMessageSeen('dingclient0001', 'm1', Date.now())
+    store.markMessageSeen('dingclient0001', 'm1', 1_800_000_000_000)
     await store.flush()
     expect(JSON.parse(readFileSync(`${file}.newer.bak`, 'utf8'))).toEqual({
       version: 2,

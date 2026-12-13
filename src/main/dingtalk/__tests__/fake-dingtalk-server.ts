@@ -56,6 +56,7 @@ export class FakeDingTalkServer {
 
   async start(): Promise<void> {
     await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a listening TCP server's address is an AddressInfo.
     this.port = (this.server.address() as AddressInfo).port
   }
 
@@ -130,9 +131,14 @@ export class FakeDingTalkServer {
     if (!ws) {
       return Promise.reject(new Error(`no stream client for ${clientId}`))
     }
-    const messageId = String((frame.headers as Record<string, unknown>).messageId)
+    const headers = frame.headers
+    const messageId =
+      typeof headers === 'object' && headers !== null && 'messageId' in headers
+        ? String(headers.messageId)
+        : ''
     return new Promise((resolve) => {
       const onMessage = (raw: Buffer): void => {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture reading the client's own ACK JSON.
         const ack = JSON.parse(raw.toString()) as {
           code: number
           headers: { messageId: string }
@@ -157,6 +163,7 @@ export class FakeDingTalkServer {
     this.connectCounts.set(clientId, (this.connectCounts.get(clientId) ?? 0) + 1)
     ws.on('message', (raw: Buffer) => {
       try {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture reading the client's own ACK JSON.
         const ack = JSON.parse(raw.toString()) as {
           code: number
           headers: { messageId: string }
@@ -190,6 +197,7 @@ export class FakeDingTalkServer {
     const path = url.pathname
     let body: Record<string, unknown> = {}
     try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; request bodies are JSON objects.
       body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
     } catch {}
     if (path === '/v1.0/oauth2/accessToken') {

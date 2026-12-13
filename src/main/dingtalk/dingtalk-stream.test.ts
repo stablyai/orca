@@ -10,7 +10,9 @@ import { DingTalkStreamManager } from './dingtalk-stream-manager'
 const CLIENT = 'dingscouttest0001'
 const SECRET = 'sec_scout'
 
-function robotMessage(msgId: string, text: string, createAt = Date.now()) {
+const NOW = 1_800_000_000_000
+
+function robotMessage(msgId: string, text: string, createAt = NOW) {
   return {
     msgId,
     conversationId: 'cidDmOwner+/=',
@@ -47,6 +49,7 @@ describe('DingTalk Stream connection', () => {
     const manager = new DingTalkStreamManager({
       stateStore,
       isEnabled: () => true,
+      now: () => NOW,
       onMessage: (m) => {
         received.push(m)
       },
@@ -101,7 +104,7 @@ describe('DingTalk Stream connection', () => {
     await server.waitForClient(CLIENT)
     const stale = await server.pushMessage(
       CLIENT,
-      robotMessage('msg-old', 'old', Date.now() - 31 * 60 * 1_000)
+      robotMessage('msg-old', 'old', NOW - 31 * 60 * 1_000)
     )
     expect(stale.code).toBe(200)
     const ping = await server.pushSystem(CLIENT, 'ping', '{"opaque":"p1"}')
@@ -122,7 +125,12 @@ describe('DingTalk Stream connection', () => {
     manager.connectApp({ clientId: CLIENT, clientSecret: 'wrong', baseUrl: server.baseUrl })
     await vi.waitFor(() => expect(manager.getConnectionState(CLIENT)).toBe('failed'))
     expect(manager.getFailureReason(CLIENT)).toBe('auth_error')
-    await new Promise((resolve) => setTimeout(resolve, 150))
+    // The background retry fails again and the card never blinks back to connecting.
+    await vi.waitFor(() =>
+      expect(
+        manager.getConnectionHistory(CLIENT).filter((h) => h.state === 'failed').length
+      ).toBeGreaterThanOrEqual(2)
+    )
     expect(manager.getConnectionState(CLIENT)).toBe('failed')
     expect(states.filter((s) => s === 'connecting')).toHaveLength(1)
   })

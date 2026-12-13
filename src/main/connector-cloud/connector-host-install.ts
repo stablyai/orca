@@ -21,6 +21,7 @@ import { runtimeConversationHost } from '../external-conversations/external-conv
 import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
+import { installDingTalkHost } from '../dingtalk/dingtalk-host-install'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -270,6 +271,34 @@ export function installConnectorHost({
   stops.push(() => {
     runtime.larkHostLifecycle = null
     larkInstall.stop()
+  })
+  const dingtalkInstall = installDingTalkHost({
+    deps: {
+      userDataPath,
+      getBots: () => store.getBots(),
+      seam: () => runtime.getExternalConversationSeam(),
+      host: () => runtimeConversationHost(runtime),
+      onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
+      onOwnerPaired: async (botId, clientId, ownerStaffId, ownerName) => {
+        await runtime.bots
+          .update(botId, (saved) => ({
+            dingtalkApps: (saved.dingtalkApps ?? []).map((entry) =>
+              entry.clientId === clientId
+                ? { ...entry, ownerStaffId, ...(ownerName ? { ownerName } : {}) }
+                : entry
+            )
+          }))
+          .catch(() => undefined)
+      }
+    },
+    onInstance: (service) => {
+      runtime.dingtalkHost = service
+    }
+  })
+  runtime.dingtalkHostLifecycle = dingtalkInstall
+  stops.push(() => {
+    runtime.dingtalkHostLifecycle = null
+    dingtalkInstall.stop()
   })
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   const refreshLinearLogins = () => {

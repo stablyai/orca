@@ -169,7 +169,7 @@ export class DingTalkStreamClient {
     ws.on('message', (raw: RawData) => {
       if (active()) {
         this.armIdle(ws, gen)
-        this.handleFrame(ws, gen, raw.toString())
+        this.handleFrame(ws, raw.toString())
       }
     })
     const lost = (): void => {
@@ -183,7 +183,7 @@ export class DingTalkStreamClient {
     ws.on('error', lost)
   }
 
-  private handleFrame(ws: WebSocket, gen: number, raw: string): void {
+  private handleFrame(ws: WebSocket, raw: string): void {
     const frame = parseStreamFrame(raw)
     if (!frame) {
       return

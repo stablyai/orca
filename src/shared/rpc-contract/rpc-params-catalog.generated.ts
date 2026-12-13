@@ -203,6 +203,12 @@ import {
   ComposioStartSetup
 } from './bots-composio-params'
 import {
+  BotDingTalkClientId,
+  BotDingTalkConnectManual,
+  BotDingTalkDisconnect,
+  BotDingTalkPeople,
+  BotDingTalkQrSession,
+  BotDingTalkStartQr,
   BotDiscordDefaultBot,
   BotDiscordGuild,
   BotDiscordPeople,
@@ -1511,6 +1517,15 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.create': BotCreate,
   'bots.createOffer': BotCreateOfferRequest,
   'bots.delete': BotDelete,
+  'bots.dingtalk.cancelQr': BotDingTalkQrSession,
+  'bots.dingtalk.completePairing': BotDingTalkClientId,
+  'bots.dingtalk.connectManual': BotDingTalkConnectManual,
+  'bots.dingtalk.disconnect': BotDingTalkDisconnect,
+  'bots.dingtalk.exportDiagnostics': BotDingTalkClientId,
+  'bots.dingtalk.people': BotDingTalkPeople,
+  'bots.dingtalk.pollQr': BotDingTalkQrSession,
+  'bots.dingtalk.startQr': BotDingTalkStartQr,
+  'bots.dingtalk.state': null,
   'bots.discord.disconnect': BotDiscordGuild,
   'bots.discord.guilds': null,
   'bots.discord.install': null,
