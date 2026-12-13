@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { randomUUID } from 'node:crypto'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import type { CliBatchHost, CliBatchAnswer } from '../../../shared/updater/agent-cli-update-mode'
@@ -14,19 +15,25 @@ import { getRuntimeEnvironmentTransportGeneration } from '../runtime-environment
 import { callPairedRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
 
 const agent = 'claude' as const
-const planSchema = z.object({ agent: z.literal('claude'), targetVersion: z.string().max(64) })
-const receiptSchema = z.object({
-  requestId: z.string(),
-  outcome: z.enum(['succeeded', 'failed', 'deferred', 'manual', 'pending', 'interrupted'])
-})
-const update = z.object({
-  agent: z.literal('claude'),
-  installedVersion: z.string(),
-  latestVersion: z.string(),
-  command: z.string(),
-  runnable: z.boolean()
-})
-const offersSchema = z.object({ updates: z.array(update).max(1) })
+const planSchema = lazyZodSchema(() =>
+  z.object({ agent: z.literal('claude'), targetVersion: z.string().max(64) })
+)
+const receiptSchema = lazyZodSchema(() =>
+  z.object({
+    requestId: z.string(),
+    outcome: z.enum(['succeeded', 'failed', 'deferred', 'manual', 'pending', 'interrupted'])
+  })
+)
+const update = lazyZodSchema(() =>
+  z.object({
+    agent: z.literal('claude'),
+    installedVersion: z.string(),
+    latestVersion: z.string(),
+    command: z.string(),
+    runnable: z.boolean()
+  })
+)
+const offersSchema = lazyZodSchema(() => z.object({ updates: z.array(update).max(1) }))
 
 export async function remoteCliBatch(hosts: CliBatchHost[], allowed: () => boolean) {
   const checks = new PrioritySemaphore(4)

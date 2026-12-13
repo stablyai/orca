@@ -68,6 +68,8 @@ it('keeps existing auto consent local until explicitly extended and offers notic
       settings={createGlobalSettingsFixture({ agentCliUpdateMode: 'auto' })}
     />
   )
+  fireEvent.click(screen.getByRole('radio', { name: 'Auto-update', checked: true }))
+  expect(save).not.toHaveBeenCalled()
   expect(screen.getByText('Only on this computer')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Include connected machines' }))
   await waitFor(() => expect(save).toHaveBeenCalledWith({ agentCliAutoUpdateScope: 'connected' }))

@@ -58,15 +58,21 @@ export function useLocalAgentCliUpdateCheck(): void {
       })
     let running = false
     let queued = false
-    function evaluate() {
+    let previous = ''
+    function evaluate(onlyChanged = false) {
       if (active && document.visibilityState !== 'hidden') {
+        const hosts = connected ? liveHosts() : []
+        const key = JSON.stringify(hosts)
+        if (onlyChanged && key === previous) {
+          return
+        }
+        previous = key
         if (connected && running) {
           queued = true
           return
         }
         running = true
         const start = Date.now()
-        const hosts = connected ? liveHosts() : []
         void window.api?.agentCliAutoUpdate
           ?.evaluate(hosts)
           .then((rows) => {
@@ -109,18 +115,15 @@ export function useLocalAgentCliUpdateCheck(): void {
       }
     }
     let pending = 0
-    let previous = ''
     const schedule = () => {
-      const key = JSON.stringify(liveHosts())
-      if (key === previous) {
-        return
-      }
-      previous = key
       clearTimeout(pending)
-      pending = window.setTimeout(evaluate, 500)
+      if (document.visibilityState !== 'hidden') {
+        pending = window.setTimeout(() => evaluate(true), 500)
+      }
     }
     const stop = auto && connected ? statuses.subscribeStatuses(schedule) : undefined
     if (auto && connected) {
+      document.addEventListener('visibilitychange', schedule)
       schedule()
     }
     let stopInterval: (() => void) | null = null
@@ -139,6 +142,7 @@ export function useLocalAgentCliUpdateCheck(): void {
     return () => {
       active = false
       stop?.()
+      document.removeEventListener('visibilitychange', schedule)
       clearTimeout(pending)
       window.clearTimeout(timer)
       stopInterval?.()

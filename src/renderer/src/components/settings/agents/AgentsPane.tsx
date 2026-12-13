@@ -174,7 +174,9 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
   const title = getAgentCliUpdateCheckTitle(t)
   const mode = resolveAgentCliUpdateMode(settings)
   const paired = isPairedWebClientWindow()
+  const selected = paired && mode === 'auto' ? 'remind' : mode
   const localOnly = mode === 'auto' && settings.agentCliAutoUpdateScope !== 'connected'
+  const showNotices = !settings.agentCliAutoUpdateNotifyDismissed
   const notices = t('agentCliUpdate.notices', 'Show auto-update notices')
   const description = managed
     ? t('agentCliUpdate.policy', 'Your team manages updates')
@@ -200,6 +202,7 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
     }
     setSaving(false)
   }
+  const include = () => save({ agentCliAutoUpdateScope: 'connected' })
   return (
     <SearchableSetting
       title={title}
@@ -214,10 +217,12 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
             size="sm"
             wrap
             ariaLabel={title}
-            value={paired && mode === 'auto' ? 'remind' : mode}
-            onChange={(next) =>
-              save(paired ? { checkAgentCliUpdates: next !== 'off' } : agentCliConsent(next))
-            }
+            value={selected}
+            onChange={(next) => {
+              if (next !== selected) {
+                void save(paired ? { checkAgentCliUpdates: next !== 'off' } : agentCliConsent(next))
+              }
+            }}
             options={modes.map((value) => ({
               value,
               label: labels[value],
@@ -227,23 +232,17 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
         }
       />
       {!paired && localOnly && !managed && (
-        <Button
-          variant="link"
-          size="sm"
-          disabled={saving}
-          onClick={() => save({ agentCliAutoUpdateScope: 'connected' })}
-        >
+        <Button variant="link" size="inlineText" disabled={saving} onClick={include}>
           {t('agentCliUpdate.include', 'Include connected machines')}
         </Button>
       )}
       {!paired && mode === 'auto' && (
         <SettingsSwitchRow
           label={notices}
+          disabled={saving}
           ariaLabel={notices}
-          checked={!settings.agentCliAutoUpdateNotifyDismissed}
-          onChange={() =>
-            save({ agentCliAutoUpdateNotifyDismissed: !settings.agentCliAutoUpdateNotifyDismissed })
-          }
+          checked={showNotices}
+          onChange={() => save({ agentCliAutoUpdateNotifyDismissed: showNotices })}
         />
       )}
     </SearchableSetting>

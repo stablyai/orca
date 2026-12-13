@@ -110,6 +110,47 @@ describe('useLocalAgentCliUpdateCheck', () => {
     }
   )
 
+  it('scans once after a status burst and skips unchanged identities', async () => {
+    const catalog = [publicRuntimeEnvironment({ id: 'a' })]
+    const scan = vi.spyOn(catalog, 'flatMap')
+    const evaluate = vi.fn(async () => [])
+    vi.stubGlobal('api', {
+      ...window.api,
+      agentCliAutoUpdate: {
+        evaluate,
+        onChanged: () => vi.fn(),
+        getState: async () => ({ status: 'idle' })
+      }
+    })
+    useAppStore.setState({
+      runtimeEnvironments: catalog,
+      settings: createGlobalSettingsFixture({
+        agentCliUpdateMode: 'auto',
+        agentCliAutoUpdateScope: 'connected'
+      })
+    })
+    renderHook(() => useLocalAgentCliUpdateCheck())
+    const burst = () => {
+      for (let i = 0; i < 20; i++) {
+        useAppStore.setState({
+          runtimeStatusByEnvironmentId: new Map([['a', connectedRuntimeStatus('r', 1)]])
+        })
+      }
+    }
+    act(burst)
+    expect(scan).not.toHaveBeenCalled()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    expect(scan).toHaveBeenCalledTimes(1)
+    act(burst)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    expect(scan).toHaveBeenCalledTimes(2)
+    expect(evaluate).toHaveBeenCalledTimes(1)
+  })
+
   it.each([1, 2])(
     'only retains results for the current connection generation %i',
     async (generation) => {
