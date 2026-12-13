@@ -9920,7 +9920,12 @@
         "PreservedBranchBatchReviewDialog": {
           "38c947f7c5": "選擇全部",
           "676db406fd": "無法取得分支頂端提交",
-          "285e1e4882": "取消"
+          "285e1e4882": "取消",
+          "deleteUnmergedBranchTitle": "刪除未合併分支",
+          "deleteUnmergedBranchesTitle": "刪除未合併分支",
+          "unmergedCommitsLost": "未合併的提交將會遺失。",
+          "selectedCount": "已選取 {{value0}} 項",
+          "deleteCount": "刪除 {{value0}} 個"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "跳到頂部"
@@ -34050,7 +34055,34 @@
       "close": "關閉",
       "continue": "繼續",
       "retry": "重試",
-      "connect": "連接"
+      "connect": "連接",
+      "paused": "已暫停",
+      "problemAccount": "「訊息」正在使用其他帳戶。",
+      "problemChat": "「訊息」聊天已不再相符。",
+      "problemDatabase": "「訊息」資料庫已變更。",
+      "problemNotReady": "「訊息」尚未就緒。",
+      "pauseHint": "{{name}} 不會回覆暫停期間傳送的訊息。",
+      "resume": "繼續",
+      "needsPermission": "需要權限",
+      "permissionHint": "{{name}} 需要存取 {{host}} 上的「訊息」才能讀取和回覆。",
+      "grant": "允許存取",
+      "uncertain": "有一則回覆可能尚未送達。繼續前請先檢查「訊息」。",
+      "signedOut": "已登出",
+      "open": "開啟「訊息」",
+      "remove": "移除 iMessage…",
+      "removeTitle": "移除 iMessage？",
+      "removeHint": "{{name}} 將停止在 {{host}} 上讀取和回覆。你的訊息仍保留在「訊息」中。",
+      "removeConfirm": "移除",
+      "actionError": "無法更新 iMessage。請再試一次。",
+      "openIn": "在「訊息」中開啟",
+      "pause": "暫停",
+      "message": "傳訊息給 {{name}}：",
+      "messageSelf": "傳訊息給自己：",
+      "address": "<code>{{address}}</code>",
+      "copyAddress": "複製位址",
+      "prefix": "回覆將以 <code>[{{name}}]</code> 開頭。",
+      "loginActive": "保持 {{host}} 喚醒，並維持 {{name}} 的 Mac 登入狀態。",
+      "listens": "在 {{host}} 處於喚醒狀態時監聽。"
     }
   },
   "plugins": {

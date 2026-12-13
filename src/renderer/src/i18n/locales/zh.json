@@ -8940,7 +8940,12 @@
         "PreservedBranchBatchReviewDialog": {
           "38c947f7c5": "选择全部",
           "676db406fd": "头不可用",
-          "285e1e4882": "取消"
+          "285e1e4882": "取消",
+          "deleteUnmergedBranchTitle": "删除未合并分支",
+          "deleteUnmergedBranchesTitle": "删除未合并分支",
+          "unmergedCommitsLost": "未合并的提交将会丢失。",
+          "selectedCount": "已选择 {{value0}} 项",
+          "deleteCount": "删除 {{value0}} 个"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "跳转到顶部"
@@ -34100,7 +34105,34 @@
       "close": "关闭",
       "continue": "继续",
       "retry": "重试",
-      "connect": "连接"
+      "connect": "连接",
+      "paused": "已暂停",
+      "problemAccount": "“信息”正在使用其他账户。",
+      "problemChat": "“信息”聊天不再匹配。",
+      "problemDatabase": "“信息”数据库已更改。",
+      "problemNotReady": "“信息”尚未就绪。",
+      "pauseHint": "{{name}} 不会回复暂停期间发送的消息。",
+      "resume": "继续",
+      "needsPermission": "需要权限",
+      "permissionHint": "{{name}} 需要访问 {{host}} 上的“信息”才能读取和回复。",
+      "grant": "允许访问",
+      "uncertain": "某条回复可能未送达。继续前请检查“信息”。",
+      "signedOut": "已退出登录",
+      "open": "打开“信息”",
+      "remove": "移除 iMessage…",
+      "removeTitle": "移除 iMessage？",
+      "removeHint": "{{name}} 将停止在 {{host}} 上读取和回复。你的消息仍保留在“信息”中。",
+      "removeConfirm": "移除",
+      "actionError": "无法更新 iMessage。请重试。",
+      "openIn": "在“信息”中打开",
+      "pause": "暂停",
+      "message": "给 {{name}} 发消息：",
+      "messageSelf": "给自己发消息：",
+      "address": "<code>{{address}}</code>",
+      "copyAddress": "复制地址",
+      "prefix": "回复将以 <code>[{{name}}]</code> 开头。",
+      "loginActive": "保持 {{host}} 处于唤醒状态，并使 {{name}} 的 Mac 登录保持活跃。",
+      "listens": "在 {{host}} 处于唤醒状态时监听。"
     }
   },
   "speechModelUpdate": {

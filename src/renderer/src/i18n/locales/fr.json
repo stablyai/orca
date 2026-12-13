@@ -9732,7 +9732,12 @@
         "PreservedBranchBatchReviewDialog": {
           "38c947f7c5": "Tout sélectionner",
           "676db406fd": "Head indisponible",
-          "285e1e4882": "Annuler"
+          "285e1e4882": "Annuler",
+          "deleteUnmergedBranchTitle": "Supprimer la branche non fusionnée",
+          "deleteUnmergedBranchesTitle": "Supprimer les branches non fusionnées",
+          "unmergedCommitsLost": "Les commits non fusionnés seront perdus.",
+          "selectedCount": "{{value0}} sélectionnée(s)",
+          "deleteCount": "Supprimer {{value0}}"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "Remonter en haut"
@@ -34763,7 +34768,34 @@
       "close": "Fermer",
       "continue": "Continuer",
       "retry": "Réessayer",
-      "connect": "Connecter"
+      "connect": "Connecter",
+      "paused": "En pause",
+      "problemAccount": "Messages utilise un autre compte.",
+      "problemChat": "La conversation Messages ne correspond plus.",
+      "problemDatabase": "La base de données Messages a changé.",
+      "problemNotReady": "Messages n’est pas encore prêt.",
+      "pauseHint": "{{name}} ne répondra pas aux messages envoyés pendant la pause.",
+      "resume": "Reprendre",
+      "needsPermission": "Autorisation requise",
+      "permissionHint": "{{name}} a besoin d’accéder à Messages sur {{host}} pour lire et répondre.",
+      "grant": "Autoriser l’accès",
+      "uncertain": "Une réponse n’a peut-être pas été remise. Vérifiez Messages avant de reprendre.",
+      "signedOut": "Déconnecté",
+      "open": "Ouvrir Messages",
+      "remove": "Retirer iMessage…",
+      "removeTitle": "Retirer iMessage ?",
+      "removeHint": "{{name}} cessera de lire et de répondre sur {{host}}. Vos messages restent dans Messages.",
+      "removeConfirm": "Retirer",
+      "actionError": "Impossible de mettre à jour iMessage. Réessayez.",
+      "openIn": "Ouvrir dans Messages",
+      "pause": "Mettre en pause",
+      "message": "Envoyez un message à {{name}} à l’adresse",
+      "messageSelf": "Envoyez-vous un message à l’adresse",
+      "address": "<code>{{address}}</code>",
+      "copyAddress": "Copier l’adresse",
+      "prefix": "Les réponses commencent par <code>[{{name}}]</code>.",
+      "loginActive": "Gardez {{host}} éveillé et la session Mac de {{name}} active.",
+      "listens": "À l’écoute tant que {{host}} est éveillé."
     }
   },
   "plugins": {
