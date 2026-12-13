@@ -17,6 +17,7 @@ import type {
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
+import { createOtherSavedAccountCheck } from '../../../providers/accounts/other-saved-account'
 import type { AntigravityAccountSelectResult } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
@@ -32,10 +33,15 @@ import {
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/automatic-terminal-adapters'
+import {
+  createCodexAutomaticTerminalAdapter,
+  type CodexAutomaticTerminalRuntime
+} from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
 
 export type HostAutomaticSwitchAdapterDeps = {
   settings: () => AccountSwitchSettings
   isAgyHost: () => boolean
+  isAgyHostReady?: () => Promise<boolean>
   stateKey: (provider: AutomaticAccountSwitchProvider, now: number, extra?: string) => string
   launchAccountId?: (record: AgentSessionRecord) => string | undefined
   hostAccountSelection: (
@@ -63,7 +69,7 @@ export type HostAutomaticSwitchAdapterDeps = {
   onAutomaticClaudeAccountSelected: () => void
   paneMover?: AutomaticPaneMover
   paneMove: AutomaticPaneMoveDeps
-  terminalRuntime: AutomaticTerminalRuntime
+  terminalRuntime: AutomaticTerminalRuntime & CodexAutomaticTerminalRuntime
 }
 
 export function createHostAutomaticSwitchAdapters(
@@ -72,13 +78,15 @@ export function createHostAutomaticSwitchAdapters(
   const transcripts = new WeakMap<AgentSessionRecord, RecoveryContextCache>()
   const paneMover = deps.paneMover ?? new AutomaticPaneMover(deps.paneMove)
   const claudeTerminal = createClaudeAutomaticTerminalAdapter(deps.terminalRuntime)
+  const codexTerminal = createCodexAutomaticTerminalAdapter(deps.terminalRuntime)
   const agyTerminal = createAntigravityAutomaticTerminalAdapter(deps.terminalRuntime)
 
   const managedAdapter = (
     provider: OrderedAccountProvider,
     label: string
   ): AutomaticSwitchAdapter => {
-    const terminal = provider === 'claude' ? claudeTerminal : undefined
+    const terminal = provider === 'claude' ? claudeTerminal : codexTerminal
+    const otherSavedAccount = createOtherSavedAccountCheck(provider)
     let inFlightSwitch: Promise<void> | null = null
     return {
       provider,
@@ -86,6 +94,7 @@ export function createHostAutomaticSwitchAdapters(
       after: () => automaticAccountSwitchAfter(deps.settings(), provider),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
       stateKey: (now) => deps.stateKey(provider, now),
+      hasOtherAccount: () => otherSavedAccount(deps.settings()),
       ...onwardAdapterMethods(provider, deps.settings),
       ...(terminal ? { terminal } : {}),
       switch: async (input) => {
@@ -176,7 +185,11 @@ export function createHostAutomaticSwitchAdapters(
     terminal: agyTerminal,
     switch: async (input) => {
       const store = deps.requireStore()
-      if (!deps.isAgyHost() || !store.flushPendingOrThrowAsync || !store.updateSettings) {
+      if (
+        !(await (deps.isAgyHostReady ? deps.isAgyHostReady() : deps.isAgyHost())) ||
+        !store.flushPendingOrThrowAsync ||
+        !store.updateSettings
+      ) {
         return
       }
       const rateLimits = deps.usageRateLimits()

@@ -141,10 +141,14 @@ export function getWindowsManagedCommand(scriptPath: string, eventName: CursorEv
   )
 }
 
+export function getPosixShellManagedCommand(scriptPath: string, eventName: CursorEvent): string {
+  // Cursor uses the login shell; wrap the POSIX guard in sh with portable quoting.
+  return `/bin/sh -c ${quoteStartupArg(getPosixManagedCommand(scriptPath, eventName), 'posix')}`
+}
+
 export function getManagedCommand(scriptPath: string, eventName: CursorEvent): string {
   if (process.platform !== 'win32') {
-    // Cursor uses the login shell; wrap the POSIX guard in sh with portable quoting.
-    return `/bin/sh -c ${quoteStartupArg(getPosixManagedCommand(scriptPath, eventName), 'posix')}`
+    return getPosixShellManagedCommand(scriptPath, eventName)
   }
   return getWindowsManagedCommand(scriptPath, eventName)
 }

@@ -110,6 +110,11 @@ export async function verifyGrabExecutionRecovery(
     const framesDeadline = Date.now() + 10_000
     while (!(await guest.executeJavaScript(TWO_FRAMES_WITHIN_1S))) {
       if (Date.now() > framesDeadline) {
+        recoveryDiagnostics.noFrames = {
+          visibilityState: await guest.executeJavaScript('document.visibilityState'),
+          backgroundThrottling: guest.getBackgroundThrottling(),
+          url: guest.getURL()
+        }
         throw new Error('Loaded page produced no frames')
       }
     }

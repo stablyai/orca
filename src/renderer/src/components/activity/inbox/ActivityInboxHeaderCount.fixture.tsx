@@ -167,6 +167,48 @@ export const one = fixtureAt({ count: 1 })
 export const twelve = fixtureAt({ count: 12 })
 export const ninetyNine = fixtureAt({ count: 99 })
 export const overNinetyNine = fixtureAt({ count: 100 })
+export const thousands = fixtureAt({ count: 1234 })
+
+function InteractiveCountHeader() {
+  const [count, setCount] = useState(100)
+  return (
+    <div className="flex flex-col gap-2 p-2">
+      <div className="flex items-start gap-4" data-testid="count-headers">
+        {SIDEBAR_WIDTHS.map((width) => (
+          <ActivityHeader key={width} width={width} count={count} />
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        {[
+          { id: 'to-99', label: '→ 99', value: 99 },
+          { id: 'to-100', label: '→ 100', value: 100 },
+          { id: 'to-1234', label: '→ 1234', value: 1234 },
+          { id: 'to-1184', label: '− 50 (1184)', value: 1184 },
+          { id: 'to-9', label: '→ 9', value: 9 },
+          { id: 'to-10', label: '→ 10', value: 10 },
+          { id: 'to-1', label: '→ 1', value: 1 },
+          { id: 'to-0', label: '→ 0', value: 0 }
+        ].map(({ id, label, value }) => (
+          <button
+            key={id}
+            type="button"
+            data-testid={id}
+            className="rounded border border-border px-2 py-0.5 text-muted-foreground hover:bg-muted"
+            onClick={() => setCount(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export const countChange = defineFixture({
+  width: 592,
+  store: { sidebarBody: 'agents' },
+  render: () => <InteractiveCountHeader />
+})
 export const zeroUnreads = fixtureAt({ count: 0, unreadsOnly: true })
 export const unreadsOn = fixtureAt({ count: 12, unreadsOnly: true })
 export const overNinetyNineUnreads = fixtureAt({ count: 240, unreadsOnly: true })

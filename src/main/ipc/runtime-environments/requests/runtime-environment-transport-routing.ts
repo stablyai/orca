@@ -144,7 +144,10 @@ export async function callPairedRuntimeEnvironment(
               timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
               envelope,
               options.signal,
-              ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+              ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+              undefined,
+              undefined,
+              options.responseTimeoutMs
             )
           }
           const prepared = await prepareFencedRuntimeRequest(
@@ -173,6 +176,7 @@ export async function callPairedRuntimeEnvironment(
             method,
             params: rawParams,
             timeoutMs: effectiveTimeoutMs,
+            responseTimeoutMs: options?.responseTimeoutMs,
             signal: options?.signal,
             prepareGuard: options?.prepareGuard,
             prepareRequest: options?.prepareRequest,
@@ -225,7 +229,8 @@ export async function callPairedRuntimeEnvironment(
             options?.signal,
             ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
             options?.prepareRequest,
-            options?.prepareGuard
+            options?.prepareGuard,
+            options?.responseTimeoutMs
           )
           markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
           return response

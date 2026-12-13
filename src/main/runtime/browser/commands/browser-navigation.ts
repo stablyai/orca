@@ -128,6 +128,15 @@ export class RuntimeBrowserNavigation {
       .setSiteColorScheme(params.colorScheme, target.worktreeId, target.browserPageId)
   }
 
+  async browserSetSiteFitWidth(
+    params: { fitWidth: boolean } & BrowserCommandTargetParams
+  ): Promise<BrowserPageSiteDisplay | null> {
+    const target = await this.targets.resolveBrowserCommandTarget(params)
+    return this.targets
+      .requireAgentBrowserBridge()
+      .setSiteFitWidth(params.fitWidth, target.worktreeId, target.browserPageId)
+  }
+
   async browserSetAudioMuted(
     params: { muted: boolean } & BrowserCommandTargetParams
   ): Promise<{ muted: boolean }> {

@@ -6,6 +6,7 @@ import {
   tokenizeStartupCommand,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
+import { startupProgramTokenIndex } from './powershell-call-operator'
 
 const QUERY_ENV_LIMIT = 24_000
 const QUERY_PLACEHOLDER = '__ORCA_HERMES_STARTUP_QUERY__'
@@ -109,7 +110,8 @@ function normalizeHermesArgv(
   if (executableIndex === -1) {
     return null
   }
-  let commandPrefix = baseArgv.slice(0, executableIndex + 1)
+  // buildShellCommandFromArgv adds PowerShell's call operator itself.
+  let commandPrefix = baseArgv.slice(startupProgramTokenIndex(baseArgv, shell), executableIndex + 1)
   let assignmentCount = 0
   while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(commandPrefix[assignmentCount] ?? '')) {
     assignmentCount += 1

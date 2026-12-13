@@ -12,7 +12,9 @@ import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrom
 import {
   announceRuntimeRelaunch,
   relaunchApp,
-  runBeforeRelaunchCleanup
+  runBeforeRelaunchCleanup,
+  scheduleAppRelaunchExit,
+  setBeforeRelaunchHook
 } from '../startup/quit/app-relaunch'
 import {
   isInstalledBundleReplaced,
@@ -44,6 +46,7 @@ import { readCommandStdout } from './keyboard/macos-keyboard-input-source'
 type RegisterAppHandlersOptions = {
   rendererCheckpoint: RendererShutdownCheckpointService
   onBeforeRelaunch?: () => void | Promise<void>
+  onRelaunchCommitted?: () => void
   /** Only for app:relaunch, whose app.exit(0) is committed and skips will-quit. */
   onBeforeRelaunchExit?: () => void | Promise<void>
   /** Ordinary user quit, the same path as the app menu and tray Quit. */
@@ -131,6 +134,7 @@ function resolveDevFeatureWallAssetDir(): string {
 }
 
 export function registerAppHandlers(store: Store, options: RegisterAppHandlersOptions): void {
+  setBeforeRelaunchHook(options.onBeforeRelaunch)
   recordLaunchBundleIdentity()
   if (process.env.ORCA_E2E_MENU_BAR === '1' && process.env.ORCA_E2E_USER_DATA_DIR) {
     ipcMain.handle('e2e:menuBar', (event, command: unknown) => {
@@ -219,7 +223,8 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     'wsl:resolveMappedDrivePath',
     async (_event, mappedPath: unknown): Promise<string | null> => {
       const { resolveWslMappedDrivePath } = await import('../wsl/filesystem/wsl-mapped-drive-share')
-      return resolveWslMappedDrivePath(mappedPath)
+      // Only a user's add, drop or move asks here; the background menu reads saved answers instead.
+      return resolveWslMappedDrivePath(mappedPath, undefined, { userAct: true })
     }
   )
   ipcMain.handle('pwsh:isAvailable', async (): Promise<boolean> => {
@@ -265,16 +270,17 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
   })
 
   ipcMain.handle('app:relaunch', async () => {
+    // Register first: a failure rejects the renderer before cleanup closes anything.
+    relaunchApp('renderer-request')
     // Delay teardown so the renderer can paint Restarting after cleanup.
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()
     await runBeforeRelaunchCleanup(options.onBeforeRelaunchExit)
-    setTimeout(() => {
-      // app.exit skips before-quit; remove the Windows tray to avoid a stale icon.
+    scheduleAppRelaunchExit(store, () => {
+      // app.exit skips both quit hooks.
+      options.onRelaunchCommitted?.()
       destroySystemTray()
-      relaunchApp('renderer-request')
-      app.exit(0)
-    }, 150)
+    })
   })
 
   ipcMain.handle(
@@ -288,25 +294,20 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     if (routeAppRestartRequest(event.sender) === 'handed-to-main-window') {
       return
     }
-    // Normal quit flushes daemon checkpoints and telemetry.
+    relaunchApp('admin-restart')
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()
-    setTimeout(() => {
-      relaunchApp('admin-restart')
-      quitProcess()
-    }, 150)
+    // Normal quit flushes daemon checkpoints and telemetry.
+    setTimeout(quitProcess, 150)
   })
 
   ipcMain.handle('app:restartAsAdministrator', async () => {
     const { prepareWindowsAdministratorRestart } =
       await import('../windows/windows-administrator-restart')
-    const relaunchOptions = prepareWindowsAdministratorRestart()
+    relaunchApp('windows-administrator', undefined, prepareWindowsAdministratorRestart())
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()
-    setTimeout(() => {
-      relaunchApp('windows-administrator', undefined, relaunchOptions)
-      quitProcess()
-    }, 150)
+    setTimeout(quitProcess, 150)
   })
 
   registerMacSymbolicHotkeysProbeHandler(readCommandStdout)

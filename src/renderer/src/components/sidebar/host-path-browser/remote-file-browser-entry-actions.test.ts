@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parsePathInput } from './remote-file-browser-entry-actions'
+import { filterEntries, parsePathInput } from './remote-file-browser-entry-actions'
 
 describe('parsePathInput', () => {
   it.each([
@@ -41,5 +41,16 @@ describe('parsePathInput', () => {
     expect(parsePathInput('~/a\\b', 'posix')).toEqual(
       expect.objectContaining({ base: 'home', committedSegments: [], trailingFilter: 'a\\b' })
     )
+  })
+})
+
+describe('filterEntries', () => {
+  it('finds a decomposed remote name from composed text and keeps its spelling', () => {
+    const entries = [
+      { name: '한글폴더'.normalize('NFD'), isDirectory: true },
+      { name: 'Docs', isDirectory: true }
+    ]
+    expect(filterEntries(entries, ' 글폴 '.normalize('NFC'))).toEqual([entries[0]])
+    expect(filterEntries(entries, 'doc')).toEqual([entries[1]])
   })
 })

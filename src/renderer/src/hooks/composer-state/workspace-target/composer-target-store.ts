@@ -1,10 +1,12 @@
 import { useMemo } from 'react'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
 import { resolveComposerSeedRepoId } from '@/lib/workspace/creation/new-workspace-composer-repo'
 import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
+import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
+import { indexExecutionHostsById } from '../../../../../shared/execution-host/managed-orcad-execution-host'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -15,6 +17,7 @@ import type { ComposerDecisions } from '../composer-decisions'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
+import { appStoreActions } from '@/store/actions'
 
 export type ComposerStateInput = {
   initialRepoId?: string
@@ -41,6 +44,20 @@ export type ComposerStateInput = {
 
 const NEVER_CANCEL_COMPOSER_SUBMIT = (): boolean => false
 
+const COMPOSER_TARGET_ACTIONS = {
+  setNewWorkspaceDraft: appStoreActions.setNewWorkspaceDraft,
+  clearNewWorkspaceDraft: appStoreActions.clearNewWorkspaceDraft,
+  updateRepo: appStoreActions.updateRepo,
+  createFolderWorkspace: appStoreActions.createFolderWorkspace,
+  closeModal: appStoreActions.closeModal,
+  openSettingsPage: appStoreActions.openSettingsPage,
+  openSettingsTarget: appStoreActions.openSettingsTarget,
+  setActiveRuntimeEnvironmentPreference: appStoreActions.setActiveRuntimeEnvironmentPreference,
+  prefetchWorktreeCreateBase: appStoreActions.prefetchWorktreeCreateBase,
+  prefetchWorkItems: appStoreActions.prefetchWorkItems,
+  fetchSparsePresets: appStoreActions.fetchSparsePresets
+}
+
 export function useComposerTargetStore(options: ComposerStateInput, decisions: ComposerDecisions) {
   const {
     initialRepoId,
@@ -65,21 +82,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialProjectGroupId
   } = options
 
-  const actions = useAppStore(
-    useShallow((s) => ({
-      setNewWorkspaceDraft: s.setNewWorkspaceDraft,
-      clearNewWorkspaceDraft: s.clearNewWorkspaceDraft,
-      updateRepo: s.updateRepo,
-      createFolderWorkspace: s.createFolderWorkspace,
-      closeModal: s.closeModal,
-      openSettingsPage: s.openSettingsPage,
-      openSettingsTarget: s.openSettingsTarget,
-      setActiveRuntimeEnvironmentPreference: s.setActiveRuntimeEnvironmentPreference,
-      prefetchWorktreeCreateBase: s.prefetchWorktreeCreateBase,
-      prefetchWorkItems: s.prefetchWorkItems,
-      fetchSparsePresets: s.fetchSparsePresets
-    }))
-  )
+  const actions = COMPOSER_TARGET_ACTIONS
 
   const {
     setNewWorkspaceDraft,
@@ -105,7 +108,11 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
 
   const activeRepoId = useAppStore((s) => s.activeRepoId)
 
+  const activeWorkspaceExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
+
   const settings = useAppStore((s) => s.settings)
+
+  const rawDefaultWorktreeHostId = normalizeDefaultWorktreeHostId(settings?.defaultWorktreeHostId)
 
   const newWorkspaceDraft = useAppStore((s) => s.newWorkspaceDraft)
 
@@ -157,6 +164,15 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     [hostOptions]
   )
 
+  const defaultWorktreeHostId = useMemo(() => {
+    if (initialEphemeralVmRecipeId || !rawDefaultWorktreeHostId) {
+      return null
+    }
+    // Resolve managed-server aliases so a saved SSH or server id follows the machine's active route.
+    const hostById = indexExecutionHostsById(hostOptions)
+    return hostById.get(rawDefaultWorktreeHostId)?.id ?? rawDefaultWorktreeHostId
+  }, [hostOptions, initialEphemeralVmRecipeId, rawDefaultWorktreeHostId])
+
   const seedActiveRepoId = useMemo(
     () => resolveComposerSeedRepoId(repos, eligibleRepos, activeRepoId, runtimeEnvironments),
     [repos, eligibleRepos, activeRepoId, runtimeEnvironments]
@@ -201,6 +217,8 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     projectGroups,
     projectHostSetups,
     activeRepoId,
+    activeWorkspaceExecutionHostId,
+    defaultWorktreeHostId,
     settings,
     newWorkspaceDraft,
     worktreesByRepo,

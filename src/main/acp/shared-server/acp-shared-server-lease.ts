@@ -156,8 +156,8 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
       options
     )
   }
-  setModel: Conn['setModel'] = (id, m, t = null) =>
-    leaseRpc.sendLeaseSetModel(this.invoke, this.sessionId(), id, m, t)
+  setModel: Conn['setModel'] = (id, m, t = null, r) =>
+    leaseRpc.sendLeaseSetModel(this.invoke, this.sessionId(), id, m, r, t)
   setConfigOption: Conn['setConfigOption'] = (id, v, m, r, t = null) =>
     leaseRpc.sendLeaseSetConfigOption(this.invoke, this.sessionId(), id, v, m, r, t)
   requestExtension: Conn['requestExtension'] = (m, p, t = 30_000) => (

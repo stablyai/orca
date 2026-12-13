@@ -114,6 +114,7 @@ export function createWebRuntimeBrowserCreationContext(
   )
   // Match main’s placement predicate for early staging; restage from the live verdict when cached status disagrees.
   const expectsClientHosting = expectsBrowserClientHosting({
+    environmentId,
     enabled: useAppStore.getState().settings?.browserClientHostedRemoteEnabled !== false,
     preference: args.placementPreference,
     deviceScope: hostStatus?.deviceScope,

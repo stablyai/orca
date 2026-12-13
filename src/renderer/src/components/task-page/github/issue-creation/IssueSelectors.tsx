@@ -67,7 +67,7 @@ export function GitHubIssueLabelSelector({
         </PopoverTrigger>
         <PopoverContent className="popover-scroll-content scrollbar-sleek w-64 p-1" align="start">
           {error ? (
-            <div className="px-2 py-2 text-xs text-destructive">{error}</div>
+            <div className="px-2 py-2 text-xs text-destructive wrap-anywhere">{error}</div>
           ) : labels.length === 0 ? (
             <div className="px-2 py-2 text-xs text-muted-foreground">
               {t('auto.components.TaskPage.b36f4bf9de', 'No labels.')}
@@ -164,7 +164,7 @@ export function GitHubIssueAssigneeSelector({
         </PopoverTrigger>
         <PopoverContent className="popover-scroll-content scrollbar-sleek w-72 p-1" align="start">
           {error ? (
-            <div className="px-2 py-2 text-xs text-destructive">{error}</div>
+            <div className="px-2 py-2 text-xs text-destructive wrap-anywhere">{error}</div>
           ) : assignees.length === 0 ? (
             <div className="px-2 py-2 text-xs text-muted-foreground">
               {t('auto.components.TaskPage.edf4bc4135', 'No assignable users.')}

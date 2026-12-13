@@ -14,10 +14,11 @@ import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
-import { callGoogle, googleCallParams } from './google-call'
+import { calendarTarget, callGoogle, googleCallParams } from './google-call'
 import {
   formatCalendarEvent,
   formatCalendarList,
@@ -45,13 +46,14 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
     const download = getOptionalStringFlag(flags, 'download')
     if (download) {
       refuseForwardedShell()
+      const out = getPresentStringFlag(flags, 'out')
       const result = await callGoogle<GmailAttachment & { data: string }>(
         client,
         'google.gmail.attachment',
         { ...googleCallParams(flags), ref: download }
       )
       const { data: _data, ...file } = result.result
-      const savedTo = await saveDownload(cwd, getOptionalStringFlag(flags, 'out'), {
+      const savedTo = await saveDownload(cwd, out, {
         id: file.ref.replaceAll(':', '-'),
         name: file.name,
         data: result.result.data
@@ -89,7 +91,7 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
     const page = getOptionalStringFlag(flags, 'page')
     const result = await callGoogle<CalendarListView>(client, 'google.calendar.list', {
       ...googleCallParams(flags),
-      ...optional('calendar'),
+      ...calendarTarget(flags),
       ...optional('from'),
       ...optional('to'),
       ...(page ? { pageToken: page } : {})
@@ -97,11 +99,10 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatCalendarList)
   },
   'calendar get': async ({ flags, client, json }) => {
-    const calendar = getOptionalStringFlag(flags, 'calendar')
     const result = await callGoogle<CalendarEventView>(client, 'google.calendar.get', {
       ...googleCallParams(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
-      ...(calendar ? { calendar } : {})
+      ...calendarTarget(flags)
     })
     printResult(result, json, formatCalendarEvent)
   },

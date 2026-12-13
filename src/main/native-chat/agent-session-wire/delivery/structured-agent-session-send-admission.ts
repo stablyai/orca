@@ -36,6 +36,10 @@ import {
 import { hostSupportsTargetAgent } from '../operations/structured-agent-session-provider-switch-commit'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import {
+  compactionAdmissionBlocked,
+  type ConversationCommandAdmissionContext
+} from '../operations/structured-conversation-command-admission'
 
 export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
@@ -286,4 +290,19 @@ export function maybeQueueStructuredAgentSessionSend(
   params: StructuredSendAdmissionParams
 ) {
   return admitStructuredAgentSessionSend(context, ctx, params, true)
+}
+
+/** A command runs now only past the composer's command gate; behind work it queues as a card. */
+export async function admitStructuredAgentSessionCommandSend(
+  context: StructuredAgentSessionMutationContext,
+  ctx: SendContext & ConversationCommandAdmissionContext,
+  params: StructuredSendAdmissionParams
+): Promise<TurnOutcome<AgentSessionSendResult>> {
+  const queued = await maybeQueueStructuredAgentSessionSend(context, ctx, params)
+  if (queued) {
+    return queued
+  }
+  const record = context.deps.store.getRecord(ctx.sessionId)
+  const refusal = record && (await compactionAdmissionBlocked(context, ctx, record))
+  return refusal ? { ok: false, refusal } : admitStructuredAgentSessionSend(context, ctx, params)
 }

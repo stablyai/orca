@@ -76,7 +76,6 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
   }
 
   protected claimIdleShellPromptForPty(ptyId: string): Promise<boolean> {
-    const confirm = this.ptyController?.confirmShellForeground?.bind(this.ptyController)
     const readPane = this.getAgentStatusSnapshotForPaneFn
     return claimIdleShellPrompt({
       hasPaneAgent: () => {
@@ -91,7 +90,8 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
       },
       claimPromptMarker: () =>
         this.headlessTerminals.get(ptyId)?.ownership.claimIdlePrompt() === true,
-      confirmShellForeground: confirm ? () => confirm(ptyId) : null
+      confirmShellForeground: async () =>
+        (await this.ptyController?.confirmShellForeground?.(ptyId)) === true
     })
   }
 
