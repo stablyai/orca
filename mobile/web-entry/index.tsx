@@ -22,6 +22,7 @@ import {
   automationCatalogReadResultSchema,
   BRIDGE_AUTOMATION_CATALOG_VERB
 } from '../src/mobile-web-shell/bridge/native-capabilities/bridge-automation-catalog-verb'
+import { restoreAutomationCatalog } from '../src/automations/use-automation-catalog'
 import { linkOpenResultSchema } from '../src/mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import { storageReadResultSchema } from '../src/mobile-web-shell/bridge/native-capabilities/bridge-page-storage-verb'
 import {
@@ -275,11 +276,9 @@ bootstrapShellPage({
       client.getState() !== 'connected' &&
       session.grants.native.includes(BRIDGE_AUTOMATION_CATALOG_VERB) &&
       route.pathname === `/h/${encodeURIComponent(host.id)}/automations`
-        ? Promise.all([
-            import('../src/automations/use-automation-catalog'),
-            client.callNativeVerb(BRIDGE_AUTOMATION_CATALOG_VERB, {})
-          ])
-            .then(([{ restoreAutomationCatalog }, reply]) => {
+        ? client
+            .callNativeVerb(BRIDGE_AUTOMATION_CATALOG_VERB, {})
+            .then((reply) => {
               const snapshot = automationCatalogReadResultSchema.parse(reply.result)
               if (snapshot) {
                 restoreAutomationCatalog(queryClient, host.id, snapshot)
