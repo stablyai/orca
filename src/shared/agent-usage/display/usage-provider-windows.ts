@@ -20,6 +20,7 @@ type ProviderUsageWindows = {
   monthly?: RateLimitWindow | null
   buckets?: readonly (RateLimitWindow & { name: string; group?: string })[]
   prepaidBalance?: PrepaidAccountBalance | null
+  extraUsage?: { unit: 'currency' | 'credits' } | null
 }
 
 export type UsageWindowSection =
@@ -43,7 +44,8 @@ const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   cursor: 'Cursor',
   copilot: 'Copilot',
   muse: 'Muse',
-  deepseek: 'DeepSeek'
+  deepseek: 'DeepSeek',
+  codebuddy: 'CodeBuddy'
 } satisfies Record<ProviderRateLimits['provider'], string>
 
 // A provider id from a newer host falls back to the id itself.
@@ -60,7 +62,9 @@ export function hasUsageData(provider: ProviderUsageWindows): boolean {
     provider.fableWeekly ||
     provider.monthly ||
     (provider.buckets && provider.buckets.length > 0) ||
-    provider.prepaidBalance
+    provider.prepaidBalance ||
+    // CodeBuddy's whole reading is a credit balance; other providers' credit top-ups ride along with windows.
+    (provider.provider === 'codebuddy' && provider.extraUsage?.unit === 'credits')
   )
 }
 

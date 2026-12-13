@@ -5,10 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KimiHomeResolution } from '../../../kimi/kimi-runtime-home'
 import { createOrcaI18n, type OrcaI18n } from '../../../../shared/i18n/orca-i18n-instance'
 import { formatRateLimitUserFacingError } from '../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
-import {
-  formatKimiSessionExpired,
-  getProviderUsageErrorMessage
-} from '../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { formatKimiSessionExpired } from '../../../../shared/agent-usage/status-copy/kimi-session-expired-copy'
+import { getProviderUsageErrorMessage } from '../../../../shared/agent-usage/status-copy/usage-error-copy'
 import { resolveKimiCodeRuntimeAuth } from '../../../kimi/kimi-code-runtime-auth'
 import { fetchKimiRateLimits } from './kimi-fetcher'
 

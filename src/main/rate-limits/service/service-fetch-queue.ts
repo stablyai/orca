@@ -281,7 +281,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     }
   }
 
-  private takeQueuedFetchCycle(): FetchCycle | null {
+  protected takeQueuedFetchCycle(): FetchCycle | null {
     if (this.fullFetchQueued) {
       const options = this.fullFetchQueued
       this.fullFetchQueued = null

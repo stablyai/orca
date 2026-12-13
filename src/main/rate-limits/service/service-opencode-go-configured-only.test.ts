@@ -49,6 +49,20 @@ vi.mock('../providers/opencode-go/opencode-go-usage-source-selection', () => ({
 vi.mock('../providers/kimi/kimi-fetcher', () => ({
   fetchKimiRateLimits: vi.fn()
 }))
+vi.mock('../providers/codebuddy/codebuddy-fetcher', () => ({
+  fetchCodebuddyRateLimits: vi.fn(async () => ({
+    provider: 'codebuddy',
+    session: null,
+    weekly: null,
+    updatedAt: Date.now(),
+    error: null,
+    status: 'unavailable'
+  }))
+}))
+vi.mock('../providers/codebuddy/codebuddy-credentials', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getCodebuddyAuthDir: () => '/nonexistent-codebuddy-auth'
+}))
 vi.mock('../providers/minimax/minimax-fetcher', () => ({
   fetchMiniMaxRateLimits: vi.fn()
 }))
