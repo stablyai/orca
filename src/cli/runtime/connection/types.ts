@@ -20,6 +20,8 @@ export type RuntimeCallOptions = {
   requestSelection?: RuntimeRequestSelection
   /** Send under the replay-only contract: the runtime may replay or join this request id, never run it anew. */
   orchestrationReplayOnly?: true
+  /** `orca status` on a relayed WSL host: a probe that never wakes it (a person's command does). */
+  relayedStatusProbe?: true
 } & RuntimeOrchestrationEnvelope
 
 export class RuntimeClientError extends Error {

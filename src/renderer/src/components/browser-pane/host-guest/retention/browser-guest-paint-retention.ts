@@ -1,7 +1,8 @@
-import { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useCallback, useSyncExternalStore } from 'react'
+import { useShallow } from '@/store/shallow'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { useAppStore } from '../../../../store/index'
+import type { AppState } from '../../../../store/types'
 import { useBrowserMobileDriverForAny } from '../../../../runtime/browser/ownership/browser-mobile-driver-state'
 import { useBrowserRemoteViewerForAny } from '../../../../runtime/browser/ownership/browser-remote-viewer-state'
 import { useBrowserAutomationVisibilityForAny } from './browser-automation-visibility'
@@ -16,7 +17,14 @@ type BrowserTabPageIdSource = {
 
 // Why: a stable identity keeps the disabled branch from re-running downstream shallow compares.
 const NO_BROWSER_PAGE_IDS: readonly string[] = []
-const NO_BROWSER_TABS_BY_WORKTREE: Record<string, BrowserTabPageIdSource[]> = {}
+const noopUnsubscribe = (): void => {}
+const subscribeToNothing = (): (() => void) => noopUnsubscribe
+const getNoBrowserPageIds = (): readonly string[] => NO_BROWSER_PAGE_IDS
+// Non-hook helpers so React Compiler does not treat Zustand store methods as bare hook references.
+const getAppStoreState = (): AppState => useAppStore.getState()
+const subscribeAppStore = (listener: () => void): (() => void) => useAppStore.subscribe(listener)
+const getNonFloatingBrowserPageIds = (): readonly string[] =>
+  collectNonFloatingBrowserPageIds(getAppStoreState().browserTabsByWorktree)
 // Cache per immutable tab array so unrelated store writes return the same array ref in O(1).
 const browserPageIdsByTabs = new WeakMap<readonly BrowserTabPageIdSource[], readonly string[]>()
 // Cache per immutable map ref and weakly intern identical ID lists so title-only or floating-only edits keep array identity without pinning closed tabs.
@@ -72,10 +80,14 @@ function collectNonFloatingBrowserPageIds(
 }
 
 export function useWorktreeBrowserPageIds(worktreeId: string, enabled = true): readonly string[] {
-  return useAppStore(
-    useShallow((state) =>
-      enabled ? collectBrowserPageIds(state.browserTabsByWorktree[worktreeId]) : NO_BROWSER_PAGE_IDS
-    )
+  const selectPageIds = useShallow((state: AppState) =>
+    collectBrowserPageIds(state.browserTabsByWorktree[worktreeId])
+  )
+  const getSnapshot = useCallback(() => selectPageIds(getAppStoreState()), [selectPageIds])
+  return useSyncExternalStore(
+    enabled ? subscribeAppStore : subscribeToNothing,
+    enabled ? getSnapshot : getNoBrowserPageIds,
+    getNoBrowserPageIds
   )
 }
 
@@ -89,12 +101,10 @@ export function useBrowserGuestPaintRetention(browserPageIds: readonly string[])
 // Scan only for hidden callers. Include automation bootstrap: mobile driving starts after guest registration, so driver-only gating would deadlock a cold phone screencast.
 // Exclude Floating Workspace: FloatingTerminalPanel mounts at app root and owns its own guest paint retention.
 export function useAnyBrowserGuestNeedsPaint(enabled: boolean): boolean {
-  const browserTabsByWorktree = useAppStore((state) =>
-    enabled ? state.browserTabsByWorktree : NO_BROWSER_TABS_BY_WORKTREE
-  )
-  const browserPageIds = useMemo(
-    () => (enabled ? collectNonFloatingBrowserPageIds(browserTabsByWorktree) : NO_BROWSER_PAGE_IDS),
-    [browserTabsByWorktree, enabled]
+  const browserPageIds = useSyncExternalStore(
+    enabled ? subscribeAppStore : subscribeToNothing,
+    enabled ? getNonFloatingBrowserPageIds : getNoBrowserPageIds,
+    getNoBrowserPageIds
   )
   return useBrowserGuestPaintRetention(browserPageIds)
 }

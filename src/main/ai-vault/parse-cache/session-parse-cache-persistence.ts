@@ -13,6 +13,7 @@ import {
   sessionParseCacheDatabasePath
 } from './session-parse-cache-version-files'
 import {
+  invalidateSessionParseCacheEntry,
   scopeCwdStampOf,
   sessionParseCacheTranscriptPath,
   setSessionParseCacheColdTier,
@@ -25,10 +26,13 @@ import {
 const WRITE_DEBOUNCE_MS = 1_500
 const WRITE_MAX_WAIT_MS = 15_000
 const WRITE_CHUNK_ROWS = 500
+// A long cold scan queues rows faster than the debounce fires; flush at this size so the queue stays bounded.
+const WRITE_FLUSH_ROWS = 2_000
 // Recheck inactive native rows for missing transcripts; inactivity alone does not evict them.
 const RECHECK_AFTER_MS = 30 * 24 * 60 * 60_000
 // Bound cleanup work per scanner start.
 const RECHECK_BATCH_ROWS = 1_000
+const RECHECK_CONCURRENCY = 8
 // Never stat WSL rows: stopped distros can boot or hang; expire unused rows after 180 days instead.
 const WSL_PATH_GLOB = '[\\/][\\/][wW][sS][lL][.$]*'
 const WSL_EXPIRE_AFTER_MS = 180 * 24 * 60 * 60_000
@@ -46,6 +50,7 @@ let database: SessionParseCacheDatabase | null | undefined
 const pendingWrites = new Map<string, PersistedSessionParseCacheEntry>()
 const pendingScopeCwds = new Map<string, SessionScopeCwdStamp>()
 let writeTimer: NodeJS.Timeout | null = null
+let lostWrites = 0
 let pendingSince: number | null = null
 
 /** Main passes cache options to the scanner child without opening the database. */
@@ -92,7 +97,17 @@ export async function flushSessionParseCachePersist(options?: {
     await withSessionParseCacheTrace('flush', async () => {
       while (pendingWrites.size > 0) {
         const chunk = takeWriteChunk(pendingWrites)
-        openedDatabase()?.write(chunk, Date.now())
+        const db = openedDatabase()
+        if (db?.isOpen !== true || !db.write(chunk, Date.now())) {
+          lostWrites++
+          // A database that is gone (none, or closed after corruption) leaves memory the only copy, as before;
+          // one that rejected the write must not have its rows claimed by memory, unless a newer one is queued.
+          for (const [key] of db?.isOpen === true ? chunk : []) {
+            if (!pendingWrites.has(key)) {
+              invalidateSessionParseCacheEntry(sessionParseCacheTranscriptPath(key))
+            }
+          }
+        }
         if (pendingWrites.size > 0) {
           await yieldToEventLoop()
         }
@@ -130,6 +145,11 @@ function takeWriteChunk<T>(pending: Map<string, T>): [string, T][] {
   return chunk
 }
 
+/** Increases whenever queued rows failed to reach the database, so readers of evicted rows can tell. */
+export function sessionParseCacheLostWrites(): number {
+  return lostWrites
+}
+
 /** Side-table access for scanner-child callers; a missing or failed database is a miss. */
 export function withSessionParseCacheDatabase<T>(
   operation: (db: SyncDatabase) => T,
@@ -161,14 +181,20 @@ function openedDatabase(): SessionParseCacheDatabase | null {
 async function dropRowsForMissingTranscripts(db: SessionParseCacheDatabase): Promise<void> {
   let dropped = db.sql(deleteOrphanResumePoints, false)
   dropped = db.deleteSeenBefore(Date.now() - WSL_EXPIRE_AFTER_MS, WSL_PATH_GLOB) || dropped
-  const stale = db.pathsSeenBefore(Date.now() - RECHECK_AFTER_MS, RECHECK_BATCH_ROWS, WSL_PATH_GLOB)
-  for (const path of stale) {
-    if (await transcriptMissing(sessionParseCacheTranscriptPath(path))) {
-      db.delete(path)
-      dropped = true
-    } else {
-      db.markSeen(path, Date.now())
-    }
+  const cutoff = Date.now() - RECHECK_AFTER_MS
+  const stale = db.pathsSeenBefore(cutoff, RECHECK_BATCH_ROWS, WSL_PATH_GLOB)
+  for (let start = 0; start < stale.length; start += RECHECK_CONCURRENCY) {
+    const paths = stale.slice(start, start + RECHECK_CONCURRENCY)
+    const missing = await Promise.all(
+      paths.map((path) => transcriptMissing(sessionParseCacheTranscriptPath(path)))
+    )
+    const absent = paths.filter((_, index) => missing[index])
+    db.applyTranscriptChecks(
+      absent,
+      paths.filter((_, index) => !missing[index]),
+      cutoff
+    )
+    dropped ||= absent.length > 0
   }
   if (dropped) {
     db.reclaimSpace()
@@ -235,9 +261,10 @@ function scheduleFlush(): void {
   if (writeTimer) {
     clearTimeout(writeTimer)
   }
+  const full = pendingWrites.size >= WRITE_FLUSH_ROWS || pendingScopeCwds.size >= WRITE_FLUSH_ROWS
   writeTimer = setTimeout(
     () => void flushSessionParseCachePersist(),
-    Math.max(0, Math.min(WRITE_DEBOUNCE_MS, pendingSince + WRITE_MAX_WAIT_MS - now))
+    full ? 0 : Math.max(0, Math.min(WRITE_DEBOUNCE_MS, pendingSince + WRITE_MAX_WAIT_MS - now))
   )
   writeTimer.unref?.()
 }

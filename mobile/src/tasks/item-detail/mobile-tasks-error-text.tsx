@@ -4,6 +4,7 @@ import { ListGroup } from '../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { hostUpdateRefusal } from '../../host-update-notice/host-update-refusals'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { localizeGitHubTargetError } from '../../source-control/review/github-operations/github-target-invocation'
 import { taskRepoServer } from '../repositories/task-repo-host-routing'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 
@@ -65,9 +66,10 @@ export function TasksErrorText(props: {
   model: ConnectionPresentationModel
   style: StyleProp<TextStyle>
 }) {
+  const t = useMobileTranslation()
   return isTasksGitHubUpdateRefusal(props.message) ? (
     <TasksGitHubUpdateNotice message={props.message} model={props.model} />
   ) : (
-    <Text style={props.style}>{props.message}</Text>
+    <Text style={props.style}>{localizeGitHubTargetError(props.message, t) ?? props.message}</Text>
   )
 }

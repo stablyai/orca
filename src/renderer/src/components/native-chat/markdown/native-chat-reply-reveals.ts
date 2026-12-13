@@ -1,4 +1,8 @@
-import { createContext, useState } from 'react'
+import { createContext, useCallback, useState, useSyncExternalStore } from 'react'
+import {
+  documentHeldDrawnCount,
+  subscribeDocumentHeldDrawn
+} from '../session/structured/read/document-viewer-visibility'
 import {
   createScopedNativeChatReplyRevealTracker,
   keepOnlyNativeChatReveal,
@@ -22,13 +26,26 @@ export const NativeChatReplyRevealsContext = createContext<NativeChatReplyReveal
 export function useNativeChatReplyReveals(
   transcriptKey: string,
   rowKeys: readonly string[],
-  loadedMessageIds: ReadonlySet<string>
+  loadedMessageIds: ReadonlySet<string>,
+  heldTextSession?: string
 ): NativeChatReplyReveals {
   const [held] = useState(() => createScopedNativeChatReplyRevealTracker(transcriptKey))
+  const subscribeHeldDrawn = useCallback(
+    (changed: () => void) => subscribeDocumentHeldDrawn(heldTextSession, changed),
+    [heldTextSession]
+  )
+  // A store read, not a render-time call: the compiler would keep the first count it saw.
+  const getHeldDrawnCount = () => documentHeldDrawnCount(heldTextSession)
+  const heldDrawnCount = useSyncExternalStore(
+    subscribeHeldDrawn,
+    getHeldDrawnCount,
+    getHeldDrawnCount
+  )
   return trackNativeChatReplyRows(
     nativeChatReplyRevealTrackerFor(held, transcriptKey),
     rowKeys,
-    loadedMessageIds
+    loadedMessageIds,
+    heldDrawnCount
   )
 }
 

@@ -21,6 +21,7 @@ export type FakeTelegramFault = {
   errorCode: number
   description: string
   retryAfterSec?: number
+  migrateToChatId?: number
 }
 
 export type FakeTelegramRecordedCall = {
@@ -206,9 +207,7 @@ export class FakeTelegramServer {
         ok: false,
         error_code: fault.errorCode,
         description: fault.description,
-        ...(fault.retryAfterSec !== undefined
-          ? { parameters: { retry_after: fault.retryAfterSec } }
-          : {})
+        parameters: { retry_after: fault.retryAfterSec, migrate_to_chat_id: fault.migrateToChatId }
       })
     }
     await this.dispatchBotMethod(bot, method!, body, req, res)
@@ -223,6 +222,9 @@ export class FakeTelegramServer {
   ): Promise<void> {
     if (method === 'getMe') {
       return sendJsonResponse(res, 200, { ok: true, result: bot.info })
+    }
+    if (method === 'setMySettings' && typeof body.can_read_all_group_messages === 'boolean') {
+      bot.info = { ...bot.info, can_read_all_group_messages: body.can_read_all_group_messages }
     }
     if (method === 'getWebhookInfo') {
       return sendJsonResponse(res, 200, { ok: true, result: { url: bot.webhookUrl } })

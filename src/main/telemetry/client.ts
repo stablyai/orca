@@ -242,7 +242,8 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
     name === 'app_opened'
       ? {
           agent_dashboard_enabled: settings.experimentalAgentDashboardPopout === true,
-          bun_aot_runtime_enabled: settings.experimentalBunAotRuntime === true
+          bun_aot_runtime_enabled: settings.experimentalBunAotRuntime === true,
+          automatic_account_switching: settings.automaticAccountSwitching === true
         }
       : sampleRate < 1
         ? { sample_rate: sampleRate }

@@ -13,7 +13,8 @@ vi.mock('@/store/retained-views/app-state-view', () => ({
   useAppStateValue: (selector: (state: typeof searchState) => unknown) => selector(searchState)
 }))
 vi.mock('../../wsl-move/wsl-move-entry', () => ({ useWslMoveTargetForRepo: () => null }))
-vi.mock('../../../runtime/hosts/wsl/use-wsl-hosts-enabled', () => ({
+vi.mock('../../../runtime/hosts/wsl/use-wsl-hosts-enabled', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   useWslHostsAcceptNewWork: () => false
 }))
 vi.mock('./RepositoryJiraProjectSection', async (importOriginal) => ({
