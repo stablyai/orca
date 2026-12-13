@@ -13,18 +13,7 @@ import {
   resolveTerminalFileLink,
   toWorktreeRelativePath
 } from './terminal-links'
-
-// Every reading a host that checks files is offered.
-function allReadings(lineText: string) {
-  const { links, guesses } = extractTerminalFileLinkReadings(lineText)
-  return [...links, ...guesses]
-}
-
-function readingsAt(lineText: string, column: number) {
-  return allReadings(lineText)
-    .filter((link) => column >= link.startIndex && column < link.endIndex)
-    .map(({ pathText, line, column }) => ({ pathText, line, column }))
-}
+import { allReadings, readingsAt } from './terminal-file-link-readings.test-support'
 
 function pathTexts(lineText: string): string[] {
   return allReadings(lineText).map((link) => link.pathText)
