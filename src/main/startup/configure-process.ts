@@ -6,7 +6,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getVersionManagerBinPaths } from '../codex-cli/command'
-import { isWindowsFnmDefaultAliasDir } from '../../shared/shell/command-resolution/fnm-default-alias-dirs'
+import { isWindowsAppendOnlySeedDir } from '../../shared/shell/command-resolution/windows-append-only-seed-dirs'
 import { getMainE2EConfig } from './testing/e2e-config'
 import { DISABLED_CHROMIUM_FEATURES } from './chromium-policy/disabled-chromium-features'
 import { readHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
@@ -82,23 +82,17 @@ export function configureElectronNetworkCompatibility(
   app.commandLine.appendSwitch('disable-http2')
 }
 
-export function disableUnsupportedChromiumFeatures(): void {
-  appendDisabledChromiumFeatures([...DISABLED_CHROMIUM_FEATURES])
-}
-
-// Hidden-page timers otherwise clamp to once/minute after five minutes, delaying agent notifications on every platform.
-export function optOutOfHiddenPageWakeUpThrottling(): void {
-  appendDisabledChromiumFeatures(['IntensiveWakeUpThrottling'])
-}
-
-function appendDisabledChromiumFeatures(features: string[]): void {
-  const existingFeatures = app.commandLine
-    .getSwitchValue('disable-features')
-    .split(',')
-    .map((feature) => feature.trim())
-    .filter(Boolean)
-  const disabledFeatures = Array.from(new Set([...features, ...existingFeatures])).join(',')
-  app.commandLine.appendSwitch('disable-features', disabledFeatures)
+export function configureDisabledChromiumFeatures(): void {
+  const existing = app.commandLine.getSwitchValue('disable-features')
+  let features: readonly string[] = DISABLED_CHROMIUM_FEATURES
+  if (existing) {
+    const extra = existing
+      .split(',')
+      .map((feature) => feature.trim())
+      .filter(Boolean)
+    features = [...new Set([...features, ...extra])]
+  }
+  app.commandLine.appendSwitch('disable-features', features.join(','))
 }
 
 function getProcessPathDelimiter(): string {
@@ -183,7 +177,7 @@ export function patchPackagedProcessPath(): void {
   // env-node shebangs require runtime shims; exclude generic user bins so arbitrary wrappers cannot shadow system tools.
   // An empty home would seed cwd-relative entries like `.volta/bin`.
   for (const path of home ? getVersionManagerBinPaths({ homePath: home }) : []) {
-    if (isWindowsFnmDefaultAliasDir(path)) {
+    if (isWindowsAppendOnlySeedDir(path, home)) {
       appendPaths.push(path)
     } else if (!isGenericUserBinDir(path)) {
       prependPaths.push(path)
@@ -328,8 +322,12 @@ export function installDevParentSignalQuit(isDev: boolean): void {
 }
 
 export function enableMainProcessGpuFeatures(): void {
-  if (process.platform === 'linux' && getMainE2EConfig().userDataDir) {
-    // Ubuntu/Xvfb E2E needs software rendering to avoid GPU-process startup failure.
+  const gpuDisabled =
+    app.commandLine.hasSwitch('disable-gpu') ||
+    process.env.ORCA_DISABLE_GPU === '1' ||
+    (process.platform === 'linux' && Boolean(getMainE2EConfig().userDataDir))
+  if (gpuDisabled) {
+    // Software rendering avoids GPU-process startup failures on Ubuntu/Xvfb E2E and affected GPUs (#21336).
     app.disableHardwareAcceleration()
     app.commandLine.appendSwitch('disable-gpu')
     return

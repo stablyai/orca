@@ -9,6 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { Switch } from '../../ui/switch'
 import { DetailRow } from './PluginDetailSections'
+import { appStoreActions } from '@/store/actions'
 
 /** Orca's own name for a built-in action. */
 export function builtInActionTitle(actionId: string): string {
@@ -26,7 +27,7 @@ export function PluginCommandReplacementRow({
     isFloatingWorkspaceInSettings(state.settings)
   )
   const turnedOff = useAppStore((state) => state.settings?.pluginReplacementsOff)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const action = builtInActionTitle(command.replaces)
   const on = !(turnedOff ?? []).includes(command.replaces)
   const setOn = (next: boolean): void => {

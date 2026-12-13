@@ -25,7 +25,7 @@ import {
 import type { WorkspaceSessionSetResult } from '../../shared/workspace-session/desktop-relay-write'
 import type { DesktopRelayHostWrite } from '../../shared/workspace-session/desktop-relay-ownership'
 import { isNoopWindowSessionPatch } from '../persistence/window-session-patch-noop'
-import { noteWindowSessionSaveUnchanged } from '../browser/extensions/tabs-and-windows/browser-extension-discarded-tabs'
+import { noteWindowSessionSaveUnchangedIfLoaded } from '../browser/extensions/browser-extension-runtime-hooks'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -182,7 +182,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
         applied.stored()
         return { status: 'applied', ...withRelays }
       }
-      noteWindowSessionSaveUnchanged(hostId)
+      noteWindowSessionSaveUnchangedIfLoaded(hostId)
       return { status: 'unchanged', ...withRelays, ...(unkept ? { unkept } : {}) }
     }
     // One publish for the entries and the relay ids that ride with them.

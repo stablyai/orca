@@ -24,12 +24,13 @@ import {
   type ReleaseBuild,
   type ReleaseChannel
 } from '../../../../../shared/updater/release-channel'
+import { appStoreActions } from '@/store/actions'
 
 export function ReleaseChannelSection(): React.JSX.Element {
   const t = useTranslate()
   const updateStatus = useAppStore((s) => s.updateStatus)
   const releaseChannelOverride = useAppStore((s) => s.releaseChannelOverride)
-  const setReleaseChannelOverride = useAppStore((s) => s.setReleaseChannelOverride)
+  const setReleaseChannelOverride = appStoreActions.setReleaseChannelOverride
 
   const [appVersion, setAppVersion] = useState<string | null>(null)
   const [builds, setBuilds] = useState<ReleaseBuild[] | null>(null)

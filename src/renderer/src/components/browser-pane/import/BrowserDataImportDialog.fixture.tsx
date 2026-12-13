@@ -40,7 +40,11 @@ export const configureRemoteHost = defineFixture({
       onOpenChange={() => {}}
       profileId="default"
       detectedBrowsers={SEEDED_BROWSERS}
-      destinationRoute={{ kind: 'remote-runtime', hostLabel: 'build-server' }}
+      destinationRoute={{
+        kind: 'remote-runtime',
+        hostLabel: 'build-server',
+        environmentId: 'fixture-environment'
+      }}
     />
   )
 })

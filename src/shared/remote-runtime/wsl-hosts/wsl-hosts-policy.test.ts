@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   parseWslHostsPolicy,
   wslHostsPolicyAutoMove,
+  wslHostsPolicyBridgeOffline,
   wslHostsPolicyState
 } from './wsl-hosts-policy'
 import { wslMoveAutoMovesBridgeProjects } from '../../wsl-move/wsl-move-rollout-stage'
@@ -69,5 +70,31 @@ describe('wslMoveAutoMovesBridgeProjects', () => {
   it('leaves an install without a bucket out until the rollout reaches everyone', () => {
     expect(wslMoveAutoMovesBridgeProjects(99, null)).toBe(false)
     expect(wslMoveAutoMovesBridgeProjects(100, null)).toBe(true)
+  })
+})
+
+describe('the WSL hosts policy bridgeOffline field', () => {
+  function offlineOf(fields: Record<string, unknown>): boolean {
+    const parsed = parseWslHostsPolicy(
+      JSON.stringify({ version: 1, revision: 4, wslHosts: 'allow', ...fields })
+    )
+    if (!parsed.ok) {
+      throw new Error(parsed.error)
+    }
+    return wslHostsPolicyBridgeOffline(parsed.policy)
+  }
+
+  it('is off with no policy, a policy from before the field, or an unreadable value', () => {
+    expect(wslHostsPolicyBridgeOffline(null)).toBe(false)
+    expect(offlineOf({})).toBe(false)
+    for (const bridgeOffline of ['yes', 1, null]) {
+      expect(offlineOf({ bridgeOffline })).toBe(false)
+    }
+  })
+
+  it('is on only for true, and a block keeps it on (no bridge to fall back to)', () => {
+    expect(offlineOf({ bridgeOffline: true })).toBe(true)
+    expect(offlineOf({ bridgeOffline: false })).toBe(false)
+    expect(offlineOf({ wslHosts: 'block', bridgeOffline: true })).toBe(true)
   })
 })

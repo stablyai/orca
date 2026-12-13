@@ -16,6 +16,7 @@ import {
   isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import { trackChatAccountSwitchAttempt } from '../../../telemetry/automatic-account-switch-telemetry'
 import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
 import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
 import { sameAccountHome } from './structured-agent-session-usage-limit-relaunch'
@@ -24,15 +25,15 @@ import type {
   AutomaticAccountSwitchCut,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
+import { takeDeferredSwitchCuts } from './structured-agent-session-switch-eligibility'
 import {
   createAccountSwitchVerdicts,
-  eligibleAccountSwitchCut,
-  type AccountSwitchVerdict
+  eligibleAccountSwitchCut
 } from './structured-agent-session-switch-verdicts'
-
-export type { AccountSwitchVerdict }
+export type { AccountSwitchVerdict } from './structured-agent-session-switch-verdicts'
 
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   accountSwitch?: ReturnType<typeof createAccountSwitchController>
@@ -59,7 +60,7 @@ function createAccountSwitchController(
   const UNCHANGED_SKIP_MS = 300_000
   const FAILURE_SKIP_MS = 60_000
   const skipped = new Map<AutomaticSwitchProvider, { stamp: string; until: number }>()
-  const verdicts = createAccountSwitchVerdicts(context.deps, reobserveTurnEnd, warn, readLoadedCut)
+  const verdicts = createAccountSwitchVerdicts(context, reobserveTurnEnd, warn, readLoadedCut)
   const notes = createAutomaticSwitchNoteWriter(host, (id) => isUsageLimitChatOpen(store, id), warn)
   const begin = (
     isMovedBySwitch: (id: string, cut: HostUsageLimitCut) => boolean,
@@ -191,9 +192,7 @@ function createAccountSwitchController(
               }
             })
           if (!adapter.idle()) {
-            for (const key of candidateKeys) {
-              deferredKeys.add(key)
-            }
+            candidateKeys.forEach((key) => deferredKeys.add(key))
             continue
           }
           let failed = false
@@ -205,6 +204,8 @@ function createAccountSwitchController(
               return undefined
             })
           const moved = result && !('reasons' in result) ? result : undefined
+          const decided = takeDeferredSwitchCuts(result, candidates, candidateKeys, deferredKeys)
+          trackChatAccountSwitchAttempt(provider, store.hostId, decided, result, failed)
           const canNote = (cut: AutomaticAccountSwitchCut) =>
             cut.cut.turnEndedAt > adapter.after() && isCurrent(cut)
           const wroteReasons =
@@ -226,7 +227,7 @@ function createAccountSwitchController(
                 until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
               })
             }
-            record()
+            verdicts.recordCandidates(decided, undefined, isMovedBySwitch, processedKeys, released)
           }
         }
         await verdicts.reconcilePass(pendingAtStart, processedKeys, deferredKeys, released, {
@@ -241,22 +242,21 @@ function createAccountSwitchController(
 
 export function start(
   context: StructuredAgentSessionMutationContext,
-  host: Pick<StructuredAgentSessionHost, 'send' | 'deps' | 'conversation'>,
+  host: Parameters<typeof usageLimitContinueHostCalls>[0],
   delivery: Pick<
     StructuredAgentSessionClientDelivery,
     'publishStatus' | 'readUsageLimitCut' | 'reobserveTurnEnd'
   >
 ): StructuredAgentSessionUsageLimitContinue {
-  const readLoadedSweepCut = (id: string) => delivery.readUsageLimitCut(id, true)
+  const { journalDatabase: db } = context.deps
+  const readLoaded = (id: string) => delivery.readUsageLimitCut(id, true)
   const limit = new StructuredAgentSessionUsageLimitContinue({
     host: context.deps,
     sessions: context.sessions,
-    readLoadedCut: readLoadedSweepCut,
-    readSavedCut: (id) => readSavedUsageLimitSweepCut(context.deps.journalDatabase, id),
-    readUsageLimitCandidates: (sessionIds) =>
-      readUsageLimitCandidateSessions(context.deps.journalDatabase, sessionIds),
-    readMigratedSavedCut: (id, options) =>
-      readMigratedSavedUsageLimitCut(context.deps.journalDatabase, id, options),
+    readLoadedCut: readLoaded,
+    readSavedCut: (id) => readSavedUsageLimitSweepCut(db, id),
+    readUsageLimitCandidates: (ids) => readUsageLimitCandidateSessions(db, ids),
+    readMigratedSavedCut: (id, options) => readMigratedSavedUsageLimitCut(db, id, options),
     serialize: context.serialize,
     agentHasOpenWork: async (id, fence) => {
       if (context.sessions.get(id)?.child?.fence !== fence) {
@@ -265,12 +265,12 @@ export function start(
       const work = retainedStructuredAgentSessionWork(context, id)
       return structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
     },
-    send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
+    ...usageLimitContinueHostCalls(host, context.now),
     publish: delivery.publishStatus,
     accountSwitch: createAccountSwitchController(
       context,
       host,
-      readLoadedSweepCut,
+      readLoaded,
       delivery.reobserveTurnEnd
     ),
     now: context.now
@@ -280,7 +280,7 @@ export function start(
 }
 
 export function opened(
-  limit: Pick<StructuredAgentSessionUsageLimitContinue, 'forget'> | undefined,
+  limit: { forget: (id: string) => void } | undefined,
   queued: { onOpened: (id: string) => void },
   id: string
 ): void {

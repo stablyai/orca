@@ -1,6 +1,7 @@
 // Setup service for Telegram one-tap pairing, webhook guard, privacy check, candidate people & disconnect.
-import { botMemberSource, type Bot } from '../../shared/bot-types'
+import type { Bot } from '../../shared/bot-types'
 import {
+  BOT_TELEGRAM_LINK_LIMIT,
   extractTelegramBotIdFromToken,
   isValidTelegramBotToken,
   normalizeTelegramUsername,
@@ -15,10 +16,16 @@ import {
 import { TelegramApiError } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import type { TelegramHostService } from './telegram-host-service'
+import {
+  commitTelegramLink,
+  telegramPairingRefusal,
+  telegramUnlinkEdit
+} from './telegram-link-record'
 import type { TelegramPairingClient } from './telegram-pairing-client'
 
 type ActivePairing = {
   botId: string
+  replaceTelegramBotId?: string
   expiresAt: number
   pendingHandoff?: ConnectorTelegramFinishConnectInput
   pendingWebhook?: ConnectorTelegramFinishConnectInput
@@ -38,22 +45,30 @@ export function cancelTelegramPairing(pairingId: string): void {
 
 export async function startTelegramPairing(
   client: TelegramPairingClient,
-  botId: string,
-  botName: string,
+  bot: Pick<Bot, 'id' | 'name' | 'telegramBots'>,
+  replaceTelegramBotId?: string,
   now = Date.now()
 ): Promise<
   { ok: true; value: ConnectorTelegramPairingStartResult } | { ok: false; error: string }
 > {
+  const refused = telegramPairingRefusal(bot, replaceTelegramBotId)
+  if (refused) {
+    return { ok: false, error: refused }
+  }
   for (const [id, entry] of activePairings.entries()) {
     if (entry.expiresAt + 60_000 < now && !entry.pendingHandoff) {
       activePairings.delete(id)
     }
   }
-  const res = await client.startPairing(botName)
+  const res = await client.startPairing(bot.name)
   if (!res.ok) {
     return res
   }
-  activePairings.set(res.value.pairingId, { botId, expiresAt: res.value.expiresAt })
+  activePairings.set(res.value.pairingId, {
+    botId: bot.id,
+    expiresAt: res.value.expiresAt,
+    ...(replaceTelegramBotId ? { replaceTelegramBotId } : {})
+  })
   return { ok: true, value: res.value }
 }
 
@@ -109,7 +124,10 @@ async function runPairingPoll(
       botUsername: polled.value.botUsername,
       ownerUserId: polled.value.ownerUserId,
       ownerName: polled.value.ownerName,
-      ownerUsername: polled.value.ownerUsername
+      ownerUsername: polled.value.ownerUsername,
+      ...(session.replaceTelegramBotId
+        ? { replaceTelegramBotId: session.replaceTelegramBotId }
+        : {})
     }
     // Cache burned token in memory before local getMe/save so transient errors never orphan the bot.
     session.pendingHandoff = input
@@ -181,21 +199,15 @@ export async function finishTelegramConnect(p: {
     hasTopicsEnabled: me.has_topics_enabled,
     updatedAt: new Date().toISOString()
   }
-  const status = await p.host.attachBot(cred)
-  await p.updateBot(p.input.botId, (saved) => ({
-    telegramBots: [
-      ...(saved.telegramBots ?? []).filter((b) => b.telegramBotId !== telegramBotId),
-      {
-        telegramBotId,
-        botUsername,
-        ...(cred.botName ? { botName: cred.botName } : {}),
-        ownerTelegramUserId: p.input.ownerUserId,
-        ...(p.input.ownerName ? { ownerName: p.input.ownerName } : {}),
-        ...(ownerUsername ? { ownerUsername } : {})
-      }
-    ]
-  }))
-  return { status: 'connected', bot: status }
+  const replace =
+    p.input.replaceTelegramBotId !== telegramBotId ? p.input.replaceTelegramBotId : undefined
+  const status = await commitTelegramLink(p.host, p.updateBot, cred, replace)
+  if (status) {
+    p.host.disableGroupPrivacy(telegramBotId)
+  }
+  return status
+    ? { status: 'connected', bot: status }
+    : { status: 'auth_error', error: BOT_TELEGRAM_LINK_LIMIT }
 }
 
 const isFatalTokenError = (err: string): boolean =>
@@ -296,10 +308,5 @@ export async function disconnectTelegramBot(
   telegramBotId: string
 ): Promise<void> {
   await host.detachBot(telegramBotId)
-  await updateBot(botId, (saved) => ({
-    telegramBots: (saved.telegramBots ?? []).filter((b) => b.telegramBotId !== telegramBotId),
-    members: (saved.members ?? []).filter(
-      (m) => !(botMemberSource(m) === 'telegram' && m.workspaceId === telegramBotId)
-    )
-  }))
+  await updateBot(botId, (saved) => telegramUnlinkEdit(saved, telegramBotId))
 }

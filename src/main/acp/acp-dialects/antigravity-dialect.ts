@@ -4,6 +4,7 @@ import {
   isAntigravityVerificationNotice
 } from '../../../shared/agent-accounts/antigravity/antigravity-account-verification'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { AcpAgentError, acpErrorDataWords } from '../transport/acp-errors'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
@@ -16,7 +17,7 @@ import {
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import { antigravityChildToolAgentId, antigravityChildUpdate } from './antigravity-child-sessions'
 import {
-  ANTIGRAVITY_POISONED_MODEL_MESSAGE,
+  ANTIGRAVITY_LOST_MODELS_MESSAGE,
   antigravityExecutorErrorWords,
   antigravityVerificationPromptWords,
   isAntigravityMissingPlanModelError,
@@ -32,7 +33,8 @@ import {
   ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
   antigravityFamilyEfforts,
   antigravityListedFamilySelection,
-  antigravityModelChoices
+  antigravityModelChoices,
+  antigravitySwitchedEffort
 } from './antigravity-model-families'
 
 export { antigravityListedFamilySelection, antigravityModelChoices }
@@ -56,7 +58,7 @@ function warnedApproval(method: string, params: unknown): AcpRequestPresentation
     .map((found) => found?.message?.trim() || found?.title?.trim())
     .find(Boolean)
   return warning
-    ? acpPermissionPresentation(params, warning.slice(0, WARNING_MAX_CHARS))
+    ? acpPermissionPresentation(params, sliceAtCodeUnitLimit(warning, WARNING_MAX_CHARS))
     : undefined
 }
 
@@ -112,7 +114,7 @@ const cloudCodeErrorSchema = lazyZodSchema(() =>
   })
 )
 
-const isPoisonedModelError = (error: Error): boolean =>
+const isUnknownModelKeyError = (error: Error): boolean =>
   isAntigravityUnknownPlaceholderModelError(error.message) ||
   (error instanceof AcpAgentError &&
     isAntigravityUnknownPlaceholderModelError(acpErrorDataWords(error.data)))
@@ -129,8 +131,8 @@ const isCorruptedThoughtSignatureError = (error: Error): boolean =>
   )
 
 function promptErrorDetail(error: AcpAgentError): string | undefined {
-  if (isPoisonedModelError(error)) {
-    return ANTIGRAVITY_POISONED_MODEL_MESSAGE
+  if (isUnknownModelKeyError(error)) {
+    return ANTIGRAVITY_LOST_MODELS_MESSAGE
   }
   const dataWords = acpErrorDataWords(error.data)
   if (antigravityVerificationPromptWords(dataWords, error.message) !== undefined) {
@@ -159,6 +161,22 @@ const TURN_FAILURE_NOTICE =
   /^(?:\u26a0 (?:agent executor error|failed to construct executor): [^\n]*|API key not valid\. Please pass a valid API key\.|Agent execution error: failed to create Gemini client: [^\n]*|Agent connection was lost and could not be re-established: Failed to rebuild agent: [\s\S]*)$/
 // agy drops a session whose agent it cannot rebuild; later prompts find no session.
 const REBUILD_FAILED = 'Failed to rebuild agent: '
+
+// agy 1.5.28 keys ERROR_MESSAGE chunks with `step-<N>` and always wraps them in `\n⚠ ...\n`.
+const FRAMED_FAILURE_NOTICE = {
+  test: (text: string) => {
+    const framed = unwrapAntigravityWarningFrame(text)
+    if (framed === undefined) {
+      return false
+    }
+    return (
+      isAntigravityProviderFailureNotice(text) ||
+      isCorruptedThoughtSignature(framed) ||
+      isAntigravityVerificationNotice(framed) ||
+      isAntigravityQuotaNotice(framed)
+    )
+  }
+}
 
 const FAILURE_NOTICE = {
   // Raw chunk first so agy's `\n⚠ ...\n` framing is preserved; trimmed fallback keeps no trailing
@@ -226,7 +244,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
       detail?.startsWith(REBUILD_FAILED) === true ||
       isAntigravityMissingPlanModelError(error.message) ||
       isAntigravityMissingPlanModelError(detail) ||
-      isPoisonedModelError(error) ||
+      isUnknownModelKeyError(error) ||
       isCorruptedThoughtSignatureError(error)
     )
   },
@@ -236,8 +254,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     isAntigravityMissingPlanModelError(notice) ||
     isAntigravityUnknownPlaceholderModelError(notice) ||
     isCorruptedThoughtSignature(notice),
-  replacesPoisonedSession: (error) =>
-    isPoisonedModelError(error) || isCorruptedThoughtSignatureError(error),
+  // An unknown model key is the process's stale model list; the saved session reopens in a new agy.
+  replacesPoisonedSession: isCorruptedThoughtSignatureError,
   sessionLossNeedsResume: isCorruptedThoughtSignatureError,
   invalidOptionValue: (key, value) =>
     key === 'model' && isAntigravityPlaceholderModel(value)
@@ -253,7 +271,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     antigravityChildUpdate(method, params) ??
     acpReplyNoticeFailure(method, params, FAILURE_NOTICE, {}, (n) => noticeFailure(n, at), {
       provisional: true,
-      unkeyedOnly: true
+      keyedNotice: FRAMED_FAILURE_NOTICE
     }),
   promptFailure: (error, at) => {
     const dataWords = acpErrorDataWords(error.data)
@@ -291,7 +309,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   structuredPlanTasks: true,
   familyEfforts: antigravityFamilyEfforts,
   modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
-  listedSelection: antigravityListedFamilySelection
+  listedSelection: antigravityListedFamilySelection,
+  switchedEffort: antigravitySwitchedEffort
 }
 
 // agy answers "Authentication required" alone; on Orca's home it couldn't use the saved method

@@ -1,4 +1,9 @@
 import type { OrchestrationDb } from '../orchestration-db'
+import {
+  REMOTE_DISPATCH_COLUMNS,
+  REMOTE_DISPATCH_RECORD_COLUMNS,
+  REMOTE_OWNED_QUESTION_COLUMNS
+} from '../remote-row-column-lists'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import type { RemoteRunLinkRow } from './remote-run-links'
 import { writtenRow } from './written-row'
@@ -65,10 +70,10 @@ export function getRemoteDispatch(
   db: OrchestrationDb,
   dispatchId: string
 ): RemoteDispatchRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
-  return db.db.prepare('SELECT * FROM remote_dispatches WHERE dispatch_id = ?').get(dispatchId) as
-    | RemoteDispatchRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteDispatchRow.
+  return db.db
+    .prepare(`SELECT ${REMOTE_DISPATCH_COLUMNS} FROM remote_dispatches WHERE dispatch_id = ?`)
+    .get(dispatchId) as RemoteDispatchRow | undefined
 }
 
 type RemoteDispatchListRow = RemoteDispatchRow & {
@@ -82,7 +87,7 @@ export function listRemoteDispatches(
   db: OrchestrationDb,
   scope: { runId?: string; limit: number }
 ): RemoteDispatchListRow[] {
-  const select = `SELECT record.*, link.state AS link_state, link.server_name AS server_name
+  const select = `SELECT ${REMOTE_DISPATCH_RECORD_COLUMNS}, link.state AS link_state, link.server_name AS server_name
     FROM remote_dispatches record
     LEFT JOIN remote_run_links link ON link.conversation_id = record.conversation_id`
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record's columns plus the joined link's state and name.
@@ -227,10 +232,10 @@ export function listOwedRemoteStops(
   environmentId: string,
   now: number
 ): RemoteDispatchRow[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteDispatchRow.
   return db.db
     .prepare(
-      `SELECT record.* FROM remote_dispatches record
+      `SELECT ${REMOTE_DISPATCH_RECORD_COLUMNS} FROM remote_dispatches record
        JOIN remote_run_links link
          ON link.conversation_id = record.conversation_id AND link.state = 'open'
        WHERE record.environment_id = ? AND record.stop_owed = 1
@@ -312,9 +317,11 @@ export function getRemoteOwnedQuestion(
   db: OrchestrationDb,
   messageId: string
 ): RemoteOwnedQuestionRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteOwnedQuestionRow.
   return db.db
-    .prepare('SELECT * FROM remote_owned_questions WHERE message_id = ?')
+    .prepare(
+      `SELECT ${REMOTE_OWNED_QUESTION_COLUMNS} FROM remote_owned_questions WHERE message_id = ?`
+    )
     .get(messageId) as RemoteOwnedQuestionRow | undefined
 }
 

@@ -13,7 +13,10 @@ import {
 } from '../navigation/settings-project-list'
 import type { SettingsStoreModel } from './use-settings-store-model'
 import type { SettingsNavigationModel } from '../navigation/use-settings-navigation-model'
-import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  getRuntimeTargetHostId,
+  runtimeTargetEnvironmentId
+} from '@/runtime/rpc/targets/runtime-client-target'
 
 export function useSettingsTerminalModel(
   model: SettingsStoreModel,
@@ -83,6 +86,8 @@ export function useSettingsTerminalModel(
     model.setMountedSectionIds(navigation.neededSectionIds)
   }
 
+  const fallbackHostId = getRuntimeTargetHostId(model.settingsHostScope.target)
+
   // Load hooks from the selected host’s repo ID, which may differ from the representative.
   const neededRepos = useMemo(() => {
     const reposByHostIdentity = new Map<string, Repo>()
@@ -99,7 +104,8 @@ export function useSettingsTerminalModel(
         settingsProject,
         model.repos,
         hostSelection.hostId,
-        hostSelection.setupId
+        hostSelection.setupId,
+        fallbackHostId
       )
       if (repo) {
         reposByHostIdentity.set(getRepoHostIdentity(repo), repo)
@@ -107,6 +113,7 @@ export function useSettingsTerminalModel(
     }
     return [...reposByHostIdentity.values()]
   }, [
+    fallbackHostId,
     navigation.neededSectionIds,
     model.repos,
     model.settingsProjectHostSelection,

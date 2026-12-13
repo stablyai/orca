@@ -4,6 +4,7 @@ import type {
 } from '../../../../../../shared/worktree/types'
 import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
+import { getDragGroupSectionKey } from './groups'
 import { getWorktreeLineageDropTargetIdentity } from './worktree-lineage-drag-drop'
 import type { WorktreeSidebarStatusDropTarget } from './worktree-sidebar-drop-preview'
 import { NO_WORKTREE_SIDEBAR_DROP_TARGET, type WorktreeSidebarLineageDropTarget } from './row-state'
@@ -48,6 +49,9 @@ export function shouldPreferSidebarStatusDropTarget(args: {
   if (!args.target.status) {
     return false
   }
-  const sourceStatus = getWorkspaceStatusFromGroupKey(args.sourceGroupKey, args.workspaceStatuses)
+  const sourceStatus = getWorkspaceStatusFromGroupKey(
+    getDragGroupSectionKey(args.sourceGroupKey),
+    args.workspaceStatuses
+  )
   return sourceStatus !== null && args.target.status !== sourceStatus
 }

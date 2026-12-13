@@ -11,7 +11,10 @@ import {
   orcaSessionIdOrHandle,
   resolveDispatchAssigneeParty
 } from '../../../../../../orchestration/addressing/orchestration-party'
-import { buildDispatchPreamble } from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
+import {
+  buildDispatchPreamble,
+  type PreambleParams
+} from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import {
   buildWindowsDispatchBriefPointerForTarget,
   shouldUseWindowsDispatchBriefPointer
@@ -41,6 +44,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   skill?: AgentJournalSkillRef
   terminalHandle: string
   dispatchId: string
+  configured?: PreambleParams['configured']
   dispatchDepth: number
   runId: string
   taskId: string
@@ -66,6 +70,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
   })
   const preamble = buildDispatchPreamble({
+    configured: args.configured,
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
     canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
     taskId: args.taskId,

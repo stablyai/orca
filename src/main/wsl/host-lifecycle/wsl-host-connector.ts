@@ -36,6 +36,7 @@ import type { WslOrcadLivenessSupervisor } from '../orcad/wsl-orcad-liveness-sup
 import { confirmsRunning } from '../orcad/wsl-orcad-liveness-evidence'
 import { requireConfirmedRunning } from '../orcad/wsl-orcad-connection-errors'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
+import { wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
 import { wslHostServerStopReason } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 
 function targetFor(distro: string): WslOrcadHostTarget {
@@ -55,7 +56,10 @@ export function createWslHostConnector(options: {
   /** False once a distro's host is gone: nothing may be spawned for it again. */
   isKnownDistro: (distro: string) => boolean | Promise<boolean>
   runtime: WslHostRuntimeAccess
+  /** The WSL hosts setting; with the bridge offline, off refuses every connect (decision 4). */
+  isEnabled: () => boolean
 }): WslHostConnector {
+  const { isEnabled } = options
   const refuseUnknown = (distro: string): Error =>
     new Error(`${distro} is no longer a WSL host; Orca will not start anything for it.`)
   // Assigned below; a holder exit cannot arrive before the first ensure.
@@ -198,7 +202,15 @@ export function createWslHostConnector(options: {
       }
       // Start, a due automation and a wake all wait out an idle-stopped orcad's exit (#46567).
       const connected = waitForIdleStoppedOrcadExit(defaultWslOrcadEnvironmentId(distro))
-        .then(() => liveness.connect(distro, options))
+        .then(() => {
+          // A connect in flight when the switch turned off must not arm a liveness watch after
+          // the switch-off disconnect stopped this distro's.
+          const switchedOff = wslHostSwitchedOffRefusal({ isEnabled })
+          if (switchedOff) {
+            throw new Error(switchedOff.message)
+          }
+          return liveness.connect(distro, options)
+        })
         .finally(() => {
           if (livenessConnects.get(key)?.promise === connected) {
             livenessConnects.delete(key)

@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react'
+import { translate } from '../../../../i18n/mobile-i18n'
 import { recomputeOn } from '../../../../hooks/recompute-on'
 import type { AgentSessionSlashCommand } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import type { StructuredAgentId } from '../../../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -21,7 +22,7 @@ import {
 import type { MobileStructuredSends } from './use-mobile-structured-sends'
 import { structuredSessionOperationId } from '../../agent-session/structured-session-operation-id'
 import { isSlashCommandDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
-import { UNCONFIRMED_SEND_RESTORED_MESSAGE } from './use-mobile-native-chat-unconfirmed-sends'
+import { unconfirmedSendRestoredMessage } from './use-mobile-native-chat-unconfirmed-sends'
 
 export function useMobileStructuredNativeChatSendBridge(args: {
   agent: StructuredAgentId | undefined
@@ -79,7 +80,9 @@ export function useMobileStructuredNativeChatSendBridge(args: {
           ): Promise<MobileNativeChatSendOutcome> => {
             const origin = captureSendOrigin(text.trimEnd())
             if (!origin) {
-              onSendError('Message not sent (disconnected)')
+              onSendError(
+                translate('chat.sendError.notSentDisconnected', 'Message not sent (disconnected)')
+              )
               return 'rejected'
             }
             // A queued message never sat in the composer, so its send leaves the composer alone.
@@ -118,7 +121,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               holdUnconfirmed(created.clientMessageId, () => {
                 handBack()
                 intent?.onHandBack?.()
-                onSendError(UNCONFIRMED_SEND_RESTORED_MESSAGE)
+                onSendError(unconfirmedSendRestoredMessage())
                 settleMobileNativeChatInFlightSend(inFlightId)
               })
               return outcome

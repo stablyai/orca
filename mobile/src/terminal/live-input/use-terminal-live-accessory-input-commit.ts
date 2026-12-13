@@ -9,6 +9,7 @@ import {
 import type { TerminalLiveAccessoryInput } from './terminal-live-accessory-input'
 import { writeTerminalLiveInputText } from './terminal-live-input-text-write'
 import { normalizeTerminalTextInput } from './terminal-text-input-normalization'
+import type { HiddenFieldOrderState } from './terminal-live-hidden-field-order'
 
 export type TerminalLiveAccessoryInputCommitResult =
   | { readonly kind: 'allow-raw' }
@@ -25,6 +26,7 @@ type TerminalLiveAccessoryInputCommitOptions = {
   readonly clearPendingLiveInputCommit: () => void
   readonly endLiveInputSessionThenSend: (handle: string, bytes: string) => Promise<boolean>
   readonly heldLiveInputTextRef: RefObject<string>
+  readonly hiddenFieldOrderRef?: RefObject<HiddenFieldOrderState>
   readonly liveInputComposingRef: RefObject<boolean | undefined>
   readonly liveInputRef: RefObject<TextInputInstance | null>
   readonly liveInputTextRef: RefObject<string>
@@ -64,6 +66,7 @@ export function useTerminalLiveAccessoryInputCommit({
   clearPendingLiveInputCommit,
   endLiveInputSessionThenSend,
   heldLiveInputTextRef,
+  hiddenFieldOrderRef,
   liveInputComposingRef,
   liveInputRef,
   liveInputTextRef,
@@ -97,8 +100,13 @@ export function useTerminalLiveAccessoryInputCommit({
           return sent ? { kind: 'handled' } : { kind: 'suppress-raw' }
         }
         case 'local-edit': {
-          const fieldText = liveInputTextRef.current
-          const selection = readLiveInputSelection(liveInputRef.current, fieldText)
+          const displaced = hiddenFieldOrderRef?.current.displacedSuffix != null
+          const fieldText = displaced
+            ? hiddenFieldOrderRef.current.logicalText
+            : liveInputTextRef.current
+          const selection = displaced
+            ? { start: fieldText.length, end: fieldText.length }
+            : readLiveInputSelection(liveInputRef.current, fieldText)
           if (!selection) {
             return { kind: 'suppress-raw' }
           }
@@ -139,6 +147,7 @@ export function useTerminalLiveAccessoryInputCommit({
       clearPendingLiveInputCommit,
       endLiveInputSessionThenSend,
       heldLiveInputTextRef,
+      hiddenFieldOrderRef,
       liveInputComposingRef,
       liveInputRef,
       liveInputTextRef,

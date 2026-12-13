@@ -6,7 +6,7 @@ import { parseExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { translate } from '@/i18n/i18n'
-import { WORKTREE_REMOVAL_AMBIGUOUS_ERROR } from '@/store/slices/worktrees/listing/worktree-slice-constants'
+import { getWorktreeRemovalAmbiguousError } from '@/store/slices/worktrees/listing/worktree-slice-constants'
 
 type DuplicateServerEnvironment = Pick<
   PublicKnownRuntimeEnvironment,
@@ -135,5 +135,5 @@ export function ambiguousWorkspaceOwnerMessage(
         '{{value0}} and {{value1}} are the same server paired twice. Remove one in Settings > Remote Orca Servers.',
         { value0: duplicate[0], value1: duplicate[1] }
       )
-    : WORKTREE_REMOVAL_AMBIGUOUS_ERROR
+    : getWorktreeRemovalAmbiguousError()
 }

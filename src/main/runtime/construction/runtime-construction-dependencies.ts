@@ -106,6 +106,7 @@ export type RuntimeConstructionDependencies = {
   ) => Promise<AiVaultPrepareSessionResumeResult>
   prepareCodexStructuredLaunch?: (input: {
     launchEnv: NodeJS.ProcessEnv
+    pollWindowsSandboxMarker?: boolean
   }) => string | null | Promise<string | null>
   resolveCodexStructuredLaunchHome?: (input: {
     launchEnv: NodeJS.ProcessEnv

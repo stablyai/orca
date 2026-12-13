@@ -19,10 +19,12 @@ import type {
 import { isSameUsageSlot } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-/** Apply only the refreshed provider's fields so overlapping Claude/Codex refreshes never revert each other. */
+export type RemoteMergedUsageProvider = 'claude' | 'codex' | 'grok' | 'cursor' | 'copilot'
+
+/** Apply only the refreshed provider's fields so overlapping refreshes never revert each other. */
 export function mergeRemoteProviderUsage(
   current: RateLimitState | null,
-  provider: 'claude' | 'codex',
+  provider: RemoteMergedUsageProvider,
   next: RateLimitState | null
 ): RateLimitState | null {
   if (!next) {
@@ -39,12 +41,21 @@ export function mergeRemoteProviderUsage(
       inactiveClaudeAccounts: next.inactiveClaudeAccounts
     }
   }
-  return {
-    ...current,
-    codex: next.codex,
-    codexTarget: next.codexTarget,
-    inactiveCodexAccounts: next.inactiveCodexAccounts
+  if (provider === 'codex') {
+    return {
+      ...current,
+      codex: next.codex,
+      codexTarget: next.codexTarget,
+      inactiveCodexAccounts: next.inactiveCodexAccounts
+    }
   }
+  if (provider === 'grok') {
+    return { ...current, grok: next.grok, grokAuthConfigured: next.grokAuthConfigured }
+  }
+  if (provider === 'cursor') {
+    return { ...current, cursor: next.cursor, cursorAuthConfigured: next.cursorAuthConfigured }
+  }
+  return { ...current, copilot: next.copilot, copilotAuthConfigured: next.copilotAuthConfigured }
 }
 
 export type LocalTargetUsageState = {
@@ -146,8 +157,15 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
           setOwnerUsage({ environmentId: scopeEnvironmentId, rateLimits: snapshot.rateLimits })
         }
       },
-      onClosedAfterSnapshot: () => setOwnerUsage(null),
+      onClosedAfterSnapshot: () => {
+        if (scopeEnvironmentId) {
+          setOwnerUsage({ environmentId: scopeEnvironmentId, rateLimits: null })
+        }
+      },
       onError: (error) => {
+        if (scopeEnvironmentId) {
+          setOwnerUsage({ environmentId: scopeEnvironmentId, rateLimits: null })
+        }
         toast.error(
           translate(
             'auto.components.settings.AccountsPane.loadAccountsFailed',
@@ -164,7 +182,7 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
 
   const applyRemoteUsageSnapshot = (
     environmentId: string,
-    provider: 'claude' | 'codex',
+    provider: RemoteMergedUsageProvider,
     rateLimits: RateLimitState | null
   ): void => {
     if (scopeEnvironmentId !== environmentId || !rateLimits) {

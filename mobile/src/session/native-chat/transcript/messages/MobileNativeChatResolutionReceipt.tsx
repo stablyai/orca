@@ -37,7 +37,11 @@ import {
 import { MobileNativeChatQuestionText } from '../message-content/MobileNativeChatQuestionText'
 import { MONO_SIZE, scaledType } from './mobile-native-chat-message-styles'
 import { MobileNativeChatMessageTime } from './MobileNativeChatMessageTime'
-import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
+import {
+  EVENT_GLYPH_SIZE,
+  MobileNativeChatEventName,
+  MobileNativeChatEventRow
+} from './MobileNativeChatEventRow'
 import { RECORD_SENTENCE_KEEP, recordSentenceParts } from './native-chat-record-sentence'
 import { MobileNativeChatUrlRequestReceipt } from '../../input/prompts/MobileNativeChatUrlRequest'
 
@@ -127,7 +131,7 @@ function ApprovalRecord({
   const sentence = parts.map((part) => part.text).join('')
   const row = (
     <MobileNativeChatEventRow
-      icon={<Icon size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<Icon size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
       label={preview ? `${sentence} · ${preview}` : sentence}
       timestamp={body.resolution.resolvedAt}
       disclosureKey={disclosureKey}

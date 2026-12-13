@@ -31,6 +31,7 @@ import {
 import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { formatUsageChipTitle } from './usage-chip-title'
+import { ApiSpendChip } from './ApiSpendChip'
 import { formatBalanceOnlyLabel, formatCompactExtraUsage } from './format-compact-extra-usage'
 import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
 import {
@@ -267,14 +268,15 @@ export function ProviderSegment({
     countdownActive
   )
   const activeNow = countdownActive ? now : undefined
-  const sections = getStatusBarUsageSections(p, mode, t, activeNow)
+  // Why: measuring copies have no clock, so they measure the widest form a lifting block returns to.
+  const sections = getStatusBarUsageSections(p, mode, t, activeNow, !measuring)
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
 
   const compactBar = barMode === 'compact'
   const chipClass = compactBar
     ? 'inline-flex items-center gap-[5px]'
     : 'inline-flex items-center gap-1.5'
-  const hasData = p ? hasUsageData(p) : false
+  const hasData = p ? hasUsageData(p) || Boolean(p.apiSpend) : false
 
   // Why static: unfocused windows never poll, so a pending chip's pulse would redraw the compositor indefinitely.
   if (!p || p.status === 'idle' || (p.status === 'fetching' && !hasData)) {
@@ -289,6 +291,21 @@ export function ProviderSegment({
   const description = getUsageChipDescription(p, t)
   const chipTitle =
     description && !measuring ? [description, hostLabel].filter(Boolean).join('\n') : undefined
+
+  // Why before "--": an API-key login has no plan windows, so today's spend from local logs stands in.
+  if (p.apiSpend) {
+    return (
+      <ApiSpendChip
+        p={p}
+        spend={p.apiSpend}
+        className={chipClass}
+        compact={compact}
+        compactBar={compactBar}
+        hostLabel={hostLabel}
+        measuring={measuring}
+      />
+    )
+  }
 
   if (p.status === 'unavailable') {
     return (

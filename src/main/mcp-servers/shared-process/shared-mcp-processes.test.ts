@@ -72,12 +72,12 @@ describe('SharedMcpProcesses', () => {
       req.on('data', (chunk: Buffer) => chunks.push(chunk))
       req.on('end', () => {
         const body = req.method === 'POST' ? Buffer.concat(chunks) : undefined
-        const normalizeArrayItems =
+        const normalizeForAntigravity =
           new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('normalize') ===
           'array-items'
         const signal = relay.cut.signal
         relay.handling = processes
-          .handle({ folder: dir, serverId: ID, req, res, body, signal, normalizeArrayItems })
+          .handle({ folder: dir, serverId: ID, req, res, body, signal, normalizeForAntigravity })
           .catch((error) => {
             res.writeHead(typeof error?.status === 'number' ? error.status : 500)
             res.end()

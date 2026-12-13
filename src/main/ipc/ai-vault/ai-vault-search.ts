@@ -34,6 +34,8 @@ import {
   OPENS_EVERY_STRUCTURED_CHAT,
   searchWithStructuredOwners
 } from '../../ai-vault/structured-sessions/structured-session-ownership'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 export type RuntimeSessionSearchCall = (
   environmentId: string,
@@ -46,7 +48,6 @@ export type AiVaultSearchHandlerOptions = {
   ensureStructuredSessionOwnership?: () => Promise<void>
 }
 
-const UNROUTABLE_HOST_MESSAGE = 'Agent Session History is not available for this execution host.'
 // Consent is written where the index lives: locally through settings, never here.
 const LOCAL_ENABLE_MESSAGE =
   'Local Agent Session History indexing is changed through Settings, not this channel.'
@@ -119,7 +120,13 @@ function requestedSearchScope(raw: unknown): ParsedExecutionHost {
   }
   const parsed = parseRoutableExecutionHostId(value)
   if (!parsed) {
-    throw new Error(UNROUTABLE_HOST_MESSAGE)
+    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+    throw new Error(
+      translate(
+        'auto.web.webPreloadApi.aiVaultUnavailableForHost',
+        'Agent Session History is not available for this execution host.'
+      )
+    )
   }
   return parsed
 }
@@ -143,10 +150,14 @@ async function searchByExecutionHostScope(
 }
 
 async function searchLocalSessions(request: AiVaultSearchRequest): Promise<AiVaultSearchResponse> {
-  return searchWithStructuredOwners(searchSessionService(request, 'ipc'), {
-    ensureHost: handlerOptions.ensureStructuredSessionOwnership,
-    opensChat: OPENS_EVERY_STRUCTURED_CHAT
-  })
+  return searchWithStructuredOwners(
+    (chatNamed) => searchSessionService(request, 'ipc', undefined, { chatNamed }),
+    {
+      query: request.titles === false ? undefined : request.query,
+      ensureHost: handlerOptions.ensureStructuredSessionOwnership,
+      opensChat: OPENS_EVERY_STRUCTURED_CHAT
+    }
+  )
 }
 
 /** One leg per list-visible host; broken enumeration loses only its own host class. */

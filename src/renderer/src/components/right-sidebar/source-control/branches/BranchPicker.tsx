@@ -10,7 +10,6 @@ import type { BranchPickerRow } from './branch-picker-rows'
 import { useBranchPicker, type BranchPickerOptions } from './use-branch-picker'
 
 export type BranchPickerProps = BranchPickerOptions & {
-  branch: string
   blocker: string | null
   dirtyOnlyBlocker?: boolean
   /** Replaces the header trigger; it must forward a ref and props to a button. */
@@ -28,7 +27,7 @@ export function BranchPicker({
 }: BranchPickerProps) {
   const t = useTranslate()
   useUiLanguageRevision()
-  const picker = useBranchPicker(options)
+  const picker = useBranchPicker({ ...options, branch })
   const disabled = blocker !== null || picker.pending
   // Keep copying the displayed branch available while localBranches is loading or unreachable.
   const fallbackCurrentRow = useMemo<BranchPickerRow | null>(() => {

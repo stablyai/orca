@@ -15,6 +15,7 @@ import {
   SESSION_REQUEST_PARAMS,
   sessionScreenIdentity
 } from '../../../../src/session/session-pane-intent'
+import { mobileSessionPathname } from '../../../../src/session/mobile-session-route'
 import {
   shellScreenRoute,
   shellScreenRouteKey
@@ -89,7 +90,7 @@ export default withWorkspaceRoute(function MobileSessionScreen() {
   const route =
     hostId && worktreeId
       ? shellScreenRoute({
-          pathname: `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}`,
+          pathname: mobileSessionPathname(hostId, worktreeId),
           ...(Object.keys(routeParams).length === 0 ? {} : { params: routeParams })
         })
       : null

@@ -51,6 +51,14 @@ export type PtyProviderBufferSnapshot = {
   terminalOwner?: TerminalOwner
 }
 
+export type PtyHistorySeed = {
+  data: string
+  scrollbackAnsi?: string
+  alternateScreen?: boolean
+  cols: number
+  rows: number
+}
+
 export type PtySpawnOptions = {
   cols: number
   rows: number
@@ -80,6 +88,8 @@ export type PtySpawnOptions = {
   sessionId?: string
   /** Freshly minted session only; attaching a live PTY must not authorize daemon replacement. */
   isNewSession?: boolean
+  /** In-memory terminal buffer carried across an in-place restart to seed the new session. */
+  historySeed?: PtyHistorySeed
   /** Host setting forwarded additively to the process owner; old owners ignore it. */
   historyIsolationEnabled?: boolean
   /** SSH only: workspace the relay pre-trusts for `launchAgent` before spawning; old relays ignore it. */
