@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { FolderOpen } from 'lucide-react'
 import { floatingWorkspaceUnavailableReason } from '@/components/floating-terminal/workspace/floating-workspace-availability'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -44,6 +44,7 @@ export function FloatingWorkspacePane({
   // Pass the component's translator so a language change re-renders the reason.
   const unavailableReason = floatingWorkspaceUnavailableReason(t)
   const [resolvedFloatingWorkspacePath, setResolvedFloatingWorkspacePath] = useState('')
+  const directoryInputId = useId()
 
   useEffect(() => {
     let cancelled = false
@@ -80,7 +81,8 @@ export function FloatingWorkspacePane({
     resolvedFloatingWorkspacePath
   })
 
-  if (!matchesSettingsSearch(searchQuery, getFloatingWorkspaceSearchEntries({ includeBrowser }))) {
+  const searchEntries = getFloatingWorkspaceSearchEntries({ includeBrowser })
+  if (!matchesSettingsSearch(searchQuery, searchEntries)) {
     return null
   }
 
@@ -92,17 +94,7 @@ export function FloatingWorkspacePane({
           'auto.components.settings.FloatingWorkspacePane.37df688d6f',
           'Enable the floating workspace and choose where new tabs start.'
         )}
-        keywords={[
-          'floating workspace',
-          'floating terminal',
-          'terminal',
-          ...(includeBrowser ? ['browser'] : []),
-          'markdown',
-          'note',
-          'global',
-          'quick panel',
-          'launch directory'
-        ]}
+        keywords={searchEntries[0]?.keywords}
         className="divide-y divide-border"
       >
         <SettingsSwitchRow
@@ -133,6 +125,7 @@ export function FloatingWorkspacePane({
 
         <SettingsRow
           alignTop
+          htmlFor={directoryInputId}
           label={t(
             'auto.components.settings.FloatingWorkspacePane.7cedc178d6',
             'Terminal directory'
@@ -144,6 +137,7 @@ export function FloatingWorkspacePane({
           control={
             <div className="flex w-72 max-w-full gap-2">
               <Input
+                id={directoryInputId}
                 value={directoryInputValue}
                 readOnly
                 placeholder="~"

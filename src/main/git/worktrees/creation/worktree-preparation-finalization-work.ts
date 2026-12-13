@@ -18,6 +18,7 @@ import {
   verifyWorktreePreparationLockAtPath
 } from './worktree-preparation-lock'
 import { unlinkPreparationOwnershipMarker } from './worktree-preparation-ownership-marker'
+import { resolveWorktreeBaseCommitOid } from './worktree-base-ref-probe'
 import type { FinalizedPreparedWorktree } from './worktree-create-preparation'
 
 export async function performPreparedWorktreeFinalization(
@@ -60,12 +61,16 @@ export async function performPreparedWorktreeFinalization(
           }
           const targetHead =
             baseContext.effectiveBaseOid ??
-            (
-              await gitExecFileAsync(
-                ['rev-parse', '--verify', `${baseContext.effectiveBase}^{commit}`],
-                gitExecOptions(repoPath, finalizeGitOptions)
-              )
-            ).stdout.trim()
+            (await resolveWorktreeBaseCommitOid(
+              repoPath,
+              baseContext.effectiveBase,
+              finalizeGitOptions
+            ))
+          if (!targetHead) {
+            throw new Error(
+              `Base ref "${baseContext.effectiveBase}" could not be resolved to a commit.`
+            )
+          }
           return { baseContext, targetHead }
         })(),
         gitExecFileAsync(
@@ -116,8 +121,9 @@ export async function performPreparedWorktreeFinalization(
         }
         await unlinkPreparationOwnershipMarker(preparedPath, expectedLockReason, finalizeGitOptions)
         await verifyOwnership()
+        // Peel explicitly so a tag named after the full commit hex cannot redirect checkout.
         await gitExecFileAsync(
-          ['checkout', '--no-track', '-b', branch, targetHead],
+          ['checkout', '--no-track', '-b', branch, `${targetHead}^{commit}`],
           gitExecOptions(worktreePath, finalizeGitOptions)
         )
         await verifyOwnership()

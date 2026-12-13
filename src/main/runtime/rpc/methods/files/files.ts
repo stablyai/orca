@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import { BOT_FOLDER_READ, confinedFolderRead } from './files-bot-folder-read'
-import { notShared, defineMethod } from '../../core'
+import { folderConfinedTeammateOf } from '../../../../bots/team-share/teammate-workspace-view'
+import { notShared, defineMethod, type RpcContext } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { FILE_WATCH_METHOD } from './files-watch-method'
 import { FILE_MUTATION_METHODS } from './files-mutation-methods'
@@ -35,6 +36,10 @@ import {
 import { FILE_SEARCH_METHODS } from './files-search-methods'
 
 type FileOpenParams = z.infer<typeof FileOpen>
+
+function projectFolderLinkOptions(context: RpcContext): { allowProjectFolderLinks: boolean } {
+  return { allowProjectFolderLinks: folderConfinedTeammateOf(context) === null }
+}
 
 export const FILE_METHODS = [
   defineMethod({
@@ -101,8 +106,12 @@ export const FILE_METHODS = [
     name: 'files.read',
     ...BOT_FOLDER_READ,
     params: FileOpen,
-    handler: confinedFolderRead(async (params: FileOpenParams, { runtime }) =>
-      runtime.readMobileFile(params.worktree, params.relativePath)
+    handler: confinedFolderRead(async (params: FileOpenParams, context) =>
+      context.runtime.readMobileFile(
+        params.worktree,
+        params.relativePath,
+        projectFolderLinkOptions(context)
+      )
     )
   }),
   defineMethod({
@@ -155,14 +164,15 @@ export const FILE_METHODS = [
     name: 'files.readPreview',
     ...BOT_FOLDER_READ,
     params: FileOpen,
-    handler: confinedFolderRead(
-      async (params: FileOpenParams, { runtime, clientKind, requestId }) => {
-        const budget = remoteFileContentBudget(clientKind, requestId)
-        return budget === undefined
-          ? runtime.readFileExplorerPreview(params.worktree, params.relativePath)
-          : runtime.readFileExplorerPreview(params.worktree, params.relativePath, budget)
-      }
-    )
+    handler: confinedFolderRead(async (params: FileOpenParams, context) => {
+      const budget = remoteFileContentBudget(context.clientKind, context.requestId)
+      return context.runtime.readFileExplorerPreview(
+        params.worktree,
+        params.relativePath,
+        budget,
+        projectFolderLinkOptions(context)
+      )
+    })
   }),
   defineMethod({
     name: 'files.readChatImage',
@@ -179,12 +189,13 @@ export const FILE_METHODS = [
     name: 'files.readChunk',
     ...BOT_FOLDER_READ,
     params: FileReadChunk,
-    handler: confinedFolderRead(async (params: z.infer<typeof FileReadChunk>, { runtime }) =>
-      runtime.readFileExplorerChunk(
+    handler: confinedFolderRead(async (params: z.infer<typeof FileReadChunk>, context) =>
+      context.runtime.readFileExplorerChunk(
         params.worktree,
         params.relativePath,
         params.offset,
-        params.length
+        params.length,
+        projectFolderLinkOptions(context)
       )
     )
   }),
@@ -192,26 +203,22 @@ export const FILE_METHODS = [
     name: 'files.readDir',
     ...BOT_FOLDER_READ,
     params: FileDirRead,
-    handler: confinedFolderRead(
-      async (
-        params: z.infer<typeof FileDirRead>,
-        { runtime, clientKind, requestId, connectionId }
-      ) => {
-        const list = () =>
-          params.followSymlinks === undefined
-            ? runtime.readFileExplorerDir(params.worktree, params.relativePath)
-            : runtime.readFileExplorerDir(params.worktree, params.relativePath, {
-                followSymlinks: params.followSymlinks
-              })
-        const budget = remoteFileContentBudget(clientKind, requestId)
-        if (params.after === undefined && params.limit === undefined) {
-          return assertDirListingWithinRemoteBudget(await list(), budget)
-        }
-        const page = await dirListingPageCache.readPage(connectionId, params, list)
-        assertDirListingWithinRemoteBudget(page.entries, budget)
-        return page
+    handler: confinedFolderRead(async (params: z.infer<typeof FileDirRead>, context) => {
+      const { runtime, clientKind, requestId, connectionId } = context
+      const { allowProjectFolderLinks } = projectFolderLinkOptions(context)
+      const list = () =>
+        runtime.readFileExplorerDir(params.worktree, params.relativePath, {
+          ...(params.followSymlinks === undefined ? {} : { followSymlinks: params.followSymlinks }),
+          allowProjectFolderLinks
+        })
+      const budget = remoteFileContentBudget(clientKind, requestId)
+      if (params.after === undefined && params.limit === undefined) {
+        return assertDirListingWithinRemoteBudget(await list(), budget)
       }
-    )
+      const page = await dirListingPageCache.readPage(connectionId, params, list)
+      assertDirListingWithinRemoteBudget(page.entries, budget)
+      return page
+    })
   }),
   defineMethod({
     name: 'files.browseServerDir',
@@ -251,14 +258,20 @@ export const FILE_METHODS = [
     ...notShared('workspace'),
     params: FilePathsExist,
     handler: async (params, { runtime }) =>
-      runtime.pathsExistRuntimeFiles(params.worktree, params.relativePaths)
+      runtime.pathsExistRuntimeFiles(params.worktree, params.relativePaths, {
+        allowProjectFolderLinks: true
+      })
   }),
   defineMethod({
     name: 'files.stat',
     ...BOT_FOLDER_READ,
     params: FileTreePath,
-    handler: confinedFolderRead(async (params: z.infer<typeof FileTreePath>, { runtime }) =>
-      runtime.statRuntimeFile(params.worktree, params.relativePath)
+    handler: confinedFolderRead(async (params: z.infer<typeof FileTreePath>, context) =>
+      context.runtime.statRuntimeFile(
+        params.worktree,
+        params.relativePath,
+        projectFolderLinkOptions(context)
+      )
     )
   }),
   FILE_WATCH_METHOD,
