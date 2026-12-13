@@ -141,6 +141,11 @@ const FILES_REPAIR_SQL =
     'codex_request_context_files_version',
     `sessions.agent = 'codex' AND (sessions.title LIKE '#%' OR sessions.title LIKE '<%')`
   ) +
+  // Claude titles taken from harness markup such as <command-name> or <local-command-caveat>.
+  sessionFilesRepairSql(
+    'claude_harness_title_files_version',
+    `sessions.agent = 'claude' AND sessions.title LIKE '<%'`
+  ) +
   // Untitled Kiro CLI transcripts indexed with the generated title before the first-Prompt fallback.
   sessionFilesRepairSql(
     'kiro_cli_prompt_title_files_version',
