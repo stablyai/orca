@@ -1,12 +1,14 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 
-/** A pending request to confirm closing a pinned tab, or a browser tab holding unsent notes.
+/** A pending request to confirm closing a pinned tab, an unpinned tab when opted in, or a browser tab holding unsent notes.
  *  `onConfirm` runs the original close once the user accepts; the label is shown in the dialog. */
 export type PinnedTabCloseConfirmRequest = {
   tabLabel: string
   /** Set when the prompt warns about unsent browser notes instead of a pin. */
   unsentNotes?: true
+  /** Set when the opt-in unpinned-tab prompt asks, not a pin. */
+  unpinned?: true
   onConfirm: () => void
   onCancel?: () => void
 }
