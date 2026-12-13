@@ -357,7 +357,7 @@ export function RepositoryPane({
           updateProject={updateProject}
           writeSourceControlAiSettings={writeSourceControlAiSettings}
           refreshRepoWorktrees={refreshRepoWorktrees}
-          onBack={() => setActiveSubpage(null)}
+          onBack={onSubPageChange ? undefined : () => setActiveSubpage(null)}
         />
       </div>
     )

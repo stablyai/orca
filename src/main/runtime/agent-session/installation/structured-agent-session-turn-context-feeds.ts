@@ -23,13 +23,13 @@ export function subscribeTurnContextFeeds(
       id: 'host-turn-context',
       emit: (event) => {
         if (event.type === 'completion') {
-          const { sessionId, turnId, outcome } = event.completion
+          const { sessionId, turnId, outcome, awaitingUser } = event.completion
           turnEnded(
             sessionId,
             turnId,
             turnItemsReader(sessionId, turnId),
             (clientMessageId, body) => writeNote(sessionId, clientMessageId, body),
-            { outcome }
+            { outcome, awaitingUser }
           )
         }
       }

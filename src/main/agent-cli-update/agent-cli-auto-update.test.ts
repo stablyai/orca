@@ -1,7 +1,9 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, afterEach, expect, it, vi } from 'vitest'
+import { describe, beforeEach, afterEach, expect, it, vi } from 'vitest'
+import * as durable from '../../shared/secure-storage/secure-file-async-write'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import type { Store } from '../persistence/loading-store/store'
 import { createAgentCliAutoUpdate } from './agent-cli-auto-update'
@@ -20,6 +22,19 @@ const { find, eligible, refresh, policy, pin, run } = vi.hoisted(() => ({
   pin: vi.fn(),
   run: vi.fn()
 }))
+const receiptRead = vi.hoisted(() => vi.fn<() => void>())
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof FsPromises>()
+  return {
+    ...fs,
+    readFile: async (...args: Parameters<typeof readFile>) => {
+      if (String(args[0]).endsWith('agent-cli-auto-update-receipts.json')) {
+        receiptRead()
+      }
+      return fs.readFile(...args)
+    }
+  }
+})
 let root: string
 vi.mock('../orca-profiles/profile-storage-paths', () => ({ getProfileUserDataPath: () => root }))
 vi.mock('./agent-cli-update-service', () => ({ runAgentCliUpdate: run }))
@@ -243,3 +258,218 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+describe.skipIf(process.platform === 'win32')('host auto updates', () => {
+  const base = { agent: 'claude', targetVersion, requestId: 'first' } as const
+  const retry = { ...base, requestId: 'second', retryOfRequestId: 'first' }
+  const receipts = () => join(root, 'agent-cli-auto-update-receipts.json')
+
+  function failNextReceiptRead() {
+    receiptRead.mockImplementationOnce(() => {
+      throw Object.assign(new Error('receipt read failed'), { code: 'EIO' })
+    })
+  }
+
+  it('preserves history and request bindings across transient lookup and save failures', async () => {
+    const { runner } = setup()
+    const failed = await runner.autoRun(base)
+    const before = await readFile(receipts(), 'utf8')
+    failNextReceiptRead()
+    expect(await runner.autoResult(base.requestId)).toBeNull()
+    failNextReceiptRead()
+    await expect(runner.autoRun({ ...base, targetVersion: '3.0.0' })).rejects.toThrow(
+      'receipt read failed'
+    )
+    failNextReceiptRead()
+    await expect(attempts.saveReceipt({ ...failed, requestId: 'other' })).rejects.toThrow(
+      'receipt read failed'
+    )
+    await expect(attempts.saveReceipt({ ...failed, targetVersion: '3.0.0' })).rejects.toThrow(
+      /conflict/
+    )
+    expect(await readFile(receipts(), 'utf8')).toBe(before)
+    expect(await runner.autoRun(base)).toEqual(failed)
+    expect(run).toHaveBeenCalledOnce()
+  })
+
+  it('keeps an interrupted attempt non-retryable after an unreadable recovery and a restart', async () => {
+    await attempts.saveReceipt({
+      ...base,
+      installKey: attempts.installKey(install),
+      attemptedAt: 1000,
+      outcome: 'pending',
+      retryUsed: false
+    })
+    await recordAgentCliAutoUpdateAttempt(install, {
+      highestTargetVersion: targetVersion,
+      attemptedAt: 1000,
+      outcome: 'pending',
+      noticeShown: false
+    })
+    failNextReceiptRead()
+    find.mockResolvedValueOnce({ ...cli, program: '/other/claude' })
+    const first = setup().runner
+    await first.evaluate()
+    expect(run).toHaveBeenCalledOnce()
+    expect(await first.autoResult(base.requestId)).toMatchObject({ outcome: 'interrupted' })
+    const second = setup().runner
+    expect(await second.autoRun(retry)).toMatchObject({ outcome: 'manual' })
+    expect(await second.autoResult(base.requestId)).toMatchObject({ outcome: 'interrupted' })
+    expect(run).toHaveBeenCalledOnce()
+  })
+
+  it('commits the receipt around both strict attempt writes', async () => {
+    const write = vi.spyOn(durable, 'writeDurableSecureJsonFile')
+    try {
+      const { runner } = setup()
+      await runner.autoRun(base)
+      const file = join(root, 'agent-cli-auto-update-attempts.json')
+      const key = attempts.installKey(install)
+      expect(write.mock.calls).toMatchObject([
+        [receipts(), [{ outcome: 'pending' }]],
+        [file, { [key]: { outcome: 'pending' } }],
+        [file, { [key]: { outcome: 'failed' } }],
+        [receipts(), [{ outcome: 'failed' }]]
+      ])
+    } finally {
+      write.mockRestore()
+    }
+  })
+
+  it('refuses a parent from a different channel or an interrupted attempt', async () => {
+    const { runner } = setup()
+    const failed = await runner.autoRun(base)
+    const other = attempts.installKey({ ...install, channel: 'latest' })
+    await writeFile(receipts(), JSON.stringify([{ ...failed, installKey: other }]))
+    expect(await runner.autoRun(retry)).toMatchObject({ outcome: 'manual' })
+    await writeFile(receipts(), JSON.stringify([{ ...failed, outcome: 'pending' }]))
+    const file = join(root, 'agent-cli-auto-update-attempts.json')
+    await writeFile(
+      file,
+      JSON.stringify({
+        [attempts.installKey(install)]: {
+          highestTargetVersion: targetVersion,
+          attemptedAt: 1000,
+          outcome: 'pending',
+          noticeShown: false
+        }
+      })
+    )
+    const restarted = setup().runner
+    expect(await restarted.autoRun(base)).toMatchObject({ outcome: 'interrupted' })
+    expect(await restarted.autoRun(retry)).toMatchObject({ outcome: 'manual' })
+    expect(run).toHaveBeenCalledOnce()
+  })
+
+  it('uses host admission and the fresh pin without desktop mode or notifications', async () => {
+    const { runner, settings, changed } = setup()
+    settings.agentCliUpdateMode = 'off'
+    expect(await runner.autoPlan()).toEqual({ agent: 'claude', targetVersion })
+    expect(
+      await runner.autoRun({ ...base, requestId: 'wrong', targetVersion: '9.0.0' })
+    ).toMatchObject({ outcome: 'deferred' })
+    pin.mockReturnValueOnce({ fresh: false })
+    expect(await runner.autoRun({ ...base, requestId: 'stale' })).toMatchObject({
+      outcome: 'deferred'
+    })
+    expect(run).not.toHaveBeenCalled()
+    expect(await runner.autoRun(base)).toMatchObject({ outcome: 'failed' })
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  it('joins by id only, rejects conflicts before replay and defers competing requests', async () => {
+    const { runner } = setup()
+    const first = runner.autoRun(base)
+    const duplicate = runner.autoRun(base)
+    await expect(runner.autoRun({ ...base, agent: 'codex' })).rejects.toThrow(/conflict/)
+    await runner.evaluate()
+    const other = await runner.autoRun(retry)
+    expect(other.outcome).toBe('deferred')
+    expect(await runner.autoResult('second')).toEqual(other)
+    const result = await first
+    expect(await duplicate).toEqual(result)
+    expect(await runner.autoRun(base)).toEqual(result)
+    await expect(runner.autoRun({ ...base, targetVersion: '3.0.0' })).rejects.toThrow(/conflict/)
+    await expect(runner.autoRun({ ...base, retryOfRequestId: 'other' })).rejects.toThrow(/conflict/)
+    expect(await runner.autoResult('first')).toMatchObject({ retryUsed: false })
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('claims one retry before admission and restores the claim on manual takeover', async () => {
+    const { runner } = setup()
+    await runner.autoRun(base)
+    const observations: unknown[] = []
+    vi.mocked(runAgentCliUpdate).mockImplementationOnce(async (_agent, _settings, auto) => {
+      observations.push(
+        await runner.autoResult('first'),
+        await runner.autoResult('second'),
+        await readAgentCliAutoUpdateAttempt(install)
+      )
+      await auto?.admit(cli, '1.0.0')
+      observations.push(await readAgentCliAutoUpdateAttempt(install))
+      return { ok: true, output: 'manual' }
+    })
+    expect(await runner.autoRun(retry)).toMatchObject({ outcome: 'deferred' })
+    expect(observations).toMatchObject([
+      { retryUsed: true },
+      { outcome: 'pending', attemptedAt: 1001 },
+      { outcome: 'failed', attemptedAt: 1000 },
+      { outcome: 'pending', attemptedAt: 1001 }
+    ])
+    expect(await runner.autoResult('second')).toMatchObject({ outcome: 'deferred' })
+    expect(await runner.autoResult('first')).toMatchObject({ retryUsed: false })
+    expect(await readAgentCliAutoUpdateAttempt(install)).toMatchObject({
+      attemptedAt: 1000,
+      outcome: 'failed'
+    })
+    expect(await runner.autoRun({ ...retry, requestId: 'third' })).toMatchObject({
+      outcome: 'failed'
+    })
+    expect(await runner.autoRun({ ...retry, requestId: 'fourth' })).toMatchObject({
+      outcome: 'manual'
+    })
+    expect(
+      await runner.autoRun({ ...retry, requestId: 'chain', retryOfRequestId: 'third' })
+    ).toMatchObject({ outcome: 'manual' })
+    expect(run).toHaveBeenCalledTimes(3)
+  })
+
+  it('repairs only exact terminal matches and leaves result queries read-only', async () => {
+    const { runner } = setup()
+    const failed = await runner.autoRun(base)
+    const pending = { ...failed, outcome: 'pending' }
+    const raw = JSON.stringify([pending, { ...pending, requestId: 'missing', attemptedAt: 999 }])
+    await writeFile(receipts(), raw)
+    const restarted = setup().runner
+    expect(await restarted.autoResult('first')).toEqual(failed)
+    expect(await restarted.autoResult('missing')).toMatchObject({ outcome: 'interrupted' })
+    expect(await readFile(receipts(), 'utf8')).toBe(raw)
+    expect(await restarted.autoRun(base)).toEqual(failed)
+    expect(JSON.parse(await readFile(receipts(), 'utf8'))).toEqual([
+      failed,
+      { ...failed, requestId: 'missing', attemptedAt: 999, outcome: 'interrupted' }
+    ])
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('fails closed on lost retry history while allowing base runs after corruption', async () => {
+    const { runner } = setup()
+    await writeFile(receipts(), '{')
+    expect(await runner.autoResult('missing')).toBeNull()
+    expect(await runner.autoRun(base)).toMatchObject({ outcome: 'failed' })
+    await writeFile(
+      receipts(),
+      JSON.stringify(
+        Array.from({ length: 128 }, (_, i) => ({
+          ...base,
+          requestId: String(i),
+          outcome: 'deferred',
+          retryUsed: false
+        }))
+      )
+    )
+    expect(await runner.autoRun(retry)).toMatchObject({ outcome: 'manual' })
+    expect(await runner.autoResult('0')).toBeNull()
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+})

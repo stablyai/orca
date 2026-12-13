@@ -108,7 +108,7 @@ export type ExternalConversationLink = {
   /** Slack bot threads: the bot left the thread when someone asked, so replies that don't mention
    *  it never reach it. Main-process data: clients ignore it. */
   muted?: true
-  /** The turn (as its conversation numbers it) whose "I've left this thread" line Orca still owes
+  /** The turn (as its conversation numbers it) whose "Left this thread" line Orca still owes
    *  the thread, saved with the mute so a restart still posts it. Main-process data. */
   leaveLine?: number
   createdAt: number

@@ -46,9 +46,9 @@ function TelegramNoticeStrip({
   onAction,
   children
 }: {
-  actionLabel: string
+  actionLabel?: string
   disabled?: boolean
-  onAction: () => void
+  onAction?: () => void
   children: React.ReactNode
 }): React.JSX.Element {
   return (
@@ -57,9 +57,11 @@ function TelegramNoticeStrip({
         <AttentionDot />
       </span>
       <div className="min-w-0 flex-1">{children}</div>
-      <Button size="xs" variant="outline" disabled={disabled} onClick={onAction}>
-        {actionLabel}
-      </Button>
+      {actionLabel && onAction ? (
+        <Button size="xs" variant="outline" disabled={disabled} onClick={onAction}>
+          {actionLabel}
+        </Button>
+      ) : null}
     </div>
   )
 }
@@ -249,7 +251,27 @@ export function BotTelegramCard({
   )
 
   const lead =
-    face.kind === 'privacy-on' ? (
+    face.kind === 'credentials-unreadable' ? (
+      <TelegramNoticeStrip
+        actionLabel={t('bots.telegram.card.setUpAgain', 'Set up again')}
+        disabled={busy}
+        onAction={reconnectBot}
+      >
+        {t(
+          'bots.telegram.card.credentialsUnreadableDetail',
+          'Couldn’t read the saved Telegram credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved Telegram bots for all agents here.',
+          { host: hostLabel }
+        )}
+      </TelegramNoticeStrip>
+    ) : face.kind === 'host-start-failed' ? (
+      <TelegramNoticeStrip>
+        {t(
+          'bots.telegram.card.hostStartFailedDetail',
+          'Couldn’t start Telegram on {{host}}. Check file permissions or restart Orca.',
+          { host: hostLabel }
+        )}
+      </TelegramNoticeStrip>
+    ) : face.kind === 'privacy-on' ? (
       <TelegramNoticeStrip
         actionLabel={t('bots.telegram.card.check', 'Check')}
         disabled={busy}

@@ -64,6 +64,9 @@ export type AgentLaunchPickerDropdownProps = {
   onSetDefault?: (agent: Agent) => void
   /** The agent whose pane is showing, so its catalog loads. */
   onPaneChange: (agent: Agent) => void
+  onSearchQueryChange?: (query: string) => void
+  suppressEmptySearch?: boolean
+  modelListHeader?: ReactNode
   onPick: AgentLaunchPickerDropdownPick
   onClose: () => void
   /** Rows under the card that are not agents; `leading` ones go over the agent rail instead. */
@@ -172,6 +175,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
     setSwitched(true)
     if (next !== pane.agent) {
       setSearching(false)
+      props.onSearchQueryChange?.('')
     }
     onPaneChange(next)
   }
@@ -271,7 +275,12 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
           entry={pane}
           searchPick={searchPick?.agent === pane.agent ? searchPick : undefined}
           onShowAgent={(next, picked) => showPane(next, true, picked)}
-          onSearchQueryChange={(query) => setSearching(query.trim().length > 0)}
+          onSearchQueryChange={(query) => {
+            setSearching(query.trim().length > 0)
+            props.onSearchQueryChange?.(query)
+          }}
+          suppressEmptySearch={props.suppressEmptySearch}
+          modelListHeader={props.modelListHeader}
           onSearchMatches={setMatchingAgents}
           frame={railPane.frame}
           searchSlot={railPane.searchSlot}

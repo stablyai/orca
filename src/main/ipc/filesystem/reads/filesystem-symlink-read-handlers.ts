@@ -2,7 +2,7 @@ import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
   findSymlinkBelowRoot,
-  resolveSymlinkedFileBelowRoot
+  resolveSymlinkedFilesBelowRoot
 } from '../../../filesystem/local-file-io/filesystem-symlink-ancestor'
 import { resolveDesktopAuthorizedPath } from '../access/local-file-access-resolution'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
@@ -27,11 +27,12 @@ export function registerSymlinkReadHandlers(
       )
   )
 
+  // Why a batch per root: tab restore checks every open tab, and authorizing the root rebuilds the allowed roots each time.
   ipc.handle(
-    'fs:resolveSymlinkedFile',
-    (_event, args: { rootPath: string; filePath: string }): Promise<string | null> =>
+    'fs:resolveSymlinkedFiles',
+    (_event, args: { rootPath: string; filePaths: string[] }): Promise<(string | null)[]> =>
       belowAuthorizedRoot(args.rootPath, () =>
-        resolveSymlinkedFileBelowRoot(args.rootPath, args.filePath)
+        resolveSymlinkedFilesBelowRoot(args.rootPath, args.filePaths)
       )
   )
 }

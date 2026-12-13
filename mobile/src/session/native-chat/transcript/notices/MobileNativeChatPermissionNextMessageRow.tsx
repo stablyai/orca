@@ -13,6 +13,7 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { TEXT_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
 import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-styles'
+import { MobileNativeChatToneIcon } from './MobileNativeChatToneIcon'
 
 export function MobileNativeChatPermissionNextMessageRow({
   notice,
@@ -33,13 +34,8 @@ export function MobileNativeChatPermissionNextMessageRow({
           mode: mobilePermissionModeLabel(notice.mode, t)
         })
   return (
-    <View style={[styles.card, styles.toneCard]}>
-      <Info
-        size={16 * fontScale}
-        color={colors.textMuted}
-        strokeWidth={2}
-        style={styles.toneIcon}
-      />
+    <View style={[styles.card, styles.toneCard, styles.toneFill]}>
+      <MobileNativeChatToneIcon icon={Info} color={colors.textMuted} fontScale={fontScale} />
       <View style={styles.toneText}>
         <Text
           selectable={INLINE_TEXT_SELECTION}

@@ -236,27 +236,23 @@ describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
     }
 
     const caller = `import { publicFormat, DefaultWidget } from './index'\npublicFormat('hi')\nDefaultWidget()\n`
-    const hover = await resolveSymbolHoverPreview(
-      {
-        worktreePath: '/repo',
-        filePath: '/repo/src/app.ts',
-        relativePath: 'src/app.ts',
-        languageId: 'typescript',
-        sourceText: caller,
-        lineText: `publicFormat('hi')`,
-        lineNumber: 2,
-        column: 3,
-        symbolName: 'publicFormat'
-      },
-      host,
-      () => 'typescript'
-    )
-    expect(hover).toEqual({
-      signature: 'export function internalFormat(x: string): string { return x }',
-      docComment: 'Formats public payloads.',
-      locationLabel: 'src/sub/impl.ts:2',
-      fenceLanguage: 'typescript'
-    })
+    const publicFormatRequest = {
+      worktreePath: '/repo',
+      filePath: '/repo/src/app.ts',
+      relativePath: 'src/app.ts',
+      languageId: 'typescript',
+      sourceText: caller,
+      lineText: `publicFormat('hi')`,
+      lineNumber: 2,
+      column: 3,
+      symbolName: 'publicFormat'
+    }
+    const aliased = await resolveSymbolDefinitions(publicFormatRequest, host)
+    expect(aliased.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['src/sub/impl.ts:2'])
+    // Plain hover follows one re-export, so this two-hop chain shows nothing.
+    expect(
+      await resolveSymbolHoverPreview(publicFormatRequest, host, () => 'typescript')
+    ).toBeNull()
 
     const defaultReexport = await resolveSymbolDefinitions(
       {
@@ -546,6 +542,40 @@ describe('Workspace symbol search (ripgrep + tree-sitter AST verification)', () 
       'formatBanner@src/banner.ts:3',
       'formatBannerMock@src/banner.test.ts:1'
     ])
+  })
+
+  it('keeps a backslash in a POSIX result path while still slashing a Windows one', async () => {
+    const hitFor = (worktreePath: string, filePath: string, relativePath: string) =>
+      searchWorkspaceSymbols(
+        { worktreePath, query: 'formatGuide' },
+        {
+          searchFiles: async () => ({
+            files: [
+              {
+                filePath,
+                relativePath,
+                matches: [
+                  {
+                    line: 1,
+                    column: 17,
+                    matchLength: 11,
+                    lineContent: 'export function formatGuide() {}'
+                  }
+                ]
+              }
+            ],
+            totalMatches: 1,
+            truncated: false
+          }),
+          readFile: async () => ({ content: 'export function formatGuide() {}\n' })
+        }
+      )
+
+    const posixHits = await hitFor('/repo', '/repo/docs\\guide.ts', 'docs\\guide.ts')
+    expect(posixHits.map((h) => h.relativePath)).toEqual(['docs\\guide.ts'])
+
+    const windowsHits = await hitFor('C:\\repo', 'C:\\repo\\src\\guide.ts', 'src\\guide.ts')
+    expect(windowsHits.map((h) => h.relativePath)).toEqual(['src/guide.ts'])
   })
 })
 

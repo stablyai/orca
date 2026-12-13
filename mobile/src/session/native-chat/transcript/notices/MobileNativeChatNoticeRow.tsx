@@ -36,10 +36,11 @@ import {
   mobileNativeChatDividerStylesSheet
 } from '../MobileNativeChatDivider'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { typography, type MobilePalette } from '../../../../theme/mobile-theme'
+import type { MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-styles'
+import { MobileNativeChatToneIcon } from './MobileNativeChatToneIcon'
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeLineText } from './native-chat-notice-line-text'
@@ -54,6 +55,7 @@ import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwn
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatUsageLimitRow } from './MobileNativeChatUsageLimitStatus'
 import { MobileAntigravityVerificationAction } from './MobileAntigravityVerificationAction'
+import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'
 import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
 import { sheetPrimaryButtonStylesSheet } from '../../../../components/sheets/SheetPrimaryButton'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
@@ -89,12 +91,7 @@ export function MobileNativeChatNoticeRow({
   const names = useContext(MobileNativeChatNoticeContext)
   const openForkSource = useContext(MobileNativeChatForkedFromContext)
   const notice = nativeChatNoticeBlock(blocks)
-  const aside = [styles.faint, scaledType(typography.bodySize, fontScale)]
-  const faintAside = (children: React.ReactNode) => (
-    <Text selectable={INLINE_TEXT_SELECTION} style={aside}>
-      {children}
-    </Text>
-  )
+  const quiet = { fontScale, onLongPress, disclosureKey: cardId && `notice:${cardId}` }
   if (notice?.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
     return (
       <MobileNativeChatGoalCheckNotice
@@ -110,7 +107,9 @@ export function MobileNativeChatNoticeRow({
       .filter(isTextBlock)
       .map((block) => block.text)
       .join('\n')
-    return text ? faintAside(text) : null
+    return text ? (
+      <MobileNativeChatQuietNotice {...quiet}>{text}</MobileNativeChatQuietNotice>
+    ) : null
   }
   if (notice.automationResult) {
     return (
@@ -186,7 +185,7 @@ export function MobileNativeChatNoticeRow({
     case 'settled-permission': {
       const summary = nativeChatReviewNoticeSummary(look, names.agentName ?? look.agent, t)
       return (
-        <View>
+        <View style={styles.onTextColumn}>
           <MobileNativeChatNoticeDisclosure
             summary={summary}
             expanded={expanded}
@@ -246,44 +245,49 @@ export function MobileNativeChatNoticeRow({
           tone={notice.tone}
           fontScale={fontScale}
           names={names}
+          disclosureKey={quiet.disclosureKey}
           onLongPress={onLongPress}
         />
       )
     case 'account-switch':
-      return faintAside(
-        'reason' in look
-          ? t('chat.notice.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
-              to: look.to,
-              reason:
-                look.reason === ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
-                  ? t(
-                      'chat.notice.antigravityNativeAccountChanged',
-                      ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
-                    )
-                  : look.reason
-            })
-          : t('chat.notice.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, {
-              from: look.from,
-              to: look.to
-            })
+      return (
+        <MobileNativeChatQuietNotice {...quiet}>
+          {'reason' in look
+            ? t('chat.notice.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
+                to: look.to,
+                reason:
+                  look.reason === ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+                    ? t(
+                        'chat.notice.antigravityNativeAccountChanged',
+                        ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+                      )
+                    : look.reason
+              })
+            : t('chat.notice.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, {
+                from: look.from,
+                to: look.to
+              })}
+        </MobileNativeChatQuietNotice>
       )
     case 'permission-next-message':
       return <MobileNativeChatPermissionNextMessageRow notice={look} fontScale={fontScale} />
     case 'model-switch':
-      return faintAside(notice.text)
+      return <MobileNativeChatQuietNotice {...quiet}>{notice.text}</MobileNativeChatQuietNotice>
     case 'model-fallback':
-      return faintAside(
-        look.provider === 'codex'
-          ? t(
-              'chat.notice.codexModelRerouted',
-              CodexReroute.CODEX_MODEL_REROUTE_COPY,
-              CodexReroute.codexModelRerouteLabels(look)
-            )
-          : t(
-              'chat.notice.modelFallback',
-              Fallback.CLAUDE_MODEL_FALLBACK_COPY,
-              Fallback.claudeModelFallbackLabels(look)
-            )
+      return (
+        <MobileNativeChatQuietNotice {...quiet}>
+          {look.provider === 'codex'
+            ? t(
+                'chat.notice.codexModelRerouted',
+                CodexReroute.CODEX_MODEL_REROUTE_COPY,
+                CodexReroute.codexModelRerouteLabels(look)
+              )
+            : t(
+                'chat.notice.modelFallback',
+                Fallback.CLAUDE_MODEL_FALLBACK_COPY,
+                Fallback.claudeModelFallbackLabels(look)
+              )}
+        </MobileNativeChatQuietNotice>
       )
     case 'plan':
       return (
@@ -299,11 +303,11 @@ export function MobileNativeChatNoticeRow({
       )
     case 'aside':
       return (
-        <Text selectable={INLINE_TEXT_SELECTION} style={aside}>
+        <MobileNativeChatQuietNotice {...quiet}>
           {notice.presentation === NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION
             ? t('chat.notice.stoppedManually', 'Stopped manually')
             : lineText}
-        </Text>
+        </MobileNativeChatQuietNotice>
       )
     case 'line': {
       if (failure?.kind === 'usageLimitReached') {
@@ -328,10 +332,16 @@ export function MobileNativeChatNoticeRow({
         notice.orcaStop?.turnItemId !== undefined &&
         notice.orcaStop.turnItemId === continuation.offeredTurnItemId
       const content = (
-        <View style={look.tone ? styles.toneText : undefined}>
-          <Text selectable={INLINE_TEXT_SELECTION} style={textStyle}>
-            {shownText}
-          </Text>
+        <View style={look.tone ? styles.toneText : styles.onTextColumn}>
+          {look.tone ? (
+            <Text selectable={INLINE_TEXT_SELECTION} style={textStyle}>
+              {shownText}
+            </Text>
+          ) : (
+            <MobileNativeChatQuietNotice {...quiet} indented={false}>
+              {shownText}
+            </MobileNativeChatQuietNotice>
+          )}
           {continueOffered ? (
             <MobileNativeChatInterruptedContinueButton onPress={continuation.continueNow} />
           ) : signIn ? (
@@ -382,12 +392,11 @@ export function MobileNativeChatNoticeRow({
             ? AlertCircle
             : Info
       return (
-        <View style={muted ? styles.toneCard : [styles.card, styles.toneCard]}>
-          <Icon
-            size={16 * fontScale}
+        <View style={muted ? styles.toneCard : [styles.card, styles.toneCard, styles.toneFill]}>
+          <MobileNativeChatToneIcon
+            icon={Icon}
             color={toneColor(colors, muted ? 'notice' : look.tone)}
-            strokeWidth={2}
-            style={styles.toneIcon}
+            fontScale={fontScale}
           />
           {content}
         </View>

@@ -63,7 +63,7 @@ type ProjectSettingsSubpageViewProps = {
   ) => void | Promise<unknown>
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
   refreshRepoWorktrees: (repoId: string) => void | Promise<unknown>
-  onBack: () => void
+  onBack?: () => void
 }
 
 export function ProjectSettingsSubpageView(
@@ -257,12 +257,14 @@ export function ProjectSettingsSubpageView(
 
   return (
     <div className="space-y-6">
-      <div>
-        <Button type="button" variant="ghost" size="sm" onClick={props.onBack}>
-          <ChevronLeft className="size-4" />
-          {projectName}
-        </Button>
-      </div>
+      {props.onBack ? (
+        <div>
+          <Button type="button" variant="ghost" size="sm" onClick={props.onBack}>
+            <ChevronLeft className="size-4" />
+            {projectName}
+          </Button>
+        </div>
+      ) : null}
       <div className="space-y-8">{content}</div>
     </div>
   )

@@ -44,10 +44,7 @@ import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
 import { ProfileStateIndeterminateWriteError } from '../persistence/profile-state/database/profile-state-write-transaction'
 import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connector-leave-thread'
-import {
-  leaveLines,
-  THREAD_LEFT_LINE
-} from '../external-conversations/external-conversation-leave-lines'
+import { leaveLines } from '../external-conversations/external-conversation-leave-lines'
 
 const THREAD = 'T1:C1:1800000000.000100'
 const FIRST: ConnectorConversation = { source: 'slack', externalId: `${THREAD}:U0BOT` }
@@ -603,7 +600,11 @@ describe('a bot that leaves its thread', () => {
     await waitUntil(() => !lines(reopened).owed(FIRST, TURN_ID))
     lines(reopened).resume(() => null)
     expect(posted).toEqual([
-      expect.objectContaining({ text: THREAD_LEFT_LINE, turnId: TURN_ID, turnFor: 'none' })
+      expect.objectContaining({
+        text: 'Left this thread. @mention the agent to bring it back.',
+        turnId: TURN_ID,
+        turnFor: 'none'
+      })
     ])
     expect(readThreadMute(reopened, FIRST)).toEqual({ botId: 'bot1', muted: true })
 

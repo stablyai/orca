@@ -1,16 +1,27 @@
-import { useMemo } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { useTranslate } from '@/i18n/use-translate'
+import { recomputeOn } from '@/lib/recompute-on'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import {
+  relayedWslHostOf,
+  relayedWslHostsSnapshot,
+  subscribeRelayedWslHosts
+} from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+
+const subscribeToNothing = (): (() => void) => () => {}
+const readNull = (): null => null
 
 /**
  * The paired server a bot runs on, by its name in Settings, or the computer of whoever shared it;
@@ -18,12 +29,17 @@ import {
  */
 export function useBotHostLabel(hostId: ExecutionHostId): string | null {
   const t = useTranslate()
-  // Read so a share listed later relabels its bot.
+  // Read so a share or relayed WSL host listed later relabels its bot.
   useSharedBotHostOf(hostId)
+  const relayed = useSyncExternalStore(
+    subscribeRelayedWslHosts,
+    () => relayedWslHostOf(hostId),
+    () => relayedWslHostOf(hostId)
+  )
   return useAppStore((state) =>
     hostId === LOCAL_EXECUTION_HOST_ID || isPairedWebClientWindow()
       ? null
-      : selectExecutionHostDisplayLabel(state, hostId, { t })
+      : recomputeOn([relayed], () => selectExecutionHostDisplayLabel(state, hostId, { t }))
   )
 }
 
@@ -67,8 +83,28 @@ export function useBotHostLabels(
           ),
     [key]
   )
+  const hasRelayed = useMemo(
+    () =>
+      remote.some((hostId) => {
+        const parsed = parseExecutionHostId(hostId)
+        return (
+          parsed?.kind === 'runtime' &&
+          parseRelayedWslHostEnvironmentId(parsed.environmentId) !== null
+        )
+      }),
+    [remote]
+  )
+  const relayed = useSyncExternalStore(
+    hasRelayed ? subscribeRelayedWslHosts : subscribeToNothing,
+    hasRelayed ? relayedWslHostsSnapshot : readNull,
+    hasRelayed ? relayedWslHostsSnapshot : readNull
+  )
   const labels = useAppStore(
-    useShallow((state) => remote.map((hostId) => selectExecutionHostDisplayLabel(state, hostId)))
+    useShallow((state) =>
+      recomputeOn([relayed], () =>
+        remote.map((hostId) => selectExecutionHostDisplayLabel(state, hostId))
+      )
+    )
   )
   return useMemo(
     () =>
