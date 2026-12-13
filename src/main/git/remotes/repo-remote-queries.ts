@@ -11,6 +11,7 @@ import {
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../repository-git-cause'
 import { readRemoteUrl } from './remote-url-read-cache'
+import { gitReportedPath } from '../source-control/git-pathspec'
 
 export async function getRemoteUrl(path: string): Promise<string | null> {
   try {
@@ -165,7 +166,7 @@ export async function getRemoteFileUrl(
   return target
     ? buildHostedRemoteFileUrl(
         target.remoteUrl,
-        relativePath,
+        gitReportedPath(relativePath, repoPath, options),
         target.ref,
         line,
         endLine,
