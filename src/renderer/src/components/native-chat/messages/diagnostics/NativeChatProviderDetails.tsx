@@ -3,6 +3,7 @@ import { cn } from '../../../../lib/class-names'
 import { useTranslate } from '../../../../i18n/use-translate'
 import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import { nativeChatProviderFrameSummary } from '../../../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
+import { hostCopyStatusRowText } from '../../../../lib/host-copy/host-copy-text'
 
 export function ProviderFrameRow({
   block,
@@ -37,7 +38,7 @@ export function ProviderFrameRow({
           <span className="font-medium text-chat-foreground-strong">{frame.provider}</span>
         ) : null
       }
-      summary={summary ?? nativeChatProviderFrameSummary(block)}
+      summary={summary ?? hostCopyStatusRowText(block, t) ?? nativeChatProviderFrameSummary(block)}
       trail={
         frame?.payload.truncated ? (
           <span>

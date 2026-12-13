@@ -85,6 +85,9 @@ export type OrcaAccountSignInStatus = {
   phase: HostAccountSignInPhase
   prompt?: OrcaAccountSignInPrompt
   error?: string
+  /** A HOST_COPY code for `error`; a client that knows it shows its own words, else `error`. */
+  errorCode?: string
+  errorParams?: Record<string, string>
   account?: OrcaAccountServerStatus
 }
 

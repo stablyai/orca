@@ -82,7 +82,13 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const translate = (_key: string, fallback: string) => fallback
+const translate = (_key: string, fallback: string, values?: Record<string, unknown>) =>
+  values
+    ? Object.entries(values).reduce(
+        (acc, [k, v]) => acc.replaceAll(`{{${k}}}`, String(v)),
+        fallback
+      )
+    : fallback
 
 function gatesWith(hostCapabilities: string[]): HostStatusGates {
   return {

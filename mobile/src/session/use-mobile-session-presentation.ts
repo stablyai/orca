@@ -4,6 +4,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useInitialSessionTerminalAutoCreate } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
 import type { MobileSessionBulkCloseModel } from './tabs/use-mobile-session-bulk-close'
+import { sessionCommandDockShown } from './mobile-session-command-dock-shown'
 import { useDirectionPadAvailable, useShellSideRail } from '../layout/use-shell-side-rail'
 import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
 import {
@@ -109,14 +110,10 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
         : statusLine.label
 
   const [sideRail, padAvailable] = [useShellSideRail(), useDirectionPadAvailable()]
-  const dockShown =
-    !scope.showNativeChat &&
-    !scope.activeMarkdownTab &&
-    !scope.activeFileTab &&
-    !scope.activeBrowserTab
   // On the Duo's rail layout the chat composer also drops to the bottom edge.
   const dockBottomInset =
-    (dockShown && (sideRail || padAvailable)) || (sideRail && scope.showNativeChat)
+    (sessionCommandDockShown(scope) && (sideRail || padAvailable)) ||
+    (sideRail && scope.showNativeChat)
       ? 0
       : insets.bottom
   return {
