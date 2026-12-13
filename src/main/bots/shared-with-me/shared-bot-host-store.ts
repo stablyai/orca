@@ -201,6 +201,8 @@ export class SharedBotHostStore {
   // The file is there but not one this build reads: it is never written over.
   private unreadable = false
   private writes: Promise<void> = Promise.resolve()
+  private writeSeq = 0
+  private unsaved = false
   // Hosts whose share ended this launch: their calls still answer, as no longer shared.
   private readonly removed = new Set<string>()
   private readonly removedListeners = new Set<() => void>()
@@ -298,28 +300,25 @@ export class SharedBotHostStore {
     const byId = new Map(this.entries.map((entry) => [entry.shareId, entry]))
     const take = (id: string) => {
       const entry = byId.get(id)
-      return entry && byId.delete(id) ? entry : undefined
+      return entry && byId.delete(id) ? [entry] : []
     }
-    const removeIds = changes.remove
-    const removed = [...(removeIds ?? [])].flatMap((id) => take(id) ?? [])
+    const removed = [...(changes.remove ?? [])].flatMap(take)
     removed.forEach((entry) => this.removed.add(entry.environmentId))
     // An ended share's unread entry goes with it: its keys open nothing any more.
-    const isRemoved = (id: string | undefined) => id !== undefined && Boolean(removeIds?.has(id))
+    const isRemoved = (id?: string) => id !== undefined && Boolean(changes.remove?.has(id))
     const unread = this.kept.shares.filter((raw) => !isRemoved(shareIdOf(raw)))
     const anyRemoved = removed.length > 0 || unread.length !== this.kept.shares.length
     this.kept = anyRemoved ? { ...this.kept, shares: unread } : this.kept
-    let anyPut = false
-    for (const entry of changes.put ?? []) {
-      if (this.hasUnread(entry.shareId)) {
-        console.warn('[shared-agents] not keeping a second entry for a share this Orca cannot read')
-      } else {
-        this.removed.delete(entry.environmentId)
-        byId.set(entry.shareId, entry)
-        anyPut = true
-      }
+    const puts = (changes.put ?? []).filter((entry) => !this.hasUnread(entry.shareId))
+    if (puts.length !== (changes.put?.length ?? 0)) {
+      console.warn('[shared-agents] not keeping a second entry for a share this Orca cannot read')
     }
-    if (anyRemoved || anyPut) {
-      const ordered = (changes.order ?? []).flatMap((id) => take(id) ?? [])
+    puts.forEach((entry) => {
+      this.removed.delete(entry.environmentId)
+      byId.set(entry.shareId, entry)
+    })
+    if (anyRemoved || puts.length > 0 || this.unsaved) {
+      const ordered = (changes.order ?? []).flatMap(take)
       this.write([...byId.values(), ...ordered])
       if (anyRemoved) {
         this.removedListeners.forEach((listener) => listener())
@@ -370,11 +369,14 @@ export class SharedBotHostStore {
       null,
       2
     )
+    const seq = ++this.writeSeq
+    this.unsaved = false
+    const onError = (error: unknown) => {
+      this.unsaved = this.unsaved || seq === this.writeSeq
+      console.warn('[shared-agents] could not save shared agents', error)
+    }
     this.writes = this.writes
       .then(() => writeSecureFileAsync(this.path, contents))
-      .then(
-        () => undefined,
-        (error: unknown) => console.warn('[shared-agents] could not save shared agents', error)
-      )
+      .then(() => undefined, onError)
   }
 }

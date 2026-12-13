@@ -307,4 +307,44 @@ describe('applying a share-list refresh to the recipient store', () => {
     expect(reloaded.get('share-1')?.acceptedAt).toBe(500)
     expect(reloaded.list().map((entry) => entry.shareId)).toEqual(['share-1', 'share-2', 'share-3'])
   })
+
+  it('retries a transiently failed write on the next unchanged refresh, then stops writing once saved', async () => {
+    const dir = tempDir()
+    const initial: MineShare[] = [
+      makeShare('share-1', 'Kestrel', 'Maren'),
+      makeShare('share-2', 'Lantern', 'Devon'),
+      makeShare('share-3', 'Compass', 'Priya')
+    ]
+    const entries = initial.map((share) => newSharedBotHostEntry(share))
+    writeFileSync(
+      join(dir, SHARED_BOT_HOSTS_FILENAME),
+      JSON.stringify({ v: 1, shares: entries, declined: [] })
+    )
+
+    const store = new SharedBotHostStore(dir)
+    await store.load()
+
+    const writeSpy = vi
+      .spyOn(secureWrite, 'writeSecureFileAsync')
+      .mockRejectedValueOnce(new Error('transient write failure'))
+    const refreshed = initial.map((share) =>
+      share.shareId === 'share-2' ? { ...share, botName: 'Sundial' } : share
+    )
+
+    applySharedBotMine({ store, held: keepAllHeld, closeLink: () => {} }, refreshed, 1)
+    await store.flushed()
+    expect(writeSpy).toHaveBeenCalledTimes(1)
+
+    applySharedBotMine({ store, held: keepAllHeld, closeLink: () => {} }, refreshed, 2)
+    await store.flushed()
+    expect(writeSpy).toHaveBeenCalledTimes(2)
+
+    const reloaded = new SharedBotHostStore(dir)
+    await reloaded.load()
+    expect(reloaded.get('share-2')?.botName).toBe('Sundial')
+
+    applySharedBotMine({ store, held: keepAllHeld, closeLink: () => {} }, refreshed, 3)
+    await store.flushed()
+    expect(writeSpy).toHaveBeenCalledTimes(2)
+  })
 })
