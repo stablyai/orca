@@ -24,14 +24,14 @@ export function PluginDeclarativeBadge({
     case 'success':
       return (
         <Badge variant="outline">
-          <span aria-hidden className="size-1.5 rounded-full bg-status-success" />
+          <span aria-hidden className="bg-status-success size-1.5 rounded-full" />
           {children}
         </Badge>
       )
     case 'warning':
       return (
         <Badge variant="outline">
-          <span aria-hidden className="size-1.5 rounded-full bg-status-warning" />
+          <span aria-hidden className="bg-status-warning size-1.5 rounded-full" />
           {children}
         </Badge>
       )
@@ -49,7 +49,7 @@ export function PluginDeclarativeProgress({
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       {props.labelHidden ? null : (
-        <span className="text-xs text-muted-foreground">{props.label}</span>
+        <span className="text-muted-foreground text-xs">{props.label}</span>
       )}
       <Progress value={props.value ?? null} aria-label={props.label} />
     </div>
@@ -65,7 +65,7 @@ export function PluginDeclarativeSpinner({
     <span
       role="status"
       aria-label={props.labelHidden ? props.label : undefined}
-      className="inline-flex items-center gap-2 text-sm text-muted-foreground"
+      className="text-muted-foreground inline-flex items-center gap-2 text-sm"
     >
       <LoadingSpinner className="size-4" />
       {props.labelHidden ? null : <span>{props.label}</span>}
@@ -96,7 +96,7 @@ export function PluginDeclarativeLink({
       ref={trackRef}
       type="button"
       role="link"
-      className="cursor-pointer text-primary underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+      className="text-primary focus-visible:ring-ring/50 cursor-pointer underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:outline-none"
       onClick={(event) => {
         if (href) {
           onOpen?.(href, event)
@@ -110,16 +110,28 @@ export function PluginDeclarativeLink({
   )
 }
 
-/** A component this Orca does not know: neutral, so the rest of the panel still works. */
-export function PluginDeclarativeUnsupported({ name }: { name: string }): React.JSX.Element {
+/** Keep rejected props distinct from components this Orca does not know. */
+export function PluginDeclarativeUnsupported({
+  name,
+  reason
+}: {
+  name: string
+  reason?: string
+}): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="rounded-md border border-dashed border-border px-2 py-1.5 text-xs text-muted-foreground">
-      {t(
-        'auto.components.plugins.declarative.PluginDeclarativeView.unsupported',
-        '{{value0}} is not available in this version of Orca',
-        { value0: name }
-      )}
+    <div className="border-border text-muted-foreground rounded-md border border-dashed px-2 py-1.5 text-xs">
+      {reason === undefined
+        ? t(
+            'auto.components.plugins.declarative.PluginDeclarativeView.unsupported',
+            '{{value0}} is not available in this version of Orca',
+            { value0: name }
+          )
+        : t(
+            'auto.components.plugins.declarative.PluginDeclarativeView.invalidProps',
+            '{{value0}} could not be drawn: {{value1}}',
+            { value0: name, value1: reason }
+          )}
     </div>
   )
 }
