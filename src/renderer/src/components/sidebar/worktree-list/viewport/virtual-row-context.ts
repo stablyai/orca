@@ -18,6 +18,7 @@ import type { VirtualizedWorktreeViewportProps } from './viewport-props'
 import type { WorktreeVirtualRowContext } from '../rows/virtual-row-dispatch'
 import type { RepoHeaderProjectActions } from '../rows/repo-header-project-actions'
 
+import { hasMultipleVisibleProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import type { ProjectHeaderHostContext } from '../rows/project-header-host-context'
 
 type BuildArgs = {
@@ -35,7 +36,6 @@ type BuildArgs = {
   projectActions: RepoHeaderProjectActions
   newCardStyle: boolean
   newCardStyleV2: boolean
-  multipleProjects: boolean
   session: WorktreeDragSession
   runtime: WorktreeDragRuntime
   primaryActive: ReturnType<typeof usePrimaryActiveWorktreeRow>
@@ -110,7 +110,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     item: {
       settings: args.settings,
       groupBy: props.groupBy,
-      multipleProjects: args.multipleProjects,
+      multipleProjects: hasMultipleVisibleProjects(props.repoMap.values()),
       groupKeyByRowKey: session.groupKeyByRowKey,
       groupIndexByRowKey: session.groupIndexByRowKey,
       agentSendTargetWorktreeId: props.agentSendTargetWorktreeId,

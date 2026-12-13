@@ -9,7 +9,10 @@ import { readAgentSessionRecordStore } from '../addressing/session-lineage/struc
 import { workerDockSourceSessions } from './worker-dock-source'
 import type { WorkerDockActivity } from './worker-dock-activity'
 import { readWorkerDockElsewhereActivity } from './worker-dock-elsewhere-activity'
-import { WORKER_DOCK_RELATION_WINDOW_MS } from './worker-dock-delegations'
+import {
+  WORKER_DOCK_RELATION_WINDOW_MS,
+  workerDockRelationCountsUntilSql
+} from './worker-dock-delegations'
 
 /** The roster's aging rule for a ready worker: with its activity known and not live, it is
  *  unverified, and leaves the list a day after its last change. Shared with the chat's own roster. */
@@ -37,12 +40,13 @@ type Candidate = {
 export const WORKER_DOCK_ELSEWHERE_CANDIDATES_SQL = `SELECT d.target, d.last_at, f.dispatch_id, f.state, f.changed_at,
          c.assignee_pane_key, c.assignee_handle, c.process_incarnation
        FROM worker_dock_delegations d
+       LEFT JOIN bot_request_outcomes o ON o.message_id = d.message_id
        JOIN worker_dock_facts f INDEXED BY worker_dock_source_state_time
          ON f.source = d.target AND f.state IN ('starting', 'ready', 'stopping')
        JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
        LEFT JOIN dispatch_contexts c ON c.id = f.dispatch_id
        WHERE d.source = ? AND d.target <> d.source
-         AND unixepoch(w.created_at) * 1000 <= d.last_at + ${WORKER_DOCK_RELATION_WINDOW_MS}`
+         AND unixepoch(w.created_at) * 1000 <= ${workerDockRelationCountsUntilSql('d', 'o.ended_at')}`
 
 /** Running workers of the chats `source` handed work to that its relations count (before aging). */
 function readCandidates(db: OrchestrationDb, source: string): Candidate[] {

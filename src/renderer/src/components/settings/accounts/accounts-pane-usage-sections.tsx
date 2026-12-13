@@ -1,5 +1,6 @@
 import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getAccountsCopilotSearchEntries } from './accounts-copilot-search'
 import { getAccountsDeepSeekBalanceRowSearchEntry } from './accounts-deepseek-search'
@@ -94,7 +95,12 @@ export function renderAccountsUsageSections(options: {
         />
       ) : null
     ) : null,
-    matchesSettingsSearch(searchQuery, getAccountsZcodePlanSearchEntries()) ? (
+    matchesSettingsSearch(
+      searchQuery,
+      getAccountsZcodePlanSearchEntries({
+        includeCliSetup: !isWebClientLocation() && !isRemoteAccountScope
+      })
+    ) ? (
       <ZcodePlanAccountsSection
         key={`zcode:${accountOwnerKey}`}
         host={usageCredentialHost}

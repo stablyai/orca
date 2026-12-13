@@ -43,6 +43,8 @@ const WORKER_ENV_ALLOWLIST = [
   // Windows profile folders (paths, not credentials): the `orca` CLI finds the running app under %APPDATA%.
   'APPDATA',
   'LOCALAPPDATA',
+  // Windows OpenSSH exits at startup without %ProgramData%.
+  'PROGRAMDATA',
   // The profile Orca runs from (a path, not a credential), so a worker's `orca` CLI reaches this app.
   'ORCA_USER_DATA_PATH',
   // The user's TLS trust settings (paths and a flag, not credentials), so corporate CAs verify

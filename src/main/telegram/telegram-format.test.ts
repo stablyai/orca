@@ -10,6 +10,21 @@ import {
 } from './telegram-format'
 
 describe('telegram-format', () => {
+  it('keeps prose after a tilde-fenced block in the reply document caption', () => {
+    const markdown = [
+      'Summary before.',
+      '',
+      '~~~sh',
+      'echo sample\n'.repeat(12),
+      '~~~',
+      '',
+      'Next: check results.'
+    ].join('\n')
+    expect(buildReplyDocumentSummary(markdown, 80)).toBe(
+      'Summary before. [code block] Next: check results.'
+    )
+  })
+
   it('escapes HTML, formats inline markdown, rejects unsafe URL schemes, and converts tables into phone cards', () => {
     expect(escapeTelegramHtml('<script>&"test"</script>')).toBe(
       '&lt;script&gt;&amp;"test"&lt;/script&gt;'

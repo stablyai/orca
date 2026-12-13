@@ -40,24 +40,35 @@ const QWEN_UPDATE_COMMAND_SINCE = '0.20.0'
 // Below 2.0.0 is the archived Python CLI, which Kimi Code replaces rather than updates.
 const KIMI_CODE_SINCE = '2.0.0'
 
+function homebrewOwner(realPath: string): { keg: string; cask: boolean } | null {
+  const owner = /\/(Caskroom|Cellar)\/([^/]+)\//.exec(realPath.replaceAll('\\', '/'))
+  return owner ? { keg: owner[2], cask: owner[1] === 'Caskroom' } : null
+}
+
 // Only the agent's own keg counts: a mise or Volta shim on PATH resolves into that manager's keg.
 function homebrewUpgradeCommand(keg: string, realPath: string): string | null {
-  const owner = /\/(Caskroom|Cellar)\/([^/]+)\//.exec(realPath.replaceAll('\\', '/'))
-  return owner?.[2] === keg
-    ? `brew upgrade ${owner[1] === 'Caskroom' ? '--cask ' : ''}${keg}`
-    : null
+  const owner = homebrewOwner(realPath)
+  return owner?.keg === keg ? `brew upgrade ${owner.cask ? '--cask ' : ''}${keg}` : null
+}
+
+// `claude-code` follows Claude's stable channel and `claude-code@latest` its latest one.
+const CLAUDE_CASKS = new Set(['claude-code', 'claude-code@latest'])
+
+export function claudeHomebrewCask(realPath: string): string | null {
+  const owner = homebrewOwner(realPath)
+  return owner?.cask && CLAUDE_CASKS.has(owner.keg) ? owner.keg : null
 }
 
 // The CLI's own update only prints the package manager's command for an install it owns.
 const packageManagerPlan = (command: string | null): AgentCliUpdatePlan | null =>
   command ? { runnable: false, command } : null
 
-// The `claude-code` cask follows Claude's stable channel rather than the one Orca compares
-// against, so it keeps `claude update`, which names the brew command or the `@latest` cask.
+// `claude update` only names the brew or winget command for these installs.
 function claudeUpdatePlan(_installed: string, realPath: string): AgentCliUpdatePlan {
+  const cask = claudeHomebrewCask(realPath)
   const command = /Microsoft[/\\]WinGet[/\\]Packages[/\\]Anthropic\.ClaudeCode_/i.test(realPath)
     ? 'winget upgrade Anthropic.ClaudeCode'
-    : homebrewUpgradeCommand('claude-code@latest', realPath)
+    : cask && `brew upgrade --cask ${cask}`
   return packageManagerPlan(command) ?? { runnable: true, args: ['update'] }
 }
 
@@ -86,8 +97,13 @@ function isUnifiedGrokBinary(realPath: string): boolean {
 const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDefinition> = {
   claude: {
     // Over an npm install `claude update` installs npm's tag for the channel, which can lag Claude's own release.
-    latest: (_installed, realPath) =>
-      isNpmInstall(realPath) ? { kind: 'claude-npm' } : { kind: 'claude' },
+    latest: (_installed, realPath) => {
+      const cask = claudeHomebrewCask(realPath)
+      if (cask) {
+        return { kind: 'homebrew-cask', cask }
+      }
+      return isNpmInstall(realPath) ? { kind: 'claude-npm' } : { kind: 'claude' }
+    },
     plan: claudeUpdatePlan
   },
   codex: {

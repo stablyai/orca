@@ -19,7 +19,11 @@ export type LinearIssueData =
   | null
   | LinearIssue[]
   | LinearCollectionResult<LinearIssue>
-export function openLinearIssueRead<T extends LinearIssueData>(args: {
+export function openLinearIssueRead<T extends LinearIssueData>({
+  seed,
+  cached,
+  ...args
+}: {
   scope: LinearReadScope
   workspaceId?: string | null
   identifier?: string
@@ -32,8 +36,8 @@ export function openLinearIssueRead<T extends LinearIssueData>(args: {
   remove: () => void
   onSettled?: (data: T | undefined, error?: unknown) => void
 }): LinearIssueRead<T> & { force: () => void; abandon: () => void; contextKey: string } {
-  let view: LinearIssueView<T> = { kind: 'loading', data: args.seed }
-  let warm = args.seed
+  let view: LinearIssueView<T> = { kind: 'loading', data: seed }
+  let warm = seed
   let attempt: object | null = null
   let active = true
   let needsReplacement = false
@@ -52,6 +56,7 @@ export function openLinearIssueRead<T extends LinearIssueData>(args: {
     }
     active = false
     attempt = null
+    warm = null
     view = { kind: 'abandoned', data: null }
     const scoped = reads.get(args.scope.contextKey)
     scoped?.delete(lifecycle)
@@ -253,16 +258,16 @@ export function openLinearIssueRead<T extends LinearIssueData>(args: {
       return lease
     }
   }
-  if (args.cached === undefined) {
+  if (cached === undefined) {
     start(false)
   } else {
-    const reconciled = reconcile(args.cached)
+    const reconciled = reconcile(cached)
     needsReplacement = hasCandidates()
-    warm = reconciled ?? args.cached
+    warm = reconciled ?? cached
     view =
       reconciled === null && needsReplacement
         ? { kind: 'loading', data: warm }
-        : { kind: 'data', data: reconciled ?? args.cached }
+        : { kind: 'data', data: reconciled ?? cached }
   }
   return read
 }

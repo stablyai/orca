@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
 import type React from 'react'
-import { useAppStore } from '../../../store/index'
 import { signInToClaudeAccount } from '@/lib/provider-accounts/claude-account-sign-in'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
 import { TriangleAlert } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 /** Runs one account's hidden re-authentication at a time and reloads the rows after it lands. */
 export function useClaudeAccountSignIn(
@@ -52,8 +52,8 @@ export function useOpenClaudeAccountSettings(
   runtimeTarget: RuntimeClientTarget,
   nativeAccounts: boolean
 ): () => void {
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   return () => {
     openSettingsTarget({
       pane: 'accounts',

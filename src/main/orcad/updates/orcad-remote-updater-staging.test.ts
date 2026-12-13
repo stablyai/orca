@@ -580,24 +580,34 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     const profile = await profileAfterTwoUpdates()
     const controller = new AbortController()
     const pidFile = join(profile.userDataPath, 'listing-pid')
+    const listingSent = Promise.withResolvers<void>()
+    const isSlotListing = (command: string): boolean =>
+      command.includes(`found=$(find "$base" -mindepth 1 -maxdepth 1 -type d -name 'orcad-*'`)
     // The slot listing hangs the way a stuck filesystem would; only the transport can cancel it.
     const conn = observedTransport(createLocalOrcadHostTransport(), {
+      work: (command) => isSlotListing(command) && listingSent.resolve(),
       rewrite: (command) =>
-        command.includes('__ORCA_RELAY_GC_FIND_STATUS__')
-          ? `echo $$ > '${pidFile}'; sleep 600; ${command}`
-          : command
+        isSlotListing(command) ? `echo $$ > '${pidFile}'; sleep 600; ${command}` : command
     })
 
     const outcome = profile.gc({ conn, signal: controller.signal }).then(
       () => 'finished',
       (error: Error) => error.name
     )
-    const pid = await vi
-      .waitFor(async () => {
-        const value = Number((await readFile(pidFile, 'utf8')).trim())
-        expect(value).toBeGreaterThan(0)
-        return value
+    // gc runs other host commands first, so poll for the pid only once the listing is sent.
+    const pid = await Promise.race([
+      listingSent.promise,
+      outcome.then((result) => {
+        throw new Error(`gc ${result} before its slot listing`)
       })
+    ])
+      .then(() =>
+        vi.waitFor(async () => {
+          const value = Number((await readFile(pidFile, 'utf8')).trim())
+          expect(value).toBeGreaterThan(0)
+          return value
+        })
+      )
       // A failed wait must not leave the hung listing behind.
       .finally(() => controller.abort())
 

@@ -43,6 +43,7 @@ import type { BrowserPageEditCommand } from '../assemble-chrome/context-menu/bro
 
 export function useRemoteBrowserPageKeyboard({
   pickerAvailable,
+  onGrabToggle,
   runtimeTarget,
   lifecycle,
   runtimeWorktree,
@@ -58,6 +59,7 @@ export function useRemoteBrowserPageKeyboard({
   readSelectPopupAfterKey
 }: {
   pickerAvailable: boolean
+  onGrabToggle?: () => void
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
   lifecycle: RemoteBrowserStreamLifecycle
   runtimeWorktree: string
@@ -222,22 +224,30 @@ export function useRemoteBrowserPageKeyboard({
     ) {
       return
     }
-    // The annotate chord arms the picker here; typing it into the page too would double-act.
-    if (
+    const shortcutPlatform = getShortcutPlatform()
+    const keybindings = useAppStore.getState().keybindings
+    const clipboardCommand = getNativeClipboardChordCommand(event, shortcutPlatform === 'darwin')
+    const matchesGrab =
       pickerAvailable &&
       keybindingMatchesAction(
+        'browser.grabElement',
+        event.nativeEvent,
+        shortcutPlatform,
+        keybindings
+      )
+    // The annotate and non-copy grab chords arm the picker here; typing them into the page too would double-act.
+    if (
+      pickerAvailable &&
+      (keybindingMatchesAction(
         'browser.annotateElement',
         event.nativeEvent,
-        getShortcutPlatform(),
-        useAppStore.getState().keybindings
-      )
+        shortcutPlatform,
+        keybindings
+      ) ||
+        (matchesGrab && !clipboardCommand))
     ) {
       return
     }
-    const clipboardCommand = getNativeClipboardChordCommand(
-      event,
-      getShortcutPlatform() === 'darwin'
-    )
     // Why: forwarding the chord would paste the host's clipboard; the native paste event carries ours.
     if (clipboardCommand === 'paste') {
       return
@@ -253,7 +263,9 @@ export function useRemoteBrowserPageKeyboard({
           method: 'clipboardCommand',
           command: clipboardCommand,
           chord,
-          fallbackKey: shortcut
+          fallbackKey: shortcut,
+          onGrabEligible:
+            matchesGrab && clipboardCommand === 'copy' && !event.repeat ? onGrabToggle : undefined
         })
       ) {
         event.preventDefault()

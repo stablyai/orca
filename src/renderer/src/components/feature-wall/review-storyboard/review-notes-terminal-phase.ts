@@ -1,4 +1,5 @@
 import { NOTE_TARGETS } from './review-migration-scenario'
+import { translate } from '@/i18n/i18n'
 
 export type TerminalPhaseContext = {
   term: HTMLDivElement
@@ -9,18 +10,27 @@ export type TerminalPhaseContext = {
 }
 
 export function resetTerminal(term: HTMLDivElement): void {
-  setLineHTML(term, '[data-term-line-start]', '')
-  setLineHTML(term, '[data-term-line-loaded]', '')
-  setLineHTML(term, '[data-term-line-ack-0]', '')
-  setLineHTML(term, '[data-term-line-ack-1]', '')
-  setLineHTML(term, '[data-term-line-tail]', '')
+  clearLine(term, '[data-term-line-start]')
+  clearLine(term, '[data-term-line-loaded]')
+  clearLine(term, '[data-term-line-ack-0]')
+  clearLine(term, '[data-term-line-ack-1]')
+  clearLine(term, '[data-term-line-tail]')
 }
 
-function setLineHTML(term: HTMLDivElement, selector: string, html: string): void {
+function clearLine(term: HTMLDivElement, selector: string): void {
   const el = term.querySelector<HTMLDivElement>(selector)
   if (el) {
-    el.innerHTML = html
+    el.replaceChildren()
   }
+}
+
+function createSpan(className: string, text?: string): HTMLSpanElement {
+  const span = document.createElement('span')
+  span.className = className
+  if (text !== undefined) {
+    span.textContent = text
+  }
+  return span
 }
 
 async function typeInto(
@@ -52,7 +62,11 @@ export async function runTerminalPhase(ctx: TerminalPhaseContext): Promise<void>
   }
   const startEl = term.querySelector<HTMLDivElement>('[data-term-line-start]')
   if (startEl) {
-    startEl.innerHTML = '<span class="ravs-term-muted">● Claude Code session started</span>'
+    const startedText = translate(
+      'auto.components.feature.wall.WorkbenchAnimatedVisual.431ca9842a',
+      'Claude Code session started'
+    )
+    startEl.replaceChildren(createSpan('ravs-term-muted', `● ${startedText}`))
   }
   await wait(520)
   if (isCancelled()) {
@@ -60,7 +74,15 @@ export async function runTerminalPhase(ctx: TerminalPhaseContext): Promise<void>
   }
   const loadedEl = term.querySelector<HTMLDivElement>('[data-term-line-loaded]')
   if (loadedEl) {
-    loadedEl.innerHTML = `<span class="ravs-term-check">✓</span><span class="ravs-term-muted">Loaded ${NOTE_TARGETS.length} review notes from Orca</span>`
+    const loadedText = translate(
+      'auto.components.feature.wall.reviewStoryboard.loadedNotes',
+      'Loaded {{count}} review notes from Orca',
+      { count: NOTE_TARGETS.length }
+    )
+    loadedEl.replaceChildren(
+      createSpan('ravs-term-check', '✓'),
+      createSpan('ravs-term-muted', loadedText)
+    )
   }
   await wait(520)
   if (isCancelled()) {
@@ -72,7 +94,17 @@ export async function runTerminalPhase(ctx: TerminalPhaseContext): Promise<void>
     const ackSelector = i === 0 ? '[data-term-line-ack-0]' : '[data-term-line-ack-1]'
     const ackEl = term.querySelector<HTMLDivElement>(ackSelector)
     if (ackEl) {
-      ackEl.innerHTML = `  <span class="ravs-term-glyph">•</span><span class="ravs-term-muted">line ${lineNo}</span> ${target.summary}`
+      const lineLabel = translate(
+        'auto.components.feature.wall.reviewStoryboard.lineNumber',
+        'line {{lineNo}}',
+        { lineNo }
+      )
+      ackEl.replaceChildren(
+        document.createTextNode('  '),
+        createSpan('ravs-term-glyph', '•'),
+        createSpan('ravs-term-muted', lineLabel),
+        document.createTextNode(` ${target.summary}`)
+      )
       await wait(360)
       if (isCancelled()) {
         return
@@ -81,10 +113,21 @@ export async function runTerminalPhase(ctx: TerminalPhaseContext): Promise<void>
   }
   const tail = term.querySelector<HTMLDivElement>('[data-term-line-tail]')
   if (tail) {
-    tail.innerHTML =
-      '<span class="ravs-term-spinner" aria-hidden="true"></span><span class="ravs-term-muted" data-term-tail-text></span>'
+    const spinner = createSpan('ravs-term-spinner')
+    spinner.setAttribute('aria-hidden', 'true')
+    const tailText = createSpan('ravs-term-muted')
+    tailText.setAttribute('data-term-tail-text', '')
+    tail.replaceChildren(spinner, tailText)
   }
-  await typeInto(ctx, '[data-term-tail-text]', 'Fixing both issues...', 14)
+  await typeInto(
+    ctx,
+    '[data-term-tail-text]',
+    translate(
+      'auto.components.feature.wall.reviewStoryboard.fixingBothIssues',
+      'Fixing both issues...'
+    ),
+    14
+  )
   if (isCancelled()) {
     return
   }

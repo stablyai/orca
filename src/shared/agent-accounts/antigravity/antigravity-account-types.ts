@@ -53,6 +53,9 @@ export type AntigravityAccountState = {
   agyInstalled?: boolean
   /** Host only: new chats run on agy, which isn't signed in yet. Absent from older hosts and WSL. */
   chatAgySignedOut?: boolean
+  /** Host only: agy signs in from the login `agy login` keeps apart in the macOS keychain, which
+   *  Orca can't read, save or switch; `currentAccount` is null with it. */
+  agyUnifiedLogin?: true
   /** Where new Google-account chats run, as the route answered: agy, or Orca's server sign-in.
    *  Absent when the saved method isn't Google account, the route didn't answer in time, on older
    *  hosts and on WSL; Settings shows the Google sign-in choice only where it is present. */
