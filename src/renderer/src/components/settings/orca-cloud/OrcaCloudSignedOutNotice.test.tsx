@@ -12,11 +12,11 @@ import type { OrcaProfileAuthStatus } from '../../../../../shared/orca-profiles/
 vi.mock('@/components/orca-profiles/use-orca-profile-auth-status-refresh', () => ({
   useOrcaProfileAuthStatusRefresh: () => {}
 }))
-vi.mock('./cloud-skills/OrcaCloudSkillsPane', () => ({
-  OrcaCloudSkillsPane: () => <div data-testid="skills-page">Skills page</div>
+vi.mock('../cloud-secrets/CloudSecretsSection', () => ({
+  CloudSecretsSection: () => <div data-testid="secrets-page">Secrets page</div>
 }))
 
-const { OrcaCloudSkillsSyncPane } = await import('./OrcaCloudSettingsPanes')
+const { OrcaCloudSecretsPane } = await import('./OrcaCloudSettingsPanes')
 const { OrcaCloudSignedOutNotice } = await import('./OrcaCloudSignedOutNotice')
 
 const SIGNED_OUT: OrcaProfileAuthStatus = {
@@ -71,10 +71,10 @@ describe('OrcaCloudSignedOutNotice', () => {
 
   it('shows the same page once signed in', () => {
     useAppStore.setState({ orcaProfileAuthStatus: SIGNED_OUT })
-    render(<OrcaCloudSkillsSyncPane />)
+    render(<OrcaCloudSecretsPane />)
     const notice = host.querySelector('[data-testid="orca-cloud-signed-out"]')
-    expect(notice?.getAttribute('data-scope')).toBe('skills')
-    expect(host.querySelector('[data-testid="skills-page"]')).toBeNull()
+    expect(notice?.getAttribute('data-scope')).toBe('secrets')
+    expect(host.querySelector('[data-testid="secrets-page"]')).toBeNull()
     act(() =>
       useAppStore.setState({
         orcaProfileAuthStatus: {
@@ -91,6 +91,6 @@ describe('OrcaCloudSignedOutNotice', () => {
       })
     )
     expect(host.querySelector('[data-testid="orca-cloud-signed-out"]')).toBeNull()
-    expect(host.querySelector('[data-testid="skills-page"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="secrets-page"]')).not.toBeNull()
   })
 })
