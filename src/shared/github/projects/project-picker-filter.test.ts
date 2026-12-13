@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { filterGitHubProjectPickerProjects } from './github-project-picker-filter'
-import type { GitHubProjectSummary } from '../../../../../shared/github/projects/project-types'
+import { filterGitHubProjectPickerProjects } from './project-picker-filter'
+import type { GitHubProjectSummary } from './project-types'
 
 function project(overrides: Partial<GitHubProjectSummary>): GitHubProjectSummary {
   return {
