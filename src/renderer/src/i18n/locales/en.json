@@ -27367,7 +27367,11 @@
         "openLater2": "Your cloud workspace started, but this computer couldn’t open it yet. Try again, or open it later from Open cloud workspace…",
         "branchFailed": "Couldn’t create a branch for this workspace, so no agent was started."
       },
-      "agentLabel": "Agent"
+      "agentLabel": "Agent",
+      "orcaCloudLaunchFacts": {
+        "sleepsDetached": "Sleeps after {{idle}} min idle, or {{detached}} min once Orca is closed",
+        "sleeps": "Sleeps after {{idle}} min idle"
+      }
     },
     "JiraIssueWorkspace": {
       "pendingChange": "Another issue change is in progress."
