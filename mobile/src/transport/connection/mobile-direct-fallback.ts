@@ -79,6 +79,10 @@ export class MobileDirectFallback {
       return
     }
     this.held = held
+    if (this.logical.getState() === 'connected') {
+      this.evaluate(true)
+      return
+    }
     if (!this.exhausted) {
       return
     }
@@ -144,7 +148,8 @@ export class MobileDirectFallback {
       return
     }
     if (state === 'connected') {
-      if (path === this.remotePath && this.probing?.returning) {
+      const recheckLan = this.held && path === this.remotePath && this.lanEndpoints.length > 0
+      if (recheckLan && this.probing?.returning) {
         this.exhausted = false
         this.resumeRelay = null
         return
@@ -153,7 +158,7 @@ export class MobileDirectFallback {
       if (path === 'lan') {
         this.preferredLan = this.logical.getActiveEndpoint?.() ?? this.preferredLan
         this.nextLan = 0
-      } else if (path === this.remotePath && this.lanEndpoints.length) {
+      } else if (recheckLan) {
         this.schedule(refresh ? 0 : RECHECK_LAN_MS)
       }
       return
@@ -250,7 +255,7 @@ export class MobileDirectFallback {
     }
     this.probing = null
     if (this.logical.getState() === 'connected') {
-      this.schedule(RECHECK_LAN_MS)
+      this.evaluate()
       return
     }
     this.exhausted = true

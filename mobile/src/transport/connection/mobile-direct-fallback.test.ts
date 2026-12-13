@@ -97,6 +97,39 @@ describe('ordered direct routes on one paired host', () => {
     }
   )
 
+  it('keeps the remote connection when released before or during a LAN recheck', async () => {
+    vi.useFakeTimers()
+    const logical = createStableLogicalRpcClient(new FakeSession('connected'), 'fallback')
+    let lan = new FakeSession('connected')
+    const fallback = new MobileDirectFallback(logical, primary, remoteEndpoint, () => lan)
+    try {
+      fallback.setHeld(false)
+      await vi.runOnlyPendingTimersAsync()
+      expect(logical.getActivePath()).toBe('fallback')
+
+      lan = new FakeSession('handshaking')
+      fallback.setHeld(true)
+      await vi.advanceTimersByTimeAsync(0)
+      fallback.setHeld(false)
+      lan.publishState('connected')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(logical.getActivePath()).toBe('fallback')
+
+      lan = new FakeSession('connected')
+      fallback.onNetworkHint()
+      await vi.runOnlyPendingTimersAsync()
+      expect(logical.getActivePath()).toBe('fallback')
+      expect(logical.getState()).toBe('connected')
+
+      fallback.setHeld(true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(logical.getActivePath()).toBe('lan')
+    } finally {
+      fallback.stop()
+      logical.close()
+    }
+  })
+
   it('starts with a gateway alone and only switches to an authenticated advertised LAN', async () => {
     vi.useFakeTimers()
     const remote = new FakeSession('handshaking')
