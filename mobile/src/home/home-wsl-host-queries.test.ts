@@ -5,6 +5,8 @@ import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import {
   MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY,
+  MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY,
+  MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY
 } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
@@ -24,6 +26,7 @@ vi.mock('../worktree/execution-hosts/relay-hosts-feed', () => ({
 }))
 
 const { homeWslHostRowsQuery, homeWslHostsQuery } = await import('./home-wsl-host-queries')
+const { HOME_ROWS_TOO_LARGE } = await import('./home-wsl-host-agents')
 const { hostObserverOptions } = await import('../query/host-query')
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fetch hands the client only to the mocked status and host reads.
@@ -80,6 +83,36 @@ describe('Home WSL host reads', () => {
       expect(readHosts).not.toHaveBeenCalled()
     }
   )
+
+  it('lists no paired servers from a desktop that would re-read one too large for a reply', async () => {
+    status.capabilities = [...relaying, MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY]
+    const wsl = host('runtime:wsl', { wsl: { distro: 'Ubuntu' } })
+    readHosts.mockResolvedValueOnce([wsl, host('runtime:paired-mac')])
+    expect(await homeWslHostsQuery.fetch(client, { exec: 'local' }, {}, undefined, read)).toEqual([
+      wsl
+    ])
+  })
+
+  it('lists paired servers too from a desktop that reads them by server delta', async () => {
+    status.capabilities = [
+      ...relaying,
+      MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY,
+      MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY
+    ]
+    const wsl = host('runtime:wsl', { wsl: { distro: 'Ubuntu' } })
+    const paired = host('runtime:paired-mac')
+    readHosts.mockResolvedValueOnce([
+      wsl,
+      paired,
+      host('runtime:offline-mac', { health: 'disconnected' }),
+      host('runtime:old-mac', { rowChanges: undefined }),
+      host('runtime:outdated-mac', { relay: 'update-needed' })
+    ])
+    expect(await homeWslHostsQuery.fetch(client, { exec: 'local' }, {}, undefined, read)).toEqual([
+      wsl,
+      paired
+    ])
+  })
 
   it('lists only the desktop’s own WSL hosts that are up and announce their rows', async () => {
     status.capabilities = relaying
@@ -166,5 +199,24 @@ describe('Home WSL host reads', () => {
     expect(observer.shouldFetchOnWindowFocus()).toBe(true)
     stop()
     queryClient.clear()
+  })
+
+  it('answers too large, not an error, when the desktop no longer reads the server', async () => {
+    const sendRequest = vi.fn(async () => ({
+      ok: true,
+      result: { worktrees: null, tooLarge: true }
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rows read only sends requests on its client.
+    const rowsClient = { sendRequest, getState: () => 'connected' } as unknown as RpcClient
+    const rows = await homeWslHostRowsQuery.fetch(
+      rowsClient,
+      { exec: 'runtime:big-mac' },
+      {},
+      undefined,
+      read
+    )
+    expect(rows).toBe(HOME_ROWS_TOO_LARGE)
+    // Home never asks a desktop to retry: only opening the host screen does.
+    expect(JSON.stringify(sendRequest.mock.calls)).not.toContain('retryTooLarge')
   })
 })

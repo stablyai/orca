@@ -297,6 +297,7 @@ export function concentricRadius(parentRadius: number, inset: number): number {
 // One size, leading and weight per text role; colour stays at the call site. rowTitle's weight comes from the row.
 export const type = {
   pageTitle: { fontSize: 24, lineHeight: 30, fontWeight: '700', letterSpacing: -0.3 },
+  homeTabTitle: { fontSize: 22, lineHeight: 26, fontWeight: '600', letterSpacing: -0.35 },
   detailTitle: { fontSize: 18, lineHeight: 24, fontWeight: '600', letterSpacing: -0.2 },
   navTitle: { fontSize: 16, lineHeight: 20, fontWeight: '600' },
   navSubtitle: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
@@ -309,7 +310,9 @@ export const type = {
   meta: { fontSize: 12, lineHeight: 16, fontWeight: '400', fontVariant: ['tabular-nums'] },
   body: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
   chatBody: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
-  chatMeta: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
+  /** Update, mail, tool and working rows in a chat. */
+  chatRow: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
+  chatMeta: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
   /** Chat Markdown headings; `##` is detailTitle. */
   chatHeading1: { fontSize: 20, lineHeight: 26, fontWeight: '600', letterSpacing: -0.2 },
   chatHeading3: { fontSize: 16, lineHeight: 22, fontWeight: '600' },

@@ -4,6 +4,7 @@ import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-a
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { finishProjectAddWithDefaultCheckout } from './project-added-default-checkout'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { appStoreActions } from '@/store/actions'
 
 type ProjectAddedModalData = {
   repoId?: string
@@ -13,10 +14,10 @@ type ProjectAddedModalData = {
 export default function ProjectAddedDialog(): null {
   const activeModal = useAppStore((s) => s.activeModal)
   const modalData = useAppStore((s) => s.modalData as ProjectAddedModalData)
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const repos = useAppStore((s) => s.repos)
-  const fetchReposForAllHosts = useAppStore((s) => s.fetchReposForAllHosts)
-  const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
+  const fetchReposForAllHosts = appStoreActions.fetchReposForAllHosts
+  const fetchWorktrees = appStoreActions.fetchWorktrees
   const handoffRunRef = useRef(0)
   const pendingRepoHydrationRef = useRef<string | null>(null)
 

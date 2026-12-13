@@ -46,6 +46,7 @@ import {
   chooseInitialContinuationAgent,
   isContinuationAgentAllowed
 } from './agent-session-continuation-selection'
+import { appStoreActions } from '@/store/actions'
 
 type AgentSessionContinuationDialogProps = {
   open: boolean
@@ -69,7 +70,7 @@ export function AgentSessionContinuationDialog({
   const agentFieldRef = useRef<HTMLDivElement>(null)
   const contextLabelId = useId()
   const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const handleSetDefaultAgent = useCallback(
     (next: TuiAgent | 'blank'): void => {
       void updateSettings(buildDefaultAgentSettingsUpdate(next))
@@ -111,8 +112,7 @@ export function AgentSessionContinuationDialog({
   const observation = useAgentMenuObservation(
     workspace ? { workspace, launchCwd: request?.initialCwd } : null,
     open && Boolean(request),
-    detectionTarget,
-    { wakeOnOpen: true }
+    detectionTarget
   )
   const { detectedIds, detectionFailed } = observation.detection
   const detecting =
@@ -234,6 +234,7 @@ export function AgentSessionContinuationDialog({
           )
         : {}),
       launchSource: request.launchSource,
+      ...(request.replacedSessionId ? { replacedSessionId: request.replacedSessionId } : {}),
       signal
     })
     setStartingFor((current) => (current === start ? null : current))

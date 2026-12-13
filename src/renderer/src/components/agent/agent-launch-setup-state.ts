@@ -23,6 +23,7 @@ import {
   agentPickerEntryOptions,
   agentPickerModels
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
+import type { AgentDedicatedChoices } from '../../../../shared/agent-launch/choices/agent-launch-choices'
 import {
   agentPickerEffectiveChoices,
   type AgentPickerDraft,
@@ -111,6 +112,33 @@ export function agentLaunchSetupState(
       argumentsKnown,
       effortDefault
     })
+  }
+}
+
+/** Effective choices plus the checked model and known option values the setup pane shows. */
+export function agentLaunchSetupShownChoices(
+  entry: AgentPickerEntry,
+  draft: AgentPickerDraft
+): AgentDedicatedChoices {
+  const effective = agentPickerEffectiveChoices(entry, draft)
+  const state = agentLaunchSetupState(entry, draft)
+  const options: Record<string, string> = { ...effective.options }
+  for (const row of state.optionRows) {
+    if (row.valueSource === 'unknown') {
+      continue
+    }
+    const value =
+      row.kind.type === 'boolean' ? String(row.kind.currentValue) : row.kind.currentValue
+    if (value !== undefined && value !== 'arguments' && value !== TEXT_ACTION_DEFAULT_MODEL) {
+      options[row.id] = value
+    }
+  }
+  return {
+    ...effective,
+    ...(state.currentModel !== undefined && state.currentModel !== TEXT_ACTION_DEFAULT_MODEL
+      ? { model: state.currentModel }
+      : {}),
+    ...(Object.keys(options).length > 0 ? { options } : {})
   }
 }
 

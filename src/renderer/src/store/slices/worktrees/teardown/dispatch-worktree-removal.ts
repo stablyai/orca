@@ -11,9 +11,9 @@ import type { RemoveWorktreeOptions } from './worktree-removal-options'
 import { warnIfDetachedCommitsNotSaved } from './unsaved-detached-commits-toast'
 import type { WorktreeSliceGet } from '../listing/worktree-slice-types'
 import {
+  getUnfinishedWorktreeRemovalError,
   isWorktreeRemovalReplyLost,
-  settleLostWorktreeRemovalReply,
-  UNFINISHED_WORKTREE_REMOVAL_ERROR
+  settleLostWorktreeRemovalReply
 } from './host-worktree-removal-state'
 import {
   readStructuredSessionTeardownRefusal,
@@ -80,7 +80,7 @@ function readWorktreeRemovalReply(
   }
   // Malformed proof is no proof: a plain failure, never a session reason and never a lost reply.
   throw new Error(
-    typeof reply.message === 'string' ? reply.message : UNFINISHED_WORKTREE_REMOVAL_ERROR
+    typeof reply.message === 'string' ? reply.message : getUnfinishedWorktreeRemovalError()
   )
 }
 

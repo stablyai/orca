@@ -29,6 +29,7 @@ import { createPtyTabBindingSelector, withPtyTabBindings } from './pty/resource-
 import { useResourceMemorySnapshot } from './use-resource-memory-snapshot'
 import { trackResourceManagerOpen } from './resource-manager-open-request'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 let lastSelectedResourceTab: 'resources' | 'ptys' | 'commands' = 'resources'
 
@@ -39,16 +40,16 @@ export function useResourceUsageStatusController() {
   const snapshot = useAppStore((s) => s.memorySnapshot)
   const memorySnapshotError = useAppStore((s) => s.memorySnapshotError)
   const workspaceSessionReady = useAppStore((s) => s.workspaceSessionReady)
-  const setActiveView = useAppStore((s) => s.setActiveView)
-  const openModal = useAppStore((s) => s.openModal)
-  const openSpacePage = useAppStore((s) => s.openSpacePage)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const setActiveView = appStoreActions.setActiveView
+  const openModal = appStoreActions.openModal
+  const openSpacePage = appStoreActions.openSpacePage
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const activeView = useAppStore((s) => s.activeView)
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const workspaceSpaceScannedAt = useAppStore((s) => s.workspaceSpaceAnalysis?.scannedAt ?? null)
   const workspaceSpaceScanning = useAppStore((s) => s.workspaceSpaceScanning)
 
   const [open, setOpen] = useState(false)
+  const activeWorktreeId = useAppStore((s) => (open ? s.activeWorktreeId : null))
   const [selectedTab, setSelectedTabState] = useState(lastSelectedResourceTab)
   useEffect(() => (open ? trackResourceManagerOpen() : undefined), [open])
   const setSelectedTab = (tab: string): void => {
@@ -61,7 +62,6 @@ export function useResourceUsageStatusController() {
   const windowVisible = useResourceViewVisible()
   const resourceViewActive = windowVisible && open && selectedTab === 'resources'
   const ptyViewActive = windowVisible && open && selectedTab === 'ptys'
-  const commandViewActive = windowVisible && open && selectedTab === 'commands'
   const viewActive = resourceViewActive || ptyViewActive
   const fetchSnapshot = useResourceMemorySnapshot(resourceViewActive)
   const localPtyInventory = useResourceSessionInventory(workspaceSessionReady, ptyViewActive, true)
@@ -281,7 +281,7 @@ export function useResourceUsageStatusController() {
     selectedTab,
     setSelectedTab,
     ptyViewActive,
-    commandViewActive,
+    commandViewActive: windowVisible && open && selectedTab === 'commands',
     resourceViewActive,
     localPtyInventory,
     resourcesObservedAt,

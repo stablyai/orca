@@ -1,5 +1,6 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../../shared/bot-types'
+import type { BotRequestCardReading } from '../../../../shared/bots/bot-request-card'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   PairedServerAskList,
@@ -55,6 +56,7 @@ export function usePairedServerAsks(bot: Bot | null): readonly PairedServerAskCa
 // Every prompt an agent host holds, for the server chats whose asks wait behind them, read per host.
 type HostCards = {
   cards: readonly PairedServerAskCard[]
+  loaded: boolean
   reading: Promise<void> | null
   again: boolean
   listeners: Set<() => void>
@@ -62,12 +64,43 @@ type HostCards = {
 }
 
 const hostCards = new Map<ExecutionHostId, HostCards>()
+const NO_HOST_IDS: readonly ExecutionHostId[] = []
+const NO_HOST_CARDS: ReadonlyMap<ExecutionHostId, readonly PairedServerAskCard[]> = new Map()
+const hostIdsByKey = new Map<string, readonly ExecutionHostId[]>()
+let hostCardsSnapshot: ReadonlyMap<ExecutionHostId, readonly PairedServerAskCard[]> = NO_HOST_CARDS
+
+function publishHostCards(): void {
+  hostCardsSnapshot = new Map([...hostCards].map(([id, entry]) => [id, entry.cards]))
+}
+
+function stableHostList(hostIds: readonly ExecutionHostId[]): readonly ExecutionHostId[] {
+  if (hostIds.length === 0) {
+    return NO_HOST_IDS
+  }
+  const key = hostIds.join('\u0000')
+  let cached = hostIdsByKey.get(key)
+  if (!cached) {
+    if (hostIdsByKey.size > 64) {
+      hostIdsByKey.clear()
+    }
+    cached = [...hostIds]
+    hostIdsByKey.set(key, cached)
+  }
+  return cached
+}
+
+const readHostCardsSnapshot = (): ReadonlyMap<ExecutionHostId, readonly PairedServerAskCard[]> =>
+  hostCardsSnapshot
+const readNoHostCards = (): ReadonlyMap<ExecutionHostId, readonly PairedServerAskCard[]> =>
+  NO_HOST_CARDS
+const subscribeToNothing = (): (() => void) => () => {}
 
 function hostCardsOf(hostId: ExecutionHostId): HostCards {
   let entry = hostCards.get(hostId)
   if (!entry) {
     entry = {
       cards: NO_CARDS,
+      loaded: false,
       reading: null,
       again: false,
       listeners: new Set(),
@@ -90,6 +123,8 @@ function readHostCards(hostId: ExecutionHostId): void {
   entry.reading = callRuntimeRpc(botHostTarget(hostId), 'pairedServerAsks.list', {})
     .then((read) => {
       entry.cards = PairedServerAskList.parse(read).cards
+      entry.loaded = true
+      publishHostCards()
       entry.listeners.forEach((listener) => listener())
     })
     .catch((error: unknown) => {
@@ -122,20 +157,90 @@ function subscribeHostCards(hostId: ExecutionHostId, listener: () => void): () =
   }
 }
 
-/** Whether agent host `hostId` still holds an ask behind a server's prompt (it leaves once let in or
- *  declined); null reads nothing. */
-export function useHeldPairedServerAsk(
+const confirmedDeliveredAsks = new Set<string>()
+
+export type HeldPairedServerAskState = 'unknown' | 'held' | 'delivered'
+
+/** Whether agent host `hostId` holds `messageId` behind a server's prompt, has confirmed
+ *  delivering it into its bot mailbox, or hasn't confirmed either yet; null reads nothing. */
+export function useHeldPairedServerAskState(
   messageId: string | undefined,
   hostId: ExecutionHostId | null
-): boolean {
+): HeldPairedServerAskState {
   const subscribeHost = useCallback(
     (listener: () => void) => (hostId ? subscribeHostCards(hostId, listener) : () => {}),
     [hostId]
   )
-  const readHost = useCallback(
-    (): readonly PairedServerAskCard[] => (hostId ? hostCardsOf(hostId).cards : NO_CARDS),
-    [hostId]
+  const readHeld = useCallback((): 'unknown' | 'held' | 'not-held' => {
+    if (!hostId || messageId === undefined) {
+      return 'unknown'
+    }
+    const entry = hostCardsOf(hostId)
+    if (!entry.loaded) {
+      return 'unknown'
+    }
+    return isPairedServerAskHeld(entry.cards, messageId) ? 'held' : 'not-held'
+  }, [hostId, messageId])
+  const heldState = useSyncExternalStore(subscribeHost, readHeld, readHeld)
+  const key = hostId && messageId ? `${hostId}\u0000${messageId}` : null
+  const [deliveredKey, setDeliveredKey] = useState<string | null>(() =>
+    key && confirmedDeliveredAsks.has(key) ? key : null
   )
-  const cards = useSyncExternalStore(subscribeHost, readHost, readHost)
-  return messageId !== undefined && isPairedServerAskHeld(cards, messageId)
+  const confirmed = key !== null && (deliveredKey === key || confirmedDeliveredAsks.has(key))
+  useEffect(() => {
+    if (!hostId || !messageId || !key || heldState !== 'not-held' || confirmed) {
+      return
+    }
+    if (!readsPairedServerAsks(hostId)) {
+      return
+    }
+    let live = true
+    const check = () =>
+      void callRuntimeRpc<BotRequestCardReading>(botHostTarget(hostId), 'bots.request.outcome', {
+        messageId
+      })
+        .then((result) => {
+          if (!live || result.delivered !== true) {
+            return
+          }
+          if (confirmedDeliveredAsks.size > 512) {
+            confirmedDeliveredAsks.clear()
+          }
+          confirmedDeliveredAsks.add(key)
+          setDeliveredKey(key)
+        })
+        .catch(() => {})
+    check()
+    const stop = onBotsChanged(check, hostId, { kinds: ['chats'] })
+    return () => {
+      live = false
+      stop()
+    }
+  }, [hostId, messageId, key, heldState, confirmed])
+  if (heldState === 'held') {
+    return 'held'
+  }
+  return heldState === 'not-held' && confirmed ? 'delivered' : 'unknown'
+}
+
+/** Held prompts across a chat's receiving agent hosts; subscribes to nothing when empty. */
+export function usePairedServerCardsForHosts(
+  hostIds: readonly ExecutionHostId[]
+): ReadonlyMap<ExecutionHostId, readonly PairedServerAskCard[]> {
+  const stableHostIds = stableHostList(hostIds)
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const stops = stableHostIds.map((hostId) => subscribeHostCards(hostId, listener))
+      return () => {
+        stops.forEach((stop) => stop())
+      }
+    },
+    [stableHostIds]
+  )
+  const active = stableHostIds.length > 0
+  return useSyncExternalStore(
+    active ? subscribe : subscribeToNothing,
+    active ? readHostCardsSnapshot : readNoHostCards,
+    active ? readHostCardsSnapshot : readNoHostCards
+  )
 }

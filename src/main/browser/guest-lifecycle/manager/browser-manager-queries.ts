@@ -126,6 +126,28 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     return this.sessionProfileIdByPageId.get(this.getOwningTabIdForPage(browserTabId)) ?? null
   }
 
+  /** True for a live popup that must be listed as a streamed session tab for paired viewers. */
+  isListedServerPopupPage(browserPageId: string): boolean {
+    const webContentsId = this.resolvePopupPageWebContentsId(browserPageId)
+    return webContentsId !== null && this.isListedAsServerPage(webContentsId)
+  }
+
+  /** Fast O(popups) check used by session-tab notifications to avoid tabList() when no popups exist. */
+  hasListedServerPopupPages(worktreeId?: string): boolean {
+    if (this.popupOwnerContextByGuestId.size === 0) {
+      return false
+    }
+    for (const [guestId, owner] of this.popupOwnerContextByGuestId) {
+      if (
+        this.isListedAsServerPage(guestId) &&
+        (worktreeId === undefined || this.worktreeIdByTabId.get(owner.browserTabId) === worktreeId)
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
   /** Native popups (OAuth, payment) keep their opener, so agents reach them as pages beside their tab. */
   getPopupPages(): BrowserPopupPage[] {
     const popupWebContentsIds = new Set([

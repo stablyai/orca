@@ -93,7 +93,7 @@ export function providerTimelineSettlement(
         : null
     // Background tasks/subagents outlive turns; only session end proves contact loss.
     const settled =
-      terminalAgentJournalBody(body, end) ??
+      terminalAgentJournalBody(body, end, scope === 'session' ? 'agentEnded' : 'turnEnded') ??
       (scope === 'session' ? lostLiveWorkJournalBody(body, ending?.lostAt) : null)
     const identity = settled ? parseAgentJournalItemKey(itemId) : null
     if (settled && identity) {

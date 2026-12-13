@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { runProcess } from '@orca/process-host'
+import { macDaemonJobLabel } from './macos-daemon-job-label'
 
 const JOB_REMOVAL_TIMEOUT_MS = 3_000
 const JOB_REMOVAL_POLL_MS = 50
@@ -71,4 +72,30 @@ export async function releaseMacDaemonJob(
     () => true,
     () => false
   )
+}
+
+/** Alternate between primary and `-ho` launchd slots; returns null if neither slot is free. */
+export async function pickStagedMacDaemonLabelSuffix(
+  userDataPath: string,
+  protocolVersion: number,
+  primarySuffix?: string
+): Promise<{ suffix: string | undefined } | null> {
+  const standbySuffix = `${primarySuffix ?? 'primary'}-ho`
+  if (process.platform !== 'darwin' || typeof process.getuid !== 'function') {
+    return { suffix: standbySuffix }
+  }
+  const domain = `gui/${process.getuid()}`
+  const primaryService = `${domain}/${macDaemonJobLabel(userDataPath, protocolVersion, primarySuffix)}`
+  const standbyService = `${domain}/${macDaemonJobLabel(userDataPath, protocolVersion, standbySuffix)}`
+  const [primaryState, standbyState] = await Promise.all([
+    readMacDaemonJobState(primaryService),
+    readMacDaemonJobState(standbyService)
+  ])
+  if (primaryState === 'missing' || primaryState === 'stopped') {
+    return { suffix: primarySuffix }
+  }
+  if (standbyState === 'missing' || standbyState === 'stopped') {
+    return { suffix: standbySuffix }
+  }
+  return null
 }

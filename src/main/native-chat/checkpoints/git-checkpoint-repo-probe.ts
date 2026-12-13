@@ -1,5 +1,6 @@
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import {
   checkpointWslDistro,
@@ -117,8 +118,21 @@ export async function isLocalGitIndexLocked(
 
 export async function isGitCheckpointRepository(target: CheckpointGitTarget): Promise<boolean> {
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
-  if (!wslDistro && (await resolveLocalGitTopLevel(target.cwd)) === null) {
-    return false
+  if (!wslDistro) {
+    try {
+      const info = await stat(target.cwd)
+      if (!info.isDirectory()) {
+        return false
+      }
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        return false
+      }
+      throw error
+    }
+    if ((await resolveLocalGitTopLevel(target.cwd)) === null) {
+      return false
+    }
   }
   const result = await runCheckpointGit(target, ['rev-parse', '--is-inside-work-tree'], {
     allowNonZeroExit: true

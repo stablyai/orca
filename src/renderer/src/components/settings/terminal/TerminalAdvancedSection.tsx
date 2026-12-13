@@ -17,6 +17,7 @@ import { SettingsRow, SettingsSegmentedControl } from '../form-controls/Settings
 
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { getTerminalWindowsPowershellImplementationSearchEntry } from './platform/terminal-windows-search'
 import { TerminalMacKeyboardSection } from './platform/TerminalMacKeyboardSection'
 import { useTranslate } from '@/i18n/use-translate'
@@ -55,6 +56,7 @@ export function TerminalAdvancedSection({
   isMac
 }: TerminalAdvancedSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const windowsPowerShellEntries = getTerminalWindowsPowershellImplementationSearchEntry()
   const scrollbackRows = normalizeDesktopTerminalScrollbackRows(settings.terminalScrollbackRows)
   const [scrollbackRowsDraft, setScrollbackRowsDraft] = useState(String(scrollbackRows))
   const [prevScrollbackRows, setPrevScrollbackRows] = useState(scrollbackRows)
@@ -117,7 +119,19 @@ export function TerminalAdvancedSection({
           'auto.components.settings.TerminalPane.c3810b2b42',
           'Retained desktop terminal rows.'
         )}
-        keywords={['terminal', 'scrollback', 'rows', 'buffer', 'memory']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
+            {
+              key: 'auto.components.settings.terminal.search.cde233f5da',
+              fallback: 'scrollback'
+            },
+            { key: 'auto.components.settings.terminal.search.rows', fallback: 'rows' },
+            { key: 'auto.components.settings.terminal.search.fffdff40a7', fallback: 'buffer' },
+            { key: 'auto.components.settings.terminal.search.56fff3d113', fallback: 'memory' }
+          ],
+          t
+        )}
       >
         <SettingsRow
           alignTop={scrollbackMode === 'custom'}
@@ -207,7 +221,19 @@ export function TerminalAdvancedSection({
           'settings.terminal.wordSeparators.description',
           'Characters treated as word boundaries for double-click selection, including space.'
         )}
-        keywords={['word', 'separator', 'boundary', 'double-click', 'selection']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.7286cd2566', fallback: 'word' },
+            { key: 'auto.components.settings.terminal.search.d4aeafac10', fallback: 'separator' },
+            { key: 'auto.components.settings.terminal.search.4ed3e239a8', fallback: 'boundary' },
+            {
+              key: 'auto.components.settings.terminal.search.d2a366c7f9',
+              fallback: 'double-click'
+            },
+            { key: 'auto.components.settings.terminal.search.affb14efd4', fallback: 'selection' }
+          ],
+          t
+        )}
       >
         <SettingsRow
           label={wordSeparatorsLabel}
@@ -251,26 +277,14 @@ export function TerminalAdvancedSection({
       </SearchableSetting>
 
       {showWindowsPowerShellImplementation &&
-      matchesSettingsSearch(
-        searchQuery,
-        getTerminalWindowsPowershellImplementationSearchEntry()
-      ) ? (
+      matchesSettingsSearch(searchQuery, windowsPowerShellEntries) ? (
         <SearchableSetting
           title={t('auto.components.settings.TerminalPane.1be0263c55', 'PowerShell version')}
           description={t(
             'auto.components.settings.TerminalPane.3d88af864d',
             'Choose whether the PowerShell shell option launches Windows PowerShell or PowerShell 7+ for new terminal panes.'
           )}
-          keywords={[
-            'terminal',
-            'windows',
-            'powershell',
-            'pwsh',
-            'powershell 7',
-            'windows powershell',
-            'version',
-            'advanced'
-          ]}
+          keywords={windowsPowerShellEntries[0]?.keywords}
         >
           <SettingsRow
             alignTop

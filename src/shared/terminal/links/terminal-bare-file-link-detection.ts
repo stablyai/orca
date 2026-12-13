@@ -3,7 +3,8 @@ import {
   detectTerminalFileLinkRanges,
   terminalFileLinkRangesOverlap,
   toParsedTerminalFileLink,
-  trimGluedNonAsciiProse
+  trimGluedNonAsciiProse,
+  type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
 import type { ParsedTerminalFileLink, TerminalFileLinkReadings } from './terminal-links'
 
@@ -11,6 +12,7 @@ import type { ParsedTerminalFileLink, TerminalFileLinkReadings } from './termina
 const WORD_TOKEN_REGEX = /[^\s()[\]{}'",;<>|`]+/g
 
 const BARE_FILENAME_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._+-]*$/
+const BARE_LOCATION_BEFORE_CONTENT = /^([^:]+:\d+(?::\d+)?):/
 const MAX_BARE_FILENAME_TOKEN_LENGTH = 120
 
 function looksLikeFilename(token: string): boolean {
@@ -29,6 +31,23 @@ function looksLikeFilename(token: string): boolean {
   return isKnownExtensionlessFilename(token)
 }
 
+function readBareFilenameLink(range: DetectedTerminalFileLinkRange): ParsedTerminalFileLink | null {
+  const link = toParsedTerminalFileLink(range)
+  return link && looksLikeFilename(link.pathText) ? link : null
+}
+
+// grep prints `file:line:match`; test only the prefix against other paths in the match text.
+function readBareLocationPrefix(
+  range: DetectedTerminalFileLinkRange
+): DetectedTerminalFileLinkRange | null {
+  const location = BARE_LOCATION_BEFORE_CONTENT.exec(
+    range.text.slice(0, MAX_BARE_FILENAME_TOKEN_LENGTH + 1)
+  )?.[1]
+  return location
+    ? { text: location, startIndex: range.startIndex, endIndex: range.startIndex + location.length }
+    : null
+}
+
 // Reject obvious prose before filesystem probes while retaining common extensionless project filenames.
 export function detectBareFilenameLinks(
   lineText: string,
@@ -37,21 +56,34 @@ export function detectBareFilenameLinks(
   const links: ParsedTerminalFileLink[] = []
   const guesses: ParsedTerminalFileLink[] = []
   for (const range of detectTerminalFileLinkRanges(lineText, WORD_TOKEN_REGEX)) {
-    if (terminalFileLinkRangesOverlap(range, claimedRanges)) {
+    const claimed = terminalFileLinkRangesOverlap(range, claimedRanges)
+    // A claim from the token's first character also covers any grep location prefix.
+    if (
+      claimed &&
+      terminalFileLinkRangesOverlap({ ...range, endIndex: range.startIndex + 1 }, claimedRanges)
+    ) {
       continue
     }
     // Bound bare-file candidates before parsing; unbroken terminal blobs must not block hover interaction.
-    if (range.text.length > MAX_BARE_FILENAME_TOKEN_LENGTH) {
+    if (!claimed && range.text.length <= MAX_BARE_FILENAME_TOKEN_LENGTH) {
+      const unglued = trimGluedNonAsciiProse(range)
+      const link = readBareFilenameLink(unglued ?? range)
+      if (link) {
+        // `console.log를` is usually prose; only the host's existence check may make it a link.
+        const readings = unglued ? guesses : links
+        readings.push(link)
+        continue
+      }
+    }
+
+    const prefix = readBareLocationPrefix(range)
+    if (!prefix || (claimed && terminalFileLinkRangesOverlap(prefix, claimedRanges))) {
       continue
     }
-    const unglued = trimGluedNonAsciiProse(range)
-    const link = toParsedTerminalFileLink(unglued ?? range)
-    if (!link || !looksLikeFilename(link.pathText)) {
-      continue
+    const link = readBareFilenameLink(prefix)
+    if (link && link.line !== null) {
+      links.push(link)
     }
-    // Why a guess: `console.log를` is usually prose, so only the host's existence check may make it a link.
-    const readings = unglued ? guesses : links
-    readings.push(link)
   }
   return { links, guesses }
 }

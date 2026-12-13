@@ -81,6 +81,14 @@ export const BROWSER_DROP_FILES_RUNTIME_CAPABILITY = 'browser.drop-files.v1' as 
 // Older hosts neither stream page prompts nor relay browser.pagePromptAnswer, so phones don't ask for them without this.
 export const BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY = 'browser.page-prompts.v1' as const
 
+// Older sidecars don't prompt on agent cookie imports/refreshes; orcad checks this before forwarding.
+export const BROWSER_COOKIE_AGENT_APPROVAL_RUNTIME_CAPABILITY =
+  'browser.cookie-agent-approval.v1' as const
+
+// Older sidecars reject streaming on the local Unix socket; orcad checks this before proxying browser.screencast.
+export const BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY =
+  'browser.screencast.local-stream.v1' as const
+
 // Headless, identity, certificate trust, page zoom, site display, stop/hard reload, find in page, profile switch, audio mute and page prompts are host-conditional, so getStatus adds them itself.
 export const BROWSER_RUNTIME_CAPABILITIES = [
   BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
@@ -88,6 +96,7 @@ export const BROWSER_RUNTIME_CAPABILITIES = [
   BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY,
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,
+  BROWSER_COOKIE_AGENT_APPROVAL_RUNTIME_CAPABILITY,
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY,
   BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY,

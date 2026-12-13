@@ -41,6 +41,7 @@ import { BotTemplateDetail } from './BotTemplateDetail'
 import { BotTemplateRow } from './BotTemplateRow'
 import { botTemplateCategoryLabel } from './bot-template-labels'
 import { BotTemplatesEmpty } from './BotTemplatesEmpty'
+import { appStoreActions } from '@/store/actions'
 
 // Below this dialog width the detail column folds away (the @max-[56rem] classes, 896px) and a row opens
 // the detail in place of the list.
@@ -57,7 +58,7 @@ const CATEGORY_ICONS = {
 
 /** Mounted only while `activeModal` is 'bot-templates', so search, scroll and the in-place detail start fresh. */
 export default function BotTemplatesDialog(): React.JSX.Element {
-  const closeModal = useAppStore((state) => state.closeModal)
+  const closeModal = appStoreActions.closeModal
   return (
     <Dialog open onOpenChange={(next) => (next ? null : closeModal())}>
       <BotTemplatesDialogContent onClose={closeModal} />
@@ -73,7 +74,7 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
     typeof state.modalData.templateId === 'string' ? state.modalData.templateId : null
   )
   const lastSelected = useAppStore((state) => state.botTemplateSelected)
-  const remember = useAppStore((state) => state.selectBotTemplate)
+  const remember = appStoreActions.selectBotTemplate
   const botNames = useBots().map((bot) => bot.name)
   const [picked, setPicked] = useState<string | null>(null)
   const [query, setQuery] = useState('')

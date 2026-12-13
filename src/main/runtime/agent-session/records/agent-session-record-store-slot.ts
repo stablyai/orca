@@ -150,12 +150,14 @@ async function openRecordStore(
 ): Promise<OpenedAgentSessionRecordStore> {
   setStage('closing previous journal database')
   await closeAgentSessionRecordStoreDatabase()
-  const { journalDatabase, records } = await openStructuredAgentSessionSqlJournalDatabase({
-    ...location,
-    onStage: setStage,
-    closeFailedOpen: closeAgentSessionRecordStoreDatabase
-  })
+  const { journalDatabase, records: installed } =
+    await openStructuredAgentSessionSqlJournalDatabase({
+      ...location,
+      onStage: setStage,
+      closeFailedOpen: closeAgentSessionRecordStoreDatabase
+    })
   try {
+    const { deletedChats, ...records } = installed
     setStage('reading deleted chats')
     return {
       journalDatabase,
@@ -164,7 +166,7 @@ async function openRecordStore(
         records,
         hostId: location.hostId,
         legacySessionTabIds: location.legacySessionTabIds,
-        deletedChats: await readDeletedChats(journalDatabase),
+        deletedChats: deletedChats ?? (await readDeletedChats(journalDatabase)),
         teammateHomeBots: location.teammateHomeBots
       })
     }

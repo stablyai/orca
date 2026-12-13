@@ -103,6 +103,14 @@ const transforms = {
           const wasm = readFileSync(id.slice(0, -4)).toString('base64')
           return `export default ${JSON.stringify(`data:application/wasm;base64,${wasm}`)}`
         }
+        if (/\/@vscode\/tree-sitter-wasm\/wasm\/[A-Za-z0-9_-]+\.wasm\?url$/.test(normalized)) {
+          const fileName = normalized.slice(normalized.lastIndexOf('/') + 1, -4)
+          return [
+            `import { createRequire } from 'node:module'`,
+            `const require = createRequire(import.meta.url)`,
+            `export default require.resolve(${JSON.stringify(`@vscode/tree-sitter-wasm/wasm/${fileName}`)})`
+          ].join('\n')
+        }
         if (/\/i18n\/locales\/[A-Za-z-]+\.json\?url$/.test(id)) {
           const catalog = readFileSync(id.slice(0, -4)).toString('base64')
           return `export default ${JSON.stringify(`data:application/json;base64,${catalog}`)}`

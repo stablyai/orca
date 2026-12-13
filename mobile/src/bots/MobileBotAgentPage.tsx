@@ -72,7 +72,7 @@ export function MobileBotAgentPage(props: {
     const pickedModel = optionId === 'model' ? value : modelId
     // With no model known, an effort is kept on its own rather than adopting a model.
     const launch = pickedModel
-      ? botLaunchWithPicks(bot.launch, [{ modelId: pickedModel, optionId, value }])
+      ? botLaunchWithPicks(bot.agent, bot.launch, [{ modelId: pickedModel, optionId, value }])
       : botLaunchFromChoices({ options: { ...bot.launch?.options, [optionId]: value } })
     if (launch && JSON.stringify(launch) !== JSON.stringify(bot.launch)) {
       props.onLaunch(launch)

@@ -16,7 +16,7 @@ type PageReport = Message & Record<string, unknown>
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
-function startGuestPage() {
+function startGuestPage(browserTabId: string | (() => string | null) = 'page-1') {
   const guards: (Message & { suspended: boolean })[] = []
   const policies: (Message & { enabled: boolean })[] = []
   const frame = {
@@ -53,7 +53,7 @@ function startGuestPage() {
     }
   }
   const stop = setupGrabShortcutForwarding({
-    browserTabId: 'page-1',
+    browserTabId,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the session and guard use only id, mainFrame, send, isDestroyed, isLoadingMainFrame and events.
     guest: guest as unknown as Electron.WebContents,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the chord only sends to the renderer and checks isDestroyed.
@@ -114,5 +114,21 @@ it('hands a default worktree chord the page reports outside its text fields to t
   fromPage(GRAB_CHORD_REPORT, { token: live.token, revision: live.revision, input })
 
   expect(sent).toEqual([['ui:browserPageTabShortcut', input]])
+  stop()
+})
+
+it('resolves a lazy browserTabId for workspace-doc guests only once its grant page latches', async () => {
+  let boundPageId: string | null = null
+  const { sent, fromPage, goLive, stop } = startGuestPage(() => boundPageId)
+  const live = await goLive()
+
+  const mod = process.platform === 'darwin'
+  const chord = { key: 'c', code: 'KeyC', meta: mod, control: !mod, alt: false, shift: false }
+  fromPage(GRAB_CHORD_REPORT, { token: live.token, revision: live.revision, input: chord })
+  expect(sent).toEqual([])
+
+  boundPageId = 'doc-preview-1'
+  fromPage(GRAB_CHORD_REPORT, { token: live.token, revision: live.revision, input: chord })
+  expect(sent).toEqual([['browser:grabModeToggle', 'doc-preview-1', 'copy']])
   stop()
 })

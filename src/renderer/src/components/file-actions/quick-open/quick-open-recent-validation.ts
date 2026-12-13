@@ -1,6 +1,7 @@
 import { debounceRuntimeFileRequest } from '@/runtime/files/runtime-file-request-debounce'
 import { useEffect, useRef } from 'react'
 import { quickOpenRecentCandidateSet } from '../../../../../shared/quick-open/quick-open-recent-candidates'
+import { quickOpenCandidateMatcher } from '../../../../../shared/quick-open/quick-open-listing-path-filter'
 import {
   cancelRuntimeFileList,
   listRuntimeFiles
@@ -47,7 +48,8 @@ export async function mergeQuickOpenRecentCandidates(args: {
     clearQuickOpenRecentCache(args.cache)
     const controller = new AbortController()
     const requestToken = createBrowserUuid()
-    const requested = new Set(candidates)
+    // The host decides which spellings name a requested file.
+    const isCandidate = quickOpenCandidateMatcher(candidates, { foldsUnicodeSpellings: true })
     let settled = false
     let started = false
     const load = debounceRuntimeFileRequest(200, controller.signal, () => {
@@ -60,7 +62,7 @@ export async function mergeQuickOpenRecentCandidates(args: {
         maxResults: candidates.length
       })
     })
-      .then((paths) => ({ paths: paths.filter((path) => requested.has(path)) }))
+      .then((paths) => ({ paths: paths.filter(isCandidate) }))
       .catch((error: unknown) => ({
         paths: [],
         error: translate(
@@ -93,6 +95,7 @@ export async function mergeQuickOpenRecentCandidates(args: {
   if (args.cancelled() || args.cache.current !== request) {
     return
   }
+  // Exact on purpose: a host that only matches exact spellings must not drop a listed file.
   const requested = new Set(candidates)
   const allowed = new Set(eligible.paths)
   return {

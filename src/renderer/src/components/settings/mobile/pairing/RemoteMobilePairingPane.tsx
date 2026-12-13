@@ -18,6 +18,7 @@ import {
 import { MobilePairingPathOption } from '../../../mobile/pairing/MobilePairingPathOption'
 import { MobilePairingQrSection } from './MobilePairingQrSection'
 import { MobilePairedDevicesSection } from './MobilePairedDevicesSection'
+import { useAutoGenerateMobileQr } from './mobile-qr-auto-generate'
 import { useRemoteMobilePairing } from './use-remote-mobile-pairing'
 import { MOBILE_SETTING_ANCHORS } from '../mobile-pane-search'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -56,6 +57,7 @@ export function RemoteMobilePairingPane({
   const { connectionMode, qrDataUrl, pairingUrl, qrExpiresAt, direct, unavailable, loading } =
     remote
   const generateOffer = remote.generateOffer
+  useAutoGenerateMobileQr(environmentId, ready && verified, () => void generateOffer())
 
   const handleArrowKeys = (event: React.KeyboardEvent): void => {
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {

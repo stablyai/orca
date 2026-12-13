@@ -141,7 +141,9 @@ export async function requestClaudeOAuthEndpoint(
   const accountProxy = account
     ? await readClaudeSettingsProxy(
         account.configDir,
-        client.fetchThroughProxy ? account.networkProxySettings : undefined
+        client.appliesConfiguredProxy !== false && client.fetchThroughProxy
+          ? account.networkProxySettings
+          : undefined
       )
     : null
   if (accountProxy?.httpProxyUrl) {

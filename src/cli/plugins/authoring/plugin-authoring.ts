@@ -20,6 +20,7 @@ import { checkPluginEditors, formatPluginEditorCheck } from './plugin-editor-che
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { PLUGIN_INVALID_CODE } from '../../../shared/plugins/approval/plugin-cli-approval'
 import { formatPluginGrantLines } from '../plugin-grant-lines'
+import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
 
 function optionalString(flags: Map<string, string | boolean>, name: string): string | undefined {
   const value = flags.get(name)
@@ -115,7 +116,7 @@ export const PLUGIN_AUTHORING_HANDLERS: Record<string, CommandHandler> = {
           ? [`  ${created.typeFiles.join(', ')} (generated typings, ignored by Git)`]
           : []),
         ...formatGrants(report),
-        'Next: orca plugin dev load <dir>'
+        `Next: ${resolveInvokedCliCommand()} plugin dev load <dir>`
       ].join('\n')
     )
   },

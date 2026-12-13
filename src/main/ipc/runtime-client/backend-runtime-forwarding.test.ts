@@ -5,6 +5,7 @@ import { BackendPortRpc, type BackendPort } from '../../../shared/backend/backen
 import {
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
+  BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_RPC_LIMITS,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
@@ -43,6 +44,7 @@ vi.mock('electron', () => ({
 }))
 
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
+import { setDefaultProxySessionResolver } from '../../network/electron-default-proxy-session'
 
 function nodePort(port: MessageChannel['port1']): BackendPort {
   return {
@@ -132,6 +134,30 @@ afterEach(() => {
 })
 
 describe('createBackendRuntimeForwarder', () => {
+  it("applies the backend's saved proxy to main's default session", async () => {
+    const applied: { mode?: string; proxyRules?: string }[] = []
+    setDefaultProxySessionResolver(() => ({
+      resolveProxy: async () => 'DIRECT',
+      setProxy: async (config) => {
+        applied.push(config)
+      },
+      closeAllConnections: async () => {}
+    }))
+    const pair = createRpcPair(async () => null)
+    try {
+      await pair.backendRpc.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
+        op: 'proxySettings',
+        httpProxyUrl: 'http://proxy.test:3128',
+        httpProxyBypassRules: ''
+      })
+      expect(applied.at(-1)).toMatchObject({ mode: 'fixed_servers' })
+      expect(applied.at(-1)?.proxyRules).toContain('proxy.test:3128')
+    } finally {
+      pair.closeAll()
+      setDefaultProxySessionResolver(null)
+    }
+  })
+
   it('forwards unary calls and settles mid-call backend death once with backend_unavailable and no replay', async () => {
     let callCount = 0
     let holdStarted!: () => void

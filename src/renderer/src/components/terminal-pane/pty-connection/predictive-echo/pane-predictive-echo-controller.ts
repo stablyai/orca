@@ -14,6 +14,10 @@ import { isPaneReplaying } from '../../snapshots/replay-guard'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { isRemotePredictiveEchoHost, wrapRemoteDrivingWrites } from './remote-echo-host'
 import {
+  readPanePredictiveEchoConfig,
+  subscribePredictiveEchoSettings
+} from './remote-echo-settings-sync'
+import {
   createTerminalPredictiveEchoOverlay,
   type TerminalPredictiveEchoOverlay
 } from './terminal-predictive-echo-overlay'
@@ -50,14 +54,16 @@ export function installPanePredictiveEcho(
   let expiryTimer: ReturnType<typeof setTimeout> | null = null
   let armedDeadlineAt: number | null = null
   let forwardedInputDepth = 0
+  let unsubscribeSettings: (() => void) | null = null
 
-  const computeIsRemote = (): boolean =>
-    isRemotePredictiveEchoHost({
-      executionHostId: session.transport.getExecutionHostId?.() ?? session.executionHostId,
-      connectionId: session.transport.getConnectionId?.() ?? session.ownerContext?.connectionId,
-      runtimeEnvironmentId:
-        session.transport.getRuntimeEnvironmentId?.() ?? session.runtimeEnvironmentId
-    })
+  const readHostParams = () => ({
+    executionHostId: session.transport.getExecutionHostId?.() ?? session.executionHostId,
+    connectionId: session.transport.getConnectionId?.() ?? session.ownerContext?.connectionId,
+    runtimeEnvironmentId:
+      session.transport.getRuntimeEnvironmentId?.() ?? session.runtimeEnvironmentId
+  })
+
+  const computeIsRemote = (): boolean => isRemotePredictiveEchoHost(readHostParams())
 
   let remote = computeIsRemote()
 
@@ -173,19 +179,53 @@ export function installPanePredictiveEcho(
     )
   }
 
+  const applySettings = (): void => {
+    if (disposed || !remote) {
+      return
+    }
+    const next = readPanePredictiveEchoConfig(readHostParams())
+    if (next.mode !== mode) {
+      mode = next.mode
+      if (engine) {
+        applyOverlay(engine.setMode(mode))
+      }
+    }
+    if (next.style !== style) {
+      style = next.style
+      if (engine) {
+        applyOverlay(engine.setStyle(style))
+      }
+    }
+  }
+
+  const syncSettingsSubscription = (): void => {
+    if (remote && !disposed) {
+      applySettings()
+      if (!unsubscribeSettings) {
+        unsubscribeSettings = subscribePredictiveEchoSettings(applySettings)
+      }
+      return
+    }
+    if (unsubscribeSettings) {
+      unsubscribeSettings()
+      unsubscribeSettings = null
+    }
+  }
+
+  syncSettingsSubscription()
+
   const unsubscribeExecutionHost =
     session.transport.onExecutionHostChange?.(() => {
       if (disposed) {
         return
       }
       const nextRemote = computeIsRemote()
-      if (nextRemote === remote) {
-        return
-      }
+      const changed = nextRemote !== remote
       remote = nextRemote
+      syncSettingsSubscription()
       if (!remote) {
         teardownRuntime()
-      } else {
+      } else if (changed) {
         reset()
       }
     }) ?? null
@@ -268,6 +308,8 @@ export function installPanePredictiveEcho(
     reset,
     dispose() {
       disposed = true
+      unsubscribeSettings?.()
+      unsubscribeSettings = null
       unsubscribeExecutionHost?.()
       teardownRuntime()
     }

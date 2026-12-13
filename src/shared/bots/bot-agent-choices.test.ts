@@ -20,6 +20,10 @@ const settled = (
 ): BotAgentMenuModel => ({ state: 'settled', rows, detection: { detectedIds } })
 
 describe('botNewChatAgents', () => {
+  it('lists nothing while the menu is still learning the host', () => {
+    expect(botNewChatAgents({ agent: 'claude' }, { state: 'loading' })).toEqual([])
+  })
+
   it('lists only the agents enabled here, the bot’s own first', () => {
     const model = settled(
       [

@@ -239,12 +239,8 @@ describe('getCachedTerminalGroupGridSizes', () => {
   })
 
   it.each([4, 40])(
-    'a split card with a header gives the same new-tab grid as a single card (padding %ipx)',
+    'preserves the pane header height in the predicted new-tab grid (padding %ipx)',
     (paddingY) => {
-      const single = mountMeasurablePane(14, { paddingY, cardBorder: 8, cardInset: 20 })
-      const singleGrid = getCachedTerminalGroupGridSizes(14)
-      single.cleanup()
-      resetTerminalGroupGridSizesForTests()
       const headed = mountMeasurablePane(14, {
         paddingY,
         headerHeight: 28,
@@ -252,8 +248,12 @@ describe('getCachedTerminalGroupGridSizes', () => {
         cardInset: 20
       })
       try {
-        expect(singleGrid?.groups['group-1']).toBeDefined()
-        expect(getCachedTerminalGroupGridSizes(14)).toEqual(singleGrid)
+        // Host height = 600 - 40 inset - 16 border - (28 header + 2 * paddingY); rows = floor(hostHeight / 16).
+        const expectedRows = Math.floor((600 - 40 - 16 - (28 + 2 * paddingY)) / 16)
+        expect(getCachedTerminalGroupGridSizes(14)?.groups['group-1']).toEqual({
+          cols: 91,
+          rows: expectedRows
+        })
       } finally {
         headed.cleanup()
       }

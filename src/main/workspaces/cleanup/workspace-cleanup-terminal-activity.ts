@@ -1,3 +1,4 @@
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import { inspectPtyProviderProcess } from '../../providers/pty/process-inspection'
 import { worktreePtyOwnership } from '../../providers/pty/worktree-ownership'
@@ -11,11 +12,21 @@ import { isShellProcess } from '../../../shared/agent-status/process/shell-proce
 import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import { isTerminalLeafId, makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { summaryHostId } from './workspace-cleanup-folder-membership'
+import type { WorkspaceCleanupBlocker } from '../../../shared/workspace-cleanup/workspace-cleanup'
+import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 
 export type WorkspaceCleanupTerminalActivity = 'idle' | 'running' | 'unknown'
 
 /** Each pane's agent state from the host's agent rows; a pane with no row has no idle proof. */
 export type WorkspaceCleanupPaneAgentStates = ReadonlyMap<string, AgentStatusState>
+
+export function workspaceCleanupPaneAgentStates(
+  summary: Pick<RuntimeWorktreePsSummary, 'agents'>
+): WorkspaceCleanupPaneAgentStates {
+  return new Map(summary.agents.map((agent) => [agent.paneKey, agent.state]))
+}
 
 export type WorkspaceCleanupTerminalRuntime = {
   listTerminals(
@@ -29,11 +40,10 @@ export type WorkspaceCleanupTerminalRuntime = {
 const TERMINAL_LIST_LIMIT = 10_000
 const PROVIDER_LIST_DEADLINE_MS = 5_000
 
-/** Like the cleanup dialog: an idle shell, or an agent CLI sitting at its prompt, is not running. */
+/** Like the cleanup dialog: an idle shell is not running; an agent CLI needs its pane's finished turn. */
 function classifyInspection(
-  inspection: TerminalProcessInspection,
-  paneAgentState: AgentStatusState | undefined
-): WorkspaceCleanupTerminalActivity {
+  inspection: TerminalProcessInspection
+): WorkspaceCleanupTerminalActivity | 'agent' {
   if (
     isClientOnlyUnverifiableInspection(inspection) ||
     inspection.childProcessEvidence === 'unverifiable'
@@ -44,8 +54,8 @@ function classifyInspection(
   if (!inspection.hasChildProcesses && (!processName || isShellProcess(processName))) {
     return 'idle'
   }
-  // Agent CLIs keep helper children (MCP servers); only its own pane's finished turn proves one is idle.
-  return recognizeAgentProcess(processName) && paneAgentState === 'done' ? 'idle' : 'running'
+  // Agent CLIs keep helper children (MCP servers), so an agent at its prompt and one mid-turn look alike.
+  return recognizeAgentProcess(processName) ? 'agent' : 'running'
 }
 
 async function listWorktreePtyIds(
@@ -84,23 +94,31 @@ async function listWorktreePtyIds(
   return ptyIds
 }
 
-/** Whether any terminal removal would stop is doing work; any doubt reads as 'unknown'. */
-export async function readWorkspaceCleanupTerminalActivity(
+/** What removal would stop, judged from its processes alone: agent CLIs still need their panes' turns. */
+type WorkspaceCleanupTerminalInspection = {
+  activity: WorkspaceCleanupTerminalActivity
+  agentPaneKeys: readonly string[]
+}
+
+/** Given agent rows, stops at the first agent pane still mid-turn; otherwise collects the agent panes
+ * for rows read later. */
+async function inspectWorkspaceCleanupTerminals(
   runtime: WorkspaceCleanupTerminalRuntime,
   worktreeId: string,
-  paneAgentStates: WorkspaceCleanupPaneAgentStates
-): Promise<WorkspaceCleanupTerminalActivity> {
+  paneAgentStates?: WorkspaceCleanupPaneAgentStates
+): Promise<WorkspaceCleanupTerminalInspection> {
   const provider = runtime.getLocalProvider()
   if (!provider) {
-    return 'unknown'
+    return { activity: 'unknown', agentPaneKeys: [] }
   }
   let ptyIds: Map<string, string | null>
   try {
     ptyIds = await listWorktreePtyIds(runtime, provider, worktreeId)
   } catch {
-    return 'unknown'
+    return { activity: 'unknown', agentPaneKeys: [] }
   }
   let unknown = false
+  const agentPaneKeys: string[] = []
   for (const [ptyId, paneKey] of ptyIds) {
     let inspection: TerminalProcessInspection
     try {
@@ -116,14 +134,79 @@ export async function readWorkspaceCleanupTerminalActivity(
       unknown = true
       continue
     }
-    const activity = classifyInspection(
-      inspection,
-      paneKey ? paneAgentStates.get(paneKey) : undefined
-    )
-    if (activity === 'running') {
-      return 'running'
+    const activity = classifyInspection(inspection)
+    if (activity === 'agent' && paneKey) {
+      if (paneAgentStates && paneAgentStates.get(paneKey) !== 'done') {
+        return { activity: 'running', agentPaneKeys: [] }
+      }
+      agentPaneKeys.push(paneKey)
+      continue
+    }
+    if (activity === 'running' || activity === 'agent') {
+      return { activity: 'running', agentPaneKeys: [] }
     }
     unknown ||= activity === 'unknown'
   }
-  return unknown ? 'unknown' : 'idle'
+  return { activity: unknown ? 'unknown' : 'idle', agentPaneKeys }
+}
+
+/** An agent CLI is idle only once its pane's turn is done. */
+function resolveWorkspaceCleanupTerminalActivity(
+  { activity, agentPaneKeys }: WorkspaceCleanupTerminalInspection,
+  paneAgentStates: WorkspaceCleanupPaneAgentStates
+): WorkspaceCleanupTerminalActivity {
+  return agentPaneKeys.some((paneKey) => paneAgentStates.get(paneKey) !== 'done')
+    ? 'running'
+    : activity
+}
+
+/** Whether any terminal removal would stop is doing work; any doubt reads as 'unknown'. */
+export async function readWorkspaceCleanupTerminalActivity(
+  runtime: WorkspaceCleanupTerminalRuntime,
+  worktreeId: string,
+  paneAgentStates: WorkspaceCleanupPaneAgentStates
+): Promise<WorkspaceCleanupTerminalActivity> {
+  return (await inspectWorkspaceCleanupTerminals(runtime, worktreeId, paneAgentStates)).activity
+}
+
+export const TERMINAL_ACTIVITY_BLOCKER: Readonly<
+  Record<WorkspaceCleanupTerminalActivity, WorkspaceCleanupBlocker | null>
+> = { idle: null, running: 'running-terminal', unknown: 'terminal-liveness-unknown' }
+
+/** This host's fresh `worktree.ps` row and what its terminals add to it; the evaluator ranks the causes. */
+export type WorkspaceCleanupRemovalEvidence = {
+  summary: RuntimeWorktreePsSummary
+  terminalBlocker: WorkspaceCleanupBlocker | null
+}
+
+/** Removal's own idle proof, read right before it stops the terminals: the decision's agent rows can be
+ * minutes old by then, and a turn that started since leaves the process tree unchanged. Null when the
+ * row can't be read, so nothing can prove the workspace idle. */
+export async function readWorkspaceCleanupRemovalEvidence(
+  runtime: WorkspaceCleanupTerminalRuntime & Pick<OrcaRuntimeService, 'getWorktreePs'>,
+  worktreeId: string
+): Promise<WorkspaceCleanupRemovalEvidence | null> {
+  const inspection = await inspectWorkspaceCleanupTerminals(runtime, worktreeId)
+  // Read after the inspections, closest to the answer. Scoped to one worktree, so the default page holds
+  // its row on every host; cleanup removes this host's.
+  const ps = await runtime.getWorktreePs(undefined, true, false, worktreeId).catch((error) => {
+    console.warn('[workspace-cleanup] worktree.ps unreadable; keeping workspace', error)
+    return null
+  })
+  const summary = ps?.worktrees.find(
+    (row) => row.worktreeId === worktreeId && summaryHostId(row) === LOCAL_EXECUTION_HOST_ID
+  )
+  if (!summary) {
+    return null
+  }
+  return {
+    summary,
+    terminalBlocker:
+      TERMINAL_ACTIVITY_BLOCKER[
+        resolveWorkspaceCleanupTerminalActivity(
+          inspection,
+          workspaceCleanupPaneAgentStates(summary)
+        )
+      ]
+  }
 }

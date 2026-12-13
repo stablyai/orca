@@ -1,3 +1,4 @@
+import { UTILITY_WORKER_HOST_PAUSED } from '../utility-worker-host/utility-worker-host-protocol'
 import { unrefTimer } from '../../shared/timers/unref-timer'
 import type { WorkerRequestTransport, WorkerThreadFactory } from './worker-thread-transport'
 
@@ -39,6 +40,17 @@ export class LazyWorkerThreadHost<TResponse> {
   /** Why the last spawn failed, so callers can tell the user (e.g. a paused worker host). */
   get spawnFailure(): unknown {
     return this.lastSpawnFailure
+  }
+
+  get unavailableReason(): string {
+    const failure = this.spawnFailure
+    const paused =
+      failure instanceof Error && 'code' in failure && failure.code === UTILITY_WORKER_HOST_PAUSED
+    return this.isRetiring
+      ? 'previous worker still exiting'
+      : paused
+        ? failure.message
+        : 'worker spawn failed'
   }
 
   /** Returns null if spawning fails or a previous worker is still retiring. */

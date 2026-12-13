@@ -1,3 +1,9 @@
+import {
+  formatPreparationCheckoutIdentity,
+  parsePreparationCheckoutIdentity,
+  writePreparationOwnershipMarker,
+  type PreparationCheckoutIdentity
+} from './worktree-preparation-ownership-marker'
 import { canonicalWorktreePath } from '../catalog/worktree-path-comparison'
 import type { WorktreePreparationOperation } from './worktree-preparation-operation'
 import { lstat, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
@@ -79,7 +85,7 @@ async function readPreparationLockPath(
 
 const CHECKOUT_IDENTITY_FILE = 'orca-checkout-identity'
 
-type CheckoutIdentity = { dev: bigint; ino: bigint; birthtimeNs: bigint }
+type CheckoutIdentity = PreparationCheckoutIdentity
 
 async function readCheckoutIdentity(
   hostPath: string,
@@ -97,18 +103,6 @@ async function readCheckoutIdentity(
   }
 }
 
-function parseCheckoutIdentity(raw: string): CheckoutIdentity | null {
-  const match = /^(\d+):(\d+):(\d+)\r?\n?$/.exec(raw)
-  if (!match) {
-    return null
-  }
-  const ino = BigInt(match[2])
-  if (ino <= 0n) {
-    return null
-  }
-  return { dev: BigInt(match[1]), ino, birthtimeNs: BigInt(match[3]) }
-}
-
 /** Proves a directory missing its .git file is still the original prepared checkout, not a replacement. */
 export async function matchesRecordedPreparationCheckoutIdentity(
   gitDir: string,
@@ -118,7 +112,7 @@ export async function matchesRecordedPreparationCheckoutIdentity(
   try {
     const raw = await readFile(toHostFilesystemPath(join(gitDir, CHECKOUT_IDENTITY_FILE)), 'utf8')
     signal?.throwIfAborted()
-    const recorded = parseCheckoutIdentity(raw)
+    const recorded = parsePreparationCheckoutIdentity(raw)
     if (!recorded) {
       return false
     }
@@ -136,12 +130,50 @@ export async function matchesRecordedPreparationCheckoutIdentity(
   }
 }
 
+/** Captures the checkout directory's filesystem identity before lock verification so a post-verify replacement cannot be recorded. */
+export async function readPreparationCheckoutIdentity(
+  worktreePath: string,
+  options: GitWorktreeExecOptions
+): Promise<CheckoutIdentity | null> {
+  const hostPath = resolveWorktreeHostPath(worktreePath, options)
+  if (!hostPath) {
+    return null
+  }
+  return readCheckoutIdentity(hostPath, options.signal).catch(() => null)
+}
+
+/** Writes a previously captured checkout identity once our preparation lock is verified. */
+export async function writePreparationCheckoutIdentity(
+  lockPath: string,
+  identity: CheckoutIdentity | null,
+  operation?: WorktreePreparationOperation,
+  ownership?: {
+    worktreePath: string
+    lockReason: string
+    options?: GitMetadataPathOptions
+  }
+): Promise<void> {
+  if (!identity) {
+    return
+  }
+  const writingIdentity = writeFile(
+    toHostFilesystemPath(join(dirname(lockPath), CHECKOUT_IDENTITY_FILE)),
+    `${formatPreparationCheckoutIdentity(identity)}\n`,
+    { flag: 'wx' }
+  ).catch(() => {})
+  await (operation ? operation.trackWriter(writingIdentity) : writingIdentity)
+  if (ownership) {
+    await writePreparationOwnershipMarker(lockPath, identity, ownership, operation)
+  }
+}
+
 export async function lockWorktreePreparation(
   worktreePath: string,
   lockReason: string,
   options: GitWorktreeExecOptions,
   operation?: WorktreePreparationOperation
 ): Promise<string> {
+  const identity = await readPreparationCheckoutIdentity(worktreePath, options)
   const lockPath = await readPreparationLockPath(worktreePath, options)
   options.signal?.throwIfAborted()
   // Git's own lock marker is a reason plus newline; exclusive creation preserves another owner.
@@ -154,18 +186,11 @@ export async function lockWorktreePreparation(
     }
     throw error
   }
-  const hostPath = resolveWorktreeHostPath(worktreePath, options)
-  if (hostPath) {
-    const identity = await readCheckoutIdentity(hostPath, options.signal).catch(() => null)
-    if (identity) {
-      const writingIdentity = writeFile(
-        toHostFilesystemPath(join(dirname(lockPath), CHECKOUT_IDENTITY_FILE)),
-        `${identity.dev}:${identity.ino}:${identity.birthtimeNs}\n`,
-        { flag: 'wx' }
-      ).catch(() => {})
-      await (operation ? operation.trackWriter(writingIdentity) : writingIdentity)
-    }
-  }
+  await writePreparationCheckoutIdentity(lockPath, identity, operation, {
+    worktreePath,
+    lockReason,
+    options
+  })
   return lockPath
 }
 

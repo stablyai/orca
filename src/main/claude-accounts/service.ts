@@ -4,6 +4,7 @@ import type {
   ClaudeSignInRequest
 } from '../../shared/agent-accounts/managed-account-types'
 import { ClaudeAccountRegistration } from './sign-in/claude-account-registration'
+import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './sign-in/claude-account-folder'
 import {
   ClaudeAccountSelection,
   type ClaudeAccountRuntime,
@@ -57,10 +58,14 @@ export class ClaudeAccountService {
     private readonly store: ClaudeAccountServiceStore,
     private readonly rateLimits: ClaudeAccountUsage,
     private readonly runtimeAuth: ClaudeAccountRuntime &
-      Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'>,
+      Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'> & {
+        router: Pick<ClaudeRuntimeAuthService['router'], 'userHome' | 'systemDefaultLoginAsync'>
+      },
     private readonly runLoginCommand = runClaudeCommandProcess
   ) {
-    this.mutations = new HostAccountMutationQueue('claude', store)
+    this.mutations = new HostAccountMutationQueue('claude', store, (id) =>
+      runtimeAuth.router.coveredBySystemDefault(id)
+    )
     this.selection = new ClaudeAccountSelection(store, rateLimits, runtimeAuth, (outcome) =>
       this.selectionSettled(outcome)
     )
@@ -86,6 +91,25 @@ export class ClaudeAccountService {
   }
 
   listAccounts(): ClaudeRateLimitAccountsState {
+    return this.selection.list()
+  }
+
+  /** `listAccounts` after reading, off main's thread, the state files it reads for each host
+   *  account and System default: they share readClaudeFolderLogin's per-file cache, so its sync
+   *  reads only stat them. A file it reads that this misses is still read, synchronously. */
+  async listAccountsAsync(): Promise<ClaudeRateLimitAccountsState> {
+    const { router } = this.runtimeAuth
+    await Promise.allSettled([
+      ...this.store
+        .getSettings()
+        .claudeManagedAccounts.filter((account) => account.managedAuthRuntime !== 'wsl')
+        .map(async (account) =>
+          readClaudeFolderLoginAsync(
+            await claudeStateFileAsync(router.accountHome(account.id), router.userHome)
+          )
+        ),
+      router.systemDefaultLoginAsync()
+    ])
     return this.selection.list()
   }
 

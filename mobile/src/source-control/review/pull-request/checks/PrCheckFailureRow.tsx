@@ -27,6 +27,7 @@ import { presentCheckDetail } from './pr-check-detail-content'
 
 // A failing check shows its error under its name and offers the two actions that settle it; the rest sit in ⋯.
 export function PrCheckFailureRow({
+  provider = 'github',
   check,
   entry,
   initiallyOpen,
@@ -38,6 +39,7 @@ export function PrCheckFailureRow({
   fixAvailable,
   fixShown
 }: {
+  provider?: 'github' | 'gitlab'
   check: PRCheckDetail
   entry: DetailEntry | undefined
   initiallyOpen: boolean
@@ -107,7 +109,10 @@ export function PrCheckFailureRow({
       ...(check.url
         ? [
             {
-              label: t('pullRequest.screens.openOnGitHub', 'Open on GitHub'),
+              label:
+                provider === 'gitlab'
+                  ? t('pullRequest.menu.openOnGitLab', 'Open on GitLab')
+                  : t('pullRequest.screens.openOnGitHub', 'Open on GitHub'),
               icon: ExternalLink,
               onPress: () => check.url && openExternalLink(check.url)
             }
