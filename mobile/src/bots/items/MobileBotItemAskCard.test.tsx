@@ -10,6 +10,10 @@ import {
   MobileDictationHostContext,
   type MobileDictationHost
 } from '../../dictation/mobile-dictation-host-context'
+import {
+  MobileDictationLiveContext,
+  type MobileDictationLive
+} from '../../dictation/mobile-dictation-live-context'
 import { createMobileDictationMeter } from '../../hooks/mobile-dictation-meter'
 import type { UseMobileDictationResult } from '../../hooks/mobile-dictation-session-state'
 import { captureMobileNativeChatTextDestination } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
@@ -143,7 +147,8 @@ function Card({
   host,
   send,
   mic = null,
-  dictationHost = null
+  dictationHost = null,
+  dictationLive = null
 }: {
   itemKey: string
   ask: Ask
@@ -151,14 +156,19 @@ function Card({
   send: Send
   mic?: MobileNativeChatMicProps | null
   dictationHost?: MobileDictationHost | null
+  dictationLive?: MobileDictationLive | null
 }) {
   return createElement(
     MobileDictationHostContext.Provider,
     { value: dictationHost },
     createElement(
-      BotItemCommentMicContext.Provider,
-      { value: mic },
-      createElement(CardInner, { itemKey, ask, host, send })
+      MobileDictationLiveContext.Provider,
+      { value: dictationLive },
+      createElement(
+        BotItemCommentMicContext.Provider,
+        { value: mic },
+        createElement(CardInner, { itemKey, ask, host, send })
+      )
     )
   )
 }
@@ -192,7 +202,11 @@ function open(
   ask: Ask = ask1,
   send: Send = () => {},
   host: Host = read(ask?.askId ?? null),
-  options?: { mic?: MobileNativeChatMicProps | null; dictationHost?: MobileDictationHost | null }
+  options?: {
+    mic?: MobileNativeChatMicProps | null
+    dictationHost?: MobileDictationHost | null
+    dictationLive?: MobileDictationLive | null
+  }
 ): void {
   const client = documentQueryClient()
   queries = client
@@ -205,7 +219,8 @@ function open(
           host,
           send,
           mic: options?.mic,
-          dictationHost: options?.dictationHost
+          dictationHost: options?.dictationHost,
+          dictationLive: options?.dictationLive
         })
       )
     )
@@ -365,7 +380,9 @@ it('wires voice dictation into Other…, appends cleanly into existing text, and
   const trailing = otherInput()?.props.trailing
   expect(trailing).toBeTruthy()
   expect(trailing.props.targetScope).toBe('bot-item-ask:host\0bot\0item-voice-1:e1:0')
-  expect(otherInput()?.props.leading).toBeTruthy()
+  // Idle with no attach button uses the compact inline row (no empty bottom bar).
+  expect(otherInput()?.props.inline).toBe(true)
+  expect(otherInput()?.props.leading).toBeUndefined()
 
   // Focus the Other… input, capture dictation target, and land a transcript.
   act(() => otherInput()!.props.onFocus())
@@ -505,4 +522,64 @@ it('updates live Other… state when a retried transcript lands after toggling a
     expect(captured?.insert('retried words')).toBe(true)
   })
   expect(otherInput()?.props.value).toBe('start retried words')
+})
+
+it('expands from inline to stacked dictation bar while recording or showing a kept failure', () => {
+  const activeMic = {
+    onMicPress: vi.fn(),
+    micActive: true,
+    micStarting: false,
+    micProcessing: false
+  }
+  const idleMic = {
+    onMicPress: vi.fn(),
+    micActive: false,
+    micStarting: false,
+    micProcessing: false
+  }
+  const failedLive: MobileDictationLive = {
+    meter: createMobileDictationMeter(),
+    engine: null,
+    computerName: null,
+    cancel: vi.fn(),
+    failureReason: 'Couldn’t transcribe',
+    retry: vi.fn()
+  }
+  open('host\0bot\0item-voice-7', ask1, () => {}, read('e1'), { mic: idleMic })
+  typeOther('hello')
+  expect(otherInput()?.props.inline).toBe(true)
+  expect(otherInput()?.props.leading).toBeUndefined()
+
+  act(() => {
+    tree!.update(
+      queries!.wrap(
+        createElement(Card, {
+          itemKey: 'host\0bot\0item-voice-7',
+          ask: ask1,
+          host: read('e1'),
+          send: () => {},
+          mic: activeMic
+        })
+      )
+    )
+  })
+  expect(otherInput()?.props.inline).toBe(false)
+  expect(otherInput()?.props.leading).toBeTruthy()
+
+  act(() => {
+    tree!.update(
+      queries!.wrap(
+        createElement(Card, {
+          itemKey: 'host\0bot\0item-voice-7',
+          ask: ask1,
+          host: read('e1'),
+          send: () => {},
+          mic: idleMic,
+          dictationLive: failedLive
+        })
+      )
+    )
+  })
+  expect(otherInput()?.props.inline).toBe(false)
+  expect(otherInput()?.props.leading).toBeTruthy()
 })

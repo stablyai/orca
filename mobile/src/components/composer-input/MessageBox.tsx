@@ -123,16 +123,23 @@ export function MessageBox({
       </View>
       {hasActions ? (
         <View style={[styles.actionRow, inline && styles.inlineActions]}>
-          {leading}
-          <View style={styles.actionSpacer} />
-          {trailing}
-          {onSend ? (
-            <ComposerSendButton
-              onPress={onSend}
-              canSend={canSend}
-              sending={sending}
-              label={sendAccessibilityLabel}
-            />
+          {leading ? (
+            <View style={inline ? styles.inlineLeadingActions : styles.leadingActions}>
+              {leading}
+            </View>
+          ) : null}
+          {trailing || onSend ? (
+            <View style={[styles.trailingActions, !inline && styles.trailingActionsEnd]}>
+              {trailing}
+              {onSend ? (
+                <ComposerSendButton
+                  onPress={onSend}
+                  canSend={canSend}
+                  sending={sending}
+                  label={sendAccessibilityLabel}
+                />
+              ) : null}
+            </View>
           ) : null}
         </View>
       ) : null}

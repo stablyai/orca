@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useContext,
   useLayoutEffect,
   useRef,
   useState,
@@ -9,6 +10,7 @@ import {
 import type { HostInstance, StyleProp, TextInputInstance, ViewStyle } from 'react-native'
 import type { AgentJournalFreeTextInput } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { MessageBox } from '../../../../components/composer-input/MessageBox'
+import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
 import { readMobileDictationAnchor } from '../../../../dictation/mobile-dictation-text-insertion'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
@@ -106,9 +108,16 @@ export function AskOtherInput({
 
   const mic = dictation?.mic
   const micActive = mic?.micActive ?? false
+  const dictationFailed = useContext(MobileDictationLiveContext)?.failureReason != null
+  // While idle with no attach button, place the mic inline beside the field to avoid an empty bottom row.
+  const showDictationBar =
+    Boolean(mic?.onMicPress) &&
+    (micActive || Boolean(mic?.micStarting || mic?.micProcessing) || dictationFailed)
+  const inlineMic = Boolean(mic?.onMicPress) && !showDictationBar && attachButton === null
   return (
     <MessageBox
       inputRef={inputRef}
+      inline={inlineMic}
       onFocus={() => {
         fieldFocusProps.onFocus()
         onFocus()
@@ -148,7 +157,7 @@ export function AskOtherInput({
           : undefined
       }
       leading={
-        mic?.onMicPress ? (
+        showDictationBar && mic?.onMicPress ? (
           <MobileNativeChatDictationLeading
             micActive={micActive}
             micStarting={mic.micStarting}
