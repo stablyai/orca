@@ -27,7 +27,7 @@ const INHERIT_VALUE = '__browser_setting__'
 export function getRepositoryBrowserProfileSearchEntry(
   t: Translate = translate
 ): SettingsSearchEntry {
-  const keyword = searchKeywordTranslator(t)
+  const translateSearchKeyword = searchKeywordTranslator(t)
   return {
     title: t('components.RepositoryBrowserProfileSection.title', 'Browser profile'),
     description: t(
@@ -35,9 +35,18 @@ export function getRepositoryBrowserProfileSearchEntry(
       'New browser tabs in this project, including ones agents open, use this profile. Point several projects at one profile to share a sign-in.'
     ),
     keywords: [
-      ...keyword('components.RepositoryBrowserProfileSection.keywordProfile', 'browser profile'),
-      ...keyword('components.RepositoryBrowserProfileSection.keywordCookies', 'cookies'),
-      ...keyword('components.RepositoryBrowserProfileSection.keywordSignIn', 'sign in')
+      ...translateSearchKeyword(
+        'components.RepositoryBrowserProfileSection.keywordProfile',
+        'browser profile'
+      ),
+      ...translateSearchKeyword(
+        'components.RepositoryBrowserProfileSection.keywordCookies',
+        'cookies'
+      ),
+      ...translateSearchKeyword(
+        'components.RepositoryBrowserProfileSection.keywordSignIn',
+        'sign in'
+      )
     ]
   }
 }

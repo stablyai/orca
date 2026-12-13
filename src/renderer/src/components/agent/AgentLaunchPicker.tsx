@@ -291,7 +291,7 @@ export const AgentLaunchPicker = memo(
     const defaultChoice =
       triggerLabel !== undefined ? null : (agent ?? (onSelectBlankTerminal ? 'blank' : null))
     return (
-      <div className={inline ? 'min-w-0 max-w-full' : 'space-y-2'}>
+      <div className={inline ? 'min-w-0 max-w-full' : 'min-w-0 space-y-2'}>
         <DropdownMenu open={open} onOpenChange={setOpen} modal={!inline}>
           <AgentLaunchPickerTrigger
             triggerRef={trigger}
