@@ -243,7 +243,7 @@ async function harness(
     advance(ms: number) {
       now += ms
     },
-    async complete(count = 1) {
+    async complete(count = 1, prose = 'Done') {
       rig.show(
         Array.from({ length: count }, (_, index) => {
           const id = `m${index + 1}`
@@ -253,13 +253,14 @@ async function harness(
               `item:t${index + 1}`,
               id,
               'completed',
-              count === 1 ? 'Done' : `Answer ${index + 1}`
+              count === 1 ? prose : `Answer ${index + 1}`
             )
           ]
         }).flat()
       )
       await rig.recovery.boot()
     },
+    owed: () => rig.journal.readOwed(conversations[0], null, 50),
     reboot,
     poll: () => session.poll(),
     restore: () => call({ kind: 'open' })
@@ -736,4 +737,29 @@ it('does not treat closing Messages as proof that Automation was granted', async
   h.advance(120000)
   await h.poll()
   expect(h.state().status).toBe('connected')
+})
+
+it('delivers reply prose without transport controls before settling the journal', async () => {
+  const h = await harness(true)
+  h.add('question', 0)
+  await h.poll()
+  await h.complete(1, 'A\0B\u0007C\nD\tE')
+  await h.poll()
+  expect(h.replies).toEqual(['ABC\nD\tE'])
+  expect(await h.owed()).toHaveLength(0)
+})
+
+it('keeps an unsendable reply owed and reports repeated failures', async () => {
+  const h = await harness()
+  h.add('question', 0)
+  await h.poll()
+  await h.complete(1, '\u0007\u001b')
+  await h.poll()
+  h.advance(2000)
+  await h.poll()
+  h.advance(4000)
+  await h.poll()
+  expect(h.replies).toEqual([])
+  expect(await h.owed()).toHaveLength(1)
+  expect(h.state()).toMatchObject({ status: 'paused', problem: 'not-ready' })
 })
