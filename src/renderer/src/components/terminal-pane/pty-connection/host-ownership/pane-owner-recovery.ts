@@ -1,5 +1,6 @@
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PendingStartupCommand } from '../startup/fresh-spawn-types'
+import type { PaneOwnerRetryOutcome } from '../../pty-transport/pty-transport-types'
 import { skipPaneResumeOwnedElsewhere } from '../startup/pane-resume-owned-elsewhere'
 
 export function isPaneOwnerRefusal(message: string): boolean {
@@ -19,7 +20,7 @@ export function armPaneOwnerRetry(
   if (session.runtimeEnvironmentId) {
     return
   }
-  const retryPaneOwner = (): Promise<boolean> | null => {
+  const retryPaneOwner = (): Promise<PaneOwnerRetryOutcome> | null => {
     if (
       session.disposed ||
       generation !== session.transportStreamGeneration ||
@@ -27,8 +28,9 @@ export function armPaneOwnerRetry(
     ) {
       return null
     }
+    // The pane stays held: resuming here would run the same agent session twice.
     if (skipPaneResumeOwnedElsewhere(session, startupOverride)) {
-      return Promise.resolve(true)
+      return Promise.resolve('running-elsewhere')
     }
     return retry()
   }

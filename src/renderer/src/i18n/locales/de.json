@@ -6560,6 +6560,7 @@
             "retryUnavailable": "Die Verbindung konnte noch nicht wiederhergestellt werden. In Kürze erneut versuchen.",
             "ownerUnaskedDaemon": "Ein älterer Terminaldienst führt dieses Terminal möglicherweise noch aus, daher hat Orca keine zweite Kopie gestartet. Orca beenden und erneut öffnen, um zu versuchen, die Verbindung wiederherzustellen.",
             "retryStillHeld": "Weiterhin zurückgehalten. Orca beenden und erneut öffnen.",
+            "retryRunningElsewhere": "Diese Agenten-Sitzung läuft bereits in einem anderen Tab.",
             "openNewTerminal": "Neues Terminal öffnen",
             "a7e2fd2699": "ein Issue erstellen",
             "5c8ce20be6": "Falls das Problem weiterhin besteht, bitte",

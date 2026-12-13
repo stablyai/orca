@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import type { PtyTransport } from '../../pty-transport/pty-transport-types'
+import type { PaneOwnerRetryOutcome, PtyTransport } from '../../pty-transport/pty-transport-types'
 import { armPaneOwnerRetry } from './pane-owner-recovery'
 
+const resume = vi.hoisted(() => ({ runningElsewhere: false }))
 vi.mock('../startup/pane-resume-owned-elsewhere', () => ({
-  skipPaneResumeOwnedElsewhere: () => false
+  skipPaneResumeOwnedElsewhere: () => resume.runningElsewhere
 }))
 
 function heldPane(): { session: ConnectPanePtySession; transport: Partial<PtyTransport> } {
@@ -28,7 +29,7 @@ describe('a held pane’s Retry', () => {
     const retry = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)))
     armPaneOwnerRetry(session, 1, retry)
 
-    let outcome: boolean | undefined
+    let outcome: PaneOwnerRetryOutcome | undefined
     void transport.retryPaneOwner?.()?.then((reopened) => (outcome = reopened))
     await Promise.resolve()
     expect(retry).toHaveBeenCalledOnce()
@@ -36,6 +37,19 @@ describe('a held pane’s Retry', () => {
 
     settle(false)
     await vi.waitFor(() => expect(outcome).toBe(false))
+  })
+
+  it('reports a resume skipped for another tab, not a reopened pane', async () => {
+    const { session, transport } = heldPane()
+    const retry = vi.fn(async () => true)
+    armPaneOwnerRetry(session, 1, retry)
+    resume.runningElsewhere = true
+    try {
+      await expect(transport.retryPaneOwner?.()).resolves.toBe('running-elsewhere')
+    } finally {
+      resume.runningElsewhere = false
+    }
+    expect(retry).not.toHaveBeenCalled()
   })
 
   it('arms nothing once the pane moved on', () => {

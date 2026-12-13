@@ -37,3 +37,18 @@ it('says it is still held, not to try again shortly, after a failed Retry', asyn
   expect(screen.getByText('Still held. Quit and reopen Orca.')).toBeTruthy()
   expect(screen.queryByText(/Try again shortly/)).toBeNull()
 })
+
+it('says the session runs in another tab when Retry skipped a duplicate resume', async () => {
+  render(
+    <TooltipProvider>
+      <TerminalErrorToast
+        error="terminal_pane_owner_unverified_unasked_daemon"
+        onDismiss={() => {}}
+        onRetry={async () => 'running-elsewhere'}
+      />
+    </TooltipProvider>
+  )
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
+  expect(screen.getByText('This agent session is already running in another tab.')).toBeTruthy()
+  expect(screen.queryByText(/Still held/)).toBeNull()
+})
