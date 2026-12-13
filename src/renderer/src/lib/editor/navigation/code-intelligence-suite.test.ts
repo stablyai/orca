@@ -416,6 +416,20 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
     const pySymbols = await findAllDefinitionsInText('python', SAMPLES.python.code)
     expect(pySymbols.find((s) => s.name === 'run')?.kind).toBe('method')
 
+    const goExtra = [
+      'package p',
+      'type Alias = string',
+      'type Box[T any] = []T',
+      'type Reader interface {',
+      '  Read(p []byte) (int, error)',
+      '}',
+      ''
+    ].join('\n')
+    const goSymbols = await findAllDefinitionsInText('go', goExtra)
+    expect(goSymbols.find((s) => s.name === 'Alias')?.kind).toBe('type')
+    expect(goSymbols.find((s) => s.name === 'Box')?.kind).toBe('type')
+    expect(goSymbols.find((s) => s.name === 'Read')?.kind).toBe('method')
+
     // Minified single-line bundles (>4,000 chars on line 1) are skipped immediately.
     const minified = `const a=1;${'function f(){return 1;}'.repeat(250)}`
     expect(await findAllDefinitionsInText('javascript', minified)).toEqual([])

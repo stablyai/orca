@@ -85,7 +85,9 @@ const PYTHON_DEFINITIONS = `
 const GO_DEFINITIONS = `
   (function_declaration name: (identifier) @name)
   (method_declaration name: (field_identifier) @name)
+  (method_elem name: (field_identifier) @name)
   (type_spec name: (type_identifier) @name)
+  (type_alias name: (type_identifier) @name)
   (const_spec name: (identifier) @name)
   (var_spec name: (identifier) @name)
 `
