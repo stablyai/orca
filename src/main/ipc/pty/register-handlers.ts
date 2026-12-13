@@ -1,7 +1,6 @@
 import { registerRexLocalProvider } from './provider/rex-local-registration'
 import { createLocalPtyStartupPromises } from './provider/local-startup-promises'
 
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -62,7 +61,7 @@ import {
   resolveCodexResumeLaunch,
   stripSequencedStartupResumeArgv
 } from './host-env/codex-resume'
-import { ensureLinuxTerminalOrcaCliShimDir } from '../../cli/launchers/linux-terminal-orca-cli-shim'
+import { preparePackagedLinuxTerminalCli } from '../../cli/launchers/prepare-packaged-linux-terminal-cli'
 import { bindTerminalPaneStatusLifecycle } from './pane/terminal-pane-status-lifecycle'
 
 export type InstallPtyIpcArgs = {
@@ -97,12 +96,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
 
   const { runtime, getSelectedCodexHomePath, getSettings, prepareClaudeAuth, store, options } = args
 
-  if (process.platform === 'linux') {
-    const appEnvironment = getAppEnvironment()
-    if (appEnvironment.isPackaged()) {
-      ensureLinuxTerminalOrcaCliShimDir({ userDataPath: appEnvironment.getPath('userData') })
-    }
-  }
+  preparePackagedLinuxTerminalCli()
   const ipcMain = getPtyIpc()
   const { getLocalPtyStartupPromise, getLocalPtyProviderStartupPromise } =
     createLocalPtyStartupPromises(options)

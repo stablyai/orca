@@ -187,8 +187,11 @@ export async function closeSplitTabAndWaitRetired(args: {
             if (!splitEntry || splitEntry.tabIds.length !== 1) {
               return false
             }
-            const sessions = await window.api.pty.listSessions()
-            return !sessions.some((session) => session.id === closedPtyId && !session.exiting)
+            const { sessions, rexInventoryUnavailable } = await window.api.pty.listSessions()
+            return (
+              !rexInventoryUnavailable &&
+              !sessions.some((session) => session.id === closedPtyId && !session.exiting)
+            )
           },
           {
             ws: args.worktreeId,

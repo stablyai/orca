@@ -1,5 +1,6 @@
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { ptySizes } from '../delivery/visibility-state'
 import { rendererSerializerReadiness } from '../pane/serializer-state'
 import { getProviderForPty, resolvePtyExecutionHost } from '../provider/registry'
