@@ -9807,7 +9807,7 @@
           "eec81ddfee": "타이머 기간"
         },
         "GeneralEditorSettingsSection": {
-          "f80603d293": "모든 markdown 보기에서 markdown 메모 컨트롤을 표시하고 에이전트 전달 작업에 해당 메모를 포함합니다.",
+          "f80603d293": "모든 Markdown 보기에서 Markdown 메모 컨트롤을 표시하고 에이전트 전달 작업에 해당 메모를 포함합니다.",
           "5f02e6fb21": "markdown 파일에서 로컬 markdown 리뷰 노트 컨트롤을 표시합니다.",
           "51161d1647": "파일을 편집할 때 미니맵 개요를 표시합니다.",
           "6690b1ffb9": "미니맵",
@@ -12032,7 +12032,7 @@
             "1ff67ba40c": "메모",
             "4dd5684836": "리뷰",
             "d05f629d2c": "markdown",
-            "694613d47f": "리치 에디터 모드에서 로컬 markdown 리뷰 노트 컨트롤을 표시합니다.",
+            "694613d47f": "리치 에디터 모드에서 로컬 Markdown 리뷰 노트 컨트롤을 표시합니다.",
             "a0014961ae": "스크롤",
             "3ca5ab78a5": "코드",
             "e3919429c0": "개요",
@@ -18502,11 +18502,11 @@
           "1bb1e226ec": "파일 이름 바꾸기 {{value0}}",
           "5447c4f68f": "목차",
           "146cb5473c": "목차는 리치 모드 또는 미리보기 모드에서 사용할 수 있습니다.",
-          "e836faacfa": "병렬 비교로 전환",
+          "e836faacfa": "나란히 보기 Diff로 전환",
           "94756f08ba": "인라인 비교로 전환",
           "c98ce191da": "이 차이점에는 열 수 있는 수정된 측면 파일이 없습니다.",
           "9b80bbe1de": "파일 탭 열기",
-          "f0fd4174b5": "리치 markdown 편집을 사용하려면 파일 탭을 여세요.",
+          "f0fd4174b5": "리치 Markdown 편집을 사용하려면 파일 탭을 여세요.",
           "a10d9b8337": "파일 열기",
           "2076ecfc9c": "이전 변경",
           "631dab0df3": "다음 변경"
@@ -18514,7 +18514,7 @@
         "EditorPanelMarkdownActionsMenu": {
           "3e0ce48c24": "PDF로 내보내기",
           "561251019a": "추가 작업",
-          "1eef809708": "단어 줄 바꿈",
+          "1eef809708": "자동 줄 바꿈",
           "4dedd55efa": "공백 표시"
         },
         "EditorPanelShell": {
@@ -18555,8 +18555,8 @@
           "c1601b23b2": "노트북을 렌더링할 수 없습니다.",
           "66a3f7d330": "노트북 HTML 출력",
           "781abd6926": "셀 삭제",
-          "b42f6a9547": "아래에 markdown 셀 삽입",
-          "ffc1ac2699": "위에 markdown 셀 삽입",
+          "b42f6a9547": "아래에 Markdown 셀 삽입",
+          "ffc1ac2699": "위에 Markdown 셀 삽입",
           "b4208cad7e": "아래에 코드 셀 삽입",
           "53b839b8a0": "위에 코드 셀 삽입",
           "27e064e2db": "셀을 아래로 이동",
@@ -18623,7 +18623,7 @@
           "12052c639c": "검색 닫기",
           "b42c41bd0d": "다음 일치 항목",
           "1febd97f5c": "이전 일치 항목",
-          "ec77985138": "markdown 미리보기에서 찾기",
+          "ec77985138": "Markdown 미리보기에서 찾기",
           "517aea303b": "미리보기에서 찾기",
           "f961e94057": "에이전트를 위한 메모 복사",
           "94b520a96a": "메모 복사됨",
@@ -18754,7 +18754,7 @@
           "13822cdfda": "일반 텍스트"
         },
         "RichMarkdownDocLinkMenu": {
-          "e17b987473": "↑↓ 탐색  ↵ 선택  esc 해제",
+          "e17b987473": "↑↓ 탐색  ↵ 선택  esc 닫기",
           "63ced7cb9b": "문서를 찾을 수 없습니다.",
           "0e8489bc11": "Markdown 문서 링크",
           "showingOfTotal": "{{total}}개 중 {{shown}}개 표시"
@@ -18762,7 +18762,7 @@
         "RichMarkdownErrorBoundary": {
           "aad0998127": "다시 시도",
           "4a5de9f2f0": "소스 모드로 전환하거나 다시 시도를 클릭하여 리치 보기를 다시 로드하세요.",
-          "dfdf1cacd4": "리치 markdown 편집기에 예상치 못한 오류가 발생하여 나머지 Orca의 응답성을 유지하기 위해 재설정되었습니다."
+          "dfdf1cacd4": "리치 Markdown 편집기에 예상치 못한 오류가 발생하여 나머지 Orca의 응답성을 유지하기 위해 재설정되었습니다."
         },
         "RichMarkdownLinkBubble": {
           "1c99b726e0": "링크 삭제",
@@ -18784,7 +18784,7 @@
           "de68b75bde": "검색 닫기",
           "f7bcecbe26": "다음 일치 항목",
           "32ae8d7d57": "이전 일치 항목",
-          "158c645829": "리치 markdown 편집기에서 찾기",
+          "158c645829": "리치 Markdown 편집기에서 찾기",
           "98b89276f3": "리치 에디터에서 찾기",
           "a86958d508": "결과 없음",
           "e8c147435f": "바꾸기 숨기기",
@@ -18792,7 +18792,7 @@
           "482b637099": "대소문자 구분",
           "68d090241d": "전체 단어 일치",
           "fd97c7e585": "바꾸기",
-          "44682b4159": "리치 markdown 편집기에서 바꾸기",
+          "44682b4159": "리치 Markdown 편집기에서 바꾸기",
           "c2884f5e95": "모두 바꾸기",
           "preservedRichContentReadOnly": "보존된 리치 콘텐츠는 리치 모드에서 읽기 전용입니다."
         },
@@ -18888,9 +18888,9 @@
             },
             "slash": {
               "commands": {
-                "07e1b32396": "일반 유니코드 이모지를 삽입하세요.",
+                "07e1b32396": "일반 유니코드 이모지를 삽입합니다.",
                 "8a30cbaeca": "이모지",
-                "3324eb391a": "컴퓨터에서 이미지를 삽입하세요.",
+                "3324eb391a": "컴퓨터에서 이미지를 삽입합니다.",
                 "572be8e524": "이미지",
                 "ae7d0f3f37": "디스플레이 LaTeX 수식을 삽입합니다.",
                 "6993a38ad1": "수식 블록",
@@ -18898,7 +18898,7 @@
                 "2bf5544faf": "인라인 수식",
                 "0ed9a7b38c": "Mermaid 코드 블록을 삽입합니다.",
                 "e516d3f6e3": "Mermaid 다이어그램",
-                "67faab829b": "3x3 markdown 테이블을 삽입합니다.",
+                "67faab829b": "3x3 Markdown 테이블을 삽입합니다.",
                 "19ea597868": "테이블",
                 "fae45ef4d3": "수평선을 삽입합니다.",
                 "ae8377cf6b": "구분선",
@@ -18908,13 +18908,13 @@
                 "f82c78a2ee": "토글 텍스트",
                 "9a7fe896dc": "일반 단락을 시작합니다.",
                 "58abdb9d41": "단락",
-                "d766f44867": "체크리스트를 작성하세요.",
+                "d766f44867": "체크리스트를 만듭니다.",
                 "d0d2cdfbdb": "체크리스트",
                 "c9b9e826b8": "순서가 없는 목록을 만듭니다.",
                 "56ff3237e7": "글머리 기호 목록",
                 "8e00aba296": "번호 매기기 목록을 만듭니다.",
                 "ed4cf0ebce": "번호 매기기 목록",
-                "6a3def14de": "인용문을 삽입하세요.",
+                "6a3def14de": "인용문을 삽입합니다.",
                 "c4c775778b": "인용",
                 "4920740259": "작은 섹션 제목.",
                 "30566ee962": "제목 3",
@@ -19020,7 +19020,7 @@
         },
         "richMarkdownLargeTextPaste": {
           "tooLarge": "붙여넣기 내용이 너무 큽니다.",
-          "stopped": "큰 페이스트는 완성되기 전에 멈췄습니다.",
+          "stopped": "큰 붙여넣기가 완료되기 전에 중지되었습니다.",
           "cancelled": "원래 대상이 변경되어 큰 붙여넣기가 취소되었습니다."
         },
         "CheckRunJobs": {
@@ -19112,7 +19112,7 @@
         "HtmlDocPreview": {
           "documentTooLargePanel": "이 문서는 너무 커서 미리 볼 수 없습니다. 대신 편집기에서 열어보세요.",
           "documentUnreadablePanel": "Orca가 워크스페이스에서 이 파일을 읽을 수 없습니다.",
-          "multipleAssetsFailedNotice": "이 문서의 {{count}} 파일을 로드할 수 없습니다.",
+          "multipleAssetsFailedNotice": "이 문서의 파일 {{count}}개를 로드할 수 없습니다.",
           "assetTooLargeNotice": "{{path}}은(는) 너무 커서 이 미리보기에 로드할 수 없습니다.",
           "assetUnsupportedNotice": "이 워크스페이스는 {{path}}을(를) 미리보기로 보낼 수 없습니다.",
           "assetUnreadableNotice": "Orca가 워크스페이스에서 {{path}}을(를) 읽을 수 없습니다.",
@@ -19134,7 +19134,7 @@
           "allowDirectory": "폴더 허용",
           "directoryAccessRequestOverflow": "{{folders}} 외 {{count}}",
           "directoryAccessRequestMultiple": "이 미리보기에서는 {{folders}}의 파일을 읽으려고 합니다.",
-          "allowDirectories": "{{count}} 폴더 허용",
+          "allowDirectories": "폴더 {{count}}개 허용",
           "editAddressControl": "주소 수정"
         },
         "LargeDiffLoadPrompt": {
@@ -34566,8 +34566,8 @@
   },
   "files": {
     "changedFile": {
-      "openInOrcaBrowserToSide": "측면으로 Orca 브라우저에서 열기",
-      "openMarkdownPreviewToSide": "측면으로 Markdown 미리보기 열기"
+      "openInOrcaBrowserToSide": "Orca 브라우저에서 나란히 열기",
+      "openMarkdownPreviewToSide": "Markdown 미리보기 나란히 열기"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "SSH 연결을 확인할 수 없습니다. 호스트에 다시 연결한 후 시도하세요."
