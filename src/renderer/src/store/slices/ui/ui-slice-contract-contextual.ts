@@ -18,6 +18,7 @@ export type UISliceContextual = {
   openSettingsPage: () => void
   closeSettingsPage: () => void
   settingsNavigationTarget: SettingsNavigationTarget | null
+  mcpServersSettingsActive: boolean
   openSettingsTarget: (target: NonNullable<UISliceContextual['settingsNavigationTarget']>) => void
   clearSettingsTarget: () => void
   /** Entry keys retain last-pick order so regrouping resolves aliases. Renderer-only; never persisted. */

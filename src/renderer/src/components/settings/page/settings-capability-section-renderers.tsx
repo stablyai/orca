@@ -7,6 +7,10 @@ import { ComputerUsePane } from '../computer-use/ComputerUsePane'
 import { LinearAgentSkillPane } from '../skills/linear/LinearAgentSkillPane'
 import { OrchestrationPane } from '../orchestration/OrchestrationPane'
 import { VoicePane } from '../voice/VoicePane'
+import { getMcpServersButtonEntry } from '../mcp-servers/mcp-servers-search'
+import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { McpServersSettings } from '../mcp-servers/McpServersSettings'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
@@ -62,6 +66,7 @@ export function renderMcpServersSettingsSection(
   t: Translate = translate
 ): React.JSX.Element {
   const { model, navigation, view } = context
+  const shortcut = getMcpServersButtonEntry(t)
   return (
     <SettingsSection
       id="mcp-servers"
@@ -84,6 +89,23 @@ export function renderMcpServersSettingsSection(
           onSubPage={model.setMcpServerSubPage}
         />
       )}
+      {model.showDesktopOnlySettings && !model.mcpServerSubPage ? (
+        <SettingsGroup>
+          <SearchableSetting {...shortcut}>
+            <SettingsSwitchRow
+              label={shortcut.title}
+              description={shortcut.description}
+              setting="showMcpServersButton"
+              checked={model.settings.showMcpServersButton !== false}
+              onChange={() =>
+                model.updateSettings({
+                  showMcpServersButton: model.settings.showMcpServersButton === false
+                })
+              }
+            />
+          </SearchableSetting>
+        </SettingsGroup>
+      ) : null}
     </SettingsSection>
   )
 }

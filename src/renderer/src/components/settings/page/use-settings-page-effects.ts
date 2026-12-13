@@ -3,7 +3,7 @@ import { resolveProjectSubPage } from '../repository/project/ProjectSettingsHub'
 import { resolveGeneralSubPage } from '../general/general-sub-pages'
 import { mcpServerSubPageFromNavigation } from '../mcp-servers/mcp-server-sub-page'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { useSettingsKeyboardNavigation } from '../navigation/use-settings-keyboard-navigation'
 import { ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT } from '../../../../../shared/updater/updater-renderer-events'
 import { useAppStore } from '../../../store/index'
@@ -67,6 +67,15 @@ export function useSettingsPageEffects(
       setGeneralSubPage(null)
     }
   }, [activeSectionId, setGeneralSubPage])
+
+  // The rail needs the current section after Settings consumes its one-shot navigation target.
+  useLayoutEffect(() => {
+    if (activeSectionId !== 'mcp-servers') {
+      return
+    }
+    useAppStore.setState({ mcpServersSettingsActive: true })
+    return () => useAppStore.setState({ mcpServersSettingsActive: false })
+  }, [activeSectionId])
 
   // A server's page is one host's; another host or section goes back to the list.
   const settingsHostKey = runtimeTargetEnvironmentId(settingsHostScope.target)
