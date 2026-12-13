@@ -16,6 +16,7 @@ import {
   type CliConversationRowAgent
 } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { resolvePaneResumeInNewChatOffer } from './tab-session-history-switch'
+import { cliChatResumeSourceIsBusy } from '../../../../../shared/agent-session/view/agent-handoff-activity'
 
 export type CliChatResumeSource = {
   tabId: string
@@ -24,6 +25,8 @@ export type CliChatResumeSource = {
   agent: CliConversationRowAgent
   providerSessionId: string
   executionHostId: ExecutionHostId
+  /** The agent is mid-turn: switching now would stop it before reasoning reaches the transcript. */
+  busy?: boolean
   /** The host predates chat resume: show the action disabled and ask for an update. */
   hostUpdateRequired?: true
 }
@@ -128,6 +131,7 @@ export function resolveCliChatResumeSource(
     agent: conversation.agent,
     providerSessionId: conversation.providerSession.id,
     executionHostId: conversation.executionHostId,
+    busy: cliChatResumeSourceIsBusy(state.agentStatusByPaneKey, conversation.paneKey),
     ...(offer === 'host-update-required' ? { hostUpdateRequired: true as const } : {})
   }
 }

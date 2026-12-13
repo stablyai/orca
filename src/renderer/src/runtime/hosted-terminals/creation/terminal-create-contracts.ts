@@ -14,7 +14,13 @@ import type { RuntimeCapability } from '../../../../../shared/remote-runtime/pro
 
 /** `mirroredTabId`: this client's id for a created tab, when the host named it. */
 export type WebRuntimeTerminalCreateOutcome =
-  | { status: 'created'; mirroredTabId?: string }
+  | {
+      status: 'created'
+      mirroredTabId?: string
+      /** The host's own id, available before the mirror reaches this client. */
+      hostTabId?: string
+      environmentId?: string
+    }
   | { status: 'failed'; message: string }
 
 export type CreateWebRuntimeSessionTerminalArgs = {
@@ -65,6 +71,7 @@ export type CreateWebRuntimeSessionTerminalOnHostArgs = CreateWebRuntimeSessionT
 export type CreatedWebRuntimeSessionTerminal = {
   outcome: WebRuntimeTerminalCreateOutcome
   hostTabId?: string
+  environmentId?: string
   /** A live session existed and the create was not confirmed, as opposed to no session to ask. */
   hostFailed?: true
 }

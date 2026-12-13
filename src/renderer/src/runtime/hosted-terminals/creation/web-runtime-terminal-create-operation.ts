@@ -263,7 +263,8 @@ export async function createWebRuntimeSessionTerminalResult(
     }
     return {
       outcome: { status: 'created' },
-      ...(createdTabId ? { hostTabId: createdTabId } : {})
+      ...(createdTabId ? { hostTabId: createdTabId } : {}),
+      environmentId
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -288,7 +289,8 @@ export async function createWebRuntimeSessionTerminalResult(
     return {
       outcome: hostCreated ? { status: 'created' } : { status: 'failed', message },
       ...(createdTabId ? { hostTabId: createdTabId } : {}),
-      ...(hostCreated ? {} : { hostFailed: true as const })
+      ...(hostCreated ? {} : { hostFailed: true as const }),
+      environmentId
     }
   }
 }

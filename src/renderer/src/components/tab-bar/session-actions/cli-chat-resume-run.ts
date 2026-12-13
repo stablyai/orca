@@ -31,6 +31,7 @@ import {
   reportCliChatResumeTerminalChanged
 } from './cli-chat-resume-feedback'
 import { adoptingAgentOnHost } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-launch'
+import { resolveLiveCliChatResumeSource } from './cli-chat-resume-live-source'
 
 const pending = new Map<string, { controller: AbortController; source: CliChatResumeSource }>()
 const listeners = new Set<() => void>()
@@ -55,11 +56,20 @@ export function useCliChatResumePending(source: CliChatResumeSource | null): boo
 }
 
 export async function runCliChatResume(
-  source: CliChatResumeSource,
+  requestedSource: CliChatResumeSource,
   openOwner = false
 ): Promise<void> {
+  let source = resolveLiveCliChatResumeSource(requestedSource)
+  if (!source) {
+    return
+  }
   let key = keyFor(source)
-  if (pending.has(key) || isCliChatResumePaneSettling(source) || source.hostUpdateRequired) {
+  if (
+    pending.has(key) ||
+    isCliChatResumePaneSettling(source) ||
+    source.hostUpdateRequired ||
+    source.busy
+  ) {
     return
   }
   const surfaceAddress = captureStructuredLaunchSurfaceAddress(source.workspaceId)
@@ -101,7 +111,10 @@ export async function runCliChatResume(
     if (closing) {
       return true
     }
-    return !chatClosed() && isCliChatResumeSourceCurrent(source)
+    if (chatClosed()) {
+      return false
+    }
+    return isCliChatResumeSourceCurrent(source) && source.busy !== true
   }
   if (!isCurrent()) {
     changed()

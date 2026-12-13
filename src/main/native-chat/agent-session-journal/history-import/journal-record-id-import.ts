@@ -6,7 +6,12 @@ import { createNewestItemWindow } from './journal-newest-item-window'
 import { replacementItem } from './journal-replacement-items'
 
 export type RecordIdImportResult =
-  | { ok: true; items: JournalReplacementItem[]; sourceEmpty: boolean }
+  | {
+      ok: true
+      items: JournalReplacementItem[]
+      sourceEmpty: boolean
+      forkTipItemIds?: string[]
+    }
   | { ok: false; error: string; cause?: unknown }
 
 /** A transcript's newest words, for an agent whose records carry stable ids: those ids are the
