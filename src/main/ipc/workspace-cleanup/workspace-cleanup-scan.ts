@@ -207,12 +207,7 @@ async function scanLocalRepoWorkspaces(
   let activityStatsUnavailable = false
   const fsActivityCache: WorkspaceCleanupFsActivityCache = new Map()
   const repoRefs = createWorkspaceCleanupRepoRefs(repo, signal)
-  const gitEvidenceReuse = args.gitEvidenceReuse?.forRepo(
-    repo,
-    prCache,
-    repoRefs,
-    signal
-  )
+  const gitEvidenceReuse = args.gitEvidenceReuse?.forRepo(repo, prCache, repoRefs, signal)
   const findReleasedWorker =
     args.findReleasedWorker ??
     createWorkspaceCleanupReleasedWorkerLookup(

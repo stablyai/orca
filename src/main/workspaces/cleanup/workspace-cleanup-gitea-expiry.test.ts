@@ -152,10 +152,12 @@ it('uses the explicit HTTP remote port and subpath for a cold offline review ide
   ])
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://forge.example:8443/gitea')
   expect(
-    (await getForgeProviderForRepository({
-      repoPath: s.repoPath,
-      executionHostId: 'local'
-    }))?.id
+    (
+      await getForgeProviderForRepository({
+        repoPath: s.repoPath,
+        executionHostId: 'local'
+      })
+    )?.id
   ).toBe('gitea')
   git(s.repoPath, ['merge', '-s', 'ours', '--no-ff', 'feature', '-m', 'land feature ancestry'])
   s.failProvider()

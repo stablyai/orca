@@ -112,11 +112,7 @@ export function collectWorktreeBotItemsCleanupQuery(args: {
       toWorktreeReviewView(summary.branch, meta),
       repo,
       prCache,
-      readWorkspaceCleanupHostedReview(
-        { ...meta, hostId },
-        repo,
-        summary.git?.merge?.hostedReview
-      )
+      readWorkspaceCleanupHostedReview({ ...meta, hostId }, repo, summary.git?.merge?.hostedReview)
     )) {
       prs.add(prRef)
     }

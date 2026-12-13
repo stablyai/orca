@@ -171,6 +171,10 @@ function parseReferenceRoute(
       )
     }
   }
+  const gitea = /^(\/(?:[^/]+\/)+[^/]+)\/pulls\/(\d+)(?:\/.*)?$/.exec(url.pathname)
+  if (gitea) {
+    return numberedReference(url, 'gitea', 'pr', `${gitea[1]}/pulls`, gitea[2])
+  }
   throw new Error(
     'Unsupported reference URL. Use a PR, MR or issue URL with an identifiable provider route.'
   )
