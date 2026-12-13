@@ -25,11 +25,11 @@ export function errorDetail(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 200)
 }
 
-export function configureOneHopAutoUpdater(
+export async function configureOneHopAutoUpdater(
   deps: OneHopRunnerDeps,
   feedUrl: string,
   includePrerelease: boolean
-): OneHopAutoUpdater {
+): Promise<OneHopAutoUpdater> {
   const updater = deps.loadAutoUpdater()
   updater.autoDownload = false
   updater.allowDowngrade = false
@@ -38,7 +38,7 @@ export function configureOneHopAutoUpdater(
   updater.autoRunAppAfterInstall = true
   updater.allowPrerelease = includePrerelease
   updater.logger = deps.createUpdaterLogger()
-  const installDirectory = deps.resolveInstallDirectory()
+  const installDirectory = await deps.resolveInstallDirectory()
   if (installDirectory) {
     updater.setInstallDirectory?.(installDirectory)
   }

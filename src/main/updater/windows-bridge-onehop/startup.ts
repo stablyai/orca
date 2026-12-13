@@ -12,14 +12,15 @@ import {
   applyProxyToElectronUpdaterSession,
   handleElectronUpdaterProxyLogin
 } from '../lifecycle/electron-updater-proxy-session'
-import { resolveWindowsUpdateInstallDirectory } from '../lifecycle/windows-update-install-directory'
+import { resolveWindowsUpdateInstallDirectoryAsync } from '../lifecycle/windows-update-install-directory'
 import { createUpdaterDiagnosticLogger } from '../linux-package/linux-package-install-diagnostic'
 import { getEmergencyUpdateFloor } from '../releases/updater-emergency-policy'
 import { applyEmergencyUpdateFloor } from '../releases/updater-release-policy'
 import {
-  armUpdateInstallExitWatchdog,
-  disarmUpdateInstallExitWatchdog
-} from '../update-install-exit-watchdog'
+  clearRuntimeRestartMarker,
+  writeRuntimeRestartMarker
+} from '../../runtime/rpc/server/runtime-restart-marker-file'
+import { WINDOWS_UPDATE_INSTALL_EXIT_TIMEOUT_MS } from '../update-install-exit-watchdog'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { setStartupUpdateInstallInProgress } from '../updater-service-slot'
 import { isWindowsBridgeOneHopEnabled } from './config'
@@ -140,9 +141,40 @@ export async function runWindowsBridgeOneHopStartup(): Promise<'installing' | 'c
   if (!enabled) {
     return 'continue'
   }
-  const originVersion = readWindowsUpdateOrigin(process.resourcesPath)
+  const originVersion = await readWindowsUpdateOrigin(process.resourcesPath)
   if (!originVersion) {
     return 'continue'
+  }
+
+  let exitTimer: ReturnType<typeof setTimeout> | null = null
+  let restartMarkerUserDataPath: string | null = null
+  const armStartupExitWatchdog = (userDataPath: string): void => {
+    if (exitTimer) {
+      return
+    }
+    restartMarkerUserDataPath = userDataPath
+    void writeRuntimeRestartMarker(userDataPath, 'update')
+    exitTimer = setTimeout(() => {
+      recordUpdaterLifecycle(
+        'install_exit_watchdog_fired',
+        { timeoutMs: WINDOWS_UPDATE_INSTALL_EXIT_TIMEOUT_MS },
+        {
+          level: 'warn',
+          message: `One-hop shutdown did not finish within ${WINDOWS_UPDATE_INSTALL_EXIT_TIMEOUT_MS}ms; forcing exit so NSIS can relaunch`
+        }
+      )
+      app.exit(0)
+    }, WINDOWS_UPDATE_INSTALL_EXIT_TIMEOUT_MS)
+    exitTimer.unref?.()
+  }
+  const disarmStartupExitWatchdog = (): void => {
+    if (exitTimer) {
+      clearTimeout(exitTimer)
+      exitTimer = null
+      if (restartMarkerUserDataPath) {
+        void clearRuntimeRestartMarker(restartMarkerUserDataPath)
+      }
+    }
   }
 
   try {
@@ -184,16 +216,16 @@ export async function runWindowsBridgeOneHopStartup(): Promise<'installing' | 'c
       loadAutoUpdater: createElectronAutoUpdaterAdapter,
       createUpdaterLogger: createUpdaterDiagnosticLogger,
       resolveInstallDirectory: () =>
-        resolveWindowsUpdateInstallDirectory(process.platform, process.execPath),
+        resolveWindowsUpdateInstallDirectoryAsync(process.platform, process.execPath),
       createFinishingWindow: () => {
         if (settings?.theme) {
           nativeTheme.themeSource = settings.theme
         }
-        return createFinishingUpdateWindow({ appIcon: settings?.appIcon })
+        return createFinishingUpdateWindow()
       },
       setStartupUpdateInstallInProgress,
-      armExitWatchdog: () => armUpdateInstallExitWatchdog(),
-      disarmExitWatchdog: () => disarmUpdateInstallExitWatchdog(),
+      armExitWatchdog: () => armStartupExitWatchdog(userDataPath),
+      disarmExitWatchdog: disarmStartupExitWatchdog,
       subscribeBeforeQuit: (listener) => {
         app.once('before-quit', listener)
         return () => {
@@ -205,7 +237,7 @@ export async function runWindowsBridgeOneHopStartup(): Promise<'installing' | 'c
     return result.action
   } catch (error) {
     console.warn('[updater] Windows bridge one-hop startup failed open:', error)
-    disarmUpdateInstallExitWatchdog()
+    disarmStartupExitWatchdog()
     setStartupUpdateInstallInProgress(false)
     return 'continue'
   }

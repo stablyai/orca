@@ -82,7 +82,7 @@ class FakeAutoUpdater extends EventEmitter implements OneHopAutoUpdater {
       files: [],
       path: 'orca-windows-setup.exe',
       sha512: 'abc',
-      releaseDate: new Date().toISOString()
+      releaseDate: '2026-12-12T00:00:00.000Z'
     }
     return {
       isUpdateAvailable: true,
@@ -366,16 +366,16 @@ describe('Windows bridge one-hop config & eligibility', () => {
     ).toBe(true)
   })
 
-  it('reads origin file and round-trips persisted loop-guard state atomically on disk', () => {
+  it('reads origin file and round-trips persisted loop-guard state atomically on disk', async () => {
     const dir = makeTempDir()
-    expect(readWindowsUpdateOrigin(dir)).toBeNull()
+    expect(await readWindowsUpdateOrigin(dir)).toBeNull()
     writeFileSync(join(dir, WINDOWS_UPDATE_ORIGIN_FILENAME), '1.4.306\r\n', 'utf8')
-    expect(readWindowsUpdateOrigin(dir)).toBe('1.4.306')
+    expect(await readWindowsUpdateOrigin(dir)).toBe('1.4.306')
 
     writeFileSync(join(dir, WINDOWS_UPDATE_ORIGIN_FILENAME), 'garbage', 'utf8')
-    expect(readWindowsUpdateOrigin(dir)).toBeNull()
+    expect(await readWindowsUpdateOrigin(dir)).toBeNull()
 
-    expect(readOneHopState(dir)).toBeNull()
+    expect(await readOneHopState(dir)).toBeNull()
     const record: WindowsBridgeOneHopState = {
       version: 1,
       bridgeVersion: '1.4.310',
@@ -384,8 +384,8 @@ describe('Windows bridge one-hop config & eligibility', () => {
       lastAttemptAt: 123456,
       lastOutcome: 'download-failed'
     }
-    expect(writeOneHopState(dir, record)).toBe(true)
-    expect(readOneHopState(dir)).toEqual(record)
+    expect(await writeOneHopState(dir, record)).toBe(true)
+    expect(await readOneHopState(dir)).toEqual(record)
   })
 
   it('keeps NSIS hooks aligned with WINDOWS_UPDATE_ORIGIN_FILENAME', () => {

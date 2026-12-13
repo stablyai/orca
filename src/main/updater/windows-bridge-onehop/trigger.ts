@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isPerfPrereleaseAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
@@ -73,16 +73,13 @@ export type OneHopEligibilityInput = {
 const MAX_ORIGIN_FILE_BYTES = 128
 const MAX_STATE_FILE_BYTES = 4_096
 
-export function readWindowsUpdateOrigin(resourcesPath: string): string | null {
+export async function readWindowsUpdateOrigin(resourcesPath: string): Promise<string | null> {
   if (!resourcesPath) {
     return null
   }
   const originPath = join(resourcesPath, WINDOWS_UPDATE_ORIGIN_FILENAME)
   try {
-    if (!existsSync(originPath)) {
-      return null
-    }
-    const raw = readFileSync(originPath, 'utf8')
+    const raw = await readFile(originPath, 'utf8')
     if (Buffer.byteLength(raw, 'utf8') > MAX_ORIGIN_FILE_BYTES) {
       return null
     }
@@ -152,16 +149,15 @@ function parseOneHopState(raw: string): WindowsBridgeOneHopState | null {
   }
 }
 
-export function readOneHopState(userDataPath: string): WindowsBridgeOneHopState | null {
+export async function readOneHopState(
+  userDataPath: string
+): Promise<WindowsBridgeOneHopState | null> {
   if (!userDataPath) {
     return null
   }
   const filePath = oneHopStateFilePath(userDataPath)
   try {
-    if (!existsSync(filePath)) {
-      return null
-    }
-    const raw = readFileSync(filePath, 'utf8')
+    const raw = await readFile(filePath, 'utf8')
     if (Buffer.byteLength(raw, 'utf8') > MAX_STATE_FILE_BYTES) {
       return null
     }
@@ -172,23 +168,22 @@ export function readOneHopState(userDataPath: string): WindowsBridgeOneHopState 
 }
 
 /** Atomic write so a crash mid-install never leaves a half-written loop guard. */
-export function writeOneHopState(userDataPath: string, state: WindowsBridgeOneHopState): boolean {
+export async function writeOneHopState(
+  userDataPath: string,
+  state: WindowsBridgeOneHopState
+): Promise<boolean> {
   if (!userDataPath) {
     return false
   }
   const filePath = oneHopStateFilePath(userDataPath)
   const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`
   try {
-    mkdirSync(dirname(filePath), { recursive: true })
-    writeFileSync(tempPath, `${JSON.stringify(state, null, 2)}\n`, 'utf8')
-    renameSync(tempPath, filePath)
+    await mkdir(dirname(filePath), { recursive: true })
+    await writeFile(tempPath, `${JSON.stringify(state, null, 2)}\n`, 'utf8')
+    await rename(tempPath, filePath)
     return true
   } catch {
-    try {
-      rmSync(tempPath, { force: true })
-    } catch {
-      // Best-effort cleanup of temp file.
-    }
+    await rm(tempPath, { force: true }).catch(() => {})
     return false
   }
 }

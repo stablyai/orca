@@ -1,6 +1,5 @@
 import { BrowserWindow, nativeTheme } from 'electron'
 import { showWindowWithoutStealingFocus } from '../../window/activation/foreground-activation-policy'
-import { getAppIconPath } from '../../window/desktop-integration/app-icon'
 
 export const FINISHING_UPDATE_WINDOW_TITLE = 'Finishing update…'
 
@@ -101,11 +100,8 @@ function buildFinishingUpdateHtml(dark: boolean): string {
 </html>`
 }
 
-export function createFinishingUpdateWindow(options?: {
-  appIcon?: Parameters<typeof getAppIconPath>[0]
-}): FinishingUpdateWindowHandle {
+export function createFinishingUpdateWindow(): FinishingUpdateWindowHandle {
   const dark = nativeTheme.shouldUseDarkColors
-  const iconPath = getAppIconPath(options?.appIcon)
   const win = new BrowserWindow({
     width: 380,
     height: 152,
@@ -118,7 +114,6 @@ export function createFinishingUpdateWindow(options?: {
     show: false,
     title: FINISHING_UPDATE_WINDOW_TITLE,
     backgroundColor: dark ? '#0a0a0a' : '#ffffff',
-    ...(iconPath ? { icon: iconPath } : {}),
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,

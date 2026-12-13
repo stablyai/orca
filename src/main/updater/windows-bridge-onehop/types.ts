@@ -60,8 +60,8 @@ export type OneHopRunnerDeps = {
   automaticUpdateMode: AutomaticUpdateMode
   releaseChannelOverride: ReleaseChannel | null
   updateDelayDays: number
-  readState: () => WindowsBridgeOneHopState | null
-  writeState: (state: WindowsBridgeOneHopState) => boolean
+  readState: () => WindowsBridgeOneHopState | null | Promise<WindowsBridgeOneHopState | null>
+  writeState: (state: WindowsBridgeOneHopState) => boolean | Promise<boolean>
   prepareProxy: () => Promise<void>
   resolveFeed: (params: {
     currentVersion: string
@@ -72,7 +72,7 @@ export type OneHopRunnerDeps = {
   }) => Promise<OneHopFeedResolution>
   loadAutoUpdater: () => OneHopAutoUpdater
   createUpdaterLogger: () => unknown
-  resolveInstallDirectory: () => string | undefined
+  resolveInstallDirectory: () => string | undefined | Promise<string | undefined>
   createFinishingWindow: () => FinishingUpdateWindowHandle
   setStartupUpdateInstallInProgress: (active: boolean) => void
   armExitWatchdog: () => void
