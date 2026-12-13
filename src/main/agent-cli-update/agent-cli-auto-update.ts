@@ -1,4 +1,5 @@
-import { agentCliAutoUpdateOffer, cachedTarget, allowed } from './agent-cli-auto-update-offer'
+import { agentCliAutoUpdateOffer, cachedTarget } from './agent-cli-auto-update-offer'
+import { allowed, consentWrite } from './agent-cli-consent'
 import type { AutoRunRequest } from '../../shared/rpc-contract/host-management/agent-cli-update-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import {
@@ -47,6 +48,7 @@ export function createAgentCliAutoUpdate(
     }
   })
   const automatic = (fence: Fence) =>
+    !consentWrite(store) &&
     effectiveAgentCliUpdateMode(store.getSettings(), getActiveAgentCliPolicy()) === 'auto' &&
     allowed(fence)
   const implicit = (settings: ReturnType<RuntimeStore['getSettings']>) =>
@@ -81,9 +83,8 @@ export function createAgentCliAutoUpdate(
     return { claimed }
   }
 
-  // Host-admin may bypass a personal preference, never the target team policy.
   async function autoPlan(fence = captureAgentCliPolicy()) {
-    const valid = () => !disposed && allowed(fence) && !busy()
+    const valid = () => !disposed && automatic(fence) && !busy()
     if (!valid()) {
       return null
     }
@@ -154,7 +155,7 @@ export function createAgentCliAutoUpdate(
 
   async function evaluate(fence: Fence, row?: Receipt): Promise<Receipt | undefined> {
     const changed = row ? undefined : notify
-    const authorized = () => !disposed && (row ? allowed(fence) : automatic(fence))
+    const authorized = () => !disposed && automatic(fence)
     if (!row && (!authorized() || controller)) {
       return
     }

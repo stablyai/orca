@@ -707,6 +707,8 @@
     "agentCliUpdate.autoResult",
     "agentCliUpdate.autoRun",
     "agentCliUpdate.check",
+    "agentCliUpdate.consentGet",
+    "agentCliUpdate.consentSet",
     "agentCliUpdate.run",
     "agentCliUpdate.subscribe",
     "agentHooks.prepareCodexForWslPane",

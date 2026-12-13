@@ -148,8 +148,10 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const supportsFloatingWorkspaceBrowser = hasRenderer
       ? floatingWorkspaceEnabled
       : hasOffscreen || hasHeadlessCommands || canHostClientPages
+    const consent = host.agentCliConsentOwner(this) !== undefined
     const autoUpdate = host.supportsAgentCliAutoUpdate()
     const capabilitiesMask =
+      (consent ? 1 << 28 : 0) |
       (autoUpdate ? 1 << 27 : 0) |
       (hasRenderer ? 1 : 0) |
       (hasOffscreen ? 1 << 1 : 0) |
@@ -214,6 +216,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
       )
       capabilities.push(
+        ...(consent ? [host.AGENT_CLI_CONSENT_CAPABILITY] : []),
         ...(autoUpdate ? [host.AGENT_CLI_AUTO_UPDATE_CAPABILITY] : []),
         BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY,
         ...(hasOffscreen || hasHeadlessCommands ? [BROWSER_HEADLESS_RUNTIME_CAPABILITY] : []),
@@ -284,11 +287,9 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     }
     const gitBashAvailable =
       process.platform === 'win32' ? readCachedGitBashAvailability() : undefined
+    const configuredShell = settings?.terminalWindowsShell ?? null
     const terminalWindowsShell =
-      resolveAvailableWindowsTerminalShell(
-        settings?.terminalWindowsShell ?? null,
-        gitBashAvailable
-      ) ?? null
+      resolveAvailableWindowsTerminalShell(configuredShell, gitBashAvailable) ?? null
     return {
       runtimeId: this.runtimeId,
       rendererGraphEpoch: this.rendererGraphEpoch,
