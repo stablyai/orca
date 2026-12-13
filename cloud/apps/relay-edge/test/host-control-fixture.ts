@@ -72,10 +72,11 @@ export function setup() {
   const relay = new HostRelay(ctx as never, env as never)
   const claims = { userId: USER, profileId: 'profile-1', organizationId: '', relayHostId: key.relayHostId, exp: Date.now() + 300_000 }
 
-  const open = async (): Promise<ObjectSocket> => {
+  // `caps`: the x-orca-host-capabilities header (e.g. 'client-keepalive-v1').
+  const open = async (caps = ''): Promise<ObjectSocket> => {
     await relay.fetch(
       new Request('https://edge.internal/', {
-        headers: { 'x-edge-kind': 'control', 'x-edge-origin': EDGE_URL, 'x-edge-claims': JSON.stringify(claims) }
+        headers: { 'x-edge-kind': 'control', 'x-edge-origin': EDGE_URL, 'x-edge-claims': JSON.stringify(claims), 'x-orca-host-capabilities': caps }
       })
     )
     return sockets.at(-1)!
@@ -90,8 +91,8 @@ export function setup() {
     const a = ws.attachment as { challengeId: string; expectedProof: string }
     return relay.webSocketMessage(ws as never, JSON.stringify({ type: 'host-challenge-ack', challengeId: a.challengeId, proofB64: a.expectedProof }))
   }
-  const activate = async (epoch: number): Promise<ObjectSocket> => {
-    const ws = await open()
+  const activate = async (epoch: number, caps = ''): Promise<ObjectSocket> => {
+    const ws = await open(caps)
     await hello(ws, epoch)
     await prove(ws)
     return ws

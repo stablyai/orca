@@ -47,6 +47,7 @@ export const WINDOW_MIN = 15
 // Per window, whatever the volume.
 const ADMIN_FAILURES_MIN = 3
 const LOW_VOLUME_4401_MIN = 5
+const AUTH_HELD_MIN = 5
 // Admin labels that are an answer the director expects ('<op>:<outcome>'); anything else (a status
 // such as assign:401, or stale / conflict / error) is a failure.
 export const ADMIN_SUCCESS_LABELS = [
@@ -76,6 +77,8 @@ SELECT
   sumIf(_sample_interval, blob1 = 'control_close') AS control_close,
   sumIf(_sample_interval, blob1 = 'db_op') AS db_ops,
   sumIf(_sample_interval, blob1 = 'db_op' AND blob2 != 'ok') AS db_failures,
+  sumIf(_sample_interval, blob1 = 'auth_expired_held' AND blob2 = 'held') AS auth_held,
+  sumIf(_sample_interval, blob1 = 'auth_refresh' AND blob2 = 'keys_unavailable') AS refresh_keys_unavailable,
   sumIf(_sample_interval, blob1 = 'admin' AND blob2 NOT IN (${ADMIN_SUCCESS_LABELS.map((l) => `'${l}'`).join(', ')})) AS admin_failures,
   sum(_sample_interval) AS events
 FROM ${dataset}
@@ -133,6 +136,13 @@ export const RULES: Rule[] = [
     id: 'auth-refusals-low-volume',
     breach: (c, t) => hellos(c) < t.minVolume && c.refuse_4401 >= LOW_VOLUME_4401_MIN,
     describe: (c) => `4401 refusals ${c.refuse_4401} in ${WINDOW_MIN} min at low volume (${hellos(c)} hellos)`
+  },
+  {
+    // Controls kept past their token's expiry because relay keys are unavailable (host-relay.ts):
+    // the hold hides the outage from the 4401 rules until it runs out.
+    id: 'auth-keys-unavailable',
+    breach: (c) => (c.auth_held ?? 0) >= AUTH_HELD_MIN,
+    describe: (c) => `${c.auth_held ?? 0} controls held past expiry for unavailable relay keys, ${c.refresh_keys_unavailable ?? 0} unjudged refreshes in ${WINDOW_MIN} min`
   },
   {
     // Dead man: traffic stopped (the edge or its metrics went silent) after a window that had some.

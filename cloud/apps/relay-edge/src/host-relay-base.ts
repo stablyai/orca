@@ -41,12 +41,14 @@ export type ControlAttachment = {
   leaseExpiresAt?: number
   // Last auth-refresh that extended the token (absent on attachments from before this field).
   lastRefreshAt?: number
-  // Last auth-refresh the relay could not judge for want of keys, since the last one it could
-  // (verified refreshes clear it, invalid ones close the socket). Set: an expiry past its grace is
-  // held open up to KEYS_UNAVAILABLE_AUTH_GRACE_MS more (alarm, host-relay.ts).
+  // Last auth-refresh the relay could not judge for want of keys (no verdict on the token). Judged
+  // refreshes clear it; it counts only while later than lastRefreshAt (keysUnjudged), so a mark
+  // an older deploy left behind across an extension never qualifies.
   keysUnavailableAt?: number
-  // The alarm held this control open past exp + grace for the keys outage: closed 4401 at this time.
-  authHeldUntil?: number
+  // The alarm's keys-outage hold past exp + grace: closed 4401 at `until`. Honoured only while
+  // `exp` is still the control's claims.exp (authHold), so a hold an older deploy kept across an
+  // extension can never close the control before its new expiry.
+  authHeld?: { exp: number; until: number }
   // Client ingress '<continent>/<colo>', for metrics.
   place?: string
   // The host took the keepalive offer: it sends the keepalive frame, which the runtime answers
@@ -86,16 +88,24 @@ export const NO_DEADLINE = Number.MAX_SAFE_INTEGER
 const WEBSOCKET_OPEN = 1
 
 // Sockets without a readyState (older test doubles) count as open.
-function socketOpen(ws: WebSocket): boolean {
+export function socketOpen(ws: WebSocket): boolean {
   return typeof ws.readyState !== 'number' || ws.readyState === WEBSOCKET_OPEN
 }
 // How long a silent keepalive control has to answer the relay ping before it is closed.
 export const KEEPALIVE_PROBE_MS = 10_000
 // A control whose latest refresh failed only because no relay keys could be obtained (auth
-// unreachable or refusing) is not closed 4401 at exp + grace: its credential was never judged.
-// It is held at most this much longer, the same 30 min a stale key set is trusted during an auth
-// outage (jwks-persist.ts), so an outage never extends access by more than stale keys already would.
+// unreachable or refusing) is not closed 4401 at exp + grace: its credential was never judged,
+// and closing every refreshing desktop at once turns an auth outage into a reconnect storm. The
+// trade-off: during such an outage a held control can outlive its token by up to exp + 60 s +
+// this. The mark only says "unjudged", and any connected client can produce it while keys are
+// unavailable, so the hold is bounded three ways: anchored to the token's exp (retries never move
+// it), under the control's 6 h lease, and with authActive false from exp, so it keeps only the
+// existing control and splices (no new phone seats, invites or direct installs). 30 min is how
+// long a stale key set is trusted in an outage (jwks-persist.ts).
 export const KEYS_UNAVAILABLE_AUTH_GRACE_MS = PERSISTED_JWKS_MAX_STALE_MS
+// Each hold ends up to this much earlier, at random, so controls held by one outage that outlasts
+// the hold do not all close 4401 in the same instant.
+export const KEYS_UNAVAILABLE_AUTH_JITTER_MS = 6 * 60 * 1000
 export const SWEEP_AT_KEY = 'sweepAt'
 // Diagnostics only: the host's last control close, read once by the next activation.
 export const LAST_CONTROL_CLOSE_KEY = 'lastControlClose'
@@ -146,10 +156,20 @@ export abstract class HostRelayBase extends DurableObject<Env> {
     return a.phase === 'active' && now <= a.claims.exp
   }
 
+  // The keys-outage hold granted for the control's current token, if any.
+  protected authHold(a: ControlAttachment): { exp: number; until: number } | undefined {
+    return a.authHeld?.exp === a.claims.exp ? a.authHeld : undefined
+  }
+
+  // The latest refresh went unjudged (no relay keys) and none has extended the token since.
+  protected keysUnjudged(a: ControlAttachment): boolean {
+    return a.keysUnavailableAt !== undefined && a.keysUnavailableAt > (a.lastRefreshAt ?? 0)
+  }
+
   // When the alarm closes an active control 4401 for expired authorization: exp + grace, or the
   // end of the keys-outage hold the alarm granted it.
   protected authCloseAt(a: ControlAttachment): number {
-    return a.authHeldUntil ?? a.claims.exp + CONTROL_CONTINUITY_LIMITS.expiredAuthExistingSpliceGraceMs
+    return this.authHold(a)?.until ?? a.claims.exp + CONTROL_CONTINUITY_LIMITS.expiredAuthExistingSpliceGraceMs
   }
 
   // Host-sent keepalive in use for this control (and not switched off since it was offered).
@@ -328,9 +348,9 @@ export abstract class HostRelayBase extends DurableObject<Env> {
         continue
       }
       // Phones attached or waiting: their splices must close on time if the host dies, so check
-      // its silence when it would run out. Otherwise no alarm for liveness at all.
-      conns ??= await this.conns()
-      if (Object.keys(conns).length > 0) { next = Math.min(next, seen + this.config.silenceTimeoutMs + 1) }
+      // its silence when it would run out. Likewise under a keys-outage hold, so a dead host is not
+      // kept until the hold ends. Otherwise no alarm for liveness at all.
+      if (this.authHold(a) || Object.keys((conns ??= await this.conns())).length > 0) { next = Math.min(next, seen + this.config.silenceTimeoutMs + 1) }
     }
     const session = await this.readSession()
     // A live seat is never orphaned: a stale mark must not re-arm the alarm every millisecond.

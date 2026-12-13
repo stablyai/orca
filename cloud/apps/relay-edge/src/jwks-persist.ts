@@ -5,9 +5,10 @@
 import { createLocalJWKSet, type FetchImplementation, type JSONWebKeySet, type JWTVerifyGetKey } from 'jose'
 
 // The same 30 min the cells trust a stale key set for: a rotated or leaked key is not trusted
-// longer here during an auth outage. Covers only isolates that have no set at all. A live socket
-// whose refreshes go unjudged in an outage is held at most this long past its token's expiry
-// (+60 s grace; KEYS_UNAVAILABLE_AUTH_GRACE_MS, host-relay-base.ts).
+// longer here during an auth outage. Covers only isolates that have no set at all, and never lets
+// a token outlive its own exp. Separately, a live control whose refreshes go unjudged in an outage
+// may be held up to this long past its token's exp + 60 s grace, with reduced rights
+// (KEYS_UNAVAILABLE_AUTH_GRACE_MS, host-relay-base.ts).
 export const PERSISTED_JWKS_MAX_STALE_MS = 30 * 60 * 1000
 const STORED_AT_HEADER = 'x-orca-jwks-stored-at'
 

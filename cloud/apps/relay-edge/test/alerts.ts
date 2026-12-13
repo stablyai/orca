@@ -12,7 +12,7 @@ const check = (name: string, ok: boolean, detail = '') => {
 const base = { phone_open: 1000, control_active: 1000, refuse_4401: 0, refuse_busy: 0, control_close: 500, db_ops: 500, db_failures: 0, db_p95_ms: 40, events: 5000 }
 const env = { ACCOUNT_ID: 'a', DATASET: 'd', ENVIRONMENT: 'test', AE_READ_TOKEN: 't', ALERT_WEBHOOK_URL: 'https://hook', MIN_VOLUME: '200' }
 
-async function run(now: Partial<typeof base>, before: Partial<typeof base>, minute = 17): Promise<{ fired: string[]; posts: string[] }> {
+async function run(now: Partial<typeof base> & Record<string, number>, before: Partial<typeof base>, minute = 17): Promise<{ fired: string[]; posts: string[] }> {
   const posts: string[] = []
   globalThis.fetch = (async (url: string, init: RequestInit) => {
     if (url === env.ALERT_WEBHOOK_URL) {
@@ -45,6 +45,8 @@ r = await run({ refuse_busy: 120 }, {})
 check('4429/4503 at 6% fires', r.fired.some((f) => f.includes('busy-refusals')), r.fired.join())
 r = await run({ control_close: 4000 }, {})
 check('mass drop fires', r.fired.some((f) => f.includes('mass-drop')), r.fired.join())
+r = await run({ auth_held: 40, refresh_keys_unavailable: 300 }, {})
+check('controls held for unavailable relay keys fire', r.fired.length === 1 && r.fired[0].includes('auth-keys-unavailable'), r.fired.join())
 r = await run({ events: 0, phone_open: 0, control_active: 0, control_close: 0, db_ops: 0 }, {})
 check('silence after traffic fires', r.fired.some((f) => f.includes('silent')), r.fired.join())
 r = await run({ events: 0, phone_open: 0, control_active: 0, control_close: 0, db_ops: 0 }, { events: 0, phone_open: 0, control_active: 0, control_close: 0, db_ops: 0 })

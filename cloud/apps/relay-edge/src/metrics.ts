@@ -48,9 +48,12 @@ export type MetricEvent =
   // double2 = seconds since the host's last inbound frame or keepalive, double3 = seconds since the
   // control became active (-1 if unknown); reason 'keepalive' | 'legacy'.
   | 'auth_expired_close'
-  // Control past exp + grace held open, once, because its latest refresh could not be judged (no
-  // relay keys): value = seconds since that refresh, double2 = seconds past exp; reason
-  // 'keepalive' | 'legacy'. Closed 4401 when the hold ends unless a verified refresh came first.
+  // Keys-outage hold of a control past exp + grace (its latest refresh could not be judged: no
+  // relay keys). Label 'held' once per grant (at most once per token): value = seconds since that
+  // refresh, double2 = seconds past exp. Label 'rescued' (a verified refresh extended the token) or
+  // 'ended' (verified, not extended: it then expires as usual) once when a held control's hold
+  // ends that way: value = seconds past the held exp. A hold that runs out is auth_expired_close
+  // 'keys_unavailable'. Reason 'keepalive' | 'legacy'.
   | 'auth_expired_held'
   // Control closed for silence (deadControlMetric, host-relay-control.ts).
   | 'silence_close'

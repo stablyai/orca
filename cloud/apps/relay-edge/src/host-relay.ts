@@ -16,7 +16,7 @@ import { verifiesHere, verifyCredential } from './verify'
 import { ADMIN_JTI_KEY, admitJti, type AdminReplayGuard, type ReplayRefusal, type SeenJtis } from './admin-jti'
 import type { AssignResult, StoredAssignment } from './object-store'
 import type { EdgeClaims } from './env'
-import { KEEPALIVE_PROBE_MS, KEYS_UNAVAILABLE_AUTH_GRACE_MS } from './host-relay-base'
+import { KEEPALIVE_PROBE_MS, KEYS_UNAVAILABLE_AUTH_GRACE_MS, KEYS_UNAVAILABLE_AUTH_JITTER_MS, socketOpen } from './host-relay-base'
 import { ERASED_KEY, HostRelayDirector } from './host-relay-director'
 import { directorConfig } from './director-config'
 
@@ -231,16 +231,19 @@ export class HostRelay extends HostRelayDirector {
             continue
           }
           // Its latest refresh went unjudged (no relay keys): an outage, not a bad credential, so
-          // it is held once, up to KEYS_UNAVAILABLE_AUTH_GRACE_MS past exp + grace, and runs on as
-          // before (lease, pings). A verified refresh ends the hold; an invalid one closes it.
-          if (a.keysUnavailableAt !== undefined && a.authHeldUntil === undefined) {
-            a.authHeldUntil = this.authCloseAt(a) + KEYS_UNAVAILABLE_AUTH_GRACE_MS
+          // an open socket is held once per token, up to KEYS_UNAVAILABLE_AUTH_GRACE_MS (less
+          // jitter) past exp + grace, and runs on as before (lease, pings, silence). A verified
+          // refresh ends the hold; an invalid one closes the socket.
+          const hold = this.authHold(a)
+          if (!hold && this.keysUnjudged(a) && socketOpen(ws)) {
+            const until = this.authCloseAt(a) + KEYS_UNAVAILABLE_AUTH_GRACE_MS - Math.round(Math.random() * KEYS_UNAVAILABLE_AUTH_JITTER_MS)
+            a.authHeld = { exp: a.claims.exp, until }
             this.attach(ws, a)
-            metric(this.env, 'auth_expired_held', Math.round((now - a.keysUnavailableAt) / 1000), '', [Math.round((now - a.claims.exp) / 1000)], this.keepalive(a) ? 'keepalive' : 'legacy', a.place)
+            metric(this.env, 'auth_expired_held', Math.round((now - a.keysUnavailableAt!) / 1000), 'held', [Math.round((now - a.claims.exp) / 1000)], this.keepalive(a) ? 'keepalive' : 'legacy', a.place)
           } else {
             const sinceRefreshS = a.lastRefreshAt === undefined ? -1 : Math.round((now - a.lastRefreshAt) / 1000)
             const seenAgoS = Math.round((now - seen) / 1000)
-            const label = a.authHeldUntil !== undefined ? 'keys_unavailable' : a.lastRefreshAt === undefined ? 'never' : 'refreshed'
+            const label = hold ? 'keys_unavailable' : a.lastRefreshAt === undefined ? 'never' : 'refreshed'
             metric(this.env, 'auth_expired_close', sinceRefreshS, label, [seenAgoS, a.activeAt === undefined ? -1 : Math.round((now - a.activeAt) / 1000)], this.keepalive(a) ? 'keepalive' : 'legacy', a.place)
             this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'relay authorization expired')
             await this.onSocketGone(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, '')

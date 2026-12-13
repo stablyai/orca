@@ -133,17 +133,24 @@ export abstract class HostRelayControl extends HostRelayHandshake {
       claims.relayHostId === current.claims.relayHostId
     if (!same) {
       metric(this.env, 'auth_refresh', 1, claims ? 'identity_changed' : 'invalid', [], '', current.place)
+      // Judged bad: no keys-outage hold for a socket that is only waiting for its close to finish.
+      delete current.keysUnavailableAt
+      delete current.authHeld
+      this.attach(ws, current)
       this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'refresh identity changed')
       return
     }
     const extended = claims.exp > current.claims.exp
+    // A judged refresh ends any keys-outage hold: an unextended token expires as it would have.
+    if (this.authHold(current)) {
+      metric(this.env, 'auth_expired_held', Math.round((Date.now() - current.claims.exp) / 1000), extended ? 'rescued' : 'ended', [], this.keepalive(current) ? 'keepalive' : 'legacy', current.place)
+    }
     if (extended) {
       current.claims = claims
       current.lastRefreshAt = Date.now()
     }
-    // A judged refresh ends any keys-outage hold: an unextended token expires as it would have.
     delete current.keysUnavailableAt
-    delete current.authHeldUntil
+    delete current.authHeld
     metric(this.env, 'auth_refresh', 1, extended ? 'extended' : 'unchanged', [], '', current.place)
     this.attach(ws, current)
     await this.reschedule()
