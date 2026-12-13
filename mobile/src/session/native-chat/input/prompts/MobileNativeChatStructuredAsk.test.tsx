@@ -39,6 +39,9 @@ vi.mock('../../../../components/composer-input/MessageBox', () => ({ MessageBox:
 vi.mock('../session-options/MobileNativeChatOptionPreviewSheet', () => ({
   MobileNativeChatOptionPreviewSheet: 'OptionPreviewSheet'
 }))
+vi.mock('../../composer/dictation/MobileNativeChatComposerMic', () => ({
+  MobileNativeChatComposerMic: 'Mic'
+}))
 
 let tree: ReactTestRenderer
 let queries: ReturnType<typeof documentQueryClient>
