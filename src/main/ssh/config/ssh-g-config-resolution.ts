@@ -31,6 +31,7 @@ export type SshResolvedConfig = {
   hostKeyAlias?: string
   hashKnownHosts: boolean
   updateHostKeys: string
+  ignoreUnknown?: string
 }
 
 const SSH_G_TIMEOUT_MS = 5000
@@ -334,6 +335,7 @@ function buildSshResolvedConfig(
     strictHostKeyChecking: map.get('stricthostkeychecking') ?? 'ask',
     hostKeyAlias: map.get('hostkeyalias') || undefined,
     hashKnownHosts: map.get('hashknownhosts') === 'yes',
-    updateHostKeys: map.get('updatehostkeys') ?? 'no'
+    updateHostKeys: map.get('updatehostkeys') ?? 'no',
+    ...(map.has('ignoreunknown') ? { ignoreUnknown: map.get('ignoreunknown') } : {})
   }
 }

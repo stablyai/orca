@@ -25,7 +25,6 @@ import {
   type Ssh2CredentialFallbackHost
 } from '../authentication/ssh2-credential-fallback'
 import { SshConnectionSystemTransport } from './ssh-connection-system-transport'
-import { requiresSystemSshForCertificate } from '../system-transport/ssh-certificate-transport'
 
 const SSH_KEYBOARD_INTERACTIVE_MAX_PROMPTS = 8
 
@@ -118,14 +117,13 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
     )
     this.hostKeyResolvedConfig = resolved
     const usesConfiguredSystemTransport = shouldUseSystemSshTransport(this.target, resolved)
-    const requiresNativeIdentityTransport = usesConfiguredSystemTransport
+    const requiresSecurityKeyTransport = usesConfiguredSystemTransport
       ? false
-      : (await requiresSystemSshForSecurityKey(this.target, resolved)) ||
-        (await requiresSystemSshForCertificate(this.target, resolved))
+      : await requiresSystemSshForSecurityKey(this.target, resolved)
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       throw createCancelledConnectAttemptError()
     }
-    if (usesConfiguredSystemTransport || requiresNativeIdentityTransport) {
+    if (usesConfiguredSystemTransport || requiresSecurityKeyTransport) {
       await this.doSystemSshProbeWithControlMasterRetry(connectGeneration, resolved)
       return
     }
@@ -168,6 +166,9 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
     try {
       await this.doSsh2Connect(config, connectGeneration)
     } catch (err) {
+      if (await this.tryCertificateTransport(err, config, resolved, connectGeneration)) {
+        return
+      }
       await recoverFailedSsh2Attempt(
         err,
         { config, resolved, effectiveProxy, skippedIdentityFiles },
@@ -230,6 +231,9 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
       isCurrentAttempt,
       onAcceptedFingerprint: (fingerprint) => {
         this.hostKeyFingerprint = fingerprint
+      },
+      onAcceptedKey: (key) => {
+        this.verifiedHostKey = { generation: connectGeneration, key: Buffer.from(key) }
       }
     })
     if (verdict.pinnedByOrcaStore && isCurrentAttempt()) {

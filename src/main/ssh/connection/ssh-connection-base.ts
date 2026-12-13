@@ -20,6 +20,7 @@ import {
   type SshConnectionReconnectHost
 } from './reconnect/ssh-connection-reconnect'
 import type { HostKeyTrustSources } from '../host-keys/ssh2-host-key-verification'
+import type { SystemSshVerifiedHostKey } from '../host-keys/system-ssh-verified-host-key'
 
 /** The sign-in a connection holds in memory, handed to the connection that replaces it. */
 export type SshCachedCredentials = { password: string | null; passphrase: string | null }
@@ -41,6 +42,8 @@ export abstract class SshConnectionBase {
   protected orcaStorePinnedGeneration: number | null = null
   protected systemSshControlMasterDisabledForSession = false
   protected systemSshGssapiOnlyForSession = false
+  protected systemSshVerifiedHostKey: SystemSshVerifiedHostKey | null = null
+  protected systemSshVerifiedHostKeyCleanup: Promise<void> = Promise.resolve()
   protected systemSshLoopbackRoute: SystemSshLoopbackRoute | null = null
   protected systemSshLoopbackRouteStartingGeneration: number | null = null
   protected systemSshLoopbackRouteAbortController: AbortController | null = null
@@ -61,6 +64,7 @@ export abstract class SshConnectionBase {
   // A rejected cached password must reach the user on the next round.
   protected keyboardInteractivePasswordState = { passwordAutoAnswered: false }
   protected hostKeyFingerprint: string | undefined
+  protected verifiedHostKey: { generation: number; key: Buffer } | null = null
   protected connectGeneration = 0
 
   constructor(
@@ -205,6 +209,11 @@ export abstract class SshConnectionBase {
     }
     if (this.systemSshLoopbackRoute) {
       options.loopbackRoute = this.systemSshLoopbackRoute.args
+    }
+    if (this.systemSshVerifiedHostKey) {
+      options.verifiedHostKey = this.systemSshVerifiedHostKey.options
+      // The certificate attempt must leave password/passphrase prompting to Orca's recovery ladder.
+      options.nonInteractive = true
     }
     return options
   }

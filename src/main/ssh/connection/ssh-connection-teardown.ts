@@ -94,6 +94,15 @@ export abstract class SshConnectionTeardown extends SshConnectionBase {
   }
 
   protected resetSystemTransport(): void {
+    const verifiedHostKey = this.systemSshVerifiedHostKey
+    this.systemSshVerifiedHostKey = null
+    if (verifiedHostKey) {
+      this.systemSshVerifiedHostKeyCleanup = this.systemSshVerifiedHostKeyCleanup
+        .then(() => verifiedHostKey.dispose())
+        .catch((error: unknown) => {
+          console.warn('[ssh] could not remove the verified host-key file:', error)
+        })
+    }
     this.systemSshLoopbackRouteAbortController?.abort()
     this.systemSshLoopbackRouteAbortController = null
     this.systemSshLoopbackRouteStartingGeneration = null

@@ -20,7 +20,7 @@ type CertificateConfig = Pick<
   'identityFile' | 'identityAgent' | 'certificateFile'
 >
 
-/** ssh2 drops certificate keys, including agent-held ones. Let OpenSSH apply its normal identity and trust policy. */
+/** ssh2 drops certificate keys, including agent-held ones. Discover whether its verified public-key failure can use OpenSSH. */
 export async function requiresSystemSshForCertificate(
   target: SshTarget,
   resolved: CertificateConfig | null

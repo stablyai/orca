@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { isAbsolute, join as pathJoin } from 'node:path'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
+import type { SystemSshVerifiedHostKeyOptions } from '../host-keys/system-ssh-verified-host-key'
 
 export type SystemSshResolvedConfig = Pick<
   SshResolvedConfig,
@@ -30,7 +31,8 @@ const CONTROL_SOCKET_PATH_MAX_LENGTH = UNIX_SOCKET_PATH_LIMIT - OPENSSH_CONTROL_
 export function getControlSocketPath(
   target: SshTarget,
   resolvedConfig?: SystemSshResolvedConfig | null,
-  gssapiOnly = false
+  gssapiOnly = false,
+  verifiedHostKey?: SystemSshVerifiedHostKeyOptions
 ): string | null {
   if (process.platform === 'win32') {
     return null
@@ -62,7 +64,10 @@ export function getControlSocketPath(
     },
     resolved: normalizeResolvedConfig(resolvedConfig),
     // Kerberos-only auth must not reuse a key-authenticated master.
-    gssapiOnly
+    gssapiOnly,
+    ...(verifiedHostKey
+      ? { verifiedHostKey: [verifiedHostKey.hostKeyAlias, verifiedHostKey.fingerprint] }
+      : {})
   })
   const hash = createHash('sha256').update(key).digest('hex').slice(0, 16)
   const socketPath = pathJoin(dir, hash)

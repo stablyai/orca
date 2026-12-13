@@ -175,6 +175,7 @@ export class SshConnection extends SshConnectionAttempt {
     this.client?.end()
     this.client = null
     this.closeSessionTransports()
+    await this.systemSshVerifiedHostKeyCleanup
     this.reconnector.resetLadder()
     if (!options?.quiet) {
       this.setState('disconnected')
