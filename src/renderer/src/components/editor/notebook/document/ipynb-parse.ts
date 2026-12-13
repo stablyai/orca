@@ -49,12 +49,19 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function concatIpynbMultilineString(value: unknown): string {
+/** Applies terminal-style `\r` rewrites (progress bars), keeping a trailing `\r` for the next chunk. */
+export function collapseCarriageReturns(text: string): string {
+  // Why: the lookbehind starts matches only at a run's first \r, so long \r runs stay linear.
+  return text.replace(/(?<!\r)\r+\n/g, '\n').replace(/^[^\n]*\r(?=[^\n])/gm, '')
+}
+
+export function concatIpynbMultilineString(value: unknown, keepCarriageReturns = false): string {
   if (Array.isArray(value)) {
     let result = ''
     for (let i = 0; i < value.length; i += 1) {
       const item = String(value[i] ?? '')
-      result += i < value.length - 1 && !item.endsWith('\n') ? `${item}\n` : item
+      const ended = item.endsWith('\n') || (keepCarriageReturns && item.endsWith('\r'))
+      result += i < value.length - 1 && !ended ? `${item}\n` : item
     }
     return result.replace(/\r\n/g, '\n')
   }
@@ -118,7 +125,7 @@ export function parseIpynbOutput(rawOutput: unknown): IpynbOutput | null {
     return {
       kind: 'stream',
       name: typeof rawOutput.name === 'string' ? rawOutput.name : 'stdout',
-      text: concatIpynbMultilineString(rawOutput.text)
+      text: collapseCarriageReturns(concatIpynbMultilineString(rawOutput.text, true))
     }
   }
 
