@@ -113,6 +113,22 @@ export function firstWorkRenameDeps(
         meta.branchNameIsUserChosen !== true
       )
     },
+    getTaskFolderRenameState: (worktreeId) => {
+      const meta = localMeta(worktreeId)
+      return meta?.taskFolderId && meta.taskFolderRoot && meta.taskFolderMembers
+        ? {
+            id: meta.taskFolderId,
+            root: meta.taskFolderRoot,
+            members: meta.taskFolderMembers.map((member) => ({ ...member }))
+          }
+        : undefined
+    },
+    setTaskFolderRenameMembers: (worktreeId, members) => {
+      store.setWorktreeMeta(
+        hostWorktreeTarget({ id: worktreeId, hostId: LOCAL_EXECUTION_HOST_ID }),
+        { taskFolderMembers: members }
+      )
+    },
     setDisplayName: (worktreeId, displayName) => {
       rememberBranchRenameFailureOutput(worktreeId, null)
       const scope = parseWorkspaceKey(worktreeId)

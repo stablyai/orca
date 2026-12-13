@@ -46,10 +46,16 @@ export async function resolveUniqueBranchName(
   leaf: string,
   compute: (leaf: string) => string,
   currentBranch: string,
-  maxAttempts = 100
+  maxAttempts = 100,
+  additionalExecutors: readonly GitExec[] = []
 ): Promise<string | null> {
   const isAvailable = async (candidate: string): Promise<boolean> =>
-    candidate === currentBranch || !(await localBranchExists(exec, candidate))
+    candidate === currentBranch ||
+    !(
+      await Promise.all(
+        [exec, ...additionalExecutors].map((run) => localBranchExists(run, candidate))
+      )
+    ).some(Boolean)
 
   const first = compute(leaf)
   if (await isAvailable(first)) {

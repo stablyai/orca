@@ -5,6 +5,13 @@ import type { resolveCommitMessageSettings as resolveTextGenerationParams } from
 import type { AgentGenerationFailureOutput } from '../../text-generation/failures/agent-failure-output'
 import type { GenerationTargetDeps } from './first-work-generation-target'
 import type { FirstWorkAttemptDeps } from './first-work-rename-attempts'
+import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
+
+export type FirstWorkTaskFolder = {
+  id: string
+  root: string
+  members: TaskFolderMemberCheckout[]
+}
 
 export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
   GenerationTargetDeps & {
@@ -18,6 +25,8 @@ export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
     isPendingFirstAgentMessageRename?: (worktreeId: string) => boolean
     /** Require Orca creation provenance before renaming a branch. */
     canRenameOrcaCreatedBranch: (worktreeId: string) => boolean
+    getTaskFolderRenameState?: (worktreeId: string) => FirstWorkTaskFolder | undefined
+    setTaskFolderRenameMembers?: (worktreeId: string, members: TaskFolderMemberCheckout[]) => void
     setDisplayName: (worktreeId: string, displayName: string) => void
     /** Best-effort local folder alignment after the branch rename. */
     renameWorktreeFolder?: (worktreeId: string, newLeaf: string) => Promise<boolean>

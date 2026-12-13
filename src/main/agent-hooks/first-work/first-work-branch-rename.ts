@@ -18,16 +18,11 @@ import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { resolveLocalGitUsername } from '../../git/repositories/git-username'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { withCheckoutLock } from '../../git/worktrees/checkout/branch-switch'
 import {
   BRANCH_NAME_ENVIRONMENT_FAILED_HEADLINE,
   BRANCH_PUBLISHED_CHECK_FAILED_HEADLINE
 } from '../../../shared/worktree/branch-auto-rename-failure-headlines'
-import {
-  probeBranchUpstream,
-  resolveUniqueBranchName,
-  type GitExec
-} from '../../git/worktrees/checkout/branch-rename'
+import { probeBranchUpstream, type GitExec } from '../../git/worktrees/checkout/branch-rename'
 import { prepareGenerationTarget, stoppedGenerationDistro } from './first-work-generation-target'
 import { runFolderWorkspaceTitleAutoRename } from './first-work-workspace-title-rename'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
@@ -47,11 +42,7 @@ import {
   type FirstWorkContextSource
 } from './first-work-rename-verdicts'
 import { fenceFirstWorkDeps } from './first-work-rename-fence'
-import {
-  recheckBeforeRename,
-  renameGuardsPass,
-  syncRenameGuards
-} from './first-work-rename-recheck'
+import { renameFirstWorkBranches } from './first-work-task-folder-rename'
 
 export type { FirstWorkContextSource } from './first-work-rename-verdicts'
 export {
@@ -225,50 +216,24 @@ async function runAutoRename(
     return failedGenerationVerdict(worktreeId, generated, deps, verdicts)
   }
 
-  // An in-app branch switch can land during generation; recheck and rename under its lock.
-  const renamed = await withCheckoutLock(
-    worktreePath,
-    async (): Promise<FirstWorkRenameVerdict | string> => {
-      const username = (await resolveLocalGitUsername(repo.path)) || null
-      // Models may echo the configured prefix; strip it before capping words and adding the prefix ourselves.
-      const slug = sanitizeBranchSlug(
-        generated.rawOutput,
-        getConfiguredBranchPrefix(settings, username)
-      )
-      if (!slug) {
-        return stop('no-distinct-name', 'model produced only the configured prefix', true)
-      }
-      const newBranch = await resolveUniqueBranchName(
-        exec,
-        slug,
-        // Use the nonthrowing builder so invalid prefixes follow this background task's stop/retry policy.
-        (slugLeaf) => computeBranchName(slugLeaf, settings, username),
-        currentBranch
-      )
-      if (!newBranch || newBranch === currentBranch) {
-        return stop('no-distinct-name', `no distinct unique branch name for slug "${slug}"`, true)
-      }
-      const blocked = await recheckBeforeRename(worktreeId, currentBranch, exec, deps, attempt)
-      if (blocked) {
-        return blocked
-      }
-      try {
-        // Name the source branch so a later checkout cannot redirect the rename. The runner runs
-        // canStart after admission, immediately before spawning: the guards' final check point.
-        await gitExecFileAsync(['branch', '-m', currentBranch, newBranch], {
-          cwd: worktreePath,
-          canStart: () => renameGuardsPass(worktreeId, deps, attempt)
-        })
-      } catch (error) {
-        const refused = syncRenameGuards(worktreeId, deps, attempt)
-        if (refused) {
-          return refused
-        }
-        throw error
-      }
-      return newBranch
-    }
+  const username = (await resolveLocalGitUsername(repo.path)) || null
+  // Models may echo the configured prefix; strip it before capping words and adding the prefix ourselves.
+  const slug = sanitizeBranchSlug(
+    generated.rawOutput,
+    getConfiguredBranchPrefix(settings, username)
   )
+  if (!slug) {
+    return stop('no-distinct-name', 'model produced only the configured prefix', true)
+  }
+  const renamed = await renameFirstWorkBranches({
+    worktreeId,
+    worktreePath,
+    currentBranch,
+    slug,
+    compute: (slugLeaf) => computeBranchName(slugLeaf, settings, username),
+    deps,
+    attempt
+  })
   if (typeof renamed !== 'string') {
     return renamed
   }

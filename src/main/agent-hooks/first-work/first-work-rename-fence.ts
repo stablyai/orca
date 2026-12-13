@@ -16,6 +16,12 @@ export function fenceFirstWorkDeps(
       attempt.assertIncarnation()
       deps.setDisplayName(...args)
     },
+    setTaskFolderRenameMembers: deps.setTaskFolderRenameMembers
+      ? (...args) => {
+          attempt.assertIncarnation()
+          deps.setTaskFolderRenameMembers!(...args)
+        }
+      : undefined,
     renameWorktreeFolder: deps.renameWorktreeFolder
       ? async (...args) => {
           attempt.assertIncarnation()
