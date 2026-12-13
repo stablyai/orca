@@ -31,8 +31,11 @@ export function registerSymlinkReadHandlers(
   ipc.handle(
     'fs:resolveSymlinkedFiles',
     (_event, args: { rootPath: string; filePaths: string[] }): Promise<(string | null)[]> =>
-      belowAuthorizedRoot(args.rootPath, () =>
-        resolveSymlinkedFilesBelowRoot(args.rootPath, args.filePaths)
-      )
+      // Why check the shape: an outside answer names a path beyond the root, so a malformed batch must not reach the probe.
+      typeof args?.rootPath !== 'string' || !Array.isArray(args.filePaths)
+        ? Promise.reject(new Error('Invalid symlinked file batch'))
+        : belowAuthorizedRoot(args.rootPath, () =>
+            resolveSymlinkedFilesBelowRoot(args.rootPath, args.filePaths)
+          )
   )
 }

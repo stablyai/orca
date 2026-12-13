@@ -65,7 +65,8 @@ export class SymlinkedTabFolderWatches {
       if (this.folders.has(key)) {
         continue
       }
-      const [targetKey, folderPath]: [string, string] = JSON.parse(key)
+      // Why linkedAt: an outside symlink target's folder is already known to need its own watch, so it skips the lookup.
+      const [targetKey, folderPath, linkedAt]: [string, string, string?] = JSON.parse(key)
       const target = targetsByKey.get(targetKey)
       if (!target) {
         continue
@@ -83,6 +84,10 @@ export class SymlinkedTabFolderWatches {
       }
       this.folders.set(key, folder)
       this.countOpen(folder.key, 1, heldWatchRoots)
+      if (linkedAt !== undefined) {
+        this.plan.link(folder, linkedAt, heldWatchRoots)
+        continue
+      }
       void window.api.fs
         .findSymlinkBelowRoot({
           rootPath: target.worktreePath,

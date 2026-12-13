@@ -58,7 +58,8 @@ export function useEditorExternalWatch(): void {
       [snapshot.targets]
     )
   )
-  const [symlinkedFiles] = useState(() => new SymlinkedTabFiles())
+  const [outsideFoldersKey, setOutsideFoldersKey] = useState('[]')
+  const [symlinkedFiles] = useState(() => new SymlinkedTabFiles(setOutsideFoldersKey))
 
   // Why: diff targets so unchanged worktrees keep their subscription; full teardown on every store change drops events in the gap.
   useEffect(() => {
@@ -126,8 +127,13 @@ export function useEditorExternalWatch(): void {
 
   // Why: runs after the target diff so targetsRef holds the targets these folders belong to.
   useEffect(() => {
-    symlinkedFolders.sync(tabFoldersKey, targetsRef.current, heldWatchRootsRef.current)
-  }, [symlinkedFolders, tabFoldersKey])
+    // Why one key: an outside symlink target's folder is watched like a tab folder behind a link.
+    const foldersKey =
+      outsideFoldersKey === '[]'
+        ? tabFoldersKey
+        : JSON.stringify([...JSON.parse(tabFoldersKey), ...JSON.parse(outsideFoldersKey)].sort())
+    symlinkedFolders.sync(foldersKey, targetsRef.current, heldWatchRootsRef.current)
+  }, [symlinkedFolders, tabFoldersKey, outsideFoldersKey])
 
   // Why a store subscription, not a selector: most open-files updates open no tab, and then this costs one lookup per tab.
   useEffect(() => {

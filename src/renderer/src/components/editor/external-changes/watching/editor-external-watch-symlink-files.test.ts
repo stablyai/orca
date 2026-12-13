@@ -203,3 +203,33 @@ it('checks only newly opened tabs and forgets closed ones', async () => {
   const update = payloadOf({ kind: 'update', absolutePath: '/repo/target.md' })
   expect(files.withLinkEvents(update, null)).toBe(update)
 })
+
+it('asks to watch an outside target folder while its link tab is open, and reloads the tab from it', async () => {
+  resolveSymlinkedFile.mockResolvedValueOnce('/home/notes/target.md')
+  const foldersKeys: string[] = []
+  useAppStore.getState().openFile({
+    filePath: '/repo/link.md',
+    relativePath: 'link.md',
+    worktreeId: 'wt',
+    language: 'markdown',
+    mode: 'edit'
+  })
+  const files = new SymlinkedTabFiles((key) => foldersKeys.push(key))
+  files.sync(useAppStore.getState().openFiles, [target])
+  await settleResolves(1)
+  expect(foldersKeys.map((key) => JSON.parse(key))).toEqual([
+    [JSON.stringify(['wt::/repo::local::client::literal', '/home/notes', '/home/notes'])]
+  ])
+
+  const { handleFsChanged, dispose } = handlerFor(files)
+  handleFsChanged({
+    worktreePath: '/home/notes',
+    events: [{ kind: 'update', absolutePath: '/home/notes/target.md' }]
+  })
+  expect(reloadedPaths()).toEqual(['link.md'])
+  dispose()
+
+  useAppStore.getState().closeFile('/repo/link.md')
+  files.sync(useAppStore.getState().openFiles, [target])
+  expect(foldersKeys.at(-1)).toBe('[]')
+})

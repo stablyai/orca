@@ -1,5 +1,6 @@
 import type { AppState } from '@/store/types'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { parentDirForWatchPath } from '@/components/right-sidebar/file-explorer/watching/file-explorer-watch-path'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
@@ -7,6 +8,7 @@ import {
 import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import {
+  getEditorExternalWatchTargetKey,
   getOpenFileRuntimeOwner,
   type EditorExternalWatchTarget
 } from './editor-external-watch-targets'
@@ -15,11 +17,13 @@ import {
 type LinkEntry = {
   linkPath: string
   linkKey: string
-  rootPath: string
+  root: EditorExternalWatchTarget
   targetKey: string | undefined
+  /** The target's folder when the target lies outside the root, which no root watch sees. */
+  outsideFolder: string | undefined
 }
 
-/** Open tabs on symlinked files whose target is inside the workspace: reports each change to a target under its links too. */
+/** Open tabs on symlinked files: reports each change to a target under its links too, and asks to watch outside targets' folders. */
 export class SymlinkedTabFiles {
   /** Per tab id. A tab whose file turns out not to be a link leaves this map. */
   private readonly links = new Map<string, LinkEntry>()
@@ -28,7 +32,11 @@ export class SymlinkedTabFiles {
   /** Links queued for main this pass, per root, so a restore of many tabs authorizes each root once. */
   private readonly pendingByRoot = new Map<string, [tabId: string, entry: LinkEntry][]>()
   private rootsTargets: readonly EditorExternalWatchTarget[] | null = null
-  private rootsByWorktreeId = new Map<string, string[]>()
+  private rootsByWorktreeId = new Map<string, EditorExternalWatchTarget[]>()
+  private outsideFoldersKey = '[]'
+
+  /** `onOutsideFoldersChanged` gets SymlinkedTabFolderWatches entries, each already linked at its own folder. */
+  constructor(private readonly onOutsideFoldersChanged: (foldersKey: string) => void = () => {}) {}
 
   /** Checks each newly opened local tab once and forgets closed ones. */
   sync(openFiles: AppState['openFiles'], targets: readonly EditorExternalWatchTarget[]): void {
@@ -49,16 +57,17 @@ export class SymlinkedTabFiles {
       }
       this.checkedTabIds.add(file.id)
       checked += 1
-      const rootPath =
+      const root =
         getOpenFileRuntimeOwner(file) === null && !isVirtualEditorFile(file)
-          ? roots.find((root) => isPathInsideOrEqual(root, file.filePath))
+          ? roots.find((r) => isPathInsideOrEqual(r.worktreePath, file.filePath))
           : undefined
-      if (rootPath !== undefined) {
-        this.resolve(file.id, file.filePath, rootPath)
+      if (root !== undefined) {
+        this.resolve(file.id, file.filePath, root)
       }
     }
     if (checked < this.checkedTabIds.size) {
       this.forgetClosedTabs(openFiles)
+      this.publishOutsideFolders()
     }
   }
 
@@ -103,9 +112,9 @@ export class SymlinkedTabFiles {
     }
     // Why after copying: a same-batch recreate of the target still reaches the tab; a dangling link resolves to null and keeps only its own path's events.
     if (deletedTargetKeys.size > 0) {
-      for (const [tabId, { linkPath, rootPath, targetKey }] of this.links) {
+      for (const [tabId, { linkPath, root, targetKey }] of this.links) {
         if (targetKey !== undefined && deletedTargetKeys.has(targetKey)) {
-          this.resolve(tabId, linkPath, rootPath)
+          this.resolve(tabId, linkPath, root)
         }
       }
     }
@@ -126,22 +135,24 @@ export class SymlinkedTabFiles {
         changedPaths.add(normalizeRuntimePathForComparison(event.oldAbsolutePath))
       }
     }
-    for (const [tabId, { linkPath, linkKey, rootPath }] of this.links) {
+    for (const [tabId, { linkPath, linkKey, root }] of this.links) {
       if (
         changedPaths.has(linkKey) ||
         overflowPaths.some((path) => isPathInsideOrEqual(path, linkPath))
       ) {
-        this.resolve(tabId, linkPath, rootPath)
+        this.resolve(tabId, linkPath, root)
       }
     }
   }
 
-  private resolve(tabId: string, linkPath: string, rootPath: string): void {
+  private resolve(tabId: string, linkPath: string, root: EditorExternalWatchTarget): void {
+    const rootPath = root.worktreePath
     const entry: LinkEntry = {
       linkPath,
       linkKey: normalizeRuntimePathForComparison(linkPath),
-      rootPath,
-      targetKey: undefined
+      root,
+      targetKey: undefined,
+      outsideFolder: undefined
     }
     this.links.set(tabId, entry)
     if (this.pendingByRoot.size === 0) {
@@ -170,13 +181,34 @@ export class SymlinkedTabFiles {
             const target = resolved[index]
             if (target) {
               entry.targetKey = normalizeRuntimePathForComparison(target)
+              entry.outsideFolder = isPathInsideOrEqual(rootPath, target)
+                ? undefined
+                : parentDirForWatchPath(target)
             } else {
               this.links.delete(tabId)
             }
           }
+          this.publishOutsideFolders()
         })
     }
     this.pendingByRoot.clear()
+  }
+
+  private publishOutsideFolders(): void {
+    const entries = new Set<string>()
+    for (const { root, outsideFolder } of this.links.values()) {
+      if (outsideFolder !== undefined) {
+        // Why the folder as its own link: only a watch on that folder is known to see the target.
+        entries.add(
+          JSON.stringify([getEditorExternalWatchTargetKey(root), outsideFolder, outsideFolder])
+        )
+      }
+    }
+    const key = JSON.stringify([...entries].sort())
+    if (key !== this.outsideFoldersKey) {
+      this.outsideFoldersKey = key
+      this.onOutsideFoldersChanged(key)
+    }
   }
 
   private forgetClosedTabs(openFiles: AppState['openFiles']): void {
@@ -192,8 +224,8 @@ export class SymlinkedTabFiles {
 
 function localFileRootsByWorktreeId(
   targets: readonly EditorExternalWatchTarget[]
-): Map<string, string[]> {
-  const roots = new Map<string, string[]>()
+): Map<string, EditorExternalWatchTarget[]> {
+  const roots = new Map<string, EditorExternalWatchTarget[]>()
   for (const target of targets) {
     // Why not SSH, runtime or WSL: their watchers are separate and report no link targets.
     if (
@@ -201,7 +233,7 @@ function localFileRootsByWorktreeId(
       target.connectionId === undefined &&
       !isWslUncPath(target.worktreePath)
     ) {
-      roots.set(target.worktreeId, [...(roots.get(target.worktreeId) ?? []), target.worktreePath])
+      roots.set(target.worktreeId, [...(roots.get(target.worktreeId) ?? []), target])
     }
   }
   return roots
