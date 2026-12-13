@@ -13,11 +13,39 @@ const FILES: Record<string, string> = {
   '/repo/src/tools.ts': "// tools\nimport { pay } from './live'\nexport const tool = pay\n",
   '/repo/app/old.py': 'def charge(amount):\n    return amount\n',
   '/repo/app/live.py': 'def charge(amount):\n    return amount\n',
-  '/repo/app/utils.py': 'import os\n'
+  '/repo/app/utils.py': 'import os\n',
+  '/repo/app/sub/__init__.py': '',
+  '/repo/app/sub/helper.py': 'def run():\n    return 1\n',
+  '/repo/app/pkg/__init__.py': 'def helper():\n    return 2\n',
+  '/repo/app/pkg/helper.py': 'def run():\n    return 3\n',
+  '/repo/app/reexport/__init__.py': 'from .tool import tool\n',
+  '/repo/app/reexport/tool.py': 'import os\n\n\ndef tool():\n    return os.sep\n',
+  '/repo/app/absreexport/__init__.py':
+    '"""Widgets."""\nfrom app.absreexport.widget import widget\n',
+  '/repo/app/absreexport/widget.py': 'import os\n\n\ndef widget():\n    return os.sep\n',
+  '/repo/app/star/__init__.py': 'from .impl import *\n',
+  '/repo/app/star/impl.py': '\n\ndef gadget():\n    return 1\n',
+  '/repo/app/star/gadget.py': 'VALUE = 1\n',
+  '/repo/app/lazy/__init__.py': 'from . import worker\n',
+  '/repo/app/lazy/worker.py': 'def run():\n    return 1\n'
 }
 
 const host: DefinitionSearchHost = {
-  searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+  searchFiles: async ({ query }) => {
+    const files = Object.entries(FILES)
+      .filter(([, content]) => new RegExp(`\\b${query}\\b`).test(content))
+      .map(([filePath, content]) => ({
+        filePath,
+        relativePath: filePath.slice('/repo/'.length),
+        matches: content.split('\n').flatMap((lineContent, idx) => {
+          const column = lineContent.indexOf(query)
+          return column === -1
+            ? []
+            : [{ line: idx + 1, column: column + 1, matchLength: query.length, lineContent }]
+        })
+      }))
+    return { files, totalMatches: files.length, truncated: false }
+  },
   pathsExist: async (paths) => paths.map((p) => p in FILES),
   readFile: async (p) => (p in FILES ? { content: FILES[p] } : null)
 }
@@ -181,5 +209,53 @@ describe('Python import bindings come from the syntax tree', () => {
     const lines = ['from app import utils', 'utils.run()']
     expect(await resolveAt('app/main.py', lines, 2, 'utils')).toEqual(['app/utils.py:1'])
     expect(await hoverAt('app/main.py', lines, 2, 'utils')).toBeNull()
+  })
+
+  it('resolves relative submodule imports (`from . import`, `from .. import`)', async () => {
+    expect(
+      await resolveAt('app/main.py', ['from . import live', 'live.charge(1)'], 2, 'live')
+    ).toEqual(['app/live.py:1'])
+    expect(
+      await resolveAt(
+        'app/main.py',
+        ['from . import live as billing', 'billing.charge(1)'],
+        2,
+        'billing'
+      )
+    ).toEqual(['app/live.py:1'])
+    expect(
+      await resolveAt('app/sub/worker.py', ['from .. import live', 'live.charge(1)'], 2, 'live')
+    ).toEqual(['app/live.py:1'])
+    expect(
+      await resolveAt('app/main.py', ['from .sub import helper', 'helper.run()'], 2, 'helper')
+    ).toEqual(['app/sub/helper.py:1'])
+    // A symbol defined directly in `__init__.py` keeps precedence over a same-named submodule.
+    expect(
+      await resolveAt('app/main.py', ['from .pkg import helper', 'helper()'], 2, 'helper')
+    ).toEqual(['app/pkg/__init__.py:1'])
+  })
+
+  it('lets a name `__init__.py` re-exports fall through to its def line, not the submodule', async () => {
+    expect(
+      await resolveAt('app/main.py', ['from .reexport import tool', 'tool()'], 2, 'tool')
+    ).toEqual(['app/reexport/tool.py:4'])
+  })
+
+  it('lets a name `__init__.py` imports absolutely fall through to its def line', async () => {
+    expect(
+      await resolveAt('app/main.py', ['from .absreexport import widget', 'widget()'], 2, 'widget')
+    ).toEqual(['app/absreexport/widget.py:4'])
+  })
+
+  it('lets a name `__init__.py` star-imports fall through to its def line', async () => {
+    expect(
+      await resolveAt('app/main.py', ['from .star import gadget', 'gadget()'], 2, 'gadget')
+    ).toEqual(['app/star/impl.py:3'])
+  })
+
+  it('still resolves a submodule `__init__.py` binds with `from . import`', async () => {
+    expect(
+      await resolveAt('app/main.py', ['from .lazy import worker', 'worker.run()'], 2, 'worker')
+    ).toEqual(['app/lazy/worker.py:1'])
   })
 })
