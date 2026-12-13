@@ -4,13 +4,17 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import {
-  getTightestUsageResetAt,
   getTopScopedSection,
   getUrgentScopedSection,
   getUsageHeadlineSection,
   type UsageSection
 } from './usage-headline-sections'
-import { formatLocalizedResetDuration, formatResetsInCaption } from './usage-reset-caption'
+import {
+  formatLocalizedResetDuration,
+  formatResetsInCaption,
+  validResetAt
+} from './usage-reset-caption'
+import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageValue } from './usage-meter'
@@ -96,8 +100,9 @@ export function UsageRosterRowSummary({
       ? getTopScopedSection(p, t)
       : null
     : getUrgentScopedSection(p, t)
-  // Why: when several windows are spent, the account frees up only at the latest of their resets.
-  const resetsAt = getTightestUsageResetAt(p, headline, t)
+  // Why: a window blocked by a spent one frees nothing at its own reset; name the blocker's.
+  const blocker = getBlockedUsageWindows(p).get(headline.window)
+  const resetsAt = validResetAt((blocker ?? headline.window).resetsAt)
   const resetLabel =
     resetsAt === null
       ? null
