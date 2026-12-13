@@ -2,7 +2,6 @@ import { agentCliAutoUpdateOffer, cachedTarget, allowed } from './agent-cli-auto
 import type { AutoRunRequest } from '../../shared/rpc-contract/host-management/agent-cli-update-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import {
-  resolveAgentCliUpdateMode,
   effectiveAgentCliUpdateMode,
   type AgentCliAutoUpdateState
 } from '../../shared/updater/agent-cli-update-mode'
@@ -25,6 +24,7 @@ import {
   recordAgentCliAutoUpdateAttempt,
   reconcileAgentCliAutoUpdateAttempts
 } from './agent-cli-auto-update-attempts'
+import { canPromptForAgentCliUpdates } from './agent-cli-update-policy'
 import { runAgentCliUpdate } from './agent-cli-update-service'
 
 type Fence = ReturnType<typeof captureAgentCliPolicy>
@@ -49,30 +49,16 @@ export function createAgentCliAutoUpdate(
   const automatic = (fence: Fence) =>
     effectiveAgentCliUpdateMode(store.getSettings(), getActiveAgentCliPolicy()) === 'auto' &&
     allowed(fence)
-  const implicit = (settings: ReturnType<RuntimeStore['getSettings']>) =>
-    getActiveAgentCliPolicy() === 'member' &&
-    resolveAgentCliUpdateMode(settings) === 'remind' &&
-    settings.agentCliUpdateMode === undefined &&
-    !settings.agentCliAutoUpdatePromptSeen
-
   async function claimPrompt(fence = captureAgentCliPolicy()) {
     let claimed = false
-    const offerNow =
-      !disposed && implicit(store.getSettings()) && allowed(fence)
-        ? await agentCliAutoUpdateOffer(store.getSettings())
-        : undefined
-    if (offerNow && !disposed && allowed(fence)) {
+    const canClaim = () => !disposed && fence === captureAgentCliPolicy()
+    if (canPromptForAgentCliUpdates(store.getSettings()) && canClaim()) {
       await store.updateSettingsAndFlush?.(
         { agentCliAutoUpdatePromptSeen: true },
         {
           notifyListeners: true,
           shouldUpdate: (current) => {
-            claimed =
-              !disposed &&
-              current === offerNow.settings &&
-              implicit(current) &&
-              allowed(fence) &&
-              cachedTarget() === offerNow.targetVersion
+            claimed = canPromptForAgentCliUpdates(current) && canClaim()
             return claimed
           }
         }

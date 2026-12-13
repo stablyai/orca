@@ -2,11 +2,8 @@
 
 import { installedVersion, forgetInstalledVersion } from './agent-cli-installed-version'
 import { homedir } from 'node:os'
-import {
-  getActiveAgentCliPolicy,
-  captureAgentCliPolicy
-} from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { effectiveAgentCliUpdateMode } from '../../shared/updater/agent-cli-update-mode'
+import { captureAgentCliPolicy } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { shouldCheckAgentCliUpdates } from './agent-cli-update-policy'
 import {
   isAgentCliUpdateAgent,
   LEGACY_AGENT_CLI_UPDATE_AGENTS,
@@ -146,9 +143,7 @@ export async function checkAgentCliUpdates(
   options?: { refreshModelList?: boolean }
 ): Promise<AgentCliUpdateCheckResult & { current: AgentCliUpdateAgent[] }> {
   const fence = captureAgentCliPolicy()
-  const disabled = () =>
-    fence !== captureAgentCliPolicy() ||
-    effectiveAgentCliUpdateMode(settings, getActiveAgentCliPolicy()) === 'off'
+  const disabled = () => fence !== captureAgentCliPolicy() || !shouldCheckAgentCliUpdates(settings)
   if (disabled()) {
     return { updates: [], current: [] }
   }

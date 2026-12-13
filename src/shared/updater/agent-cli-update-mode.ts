@@ -56,20 +56,30 @@ export function effectiveAgentCliUpdateMode(
       : policy
 }
 
-export function resolveAgentCliUpdateMode(
-  settings?: {
-    checkAgentCliUpdates?: boolean
-    agentCliUpdateMode?: unknown
-  } | null
-): AgentCliUpdateMode {
+type Preferences = {
+  checkAgentCliUpdates?: boolean
+  agentCliUpdateMode?: unknown
+  agentCliAutoUpdatePromptSeen?: boolean
+}
+
+export function resolveAgentCliUpdateMode(settings?: Preferences | null): AgentCliUpdateMode {
   if (settings?.checkAgentCliUpdates === false) {
     return 'off'
   }
-  // Older builds only write the switch. Turning it back on grants reminders.
-  if (settings?.agentCliUpdateMode === 'off' && settings.checkAgentCliUpdates !== true) {
-    return 'off'
+  const mode = settings?.agentCliUpdateMode
+  if (mode === 'auto' || mode === 'remind' || mode === 'off') {
+    return mode
   }
-  return settings?.agentCliUpdateMode === 'auto' ? 'auto' : 'remind'
+  return settings?.checkAgentCliUpdates === true ? 'remind' : 'off'
+}
+
+export function needsAgentCliUpdateChoice(settings?: Preferences | null): boolean {
+  return (
+    !!settings &&
+    settings.agentCliUpdateMode === undefined &&
+    settings.checkAgentCliUpdates === undefined &&
+    !settings.agentCliAutoUpdatePromptSeen
+  )
 }
 
 export function agentCliUpdateSettingsForMode(mode: AgentCliUpdateMode) {

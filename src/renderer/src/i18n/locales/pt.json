@@ -34811,7 +34811,7 @@
     "auto": "Atualização automática",
     "policy": "Sua equipe gerencia as atualizações",
     "invite": "Atualizar as CLIs dos agentes automaticamente?",
-    "keep": "Manter lembretes",
+    "firstCheck": "Perguntar uma vez quando houver uma atualização de CLI",
     "updating": "Atualizando…",
     "tryAgain": "Tentar novamente",
     "update": "Atualizar",

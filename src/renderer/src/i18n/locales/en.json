@@ -34305,7 +34305,7 @@
     "auto": "Auto-update",
     "policy": "Your team manages updates",
     "invite": "Auto-update agent CLIs?",
-    "keep": "Keep reminders",
+    "firstCheck": "Ask once when a CLI update is available",
     "updating": "Updating…",
     "tryAgain": "Try again",
     "update": "Update",

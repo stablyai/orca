@@ -50,7 +50,7 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
     expect(
       await isAgentCliAutoUpdateEligible({
         ...input,
-        settings: { agentDefaultEnv: { claude: { DISABLE_UPDATES: '1' } } }
+        settings: { ...input.settings, agentDefaultEnv: { claude: { DISABLE_UPDATES: '1' } } }
       })
     ).toBe(false)
     const file = join(root, '.claude/settings.json')
@@ -89,7 +89,7 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
     expect(
       await isAgentCliAutoUpdateEligible({
         ...input,
-        settings: { agentCmdOverrides: { claude: 'wrapper' } }
+        settings: { ...input.settings, agentCmdOverrides: { claude: 'wrapper' } }
       })
     ).toBe(false)
     expect(await isAgentCliAutoUpdateEligible({ ...input, agent: 'codex' })).toBe(false)

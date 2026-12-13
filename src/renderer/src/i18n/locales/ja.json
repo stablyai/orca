@@ -34233,7 +34233,7 @@
     "auto": "自動更新",
     "policy": "更新はチームが管理しています",
     "invite": "Agent CLI を自動更新しますか？",
-    "keep": "通知を継続",
+    "firstCheck": "CLI の更新があるときに一度だけ確認",
     "updating": "更新中…",
     "tryAgain": "再試行",
     "update": "更新",

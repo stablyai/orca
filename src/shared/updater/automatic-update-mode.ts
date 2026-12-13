@@ -9,7 +9,7 @@ export type UpdateGlobalSettings = {
   updateDelayDays?: number
   automaticUpdateMode?: AutomaticUpdateMode
   automaticUpdates?: boolean
-  /** Whether Orca checks for updates to installed agent CLIs; absent/true enables checks. */
+  /** Whether Orca checks for updates to installed agent CLIs; absent allows first-update detection. */
   checkAgentCliUpdates?: boolean
   agentCliUpdateMode?: AgentCliUpdateMode
   agentCliAutoUpdatePromptSeen?: boolean

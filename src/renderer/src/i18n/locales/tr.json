@@ -34257,7 +34257,7 @@
     "auto": "Otomatik güncelle",
     "policy": "Güncellemeleri ekibiniz yönetiyor",
     "invite": "Ajan CLI’ları otomatik güncellensin mi?",
-    "keep": "Hatırlatmaya devam et",
+    "firstCheck": "CLI güncellemesi olduğunda bir kez sor",
     "thisComputer": "Bu bilgisayar",
     "updating": "Güncelleniyor…",
     "tryAgain": "Yeniden deneyin",

@@ -18,9 +18,10 @@ function show() {
   render(<AgentCliUpdateCheckSetting settings={createGlobalSettingsFixture({})} />)
   return save
 }
-it('defaults to reminders and saves the compatible mode pair', async () => {
+it('defaults to Off and saves the compatible mode pair', async () => {
   const save = show()
-  expect(screen.getByRole('radio', { name: 'Update reminder', checked: true })).toBeTruthy()
+  expect(screen.getByText('Ask once when a CLI update is available')).toBeTruthy()
+  expect(screen.getByRole('radio', { name: 'Off', checked: true })).toBeTruthy()
   fireEvent.click(screen.getByRole('radio', { name: 'Auto-update' }))
   await waitFor(() =>
     expect(save).toHaveBeenCalledWith({ agentCliUpdateMode: 'auto', checkAgentCliUpdates: true })
@@ -28,13 +29,34 @@ it('defaults to reminders and saves the compatible mode pair', async () => {
   fireEvent.click(screen.getByRole('radio', { name: 'Off' }))
   expect(save).toHaveBeenCalledWith({ agentCliUpdateMode: 'off', checkAgentCliUpdates: false })
 })
+it('does not promise a prompt to a connected team member without update rules', () => {
+  useAppStore.setState({
+    orcaProfileAuthStatus: {
+      activeProfileId: 'a',
+      configured: true,
+      persistence: 'memory-only',
+      state: 'connected',
+      cloud: {
+        cloudProfileId: 'a',
+        userId: 'a',
+        email: 'person@example.com',
+        linkedAt: 0,
+        activeOrgId: 'org'
+      },
+      capabilities: { flags: {}, refreshedAt: 1, refreshedAtSource: 'server' }
+    }
+  })
+  show()
+  expect(screen.getByText('Orca won’t check for CLI updates')).toBeTruthy()
+  expect(screen.queryByText('Ask once when a CLI update is available')).toBeNull()
+})
 it('keeps the paired host reminder switch editable without a policy', () => {
   vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
   const save = show()
   expect(screen.queryByRole('radio', { name: 'Auto-update' })).toBeNull()
-  expect(screen.getByRole('radio', { name: 'Update reminder', checked: true })).toBeTruthy()
-  fireEvent.click(screen.getByRole('radio', { name: 'Off' }))
-  expect(save).toHaveBeenCalledWith({ checkAgentCliUpdates: false })
+  expect(screen.getByRole('radio', { name: 'Off', checked: true })).toBeTruthy()
+  fireEvent.click(screen.getByRole('radio', { name: 'Update reminder' }))
+  expect(save).toHaveBeenCalledWith({ checkAgentCliUpdates: true })
 })
 it.each([undefined, 'auto'] as const)('locks every team segment for %s', (agentCliUpdateMode) => {
   vi.useFakeTimers({ toFake: ['Date'], now: 10000 })

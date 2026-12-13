@@ -8,10 +8,10 @@ import {
 } from './agent-cli-update-mode'
 
 it.each([
-  [undefined, undefined, 'remind'],
+  [undefined, undefined, 'off'],
   [true, undefined, 'remind'],
   [false, undefined, 'off'],
-  [true, 'off', 'remind'],
+  [true, 'off', 'off'],
   [false, 'auto', 'off'],
   [false, 'remind', 'off'],
   [undefined, 'off', 'off'],

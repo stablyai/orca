@@ -1,16 +1,89 @@
+import type { StoreApi } from 'zustand'
+import { isManagedAuthBlocked } from '../../../../../shared/orca-profiles/orca-managed-auth-gate'
+import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import type { AppState } from '../../types'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import {
+  agentCliPolicy,
+  needsAgentCliUpdateChoice
+} from '../../../../../shared/updater/agent-cli-update-mode'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   AGENT_CLI_UPDATE_AGENTS,
+  type AgentCliUpdateCheckResult,
   type AgentCliChannelLag,
   type AgentCliUpdate,
   type AgentCliUpdateAgent
 } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import {
+  AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS,
   agentCliUpdateRunsAfterCheck,
   sameAgentCliUpdates,
   type AgentCliUpdateRun,
   type AgentCliUpdateHost
 } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
+
+export function requestAgentCliUpdates(
+  target: RuntimeClientTarget,
+  agents: readonly AgentCliUpdateAgent[],
+  refreshModelList = false
+) {
+  return callRuntimeRpc<AgentCliUpdateCheckResult>(
+    target,
+    'agentCliUpdate.check',
+    { agents, ...(refreshModelList ? { refreshModelList: true } : {}) },
+    { timeoutMs: AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS }
+  )
+}
+
+export function isAgentCliPromptBlocked({ orcaProfileAuthStatus: auth }: AppState): boolean {
+  return (
+    agentCliPolicy(auth) !== 'member' ||
+    isManagedAuthBlocked(auth) ||
+    !!getOrcaCloudTeamCapabilities(auth) ||
+    (auth?.state === 'connected' && !!(auth.cloud?.activeOrgId || auth.organizations?.length))
+  )
+}
+
+function canCheckForPrompt(state: AppState): boolean {
+  return (
+    needsAgentCliUpdateChoice(state.settings) &&
+    !state.agentCliUpdatePromptPending &&
+    !isAgentCliPromptBlocked(state)
+  )
+}
+
+// The first check must never publish offers to the sidebar, status bar or reminder toast.
+export function createAgentCliUpdatePrompt(
+  set: StoreApi<AppState>['setState'],
+  get: StoreApi<AppState>['getState'],
+  interval: number
+) {
+  let lastRun = -Infinity
+  let inFlight: Promise<void> | undefined
+  return {
+    agentCliUpdatePromptPending: false,
+    dismissAgentCliUpdatePrompt: () => set({ agentCliUpdatePromptPending: false }),
+    checkAgentCliUpdatePrompt: (): Promise<void> => {
+      const now = Date.now()
+      if (!canCheckForPrompt(get()) || inFlight || now - lastRun < interval) {
+        return inFlight ?? Promise.resolve()
+      }
+      lastRun = now
+      inFlight = requestAgentCliUpdates({ kind: 'local' }, AGENT_CLI_UPDATE_AGENTS)
+        .then(({ updates }) => {
+          if (updates.length && canCheckForPrompt(get())) {
+            set({ agentCliUpdatePromptPending: true })
+          }
+        })
+        .catch((error: unknown) => console.warn('[agent-cli-update] check failed:', error))
+        .finally(() => {
+          inFlight = undefined
+        })
+      return inFlight
+    }
+  }
+}
 
 export const FULL_CHECK_SCOPE = ''
 

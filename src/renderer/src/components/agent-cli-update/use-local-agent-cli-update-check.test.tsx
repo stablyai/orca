@@ -31,6 +31,60 @@ describe('useLocalAgentCliUpdateCheck', () => {
     useAppStore.setState(initial, true)
   })
 
+  it('only schedules detection until the first claim and never schedules after dismissal', () => {
+    const checkAgentCliUpdatePrompt = vi.fn(async () => {})
+    vi.stubGlobal('api', { ...window.api, agentCliAutoUpdate: { claimPrompt: vi.fn() } })
+    useAppStore.setState({ settings: createGlobalSettingsFixture({}), checkAgentCliUpdatePrompt })
+    const { unmount } = renderHook(() => useLocalAgentCliUpdateCheck())
+    act(() => vi.advanceTimersByTime(15000))
+    expect(checkAgentCliUpdatePrompt).toHaveBeenCalledOnce()
+    act(() => {
+      useAppStore.setState({
+        settings: createGlobalSettingsFixture({ agentCliAutoUpdatePromptSeen: true })
+      })
+    })
+    expect(vi.getTimerCount()).toBe(0)
+    unmount()
+    useAppStore.setState({
+      settings: createGlobalSettingsFixture({
+        agentCliUpdateMode: 'off',
+        checkAgentCliUpdates: false,
+        agentCliAutoUpdatePromptSeen: true
+      })
+    })
+    renderHook(() => useLocalAgentCliUpdateCheck())
+    expect(vi.getTimerCount()).toBe(0)
+    expect(checkAgentCliUpdates).not.toHaveBeenCalled()
+  })
+
+  it('cancels quiet scheduling and drops the pending choice under managed auth', () => {
+    const checkAgentCliUpdatePrompt = vi.fn(async () => {})
+    vi.stubGlobal('api', { ...window.api, agentCliAutoUpdate: { claimPrompt: vi.fn() } })
+    useAppStore.setState({ settings: createGlobalSettingsFixture({}), checkAgentCliUpdatePrompt })
+    renderHook(() => useLocalAgentCliUpdateCheck())
+    act(() =>
+      useAppStore.setState({
+        agentCliUpdatePromptPending: true,
+        orcaProfileAuthStatus: {
+          activeProfileId: 'a',
+          configured: true,
+          persistence: 'memory-only',
+          state: 'local',
+          managedGate: {
+            managed: true,
+            blocked: true,
+            offlineGraceHours: 0,
+            source: 'dev-override'
+          }
+        }
+      })
+    )
+    expect(useAppStore.getState().agentCliUpdatePromptPending).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+    act(() => vi.advanceTimersByTime(3600000))
+    expect(checkAgentCliUpdatePrompt).not.toHaveBeenCalled()
+  })
+
   it('checks after startup delay, rechecks hourly, and clears timers when disabled', () => {
     renderHook(() => useLocalAgentCliUpdateCheck())
 

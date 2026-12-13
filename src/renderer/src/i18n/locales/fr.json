@@ -34811,7 +34811,7 @@
     "auto": "Mise à jour auto",
     "policy": "Votre équipe gère les mises à jour",
     "invite": "Mettre à jour automatiquement les CLI des agents ?",
-    "keep": "Garder les rappels",
+    "firstCheck": "Demander une fois quand une mise à jour de CLI est disponible",
     "updating": "Mise à jour…",
     "tryAgain": "Réessayer",
     "update": "Mettre à jour",

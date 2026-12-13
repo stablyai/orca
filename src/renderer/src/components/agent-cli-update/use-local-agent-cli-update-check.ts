@@ -1,6 +1,8 @@
+import { selectAgentCliMode } from '@/store/slices/runtime-host-updates/select-agent-cli-mode'
+import { isAgentCliPromptBlocked } from '@/store/slices/runtime-host-updates/agent-cli-update-check-scope'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useEffect } from 'react'
-import { selectAgentCliMode } from '@/store/slices/runtime-host-updates/select-agent-cli-mode'
+import { needsAgentCliUpdateChoice } from '../../../../shared/updater/agent-cli-update-mode'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
@@ -15,7 +17,13 @@ const PERIODIC_CHECK_INTERVAL_MS = 60 * 60_000
 export function useLocalAgentCliUpdateCheck(): void {
   const settingsLoaded = useAppStore((s) => s.settings !== null)
   const mode = useAppStore(selectAgentCliMode)
-  const enabled = mode !== 'off'
+  const blocked = useAppStore(isAgentCliPromptBlocked)
+  const promptOnly =
+    useAppStore((s) => needsAgentCliUpdateChoice(s.settings)) &&
+    !blocked &&
+    !isPairedWebClientWindow() &&
+    !!window.api?.agentCliAutoUpdate
+  const enabled = mode !== 'off' || promptOnly
   const auto = mode === 'auto' && !isPairedWebClientWindow()
   useEffect(() => {
     if (auto && window.api?.agentCliAutoUpdate) {
@@ -26,6 +34,9 @@ export function useLocalAgentCliUpdateCheck(): void {
   const checkAgentCliUpdates = appStoreActions.checkAgentCliUpdates
   const clearAgentCliUpdates = appStoreActions.clearAgentCliUpdates
   useEffect(() => {
+    if (blocked && useAppStore.getState().agentCliUpdatePromptPending) {
+      appStoreActions.dismissAgentCliUpdatePrompt()
+    }
     if (!settingsLoaded) {
       return
     }
@@ -45,7 +56,9 @@ export function useLocalAgentCliUpdateCheck(): void {
     const timer = window.setTimeout(() => {
       stopInterval = installWindowVisibilityInterval({
         run: () => {
-          if (auto) {
+          if (promptOnly) {
+            void appStoreActions.checkAgentCliUpdatePrompt()
+          } else if (auto) {
             void checkAgentCliUpdates(LOCAL_TARGET, evaluate)
           } else {
             void checkAgentCliUpdates(LOCAL_TARGET)
@@ -59,5 +72,13 @@ export function useLocalAgentCliUpdateCheck(): void {
       window.clearTimeout(timer)
       stopInterval?.()
     }
-  }, [checkAgentCliUpdates, clearAgentCliUpdates, enabled, settingsLoaded, auto])
+  }, [
+    checkAgentCliUpdates,
+    clearAgentCliUpdates,
+    enabled,
+    settingsLoaded,
+    auto,
+    promptOnly,
+    blocked
+  ])
 }

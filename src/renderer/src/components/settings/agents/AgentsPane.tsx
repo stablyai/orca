@@ -1,3 +1,4 @@
+import { isAgentCliPromptBlocked } from '@/store/slices/runtime-host-updates/agent-cli-update-check-scope'
 import { Lock } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -8,6 +9,7 @@ import {
 } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
   agentCliUpdateSettingsForMode,
+  needsAgentCliUpdateChoice,
   effectiveAgentCliUpdateMode,
   agentCliPolicy,
   type AgentCliUpdateMode
@@ -172,6 +174,7 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
   const veto = useAppStore((s) =>
     managesUpdates(getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy)
   )
+  const promptBlocked = useAppStore(isAgentCliPromptBlocked)
   const locked = policy !== 'member'
   const title = getAgentCliUpdateCheckTitle(t)
   const mode = effectiveAgentCliUpdateMode(settings, policy)
@@ -185,7 +188,11 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
   ) : veto ? (
     t('agentCliUpdate.policy', 'Your team manages updates')
   ) : mode === 'off' ? (
-    t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
+    needsAgentCliUpdateChoice(settings) && !paired && !promptBlocked ? (
+      t('agentCliUpdate.firstCheck', 'Ask once when a CLI update is available')
+    ) : (
+      t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
+    )
   ) : mode === 'auto' && !paired ? (
     getAgentCliUpdateCheckDescription(t)
   ) : (
