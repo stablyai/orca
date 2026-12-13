@@ -206,74 +206,58 @@ describe('a worker start cut before its agent ran', () => {
     await vi.waitFor(() => expect(closedChats).toEqual(['chat-session-1']))
   })
 
-  it('derives and sanitizes model-not-found warnings on failed starts without leaking them onto settled ready receipts', async () => {
+  it('forwards sanitized model warning to failed receipt and mail without mutating last_error or settled ready receipts', async () => {
     open()
-    const failedDispatch = starting()
-    const runtime = stub<OrcaRuntimeService>({
-      notifyMessageArrived: () => {},
-      reportUnconfirmedWorkerStart: async () => {}
-    })
-    const launch = {
-      requested: { agent: 'antigravity' as const, model: 'requested-model', effort: 'low' },
-      effective: { agent: 'antigravity' as const, model: 'foo', effort: null }
-    }
-    const modelError = new OrchestrationError(
-      'dispatch_preamble_undelivered',
-      'The dispatch preamble was not delivered (providerRejected): Unknown model ID: foo.',
-      { failureKind: 'providerRejected', failureDetail: 'Unknown model ID: foo' }
-    )
-    const failedReceipt = await failWorkerStartWithReceipt({
-      runtime,
+    const base: Omit<Parameters<typeof failWorkerStartWithReceipt>[0], 'taskId' | 'dispatchId'> = {
+      runtime: stub<OrcaRuntimeService>({
+        notifyMessageArrived: () => {},
+        reportUnconfirmedWorkerStart: async () => {}
+      }),
       structuredSession: null,
       db,
       runId,
-      taskId: failedDispatch.task_id,
-      dispatchId: failedDispatch.id,
       failedStage: 'dispatch_input',
-      error: modelError,
+      error: new OrchestrationError('dispatch_preamble_undelivered', 'Unknown model ID: foo.', {
+        failureKind: 'providerRejected'
+      }),
       setup: stub({}),
-      launch,
-      mode: stub({}),
-      warning: 'not carrying over model \x1b[31mbar\x1b[0m\nline2'
-    })
-
-    expect(failedReceipt).toMatchObject({
-      state: 'failed',
-      warning:
-        'not carrying over model bar line2 Antigravity could not find model foo. The user may need to update their Antigravity CLI.'
-    })
-    const failedWorker = db.getWorkerDispatch(failedDispatch.id)!
-    expect(failedWorker.last_error).not.toContain('may need to update')
-    const mailbox = dispatchReportMailbox(db, db.getDispatchContextById(failedDispatch.id)!)
+      launch: {
+        requested: { agent: 'antigravity', model: 'requested-model', effort: 'low' },
+        effective: { agent: 'antigravity', model: 'foo', effort: null }
+      },
+      mode: stub({})
+    }
+    const failed = starting()
+    const expected =
+      'dropped bar line2 Antigravity could not find model foo. The user may need to update their Antigravity CLI.'
+    expect(
+      await failWorkerStartWithReceipt({
+        ...base,
+        taskId: failed.task_id,
+        dispatchId: failed.id,
+        warning: 'dropped \x1b[31mbar\x1b[0m\nline2'
+      })
+    ).toMatchObject({ state: 'failed', warning: expected })
+    expect(db.getWorkerDispatch(failed.id)?.last_error).not.toContain('may need to update')
     const mail = db
-      .getAllMessagesForHandle(mailbox)
-      .find((message) => message.payload?.includes(failedDispatch.id))
-    expect(mail?.body).toContain(
-      'Warning: not carrying over model bar line2 Antigravity could not find model foo. The user may need to update their Antigravity CLI.'
-    )
+      .getAllMessagesForHandle(dispatchReportMailbox(db, db.getDispatchContextById(failed.id)!))
+      .find((m) => m.payload?.includes(failed.id))
+    expect(mail?.body).toContain(`Warning: ${expected}`)
 
-    const settledDispatch = starting()
-    db.markWorkerDispatchReady(settledDispatch.id, [])
+    const settled = starting()
+    db.markWorkerDispatchReady(settled.id, [])
     db.settleWorkerReportInTransaction({
-      taskId: settledDispatch.task_id,
-      dispatchId: settledDispatch.id,
+      taskId: settled.task_id,
+      dispatchId: settled.id,
       outcome: 'succeeded',
       result: JSON.stringify({ outcome: 'succeeded' })
     })
-    const readyReceipt = await failWorkerStartWithReceipt({
-      runtime,
-      structuredSession: null,
-      db,
-      runId,
-      taskId: settledDispatch.task_id,
-      dispatchId: settledDispatch.id,
-      failedStage: 'dispatch_input',
-      error: modelError,
-      setup: stub({}),
-      launch,
-      mode: stub({})
+    const ready = await failWorkerStartWithReceipt({
+      ...base,
+      taskId: settled.task_id,
+      dispatchId: settled.id
     })
-    expect(readyReceipt).toMatchObject({ state: 'ready' })
-    expect(readyReceipt).not.toHaveProperty('warning')
+    expect(ready).toMatchObject({ state: 'ready' })
+    expect(ready).not.toHaveProperty('warning')
   })
 })
