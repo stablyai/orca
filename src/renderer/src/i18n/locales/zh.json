@@ -10061,7 +10061,6 @@
           "sharedCodexServers": {
             "title": "共享 Codex 服务器",
             "description": "在同一进程中运行设置相同的 Codex 聊天。",
-            "copy": "新本地聊天启动更快，内存占用更少。若进程崩溃，所有共享聊天都会重新连接。远程和 WSL 聊天继续使用独立进程。",
             "toggleLabel": "切换共享 Codex 服务器"
           },
           "activityCenter": {

@@ -9083,7 +9083,6 @@
           "sharedCodexServers": {
             "title": "Servidores Codex compartilhados",
             "description": "Execute chats do Codex com configurações iguais em um só processo.",
-            "copy": "Novos chats locais iniciam mais rápido e usam menos memória. Se o processo falhar, todos os chats compartilhados se reconectam. Chats remotos e do WSL mantêm processos separados.",
             "toggleLabel": "Alternar servidores Codex compartilhados"
           },
           "activityCenter": {

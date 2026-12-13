@@ -9970,7 +9970,6 @@
           "sharedCodexServers": {
             "title": "공유 Codex 서버",
             "description": "설정이 일치하는 Codex 채팅을 하나의 프로세스에서 실행합니다.",
-            "copy": "새 로컬 채팅이 더 빠르게 시작되고 메모리를 덜 사용합니다. 프로세스가 중단되면 공유하는 모든 채팅이 다시 연결됩니다. 원격 및 WSL 채팅은 별도 프로세스를 유지합니다.",
             "toggleLabel": "공유 Codex 서버 전환"
           },
           "activityCenter": {

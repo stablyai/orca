@@ -10863,7 +10863,6 @@
           "sharedCodexServers": {
             "title": "Serveurs Codex partagés",
             "description": "Exécutez les chats Codex aux réglages identiques dans un même processus.",
-            "copy": "Les nouveaux chats locaux démarrent plus vite et utilisent moins de mémoire. Si le processus plante, tous les chats partagés se reconnectent. Les chats distants et WSL gardent des processus distincts.",
             "toggleLabel": "Activer ou désactiver les serveurs Codex partagés"
           },
           "activityCenter": {

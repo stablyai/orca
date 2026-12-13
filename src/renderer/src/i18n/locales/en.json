@@ -11225,7 +11225,6 @@
           "sharedCodexServers": {
             "title": "Shared Codex servers",
             "description": "Run Codex chats with matching settings in one process.",
-            "copy": "New local chats start faster and use less memory. If the process crashes, all shared chats reconnect. Remote and WSL chats keep separate processes.",
             "toggleLabel": "Toggle shared Codex servers"
           },
           "activityCenter": {
@@ -26829,6 +26828,11 @@
       },
       "plugins": {
         "localOnlyNotice": "Plugins installed on this computer. {{host}} keeps its own plugins."
+      },
+      "experimental": {
+        "sharedCodexServers": {
+          "hostCopy": "Uses less memory and starts new chats faster. If a shared process crashes, all of its chats reconnect. Applies to Codex chats on {{host}} started after you change it."
+        }
       }
     },
     "agentChildRow": {

@@ -11118,7 +11118,6 @@
           "sharedCodexServers": {
             "title": "Paylaşılan Codex sunucuları",
             "description": "Ayarları eşleşen Codex sohbetlerini tek işlemde çalıştırın.",
-            "copy": "Yeni yerel sohbetler daha hızlı başlar ve daha az bellek kullanır. İşlem çökerse onu paylaşan tüm sohbetler yeniden bağlanır. Uzak ve WSL sohbetleri ayrı işlemlerde kalır.",
             "toggleLabel": "Paylaşılan Codex sunucularını aç veya kapat"
           },
           "activityCenter": {

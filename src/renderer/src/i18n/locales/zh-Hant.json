@@ -11199,7 +11199,6 @@
           "sharedCodexServers": {
             "title": "共用 Codex 伺服器",
             "description": "在同一個行程中執行設定相同的 Codex 聊天。",
-            "copy": "新的本機聊天啟動更快，記憶體用量更低。若行程當機，所有共用的聊天都會重新連線。遠端與 WSL 聊天仍使用獨立行程。",
             "toggleLabel": "切換共用 Codex 伺服器"
           },
           "activityCenter": {

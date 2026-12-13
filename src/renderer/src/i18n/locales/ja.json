@@ -9964,7 +9964,6 @@
           "sharedCodexServers": {
             "title": "共有 Codex サーバー",
             "description": "設定が一致する Codex チャットを 1 つのプロセスで実行します。",
-            "copy": "新規ローカルチャットの起動を高速化し、メモリ使用量を減らします。プロセスがクラッシュすると、共有する全チャットが再接続します。リモートと WSL のチャットは個別のプロセスを使います。",
             "toggleLabel": "共有 Codex サーバーを切り替える"
           },
           "activityCenter": {

@@ -11106,7 +11106,6 @@
           "sharedCodexServers": {
             "title": "Gemeinsame Codex-Server",
             "description": "Codex-Chats mit gleichen Einstellungen in einem Prozess ausführen.",
-            "copy": "Neue lokale Chats starten schneller und brauchen weniger Speicher. Stürzt der Prozess ab, verbinden sich alle geteilten Chats neu. Remote- und WSL-Chats behalten separate Prozesse.",
             "toggleLabel": "Gemeinsame Codex-Server umschalten"
           },
           "activityCenter": {

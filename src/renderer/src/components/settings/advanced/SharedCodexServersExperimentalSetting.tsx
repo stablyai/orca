@@ -1,20 +1,46 @@
+import { useCallback } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import {
+  getHostSettingUnsupportedNote,
+  getHostSettingUpdateFailedMessage,
+  useHostSetting,
+  useSettingsHostLabel
+} from '../host-scope/use-host-setting'
 import { getExperimentalSearchEntry } from './experimental-search'
 
+/** The host that runs Codex chats decides whether they share servers, so the switch reads and
+ *  writes the host picked in Settings. */
 export function SharedCodexServersExperimentalSetting({
   settings,
-  updateSettings
+  updateSettings,
+  hostScope
 }: {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  hostScope: SettingsHostScope
 }): React.JSX.Element {
   const t = useTranslate()
-  const enabled = settings.experimentalSharedCodexServers === true
-
+  const hostLabel = useSettingsHostLabel(hostScope.target)
+  // An explicit choice outranks the rollout default, so it must be marked as one.
+  const updateLocalSettings = useCallback(
+    (updates: Partial<GlobalSettings>) =>
+      updateSettings({ ...updates, experimentalSharedCodexServersUserSet: true }),
+    [updateSettings]
+  )
+  const { setting, update } = useHostSetting({
+    owner: hostScope.target,
+    available: hostScope.available,
+    settingKey: 'experimentalSharedCodexServers',
+    localSettings: settings,
+    updateLocalSettings,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
+  const enabled = setting.state === 'ready' && setting.value
   return (
     <SearchableSetting
       title={t(
@@ -38,24 +64,23 @@ export function SharedCodexServersExperimentalSetting({
             )}
           </Label>
           <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.ExperimentalPane.sharedCodexServers.copy',
-              'New local chats start faster and use less memory. If the process crashes, all shared chats reconnect. Remote and WSL chats keep separate processes.'
-            )}
+            {setting.state === 'unsupported'
+              ? getHostSettingUnsupportedNote(hostLabel, t)
+              : t(
+                  'components.settings.experimental.sharedCodexServers.hostCopy',
+                  'Uses less memory and starts new chats faster. If a shared process crashes, all of its chats reconnect. Applies to Codex chats on {{host}} started after you change it.',
+                  { host: hostLabel }
+                )}
           </p>
         </div>
         <Switch
           checked={enabled}
+          disabled={setting.state !== 'ready' || !hostScope.available}
           aria-label={t(
             'auto.components.settings.ExperimentalPane.sharedCodexServers.toggleLabel',
             'Toggle shared Codex servers'
           )}
-          onCheckedChange={(checked) =>
-            updateSettings({
-              experimentalSharedCodexServers: checked,
-              experimentalSharedCodexServersUserSet: true
-            })
-          }
+          onCheckedChange={(checked) => void update(checked)}
         />
       </div>
     </SearchableSetting>
