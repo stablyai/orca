@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import type { CheckStatus } from '../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
+import { isDefaultGitHubHost } from '../../../../shared/github/repositories/repository-identity-key'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
@@ -29,6 +31,7 @@ const NUMBER_PREVIEW_QUERY = `query($owner: String!, $repo: String!, $number: In
         ${COMMON_FIELDS}
         pullState: state isDraft headRefName baseRefName headRefOid headRepositoryOwner { login }
         additions deletions changedFiles mergeable mergeStateStatus autoMergeRequest { enabledAt }
+        statusCheckRollup { state }
         reviewRequests(first: 100) {
           nodes { requestedReviewer {
             __typename
@@ -79,6 +82,7 @@ const previewSchema = lazyZodSchema(() =>
       mergeable: z.enum(['MERGEABLE', 'CONFLICTING', 'UNKNOWN']),
       mergeStateStatus: z.string().nullable(),
       autoMergeRequest: z.object({ enabledAt: z.string() }).nullable(),
+      statusCheckRollup: z.object({ state: z.string() }).nullable(),
       reviewRequests: connection(
         z.object({
           requestedReviewer: z
@@ -96,13 +100,26 @@ const previewResponseSchema = lazyZodSchema(() =>
   })
 )
 
+function mapRollupState(state: string | undefined): CheckStatus | undefined {
+  if (state === 'SUCCESS') {
+    return 'success'
+  }
+  if (state === 'FAILURE' || state === 'ERROR') {
+    return 'failure'
+  }
+  if (state === 'PENDING' || state === 'EXPECTED') {
+    return 'pending'
+  }
+  return undefined
+}
+
 async function readNumberPreview(
   repository: GitHubRepositoryIdentity,
   number: number,
   options: GhExecOptions
 ): Promise<MainWorkItem | null | undefined> {
   if (
-    repository.host !== 'github.com' ||
+    !isDefaultGitHubHost(repository.host) ||
     repositoryRateLimitGuard(repository, 'graphql', options).blocked
   ) {
     return undefined
@@ -142,20 +159,25 @@ async function readNumberPreview(
         comments: item.comments.totalCount
       })
     }
-    return mapPullRequestWorkItem(
-      {
-        ...item,
-        ...associations,
-        state: item.pullState,
-        mergeable: item.mergeable === 'UNKNOWN' ? null : item.mergeable,
-        reviewRequests: item.reviewRequests.nodes.map(({ requestedReviewer }) =>
-          requestedReviewer && 'login' in requestedReviewer
-            ? restIssueActor(requestedReviewer)
-            : null
-        )
-      },
-      repository
-    )
+    const { statusCheckRollup, ...rest } = item
+    const checksStatus = mapRollupState(statusCheckRollup?.state)
+    return {
+      ...mapPullRequestWorkItem(
+        {
+          ...rest,
+          ...associations,
+          state: item.pullState,
+          mergeable: item.mergeable === 'UNKNOWN' ? null : item.mergeable,
+          reviewRequests: item.reviewRequests.nodes.map(({ requestedReviewer }) =>
+            requestedReviewer && 'login' in requestedReviewer
+              ? restIssueActor(requestedReviewer)
+              : null
+          )
+        },
+        repository
+      ),
+      ...(checksStatus ? { checksStatus } : {})
+    }
   } catch (error) {
     const { stdout, stderr } = extractExecError(error)
     const errors = extractGraphqlErrors(stderr, stdout)
@@ -185,12 +207,12 @@ export async function fetchWorkItemPreview(
     ...githubHostExecOptions(ownerRepo)
   }
   const base = `repos/${ownerRepo.owner}/${ownerRepo.repo}`
+  // Single GraphQL preview resolves bare #N links and fetches PR CI rollup state without extra REST calls.
+  const preview = await readNumberPreview(ownerRepo, number, ghOptions)
+  if (preview !== undefined) {
+    return type === 'pr' && preview?.type === 'issue' ? null : preview
+  }
   if (type === 'issue') {
-    // Bare #N links use the issue URL for both kinds of item.
-    const preview = await readNumberPreview(ownerRepo, number, ghOptions)
-    if (preview !== undefined) {
-      return preview
-    }
     const { stdout } = await ghExecFileAsync(['api', `${base}/issues/${number}`], ghOptions)
     const item: Record<string, unknown> = JSON.parse(stdout)
     if (!('pull_request' in item)) {
