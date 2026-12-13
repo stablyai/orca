@@ -16,7 +16,14 @@ export function startNativeChatReply(from: Element | null, source: NativeChatRep
   if (!composer) {
     return false
   }
-  setNativeChatReplyTarget(composer.scopeKey, createNativeChatReplyTarget(source))
+  const turn = source.author === 'agent' ? from?.closest<HTMLElement>('[data-group-turn]') : null
+  const target = createNativeChatReplyTarget(source)
+  setNativeChatReplyTarget(
+    composer.scopeKey,
+    turn?.dataset.groupBot
+      ? { ...target, groupBotId: turn.dataset.groupBot, agentLabel: turn.dataset.groupBotName }
+      : target
+  )
   composer.handle.focus()
   return true
 }

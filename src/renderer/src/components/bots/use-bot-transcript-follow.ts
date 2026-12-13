@@ -9,6 +9,10 @@ import {
 import { useNativeChatReaderScrollInput } from '../native-chat/viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatToolRunScroll } from '../native-chat/viewport/scroll/native-chat-transcript-scroll-context'
 import { useNativeChatTranscriptScroll } from '../native-chat/viewport/scroll/use-native-chat-transcript-scroll'
+import {
+  useNativeChatMessageRevealAnswer,
+  type NativeChatRevealMessage
+} from '../native-chat/composer/reply/native-chat-reply-context'
 import { useBotTranscriptReaderAnchor } from './use-bot-transcript-reader-anchor'
 
 function noop(): void {}
@@ -127,6 +131,21 @@ export function useBotTranscriptFollow({
     onLeaveEnd: scroll.readerLeavesEnd,
     onScrollGesture: scroll.forwardedGesture
   })
+  // Group transcripts render every loaded row, so a reply can jump directly to its original.
+  const { scrollMessageToTop } = scroll
+  const revealMessage = useCallback(
+    ({ messageId }: NativeChatRevealMessage, probe: boolean) => {
+      const row = contentRef.current?.querySelector<HTMLElement>(
+        `[data-native-chat-message-id="${CSS.escape(messageId)}"]`
+      )
+      if (row && !probe) {
+        scrollMessageToTop(row)
+      }
+      return row ? messageId : null
+    },
+    [scrollMessageToTop]
+  )
+  useNativeChatMessageRevealAnswer(scrollRef, messageCopyText ? revealMessage : null)
   const transcriptRef = useMemo(
     () => ({
       current: {
@@ -146,6 +165,6 @@ export function useBotTranscriptFollow({
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
-    scrollMessageToTop: scroll.scrollMessageToTop
+    scrollMessageToTop
   }
 }

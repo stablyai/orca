@@ -311,6 +311,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
         <section
           data-group-turn={turn.operationId}
           data-group-bot={turn.botId}
+          data-group-bot-name={turn.botName}
           className="space-y-4"
           onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}
         >

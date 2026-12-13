@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { ChevronDown, Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { useBots } from '@/lib/bot-catalog'
+import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup, BotGroupReplyMode } from '../../../../shared/bots/bot-group'
 import {
   botGroupDraftAudience,
@@ -17,21 +17,22 @@ import { BotAvatar } from './BotAvatar'
 
 export function BotGroupReplyPicker({
   group,
+  bots,
+  replyBotId,
   draft,
   onChange
 }: {
   group: BotGroup
-  draft: string
+  bots: readonly Bot[]
+  replyBotId?: string
+  draft: string | null
   onChange: (group: BotGroup) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const bots = useBots().filter(
-    (bot) => bot.hostId === group.hostId && group.members.some((member) => member.botId === bot.id)
-  )
-  const mode = group.replyMode
+  const mode: BotGroupReplyMode = replyBotId ? { kind: 'bot', botId: replyBotId } : group.replyMode
   const label = formatBotGroupAudience(
-    botGroupDraftAudience(draft, group, bots),
+    draft === null ? 'invalid' : botGroupDraftAudience(draft, group, bots),
     group,
     bots,
     translate

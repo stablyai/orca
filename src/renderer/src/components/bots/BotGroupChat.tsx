@@ -135,7 +135,7 @@ export function BotGroupChat({
     return [...bySession.values()]
   }, [group, bots, messages])
   const roomScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
-  const { room, mentionNames, recipientId } = useBotGroupComposerRoom(
+  const { room, mentionNames, recipientId, addressReply } = useBotGroupComposerRoom(
     roomScope,
     group,
     bots,
@@ -392,7 +392,7 @@ export function BotGroupChat({
             draftScopeKey={roomScope}
             targetPtyId={null}
             agent={readers.find((reader) => reader.sessionId === chosenId)?.agent ?? 'claude'}
-            structuredTransport={transport}
+            structuredTransport={{ ...transport, addressReply }}
             room={room}
             isWorking={working}
             canSend={Boolean(group)}
