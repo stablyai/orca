@@ -48,6 +48,7 @@ import { journalClaudeCompaction } from './claude-journal-compactions'
 import type { ClaudeMcpAppCapture } from '../mcp-apps/claude-mcp-apps'
 import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
 import { writeClaudeUnseenToolResult } from './claude-unseen-tool-result'
+import { writeClaudeToolRow } from './claude-tool-row-write'
 
 export type ClaudeMessageJournalContext = {
   sink: StructuredAgentSessionEventSink
@@ -229,10 +230,8 @@ export function journalClaudeMessage(
     }
     const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
     const toolBody = claudeToolBody({ tool })
-    ctx.sink.appendItem(toolIdentity, toolBody, {
-      ...stamp(toolIdentity, toolBody),
-      lifecycle: true
-    })
+    const options = { ...stamp(toolIdentity, toolBody), lifecycle: true }
+    writeClaudeToolRow(ctx.sink, toolIdentity, toolBody, options, !ctx.observesToolTimings())
     changed = true
   }
   for (const result of results) {
@@ -247,7 +246,7 @@ export function journalClaudeMessage(
     const resultOptions = stamp(resultIdentity, resultBody)
     const written = { ...resultOptions, lifecycle: true }
     if (seen) {
-      ctx.sink.appendItem(resultIdentity, resultBody, written)
+      writeClaudeToolRow(ctx.sink, resultIdentity, resultBody, written, !ctx.observesToolTimings())
     } else {
       writeClaudeUnseenToolResult(ctx.sink, resultIdentity, resultBody, written)
     }
@@ -260,7 +259,7 @@ export function journalClaudeMessage(
       const withApp = { ...resultBody, mcpApp }
       // Stamped again: a subagent's attribution may have settled, or still be pending, since then.
       const options = stamp(resultIdentity, withApp, resultOptions.turnScope)
-      writeMcpAppRow(ctx.sink, resultIdentity, withApp, options)
+      writeMcpAppRow(ctx.sink, resultIdentity, withApp, options, { keepsSavedToolTiming: true })
     })
     if (
       results.length === 1 &&
