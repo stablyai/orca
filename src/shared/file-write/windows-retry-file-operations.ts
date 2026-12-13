@@ -26,6 +26,28 @@ export function renameFileWithWindowsRetry(
   }
 }
 
+// A synchronous writer may invalidate the payload during backoff, but never between check and rename.
+export async function renameIfCurrentWithWindowsBackoff(
+  source: string,
+  target: string,
+  isCurrent: () => boolean
+): Promise<boolean> {
+  for (let attempt = 1; ; attempt++) {
+    if (!isCurrent()) {
+      return false
+    }
+    try {
+      renameSync(source, target)
+      return true
+    } catch (error) {
+      if (!shouldRetryFileOperation(error, attempt)) {
+        throw error
+      }
+      await setTimeout(attempt * 50)
+    }
+  }
+}
+
 export async function renameFileWithWindowsRetryAsync(
   source: string,
   target: string,
