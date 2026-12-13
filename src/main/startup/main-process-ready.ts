@@ -33,6 +33,13 @@ export async function initializeMainProcessReady(
     ])
     await initializeReadyFoundation()
     await state.wslMoveStartupRewriteReady
+    if (process.platform === 'win32' && !state.isServeMode) {
+      const { runWindowsBridgeOneHopStartup } =
+        await import('../updater/windows-bridge-onehop/startup')
+      if ((await runWindowsBridgeOneHopStartup()) === 'installing') {
+        return
+      }
+    }
     await initializeReadyRuntimeServices()
     // Window creation can proceed while translations and the native menu initialize.
     const i18nAndMenuReady = initializeMainProcessI18nAndMenu()
