@@ -263,6 +263,19 @@ function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
       return 'method'
     }
   }
+  if (parentType === 'type_spec') {
+    let typeChild = declNode.childForFieldName('type')
+    while (typeChild?.type === 'parenthesized_type') {
+      typeChild = typeChild.namedChild(0)
+    }
+    const specType = typeChild?.type
+    if (specType === 'struct_type') {
+      return 'struct'
+    }
+    if (specType === 'interface_type') {
+      return 'interface'
+    }
+  }
   if (/interface|trait/.test(parentType)) {
     return 'interface'
   }

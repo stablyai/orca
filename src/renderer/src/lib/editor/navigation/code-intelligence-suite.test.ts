@@ -414,8 +414,8 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       expectedNames: ['Worker', 'run', 'helper']
     },
     go: {
-      code: `package p\ntype Server struct{}\nfunc (s *Server) Start() {}\nfunc New() {}\n`,
-      expectedNames: ['Server', 'Start', 'New']
+      code: `package p\ntype Server struct{}\ntype Handler interface{}\ntype List[T any] struct{ items []T }\ntype ID int64\ntype Wrapped (struct{})\nfunc (s *Server) Start() {}\nfunc New() {}\n`,
+      expectedNames: ['Server', 'Handler', 'List', 'ID', 'Wrapped', 'Start', 'New']
     },
     rust: {
       code: `pub struct Engine {}\npub trait Runner {}\npub fn init() {}\n`,
@@ -468,6 +468,15 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
 
     const pySymbols = await findAllDefinitionsInText('python', SAMPLES.python.code)
     expect(pySymbols.find((s) => s.name === 'run')?.kind).toBe('method')
+
+    const goKinds = new Map(
+      (await findAllDefinitionsInText('go', SAMPLES.go.code)).map((s) => [s.name, s.kind])
+    )
+    expect(goKinds.get('Server')).toBe('struct')
+    expect(goKinds.get('Handler')).toBe('interface')
+    expect(goKinds.get('List')).toBe('struct')
+    expect(goKinds.get('ID')).toBe('type')
+    expect(goKinds.get('Wrapped')).toBe('struct')
 
     // Minified single-line bundles (>4,000 chars on line 1) are skipped immediately.
     const minified = `const a=1;${'function f(){return 1;}'.repeat(250)}`
