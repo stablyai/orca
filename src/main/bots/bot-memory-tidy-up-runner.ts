@@ -2,9 +2,11 @@
 // bot's home whose reply is a draft, which Orca checks and writes through the memory record, so the
 // run is one History row whose Undo puts MEMORY.md back. Files in memory/ are written first.
 import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
 import { botMemoryDate } from '../../shared/bot-memory-lines'
 import { tidyUpSupported, type Bot } from '../../shared/bot-types'
-import { botTidyUp, type TidyNowRefusal } from '../../shared/bots/bot-tidy-up'
+import type { TidyNowRefusal } from '../../shared/bots/bot-tidy-up'
+import { botTidyUp } from '../../shared/bots/bot-tidy-up'
 import {
   type BackgroundRunWatch,
   stopIfKept,
@@ -15,39 +17,52 @@ import {
 import { withoutBackgroundRun } from './bot-look-around-state'
 import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
 import {
-  beginTidyUp,
   type BotTidyUpState,
-  endTidyUp,
   TIDY_UP_FAILURES,
   TIDY_UP_FIRST_LOOKBACK_MS,
   TIDY_UP_RUN_LIMIT_MS,
   tidyUpOfferedNow,
   tidyUpOwed,
   type TidyUpApplied,
-  tidyNowRefusal,
   tidyUpState
 } from './bot-memory-tidy-up'
-import { memoryFitsOps } from './bot-memory-ops-pilot'
+import { memoryFitsOps, TIDY_UP_OPS_PILOT_FILE } from './bot-memory-ops-pilot'
 import { prepareTidyUpFormat } from './bot-memory-tidy-up-format'
+import {
+  beginTidyNow,
+  beginTidyUp,
+  closeCutOffTidyUps,
+  firstScanStart,
+  scanStartOf,
+  tidyUpProgress,
+  type TidyUpProgress
+} from './bot-memory-tidy-up-progress'
+
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { salvageCandidateTest } from './bot-memory-salvage'
 import { BotTidyUpSlots, TidyUpReads } from './bot-tidy-up-slots'
 import { readTidyUpHome } from './bot-memory-tidy-up-home-reads'
+import {
+  currentTidyUpBot,
+  readTidyUpChats,
+  settleTidyUpWindow,
+  tearDownTidyUp,
+  tidyUpWindow,
+  type TidyUpWindow
+} from './bot-memory-tidy-up-window'
 import { abandonedTidyUps } from './bot-memory-tidy-up-abandoned'
-import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { UnsettledBotSessions } from './bot-unsettled-sessions'
 import {
   type Applying,
-  type Ended,
+  type Ended as EndedByApply,
   TIDY_UP_ASLEEP,
-  applyOutcome,
   applyTidyUpReply,
-  recordTidyUpEnd,
-  settleLateTidyUpApply,
   turnOffFailedTidyUp
 } from './bot-memory-tidy-up-completion'
 
 import { startTidyUpTurn, TidyUpHistoryReads, tidyUpReply } from './bot-memory-tidy-up-reply'
+
+type Ended = EndedByApply | TidyUpProgress
 
 export class BotTidyUpRunner {
   /** Runs this process started; only a recorded run outside it was cut off by a restart. */
@@ -81,24 +96,15 @@ export class BotTidyUpRunner {
     return this.unsettled.has(bot.id, this.deps.turnRunning) || this.deps.busy(bot)
   }
 
-  /** Settings' and the phone's Tidy now: a run now, on whatever chats are new, even none. */
+  /** Settings' and the phone's Tidy now: see `beginTidyNow`. */
   tidyNow(botId: string): { started: true } | { refused: TidyNowRefusal } {
-    const bot = this.deps.bots().find((entry) => entry.id === botId)
-    const waiting = bot !== undefined && this.slots.waiting(bot.id)
-    const refusal = tidyNowRefusal(bot, {
-      running: bot ? this.slots.holds(bot.id) && !waiting : false,
-      busy: bot ? this.busy(bot) : false
-    })
-    if (!bot || refusal) {
-      return { refused: refusal ?? 'not_found' }
-    }
-    // A run waiting for a slot becomes this Tidy now, and goes next.
-    if (waiting) {
-      this.slots.promote(bot.id)
-    } else {
-      void this.run(bot, 'now')
-    }
-    return { started: true }
+    return beginTidyNow(
+      botId,
+      this.deps,
+      this.slots,
+      (bot) => this.busy(bot),
+      (bot) => void this.run(bot, 'now')
+    )
   }
 
   /** Called on the automation scheduler's tick. */
@@ -110,7 +116,15 @@ export class BotTidyUpRunner {
     try {
       const now = this.deps.now()
       const bots = this.deps.bots()
-      this.closeAbandoned(bots, now)
+      // A run recorded without an end that this process never started was cut off by a restart.
+      if (!this.checkedAbandoned) {
+        this.checkedAbandoned = true
+        closeCutOffTidyUps(
+          abandonedTidyUps(bots, this.deps.store, this.ownSessions),
+          now,
+          this.change
+        )
+      }
       bots
         .filter((bot) => tidyUpOfferedNow(bot, tidyUpState(this.deps.store.get(bot.id)), now))
         .forEach((bot) => this.change(bot.id, (state) => tidyUpOfferedNow(bot, state, now)))
@@ -138,18 +152,6 @@ export class BotTidyUpRunner {
     )
   }
 
-  /** A run recorded without an end that this process never started was cut off by a restart. */
-  private closeAbandoned(bots: readonly Bot[], now: number): void {
-    if (this.checkedAbandoned) {
-      return
-    }
-    this.checkedAbandoned = true
-    const cutOff = { error: TIDY_UP_FAILURES.unfinished, alerted: false }
-    for (const { botId, sessionId } of abandonedTidyUps(bots, this.deps.store, this.ownSessions)) {
-      this.change(botId, (state) => endTidyUp(state, sessionId, now, cutOff))
-    }
-  }
-
   /** One run of the bot's at a time: the bot is held from here, before anything is awaited, until
    *  the run ends, so a scheduled run and Tidy now can't both start. */
   private async run(bot: Bot, by: 'scheduled' | 'now'): Promise<void> {
@@ -163,27 +165,30 @@ export class BotTidyUpRunner {
     let before: BotTidyUpState | undefined
     let start: RunStart | undefined
     const waiting = { now: by === 'now' }
+    // At its opening message and delivery, the bot as it is now still owes the run.
+    const mayStart = () =>
+      this.deps
+        .bots()
+        .some((now) => now.id === bot.id && this.scheduledMayStart(now, this.deps.now(), sessionId))
     const gate = runGate(this.deps.power, {
       get scheduled() {
         return !waiting.now
       },
-      // At its opening message and delivery, the bot as it is now still owes the run.
-      mayStart: () =>
-        this.deps
-          .bots()
-          .some(
-            (now) => now.id === bot.id && this.scheduledMayStart(now, this.deps.now(), sessionId)
-          )
+      mayStart
     })
     let applied: TidyUpApplied | null = null
     let historyRows: BotMemoryHistoryRow[] = []
     let startedAt = this.deps.now()
-    /** Its chats are read up to here, so a wait for a slot never skips chats spoken during it. */
-    let readAt = startedAt
-    let chatCount = 0
-    let releaseSlot: (() => void) | undefined
-    let reads: TidyUpReads | undefined
-    let applying: Applying | undefined
+
+    let readAt = startedAt,
+      chatCount = 0,
+      releaseSlot: (() => void) | undefined,
+      reads: TidyUpReads | undefined,
+      applying: Applying | undefined,
+      at: BotTidyUpState | undefined,
+      pilot = false,
+      window: TidyUpWindow = { from: startedAt, until: startedAt },
+      sessionIds: string[] = []
     /** Ends a run that began but could not go on, saying why. */
     const stop = (error: string): void => {
       this.change(bot.id, (state) => beginTidyUp(state, sessionId, startedAt))
@@ -191,61 +196,47 @@ export class BotTidyUpRunner {
       ended = { error, alerted: false }
     }
     try {
-      const at = tidyUpState(this.deps.store.get(bot.id))
-      const readFrom = at.through ?? at.firstFrom ?? startedAt - TIDY_UP_FIRST_LOOKBACK_MS
-      // Before any run applied, where reading starts is kept first, so a run that fails, can't
-      // read its chats, or is cut off by a restart never moves the next one's start later.
-      if (at.through === undefined && at.firstFrom === undefined) {
-        this.change(bot.id, (state) => ({ ...state, firstFrom: readFrom }))
-      }
-      const readChats = () =>
-        this.deps.newChats(bot, readFrom).catch((error: unknown) => {
-          console.warn('[bots] tidy-up could not read its chats', error)
-          return null
-        })
-      let chats = await readChats()
-      // Unread chats are never skipped: the watermark stays, and a scheduled run tries again on a
-      // later tick. Tidy now says why it stopped.
+      at = tidyUpState(this.deps.store.get(bot.id))
+      const scanStart = scanStartOf(at, startedAt, TIDY_UP_FIRST_LOOKBACK_MS)
+      this.change(bot.id, (state) => firstScanStart(state, scanStart))
+      pilot = (await this.deps.fs.statFile(join(folder, TIDY_UP_OPS_PILOT_FILE))) !== null
+      window = tidyUpWindow(at, scanStart, startedAt, pilot)
+      const pending = window.pending
+      let chats = await readTidyUpChats(this.deps, bot, window)
+      // Unread chats are never skipped: the watermark stays, so a scheduled run tries again later.
       if (chats === null) {
         if (by === 'now') {
           stop(TIDY_UP_FAILURES.unreadChats)
         }
         return
       }
-      if (chats.length === 0 && by === 'scheduled') {
+      if (chats.length === 0 && by === 'scheduled' && !pending) {
         this.change(bot.id, (state) => ({ ...state, checkedAt: startedAt }))
         return
       }
       chatCount = chats.length
       // Tidy now goes ahead of scheduled runs still waiting; only the run itself holds a slot.
       releaseSlot = await this.slots.take(bot.id, waiting)
-      // Every read with the slot held is cut off at the run's limit: one that never settles ends
-      // the run, and only its end frees the slot, so no cut-off run can start late beside others.
+      // Reads with the slot held are cut off at the run's limit; only its end frees the slot.
       reads = new TidyUpReads(this.deps.power, TIDY_UP_RUN_LIMIT_MS)
       // Memory is read with the slot held, so a long wait never works from an old copy.
-      const { memory, files, pilot, names } = await readTidyUpHome(reads, this.deps, folder)
-      // A Tidy now that waited reads again, so chats spoken while it waited are in it.
-      if (waiting.now && this.deps.now() > readAt) {
-        readAt = this.deps.now()
-        chats = await reads.read(readChats())
-        if (chats === null) {
-          return stop(TIDY_UP_FAILURES.unreadChats)
-        }
-        chatCount = chats.length
+      const home = await readTidyUpHome(reads, this.deps, folder)
+      const { memory, files, names } = home
+      // The marker read under the slot settles the mode, re-selecting the window on a flip.
+      pilot = home.pilot
+      const waited = waiting.now && this.deps.now() > readAt ? this.deps.now() : null
+      readAt = waited ?? readAt
+      window = settleTidyUpWindow(at, window, scanStart, startedAt, pilot, waited)
+      chats = await reads.read(readTidyUpChats(this.deps, bot, window))
+      if (chats === null) {
+        return stop(TIDY_UP_FAILURES.unreadChats)
       }
-      const isCurrent = (): Bot | null => {
-        const entry = this.deps.bots().find((candidate) => candidate.id === bot.id)
-        return entry &&
-          !isHostShuttingDown() &&
-          (waiting.now
-            ? this.idle(entry)
-            : this.scheduledMayStart(entry, this.deps.now(), sessionId))
-          ? entry
-          : null
-      }
-      // The bot as it is after the wait and every read, as near the start as it can be: an owner
-      // turn may have begun, it may be paused or gone, or no longer owe a scheduled run.
-      let current = isCurrent()
+      chatCount = chats.length
+      sessionIds = chats.map((chat) => chat.sessionId)
+      // As after the wait and every read: near the start, as a turn may have begun since.
+      const owedNow = (entry: Bot) =>
+        waiting.now ? this.idle(entry) : this.scheduledMayStart(entry, this.deps.now(), sessionId)
+      let current = currentTidyUpBot(this.deps, bot, owedNow)
       if (!current) {
         return
       }
@@ -255,7 +246,7 @@ export class BotTidyUpRunner {
       }
       const activeReads = reads
       const stripChats = this.deps.stripExpiredAttachments
-      // Strip expired upload paths only from the budgeted chats section so MEMORY.md stays verbatim.
+      // Strip expired upload paths only from the chats section, so MEMORY.md stays verbatim.
       const format = await prepareTidyUpFormat({
         memory,
         files,
@@ -266,7 +257,7 @@ export class BotTidyUpRunner {
         ...(stripChats ? { stripChats: (text) => activeReads.read(stripChats(text)) } : {})
       })
       reads.end()
-      if (stripChats && !(current = isCurrent())) {
+      if (stripChats && !(current = currentTidyUpBot(this.deps, bot, owedNow))) {
         return
       }
       startedAt = this.deps.now()
@@ -286,11 +277,21 @@ export class BotTidyUpRunner {
           reply: reply.text
         })
         applying = pending
-        ended = applyOutcome(outcome, readAt)
         if (!('error' in outcome)) {
-          applied = outcome
-          releaseSlot?.()
+          const { rereadChats, ...summary } = outcome
+          applied = summary
+          const progress = tidyUpProgress(
+            at,
+            { from: window.from, until: window.until, sessionIds },
+            pilot,
+            rereadChats === true
+          )
+          ended = outcome.opsFailed ? { error: outcome.opsFailed, alerted: false } : progress
+          // Its own row, read now: a summary without it only loses its Undo link.
           historyRows = await this.history.read(bot.id)
+          releaseSlot?.()
+        } else {
+          ended = outcome
         }
       }
     } catch (error) {
@@ -312,33 +313,28 @@ export class BotTidyUpRunner {
       // Slept during a run that then failed, however it failed: missed, its chats kept to retry.
       ended = !deferred && 'error' in ended && watch?.slept() ? TIDY_UP_ASLEEP : ended
       watch?.end()
-      const run = { bot, sessionId, startedAt, chatCount }
       if (deferred) {
         this.change(bot.id, (state) => withoutBackgroundRun(state, sessionId, before))
-        void this.deps.sessions.release(sessionId)
-      } else if (begun) {
-        const { sessions, turnRunning } = this.deps
-        if (recordTidyUpEnd(this.deps, run, ended, applied, historyRows)) {
-          this.unsettled.finish(bot.id, sessionId, turnRunning, sessions.release)
-        } else {
-          void sessions.release(sessionId)
-        }
       }
-      if (applying && 'error' in ended) {
-        void settleLateTidyUpApply(this.deps, {
-          run,
-          applying,
-          readAt,
-          failure: ended.error,
-          history: this.history,
-          drop: () => this.slots.drop(bot.id)
-        }).catch((error: unknown) =>
-          console.warn('[bots] could not reconcile a late Tidy-up', error)
-        )
-      } else {
-        this.slots.drop(bot.id)
-      }
-      this.ownSessions.delete(sessionId)
+      tearDownTidyUp({
+        deps: this.deps,
+        change: this.change,
+        ended,
+        applied,
+        begun,
+        deferred,
+        applying,
+        readAt,
+        sessionIds,
+        historyRows,
+        scan: { from: window.from, until: window.until },
+        history: this.history,
+        unsettled: this.unsettled,
+        slots: this.slots,
+        ownSessions: this.ownSessions,
+        run: { bot, sessionId, startedAt, chatCount },
+        replay: at ? { prior: at, pilot } : null
+      })
     }
     if (!applying && !gate.deferred() && 'error' in ended) {
       await turnOffFailedTidyUp(this.deps, bot.id, ended.error)
