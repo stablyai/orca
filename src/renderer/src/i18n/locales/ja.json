@@ -21298,21 +21298,21 @@
         }
       },
       "TaskPageJiraSavedFilters": {
-        "6c381858a1": "Saved filters",
+        "6c381858a1": "保存済みフィルター",
         "d14121662d": "フィルターはまだ保存されていません。",
-        "af0dd8c528": "Edit {{value0}}",
+        "af0dd8c528": "{{value0}} を編集",
         "bae9bd87bf": "最大 {{value0}} 件のフィルターを保存できます。",
-        "85506127a5": "Save current filter",
-        "7aef259c28": "Edit Jira filter",
-        "4f0e55d2e5": "Save Jira filter",
+        "85506127a5": "現在のフィルターを保存",
+        "7aef259c28": "Jira フィルターを編集",
+        "4f0e55d2e5": "Jira フィルターを保存",
         "466c1b12ce": "すぐにアクセスできるよう、この JQL クエリに名前を付けてください。",
-        "e4c2f52972": "Name",
+        "e4c2f52972": "名前",
         "0ab71bb840": "この名前で保存されたフィルターはすでに存在します。",
         "42ce360813": "JQL",
-        "7b21c59a26": "Delete filter",
-        "a62f9db53d": "Cancel",
-        "c77189bc0c": "Update filter",
-        "19af906d12": "Save filter"
+        "7b21c59a26": "フィルターを削除",
+        "a62f9db53d": "キャンセル",
+        "c77189bc0c": "フィルターを更新",
+        "19af906d12": "フィルターを保存"
       },
       "OrcaSignInProgress": {
         "waiting": "ブラウザでのサインインを待っています",
