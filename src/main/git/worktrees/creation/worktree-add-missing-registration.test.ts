@@ -365,3 +365,42 @@ describe('addWorktree when git fails after creating the checkout', () => {
     expect(await listBranches()).toEqual(['main', 'pre-existing'])
   })
 })
+
+// A create's caller is approved again after each wait, the base's resolution included: Git asks
+// before each of its commands starts, so a refusal before the add's own leaves nothing behind.
+describe('addWorktree asked whether a command may still start', () => {
+  it('leaves no worktree and no branch for a refusal before the add starts', async () => {
+    // One unrefused add tells at which of its asks the checkout is not written yet.
+    const unrefusedPath = join(workspaceRoot, 'unrefused')
+    const writtenAtAsk: boolean[] = []
+    await addWorktree(repoPath, unrefusedPath, 'unrefused', 'HEAD', false, false, {
+      canStart: () => {
+        writtenAtAsk.push(existsSync(unrefusedPath))
+        return true
+      }
+    })
+
+    for (let allowed = 0; allowed <= writtenAtAsk.lastIndexOf(false); allowed += 1) {
+      const branch = `refused-${allowed}`
+      const refusedPath = join(workspaceRoot, branch)
+      let granted = allowed
+      let refused = false
+      await expect(
+        addWorktree(repoPath, refusedPath, branch, 'HEAD', false, false, {
+          canStart: () => {
+            if (granted > 0) {
+              granted -= 1
+              return true
+            }
+            refused = true
+            return false
+          }
+        })
+      ).rejects.toThrow()
+      expect(refused).toBe(true)
+      expect(existsSync(refusedPath)).toBe(false)
+      expect(await isRegistered(refusedPath)).toBe(false)
+    }
+    expect(await listBranches()).toEqual(['main', 'unrefused'])
+  })
+})

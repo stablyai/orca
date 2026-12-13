@@ -1,5 +1,6 @@
-// A create awaits its base refresh after it was approved, so the caller's approval is asked once more
-// where the Git write starts: a caller refused or ended meanwhile gets no workspace at all.
+// A create awaits its base refresh, the prepared checkout and Git's base resolution after it was approved,
+// so the caller's approval is asked again at each of them: a caller refused or ended meanwhile gets no
+// workspace at all.
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -7,14 +8,28 @@ import { createWorktreeCreateTimingRecorder } from '../../../workspaces/creation
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import { createRuntimeLocalGitWorktree } from './runtime-local-git-worktree-create'
 
-const git = vi.hoisted(() => ({ addWorktree: vi.fn(async () => ({})) }))
+/** What the prepared checkout's handover was given; a test reads one hook out of it. */
+type PreparedWaitArgs = { beforeAdoption?: () => void }
+
+const git = vi.hoisted(() => {
+  // What the plain add was last given, kept untyped: a test reads one hook out of it.
+  const addOptions: { given: unknown } = { given: undefined }
+  return {
+    addWorktree: vi.fn(async (..._options: unknown[]) => ({})),
+    preparedWait: vi.fn((_args: PreparedWaitArgs) => {}),
+    addOptions
+  }
+})
 
 vi.mock('../../../git/worktrees/creation/worktree-add', () => ({ addWorktree: git.addWorktree }))
 vi.mock('../../../git/worktrees/creation/worktree-sparse-add', () => ({
   addSparseWorktree: vi.fn()
 }))
-vi.mock('../creation/preparation/worktree-create-preparation', () => ({
-  consumePreparedWorktreeCreate: vi.fn(async () => ({ status: 'miss', reason: 'not_prepared' }))
+vi.mock('../../../workspaces/creation/preparation/worktree-create-preparation', () => ({
+  consumePreparedWorktreeCreate: vi.fn(async (args: PreparedWaitArgs) => {
+    git.preparedWait(args)
+    return { status: 'miss', reason: 'not_prepared' }
+  })
 }))
 vi.mock('../../../ipc/worktrees/creation/created-worktree-reconciliation', () => ({
   resolveCreatedWorktree: vi.fn(async () => ({
@@ -33,17 +48,56 @@ vi.mock('../../../workspaces/removal/retirement/worktree-name-retirement', () =>
 
 beforeEach(() => {
   git.addWorktree.mockClear()
+  git.addWorktree.mockImplementation(async (...options: unknown[]) => {
+    git.addOptions.given = options[6]
+    return {}
+  })
+  git.preparedWait.mockClear()
+  git.preparedWait.mockImplementation(() => {})
+  git.addOptions.given = undefined
 })
 
 const revoked = (): never => {
   throw new Error('plugin_approval_revoked')
 }
 
-/** A create that owes one Git write; `duringBaseRefresh` runs in the last await before it. */
+/** An approval the test withdraws by setting its state's `approved` to false. */
+function approval() {
+  const state = { approved: true }
+  return {
+    state,
+    beforeEffect: () => {
+      if (!state.approved) {
+        revoked()
+      }
+    }
+  }
+}
+
+const isStartCheck = (value: unknown): value is () => boolean => typeof value === 'function'
+
+/** The check Git was given in these options, if they carry one. */
+function canStartOf(options: unknown): (() => boolean) | undefined {
+  const canStart: unknown =
+    typeof options === 'object' && options !== null && 'canStart' in options
+      ? options.canStart
+      : undefined
+  return isStartCheck(canStart) ? canStart : undefined
+}
+
+type Waits = {
+  duringBaseRefresh?: () => void
+  duringPreparedWait?: (args: PreparedWaitArgs) => void
+  /** What the caller's own Git options answer when asked whether a command may start. */
+  localCanStart?: () => boolean
+}
+
+/** A create that owes one Git write; each hook runs in the await it names. */
 function create(
   request: Pick<RuntimeManagedWorktreeCreateArgs, 'beforeEffect' | 'signal'>,
-  duringBaseRefresh: () => void = () => {}
+  waits: Waits = {}
 ): Promise<unknown> {
+  git.preparedWait.mockImplementation((args) => waits.duringPreparedWait?.(args))
   return createRuntimeLocalGitWorktree({
     request: { repoSelector: 'id:repo-1', name: 'review', ...request },
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Git write reads only the repo's id and path.
@@ -60,10 +114,10 @@ function create(
     branchName: 'review',
     worktreePath: '/ws/review',
     checkoutExistingBranch: false,
-    localWorktreeGitOptions: {},
+    localWorktreeGitOptions: waits.localCanStart ? { canStart: waits.localCanStart } : {},
     baseRefRefresh: {
       finish: async () => {
-        duringBaseRefresh()
+        waits.duringBaseRefresh?.()
         return undefined
       }
     },
@@ -79,21 +133,10 @@ it('runs the Git write for a caller still approved once its base settled', async
 })
 
 it('runs no Git write once its caller is refused while its base settled', async () => {
-  let approved = true
+  const { state, beforeEffect } = approval()
 
   await expect(
-    create(
-      {
-        beforeEffect: () => {
-          if (!approved) {
-            revoked()
-          }
-        }
-      },
-      () => {
-        approved = false
-      }
-    )
+    create({ beforeEffect }, { duringBaseRefresh: () => (state.approved = false) })
   ).rejects.toThrow('plugin_approval_revoked')
 
   expect(git.addWorktree).not.toHaveBeenCalled()
@@ -103,8 +146,62 @@ it('runs no Git write once its request ended while its base settled', async () =
   const request = new AbortController()
 
   await expect(
-    create({ signal: request.signal }, () => request.abort(new Error('request_aborted')))
+    create(
+      { signal: request.signal },
+      { duringBaseRefresh: () => request.abort(new Error('request_aborted')) }
+    )
   ).rejects.toThrow('request_aborted')
 
   expect(git.addWorktree).not.toHaveBeenCalled()
+})
+
+it('runs no Git write once its caller is refused while the prepared checkout was awaited', async () => {
+  const { state, beforeEffect } = approval()
+
+  await expect(
+    create({ beforeEffect }, { duringPreparedWait: () => (state.approved = false) })
+  ).rejects.toThrow('plugin_approval_revoked')
+
+  expect(git.addWorktree).not.toHaveBeenCalled()
+})
+
+it('asks its caller again where a ready checkout would be written into place', async () => {
+  const { state, beforeEffect } = approval()
+  let atHandover: (() => void) | undefined
+
+  await create(
+    { beforeEffect },
+    { duringPreparedWait: (args) => (atHandover = args.beforeAdoption) }
+  )
+
+  expect(atHandover).toBeTypeOf('function')
+  state.approved = false
+  expect(() => atHandover!()).toThrow('plugin_approval_revoked')
+})
+
+it('gives Git a check that refuses a command once its caller is', async () => {
+  const { state, beforeEffect } = approval()
+  let mayStart: (() => boolean) | undefined
+  git.addWorktree.mockImplementation(async (...options: unknown[]) => {
+    mayStart = canStartOf(options[6])
+    state.approved = false
+    mayStart?.()
+    return {}
+  })
+
+  await expect(create({ beforeEffect })).rejects.toThrow('plugin_approval_revoked')
+
+  expect(mayStart).toBeTypeOf('function')
+})
+
+it('lets a command start while its caller is approved, unless its own options refuse', async () => {
+  let own = false
+
+  await create({ beforeEffect: () => {} }, { localCanStart: () => own })
+
+  const mayStart = canStartOf(git.addOptions.given)
+  expect(mayStart).toBeTypeOf('function')
+  expect(mayStart!()).toBe(false)
+  own = true
+  expect(mayStart!()).toBe(true)
 })

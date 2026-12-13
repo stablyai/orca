@@ -13,6 +13,7 @@ import type {
 } from '../../../git/worktrees/worktree-operation-options'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
+import { localWorktreeCreateApproval } from './runtime-local-worktree-create-approval'
 import type {
   RuntimeLocalBaseRefRefresh,
   RuntimeLocalWorktreeCreateBase
@@ -80,8 +81,10 @@ export async function createRuntimeLocalGitWorktree(args: {
     ...(suggestLocalBaseRefUpdate ? { suggestLocalBaseRefUpdate } : {}),
     ...args.localWorktreeGitOptions
   }
+  const approval = localWorktreeCreateApproval(args.request, args.localWorktreeGitOptions)
   const addOptions: AddWorktreeOptions = {
     ...preparedWorktreeOptions,
+    ...approval.gatedOptions,
     // Name resolution only picks a path that does not exist and claims it.
     pathProvenAbsent: true,
     ...(args.base.verifiedBase ? { verifiedBase: args.base.verifiedBase } : {}),
@@ -95,10 +98,8 @@ export async function createRuntimeLocalGitWorktree(args: {
     Boolean(args.effectiveSanitizedName) &&
     isGeneratedWorktreeCreateName(args.effectiveSanitizedName!)
   const exactName = args.request.branchIntent === 'create-exact'
-  // The plugin hook, naming and the base refresh above all awaited: its caller's approval is asked again
-  // where the write starts, so a caller refused or ended meanwhile gets no workspace.
-  args.request.beforeEffect?.()
-  args.request.signal?.throwIfAborted()
+  // The plugin hook, naming and the base refresh above all awaited: asked again where the write starts.
+  approval.assertApproved()
   let addResult: AddWorktreeResult
   try {
     // The mutation's trailing invalidation drops scans started before the new worktree appeared.
@@ -124,6 +125,7 @@ export async function createRuntimeLocalGitWorktree(args: {
             baseBranch,
             refreshLocalBaseRef: args.settings.refreshLocalBaseRefOnWorktreeCreate,
             options: preparedWorktreeOptions,
+            beforeAdoption: approval.assertApproved,
             timing: args.timing
           })
           if (preparedAttempt.status === 'hit') {
@@ -134,6 +136,8 @@ export async function createRuntimeLocalGitWorktree(args: {
           if (preparedAttempt.rearm) {
             args.rearm.fire = preparedAttempt.rearm
           }
+          // Its wait was the last one before the plain add.
+          approval.assertApproved()
         }
         if (sparseDirectories.length > 0) {
           return (

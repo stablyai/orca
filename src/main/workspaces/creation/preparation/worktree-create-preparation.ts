@@ -251,6 +251,15 @@ async function attemptPreparedWorktreeCreate(
     return { status: 'miss', reason: claim.reason, ...(claim.rearm ? { rearm: claim.rearm } : {}) }
   }
   const { entry, reservation } = claim
+  // The claim waited for the preparation, so its caller is asked again before the checkout is written
+  // into place. A refusal ends the create here: it is no failed preparation to fall back from.
+  try {
+    args.beforeAdoption?.()
+  } catch (error) {
+    trackPreparationDiscard(worktreePreparationGit.run(() => discardPreparationEntry(entry)))
+    releaseClaimAfterCreate(reservation)()
+    throw error
+  }
   try {
     // Finalize resets to the requested commit before handing over a retargeted preparation.
     const { preparedHeadReset, ...result } = await timePhase(

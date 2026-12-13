@@ -9,6 +9,8 @@ export type ConsumePreparedWorktreeArgs = {
   baseBranch: string
   refreshLocalBaseRef?: boolean
   options?: AddWorktreeOptions
+  /** Asked once a claimed preparation is ready and before its checkout is written into place. */
+  beforeAdoption?: () => void
   timing?: Pick<
     WorktreeCreateTimingRecorder,
     'time' | 'recordPreparedCheckout' | 'recordAdoptedPreparation'
