@@ -15,10 +15,17 @@ export class AcpGuidanceFlight {
   }
   constructor(
     private readonly ctx: AcpTurnFlightContext,
-    private readonly flight: { active: AcpInFlightTurn | null; tail: () => void }
+    private readonly flight: {
+      active: AcpInFlightTurn | null
+      tail: () => void
+      cancelForSteer: () => void
+    }
   ) {}
   get current() {
     return this.slot
+  }
+  get sentId() {
+    return this.slot?.sent ? this.slot.id : undefined
   }
   reserve(
     id: string,
@@ -149,12 +156,13 @@ export class AcpGuidanceFlight {
       if (this.slot !== slot) {
         return
       }
-      this.clear()
       const stop = this.ctx.stopCancel()
+      const cancel = this.ctx.steerCancel.cause(id, stop)
+      this.clear()
       if (slot.opened) {
         lane.apply(
           result
-            ? translator.promptResult(id, result, now(), stop ?? undefined)
+            ? translator.promptResult(id, result, now(), cancel)
             : translator.promptFailed(
                 id,
                 error instanceof Error ? error : new Error('Guide failed'),
@@ -216,7 +224,11 @@ export class AcpGuidanceFlight {
       if (translator.guide) {
         translator.guide.fallback = true
       }
-      this.cancelRemaining()
+      if (!this.ctx.stopCancel() && this.ctx.holdsSteers()) {
+        this.flight.cancelForSteer()
+      } else {
+        this.cancelRemaining()
+      }
     }
     return true
   }
@@ -248,7 +260,10 @@ export class AcpGuidanceFlight {
       return
     }
     const translator = this.ctx.deps.lane.translator
-    clearTimeout(this.slot?.timer)
+    if (!this.flight.active) {
+      this.ctx.steerCancel.clear(this.slot.id)
+    }
+    clearTimeout(this.slot.timer)
     this.slot = undefined
     translator.beforeRequest = undefined
     translator.guide = undefined

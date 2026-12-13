@@ -17,13 +17,14 @@ export class ProviderRelayInput {
   constructor(private readonly stdin: RelayStdin) {}
 
   /** The text to write now for this chunk; a trailing high surrogate waits for the next one. */
-  take(chunk: string): string {
+  take(chunk: string, admit?: () => void): string {
     const joined = this.carry + chunk
     const split = isHighSurrogate(joined.charCodeAt(joined.length - 1))
     const data = split ? joined.slice(0, -1) : joined
     if (this.stdin.writableLength + Buffer.byteLength(data) > MAX_QUEUED_INPUT_BYTES) {
       throw new Error('Relay input is full')
     }
+    admit?.()
     this.carry = split ? joined.slice(-1) : ''
     return data
   }

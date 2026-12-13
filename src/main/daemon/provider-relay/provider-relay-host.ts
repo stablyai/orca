@@ -234,8 +234,7 @@ export class ProviderRelayHost {
       throw new Error('Invalid relay write')
     }
     const relay = this.requireAttached(clientId, relayId)
-    relay.pending.kept.guidance.write(guide)
-    relay.write(data)
+    relay.write(data, guide ? () => relay.pending.kept.guidance.write(guide) : undefined)
   }
 
   ack(

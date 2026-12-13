@@ -22,7 +22,17 @@ export function disposeAgyHarnesses(): void {
 
 /** agy as observed: a prompt that overlaps a running one has the running one answered at once, and
  *  the step in flight goes on streaming. `answersEarlier: false` leaves every answer to the test. */
-export async function createAgyHarness({ answersEarlier = true, hermes = false } = {}) {
+export async function createAgyHarness({
+  answersEarlier = true,
+  hermes = false,
+  numbered = false,
+  onCancelTimeout
+}: {
+  answersEarlier?: boolean
+  hermes?: boolean
+  numbered?: boolean
+  onCancelTimeout?: () => void
+} = {}) {
   const dialect = hermes ? HERMES_ACP_DIALECT : ANTIGRAVITY_ACP_DIALECT
   const agent = new AcpScriptedAgent()
   const prompts: FakeFrame[] = []
@@ -63,6 +73,7 @@ export async function createAgyHarness({ answersEarlier = true, hermes = false }
     agent: hermes ? 'hermes' : 'antigravity',
     agentName: 'Antigravity',
     generation: 'gen-1',
+    requestGeneration: numbered ? 'relay-1' : undefined,
     providerSessionId: PROVIDER_SESSION_ID,
     dialect,
     logger: createStructuredAgentSessionLogger(),
@@ -82,6 +93,7 @@ export async function createAgyHarness({ answersEarlier = true, hermes = false }
     dialect,
     now: () => ++clock,
     settle: (settlement) => settlements.push(settlement),
+    onCancelTimeout,
     sessionLost: (error) => {
       throw error
     }

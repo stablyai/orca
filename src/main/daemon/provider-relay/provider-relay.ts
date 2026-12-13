@@ -213,8 +213,8 @@ export class ProviderRelay {
     return detached
   }
 
-  write(chunk: string): void {
-    const data = this.input.take(chunk)
+  write(chunk: string, admit?: () => void): void {
+    const data = this.input.take(chunk, admit)
     const answered = this.pending.observeClientData(data)
     // A request stays owed until its answer has reached the agent; a failed write keeps it.
     this.input.write(data, (error) => {

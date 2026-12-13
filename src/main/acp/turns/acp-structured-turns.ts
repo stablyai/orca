@@ -28,7 +28,7 @@ import type {
 import { AcpTurnIdleWaiters } from './acp-turn-idle-waiters'
 
 export class AcpStructuredTurns {
-  readonly steerCancel: AcpSteerCancel<Send>
+  readonly steerCancel: AcpSteerCancel<Send | string>
   private readonly steers: AcpPendingSteers
   private readonly flight: AcpTurnFlight
   /** Mail and a person's Steer join a running prompt via steering extension or concurrent prompt instead of cancelling. */
@@ -148,10 +148,11 @@ export class AcpStructuredTurns {
 
   /** Interactive requests wait for the person unless Stop or a cancel-steer cuts them short. */
   get acceptsRequests(): boolean {
+    const target = this.flight.cancelTarget
     return (
-      this.stopAt === null &&
+      this.stopCancel === null &&
       !this.steerCancel.is('recycling') &&
-      (this.flight.active === null || !this.steerCancel.isCancelled(this.flight.active.send)) &&
+      (target === undefined || !this.steerCancel.isCancelled(target)) &&
       !this.ended
     )
   }
@@ -210,13 +211,10 @@ export class AcpStructuredTurns {
 
   /** Earlier admitted steers retain their native queue and settlement while the host holds new input. */
   interruptForPermissionTransition(): void {
-    if (this.flight.guidance.current?.sent) {
-      this.stop(this.deps.now())
-      this.deps.withdrawRequests()
-      void this.deps.connection.cancel().catch(() => undefined)
-      return
+    if (this.flight.guidance.sentId) {
+      this.stopCancel ??= 'stop'
     }
-    if (!this.flight.active) {
+    if (!this.flight.cancelTarget) {
       interruptAcpUnpromptedTurn(this.deps)
       return
     }

@@ -9,7 +9,7 @@ import type { AcpStructuredTurnsDeps, AcpTurnSend } from './acp-turn-dispatch-co
 export type AcpTurnFlightContext = {
   deps: AcpStructuredTurnsDeps
   sink: AcpTurnSettlementSink
-  steerCancel: AcpSteerCancel<AcpTurnSend>
+  steerCancel: AcpSteerCancel<AcpTurnSend | string>
   isEnded: () => boolean
   stopCancel: () => Exclude<AcpPromptCancel, 'steer'> | null
   isPreparingSteers: () => boolean

@@ -1,3 +1,4 @@
+import { ACP_ANONYMOUS_TEXT_STREAM } from './acp-turn-messages'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpTimelineTranslator } from './acp-timeline-translator'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
@@ -15,14 +16,20 @@ export function routeGuide(
     update.content.type === 'text' &&
     update.content.text === guide.preview
   ) {
-    translator.ownership.messages.closeOpen(turn)
+    const closed = translator.ownership.messages.closeOpen(turn)
+    const join = { thread: translator.providerSessionId, ...(turn ? { turn } : {}) }
     return [
+      {
+        type: 'text.close',
+        item: closed ? { id: closed } : { stream: ACP_ANONYMOUS_TEXT_STREAM },
+        join
+      },
       {
         type: 'text.delta',
         channel: 'assistant',
         item: { id: `guide-notice:${guide.id}` },
         text: update.content.text,
-        join: { thread: translator.providerSessionId, ...(turn ? { turn } : {}) }
+        join
       }
     ]
   }

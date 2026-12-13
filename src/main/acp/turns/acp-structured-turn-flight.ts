@@ -127,17 +127,19 @@ export class AcpTurnFlight {
     this.cancelForSteer(reason)
   }
 
+  get cancelTarget() {
+    return this.active?.send ?? this.guidance.sentId
+  }
+
   cancelForSteer(reason: AcpPromptCancel = 'steer'): void {
-    const send = this.active?.send
+    const send = this.cancelTarget
     if (!send) {
       return
     }
-    this.ctx.deps.withdrawRequests()
-    this.ctx.steerCancel.request(
-      send,
-      reason,
-      () => !this.ctx.isEnded() && this.active?.send === send && this.ctx.holdsSteers()
-    )
+    const { ctx } = this
+    ctx.deps.withdrawRequests()
+    const waiting = () => !ctx.isEnded() && this.cancelTarget === send && ctx.holdsSteers()
+    ctx.steerCancel.request(send, reason, waiting)
   }
 
   private send(entry: AcpInFlightTurn, promptId: string, earlier?: AcpEarlierPromptAnswer): void {

@@ -19,12 +19,17 @@ it('checks the unprefixed Hermes argument including Python whitespace and split 
   expect(text('  hi\nthere ', 'more ')).toBe('hi\nthere \nmore')
 })
 const harness = () => createAgyHarness({ hermes: true, answersEarlier: false })
-async function pair(text = 'two') {
-  const h = await harness()
+async function pair(
+  text = 'two',
+  options: { numbered?: boolean; onCancelTimeout?: () => void; noTool?: boolean } = {}
+) {
+  const h = await createAgyHarness({ hermes: true, answersEarlier: false, ...options })
   h.send('m1', 'one')
   await tick()
   h.reply('primary')
-  h.toolCall('T')
+  if (!options.noTool) {
+    h.toolCall('T')
+  }
   await tick()
   const reservation = h.turns.reserveGuide(
     'm2',
@@ -43,21 +48,24 @@ async function pair(text = 'two') {
   })
   return h
 }
-it('keeps the primary running across the preview and fast ack without claiming an answer', async () => {
-  const h = await pair()
-  h.reply('⏩ Steer queued for the active turn: two\n')
-  h.agent.reply(h.prompts[1]!, { stopReason: 'end_turn' })
-  h.reply('continued')
-  await tick()
-  expect(h.turns.running).toBe(true)
-  expect(h.settled().m2).toBe('sent')
-  expect(h.replies().map((row) => row.text)).toEqual([
-    'primary',
-    '⏩ Steer queued for the active turn: two\n',
-    'continued'
-  ])
-  expect(h.cancels()).toBe(0)
-})
+it.each([true, false])(
+  'separates the preview from adjacent primary text (numbered=%s)',
+  async (numbered) => {
+    const h = await pair('two', { numbered, noTool: true })
+    h.reply('⏩ Steer queued for the active turn: two\n')
+    h.agent.reply(h.prompts[1]!, { stopReason: 'end_turn' })
+    h.reply('continued')
+    await tick()
+    expect(h.turns.running).toBe(true)
+    expect(h.settled().m2).toBe('sent')
+    expect(h.replies().map((row) => row.text)).toEqual([
+      'primary',
+      '⏩ Steer queued for the active turn: two\n',
+      'continued'
+    ])
+    expect(h.cancels()).toBe(0)
+  }
+)
 it.each([
   [false, false],
   [false, true],
@@ -221,3 +229,52 @@ it('reports a refused guide as proven unwritten while leaving the primary runnin
   expect(h.turns.running).toBe(true)
   expect(h.cancels()).toBe(0)
 })
+
+it('bounds cancellation of an unconfirmed guide without releasing the waiting send', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const onCancelTimeout = vi.fn()
+    const h = await pair('two', { onCancelTimeout })
+    h.agent.reply(h.prompts[0]!, { stopReason: 'end_turn' })
+    await tick()
+    await vi.advanceTimersByTimeAsync(30001)
+    h.send('m3', 'next')
+    await tick()
+    expect(h.cancels()).toBe(1)
+    expect(h.turns.acceptsRequests).toBe(false)
+    await vi.advanceTimersByTimeAsync(30001)
+    expect(onCancelTimeout).toHaveBeenCalledTimes(1)
+    expect(h.settled().m2).toBe('unknown')
+    expect(h.prompts).toHaveLength(2)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+it.each([true, false])(
+  'preserves an admitted follow-up across permission cancellation (guide alone=%s)',
+  async (alone) => {
+    const h = await pair()
+    if (alone) {
+      h.agent.reply(h.prompts[0]!, { stopReason: 'end_turn' })
+      await tick()
+    }
+    h.send('m3', 'next')
+    const epoch = h.turns.withdrawalEpoch
+    h.turns.interruptForPermissionTransition()
+    await tick()
+    expect(h.cancels()).toBe(1)
+    expect(h.turns.withdrawalEpoch).toBe(epoch)
+    if (!alone) {
+      h.agent.reply(h.prompts[0]!, { stopReason: 'cancelled' })
+      await tick()
+      expect(h.cancels()).toBe(2)
+      expect(h.turns.acceptsRequests).toBe(false)
+    }
+    expect(h.prompts).toHaveLength(2)
+    h.agent.reply(h.prompts[1]!, { stopReason: 'cancelled' })
+    await tick()
+    expect(h.settled().m2).toBe('not answered (stop)')
+    expect(h.settled().m3).toBe('sent')
+    expect(h.prompts[2]?.params).toMatchObject({ prompt: [{ type: 'text', text: 'next' }] })
+  }
+)

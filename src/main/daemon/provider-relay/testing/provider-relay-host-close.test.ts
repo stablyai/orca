@@ -695,6 +695,7 @@ describe('ProviderRelayHost.close', () => {
 it('denies an older attach before changing the current reader, policy, preamble or cuts', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-guide-gate-'))
   tempDirs.push(dir)
+  const managed = fakeManagedProcess(() => ({ root: 'exited', tree: 'exited' }))
   const host = new ProviderRelayHost({
     runtimeDir: dir,
     appVersion: '1.0.0',
@@ -705,7 +706,7 @@ it('denies an older attach before changing the current reader, policy, preamble 
     log: () => {},
     prepareDirectory: async () => ({
       directory: dir,
-      spawn: () => fakeManagedProcess(() => ({ root: 'exited', tree: 'exited' })),
+      spawn: () => managed,
       reaper: () => ({
         capture: async () => {},
         reap: async () => 'exited',
@@ -747,10 +748,16 @@ it('denies an older attach before changing the current reader, policy, preamble 
         params: { sessionId: 's' }
       })}\n`
     host.write('owner', relayId, prompt(1))
-    host.write('owner', relayId, prompt(2), {
+    const guide = {
       guidePair: { p: 1, g: 2, clientMessageId: 'message', sessionId: 's' },
       guideAttachment: 'current'
-    })
+    }
+    const length = vi
+      .spyOn(managed.child.stdin, 'writableLength', 'get')
+      .mockReturnValueOnce(Number.MAX_SAFE_INTEGER)
+    expect(() => host.write('owner', relayId, prompt(2), guide)).toThrow('Relay input is full')
+    length.mockRestore()
+    host.write('owner', relayId, prompt(2), guide)
     const policy = vi.spyOn(ProviderRelayIdleStop.prototype, 'configure')
     const cuts = vi.spyOn(ProviderRelayCut.prototype, 'report')
     const snapshot = vi.spyOn(ProviderRelayKeptState.prototype, 'snapshot')

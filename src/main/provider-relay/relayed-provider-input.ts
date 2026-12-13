@@ -33,10 +33,17 @@ type RelayedInputTarget = {
 }
 
 /** Writes once attached; a full queue backs off, an attach in flight is waited on, never spun on. */
-async function sendRelayedInput(target: RelayedInputTarget, data: string): Promise<void> {
+async function sendRelayedInput(
+  target: RelayedInputTarget,
+  data: string,
+  guide?: RelayGuideWrite
+): Promise<void> {
   const backoff = new RelayInputBackoff()
   for (;;) {
     const state = target.state()
+    if (guide && state !== 'attached') {
+      throw new Error('Guide attachment changed')
+    }
     if (state === 'detached') {
       return
     }
@@ -44,15 +51,15 @@ async function sendRelayedInput(target: RelayedInputTarget, data: string): Promi
       throw Object.assign(new Error('write EPIPE'), { code: 'EPIPE' })
     }
     try {
-      await target.write(data)
+      await (guide ? target.write(data, guide) : target.write(data))
       return
     } catch (error) {
       if (error instanceof Error && error.message.includes(RELAY_INPUT_FULL)) {
         await backoff.wait()
         continue
       }
-      const waiting = target.reattached()
       if (state === 'reattaching' || state === 'attaching') {
+        const waiting = target.reattached()
         await Promise.all([target.ready().catch(() => {}), waiting])
         // Settled but still not attached (an exit parked behind held output): fail, never spin.
         if (target.state() === 'attached' || target.reattached() !== waiting) {
@@ -124,10 +131,7 @@ export class RelayedProviderInput extends Writable {
           ordinary(index)
           let first = true
           sent = sendRelayedChunks([chunk], sent, async (slice) => {
-            if (target.state() !== 'attached') {
-              throw new Error('Guide attachment changed')
-            }
-            await target.write(slice, {
+            await sendRelayedInput(target, slice, {
               guidePair: first ? guide.pair : undefined,
               guideAttachment: guide.attachment
             })
