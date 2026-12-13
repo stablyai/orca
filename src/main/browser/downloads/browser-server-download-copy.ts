@@ -10,13 +10,13 @@ import {
   encodeBrowserDownloadCopyAck,
   readBrowserDownloadCopyStreamEvent
 } from '../../../shared/browser/downloads/browser-download-copy-stream'
+import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { RemoteRuntimeTransportSubscription } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
-import { subscribeRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 import {
-  browserServerDownloadCopyRoute,
-  releaseBrowserServerDownloadCopy
-} from './browser-server-download-copy-route'
+  callRuntimeEnvironment,
+  subscribeRuntimeEnvironment
+} from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 import { runtimeEnvironmentRevisionFailure } from '../../ipc/runtime-environments/requests/runtime-environment-revision-guard'
 import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
 import { onRuntimeEnvironmentTransportGenerationRetired } from '../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
@@ -31,6 +31,7 @@ import { withBrowserPaneUiRuntimeRpcSource } from '../../../shared/remote-runtim
 
 const COPY_START_TIMEOUT_MS = 60_000
 const COPY_PROGRESS_TIMEOUT_MS = 60_000
+const COPY_RELEASE_TIMEOUT_MS = 10_000
 
 // Running copies by copy id, for Cancel; `finishing` once the file is being moved into Downloads.
 type RunningCopy = {
@@ -56,7 +57,10 @@ export async function copyBrowserServerDownloadHere(
   rendererGone: AbortSignal
 ): Promise<BrowserServerDownloadCopyResult> {
   const { environmentId, copyId, expectedEnvironmentPairingRevision } = args
-  const route = browserServerDownloadCopyRoute(environmentId)
+  // Why: a relayed WSL host's page is rendered by its paired machine, whose process holds the copy
+  // offer; the host itself has none, so the copy and its release never go to the host.
+  const machineId =
+    parseRelayedWslHostEnvironmentId(environmentId)?.pairedEnvironmentId ?? environmentId
   if (runningCopies.has(copyId)) {
     throw new Error('This download is already being copied.')
   }
@@ -74,7 +78,7 @@ export async function copyBrowserServerDownloadHere(
     running.cancelReason !== null && error === running.cancelReason
   // Removing or re-pairing the server retires its transport; this copy's socket goes with it.
   const stopRetirement = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
-    if (retired === route.machineId) {
+    if (retired === machineId) {
       controller.abort(new Error('The connection to the server changed. Download it again.'))
     }
   })
@@ -88,10 +92,7 @@ export async function copyBrowserServerDownloadHere(
   let saved = false
   try {
     // A copy id names a file only on the pairing that sent it.
-    const environment = await resolveEnvironment(
-      getRuntimeEnvironmentRegistryRoot(),
-      route.machineId
-    )
+    const environment = await resolveEnvironment(getRuntimeEnvironmentRegistryRoot(), machineId)
     const changed = runtimeEnvironmentRevisionFailure(
       environment,
       expectedEnvironmentPairingRevision,
@@ -174,7 +175,7 @@ export async function copyBrowserServerDownloadHere(
       }
       void subscribeRuntimeEnvironment(
         getRuntimeEnvironmentRegistryRoot(),
-        route.machineId,
+        machineId,
         'browser.downloadCopyStream',
         // Orca's own window asked, not an agent: no browser-use interaction to record.
         withBrowserPaneUiRuntimeRpcSource({ copyId }),
@@ -216,10 +217,7 @@ export async function copyBrowserServerDownloadHere(
           onClose: () => fail(new Error('The server stopped sending the file.'))
         },
         () => !settled,
-        signal,
-        // Copying is the person's own act: the machine may wake a relayed host for it.
-        route.executionHost ? { wake: true } : undefined,
-        route.executionHost
+        signal
       ).then(
         (opened) => {
           stream.subscription = opened
@@ -290,10 +288,15 @@ export async function copyBrowserServerDownloadHere(
     if (!saved) {
       await cleanupLocalTransferPath(tempPath)
       // The server need not hold a copy nobody will finish.
-      void releaseBrowserServerDownloadCopy(
-        environmentId,
-        copyId,
-        expectedEnvironmentPairingRevision
+      void callRuntimeEnvironment(
+        getRuntimeEnvironmentRegistryRoot(),
+        machineId,
+        'browser.releaseDownloadCopy',
+        withBrowserPaneUiRuntimeRpcSource({ copyId }),
+        COPY_RELEASE_TIMEOUT_MS,
+        expectedEnvironmentPairingRevision,
+        undefined,
+        { background: true }
       ).catch(() => {})
     }
   }
