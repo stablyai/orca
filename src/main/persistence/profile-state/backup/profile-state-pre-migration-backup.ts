@@ -1,3 +1,4 @@
+// COMPAT(layout-owner): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
 import { lstat } from 'node:fs/promises'
 import { runProfileStateBackup } from './profile-state-backup-worker'
 

@@ -145,7 +145,7 @@ export async function startCurrentOrcaAccountDeletion(
     const result = await runAccountDeletionSessionCall<StartAttemptOutcome>(
       userDataPath,
       (config, session, active) => {
-        // If another window switched accounts while the native confirmation was open, refuse to send.
+        // Refuse to send if the active cloud account changed before the deletion request runs.
         if (
           active.profile.cloud?.userId !== trimmedUserId ||
           (session.identity !== undefined && session.identity.userId !== trimmedUserId)

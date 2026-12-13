@@ -71,7 +71,7 @@ export function sharedModulesToMerge(metafile, entryOutputPath) {
 
 // A lazy module sharing boot code gives those modules a new importer set, so esbuild would split the boot chunks;
 // anchor it like a route. Modules boot imports lazily (routes, catalogs) stay as they are: anchoring them is an output cycle.
-// esbuild's runtime helper chunk has no inputs and every chunk imports it, so self-contained engines (mermaid) keep their bytes.
+// esbuild's runtime helper chunk has no inputs and every chunk imports it, so self-contained engines (pele, KaTeX) keep their bytes.
 export function lazyModulesToAnchor(metafile, entryOutputPath) {
   const { outputs } = metafile
   const boot = entryStaticClosure(metafile, entryOutputPath)

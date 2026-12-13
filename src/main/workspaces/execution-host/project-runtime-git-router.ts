@@ -10,15 +10,10 @@ import { win32 } from 'node:path'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import { resolveProjectExecutionRuntime } from '../../../shared/execution-host/project-execution-runtime'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { Project } from '../../../shared/project/project-types'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { getRepoIdFromWorktreeId, splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+  buildProjectRuntimeGitRoutes,
+  type ProjectRuntimeGitRouterStore,
+  type Route
+} from './project-runtime-git-routes'
 import {
   setBackgroundWslGitGate,
   setLocalGitRuntimeRouter,
@@ -37,14 +32,7 @@ import {
   wslDrivePathUnderRoots
 } from '../../wsl/filesystem/wsl-automount-root'
 
-export type ProjectRuntimeGitRouterStore = {
-  getRepos: () => Repo[]
-  getProjects: () => Project[]
-  getSettings: () => Partial<
-    Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'experimentalWslHosts'>
-  >
-  getAllWorktreeMeta: () => Record<string, unknown>
-}
+export type { ProjectRuntimeGitRouterStore }
 
 /** The `.git` entry at or above a folder: a main checkout's directory or a worktree's link file. */
 export type DotGitReader = (folder: string) => { root: string; gitdir: string | null } | null
@@ -56,8 +44,6 @@ export type ProjectRuntimeGitRouterFs = {
   /** Each WSL project distro's drive mount root (`/mnt/` by default), for links WSL Git wrote. */
   automountRoots: () => readonly string[]
 }
-
-type Route = { root: string; wslDistro: string | undefined }
 
 export type ProjectRuntimeGitRouter = LocalGitRuntimeRouter & {
   /** Drops the table and every traced folder; the next lookup rebuilds from the store. */
@@ -80,7 +66,7 @@ export function createProjectRuntimeGitRouter(
   let rebuiltForGeneration = -1
   // Each folder is traced once per write; the walk stats the disk, on the main thread.
   const traced = new Map<string, string | undefined>()
-  const table = (): Route[] => (routes ??= buildRoutes(store))
+  const table = (): Route[] => (routes ??= buildProjectRuntimeGitRoutes(store))
   const lookup = (folder: string): Route | undefined =>
     table().find(
       ({ root }) => folder === root || folder.startsWith(root.endsWith('/') ? root : `${root}/`)
@@ -129,6 +115,9 @@ export function createProjectRuntimeGitRouter(
     generation += 1
   }
   return Object.assign(route, {
+    // Table only: a folder it can't place is not known to be a pre-rollout repo's.
+    isLegacyGitFolder: (cwd: string) =>
+      lookup(normalizeRuntimePathForComparison(cwd))?.legacy === true,
     invalidate,
     distros: () => [...new Set(table().flatMap(({ wslDistro }) => (wslDistro ? [wslDistro] : [])))]
   })
@@ -189,75 +178,6 @@ function readRealpath(folder: string): string | null {
   } catch {
     return null
   }
-}
-
-function buildRoutes(store: ProjectRuntimeGitRouterStore): Route[] {
-  const ownerByRepoId = new Map<string, Project>()
-  for (const project of store.getProjects()) {
-    for (const repoId of project.sourceRepoIds) {
-      // First owner wins.
-      if (!ownerByRepoId.has(repoId)) {
-        ownerByRepoId.set(repoId, project)
-      }
-    }
-  }
-  const globalDefault = store.getSettings().localWindowsRuntimeDefault
-  const localRepos = new Map(
-    store
-      .getRepos()
-      .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
-      .map((repo) => [repo.id, repo])
-  )
-  const distroByRepo = new Map<string, string | undefined>()
-  // Host-Git routes stay too, so a project nested in a WSL one keeps its own Git.
-  const routes: Route[] = []
-  for (const repo of localRepos.values()) {
-    const wslDistro = wslGitDistro(repo, ownerByRepoId, globalDefault)
-    distroByRepo.set(repo.id, wslDistro)
-    routes.push({ root: normalizeRuntimePathForComparison(repo.path), wslDistro })
-  }
-  const allMeta = store.getAllWorktreeMeta()
-  for (const worktreeId in allMeta) {
-    if (!Object.hasOwn(allMeta, worktreeId)) {
-      continue
-    }
-    const repoId = getRepoIdFromWorktreeId(worktreeId)
-    const parsed = localRepos.has(repoId) ? splitWorktreeIdForFilesystem(worktreeId) : null
-    if (parsed) {
-      routes.push({
-        root: normalizeRuntimePathForComparison(parsed.worktreePath),
-        wslDistro: distroByRepo.get(repoId)
-      })
-    }
-  }
-  // Longest first, so a worktree nested in another project's folder takes its own runtime.
-  return routes.sort((left, right) => right.root.length - left.root.length)
-}
-
-/**
- * From the saved preference alone, not WSL's discovery caches: a missing distro makes the call
- * fail in WSL, which is safe, where falling back to host Git on a WSL checkout is not.
- */
-function wslGitDistro(
-  repo: Repo,
-  ownerByRepoId: ReadonlyMap<string, Project>,
-  globalWindowsRuntimeDefault: unknown
-): string | undefined {
-  if (isFolderRepo(repo)) {
-    return undefined
-  }
-  const project = ownerByRepoId.get(repo.id)
-  const resolution = resolveProjectExecutionRuntime({
-    appPlatform: 'win32',
-    projectId: project?.id ?? repo.id,
-    projectRuntimePreference: project?.localWindowsRuntimePreference,
-    globalWindowsRuntimeDefault
-  })
-  return resolution.status === 'resolved' &&
-    resolution.runtime.kind === 'wsl' &&
-    resolution.runtime.git !== 'windows-host'
-    ? resolution.runtime.distro
-    : undefined
 }
 
 const ROUTE_DOMAINS: ReadonlySet<string> = new Set([

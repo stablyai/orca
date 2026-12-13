@@ -97,16 +97,15 @@ async function applyAntigravityChatAuthMethod(
       ...(saved?.gcpProject ? { gcpProject: saved.gcpProject } : {}),
       ...(saved?.gcpLocation ? { gcpLocation: saved.gcpLocation } : {})
     })
-    // agy without a Google login has nothing to use until it signs in.
-    if (
-      method === 'oauth-personal' &&
-      !readAntigravityChatAuthDetection(target)?.googleSignIn.personal
-    ) {
+    const detection = readAntigravityChatAuthDetection(target)
+    const gateway = Boolean(detection?.gateway?.available)
+    // agy without a Google login or configured gateway has nothing to use until it signs in.
+    if (method === 'oauth-personal' && !detection?.googleSignIn.personal && !gateway) {
       await startAntigravityChatSignIn(target, 'signIn')
     } else {
       toast.success(
         t('components.native-chat.antigravityAuth.switched', 'Antigravity now uses {{method}}.', {
-          method: antigravityChatAuthMethodLabel(method, t) ?? method
+          method: antigravityChatAuthMethodLabel(method, t, { gateway }) ?? method
         })
       )
     }
@@ -244,7 +243,11 @@ export function NativeChatAntigravityAuthProvider({
     'components.native-chat.antigravityAuth.confirmTitle',
     'Switch to {{method}}?',
     {
-      method: confirming ? (antigravityChatAuthMethodLabel(confirming, t) ?? '') : ''
+      method: confirming
+        ? (antigravityChatAuthMethodLabel(confirming, t, {
+            gateway: Boolean(detection?.gateway?.available)
+          }) ?? '')
+        : ''
     }
   )
   return (

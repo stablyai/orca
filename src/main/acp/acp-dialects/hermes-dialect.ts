@@ -82,12 +82,24 @@ function compactionReply(text: string): AcpCompactionReply | undefined {
       : undefined
 }
 
+function permissionToolCallId(method: string, params: unknown): string | undefined {
+  return method === 'session/request_permission'
+    ? readAcpPermissionRequest(params, () => {})?.toolCall.toolCallId
+    : undefined
+}
+
 function decisionRequest(method: string, params: unknown): AcpRequestPresentation | undefined {
-  const request =
-    method === 'session/request_permission' ? readAcpPermissionRequest(params, () => {}) : null
-  return request && DECISION_REQUEST.test(request.toolCall.toolCallId)
+  const toolCallId = permissionToolCallId(method, params)
+  return toolCallId && DECISION_REQUEST.test(toolCallId)
     ? acpPermissionPresentation(params)
     : undefined
+}
+
+// Hermes drops a timed-out approval or question without `$/cancel_request`, and its turn cannot end
+// while one still waits; a model-switch confirmation belongs to no turn.
+function requestEndsWithPrompt(method: string, params: unknown): boolean {
+  const toolCallId = permissionToolCallId(method, params)
+  return toolCallId !== undefined && !toolCallId.startsWith('model-confirm-')
 }
 
 export const HERMES_ACP_DIALECT: AcpDialect = {
@@ -102,6 +114,7 @@ export const HERMES_ACP_DIALECT: AcpDialect = {
   withheldCommands: ['compress', 'reset'],
   compactionReply,
   request: decisionRequest,
+  requestEndsWithPrompt,
   reopenMovesSession: true,
   modeChangeBusy: (error) => error.code === -32603 && MODE_CHANGE_BUSY.test(error.message)
 }

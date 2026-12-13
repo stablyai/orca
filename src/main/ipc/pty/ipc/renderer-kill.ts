@@ -18,6 +18,7 @@ import {
   tryGetProviderForPty,
   type ResolvedPtyHost
 } from '../provider/registry'
+import { ptyIdOfKillTarget } from '../../../memory/teammate-resource-usage'
 import { finishPtyShutdown, isPtyAlreadyGoneError } from '../provider/liveness'
 import { publishSyntheticExit, stopLegacyRelayBridgedPty } from '../runtime/kill'
 import {
@@ -42,7 +43,11 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
   getPtyIpc().handle(
     'pty:kill',
     (_event, args: { id: string; keepHistory?: boolean; replaced?: boolean }) =>
-      stopRendererOwnedPty(deps, args)
+      // The Resource Manager ends a teammate's terminal by the opaque id its sample gave it.
+      stopRendererOwnedPty(
+        deps,
+        typeof args?.id === 'string' ? { ...args, id: ptyIdOfKillTarget(args.id) } : args
+      )
   )
   getPtyIpc().handle('pty:killFenced', (_event, args: PtyFencedTerminationRequest | undefined) =>
     stopFencedRendererPty(deps, args)
@@ -60,8 +65,12 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
 }
 
 /** Label successful replacement stops as handoff; failed stops leave no label. */
-export async function stopReplacedPanePty(deps: PtyKillIpcDeps, id: string): Promise<void> {
-  await stopRendererOwnedPtyAs(deps, { id }, 'replaced')
+export async function stopReplacedPanePty(
+  deps: PtyKillIpcDeps,
+  id: string,
+  options?: { resumesAgent?: boolean }
+): Promise<void> {
+  await stopRendererOwnedPtyAs(deps, { id }, options?.resumesAgent ? 'replaced-resume' : 'replaced')
 }
 
 /** Settle only after shutdown is observed or synthesized. */
@@ -208,7 +217,13 @@ async function stopFencedRendererPty(
           args.expectedIncarnationId
         )
       )
-      deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId)
+      if (result.outcome === 'already_exited') {
+        deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId, {
+          hostExitConfirmed: true
+        })
+      } else {
+        deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId)
+      }
       deps.rememberSyntheticKillExit(args.id, args.expectedIncarnationId)
       deps.sendPtyExitToRenderer({
         id: args.id,

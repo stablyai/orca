@@ -153,3 +153,42 @@ it('reads only the newest preview parts when listing and the first prompt parts 
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it('counts the nested cache read and write tokens of each OpenCode message', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-opencode-json-tokens-'))
+  const time = 1784109600000
+  try {
+    const path = join(root, 'session', 'project', 'ses_tokens.json')
+    await put(path, {
+      id: 'ses_tokens',
+      directory: root,
+      time: { created: time }
+    })
+    const tokenSets = [
+      {
+        input: 100,
+        output: 50,
+        reasoning: 7,
+        cache: { read: 10_000, write: 2_000 }
+      },
+      { input: 100, output: 50, reasoning: 7, cache: { read: 0, write: 0 } },
+      { input: 100, output: 50 }
+    ]
+    for (const [index, tokens] of tokenSets.entries()) {
+      const id = `msg_${index}`
+      await put(join(root, 'message', 'ses_tokens', `${id}.json`), {
+        id,
+        role: 'assistant',
+        time: { created: time + index },
+        tokens
+      })
+    }
+    const session = await parseOpenCodeSessionFile(
+      { path, mtimeMs: time, modifiedAt: '2026-07-15T10:00:00.000Z' },
+      'linux'
+    )
+    expect(session?.totalTokens).toBe(12_157 + 157 + 150)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

@@ -9,10 +9,11 @@ import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/v
 import { useAppStore } from '@/store'
 import {
   readBotHostIds,
-  readBotHostState,
   readUpdateNeededBotHosts,
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
+import { recomputeOn } from '@/lib/recompute-on'
+import { isBotHostDown } from '@/lib/bot-host-views'
 import { botHostHas } from '@/lib/bot-host-status'
 import { useBotHostOrcaAccounts } from '@/lib/bot-host-orca-account'
 import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
@@ -21,6 +22,17 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import {
+  relayedWslHostsSnapshot,
+  subscribeRelayedWslHosts
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+
+/** A computer of this account with its own group: not this one, and not a shared agent's host,
+ *  which shows only as a row in This computer › Messages from other computers. */
+export function isBotSettingsServer(hostId: ExecutionHostId): boolean {
+  return hostId !== LOCAL_EXECUTION_HOST_ID && sharedBotHostOf(hostId) === null
+}
 
 export type BotSettingsComputer = {
   hostId: ExecutionHostId
@@ -51,14 +63,21 @@ export function useBotSettingsComputers(): BotSettingsComputer[] {
   const t = useTranslate()
   const listed = useSyncExternalStore(subscribeToBotChanges, readBotHostIds)
   const tooOld = useSyncExternalStore(subscribeToBotChanges, readUpdateNeededBotHosts)
+  const relayedWslHosts = useSyncExternalStore(
+    subscribeRelayedWslHosts,
+    relayedWslHostsSnapshot,
+    relayedWslHostsSnapshot
+  )
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const names = useAppStore((state) =>
-    [...listed, ...tooOld]
-      .map((hostId) => selectExecutionHostDisplayLabel(state, hostId))
-      .join('\n')
+    recomputeOn([relayedWslHosts], () =>
+      [...listed, ...tooOld]
+        .map((hostId) => selectExecutionHostDisplayLabel(state, hostId))
+        .join('\n')
+    )
   ).split('\n')
   const servers = [...listed, ...tooOld].flatMap((hostId, index): BotSettingsComputer[] =>
-    hostId === LOCAL_EXECUTION_HOST_ID
+    !isBotSettingsServer(hostId)
       ? []
       : [
           {
@@ -66,12 +85,17 @@ export function useBotSettingsComputers(): BotSettingsComputer[] {
             name: names[index] || hostId,
             local: false,
             state:
-              index >= listed.length ||
-              !botHostHas(hostId, BOTS_CONNECTORS_RUNTIME_CAPABILITY, runtimeStatusByEnvironmentId)
+              index >= listed.length
                 ? 'update-needed'
-                : readBotHostState(hostId) === 'offline'
+                : isBotHostDown(hostId)
                   ? 'offline'
-                  : 'live'
+                  : !botHostHas(
+                        hostId,
+                        BOTS_CONNECTORS_RUNTIME_CAPABILITY,
+                        runtimeStatusByEnvironmentId
+                      )
+                    ? 'update-needed'
+                    : 'live'
           }
         ]
   )

@@ -1,32 +1,37 @@
 import { withSpan } from '../../../../observability/tracer'
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
-import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   CloseLifecycleTab,
-  CloseTab
+  CloseTab,
+  WorktreeTabSelector
 } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import { assertProjectedSessionTabVisible } from './session-tab-browser-placement-projection'
 import { assertAgentSessionTabDestructiveMutationSupported } from './session-tab-agent-status-projection'
 import { projectSessionTabsForClient } from './session-tabs-inventory'
+import { resolveSessionTabTarget } from './session-tab-target'
+import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
 
 export const SESSION_TAB_CLOSE_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'session.tabs.close',
     permission: 'workspace',
+    share: 'not-shared',
     params: CloseTab,
     handler: async (params, context) => {
+      const tabTarget = await resolveSessionTabTarget(params, context, {
+        allowTeammateWatched: true
+      })
       if (context.clientKind) {
-        const raw = await context.runtime.listMobileSessionTabs(
-          params.worktree,
-          context.pairedDeviceId,
-          { includeAgentSenders: false }
-        )
+        const raw = await tabTarget.list()
         const visible = projectSessionTabsForClient(
           raw,
           context.clientKind,
           context.clientCapabilities,
-          context.runtime
+          context.runtime,
+          tabTarget.watched
         )
         assertProjectedSessionTabVisible(visible, params.tabId)
         assertAgentSessionTabDestructiveMutationSupported(
@@ -47,8 +52,8 @@ export const SESSION_TAB_CLOSE_METHODS = [
           // Preserve legacy runtime closes: user clicks and cleanup have identical wire shapes.
           if (!params.reason && requiresIntent) {
             const result = await context.runtime.refuseUnattributedMobileSessionTabClose(
-              params.worktree,
-              params.tabId
+              params.tabId,
+              { ...tabTarget, person: tabTarget.person }
             )
             span.setAttribute('decision', `refused-${result.refusalReason ?? 'missing-intent'}`)
             return result
@@ -57,11 +62,14 @@ export const SESSION_TAB_CLOSE_METHODS = [
             params.worktree,
             params.tabId,
             {
+              person: tabTarget.person,
               reason: 'user',
               // Only explicit reasons prove confirmation; legacy reasonless closes do not.
               ...(params.force && params.reason !== undefined ? { force: true } : {}),
               ...(params.terminal ? { expectedTerminalHandle: params.terminal } : {}),
-              ...(context.pairedDeviceId ? { clientNavigationId: context.pairedDeviceId } : {})
+              ...(tabTarget.clientNavigationId
+                ? { clientNavigationId: tabTarget.clientNavigationId }
+                : {})
             }
           )
           span.setAttribute(
@@ -93,17 +101,16 @@ export const SESSION_TAB_CLOSE_METHODS = [
       )
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'session.tabs.closeLifecycle',
     permission: 'workspace',
+    share: 'not-shared',
     params: CloseLifecycleTab,
     handler: async (params, context) => {
+      // The caller's own list, as every other session-tab write resolves it.
+      const tabTarget = await resolveSessionTabTarget(params, context)
       if (context.clientKind) {
-        const raw = await context.runtime.listMobileSessionTabs(
-          params.worktree,
-          context.pairedDeviceId,
-          { includeAgentSenders: false }
-        )
+        const raw = await tabTarget.list()
         const visible = projectSessionTabsForClient(
           raw,
           context.clientKind,
@@ -125,10 +132,14 @@ export const SESSION_TAB_CLOSE_METHODS = [
             params.worktree,
             params.tabId,
             {
+              person: tabTarget.person,
               reason: params.reason,
+              // COMPAT(layout-owner): session.tabs clients' publication fence on closes; remove once no supported client (phone or older desktop) speaks session.tabs.
               expectedPublicationEpoch: params.publicationEpoch,
               expectedTerminalHandle: params.terminal,
-              ...(context.pairedDeviceId ? { clientNavigationId: context.pairedDeviceId } : {})
+              ...(tabTarget.clientNavigationId
+                ? { clientNavigationId: tabTarget.clientNavigationId }
+                : {})
             }
           )
           span.setAttribute(
@@ -155,5 +166,22 @@ export const SESSION_TAB_CLOSE_METHODS = [
         }
       )
     }
-  })
+  }),
+  // Main-owned workspaces only; switch-off builds do not register or expose this method.
+  ...(ORCA_LAYOUT_OWNER_IS_MAIN
+    ? [
+        defineLayoutWriteMethod({
+          name: 'session.tabs.reopenClosed',
+          permission: 'workspace',
+          share: 'not-shared',
+          params: WorktreeTabSelector,
+          handler: async (params, { runtime, pairedDeviceId, clientKind, callerScope }) =>
+            runtime.reopenClosedSessionTab(params.worktree, {
+              pairedDeviceId,
+              clientKind,
+              person: callerTabPerson(callerScope)
+            })
+        })
+      ]
+    : [])
 ]

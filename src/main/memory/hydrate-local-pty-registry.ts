@@ -12,6 +12,10 @@ import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type { Repo } from '../../shared/repository/repo-types'
 import { splitWorktreeId, worktreeIdentityKey } from '../../shared/worktree/id'
+import {
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey
+} from '../../shared/workspace/identity/person-workspace-key'
 import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
 import {
   getAllDaemonAdapters,
@@ -198,6 +202,10 @@ async function hydrateLocalPtyRegistry(
   return complete
 
   function isVerifiedLocalWorktree(worktreeId: string): boolean {
+    if (isPersonWorkspaceKey(worktreeId)) {
+      const home = homeOfPersonWorkspace(worktreeId)
+      return home !== null && verifiedLocalFolderKeys.has(home)
+    }
     if (verifiedLocalFolderKeys.has(worktreeId) || verifiedFolderWorktreeIds.has(worktreeId)) {
       return true
     }

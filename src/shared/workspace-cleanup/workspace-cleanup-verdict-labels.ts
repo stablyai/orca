@@ -52,6 +52,6 @@ export function formatWorkspaceCleanupKeepCause(
   waiting?: WorkspaceCleanupWaiting
 ): string {
   return cause === 'waiting' && waiting
-    ? `waiting ${waiting.elapsedDays} of ${waiting.afterDays} days`
+    ? `waiting ${waiting.elapsedDays} of ${waiting.afterDays} ${waiting.afterDays === 1 ? 'day' : 'days'}`
     : (WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS[cause] ?? cause)
 }

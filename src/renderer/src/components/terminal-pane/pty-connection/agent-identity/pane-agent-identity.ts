@@ -175,10 +175,15 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     // Why lazy: the completion coordinator is installed after this tracker.
     onAgentProcessRead: (process) =>
       session.agentCompletionCoordinator?.observeForegroundAgentProcess(process),
+    onForegroundProcessObserved: (processName) =>
+      session.predictiveEcho?.setForegroundProgram(processName),
     hasKnownAgentIdentity: session.paneHasKnownAgentIdentity,
     needsRoutingConfirmationForAgent: (agent) =>
       agentUsesWindowsConptyCsiURouting(agent) && isLocalWindowsConptyPane(),
-    onConfirmedShellForeground: (reason) => settlePaneShellForeground(session, reason),
+    onConfirmedShellForeground: (reason) => {
+      session.predictiveEcho?.setForegroundProgram(null)
+      settlePaneShellForeground(session, reason)
+    },
     // Wrap callbacks so caller arguments cannot become options that reconcile an unproven exit.
     onCommandFinishedUnavailable: () => session.settleDeferredCommandFinishedStatusDrop(),
     onVisibleForegroundSettled: (outcome) => visibleForegroundSampler.onSettled(outcome)
@@ -212,6 +217,9 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     session.clearCommandInferredPaneAgentAfterPtySideEffects()
     session.visibleForegroundSamplePending = false
     const shouldDeferStatusDrop = session.paneForegroundAgentTracker.onCommandFinished()
+    if (!shouldDeferStatusDrop) {
+      session.predictiveEcho?.setForegroundProgram(null)
+    }
     // Commands can change HEAD/index; nudge git UI immediately instead of waiting for polling.
     dispatchTerminalCommandFinishedEvent(session.deps.worktreeId, bestEffortExitCode)
     const state = useAppStore.getState()
@@ -251,10 +259,14 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     visibleForegroundSampler.noteCommandBinding()
     session.paneForegroundAgentTracker.onCommandStarted(agent)
   }
-  session.requestKnownWindowsShiftEnterReconfirmation = () => {
+  session.requestKnownWindowsShiftEnterReconfirmation = (options?: { retainPending?: boolean }) => {
+    const retainPending = options?.retainPending ?? true
     const foreground = useAppStore.getState().paneForegroundAgentByPaneKey[session.cacheKey]
     // Revoke display-only reattach/launch hints on input or exit evidence until provider confirmation restores routing authority.
-    if (!foreground?.agent || !isTuiAgent(foreground.agent) || foreground.routingTrusted !== true) {
+    const mayReconfirm =
+      foreground?.routingTrusted === true ||
+      (!retainPending && foreground?.routingConfirmationPending === true)
+    if (!foreground?.agent || !isTuiAgent(foreground.agent) || !mayReconfirm) {
       return
     }
     const usesShiftEnter = TUI_AGENT_CONFIG[foreground.agent].windowsShiftEnterEncoding === 'csi-u'
@@ -274,7 +286,10 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     session.visibleForegroundSampleSettled = false
     // Hooks can suppress display sampling but cannot restore explicitly revoked byte authority.
     session.sampleVisiblePaneForegroundAgent(true)
-    if (usesShiftEnter && session.paneForegroundAgentTracker.hasReadInFlight()) {
+    // Preserve main's Shift+Enter CSI-u retention on false title exits (Esc+CR submits in Pi),
+    // while letting Ctrl+Enter-only agents drop pending authority immediately on agent exit.
+    const keepPending = usesShiftEnter || retainPending
+    if (keepPending && session.paneForegroundAgentTracker.hasReadInFlight()) {
       useAppStore.getState().setPaneForegroundAgent(session.cacheKey, {
         agent: foreground.agent,
         agentEvidence: foreground.agentEvidence,

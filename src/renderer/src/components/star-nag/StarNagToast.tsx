@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Check, ExternalLink, Loader2, Star, X } from 'lucide-react'
+import { Check, ExternalLink, Loader2, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
 
 export type StarNagMode = 'gh' | 'web'
@@ -96,49 +97,41 @@ export function StarNagToast({
     : 'min-w-0 flex-1 gap-1.5 border-amber-400/60 bg-amber-400/15 text-amber-800 hover:bg-amber-400/25 dark:text-amber-100'
 
   return (
-    <div className="relative w-[340px] max-w-[calc(100vw-32px)] overflow-hidden rounded-lg border border-(--notice-border) bg-popover p-3.5 text-popover-foreground shadow-notice">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1.5">
-          <div className="flex items-center gap-2">
-            <span
-              className={
-                completedStar
-                  ? 'flex size-6 shrink-0 items-center justify-center rounded-full border border-amber-400/40 bg-amber-400/10 text-amber-500'
-                  : 'flex size-6 shrink-0 items-center justify-center rounded-full border border-status-success-border bg-status-success-background text-status-success'
-              }
-              aria-hidden="true"
-            >
-              {completedStar ? (
-                <Star className="size-3.5 fill-current" />
-              ) : (
-                <Check className="size-3.5" />
-              )}
-            </span>
-            <div className="text-sm font-semibold">
-              {t(
-                'auto.components.star.nag.StarNagToastHost.onboardingCompleted',
-                'Onboarding completed!'
-              )}
-            </div>
-          </div>
-          <p className="text-sm leading-5 text-muted-foreground">
-            {t(
-              'auto.components.star.nag.StarNagToastHost.body',
-              'If you’re enjoying Orca so far, a GitHub star helps other developers discover it.'
+    <div className="relative w-[340px] max-w-[calc(100vw-32px)] rounded-lg border border-(--notice-border) bg-popover p-3.5 text-popover-foreground shadow-notice">
+      <NoticeCloseButton
+        label={t('auto.components.star.nag.StarNagToastHost.dismiss', 'Dismiss')}
+        disabled={busy}
+        onClick={close}
+      />
+      <div className="min-w-0 space-y-1.5">
+        <div className="flex items-center gap-2">
+          <span
+            className={
+              completedStar
+                ? 'flex size-6 shrink-0 items-center justify-center rounded-full border border-amber-400/40 bg-amber-400/10 text-amber-500'
+                : 'flex size-6 shrink-0 items-center justify-center rounded-full border border-status-success-border bg-status-success-background text-status-success'
+            }
+            aria-hidden="true"
+          >
+            {completedStar ? (
+              <Star className="size-3.5 fill-current" />
+            ) : (
+              <Check className="size-3.5" />
             )}
-          </p>
+          </span>
+          <div className="text-sm font-semibold">
+            {t(
+              'auto.components.star.nag.StarNagToastHost.onboardingCompleted',
+              'Onboarding completed!'
+            )}
+          </div>
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 shrink-0"
-          data-close-button
-          onClick={close}
-          disabled={busy}
-          aria-label={t('auto.components.star.nag.StarNagToastHost.dismiss', 'Dismiss')}
-        >
-          <X className="size-3.5" />
-        </Button>
+        <p className="text-sm leading-5 text-muted-foreground">
+          {t(
+            'auto.components.star.nag.StarNagToastHost.body',
+            'If you’re enjoying Orca so far, a GitHub star helps other developers discover it.'
+          )}
+        </p>
       </div>
       <div className="mt-3 flex gap-2">
         <Button

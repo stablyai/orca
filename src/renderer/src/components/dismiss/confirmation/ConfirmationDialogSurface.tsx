@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -20,6 +20,32 @@ export type ConfirmationDialogRequest = {
   id: number
   options: ConfirmationDialogOptions
   resolve: (confirmed: boolean) => void
+}
+
+/** The confirm footer's "Don't ask again", for the provider and for confirms drawn in place. */
+export function ConfirmationDontAskAgain({
+  checked,
+  onCheckedChange,
+  label
+}: {
+  checked: boolean
+  onCheckedChange: (checked: boolean) => void
+  label?: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const id = useId()
+  return (
+    <>
+      <Checkbox
+        id={id}
+        checked={checked}
+        onCheckedChange={(next) => onCheckedChange(next === true)}
+      />
+      <Label htmlFor={id} variant="dialog-muted">
+        {label ?? t('auto.components.confirmation.dialog.92bac3217e', "Don't ask again")}
+      </Label>
+    </>
+  )
 }
 
 function ConfirmationHeader({

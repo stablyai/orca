@@ -31,6 +31,8 @@ export const BUNDLED_ORCA_SKILL_UPDATE_REQUIRED_MESSAGE =
 
 /** skills.discover scans a workspace named only by worktreeId, so phones without its folder can ask. */
 export const SKILL_DISCOVER_WORKSPACE_CAPABILITY = 'skills.discover-workspace.v1' as const
+/** skills.discover supports agent-filtered compact replies and afterSnapshotId revalidation. */
+export const SKILL_DISCOVER_COMPACT_CAPABILITY = 'skills.discover-compact.v1' as const
 
 export const SKILL_RUNTIME_CAPABILITIES = [
   SKILL_INSTALL_CAPABILITY,
@@ -45,5 +47,6 @@ export const SKILL_RUNTIME_CAPABILITIES = [
   BUNDLED_ORCA_SKILL_CAPABILITY,
   BUNDLED_ORCA_SKILL_RENAMES_CAPABILITY,
   BUNDLED_ORCA_SKILL_AUTO_UPDATE_CAPABILITY,
-  SKILL_DISCOVER_WORKSPACE_CAPABILITY
+  SKILL_DISCOVER_WORKSPACE_CAPABILITY,
+  SKILL_DISCOVER_COMPACT_CAPABILITY
 ] as const

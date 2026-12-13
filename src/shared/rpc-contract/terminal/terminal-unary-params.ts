@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalString, requiredString } from '../rpc-param-primitives'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { SpawnIntentParam, TerminalColorQueryReplyColorsParam } from './agent-session-params'
+import { windowTabStartInputParams } from './window-tab-start-params'
 import {
   canonicalizeWindowsShellOverride,
   isSupportedWindowsShellOverride,
@@ -84,6 +85,7 @@ export const TerminalCreateParams = lazyZodSchema(() =>
     shell: WindowsShellOverrideParam.optional(),
     // Local layout-owner window already wrote tabId/leafId to main; main starts its first pane.
     windowTab: z.literal(true).optional(),
+    ...windowTabStartInputParams(),
     cwd: OptionalString
   })
 )

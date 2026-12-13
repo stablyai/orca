@@ -1,3 +1,5 @@
+import { KeyedChangeJournal } from '../../../../shared/collections/keyed-change-journal'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -74,6 +76,15 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   private readonly keysByIdentity = new Map<string, Set<string>>()
   private deliveryMarkSequence = 0
   private payingWorktreeId: string | null = null
+  private readonly changes = new KeyedChangeJournal()
+
+  get changeCursor(): number {
+    return this.changes.cursor()
+  }
+
+  changedWorktreesSince(cursor: number): ReadonlySet<string> | null {
+    return this.changes.since(cursor)
+  }
 
   worktreeIdsForPty(ptyId: string): ReadonlySet<string> {
     return this.keysFor(ptyId)
@@ -136,6 +147,10 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
     }
   }
 
+  hasOwedVersion(worktreeId: string): boolean {
+    return this.owedVersions.has(worktreeId)
+  }
+
   /** Changes exactly when the stored snapshot or its owed status changes, so queued frames can tell they are stale. */
   deliverySource(worktreeId: string): unknown {
     return this.deliveryMarks.get(worktreeId) ?? this.get(worktreeId)
@@ -182,6 +197,9 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
       }
       ids.add(key)
     }
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      this.changes.publish(new Set([key]))
+    }
     return super.set(key, value)
   }
 
@@ -192,6 +210,9 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
     this.agentSessionRevisions.delete(key)
     const deleted = super.delete(key)
     if (deleted) {
+      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+        this.changes.publish(new Set([key]))
+      }
       const identity = worktreeIdentityKey(key)
       const ids = this.keysByIdentity.get(identity)
       if (ids) {
@@ -205,6 +226,9 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   }
 
   override clear(): void {
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && this.size > 0) {
+      this.changes.publish(null)
+    }
     this.owedVersions.clear()
     this.deliveryMarks.clear()
     this.contentRevisions.clear()

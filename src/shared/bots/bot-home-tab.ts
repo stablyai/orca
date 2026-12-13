@@ -1,22 +1,25 @@
-// The one test for "this tab is the bot's Home": placement, locks and pin rules all ask it.
+// The one test for "this tab is the agent's Home": placement, locks and pin rules all ask it.
 import type { Bot } from '../bot-types'
 import type { Tab } from '../workspace-layout/tab-groups/tab-types'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host/execution-host'
+import { workspaceHomeSessionId, workspaceMatchesHostedChatTab } from './workspace-agent-resolution'
+import { isPersonWorkspaceKey } from '../workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 
-type ChatTab = Pick<Tab, 'contentType' | 'entityId'>
+type ChatTab = Pick<Tab, 'contentType' | 'entityId'> & Partial<Pick<Tab, 'worktreeId'>>
+type HomeAgent = Pick<Bot, 'chatSessionId'> &
+  Partial<Pick<Bot, 'id' | 'shares' | 'folderWorkspaceId'>>
 
-/** The bot whose page holds `tab` is `bot`; Home is the chat its one pointer names. */
-export function isBotHomeTab(tab: ChatTab, bot: Pick<Bot, 'chatSessionId'> | null): boolean {
+/** The agent whose page holds `tab` is `bot`; Home is the chat that workspace's pointer names. */
+export function isBotHomeTab(tab: ChatTab, bot: HomeAgent | null): boolean {
+  const homeSessionId = workspaceHomeSessionId(bot, tab.worktreeId)
   return (
-    bot !== null &&
-    bot.chatSessionId !== null &&
-    tab.contentType === 'agent-session' &&
-    tab.entityId === bot.chatSessionId
+    homeSessionId !== null && tab.contentType === 'agent-session' && tab.entityId === homeSessionId
   )
 }
 
-type HostedBotHome = Pick<Bot, 'chatSessionId' | 'folderWorkspaceId'> & { hostId: ExecutionHostId }
+type HostedBotHome = Pick<Bot, 'chatSessionId' | 'folderWorkspaceId'> &
+  Partial<Pick<Bot, 'id' | 'shares'>> & { hostId: ExecutionHostId }
 type HostedChatTab = ChatTab & Pick<Tab, 'worktreeId' | 'executionHostId'>
 
 /** Whether chats saved without a host in the bot's workspace are this app's: only its records can say. */
@@ -35,11 +38,12 @@ export function isHostedBotChatTab(
 ): boolean {
   return (
     bot !== null &&
-    tab.worktreeId === folderWorkspaceKey(bot.folderWorkspaceId) &&
     tab.contentType === 'agent-session' &&
-    (tab.executionHostId
-      ? tab.executionHostId === bot.hostId
-      : bot.hostId === LOCAL_EXECUTION_HOST_ID && hostlessAreLocal())
+    (tab.executionHostId || isPersonWorkspaceKey(tab.worktreeId)
+      ? workspaceMatchesHostedChatTab(tab, bot)
+      : bot.hostId === LOCAL_EXECUTION_HOST_ID &&
+        tab.worktreeId === folderWorkspaceKey(bot.folderWorkspaceId) &&
+        hostlessAreLocal())
   )
 }
 
@@ -57,7 +61,7 @@ export function isBotSideChatTab(
   hostlessAreLocal?: HostlessChatsAreLocal
 ): boolean {
   return (
-    bot?.chatSessionId != null &&
+    workspaceHomeSessionId(bot, tab.worktreeId) != null &&
     isHostedBotChatTab(tab, bot, hostlessAreLocal) &&
     !isBotHomeTab(tab, bot)
   )

@@ -7,6 +7,7 @@ import type {
   AgentLaunchTabPublishReply,
   AgentLaunchTabPublishRequest
 } from '../../../shared/agent-launch/contracts/agent-launch-tab-publication'
+import type { RuntimeNotifier } from '../../runtime/client/events/runtime-notifier-contract'
 
 const AGENT_LAUNCH_TAB_PUBLISH_TIMEOUT_MS = 10_000
 
@@ -48,4 +49,24 @@ export function requestAgentLaunchTabPublishFromRenderer(
     ipcMain.on('agentLaunch:tabPublishReply', onReply)
     webContents.send('ui:publishAgentLaunchTab', { ...request, requestId })
   })
+}
+
+/** The window's side of main's agent launches: tab publication, pane verdicts, drafts and recipes. */
+export function agentLaunchWindowNotices(
+  mainWindow: BrowserWindow,
+  send: (channel: string, payload: unknown) => unknown
+): Pick<
+  RuntimeNotifier,
+  | 'publishAgentLaunchTab'
+  | 'agentLaunchPaneVerdict'
+  | 'startupDraftNotPasted'
+  | 'rememberLaunchRecipe'
+> {
+  return {
+    publishAgentLaunchTab: (request) =>
+      requestAgentLaunchTabPublishFromRenderer(mainWindow, request),
+    agentLaunchPaneVerdict: (event) => send('ui:agentLaunchPaneVerdict', event),
+    startupDraftNotPasted: (event) => send('ui:startupDraftNotPasted', event),
+    rememberLaunchRecipe: (recipe) => send('ui:launchRecipe', recipe)
+  }
 }

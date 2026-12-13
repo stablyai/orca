@@ -1,4 +1,5 @@
 import type { BotGroup } from '../../../shared/bots/bot-group'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { botGroupRoomLabel } from './bot-group-room-label'
 import { refreshBotHostGroups } from './bot-group-list'
 import { botTarget, callBotRpc } from './bot-hosts'
@@ -11,6 +12,8 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../shared/identifiers/non-secure-context-uuid'
+import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
+import { cancelPendingChatOpen } from './agent-session/open/chat-open-intent'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import type { AppState } from '../store/types'
 import { selectFrontTab } from '../store/slices/tabs/active-tab-selection'
@@ -32,9 +35,12 @@ function showRoomTab(workspace: string, tabId: string): void {
   state.setActiveTabType('agent-session', workspace)
 }
 
-/** Opens the group's home and focuses its room tab there, adding the tab the first time. */
-export async function openBotGroup(group: BotGroup): Promise<void> {
-  await openBotGroupRoom(group, group.id, group.name)
+/** Opens the group's home and focuses one room's tab there, the original room's unless a thread is
+ *  named, adding the tab the first time. */
+export async function openBotGroup(group: BotGroup, threadId?: string): Promise<void> {
+  cancelPendingBotThreadOpen()
+  cancelPendingChatOpen()
+  await openBotGroupRoom(group, threadId ?? group.id, botGroupRoomLabel(group, threadId))
 }
 
 /** A new thread in the group, opened in its own room tab beside the others. */
@@ -63,18 +69,22 @@ export async function openBotGroupRoom(
   group: BotGroup,
   roomId: string,
   label: string,
-  current?: () => boolean
+  current?: () => boolean,
+  signal?: AbortSignal
 ): Promise<boolean> {
   try {
-    await useAppStore
-      .getState()
-      .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(group)) })
+    await waitForPromiseWithSignal(
+      useAppStore.getState().fetchFolderWorkspaces({
+        runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(group))
+      }),
+      signal
+    )
   } catch (error) {
-    if (current?.() !== false) {
+    if (current?.() !== false && !signal?.aborted) {
       throw error
     }
   }
-  if (current?.() === false) {
+  if (current?.() === false || signal?.aborted) {
     return false
   }
   // Group homes are not sidebar rows, so there is nothing to reveal.

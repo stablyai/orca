@@ -19,10 +19,7 @@ import {
   BrowserPasswordEntryDialog,
   type BrowserPasswordEntryFormStart
 } from './BrowserPasswordEntryDialog'
-import {
-  BrowserPasswordImportMenu,
-  type BrowserPasswordImportSource
-} from './BrowserPasswordImportMenu'
+import { BrowserPasswordImportMenu } from './BrowserPasswordImportMenu'
 import { BrowserPasswordList } from './BrowserPasswordList'
 import { BrowserPasswordNeverList } from './BrowserPasswordNeverList'
 import { toastBrowserPasswordImportResult } from './browser-password-import-toast'
@@ -118,8 +115,6 @@ function BrowserPasswordsProfile({
     await refresh()
   }
   const importCsv = (): void => void runImport(() => api.importCsv({ browserProfileId }))
-  const importBrowser = (source: BrowserPasswordImportSource): void =>
-    void runImport(() => api.importFromBrowser({ browserProfileId, ...source }))
 
   const authFailed = (): void => {
     toast.error(t('settings.browser.passwords.authFailed', 'Could not confirm it was you'))
@@ -203,9 +198,17 @@ function BrowserPasswordsProfile({
       confirmLabel: t('common.delete', 'Delete'),
       confirmVariant: 'destructive'
     })
-    if (confirmed && (await api.deleteAll({ browserProfileId }))) {
+    if (!confirmed) {
+      return
+    }
+    const result = await api.deleteAll({ browserProfileId })
+    if (result.ok) {
       toast.success(t('settings.browser.passwords.deletedAll', 'Password data deleted'))
       await refresh()
+    } else if (result.reason === 'auth-failed') {
+      authFailed()
+    } else {
+      toast.error(t('settings.browser.passwords.deleteAllFailed', 'Could not delete password data'))
     }
   }
 
@@ -229,9 +232,10 @@ function BrowserPasswordsProfile({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <BrowserPasswordImportMenu
+            browserProfileId={browserProfileId}
             disabled={actionsDisabled}
             onImportCsv={importCsv}
-            onImportBrowser={importBrowser}
+            onImported={() => void refresh()}
           />
           <Button
             type="button"

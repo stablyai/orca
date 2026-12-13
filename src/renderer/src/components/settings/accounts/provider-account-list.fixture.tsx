@@ -10,6 +10,7 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { renderClaudeAccountsSection } from './claude/accounts-pane-claude-section'
 import { renderCodexAccountsSection } from './codex/accounts-pane-codex-section'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
+import type { ProviderAccountOrder } from '../../../../../shared/agent-accounts/provider-account-order'
 
 const SAMPLE_ENTRIES = [
   {
@@ -90,6 +91,7 @@ function ProviderAccountsFixture({
   count: number
 }): React.JSX.Element {
   const [activeId, setActiveId] = useState<string | null>(count > 0 ? 'a1' : null)
+  const [order, setOrder] = useState<ProviderAccountOrder>({})
   const settings = getDefaultSettings('/fixture')
   const claudeList = provider === 'claude' ? makeClaudeAccounts(count) : []
   const codexList = provider === 'codex' ? makeCodexAccounts(count) : []
@@ -133,6 +135,11 @@ function ProviderAccountsFixture({
 
   const model: AccountsPaneSectionModel = {
     settings,
+    accountOrder: {
+      value: order,
+      save: (accountProvider, ids) =>
+        setOrder((previous) => ({ ...previous, [accountProvider]: ids }))
+    },
     accountOwner: { kind: 'local' },
     updateSettings: () => {},
     updateSettingsOrThrow: () => {},
@@ -229,6 +236,11 @@ export const claudeManyNarrow = defineFixture({
 export const codexMany = defineFixture({
   width: 640,
   render: () => <ProviderAccountsFixture provider="codex" count={25} />
+})
+
+export const codexThree = defineFixture({
+  width: 640,
+  render: () => <ProviderAccountsFixture provider="codex" count={3} />
 })
 
 function ScopeSwitchFixture(): React.JSX.Element {

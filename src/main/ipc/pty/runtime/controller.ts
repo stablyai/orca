@@ -7,6 +7,10 @@ import {
   resumeLocalAutomaticWork
 } from '../../../daemon/providers/lifecycle/daemon-automatic-work-resume'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import {
+  armRuntimeCodexAccountRestart,
+  prepareWindowsCodexAccountRestart
+} from '../host-env/codex-restart-runtime'
 import { claimRuntimePaneCreate, makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { requestRepaintFromRuntimeController } from './pty-repaint-request'
@@ -49,19 +53,62 @@ import {
   listProcessesWithHostScopeFromRuntimeController
 } from './inventory-operations'
 import { observeInProcessWorkerExits } from './in-process-exit-observer'
+import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { keepsAbsentBindingForSwap } from '../ipc/spawn-absent-binding-swap'
 
 export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): void {
   const { runtime, adoptStablePane, requestSerializedBuffer } = deps
 
   observeInProcessWorkerExits(runtime)
+  // As pty:spawn does: a local start waits out startup and any daemon restart, so it reaches the new daemon.
+  const awaitLocalPtyStartup = async (connectionId: string | null | undefined): Promise<void> => {
+    await deps.getLocalPtyStartupPromise(getConnectionExecutionHostId(connectionId))
+  }
   runtime?.setPtyController({
     claimStablePaneCreate: (args) => {
       const paneKey = makePaneKey(args.tabId, args.leafId)
       const ownerKey = makePaneSpawnReservationKey(args.worktreeId, args.connectionId, paneKey)
       return ownerKey ? claimRuntimePaneCreate(ownerKey) : () => {}
     },
+    prepareCodexAccountRestart: async (args) => {
+      const isSharing = () => deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false
+      const prepared = await prepareWindowsCodexAccountRestart({
+        ...args,
+        shareHistoryAcrossAccounts: isSharing(),
+        prepareCodexResumeHome: deps.prepareCodexResumeHome
+      })
+      const keptOldAccount = prepared?.keptOldAccount === true || !isSharing()
+      const release = !keptOldAccount
+        ? armRuntimeCodexAccountRestart(args.paneKey, {
+            resumeOnSelectedAccount: true,
+            ...(prepared ? { prepared: prepared.prepared } : {})
+          })
+        : prepared?.keptOldAccount
+          ? armRuntimeCodexAccountRestart(args.paneKey, {
+              resumeOnSelectedAccount: false,
+              prepared: prepared.prepared
+            })
+          : () => {}
+      return { release, ...(keptOldAccount ? { keptOldAccount: true } : {}) }
+    },
     adoptStablePane: async (args) => {
-      const adopted = await adoptStablePane(args)
+      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+        if (args.signal?.aborted) {
+          throw new Error('client_disconnected')
+        }
+        await awaitLocalPtyStartup(args.connectionId)
+      }
+      const adopted = await adoptStablePane(
+        ORCA_LAYOUT_OWNER_IS_MAIN
+          ? {
+              ...args,
+              // Only a fresh launch can swap the dead binding.
+              keepAbsentBinding:
+                args.spawnFresh !== undefined && keepsAbsentBindingForSwap({ args })
+            }
+          : args
+      )
       if (adopted) {
         await adoptMaterializedRuntimePtySpawn(
           createRuntimePtySpawnState(deps, { ...args, adoptedStablePane: adopted })
@@ -69,7 +116,12 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       }
       return adopted
     },
-    spawn: async (args) => spawnPtyFromRuntimeController(deps, args),
+    spawn: async (args) => {
+      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+        await awaitLocalPtyStartup(args.connectionId)
+      }
+      return spawnPtyFromRuntimeController(deps, args)
+    },
     // Local owner only: an SSH host's gate belongs to that host's own runtime.
     terminalLimit: (update) => localTerminalLimit(localProvider, update),
     getAutomaticWorkStatus: () => getLocalAutomaticWorkStatus(localProvider),
@@ -129,7 +181,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
     waitForRendererSerializer: (ptyId, afterGeneration, timeoutMs, signal) =>
       waitForRendererSerializerFromRuntimeController(ptyId, afterGeneration, timeoutMs, signal),
     getSize: (ptyId) => getSizeFromRuntimeController(ptyId),
-    resize: (ptyId, cols, rows) => resizePtyFromRuntimeController(ptyId, cols, rows),
+    resize: (ptyId, cols, rows) => resizePtyFromRuntimeController(deps, ptyId, cols, rows),
     requestRepaint: (ptyId) => requestRepaintFromRuntimeController(deps, ptyId)
   })
 }

@@ -3,6 +3,7 @@ import type { OrchestrationDb } from '../../../../../orchestration/db/orchestrat
 import type { WorkerStopReceipt } from '../../../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import type { StructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { stopStructuredWorker } from '../../structured-workers/orchestration-structured-worker-lifecycle'
+import { bounceStoppedWorkerUnreadMail } from '../../../../../orchestration/workers/reports/unread-worker-mail-bounce'
 
 /** Stops a worker that runs as a chat session; one whose agent is still starting stops once that start ends. */
 export async function stopStructuredDispatch(
@@ -37,6 +38,7 @@ export async function stopStructuredDispatch(
   if (db.getWorkerDispatch(dispatchId)?.state !== 'stopped') {
     db.settleWorkerStop(dispatchId)
   }
+  bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
   runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   return {
     dispatchId,
@@ -59,6 +61,7 @@ function settleStopOfCancelledStart(
     if (db.getWorkerDispatch(dispatchId)?.state === 'stopping') {
       if (stopped) {
         db.settleWorkerStop(dispatchId)
+        bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
       } else {
         db.markWorkerStopUnknown(
           dispatchId,

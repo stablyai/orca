@@ -14,4 +14,8 @@ export type BrowserTabCreateRequest = {
   clientHostedSourcePageId?: string
   split?: BrowserTabSplitDirection
   splitFromTabId?: string
+  /** Layout owner: an existing tab the page joins; a new tab when the window has no such tab. */
+  browserTabId?: string
+  /** Layout owner: the tab-bar entry the new tab follows in its group. */
+  afterTabId?: string
 }

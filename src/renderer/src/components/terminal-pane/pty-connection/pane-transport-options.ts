@@ -2,7 +2,9 @@ import { useAppStore } from '@/store'
 import { resolveWindowsShellOverride } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
 import { notifyTerminalTypingDiscardedBeforeBind } from '../input/terminal-input-not-sent-notice'
 import { terminalShowsReplayedHistory } from '../snapshots/replayed-history-terminals'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { mirroredPaneResumeHint } from './startup/mirrored-pane-resume-hint'
 import { shouldRetainDisposedPaneSpawn } from './spawn/disposed-spawn-retention'
 import { findColdRestoreResumeSource } from './startup/cold-restore-resume-startup'
 import { mainStartsPane } from './spawn/main-starts-pane'
@@ -43,13 +45,10 @@ function paneHasKnownStartupWork(session: ConnectPanePtySession): boolean {
 }
 
 /** Hold pre-bind keys only for plain/deferred shells. Flushing ahead of startup work could run a prompt
- * as a shell command or corrupt the launch; agent panes retain a draft (agent-pre-ready-typed-draft.ts). */
+ * as a shell command or corrupt the launch; agent panes retain a draft (agent-pre-ready-typed-draft.ts).
+ * Why not mainStartsPane: main sends its startup work at spawn, before this pane attaches, so held keys follow it. */
 function holdsInputUntilConnect(session: ConnectPanePtySession): boolean {
-  if (isDeferredSplitInputHold(session)) {
-    // Why not mainStartsPane: a deferred split keeps holding under the layout-owner build, as before.
-    return !paneHasKnownStartupWork(session)
-  }
-  return !paneHasStartupWork(session)
+  return !paneHasKnownStartupWork(session)
 }
 
 /**
@@ -102,6 +101,25 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
     : session.shellOverride
   return {
     onDrivingInputAttempt: (ptyId) => session.noteTerminalInputForPty(ptyId),
+    // Why mirrored only: the host owns those panes' resume, so it decides whether to use this.
+    ...(isWebTerminalSurfaceTabId(session.deps.tabId)
+      ? {
+          resumeHintForUserOpen: () => {
+            const state = useAppStore.getState()
+            return mirroredPaneResumeHint(
+              session.getSleepingRecordForPane(state),
+              {
+                paneKey: session.cacheKey,
+                tabId: session.deps.tabId,
+                worktreeId: session.deps.worktreeId,
+                connectionId: session.worktreeConnectionId,
+                executionHostId: session.executionHostId
+              },
+              state.paneForegroundAgentByPaneKey
+            )
+          }
+        }
+      : {}),
     terminalKittyKeyboardProtocol:
       session.pane.terminal.options.vtExtensions?.kittyKeyboard === true,
     cwd: session.deps.cwd,
@@ -116,7 +134,15 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
     ...(holdsInput
       ? {
           keepTypeAheadForNewTerminal: (phase: 'connect' | 'bind') =>
-            !paneMayShowOldTerminal(session, phase === 'bind')
+            !paneMayShowOldTerminal(session, phase === 'bind'),
+          ...(ORCA_LAYOUT_OWNER_IS_MAIN
+            ? {
+                // The server marked this pane slept: the terminal its wake binds is its own, not a replacement.
+                keepTypeAheadThroughWake: () =>
+                  useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status ===
+                  'sleeping'
+              }
+            : {})
         }
       : {}),
     // Why gated: a seed alone arms the transport hold, which would flush ahead of startup work.

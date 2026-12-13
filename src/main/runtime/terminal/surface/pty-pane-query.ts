@@ -14,6 +14,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { verifyLeavesBindingPty } from './terminal-surface-oracle'
 
 export type PtyPane = {
   tabId: string | null
@@ -65,30 +66,68 @@ export function paneOfPty(
   }
 }
 
+/** Main's surfaces → their panes by bound terminal, in leaf order; surfaces are replaced, never edited. */
+const leavesByPtyOf = new WeakMap<
+  MainTerminalSurfaces,
+  ReadonlyMap<string, MainTerminalSurfaces['leaves']>
+>()
+
+/** The panes of the surfaces that bind the terminal, in leaf order. */
+export function mainLeavesBindingPty(
+  surfaces: MainTerminalSurfaces,
+  ptyId: string
+): MainTerminalSurfaces['leaves'] {
+  let byPty = leavesByPtyOf.get(surfaces)
+  if (!byPty) {
+    const index = new Map<string, MainTerminalSurfaces['leaves']>()
+    for (const leaf of surfaces.leaves) {
+      if (leaf.ptyId) {
+        const bucket = index.get(leaf.ptyId)
+        if (bucket) {
+          bucket.push(leaf)
+        } else {
+          index.set(leaf.ptyId, [leaf])
+        }
+      }
+    }
+    byPty = index
+    leavesByPtyOf.set(surfaces, byPty)
+  }
+  const leaves = byPty.get(ptyId) ?? []
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyLeavesBindingPty(surfaces, ptyId, leaves)
+  }
+  return leaves
+}
+
 export function captureMainTerminalPaneLookup(
   surfaces: MainTerminalSurfaces,
   registered: (ptyId: string) => BoundTerminal | null
 ): (ptyId: string) => { worktreeId: string; tabId: string; leafId: string } | null {
-  const candidates = new Map<string, typeof surfaces.leaves>()
   const terminals = new Map<string, BoundTerminal | null>()
-  const facts = new Map([...surfaces.paneFacts].map(([key, value]) => [key, { ...value }]))
-  for (const leaf of surfaces.leaves) {
-    if (!leaf.ptyId) {
-      continue
+  return (ptyId) => {
+    let terminal = terminals.get(ptyId)
+    if (terminal === undefined && !terminals.has(ptyId)) {
+      const found = registered(ptyId)
+      terminal = found ? { worktreeId: found.worktreeId, incarnationId: found.incarnationId } : null
+      terminals.set(ptyId, terminal)
     }
-    const bucket = candidates.get(leaf.ptyId) ?? []
-    bucket.push({ ...leaf })
-    candidates.set(leaf.ptyId, bucket)
-    if (!terminals.has(leaf.ptyId)) {
-      const terminal = registered(leaf.ptyId)
-      terminals.set(
-        leaf.ptyId,
-        terminal ? { worktreeId: terminal.worktreeId, incarnationId: terminal.incarnationId } : null
-      )
-    }
+    return findMainPaneForPty(surfaces, ptyId, terminal ?? null)
   }
-  return (ptyId) =>
-    findMainTerminalPane(ptyId, candidates.get(ptyId) ?? [], facts, terminals.get(ptyId) ?? null)
+}
+
+/** The pane main's surfaces bind the terminal to; null when none holds it. */
+export function findMainPaneForPty(
+  surfaces: MainTerminalSurfaces,
+  ptyId: string,
+  terminal: BoundTerminal | null
+): { worktreeId: string; tabId: string; leafId: string } | null {
+  return findMainTerminalPane(
+    ptyId,
+    mainLeavesBindingPty(surfaces, ptyId),
+    surfaces.paneFacts,
+    terminal
+  )
 }
 
 export function findMainTerminalPane(

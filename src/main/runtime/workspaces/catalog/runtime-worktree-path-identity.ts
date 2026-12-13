@@ -1,3 +1,4 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WorktreeLineage } from '../../../../shared/worktree/lineage-types'
 import type { GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
@@ -113,6 +114,18 @@ export function resolveTerminalSessionWorktreeId(
 
 export function inferWorktreeIdFromPtyId(ptyId: string): string | null {
   return parsePtySessionId(ptyId).worktreeId
+}
+
+/** The workspace a terminal is filed under: the teammate's own workspace its id was minted for, when
+ *  it runs in `worktreeId` (that workspace's Home); else `worktreeId`, or with none the id's own. */
+export function filedWorkspaceOf(sessionId: string, worktreeId?: string): string | null {
+  const minted = inferWorktreeIdFromPtyId(sessionId)
+  if (worktreeId === undefined) {
+    return minted
+  }
+  return minted && minted !== worktreeId && physicalWorkspaceOf(minted) === worktreeId
+    ? minted
+    : worktreeId
 }
 
 export function parseRuntimeWorktreeId(

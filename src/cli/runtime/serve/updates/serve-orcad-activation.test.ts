@@ -76,13 +76,15 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
     expect(profile.baseHashCommands()).toEqual([])
   })
 
-  it('keeps a standalone Bun tarball on its manual path', async () => {
+  it('selects the committed active slot for a standalone Bun base tarball', async () => {
     const profile = await createProfile({
       versionFile:
         'orca 1.4.290\norcad 0.1.0+111111111111\nruntime standalone-bun\ntarget linux-x64-glibc\n'
     })
-    expect(await profile.select()).toEqual({ kind: 'base', reason: 'standalone-bun' })
-    expect(profile.commands).toEqual([])
+    expect(await profile.select()).toMatchObject({
+      kind: 'active',
+      slot: { version: ACTIVE, runtime: profile.runtime, appVersion: '1.4.300' }
+    })
   })
 
   it('lets a strictly newer manual base tarball outrank the committed slot', async () => {

@@ -131,6 +131,7 @@ function createMobileScopeSocket(
 ): RemoteRuntimePassthroughSocket {
   const runtimeId = options.runtimeId ?? 'rt-1'
   return {
+    sendBinary: () => false,
     send: (frame: string) => {
       const parsed = SentFrameSchema.parse(JSON.parse(frame))
       sent.push(parsed)
@@ -421,6 +422,7 @@ describe('legacy host Antigravity preflight probes (STA-21575)', () => {
       const releaseStatus: (() => void)[] = []
       const releaseRepoShow: (() => void)[] = []
       const socket: RemoteRuntimePassthroughSocket = {
+        sendBinary: () => false,
         send: (frame: string) => {
           const parsed = SentFrameSchema.parse(JSON.parse(frame))
           if (parsed.method === 'status.get') {
@@ -497,6 +499,7 @@ describe('legacy host Antigravity preflight probes (STA-21575)', () => {
   it('fails closed when worktree.show returns transient selector_not_found instead of skipping repo overrides', async () => {
     const replies = new RelayedPhoneReplies(() => 1)
     const socket: RemoteRuntimePassthroughSocket = {
+      sendBinary: () => false,
       send: (frame: string) => {
         const parsed = SentFrameSchema.parse(JSON.parse(frame))
         if (parsed.method === 'status.get') {

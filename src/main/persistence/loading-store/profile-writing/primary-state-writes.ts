@@ -1,3 +1,4 @@
+import { noteRequestWrite } from '../../request-write-scope'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import {
   parseCodexResetCreditAttemptLedger,
@@ -57,7 +58,7 @@ export class PrimaryStateWriteOperations {
     if (runtime.writesFrozen || runtime.quitFlushStarted || runtime.profileMaintenancePending) {
       return Promise.reject(new Error('Cannot mutate finalized profile persistence'))
     }
-    return enqueuePrimaryStateOperation(this, async () => {
+    const write = enqueuePrimaryStateOperation(this, async () => {
       if (runtime.profileStateAuthority?.asynchronous) {
         runtime.profileStateAuthority.assertWritable()
       }
@@ -87,7 +88,10 @@ export class PrimaryStateWriteOperations {
           throw new Error('Profile mutation changed while preparing its durable snapshot')
         }
       } catch (error) {
-        if (profileStateWriterFailureOutcome(error) !== 'indeterminate') {
+        if (
+          mutation.rollbackOnIndeterminate ||
+          profileStateWriterFailureOutcome(error) !== 'indeterminate'
+        ) {
           if (mutation.rollback) {
             try {
               this.runAdmittedMutationCallback('rollback', mutation.rollback)
@@ -101,6 +105,8 @@ export class PrimaryStateWriteOperations {
       }
       return mutation.value
     })
+    noteRequestWrite(write)
+    return write
   }
 
   private runAdmittedMutationCallback<T>(

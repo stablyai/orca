@@ -46,6 +46,7 @@ import {
   type CloudSessionCommitGuards
 } from '../cloud-session/profile-cloud-session-commit'
 import * as connectAttempts from './profile-cloud-connect-attempts'
+import { loadOrCreateHostInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
 
 function invalidateOutstandingCloudConnectAttempts(): number {
   const epoch = connectAttempts.supersedeCloudConnectAttempts()
@@ -103,7 +104,9 @@ export async function connectCurrentOrcaProfile(
     }
     const exchange = await exchangeOrcaCloudAuthCode(configState.config, {
       ...code,
-      localProfileId: active.profile.id
+      localProfileId: active.profile.id,
+      // Created if missing: a first sign-in may come before anything else wrote it.
+      machineId: await loadOrCreateHostInstallationId(userDataPath).catch(() => null)
     })
     const outcome = await commitExchangedCloudSession({
       config: configState.config,
@@ -117,10 +120,11 @@ export async function connectCurrentOrcaProfile(
       return finish({ status: 'cancelled', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })
     }
     if (outcome.status === 'refused') {
+      // The refusal's English, and its code when it has one.
       return finish({
+        ...outcome,
         status: 'failed',
-        auth: getCurrentOrcaProfileAuthStatus(userDataPath),
-        error: outcome.error
+        auth: getCurrentOrcaProfileAuthStatus(userDataPath)
       })
     }
     return finish({
@@ -236,7 +240,7 @@ export async function createCloudLinkedOrcaProfile(
     const created = operation.value
     const list = createCloudLinkedOrcaProfileRecord(
       created.cloud,
-      { name: args.name },
+      { name: args.name, capabilities: created.capabilities },
       userDataPath
     )
     signInCloudSession(list.profile.id, userDataPath, created)

@@ -41,6 +41,11 @@ export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSe
     return handle
   }
 
+  /** A spawn into a pane takes the handle an Agent-slept pane already answers to, else a new one. */
+  protected handleForPaneSpawn(paneKey: string): string {
+    return this.sleptPaneHandleForSpawn(paneKey) ?? this.createPreAllocatedTerminalHandle()
+  }
+
   createPreAllocatedTerminalHandle(): string {
     return `term_${randomUUID()}`
   }

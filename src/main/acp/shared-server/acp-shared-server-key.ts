@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, resolve } from 'node:path'
+import { isAbsolute, posix, win32 } from 'node:path'
 import {
   CALLER_IDENTITY_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
@@ -15,6 +15,21 @@ import {
   NATIVE_CHAT_SCRATCH_DIR_ENV
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+import { AcpConnectionClosedError } from '../transport/acp-errors'
+import {
+  matchesSharedServerRetireIdentity,
+  type AcpSharedServerArgsResolver,
+  type AcpSharedServerRetireScope
+} from '../launch/acp-launch-contract'
+import type {
+  AcpSharedServerConfig,
+  AcpSharedServerOpenInput,
+  SpawnAcpSharedServerProcess
+} from './acp-shared-server-types'
+
+import { resolveRelativeSharedServerArgs } from './acp-shared-server-temp'
+
+export { AcpSharedServerIdleTimers, withSharedServerTempDirectory } from './acp-shared-server-temp'
 
 const PER_CHAT_ENV_KEYS: readonly string[] = [
   ...CALLER_IDENTITY_ENV,
@@ -26,6 +41,8 @@ const PER_CHAT_ENV_KEYS: readonly string[] = [
 export type AcpSharedServerSpec = {
   key: string
   launch: ProviderProcessLaunch
+  accountKey?: string
+  loginRevision?: number
 }
 
 /** Stats only the executable binary (and any absolute prefix-arg scripts), never directories like --gemini-dir. */
@@ -69,40 +86,17 @@ async function sharedServerCwd(
   return launch.cwd ?? candidate
 }
 
-function resolveRelativeLogFileArgs(args: readonly string[], launchCwd?: string): string[] {
-  if (!launchCwd) {
-    return [...args]
-  }
-  const out: string[] = []
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i]!
-    if (arg === '--log-file' || arg === '-log-file') {
-      out.push(arg)
-      const next = args[i + 1]
-      if (next !== undefined) {
-        out.push(isAbsolute(next) ? next : resolve(launchCwd, next))
-        i += 1
-      }
-      continue
-    }
-    const inline = /^(--?log-file=)(.+)$/.exec(arg)
-    if (inline && !isAbsolute(inline[2]!)) {
-      out.push(`${inline[1]!}${resolve(launchCwd, inline[2]!)}`)
-      continue
-    }
-    out.push(arg)
-  }
-  return out
-}
-
 /** Builds the shared server's launch spec and pool key, stripping all per-chat identity env. */
 export async function acpSharedServerSpec(input: {
   launch: ProviderProcessLaunch
   prefixArgs?: readonly string[]
   stripArgs?: readonly string[]
+  resolveArgs?: AcpSharedServerArgsResolver
+  signal?: AbortSignal
   version?: string
   accountKey?: string
   authSignature?: string
+  loginRevision?: number
   sharedToolProvider?: string
   resolveCwd?: (input: {
     cwd: string
@@ -116,7 +110,9 @@ export async function acpSharedServerSpec(input: {
   ])
   const stripped = input.stripArgs?.length ? new Set(input.stripArgs) : null
   const keptArgs = stripped ? launch.args.filter((arg) => !stripped.has(arg)) : [...launch.args]
-  const args = resolveRelativeLogFileArgs(keptArgs, launch.cwd)
+  // Relative --add-dir resolves against the shared server base cwd (never per-chat worktree) so
+  // chats across different workspaces keep one pooled server root per account.
+  const pathResolvedArgs = resolveRelativeSharedServerArgs(keptArgs, launch.cwd, cwd)
   // Normalize loopback NO_PROXY so relayed-MCP and plain chats share one server key and loopback works for all.
   const env: Record<string, string> = withLoopbackNoProxy(launch.env ?? {})
   for (const key of PER_CHAT_ENV_KEYS) {
@@ -125,6 +121,18 @@ export async function acpSharedServerSpec(input: {
   if (input.sharedToolProvider) {
     env[ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV] = input.sharedToolProvider
   }
+  const args = input.resolveArgs
+    ? [
+        ...(await input.resolveArgs({
+          command: launch.command,
+          prefixArgs: input.prefixArgs ?? [],
+          args: pathResolvedArgs,
+          env,
+          cwd,
+          ...(input.signal ? { signal: input.signal } : {})
+        }))
+      ]
+    : pathResolvedArgs
   const envToDelete = [...new Set([...(launch.envToDelete ?? []), ...PER_CHAT_ENV_KEYS])].sort()
   const sortedEnv = Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   const key = createHash('sha256')
@@ -137,12 +145,15 @@ export async function acpSharedServerSpec(input: {
         env: sortedEnv,
         envToDelete,
         accountKey: input.accountKey ?? null,
-        authSignature: input.authSignature ?? null
+        authSignature: input.authSignature ?? null,
+        ...(input.loginRevision === undefined ? {} : { loginRevision: input.loginRevision })
       })
     )
     .digest('hex')
   return {
     key,
+    ...(input.accountKey === undefined ? {} : { accountKey: input.accountKey }),
+    ...(input.loginRevision === undefined ? {} : { loginRevision: input.loginRevision }),
     launch: {
       command: launch.command,
       args,
@@ -151,4 +162,101 @@ export async function acpSharedServerSpec(input: {
       envToDelete
     }
   }
+}
+
+/** Throws when the shared server pool or open attempt has already closed or aborted. */
+export function assertSharedServerPoolOpen(
+  closed: boolean,
+  closedBeforeSpawn?: () => void,
+  signal?: AbortSignal
+): void {
+  if (closed) {
+    throw new AcpConnectionClosedError('ACP shared server pool is closed')
+  }
+  closedBeforeSpawn?.()
+  if (signal?.aborted) {
+    throw new AcpConnectionClosedError('ACP shared server open aborted')
+  }
+}
+
+export { matchesSharedServerRetireIdentity }
+
+/** Whether a shared server spec falls under a login-invalidation retirement scope. */
+export function matchesSharedServerRetireScope(
+  spec: AcpSharedServerSpec,
+  scope: AcpSharedServerRetireScope
+): boolean {
+  return matchesSharedServerRetireIdentity(spec.accountKey, spec.loginRevision !== undefined, scope)
+}
+
+/** Resolves a pool open input into its deterministic shared-server spec and key. */
+export function resolveSharedServerOpenSpec(
+  input: AcpSharedServerOpenInput,
+  loginRevision: number | undefined,
+  accountKey: string | undefined,
+  signal?: AbortSignal
+): Promise<AcpSharedServerSpec> {
+  return acpSharedServerSpec({
+    launch: input.launch,
+    prefixArgs: input.prefixArgs,
+    stripArgs: input.stripArgs,
+    resolveArgs: input.resolveArgs,
+    signal: signal ?? input.signal,
+    version: input.version,
+    accountKey,
+    authSignature: input.authSignature,
+    loginRevision,
+    sharedToolProvider: input.sharedToolProvider,
+    resolveCwd: input.resolveCwd
+  })
+}
+
+/** Builds an `AcpSharedServerConfig` from pool config, open input, temp cleanup, and pool lifecycle callbacks. */
+export function buildPooledSharedServerConfig(
+  poolConfig: {
+    handshakeTimeoutMs?: number
+    sessionCloseTimeoutMs?: number
+    spawnProcess?: SpawnAcpSharedServerProcess
+  },
+  input: AcpSharedServerOpenInput,
+  cleanupTemp: (() => Promise<void>) | undefined,
+  hooks: Pick<
+    AcpSharedServerConfig,
+    'onFreed' | 'onRetired' | 'onStopping' | 'managed' | 'relayPlacement'
+  >
+): AcpSharedServerConfig {
+  return {
+    clientInfo: input.clientInfo,
+    clientCapabilities: input.clientCapabilities,
+    onDiagnostic: input.options.onDiagnostic,
+    spawnProcess: poolConfig.spawnProcess,
+    handshakeTimeoutMs: poolConfig.handshakeTimeoutMs,
+    sessionCloseTimeoutMs: poolConfig.sessionCloseTimeoutMs,
+    cleanupTemp,
+    ...hooks
+  }
+}
+
+export function acpCredentialStoreKey(
+  launch: ProviderProcessLaunch,
+  credentialStoreKey?: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  if (credentialStoreKey) {
+    return credentialStoreKey
+  }
+  let dir: string | undefined
+  for (let i = 0; i < launch.args.length && !dir; i += 1) {
+    const a = launch.args[i]!
+    dir = /^--?gemini[-_]dir$/.test(a) ? launch.args[i + 1] : /^--?gemini[-_]dir=(.+)$/.exec(a)?.[1]
+  }
+  const env = launch.env
+  const home =
+    platform === 'win32' ? (env?.USERPROFILE ?? env?.HOME) : (env?.HOME ?? env?.USERPROFILE)
+  const raw = dir ?? env?.GEMINI_HOME ?? home ?? launch.cwd ?? ''
+  if (!raw) {
+    return ''
+  }
+  const norm = (platform === 'win32' ? win32 : posix).normalize(raw).replace(/[\\/]+$/, '') || raw
+  return platform === 'win32' ? norm.toLowerCase() : norm
 }

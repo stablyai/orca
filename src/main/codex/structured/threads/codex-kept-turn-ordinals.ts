@@ -7,7 +7,11 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import { jsonObject } from '../../../../shared/json-stream/json-value-property'
-import { codexNonMessageIdentity, type CodexThreadItem } from '../items/codex-thread-item-identity'
+import {
+  codexNonMessageIdentity,
+  type CodexThreadItem,
+  codexTurnItemKey
+} from '../items/codex-thread-item-identity'
 import { codexChildMessageText } from '../background-work/codex-child-work-translation'
 import type { CodexBackgroundTaskTracker } from '../background-work/codex-background-task-tracker'
 import { CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE } from '../items/codex-collab-agent-tool-call'
@@ -264,21 +268,29 @@ export function settleKeptCodexHelperTurns(
   translator.flush()
 }
 
+/** A history import's row: its `codexTurnItemKey` and identity. */
+type CodexHistoryRow = { turnItemKey: string; identity: AgentJournalItemIdentity }
+
+type CodexRowAddress = { threadId: string; itemId: string; history?: CodexHistoryRow }
+
 /** The Codex thread and item a saved item row came from, read from its key. */
-function codexRowAddress(itemId: string): [string, string] | null {
-  const identity = parseAgentJournalItemKey(itemId)
+function codexRowAddress(key: string): CodexRowAddress | null {
+  const identity = parseAgentJournalItemKey(key)
   const id = identity?.provider === 'orca' ? identity.clientMessageId : ''
   if (id.startsWith('codex-item:')) {
     const rest = id.slice('codex-item:'.length)
     const at = rest.indexOf(':')
-    return at > 0 ? [rest.slice(0, at), rest.slice(at + 1)] : null
+    return at > 0 ? { threadId: rest.slice(0, at), itemId: rest.slice(at + 1) } : null
   }
-  if (id.startsWith('codex-history-item:')) {
+  if (identity && id.startsWith('codex-history-item:')) {
     try {
       const parts: unknown = JSON.parse(id.slice('codex-history-item:'.length))
-      return Array.isArray(parts) && typeof parts[1] === 'string' && typeof parts[3] === 'string'
-        ? [parts[1], parts[3]]
-        : null
+      if (!Array.isArray(parts) || typeof parts[1] !== 'string' || typeof parts[3] !== 'string') {
+        return null
+      }
+      const turnId = typeof parts[2] === 'string' ? parts[2] : null
+      const turnItemKey = codexTurnItemKey(parts[1], turnId, parts[3])
+      return { threadId: parts[1], itemId: parts[3], history: { turnItemKey, identity } }
     } catch {
       return null
     }
@@ -289,8 +301,9 @@ function codexRowAddress(itemId: string): [string, string] | null {
 /**
  * What a shared server's chat saved as still running, since a shared server carries no open work:
  * helper threads with a running row (one may have ended while no app was attached, so its latest
- * turn is read from Codex), and running commands ([threadId, itemId]), whose saved output the
- * live stream continues; Codex's history can leave a running command out.
+ * turn is read from Codex), running commands ([threadId, itemId]), whose saved output the live
+ * stream continues (Codex's history can leave a running command out), and running tool rows only
+ * history import wrote, by `codexTurnItemKey`, which the live end then finishes in place.
  */
 export async function savedRunningCodexRows(
   reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'visitItems'> | undefined,
@@ -302,32 +315,33 @@ export async function savedRunningCodexRows(
 }> {
   const helpers = new Set<string>()
   const commands: string[][] = []
-  const historyRows = new Map<string, AgentJournalItemIdentity>()
+  const history: [at: string, CodexHistoryRow][] = []
   const live = new Set<string>()
-  await reads?.visitItems({ kinds: ['tool-call'], running: true }, (itemId, _sequence, body) => {
-    const address = body.kind === 'tool-call' && body.state === 'running' && codexRowAddress(itemId)
+  await reads?.visitItems({ kinds: ['tool-call'], running: true }, (key, _sequence, body) => {
+    const address = body.kind === 'tool-call' && body.state === 'running' && codexRowAddress(key)
     if (!address) {
       return
     }
-    if (address[0] !== primaryThreadId) {
-      helpers.add(address[0])
+    const { threadId, itemId } = address
+    if (threadId !== primaryThreadId) {
+      helpers.add(threadId)
+    }
+    const at = `${threadId}\u0000${itemId}`
+    if (address.history) {
+      history.push([at, address.history])
+    } else {
+      live.add(at)
     }
     if (body.kind === 'tool-call' && Object.hasOwn(jsonObject(body.input) ?? {}, 'command')) {
-      commands.push([...address, itemId])
-      const at = `${address[0]}\u0000${address[1]}`
-      const identity = parseAgentJournalItemKey(itemId)
-      if (
-        identity?.provider === 'orca' &&
-        identity.clientMessageId.startsWith('codex-history-item:')
-      ) {
-        historyRows.set(at, identity)
-      } else {
-        live.add(at)
-      }
+      commands.push([threadId, itemId, key])
     }
   })
-  // A command with a live row streams there; only a history-only one keeps its imported row.
-  live.forEach((at) => historyRows.delete(at))
+  // A tool with a live row streams there; only a history-only one keeps its imported row.
+  const historyRows = new Map<string, AgentJournalItemIdentity>(
+    history
+      .filter(([at]) => !live.has(at))
+      .map(([, { turnItemKey, identity }]) => [turnItemKey, identity])
+  )
   return { helpers: [...helpers], commands, historyRows }
 }
 

@@ -269,8 +269,12 @@ export async function runShellEffect(
       return
     case 'read-manifest':
       await readManifest(client, flow, send, (reply) => {
-        clearHostBundleRefresh(hostId)
-        context.manifest.current = { flow, opened: reply }
+        const kept = { flow, opened: reply }
+        context.manifest.current = kept
+        // A superseded read's reply is not kept, so it leaves a pending Reconnect refresh to the read that replaced it.
+        if (context.manifest.current === kept) {
+          clearHostBundleRefresh(hostId)
+        }
       })
       return
     case 'download':

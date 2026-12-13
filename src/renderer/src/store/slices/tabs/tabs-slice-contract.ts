@@ -9,6 +9,8 @@ import type {
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
 
+export type TabPinOptions = { recordInteraction?: boolean; layoutOwnerHandled?: boolean }
+
 export type TabSplitDirection = 'left' | 'right' | 'up' | 'down'
 
 /** A new group beside `sourceGroupId`, created in the same update as the tab that fills it. */
@@ -113,6 +115,8 @@ export type TabsSlice = {
       preserveAgentSession?: boolean
       /** closeFile/close-all already own content cleanup and reopen capture. */
       editorRetirementHandled?: boolean
+      /** Whether main keeps an editor tab for reopen; absent, as the window's own list would. */
+      recordClose?: 'user' | 'cleanup'
     }
   ) => { closedTabId: string; wasLastTab: boolean; worktreeId: string } | null
   reorderUnifiedTabs: (
@@ -139,8 +143,9 @@ export type TabsSlice = {
     color: string | null,
     opts?: { recordInteraction?: boolean }
   ) => void
-  pinTab: (tabId: string, opts?: { recordInteraction?: boolean }) => void
-  unpinTab: (tabId: string, opts?: { recordInteraction?: boolean }) => void
+  /** `layoutOwnerHandled`: main already answered for this pin, or cannot take it; change this window only. */
+  pinTab: (tabId: string, opts?: TabPinOptions) => void
+  unpinTab: (tabId: string, opts?: TabPinOptions) => void
   closeOtherTabs: (tabId: string) => string[]
   closeTabsToRight: (tabId: string) => string[]
   closeTabsToLeft: (tabId: string) => string[]

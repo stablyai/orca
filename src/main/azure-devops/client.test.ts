@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RawAzureDevOpsPullRequest } from './pull-request-mappers'
+import type * as RepositoryRef from './repository-ref'
 
-const { requestJson, readHead, headIsEquivalent } = vi.hoisted(() => ({
+const { requestJson, readHead, headIsEquivalent, getReviewBranchSource } = vi.hoisted(() => ({
   requestJson: vi.fn(),
   readHead: vi.fn(),
-  headIsEquivalent: vi.fn()
+  headIsEquivalent: vi.fn(),
+  getReviewBranchSource: vi.fn()
 }))
 
 vi.mock('./azure-devops-api-request', () => ({
@@ -14,7 +16,9 @@ vi.mock('./azure-devops-api-request', () => ({
   requestAzureDevOpsJson: requestJson,
   requestAzureDevOpsJsonAtBase: vi.fn()
 }))
-vi.mock('./repository-ref', () => ({
+vi.mock('../github/client/lookup/tracked-upstream-branch', () => ({ getReviewBranchSource }))
+vi.mock('./repository-ref', async (importOriginal) => ({
+  ...(await importOriginal<typeof RepositoryRef>()),
   getAzureDevOpsRepoRef: async () => ({
     host: 'dev.azure.com',
     project: 'proj',
@@ -233,5 +237,71 @@ describe('getAzureDevOpsPullRequestForBranch', () => {
       state: 'open'
     })
     expect(full).toEqual(['all', 'active'])
+  })
+
+  describe('fork PRs that share the branch name', () => {
+    const fork = (id: number, forkId?: string) => ({
+      ...pr(id, 'active', 'head'),
+      forkSource: { repository: { id: forkId } }
+    })
+    const lookup = (linked: number | null = null) =>
+      getAzureDevOpsPullRequestForBranch('/repo', 'fix', linked)
+
+    // Server rules from Microsoft's docs: the filter names the repository of the source branch.
+    function serveBySource(pulls: RawAzureDevOpsPullRequest[]): void {
+      requestJson.mockImplementation(async (repo, path: string, options) => {
+        if (path.endsWith('/pullRequests')) {
+          const sourceId = options.searchParams['searchCriteria.sourceRepositoryId']
+          return {
+            value: pulls
+              .filter((pull) => {
+                const id = pull.forkSource ? pull.forkSource.repository?.id : 'repo-id'
+                return !sourceId || id?.toLowerCase() === sourceId
+              })
+              .slice(0, 10)
+          }
+        }
+        if (path.endsWith('/statuses')) {
+          return []
+        }
+        return { id: repo.project === 'forks' ? 'FORK-ID' : 'repo-id' }
+      })
+    }
+    const strangerPage = Array.from({ length: 10 }, (_, index) => fork(index + 20, 'stranger-id'))
+
+    beforeEach(() => {
+      getReviewBranchSource.mockReset()
+      getReviewBranchSource.mockResolvedValue({ urls: ['git@ssh.dev.azure.com:v3/org/proj/repo'] })
+    })
+
+    it("returns nothing when every match is a stranger's fork PR", async () => {
+      serve({ all: [fork(9, 'stranger-id'), fork(8)] })
+      await expect(lookup()).resolves.toBeNull()
+    })
+
+    it("prefers the base-repository PR over a stranger's newer fork PR unless the fork PR is linked", async () => {
+      serve({ all: [fork(9, 'stranger-id'), pr(3, 'abandoned', 'head')] })
+      await expect(lookup()).resolves.toMatchObject({ number: 3 })
+      await expect(lookup(9)).resolves.toMatchObject({ number: 9 })
+    })
+
+    it('keeps the name match when the push source is unreadable', async () => {
+      getReviewBranchSource.mockRejectedValue(new Error('git unavailable'))
+      serve({ all: [fork(9, 'my-fork-id'), pr(3, 'abandoned', 'head')] })
+      await expect(lookup()).resolves.toMatchObject({ number: 9 })
+    })
+
+    it('asks for base-repository PRs when strangers fill the page', async () => {
+      serveBySource([...strangerPage, pr(4, 'active', 'head'), fork(5, 'FORK-ID')])
+      await expect(lookup()).resolves.toMatchObject({ number: 4 })
+    })
+
+    it('asks for PRs from the fork the branch pushes to when strangers fill the page', async () => {
+      getReviewBranchSource.mockResolvedValue({
+        urls: ['https://dev.azure.com/org/forks/_git/repo']
+      })
+      serveBySource([...strangerPage, pr(4, 'active', 'head'), fork(5, 'FORK-ID')])
+      await expect(lookup()).resolves.toMatchObject({ number: 5 })
+    })
   })
 })

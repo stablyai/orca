@@ -51,6 +51,7 @@ export const WORKSPACE_SESSION_WORKTREE_REFERENCE_KIND = {
   desktopRelayOwnerByTabId: 'none',
   desktopRelayAdoptionVersion: 'none',
   lastVisitedAtByWorktreeId: 'owner-keyed',
+  tabListChangedAtByWorktree: 'owner-keyed',
   defaultTerminalTabsAppliedByWorktreeId: 'owner-keyed',
   sleepingAgentSessionsByPaneKey: 'row-record',
   terminalPtyIncarnationsByPaneKey: 'none',

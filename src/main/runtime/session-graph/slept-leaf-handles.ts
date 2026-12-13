@@ -190,7 +190,9 @@ export abstract class OrcaRuntimeWithSleptLeafHandles extends OrcaRuntimeWithAdm
       return null
     }
     const sleepRow = this.agentSleepStopRow(paneKey)
-    const sleptPtyId = sleepRow?.paneSleep?.ptyId
+    // After a restart no sleep row is left; the saved sleep record and main's binding still name it.
+    const saved = sleepRow ? null : this.savedSleptPane(paneKey)
+    const sleptPtyId = sleepRow?.paneSleep?.ptyId ?? saved?.ptyId
     if (
       !sleptPtyId ||
       (leaf.ptyId !== null && leaf.ptyId !== sleptPtyId) ||
@@ -201,6 +203,7 @@ export abstract class OrcaRuntimeWithSleptLeafHandles extends OrcaRuntimeWithAdm
     const handle =
       [
         sleepRow && this.recordedSleptHandle(paneKey, sleepRow),
+        saved?.handle,
         this.dispatchedSleptHandle(paneKey, sleepRow?.paneSleep)
       ].find((kept) => kept && this.handleFreeForSleptPane(kept, sleptPtyId)) ??
       `term_${randomUUID()}`
@@ -287,13 +290,27 @@ export abstract class OrcaRuntimeWithSleptLeafHandles extends OrcaRuntimeWithAdm
     handle: string
   ): { pty: RuntimePtyWorktreeRecord | null; leaf: RuntimeLeafRecord } | null {
     const record = this.handles.get(handle)
-    const leaf = record ? this.leaves.get(this.getLeafKey(record.tabId, record.leafId)) : undefined
-    const pty = (record?.ptyId && this.ptysById.get(record.ptyId)) || null
+    // A closed window or restart drops the name; the pane its sleep record names takes it back.
+    const leaf = record
+      ? this.leaves.get(this.getLeafKey(record.tabId, record.leafId))
+      : this.renamedSleptLeaf(handle)
+    const current = this.handles.get(handle)
+    const pty = (current?.ptyId && this.ptysById.get(current.ptyId)) || null
     if (leaf) {
       return this.sleptAgentLeafHandle(leaf) === handle ? { pty, leaf } : null
     }
     const unmounted = this.unmountedSleptAgentLeaf(handle)
     return unmounted ? { pty: pty?.connected ? null : pty, leaf: unmounted } : null
+  }
+
+  /** An Agent-slept pane's saved handle and stopped process, read from its sleep record; none until records load. */
+  protected savedSleptPane(_paneKey: string): { handle: string; ptyId: string } | null {
+    return null
+  }
+
+  /** The shown pane whose sleep record saved this handle, once it answers to it again; none until records load. */
+  protected renamedSleptLeaf(_handle: string): RuntimeLeafRecord | undefined {
+    return undefined
   }
 
   /** The pane a slept agent's saved record names when its tab isn't mounted; none until records load. */

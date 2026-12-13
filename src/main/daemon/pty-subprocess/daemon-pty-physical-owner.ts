@@ -11,7 +11,10 @@ import { SessionTerminationController } from '../sessions/session-termination-co
 import { shutdownOwnedTerminalProcess } from '../terminal-host/terminal-host-session-shutdown'
 import { createGitBashConsoleCapacityDetector } from '../../../shared/terminal/pty/lifecycle/git-bash-console-capacity'
 import { resolvePtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
-import { resolveProcessExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import {
+  HOST_LOST_EXIT_CAUSE,
+  resolveProcessExitCause
+} from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { withInitialOutputDiagnostic } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 
 export function createDaemonPtyPhysicalOwner(proc: pty.IPty, shellPath: string) {
@@ -76,7 +79,7 @@ export function createDaemonPtyPhysicalOwner(proc: pty.IPty, shellPath: string) 
       return
     }
     // Re-request the owned job even after a native close; neither request proves exit.
-    terminatePtyJob(proc)
+    void Promise.resolve(terminatePtyJob(proc)).catch(() => {})
     kill()
   }
 
@@ -96,7 +99,10 @@ export function createDaemonPtyPhysicalOwner(proc: pty.IPty, shellPath: string) 
     }
     if (process.platform !== 'win32') {
       nativeProc.kill = () => {}
-    } else if (nodePtyKillIssued) {
+    } else if (
+      nodePtyKillIssued &&
+      !('isRustPtyHost' in nativeProc && nativeProc.isRustPtyHost === true)
+    ) {
       return
     }
     groupSweep.afterSettled(destroy)
@@ -170,11 +176,15 @@ export function createDaemonPtyPhysicalOwner(proc: pty.IPty, shellPath: string) 
   }
   return {
     observeExit,
-    resolveExitCause: (observation: Parameters<typeof resolveProcessExitCause>[0]) =>
-      withInitialOutputDiagnostic(
+    resolveExitCause: (observation: Parameters<typeof resolveProcessExitCause>[0]) => {
+      if ('wasHostLost' in nativeProc && nativeProc.wasHostLost === true) {
+        return HOST_LOST_EXIT_CAUSE
+      }
+      return withInitialOutputDiagnostic(
         resolveProcessExitCause(observation),
         initialOutput?.detected() === true
-      ),
+      )
+    },
     completion: termination.physicalCompletion,
     exitCode: () => exit?.exitCode ?? null,
     onExit: (listener: Parameters<pty.IPty['onExit']>[0]): pty.IDisposable => {

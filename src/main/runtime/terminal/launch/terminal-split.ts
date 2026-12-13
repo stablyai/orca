@@ -57,14 +57,11 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
       if (opts.retrySplit) {
         throw splitRetryUnknownError(leaf.tabId, opts.retrySplit)
       }
-      const cwd = leaf.ptyId
-        ? await this.ptyController?.getCwd?.(leaf.ptyId).catch(() => null)
-        : null
       return this.splitPaneInMain(
         { worktreeId: leaf.worktreeId, tabId: leaf.tabId, leafId: leaf.leafId },
         {
           direction,
-          ...(cwd ? { cwd } : {}),
+          inheritCwd: { ptyId: leaf.ptyId },
           command: opts.command,
           env: opts.env,
           envToDelete: opts.envToDelete,

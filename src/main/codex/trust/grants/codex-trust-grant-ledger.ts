@@ -36,17 +36,13 @@ export function getCodexTrustGrantLedgerPath(): string {
 
 /** Return null on read errors so writes cannot erase other homes' unreadable grants. */
 function readLedgerFileOrNull(ledgerPath: string): CodexTrustGrantLedgerFile | null {
+  const empty: CodexTrustGrantLedgerFile = { version: 1, homes: {} }
   let rawLedger: string
   try {
     rawLedger = readFileSync(ledgerPath, 'utf-8')
   } catch (error) {
-    return isDefinitiveAbsence(error) ? { version: 1, homes: {} } : null
+    return isDefinitiveAbsence(error) ? empty : null
   }
-  return parseLedgerFile(rawLedger)
-}
-
-function parseLedgerFile(rawLedger: string): CodexTrustGrantLedgerFile {
-  const empty: CodexTrustGrantLedgerFile = { version: 1, homes: {} }
   try {
     const parsed: unknown = JSON.parse(rawLedger)
     if (
@@ -84,20 +80,7 @@ export function readCodexTrustGrantLedgerHome(
   runtimeHomePath: string,
   ledgerPath = getCodexTrustGrantLedgerPath()
 ): CodexTrustGrantLedgerHome | null {
-  return getLedgerHome(readLedgerFile(ledgerPath), runtimeHomePath)
-}
-
-export function readCodexTrustGrantLedgerHomesFromContent(content: string) {
-  const ledger = parseLedgerFile(content)
-  return (runtimeHomePath: string): CodexTrustGrantLedgerHome | null =>
-    getLedgerHome(ledger, runtimeHomePath)
-}
-
-function getLedgerHome(
-  ledger: CodexTrustGrantLedgerFile,
-  runtimeHomePath: string
-): CodexTrustGrantLedgerHome | null {
-  const home = ledger.homes[getCodexTrustGrantHomeKey(runtimeHomePath)]
+  const home = readLedgerFile(ledgerPath).homes[getCodexTrustGrantHomeKey(runtimeHomePath)]
   if (!home || typeof home !== 'object' || Array.isArray(home)) {
     return null
   }

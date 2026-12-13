@@ -36,10 +36,7 @@ const GATED_FAMILIES = [
     advice: { restrictWindowsPathSync: SECURE_ADVICE }
   },
   {
-    modules: [
-      'src/main/git/command-runner/git-exec-file',
-      'src/main/git/command-runner/git-exec-file-sync'
-    ],
+    modules: ['src/main/git/command-runner/git-exec-file'],
     advice: { gitExecFileSync: 'use gitExecFileAsync' }
   },
   {

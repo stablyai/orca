@@ -65,13 +65,16 @@ export function bindRegisterPaneSerializer(session: ConnectPanePtySession): void
         clear: () => {
           session.deps.invalidateRetainedInlineScrollback(session.pane.leafId)
           session.clearHiddenOutputRestoreState()
+          session.streamPosition.invalidate()
           discardTerminalOutput(session.pane.terminal)
           clearTerminalScrollbackAndFollowOutput(session.pane.terminal)
         },
-        resetInputModes: () =>
+        resetInputModes: () => {
+          session.streamPosition.invalidate({ grounded: true })
           session.writeInputModeGround(
             buildProcessBoundaryGround({ keepFocusReporting: session.isNativeWindowsConpty })
           )
+        }
       }
     )
     const unregisterTitleSource = registerPtyTitleSource(ptyId, (handler) =>

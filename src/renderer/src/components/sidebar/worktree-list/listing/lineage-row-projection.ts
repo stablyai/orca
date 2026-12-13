@@ -65,7 +65,7 @@ export function buildLineageRowProjection(
   newCardStyle: boolean,
   statusLane = newCardStyle,
   // Compact lines (as under a bot) stack flush in normal flow, with no gaps between rows.
-  // `v2`: Experimental v2 cards, which have no leading status lane and wider inner padding.
+  // `v2`: Minimal (v2) cards, which have no leading status lane and wider inner padding.
   { compactLine = false, v2 = false }: { compactLine?: boolean; v2?: boolean } = {}
 ) {
   const rowGap = compactLine ? 0 : 6

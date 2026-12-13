@@ -1,23 +1,13 @@
 import { readPaneKeyTimestampRecord } from '../../../../../shared/agent-session/view/pane-key-timestamp-record'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
-import type {
-  TaskResumeState,
-  TaskViewPresetId
-} from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { TaskResumeState } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import type { FeatureInteractionState } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import type { ContextualTourId } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
 import { normalizeFeatureInteractions } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import { normalizeContextualTourIds } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
 import type { UISlice } from './ui-slice-contract'
+import { isTaskViewPresetId } from '../../../../../shared/work-items/task-preset-query'
 
-const VALID_TASK_PRESETS = new Set<TaskViewPresetId>([
-  'all',
-  'issues',
-  'review',
-  'my-issues',
-  'my-prs',
-  'prs'
-])
 const VALID_LINEAR_PRESETS = new Set<NonNullable<TaskResumeState['linearPreset']>>([
   'assigned',
   'created',
@@ -48,11 +38,8 @@ export function sanitizeTaskResumeState(value: unknown): TaskResumeState | undef
   }
   if (input.githubItemsPreset === null) {
     next.githubItemsPreset = null
-  } else if (
-    typeof input.githubItemsPreset === 'string' &&
-    VALID_TASK_PRESETS.has(input.githubItemsPreset as TaskViewPresetId)
-  ) {
-    next.githubItemsPreset = input.githubItemsPreset as TaskViewPresetId
+  } else if (isTaskViewPresetId(input.githubItemsPreset)) {
+    next.githubItemsPreset = input.githubItemsPreset
   }
   if (typeof input.githubItemsQuery === 'string') {
     next.githubItemsQuery = input.githubItemsQuery
@@ -148,6 +135,7 @@ export function hydrateOneShotNoticesSeen(
   | 'codexSharedSettingsNoticeSeen'
   | 'worktreeCardsIntroNoticeSeen'
   | 'worktreeCardsV2IntroNoticeSeen'
+  | 'worktreeCardsMinimalDisplayIntroSeen'
   | 'claudeDiffPanelNoticeSeen'
 > {
   return {
@@ -157,6 +145,7 @@ export function hydrateOneShotNoticesSeen(
     codexSharedSettingsNoticeSeen: ui.codexSharedSettingsNoticeSeen === true,
     worktreeCardsIntroNoticeSeen: ui.worktreeCardsIntroNoticeSeen === true,
     worktreeCardsV2IntroNoticeSeen: ui.worktreeCardsV2IntroNoticeSeen === true,
+    worktreeCardsMinimalDisplayIntroSeen: ui.worktreeCardsMinimalDisplayIntroSeen === true,
     claudeDiffPanelNoticeSeen: ui.claudeDiffPanelNoticeSeen === true
   }
 }

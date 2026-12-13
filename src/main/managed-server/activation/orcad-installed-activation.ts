@@ -2,7 +2,6 @@
 import { orcadRemoteBaseDir } from '../install/orcad-remote-windows-node'
 import { randomUUID } from 'node:crypto'
 import type { OrcadDeployOptions, OrcadDeployResult } from '../install/orcad-remote-deploy'
-import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import { withActivatedVersion } from './orcad-activation-record'
 import {
   readOrcadActivationRecord,
@@ -12,6 +11,7 @@ import { launchAndJudgeOrcadSlot } from './orcad-candidate-launch-verdict'
 import { recountLostInProcessCount } from './orcad-update-plan'
 import {
   asksCandidateForLiveDaemons,
+  awaitsCandidateDaemonProbe,
   censusForLockedRecord,
   countedLockedRecord,
   orcadUpdatePlanner,
@@ -42,12 +42,9 @@ import {
   initialOrcadActivationAdmissionCommand,
   parseInitialOrcadActivationAdmission
 } from './orcad-initial-activation-admission'
+import { orcadSlotDir, type OrcadSlotIdentity } from './orcad-recovery-slot'
 import {
-  orcadSlotDir,
-  resolveOrcadSlotIdentity,
-  type OrcadSlotIdentity
-} from './orcad-recovery-slot'
-import {
+  resolveTransactionIncumbent,
   restartAfterSnapshotFailure,
   restoreAfterRejectedCandidate,
   stopTransactionIncumbent
@@ -99,10 +96,7 @@ export async function activateInstalledOrcad(
     )
   }
   const asksCandidate = asksCandidateForLiveDaemons(census, options.force)
-  if (
-    plan.action === 'defer' &&
-    !(asksCandidate && plan.code === 'orcad_update_daemon_protocol_unverifiable')
-  ) {
+  if (plan.action === 'defer' && !awaitsCandidateDaemonProbe(census, plan, asksCandidate)) {
     return deferred(plan)
   }
   const preflight = await preflightOrcadCandidate(
@@ -118,20 +112,19 @@ export async function activateInstalledOrcad(
     return deferred(plan)
   }
 
+  // Proven not running and unstartable (#52171): it is never relaunched here, so its hash is not needed.
+  let leaveStopped = census.incumbentStopped === true
   let incumbent: OrcadSlotIdentity | null = null
   if (record.active) {
-    try {
-      incumbent = await resolveOrcadSlotIdentity(options, record.active)
-    } catch (error) {
-      if (isUnconfirmedSshCommandTermination(error)) {
-        throw error
-      }
+    const resolved = await resolveTransactionIncumbent(options, record.active, leaveStopped)
+    if ('unverified' in resolved) {
       return notActivated(
         'orcad_incumbent_identity_unverifiable',
         `The active orcad ${record.active} build identity could not be verified before ` +
-          `stopping it: ${errorMessage(error)} Nothing was stopped.`
+          `stopping it: ${resolved.unverified} Nothing was stopped.`
       )
     }
+    incumbent = resolved
   } else {
     const admission = parseInitialOrcadActivationAdmission(
       await execOrcadRemoteOr(
@@ -192,7 +185,16 @@ export async function activateInstalledOrcad(
         ),
       stop: () => {
         beginMutating()
-        return stopTransactionIncumbent(options, incumbent, lock)
+        // A stop that signalled a live process proves the incumbent was serving after all.
+        return stopTransactionIncumbent(
+          options,
+          incumbent,
+          lock,
+          () => {
+            leaveStopped = false
+          },
+          remoteDir
+        )
       },
       stopMayHaveBeenSent: (unstopped) => unstopped === null || unstopped.stopMayBeUnderway
     })
@@ -218,7 +220,7 @@ export async function activateInstalledOrcad(
   if (captured.state === 'failed') {
     const { reason } = captured
     const restarted = incumbent
-      ? ` The incumbent was stopped before snapshotting; ${await restartAfterSnapshotFailure(options, incumbent, lock)}`
+      ? ` The incumbent was stopped before snapshotting; ${await restartAfterSnapshotFailure(options, incumbent, lock, leaveStopped)}`
       : ''
     throw new Error(
       `Could not snapshot ${options.userDataDir} before activating ${fullVersion}` +
@@ -250,7 +252,8 @@ export async function activateInstalledOrcad(
       launchedVersion: transaction.candidateVersion,
       transactionStartedAt: transaction.startedAt,
       incumbent,
-      restoreState: transaction.snapshot
+      restoreState: transaction.snapshot,
+      leaveIncumbentStopped: leaveStopped
     })
     const located =
       `${reason} Candidate stderr is at ` +

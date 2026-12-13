@@ -18,6 +18,7 @@ import { shouldSendSyntheticTitleFrame } from '../../runtime/terminal/title/synt
 import { shouldCopySyntheticTitleFrameToPtyData } from '../../runtime/terminal/title/synthetic-title-frame-routing'
 import { mainProcessState as state } from '../main-process-state'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../shared/native-chat/input/questions/codex-async-question-input'
+import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 
 // Agent redraws can overwrite one-shot OSC titles; reassert at Pi's 80ms cadence.
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
@@ -60,7 +61,7 @@ function sendSyntheticTitle(
   // Feed the tracker before checking for windows; fabricated bytes must never enter emulator/tails/transcripts/stats.
   state.core.runtime?.ingestSyntheticTitleFrame(ptyId, data)
   const window = state.mainWindow
-  if (!deliverToWindow || !window || window.isDestroyed()) {
+  if (!deliverToWindow || !window || window.isDestroyed() || !windowHearsPty(ptyId)) {
     return
   }
   // Only legacy renderer authority parses these bytes; main authority would mint phantom ACKs (synthetic-title-frame-routing.ts).
@@ -247,13 +248,16 @@ export function driveSyntheticTitleFromHookStatus(event: {
     return
   }
   // Profiles that leave working titles to the agent never reach the drive below on working.
-  if (!isNeedsInputState(event.payload.state)) {
+  const needsInput = isNeedsInputState(event.payload.state)
+  if (!needsInput) {
     needsInputBellByPaneKey.delete(event.paneKey)
   }
   if (shouldDriveSyntheticAgentTitleFromHook(event.payload.agentType, event.payload.state)) {
     const { toolName, toolInput, interactivePrompt } = event.payload
     driveSyntheticTitleFromHook(event.paneKey, event.payload.state, profile, {
-      promptKey: JSON.stringify([toolName ?? null, interactivePrompt ?? toolInput ?? null]),
+      promptKey: needsInput
+        ? JSON.stringify([toolName ?? null, interactivePrompt ?? toolInput ?? null])
+        : '',
       asyncQuestion: toolName === CODEX_ASYNC_QUESTION_TOOL,
       suppressBell: isTransientAuthBlockStatus({
         state: event.payload.state,

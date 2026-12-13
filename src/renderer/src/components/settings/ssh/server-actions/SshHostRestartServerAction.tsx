@@ -4,6 +4,7 @@ import type { SshManagedServerStatus } from '../../../../../../shared/remote-run
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -60,7 +61,7 @@ export function SshHostRestartServerDialog({
       }
     } catch (cause) {
       if (mountedRef.current) {
-        setError(cause instanceof Error ? cause.message : String(cause))
+        setError(readIpcErrorDetail(cause) ?? String(cause))
       }
     } finally {
       if (mountedRef.current) {
@@ -82,7 +83,7 @@ export function SshHostRestartServerDialog({
             )}
           </DialogDescription>
         </DialogHeader>
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {error ? <p className="text-sm text-destructive wrap-anywhere">{error}</p> : null}
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={busy}>
             {t('auto.components.settings.restartServer.cancel', 'Cancel')}
@@ -104,6 +105,12 @@ function refusalText(result: Exclude<OrcadManagedRestartResult, { outcome: 'rest
     return translate(
       'auto.components.settings.restartServer.terminalsUnknown',
       'Orca couldn’t confirm whether terminals are running on this host, so it didn’t restart Orca’s server.'
+    )
+  }
+  if (result.liveRelays) {
+    return translate(
+      'auto.components.settings.restartServer.keptChatsRunning',
+      'This host still has kept chats. Close them and any running terminals, then restart Orca’s server.'
     )
   }
   return translate(

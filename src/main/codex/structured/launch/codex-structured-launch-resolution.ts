@@ -187,10 +187,11 @@ export function codexStructuredLaunchPart(
       !configuredProgram && codexPooledRunOf(record.sessionId) === null
     )
     const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => [
-      ...(await (
-        await import('../../../bots/bot-tools-codex')
-      ).readCodexInheritedToolNames(codexHome)),
-      ...(await agentOwnMcpServerNames('codex', environment, launchDirectory)),
+      ...(await agentOwnMcpServerNames(
+        'codex',
+        { ...environment, CODEX_HOME: codexHome, ORCA_CODEX_HOME: undefined },
+        launchDirectory
+      )),
       ...codexArgsMcpServerNames(args)
     ])
     // A front only the skipped host servers needed isn't this launch's: it may share a server.
@@ -207,15 +208,17 @@ export function codexStructuredLaunchPart(
         : null
     // Codex saves a thread at its first turn; one that exchanged a turn lost its history, not nothing.
     // Turns written since this thread's creation fence ran on it, even before Codex echoed the send.
+    // Tool-free ephemeral threads are never saved to disk, so a cold retry always replaces them.
     const supersedeIfUnsaved =
       resumeThreadId !== null &&
       head?.origin === 'created' &&
-      (await nothingExchangedOn(
-        deps.savedSession,
-        record.sessionId,
-        resumeThreadId,
-        head.mintedAtFence
-      ))
+      (basis.toolFree ||
+        (await nothingExchangedOn(
+          deps.savedSession,
+          record.sessionId,
+          resumeThreadId,
+          head.mintedAtFence
+        )))
     return {
       launch: {
         command,
@@ -247,7 +250,8 @@ export function codexStructuredLaunchPart(
             }
           : {}),
         ...(threadConfig ? { threadConfig } : {}),
-        ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {})
+        ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {}),
+        ...(basis.toolFree ? { ephemeral: true as const } : {})
       },
       env: withNativeChatVisualsEnv(
         withSessionMcpToolsEnv(

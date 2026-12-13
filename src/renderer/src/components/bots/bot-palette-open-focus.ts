@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import type { Bot } from '../../../../shared/bot-types'
@@ -9,9 +10,9 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 
 // Cmd+K asks the opened destination's composer for focus outright; the sidebar reveal waits on that focus.
 
-/** The workspace's active tab: a home without its own chat yet shows whatever it last had open. */
+/** The workspace's active unified tab, so Cmd+J focuses and reveals whichever tab opened. */
 export function activeTabOf(workspaceId: string): string | null {
-  return useAppStore.getState().activeTabIdByWorktree[workspaceId] ?? null
+  return selectActiveTabForWorktree(useAppStore.getState(), workspaceId)?.id ?? null
 }
 
 /** The group's room tab, as its open just showed or added it. */

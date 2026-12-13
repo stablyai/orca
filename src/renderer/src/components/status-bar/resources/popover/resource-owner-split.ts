@@ -14,6 +14,8 @@ export type ResourceOwnerSplit = {
   browsers?: ResourceOwnerUsage
   agents: ResourceOwnerUsage
   yourProcesses: ResourceOwnerUsage
+  /** Teammates' terminals and chats on this machine; absent when none runs here. */
+  teammates?: ResourceOwnerUsage
 }
 
 type DaemonSessionFacts = Pick<PtyListedSession, 'id' | 'paneKey' | 'agentOwnership'>
@@ -44,7 +46,10 @@ export function splitSnapshotByOwner(
     orca: { memory: snapshot.app.memory },
     ...(browserMemory > 0 ? { browsers: { memory: browserMemory } } : {}),
     agents,
-    yourProcesses
+    yourProcesses,
+    ...(snapshot.teammates
+      ? { teammates: { memory: snapshot.teammates.reduce((sum, t) => sum + t.memory, 0) } }
+      : {})
   }
 }
 

@@ -9,7 +9,7 @@ import {
   automationRunFailure,
   type AutomationRunFailure
 } from '../../shared/automations/history/automation-run-failure-copy'
-import { onceClaimed } from '../../shared/automation-once'
+import { onceClaimed, onceHasRetryableStartFailure } from '../../shared/automation-once'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
  *  run, and its deletion after the run. */
@@ -21,7 +21,14 @@ export type AutomationOnceEffects = {
 }
 
 export type AutomationTriggerRunContext = {
-  store: Pick<Store, 'listAutomations' | 'listAutomationRuns' | 'getLatestAutomationOccurrence'>
+  store: Pick<
+    Store,
+    | 'listAutomations'
+    | 'listAutomationRuns'
+    | 'getLatestAutomationOccurrence'
+    | 'getAutomationScheduleSpreadMs'
+  > &
+    Partial<Pick<Store, 'listAutomationRunsByAutomation'>>
   runs: AutomationRunWriter
   /** The wait the wake gate imposed before this scheduler pass. */
   wakeGateDelayMs: number
@@ -54,7 +61,15 @@ export async function runScheduledOccurrence(
     await ctx.runs.advanceNextRun(automation.id, now)
     return
   }
-  if (missedBeyondGrace({ automation, scheduledFor, now, wakeGateDelayMs: ctx.wakeGateDelayMs })) {
+  if (
+    missedBeyondGrace({
+      automation,
+      scheduledFor,
+      now,
+      wakeGateDelayMs: ctx.wakeGateDelayMs,
+      spreadMs: ctx.store.getAutomationScheduleSpreadMs(automation, scheduledFor)
+    })
+  ) {
     await recordMissedRun({ runs: ctx.runs, automation, scheduledFor })
     await ctx.runs.advanceNextRun(automation.id, now)
     return
@@ -169,8 +184,12 @@ async function admitEvent(
   gate: EventStartGate | undefined
 ): Promise<EventAdmission | null> {
   const automation = takingAutomation(ctx.store, automationId, event)
-  // A wait whose run started, on an event or its deadline, takes nothing more.
-  if (!automation || (automation.once && onceClaimed(ctx.store.listAutomationRuns(automationId)))) {
+  // A wait whose run started (or is retrying a failed start) takes nothing more.
+  const existingRuns = automation?.once ? ctx.store.listAutomationRuns(automationId) : null
+  if (
+    !automation ||
+    (existingRuns && (onceClaimed(existingRuns) || onceHasRetryableStartFailure(existingRuns)))
+  ) {
     return null
   }
   const seen = eventRun(ctx.store, automationId, event)

@@ -49,6 +49,8 @@ export type UISliceContextual = {
     | 'quick-open'
     | 'worktree-palette'
     | 'workspace-cleanup'
+    | 'workspace-cleanup-setup'
+    | 'delete-old-orca-chats'
     | 'project-added'
     | 'worktree-visibility'
     | 'setup-guide'
@@ -143,9 +145,14 @@ export type UISliceContextual = {
   markWorktreeCardsIntroNoticeSeen: () => void
   worktreeCardsV2IntroNoticeSeen: boolean
   markWorktreeCardsV2IntroNoticeSeen: () => void
+  worktreeCardsMinimalDisplayIntroSeen: boolean
+  markWorktreeCardsMinimalDisplayIntroSeen: () => void
   /** Open intro note's switch position; previews the chosen card style without saving. Not persisted. */
   worktreeCardsIntroChoice: WorktreeCardsIntroChoice | null
   setWorktreeCardsIntroChoice: (choice: WorktreeCardsIntroChoice | null) => void
+  /** Whether the new-user Minimal card display intro note is open. Not persisted. */
+  worktreeCardsMinimalDisplayIntroOpen: boolean
+  setWorktreeCardsMinimalDisplayIntroOpen: (open: boolean) => void
   /** One-shot pointer at the options button after someone keeps the new cards. Not persisted. */
   worktreeCardsIntroKeptHintOpen: boolean
   setWorktreeCardsIntroKeptHintOpen: (open: boolean) => void

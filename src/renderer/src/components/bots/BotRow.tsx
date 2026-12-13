@@ -2,7 +2,20 @@ import React, { useEffect, useId } from 'react'
 import { ChevronDown, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { openBotHome, updateBot } from '@/lib/bot-catalog'
+import { openBotWorkspace, updateBot } from '@/lib/bot-catalog'
+import {
+  endSharedBotPendingOpen,
+  rememberSharedBotOpen,
+  useSharedBotPendingOpen
+} from '@/lib/shared-bot-pending-open'
+import { endTeammateView } from '@/runtime/teammate-view/teammate-view-owner'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey
+} from '../../../../shared/workspace/identity/person-workspace-key'
+import { useAppStore } from '@/store'
+import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { cn } from '@/lib/class-names'
@@ -26,6 +39,10 @@ import { BotUpNextCount } from './BotUpNextCount'
 import { revealBotUpNext } from './bot-up-next-reveal'
 import { setBotPurpose } from './bot-purpose-cache'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { BotShareMark, useBotShareLine } from './sharing/BotShareMark'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
+import { useBotPanelSharing } from './team-share/use-bot-panel-sharing'
 
 type BotRowFold = {
   folded: boolean
@@ -60,11 +77,16 @@ export function BotRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const details = useBotRowDetails(bot, home)
-  const { workspaceId, status, hostLabel, offline, description, line, limit, now } = details
+  const { workspaceId, status, hostLabel, down, offline, description, line, limit, now } = details
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(bot)
-  const age = offline ? null : botRowLineAge(line, now)
-  const hostPill = hostLabel ? <BotRowHostIcon label={hostLabel} /> : null
+  const age = offline ? null : botRowLineAge(line, now, intlLocale)
+  const shareLine = useBotShareLine(bot)
+  const pendingOpen = useSharedBotPendingOpen()
+  const opening = pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
+  // A teammate's agent: its owner's computer runs it, named by the share mark, and only the owner manages it.
+  const shared = useSharedBotHostOf(bot.hostId) !== null
+  const hostPill = hostLabel && !shared ? <BotRowHostIcon label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
   const purposeKey = botSidebarEntryKey(bot)
   useEffect(() => {
@@ -78,93 +100,141 @@ export function BotRow({
       openBotFromSidebar(bot, onOpen)
     }
   }
+  const { sharing, setSharing, sharingOffered } = useBotPanelSharing()
   return (
-    <BotSidebarRow
-      avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
-      name={bot.name}
-      workspaceId={workspaceId}
-      hostId={bot.hostId}
-      status={offline ? null : status}
-      // The badge alone says it: its tip names the limit and when it resumes.
-      stopTip={!offline && limit ? usageLimitStopBadgeTip(t, limit.stop, now, intlLocale) : null}
-      isUnread={isUnread}
-      isActive={isActive}
-      expanded={fold ? !fold.folded : undefined}
-      dimmed={bot.paused || offline}
-      actionsDisabled={offline}
-      dragHandle={dragHandle}
-      beginRename={beginRename}
-      onBeginRenameConsumed={onBeginRenameConsumed}
-      onOpen={open}
-      onRename={async (name) => {
-        try {
-          await updateBot(bot, { name })
-        } catch (error) {
-          throw new Error(botErrorMessage(error))
+    <>
+      <BotSidebarRow
+        avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
+        name={bot.name}
+        nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
+        workspaceId={workspaceId}
+        hostId={bot.hostId}
+        status={offline ? null : status}
+        // The badge alone says it: its tip names the limit and when it resumes.
+        stopTip={!offline && limit ? usageLimitStopBadgeTip(t, limit.stop, now, intlLocale) : null}
+        isUnread={isUnread}
+        isActive={isActive || opening}
+        expanded={fold ? !fold.folded : undefined}
+        dimmed={bot.paused || offline}
+        actionsDisabled={offline || shared}
+        dragHandle={dragHandle}
+        beginRename={beginRename}
+        onBeginRenameConsumed={onBeginRenameConsumed}
+        onOpen={open}
+        onRename={async (name) => {
+          try {
+            await updateBot(bot, { name })
+          } catch (error) {
+            throw new Error(botErrorMessage(error))
+          }
+        }}
+        age={age}
+        line={
+          // Time by the name, Up next count under it; both end where the fold strip starts.
+          line || description || fold || upNextNew > 0 || hostPill || offline ? (
+            <BotRowLineView
+              line={line}
+              fallback={description}
+              unread={isUnread}
+              now={now}
+              down={down}
+              leading={hostPill}
+              trailing={
+                upNextNew > 0 && !offline ? (
+                  <BotUpNextCount
+                    count={upNextNew}
+                    onReveal={() => {
+                      openBotFromSidebar(bot, () => {
+                        onOpen()
+                        revealBotUpNext(bot.id)
+                      })
+                    }}
+                  />
+                ) : null
+              }
+            />
+          ) : null
         }
-      }}
-      age={age}
-      line={
-        // Time by the name, Up next count under it; both end where the fold strip starts.
-        line || description || fold || upNextNew > 0 || hostPill || offline ? (
-          <BotRowLineView
-            line={line}
-            fallback={description}
-            unread={isUnread}
-            now={now}
-            disconnected={offline}
-            leading={hostPill}
-            trailing={
-              upNextNew > 0 && !offline ? (
-                <BotUpNextCount
-                  count={upNextNew}
-                  onReveal={() => {
-                    if (openBotFromSidebar(bot, onOpen)) {
-                      revealBotUpNext(bot.id)
-                    }
-                  }}
-                />
-              ) : null
-            }
+        trailing={
+          fold ? (
+            <BotRowFoldToggle
+              botName={bot.name}
+              fold={fold}
+              working={!offline && status === 'working'}
+            />
+          ) : null
+        }
+        hoverDetails={(keyboardFocus) => (
+          <BotHoverDetails
+            bot={bot}
+            details={details}
+            showHostOnFocus={keyboardFocus}
+            onOpenHome={() => openBotHomePanelFromSidebar(bot, onOpen)}
           />
-        ) : null
-      }
-      trailing={
-        fold ? (
-          <BotRowFoldToggle
-            botName={bot.name}
-            fold={fold}
-            working={!offline && status === 'working'}
-          />
-        ) : null
-      }
-      hoverDetails={(keyboardFocus) => (
-        <BotHoverDetails
-          bot={bot}
-          details={details}
-          showHostOnFocus={keyboardFocus}
-          onOpenHome={() => openBotHomePanelFromSidebar(bot, onOpen)}
-        />
-      )}
-      menuItems={<BotRowMenuItems bot={bot} home={home} offline={offline} />}
-      menuFooter={<BotRowMenuFooter bot={bot} offline={offline} />}
-    />
+        )}
+        menuItems={
+          shared ? null : (
+            <BotRowMenuItems
+              bot={bot}
+              home={home}
+              offline={offline}
+              onShare={sharingOffered ? () => setSharing('people') : undefined}
+            />
+          )
+        }
+        menuFooter={shared ? null : <BotRowMenuFooter bot={bot} offline={offline} />}
+      />
+      {sharing === 'people' ? (
+        <BotTeamShareDialogHost bot={bot} onClose={() => setSharing(null)} />
+      ) : null}
+    </>
   )
 }
 
-/** Opens the bot's home as clicking its sidebar row does; false when its home can't open yet. */
+// Each row open; a fallback Home open still in flight yields to any later sidebar open.
+let rowOpenClick = 0
+
+function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boolean): void {
+  void openBotWorkspace(bot, current ? { current } : undefined)
+    .then((opened) => {
+      if (opened) {
+        onOpened()
+      }
+    })
+    .catch((error: unknown) => {
+      toast.error(botErrorMessage(error))
+    })
+}
+
+/** Opens the bot's workspace on its last active tab (falling back to Home if none); `onOpened` runs once opened. */
 export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
-  if (!openBotHome(bot)) {
-    return false
+  endSharedBotPendingOpen()
+  rowOpenClick += 1
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  const active = useAppStore.getState().activeWorktreeId
+  // Clicking the agent's row while viewing a teammate's workspace leaves the view (settling unsaved edits first).
+  if (active && isPersonWorkspaceKey(active) && homeOfPersonWorkspace(active) === home) {
+    const click = rowOpenClick
+    endTeammateView(home, 'agent-row', () => {
+      startSidebarBotOpen(bot, onOpened, () => click === rowOpenClick)
+    })
+    return true
   }
-  onOpened()
+  // A shared agent its host hasn't listed has no home to open yet: it opens once listed.
+  if (rememberSharedBotOpen(bot, (listed, current) => openBotWorkspace(listed, { current }))) {
+    onOpened()
+    return true
+  }
+  const click = rowOpenClick
+  startSidebarBotOpen(bot, onOpened, () => click === rowOpenClick)
   return true
 }
 
 export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): void {
-  if (openBotFromSidebar(bot, onOpened)) {
+  openBotFromSidebar(bot, () => {
+    onOpened()
     revealBotHome()
-  }
+  })
 }
 
 /** A paired server's bot: a glyph on its second line, the server's name in its tooltip, so the

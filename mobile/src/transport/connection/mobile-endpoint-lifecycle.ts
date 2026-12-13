@@ -6,7 +6,7 @@ import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/
 import { connect } from '../rpc/direct-rpc-connect'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
 import { connectMobileRelayRpcSession } from '../relay/mobile-relay-rpc-session'
-import { resolveMobileRelayEndpoint } from '../relay/mobile-relay-resume-director'
+import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import {
   readMobileRelayCredentialBundle,
   writeMobileRelayCredentialBundle
@@ -29,9 +29,10 @@ import {
   createHostDirectEndpointFollower,
   type HostDirectEndpointFollower
 } from './host-direct-endpoint-follower'
+import { prepareMobileDeviceKeyAuthSession } from '../encryption/mobile-device-key-auth-session'
 
 type EndpointLifecycle = {
-  setForeground(foreground: boolean): void
+  setForeground(foreground: boolean, fromBackground?: boolean): void
   setHeld?(held: boolean): void
   demand?(): void
   nudge(reason: ForegroundNudgeReason): void
@@ -58,6 +59,7 @@ export function startMobileEndpointLifecycle(
     saved: initialHost,
     openDirect: (endpoint) => openHostDirect(initialHost, endpoint, onLog),
     isForeground: () => foreground,
+    onRelay: () => logical.getActivePath() === 'relay',
     now: Date.now
   })
   const unsubscribeDirectEndpoints = logical.onStateChange((state) => {
@@ -97,12 +99,12 @@ export function startMobileEndpointLifecycle(
   }
 
   return {
-    setForeground(next) {
+    setForeground(next, fromBackground) {
       foreground = next
       if (!next) {
         directEndpoints.cancel()
       }
-      owner.setForeground(next)
+      owner.setForeground(next, fromBackground)
     },
     demand() {
       owner.demand?.()
@@ -130,7 +132,16 @@ export function startMobileEndpointLifecycle(
 }
 
 function openHostDirect(host: HostProfile, endpoint: string, onLog: ConnectionLogSink) {
-  return connect(endpoint, host.deviceToken, host.publicKeyB64, { onLog, hostId: host.id })
+  return connect(endpoint, host.deviceToken, host.publicKeyB64, {
+    onLog,
+    hostId: host.id,
+    prepareDeviceKeyAuth: (allowDeviceKey) =>
+      prepareMobileDeviceKeyAuthSession({
+        hostId: host.id,
+        allowDeviceKey,
+        deviceToken: host.deviceToken
+      })
+  })
 }
 
 function createSupervisor(
@@ -162,15 +173,23 @@ function createSupervisor(
         desktopPublicKeyB64: host.publicKeyB64,
         onHostCloseReason,
         onLog,
-        hostId: host.id
+        hostId: host.id,
+        prepareDeviceKeyAuth: (allowDeviceKey) =>
+          prepareMobileDeviceKeyAuthSession({
+            hostId: host.id,
+            allowDeviceKey,
+            deviceToken: host.deviceToken
+          })
       }),
-    resolveRelay: resolveMobileRelayEndpoint,
+    resolveRelay: resolveRelayEndpoint,
     readBundle: readMobileRelayCredentialBundle,
     writeBundle: writeMobileRelayCredentialBundle,
     setRelayRouting,
     lastGoodPathWasDirectHere,
     recordGoodPath: recordHostGoodPath,
     readLocalNetwork: readLocalNetworkFingerprint,
+    // Only a real move: iOS and Android repeat network-change nudges on an unchanged network.
+    onNetworkMoved: () => directEndpoints.onNetworkMoved(),
     onLog,
     now: Date.now,
     randomBytes: ExpoCrypto.getRandomBytes,

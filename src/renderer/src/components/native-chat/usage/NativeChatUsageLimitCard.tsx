@@ -114,6 +114,7 @@ export function NativeChatUsageLimitCard({
       ? (auto ?? AUTO_CONTINUE_OFF)
       : null
   const phase: UsageLimitPhase = manualAt === undefined ? 'unknown' : passed ? 'ready' : 'waiting'
+  const limitedAccount = view.usageLimitLimitedAccount
   // Only a waiting card, or an unknown reset with a schedule, shows a day-relative time.
   useUsageLimitLocalDay(phase === 'waiting' || (phase === 'unknown' && scheduled !== null))
   const autoToday = scheduled ? isUsageLimitResetToday(scheduled.resetsAt) : true
@@ -129,6 +130,10 @@ export function NativeChatUsageLimitCard({
   const cancelAutoTime = scheduled
     ? formatCardClock(scheduled.resetsAt, 'components.native-chat.usageLimitActions.cancelAt')
     : null
+  const ownResetTime =
+    resetAt === undefined
+      ? null
+      : formatCardClock(resetAt, 'components.native-chat.usageLimitActions.resumeOnResetAt', true)
   const manualTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey, true)
   const manualTooltipTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey)
   const sameTime = scheduled !== null && scheduled.resetsAt === manualAt
@@ -158,9 +163,7 @@ export function NativeChatUsageLimitCard({
         : undefined,
       sameTime,
       actionable,
-      ...(view.usageLimitLimitedAccount !== undefined
-        ? { limitedAccount: view.usageLimitLimitedAccount }
-        : {})
+      limitedAccount
     },
     t
   )
@@ -181,6 +184,10 @@ export function NativeChatUsageLimitCard({
       restoreUsageLimitFocus(pending === 'slot' ? slotRef.current : null, moreRef.current)
     }
   }, [slotKey, detailsShown])
+
+  const shownClockAuto =
+    phase === 'waiting' ? clockAuto : phase === 'unknown' && scheduled ? scheduled : null
+  const showResumeMenu = Boolean(actions?.canAutoSwitch && localSetting && shownClockAuto !== null)
 
   const moreItems: UsageLimitMoreItem[] = [
     ...(actions?.handOff
@@ -229,7 +236,8 @@ export function NativeChatUsageLimitCard({
         ]
       : []),
     // In waiting, the pressed clock cancels when both times agree; otherwise More names the later one.
-    ...(scheduled && phase === 'waiting' && !sameTime
+    // When the clock opens the switch-or-reset menu, cancel lives inside that menu instead.
+    ...(scheduled && phase === 'waiting' && !sameTime && !showResumeMenu
       ? [
           {
             key: 'cancel',
@@ -257,9 +265,6 @@ export function NativeChatUsageLimitCard({
       : [])
   ]
 
-  const shownClockAuto =
-    phase === 'waiting' ? clockAuto : phase === 'unknown' && scheduled ? scheduled : null
-
   return (
     <NativeChatDockJoinedCardFrame data-native-chat-usage-card="">
       <div className="flex min-h-8 items-center gap-2 py-[5px] pr-2.5 pl-3.5">
@@ -281,7 +286,7 @@ export function NativeChatUsageLimitCard({
                 <TooltipTrigger asChild>
                   <span
                     className={
-                      view.usageLimitLimitedAccount === undefined
+                      limitedAccount === undefined
                         ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
                         : 'min-w-0 text-chat-foreground-faint tabular-nums'
                     }
@@ -296,7 +301,7 @@ export function NativeChatUsageLimitCard({
             ) : (
               <span
                 className={
-                  view.usageLimitLimitedAccount === undefined
+                  limitedAccount === undefined
                     ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
                     : 'min-w-0 text-chat-foreground-faint tabular-nums'
                 }
@@ -316,7 +321,11 @@ export function NativeChatUsageLimitCard({
                   <UsageLimitAutoContinueTool
                     auto={shownClockAuto}
                     autoTime={cancelAutoTime ?? autoTime}
+                    ownResetTime={ownResetTime}
+                    canAutoSwitch={showResumeMenu}
                     disabled={!actionable}
+                    closing={closing}
+                    portalOwnerId={portalOwnerId}
                   />
                 ) : null}
               </>

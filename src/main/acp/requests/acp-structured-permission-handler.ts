@@ -9,7 +9,7 @@ import type { AcpStructuredPrompts } from './acp-structured-prompts'
 /** A chat's permission answers: none while nobody can answer, Orca's own in full access, else the person's. */
 export function acpStructuredPermissionHandler(
   session: () => childState.AcpStructuredChild | null,
-  spec: AcpLaunchSpec,
+  _spec: AcpLaunchSpec,
   prompts: AcpStructuredPrompts
 ): AcpPermissionHandler {
   return (request, context) => {
@@ -32,8 +32,8 @@ export function acpStructuredPermissionHandler(
     // Do not auto-approve questions or permissions outside a confirmed full-access mode.
     if (
       fullAccessConfirmed &&
-      acpAnswersRequests(spec) &&
-      !spec.dialect.request?.('session/request_permission', request)
+      acpAnswersRequests(child.spec) &&
+      !child.spec.dialect.request?.('session/request_permission', request)
     ) {
       const allow = request.options.find((option) => option.kind === 'allow_once')
       if (allow) {

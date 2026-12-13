@@ -1,10 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeTestBot } from '../../../../../../shared/bots/bot.test-fixture'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { createWorkspaceTabCloseCommands } from './workspace-tab-close-commands'
+
+// The Home lock is checked before the close is written; this reads the window store's write.
+vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: false
+}))
 
 const HOME = 'folder:home'
 const bot = makeTestBot({ id: 'home-bot', folderWorkspaceId: 'home', chatSessionId: 'home-chat' })

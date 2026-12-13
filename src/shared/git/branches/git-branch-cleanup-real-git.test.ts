@@ -6,9 +6,11 @@ import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   branchHasNoUnmergedChangesOnAnyTarget,
+  branchHasNoUnmergedChangesWithLazyTargetRefresh,
   type GitBranchCleanupExec
 } from './git-branch-cleanup'
 import { GitCapabilityCache } from '../commands/git-capability-cache'
+import { createUnlandedProofMemo, UnlandedBranchProofs } from './git-branch-unlanded-memo'
 import { removeTree } from '../../file-write/windows-transient-lock-removal'
 import { endSubprocessStdin } from '../../process-streams/subprocess-stdin-write'
 
@@ -42,6 +44,45 @@ describe('branch cleanup with real Git', () => {
     await removeTree(root)
   })
 
+  // patch-id reads its diff from stdin; a conflicted merge-tree still reports its stdout.
+  const runGit: GitBranchCleanupExec = (args, options) =>
+    new Promise((resolve, reject) => {
+      const child = execFile('git', args, { cwd: remote }, (error, stdout) =>
+        error ? reject(Object.assign(error, { stdout })) : resolve({ stdout })
+      )
+      endSubprocessStdin(child.stdin, options?.stdin ?? '')
+    })
+
+  it('proves a squash of new and edited files after main adds a sibling', async () => {
+    await mkdir(join(remote, 'dir'))
+    await commit(remote, 'dir/edited')
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await writeFile(join(remote, 'dir/edited'), 'feature')
+    await commit(remote, 'dir/added')
+    await git(remote, ['commit', '-qam', 'feature edit'])
+    await git(remote, ['checkout', '-q', 'main'])
+    await git(remote, ['merge', '-q', '--squash', 'feature'])
+    await git(remote, ['commit', '-qm', 'squash feature'])
+    await commit(remote, 'dir/main-only')
+    const capabilities = new GitCapabilityCache()
+    capabilities.rememberSupported('merge-tree-write-tree')
+    let readWitness = false
+    const runGitWithWitness: GitBranchCleanupExec = (args, options) => {
+      readWitness ||= args[0] === 'ls-tree'
+      return runGit(args, options)
+    }
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGitWithWitness,
+        'feature',
+        ['refs/heads/main'],
+        capabilities
+      )
+    ).resolves.toBe(true)
+    expect(readWitness).toBe(true)
+  })
+
   it.each([
     ['proves a squash-merged branch that merged main and whose lines main rewrote', true],
     ['preserves the same branch when main never squashed it', false]
@@ -69,15 +110,6 @@ describe('branch cleanup with real Git', () => {
       await commit(remote, `after-${index}`)
     }
 
-    // patch-id reads its diff from stdin; a conflicted merge-tree still reports its stdout.
-    const runGit: GitBranchCleanupExec = (args, options) =>
-      new Promise((resolve, reject) => {
-        const child = execFile('git', args, { cwd: remote }, (error, stdout) =>
-          error ? reject(Object.assign(error, { stdout })) : resolve({ stdout })
-        )
-        endSubprocessStdin(child.stdin, options?.stdin ?? '')
-      })
-
     await expect(
       branchHasNoUnmergedChangesOnAnyTarget(
         runGit,
@@ -86,5 +118,102 @@ describe('branch cleanup with real Git', () => {
         new GitCapabilityCache()
       )
     ).resolves.toBe(squashed)
+  })
+
+  it('never remembers a "not landed" that a failed read produced', async () => {
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commit(remote, 'feature')
+    await git(remote, ['checkout', '-q', 'main'])
+    await git(remote, ['merge', '-q', '--squash', 'feature'])
+    await git(remote, ['commit', '-qm', 'squash feature'])
+    const capabilities = new GitCapabilityCache()
+    capabilities.rememberSupported('merge-tree-write-tree')
+    const proofs = new UnlandedBranchProofs()
+    const prove = (exec: GitBranchCleanupExec) =>
+      branchHasNoUnmergedChangesOnAnyTarget(
+        exec,
+        'feature',
+        ['refs/heads/main'],
+        capabilities,
+        createUnlandedProofMemo({
+          proofs,
+          scope: 'repo',
+          rereadScope: async () => 'repo',
+          runGit: exec,
+          capabilities
+        })
+      )
+    const failingGit: GitBranchCleanupExec = (args, options) =>
+      args[0] === 'rev-parse'
+        ? runGit(args, options)
+        : Promise.reject(Object.assign(new Error('fatal: unable to read'), { code: 128 }))
+
+    await expect(prove(failingGit)).resolves.toBe(false)
+    await expect(prove(runGit)).resolves.toBe(true)
+  })
+
+  it('bypasses a cached negative proof when a replacement ref changes history between passes with unchanged OIDs', async () => {
+    const baseOid = (await git(remote, ['rev-parse', 'HEAD'])).stdout.trim()
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commit(remote, 'feature')
+    const featureOid = (await git(remote, ['rev-parse', 'HEAD'])).stdout.trim()
+    await git(remote, ['checkout', '-q', 'main'])
+    await commit(remote, 'main-only')
+    const mainOid = (await git(remote, ['rev-parse', 'HEAD'])).stdout.trim()
+    const mergedTree = (
+      await git(remote, ['merge-tree', '--write-tree', mainOid, featureOid])
+    ).stdout.trim()
+    const replacementMainOid = (
+      await git(remote, [
+        'commit-tree',
+        mergedTree,
+        '-p',
+        baseOid,
+        '-p',
+        featureOid,
+        '-m',
+        'replace main with merge of feature'
+      ])
+    ).stdout.trim()
+
+    // Point a remote-tracking target at the exact same main OID via a local bare origin.
+    const origin = join(root, 'origin.git')
+    await git(root, ['init', '-q', '--bare', origin])
+    await git(remote, ['remote', 'add', 'origin', origin])
+    await git(remote, ['push', '-q', 'origin', 'main'])
+
+    const capabilities = new GitCapabilityCache()
+    capabilities.rememberSupported('merge-tree-write-tree')
+    const proofs = new UnlandedBranchProofs()
+    let currentScope: string | null = 'initial-scope'
+    let injectedReplace = false
+    const runGitInjectingReplaceOnFetch: GitBranchCleanupExec = async (args, options) => {
+      const result = await runGit(args, options)
+      if (args.includes('fetch')) {
+        await git(remote, ['replace', mainOid, replacementMainOid])
+        currentScope = null
+        injectedReplace = true
+      }
+      return result
+    }
+
+    const memo = createUnlandedProofMemo({
+      proofs,
+      scope: 'initial-scope',
+      rereadScope: async () => currentScope,
+      runGit: runGitInjectingReplaceOnFetch,
+      capabilities
+    })
+
+    await expect(
+      branchHasNoUnmergedChangesWithLazyTargetRefresh(
+        runGitInjectingReplaceOnFetch,
+        'feature',
+        ['HEAD', 'refs/remotes/origin/main'],
+        capabilities,
+        memo
+      )
+    ).resolves.toBe(true)
+    expect(injectedReplace).toBe(true)
   })
 })

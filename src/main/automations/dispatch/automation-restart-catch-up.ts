@@ -29,7 +29,7 @@ export function pickRestartCatchUpRuns(
   for (const automation of automations) {
     const run = newest.get(automation.id)
     // A dispatching row may already have reached its agent, so only an unclaimed row reruns.
-    if (run && run.status === 'pending' && automation.enabled && !automation.once) {
+    if (run && run.status === 'pending' && automation.enabled) {
       picked.set(automation.id, run)
     }
   }
@@ -38,7 +38,7 @@ export function pickRestartCatchUpRuns(
 
 /**
  * Launch the held row when it is still within Grace and no occurrence is due; leave it to the due
- * pass when that pass will pick this same occurrence; strand it otherwise.
+ * pass when that pass will pick this same occurrence now; strand it otherwise.
  */
 export function restartCatchUpDecision(input: {
   automation: Automation | undefined
@@ -47,27 +47,37 @@ export function restartCatchUpDecision(input: {
   wakeGateDelayMs: number
   /** The occurrence a due pass at `now` would run. */
   latestOccurrence: number | null
+  /** The held run's spread after its occurrence, which is not lateness. */
+  heldSpreadMs: number
 }): 'launch' | 'due' | 'strand' | 'settled' {
   const { automation, run } = input
   if (!run || run.status !== 'pending') {
     return 'settled'
   }
-  if (!automation || !automation.enabled || automation.once) {
+  if (!automation || !automation.enabled) {
     return 'strand'
+  }
+  if (automation.once) {
+    return 'launch'
   }
   if (
     missedBeyondGrace({
       automation,
       scheduledFor: run.scheduledFor,
       now: input.now,
-      wakeGateDelayMs: input.wakeGateDelayMs
+      wakeGateDelayMs: input.wakeGateDelayMs,
+      spreadMs: input.heldSpreadMs
     })
   ) {
     return 'strand'
   }
-  // A due occurrence starts this pass: the same one reuses this row, a newer one replaces it.
+  // A newer occurrence came, even one still in its spread: it replaces this row, so the held row
+  // never runs right before it. The same occurrence is the due pass's once its spread has passed.
   if (automation.nextRunAt <= input.now) {
-    return input.latestOccurrence === run.scheduledFor ? 'due' : 'strand'
+    if (input.latestOccurrence !== run.scheduledFor) {
+      return 'strand'
+    }
+    return automation.nextRunAt + input.heldSpreadMs <= input.now ? 'due' : 'launch'
   }
   return 'launch'
 }
@@ -85,15 +95,25 @@ export function holdRestartCatchUp(
   /** False when nothing strands the reconciled rows, so no owner hears they failed. */
   strands: boolean
 ): {
-  reconciled: AutomationRun[]
+  reconciled: readonly AutomationRun[]
   catchUp: RestartCatchUp | null
 } {
   const runs = store.listAutomationRuns()
+  if (!runs.some((run) => run.status === 'pending')) {
+    return { reconciled: runs, catchUp: null }
+  }
   const held = pickRestartCatchUpRuns(store.listAutomations(), runs)
-  const reconciled = runs.filter((run) => held.get(run.automationId)?.id !== run.id)
-  const stranded = new Set(
-    reconciled.filter((run) => strands && run.status === 'pending').map((run) => run.automationId)
-  )
+  const reconciled: AutomationRun[] = []
+  const stranded = new Set<string>()
+  for (const run of runs) {
+    if (held.get(run.automationId)?.id === run.id) {
+      continue
+    }
+    reconciled.push(run)
+    if (strands && run.status === 'pending') {
+      stranded.add(run.automationId)
+    }
+  }
   return {
     reconciled,
     catchUp: held.size > 0 || stranded.size > 0 ? { held, stranded } : null
@@ -156,7 +176,11 @@ function heldRunDecision(
       wakeGateDelayMs: pass.ctx.wakeGateDelayMs,
       latestOccurrence: automation
         ? pass.ctx.store.getLatestAutomationOccurrence(automation, pass.now)
-        : null
+        : null,
+      heldSpreadMs:
+        automation && run
+          ? pass.ctx.store.getAutomationScheduleSpreadMs(automation, run.scheduledFor)
+          : 0
     })
   } catch (error) {
     console.error('[automations] could not evaluate a schedule held across restart', error)

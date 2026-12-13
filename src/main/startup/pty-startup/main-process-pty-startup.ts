@@ -1,10 +1,18 @@
-import { installProviderProcessHost } from '../../provider-process/provider-process-spawn'
+import {
+  installProviderOwnerScope,
+  installProviderProcessHost
+} from '../../provider-process/provider-process-spawn'
+import {
+  initializeAppProviderOwnerScope,
+  wrapProviderOwnerInTerminalScope
+} from '../../daemon/process-scopes/terminal-scopes-runtime'
 import { configureKeptToolGrants } from '../../bots/tool-relay/kept-tool-grants'
 import {
-  adoptExistingLazyRelayClient,
+  adoptExistingLazyRelayClients,
   ensureLazyRelayClient
 } from '../../daemon/provider-relay/lazy-relay-daemon-host'
 import { installProviderRelayRoute } from '../../provider-relay/app-provider-relays'
+import { connectedRelayClient } from '../../provider-relay/provider-relay-connected-client'
 import { nativeChatIdleStopMs } from '../../../shared/native-chat/settings/native-chat-idle-stop'
 import { recordCodexMigrationPtySpawn } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { app } from 'electron'
@@ -14,6 +22,7 @@ import { classifyError } from '../../telemetry/classify-error'
 import { track } from '../../telemetry/client'
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
 import {
+  getCurrentDaemonLastAuthenticatedIdentity,
   getDaemonProvider,
   getDaemonEndpointFacts,
   getProviderProcessHostClient,
@@ -140,6 +149,9 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         // Desktop and serve share one per-machine restore budget (D1 Q1).
         spawnAdmission: resolveTerminalSpawnAdmissionMode()
       })
+      if (process.platform === 'linux' && !state.isServeMode) {
+        void initializeAppProviderOwnerScope(getDaemonEndpointFacts()?.pidPath ?? null)
+      }
       const { restartLocalTerminalsAfterElevation } =
         await import('../../windows/windows-administrator-restart')
       await restartLocalTerminalsAfterElevation(signal)
@@ -231,7 +243,18 @@ export function bindTerminalRuntimeStartupServices(
         if (!primary) {
           return null
         }
-        if (primary.getDaemonIdentity()?.providerSpawn) {
+        let identity = primary.getDaemonIdentity()
+        if (identity === null) {
+          const lastIdentity = getCurrentDaemonLastAuthenticatedIdentity()
+          if (lastIdentity !== null && !lastIdentity.providerSpawn) {
+            return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
+          }
+          identity = (await connectedRelayClient(primary))?.getDaemonIdentity() ?? null
+          if (identity === null && lastIdentity?.providerSpawn) {
+            return primary
+          }
+        }
+        if (identity?.providerSpawn) {
           return primary
         }
         return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
@@ -244,6 +267,12 @@ export function bindTerminalRuntimeStartupServices(
       }
     )
   }
+  if (process.platform === 'linux' && !state.isServeMode) {
+    // Agents this app launches itself join an unbound slice once the daemon's terminal slice exists.
+    installProviderOwnerScope((file, args, env) =>
+      wrapProviderOwnerInTerminalScope(file, args, env)
+    )
+  }
   // Chat agents run under the terminal daemon so they outlive a restart.
   if (!state.isServeMode) {
     installProviderRelayRoute({
@@ -253,20 +282,33 @@ export function bindTerminalRuntimeStartupServices(
         if (!primary) {
           return null
         }
-        if (primary.getDaemonIdentity()?.providerRelay) {
+        let identity = primary.getDaemonIdentity()
+        if (identity === null) {
+          const lastIdentity = getCurrentDaemonLastAuthenticatedIdentity()
+          if (lastIdentity !== null && !lastIdentity.providerRelay) {
+            return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
+          }
+          identity = (await connectedRelayClient(primary))?.getDaemonIdentity() ?? null
+          if (identity === null && lastIdentity?.providerRelay) {
+            return primary
+          }
+        }
+        if (identity?.providerRelay) {
           return primary
         }
         return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
       },
       all: async () => {
         await state.localPtyProviderStartupReady
-        const clients = getProviderRelayHostClients().filter(
-          (client) => client.getDaemonIdentity()?.providerRelay
-        )
-        const lazy = await adoptExistingLazyRelayClient(
+        // Preserve disconnected clients (reconnecting adapters and newer-protocol daemons) so liveness can connect them.
+        const clients = getProviderRelayHostClients().filter((client) => {
+          const identity = client.getDaemonIdentity()
+          return identity === null || identity.providerRelay === true
+        })
+        const lazyClients = await adoptExistingLazyRelayClients(
           getDaemonEndpointFacts()?.runtimeDir ?? null
         )
-        return lazy && !clients.includes(lazy) ? [lazy, ...clients] : clients
+        return [...lazyClients.filter((client) => !clients.includes(client)), ...clients]
       },
       appVersion: app.getVersion(),
       idleStopMs: () => nativeChatIdleStopMs(state.store?.getSettings()),

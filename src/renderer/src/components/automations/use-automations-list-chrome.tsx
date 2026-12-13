@@ -2,6 +2,11 @@ import { RailPageNav } from '@/components/rail-page/RailPageToolbar'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AutomationsPageController } from './use-automations-page-controller'
 
+/** The title and tab bands sit flush: spacing, not rules, separates them from the list below. */
+export const AUTOMATIONS_FLUSH_BAND_CLASS = 'border-b-0'
+/** The tab band over the list: a short gap stands in for its rule. */
+export const AUTOMATIONS_FLUSH_TABS_CLASS = 'mb-2 border-b-0'
+
 export function useAutomationsListChrome(controller: AutomationsPageController) {
   const t = useTranslate()
   const { local, list, navigation } = controller

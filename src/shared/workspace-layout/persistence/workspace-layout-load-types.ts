@@ -10,6 +10,7 @@ import type {
 import type { LayoutLoadChange } from './workspace-layout-load-report'
 import type { LayoutEditorView } from '../editor-tabs/layout-editor-view'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
+import type { HeldEmptyGroup } from '../tab-groups/held-empty-groups'
 
 export type WorkspaceLayoutLoadContext = {
   /** Mint missing or repeated group/tab IDs from a partition-unique seed identifying what they replace. */
@@ -20,6 +21,10 @@ export type WorkspaceLayoutLoadContext = {
   ptyGenerationOf?: (leafId: string) => number | undefined
   /** A workspace's editor tab views (main's, in memory: never saved); absent when it has none. */
   editorViewsOf?: (workspaceKey: string) => Readonly<Record<string, LayoutEditorView>> | undefined
+  /** A workspace's empty split groups (main's, in memory: never saved); absent when it has none. */
+  emptyGroupsOf?: (workspaceKey: string) => readonly HeldEmptyGroup[] | undefined
+  /** Workspaces holding empty groups, which a lone chooser may leave with no saved record. */
+  emptyGroupKeys?: () => readonly string[]
 }
 
 export type LoadedWorkspaceLayout = {
