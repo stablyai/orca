@@ -34297,7 +34297,9 @@
     "cliOnHost": "{{host}} の {{cli}}",
     "openInstructions": "更新手順を開く",
     "open": "開く",
-    "updateInstructions": "更新手順："
+    "updateInstructions": "更新手順：",
+    "waiting": "チームポリシーを待機中",
+    "managed": "チームが管理しています"
   },
   "backgroundWorkerPaused": {
     "title": "クラッシュが繰り返されたため、一部のバックグラウンド処理を一時停止しました",

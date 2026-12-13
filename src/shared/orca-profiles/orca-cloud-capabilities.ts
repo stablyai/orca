@@ -5,6 +5,8 @@ export type OrcaCloudCapabilityFlags = Record<string, boolean>
 export type OrcaCloudCapabilities = {
   flags: OrcaCloudCapabilityFlags
   refreshedAt: number
+  refreshedAtSource?: 'server' | 'fallback'
+  receivedAt?: number
   teamPolicy?: OrcaCloudTeamPolicy
   /** The web console's https origin, as auth advertises it (its ticket URLs land there). */
   consoleOrigin?: string

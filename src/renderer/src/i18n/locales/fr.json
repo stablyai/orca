@@ -34879,7 +34879,9 @@
     "cliOnHost": "{{cli}} sur {{host}}",
     "openInstructions": "Ouvrir les instructions de mise à jour",
     "open": "Ouvrir",
-    "updateInstructions": "Instructions de mise à jour :"
+    "updateInstructions": "Instructions de mise à jour :",
+    "waiting": "En attente de la politique de l’équipe",
+    "managed": "Géré par votre équipe"
   },
   "backgroundWorkerPaused": {
     "title": "Certaines tâches d'arrière-plan sont en pause après des plantages répétés",

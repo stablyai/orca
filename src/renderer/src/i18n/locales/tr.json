@@ -34321,7 +34321,9 @@
     "cliOnHost": "{{host}} üzerindeki {{cli}}",
     "openInstructions": "Güncelleme talimatlarını aç",
     "open": "Aç",
-    "updateInstructions": "Güncelleme talimatları:"
+    "updateInstructions": "Güncelleme talimatları:",
+    "waiting": "Ekip politikası bekleniyor",
+    "managed": "Ekibiniz tarafından yönetiliyor"
   },
   "wslDriveProject": {
     "label": "Git",

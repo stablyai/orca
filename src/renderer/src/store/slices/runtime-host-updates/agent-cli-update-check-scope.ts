@@ -8,6 +8,7 @@ import {
 import {
   agentCliUpdateRunsAfterCheck,
   sameAgentCliUpdates,
+  type AgentCliUpdateRun,
   type AgentCliUpdateHost
 } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 
@@ -27,6 +28,28 @@ function mergeByAgent<T extends { agent: AgentCliUpdateAgent }>(
   eligible.forEach((a) => byAgent.delete(a))
   incoming.forEach((e) => eligible.has(e.agent) && byAgent.set(e.agent, e))
   return AGENT_CLI_UPDATE_AGENTS.flatMap((a) => (byAgent.has(a) ? [byAgent.get(a)!] : []))
+}
+
+export function applyAgentCliRunAnswer(
+  host: AgentCliUpdateHost,
+  agent: AgentCliUpdateAgent,
+  failed: AgentCliUpdateRun | null,
+  updated: boolean
+): AgentCliUpdateHost {
+  if (failed) {
+    return { ...host, runs: { ...host.runs, [agent]: failed } }
+  }
+  const runs = { ...host.runs }
+  delete runs[agent]
+  if (!updated) {
+    return { ...host, runs }
+  }
+  return {
+    updates: host.updates.filter((update) => update.agent !== agent),
+    ...(host.channelLags?.length ? { channelLags: host.channelLags } : {}),
+    runs,
+    updated: { ...host.updated, [agent]: true }
+  }
 }
 
 export function applyAgentCliCheckAnswer(
