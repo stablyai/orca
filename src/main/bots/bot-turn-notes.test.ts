@@ -249,6 +249,7 @@ it('does not re-inject unchanged recent chats when active work changes or stays 
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
       getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db,
       listAutomationRuns: () => [],
       showAutomation: () => {
         throw new Error('none')
@@ -260,7 +261,6 @@ it('does not re-inject unchanged recent chats when active work changes or stays 
       botRecentChatsSection('Bot', recent, NOW, sessionAgent, previous),
     activeWork: (botId, scope, sessionAgent) =>
       readBotActiveWork(runtime(), botId, scope, sessionAgent),
-    endedTurns: async () => 0,
     bot: () => ({ shares: [KIM_SHARE] }),
     routeIdleItems: () => () => null
   })
@@ -302,8 +302,10 @@ it('does not re-inject unchanged recent chats when active work changes or stays 
   expect(turn1?.text).toContain('Owner invite delay')
   turn1?.given(TAKEN)
 
-  // Turn 2: nothing changed -> no-op (active work is not spuriously re-sent).
-  expect(await context.plan(OWNER_CHAT, hi, undefined)).toBeNull()
+  // Turn 2 still counts toward the owner reminder without repeating any text.
+  const turn2 = await context.plan(OWNER_CHAT, hi, undefined)
+  expect(turn2?.text).toBe('')
+  turn2?.given(TAKEN)
 
   // Turn 3: only active work changes -> injects active work without repeating recent chats.
   items.add(
@@ -342,6 +344,6 @@ it('does not re-inject unchanged recent chats when active work changes or stays 
   expect(retriedDrop?.text).toContain('no longer listed in recent chats')
   retriedDrop?.given(TAKEN)
 
-  // Next turn while still empty: no-op.
-  expect(await context.plan(OWNER_CHAT, hi, undefined)).toBeNull()
+  // Next turn while still empty: no repeated drop.
+  expect((await context.plan(OWNER_CHAT, hi, undefined))?.text).toBe('')
 })

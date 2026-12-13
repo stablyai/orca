@@ -137,6 +137,7 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     memory: null,
     memoryText: null,
     recentChats: null,
+    recentChatsSnapshot: null,
     idleItems: null,
     personTurns: null,
     firstRunRulesGiven: false,

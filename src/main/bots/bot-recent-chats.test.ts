@@ -133,14 +133,26 @@ describe('botRecentChatsSection', () => {
     expect(dropDiff?.text).not.toContain('chat:chat-1')
 
     // Remaining chat drops too -> notice once, then no-op while still empty.
-    const allDropped = botRecentChatsSection('Bot', [], now + 900_000, undefined, dropDiff?.snapshot)
+    const allDropped = botRecentChatsSection(
+      'Bot',
+      [],
+      now + 900_000,
+      undefined,
+      dropDiff?.snapshot
+    )
     expect(allDropped?.text).toContain('chat:chat-1  "Triage"  no longer listed in recent chats')
     expect(
       botRecentChatsSection('Bot', [], now + 1_200_000, undefined, allDropped?.snapshot)
     ).toBeNull()
 
     // Cold / reset (null previous) falls back to the full list.
-    const cold = botRecentChatsSection('Bot', [updatedTriage, release], now + 1_200_000, undefined, null)
+    const cold = botRecentChatsSection(
+      'Bot',
+      [updatedTriage, release],
+      now + 1_200_000,
+      undefined,
+      null
+    )
     expect(cold?.text).toContain('your other chats active in the last 48 h')
     expect(cold?.text).toContain('chat:chat-1')
     expect(cold?.text).toContain('chat:chat-2')
@@ -223,5 +235,92 @@ describe('botRecentChatsSection', () => {
     expect(afterReset?.text).toContain('your other chats active in the last 48 h')
     expect(afterReset?.text).toContain('chat:chat-a')
     expect(afterReset?.text).toContain('chat:chat-b')
+  })
+
+  it('resets recent-chat baseline after an in-place rewind while keeping it on ordinary turns', async () => {
+    let currentChats: BotRecentChat[] = [
+      chat('First reply', { id: 'chat-a', title: 'Alpha', lastActivityAt: now }),
+      chat('Still here', { id: 'chat-b', title: 'Beta', lastActivityAt: now - 60_000 })
+    ]
+    const seenPrevious: unknown[] = []
+    const context = createBotTurnContext(
+      { readText: async () => null, replaceText: async () => false, writeText: async () => false },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      async (_botId, _sessionId, previous) => {
+        seenPrevious.push(previous)
+        return botRecentChatsSection('Bot', currentChats, now, undefined, previous)
+      }
+    )
+    const hello: AgentJournalMessageItem = {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'hi' }]
+    }
+    context.launched(
+      'session-1',
+      'bot-1',
+      '/tmp/bot',
+      { soul: null, memory: null },
+      true,
+      { ...HELD_BOT_RULES },
+      false
+    )
+
+    // Turn 1: full list.
+    const turn1 = await context.plan('session-1', hello, HELD_BOT_RULES.recorded)
+    expect(turn1?.text).toContain('your other chats active in the last 48 h')
+    expect(turn1?.text).toContain('chat:chat-a')
+    expect(turn1?.text).toContain('chat:chat-b')
+    turn1?.given(TAKEN)
+
+    // Ordinary turn with only chat-a updated: keeps baseline and emits diff omitting chat-b.
+    currentChats = [{ ...currentChats[0], lastSaid: 'Alpha v2' }, currentChats[1]]
+    const ordinaryDiff = await context.plan('session-1', hello, HELD_BOT_RULES.recorded)
+    expect(ordinaryDiff?.text).toContain('unchanged chats omitted')
+    expect(ordinaryDiff?.text).toContain('chat:chat-a')
+    expect(ordinaryDiff?.text).toContain('Alpha v2')
+    expect(ordinaryDiff?.text).not.toContain('chat:chat-b')
+    ordinaryDiff?.given(TAKEN)
+
+    // In-place rewind (Codex drops rules receipt: held = null) with only chat-a changed:
+    // must pass a reset (null) snapshot and re-send the full list including unchanged chat-b.
+    currentChats = [{ ...currentChats[0], lastSaid: 'Alpha v3' }, currentChats[1]]
+    const afterRewind = await context.plan('session-1', hello, null)
+    expect(seenPrevious.at(-1)).toBeNull()
+    expect(afterRewind?.text).toContain('your other chats active in the last 48 h')
+    expect(afterRewind?.text).toContain('chat:chat-a')
+    expect(afterRewind?.text).toContain('Alpha v3')
+    expect(afterRewind?.text).toContain('chat:chat-b')
+    afterRewind?.given(TAKEN)
+
+    // Subsequent ordinary turn uses the post-rewind baseline again.
+    expect(await context.plan('session-1', hello, HELD_BOT_RULES.recorded)).toBeNull()
+    currentChats = [{ ...currentChats[0], lastSaid: 'Alpha v4' }, currentChats[1]]
+    const postRewindDiff = await context.plan('session-1', hello, HELD_BOT_RULES.recorded)
+    expect(postRewindDiff?.text).toContain('unchanged chats omitted')
+    expect(postRewindDiff?.text).toContain('Alpha v4')
+    expect(postRewindDiff?.text).not.toContain('chat:chat-b')
+    postRewindDiff?.given(TAKEN)
+
+    // In-place rewind when no chats changed still re-sends the full list (recentChats key reset).
+    const unchangedRewind = await context.plan('session-1', hello, null)
+    expect(seenPrevious.at(-1)).toBeNull()
+    expect(unchangedRewind?.text).toContain('your other chats active in the last 48 h')
+    expect(unchangedRewind?.text).toContain('chat:chat-a')
+    expect(unchangedRewind?.text).toContain('chat:chat-b')
+    unchangedRewind?.given(TAKEN)
+
+    // In-place rewind followed first by a launchUpdate (mail) turn still resets for the next plan turn.
+    const mailAfterRewind = await context.launchUpdate?.('session-1', hello, null)
+    mailAfterRewind?.given(TAKEN)
+    const personAfterMail = await context.plan('session-1', hello, HELD_BOT_RULES.recorded)
+    expect(seenPrevious.at(-1)).toBeNull()
+    expect(personAfterMail?.text).toContain('your other chats active in the last 48 h')
+    expect(personAfterMail?.text).toContain('chat:chat-a')
+    expect(personAfterMail?.text).toContain('chat:chat-b')
   })
 })

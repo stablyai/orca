@@ -174,13 +174,13 @@ export function createBotTurnContext(
       }
       const gen = compactions.get(sessionId) ?? 0
       update(sessionId, rewoundBotTurnFiles(stored, held))
-      const recorded = given.get(sessionId) ?? stored
-      const receiptVersion = record.version(stored.botId)
+      const current = given.get(sessionId) ?? stored
+      const receiptVersion = record.version(current.botId)
       const [entry, files, topics, unanswered] = await Promise.all([
-        relinked(sessionId, stored),
-        readBotHomeFiles(fs, stored.folder),
-        readTopics(stored.folder),
-        unansweredQuestionNote(sessionId, stored.botId, message, undefined, recorded).catch(
+        relinked(sessionId, current),
+        readBotHomeFiles(fs, current.folder),
+        readTopics(current.folder),
+        unansweredQuestionNote(sessionId, current.botId, message, undefined, current).catch(
           () => null
         )
       ])
@@ -230,15 +230,15 @@ export function createBotTurnContext(
       }
       const gen = compactions.get(sessionId) ?? 0
       update(sessionId, rewoundBotTurnFiles(stored, held))
-      const recorded = given.get(sessionId) ?? stored
-      const receiptVersion = record.version(stored.botId)
+      const current = given.get(sessionId) ?? stored
+      const receiptVersion = record.version(current.botId)
       const [entry, files, work, topics, recent, unanswered] = await Promise.all([
-        relinked(sessionId, stored),
-        readBotHomeFiles(fs, stored.folder),
+        relinked(sessionId, current),
+        readBotHomeFiles(fs, current.folder),
         workNote(sessionId, message).catch(() => null),
-        readTopics(stored.folder),
-        recentChats(stored.botId, sessionId, stored.recentChatsSnapshot).catch(() => null),
-        unansweredQuestionNote(sessionId, stored.botId, message, clientMessageId, recorded).catch(
+        readTopics(current.folder),
+        recentChats(current.botId, sessionId, current.recentChatsSnapshot).catch(() => null),
+        unansweredQuestionNote(sessionId, current.botId, message, clientMessageId, current).catch(
           () => null
         )
       ])
