@@ -153,14 +153,21 @@ final class ElementRecord {
     let index: Int
     let element: AXUIElement
     let localFrame: CGRect?
+    let role: String
+    let inWebArea: Bool
     let actions: [String]
     let signature: String
     let disabled: Bool
 
-    init(index: Int, element: AXUIElement, localFrame: CGRect?, actions: [String], signature: String, disabled: Bool) {
+    init(
+        index: Int, element: AXUIElement, localFrame: CGRect?, role: String, inWebArea: Bool,
+        actions: [String], signature: String, disabled: Bool
+    ) {
         self.index = index
         self.element = element
         self.localFrame = localFrame
+        self.role = role
+        self.inWebArea = inWebArea
         self.actions = actions
         self.signature = signature
         self.disabled = disabled
@@ -289,7 +296,6 @@ final class Provider {
     private var unfocusedTargetClick: UnfocusedTargetClick?
     /// Set by an AXPress on a toggle, with its value before the press, for the readback after the action's observation.
     private var pressedToggle: (element: AXUIElement, value: Int)?
-    private var clickedTextEntry: (element: AXUIElement, windowId: CGWindowID)?
     /// When this provider last asked each app process for its full accessibility tree.
     private var manualAccessibilityRequests: [pid_t: (launched: Date?, at: Date)] = [:]
     /// Per window and axis, whether AXScroll*ByPage moves the scroll bar opposite its name (#56322).
@@ -348,7 +354,6 @@ final class Provider {
         let params = isForegroundRequest(requestParams) ? try recoverRequestedWindow(params: requestParams) : requestParams
         unfocusedTargetClick = nil
         pressedToggle = nil
-        clickedTextEntry = nil
         // Why: after the delivery read, so a click that brought the app forward still reports foreground.
         defer {
             if let click = unfocusedTargetClick, let userFrontApp {
@@ -388,14 +393,6 @@ final class Provider {
         if action["verification"] == nil, let toggle = pressedToggle,
            ToggleClickReadback.changed(toggle.element, from: toggle.value, ax: AccessibilityClickReadback()) {
             action["verification"] = verifiedAction(property: "value")
-        }
-        if let entry = clickedTextEntry, entry.windowId == snapshot.windowId,
-           TextEntryClickFocus.missed(
-               entry.element,
-               observedFocus: focusedRecord(snapshot).map { CFEqual($0.element, entry.element) },
-               ax: AccessibilityClickReadback()
-           ) {
-            throw ProviderError.coded("accessibility_error", "the click was sent but the text field did not take keyboard focus; check get-app-state before typing")
         }
         // Why: measured after the settle reads, since apps that activate themselves on AXPress (Electron, sheet openers) do it a turn later.
         let frontAfter = frontmostObservation(of: app)
@@ -1223,17 +1220,21 @@ final class Provider {
             if !foreground {
                 try requireNoForegroundEffect(clickEffect(button: button, modifiers: modifiers, on: record.element))
             }
-            let readback = AccessibilityClickReadback()
+            let readback = AccessibilityClickReadback(appElement: AXUIElementCreateApplication(snapshot.app.pid))
             let plainClick = modifiers.isEmpty && count <= 1 && button == .left
-            let unselectedRow = plainClick && RowSelectionClick.isUnselectedRow(record.element, ax: readback)
-            let toggleValue = plainClick && !unselectedRow ? ToggleClickReadback.valueBeforePress(record.element, ax: readback) : nil
-            if modifiers.isEmpty,
+            let route = plainClick ? TextEntryClickFocus.route(
+                record.element, role: record.role, actions: record.actions, inWebArea: record.inWebArea, ax: readback
+            ) : .standard
+            if route == .focused {
+                return actionMetadata(path: "accessibility", actionName: "AXFocused")
+            }
+            let unselectedRow = route == .standard && plainClick && RowSelectionClick.isUnselectedRow(record.element, ax: readback)
+            let toggleValue = route == .standard && plainClick && !unselectedRow ? ToggleClickReadback.valueBeforePress(record.element, ax: readback) : nil
+            if route == .standard,
+               modifiers.isEmpty,
                count <= 1,
                button.hasAccessibilityAction,
                let actionName = try performClickAction(record: record, mouseButton: button) {
-                if plainClick, let entry = try TextEntryClickFocus.request(record.element, ax: readback) {
-                    clickedTextEntry = (entry, snapshot.windowId)
-                }
                 guard unselectedRow else {
                     pressedToggle = toggleValue.map { (record.element, $0) }
                     return actionMetadata(path: "accessibility", actionName: actionName)
@@ -1244,15 +1245,19 @@ final class Provider {
                     actionName: actionName
                 )
             }
-            if !foreground {
-                try requireBackgroundInputReachable(snapshot, input: "pointer click")
+            do {
+                if !foreground {
+                    try requireBackgroundInputReachable(snapshot, input: "pointer click")
+                }
+                let point = try pointerTarget(record, snapshot: snapshot)
+                unfocusedTargetClick = try clickPointer(at: point, button: button, count: count, modifiers: modifiers, snapshot: snapshot, foreground: foreground, element: record.element)
+            } catch let ProviderError.coded(code, message) where route == .pointer {
+                throw ProviderError.coded(code, "Focus or selection may already have changed. Pointer fallback: \(message)")
             }
-            let point = try pointerTarget(record, snapshot: snapshot)
-            unfocusedTargetClick = try clickPointer(at: point, button: button, count: count, modifiers: modifiers, snapshot: snapshot, foreground: foreground, element: record.element)
             guard unselectedRow else {
                 return actionMetadata(
                     path: "synthetic",
-                    fallbackReason: "actionUnsupported",
+                    fallbackReason: route == .pointer ? "focusNotTaken" : "actionUnsupported",
                     verification: unverifiedAction(reason: "synthetic_input")
                 )
             }
@@ -2806,9 +2811,40 @@ private func isSettable(_ element: AXUIElement, _ attribute: String) -> Bool {
 /// Once the app stops answering, later reads return nothing at once so a hung app costs one timeout, not dozens.
 private final class AccessibilityClickReadback: RowSelectionAccessibility, ToggleClickAccessibility, TextEntryClickAccessibility {
     private var unanswered = false
+    private let appElement: AXUIElement?
+
+    init(appElement: AXUIElement? = nil) {
+        self.appElement = appElement
+    }
 
     func role(of element: AXUIElement) -> String? {
         read(element, kAXRoleAttribute as String) as? String
+    }
+
+    func focusedElementIs(_ element: AXUIElement) -> Bool? {
+        guard let appElement, let value = read(appElement, kAXFocusedUIElementAttribute as String),
+              CFGetTypeID(value) == AXUIElementGetTypeID()
+        else { return nil }
+        return CFEqual(value, element)
+    }
+
+    func setFocused(_ element: AXUIElement) throws -> Bool {
+        guard !unanswered else { throw AccessibilityMessaging.unanswered("the focus read after the click") }
+        return try write(kAXFocusedAttribute as String, on: element, value: kCFBooleanTrue)
+    }
+
+    func valueLength(of element: AXUIElement) throws -> Int? {
+        let value = read(element, kAXValueAttribute as String) as? String
+        if unanswered { throw AccessibilityMessaging.unanswered("the text length read") }
+        return value?.utf16.count
+    }
+
+    func selectedTextRange(_ element: AXUIElement) -> CFRange? {
+        TextInput.selectedTextRange(element, read: read)
+    }
+
+    func collapseSelectionToEnd(_ element: AXUIElement, length: Int) -> Bool {
+        TextInput.setSelectedTextRange(element, CFRange(location: length, length: 0))
     }
 
     func toggleValue(of element: AXUIElement) -> Int? {
@@ -2817,15 +2853,6 @@ private final class AccessibilityClickReadback: RowSelectionAccessibility, Toggl
 
     func isSelected(_ element: AXUIElement) -> Bool? {
         read(element, kAXSelectedAttribute as String) as? Bool
-    }
-
-    func isFocused(_ element: AXUIElement) -> Bool? {
-        read(element, kAXFocusedAttribute as String) as? Bool
-    }
-
-    func setFocused(_ element: AXUIElement) throws {
-        guard !unanswered else { throw AccessibilityMessaging.unanswered("the focus read after the click") }
-        _ = try write(kAXFocusedAttribute as String, on: element, value: kCFBooleanTrue)
     }
 
     func parent(of element: AXUIElement) -> AXUIElement? {
@@ -3164,6 +3191,8 @@ private final class TreeRenderer {
             index: index,
             element: element,
             localFrame: localFrame,
+            role: role,
+            inWebArea: webAreaDepth != nil,
             actions: rawActions,
             signature: elementSignature(node),
             disabled: traits.contains("disabled")
@@ -3265,7 +3294,11 @@ extension TreeRenderer {
         )
         let renumbered = Dictionary(uniqueKeysWithValues: zip(walked.map(\.index), assignment.indexes))
         records = Dictionary(uniqueKeysWithValues: zip(walked, assignment.indexes).map { record, index in
-            (index, ElementRecord(index: index, element: record.element, localFrame: record.localFrame, actions: record.actions, signature: record.signature, disabled: record.disabled))
+            (index, ElementRecord(
+                index: index, element: record.element, localFrame: record.localFrame,
+                role: record.role, inWebArea: record.inWebArea, actions: record.actions,
+                signature: record.signature, disabled: record.disabled
+            ))
         })
         lines = lines.map { StableElementIndexes.renumber(line: $0, indexes: renumbered) }
         focusedElementId = focusedElementId.flatMap { renumbered[$0] }
@@ -4226,10 +4259,10 @@ private enum TextInput {
         return verifiedAction(property: "selection")
     }
 
-    private static func selectedTextRange(_ element: AXUIElement) -> CFRange? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &value) == .success,
-              let value,
+    static func selectedTextRange(
+        _ element: AXUIElement, read: (AXUIElement, String) -> CFTypeRef? = rawAttributeValue
+    ) -> CFRange? {
+        guard let value = read(element, kAXSelectedTextRangeAttribute as String),
               CFGetTypeID(value) == AXValueGetTypeID()
         else {
             return nil
@@ -4242,7 +4275,7 @@ private enum TextInput {
     }
 
     @discardableResult
-    private static func setSelectedTextRange(_ element: AXUIElement, _ range: CFRange) -> Bool {
+    static func setSelectedTextRange(_ element: AXUIElement, _ range: CFRange) -> Bool {
         var mutableRange = range
         guard let value = AXValueCreate(.cfRange, &mutableRange) else {
             return false
