@@ -129,76 +129,62 @@ describe('createCachedRangeReader', () => {
   })
 })
 
+const makeSeg = (
+  index: number,
+  kf: number,
+  startSec: number,
+  endSec: number,
+  videoStart: number,
+  videoEnd: number
+): Mp4Segment => ({
+  index,
+  keyframeSegmentIndex: kf,
+  startsWithKeyframe: index === kf,
+  startSec,
+  endSec,
+  videoStart,
+  videoEnd,
+  audioStart: 0,
+  audioEnd: 0
+})
+
 describe('mobile-media-source-buffer invariants', () => {
   it('realigns nextSegIndex to the buffered end when seeking backward into an already-buffered range', () => {
-    const segments: Mp4Segment[] = [0, 1, 2, 3, 4].map((index) => ({
-      index,
-      keyframeSegmentIndex: index,
-      startsWithKeyframe: true,
-      startSec: index * 2,
-      endSec: (index + 1) * 2,
-      videoStart: index * 60,
-      videoEnd: (index + 1) * 60,
-      audioStart: 0,
-      audioEnd: 0
-    }))
-    const buffered = {
-      length: 2,
-      start: (i: number) => (i === 0 ? 0 : 8),
-      end: (i: number) => (i === 0 ? 4 : 10)
+    const segments = [0, 1, 2, 3, 4].map((i) =>
+      makeSeg(i, i, i * 2, (i + 1) * 2, i * 60, (i + 1) * 60)
+    )
+    const sb = {
+      buffered: {
+        length: 2,
+        start: (i: number) => (i === 0 ? 0 : 8),
+        end: (i: number) => (i === 0 ? 4 : 10)
+      }
     }
-    const sb = { buffered }
-    // Seeking to t=1s inside [0..4s] must schedule segment 2 (4..6s), not stay at tail (segment 5).
     expect(resolveSeekSegmentIndex(segments, sb, 1, 4)).toBe(2)
-    // Seeking to unbuffered t=5s schedules segment 2 (4..6s).
     expect(resolveSeekSegmentIndex(segments, sb, 5, 4)).toBe(2)
-    // Seeking to 200ms before mid-timeline buffered [8..10s] must NOT treat t=7.8s as buffered.
     expect(resolveSeekSegmentIndex(segments, sb, 7.8, 4)).toBe(3)
-    // Mid-GOP non-keyframe continuation is allowed only when the prior append was contiguous (seg 1 -> seg 2).
-    const midGop: Mp4Segment[] = segments.map((s) =>
+    const midGop = segments.map((s) =>
       s.index === 1 || s.index === 2
         ? { ...s, startsWithKeyframe: false, keyframeSegmentIndex: 0 }
         : s
     )
     expect(resolveSeekSegmentIndex(midGop, sb, 1, 1)).toBe(2)
     expect(resolveSeekSegmentIndex(midGop, sb, 1, 4)).toBe(0)
-    // Negative ctts (-0.1s) shifts seg 1 [2..4s] to PTS [1.9..3.9s]; seeking inside [0..3.9s] must advance to seg 2.
-    const negDts = new Float64Array(300)
-    const negCtts = new Int32Array(300).fill(-100)
-    const negDurs = new Uint32Array(300).fill(33)
-    for (let i = 0; i < 300; i += 1) {
-      negDts[i] = Math.floor((i * 2000) / 60)
+    const negTrack = {
+      timescale: 1000,
+      sampleDts: Float64Array.from({ length: 300 }, (_, i) => Math.floor((i * 2000) / 60)),
+      sampleCtts: new Int32Array(300).fill(-100),
+      sampleDurations: new Uint32Array(300).fill(33)
     }
     const shiftedSb = { buffered: { length: 1, start: () => 0, end: () => 3.9 } }
-    expect(
-      resolveSeekSegmentIndex(segments, shiftedSb, 1, 1, {
-        timescale: 1000,
-        sampleDts: negDts,
-        sampleCtts: negCtts,
-        sampleDurations: negDurs
-      })
-    ).toBe(2)
+    expect(resolveSeekSegmentIndex(segments, shiftedSb, 1, 1, negTrack)).toBe(2)
     // B-frame reorder gap across seg 1 -> seg 2: seg 1 ends at PTS 0.52s while [0.36..0.48s] lives in seg 2.
-    const reorderedPts = [
-      0, 120, 40, 80, 240, 160, 200, 360, 280, 320, 480, 400, 440, 600, 520, 560
+    const pts = [0, 120, 40, 80, 240, 160, 200, 360, 280, 320, 480, 400, 440, 600, 520, 560]
+    const reorderedSegs = [
+      makeSeg(0, 0, 0, 0.24, 0, 6),
+      makeSeg(1, 0, 0.24, 0.44, 6, 11),
+      makeSeg(2, 0, 0.44, 0.64, 11, 16)
     ]
-    const reorderedDts = Float64Array.from(reorderedPts, (_, i) => i * 40)
-    const reorderedCtts = Int32Array.from(reorderedPts, (pts, i) => pts - i * 40)
-    const reorderedSegs: Mp4Segment[] = [
-      [0, 6],
-      [6, 11],
-      [11, 16]
-    ].map(([videoStart, videoEnd], index) => ({
-      index,
-      keyframeSegmentIndex: 0,
-      startsWithKeyframe: index === 0,
-      startSec: videoStart! * 0.04,
-      endSec: videoEnd! * 0.04,
-      videoStart: videoStart!,
-      videoEnd: videoEnd!,
-      audioStart: 0,
-      audioEnd: 0
-    }))
     const gappedSb = {
       buffered: {
         length: 2,
@@ -209,8 +195,8 @@ describe('mobile-media-source-buffer invariants', () => {
     expect(
       resolveSeekSegmentIndex(reorderedSegs, gappedSb, 0.05, 1, {
         timescale: 1000,
-        sampleDts: reorderedDts,
-        sampleCtts: reorderedCtts,
+        sampleDts: Float64Array.from(pts, (_, i) => i * 40),
+        sampleCtts: Int32Array.from(pts, (p, i) => p - i * 40),
         sampleDurations: new Uint32Array(16).fill(40)
       })
     ).toBe(2)
@@ -220,29 +206,28 @@ describe('mobile-media-source-buffer invariants', () => {
     const ac = new AbortController()
     ac.abort()
     const noop = () => {}
-    const sb = { updating: true, addEventListener: noop, removeEventListener: noop }
-    await expect(waitSourceBufferUpdate(sb, ac.signal)).rejects.toThrow('Media stream aborted.')
+    await expect(
+      waitSourceBufferUpdate(
+        { updating: true, addEventListener: noop, removeEventListener: noop },
+        ac.signal
+      )
+    ).rejects.toThrow('Media stream aborted.')
   })
 
   it('never evicts the playhead GOP when keyframes are far apart', () => {
-    // 16.7s GOP split across 3s segments: keyframes only at segments 0 (0s) and 5 (16.7s).
-    const longGop: Mp4Segment[] = [0, 1, 2, 3, 4, 5, 6].map((index) => ({
-      index,
-      keyframeSegmentIndex: index < 5 ? 0 : 5,
-      startsWithKeyframe: index === 0 || index === 5,
-      startSec: index < 5 ? index * 3.34 : 16.7 + (index - 5) * 3.34,
-      endSec: index < 5 ? (index + 1) * 3.34 : 16.7 + (index - 4) * 3.34,
-      videoStart: index * 50,
-      videoEnd: (index + 1) * 50,
-      audioStart: 0,
-      audioEnd: 0
-    }))
-    // At t=13s, playhead is still inside GOP 0 [0..16.7s]: neither normal (10s) nor aggressive (2s) may evict.
+    const longGop = [0, 1, 2, 3, 4, 5, 6].map((i) =>
+      makeSeg(
+        i,
+        i < 5 ? 0 : 5,
+        i < 5 ? i * 3.34 : 16.7 + (i - 5) * 3.34,
+        i < 5 ? (i + 1) * 3.34 : 16.7 + (i - 4) * 3.34,
+        i * 50,
+        (i + 1) * 50
+      )
+    )
     expect(keyframeAlignedEvictEnd(longGop, 13, 10)).toBe(0)
     expect(keyframeAlignedEvictEnd(longGop, 13, 2)).toBe(0)
-    // At t=28s (inside GOP 1 [16.7..]), evict cleanly stops right before the 16.7s keyframe.
     expect(keyframeAlignedEvictEnd(longGop, 28, 10)).toBeCloseTo(16.699, 3)
-    // Negative ctts (-0.1s) shifts the 16.7s keyframe's presentation time to 16.6s; cutoff must stay below 16.6s.
     const dts = new Float64Array(350)
     for (const seg of longGop) {
       const spanMs = (seg.endSec - seg.startSec) * 1000
@@ -252,13 +237,12 @@ describe('mobile-media-source-buffer invariants', () => {
     }
     const ctts = new Int32Array(350)
     ctts[250] = -100
-    const durs = new Uint32Array(350).fill(67)
     expect(
       keyframeAlignedEvictEnd(longGop, 28, 10, {
         timescale: 1000,
         sampleDts: dts,
         sampleCtts: ctts,
-        sampleDurations: durs
+        sampleDurations: new Uint32Array(350).fill(67)
       })
     ).toBeCloseTo(16.599, 3)
   })
