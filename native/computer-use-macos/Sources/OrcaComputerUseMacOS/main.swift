@@ -4313,6 +4313,7 @@ private final class PermissionRuntime: NSObject, NSApplicationDelegate {
             terminateWhenDragAssistantCloses: initialPermission != nil
         )
         if let initialPermission {
+            windowController?.showWindow(nil)
             windowController?.openPermission(initialPermission)
         } else {
             windowController?.showWindow(nil)
@@ -4588,14 +4589,6 @@ private final class PermissionView: NSView {
         addSubview(stack)
         contentStack = stack
 
-        let icon = NSImageView(image: NSWorkspace.shared.icon(forFile: appURL.path))
-        icon.imageScaling = .scaleProportionallyUpOrDown
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: 58),
-            icon.heightAnchor.constraint(equalToConstant: 58)
-        ])
-
         let missingPermissions = permissionStatus.map { snapshot in
             PermissionKind.allCases.filter { !$0.isGranted(in: snapshot) }
         } ?? []
@@ -4619,14 +4612,21 @@ private final class PermissionView: NSView {
         subtitle.alignment = .center
         subtitle.maximumNumberOfLines = 3
 
-        let header = NSStackView(views: [icon, title, subtitle])
+        let appCard = DraggableAppTile(appURL: appURL, isDraggable: !checking && !ready)
+        appCard.translatesAutoresizingMaskIntoConstraints = false
+
+        let header = NSStackView(views: [title, subtitle, appCard])
         header.orientation = .vertical
         header.alignment = .centerX
         header.spacing = 6
         header.translatesAutoresizingMaskIntoConstraints = false
         stack.addArrangedSubview(header)
-        header.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        subtitle.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -10).isActive = true
+        NSLayoutConstraint.activate([
+            header.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            subtitle.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -10),
+            appCard.widthAnchor.constraint(equalTo: header.widthAnchor),
+            appCard.heightAnchor.constraint(equalToConstant: 42)
+        ])
 
         if checking {
             let progress = NSProgressIndicator()
@@ -5165,11 +5165,13 @@ private final class PermissionDragAssistantView: NSView {
 
 private final class DraggableAppTile: NSView, NSDraggingSource {
     private let appURL: URL
+    private let isDraggable: Bool
 
     override var mouseDownCanMoveWindow: Bool { false }
 
-    init(appURL: URL) {
+    init(appURL: URL, isDraggable: Bool = true) {
         self.appURL = appURL
+        self.isDraggable = isDraggable
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 12
@@ -5183,7 +5185,16 @@ private final class DraggableAppTile: NSView, NSDraggingSource {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        isDraggable
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
     override func mouseDragged(with event: NSEvent) {
+        guard isDraggable else { return }
         let item = NSPasteboardItem()
         item.setString(appURL.absoluteString, forType: .fileURL)
         item.setString(appURL.path, forType: .string)
