@@ -47,12 +47,11 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
     if (move.kind !== 'reorder') {
       throw new Error('renderer_unavailable')
     }
-    const hostTabId = this.resolveMobileSessionHostTabId(snapshot, move.tabId)
-    if (!hostTabId) {
-      throw new Error('tab_not_found')
-    }
-    const targetGroup = this.requireHeadlessTargetGroup(snapshot, move.targetGroupId)
+    const { hostTabId, targetGroup } = this.requireGroupedMobileSessionMoveTarget(snapshot, move)
     const tabOrder = this.normalizeMobileSessionTabOrder(snapshot, targetGroup, move.tabOrder)
+    if (!tabOrder.includes(hostTabId)) {
+      throw new Error('invalid_tab_order')
+    }
     const orderIndexByParentTabId = new Map(tabOrder.map((tabId, index) => [tabId, index]))
     const nextTabs = [...snapshot.tabs].sort((a, b) => {
       const aParent = a.type === 'terminal' ? a.parentTabId : a.id
@@ -87,12 +86,7 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
     snapshot: RuntimeMobileSessionTabsSnapshot,
     move: Extract<RuntimeMobileSessionTabMove, { kind: 'split' }>
   ): RuntimeMobileSessionTabMoveResult {
-    const hostTabId = this.resolveMobileSessionHostTabId(snapshot, move.tabId)
-    if (!hostTabId) {
-      throw new Error('tab_not_found')
-    }
-    this.requireHeadlessTargetGroup(snapshot, move.targetGroupId)
-    this.requireHeadlessGroupedTab(snapshot, hostTabId)
+    const { hostTabId } = this.requireGroupedMobileSessionMoveTarget(snapshot, move)
     const split = buildHeadlessTabGroupSplit({
       groups: snapshot.tabGroups ?? [],
       layout: snapshot.tabGroupLayout,
@@ -128,12 +122,7 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
     snapshot: RuntimeMobileSessionTabsSnapshot,
     move: Extract<RuntimeMobileSessionTabMove, { kind: 'move-to-group' }>
   ): RuntimeMobileSessionTabMoveResult {
-    const hostTabId = this.resolveMobileSessionHostTabId(snapshot, move.tabId)
-    if (!hostTabId) {
-      throw new Error('tab_not_found')
-    }
-    this.requireHeadlessTargetGroup(snapshot, move.targetGroupId)
-    this.requireHeadlessGroupedTab(snapshot, hostTabId)
+    const { hostTabId } = this.requireGroupedMobileSessionMoveTarget(snapshot, move)
     const moved = buildHeadlessTabGroupMove({
       groups: snapshot.tabGroups ?? [],
       layout: snapshot.tabGroupLayout,
@@ -161,29 +150,24 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
     return { moved: true }
   }
 
-  // Builders return null for missing targets and legitimate no-ops; only no-ops succeed.
-  protected requireHeadlessTargetGroup(
+  // Verify tab and target against sanitized groups so ungrouped or unlisted tabs never no-op as moved.
+  protected requireGroupedMobileSessionMoveTarget(
     snapshot: RuntimeMobileSessionTabsSnapshot,
-    targetGroupId: string
-  ): RuntimeMobileSessionTabGroup {
-    const targetGroup = this.toMobileSessionTabsResult(snapshot).tabGroups?.find(
-      (group) => group.id === targetGroupId
-    )
+    move: Pick<RuntimeMobileSessionTabMove, 'tabId' | 'targetGroupId'>
+  ): { hostTabId: string; targetGroup: RuntimeMobileSessionTabGroup } {
+    const hostTabId = this.resolveMobileSessionHostTabId(snapshot, move.tabId)
+    if (!hostTabId) {
+      throw new Error('tab_not_found')
+    }
+    const publicGroups = this.toMobileSessionTabsResult(snapshot).tabGroups
+    if (!publicGroups?.some((group) => group.tabOrder.includes(hostTabId))) {
+      throw new Error('tab_not_found')
+    }
+    const targetGroup = publicGroups.find((group) => group.id === move.targetGroupId)
     if (!targetGroup) {
       throw new Error('target_group_not_found')
     }
-    return targetGroup
-  }
-
-  // A row no group lists (e.g. a desktop-drawn browser tab) has no place to move from;
-  // the builders return null for it too, so refuse it instead of answering a no-op.
-  protected requireHeadlessGroupedTab(
-    snapshot: RuntimeMobileSessionTabsSnapshot,
-    hostTabId: string
-  ): void {
-    if (!(snapshot.tabGroups ?? []).some((group) => group.tabOrder.includes(hostTabId))) {
-      throw new Error('tab_not_found')
-    }
+    return { hostTabId, targetGroup }
   }
 
   // Persist headless groups across rebuilds; obsolete when group moves become layout commands.
