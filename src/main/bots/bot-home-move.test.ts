@@ -325,8 +325,15 @@ it.each(['retry', 'rollback'])(
     }
     changeBotToolCredentials(host.home, new Map([['keeper', credential]]))
     let interrupt = true
+    const registrations: string[] = []
     const migratingHost = {
       ...host,
+      changed: () => {
+        registrations.push(
+          host.store.getFolderWorkspaces().find((row) => row.id === host.bot.folderWorkspaceId)!
+            .folderPath
+        )
+      },
       quiesce: async (_bot: unknown, homes: readonly string[] = []) => {
         const pins: string[] = JSON.parse(readFileSync(chatPinsPath, 'utf8'))
         expect(pins.every((pin) => homes.includes(pin))).toBe(true)
@@ -350,13 +357,14 @@ it.each(['retry', 'rollback'])(
     ).rejects.toThrow('Synthetic transient chat pin write failure')
     expect((await readBotHomeMoveJournal(host.root))?.phase).toBe('renamed')
     expect(host.store.getBots().find((row) => row.id === host.bot.id)?.folder).toBe('after')
+    expect(registrations).toEqual([after])
     expect(JSON.parse(readFileSync(chatPinsPath, 'utf8'))).toEqual([after, host.home])
     expect(readBotToolCredential(after, 'keeper')).toEqual(credential)
 
     await closeTestStores()
     const reopened = createStore()
     await moveBotHome(
-      { ...migratingHost, store: reopened },
+      { ...migratingHost, store: reopened, changed: () => {} },
       {
         botId: host.bot.id,
         ...(recovery === 'rollback' ? { rollback: true } : { folder: 'after' })
@@ -414,4 +422,50 @@ it('keeps recovery available when the new credential copy is visible but its syn
   expect(await readBotHomeMoveJournal(host.root)).toMatchObject({ phase: 'prepared' })
   await moveBotHome(host, input)
   expect(await readBotHomeMoveJournal(host.root)).toBeNull()
+})
+
+it('rolls back just the staged tool copy when an unrelated folder wins the rename race', async () => {
+  const host = await fixture()
+  const botId = host.bot.id
+  const after = join(host.root, 'after')
+  const saved = { url: 'https://synthetic.invalid', headers: { authorization: 'SYNTHETIC_ONLY' } }
+  changeBotToolCredentials(host.home, new Map([['keeper', saved]]))
+  const sync = durableStorage.bestEffortFsyncDirectory
+  const race = vi
+    .spyOn(durableStorage, 'bestEffortFsyncDirectory')
+    .mockImplementation(async (dir) => {
+      if (dir === join(testState.dir, 'sealed-tools')) {
+        mkdirSync(after)
+        writeFileSync(join(after, 'owner'), 'unrelated')
+      }
+      await sync(dir)
+    })
+  try {
+    await expect(moveBotHome(host, { botId, folder: 'after' })).rejects.toThrow(/already exists/)
+  } finally {
+    race.mockRestore()
+  }
+  expect(await readBotHomeMoveJournal(host.root)).toMatchObject({ phase: 'credentials' })
+  const changed = vi.fn()
+  await moveBotHome({ ...host, changed }, { botId, rollback: true })
+  expect(changed).not.toHaveBeenCalled()
+  expect(readFileSync(join(after, 'owner'), 'utf8')).toBe('unrelated')
+  expect(readBotToolCredential(host.home, 'keeper')).toEqual(saved)
+  expect(() => readBotToolCredential(after, 'keeper')).toThrow('This bot home moved')
+  expect(await readBotHomeMoveJournal(host.root)).toBeNull()
+})
+
+it('refuses oversized rebased commands before publishing a credential copy', async () => {
+  const host = await fixture()
+  const folder = 'x'.repeat(80)
+  const command = `${host.home}/${'x'.repeat(1023 - host.home.length)}`
+  mkdirSync(join(host.home, '.orca'), { recursive: true })
+  writeFileSync(
+    botToolsPath(host.home),
+    JSON.stringify({ version: 1, servers: [{ name: 'local', command, args: [] }] })
+  )
+  await readBotToolsSnapshot(host.home)
+  await expect(moveBotHome(host, { botId: host.bot.id, folder })).rejects.toThrow(/short(er|en)/i)
+  expect(await readBotHomeMoveJournal(host.root)).toBeNull()
+  expect(() => readFileSync(botToolCredentialsPath(join(host.root, folder)))).toThrow(/ENOENT/)
 })

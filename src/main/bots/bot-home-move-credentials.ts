@@ -155,10 +155,17 @@ export async function prepareBotToolCredentialsMove(
 }
 
 /** Before cutover, keep the original active entries; after cutover, stage a reverse migration. */
-export async function prepareBotToolCredentialsRollback(from: string, to: string) {
+export async function prepareBotToolCredentialsRollback(
+  from: string,
+  to: string,
+  { stagedOnly = false } = {}
+) {
   const original = await readHomeCredentials(from)
   const destination = await readHomeCredentials(to)
   if (retiredBotToolHome(original) !== null) {
+    if (stagedOnly) {
+      throw new Error('The original tool home was retired; recovery needs review.')
+    }
     return prepareBotToolCredentialsMove(to, from, true)
   }
   if (destination === null || retiredBotToolHome(destination) !== null) {
@@ -166,10 +173,10 @@ export async function prepareBotToolCredentialsRollback(from: string, to: string
   }
   const source = opened(from, original)
   const target = opened(to, destination)
-  if (matchesCopy(target, source)) {
+  if (!stagedOnly && matchesCopy(target, source)) {
     return prepareBotToolCredentialsMove(to, from, true)
   }
-  if (!matchesCopy(source, target, true)) {
+  if (!matchesCopy(source, target, !stagedOnly)) {
     throw new Error('The saved tools changed during the move; recovery needs review.')
   }
   return {

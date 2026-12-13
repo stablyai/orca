@@ -2,6 +2,7 @@ import {
   mkdtemp,
   mkdir,
   readFile,
+  readdir,
   readlink,
   realpath,
   rename,
@@ -42,6 +43,7 @@ it('rebases Windows stdio paths across separator and case variants without touch
     JSON.stringify({
       servers: [
         {
+          name: 'local',
           command: 'C:/Users/owner/bots/before/tool.exe',
           args: [
             '--config=c:/users/OWNER/bots/before/config.json',
@@ -59,6 +61,7 @@ it('rebases Windows stdio paths across separator and case variants without touch
     'win32'
   )
   expect(JSON.parse(await readFile(botToolsPath(home), 'utf8')).servers[0]).toEqual({
+    name: 'local',
     command: 'C:\\Users\\owner\\bots\\after\\tool.exe',
     args: [
       '--config=C:\\Users\\owner\\bots\\after\\config.json',
@@ -110,5 +113,58 @@ it('accepts a repaired per-skill link when the normal sync replaces its parent w
   await rebaseMovedBotOwnSkills(moved, home)
   expect(await realpath(join(moved, '.claude', 'skills', 'keeper'))).toBe(
     join(moved, 'skills', 'keeper')
+  )
+})
+
+it.each(['retry', 'rollback'])(
+  'recovers interrupted junction artifacts on %s and retains them when linking is refused',
+  async (mode) => {
+    const { home, root } = await fixture()
+    await mkdir(join(home, 'skills'))
+    await mkdir(join(home, '.claude'))
+    const moved = join(root, 'after')
+    await rename(home, moved)
+    const parent = join(moved, '.claude')
+    const backup = join(parent, 'skills.orca-home-move-11111111-1111-4111-8111-111111111111')
+    const staged = join(parent, 'skills.orca-home-move-22222222-2222-4222-8222-222222222222')
+    await symlink(join(home, 'skills'), backup, linkType)
+    await symlink(join(moved, 'skills'), staged, linkType)
+    const goal = mode === 'retry' ? moved : home
+    const previous = mode === 'retry' ? home : moved
+    if (mode === 'rollback') {
+      await rename(moved, home)
+    }
+    const goalParent = join(goal, '.claude')
+    vi.mocked(fsPromises.symlink).mockRejectedValueOnce(new Error('skill link denied'))
+    await expect(rebaseMovedBotOwnSkills(goal, previous)).rejects.toThrow('skill link denied')
+    expect(
+      (await readdir(goalParent)).filter((name) => name.includes('.orca-home-move-'))
+    ).toHaveLength(2)
+    await rebaseMovedBotOwnSkills(goal, previous)
+    expect(await realpath(join(goalParent, 'skills'))).toBe(join(goal, 'skills'))
+    expect((await readdir(goalParent)).filter((name) => name.includes('.orca-home-move-'))).toEqual(
+      []
+    )
+  }
+)
+
+it('recovers per-skill artifacts without removing unrelated files or external links', async () => {
+  const { home, root } = await fixture()
+  await mkdir(join(home, 'skills', 'keeper'), { recursive: true })
+  await mkdir(join(home, '.agents', 'skills'), { recursive: true })
+  const moved = join(root, 'after')
+  await rename(home, moved)
+  const parent = join(moved, '.agents', 'skills')
+  const backup = join(parent, 'keeper.orca-home-move-11111111-1111-4111-8111-111111111111')
+  const unrelated = join(parent, 'external.orca-home-move-22222222-2222-4222-8222-222222222222')
+  await symlink(join(home, 'skills', 'keeper'), backup, linkType)
+  await symlink(root, unrelated, linkType)
+  await writeFile(join(parent, 'owner.txt'), 'preserve')
+  await rebaseMovedBotOwnSkills(moved, home)
+  expect(await realpath(join(parent, 'keeper'))).toBe(join(moved, 'skills', 'keeper'))
+  expect(await readlink(unrelated)).toBe(root)
+  expect(await readFile(join(parent, 'owner.txt'), 'utf8')).toBe('preserve')
+  expect(await readdir(parent)).not.toContain(
+    'keeper.orca-home-move-11111111-1111-4111-8111-111111111111'
   )
 })

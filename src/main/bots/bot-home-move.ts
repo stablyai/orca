@@ -41,7 +41,12 @@ type MoveHost = {
   changed: () => void
 }
 
-async function ownedHome(root: string, folder: string, botId: string): Promise<boolean> {
+async function ownedHome(
+  root: string,
+  folder: string,
+  botId: string,
+  allowForeign = false
+): Promise<boolean> {
   const path = join(root, folder)
   if (!(await botHomeMovePathExists(path))) {
     return false
@@ -50,15 +55,28 @@ async function ownedHome(root: string, folder: string, botId: string): Promise<b
     !(await lstat(path)).isDirectory() ||
     dirname(await realpath(path)) !== (await realpath(root))
   ) {
+    if (allowForeign) {
+      return false
+    }
     throw new Error('The bot home must be a real folder directly inside the registered bots root.')
   }
   let record: unknown
   try {
-    record = JSON.parse(await readFile(join(path, 'bot.json'), 'utf8'))
-  } catch {
+    const identity = join(path, 'bot.json')
+    if (allowForeign && !(await lstat(identity)).isFile()) {
+      return false
+    }
+    record = JSON.parse(await readFile(identity, 'utf8'))
+  } catch (error) {
+    if (allowForeign && error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return false
+    }
     throw new Error('The bot home identity file is missing or unreadable. Nothing was moved.')
   }
   if (!record || typeof record !== 'object' || !('id' in record) || record.id !== botId) {
+    if (allowForeign) {
+      return false
+    }
     throw new Error('The folder does not belong to this bot. Nothing was moved.')
   }
   return true
@@ -114,7 +132,6 @@ export async function moveBotHome(
       if (!(await ownedHome(root, current.folder, current.id))) {
         throw new Error('The bot home folder is missing.')
       }
-      await assertMovableToolsPath(join(root, current.folder))
       createdMove = true
       move = {
         version: 1,
@@ -150,6 +167,7 @@ export async function moveBotHome(
     }
     let release: BotHomeMoveRelease | undefined
     let recoveryRequired = !createdMove
+    let registrationChanged = false
     try {
       release = await host.quiesce(
         current,
@@ -163,7 +181,25 @@ export async function moveBotHome(
         join(root, move.to),
         async () => {
           const fromExists = await ownedHome(root, operation.from, bot.id)
-          const toExists = await ownedHome(root, operation.to, bot.id)
+          // The rename can lose a race after staging. Never rebase the original
+          // home or touch a foreign directory when only the tool copy needs undoing.
+          const beforeRename =
+            operation.rollback &&
+            operation.phase === 'credentials' &&
+            fromExists &&
+            current.folder === operation.from &&
+            resolve(workspace.folderPath) === resolve(root, operation.from)
+          const toExists = await ownedHome(root, operation.to, bot.id, beforeRename)
+          if (beforeRename && !toExists) {
+            const staged = await prepareBotToolCredentialsRollback(
+              join(root, operation.from),
+              join(root, operation.to),
+              { stagedOnly: true }
+            )
+            await staged?.commit()
+            await unlink(journalPath)
+            return { bot: current, move: null }
+          }
           if (fromExists === toExists) {
             throw new Error('The move found both homes or neither home; recovery needs review.')
           }
@@ -171,6 +207,10 @@ export async function moveBotHome(
           const other = operation.rollback ? operation.to : operation.from
           const goalPath = join(root, goal)
           const otherPath = join(root, other)
+          const needsRename = goal === operation.from ? toExists : fromExists
+          if (needsRename) {
+            await assertMovableToolsPath(otherPath, goalPath)
+          }
           let credentials: { commit(): Promise<void> } | undefined
           const credentialsAlreadyMoved = await botToolCredentialsHomeMoved(otherPath, goalPath)
           if (operation.rollback) {
@@ -191,7 +231,7 @@ export async function moveBotHome(
           }
           recoveryRequired = true
           await savePhase('credentials')
-          if (goal === operation.from ? toExists : fromExists) {
+          if (needsRename) {
             await renameLocalPathSerializedByDestination(otherPath, goalPath)
           }
           await savePhase('renamed')
@@ -199,17 +239,29 @@ export async function moveBotHome(
           await rebaseMovedBotOwnSkills(goalPath, otherPath)
           const next = { ...requireStoredBot(store, bot.id), folder: goal, updatedAt: Date.now() }
           store.updateFolderWorkspace(bot.folderWorkspaceId, { folderPath: goalPath })
+          registrationChanged = true
           store.saveBot(next)
           await persistBotStore(store)
           await lease.rebaseLaunchDirectories(goalPath)
           await credentials?.commit()
           await savePhase('committed')
           await unlink(journalPath)
+          registrationChanged = false
           host.changed()
           return { bot: next, move: null }
         }
       )
     } catch (error) {
+      if (registrationChanged) {
+        try {
+          host.changed()
+        } catch (noticeError) {
+          console.warn(
+            '[bot-home-move] Failed to notify catalog readers during recovery',
+            noticeError
+          )
+        }
+      }
       if (!recoveryRequired) {
         await unlink(journalPath)
       }
