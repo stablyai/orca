@@ -581,13 +581,13 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     const controller = new AbortController()
     const pidFile = join(profile.userDataPath, 'listing-pid')
     const listingSent = Promise.withResolvers<void>()
+    const isSlotListing = (command: string): boolean =>
+      command.includes(`found=$(find "$base" -mindepth 1 -maxdepth 1 -type d -name 'orcad-*'`)
     // The slot listing hangs the way a stuck filesystem would; only the transport can cancel it.
     const conn = observedTransport(createLocalOrcadHostTransport(), {
-      work: (command) => command.includes('__ORCA_RELAY_GC_FIND_STATUS__') && listingSent.resolve(),
+      work: (command) => isSlotListing(command) && listingSent.resolve(),
       rewrite: (command) =>
-        command.includes('__ORCA_RELAY_GC_FIND_STATUS__')
-          ? `echo $$ > '${pidFile}'; sleep 600; ${command}`
-          : command
+        isSlotListing(command) ? `echo $$ > '${pidFile}'; sleep 600; ${command}` : command
     })
 
     const outcome = profile.gc({ conn, signal: controller.signal }).then(
