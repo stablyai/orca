@@ -11,8 +11,8 @@ export const TIDY_UP_EVERY_CHOICES = ['night', 'week'] as const
 export type TidyUpEvery = (typeof TIDY_UP_EVERY_CHOICES)[number]
 
 export const TIDY_UP_EVERY_LABELS: Record<TidyUpEvery, string> = {
-  night: 'Every day',
-  week: 'Every 7 days'
+  night: 'Each night after 3 AM',
+  week: 'Once a week, after 3 AM'
 }
 
 /** Local hours a default tidy-up starts in while the host is awake; a host asleep through them
@@ -36,6 +36,18 @@ export function parseTidyUpTime(at: string | undefined): { hour: number; minute:
     return { hour: TIDY_UP_HOURS.from, minute: 0 }
   }
   return { hour: Number(at.slice(0, 2)), minute: Number(at.slice(3, 5)) }
+}
+
+/** The latest scheduled start at or before `now` on the host's local clock. */
+export function tidyUpSlot(now: number, at: string = TIDY_UP_DEFAULT_AT): number {
+  const { hour, minute } = parseTidyUpTime(at)
+  const day = new Date(now)
+  day.setHours(hour, minute, 0, 0)
+  if (day.getTime() > now) {
+    day.setDate(day.getDate() - 1)
+    day.setHours(hour, minute, 0, 0)
+  }
+  return day.getTime()
 }
 
 /** Half-hour choices including `current` in order, so a non-half-hour saved time stays selectable. */
@@ -64,24 +76,34 @@ export const BotTidyUpSchema = lazyZodSchema(() =>
     // Local start time ("HH:MM"); absent or malformed reads as 3:00 AM.
     at: z.string().regex(TIDY_UP_TIME_PATTERN).catch(TIDY_UP_DEFAULT_AT).optional(),
     /** When it was last turned on; absent, it has been on since the bot was made. */
-    since: z.number().optional()
+    since: z.number().optional(),
+    /** When `at` was last changed; the slot already open then waits for the next one. */
+    atSince: z.number().optional()
   })
 )
 
-export type BotTidyUp = { on: boolean; every: TidyUpEvery; at: string; since?: number }
+export type BotTidyUp = {
+  on: boolean
+  every: TidyUpEvery
+  at: string
+  since?: number
+  atSince?: number
+}
 
 export function botTidyUp(bot: { tidyUp?: z.infer<typeof BotTidyUpSchema> }): BotTidyUp {
   const since = bot.tidyUp?.since
   const at = bot.tidyUp?.at
+  const atSince = bot.tidyUp?.atSince
   return {
     on: bot.tidyUp?.on ?? true,
     every: bot.tidyUp?.every ?? 'night',
     at: at && TIDY_UP_TIME_PATTERN.test(at) ? at : TIDY_UP_DEFAULT_AT,
-    ...(since !== undefined ? { since } : {})
+    ...(since !== undefined ? { since } : {}),
+    ...(atSince !== undefined ? { atSince } : {})
   }
 }
 
-/** The setting after an edit: turning it on stamps when, so only cycles from then on catch up. */
+/** The setting after an edit: turning it on stamps when, so only nights from then on catch up. */
 export function patchTidyUp(
   current: BotTidyUp,
   patch: Partial<Pick<BotTidyUp, 'on' | 'every' | 'at'>>,
@@ -89,11 +111,14 @@ export function patchTidyUp(
 ): BotTidyUp {
   const on = patch.on ?? current.on
   const since = on && !current.on ? now : current.since
+  const at = patch.at ?? current.at
+  const atSince = patch.at !== undefined && patch.at !== current.at ? now : current.atSince
   return {
     on,
     every: patch.every ?? current.every,
-    at: patch.at ?? current.at,
-    ...(since !== undefined ? { since } : {})
+    at,
+    ...(since !== undefined ? { since } : {}),
+    ...(atSince !== undefined ? { atSince } : {})
   }
 }
 

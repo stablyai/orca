@@ -3165,9 +3165,6 @@
       "muteNotificationsDescription": "Parar de enviar notificações do sistema. Os indicadores de não lido continuam aparecendo.",
       "avatarSlackNoteColor": "O Slack recebe a imagem, não a cor.",
       "tidyUp": {
-        "everyNightLine": "Todas as noites após as 3h, ou assim que este computador estiver ativo",
-        "everyWeekLine": "Uma vez por semana após as 3h, ou assim que este computador estiver ativo",
-        "everyDescriptionAwake": "Se este computador estiver em repouso nesse horário, a organização roda assim que ele estiver ativo. Só depois de noites com novos chats. Cada organização usa seu plano do {{agent}}, como um chat curto.",
         "readChats_one": "leu {{count}} chat",
         "readChats_other": "leu {{count}} chats",
         "readChats_many": "leu {{count}} chats",
@@ -3189,19 +3186,14 @@
         "nowFailed": "Não foi possível iniciar uma arrumação. Tente novamente.",
         "undoSuperseded": "A memória mudou desde esta arrumação, então ela foi mantida como está.",
         "undoFailed": "Não foi possível desfazer a arrumação.",
-        "everyNight": "Todas as noites, após as 3h",
-        "everyWeek": "Uma vez por semana, após as 3h",
         "title": "Manutenção da memória",
         "turnedOff": "Desativada após 10 arrumações seguidas com falha. Última: {{error}}",
         "onDescription": "Mescla repetições, marca fatos que mudaram, arquiva detalhes em arquivos de tópico e move linhas antigas para memory/archive.md. Altera apenas arquivos de memória; não pode postar nem tocar em projetos.",
-        "every": "Com que frequência",
         "lastTidied": "Última arrumação",
         "changes_one": "{{count}} mudança",
         "changes_other": "{{count}} mudanças",
         "changes_many": "{{count}} mudanças",
         "review": "Revisar",
-        "never": "Ainda não. A primeira vem após uma noite com novos chats.",
-        "whileRunning": "O Orca precisa estar em execução neste computador.",
         "tidying": "Arrumando…",
         "now": "Arrumar agora",
         "undoStale": "Uma arrumação mais recente foi executada depois desta. Revise-a antes de desfazer.",
@@ -3554,7 +3546,7 @@
       "browse": "Explorar configurações",
       "skip": "Pular para o conteúdo das configurações",
       "accounts": {
-        "description": "Troca de contas e configuração de uso opcionais para Claude, Codex, Antigravity, OpenCode Go, MiniMax e Grok."
+        "description": "Troca de contas e configuração de uso opcionais para Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax e Grok."
       }
     },
     "mcpServers": {
@@ -7032,8 +7024,8 @@
           "96f3649526": "Usar credenciais da Gemini CLI (experimental)",
           "d676c41fc6": "Extrai as credenciais OAuth da sua instalação local da Gemini CLI para autenticar com o Google. Isso usa credenciais emitidas para o app Gemini CLI, não para o Orca. Pode deixar de funcionar se o Google atualizar a CLI. Use por sua conta e risco.",
           "0c7f915b01": "Usar credenciais da Gemini CLI",
-          "973741a871": "Configure as opções do provedor Gemini.",
-          "0c64dc2a64": "Gemini",
+          "973741a871": "Mantenha as sessões existentes da Gemini CLI disponíveis. As credenciais do Gemini não permitem entrar no Antigravity.",
+          "0c64dc2a64": "Gemini CLI (versão legada)",
           "3d245ef7d9": "O Codex informou que este login está desatualizado",
           "589eba1eee": "Precisa reautenticar",
           "e74831fb6b": "Ativo",
@@ -13128,8 +13120,8 @@
             "5acbcedc1a": "Criar {{value0}}",
             "aaf1451654": "Criar {{value0}} em rascunho",
             "26511c22b4": "Criando...",
-            "d7ae61269b": "Commitado na Branch",
-            "48a003c1b1": "Alterações no Stage",
+            "d7ae61269b": "Commitadas",
+            "48a003c1b1": "No stage",
             "d4ef4bafc5": "Alterações",
             "9339382454": "Remover tudo do stage",
             "24d2598eff": "Adicionar tudo ao stage",
@@ -16668,7 +16660,7 @@
           "21783df79f": "Recolher árvore de arquivos",
           "481e63ca52": "Arquivos",
           "resizeFileTree": "Redimensionar árvore de arquivos",
-          "39b6b9e4e4": "Commitado na Branch"
+          "39b6b9e4e4": "Commitadas"
         },
         "LargeDiffFallback": {
           "a3c74f8a21": "a contagem de linhas excede o limite seguro de exibição",
@@ -30883,8 +30875,6 @@
       }
     },
     "upcoming": {
-      "tidyNightAfter": "Todas as noites após {{from}}, ou assim que este computador estiver ativo",
-      "tidyWeekAfter": "Uma vez por semana após {{from}}, ou assim que este computador estiver ativo",
       "dueNow": "Previsto para agora",
       "lastNeededSignIn": "A última execução parou para você entrar",
       "lookAroundSettings": "Configurações das olhadas",
@@ -32953,10 +32943,6 @@
       "shareAction": "Compartilhar",
       "sharing": "Compartilhamento",
       "sharingOn": "Ativado",
-      "tidyUpShort": {
-        "night": "Todas as noites",
-        "week": "Semanal"
-      },
       "youAndOthers_one": "Você e mais {{count}} pessoa",
       "youAndOthers_other": "Você e mais {{count}} pessoas",
       "youAndOthers_many": "Você e mais {{count}} pessoas",

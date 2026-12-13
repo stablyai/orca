@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { BOT_AGENTS, type Bot } from '../../shared/bot-types'
 import { lookAroundSupported } from '../../shared/bots/bot-look-around'
 import {
@@ -157,15 +157,58 @@ describe('custom memory upkeep schedule time', () => {
     }
   )
 
+  it('does not trigger an extra run when changing the time mid-day after today already tidied', () => {
+    vi.useFakeTimers()
+    try {
+      const ranAt = at(20, 3, 15)
+      const afterMorningRun = {
+        runs: [{ sessionId: 's-morning', startedAt: ranAt, endedAt: ranAt + 30_000 }],
+        through: ranAt
+      }
+      // At 2:00 PM on day 20, user changes default 3:00 AM to 1:00 PM.
+      vi.setSystemTime(at(20, 14, 0))
+      const movedEarlier = applyBotUpdates(BASE_BOT, { tidyUp: { at: '13:00' } })
+      const offset = tidyUpStartOffset(movedEarlier.id)
+      // Must not run a second time at 2:01 PM or later that day (even past the 5h window).
+      expect(tidyUpOwed(movedEarlier, afterMorningRun, at(20, 14, 1))).toBe(false)
+      expect(tidyUpOwed(movedEarlier, afterMorningRun, at(20, 19, 0))).toBe(false)
+      expect(tidyUpOwed(movedEarlier, afterMorningRun, at(21, 13, 0) + offset - 1)).toBe(false)
+      // Runs at the next day's window after 1:00 PM.
+      expect(tidyUpOwed(movedEarlier, afterMorningRun, at(21, 13, 0) + offset)).toBe(true)
+
+      // Picking the exact current minute (2:00 PM at 2:00 PM) also waits for tomorrow's window.
+      const pickedNow = applyBotUpdates(BASE_BOT, { tidyUp: { at: '14:00' } })
+      expect(tidyUpOwed(pickedNow, afterMorningRun, at(20, 14, 0) + offset)).toBe(false)
+      expect(tidyUpOwed(pickedNow, afterMorningRun, at(21, 14, 0) + offset)).toBe(true)
+
+      // Every 7 days keeps the 6-day guard after a time change too.
+      const weeklyBot = applyBotUpdates(BASE_BOT, { tidyUp: { every: 'week' } })
+      const weeklyMoved = applyBotUpdates(weeklyBot, { tidyUp: { at: '13:00' } })
+      expect(tidyUpOwed(weeklyMoved, afterMorningRun, at(20, 14, 1))).toBe(false)
+      expect(tidyUpOwed(weeklyMoved, afterMorningRun, at(21, 13, 0) + offset)).toBe(false)
+      expect(tidyUpOwed(weeklyMoved, afterMorningRun, at(25, 13, 0) + offset)).toBe(false)
+      expect(tidyUpOwed(weeklyMoved, afterMorningRun, at(26, 13, 0) + offset)).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('merges frequency, time, and toggle updates independently without resetting the other', () => {
     const withTime = applyBotUpdates(BASE_BOT, { tidyUp: { at: '21:30' } })
-    expect(withTime.tidyUp).toEqual({ on: true, every: 'night', at: '21:30' })
+    expect(withTime.tidyUp).toMatchObject({ on: true, every: 'night', at: '21:30' })
+    const firstAtSince = withTime.tidyUp?.atSince
+    expect(firstAtSince).toBeTypeOf('number')
 
     const withWeek = applyBotUpdates(withTime, { tidyUp: { every: 'week' } })
-    expect(withWeek.tidyUp).toEqual({ on: true, every: 'week', at: '21:30' })
+    expect(withWeek.tidyUp).toEqual({
+      on: true,
+      every: 'week',
+      at: '21:30',
+      atSince: firstAtSince
+    })
 
     const withNewTime = applyBotUpdates(withWeek, { tidyUp: { at: '06:30' } })
-    expect(withNewTime.tidyUp).toEqual({ on: true, every: 'week', at: '06:30' })
+    expect(withNewTime.tidyUp).toMatchObject({ on: true, every: 'week', at: '06:30' })
 
     const off = applyBotUpdates(withNewTime, { tidyUp: { on: false } })
     const backOn = applyBotUpdates(off, { tidyUp: { on: true } })

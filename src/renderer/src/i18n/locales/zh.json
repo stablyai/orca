@@ -1193,9 +1193,6 @@
     },
     "bots": {
       "tidyUp": {
-        "everyNightLine": "每晚凌晨 3 点之后，或这台电脑唤醒后",
-        "everyWeekLine": "每周一次，凌晨 3 点之后，或这台电脑唤醒后",
-        "everyDescriptionAwake": "如果这台电脑当时处于睡眠状态，会在唤醒后运行。只在有新聊天的夜晚之后运行。每次整理都会像一次简短聊天一样使用你的 {{agent}} 套餐",
         "readChats_other": "读取了 {{count}} 个聊天",
         "took": "用时 {{value}} 分钟",
         "merged_other": "合并了 {{count}} 行重复内容",
@@ -1209,17 +1206,12 @@
         "nowFailed": "无法开始整理。请重试",
         "undoSuperseded": "此次整理之后记忆已有变化，因此保持原样",
         "undoFailed": "无法撤销此次整理",
-        "everyNight": "每晚凌晨 3 点之后",
-        "everyWeek": "每周一次，凌晨 3 点之后",
         "title": "记忆维护",
         "turnedOff": "连续 10 次整理失败，已自动关闭。最近一次错误：{{error}}",
         "onDescription": "合并重复内容，标记已变化的事实，将细节归入主题文件，并把旧内容移至 memory/archive.md。只会更改记忆文件；无法发布内容或改动项目",
-        "every": "频率",
         "lastTidied": "上次整理",
         "changes_other": "{{count}} 项更改",
         "review": "查看",
-        "never": "尚未整理。首次整理会在有新聊天的夜晚之后进行",
-        "whileRunning": "此电脑上的 Orca 必须保持运行",
         "tidying": "正在整理…",
         "now": "立即整理",
         "undoStale": "此后又运行了一次更新的整理。请先查看再撤销",
@@ -1797,7 +1789,7 @@
       "browse": "浏览设置",
       "skip": "跳到设置内容",
       "accounts": {
-        "description": "可以选择为 Claude、Codex、Antigravity、OpenCode Go、MiniMax 和 Grok 配置账户切换和用量"
+        "description": "可以选择为 Claude、Codex、Gemini、Antigravity、OpenCode Go、MiniMax 和 Grok 配置账户切换和用量"
       }
     },
     "pairedServerAccess": {
@@ -9186,11 +9178,11 @@
           "67e3c33670": "OpenCode Go 会话 cookie",
           "ea631977b5": "配置 OpenCode Go 提供商设置",
           "4ac10b4d08": "OpenCode Go",
-          "c2aee76420": "从本机 Gemini CLI 提取 OAuth 凭据，供 {{value0}} Google 登录，可能随 CLI 更新失效",
+          "c2aee76420": "从本机安装的 Gemini CLI 中提取 OAuth 凭据，用于在 {{value0}} 上通过 Google 身份验证。这些凭据是签发给 Gemini CLI 应用的，而非 Orca。如果 Google 更新 CLI，此功能可能会失效。使用风险由你自行承担。",
           "96f3649526": "使用 Gemini CLI 凭据(实验)",
-          "d676c41fc6": "从本机 Gemini CLI 提取 Google OAuth 凭据，可能随 CLI 更新失效",
+          "d676c41fc6": "从本机安装的 Gemini CLI 中提取 OAuth 凭据，用于通过 Google 身份验证。这些凭据是签发给 Gemini CLI 应用的，而非 Orca。如果 Google 更新 CLI，此功能可能会失效。使用风险由你自行承担。",
           "0c7f915b01": "使用 Gemini CLI 凭据",
-          "973741a871": "配置 Gemini 提供商设置",
+          "973741a871": "保留现有的 Gemini CLI 会话，以便继续使用。无法使用 Gemini 凭据登录 Antigravity。",
           "0c64dc2a64": "Gemini CLI（旧版）",
           "3d245ef7d9": "Codex 报告此登录已过时",
           "589eba1eee": "需要重新授权",
@@ -15950,8 +15942,8 @@
             "5acbcedc1a": "创建 {{value0}}",
             "aaf1451654": "创建草稿 {{value0}}",
             "26511c22b4": "创建中...",
-            "d7ae61269b": "已提交的更改",
-            "48a003c1b1": "已暂存的更改",
+            "d7ae61269b": "已提交",
+            "48a003c1b1": "已暂存",
             "d4ef4bafc5": "更改",
             "9339382454": "全部取消暂存",
             "24d2598eff": "暂存全部",
@@ -18377,7 +18369,7 @@
           "21783df79f": "折叠文件树",
           "481e63ca52": "文件",
           "resizeFileTree": "调整文件树大小",
-          "39b6b9e4e4": "已提交到分支"
+          "39b6b9e4e4": "已提交"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "清除笔记",
@@ -30188,8 +30180,6 @@
       "tab": "文件"
     },
     "upcoming": {
-      "tidyNightAfter": "每晚 {{from}} 之后，或这台电脑唤醒后",
-      "tidyWeekAfter": "每周一次，{{from}} 之后，或这台电脑唤醒后",
       "empty": "在聊天中让 {{name}} 按计划运行任务，或在某件事发生时运行",
       "lookFirst": "首次聊天后开始 · 频率：{{every}}",
       "tidyUp": "整理记忆",
@@ -32391,10 +32381,6 @@
         "every2h": "2 小时",
         "twiceDaily": "每天两次",
         "mornings": "每天早上"
-      },
-      "tidyUpShort": {
-        "night": "每晚",
-        "week": "每周"
       },
       "youAndOthers_other": "你和另外 {{count}} 人",
       "shareAction": "分享",

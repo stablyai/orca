@@ -1147,22 +1147,14 @@
         "nowFailed": "No se pudo iniciar una limpieza. Inténtalo de nuevo.",
         "undoSuperseded": "La memoria cambió desde esta limpieza, así que se dejó como está.",
         "undoFailed": "No se pudo deshacer la limpieza.",
-        "everyNight": "Cada noche después de las 3:00",
-        "everyWeek": "Una vez por semana, después de las 3:00",
-        "everyNightLine": "Cada noche después de las 3 a. m., o en cuanto este ordenador esté activo",
-        "everyWeekLine": "Una vez por semana después de las 3 a. m., o en cuanto este ordenador esté activo",
         "title": "Mantenimiento de la memoria",
         "turnedOff": "Se desactivó tras fallar 10 limpiezas seguidas. Último error: {{error}}",
         "onDescription": "Une repeticiones, marca los datos que cambiaron, archiva los detalles en archivos por tema y mueve las líneas antiguas a memory/archive.md. Solo modifica los archivos de memoria; no puede publicar ni tocar proyectos.",
-        "every": "Frecuencia",
-        "everyDescriptionAwake": "Si este ordenador está en reposo a esa hora, se ejecuta en cuanto esté activo. Solo después de noches con chats nuevos. Cada limpieza usa tu plan de {{agent}}, como un chat corto.",
         "lastTidied": "Última limpieza",
         "changes_one": "{{count}} cambio",
         "changes_other": "{{count}} cambios",
         "changes_many": "{{count}} cambios",
         "review": "Revisar",
-        "never": "Aún no. La primera se hace tras una noche con chats nuevos.",
-        "whileRunning": "Orca debe estar en ejecución en este equipo.",
         "tidying": "Limpiando…",
         "now": "Limpiar ahora",
         "undoStale": "Desde entonces se ejecutó una limpieza más reciente. Revísala antes de deshacer.",
@@ -1435,7 +1427,7 @@
       "browse": "Explorar ajustes",
       "skip": "Saltar al contenido de los ajustes",
       "accounts": {
-        "description": "Cambio de cuenta y configuración de uso opcionales para Claude, Codex, Antigravity, OpenCode Go, MiniMax y Grok."
+        "description": "Cambio de cuenta y configuración de uso opcionales para Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax y Grok."
       }
     },
     "general": {
@@ -16195,8 +16187,8 @@
             "5acbcedc1a": "Crear {{value0}}",
             "aaf1451654": "Crear borrador {{value0}}",
             "26511c22b4": "Creando...",
-            "d7ae61269b": "Commits en la rama",
-            "48a003c1b1": "Cambios preparados",
+            "d7ae61269b": "Confirmados",
+            "48a003c1b1": "Preparados",
             "d4ef4bafc5": "Cambios",
             "9339382454": "Quitar todo del stage",
             "24d2598eff": "Agregar todo al stage",
@@ -18656,7 +18648,7 @@
           "21783df79f": "Contraer árbol de archivos",
           "481e63ca52": "Archivos",
           "resizeFileTree": "Cambiar el tamaño del árbol de archivos",
-          "39b6b9e4e4": "Commits en la rama"
+          "39b6b9e4e4": "Confirmados"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "Borrar notas",
@@ -31104,8 +31096,6 @@
     },
     "upcoming": {
       "empty": "Pide a {{name}} en el chat que ejecute algo según una programación o cuando ocurra algo.",
-      "tidyNightAfter": "Cada noche a partir de las {{from}}, o en cuanto este ordenador esté activo",
-      "tidyWeekAfter": "Una vez por semana a partir de las {{from}}, o en cuanto este ordenador esté activo",
       "lookFirst": "Después de tu primer chat · luego {{every}}",
       "tidyUp": "Ordenar memoria",
       "today": "Hoy a las {{time}}",
@@ -33795,10 +33785,6 @@
         "every2h": "2 h",
         "twiceDaily": "Dos veces al día",
         "mornings": "Por las mañanas"
-      },
-      "tidyUpShort": {
-        "night": "Cada noche",
-        "week": "Semanal"
       },
       "youAndOthers_one": "Tú y {{count}} persona más",
       "youAndOthers_other": "Tú y {{count}} personas más",
