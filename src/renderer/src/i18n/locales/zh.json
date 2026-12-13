@@ -6703,8 +6703,8 @@
             "87b5bda4d3_other": "可用积分 {{value0}}",
             "rateLimitResetsAvailable_one": "可重置 {{count}} 次",
             "remoteOwnerManagedByDesktop": "{{server}} 的账户由其主机桌面端管理。",
-            "codebuddy.refreshLabel": "运行 CodeBuddy 以刷新",
-            "codebuddy.signinExpiredLabel": "登录已过期"
+            "codebuddyRefreshLabel": "运行 CodeBuddy 以刷新",
+            "codebuddySigninExpiredLabel": "登录已过期"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH 主机"

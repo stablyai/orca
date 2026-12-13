@@ -6684,8 +6684,8 @@
               }
             },
             "remoteOwnerManagedByDesktop": "As contas de {{server}} são gerenciadas pelo computador host.",
-            "codebuddy.refreshLabel": "Execute o CodeBuddy para atualizar",
-            "codebuddy.signinExpiredLabel": "Sessão expirada"
+            "codebuddyRefreshLabel": "Execute o CodeBuddy para atualizar",
+            "codebuddySigninExpiredLabel": "Sessão expirada"
           },
           "SshTargetStatusRow": {
             "sshHost": "Host SSH"

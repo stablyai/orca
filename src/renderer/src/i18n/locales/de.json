@@ -7799,8 +7799,8 @@
               }
             },
             "remoteOwnerManagedByDesktop": "Konten für {{server}} werden von dessen Host-Desktop verwaltet.",
-            "codebuddy.refreshLabel": "CodeBuddy ausführen, um zu aktualisieren",
-            "codebuddy.signinExpiredLabel": "Anmeldung abgelaufen"
+            "codebuddyRefreshLabel": "CodeBuddy ausführen, um zu aktualisieren",
+            "codebuddySigninExpiredLabel": "Anmeldung abgelaufen"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH-Host"

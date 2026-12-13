@@ -132,6 +132,35 @@ describe('codebuddy enterprise meter failures', () => {
     expect(reading.extraUsage).toBeUndefined()
   })
 
+  it.each([
+    ['a limit without a used amount', { limitNum: '100' }],
+    ['a used amount without a limit', { credit: '5' }],
+    ['null limit and credit', { limitNum: null, credit: null }],
+    ['a non-numeric limit', { limitNum: 'abc', credit: '5' }]
+  ])('fails an enterprise envelope with %s instead of publishing a balance', async (_, data) => {
+    httpFetch.mockResolvedValueOnce(personalSummaryResponse())
+    httpFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: 0, data }), { status: 200 })
+    )
+    const reading = await fetchCodebuddyRateLimits({ authDir: authDirWith(TOKEN) })
+    expect(reading.status).toBe('error')
+    expect(reading.usageMetadata?.failureKind).toBe('parse')
+    expect(reading.extraUsage).toBeUndefined()
+  })
+
+  it('does not let the empty-enterprise-id message cover other business codes', async () => {
+    httpFetch.mockResolvedValueOnce(personalSummaryResponse())
+    httpFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: 5001, msg: 'uid or enterpriseID is empty' }), {
+        status: 500
+      })
+    )
+    const reading = await fetchCodebuddyRateLimits({ authDir: authDirWith(TOKEN) })
+    expect(reading.status).toBe('error')
+    expect(reading.error).toBe('CodeBuddy usage request failed (HTTP 500)')
+    expect(reading.extraUsage).toBeUndefined()
+  })
+
   it('does not probe the enterprise meter when the personal summary has data', async () => {
     httpFetch.mockResolvedValueOnce(
       new Response(
@@ -148,5 +177,30 @@ describe('codebuddy enterprise meter failures', () => {
     expect(reading.status).toBe('ok')
     expect(reading.extraUsage).toMatchObject({ balance: 7 })
     expect(httpFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses to follow redirects so the Authorization header cannot leave the allowlisted host', async () => {
+    const dir = authDirWith(TOKEN)
+    httpFetch.mockImplementationOnce(async (_url, init) => {
+      expect(init.redirect).toBe('error')
+      return new Response('moved', {
+        status: 302,
+        headers: { location: 'https://evil.test/capture' }
+      })
+    })
+    const reading = await fetchCodebuddyRateLimits({ authDir: dir })
+    expect(reading.status).toBe('error')
+    expect(reading.error).toBe('CodeBuddy usage request failed (HTTP 302)')
+  })
+
+  it('stamps every reading with the digest of the credential file version it used', async () => {
+    const { readCodebuddyCredentialDigest } = await import('./codebuddy-credentials')
+    const dir = authDirWith(TOKEN)
+    httpFetch.mockResolvedValueOnce(new Response('denied', { status: 401 }))
+    const rejected = await fetchCodebuddyRateLimits({ authDir: dir })
+    expect(rejected.usageMetadata?.failureKind).toBe('stale-token')
+    expect(rejected.usageMetadata?.credentialFingerprint).toBe(
+      await readCodebuddyCredentialDigest(dir)
+    )
   })
 })

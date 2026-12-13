@@ -7802,8 +7802,8 @@
               }
             },
             "remoteOwnerManagedByDesktop": "{{server}} hesapları ana masaüstü bilgisayarı tarafından yönetilir.",
-            "codebuddy.refreshLabel": "Yenilemek için CodeBuddy'yi çalıştırın",
-            "codebuddy.signinExpiredLabel": "Oturum süresi doldu"
+            "codebuddyRefreshLabel": "Yenilemek için CodeBuddy'yi çalıştırın",
+            "codebuddySigninExpiredLabel": "Oturum süresi doldu"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH sunucusu"

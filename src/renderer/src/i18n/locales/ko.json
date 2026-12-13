@@ -6694,8 +6694,8 @@
               }
             },
             "remoteOwnerManagedByDesktop": "{{server}}의 계정은 해당 호스트 데스크톱에서 관리됩니다.",
-            "codebuddy.refreshLabel": "CodeBuddy를 실행하여 새로고침",
-            "codebuddy.signinExpiredLabel": "로그인이 만료되었습니다"
+            "codebuddyRefreshLabel": "CodeBuddy를 실행하여 새로고침",
+            "codebuddySigninExpiredLabel": "로그인이 만료되었습니다"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH 호스트"

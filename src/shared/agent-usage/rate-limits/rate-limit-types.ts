@@ -100,6 +100,8 @@ export type UsageRateLimitMetadata = {
   attemptedSources?: UsageRateLimitSource[]
   failureKind?: UsageRateLimitFailureKind
   credentialSource?: string
+  /** Digest of the exact credential version a reading was taken with, so a rejection can be pinned to it. */
+  credentialFingerprint?: string
   authProvenance?: string
   lastSuccessfulSource?: UsageRateLimitSource
   /** Unix ms timestamp before which usage refetches should not be attempted (from HTTP Retry-After). */
