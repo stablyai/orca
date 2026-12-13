@@ -1,4 +1,5 @@
 import { constants } from 'node:fs'
+import { fileStatSignature } from '../filesystem/file-stat-signature'
 import { lstat, open, realpath } from 'node:fs/promises'
 import { relative, isAbsolute } from 'node:path'
 import { readNodeFileHandleWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
@@ -39,18 +40,18 @@ export async function readContainedPipeline(
     validate(await realpath(resolved))
     if (
       !opened.isFile() ||
-      opened.ino === 0n ||
       !current.isFile() ||
-      opened.ino !== before.ino ||
-      opened.dev !== before.dev ||
-      opened.ino !== current.ino ||
-      opened.dev !== current.dev
+      fileStatSignature(opened) !== fileStatSignature(before) ||
+      fileStatSignature(opened) !== fileStatSignature(current)
     ) {
       throw new Error('Pipeline file changed during discovery')
     }
     const { buffer } = await readNodeFileHandleWithinLimit(handle, MAX_ORCA_YAML_BYTES, {
       regularFileOnly: true
     })
+    if (fileStatSignature(await handle.stat({ bigint: true })) !== fileStatSignature(opened)) {
+      throw new Error('Pipeline file changed during discovery')
+    }
     return buffer.toString('utf8')
   } finally {
     await handle.close()
