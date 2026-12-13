@@ -7,6 +7,7 @@ import {
   releaseBrowserDownloadCopy
 } from '../../../browser/guest-lifecycle/manager/downloads/browser-download-copy-offers'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
+import { isRelayedHostedPageViewer } from '../../mobile-desktop-relay/relayed-hosted-page-viewers'
 import type { BrowserScreencastParams } from './browser-screencast-contracts'
 
 type ScreencastViewer = {
@@ -34,6 +35,9 @@ export function startScreencastViewerEvents(
       addBrowserPagePromptViewer(page.guestWebContentsId, {
         pairedDeviceId,
         ownerOnlyAllowed: !isBotShare,
+        // Only the client this desktop renders the page for answers what its window would ask.
+        windowPagePrompts:
+          !isBotShare && isRelayedHostedPageViewer(pairedDeviceId, page.browserPageId),
         show: (request) => emit({ type: 'pagePrompt', request }),
         close: (requestId) => emit({ type: 'pagePromptClosed', requestId })
       })

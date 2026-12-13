@@ -81,9 +81,10 @@ export class MobileDesktopRelay {
 
   localRequestFor(
     request: RpcRequest,
-    environmentId: string
+    environmentId: string,
+    pairedDeviceId?: string
   ): RpcRequest | HostedBrowserPageRefusal | null {
-    return localHostedBrowserPageRequest(request, environmentId, this.options.hosts)
+    return localHostedBrowserPageRequest(request, environmentId, this.options.hosts, pairedDeviceId)
   }
 
   async forward(

@@ -38,7 +38,12 @@ it("asks a device streaming a page this desktop's window renders, and closes the
   const renderer = mockContents(402)
   const show = vi.fn()
   const close = vi.fn()
-  addBrowserPagePromptViewer(page.id, { pairedDeviceId: 'mac', show, close })
+  addBrowserPagePromptViewer(page.id, {
+    pairedDeviceId: 'mac',
+    windowPagePrompts: true,
+    show,
+    close
+  })
 
   const { opening, settle } = askNotifications(page, renderer)
   expect(opening).toBe('prompting')
@@ -62,7 +67,12 @@ it("closes the streaming device's card when the window answers", async () => {
   const renderer = mockContents(404)
   const show = vi.fn()
   const close = vi.fn()
-  addBrowserPagePromptViewer(page.id, { pairedDeviceId: 'mac', show, close })
+  addBrowserPagePromptViewer(page.id, {
+    pairedDeviceId: 'mac',
+    windowPagePrompts: true,
+    show,
+    close
+  })
 
   const { settle } = askNotifications(page, renderer)
   const { requestId } = show.mock.calls[0][0]
@@ -84,4 +94,39 @@ it('asks only the window when no device streams the page', () => {
     'browser:page-prompt-requested',
     expect.objectContaining({ kind: 'site-permission' })
   )
+})
+
+// Review: a teammate or bot-share viewer of the owner's own window page must not grant it camera,
+// microphone or location on the owner's desktop.
+it("asks no viewer but the window's own client, and refuses any other viewer's answer", async () => {
+  const page = mockContents(407)
+  const renderer = mockContents(408)
+  const teammate = vi.fn()
+  const viewer = vi.fn()
+  addBrowserPagePromptViewer(page.id, {
+    pairedDeviceId: 'teammate',
+    ownerOnlyAllowed: false,
+    show: teammate,
+    close() {}
+  })
+  addBrowserPagePromptViewer(page.id, { pairedDeviceId: 'phone', show: viewer, close() {} })
+
+  const { opening, settle } = askNotifications(page, renderer)
+  expect(opening).toBe('prompting')
+  expect(teammate).not.toHaveBeenCalled()
+  expect(viewer).not.toHaveBeenCalled()
+  const { requestId } = renderer.send.mock.calls[0][1]
+  for (const device of ['teammate', 'phone']) {
+    expect(await respondToStreamedBrowserPagePrompt(device, { requestId, answer: 'allow' })).toBe(
+      'rejected'
+    )
+  }
+  expect(
+    await respondToStreamedBrowserPagePrompt(
+      'teammate',
+      { requestId, answer: 'allow' },
+      { isBotShare: true }
+    )
+  ).toBe('rejected')
+  expect(settle).not.toHaveBeenCalled()
 })

@@ -12,6 +12,7 @@ import { defineMethod } from '../core'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import { localHostedBrowserPageRequest } from '../../mobile-desktop-relay/hosted-browser-page-route'
 import { devicePrincipalOf } from './pairing/device-principal'
+import { isRelayedHostedPageViewer } from '../../mobile-desktop-relay/relayed-hosted-page-viewers'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
 
 const handler = vi.fn((params: unknown) => ({ ranHere: params }))
@@ -55,11 +56,20 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
     },
     binaryLanes: { expect: () => () => {} },
     forward,
-    localRequestFor: (request: Parameters<typeof localHostedBrowserPageRequest>[0], id: string) =>
-      localHostedBrowserPageRequest(request, id, {
-        hostsBrowserPage: (environmentId, page) =>
-          environmentId === 'wsl-ubuntu' && page === 'hosted-page'
-      }),
+    localRequestFor: (
+      request: Parameters<typeof localHostedBrowserPageRequest>[0],
+      id: string,
+      pairedDeviceId?: string
+    ) =>
+      localHostedBrowserPageRequest(
+        request,
+        id,
+        {
+          hostsBrowserPage: (environmentId, page) =>
+            environmentId === 'wsl-ubuntu' && page === 'hosted-page'
+        },
+        pairedDeviceId
+      ),
     forwardClientCapabilities: () => {},
     phonesChanged: () => {}
   } as never
@@ -90,7 +100,7 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
     )
     return replies.at(-1)
   }
-  return { forward, call }
+  return { forward, call, deviceId: laptop.deviceId }
 }
 
 it('runs a call to a page this desktop hosts for its WSL host here, and relays any other page', async () => {
@@ -136,4 +146,16 @@ it.each(RECORD_CALLS)('sends %s for a page hosted here to the WSL host', async (
   expect(handler).not.toHaveBeenCalled()
   expect(forward).toHaveBeenCalledTimes(1)
   expect(forward.mock.calls[0]![1]).toBe('wsl-ubuntu')
+})
+
+// Only a device whose screencast the relay served for a page hosted here is that page's client,
+// so only it is asked the page's window prompts (browser-screencast-window-page-prompts.test.ts).
+it('marks the device as the client of a hosted page only when it serves its screencast here', async () => {
+  const { call, deviceId } = desktop()
+  await call('host-page', 'browser.screencast')
+  await call('hosted-page', 'browser.mouseClick')
+  expect(isRelayedHostedPageViewer(deviceId, 'host-page')).toBe(false)
+  expect(isRelayedHostedPageViewer(deviceId, 'hosted-page')).toBe(false)
+  await call('hosted-page', 'browser.screencast')
+  expect(isRelayedHostedPageViewer(deviceId, 'hosted-page')).toBe(true)
 })

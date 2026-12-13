@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { RpcRequest } from '../rpc/core'
 import { browserScreencastSubscriptionPageId } from '../browser/screencast/browser-screencast-subscription-id'
+import { noteRelayedHostedPageViewer } from './relayed-hosted-page-viewers'
 
 const BrowserCallParams = lazyZodSchema(() =>
   z.looseObject({
@@ -49,7 +50,9 @@ export type HostedBrowserPageRoute = {
 export function localHostedBrowserPageRequest(
   request: RpcRequest,
   environmentId: string,
-  route: HostedBrowserPageRoute
+  route: HostedBrowserPageRoute,
+  /** The calling device: a screencast served here makes it the page's client. */
+  pairedDeviceId?: string
 ): RpcRequest | HostedBrowserPageRefusal | null {
   // tabCreate names a new page; the server owns placement.
   if (!request.method.startsWith('browser.') || request.method === 'browser.tabCreate') {
@@ -75,6 +78,9 @@ export function localHostedBrowserPageRequest(
         : params.page || null
     if (page === null || !route.hostsBrowserPage(environmentId, page)) {
       return null
+    }
+    if (request.method === 'browser.screencast' && pairedDeviceId) {
+      noteRelayedHostedPageViewer(pairedDeviceId, page)
     }
   }
   const { files } = params

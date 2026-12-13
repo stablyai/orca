@@ -237,11 +237,15 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
   const toViewers =
     args.kind !== 'javascript-dialog' &&
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: details() is typed by kind, and javascript-dialog never streams.
-    showStreamedBrowserPagePrompt(requester.id, {
-      requestId,
-      kind: args.kind,
-      details: args.details()
-    } as BrowserPagePromptRequest<BrowserStreamedPagePromptKind>)
+    showStreamedBrowserPagePrompt(
+      requester.id,
+      {
+        requestId,
+        kind: args.kind,
+        details: args.details()
+      } as BrowserPagePromptRequest<BrowserStreamedPagePromptKind>,
+      { windowPage: !streamed }
+    )
   const shown = streamed
     ? toViewers
     : !context || showPrompt(requestId, pending, context) || toViewers
