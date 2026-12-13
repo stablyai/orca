@@ -12656,7 +12656,7 @@
             "githubAccountKeyword": "GitHub アカウント",
             "ghAccount": "gh アカウント",
             "login": "ログイン",
-            "token": "token",
+            "token": "トークン",
             "externalWorktrees": "外部ワークツリー",
             "externalWorktreesDescription": "このプロジェクトで Orca 外のワークツリーを表示するかどうかを上書きします。",
             "copy": "コピー",

@@ -52,6 +52,7 @@ const USER_VISIBLE_FUNCTION_NAMES = new Set([
   'alert',
   'confirm',
   'prompt',
+  'searchKeywords',
   'showError',
   'showToast',
   'toast'
@@ -176,17 +177,26 @@ function isJsxAttributeValue(node) {
 }
 
 function ancestorJsxAttributeName(node) {
+  let child = node
   let current = node.parent
   while (current) {
     if (ts.isJsxAttribute(current)) {
       return propertyNameText(current.name)
     }
+    if (ts.isConditionalExpression(current) && current.condition === child) {
+      return undefined
+    }
     if (
       ts.isJsxExpression(current) ||
       ts.isConditionalExpression(current) ||
       ts.isParenthesizedExpression(current) ||
-      ts.isBinaryExpression(current)
+      ts.isBinaryExpression(current) ||
+      ts.isArrayLiteralExpression(current) ||
+      ts.isSpreadElement(current) ||
+      ((ts.isAsExpression(current) || ts.isSatisfiesExpression(current)) &&
+        current.expression === child)
     ) {
+      child = current
       current = current.parent
       continue
     }
@@ -534,13 +544,11 @@ function candidateSignature(candidate) {
   })
 }
 
-function countBySignature(reports) {
-  const counts = new Map()
-  for (const report of reports) {
-    const signature = candidateSignature(report)
-    counts.set(signature, (counts.get(signature) ?? 0) + 1)
-  }
-  return counts
+function kindSignature(candidate) {
+  return JSON.stringify({
+    filePath: candidate.filePath,
+    kind: candidate.kind
+  })
 }
 
 async function readAllowlist(root, allowlistPath) {
@@ -549,36 +557,53 @@ async function readAllowlist(root, allowlistPath) {
   return JSON.parse(raw)
 }
 
-/** An entry with only a path and a reason allowlists a whole file (agent- or CLI-facing text). */
+/**
+ * Supports whole-file entries (no `kind`), exact-text entries (`kind` + `text`), and
+ * file+kind count-capped entries (`kind` without `text`) for staged legacy ratchets.
+ */
 export function findNewCandidates(reports, allowlist) {
-  const allowedFiles = new Set(
-    allowlist.filter((entry) => entry.kind === undefined).map((entry) => entry.filePath)
-  )
-  const allowedCounts = new Map(
-    allowlist.map((entry) => [
-      JSON.stringify({
-        filePath: entry.filePath,
-        kind: entry.kind,
-        text: entry.text,
-        dynamic: entry.dynamic
-      }),
-      entry.count
-    ])
-  )
-  const seenCounts = countBySignature(reports)
-  const newCandidates = []
+  const allowedFiles = new Set()
+  const remainingExactCounts = new Map()
+  const remainingKindCounts = new Map()
 
+  for (const entry of allowlist) {
+    if (entry.kind === undefined) {
+      allowedFiles.add(entry.filePath)
+      continue
+    }
+    if (entry.text === undefined) {
+      const signature = kindSignature(entry)
+      remainingKindCounts.set(
+        signature,
+        (remainingKindCounts.get(signature) ?? 0) + (entry.count ?? 0)
+      )
+      continue
+    }
+    const signature = candidateSignature(entry)
+    remainingExactCounts.set(
+      signature,
+      (remainingExactCounts.get(signature) ?? 0) + (entry.count ?? 0)
+    )
+  }
+
+  const newCandidates = []
   for (const report of reports) {
     if (allowedFiles.has(report.filePath)) {
       continue
     }
-    const signature = candidateSignature(report)
-    const seenCount = seenCounts.get(signature) ?? 0
-    const allowedCount = allowedCounts.get(signature) ?? 0
-    if (seenCount > allowedCount) {
-      newCandidates.push(report)
-      seenCounts.set(signature, seenCount - 1)
+    const exactSignature = candidateSignature(report)
+    const exactRemaining = remainingExactCounts.get(exactSignature) ?? 0
+    if (exactRemaining > 0) {
+      remainingExactCounts.set(exactSignature, exactRemaining - 1)
+      continue
     }
+    const reportKindSignature = kindSignature(report)
+    const kindRemaining = remainingKindCounts.get(reportKindSignature) ?? 0
+    if (kindRemaining > 0) {
+      remainingKindCounts.set(reportKindSignature, kindRemaining - 1)
+      continue
+    }
+    newCandidates.push(report)
   }
 
   return newCandidates

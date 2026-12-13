@@ -13685,7 +13685,7 @@
             "githubAccountKeyword": "github hesabı",
             "ghAccount": "gh hesabı",
             "login": "oturum açma",
-            "token": "token",
+            "token": "belirteç",
             "externalWorktrees": "Harici worktree'ler",
             "externalWorktreesDescription": "Orca dışında oluşturulan worktree'lerin bu proje için görünüp görünmeyeceğini geçersiz kılın.",
             "waitForSetupBeforeAgent": "ajanı başlatmadan önce kurulumu bekle",
