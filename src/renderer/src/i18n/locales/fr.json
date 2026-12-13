@@ -596,11 +596,9 @@
     },
     "signInImport": {
       "title": "Connecté à {{site}} dans {{browser}} ?",
-      "detail": "Importez les cookies de {{site}} depuis {{browser}} ({{profile}}) pour utiliser cette connexion ici. Les autres sites ne changent pas.",
       "never": "Ne plus demander pour ce site",
       "importing": "Importation…",
       "retry": "Réessayer",
-      "import": "Importer depuis {{browser}}",
       "notNow": "Pas maintenant",
       "imported_one": "{{count}} cookie de {{site}} importé depuis {{browser}}",
       "imported_many": "{{count}} cookies de {{site}} importés depuis {{browser}}",
@@ -2447,7 +2445,8 @@
         "all": "Tous les espaces de travail",
         "none": "Aucun espace de travail",
         "allBut": "Tous sauf {{names}}",
-        "only": "Uniquement {{names}}"
+        "only": "Uniquement {{names}}",
+        "botsHint": "Pour les bots, activez aussi « {{setting}} » dans les réglages Outils de chaque bot."
       },
       "catalog": {
         "noMatch": "Aucun serveur ne correspond à « {{query}} ».",
@@ -10071,7 +10070,7 @@
         },
         "MacFolderAccessFixDialog": {
           "stepAllow": "Autoriser Orca sous Fichiers et dossiers",
-          "openSystemSettings": "Ouvrir les paramètres système",
+          "openSystemSettings": "Ouvrir Réglages Système",
           "stepRestart": "Redémarrez le service du terminal d’Orca",
           "restartConsequence": "Les terminaux ouverts et les agents redémarreront.",
           "restarting": "Redémarrage…",
@@ -10086,7 +10085,7 @@
           "stepReallow": "Réautoriser Orca pour votre {{folder}}",
           "reset": "Réinitialiser l'autorisation",
           "resetting": "Réinitialisation…",
-          "resetFailed": "Impossible de réinitialiser l'autorisation. Utilisez plutôt les paramètres système.",
+          "resetFailed": "Impossible de réinitialiser l'autorisation. Utilisez plutôt Réglages Système.",
           "resetStillBlocked": "Toujours bloqué après la réinitialisation."
         },
         "macFolderAccessFolderName": {
@@ -15104,7 +15103,7 @@
           "noMicrophoneFound": "Aucun microphone n'a été trouvé. Connectez-en un, puis réessayez.",
           "openFailedDetail": "Impossible d'ouvrir le micro. {{value0}}",
           "openFailed": "Impossible d'ouvrir le micro.",
-          "openedSystemSettings": "Ouverture de la confidentialité et de la sécurité de macOS. Accordez l’accès au microphone, puis réessayez.",
+          "openedSystemSettings": "Panneau Confidentialité et sécurité de macOS ouvert. Accordez l’accès au microphone, puis réessayez.",
           "permissionDenied": "L'accès au microphone est bloqué. Accordez-le dans les paramètres de votre système, puis réessayez."
         },
         "TerminalTccAttributionNotice": {
@@ -31947,7 +31946,7 @@
         "title": "Se connecter pour relier le compte",
         "note": "Votre navigateur ouvre la page de connexion de Google. Votre connexion à Google reste sur cet ordinateur.",
         "warning": "Google affichera un avertissement, car cette app est la vôtre et toute nouvelle. Choisissez Paramètres avancés, puis Accéder à Orca, et cochez toutes les cases sur l’écran suivant.",
-        "noteOnHost": "Le navigateur d’Orca pour {{host}} ouvre la page de connexion de Google. Votre connexion à Google reste sur {{host}}."
+        "noteOnHost": "Votre navigateur ouvre la page de connexion de Google. Votre connexion à Google reste sur {{host}}."
       },
       "connected": {
         "heading": "Google connecté",
@@ -33410,8 +33409,6 @@
       "createBotToConnect": "Créez un bot sur {{host}} pour connecter ceci.",
       "botWorkspaceUnavailable": "L’espace de travail de cet agent n’est pas disponible ici pour le moment, la page ne peut donc pas s’y ouvrir.",
       "signIn": {
-        "waitingFirst": "Connectez-vous avec le compte Orca que {{host}} doit utiliser, dans le navigateur d’Orca pour {{host}}. Vérifiez que la page affiche {{code}}.",
-        "waiting": "Approuvez dans le navigateur d’Orca pour {{host}}. Vérifiez que la page affiche {{code}}.",
         "copied": "Lien copié.",
         "copyLink": "Copier le lien",
         "cancel": "Annuler",
@@ -35231,6 +35228,7 @@
     "offline": "Hors ligne",
     "unconfirmed": "Non confirmé",
     "loading": "Chargement…",
+    "choose": "Choisir…",
     "automaticHelp": "Mettre à jour les CLI compatibles entre les sessions",
     "veto": "Mise à jour automatique indisponible sur {{host}}",
     "saved": "Enregistré",

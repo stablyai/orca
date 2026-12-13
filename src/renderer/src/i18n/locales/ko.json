@@ -1781,7 +1781,8 @@
         "all": "모든 워크스페이스",
         "none": "워크스페이스 없음",
         "allBut": "{{names}} 제외 전체",
-        "only": "{{names}}만"
+        "only": "{{names}}만",
+        "botsHint": "봇은 각 봇의 도구 설정에서 “{{setting}}”도 켜야 합니다."
       },
       "catalog": {
         "noMatch": "“{{query}}”와(과) 일치하는 서버가 없습니다.",
@@ -26254,11 +26255,9 @@
     },
     "signInImport": {
       "title": "{{browser}}에서 {{site}}에 로그인되어 있나요?",
-      "detail": "{{browser}}({{profile}})에서 {{site}} 쿠키를 가져와 여기서 그 로그인을 사용하세요. 다른 사이트는 그대로입니다.",
       "never": "이 사이트는 묻지 않기",
       "importing": "가져오는 중…",
       "retry": "다시 시도",
-      "import": "{{browser}}에서 가져오기",
       "notNow": "나중에",
       "imported_other": "{{browser}}에서 {{site}} 쿠키 {{count}}개를 가져왔습니다",
       "importedCount_other": "{{browser}}에서 {{site}} 쿠키 {{countLabel}}개를 가져왔습니다",
@@ -31579,7 +31578,7 @@
         "title": "로그인하여 연결",
         "note": "브라우저에서 Google 로그인 페이지가 열립니다. Google 로그인 정보는 이 컴퓨터에 남습니다.",
         "warning": "이 앱은 내가 직접 만든 새 앱이라 Google에서 경고를 표시합니다. 고급을 선택한 다음 ‘Orca(으)로 이동’을 선택하고, 다음 화면에서 모든 항목을 체크하세요.",
-        "noteOnHost": "{{host}}용 Orca 브라우저에서 Google 로그인 페이지가 열립니다. Google 로그인 정보는 {{host}}에 남습니다."
+        "noteOnHost": "브라우저에서 Google 로그인 페이지가 열립니다. Google 로그인 정보는 {{host}}에 남습니다."
       },
       "connected": {
         "heading": "Google 연결됨",
@@ -33403,8 +33402,6 @@
       "createBotToConnect": "연결하려면 {{host}}에서 봇을 만드세요.",
       "botWorkspaceUnavailable": "현재 여기서 이 에이전트의 워크스페이스를 사용할 수 없어 해당 워크스페이스에서 페이지를 열 수 없습니다.",
       "signIn": {
-        "waitingFirst": "{{host}}용 Orca 브라우저에서 {{host}}이(가) 사용할 Orca 계정으로 로그인하세요. 페이지에 {{code}}이(가) 표시되는지 확인하세요.",
-        "waiting": "{{host}}용 Orca 브라우저에서 승인하세요. 페이지에 {{code}}이(가) 표시되는지 확인하세요.",
         "copied": "링크를 복사했습니다.",
         "copyLink": "링크 복사",
         "cancel": "취소",
@@ -34645,6 +34642,7 @@
     "offline": "오프라인",
     "unconfirmed": "미확인",
     "loading": "불러오는 중…",
+    "choose": "선택…",
     "automaticHelp": "세션 사이에 지원되는 CLI 업데이트",
     "veto": "{{host}}에서 자동 업데이트를 사용할 수 없습니다",
     "saved": "저장됨",

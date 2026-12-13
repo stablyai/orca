@@ -1781,7 +1781,8 @@
         "all": "すべてのワークスペース",
         "none": "ワークスペースなし",
         "allBut": "{{names}} 以外のすべて",
-        "only": "{{names}} のみ"
+        "only": "{{names}} のみ",
+        "botsHint": "ボットでは、各ボットのツール設定で「{{setting}}」もオンにする必要があります。"
       },
       "catalog": {
         "noMatch": "「{{query}}」に一致するサーバーはありません。",
@@ -9241,7 +9242,7 @@
           "busyKilling": "終了中…"
         },
         "MacFolderAccessFixDialog": {
-          "stepAllow": "ファイルとフォルダーで Orca を許可する",
+          "stepAllow": "「ファイルとフォルダ」で Orca を許可する",
           "openSystemSettings": "システム設定を開く",
           "stepRestart": "Orca のターミナルサービスを再起動",
           "restartConsequence": "ターミナルを開くと Agent が再起動します。",
@@ -10240,7 +10241,7 @@
           "0cb93240b8": "システムは通知を表示しませんでした",
           "145227ca2b": "設定を開く",
           "d3d54e0915": "テスト通知が送信されました",
-          "115437bc35": "macOS バナーが表示されない場合は、Orca の通知を許可するを有効にします。",
+          "115437bc35": "macOS バナーが表示されない場合は、Orca の「通知を許可」をオンにしてください。",
           "7f45542625": "テスト通知が要求されました",
           "98d70fb261": "カスタム通知音を再生できませんでした",
           "c83b05a055": "このシステムでは通知はサポートされていません",
@@ -11117,7 +11118,7 @@
           "2fba319f21": "レンダリング",
           "b637dd57a7": "WSL",
           "f61ac77f16": "Git Bash",
-          "0f1b8669e6": "コマンドプロンプト",
+          "0f1b8669e6": "コマンド プロンプト",
           "eb7fc4d98a": "PowerShell",
           "09bf02de9a": "新規ターミナルペインを開くときに使用されるシェル。新規ターミナルに対して有効になります。",
           "bd68f3170d": "Windows 上の新規ターミナルペインのデフォルトシェルを選択します。",
@@ -17476,7 +17477,7 @@
           "powerShell": "PowerShell",
           "powerShellPwsh": "利用可能な場合は PowerShell 7+ を使い、代わりに Windows PowerShell を使用します。",
           "powerShellInbox": "対応するすべての Windows に搭載されている Windows PowerShell を使います。",
-          "commandPrompt": "コマンドプロンプト",
+          "commandPrompt": "コマンド プロンプト",
           "commandPromptDescription": "従来の cmd.exe の動作で新規ターミナルペインを開きます。",
           "gitBash": "Git Bash",
           "gitBashDescription": "Unix スタイルのシェル操作には Git for Windows の bash.exe を使います。",
@@ -17503,7 +17504,7 @@
             "permission": {
               "card": {
                 "f696515944": "macOS のダイアログで許可をクリックします。",
-                "721d2bedb6": "システム設定で Orca の通知を許可するをオンにします。"
+                "721d2bedb6": "システム設定で Orca の「通知を許可」をオンにします。"
               }
             }
           }
@@ -26254,11 +26255,9 @@
     },
     "signInImport": {
       "title": "{{browser}} で {{site}} にサインインしていますか?",
-      "detail": "{{browser}} ({{profile}}) から {{site}} の Cookie をインポートすると、そのログインをここで使えます。ほかのサイトは変わりません。",
       "never": "このサイトでは確認しない",
       "importing": "インポート中…",
       "retry": "再試行",
-      "import": "{{browser}} からインポート",
       "notNow": "後で",
       "imported_other": "{{browser}} から {{site}} の Cookie を {{count}} 件インポートしました",
       "importedCount_other": "{{browser}} から {{site}} の Cookie を {{countLabel}} 件インポートしました",
@@ -30338,7 +30337,7 @@
     "repaired": "Orca が権限を修復しました。適用するにはリロードしてください。",
     "repairing": "Orca が権限を修復しています。",
     "repairFailed": "Orca は権限を修復できませんでした。通常、フォルダーへの操作に管理者権限が必要な場合に発生します。",
-    "runCommands": "管理者権限のコマンドプロンプトで次のコマンドを実行し、Orca を再起動してください:"
+    "runCommands": "管理者権限のコマンド プロンプトで次のコマンドを実行し、Orca を再起動してください:"
   },
   "pet": {
     "importErrors": {
@@ -31637,7 +31636,7 @@
         "title": "サインインして接続",
         "note": "ブラウザで Google のサインイン画面が開きます。Google のサインイン情報はこのコンピュータに残ります。",
         "warning": "このアプリはあなたが作成したばかりのものなので、Google に警告が表示されます。「詳細」、「Orca に移動」の順に選択し、次の画面ですべてのチェックボックスにチェックを入れてください。",
-        "noteOnHost": "{{host}} 用の Orca ブラウザで Google のサインイン画面が開きます。Google のサインイン情報は {{host}} に残ります。"
+        "noteOnHost": "ブラウザで Google のサインイン画面が開きます。Google のサインイン情報は {{host}} に残ります。"
       },
       "connected": {
         "heading": "Google に接続済み",
@@ -33461,8 +33460,6 @@
       "createBotToConnect": "接続するには {{host}} でボットを作成してください。",
       "botWorkspaceUnavailable": "この Agent のワークスペースは現在ここで利用できないため、そこでページを開けません。",
       "signIn": {
-        "waitingFirst": "{{host}} で使用する Orca アカウントで、{{host}} 用の Orca ブラウザからサインインしてください。ページに {{code}} が表示されていることを確認してください。",
-        "waiting": "{{host}} の Orca のブラウザで承認してください。ページに {{code}} が表示されていることを確認してください。",
         "copied": "リンクをコピーしました。",
         "copyLink": "リンクをコピー",
         "cancel": "キャンセル",
@@ -34637,6 +34634,7 @@
     "offline": "オフライン",
     "unconfirmed": "未確認",
     "loading": "読み込み中…",
+    "choose": "選択…",
     "automaticHelp": "セッションの合間に対応する CLI を更新",
     "veto": "{{host}} では自動更新を利用できません",
     "saved": "保存済み",

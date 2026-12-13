@@ -25,6 +25,10 @@ vi.mock('../session/status/structured-agent-session-status-hooks', () => ({
   useStructuredAgentSessionOwnLogin: () => false
 }))
 
+vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
+  callStructuredAgentSession: () => Promise.resolve({ ok: true })
+}))
+
 function missingRuntime(agent: string): ManagedRuntimeInstallObservation {
   return {
     kind: 'active',

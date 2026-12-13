@@ -961,12 +961,16 @@
       "unknownOrigin": "unknown"
     },
     "signInImport": {
-      "title": "Signed in to {{site}} in {{browser}}?",
-      "detail": "Import {{site}} cookies from {{browser}} ({{profile}}) to use that login here. Other sites stay as they are.",
+      "bannerLabel": "Browser login import",
+      "title": "Import {{site}} login from {{browser}}?",
+      "dontAsk": "Don’t ask",
       "never": "Don’t ask for this site",
       "importing": "Importing…",
-      "retry": "Try again",
-      "import": "Import from {{browser}}",
+      "retry": "Retry",
+      "importAction": "Import",
+      "importFailed": "Could not import login from {{browser}}.",
+      "showDetails": "Show details",
+      "hideDetails": "Hide details",
       "notNow": "Not now",
       "imported_one": "Imported {{count}} {{site}} cookie from {{browser}}",
       "imported_other": "Imported {{count}} {{site}} cookies from {{browser}}",
@@ -2831,7 +2835,8 @@
         "all": "All workspaces",
         "none": "No workspaces",
         "allBut": "All but {{names}}",
-        "only": "Only {{names}}"
+        "only": "Only {{names}}",
+        "botsHint": "Bots also need “{{setting}}” on in each bot’s Tools settings."
       },
       "catalog": {
         "noMatch": "No server matches “{{query}}”.",
@@ -23137,6 +23142,8 @@
         "answerFirst": "Answer the question or approval first.",
         "backgroundTasksRunning": "Background tasks are still running.",
         "waitForBackgroundTasks": "Wait for the background tasks to finish.",
+        "workerTaskOpen": "This chat still has an open worker task.",
+        "waitForWorkerTask": "Try again after that task ends.",
         "messagesUnsettled": "A message you sent earlier isn't confirmed yet.",
         "settleEarlierMessage": "Wait for your earlier message to go through, or retry it.",
         "queueTooLarge": "Too much text is waiting in the queue.",
@@ -31984,7 +31991,7 @@
         "title": "Sign in to connect",
         "note": "Your browser opens Google’s sign-in. Your Google sign-in stays on this computer.",
         "warning": "Google will show a warning because this app is yours and brand new. Choose Advanced, then Go to Orca, and tick every box on the next screen.",
-        "noteOnHost": "Orca’s browser for {{host}} opens Google’s sign-in. Your Google sign-in stays on {{host}}."
+        "noteOnHost": "Your browser opens Google’s sign-in. Your Google sign-in stays on {{host}}."
       },
       "connected": {
         "heading": "Google connected",
@@ -33182,8 +33189,6 @@
       "createBotToConnect": "Create a bot on {{host}} to connect this.",
       "botWorkspaceUnavailable": "This agent’s workspace isn’t available here now, so the page can’t open in it.",
       "signIn": {
-        "waitingFirst": "Log in with the Orca account {{host}} should use, in Orca’s browser for {{host}}. Check the page shows {{code}}.",
-        "waiting": "Approve in Orca’s browser for {{host}}. Check the page shows {{code}}.",
         "copied": "Link copied.",
         "copyLink": "Copy link",
         "cancel": "Cancel",
@@ -34685,6 +34690,7 @@
     "offline": "Offline",
     "unconfirmed": "Unconfirmed",
     "loading": "Loading…",
+    "choose": "Choose…",
     "automaticHelp": "Update supported CLIs between sessions",
     "veto": "Auto-update unavailable on {{host}}",
     "saved": "Saved",

@@ -1770,7 +1770,8 @@
         "all": "所有工作区",
         "none": "无工作区",
         "allBut": "除 {{names}} 外的所有工作区",
-        "only": "仅 {{names}}"
+        "only": "仅 {{names}}",
+        "botsHint": "Bot 还需在各自的工具设置中开启“{{setting}}”。"
       },
       "catalog": {
         "noMatch": "没有与“{{query}}”匹配的服务器",
@@ -7946,10 +7947,10 @@
           "homeFolder": "主文件夹"
         },
         "SleepTwinWorkspaceDialog": {
-          "title": "Sleep Workspace",
+          "title": "休眠工作区",
           "alsoSleeps": "同时休眠 {{hosts}} 上的副本",
-          "cancel": "Cancel",
-          "confirm": "Sleep"
+          "cancel": "取消",
+          "confirm": "休眠"
         },
         "RemoveFolderDialog": {
           "4dc5b5065b": "移除",
@@ -9719,12 +9720,12 @@
           "5c45349665": "无法打开计算机使用权限",
           "7801ac08ec": "仅在 macOS 上需要计算机使用权限",
           "740766c291": "计算机使用设置已完成",
-          "697005758f": "打开 macOS 隐私和安全",
+          "697005758f": "已打开 macOS 隐私与安全性",
           "2168fa5ab0": "无法加载计算机使用权限",
           "0c9a33f468": "捕获应用程序窗口，以便智能体可以检查视觉状态",
           "07bbe4c4cb": "截图",
           "4d03dec2d0": "读取应用程序界面树并执行请求的操作",
-          "6b5a2cd3a5": "无障碍",
+          "6b5a2cd3a5": "辅助功能",
           "6b17602073": "重置访问权限",
           "506f2acf7a": "正在重置访问...",
           "statusGranted": "已授予",
@@ -9738,7 +9739,7 @@
           "6f011b9bf6": "终端工具继承了 Orca 的 macOS 隐私信封",
           "bfa3402305": "无法请求许可",
           "66e94d6cf3": "已发送权限请求",
-          "fa809e8ada": "打开 macOS 隐私和安全",
+          "fa809e8ada": "已打开 macOS 隐私与安全性",
           "48d87edcd2": "已获得许可",
           "a552887288": "无法加载开发者权限",
           "4cfaa7e98a": "蓝牙设备工具和本地硬件实验",
@@ -9750,7 +9751,7 @@
           "7ca17b62c8": "当 Orca 运行的智能体读取其他应用的数据时，macOS 会显示 Orca，因为 Orca 是执行终端命令的进程，请为 Orca 授予此权限，以减少此类提示，然后退出并重新打开 Orca",
           "c566bca278": "完全磁盘访问权限",
           "9f35980756": "击键注入、窗口控制和 UI 自动化工具",
-          "5b2f22ca2d": "无障碍",
+          "5b2f22ca2d": "辅助功能",
           "0639db5496": "屏幕截图、视觉自动化和 UI 检查工具",
           "550cfa3750": "网络摄像头捕获和摄像头驱动的本地测试应用程序",
           "e5b5f3d6b9": "相机",
@@ -11256,7 +11257,7 @@
           "118b3c2dee": "切换",
           "ad5d036ecc": "无法请求麦克风权限，未启用语音听写",
           "f9a9cf6928": "启用语音听写之前需要麦克风许可",
-          "1eac933202": "打开 macOS 隐私和安全，授予访问权限后再次启用听写",
+          "1eac933202": "已打开 macOS 隐私与安全性，授予访问权限后再次启用听写",
           "cd9fe37556": "已授予麦克风权限",
           "6fa734ed95": "删除 {{value0}}",
           "openAiKeyName": "你的 OpenAI 转录密钥",
@@ -11910,7 +11911,7 @@
               "798be54d7e": "自动化",
               "e27f8bafbf": "截屏",
               "26c1290d83": "屏幕录制",
-              "82f01c2d2c": "可达性",
+              "82f01c2d2c": "辅助功能",
               "fefb452f5b": "计算机控制",
               "9210db582b": "当你要求时，允许智能体检查屏幕截图并操作本地应用程序",
               "c3c3d70b5e": "计算机控制"
@@ -11935,11 +11936,11 @@
               "4438f81bfa": "文件",
               "c10e36cbd1": "全磁盘访问",
               "05ab708ee5": "打开 macOS 隐私设置，为受保护的项目和工作树文件授予访问权限",
-              "bbf543a3a1": "全磁盘访问",
+              "bbf543a3a1": "完全磁盘访问权限",
               "7f145a3984": "窗口",
               "5610022e1e": "自动化",
               "0a467b750e": "截屏",
-              "08f8039ca9": "可达性",
+              "08f8039ca9": "辅助功能",
               "3cd51d18a1": "屏幕录制",
               "2e5d98ab56": "允许屏幕截图、屏幕检查、击键和窗口自动化",
               "00e954319e": "耳语",
@@ -22084,12 +22085,12 @@
           "none": "无",
           "off": "关闭",
           "fast": "快速",
-          "minimal": "Minimal",
-          "low": "Low",
-          "medium": "Medium",
-          "high": "High",
-          "xhigh": "Extra high",
-          "max": "Max",
+          "minimal": "最小",
+          "low": "低",
+          "medium": "中",
+          "high": "高",
+          "xhigh": "极高",
+          "max": "最大",
           "ultra": "极致",
           "persistent": "持续",
           "standard": "标准",
@@ -22145,9 +22146,9 @@
         "tooManySkills": "消息未发送给 {{agent}}，请将所选技能文件减少到最多 {{limit}} 个，然后重试",
         "commandAttachmentsUnsupported": "使用聊天会话命令前，请先移除附件",
         "optionValueShort": {
-          "minimal": "Min",
-          "medium": "Med",
-          "xhigh": "XHigh"
+          "minimal": "最小",
+          "medium": "中",
+          "xhigh": "极高"
         },
         "sessionAttachmentsFailed": "{{agent}} 聊天无法打开，请在聊天中点击重试，然后重新附加文件",
         "sessionAttachmentsStarting": "{{agent}} 聊天仍在打开中，请等待其打开后再重新附加文件",
@@ -25258,8 +25259,8 @@
       "agentOptional": "智能体 [可选]",
       "createDescription": "选择项目和工作区名称，如果想启动智能体，请选择一个",
       "directSetup": {
-        "run": "Run setup",
-        "skip": "Skip setup",
+        "run": "运行设置",
+        "skip": "跳过设置",
         "description": "选择是否在创建此工作区前运行设置",
         "cancel": "取消",
         "retry": "重试",
@@ -25531,7 +25532,7 @@
           "stopAgentInWorkspaceTitle": "要停止“{{name}}”中的智能体吗？",
           "stopRunningCommandTitle": "要停止正在运行的命令吗？",
           "agentWorkStops": "当前的工作会停止，且不会继续",
-          "sleepWorkspaceInstead": "Sleep Workspace",
+          "sleepWorkspaceInstead": "休眠工作区",
           "stopAgentSentence": "停止智能体",
           "stopAndClose": "停止并关闭"
         }
@@ -25960,7 +25961,7 @@
         "importFailed": "无法从 {{browser}} 导入 Cookie",
         "importFailedTryClosing": "无法从 {{browser}} 导入 Cookie。请先尝试关闭 {{browser}}",
         "importFailedWithLog": "无法从 {{browser}} 导入 Cookie：{{detail}}。详细信息已写入 {{logPath}}",
-        "safariFullDiskAccess": "macOS 拒绝访问 Safari 的 Cookie。请在系统设置 → 隐私与安全 → 完全磁盘访问权限中授予 Orca 完全磁盘访问权限",
+        "safariFullDiskAccess": "macOS 拒绝访问 Safari 的 Cookie。请在系统设置 → 隐私与安全性 → 完全磁盘访问权限中授予 Orca 完全磁盘访问权限",
         "connectionEnded": "导入期间与此服务器的连接已断开。请重新连接后重试",
         "serverRepaired": "此服务器在导入期间已重新配对。请重试",
         "macFullDiskAccess": "macOS 拒绝访问 {{browser}} Cookie。请在“系统设置”→“隐私与安全性”→“完全磁盘访问权限”中授予 Orca 权限，然后重启 Orca",
@@ -26254,11 +26255,9 @@
     },
     "signInImport": {
       "title": "已在 {{browser}} 中登录 {{site}}?",
-      "detail": "从 {{browser}}({{profile}})导入 {{site}} 的 Cookie,即可在这里使用该登录。其他网站保持不变。",
       "never": "此网站不再询问",
       "importing": "正在导入…",
       "retry": "重试",
-      "import": "从 {{browser}} 导入",
       "notNow": "以后再说",
       "imported_other": "已从 {{browser}} 导入 {{count}} 个 {{site}} Cookie",
       "importedCount_other": "已从 {{browser}} 导入 {{countLabel}} 个 {{site}} Cookie",
@@ -27044,12 +27043,12 @@
     },
     "thinking": {
       "off": "关闭",
-      "minimal": "Minimal",
-      "low": "Low",
-      "medium": "Medium",
-      "high": "High",
-      "max": "Max",
-      "xhigh": "Extra High"
+      "minimal": "最小",
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "max": "最大",
+      "xhigh": "极高"
     },
     "variables": {
       "basePrompt": "Orca 为此操作内置的提示词，包含 Orca 能安全收集的上下文",
@@ -27525,11 +27524,11 @@
     "repositoryRoot": "仓库根目录",
     "loadingPaths": "正在读取文件夹…",
     "pathsUnavailable": "无法读取此文件夹，请改为输入路径",
-    "pathAdded": "Added",
-    "openFolder": "Open {{name}}",
+    "pathAdded": "已添加",
+    "openFolder": "打开 {{name}}",
     "findOrTypePath": "查找文件夹，或输入任意路径…",
     "noDirectories": "尚未添加文件夹",
-    "removePath": "Remove {{name}}",
+    "removePath": "移除 {{name}}",
     "addTypedPathCode": "添加 <path/>",
     "fullShort": "完整"
   },
@@ -31130,7 +31129,7 @@
         "title": "登录以连接",
         "note": "你的浏览器会打开 Google 登录页面。你的 Google 登录信息会保留在此电脑上",
         "warning": "由于这是你刚创建的自有应用，Google 会显示一条警告。请选择“高级”，然后选择“转至 Orca”，并在下一个页面勾选所有复选框",
-        "noteOnHost": "Orca 中对应 {{host}} 的浏览器会打开 Google 登录页面。你的 Google 登录信息会保留在 {{host}} 上"
+        "noteOnHost": "你的浏览器会打开 Google 登录页面。你的 Google 登录信息会保留在 {{host}} 上"
       },
       "connected": {
         "heading": "Google 已连接",
@@ -32469,8 +32468,6 @@
       "createBotToConnect": "请在 {{host}} 上创建 bot 以连接此项。",
       "botWorkspaceUnavailable": "此智能体的工作区目前在这里不可用，因此无法在其中打开该页面",
       "signIn": {
-        "waitingFirst": "请在 Orca 中 {{host}} 的浏览器里，登录 {{host}} 应使用的 Orca 账户。请确认页面显示 {{code}}",
-        "waiting": "请在 Orca 中 {{host}} 的浏览器里批准。请确认页面显示 {{code}}",
         "copied": "已复制链接",
         "copyLink": "复制链接",
         "cancel": "取消",
@@ -34637,6 +34634,7 @@
     "offline": "离线",
     "unconfirmed": "未确认",
     "loading": "加载中…",
+    "choose": "选择…",
     "automaticHelp": "在会话之间更新支持的 CLI",
     "veto": "{{host}} 无法使用自动更新",
     "saved": "已保存",

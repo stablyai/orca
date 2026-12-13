@@ -940,11 +940,9 @@
     },
     "signInImport": {
       "title": "已在 {{browser}} 中登入 {{site}}?",
-      "detail": "從 {{browser}}({{profile}})匯入 {{site}} 的 Cookie,即可在這裡使用該登入。其他網站保持不變。",
       "never": "此網站不再詢問",
       "importing": "正在匯入…",
       "retry": "重試",
-      "import": "從 {{browser}} 匯入",
       "notNow": "稍後再說",
       "imported_other": "已從 {{browser}} 匯入 {{count}} 個 {{site}} Cookie",
       "importedCount_other": "已從 {{browser}} 匯入 {{countLabel}} 個 {{site}} Cookie",
@@ -2631,7 +2629,8 @@
         "all": "所有工作區",
         "none": "未在任何工作區啟用",
         "allBut": "{{names}} 以外的所有工作區",
-        "only": "僅限 {{names}}"
+        "only": "僅限 {{names}}",
+        "botsHint": "機器人還需在各自的工具設定中開啟「{{setting}}」。"
       },
       "catalog": {
         "noMatch": "沒有符合「{{query}}」的伺服器。",
@@ -32865,7 +32864,7 @@
         "title": "登入以連線",
         "note": "你的瀏覽器會開啟 Google 登入頁面。你的 Google 登入資訊會留在這台電腦上。",
         "warning": "由於此應用程式屬於你且是全新的，Google 會顯示警告。請選擇「進階」，再選擇「前往 Orca」，並在下一個畫面勾選所有核取方塊。",
-        "noteOnHost": "Orca 為 {{host}} 開啟的瀏覽器會顯示 Google 登入頁面。你的 Google 登入資訊會留在 {{host}} 上。"
+        "noteOnHost": "你的瀏覽器會開啟 Google 登入頁面。你的 Google 登入資訊會留在 {{host}} 上。"
       },
       "connected": {
         "heading": "Google 已連線",
@@ -33271,8 +33270,6 @@
       "createBotToConnect": "請在 {{host}} 上建立機器人以連接此項目。",
       "botWorkspaceUnavailable": "此代理程式的工作區目前無法在這裡使用，因此無法在該工作區開啟此頁面。",
       "signIn": {
-        "waitingFirst": "請在 Orca 為 {{host}} 開啟的瀏覽器中，登入要供 {{host}} 使用的 Orca 帳戶。確認頁面顯示 {{code}}。",
-        "waiting": "請在 Orca 為 {{host}} 開啟的瀏覽器中核准。確認頁面顯示 {{code}}。",
         "copied": "已複製連結。",
         "copyLink": "複製連結",
         "cancel": "取消",
@@ -34641,6 +34638,7 @@
     "offline": "離線",
     "unconfirmed": "未確認",
     "loading": "載入中…",
+    "choose": "選擇…",
     "automaticHelp": "在工作階段之間更新支援的 CLI",
     "veto": "{{host}} 無法使用自動更新",
     "saved": "已儲存",

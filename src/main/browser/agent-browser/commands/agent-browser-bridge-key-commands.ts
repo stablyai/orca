@@ -21,11 +21,11 @@ import type { GuestSessionCdpSender } from '../../cdp/input/guest-frame-input-se
 import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { AgentBrowserBridgeCaptureCommands } from './agent-browser-bridge-capture-commands'
+import { clearStreamedBrowserClipboardCredit } from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
 import {
-  clearStreamedBrowserClipboardCredit,
   runWithViewerClipboardCapture,
   type StreamedBrowserClipboardCaptureOption
-} from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
+} from '../../guest-lifecycle/input/browser-streamed-clipboard-rpc'
 
 // Bounds the events a typed run holds and how long it keeps the main loop busy.
 const MAX_KEY_EVENTS_PER_RUN = 512

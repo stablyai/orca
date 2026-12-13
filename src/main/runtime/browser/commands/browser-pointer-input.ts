@@ -3,7 +3,7 @@ import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import { clampOptionalNumber } from '../screencast/browser-screencast-budget'
 import type { BrowserMouseModifier } from '../../../browser/cdp/input/cdp-pointer-targets'
 import { BrowserError } from '../../../browser/browser-error'
-import type { StreamedBrowserClipboardCaptureOption } from '../../../browser/guest-lifecycle/input/browser-streamed-clipboard-capture'
+import type { StreamedBrowserClipboardCaptureOption } from '../../../browser/guest-lifecycle/input/browser-streamed-clipboard-rpc'
 
 type BrowserMouseButtonParams = {
   button?: string

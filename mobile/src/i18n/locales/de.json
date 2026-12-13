@@ -9729,6 +9729,7 @@
     "allWorkspaces": "Alle Arbeitsbereiche",
     "includingLater": "Auch später hinzugefügte",
     "appliesToNewNote": "Änderungen gelten für neue Sitzungen.",
+    "workspacesBotsHint": "Aktiviere für Bots außerdem „{{setting}}“ in den Werkzeug-Einstellungen des jeweiligen Bots.",
     "allAgents": "Alle Agenten",
     "agentsOf": "{{on}} von {{total}}",
     "workspacesAll": "Alle",
