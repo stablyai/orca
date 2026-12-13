@@ -3,9 +3,7 @@
 // differs from the one last sent, and sets the icon itself. A mascot goes as the PNG a window drew of
 // its look (today's art, with its tile color and outfit or neither). Until one is drawn it goes as the
 // mascot id, unless the cloud already took a drawing: that one stays, since the id shows older art.
-import { createHash } from 'node:crypto'
 import { parseBotAvatar } from '../../shared/bot-avatar'
-import { botSlackIconLegacyLook } from '../../shared/bots/bot-slack-icon'
 import { type BotLookupIndex, createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorBotAvatarRequest } from '../../shared/connector-bot-slack-contract'
@@ -15,6 +13,7 @@ import type { BotSlackIconShownRecords } from '../bots/bot-slack-icon-shown'
 import { BotAvatarOwed } from './bot-avatar-owed'
 import { connectorStopNeedsSignIn, SIGNED_OUT } from './connector-cloud-request'
 import { BotAvatarSent, lookOf, pictureKey } from './bot-avatar-sent'
+import { drawnMascotIcon, type PreparedIcon } from './bot-avatar-drawn-icon'
 import type { ConnectorBack } from './connector-reach'
 import { botsCloudClient } from './bots-cloud-client'
 import type { ConnectorCloud } from './connector-cloud'
@@ -58,10 +57,7 @@ export class BotAvatarSync {
   private readonly owed = new BotAvatarOwed()
   private readonly shown: BotSlackIconShownRecords
   // Per bot, its drawn icon while a send of it is out (or none, until one is kept), by look and icon count.
-  private readonly prepared = new Map<
-    string,
-    { look: string; icons: number; icon: { version: string; png: string } | null }
-  >()
+  private readonly prepared = new Map<string, PreparedIcon>()
   private retry: ReturnType<typeof setTimeout> | null = null
   private readonly lookup: BotLookupIndex<SyncedBot>
 
@@ -250,7 +246,12 @@ export class BotAvatarSync {
     let signInNeeded = false
     try {
       const png = parsed.kind === 'upload' ? await this.deps.bots.readAvatarImage(bot.id) : null
-      const icon = parsed.kind === 'mascot' ? await this.mascotIcon(bot) : null
+      const icon =
+        parsed.kind === 'mascot'
+          ? await drawnMascotIcon(bot, this.icons.get(bot.id) ?? 0, this.prepared, (id) =>
+              this.deps.bots.slackIcons.read(id)
+            )
+          : null
       const body: ConnectorBotAvatarRequest | null = icon
         ? { v: 1, kind: 'upload', version: icon.version, png: icon.png }
         : parsed.kind === 'mascot'
@@ -348,31 +349,5 @@ export class BotAvatarSync {
     }
     this.changedWhileSending.delete(bot.id)
     this.pump()
-  }
-
-  // The drawn icon for the mascot's look now, named by its bytes as an upload is; null sends the mascot
-  // id. Kept per bot while its send is out; a missing one is kept until its look or icon changes.
-  private async mascotIcon(bot: SyncedBot): Promise<{ version: string; png: string } | null> {
-    const look = lookOf(bot)
-    if (!look) {
-      this.prepared.delete(bot.id)
-      return null
-    }
-    const icons = this.icons.get(bot.id) ?? 0
-    const kept = this.prepared.get(bot.id)
-    if (kept?.look === look && kept.icons === icons) {
-      return kept.icon
-    }
-    const read = await this.deps.bots.slackIcons.read(bot.id)
-    const icon =
-      read && (read.look === look || read.look === botSlackIconLegacyLook(look))
-        ? {
-            version: createHash('sha256').update(read.png).digest('hex').slice(0, 16),
-            png: read.png.toString('base64')
-          }
-        : null
-    // A missing one is kept as missing too: an icon stored for it bumps the count, so it is read again then.
-    this.prepared.set(bot.id, { look, icons, icon })
-    return icon
   }
 }

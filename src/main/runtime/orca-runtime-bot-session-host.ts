@@ -19,10 +19,10 @@ import {
 } from '../../shared/execution-host/execution-host'
 import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
-import { OrcaRuntimeWithBots } from './orca-runtime-bots'
+import { OrcaRuntimeWithBotChanges } from './orca-runtime-bot-changes'
 
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
-export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
+export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBotChanges {
   protected abstract scrubBotToolSecrets(bot: WiredBot): Promise<void>
 
   /** A bot session's gate on a queued message; the runtime overrides it. */

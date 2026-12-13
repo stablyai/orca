@@ -24,7 +24,7 @@ vi.mock('../../../bots/bot-tools-host', async (importOriginal) => ({
     })
   }
 }))
-vi.mock('./bots-tools', async (importOriginal) => ({
+vi.mock('./bots-tools-home', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   toolsHomeFor: async () => ({})
 }))

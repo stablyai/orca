@@ -16,7 +16,7 @@ export function installComposioUpkeep(
     })
   )
   const upkeep = new ComposioUpkeep(async () => {
-    const { instanceOf } = await import('./bots-composio')
+    const { instanceOf } = await import('./bots-composio-instance')
     const { bots, events } = instanceOf(runtime)
     await bots.drainCleanup()
     await events.reconcile(runtime.bots.list().map((bot) => bot.id))
@@ -38,7 +38,7 @@ async function postReconnectCard(
   }
   const [{ instanceOf }, { composioUserOfAccount }, { composioUserOfBot }, { composioAppName }] =
     await Promise.all([
-      import('./bots-composio'),
+      import('./bots-composio-instance'),
       import('../../../composio/composio-api-events'),
       import('../../../../shared/composio/composio-apps'),
       import('../../../../shared/composio/composio-curated-apps')

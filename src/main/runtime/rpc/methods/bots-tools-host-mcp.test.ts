@@ -7,7 +7,7 @@ import type { BotToolsCli } from '../../../bots/bot-tools-host'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcContext } from '../core'
-import { botToolsHome } from './bots-tools'
+import { botToolsHome } from './bots-tools-home'
 import { BOT_TOOLS_HOST_MCP_METHODS } from './bots-tools-host-mcp'
 
 const [setHostMcpServers] = BOT_TOOLS_HOST_MCP_METHODS

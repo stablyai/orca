@@ -13,7 +13,7 @@ import type { Automation } from '../../../../shared/automations/automation-defin
 import type { WebhookWhere } from '../../../../shared/connector-webhook-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, InvalidArgumentError } from '../core'
-import { composio, instanceOf, setupBot } from './bots-composio'
+import { composio, instanceOf, setupBot } from './bots-composio-instance'
 import { webhooksOf } from './bots-composio-ingress'
 import { requireSetupCaller, startComposioSetupHome } from './bots-setup-home'
 import { ownerOnly } from './bots-caller-gates'

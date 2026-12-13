@@ -37,13 +37,11 @@ import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import type { BotChatTreeIndex } from '../bots/bot-chat-tree-index'
 import { BotChatTreeWorkerCache } from '../bots/bot-chat-tree-worker-cache'
 import { pairedBotRosterCache } from '../bots/paired-bot-rosters'
-import type { DispatchRowChange } from './orchestration/db/worker-status-notice'
 import { runtimeBotItems } from '../bots/runtime-bot-items'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
 import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
 import { UnsettledBotSessions } from '../bots/bot-unsettled-sessions'
 import {
-  diffProjectBoundBotMcpScopes,
   snapshotProjectBoundBotMcpScopes,
   type ProjectBoundBotMcpScopesSnapshot
 } from '../bots/bot-project-session-context'
@@ -70,7 +68,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   imessageHost: IMessageHost | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
-  private lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
+  protected lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
   readonly unsettledBotSessions = new UnsettledBotSessions()
 
   override beforeEditorSave(path: string): Promise<((saved: string) => void) | null> {
@@ -314,32 +312,6 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     )
   }
 
-  /** Project/repo catalog changes can shift a project-bound bot's MCP workspace key and checklist exclusions. */
-  notifyProjectBoundBotMcpScopesChanged(): void {
-    if (!this.bots.enabled()) {
-      this.lastProjectBoundBotMcpScopes = null
-      return
-    }
-    const next = snapshotProjectBoundBotMcpScopes(this.bots.list(), this.store ?? undefined)
-    const { changedBotIds, homeKeysChanged } = diffProjectBoundBotMcpScopes(
-      this.lastProjectBoundBotMcpScopes,
-      next
-    )
-    this.lastProjectBoundBotMcpScopes = next
-    if (homeKeysChanged) {
-      this.notifyMcpServersChanged()
-    }
-    if (changedBotIds.length > 0) {
-      this.botChangeNotices.changed({ botIds: changedBotIds, kinds: ['settings'] })
-    }
-  }
-
-  /** Something a bot's settings or cards show changed on this host; windows and phones re-read.
-   *  Unscoped, every reader re-reads. */
-  notifyBotsChanged(scope: BotChangeScope = {}): void {
-    this.botChangeNotices.changed(scope)
-  }
-
   /** The agents shared with this computer's account changed. Sent with no bots of its own too: a
    *  phone listing those agents reads the notice. */
   readonly notifySharedBotsChanged = (): void => this.emitBotsChanged({ kinds: ['bot'] })
@@ -347,39 +319,5 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   private emitBotsChanged(scope: BotChangeScope): void {
     this.notifier?.botsChanged?.(scope)
     this.emitClientEvent({ type: 'botsChanged', ...scope })
-  }
-
-  /** This host's waiting access requests changed; windows and phones re-read them. */
-  notifyBotAccessRequestsChanged(): void {
-    this.botChangeNotices.changed({ kinds: ['access'] })
-  }
-
-  /** A group's room, members or latest message changed; windows and phones re-read the groups, and
-   *  open rooms of `groupIds` (every room when absent) re-read their page. */
-  notifyBotGroupsChanged(groupIds?: readonly string[]): void {
-    this.botChangeNotices.changed({ kinds: ['groups'], ...(groupIds ? { groupIds } : {}) })
-  }
-
-  /** A paired server's worker verdicts changed: their bots re-read (all, if a bot can't be read). */
-  protected botFederatedWorkersChanged(dispatchIds: readonly string[]): void {
-    this.botChatTreeWorkers.drop(dispatchIds)
-    this.botItems.workersWritten(dispatchIds)
-    const botIds = this.botChatTreeIndex?.ownersOf(dispatchIds) ?? null
-    if (botIds?.length !== 0) {
-      this.botChangeNotices.changed({ ...(botIds ? { botIds } : {}), kinds: ['workers'] })
-    }
-  }
-
-  protected botDispatchChanged(dispatchId: string | null, change: DispatchRowChange): void {
-    this.botChatTreeWorkers.rowChanged(dispatchId, change)
-    this.botItems.workersWritten(dispatchId === null ? [] : [dispatchId], change === 'deleted')
-    if (change !== 'deleted') {
-      this.botItems.dispatchChanged(dispatchId)
-    }
-    if (this.botChatTreeIndex) {
-      this.botChatTreeIndex.dispatchLinkChanged(dispatchId, change)
-    } else {
-      this.botChangeNotices.changed({ kinds: ['workers'] })
-    }
   }
 }

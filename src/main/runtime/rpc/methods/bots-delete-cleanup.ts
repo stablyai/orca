@@ -12,7 +12,7 @@ import { workspaceConversationKeys } from '../../agent-session/records/agent-ses
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-deletion'
-import { composioBotsOf } from './bots-composio'
+import { composioBotsOf } from './bots-composio-instance'
 import { releaseDeletedBotLinks } from './bots-home-release'
 import { forgetDeletedBotTools } from './bots-tools'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
