@@ -36,8 +36,8 @@ function FilePatch({ patch }: { patch: string | undefined }) {
     <View style={styles.patch}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         <View>
-          {lines.map((line, index) => (
-            <Text key={index} style={[styles.line, line.kind !== 'context' && styles[line.kind]]}>
+          {lines.map((line) => (
+            <Text key={line.id} style={[styles.line, line.kind !== 'context' && styles[line.kind]]}>
               {line.text || ' '}
             </Text>
           ))}

@@ -66,10 +66,12 @@ function lineKind(text: string): PatchLineKind {
 }
 
 export function patchLines(patch: string): {
-  lines: { text: string; kind: PatchLineKind }[]
+  lines: { id: number; text: string; kind: PatchLineKind }[]
   more: number
 } {
   const all = patch.split('\n')
-  const lines = all.slice(0, PATCH_LINES_SHOWN).map((text) => ({ text, kind: lineKind(text) }))
+  const lines = all
+    .slice(0, PATCH_LINES_SHOWN)
+    .map((text, id) => ({ id, text, kind: lineKind(text) }))
   return { lines, more: Math.max(0, all.length - PATCH_LINES_SHOWN) }
 }

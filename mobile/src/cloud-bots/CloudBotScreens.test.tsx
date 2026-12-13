@@ -412,9 +412,9 @@ describe('reviewing a run’s changes on the phone', () => {
   const unpublished = {
     [`GET /v1/team/cloud-bots/runs/${RUN}`]: { body: { ...runFixture, publications: [] } }
   }
-  const press = async (row: ReactTestInstance | undefined) => {
+  const press = async (row: { props: { onPress?: () => void } } | undefined) => {
     await act(async () => {
-      row!.props.onPress()
+      row!.props.onPress!()
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
     for (let i = 0; i < 5; i++) {
