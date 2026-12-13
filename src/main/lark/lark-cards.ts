@@ -37,6 +37,11 @@ function footerElement(text: string): Record<string, unknown> {
   return { tag: 'markdown', content: `<font color="grey">${escaped}</font>` }
 }
 
+/** Compact Card JSON 2.0 grey subtext note (Lark has no unboxed context line). */
+export function buildNoteCard(text: string): LarkCard2 {
+  return makeCard([footerElement(text)])
+}
+
 export function buildStatusCard(input: {
   statusText: string
   stepLabel?: string

@@ -25,6 +25,7 @@ import type { ExternalConversationLinkStore } from './external-conversation-link
 import {
   claimCut,
   expectOf,
+  queuedSupersededConversations,
   readReplyEvidence,
   rowVerdict,
   turnVerdictOf
@@ -216,20 +217,20 @@ export class ConnectorReplyRecovery {
         endedCuts.add(turnItemId)
       }
     }
-    const evidence = (row: Unfilled) =>
-      rowVerdict(row, {
-        view,
-        cut,
-        unresolved,
-        settled,
-        endedCuts,
-        idle,
-        lastEnded,
-        startedAt: this.startedAt,
-        rejectionOf: (submission) => this.rejectionOf(sessionId, submission)
-      })
+    const facts = {
+      view,
+      cut,
+      unresolved,
+      settled,
+      endedCuts,
+      idle,
+      lastEnded,
+      startedAt: this.startedAt,
+      queuedConversations: queuedSupersededConversations(left, view.submissionOf),
+      rejectionOf: (submission: AgentJournalSubmission) => this.rejectionOf(sessionId, submission)
+    }
     const fills = left.flatMap((row) => {
-      const verdict = evidence(row)
+      const verdict = rowVerdict(row, facts)
       return verdict ? [{ row, verdict }] : []
     })
     const heads = heldHeads(

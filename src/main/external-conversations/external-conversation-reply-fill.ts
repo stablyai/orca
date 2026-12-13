@@ -7,6 +7,7 @@ import {
   type JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
 import {
+  connectorReplyConversationKey,
   connectorReplyTurnOutcome,
   type ConnectorReplyStamp
 } from '../../shared/agent-session/journal/journal-connector-reply-turn'
@@ -56,6 +57,10 @@ export type EndedTurnReplies = {
   askedBy?: Pick<AgentJournalMessageItem, 'origin' | 'asker' | 'connectorConversation'>
   /** Report turn (no outbox rows) cut by a usage limit: check the same pause path with no rows. */
   reportUsageLimit?: true
+  /** Conversations with a live follow-up handed into this turn or a later turn already open. */
+  supersededEmpty?: ReadonlySet<string>
+  /** Submission/card message ids that are rejected or closed and should not suppress empty turns. */
+  nonLiveMessageIds?: ReadonlySet<string>
 }
 
 /** What a fill did: the conversations its rows cover, and whether a usage-limit pause cut them
@@ -201,13 +206,43 @@ export function conversationReplyFill(
         }
       }
     }
+    const superseded = new Set(turn.supersededEmpty)
+    if (
+      turn.outcome === 'success' &&
+      own.length > 0 &&
+      !turn.prose.trim() &&
+      own.some(
+        (row) => !superseded.has(connectorReplyConversationKey(row.account, row.conversation))
+      )
+    ) {
+      const open = await store.read(turn.sessionId, { unfilledOnly: true })
+      for (const row of open) {
+        if (
+          !row.fill &&
+          !row.cut &&
+          row.claimMessageId === undefined &&
+          row.queued &&
+          !order.has(keyOf(row.account, row.deliveryId)) &&
+          !turn.nonLiveMessageIds?.has(row.messageId)
+        ) {
+          superseded.add(connectorReplyConversationKey(row.account, row.conversation))
+        }
+      }
+    }
     const owed = own.some((row) => directed.get(groupOf(row)) === false)
     const noAnswer =
       isQuietBotResult(turn.prose) ||
       (!turn.prose.trim() && (!turn.earlierProse?.trim() || isQuietBotResult(turn.earlierProse)))
     const acknowledgement = noAnswer && owed
     const alreadyAcknowledged = own.some((row) => directed.get(groupOf(row)) === true)
-    if (!alreadyAcknowledged && (await retry?.hold(turn, own, acknowledgement, owed))) {
+    const retryable = own.every(
+      (row) => !superseded.has(connectorReplyConversationKey(row.account, row.conversation))
+    )
+    if (
+      !alreadyAcknowledged &&
+      retryable &&
+      (await retry?.hold(turn, own, acknowledgement, owed))
+    ) {
       return { covered, paused: false }
     }
     // No retry asks again: words before the last tool answer, except where the chat posted its own,
@@ -261,12 +296,18 @@ export function conversationReplyFill(
         silencedWhole: silencedWhole.get(conversation) === true
       })
       const handled = directed.get(conversation)
-      const outcome =
+      const baseOutcome =
         handled === true && (answer.outcome === 'quiet' || answer.outcome === 'no_answer')
           ? 'quiet'
           : handled === false && answer.outcome === 'quiet'
             ? 'no_answer'
             : answer.outcome
+      const outcome =
+        answer.outcome === 'no_answer' &&
+        baseOutcome === 'no_answer' &&
+        superseded.has(connectorReplyConversationKey(row.account, row.conversation))
+          ? 'unattributed'
+          : baseOutcome
       const { prose } = answer
       const answerDeliveryId = answers.get(conversation) ?? row.deliveryId
       // A leave stands on its own; an acknowledgement refused before this write does not.

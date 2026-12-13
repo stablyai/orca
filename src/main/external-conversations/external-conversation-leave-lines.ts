@@ -14,9 +14,8 @@ import {
   type ExternalConversationLinkStore
 } from './external-conversation-links'
 
-/** The line Orca posts as the bot once it has left; never the agent's words. */
-export const THREAD_LEFT_LINE =
-  "I've left this thread. New replies here won't reach me unless someone @mentions me."
+/** The line Orca posts once the thread is left; never the agent's words. */
+export const THREAD_LEFT_LINE = 'Left this thread. @mention the agent to bring it back.'
 
 // Waits between tries of a line the cloud didn't take; then the next watch or restart tries again.
 const RETRY_MS = [15_000, 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000, 60 * 60_000]

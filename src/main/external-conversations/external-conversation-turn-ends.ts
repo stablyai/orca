@@ -173,6 +173,8 @@ export async function endRepliedTurn(
     // A leave line owed at this end would post before a retry's answer: no retry then.
     ...(end.leave.owed ? { left: true as const } : { live: true as const }),
     ...(turn.turnAnsweredOthers ? {} : retryAskerOf(turn.opener?.body, stamps)),
+    ...(turn.supersededEmpty?.size ? { supersededEmpty: turn.supersededEmpty } : {}),
+    ...(turn.nonLiveMessageIds?.size ? { nonLiveMessageIds: turn.nonLiveMessageIds } : {}),
     bot: Boolean(link.bot),
     links: link.bot && !reportUsageLimit ? await links() : [],
     ...turnTimesOf(end.ended),

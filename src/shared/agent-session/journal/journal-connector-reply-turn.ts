@@ -1,6 +1,8 @@
 import type { AgentJournalRenderItem, AgentJournalSubmission } from './agent-session-journal-types'
 import type { AgentJournalConnectorDelivery } from './agent-journal-bot-message-fields'
+import { agentJournalSubmissionKey } from './agent-session-journal-item-key'
 import { journalTurnAnsweredMessages } from './journal-turn-answered-messages'
+import { readAgentJournalTurn } from '../lifecycle/records/agent-session-turn-record'
 import { isQuietBotResult, stripQuietBotMarker } from '../../bot-quiet-result'
 import type { JournalConnectorReplyOutcome } from './journal-connector-reply'
 
@@ -101,4 +103,114 @@ export function connectorReplyStampsOf(
     }
   }
   return stamps
+}
+
+/** Canonical conversation key independent of object property order. */
+export function connectorReplyConversationKey(
+  account: string,
+  conversation: { source: string; externalId: string }
+): string {
+  return JSON.stringify([account, conversation.source, conversation.externalId])
+}
+
+/** Submission message ids (send and queued card) that will not run a later turn. */
+export function nonLiveSubmissionMessageIds(
+  submissions: readonly AgentJournalSubmission[]
+): Set<string> {
+  const ids = new Set<string>()
+  for (const sub of submissions) {
+    if (
+      sub.dispatchState === 'rejected' ||
+      sub.notAnswered !== undefined ||
+      (sub.dispatchState === 'unknown' && sub.recovered === true)
+    ) {
+      ids.add(sub.clientMessageId)
+      if (sub.queuedMessageId) {
+        ids.add(sub.queuedMessageId)
+      }
+    }
+  }
+  return ids
+}
+
+/** Conversations whose empty turn is superseded by a live follow-up handed into it (not absorbed
+ *  via answeredInTurn) or by a later turn opened for the same conversation. */
+export function supersededEmptyConversations(
+  journal: {
+    items: readonly AgentJournalRenderItem[]
+    submissions: readonly AgentJournalSubmission[]
+  },
+  turnItemId: string,
+  openerItemId?: string | null,
+  openerIds?: ReadonlyMap<string, string>
+): Set<string> {
+  const turnRow = journal.items.findLast(
+    (item) => item.itemId === turnItemId || readAgentJournalTurn(item.body)?.turnId === turnItemId
+  )
+  if (!turnRow) {
+    return new Set()
+  }
+  const canonicalTurnId = turnRow.itemId
+  const submissionByItemId = new Map<string, AgentJournalSubmission>()
+  const providerToItemId = new Map<string, string>()
+  for (const sub of journal.submissions) {
+    const key = agentJournalSubmissionKey(sub.clientMessageId)
+    submissionByItemId.set(key, sub)
+    if (sub.providerItemId) {
+      providerToItemId.set(sub.providerItemId, key)
+    }
+  }
+  const itemById = new Map<string, AgentJournalRenderItem>()
+  for (const item of journal.items) {
+    itemById.set(item.itemId, item)
+  }
+  const resolveOpener = (userItemId: string | undefined): AgentJournalRenderItem | undefined => {
+    if (!userItemId) {
+      return undefined
+    }
+    const id = openerIds?.get(userItemId) ?? providerToItemId.get(userItemId) ?? userItemId
+    return itemById.get(id)
+  }
+  const resolvedOpenerId =
+    openerItemId ?? resolveOpener(readAgentJournalTurn(turnRow.body)?.userItemId)?.itemId
+  const superseded = new Set<string>()
+  for (const item of journal.items) {
+    if (
+      item.itemId !== resolvedOpenerId &&
+      item.body.kind === 'message' &&
+      item.body.role === 'user' &&
+      item.body.connectorDelivery &&
+      item.turnScope?.kind === 'turn' &&
+      item.turnScope.turnItemId === canonicalTurnId
+    ) {
+      const sub = submissionByItemId.get(item.itemId)
+      if (
+        sub?.dispatchState !== 'rejected' &&
+        sub?.notAnswered === undefined &&
+        !(sub?.dispatchState === 'unknown' && sub.recovered === true) &&
+        sub?.answeredInTurn?.turnItemId !== canonicalTurnId
+      ) {
+        superseded.add(
+          connectorReplyConversationKey(
+            item.body.connectorDelivery.account,
+            item.body.connectorDelivery.conversation
+          )
+        )
+      }
+      continue
+    }
+    if (item.itemId !== canonicalTurnId && item.sequence > turnRow.sequence) {
+      const laterTurn = readAgentJournalTurn(item.body)
+      const laterOpener = laterTurn ? resolveOpener(laterTurn.userItemId) : undefined
+      if (laterOpener?.body.kind === 'message' && laterOpener.body.connectorDelivery) {
+        superseded.add(
+          connectorReplyConversationKey(
+            laterOpener.body.connectorDelivery.account,
+            laterOpener.body.connectorDelivery.conversation
+          )
+        )
+      }
+    }
+  }
+  return superseded
 }
