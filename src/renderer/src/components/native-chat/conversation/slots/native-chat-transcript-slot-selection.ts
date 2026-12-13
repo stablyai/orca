@@ -24,7 +24,7 @@ export function nativeChatSlotKey(slot: NativeChatTranscriptSlot): string {
 // Per slot list (a streamed text revision shares its base's), each looked-up row's slot index.
 const slotIndexes = new WeakMap<readonly NativeChatTranscriptSlot[], Map<string, number>>()
 
-/** Find rows by id even when unmounted; work-run, item-note and fold members resolve to their slot. */
+/** Find rows by id even when unmounted; work-run, item-note, fold and tracker members resolve to their slot. */
 export function nativeChatSlotIndexOf(
   slots: readonly NativeChatTranscriptSlot[],
   messageId: string | undefined
@@ -46,7 +46,7 @@ export function nativeChatSlotIndexOf(
         nativeChatSlotKey(slot) === messageId ||
         (slot.kind === 'message' &&
           (slot.message.id === messageId ||
-            (slot.workRun ?? slot.itemNotes ?? slot.updates)?.some(
+            (slot.workRun ?? slot.itemNotes ?? slot.updates ?? slot.handoffs)?.some(
               (member) => member.id === messageId
             ) === true ||
             (slot.botUpdateKey !== undefined &&

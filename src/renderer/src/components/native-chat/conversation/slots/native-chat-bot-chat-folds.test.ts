@@ -534,4 +534,8 @@ it("draws one turn's requests to bots as one tracker and leaves every other row 
   ])
   // A request joining the tracker while the reader is away is marked new.
   expect(nativeChatSlotJournalPosition(slots[2]!)).toEqual({ sequence: 7, index: 0 })
+  // A link to any of its requests finds the tracker.
+  expect(['banner', 'post', 'market'].map((id) => nativeChatSlotIndexOf(slots, id))).toEqual([
+    2, 2, 2
+  ])
 })

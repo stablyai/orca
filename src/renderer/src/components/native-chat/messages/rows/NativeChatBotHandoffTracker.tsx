@@ -1,6 +1,6 @@
 // Requests one turn sent to two or more bots as one summary row: how many bots, each bot's picture
 // with how its part stands, and how many are done. Opened, each request is its own row with its answer.
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -11,6 +11,7 @@ import { nativeChatTrackedBotRequest } from '../../../../../../shared/native-cha
 import { nativeChatNoticeBlock } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { BotAvatar, CarriedBotAvatar } from '../../../bots/BotAvatar'
 import { NativeChatBotRequestCard } from '../../NativeChatBotRequestCard'
+import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { TRACKED_BADGE, trackedRequestState, useBotRequestView } from '../../use-bot-request-view'
 import {
   NativeChatEventIcon,
@@ -42,7 +43,7 @@ function KnownMemberMark({
   onDot: (id: string, dot: BotRequestCardDot | null) => void
 }): React.JSX.Element {
   const { view } = useBotRequestView(bot, member.card, member.message.timestamp)
-  const { dot } = view
+  const dot = view.trackedDot
   const id = member.message.id
   useEffect(() => {
     onDot(id, dot)
@@ -93,12 +94,22 @@ function summaryBadge(dots: readonly (BotRequestCardDot | null)[]): NativeChatEv
 }
 
 export const NativeChatBotHandoffTracker = memo(function NativeChatBotHandoffTracker({
-  handoffs
+  handoffs,
+  revealedMember
 }: {
   /** Oldest first; two or more. */
   handoffs: readonly NativeChatMessage[]
+  /** The message a navigation lands on: one of its requests opens it. */
+  revealedMember?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const { open, setOpen } = useNativeChatDisclosure(`bot-handoffs:${handoffs[0]!.id}`, false)
+  const revealed = handoffs.some((message) => message.id === revealedMember)
+  useLayoutEffect(() => {
+    if (revealed) {
+      setOpen(true)
+    }
+  }, [revealed, setOpen])
   const bots = useBots()
   const members = useMemo(() => membersOf(handoffs), [handoffs])
   const [dots, setDots] = useState<ReadonlyMap<string, BotRequestCardDot | null>>(new Map())
@@ -149,7 +160,8 @@ export const NativeChatBotHandoffTracker = memo(function NativeChatBotHandoffTra
       icon={REQUEST_ICON}
       badge={summaryBadge(memberDots)}
       label={[headline, progress, ...standings].join(', ')}
-      disclosureKey={`bot-handoffs:${handoffs[0]!.id}`}
+      open={open}
+      onOpenChange={setOpen}
       detailsAreRows
       chevronInline
       details={

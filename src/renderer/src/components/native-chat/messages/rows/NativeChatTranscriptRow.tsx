@@ -214,7 +214,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           renderUpdate={renderUpdate}
         />
       ) : handoffs ? (
-        <NativeChatBotHandoffTracker handoffs={handoffs} />
+        <NativeChatBotHandoffTracker handoffs={handoffs} revealedMember={revealedMember} />
       ) : needsYou ? (
         <NativeChatBotNeedsYouCards
           items={needsYou}

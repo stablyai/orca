@@ -86,15 +86,13 @@ function KnownBotRequestCard({
   const openChat = () =>
     chatId && chatId !== bot.chatSessionId ? openBotSession(bot, chatId) : void openBotHomeTab(bot)
   const subject = view.sent ? card.subject : ''
+  const dot = tracked ? view.trackedDot : null
   // The row voices a running or failed mark itself, not a wait for permission or done.
-  const state =
-    tracked && (view.dot === 'permission' || view.dot === 'done')
-      ? trackedRequestState(view.dot, bot.name)
-      : null
+  const state = dot === 'permission' || dot === 'done' ? trackedRequestState(dot, bot.name) : null
   return (
     <NativeChatEventRow
       icon={tracked ? <BotAvatar bot={bot} className="size-3.5 rounded-[4px]" /> : REQUEST_ICON}
-      badge={tracked && view.dot ? TRACKED_BADGE[view.dot] : view.badge}
+      badge={dot ? TRACKED_BADGE[dot] : view.badge}
       label={[`${view.heading} ${bot.name}`, subject, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}

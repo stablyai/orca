@@ -37,3 +37,16 @@ describe('botRequestCardView badge', () => {
     expect(badge({ purpose: 'handoff' }, 'unanswered', 'working')).toBeNull()
   })
 })
+
+it("gives a turn's tracker a state for a handoff its bot ended unanswered, unlike its own card", () => {
+  const handoff: BotRequestCard = {
+    toBotId: 'b1',
+    toBotName: 'Design',
+    purpose: 'handoff',
+    subject: 'Banner',
+    messageId: 'm1'
+  }
+  const view = botRequestCardView(handoff, { outcome: 'unanswered', answer: null }, '', say)
+  expect(view.dot).toBeNull()
+  expect(view.trackedDot).toBe('interrupted')
+})
