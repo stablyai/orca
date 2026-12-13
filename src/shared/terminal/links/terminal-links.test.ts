@@ -263,6 +263,13 @@ describe('terminal path helpers', () => {
 
   it.each([
     ['  in "/home/u/app/ci.yaml", line 12, column 5', 8, '/home/u/app/ci.yaml', 12, 5],
+    [
+      "The error appears to be in '/home/u/app/play.yml': line 12, column 5, but may",
+      30,
+      '/home/u/app/play.yml',
+      12,
+      5
+    ],
     ['/home/u/app/a.js: line 12, col 5, Missing semicolon.', 3, '/home/u/app/a.js', 12, 5],
     ['see src/a.ts line 3, column 5x', 5, 'src/a.ts', 3, null],
     ['  in "/home/u/app/ci.yaml", line 12, column 5x', 8, '/home/u/app/ci.yaml', 12, null],
@@ -318,6 +325,31 @@ describe('terminal path helpers', () => {
     'reads the line fish prints after a script path in %s',
     (lineText, hoverColumn, pathText, line) => {
       expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column: null })
+    }
+  )
+
+  it.each([
+    [
+      'SyntaxError: /home/u/app/a.js: Unexpected token, expected "," (12:5)',
+      13,
+      '/home/u/app/a.js',
+      12,
+      6
+    ],
+    [
+      '[error] /home/u/app/a.js: SyntaxError: Unexpected token (12:5)',
+      9,
+      '/home/u/app/a.js',
+      12,
+      5
+    ],
+    ['/home/u/app/a.js: Unexpected token (2:0)', 3, '/home/u/app/a.js', 2, 1],
+    ['see /home/u/app/a.js: note (12:5) tail', 8, '/home/u/app/a.js', null, null],
+    ['/home/u/app/a.js: line 12, col 5, Unexpected token (3:4)', 3, '/home/u/app/a.js', 12, 5]
+  ])(
+    'reads the location Babel and Prettier print after %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
     }
   )
 
