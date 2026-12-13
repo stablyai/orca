@@ -13,6 +13,7 @@ import { SettingsInsetGroup } from '../bots/settings-view/BotSettingsRows'
 import { CloudBotAgentLoginRow, type CloudBotAgentLoginHandlers } from './CloudBotAgentLoginRow'
 import { CloudBotPublishPolicyFields, type CloudBotMergeBlock } from './CloudBotPublishPolicyFields'
 import { CloudBotProjectSecretsGroup } from './CloudBotProjectSecretsGroup'
+import { CloudBotMcpServersGroup } from './CloudBotMcpServersGroup'
 import { CloudBotSetupChecks } from './CloudBotSetupChecks'
 import { CloudBotSharingGroup } from './CloudBotSharingGroup'
 import {
@@ -48,6 +49,7 @@ export function CloudBotSettingsPanel({
   slack,
   sharing,
   secretGrants,
+  mcpServers,
   focusSection
 }: {
   bot: Bot
@@ -66,6 +68,8 @@ export function CloudBotSettingsPanel({
   sharing?: { put: (grants: GrantInput[]) => Promise<boolean>; saving: boolean }
   /** Which project secrets its workers get: saves the policy's grant list (D5). */
   secretGrants?: { save: (names: string[]) => void; saving: boolean }
+  /** Which team MCP servers its workers may call: saves the policy's selection (D7). */
+  mcpServers?: { save: (ids: string[]) => void; saving: boolean }
   /** Scrolls this section into view on open (a Needs-you item's deep link). */
   focusSection?: 'slack'
 }): React.JSX.Element {
@@ -96,6 +100,12 @@ export function CloudBotSettingsPanel({
         canEdit={configure}
         saving={secretGrants?.saving ?? false}
         {...(secretGrants ? { onSave: secretGrants.save } : {})}
+      />
+      <CloudBotMcpServersGroup
+        policy={policy}
+        canEdit={configure}
+        saving={mcpServers?.saving ?? false}
+        {...(mcpServers ? { onSave: mcpServers.save } : {})}
       />
       <CloudBotSharingGroup
         bot={bot}

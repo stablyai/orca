@@ -27,6 +27,16 @@ export const PolicyEnvironment = z.strictObject({
   secretGrants: z
     .array(z.string().regex(/^[A-Z_][A-Z0-9_]{0,127}$/))
     .max(100)
+    .optional(),
+  /**
+   * The team MCP servers the bot's workers may call (ids of the team's Orca Cloud MCP servers, each
+   * covering every project or this one). Explicit and off by default: a bot gets no MCP server it isn't
+   * given, never a member's own, and each one is re-checked live at every boot and call. Optional and
+   * additive: absent is today's policy.
+   */
+  mcpServerIds: z
+    .array(z.string().regex(/^mcp_[0-9a-f]{20}$/))
+    .max(20)
     .optional()
 })
 
@@ -143,7 +153,8 @@ export const PolicyView = z.looseObject({
     environmentId: z.string(),
     buildId: z.string().nullable(),
     machineSize: openEnum(['standard', 'large']),
-    secretGrants: z.array(z.string()).optional()
+    secretGrants: z.array(z.string()).optional(),
+    mcpServerIds: z.array(z.string()).optional()
   }),
   harness: z.looseObject({ agent: z.string(), model: z.string(), effort: z.string().optional() }),
   payer: z.looseObject({
