@@ -41,3 +41,8 @@ export function isWatcherCrashFuseFailure(error: unknown): boolean {
     (error.code === 'supervisor_crash_fuse' || error.code === 'process_unavailable')
   )
 }
+
+/** The native subscribe crawl exceeded its timeout and the supervisor restarted the wedged child. */
+export function isWatcherSubscribeTimeoutFailure(error: unknown): boolean {
+  return isWatcherProcessFailure(error) && error.code === 'subscribe_timeout'
+}

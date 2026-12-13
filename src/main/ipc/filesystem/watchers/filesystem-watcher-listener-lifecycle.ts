@@ -82,11 +82,12 @@ export function addInFlightLocalInstallListener(
 }
 
 function cleanupInFlightLocalInstallsForSender(senderId: number): void {
-  for (const token of watcherLifecycleState.inFlightLocalInstalls.values()) {
+  for (const [rootKey, token] of watcherLifecycleState.inFlightLocalInstalls) {
     token.listeners.delete(senderId)
     if (token.listeners.size === 0) {
       token.cancelled = true
       token.abortController.abort()
+      watcherLifecycleState.localSubscribeTimeoutAttempts.delete(rootKey)
     }
   }
   for (const [rootKey, retry] of watcherLifecycleState.pendingLocalCapacityRetries) {
@@ -94,6 +95,7 @@ function cleanupInFlightLocalInstallsForSender(senderId: number): void {
     if (retry.listeners.size === 0) {
       retry.cancelWait()
       watcherLifecycleState.pendingLocalCapacityRetries.delete(rootKey)
+      watcherLifecycleState.localSubscribeTimeoutAttempts.delete(rootKey)
     }
   }
 }
@@ -112,6 +114,7 @@ export function clearLocalCapacityRetry(rootKey: string): void {
   const retry = watcherLifecycleState.pendingLocalCapacityRetries.get(rootKey)
   retry?.cancelWait()
   watcherLifecycleState.pendingLocalCapacityRetries.delete(rootKey)
+  watcherLifecycleState.localSubscribeTimeoutAttempts.delete(rootKey)
 }
 
 export function addLocalWatchListener(rootKey: string, sender: WebContents): void {
