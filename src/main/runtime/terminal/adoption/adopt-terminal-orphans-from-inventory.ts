@@ -1,6 +1,7 @@
 import type { RuntimeMobileSessionProjectionHost } from '../../session-lifecycle/projection/runtime-mobile-session-projection-contract'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
+import { automationCoordinatorPaneKey } from '../../../../shared/orchestration/automation-coordinator'
 import { resolveStructuredWorkerAuthority } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { OrcaRuntimeWithOnPtyExit } from '../lifecycle/pty-exit-lifecycle'
@@ -165,6 +166,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
   // Dispatch uses remint-stable pane keys; unresolved handles return null so best-effort dispatch can proceed.
   getTerminalPaneKey(handle: string, context?: TerminalIdentityReadContext): string | null {
     return (
+      automationCoordinatorPaneKey(handle) ??
       resolveStructuredWorkerAuthority(
         handle,
         this.getOrchestrationDbIfAvailable?.() ?? null,
@@ -177,6 +179,11 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
   }
 
   getLiveTerminalPaneKey(handle: string, context?: TerminalIdentityReadContext): string | null {
+    // A headless coordinator has no pane; its Run inbox is always readable.
+    const automation = automationCoordinatorPaneKey(handle)
+    if (automation) {
+      return automation
+    }
     const structured = resolveStructuredWorkerAuthority(
       handle,
       this.getOrchestrationDbIfAvailable?.() ?? null
