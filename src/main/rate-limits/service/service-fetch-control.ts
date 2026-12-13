@@ -83,6 +83,9 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     }
   }
 
+  // The CodeBuddy lane (a FetchQueue subclass) overrides this with its real cancellation.
+  protected abortCodebuddyUsageFetch(): void {}
+
   protected abortAntigravityUsageFetch(): void {
     this.antigravityUsageAbortController.abort()
     this.antigravityUsageAbortController = new AbortController()
@@ -122,6 +125,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     }
     this.activeFetchAbortControllers.clear()
     this.abortAntigravityUsageFetch()
+    this.abortCodebuddyUsageFetch()
     this.antigravityTargetUsageReads.abortAll()
   }
 

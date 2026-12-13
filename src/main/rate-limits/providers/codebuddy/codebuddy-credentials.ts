@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -45,8 +46,8 @@ export function codebuddyCredentialWatchPaths(authDir: string | null | undefined
 
 export type CodebuddyCredentialsReadResult =
   | { status: 'missing' }
-  | { status: 'error'; error: string }
-  | { status: 'ok'; credentials: CodebuddyCredentials }
+  | { status: 'error'; error: string; digest: string }
+  | { status: 'ok'; credentials: CodebuddyCredentials; digest: string }
 
 function firstString(value: Record<string, unknown>, key: string): string | null {
   const raw = value[key]
@@ -117,6 +118,25 @@ function isMissingPathError(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
+/** Content digest of the credential version a request actually used; the rejection lock binds to it. */
+export function digestCodebuddyCredential(raw: string): string {
+  return createHash('sha256').update(raw).digest('hex')
+}
+
+/** Digest of the credential file as it sits on disk right now; null when it does not exist. */
+export async function readCodebuddyCredentialDigest(authDir?: string): Promise<string | null> {
+  let raw: string
+  try {
+    raw = await readFile(
+      join(authDir ?? getCodebuddyAuthDir(), CODEBUDDY_CREDENTIAL_FILENAME),
+      'utf-8'
+    )
+  } catch {
+    return null
+  }
+  return digestCodebuddyCredential(raw)
+}
+
 export async function readCodebuddyCredentials(
   authDir?: string
 ): Promise<CodebuddyCredentialsReadResult> {
@@ -129,12 +149,13 @@ export async function readCodebuddyCredentials(
   } catch (err) {
     return isMissingPathError(err)
       ? { status: 'missing' }
-      : { status: 'error', error: readErrorMessage(err) }
+      : { status: 'error', error: readErrorMessage(err), digest: '' }
   }
+  const digest = digestCodebuddyCredential(raw)
   const credentials = parseCodebuddyCredentials(raw)
   return credentials
-    ? { status: 'ok', credentials }
-    : { status: 'error', error: 'CodeBuddy credentials file is invalid' }
+    ? { status: 'ok', credentials, digest }
+    : { status: 'error', error: 'CodeBuddy credentials file is invalid', digest }
 }
 
 /** `auth.domain` → site root; unknown hosts never receive the token. */

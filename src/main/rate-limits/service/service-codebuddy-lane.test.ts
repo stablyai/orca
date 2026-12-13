@@ -3,18 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { fetchCodebuddyRateLimits } from '../providers/codebuddy/codebuddy-fetcher'
 import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { fetchKimiRateLimits } from '../providers/kimi/kimi-fetcher'
 import { RateLimitService } from './rate-limit-service'
 
-const { codebuddyAuthDirHolder } = vi.hoisted(() => ({
-  codebuddyAuthDirHolder: { dir: '/nonexistent-codebuddy-auth' }
-}))
-
-const { unavailable, okReading, staleReading, deferred } = vi.hoisted(() => {
-  const unavailable =
+const { unavailable, codebuddyAuthDirHolder, httpFetch } = vi.hoisted(() => ({
+  codebuddyAuthDirHolder: { dir: '/nonexistent-codebuddy-auth' },
+  httpFetch: vi.fn(),
+  unavailable:
     (provider: ProviderRateLimits['provider']) => async (): Promise<ProviderRateLimits> => ({
       provider,
       session: null,
@@ -23,42 +20,11 @@ const { unavailable, okReading, staleReading, deferred } = vi.hoisted(() => {
       error: null,
       status: 'unavailable'
     })
-  const okReading = (balance: number): ProviderRateLimits => ({
-    provider: 'codebuddy',
-    session: null,
-    weekly: null,
-    updatedAt: Date.now(),
-    error: null,
-    status: 'ok',
-    extraUsage: {
-      unit: 'credits',
-      balance,
-      unlimited: false,
-      enabled: true,
-      disabledReason: null,
-      resetsAt: null
-    }
-  })
-  const staleReading = (): ProviderRateLimits => ({
-    provider: 'codebuddy',
-    session: null,
-    weekly: null,
-    updatedAt: Date.now(),
-    error:
-      'CodeBuddy session expired — run codebuddy on the computer running Orca, then retry usage.',
-    status: 'error',
-    usageMetadata: { failureKind: 'stale-token', source: 'oauth' }
-  })
-  const deferred = () => {
-    let resolve: (value: ProviderRateLimits) => void = () => {}
-    const promise = new Promise<ProviderRateLimits>((r) => {
-      resolve = r
-    })
-    return { promise, resolve: (value: ProviderRateLimits) => resolve(value) }
-  }
-  return { unavailable, okReading, staleReading, deferred }
-})
+}))
 
+// The HTTP boundary is the mock; the real fetcher, real lane and real credential files run below,
+// so a meter 401 travels the full chain into the lane's rejection lock.
+vi.mock('../../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: httpFetch }) }))
 vi.mock('../providers/claude/claude-active-usage-fetch', () => ({
   fetchActiveClaudeRateLimits: vi.fn()
 }))
@@ -67,13 +33,85 @@ vi.mock('../providers/opencode-go/opencode-go-usage-source-selection', () => ({
   fetchOpenCodeGoUsage: unavailable('opencode-go')
 }))
 vi.mock('../providers/kimi/kimi-fetcher', () => ({ fetchKimiRateLimits: vi.fn() }))
-vi.mock('../providers/codebuddy/codebuddy-fetcher', () => ({
-  fetchCodebuddyRateLimits: vi.fn()
-}))
-vi.mock('../providers/codebuddy/codebuddy-credentials', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  getCodebuddyAuthDir: () => codebuddyAuthDirHolder.dir
-}))
+vi.mock('../providers/codebuddy/codebuddy-credentials', async () => {
+  const { createHash } = await import('node:crypto')
+  const { readFile } = await import('node:fs/promises')
+  const { join } = await import('node:path')
+  const FILENAME = 'Tencent-Cloud.coding-copilot.info'
+  return {
+    CODEBUDDY_CREDENTIAL_FILENAME: FILENAME,
+    getCodebuddyAuthDir: () => codebuddyAuthDirHolder.dir,
+    codebuddyCredentialWatchPaths: (dir: string | null | undefined) =>
+      dir ? [join(dir, FILENAME), dir] : [],
+    digestCodebuddyCredential: (raw: string) => createHash('sha256').update(raw).digest('hex'),
+    readCodebuddyCredentialDigest: async () => {
+      try {
+        const raw = await readFile(join(codebuddyAuthDirHolder.dir, FILENAME), 'utf-8')
+        return createHash('sha256').update(raw).digest('hex')
+      } catch {
+        return null
+      }
+    },
+    readCodebuddyCredentials: async () => {
+      let raw: string
+      try {
+        raw = await readFile(join(codebuddyAuthDirHolder.dir, FILENAME), 'utf-8')
+      } catch {
+        return { status: 'missing' } as const
+      }
+      const digest = createHash('sha256').update(raw).digest('hex')
+      let value: unknown
+      try {
+        value = JSON.parse(raw)
+      } catch {
+        return { status: 'error', error: 'CodeBuddy credentials file is invalid', digest } as const
+      }
+      const auth = (value as Record<string, unknown>).auth
+      const account = (value as Record<string, unknown>).account
+      const accessToken = auth ? (auth as Record<string, unknown>).accessToken : undefined
+      const uid = account ? (account as Record<string, unknown>).uid : undefined
+      if (typeof accessToken !== 'string' || !accessToken || typeof uid !== 'string' || !uid) {
+        return { status: 'error', error: 'CodeBuddy credentials file is invalid', digest } as const
+      }
+      const expiresAt =
+        typeof (auth as Record<string, unknown>).expiresAt === 'number'
+          ? (auth as Record<string, unknown>).expiresAt
+          : null
+      const refreshExpiresAt =
+        typeof (auth as Record<string, unknown>).refreshExpiresAt === 'number'
+          ? (auth as Record<string, unknown>).refreshExpiresAt
+          : null
+      return {
+        status: 'ok',
+        credentials: {
+          accessToken,
+          uid,
+          domain:
+            typeof (auth as Record<string, unknown>).domain === 'string'
+              ? ((auth as Record<string, unknown>).domain as string)
+              : null,
+          expiresAt,
+          refreshExpiresAt
+        },
+        digest
+      } as const
+    },
+    resolveCodebuddyBaseUrl: (domain: string | null | undefined) => {
+      const host = domain?.trim().replace(/\.$/, '').toLowerCase() ?? ''
+      if (!host || !/^[a-z0-9.-]+$/.test(host)) {
+        return null
+      }
+      const allowed = [
+        'codebuddy.cn',
+        'codebuddy.ai',
+        'workbuddy.cn',
+        'copilot.tencent.com',
+        'copilot.qq.com'
+      ].some((suffix) => host === suffix || host.endsWith(`.${suffix}`))
+      return allowed ? `https://${host}` : null
+    }
+  }
+})
 vi.mock('../providers/minimax/minimax-fetcher', () => ({
   fetchMiniMaxRateLimits: unavailable('minimax')
 }))
@@ -105,22 +143,19 @@ vi.mock('../../minimax/minimax-cookie-store', () => ({
 vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
 
-import { fetchCopilotRateLimits } from '../providers/copilot/copilot-fetcher'
+const NOW = 1_800_000_000_000
+const CREDENTIAL_FILENAME = 'Tencent-Cloud.coding-copilot.info'
 
 const authDirs: string[] = []
 afterAll(() => authDirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
 
-function credentialHome(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'codebuddy-lane-'))
-  authDirs.push(dir)
-  return dir
-}
+let authDir: string
 
-function writeCredential(dir: string, marker: string): void {
+function writeCredential(marker: string): void {
   writeFileSync(
-    join(dir, 'Tencent-Cloud.coding-copilot.info'),
+    join(authDir, CREDENTIAL_FILENAME),
     JSON.stringify({
-      account: { uid: 'SYNTHETIC-UID' },
+      account: { uid: `SYNTHETIC-UID-${marker}` },
       auth: {
         accessToken: `SYNTHETIC-TOKEN-${marker}`,
         domain: 'www.codebuddy.cn',
@@ -130,23 +165,29 @@ function writeCredential(dir: string, marker: string): void {
   )
 }
 
-const NOW = 1_800_000_000_000
-
-async function flushMicrotasks(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 0))
+function okResponse(balance: number): Response {
+  return new Response(
+    JSON.stringify({
+      code: 0,
+      data: {
+        Packages: [{ CycleTotalCapacity: '10', CycleRemainCapacity: String(balance) }],
+        TotalCredits: String(balance)
+      }
+    }),
+    { status: 200 }
+  )
 }
 
-let authDir: string
-
 beforeEach(() => {
+  vi.resetModules()
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
-  vi.mocked(fetchCodebuddyRateLimits).mockReset()
+  httpFetch.mockReset()
   vi.mocked(fetchActiveClaudeRateLimits).mockReset().mockImplementation(unavailable('claude'))
   vi.mocked(fetchCodexRateLimits).mockReset().mockImplementation(unavailable('codex'))
   vi.mocked(fetchKimiRateLimits).mockReset().mockImplementation(unavailable('kimi'))
-  vi.mocked(fetchCopilotRateLimits).mockReset()
-  authDir = credentialHome()
+  authDir = mkdtempSync(join(tmpdir(), 'codebuddy-lane-'))
+  authDirs.push(authDir)
   codebuddyAuthDirHolder.dir = authDir
 })
 
@@ -154,77 +195,129 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('codebuddy lane scheduling', () => {
-  it('locks automatic refetches to a rejected credential until the CLI file changes', async () => {
-    const home = authDir
-    writeCredential(home, 'one')
-    vi.mocked(fetchCodebuddyRateLimits).mockImplementation(async () => staleReading())
+describe('codebuddy lane rejection lock', () => {
+  it('locks the credential version the meter rejected, not a file written mid-request', async () => {
+    writeCredential('ONE')
+    let resolveInflight!: (response: Response) => void
+    httpFetch.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveInflight = resolve
+        })
+    )
 
     const service = new RateLimitService()
     try {
-      // First automatic cycle reads and gets the rejection.
-      await service.refreshIfStale()
-      expect(vi.mocked(fetchCodebuddyRateLimits)).toHaveBeenCalledTimes(1)
-      expect((await service.getState()).codebuddy?.usageMetadata?.failureKind).toBe('stale-token')
+      void service.refreshIfStale()
+      await vi.waitFor(() => expect(httpFetch).toHaveBeenCalledTimes(1))
 
-      // A later automatic cycle must not re-send the same rejected token.
+      // The CLI rewrites its own login while the old request is still in flight.
+      writeCredential('TWO')
+      resolveInflight(new Response('denied', { status: 401 }))
+      await vi.waitFor(async () => {
+        const reading = (await service.getState()).codebuddy
+        expect(reading?.usageMetadata?.failureKind).toBe('stale-token')
+      })
+
+      // The lock pins the version the request used, so the fresh login is read next cycle.
       vi.setSystemTime(NOW + 6 * 60 * 1000)
+      httpFetch.mockImplementationOnce(async () => okResponse(7))
       await service.refreshIfStale()
-      expect(vi.mocked(fetchCodebuddyRateLimits)).toHaveBeenCalledTimes(1)
-
-      // A manual refresh still re-reads, and re-locks after the meter rejects again.
-      vi.mocked(fetchCodebuddyRateLimits).mockImplementation(async () => staleReading())
-      await service.refreshCodebuddy()
-      expect(vi.mocked(fetchCodebuddyRateLimits)).toHaveBeenCalledTimes(2)
-
-      vi.setSystemTime(NOW + 12 * 60 * 1000)
-      await service.refreshIfStale()
-      expect(vi.mocked(fetchCodebuddyRateLimits)).toHaveBeenCalledTimes(2)
-
-      // The CLI rewrote its own login: the lock releases and the next automatic cycle reads.
-      writeCredential(home, 'two')
-      vi.setSystemTime(NOW + 18 * 60 * 1000)
-      vi.mocked(fetchCodebuddyRateLimits).mockImplementation(async () => okReading(500))
-      await service.refreshIfStale()
-      expect(vi.mocked(fetchCodebuddyRateLimits)).toHaveBeenCalledTimes(3)
-      expect((await service.getState()).codebuddy?.status).toBe('ok')
+      await vi.waitFor(async () => {
+        const reading = (await service.getState()).codebuddy
+        expect(reading?.status).toBe('ok')
+      })
+      expect(httpFetch).toHaveBeenCalledTimes(2)
+      const secondInit = httpFetch.mock.calls[1][1] as { headers: Record<string, string> }
+      expect(secondInit.headers.Authorization).toBe('Bearer SYNTHETIC-TOKEN-TWO')
+      const reading = (await service.getState()).codebuddy
+      expect(
+        reading?.extraUsage && reading.extraUsage.unit === 'credits'
+          ? reading.extraUsage.balance
+          : null
+      ).toBe(7)
     } finally {
       service.stop()
     }
   })
 
-  it('waits for a queued forced refresh instead of returning the stale snapshot', async () => {
-    const first = deferred()
-    vi.mocked(fetchCodebuddyRateLimits)
-      .mockImplementationOnce(() => first.promise)
-      .mockImplementationOnce(async () => okReading(321))
+  it('does not unlock when an unrelated credential file appears in the same directory', async () => {
+    writeCredential('ONE')
+    httpFetch.mockResolvedValueOnce(new Response('denied', { status: 401 }))
 
     const service = new RateLimitService()
     try {
-      const kicked = service.refreshIfStale()
-      await flushMicrotasks()
-      expect(vi.mocked(fetchCodebuddyRateLimits)).toHaveBeenCalledTimes(1)
+      await service.refreshIfStale()
+      await vi.waitFor(async () => {
+        const reading = (await service.getState()).codebuddy
+        expect(reading?.usageMetadata?.failureKind).toBe('stale-token')
+        // The lock binds to the digest the reading carries, not the directory.
+        expect(reading?.usageMetadata?.credentialFingerprint).toBeDefined()
+      })
+      expect(httpFetch).toHaveBeenCalledTimes(1)
 
-      // Queue a forced refresh behind the in-flight automatic cycle.
+      // A sibling account file changes the directory but not the rejected credential itself.
+      writeFileSync(join(authDir, 'another-provider.info'), 'unrelated')
+      vi.setSystemTime(NOW + 6 * 60 * 1000)
+      await service.refreshIfStale()
+      // A lock skip is a real async boundary; a couple of macrotask turns must not unlock it.
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      expect(httpFetch).toHaveBeenCalledTimes(1)
+
+      // Only rewriting the real credential file unlocks automatic reads.
+      writeCredential('TWO')
+      vi.setSystemTime(NOW + 12 * 60 * 1000)
+      httpFetch.mockImplementationOnce(async () => okResponse(9))
+      await service.refreshIfStale()
+      await vi.waitFor(async () => {
+        const reading = (await service.getState()).codebuddy
+        expect(reading?.status).toBe('ok')
+      })
+      expect(httpFetch).toHaveBeenCalledTimes(2)
+    } finally {
+      service.stop()
+    }
+  })
+})
+
+describe('codebuddy lane stop handling', () => {
+  it('releases queued forced refreshes on stop and publishes nothing from the aborted read', async () => {
+    writeCredential('ONE')
+    let resolveInflight!: (response: Response) => void
+    httpFetch.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveInflight = resolve
+        })
+    )
+
+    const service = new RateLimitService()
+    try {
+      void service.refreshIfStale()
+      await vi.waitFor(() => expect(httpFetch).toHaveBeenCalledTimes(1))
+
       const forced = service.refreshCodebuddy()
       let forcedSettled = false
       void forced.then(() => {
         forcedSettled = true
       })
-      await flushMicrotasks()
+      // Several real macrotask turns: the forced refresh stays queued behind the in-flight read.
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      await new Promise((resolve) => setTimeout(resolve, 25))
       expect(forcedSettled).toBe(false)
 
-      first.resolve(staleReading())
-      await kicked
-      await forced
-      expect(vi.mocked(fetchCodebuddyRateLimits)).toHaveBeenCalledTimes(2)
-      const reading = (await service.getState()).codebuddy
-      expect(reading?.status).toBe('ok')
-      expect(
-        reading?.extraUsage && reading.extraUsage.unit === 'credits'
-          ? reading.extraUsage.balance
-          : null
-      ).toBe(321)
+      // Stop aborts the in-flight read and resolves the queued waiter with the current snapshot.
+      service.stop()
+      resolveInflight(new Response('denied', { status: 401 }))
+      await vi.waitFor(() => expect(forcedSettled).toBe(true))
+      expect((await service.getState()).codebuddy?.usageMetadata?.failureKind).not.toBe(
+        'stale-token'
+      )
+
+      // Post-stop calls are refused outright: no further meter requests, no hang.
+      await service.refreshCodebuddy()
+      expect(httpFetch).toHaveBeenCalledTimes(1)
     } finally {
       service.stop()
     }

@@ -96,31 +96,36 @@ export type CodebuddyEnterpriseCredits = {
 
 /**
  * `limitNum < 0` (or `limit_num`) means unlimited; `credit`/`used_num` is used, never remaining.
- * Null when no enterprise field is present at all: an envelope without them proves nothing and
- * must surface as a parse failure, not as a zero balance.
+ * Requires a parseable limit and — outside the unlimited branch — a parseable used value;
+ * missing, null, or invalid amounts return null so the envelope surfaces as a parse failure
+ * instead of a fabricated zero balance.
  */
 export function parseCodebuddyEnterpriseUsage(
   data: Record<string, unknown>
 ): CodebuddyEnterpriseCredits | null {
-  const hasEnterpriseFields =
-    data.limitNum !== undefined ||
-    data.limit_num !== undefined ||
-    data.credit !== undefined ||
-    data.used_num !== undefined
-  if (!hasEnterpriseFields) {
+  const limit = parseUsageNumber(data.limitNum ?? data.limit_num)
+  if (limit === null) {
     return null
   }
-  const limit = parseUsageNumber(data.limitNum ?? data.limit_num)
-  const unlimited = limit !== null && limit < 0
-  const total = unlimited ? 0 : limit !== null ? limit : 0
-  const used = amount(data.used_num ?? data.credit)
+  const unlimited = limit < 0
+  let used = 0
+  if (unlimited) {
+    // The unlimited branch alone may omit `used`: there is no finite pool to deplete.
+    used = amount(data.used_num ?? data.credit)
+  } else {
+    const parsedUsed = parseUsageNumber(data.used_num ?? data.credit)
+    if (parsedUsed === null) {
+      return null
+    }
+    used = parsedUsed
+  }
   const cycleEnd =
     typeof data.cycleEndTime === 'string'
       ? Date.parse(data.cycleEndTime.replace(' ', 'T'))
       : Number.NaN
   return {
-    total: roundCredits(total),
-    remaining: unlimited ? 0 : roundCredits(Math.max(0, total - used)),
+    total: roundCredits(unlimited ? 0 : limit),
+    remaining: unlimited ? 0 : roundCredits(Math.max(0, limit - used)),
     used: roundCredits(used),
     unlimited,
     resetsAt: Number.isNaN(cycleEnd) ? null : cycleEnd

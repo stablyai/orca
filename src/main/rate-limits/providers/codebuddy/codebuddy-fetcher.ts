@@ -50,6 +50,8 @@ async function postMeter(
     method: 'POST',
     headers: authHeaders(accessToken, uid, domain),
     body: '',
+    // A allowlisted host must never bounce the Authorization header to a foreign origin.
+    redirect: 'error',
     signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS)
   })
   try {
@@ -77,17 +79,17 @@ function sanitizedRequestFailure(err: unknown, secrets: string[]): string {
       message = message.split(secret).join('[removed]')
     }
   }
-  // oxlint-disable-next-line no-control-regex -- stripping control characters is the point.
   message = message
+    // oxlint-disable-next-line no-control-regex -- stripping control characters is the point.
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .trim()
     .slice(0, 200)
   return message || 'CodeBuddy usage request failed'
 }
 
-/** The enterprise meter naming the empty enterprise id is the backend's proof this is a personal account. */
-function provesPersonalAccount(rejection: { code: number; message: string }): boolean {
-  return rejection.code === 10001 || /uid or enterpriseid is empty/i.test(rejection.message)
+/** Only the explicit empty-enterprise-id business code proves a personal account; message text alone can name other failures. */
+function provesPersonalAccount(rejection: { code: number }): boolean {
+  return rejection.code === 10001
 }
 
 /** Never renews or rewrites the CLI's login; an expired token surfaces as a re-login state instead. */
@@ -99,31 +101,47 @@ export async function fetchCodebuddyRateLimits(options?: {
   if (read.status === 'missing') {
     return codebuddyReading('unavailable', 'Not signed in to CodeBuddy')
   }
+  // Every reading carries the digest of the exact credential file version it used, so a
+  // rejection can be pinned to that version even when the CLI rewrites the file mid-request.
+  const withDigest = (metadata: ProviderRateLimits['usageMetadata']) => ({
+    ...metadata,
+    credentialFingerprint: read.digest
+  })
   if (read.status === 'error') {
-    return codebuddyReading('error', read.error, { authProvenance: 'host' })
+    return codebuddyReading('error', read.error, withDigest({ authProvenance: 'host' }))
   }
   const { accessToken, uid, domain, expiresAt, refreshExpiresAt } = read.credentials
   if (refreshExpiresAt !== null && refreshExpiresAt <= Date.now()) {
     // The CLI cannot renew this login either; only a fresh `codebuddy` sign-in recovers it.
-    return codebuddyReading('error', expiredSessionMessage(), {
-      failureKind: 'stale-token',
-      source: 'oauth',
-      authProvenance: 'host'
-    })
+    return codebuddyReading(
+      'error',
+      expiredSessionMessage(),
+      withDigest({
+        failureKind: 'stale-token',
+        source: 'oauth',
+        authProvenance: 'host'
+      })
+    )
   }
   if (expiresAt !== null && expiresAt <= Date.now()) {
     // Let the CLI refresh on its next use; never renew here or its refreshToken would be invalidated.
-    return codebuddyReading('error', expiredSessionMessage(), {
-      failureKind: 'delegated-refresh-required',
-      source: 'oauth',
-      authProvenance: 'host'
-    })
+    return codebuddyReading(
+      'error',
+      expiredSessionMessage(),
+      withDigest({
+        failureKind: 'delegated-refresh-required',
+        source: 'oauth',
+        authProvenance: 'host'
+      })
+    )
   }
   const baseUrl = resolveCodebuddyBaseUrl(domain)
   if (!baseUrl) {
-    return codebuddyReading('error', 'Unrecognized CodeBuddy site — usage was not queried', {
-      authProvenance: 'host'
-    })
+    return codebuddyReading(
+      'error',
+      'Unrecognized CodeBuddy site — usage was not queried',
+      withDigest({ authProvenance: 'host' })
+    )
   }
 
   try {
@@ -136,11 +154,15 @@ export async function fetchCodebuddyRateLimits(options?: {
       options?.signal
     )
     if (isUnauthorized(summary.status)) {
-      return codebuddyReading('error', expiredSessionMessage(), {
-        failureKind: 'stale-token',
-        source: 'oauth',
-        authProvenance: 'host'
-      })
+      return codebuddyReading(
+        'error',
+        expiredSessionMessage(),
+        withDigest({
+          failureKind: 'stale-token',
+          source: 'oauth',
+          authProvenance: 'host'
+        })
+      )
     }
     if (!summary.ok) {
       return codebuddyReading('error', `CodeBuddy usage request failed (HTTP ${summary.status})`, {
@@ -156,11 +178,11 @@ export async function fetchCodebuddyRateLimits(options?: {
     }
     if (envelope.kind === 'rejected') {
       // The backend message is already user-readable and localized server-side.
-      return codebuddyReading('error', envelope.message, { authProvenance: 'host' })
+      return codebuddyReading('error', envelope.message, withDigest({ authProvenance: 'host' }))
     }
     const credits = parseCodebuddyPersonalSummary(envelope.data)
     if (credits.hasCreditData) {
-      return mapCodebuddyPersonalReading(credits, { authProvenance: 'host' })
+      return mapCodebuddyPersonalReading(credits, withDigest({ authProvenance: 'host' }))
     }
     // Enterprise accounts answer the personal summary with an empty package list; ask the enterprise meter.
     const enterprise = await postMeter(
@@ -172,18 +194,22 @@ export async function fetchCodebuddyRateLimits(options?: {
       options?.signal
     )
     if (isUnauthorized(enterprise.status)) {
-      return codebuddyReading('error', expiredSessionMessage(), {
-        failureKind: 'stale-token',
-        source: 'oauth',
-        authProvenance: 'host'
-      })
+      return codebuddyReading(
+        'error',
+        expiredSessionMessage(),
+        withDigest({
+          failureKind: 'stale-token',
+          source: 'oauth',
+          authProvenance: 'host'
+        })
+      )
     }
     // Business rejections arrive on non-200 statuses (a personal account gets 400 + code 10001),
     // so classify the envelope before judging the HTTP status.
     const enterpriseEnvelope = parseCodebuddyEnvelope(enterprise.payload)
     if (enterpriseEnvelope.kind === 'rejected' && provesPersonalAccount(enterpriseEnvelope)) {
       // Zero is the honest balance only when the backend proves there is no enterprise pool.
-      return mapCodebuddyPersonalReading(credits, { authProvenance: 'host' })
+      return mapCodebuddyPersonalReading(credits, withDigest({ authProvenance: 'host' }))
     }
     if (!enterprise.ok) {
       // A meter outage (500/429/404) must never masquerade as an exhausted balance.
@@ -198,12 +224,19 @@ export async function fetchCodebuddyRateLimits(options?: {
     if (enterpriseEnvelope.kind === 'ok') {
       const enterpriseCredits = parseCodebuddyEnterpriseUsage(enterpriseEnvelope.data)
       if (!enterpriseCredits) {
-        return codebuddyReading('error', 'CodeBuddy did not report enterprise usage fields', {
-          failureKind: 'parse',
-          authProvenance: 'host'
-        })
+        return codebuddyReading(
+          'error',
+          'CodeBuddy did not report enterprise usage fields',
+          withDigest({
+            failureKind: 'parse',
+            authProvenance: 'host'
+          })
+        )
       }
-      return mapCodebuddyEnterpriseReading(enterpriseCredits, { authProvenance: 'host' })
+      return mapCodebuddyEnterpriseReading(
+        enterpriseCredits,
+        withDigest({ authProvenance: 'host' })
+      )
     }
     return codebuddyReading(
       'error',
@@ -211,13 +244,17 @@ export async function fetchCodebuddyRateLimits(options?: {
         ? enterpriseEnvelope.message
         : 'CodeBuddy usage response was not valid JSON',
       enterpriseEnvelope.kind === 'rejected'
-        ? { authProvenance: 'host' }
-        : { failureKind: 'parse', authProvenance: 'host' }
+        ? withDigest({ authProvenance: 'host' })
+        : withDigest({ failureKind: 'parse', authProvenance: 'host' })
     )
   } catch (err) {
-    return codebuddyReading('error', sanitizedRequestFailure(err, [accessToken, uid]), {
-      failureKind: classifyThrownUsageRequestError(err),
-      authProvenance: 'host'
-    })
+    return codebuddyReading(
+      'error',
+      sanitizedRequestFailure(err, [accessToken, uid]),
+      withDigest({
+        failureKind: classifyThrownUsageRequestError(err),
+        authProvenance: 'host'
+      })
+    )
   }
 }
