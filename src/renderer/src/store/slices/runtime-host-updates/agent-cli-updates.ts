@@ -27,6 +27,7 @@ import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-sub
 import {
   agentCliUpdateHostKey,
   agentCliCheckScopeKey,
+  agentCliCheckScopeAskedWithin,
   applyAgentCliCheckAnswer,
   applyAgentCliRunAnswer,
   FULL_CHECK_SCOPE,
@@ -191,9 +192,9 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     if (target.kind === 'local') {
       followLocal()
     }
-    const last = checkedAt.get(key)?.get(scope)
-    if (last !== undefined && Date.now() - last < interval) {
-      return checks.get(key)?.get(scope) ?? Promise.resolve()
+    const answeredBy = agentCliCheckScopeAskedWithin(checkedAt.get(key), scope, interval)
+    if (answeredBy !== null) {
+      return checks.get(key)?.get(answeredBy) ?? Promise.resolve()
     }
     let check = checks.get(key)?.get(scope)
     if (!check) {
