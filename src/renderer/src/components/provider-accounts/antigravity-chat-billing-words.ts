@@ -15,7 +15,7 @@ export function antigravityChatBillingSource(
   if (!name) {
     return null
   }
-  const detail = t('accounts.antigravity.chatBillingDetail', 'Google Cloud, pay per use')
+  const detail = t('accounts.antigravity.chatBillingDetail', 'pay per use')
   return {
     name,
     short: t('accounts.antigravity.chatBillingShort', 'GCP'),

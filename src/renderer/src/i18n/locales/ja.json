@@ -27479,7 +27479,7 @@
       "chatPasteCodeLabel": "サインイン後に Google が表示するコード、またはそのページのアドレス",
       "apiKeyGet": "APIキーを取得する",
       "launchesUse": "新しく起動する agy はこのアカウントを使います",
-      "chatBillingDetail": "Google Cloud、従量課金",
+      "chatBillingDetail": "従量課金",
       "chatBillingShort": "GCP",
       "loginNow": "現在の agy のログイン",
       "signedInUnread": "agy はサインイン済みです",
