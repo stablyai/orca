@@ -68,7 +68,12 @@ describe('parseResumeInvocations for hermes', () => {
     ],
     ['hermes -c', [{ provider: 'hermes', target: null }]],
     ['hermes --resume "release notes"', [{ provider: 'hermes', target: null }]],
-    ['hermes --resume=notes', [{ provider: 'hermes', target: null }]]
+    ['hermes --resume=notes', [{ provider: 'hermes', target: null }]],
+    [
+      'hermes -r cron_0a1b2c3d4e5f_20251213_101500',
+      [{ provider: 'hermes', target: 'cron_0a1b2c3d4e5f_20251213_101500' }]
+    ],
+    ['hermes -r cron_release', [{ provider: 'hermes', target: null }]]
   ])('reads `%s`', (command, expected) => {
     expect(targets(command)).toEqual(expected)
   })

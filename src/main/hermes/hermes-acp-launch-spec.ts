@@ -23,9 +23,9 @@ import {
 import { deliverHermesInstructions } from '../acp/launch/acp-instructions'
 import { hermesSessionEnvGap, publishHermesSessionToolEnv } from './hermes-session-tool-env'
 
-// ACP chats get UUIDs; CLI, gateway and compression sessions get `YYYYMMDD_HHMMSS_<hex>`, cron `cron_…`.
+// ACP chats get UUIDs; CLI, gateway and compression sessions `YYYYMMDD_HHMMSS_<hex>`, cron `cron_<job>_YYYYMMDD_HHMMSS`.
 const HERMES_SESSION_ID =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{8}_\d{6}_[0-9a-f]+|cron_\S+)$/i
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{8}_\d{6}_[0-9a-f]+|cron_[0-9a-f]+_\d{8}_\d{6})$/i
 
 // Chats and terminals share the profile's session store; `--resume` also takes a session title,
 // which may name any session, so a non-ID value is checked like `--continue`.
