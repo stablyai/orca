@@ -1708,6 +1708,7 @@
       "cliUpdateCheck": {
         "description": "Обновлять поддерживаемые локальные CLI между сеансами",
         "keywordCheck": "проверка",
+        "keywordCheckUpdates": "Проверять обновления CLI агентов",
         "keywordCli": "командная строка",
         "keywordUpdate": "обновление",
         "keywordUpdates": "обновления",

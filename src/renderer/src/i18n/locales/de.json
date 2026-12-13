@@ -1616,6 +1616,7 @@
       "cliUpdateCheck": {
         "title": "Agenten-CLI-Updates",
         "description": "Unterstützte lokale CLIs zwischen Sitzungen aktualisieren",
+        "keywordCheckUpdates": "Nach Agent-CLI-Updates suchen",
         "keywordCli": "CLI",
         "keywordUpdate": "Update",
         "keywordUpdates": "Updates",

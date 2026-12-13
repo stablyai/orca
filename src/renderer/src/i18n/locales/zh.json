@@ -633,6 +633,7 @@
       "cliUpdateCheck": {
         "title": "智能体 CLI 更新",
         "description": "在会话间隙更新受支持的本地 CLI",
+        "keywordCheckUpdates": "检查智能体 CLI 更新",
         "keywordCli": "cli",
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",

@@ -1260,6 +1260,7 @@
       "cliUpdateCheck": {
         "title": "Mises à jour des CLI des agents",
         "description": "Mettre à jour les CLI locales compatibles entre les sessions",
+        "keywordCheckUpdates": "Vérifier les mises à jour des CLI d’agents",
         "keywordCli": "cli",
         "keywordUpdate": "mise à jour",
         "keywordUpdates": "mises à jour",

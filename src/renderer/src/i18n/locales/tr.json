@@ -1616,6 +1616,7 @@
       "cliUpdateCheck": {
         "title": "Ajan CLI güncellemeleri",
         "description": "Desteklenen yerel CLI’ları oturumlar arasında güncelle",
+        "keywordCheckUpdates": "Ajan CLI güncellemelerini kontrol et",
         "keywordCli": "cli",
         "keywordUpdate": "güncelleme",
         "keywordUpdates": "güncellemeler",

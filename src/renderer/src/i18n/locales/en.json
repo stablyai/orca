@@ -1539,6 +1539,7 @@
       "cliUpdateCheck": {
         "title": "Agent CLI updates",
         "description": "Update supported local CLIs between sessions",
+        "keywordCheckUpdates": "Check for agent CLI updates",
         "keywordCli": "cli",
         "keywordUpdate": "update",
         "keywordUpdates": "updates",

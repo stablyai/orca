@@ -641,6 +641,7 @@
       "cliUpdateCheck": {
         "title": "Actualizaciones de CLI de agentes",
         "description": "Actualizar las CLI locales compatibles entre sesiones",
+        "keywordCheckUpdates": "Buscar actualizaciones de las CLI de agentes",
         "keywordCli": "cli",
         "keywordUpdate": "actualizar",
         "keywordUpdates": "actualizaciones",

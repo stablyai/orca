@@ -633,6 +633,7 @@
       "cliUpdateCheck": {
         "title": "Agent CLI の更新",
         "description": "セッション間に対応するローカル CLI を更新",
+        "keywordCheckUpdates": "Agent CLI の更新を確認",
         "keywordCli": "CLI",
         "keywordUpdate": "更新",
         "keywordUpdates": "アップデート",

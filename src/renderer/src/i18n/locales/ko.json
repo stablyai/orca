@@ -633,6 +633,7 @@
       "cliUpdateCheck": {
         "title": "에이전트 CLI 업데이트",
         "description": "세션 사이에 지원되는 로컬 CLI 업데이트",
+        "keywordCheckUpdates": "에이전트 CLI 업데이트 확인",
         "keywordCli": "cli",
         "keywordUpdate": "업데이트",
         "keywordUpdates": "업데이트",

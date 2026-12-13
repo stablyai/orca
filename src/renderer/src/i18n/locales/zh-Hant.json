@@ -1616,6 +1616,7 @@
       "cliUpdateCheck": {
         "title": "代理程式 CLI 更新",
         "description": "在工作階段之間更新支援的本機 CLI",
+        "keywordCheckUpdates": "檢查代理程式 CLI 更新",
         "keywordCli": "cli",
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
