@@ -12,7 +12,7 @@ import {
   Text,
   View
 } from 'react-native'
-import { FileText, Image as ImageIcon, X } from 'lucide-react-native'
+import { FileText, Image as ImageIcon, RotateCw, ImageOff, X } from 'lucide-react-native'
 import { concentricRadius, radii, spacing, pressedStyle } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -56,7 +56,7 @@ function ComposerImageThumb({
   onOpen,
   onRemove
 }: {
-  image: PendingNativeChatImage
+  image: PendingNativeChatImage & { retry?: () => void }
   index: number
   numbered: boolean
   imageSource: MobileNativeChatImageSource | undefined
@@ -71,7 +71,30 @@ function ComposerImageThumb({
 
   return (
     <View style={styles.thumb}>
-      {uri ? (
+      {image.local ? (
+        <Pressable
+          style={styles.thumbFallback}
+          accessibilityRole="button"
+          accessibilityLabel={
+            image.local.missing
+              ? t('chat.nativeChatVisual.imageUnavailable', 'Image unavailable')
+              : t('common.retry', 'Retry')
+          }
+          accessibilityHint={
+            image.local.missing
+              ? t('session.writeNotice.reattachFile', 'Remove it and attach it again.')
+              : label
+          }
+          disabled={image.local.missing}
+          onPress={image.retry}
+        >
+          {image.local.missing ? (
+            <ImageOff size={17} color={colors.textSecondary} />
+          ) : (
+            <RotateCw size={17} color={colors.textPrimary} />
+          )}
+        </Pressable>
+      ) : uri ? (
         <Pressable
           style={({ pressed }) => [styles.thumbButton, pressed && pressedStyle]}
           accessibilityRole="button"
@@ -86,7 +109,7 @@ function ComposerImageThumb({
           {loading ? null : <ImageIcon size={17} color={colors.textSecondary} strokeWidth={2} />}
         </View>
       )}
-      {image.path ? null : (
+      {image.path || image.local ? null : (
         <View
           style={styles.uploading}
           pointerEvents="none"
@@ -118,7 +141,6 @@ export function MobileNativeChatComposerAttachments({
   onRemoveFile,
   numbered = false
 }: {
-  /** An image with no path yet is still uploading. */
   images: readonly PendingNativeChatImage[]
   files: readonly PendingNativeChatFile[]
   /** Overrides row-overlay context for composers mounted outside MobileNativeChatRowOverlaysHost. */
@@ -242,8 +264,7 @@ function RemoveBadge({ label, onPress }: { label: string; onPress: () => void })
       accessibilityLabel={label}
       style={({ pressed }) => [styles.remove, pressed && pressedStyle]}
       onPress={onPress}
-      // A 44 pt target around the 20 pt badge.
-      hitSlop={12}
+      hitSlop={{ top: 12, bottom: 12, left: 12, right: spacing.sm - 5 }}
     >
       <X size={11} color={colors.textPrimary} strokeWidth={3} />
     </Pressable>

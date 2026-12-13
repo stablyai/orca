@@ -1,3 +1,4 @@
+import { releaseLocalImage } from './mobile-native-chat-image-retry-cache'
 import {
   addMobileNativeChatDraftImages,
   readMobileNativeChatDraftInputs,
@@ -12,7 +13,10 @@ import { translate } from '../../../../i18n/mobile-i18n'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import type { MobileImageSource } from '../../../../platform/media-picking/media-picker-contract'
-import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
+import {
+  draftImagesBlocked,
+  type PendingNativeChatImage
+} from './mobile-native-chat-image-attachment'
 import type { MobilePastedImages } from './mobile-native-chat-composer-paste'
 import {
   MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS,
@@ -89,7 +93,7 @@ type Args = {
 
 export type MobileNativeChatImageAttachments = {
   /** Pending chips for the active scope (tab) only. */
-  readonly attachments: PendingNativeChatImage[]
+  readonly attachments: (PendingNativeChatImage & { retry?: () => Promise<void> })[]
   readonly isAttaching: boolean
   readonly attachImage: (source: MobileImageSource | MobilePastedImages) => Promise<void>
   readonly removeAttachment: (id: string) => void
@@ -103,8 +107,7 @@ const notSent = () => translate('session.structuredSendDelivery.messageNotSent',
 const notSentDisconnected = () =>
   translate('chat.sendError.notSentDisconnected', 'Message not sent (disconnected)')
 
-const defaultSleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms))
+const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 export function useMobileNativeChatImageAttachments({
   client,
@@ -128,9 +131,7 @@ export function useMobileNativeChatImageAttachments({
 }: Args): MobileNativeChatImageAttachments {
   const images = useMobileNativeChatDraftInputs(scopeKey, 'images')
   const pending = useMobileNativeChatDraftInputs(scopeKey, 'pending')
-  const attachments = useMemo(() => [...images], [images])
-
-  const { attachImage, isAttaching } = useMobileNativeChatImageUpload({
+  const { attachImage, isAttaching, retry } = useMobileNativeChatImageUpload({
     client,
     activeHandleRef,
     getActiveWorktreeConnectionId,
@@ -138,20 +139,24 @@ export function useMobileNativeChatImageAttachments({
     scopeKey,
     structuredNativeChat,
     showToast,
+    cacheFailures: true,
     onImagesUploaded: addMobileNativeChatDraftImages,
     onUploadStart,
     onError
   })
 
+  const attachments = useMemo(
+    () => images.map((chip) => (chip.local ? { ...chip, retry: () => retry(chip) } : chip)),
+    [images, retry]
+  )
   const removeAttachment = useCallback(
-    (id: string): void => {
-      const scope = scopeKey
-      if (!scope) {
-        return
+    (id: string) => {
+      if (scopeKey) {
+        releaseLocalImage(images.find((chip) => chip.id === id)?.local)
+        removeMobileNativeChatDraftImages(scopeKey, [id])
       }
-      removeMobileNativeChatDraftImages(scope, [id])
     },
-    [scopeKey]
+    [scopeKey, images]
   )
 
   const sendNativeChat = useCallback(
@@ -168,14 +173,14 @@ export function useMobileNativeChatImageAttachments({
       const deadline = openMobileNativeChatSendBudget()
       const sentAt = Date.now()
       try {
-        const scope = scopeKey
         // A queued message carries its own chips; the composer's are a later draft.
         const queued = intent?.queued
-        if (!queued && (readMobileNativeChatDraftInputs(scope).pending ?? 0) > 0) {
+        const inputs = queued ?? readMobileNativeChatDraftInputs(scopeKey)
+        if (draftImagesBlocked(queued ? null : scopeKey, inputs)) {
           return false
         }
-        const pendingImages = queued ? queued.images : attachments
-        const sentImageIds = pendingImages.map((attachment) => attachment.id)
+        const pendingImages = inputs.images
+        const sentImageIds = pendingImages.map(({ id }) => id)
         // Hold Send until all selected files finish uploading.
         const sentFiles = structuredNativeChat
           ? (queued?.files ?? files).filter(
@@ -183,9 +188,9 @@ export function useMobileNativeChatImageAttachments({
             )
           : []
         const storedFiles = sentFiles.map(({ id, path }) => ({ kind: 'file' as const, id, path }))
-        const hasAttachments = scope !== null && pendingImages.length + storedFiles.length > 0
+        const hasAttachments = scopeKey !== null && pendingImages.length + storedFiles.length > 0
         const destination =
-          scope && hasAttachments && !queued ? mobileNativeChatDraftDestination(scope) : null
+          hasAttachments && !queued ? mobileNativeChatDraftDestination(scopeKey) : null
         // An unconfirmed send's text returns to the composer later; bring back the chips it carried too.
         const sendIntent = destination
           ? {
@@ -317,7 +322,6 @@ export function useMobileNativeChatImageAttachments({
     },
     [
       activeHandleRef,
-      attachments,
       baseSend,
       client,
       connState,

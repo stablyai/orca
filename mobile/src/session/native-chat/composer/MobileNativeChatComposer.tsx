@@ -43,7 +43,7 @@ import {
 import { useMobileNativeChatComposerCollapse } from './field/use-mobile-native-chat-composer-collapse'
 import { useMobileNativeChatComposerGoalMode } from './commands/use-mobile-native-chat-composer-goal-mode'
 import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-chat-orca-commands'
-import type { MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
+import type { MobileNativeChatComposerProps as Props } from './mobile-native-chat-composer-props'
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
 import { MobileNativeChatEdgeTabs } from './hidden-characters/MobileNativeChatEdgeTabs'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
@@ -52,8 +52,6 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 const NO_FILE_PATHS: string[] = []
 const NO_ATTACHMENTS: PendingNativeChatImage[] = []
 const NO_FILES: PendingNativeChatFile[] = []
-
-type Props = MobileNativeChatComposerProps
 
 /** What a chat's composer sends through, which the chat view hands down from its route. */
 export type MobileNativeChatSendProps = Pick<Props, 'onSend' | 'sendFollowUp'>
@@ -119,9 +117,9 @@ export function MobileNativeChatComposer({
   const attachmentCount = attachments.length + files.length
   const hidden = useMobileNativeChatHiddenCharacters(draftScopeKey, value, attachmentCount)
   const onWebPaste = mobileNativeChatComposerPasteHandler({
-    disabled: disabled || offline || editSession?.locked === true,
+    disabled: disabled || editSession?.locked === true,
     onPasteImages,
-    onAttachPastedText: hidden.stripping(structured?.onAttachPastedText)
+    onAttachPastedText: offline ? undefined : hidden.stripping(structured?.onAttachPastedText)
   })
   // Only a structured chat's sends reach the host's mention context, as on the desktop.
   const mentionBots = useMobileNativeChatMentionBots(!roomMentions && structured !== null)
@@ -199,6 +197,7 @@ export function MobileNativeChatComposer({
     !sendDisabled &&
     !sending &&
     !isAttaching &&
+    !attachments.some((image) => image.local || !image.path) &&
     !filesUploading &&
     !micLive &&
     !sessionOptionDispatching
@@ -343,11 +342,11 @@ export function MobileNativeChatComposer({
               >
                 <MobileNativeChatComposerAttachButton
                   onAttachImage={onAttachImage}
-                  onAttachFiles={structured?.onAttachFiles}
+                  onAttachFiles={offline ? undefined : structured?.onAttachFiles}
                   structured={structured !== null}
                   isAttaching={isAttaching}
-                  disabled={disabled || offline}
-                  menu={menu}
+                  disabled={disabled}
+                  menu={offline ? undefined : menu}
                   plan={modes.plan}
                   onGoal={modes.onGoal}
                 />

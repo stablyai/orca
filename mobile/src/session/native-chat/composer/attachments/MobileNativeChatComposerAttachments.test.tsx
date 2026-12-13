@@ -45,6 +45,8 @@ vi.mock('react-native', () => ({
   View: 'View'
 }))
 vi.mock('lucide-react-native', () => ({
+  RotateCw: 'RotateCw',
+  ImageOff: 'ImageOff',
   FileText: 'FileText',
   Image: 'ImageIcon',
   X: 'X'
@@ -291,6 +293,23 @@ describe('MobileNativeChatComposerAttachments', () => {
       )
     })
     expect(nodesByTag(renderer!.root, 'MobileImageViewer')).toHaveLength(0)
+  })
+
+  it('offers retry instead of uploading on a locally staged tile', () => {
+    const retry = vi.fn()
+    const chip = {
+      id: 'a',
+      path: '',
+      previewUri: '',
+      local: { cacheId: 'k', length: 4, mime: 'image/png' },
+      retry
+    }
+    act(() => {
+      renderer = create(<MobileNativeChatComposerAttachments images={[chip]} files={[]} />)
+    })
+    renderer!.root.findByProps({ accessibilityLabel: 'Retry' }).props.onPress()
+    expect(retry).toHaveBeenCalledOnce()
+    expect(renderer!.root.findAllByProps({ accessibilityLabel: 'Uploading image' })).toHaveLength(0)
   })
 
   it('keeps uploading and numbered overlays non-blocking and centers unrenderable image fallbacks', () => {

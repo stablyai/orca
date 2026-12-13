@@ -1,3 +1,9 @@
+import {
+  readMobileNativeChatDraftInputs,
+  mobileNativeChatDraftDestination,
+  updateMobileNativeChatDraftInputs
+} from '../drafts/mobile-native-chat-draft-inputs'
+import { createNativeChatDraftImageReservation } from '../drafts/mobile-native-chat-draft-image-reservations'
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -73,6 +79,29 @@ describe('useMobileNativeChatOfflineQueue', () => {
       await queue?.send('hello')
     })
     expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
+  })
+
+  it('refuses direct mode sends during picks and behind a paused queue without clearing chips', async () => {
+    await mount('disconnected', vi.fn())
+    const send = queue!.send
+    await act(async () => {
+      updateMobileNativeChatDraftInputs(SCOPE, (d) => ({ ...d, pending: 1 }))
+      expect(await send('mode', { goal: true })).toBe(false)
+      updateMobileNativeChatDraftInputs(SCOPE, (d) => ({ ...d, pending: 0 }))
+      const hold = createNativeChatDraftImageReservation(mobileNativeChatDraftDestination(SCOPE))
+      hold.add(1)
+      expect(await send('reserved')).toBe(false)
+      hold.release()
+      await send('first')
+    })
+    await reconnect(vi.fn().mockResolvedValue(false))
+    const images = [{ id: 'local', path: '', previewUri: '' }]
+    await act(async () => {
+      updateMobileNativeChatDraftInputs(SCOPE, (d) => ({ ...d, images }))
+      expect(await queue!.send('next')).toBe(false)
+    })
+    expect(readMobileNativeChatOfflineSends(SCOPE).map((row) => row.text)).toEqual(['first'])
+    expect(readMobileNativeChatDraftInputs(SCOPE).images).toEqual(images)
   })
 
   it('pauses a queued message whose send fails and holds later sends behind it until Resume', async () => {

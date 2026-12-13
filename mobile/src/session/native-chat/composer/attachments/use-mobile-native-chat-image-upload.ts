@@ -1,4 +1,11 @@
 import {
+  retryImage,
+  IMAGE_RECONNECT_MS,
+  releaseLocalImage,
+  stageImage,
+  type LocalImage
+} from './mobile-native-chat-image-retry-cache'
+import {
   mobileNativeChatDraftDestination,
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs,
@@ -34,14 +41,12 @@ import {
   MobileImageCountError
 } from '../../../../files/attachments/mobile-agent-image-fit'
 
-// Covers a Wi-Fi to cellular handoff or relay redial; a longer outage still ends the pick with the images already uploaded.
-const NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS = 20_000
-
 type CurrentRef<T> = { readonly current: T }
 type UploadedNativeChatImage = Omit<PendingNativeChatImage, 'id'>
 type ShowToast = (message: string, durationMs?: number) => void
 
 export function useMobileNativeChatImageUpload(args: {
+  cacheFailures?: boolean
   client: RpcClient | null
   activeHandleRef: CurrentRef<string | null>
   getActiveWorktreeConnectionId: () => Promise<string | null>
@@ -57,12 +62,13 @@ export function useMobileNativeChatImageUpload(args: {
   onError?: () => void
 }): {
   attachImage: (source: MobileImageSource | MobilePastedImages) => Promise<void>
+  retry: (chip: PendingNativeChatImage) => Promise<void>
   isAttaching: boolean
 } {
   const {
     activeHandleRef,
+    cacheFailures,
     client,
-    connState,
     getActiveWorktreeConnectionId,
     onUploadStart,
     onError,
@@ -75,20 +81,27 @@ export function useMobileNativeChatImageUpload(args: {
   const picker = useMediaPicker()
   const clipboard = useClipboardReader()
   const attachingCount = useRef(0)
-  const connStateRef = useRef(connState)
+  const owner = useRef<typeof args | null>(args)
   useLayoutEffect(() => {
-    connStateRef.current = connState
-  }, [connState])
+    owner.current = args
+    return () => {
+      owner.current = null
+    }
+  })
+  const retry = useCallback((chip: PendingNativeChatImage) => retryImage(chip, owner), [])
 
   const attachImage = useCallback(
     async (source: MobileImageSource | MobilePastedImages): Promise<void> => {
       const scope = scopeKey
-      if (
-        !client ||
-        !scope ||
-        connState !== 'connected' ||
-        (!activeHandleRef.current && !structuredNativeChat)
-      ) {
+      const online = () =>
+        Boolean(
+          client &&
+          owner.current?.client === client &&
+          owner.current.scopeKey === scope &&
+          owner.current.connState === 'connected' &&
+          (activeHandleRef.current || structuredNativeChat)
+        )
+      if (!scope || (!cacheFailures && !online())) {
         return
       }
       const destination = mobileNativeChatDraftDestination(scope)
@@ -113,6 +126,7 @@ export function useMobileNativeChatImageUpload(args: {
         ...inputs,
         pending: (inputs.pending ?? 0) + 1
       }))
+      const staged: (LocalImage | null)[] = []
       let started = false
       const uploadedImages: UploadedNativeChatImage[] = []
       let uploadError: unknown = null
@@ -121,12 +135,20 @@ export function useMobileNativeChatImageUpload(args: {
         await uploadMobileNativeChatImages(source, {
           canContinue: () => destination.active,
           client,
+          online: cacheFailures ? online : undefined,
+          stage: cacheFailures
+            ? async (image) => {
+                const local = await stageImage(image.base64, image.mime ?? 'image/png')
+                staged.push(local)
+                return local
+              }
+            : undefined,
           getConnectionId: getActiveWorktreeConnectionId,
           waitForReconnect: async () =>
-            (await waitForRpcClientReconnected(
-              client,
-              NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS
-            )) && destination.active,
+            !!client &&
+            (await waitForRpcClientReconnected(client, IMAGE_RECONNECT_MS)) &&
+            destination.active &&
+            (!cacheFailures || online()),
           pickImages: (from) =>
             typeof from === 'string'
               ? picker.pickImages(from)
@@ -192,6 +214,13 @@ export function useMobileNativeChatImageUpload(args: {
             onImagesUploaded(destination, toPublish)
           }
         }
+        for (const local of staged) {
+          const { images } = readMobileNativeChatDraftInputs(destination.scope)
+          releaseLocalImage(
+            local ?? undefined,
+            images.some((chip) => chip.local === local)
+          )
+        }
         if (started) {
           attachingCount.current -= 1
           if (attachingCount.current === 0) {
@@ -203,10 +232,13 @@ export function useMobileNativeChatImageUpload(args: {
         ...inputs,
         pending: Math.max(0, (inputs.pending ?? 0) - 1)
       }))
+      if (staged.includes(null) && destination.active) {
+        showToast(translate('chat.nativeChatImageViewer.saveFailed', "Couldn't save image"), 3000)
+      }
       if (uploadError !== null && destination.active) {
         const message = uploadError instanceof Error ? uploadError.message : String(uploadError)
         onError?.()
-        if (connStateRef.current !== 'connected') {
+        if (owner.current?.connState !== 'connected') {
           showToast(
             translate('chat.useImageUpload.disconnected', 'Attach failed (disconnected)'),
             1500
@@ -244,7 +276,7 @@ export function useMobileNativeChatImageUpload(args: {
     [
       activeHandleRef,
       client,
-      connState,
+      cacheFailures,
       getActiveWorktreeConnectionId,
       onUploadStart,
       onError,
@@ -257,5 +289,5 @@ export function useMobileNativeChatImageUpload(args: {
     ]
   )
 
-  return { attachImage, isAttaching }
+  return { attachImage, isAttaching, retry }
 }
