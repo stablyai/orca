@@ -204,5 +204,19 @@ export async function prepareBotToolCredentialsRollback(
 
 /** Retired paths remain reserved for their original bot and rollback, never a new bot. */
 export async function botToolCredentialsHomeRetired(folder: string): Promise<boolean> {
-  return retiredBotToolHome(await readHomeCredentials(folder)) !== null
+  const text = await readHomeCredentials(folder)
+  if (text === null) {
+    return false
+  }
+  // Allocation reserves any retirement marker. Move and rollback still validate its shape strictly.
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return true
+  }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return true
+  }
+  return 'movedTo' in value
 }

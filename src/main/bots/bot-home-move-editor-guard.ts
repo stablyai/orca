@@ -3,13 +3,17 @@ import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-work
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 
 const holds = new Map<string, number>()
+const heldPaths = new Map<symbol, readonly string[]>()
 const retired = new Map<string, Set<string>>()
 const message = 'This bot home is moving or moved. Reopen its files from Bot settings.'
 
 export function acquireBotHomeEditorMoveHold(
   workspaceId: string,
-  _homes: readonly string[] = []
+  homes: readonly string[] = []
 ): () => void {
+  workspaceId = physicalWorkspaceOf(workspaceId)
+  const token = Symbol()
+  heldPaths.set(token, homes)
   holds.set(workspaceId, (holds.get(workspaceId) ?? 0) + 1)
   let released = false
   return () => {
@@ -17,6 +21,7 @@ export function acquireBotHomeEditorMoveHold(
       return
     }
     released = true
+    heldPaths.delete(token)
     const remaining = (holds.get(workspaceId) ?? 1) - 1
     if (remaining) {
       holds.set(workspaceId, remaining)
@@ -26,7 +31,7 @@ export function acquireBotHomeEditorMoveHold(
   }
 }
 
-function inside(root: string, file: string): boolean {
+export function botHomeContainsEditorPath(root: string, file: string): boolean {
   const path = relative(root, file)
   return (
     path === '' ||
@@ -39,6 +44,7 @@ export function retireBotHomeEditorPaths(
   homes: readonly string[],
   to: string
 ): void {
+  workspaceId = physicalWorkspaceOf(workspaceId)
   const paths = retired.get(workspaceId) ?? new Set<string>()
   paths.delete(to)
   for (const home of homes) {
@@ -54,7 +60,12 @@ export function assertBotHomeEditorAdmission(workspaceId: string, filePath?: str
   if (holds.has(physical)) {
     throw new Error(message)
   }
-  if (filePath && [...(retired.get(physical) ?? [])].some((root) => inside(root, filePath))) {
+  if (
+    filePath &&
+    [...heldPaths.values(), ...retired.values()].some((roots) =>
+      [...roots].some((root) => botHomeContainsEditorPath(root, filePath))
+    )
+  ) {
     throw new Error(message)
   }
 }

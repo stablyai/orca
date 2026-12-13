@@ -447,8 +447,97 @@ it('never allocates a retired home path to a new bot', async () => {
   }
   const result = await makeBotsHome(deps, store, 'scout', 'Scout', 'claude')
   expect(result.folder).toBe('scout-2')
-  expect(reserveDirectory).not.toHaveBeenCalledWith(folder)
+  expect(reserveDirectory).toHaveBeenCalledWith(folder)
+  expect(existsSync(folder)).toBe(false)
   await closeTestStores()
+})
+
+it.each(['occupied', 'malformed retirement', 'truncated JSON', 'null', 'scalar', 'array'])(
+  'skips a home with %s credentials during allocation',
+  async (kind) => {
+    const botsRoot = tempDir('homes-')
+    const folder = join(botsRoot, 'scout')
+    const path = botToolCredentialsPath(folder)
+    mkdirSync(dirname(path), { recursive: true })
+    if (kind === 'occupied') {
+      mkdirSync(folder)
+      mkdirSync(path)
+    } else if (kind === 'malformed retirement') {
+      writeFileSync(path, JSON.stringify({ version: 2, credentials: {}, movedTo: null }))
+      await expect(prepareBotToolCredentialsMove(folder, join(botsRoot, 'other'))).rejects.toThrow(
+        'This bot home moved'
+      )
+    } else {
+      writeFileSync(
+        path,
+        kind === 'truncated JSON'
+          ? '{'
+          : kind === 'scalar'
+            ? '42'
+            : kind === 'array'
+              ? '[]'
+              : 'null'
+      )
+    }
+    testState.dir = tempDir('allocation-store-')
+    const store = createStore()
+    const result = await makeBotsHome(
+      {
+        botsRoot: () => botsRoot,
+        filesystem: localBotHomeFilesystem,
+        createFolderWorkspace: async (input) => store.createFolderWorkspace(input)
+      },
+      store,
+      'scout',
+      'Scout',
+      'claude'
+    )
+    expect(result.folder).toBe('scout-2')
+    expect(existsSync(folder)).toBe(kind === 'occupied')
+    await closeTestStores()
+  }
+)
+
+it('propagates credential read errors and removes only its empty reservation', async () => {
+  const botsRoot = tempDir('homes-')
+  const folder = join(botsRoot, 'scout')
+  mkdirSync(botToolCredentialsPath(folder), { recursive: true })
+  const reserveDirectory = vi.fn(localBotHomeFilesystem.reserveDirectory)
+  await expect(
+    makeBotsHome(
+      {
+        botsRoot: () => botsRoot,
+        filesystem: { ...localBotHomeFilesystem, reserveDirectory },
+        createFolderWorkspace: vi.fn()
+      },
+      { getProjectGroups: vi.fn(), createProjectGroup: vi.fn() },
+      'scout',
+      'Scout',
+      'claude'
+    )
+  ).rejects.toMatchObject({ code: 'EISDIR' })
+  expect(reserveDirectory).toHaveBeenCalledTimes(1)
+  expect(existsSync(folder)).toBe(false)
+})
+
+it('propagates root reservation access failures without retrying', async () => {
+  const reserveDirectory = vi
+    .fn()
+    .mockRejectedValue(Object.assign(new Error('access denied'), { code: 'EACCES' }))
+  await expect(
+    makeBotsHome(
+      {
+        botsRoot: () => tempDir('homes-'),
+        filesystem: { ...localBotHomeFilesystem, reserveDirectory },
+        createFolderWorkspace: vi.fn()
+      },
+      { getProjectGroups: vi.fn(), createProjectGroup: vi.fn() },
+      'scout',
+      'Scout',
+      'claude'
+    )
+  ).rejects.toThrow('access denied')
+  expect(reserveDirectory).toHaveBeenCalledTimes(1)
 })
 
 it('refuses a move while another process holds its OAuth refresh lease', async () => {

@@ -256,3 +256,24 @@ it('pins a previously unpinned home chat before a delayed copy can pin the old h
     records.splice(0)
   }
 })
+
+it('refuses bot home files held under a parent workspace key in any partition', async () => {
+  records.splice(0)
+  const guard = botHomeMoveQuiescence({
+    acquire: async () => vi.fn<() => void>(),
+    ensureHost: async () => {},
+    ptys: () => new Map(),
+    getPtyLivenessVerdict: () => null,
+    store: () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only session file accessors are used.
+      ({
+        getWorkspaceSessionHostIds: () => ['local'],
+        getWorkspaceSession: () => ({
+          openFilesByWorktree: { 'folder:parent': [{ filePath: '/quiescence-before/file.md' }] }
+        })
+      }) as unknown as RuntimeStore
+  })
+  await expect(guard(homeBot, ['/quiescence-before', '/quiescence-after'])).rejects.toThrow(
+    'editor files'
+  )
+})

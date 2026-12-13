@@ -58,13 +58,15 @@ function refreshShared(key: BotToolOAuthKey): Promise<void> {
   let running = refreshes.get(id)
   if (!running) {
     running = (async () => {
-      const finish = await inTransaction(key, () =>
-        beginBotToolOAuthRefresh(key.folder, key.credentialId)
-      )
+      let finish: (() => Promise<void>) | undefined
       try {
+        await inTransaction(key, async () => {
+          // The outer transaction can still reject while releasing its lock.
+          finish = await beginBotToolOAuthRefresh(key.folder, key.credentialId)
+        })
         await refreshOnce(key)
       } finally {
-        await finish()
+        await finish?.()
       }
     })().finally(() => {
       if (refreshes.get(id) === running) {

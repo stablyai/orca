@@ -1,3 +1,5 @@
+import * as transactions from '../../filesystem/file-transaction-lock'
+import { assertBotToolOAuthRefreshIdle } from '../bot-tool-oauth-refreshes'
 import { botHomeMoveJournalPath } from '../bot-home-move-journal'
 import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
@@ -375,6 +377,25 @@ describe('Orca signing in to a bot’s app', () => {
         new URLSearchParams({ state: denied.state, error: 'access_denied' })
       )
     ).rejects.toMatchObject({ code: 'denied' })
+  })
+
+  it('releases the refresh lease if the enclosing admission lock fails during cleanup', async () => {
+    await signIn()
+    const lock = transactions.withFileTransactionLock
+    const failure = vi
+      .spyOn(transactions, 'withFileTransactionLock')
+      .mockImplementationOnce(async (...args) => {
+        await lock(...args)
+        throw new Error('transaction release failed')
+      })
+    try {
+      await expect(refreshBotToolAccessToken(key, 'access-1')).rejects.toThrow(
+        'transaction release failed'
+      )
+      await assertBotToolOAuthRefreshIdle(key.folder)
+    } finally {
+      failure.mockRestore()
+    }
   })
 
   it('shares one refresh between calls refused together and stores the rotated token first', async () => {

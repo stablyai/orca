@@ -1,5 +1,6 @@
 import {
   acquireBotHomeEditorMoveHold,
+  botHomeContainsEditorPath,
   retireBotHomeEditorPaths
 } from './bot-home-move-editor-guard'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
@@ -97,8 +98,15 @@ export function botHomeMoveQuiescence(deps: {
       }
       const store = deps.store()
       if (
-        (store.getWorkspaceSessionHostIds?.() ?? []).some(
-          (id) => (store.getWorkspaceSession?.(id)?.openFilesByWorktree?.[key]?.length ?? 0) > 0
+        (store.getWorkspaceSessionHostIds?.() ?? []).some((id) =>
+          Object.entries(store.getWorkspaceSession?.(id)?.openFilesByWorktree ?? {}).some(
+            ([workspace, files]) =>
+              (files ?? []).some(
+                (file) =>
+                  physicalWorkspaceOf(workspace) === key ||
+                  homes.some((home) => botHomeContainsEditorPath(home, file.filePath))
+              )
+          )
         )
       ) {
         throw new Error(

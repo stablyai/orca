@@ -111,9 +111,12 @@ export class LayoutCommandPersistence {
       })
     )
     const admitted = (): DurableProfileStateMutation<LayoutApplyOutcome> => {
-      if (command.type === 'openEditorTab') {
+      if (command.type === 'openEditorTab' || command.type === 'moveTabToWorkspace') {
         try {
-          assertBotHomeEditorAdmission(command.workspace, command.file?.filePath)
+          assertBotHomeEditorAdmission(
+            command.type === 'moveTabToWorkspace' ? command.toWorkspace : command.workspace,
+            command.file?.filePath
+          )
         } catch {
           return { value: { ok: false, code: 'invalid_params' }, persist: false }
         }
@@ -187,6 +190,11 @@ export class LayoutCommandPersistence {
     const [from, to] = [resolveHostId(fromHostId), resolveHostId(toHostId)]
     const { runtime } = this[layoutCommandPersistenceContext]
     return runtime.runDurableMutation(() => {
+      try {
+        assertBotHomeEditorAdmission(command.toWorkspace, command.file?.filePath)
+      } catch {
+        return { value: { ok: false, code: 'invalid_params' }, persist: false }
+      }
       const moved = moveTabAcrossPartitions(
         {
           hostId: from,
