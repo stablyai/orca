@@ -1,13 +1,20 @@
 import { expect, it, vi } from 'vitest'
-import { latestAgentCliRelease } from './agent-cli-latest-release'
+import {
+  latestAgentCliRelease,
+  latestAgentCliReleaseWithFreshness
+} from './agent-cli-latest-release'
 
-const { refreshPin, pin } = vi.hoisted(() => ({
+const { refreshPin, pin, pinWithFreshness } = vi.hoisted(() => ({
   refreshPin: vi.fn<() => Promise<void>>(),
-  pin: vi.fn<() => { version: string } | null>(() => null)
+  pin: vi.fn<() => { version: string } | null>(() => null),
+  pinWithFreshness: vi.fn<() => { value: { version: string } | null; fresh: boolean }>(() => ({
+    value: null,
+    fresh: false
+  }))
 }))
 
 vi.mock('../claude/managed-runtime/claude-managed-runtime', () => ({
-  CLAUDE_MANAGED_RUNTIME: { refreshPin, pin }
+  CLAUDE_MANAGED_RUNTIME: { refreshPin, pin, pinWithFreshness }
 }))
 
 it('retains one release lookup across timed-out checks and publishes its eventual result', async () => {
@@ -15,6 +22,7 @@ it('retains one release lookup across timed-out checks and publishes its eventua
   refreshPin.mockImplementation(async () => {
     await answer.promise
     pin.mockReturnValue({ version: '2.3.4' })
+    pinWithFreshness.mockReturnValue({ value: { version: '2.3.4' }, fresh: true })
   })
   const timeout = vi.spyOn(AbortSignal, 'timeout')
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -36,6 +44,10 @@ it('retains one release lookup across timed-out checks and publishes its eventua
     answer.resolve()
     expect(await waiting).toBe('2.3.4')
     expect(refreshPin).toHaveBeenCalledTimes(1)
+    expect(await latestAgentCliReleaseWithFreshness({ kind: 'claude' })).toEqual({
+      value: '2.3.4',
+      fresh: true
+    })
   } finally {
     answer.resolve()
     timeout.mockRestore()

@@ -146,6 +146,24 @@ describe('empty selector flags', () => {
         ['value', 'v']
       ]
     ],
+    [
+      'cookie set',
+      'path',
+      ['cookie', 'set'],
+      [
+        ['name', 'n'],
+        ['value', 'v']
+      ]
+    ],
+    [
+      'cookie set',
+      'sameSite',
+      ['cookie', 'set'],
+      [
+        ['name', 'n'],
+        ['value', 'v']
+      ]
+    ],
     ['cookie delete', 'domain', ['cookie', 'delete'], [['name', 'n']]],
     ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]],
     // A blank entry among --domain values used to import fewer sites than named.
@@ -198,6 +216,16 @@ describe('empty selector flags', () => {
       [
         ['key', 'PROJ-1'],
         ['body', 'x']
+      ]
+    ],
+    [
+      'jira create',
+      'fields-json',
+      ['jira', 'create'],
+      [
+        ['project', 'PROJ'],
+        ['type', '10001'],
+        ['title', 'T']
       ]
     ],
     ['reference add', 'url', ['reference', 'add'], [['worktree', 'name:api']]],
@@ -280,6 +308,13 @@ describe('empty selector flags', () => {
         ['text', 'hi']
       ]
     ],
+    // google connect --account signed in whichever account Google offered, --services asked for
+    // every service, and gmail/drive read --out saved the download beside the cwd.
+    ['google connect', 'account', ['google', 'connect'], []],
+    ['google connect', 'account', ['google', 'connect'], [], '   '],
+    ['google connect', 'services', ['google', 'connect'], []],
+    ['gmail read', 'out', ['gmail', 'read'], [['download', 'gmail:att:1']]],
+    ['drive read', 'out', ['drive', 'read'], [['download', 'f1']]],
     ['sheets read', 'tab', ['sheets', 'read'], [['ref', 's1']]],
     [
       'sheets append',
@@ -352,6 +387,15 @@ describe('empty selector flags', () => {
         ['text', 'Report is attached']
       ],
       MIXED_FILES
+    ],
+    [
+      'orchestration send',
+      'payload',
+      ['orchestration', 'send'],
+      [
+        ['to', 'term_1'],
+        ['subject', 'Report']
+      ]
     ],
     [
       'orchestration send (blank among files)',

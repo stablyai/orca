@@ -25,6 +25,7 @@ import type {
 import type { GitStageWorktreeScope } from '../../../shared/git/paths/git-stage-worktree-scope'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { GitCommitOutcome } from '../../../shared/host-copy/host-copy'
 import type {
   GitHistoryItemRef,
   GitHistoryOptions,
@@ -37,6 +38,7 @@ import type { BranchSwitchCreation } from '../../../shared/git/branch-switch-tar
 import type { RuntimeGitLocalBranches } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
+import type { DiscardStagedResult } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
 
 export type IGitProvider = {
   getStatus(worktreePath: string, options?: GitProviderStatusOptions): Promise<GitStatusResult>
@@ -48,7 +50,7 @@ export type IGitProvider = {
   checkIgnoredPaths(worktreePath: string, relativePaths: string[]): Promise<string[]>
   getHistoryRefs(worktreePath: string, query?: string): Promise<GitHistoryItemRef[]>
   getHistory(worktreePath: string, options?: GitHistoryOptions): Promise<GitHistoryResult>
-  commit(worktreePath: string, message: string): Promise<{ success: boolean; error?: string }>
+  commit(worktreePath: string, message: string): Promise<GitCommitOutcome>
   createBranch(
     worktreePath: string,
     name: string,
@@ -65,7 +67,7 @@ export type IGitProvider = {
     action: 'abort' | 'continue',
     request?: GitAbortOperationRequest
   ): Promise<GitCommitActionResult | void>
-  completeMerge(worktreePath: string): Promise<{ success: boolean; error?: string }>
+  completeMerge(worktreePath: string): Promise<GitCommitOutcome>
   getStagedCommitContext(worktreePath: string): Promise<CommitMessageDraftContext | null>
   getDiff(
     worktreePath: string,
@@ -90,6 +92,7 @@ export type IGitProvider = {
   bulkUnstageFiles(worktreePath: string, filePaths: string[]): Promise<void>
   discardChanges(worktreePath: string, filePath: string): Promise<void>
   bulkDiscardChanges(worktreePath: string, filePaths: string[]): Promise<void>
+  discardStagedChanges(worktreePath: string, filePaths: string[]): Promise<DiscardStagedResult>
   detectConflictOperation(worktreePath: string): Promise<GitConflictOperation>
   abortMerge(worktreePath: string, request?: GitAbortOperationRequest): Promise<void>
   abortRebase(worktreePath: string, request?: GitAbortOperationRequest): Promise<void>

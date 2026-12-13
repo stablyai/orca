@@ -36,9 +36,11 @@ it('aborts a lookup when its only caller leaves and discards a late answer', asy
   await expect(abandoned).rejects.toThrow('automatic updates disabled')
   expect((await firstSignal.promise)?.aborted).toBe(true)
   const current = lookup.refresh()
-  answer.resolve('1.1.0')
   await current
-  expect(lookup.latest()).toBe('1.2.0')
+  answer.resolve('1.1.0')
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(lookup.latestWithFreshness()).toEqual({ value: '1.2.0', fresh: true })
 })
 
 it('forces the next refresh after invalidate while preserving the last value on failure', async () => {
@@ -52,9 +54,11 @@ it('forces the next refresh after invalidate while preserving the last value on 
   await lookup.refresh()
   expect(fetchLatest).toHaveBeenCalledTimes(1)
 
+  expect(lookup.latestWithFreshness()).toEqual({ value: '2.1.275', fresh: true })
   lookup.invalidate()
+  expect(lookup.latestWithFreshness().fresh).toBe(false)
   await expect(lookup.refresh()).rejects.toThrow('offline')
-  expect(lookup.latest()).toBe('2.1.275')
+  expect(lookup.latestWithFreshness()).toEqual({ value: '2.1.275', fresh: false })
   await lookup.refresh()
   expect(lookup.latest()).toBe('2.1.280')
 })
