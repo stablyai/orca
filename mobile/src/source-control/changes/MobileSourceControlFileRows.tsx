@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
-import { Minus, Plus, Undo2 } from 'lucide-react-native'
+import { Minus, Undo2 } from 'lucide-react-native'
 import { STATUS_LABELS } from '../../../../src/shared/git/status/git-status-labels'
 import type {
   GitConflictKind,
@@ -134,13 +134,9 @@ export function InertChangeFileRow({ item }: { item: MobileGitStatusEntryView })
         added={item.added}
         removed={item.removed}
         trailing={
-          item.canUnstage || item.canStage ? (
+          item.canUnstage ? (
             <View style={styles.iconButton}>
-              {item.canUnstage ? (
-                <Minus size={18} color={colors.textSecondary} strokeWidth={2.2} />
-              ) : (
-                <Plus size={18} color={colors.textSecondary} strokeWidth={2.2} />
-              )}
+              <Minus size={18} color={colors.textSecondary} strokeWidth={2.2} />
             </View>
           ) : null
         }
@@ -161,14 +157,12 @@ export function ChangeFileRow({
   const t = useMobileTranslation()
   const { busyAction, openDiffForFile, resolveConflict, runGitAction, setDiscardTarget } = state
   const rowBusy =
-    busyAction === item.stageActionId ||
     busyAction === item.unstageActionId ||
     busyAction === item.discardActionId ||
     busyAction === item.resolveActionId
   const ioBusy = busyAction !== null
   const hasConflictActions = item.conflictResolutions.length > 0
   const detail = changeRowDetail(item, t)
-  const stage = () => void runGitAction(item.stageActionId, 'git.stage', { filePath: item.path })
   const unstage = () => {
     const filePaths = getUnstageablePaths([item])
     void (filePaths.length > 1
@@ -210,7 +204,7 @@ export function ChangeFileRow({
       <View style={styles.iconButton}>
         <ActivityIndicator size="small" color={colors.textSecondary} />
       </View>
-    ) : !hasConflictActions && (item.canUnstage || item.canStage) ? (
+    ) : !hasConflictActions && item.canUnstage ? (
       <Pressable
         style={({ pressed }) => [
           styles.iconButton,
@@ -218,19 +212,13 @@ export function ChangeFileRow({
           pressed && styles.iconButtonPressed
         ]}
         disabled={ioBusy}
-        onPress={guard(item.canUnstage ? unstage : stage)}
+        onPress={guard(unstage)}
         hitSlop={8}
-        accessibilityLabel={
-          item.canUnstage
-            ? t('sourceControl.fileRows.unstageFile', 'Unstage {{path}}', { path: item.path })
-            : t('sourceControl.fileRows.stageFile', 'Stage {{path}}', { path: item.path })
-        }
+        accessibilityLabel={t('sourceControl.fileRows.unstageFile', 'Unstage {{path}}', {
+          path: item.path
+        })}
       >
-        {item.canUnstage ? (
-          <Minus size={18} color={colors.textSecondary} strokeWidth={2.2} />
-        ) : (
-          <Plus size={18} color={colors.textSecondary} strokeWidth={2.2} />
-        )}
+        <Minus size={18} color={colors.textSecondary} strokeWidth={2.2} />
       </Pressable>
     ) : null
   return (
