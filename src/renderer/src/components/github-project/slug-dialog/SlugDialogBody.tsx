@@ -299,7 +299,7 @@ export function SlugDialogBody({
             {t('auto.components.github.project.slug.dialog.SlugDialogBody.e4ef8281e9', 'Loading…')}
           </div>
         ) : error ? (
-          <div className="text-sm text-destructive">{error}</div>
+          <div className="text-sm text-destructive wrap-anywhere">{error}</div>
         ) : details ? (
           <div className="flex flex-col gap-4">
             <section>

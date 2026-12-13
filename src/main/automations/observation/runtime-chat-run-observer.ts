@@ -6,6 +6,7 @@ import {
 import type { JournalPublication } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   readAgentJournalTurn,
@@ -51,7 +52,7 @@ export async function observeAutomationChatRun(
   if (!messageId) {
     return {
       status: 'dispatch_failed',
-      error: `${agent} could not confirm this run's prompt. Open the chat before running again.`
+      ...automationRunFailure('agentCouldNotConfirmPromptOpenChat', { agent })
     }
   }
   const sessionId = run.chatSessionId
@@ -112,7 +113,7 @@ export async function observeAutomationChatRun(
       () =>
         finish({
           status: 'dispatch_failed',
-          error: `${agent} did not report a result within 6 hours. Open the chat before running again.`
+          ...automationRunFailure('agentNoResultWithin6h', { agent })
         }),
       Math.max(1, (run.dispatchedAt ?? run.createdAt) + 6 * 60 * 60 * 1000 - Date.now())
     )
@@ -176,7 +177,7 @@ export async function observeAutomationChatRun(
               continue
             }
             if (!work || (!work.working() && !work.hasActionablePrompt())) {
-              finish({ status: 'dispatch_failed', error: automationRunResultNotRecorded(agent) })
+              finish({ status: 'dispatch_failed', ...automationRunResultNotRecorded(agent) })
               return
             }
             continue

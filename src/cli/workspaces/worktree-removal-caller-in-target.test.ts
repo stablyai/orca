@@ -146,6 +146,16 @@ describe('findCallerInRemovalTarget', () => {
     ).resolves.toBeUndefined()
   })
 
+  it("recovers via the ORCA_AGENT_PANE alias over a Hermes gateway's stale ORCA_PANE_KEY", async () => {
+    await expect(
+      find(host, target, {
+        ORCA_TERMINAL_HANDLE: 'term_stale_after_restart',
+        ORCA_PANE_KEY: 'tab-gateway:leaf-gateway',
+        ORCA_AGENT_PANE: 'tab-1:leaf-1'
+      })
+    ).resolves.toEqual({ kind: 'terminal', handle: 'term_reminted' })
+  })
+
   it('names a structured chat session that belongs to the target workspace on the same host', async () => {
     const self = { kind: 'session', address: 'orca_session_id:sess-self' }
     await expect(

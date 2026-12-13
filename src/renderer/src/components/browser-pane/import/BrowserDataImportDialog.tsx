@@ -258,7 +258,7 @@ function BrowserDataImportDialogOpen({
                   : t('browser.import.completeSubtitleGeneric', 'Review the import results below')}
               </DialogDescription>
             </DialogHeader>
-            {topError ? <p className="text-xs text-destructive">{topError}</p> : null}
+            {topError ? <p className="text-xs text-destructive wrap-anywhere">{topError}</p> : null}
             <BrowserDataImportResultsCard
               results={results}
               historyMergedCount={historyMergedCount}
@@ -324,7 +324,9 @@ function BrowserDataImportDialogOpen({
                 }
               />
 
-              {topError ? <p className="text-xs text-destructive">{topError}</p> : null}
+              {topError ? (
+                <p className="text-xs text-destructive wrap-anywhere">{topError}</p>
+              ) : null}
             </div>
 
             <DialogFooter className="flex-row items-center justify-between sm:justify-between">

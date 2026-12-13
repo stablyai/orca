@@ -7,8 +7,8 @@ import type {
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
-import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
+import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
 import {
   structuredAgentSessionChildHasOpenWork,
   type StructuredAgentSessionChildWorkReads
@@ -136,7 +136,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     if (!(await launchedUnderOtherAccount(child, deps.launchAccountHome, deps.launchAccountKey))) {
       return
     }
-    const unchanged = unchangedSince(session, child)
+    const unchanged = unchangedStructuredAgentSessionChild(session, child)
     const work = await accountSwitch.currentWorkOnce()
     // Uncertain or owed (a lead's wake-up for a finished background task included): keep it.
     // Child work and held sends change without a journal row, so the stop asks again at the end.
@@ -185,7 +185,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
   if (reason === null) {
     return
   }
-  const unchanged = unchangedSince(session, child)
+  const unchanged = unchangedStructuredAgentSessionChild(session, child)
   const work = await deps.work.currentWork()
   const spentAccount = reason === 'usage-limit' || reason === 'signed-out'
   const owes = () =>
@@ -198,23 +198,6 @@ export async function retireOutgrownStructuredAgentSessionChild(
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
   // A wake-up or provider write after the work read is new work the stop must not cut.
   await stopOutgrown(sessionId, deps, () => unchanged() && !owes())
-}
-
-/** True while nothing was written and the generation and child stayed as they were at the call. */
-function unchangedSince(
-  session: OutgrownChildReading,
-  child: NonNullable<OutgrownChildReading['child']>
-): () => boolean {
-  const { journal } = session
-  const cursor = journal.cursor()
-  const physical = journal.physicalCursor()
-  const revision = session.operationalRevision
-  return () =>
-    session.child === child &&
-    !child.close &&
-    sameJournalCursor(cursor, journal.cursor()) &&
-    sameJournalCursor(physical, journal.physicalCursor()) &&
-    revision === session.operationalRevision
 }
 
 function stopOutgrown(
