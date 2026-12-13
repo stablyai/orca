@@ -102,10 +102,9 @@ export function NativeChatTurnDiffRollup({
   diff: NativeChatTurnDiff
 }): React.JSX.Element {
   const t = useTranslate()
-  const turnKey = diff.files[0]?.edits[0]?.target.messageId
-  const { open, setOpen } = useNativeChatDisclosure(`turn-diff-open:${turnKey}`, true)
+  const { open, setOpen } = useNativeChatDisclosure(`turn-diff-open:${diff.turnKey}`, true)
   const { open: showAll, setOpen: setShowAll } = useNativeChatDisclosure(
-    `turn-diff-files:${turnKey}`,
+    `turn-diff-files:${diff.turnKey}`,
     false
   )
   const { visible: files, hiddenCount: remaining } = visibleWithOverflow(

@@ -36,6 +36,7 @@ export type NativeChatTurnDiffFile = {
 }
 
 export type NativeChatTurnDiff = {
+  turnKey: string
   files: NativeChatTurnDiffFile[]
   added: number
   removed: number
@@ -120,6 +121,7 @@ export function nativeChatTurnDiffs(
       return [
         key,
         {
+          turnKey: key,
           files,
           added: files.reduce((sum, file) => sum + file.added, 0),
           removed: files.reduce((sum, file) => sum + file.removed, 0),

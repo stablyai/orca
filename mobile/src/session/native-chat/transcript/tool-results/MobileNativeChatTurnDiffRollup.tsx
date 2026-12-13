@@ -86,9 +86,11 @@ export function MobileNativeChatTurnDiffRollup({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const turnKey = diff.files[0]?.edits[0]?.target.messageId
-  const [open, setOpen] = useMobileNativeChatDisclosure(`turn-diff-open:${turnKey}`, false)
-  const [showAll, setShowAll] = useMobileNativeChatDisclosure(`turn-diff-files:${turnKey}`, false)
+  const [open, setOpen] = useMobileNativeChatDisclosure(`turn-diff-open:${diff.turnKey}`, false)
+  const [showAll, setShowAll] = useMobileNativeChatDisclosure(
+    `turn-diff-files:${diff.turnKey}`,
+    false
+  )
   const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
     diff.files,
     showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
