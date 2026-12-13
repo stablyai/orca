@@ -3137,6 +3137,15 @@
       "worktrees": {
         "defaultsTitle": "Worktree-Standards",
         "defaultsDesc": "Standard-Branch, Verzeichnis und Sichtbarkeit für neue Worktrees."
+      },
+      "search": {
+        "connector": "Konnektor",
+        "secretsManager": "Secret-Manager",
+        "variables": "Variablen",
+        "multiRepo": "mehrere Repositorys",
+        "members": "Mitglieder",
+        "repositories": "Repositorys",
+        "folders": "Ordner"
       }
     },
     "projectGroup": {
@@ -25344,7 +25353,8 @@
           "picture": "Foto",
           "drop": "ablegen",
           "accessibility": "Barrierefreiheit",
-          "washedOut": "verblasst"
+          "washedOut": "verblasst",
+          "fastScroll": "schnelles Scrollen"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code auf diesem Computer verwendet deine Terminalfarben und folgt Designänderungen live, auch außerhalb von Orca. Beim Ausschalten wird dein vorheriges Claude-Code-Design wiederhergestellt. Wählst du in Claude Code ein Design, endet die Synchronisierung.",

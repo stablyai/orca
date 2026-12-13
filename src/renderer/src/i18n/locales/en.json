@@ -1543,7 +1543,8 @@
         "keywordUpdate": "update",
         "keywordUpdates": "updates",
         "keywordCheck": "check",
-        "keywordVersion": "version"
+        "keywordVersion": "version",
+        "keywordCheckForUpdates": "Check for agent CLI updates"
       },
       "environmentName": "Environment variable name",
       "environmentValue": "Value for {{name}}",
@@ -3162,6 +3163,15 @@
       "worktrees": {
         "defaultsTitle": "Worktree defaults",
         "defaultsDesc": "Default branch, directory, and visibility for new worktrees."
+      },
+      "search": {
+        "connector": "connector",
+        "secretsManager": "secrets manager",
+        "variables": "variables",
+        "multiRepo": "multi-repo",
+        "members": "members",
+        "repositories": "repositories",
+        "folders": "folders"
       }
     },
     "projectGroup": {
@@ -25376,7 +25386,8 @@
           "picture": "picture",
           "drop": "drop",
           "accessibility": "accessibility",
-          "washedOut": "washed out"
+          "washedOut": "washed out",
+          "fastScroll": "fast scroll"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code on this computer uses your terminal colors and follows theme changes live, including outside Orca. Turning this off restores your previous Claude Code theme. Picking a theme in Claude Code stops the sync.",

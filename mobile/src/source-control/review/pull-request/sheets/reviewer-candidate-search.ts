@@ -10,7 +10,7 @@ export function filterReviewerCandidates(
   query: string,
   author: string | null | undefined
 ): GitHubAssignableUser[] {
-  const q = toComposedSearchQuery(query.trim())
+  const q = toComposedSearchQuery(query.trim().replace(/^@/, ''))
   const authorLogin = author?.toLowerCase()
   return users
     .filter((user) => user.login.toLowerCase() !== authorLogin)
