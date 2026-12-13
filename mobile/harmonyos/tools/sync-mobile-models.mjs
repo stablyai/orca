@@ -36,7 +36,7 @@ const models = [
     file: 'terminal-shortcuts',
     provenance: 'orcaTerminalShortcuts',
     contents: `
-      export { buildTerminalShortcutKey, normalizeShortcutKeyInput } from './mobile/src/terminal/key-input/terminal-accessory-keys'
+      export { buildSavedTerminalShortcutKey, normalizeShortcutKeyInput } from './mobile/src/terminal/key-input/terminal-accessory-keys'
       export { TERMINAL_SHORTCUT_SPECIAL_KEY_DEFINITIONS as TERMINAL_SHORTCUT_SPECIAL_KEYS } from './mobile/src/terminal/key-input/terminal-key-definitions'
       import { TERMINAL_ACCESSORY_KEY_DEFINITIONS as TERMINAL_ACCESSORY_KEYS } from './mobile/src/terminal/key-input/terminal-key-definitions'
       import { normalizeTerminalAccessoryLayoutPreference } from './mobile/src/terminal/key-input/terminal-accessory-layout'

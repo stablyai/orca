@@ -140,6 +140,29 @@ export function buildTerminalShortcutKey(
   }
 }
 
+/**
+ * A saved shortcut. It may not name a combination the terminal has no bytes of its own for, since tapping
+ * it would then do what a plainer key does. A chord typed on a keyboard keeps sending those, as a terminal
+ * without negotiated modes does.
+ */
+export function buildSavedTerminalShortcutKey(
+  binding: TerminalShortcutBinding
+): TerminalShortcutBuildResult | null {
+  const key = normalizeShortcutKey(binding.key)
+  if (!key || !sendsOwnBytes(key, normalizeModifiers(binding.modifiers))) {
+    return null
+  }
+  return buildTerminalShortcutKey(binding)
+}
+
+// Tab with Ctrl sends Tab's bytes (Alt+Tab's with Alt); Enter with two modifiers sends Enter's.
+function sendsOwnBytes(key: string, modifiers: TerminalShortcutModifier[]): boolean {
+  if (key !== 'tab' && key !== 'enter') {
+    return true
+  }
+  return modifiers.length <= 1 && !(key === 'tab' && modifiers.includes('ctrl'))
+}
+
 export function normalizeShortcutKeyInput(value: string): string | null {
   const chars = Array.from(value)
   const firstVisible = chars.find((char) => char !== '\n' && char !== '\r' && char !== '\t')

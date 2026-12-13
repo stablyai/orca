@@ -78,7 +78,7 @@ export struct CustomShortcutSheet {
   }
 
   private combo(): ShortcutPreview | null {
-    return terminalShortcuts.buildTerminalShortcutKey({ key: this.shortcutKey, modifiers: this.modifiers });
+    return terminalShortcuts.buildSavedTerminalShortcutKey({ key: this.shortcutKey, modifiers: this.modifiers });
   }
 
   private canSave(): boolean {

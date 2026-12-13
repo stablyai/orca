@@ -1101,3 +1101,22 @@ test('a rotation that finishes after its socket closed is adopted with its cell'
   assert.equal(desktop.relay, nextCell)
   assert.equal(session.credential.token, 'rotated')
 })
+
+test('the shortcut editor cannot save a Tab with Ctrl or an Enter with two modifiers', () => {
+  const shortcuts = require('../../entry/src/main/ets/vendor/terminal-shortcuts.js')
+  const saved = (key, modifiers) => shortcuts.buildSavedTerminalShortcutKey({ key, modifiers })
+  // What the sheet's Save button is enabled by: a combination that would send a plainer key's bytes.
+  assert.equal(saved('tab', []).bytes, '\t')
+  assert.equal(saved('tab', ['shift']).bytes, '\x1b[Z')
+  for (const refused of [
+    'tab with ctrl',
+    'tab with ctrl+shift',
+    'tab with alt+shift',
+    'enter with ctrl+shift',
+    'enter with ctrl+alt',
+    'enter with shift+alt'
+  ]) {
+    const [key, held] = refused.split(' with ')
+    assert.equal(saved(key, held.split('+')), null, refused)
+  }
+})

@@ -30,7 +30,7 @@ export interface TerminalShortcutDescription {
 
 declare const terminalShortcuts: {
   TERMINAL_SHORTCUT_SPECIAL_KEYS: TerminalShortcutKey[]
-  buildTerminalShortcutKey(binding: TerminalShortcutBinding): TerminalShortcutBuildResult | null
+  buildSavedTerminalShortcutKey(binding: TerminalShortcutBinding): TerminalShortcutBuildResult | null
   normalizeShortcutKeyInput(value: string): string | null
   terminalAccessoryLayout(value: Object | null, directionPadAvailable: boolean): TerminalAccessoryLayout
   describeBuiltInShortcut(id: string, translate: (key: string, fallback: string) => string): TerminalShortcutDescription
