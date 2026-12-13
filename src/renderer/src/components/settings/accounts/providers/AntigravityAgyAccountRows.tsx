@@ -320,6 +320,7 @@ export function AntigravityAgyAccountRows({
               drifted={Boolean(launchesUse)}
               selecting={selectingId === account.id}
               limits={readings.get(account.id)}
+              unreadStatus={view.unreadStatus(account.id)}
               paused={pause?.isPaused('antigravity', account.id) === true}
               onTogglePause={pause && (() => pause.toggle('antigravity', account.id))}
               adc={adc}
