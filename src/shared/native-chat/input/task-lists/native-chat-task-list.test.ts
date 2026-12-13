@@ -113,3 +113,38 @@ it('projects historical ACP frames and isolates named plan dock & predecessor hi
     undefined
   ])
 })
+
+it('docks a finished list until a later turn starts, and an unfinished one across turns', () => {
+  const list = (status: string) => ({
+    steps: [
+      { title: 'A', status },
+      { title: 'B', status }
+    ]
+  })
+  const done = stepCall('done', list('done')).msg
+  const user = (id: string, extra: Partial<NativeChatMessage> = {}) => ({
+    ...msg(id, 'user', [{ type: 'text', text: id }]),
+    ...extra
+  })
+  const opener = user('u1')
+  const turn = [opener, done]
+  const tasks = [
+    { content: 'A', status: 'completed' },
+    { content: 'B', status: 'completed' }
+  ]
+  expect(nativeChatDockedTaskList(turn)).toEqual({ tasks })
+  for (const notANewTurn of [
+    user('held', { steers: true }),
+    user('queued', { queued: true }),
+    user('unsent', { unsent: true }),
+    user('echo', { deliveryState: 'unknown' })
+  ]) {
+    expect(nativeChatDockedTaskList([...turn, notANewTurn])).toEqual({ tasks })
+  }
+  const takenIn = [...turn, user('steer')]
+  expect(nativeChatDockedTaskList(takenIn, ['u1', 'u1', 'u1'])).toEqual({ tasks })
+  expect(nativeChatDockedTaskList(takenIn, ['u1', 'u1', 'steer'])).toBeNull()
+  expect(nativeChatDockedTaskList([...turn, user('u2')])).toBeNull()
+  const open = stepCall('open', list('in_progress')).msg
+  expect(nativeChatDockedTaskList([opener, open, user('u2')])?.tasks).toHaveLength(2)
+})

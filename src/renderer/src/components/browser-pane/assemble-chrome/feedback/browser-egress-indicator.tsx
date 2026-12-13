@@ -23,6 +23,7 @@ import {
   type ClientHostViewerAnswer
 } from '@/runtime/browser/client-hosting/use-client-host-viewer'
 import type { Translate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 function runtimeHostLabel(
   settings: Pick<GlobalSettings, 'hostSettingOverrides'>,
@@ -52,8 +53,8 @@ function EgressIndicatorButton({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const openSettingsPage = appStoreActions.openSettingsPage
   return (
     <Popover modal={false} open={open} onOpenChange={setOpen}>
       {/* Why: suppress the hover tooltip while the popover is open — both anchor below the icon and would overlap. */}

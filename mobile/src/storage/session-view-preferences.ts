@@ -2,11 +2,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { persistMirrored } from './mirrored-storage-keys'
 import type { AgentLaunchSurface } from '../../../src/shared/agent-launch/contracts/agent-launch-surface'
 import { isNativeChatSupportedAgent } from '../../../src/shared/native-chat/native-chat-agent-support'
+import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/page-storage-keys'
 
 export type MobileSessionView = 'terminal' | 'chat'
 
 export const DEFAULT_SESSION_VIEW_KEY = 'orca:defaultSessionView'
 const NATIVE_CHAT_TABS_PREFIX = 'orca:nativeChatTabs:'
+const MAX_SESSION_VIEW_OVERRIDES = 100
 
 // Default to terminal; native chat is opt-in.
 export const DEFAULT_SESSION_VIEW: MobileSessionView = 'terminal'
@@ -133,6 +135,32 @@ async function readSessionViewOverridesStorage(
   return { overrides: new Map(), loaded: true }
 }
 
+// Closed tabs never clear their entries, so the oldest choices go first to stay under the page-storage cap.
+function boundedSessionViewOverrides(
+  overrides: Map<string, MobileSessionView>,
+  tabId: string,
+  view: MobileSessionView
+): string {
+  // Re-inserted so the map's order is oldest choice first, which is what the cap drops.
+  overrides.delete(tabId)
+  overrides.set(tabId, view)
+  const dropOldest = () => {
+    const oldest = overrides.keys().next().value
+    if (oldest !== undefined) {
+      overrides.delete(oldest)
+    }
+  }
+  while (overrides.size > MAX_SESSION_VIEW_OVERRIDES) {
+    dropOldest()
+  }
+  let value = JSON.stringify(Object.fromEntries(overrides))
+  while (overrides.size > 1 && value.length > PAGE_STORAGE_MAX_VALUE_CHARS) {
+    dropOldest()
+    value = JSON.stringify(Object.fromEntries(overrides))
+  }
+  return value
+}
+
 // Scope overrides by host/worktree so colliding tab ids cannot activate another host’s transcript watcher.
 export async function loadSessionViewOverrides(
   hostId: string,
@@ -166,9 +194,7 @@ export async function updateSessionViewOverride(
     if (!current.loaded) {
       throw new Error('Session view overrides could not be read')
     }
-    current.overrides.set(tabId, view)
-    const value = JSON.stringify(Object.fromEntries(current.overrides))
-    await persistMirrored(key, value)
+    await persistMirrored(key, boundedSessionViewOverrides(current.overrides, tabId, view))
   })
   const barrier = update.catch(() => undefined)
   overrideUpdateBarriers.set(key, barrier)

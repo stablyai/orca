@@ -7,6 +7,7 @@ import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-s
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { isWslDirectGitReadCommand } from '../../../../shared/git/commands/git-command-classification'
 import { withFetchSkipAutoMaintenanceArgs } from '../../../../shared/git/fetch/git-fetch-auto-maintenance'
+import { withBackgroundNoFsmonitorArgs } from '../../../../shared/git/compatibility/git-background-fsmonitor-args'
 import {
   disableWslGitReadEnvironment,
   getWslGitReadEnvironment,
@@ -25,9 +26,11 @@ import {
 import type { GitExecOptions } from '../git-exec-options'
 
 function spawnGitArgs(args: string[], options: GitExecOptions): string[] {
-  return options.timeout !== undefined || options.signal !== undefined
-    ? withFetchSkipAutoMaintenanceArgs(args)
-    : args
+  const withMaintenance =
+    options.timeout !== undefined || options.signal !== undefined
+      ? withFetchSkipAutoMaintenanceArgs(args)
+      : args
+  return withBackgroundNoFsmonitorArgs(withMaintenance, options.admissionTier)
 }
 
 // Linux Git needs Windows-checkout settings; classify original args and inject only at spawn.

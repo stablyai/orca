@@ -2,8 +2,9 @@ import { useContext, useSyncExternalStore } from 'react'
 import { Pressable } from 'react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
-  REPLY_ACTION_GLYPH_SIZE,
-  replyActionButton
+  chatActionButton,
+  chatActionIcon,
+  chatActionStart
 } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { MobileForkIcon } from '../../../../components/icons/MobileForkIcon'
 import { pressedStyle } from '../../../../theme/mobile-theme'
@@ -38,7 +39,7 @@ export function MobileNativeChatForkResponseButton({
   const disabled = offer === 'disabled'
   return (
     <Pressable
-      style={({ pressed }) => [replyActionButton, pressed && pressedStyle]}
+      style={({ pressed }) => [chatActionButton, chatActionStart, pressed && pressedStyle]}
       accessibilityRole="button"
       accessibilityLabel={t('chat.message.forkFromResponse', 'Fork from this response')}
       accessibilityState={{ disabled }}
@@ -46,7 +47,7 @@ export function MobileNativeChatForkResponseButton({
       onPress={() => fork.openSheet(message)}
     >
       <MobileForkIcon
-        size={REPLY_ACTION_GLYPH_SIZE}
+        size={chatActionIcon.size}
         color={colors.textMuted}
         style={disabled ? styles.disabled : null}
       />

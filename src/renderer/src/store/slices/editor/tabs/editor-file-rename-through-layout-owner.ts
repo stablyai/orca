@@ -18,11 +18,13 @@ import type { OpenFilePathRekey, RekeyOpenFilesResult } from '../types/open-file
 import { isEditorTabContentType } from './editor-tab-content-type'
 import { restorableEditorFile } from './editor-tab-layout-owner'
 import { layoutEditorViewOfOpenFile } from './open-file-layout-view'
+import { editorFileWorkspaces } from './workspace-editor-files'
 import { rekeyEditorBytesDocuments } from '@/components/editor/save/bytes/editor-bytes-document-boxes'
 import { handOffRenamedEditorModels } from '@/components/editor/model-lifetime/identity/editor-model-rename-handoff'
 
-/** Main's renames: an edit-mode file's record moves from its old path; a view takes the new one. */
+/** Main's renames in `workspaceId`: an owned edit-mode file's record moves from its old path; a view takes the new one. */
 function renamesOf(
+  workspaceId: string,
   rekeys: readonly OpenFilePathRekey[],
   before: ReadonlyMap<string, OpenFile>,
   after: ReadonlyMap<string, OpenFile>
@@ -30,11 +32,11 @@ function renamesOf(
   return rekeys.map(({ oldFileId, newFileId }) => {
     const old = before.get(oldFileId)
     const renamed = after.get(newFileId)
-    const view = renamed && layoutEditorViewOfOpenFile(renamed)
+    const view = renamed && layoutEditorViewOfOpenFile(renamed, workspaceId)
     return {
       fileId: oldFileId,
       newFileId,
-      ...(old?.mode === 'edit' && renamed
+      ...(old?.mode === 'edit' && renamed?.worktreeId === workspaceId
         ? { record: { fromFilePath: old.filePath, file: restorableEditorFile(renamed) } }
         : {}),
       ...(view ? { view } : {})
@@ -94,17 +96,25 @@ export function renameEditorFilesThroughLayoutOwner(
     handOffRenamedEditorModels(s, own)
     return next.patch
   }
-  // Each file's own workspace: the same path can be open in more than one.
   const byWorktree = new Map<string, OpenFilePathRekey[]>()
   for (const rekey of rekeys) {
-    const worktreeId = before.get(rekey.oldFileId)?.worktreeId
-    if (worktreeId !== undefined) {
+    const ownerId = before.get(rekey.oldFileId)?.worktreeId
+    if (ownerId === undefined) {
+      continue
+    }
+    for (const worktreeId of editorFileWorkspaces(
+      state.unifiedTabsByWorktree,
+      rekey.oldFileId,
+      ownerId
+    )) {
       byWorktree.set(worktreeId, [...(byWorktree.get(worktreeId) ?? []), rekey])
     }
   }
   const mains: RenamePart[] = []
   const send = (parts: readonly RenamePart[]) =>
-    sendRenames(set, get, state, parts, rekeyHere, (own) => renamesOf(own, before, after))
+    sendRenames(set, get, state, parts, rekeyHere, (worktreeId, own) =>
+      renamesOf(worktreeId, own, before, after)
+    )
   for (const [worktreeId, own] of byWorktree) {
     if (runtimeEnvironmentIdUnlessTwin(state, worktreeId)) {
       set(rekeyHere(own)(get()))
@@ -130,13 +140,14 @@ function sendRenames(
   state: AppState,
   [first, ...rest]: readonly RenamePart[],
   rekeyHere: (own: readonly OpenFilePathRekey[]) => (s: AppState) => Partial<AppState>,
-  renamesIn: (own: readonly OpenFilePathRekey[]) => EditorFileRename[]
+  renamesIn: (worktreeId: string, own: readonly OpenFilePathRekey[]) => EditorFileRename[]
 ): void {
   if (!first) {
     return
   }
   const parts = [first, ...rest]
-  const partRekeys = parts.flatMap((part) => part.own)
+  // A file placed in several of these workspaces rekeys its content once.
+  const partRekeys = [...new Set(parts.flatMap((part) => part.own))]
   const shown = parts
     .map((part) => ({
       worktreeId: part.worktreeId,
@@ -162,12 +173,12 @@ function sendRenames(
     first.worktreeId,
     {
       type: 'renameEditorFiles',
-      renames: renamesIn(first.own),
+      renames: renamesIn(first.worktreeId, first.own),
       ...(rest.length > 0
         ? {
             alsoIn: rest.map((part) => ({
               workspace: part.worktreeId,
-              renames: renamesIn(part.own)
+              renames: renamesIn(part.worktreeId, part.own)
             }))
           }
         : {})

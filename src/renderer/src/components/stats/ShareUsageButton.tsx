@@ -5,7 +5,7 @@ import { Button } from '../ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 import { ShareUsageCard, type ShareUsageCardProps } from './ShareUsageCard'
-import { getIntlLocale } from '@/i18n/i18n'
+import { formatTokens } from './usage-formatters'
 import { useTranslate } from '@/i18n/use-translate'
 
 type ShareUsageButtonProps = ShareUsageCardProps
@@ -96,20 +96,10 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
     const costStr =
       cost === null ? 'n/a' : cost < 0.01 ? `$${cost.toFixed(4)}` : `$${cost.toFixed(2)}`
 
-    const fmtTokens = (v: number): string => {
-      if (v >= 1_000_000) {
-        return `${(v / 1_000_000).toFixed(1)}M`
-      }
-      if (v >= 1_000) {
-        return `${(v / 1_000).toFixed(1)}k`
-      }
-      return v.toLocaleString(getIntlLocale())
-    }
-
     const lines = [
       `My ${rangeLabel} ${providerName} usage via @orca_build`,
       '',
-      `${fmtTokens(totalTokens)} tokens · ${costStr} est. cost`,
+      `${formatTokens(totalTokens)} tokens · ${costStr} est. cost`,
       '',
       'github.com/stablyai/orca'
     ]

@@ -161,6 +161,15 @@ export function resumeInvocationFromOptions(
   )
 }
 
+const SESSION_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** For CLIs that read a non-UUID resume value as a session title, which may name any of the folder's sessions. */
+export function titleSearchResumeAsTargetless(
+  invocation: StructuredAgentResumeInvocation | null
+): StructuredAgentResumeInvocation | null {
+  return invocation?.target && !SESSION_UUID.test(invocation.target) ? { target: null } : invocation
+}
+
 /** Match session IDs, ID prefixes or transcript paths against History’s filename ID. */
 export function sessionFileResumeTargetMatches(target: string, rowSessionId: string): boolean {
   const id = rowSessionId.toLowerCase()

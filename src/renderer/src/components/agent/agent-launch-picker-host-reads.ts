@@ -71,6 +71,13 @@ export function agentPickerModelCatalogReads(
                   selectedModel &&
                   usesModelSpecificAcpEfforts(entry.agent)
                     ? { selectedModel }
+                    : {}),
+                  ...(relist &&
+                  (await structuredAgentSessionHostSupports(
+                    target,
+                    AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY
+                  ))
+                    ? { relist: true }
                     : {})
                 },
                 waitForListing,

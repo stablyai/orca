@@ -1,11 +1,15 @@
 // Local Unix socket/named pipe RPC: NDJSON, 1-MB frames, 32 connections, Unix mode 0600 and 30s idle timeout suspended during dispatch.
 // Own per-connection cancellation and opt-in long-poll keepalives (design §3.1).
 import { createServer, type Server, type Socket } from 'node:net'
+import { Buffer } from 'node:buffer'
 import { chmodSync, existsSync, rmSync } from 'node:fs'
 import type { RpcMessageContext, RpcTransport } from '../transport'
+import type { RpcBinarySender } from './rpc-binary-sender'
 import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../../../shared/remote-runtime/rpc/local-runtime-rpc-limits'
 
 const RUNTIME_RPC_SOCKET_IDLE_TIMEOUT_MS = 30_000
+// Drop non-critical streaming binary frames when the local socket buffer backs up.
+const UNIX_STREAM_BINARY_HIGH_WATER_BYTES = 512 * 1024
 import { AGENT_WAIT_LONG_POLL_CAP } from '../server/runtime-rpc-long-poll'
 
 // 32 baseline connections (16 shared long polls + 16 short RPCs) plus the separate agent-wait pool.
@@ -17,26 +21,31 @@ export type UnixSocketTransportOptions = {
   kind: 'unix' | 'named-pipe'
   // Keepalive writes reset host and supporting-client idle timers; tests shorten the 10s interval.
   keepaliveIntervalMs?: number
+  // Only browser-engine sidecars accept local NDJSON+base64 screencast streams.
+  allowStreaming?: boolean
 }
 
 type MessageHandler = (
   msg: string,
   reply: (response: string) => void,
   context?: RpcMessageContext
-) => void
+) => void | Promise<void>
 
 export class UnixSocketTransport implements RpcTransport {
   private readonly endpoint: string
   private readonly kind: 'unix' | 'named-pipe'
   private readonly keepaliveIntervalMs: number
+  private readonly allowStreaming: boolean
   private server: Server | null = null
   private messageHandler: MessageHandler | null = null
   private readonly activeSockets = new Set<Socket>()
+  private nextConnectionSeq = 0
 
-  constructor({ endpoint, kind, keepaliveIntervalMs }: UnixSocketTransportOptions) {
+  constructor({ endpoint, kind, keepaliveIntervalMs, allowStreaming }: UnixSocketTransportOptions) {
     this.endpoint = endpoint
     this.kind = kind
     this.keepaliveIntervalMs = keepaliveIntervalMs ?? DEFAULT_KEEPALIVE_INTERVAL_MS
+    this.allowStreaming = allowStreaming === true
   }
 
   onMessage(handler: MessageHandler): void {
@@ -99,6 +108,7 @@ export class UnixSocketTransport implements RpcTransport {
 
   private handleConnection(socket: Socket): void {
     this.activeSockets.add(socket)
+    const connectionId = `unix-${++this.nextConnectionSeq}`
     let buffer = ''
     let retainedBytes = 0
     let oversized = false
@@ -150,7 +160,7 @@ export class UnixSocketTransport implements RpcTransport {
         const rawMessage = buffer.slice(0, newlineIndex).trim()
         buffer = buffer.slice(newlineIndex + 1)
         if (rawMessage) {
-          this.dispatchMessage(socket, rawMessage, inflight, rearmIdleTimer)
+          this.dispatchMessage(socket, connectionId, rawMessage, inflight, rearmIdleTimer)
         }
         newlineIndex = buffer.indexOf('\n')
       }
@@ -161,10 +171,16 @@ export class UnixSocketTransport implements RpcTransport {
   // Only opted-in long polls arm keepalives; short RPCs pay no timer cost (design §3.1).
   private dispatchMessage(
     socket: Socket,
+    connectionId: string,
     rawMessage: string,
     inflight: Set<() => void>,
     rearmIdleTimer: () => void
   ): void {
+    const streaming =
+      this.allowStreaming &&
+      rawMessage.includes('"browser.screencast"') &&
+      /"stream"\s*:\s*true/.test(rawMessage) &&
+      hasStreamOptIn(rawMessage)
     let replied = false
     let keepaliveTimer: NodeJS.Timeout | null = null
     // Each dispatch owns abort/timer cleanup; socket close runs all without affecting already-completed siblings.
@@ -190,22 +206,39 @@ export class UnixSocketTransport implements RpcTransport {
     rearmIdleTimer()
 
     const reply = (response: string): void => {
-      if (replied) {
-        return
+      if (!streaming) {
+        if (replied) {
+          return
+        }
+        replied = true
+        cleanupDispatch(false)
       }
-      replied = true
-      cleanupDispatch(false)
       if (!socket.destroyed && socket.writable) {
         socket.write(`${response}\n`)
       }
     }
 
+    const sendBinary: RpcBinarySender = (bytes, options) => {
+      if (cleanedUp || socket.destroyed || !socket.writable) {
+        return false
+      }
+      if (
+        options?.dropWhenBacklogged === true &&
+        socket.writableLength > UNIX_STREAM_BINARY_HIGH_WATER_BYTES
+      ) {
+        return 'backlogged'
+      }
+      const b64 = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64')
+      socket.write(`{"ok":true,"binary":"${b64}"}\n`)
+      return true
+    }
+
     const startKeepalive = (): void => {
-      if (keepaliveTimer || replied) {
+      if (keepaliveTimer || replied || cleanedUp) {
         return
       }
       keepaliveTimer = setInterval(() => {
-        if (replied || socket.destroyed || !socket.writable) {
+        if (replied || cleanedUp || socket.destroyed || !socket.writable) {
           cleanupDispatch(socket.destroyed || !socket.writable)
           return
         }
@@ -217,9 +250,27 @@ export class UnixSocketTransport implements RpcTransport {
       }
     }
 
-    this.messageHandler?.(rawMessage, reply, {
+    const result = this.messageHandler?.(rawMessage, reply, {
       signal: abortController.signal,
-      startKeepalive
+      startKeepalive,
+      connectionId,
+      ...(streaming ? { sendBinary } : {})
     })
+    if (streaming) {
+      Promise.resolve(result)
+        .catch(() => {})
+        .finally(() => cleanupDispatch(false))
+    }
+  }
+}
+
+function hasStreamOptIn(rawMessage: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(rawMessage)
+    return (
+      typeof parsed === 'object' && parsed !== null && 'stream' in parsed && parsed.stream === true
+    )
+  } catch {
+    return false
   }
 }

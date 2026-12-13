@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BotLarkApp } from '../../../../../shared/bot-types'
 import { botConnectorEntries } from '../../../../../shared/bots/bot-connector-entries'
+import { localConnectorAvailable } from '../bot-connectors'
 import { larkCardFace } from './bot-lark-card-face'
 
 const APP: BotLarkApp = {
@@ -13,7 +14,7 @@ const APP: BotLarkApp = {
 }
 
 describe('larkCardFace', () => {
-  it('distinguishes connected, pending-admin, disconnected, and pairing-needed states', () => {
+  it('distinguishes connected, reconnecting, pending-admin, failed, disconnected, and pairing-needed states', () => {
     expect(
       larkCardFace(APP, {
         status: 'ready',
@@ -29,6 +30,39 @@ describe('larkCardFace', () => {
         }
       })
     ).toMatchObject({ kind: 'connected', status: null, description: 'installed by Maya Lin' })
+
+    // Initial first-connect handshake must not flash Reconnecting…
+    expect(
+      larkCardFace(APP, {
+        status: 'ready',
+        lark: {
+          apps: [
+            {
+              ...APP,
+              botId: 'bot-scout',
+              wsState: 'connecting',
+              groupMsgStatus: 'active'
+            }
+          ]
+        }
+      })
+    ).toMatchObject({ kind: 'connected', status: null })
+
+    expect(
+      larkCardFace(APP, {
+        status: 'ready',
+        lark: {
+          apps: [
+            {
+              ...APP,
+              botId: 'bot-scout',
+              wsState: 'reconnecting',
+              groupMsgStatus: 'active'
+            }
+          ]
+        }
+      })
+    ).toMatchObject({ kind: 'reconnecting', status: { label: 'Reconnecting…', tone: 'neutral' } })
 
     expect(
       larkCardFace(APP, {
@@ -57,13 +91,55 @@ describe('larkCardFace', () => {
             {
               ...APP,
               botId: 'bot-scout',
-              wsState: 'disconnected',
+              wsState: 'failed',
+              wsFailureReason: 'auth_error',
+              groupMsgStatus: 'pending_admin'
+            }
+          ]
+        }
+      })
+    ).toMatchObject({ kind: 'auth-error', status: { label: 'Disconnected', tone: 'attention' } })
+
+    expect(
+      larkCardFace(APP, {
+        status: 'ready',
+        lark: {
+          apps: [
+            {
+              ...APP,
+              botId: 'bot-scout',
+              wsState: 'failed',
+              wsFailureReason: 'other',
               groupMsgStatus: 'active'
             }
           ]
         }
       })
-    ).toMatchObject({ kind: 'disconnected', status: { tone: 'attention' } })
+    ).toMatchObject({
+      kind: 'failed-retrying',
+      status: { label: 'Disconnected, retrying', tone: 'neutral' }
+    })
+
+    // An offline unpaired Lark app still shows Disconnected over the pair code.
+    expect(
+      larkCardFace(
+        { ...APP, ownerOpenId: undefined },
+        {
+          status: 'ready',
+          lark: {
+            apps: [
+              {
+                ...APP,
+                ownerOpenId: undefined,
+                botId: 'bot-scout',
+                wsState: 'disconnected',
+                pairingCode: '482913'
+              }
+            ]
+          }
+        }
+      )
+    ).toMatchObject({ kind: 'disconnected', status: { label: 'Disconnected', tone: 'attention' } })
 
     expect(
       larkCardFace(
@@ -127,5 +203,39 @@ describe('larkCardFace', () => {
       }
     })
     expect(face.description).toBe('Scout')
+  })
+
+  it('distinguishes startup credential/host failures from off and older-host errors', () => {
+    expect(larkCardFace(APP, { status: 'failed', error: 'credentials_unreadable' })).toMatchObject({
+      kind: 'credentials-unreadable',
+      status: { label: 'Couldn’t read credentials', tone: 'attention' }
+    })
+
+    expect(larkCardFace(APP, { status: 'failed', error: 'host_start_failed' })).toMatchObject({
+      kind: 'host-start-failed',
+      status: { label: 'Failed to start', tone: 'attention' }
+    })
+
+    // Older remote hosts sending off or generic failures keep the plain disconnected face.
+    expect(larkCardFace(APP, { status: 'off' })).toMatchObject({
+      kind: 'disconnected',
+      status: { label: 'Disconnected', tone: 'attention' }
+    })
+    expect(larkCardFace(APP, { status: 'failed', error: 'failed' })).toMatchObject({
+      kind: 'disconnected',
+      status: { label: 'Disconnected', tone: 'attention' }
+    })
+  })
+
+  it('offers local connectors in Add apps only when ready or reporting a local startup failure (B2)', () => {
+    expect(localConnectorAvailable({ status: 'ready' })).toBe(true)
+    expect(localConnectorAvailable({ status: 'failed', error: 'credentials_unreadable' })).toBe(
+      true
+    )
+    expect(localConnectorAvailable({ status: 'failed', error: 'host_start_failed' })).toBe(true)
+    // Older remote hosts or generic RPC errors must remain hidden instead of offering unavailable connectors.
+    expect(localConnectorAvailable({ status: 'failed', error: 'failed' })).toBe(false)
+    expect(localConnectorAvailable({ status: 'off' })).toBe(false)
+    expect(localConnectorAvailable({ status: 'loading' })).toBe(false)
   })
 })

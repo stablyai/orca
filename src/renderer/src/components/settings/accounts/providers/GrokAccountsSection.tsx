@@ -11,12 +11,13 @@ import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-u
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import { ACCOUNTS_SECTION_IDS, getAccountsGrokSearchEntries } from '../accounts-search'
+import { appStoreActions } from '@/store/actions'
 const GROK_CLI_DOCS_URL = 'https://docs.x.ai/build/overview'
 
 export function GrokAccountsSection(): React.JSX.Element {
   const t = useTranslate()
-  const refreshGrokRateLimits = useAppStore((s) => s.refreshGrokRateLimits)
+  const refreshGrokRateLimits = appStoreActions.refreshGrokRateLimits
   const grokUsage = useAppStore((s) => s.rateLimits.grok)
   const [status, setStatus] = useState<GrokAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
@@ -67,6 +68,7 @@ export function GrokAccountsSection(): React.JSX.Element {
     signedIn && !usageWindow && grokUsage?.status === 'unavailable'
       ? formatRateLimitUserFacingError(grokUsage.error, t) || null
       : null
+  const grokUsageKeywords = getAccountsGrokSearchEntries()[0]?.keywords
 
   return (
     <div id={ACCOUNTS_SECTION_IDS.grok} className="scroll-mt-6">
@@ -181,7 +183,7 @@ export function GrokAccountsSection(): React.JSX.Element {
                     'Included monthly usage for Grok unified-billing accounts.'
                   )
             }
-            keywords={['grok', 'xai', 'usage', 'credits', 'oauth']}
+            keywords={grokUsageKeywords}
             className="py-3"
           >
             <div className="flex items-center gap-2 text-xs">
@@ -209,7 +211,7 @@ export function GrokAccountsSection(): React.JSX.Element {
               'auto.components.settings.GrokAccountsSection.a8f4139350',
               'Grok reported no usage percentage for this account.'
             )}
-            keywords={['grok', 'xai', 'usage', 'credits', 'oauth']}
+            keywords={grokUsageKeywords}
             className="py-3"
           >
             <p className="text-xs text-muted-foreground">{unavailableReason}</p>

@@ -25,7 +25,7 @@ export type {
 export { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 
 const NOTICE_COOLDOWN_MS = 60 * 60 * 1_000
-const UNSUPPORTED_MESSAGE_NOTICE = "I can't read attachments here. Please paste the text."
+const UNSUPPORTED_MESSAGE_NOTICE = "Attachments can't be read here. Paste the text instead."
 const MAX_TEAMMATE_CONTEXT_LINES = 20
 export {
   DEFAULT_PAIRING_CODE_TTL_MS,
@@ -293,6 +293,6 @@ export class LarkRouter {
       return
     }
     this.noticeCooldown.set(key, now)
-    await this.deps.sendNotice(app, event, text)
+    await this.deps.sendNotice(app, event, text, kind)
   }
 }
