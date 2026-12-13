@@ -24,12 +24,14 @@ export type StructuredAgentSessionHandedOptions = {
   queuedMessageId?: string
   message?: AgentSessionExecutionOptions
   executed?: Readonly<Record<string, string>>
+  observeWorker?: ReturnType<NonNullable<StructuredAgentSessionHostDeps['bindWorkerRuntime']>>
 }
 
 /** Per-child reports and a handed-over turn awaiting its first model evidence. */
 const childRuns = new WeakMap<
   StructuredAgentSessionProviderChild,
   {
+    workerInput?: string
     reported?: RanOptions
     owed?: StructuredAgentSessionHandedOptions
     permission?: string | null
@@ -122,8 +124,13 @@ export function createStructuredAgentSessionRanRecorder(
   context: RanOptionsContext,
   sessionId: string,
   fence: number,
-  submission?: { clientMessageId?: string; queuedMessageId?: string }
+  submission?: { clientMessageId?: string; queuedMessageId?: string },
+  observeWorker?: StructuredAgentSessionHandedOptions['observeWorker']
 ): ReturnType<StructuredAgentSessionRanRecorder> {
+  const bound = currentChild(context, sessionId, fence)
+  if (bound && submission && (observeWorker || childRuns.get(bound)?.workerInput)) {
+    childRuns.set(bound, { ...childRuns.get(bound), workerInput: submission.clientMessageId })
+  }
   let checkpoint: { reported?: RanOptions } | undefined
   return Object.assign(
     (handed: StructuredAgentSessionHandedOptions) =>
@@ -133,6 +140,8 @@ export function createStructuredAgentSessionRanRecorder(
         fence,
         submission
           ? {
+              observeWorker:
+                currentChild(context, sessionId, fence) === bound ? observeWorker : undefined,
               clientMessageId: submission.clientMessageId,
               queuedMessageId: submission.queuedMessageId,
               ...handed
@@ -185,6 +194,14 @@ export async function recordStructuredAgentSessionRanOptions(
     return
   }
   const { message, executed } = handed
+  const runs = childRuns.get(child)
+  const reported = runs?.reported
+  const newerModel = checkpoint && reported !== checkpoint.reported ? reported?.model : undefined
+  if (handed.observeWorker && runs?.workerInput === handed.clientMessageId) {
+    handed.observeWorker(
+      executed && !executed.model && newerModel ? { ...executed, model: newerModel } : executed
+    )
+  }
   if (
     suppressRanOptionsAfterLaunchClear(
       context.sessions.get(sessionId),
@@ -195,9 +212,6 @@ export async function recordStructuredAgentSessionRanOptions(
   ) {
     return
   }
-  const reported = childRuns.get(child)?.reported
-  // A report only completes an agent's own evidence of the dispatch, never stands in for it.
-  const newerModel = checkpoint && reported !== checkpoint.reported ? reported?.model : undefined
   const model = executed ? (executed.model ?? newerModel) : message?.model
   childRuns.set(child, { ...childRuns.get(child), owed: executed && !model ? handed : undefined })
   if (!model) {

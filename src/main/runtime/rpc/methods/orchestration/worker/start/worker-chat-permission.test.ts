@@ -53,9 +53,19 @@ type Case = {
   switchAfterStart?: boolean
   followUp?: boolean
   actsFor?: BotRequestAsker[]
+  selection?: { model: string; effort: string }
 }
 
 it.each<Case>([
+  ...(['full-access', 'ask'] as const).map((mode): Case => ({
+    name: `Codex with explicit settings under ${mode}`,
+    worker: 'codex',
+    saved: mode,
+    global: 'full-access',
+    expected: mode,
+    actsFor: mode === 'ask' ? [TEAMMATE] : [{ kind: 'owner' }],
+    selection: { model: 'gpt-6.2-sol', effort: 'medium' }
+  })),
   { name: 'Full access', saved: 'full-access', global: 'ask', expected: 'full-access' },
   { name: 'Ask under global Full access', saved: 'ask', global: 'full-access', expected: 'ask' },
   {
@@ -368,7 +378,10 @@ it.each<Case>([
   // A paired Orca has no workspace here to call current; it names one.
   const placed = peer ? { worktree: `id:${WORKSPACE}` } : {}
   try {
-    const started = startWorker({ from, spec: 'Do work', agent, ...claimed, ...placed }, ctx)
+    const started = startWorker(
+      { from, spec: 'Do work', agent, ...scenario.selection, ...claimed, ...placed },
+      ctx
+    )
     if (scenario.switchAfterStart) {
       record.permissionMode = 'ask'
     }
@@ -414,6 +427,9 @@ it.each<Case>([
     expect(create).toHaveBeenCalledTimes(again ? 2 : 1)
     const seeded = create.mock.lastCall?.[1].options?.permissionMode
     expect(seeded).toBe(scenario.expected)
+    if (scenario.selection) {
+      expect(create.mock.lastCall?.[1].options).toMatchObject(scenario.selection)
+    }
     if (agent === 'codex' && scenario.expected && scenario.expected !== 'own') {
       expect(codexStructuredPermissionPolicy(scenario.expected).sandbox).toBe(
         scenario.expected === 'full-access' ? 'danger-full-access' : 'read-only'
