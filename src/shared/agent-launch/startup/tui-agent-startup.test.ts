@@ -42,6 +42,14 @@ describe('argv prompt separator (#48072)', () => {
     )
   })
 
+  it.each([
+    ['posix', "opencode run '--' 'Reply OK'"],
+    ['powershell', "opencode run '--' 'Reply OK'"],
+    ['cmd', 'opencode run "--" "Reply OK"']
+  ] as const)('quotes the separator before an opencode run message in %s', (shell, launch) => {
+    expect(promptLaunch('', shell, 'opencode', 'opencode run')).toBe(launch)
+  })
+
   it('adds no second separator when the args already end option parsing', () => {
     expect(promptLaunch('--disallowedTools Agent --', 'posix')).toBe(
       "claude '--disallowedTools' 'Agent' '--' 'Reply OK'"
