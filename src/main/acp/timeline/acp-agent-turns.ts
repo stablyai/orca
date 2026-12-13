@@ -100,6 +100,7 @@ export class AcpAgentTurns {
       ]
     }
     if (ending.stopReason !== 'end_turn') {
+      this.backgroundTasks.touchWakePinned(ending.at)
       const settled = this.backgroundTasks.translate(
         this.tools.backgrounded.settleInTurn(turn, 'unverifiable', ending.at),
         join,

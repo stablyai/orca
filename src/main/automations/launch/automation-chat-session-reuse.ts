@@ -179,7 +179,7 @@ export async function observeRuntimeAutomationChatRun(
       ...automationRunFailure('agentStoppedReporting', { agent })
     }
   }
-  if (!sentByRun && !automation?.reuseSession && run.chatSessionId) {
+  if (automation && !sentByRun && !automation.reuseSession && run.chatSessionId) {
     try {
       void getStructuredAgentSessionHost()
         ?.releaseIdleSession?.(run.chatSessionId)

@@ -97,11 +97,29 @@ describe('relayed managed process', () => {
   })
 
   it('does not leave tree unverifiable when a failed close is followed by a lost daemon', async () => {
-    const { relay, managed } = await attachedAgent()
-    const pending = managed.close()
-    relay.sink().hostStopped()
+    let closeCalls = 0
+    const relay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
+    const closeReturned = Promise.withResolvers<void>()
+    const channel = Object.assign(relay.channel, {
+      close: async () => {
+        closeCalls++
+        queueMicrotask(() => closeReturned.resolve())
+        return { closed: false }
+      }
+    })
+    const child = new RelayedProviderChild({ channel, relayId: 'r-lost', pid: 43, policy })
+    await child.start(0)
+    const managed = relayedManagedProcess(child)
 
+    const pending = managed.close()
+    await closeReturned.promise
+    await Promise.resolve()
+    expect(closeCalls).toBe(1)
+    expect(child.closeState().isCloseUnproven).toBe(true)
+
+    relay.sink().hostStopped()
     await expect(pending).resolves.toEqual({ root: 'exited', tree: 'exited' })
     await expect(managed.close()).resolves.toEqual({ root: 'exited', tree: 'exited' })
+    expect(closeCalls).toBe(1)
   })
 })
