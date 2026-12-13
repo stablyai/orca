@@ -87,16 +87,24 @@ test('agent activity sends local and delegated pane changes to their exact owner
   })
   const local = entry('local-pane', '')
   const delegated = entry('remote-pane', 'runtime:server%2Fone')
-  const duplicate = entry('shared-pane', '')
+  // A pane key the desktop shares with the relayed host goes to each on its own.
+  const sharedLocal = entry('shared-pane', '')
+  const sharedRemote = entry('twin-pane', 'runtime:server%2Fone')
   const moved = entry('moved-pane', '')
   const row = (value) => ({ hostId: 'paired-desktop', unread: true, entry: value })
-  const plan = planAgentActivity([local, delegated, duplicate, moved].map(row), true, () => [
-    local,
-    delegated,
-    duplicate,
-    entry('shared-pane', 'runtime:server%2Fone'),
-    entry('moved-pane', 'runtime:server%2Fone')
-  ])
+  const plan = planAgentActivity(
+    [local, delegated, sharedLocal, sharedRemote, moved].map(row),
+    true,
+    () => [
+      local,
+      delegated,
+      sharedLocal,
+      entry('shared-pane', 'runtime:server%2Fone'),
+      entry('twin-pane', ''),
+      sharedRemote,
+      entry('moved-pane', 'runtime:server%2Fone')
+    ]
+  )
   assert.equal(plan.unavailable, true)
 
   const queue = new AgentActivityWrites(() => {})
@@ -114,25 +122,92 @@ test('agent activity sends local and delegated pane changes to their exact owner
         batch.executionHost || undefined
       )
     const writes = Array.from(plan.batches, run)
+    // A pending change is keyed like its row, so it shows on its own pane of the two that share a key.
+    assert.deepEqual(Object.keys(queue.snapshot('paired-desktop')), [
+      'paired-desktop:local-pane',
+      'paired-desktop:shared-pane',
+      'paired-desktop:runtime:server%2Fone:remote-pane',
+      'paired-desktop:runtime:server%2Fone:twin-pane'
+    ])
     const sent = () =>
       peer.sent
         .map((frame) => JSON.parse(frame))
         .filter((frame) => frame.method === 'agentActivity.setRead')
-    for (const [index, paneKey, executionHost] of [
-      [0, 'local-pane', undefined],
-      [1, 'remote-pane', 'runtime:server%2Fone']
+    for (const [index, paneKeys, executionHost] of [
+      [0, ['local-pane', 'shared-pane'], undefined],
+      [1, ['remote-pane', 'twin-pane'], 'runtime:server%2Fone']
     ]) {
       await new Promise(setImmediate)
       const request = sent()[index]
-      assert.deepEqual(request.params, { paneKeys: [paneKey], read: true })
+      assert.deepEqual(request.params, { paneKeys, read: true })
       assert.equal(request.executionHost, executionHost)
       peer.receiveText(JSON.stringify({ id: request.id, ok: true, result: { applied: true } }))
     }
     assert.deepEqual(await Promise.all(writes), ['', ''])
     assert.equal(sent().length, 2)
+    assert.deepEqual(Object.keys(queue.snapshot('paired-desktop')), [])
   } finally {
     client.close()
   }
+})
+
+test('a waiting agent on the desktop keeps its row beside a same-keyed pane of a relayed host', () => {
+  const catalog = readHomeCatalog(
+    JSON.stringify({
+      worktrees: [
+        {
+          worktreeId: 'local-wt',
+          displayName: 'Project',
+          agents: [
+            {
+              paneKey: 'pane',
+              activity: {
+                listed: true,
+                title: 'Waiting here',
+                status: 'waiting',
+                unread: true,
+                clearable: false,
+                sortAt: 500
+              }
+            }
+          ]
+        },
+        {
+          worktreeId: 'remote-wt',
+          displayName: 'Project',
+          hostId: 'runtime:build-mac',
+          agents: [
+            {
+              paneKey: 'pane',
+              activity: {
+                listed: true,
+                title: 'Working there',
+                status: 'working',
+                unread: false,
+                clearable: false,
+                sortAt: 900
+              }
+            }
+          ]
+        }
+      ]
+    })
+  )
+  const agents = Array.from(catalog).flatMap((worktree) => Array.from(worktree.agents))
+  const host = { id: 'desk', connection: 'connected', catalog: agents, live: true }
+  const view = { groupBy: 'status', unreadOnly: false, showWorkers: true }
+  const list = buildAgentList([host], view, '', '')
+  assert.deepEqual(
+    Array.from(listedAgents(list.sections), (row) => [row.key, row.title, row.unread]),
+    [
+      ['desk:pane', 'Waiting here', true],
+      ['desk:runtime:build-mac:pane', 'Working there', false]
+    ]
+  )
+  assert.deepEqual(
+    Array.from(agentsNeedingYou([host]), (row) => row.key),
+    ['desk:pane']
+  )
 })
 
 test('agents in matching local and SSH workspaces remain in separate workspace and project groups', () => {

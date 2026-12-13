@@ -8,6 +8,11 @@ interface AgentActivityPlan { batches: AgentActivityBatch[]; unavailable: boolea
 
 const BATCH_SIZE = 500;
 
+// Pane keys are unique on one host, not across those a desktop relays to.
+function paneKeyOn(executionHost: string, paneKey: string): string {
+  return JSON.stringify([executionHost, paneKey]);
+}
+
 export function planAgentActivity(rows: AgentListRow[], read: boolean | undefined,
   catalogFor: (hostId: string) => HomeAgentEntry[]): AgentActivityPlan {
   let catalogs = new Map<string, Map<string, HomeAgentEntry | null>>();
@@ -19,14 +24,14 @@ export function planAgentActivity(rows: AgentListRow[], read: boolean | undefine
     if (!catalog) {
       let indexed = new Map<string, HomeAgentEntry | null>();
       catalogFor(row.hostId).forEach((entry: HomeAgentEntry): void => {
-        let paneKey = String(entry.agent['paneKey']);
-        indexed.set(paneKey, indexed.has(paneKey) ? null : entry);
+        let key = paneKeyOn(entry.executionHost, String(entry.agent['paneKey']));
+        indexed.set(key, indexed.has(key) ? null : entry);
       });
       catalogs.set(row.hostId, indexed);
       catalog = indexed;
     }
     let paneKey = String(row.entry.agent['paneKey']);
-    let entry = catalog.get(paneKey);
+    let entry = catalog.get(paneKeyOn(row.entry.executionHost, paneKey));
     if (!entry || entry.ambiguousWorkspace || entry.worktreeId !== row.entry.worktreeId
       || entry.workspaceIdentityKey !== row.entry.workspaceIdentityKey || entry.executionHostId !== row.entry.executionHostId
       || entry.executionHost !== row.entry.executionHost
@@ -51,13 +56,13 @@ export class AgentActivityWrites {
 
   snapshot(hostId: string): Record<string, AgentActivityChange> {
     let result: Record<string, AgentActivityChange> = {};
-    this.pending.get(hostId)?.forEach((item: PendingActivity, paneKey: string): void => {
-      result[`${hostId}:${paneKey}`] = item.change;
+    this.pending.get(hostId)?.forEach((item: PendingActivity, key: string): void => {
+      result[key] = item.change;
     });
     return result;
   }
 
-  forget(hostId: string): void {
+  forget(hostId: string) {
     this.pending.delete(hostId);
     this.writes.delete(hostId);
   }
@@ -66,9 +71,14 @@ export class AgentActivityWrites {
     isCurrent: () => boolean, refresh: () => Promise<void>, executionHost?: string): Promise<string> {
     if (!isCurrent()) { return 'unavailable'; }
     let stamp = ++this.stamp;
+    // Keyed as the list's rows are, so a change shows on its own pane when two hosts share a pane key.
+    let keys: string[] = [];
+    paneKeys.forEach((paneKey: string): void => {
+      keys.push(executionHost ? `${hostId}:${executionHost}:${paneKey}` : `${hostId}:${paneKey}`);
+    });
     let pending = this.pending.get(hostId) ?? new Map<string, PendingActivity>();
     let change: AgentActivityChange = read === undefined ? { cleared: true } : { unread: !read };
-    paneKeys.forEach((key: string): void => { pending.set(key, { change: change, stamp: stamp }); });
+    keys.forEach((key: string): void => { pending.set(key, { change: change, stamp: stamp }); });
     this.pending.set(hostId, pending);
     this.changed();
 
@@ -82,7 +92,7 @@ export class AgentActivityWrites {
     } finally {
       if (this.writes.get(hostId) === next) { this.writes.delete(hostId); }
       if (this.pending.get(hostId) === pending) {
-        paneKeys.forEach((key: string): void => {
+        keys.forEach((key: string): void => {
           if (pending.get(key)?.stamp === stamp) { pending.delete(key); }
         });
         if (pending.size === 0) { this.pending.delete(hostId); }
