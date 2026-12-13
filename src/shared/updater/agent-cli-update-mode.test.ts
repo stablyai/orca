@@ -65,3 +65,23 @@ it('uses the local receipt with inclusive skew and expiry limits only for govern
   ).toBe('pending')
   expect(agentCliPolicy({ ...auth, capabilities: { ...capabilities, flags: {} } })).toBe('member')
 })
+
+it('pauses a first cloud link with missing or malformed capability evidence', () => {
+  const cloud = { userId: 'u', cloudProfileId: 'c', email: 'u@example.test', linkedAt: 1 }
+  const auth = { state: 'connected' as const, cloud }
+  const capabilities = { flags: {}, refreshedAt: 1, refreshedAtSource: 'fallback' as const }
+  expect(agentCliPolicy(auth)).toBe('pending')
+  expect(agentCliPolicy({ ...auth, capabilities })).toBe('pending')
+  expect(
+    agentCliPolicy({ ...auth, capabilities: { ...capabilities, refreshedAtSource: 'server' } })
+  ).toBe('member')
+  const lastAgentCliLock = {
+    profileId: 'p',
+    userId: 'u',
+    cloudProfileId: 'c',
+    mode: 'not_governed' as const
+  }
+  expect(agentCliPolicy({ ...auth, cloud: { ...cloud, lastAgentCliLock }, capabilities })).toBe(
+    'member'
+  )
+})

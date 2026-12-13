@@ -184,7 +184,7 @@ export async function handleSettingsSet(
     throw new Error(managedError)
   }
   if (args.theme) {
-    nativeTheme.themeSource = args.theme
+    nativeTheme.themeSource = store.getSettings().theme
   }
   // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.
   await applySettingsUpdateSideEffects({

@@ -22,8 +22,7 @@ export function agentCliPolicy(
     if (
       auth.capabilities?.flags?.team_settings ||
       (auth.capabilities?.refreshedAtSource !== 'server' &&
-        auth.cloud.lastAgentCliLock &&
-        auth.cloud.lastAgentCliLock.mode !== 'not_governed')
+        auth.cloud.lastAgentCliLock?.mode !== 'not_governed')
     ) {
       return 'pending'
     }

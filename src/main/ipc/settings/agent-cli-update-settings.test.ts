@@ -91,3 +91,14 @@ it('refuses a queued combined save without applying the theme or blocking later 
   await handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'remind' })
   expect(store.getSettings().agentCliUpdateMode).toBe('remind')
 })
+
+it('keeps a newer theme when an older combined save finishes', async () => {
+  const store = createStore()
+  vi.spyOn(store, 'updateSettingsAndFlush').mockImplementationOnce(async (updates) => {
+    const saved = store.updateSettings(updates)
+    await handleSettingsSet(store, undefined, event, { theme: 'light' })
+    return saved
+  })
+  await handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'remind', theme: 'dark' })
+  expect(nativeTheme.themeSource).toBe('light')
+})

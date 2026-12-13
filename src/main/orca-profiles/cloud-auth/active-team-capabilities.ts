@@ -118,7 +118,7 @@ export function checkTeamPolicyExpiry(): void {
 }
 
 function publishChange(previous: string, reset = false) {
-  publishedAuthorization = authorization()
+  const next = authorization()
   const cloud = active?.profile.cloud
   const cloudIdentity = JSON.stringify([
     active?.root,
@@ -126,9 +126,15 @@ function publishChange(previous: string, reset = false) {
     cloud?.userId,
     cloud?.cloudProfileId
   ])
-  if (reset || cloudIdentity !== fence.cloudIdentity || previous !== publishedAuthorization) {
+  if (
+    reset ||
+    cloudIdentity !== fence.cloudIdentity ||
+    previous !== next ||
+    publishedAuthorization !== next
+  ) {
     fence = { cloudIdentity, policyGeneration: fence.policyGeneration + 1 }
   }
+  publishedAuthorization = next
   notify()
 }
 
