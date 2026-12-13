@@ -38,6 +38,7 @@ import {
 } from '../cutover-recovery/wsl-move-retained-source'
 import { collectWslMoveScope, type WslMoveScope, type WslMoveScopeDrives } from './wsl-move-scope'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
+import { wslMoveHostPathConflicts } from './wsl-move-host-path-conflicts'
 
 type WslMovePlanState = {
   repos: readonly Repo[]
@@ -51,6 +52,8 @@ export type WslMoveHostHolding = {
   folderWorkspaceIds: readonly string[]
   /** The highest source generation it has received for this distro; 0 for none. */
   highestGeneration: number
+  /** Its own repositories' folders: a project whose folder is another one there stays here. */
+  repos?: readonly { id: string; path: string }[]
 }
 
 export type WslMovePlanRefusal =
@@ -179,6 +182,24 @@ export function planWslMove(
       fresh.push(ref)
     }
   }
+  const conflicts = wslMoveHostPathConflicts(
+    fresh.flatMap((ref) => {
+      const row = ref.kind === 'repo' ? rows.get(wslMoveRowKey(ref)) : undefined
+      return row && 'path' in row ? [{ id: row.id, path: row.path }] : []
+    }),
+    host.repos ?? [],
+    distro,
+    drives.mappedDrives ?? []
+  )
+  const moving = fresh.filter((ref) => ref.kind !== 'repo' || !conflicts.has(ref.id))
+  const refused: WslMoveScope['refused'] = [
+    ...scope.refused,
+    ...[...conflicts].map((id) => ({
+      kind: 'repo' as const,
+      id,
+      reason: 'host-path-conflict' as const
+    }))
+  ]
   const removed: WslMoveRowRef[] = []
   for (const [key, { ref, owner }] of taken) {
     const row = rows.get(key)
@@ -193,9 +214,9 @@ export function planWslMove(
       changed.push(ref)
     }
   }
-  if (fresh.length === 0) {
+  if (moving.length === 0) {
     // The reasons go along, or "already on the host" would hide why nothing can move.
-    return { outcome: 'refused', code: 'wsl_move_nothing_new', refused: scope.refused }
+    return { outcome: 'refused', code: 'wsl_move_nothing_new', refused }
   }
   return {
     outcome: 'ready',
@@ -210,12 +231,12 @@ export function planWslMove(
         : {}),
       // Strictly increasing even past a dropped move, whose generation only the host remembers.
       generation: Math.max(head?.manifest.source.generation ?? 0, host.highestGeneration) + 1,
-      repoIds: fresh.filter((ref) => ref.kind === 'repo').map((ref) => ref.id),
-      folderWorkspaceIds: fresh.filter((ref) => ref.kind === 'folder').map((ref) => ref.id),
+      repoIds: moving.filter((ref) => ref.kind === 'repo').map((ref) => ref.id),
+      folderWorkspaceIds: moving.filter((ref) => ref.kind === 'folder').map((ref) => ref.id),
       changed,
       removed,
       heldByHost,
-      refused: scope.refused,
+      refused,
       mappedDrives: (drives.mappedDrives ?? []).map((drive) => ({ ...drive }))
     }
   }

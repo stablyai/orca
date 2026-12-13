@@ -36,6 +36,11 @@ export function wslMoveScopeRefusalReason(reason: string, t: Translate = transla
         'wslMove.scopeRefused.mappedDriveUnverifiable',
         'Orca couldn’t check where its drive letter points just now. Open the drive in File Explorer so Windows reconnects it, then choose Check again.'
       )
+    case 'host-path-conflict':
+      return t(
+        'wslMove.scopeRefused.hostPathConflict',
+        'Its folder is already a different project on the WSL host, so it stays on this computer. Remove one of them, then Check again.'
+      )
     default:
       return t('wslMove.scopeRefused.other', 'It cannot move.')
   }

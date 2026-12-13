@@ -28,6 +28,8 @@ export type WslMoveScopeRefusal =
   | 'git-unreadable'
   /** Windows didn't say where its drive letter points just now. */
   | 'mapped-drive-unverifiable'
+  /** Its folder is already a different project on the host, which would refuse the whole move. */
+  | 'host-path-conflict'
 
 /** What the move learned about mapped drives before scoping. */
 export type WslMoveScopeDrives = {
