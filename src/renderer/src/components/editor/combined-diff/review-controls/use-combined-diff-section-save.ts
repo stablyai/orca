@@ -2,7 +2,7 @@ import { useCallback, useContext, useLayoutEffect, useRef } from 'react'
 import type React from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { useAppStore } from '@/store'
-import { joinPath } from '@/lib/path'
+import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
@@ -49,7 +49,7 @@ export function useCombinedDiffSectionSave({
       }
 
       const content = modifiedEditor?.getValue() ?? section.modifiedContent
-      const absolutePath = joinPath(file.filePath, section.path)
+      const absolutePath = joinGitFilePath(file.filePath, section.path)
       // Why: edits live in modifiedContent; the diff result keeps the text loaded from (or last
       // written to) disk, unless a large diff pruned it, in which case no version is known.
       // Why first: a save earlier in this section's chain wrote it, maybe before state caught up.

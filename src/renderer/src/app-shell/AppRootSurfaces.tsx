@@ -3,11 +3,10 @@ import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
 import { useLanguageReadiness } from '../i18n/language-readiness'
 import { memo, Suspense } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { createPortal } from 'react-dom'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
-import NewWorkspaceComposerModal from '../components/new-workspace/composer/NewWorkspaceComposerModal'
 import { CrashReportDialog } from '../components/crash-report/CrashReportDialog'
 import { MarkdownTemplatePicker } from '../components/editor/markdown/documents/MarkdownTemplatePicker'
 import RecentTabSwitcher from '../components/tab-bar/recent-switcher/RecentTabSwitcher'
@@ -23,16 +22,17 @@ import { ZoomOverlay } from './chrome/ZoomOverlay'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
 import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
+import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
 import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
 import { useAppStore } from '../store/index'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
-import {
-  usePreloadWorktreeJumpPalette,
-  WorktreeJumpPalette
-} from '../components/worktree-jump/worktree-jump-palette-preload'
+import { usePreloadAfterInputQuiet } from './startup/use-preload-after-input-quiet'
+import { WorktreeJumpPalette } from '../components/worktree-jump/worktree-jump-palette-preload'
+import { NewWorkspaceComposerModal } from '../components/new-workspace/composer/new-workspace-composer-modal-preload'
+import { NewWorkspaceComposerLoadingFallback } from '../components/new-workspace/composer/NewWorkspaceComposerLoadingFallback'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
 import { usePrefetchAvatarCapability } from '../components/bots/avatar-generation-capability-store'
 import { useLocalAgentCliUpdateCheck } from '../components/agent-cli-update/use-local-agent-cli-update-check'
@@ -44,73 +44,42 @@ import {
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
 import type { OnboardingGate } from './startup/use-onboarding-and-feature-tips'
 
-const QuickOpen = lazy(() => import('../components/file-actions/quick-open/QuickOpen'))
-const WorkspaceCleanupDialog = lazy(
-  () => import('../components/workspace-cleanup/WorkspaceCleanupDialog')
+import {
+  AddProjectFromFolderDialog,
+  AddRepoDialog,
+  ContextualTourOverlay,
+  DeleteOldOrcaChatsDialog,
+  DeleteWorktreeDialog,
+  DiagramViewerModal,
+  DictationController,
+  FeatureTipsModal,
+  FeatureWallModal,
+  FloatingTerminalPanel,
+  NativeChatAccountUsageDialog,
+  NodeDistMirrorDialog,
+  NonGitFolderDialog,
+  OnboardingFlow,
+  PetOverlay,
+  PreservedBranchBatchReviewModal,
+  ProjectAddedDialog,
+  QuickOpen,
+  RemoteServerUpdateDialog,
+  SetupGuideModal,
+  SetupGuideTelemetryObserver,
+  SshPassphraseDialog,
+  StatusBar,
+  WorkspaceCleanupDialog
+} from './root-surfaces/app-root-lazy-surfaces'
+
+const WorkspaceCleanupSetupDialog = lazyWithRetry(
+  () => import('../components/settings/workspace-cleanup/WorkspaceCleanupSetupDialog'),
+  { reloadKey: 'workspace-cleanup-setup-dialog' }
 )
-const StatusBar = lazy(() =>
-  import('../components/status-bar/StatusBar').then((module) => ({ default: module.StatusBar }))
-)
-const SetupGuideModal = lazy(() => import('../components/setup-guide/SetupGuideModal'))
-const FeatureWallModal = lazy(() => import('../components/feature-wall/FeatureWallModal'))
-const FeatureTipsModal = lazy(() => import('../components/feature-tips/FeatureTipsModal'))
-const AddRepoDialog = lazy(
-  () => import('../components/sidebar/project-admission/dialog/AddRepoDialog')
-)
-const NonGitFolderDialog = lazy(
-  () => import('../components/sidebar/project-admission/dialog/NonGitFolderDialog')
-)
-const AddProjectFromFolderDialog = lazy(
-  () => import('../components/sidebar/project-admission/dialog/AddProjectFromFolderDialog')
-)
-const DiagramViewerModal = lazy(() => import('../components/editor/diagrams/DiagramViewerModal'))
-const ProjectAddedDialog = lazy(
-  () => import('../components/sidebar/project-admission/completion/ProjectAddedDialog')
-)
-const NodeDistMirrorDialog = lazy(
-  () => import('../components/ssh-host-recovery/NodeDistMirrorDialog')
-)
-const NativeChatAccountUsageDialog = lazy(
-  () => import('../components/native-chat/usage/NativeChatAccountUsageDialog')
-)
-const DeleteWorktreeDialog = lazy(
-  () => import('../components/sidebar/workspace-actions/deletion/DeleteWorktreeDialog')
-)
-const PreservedBranchBatchReviewModal = lazy(
-  () => import('../components/sidebar/workspace-actions/deletion/PreservedBranchBatchReviewModal')
-)
-const DictationController = lazy(() =>
-  import('../components/dictation/DictationController').then((module) => ({
-    default: module.DictationController
-  }))
-)
-const SshPassphraseDialog = lazy(() =>
-  import('../components/ssh-authentication/SshPassphraseDialog').then((module) => ({
-    default: module.SshPassphraseDialog
-  }))
-)
-const RemoteServerUpdateDialog = lazy(
-  () => import('../components/settings/runtime-environments/updates/RemoteServerUpdateDialog')
-)
-const ContextualTourOverlay = lazy(() =>
-  import('../components/contextual-tours/ContextualTourOverlay').then((module) => ({
-    default: module.ContextualTourOverlay
-  }))
-)
-const SetupGuideTelemetryObserver = lazy(() =>
-  import('../components/setup-guide/SetupGuideTelemetryObserver').then((module) => ({
-    default: module.SetupGuideTelemetryObserver
-  }))
-)
-const FloatingTerminalPanel = lazy(() =>
-  import('../components/floating-terminal/FloatingTerminalPanel').then((module) => ({
-    default: module.FloatingTerminalPanel
-  }))
-)
-// Load the pet asset/overlay only when enabled.
-const PetOverlay = lazy(() => import('../components/pet/PetOverlay'))
-// Avoid fetching onboarding assets for users past first launch.
-const OnboardingFlow = lazy(() => import('../components/onboarding/OnboardingFlow'))
+
+function preloadWorkspaceShortcuts(): void {
+  WorktreeJumpPalette.preload()
+  NewWorkspaceComposerModal.preload()
+}
 
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
@@ -123,25 +92,24 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   useTranslation()
   const languageReady = useLanguageReadiness((state) => state.ready)
   const { mountedLazyModalIds, shouldMountAddRepoDialog } = useLazyModalMounts()
-  usePreloadWorktreeJumpPalette()
+  usePreloadAfterInputQuiet(preloadWorkspaceShortcuts)
   usePrefetchAvatarCapability()
   useLocalAgentCliUpdateCheck()
   const activeView = useAppStore((s) => s.activeView)
   const activeModal = useAppStore((s) => s.activeModal)
   // Subscribe only to consumed settings so unrelated preferences cannot rerender every overlay.
-  const voiceEnabled = useAppStore(selectAppRootSurfaceVoiceEnabled)
+  const shouldMountDictation = useAppStore(
+    (s) => selectAppRootSurfaceVoiceEnabled(s) || s.dictationState !== 'idle'
+  )
   const petEnabled = useAppStore(selectAppRootSurfacePetEnabled)
   const telemetryOptedIn = useAppStore(selectAppRootSurfaceTelemetryOptedIn)
   const statusBarVisible = useAppStore((s) => s.statusBarVisible)
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
   const petVisible = useAppStore((s) => s.petVisible)
-  const dictationState = useAppStore((s) => s.dictationState)
-  const updateStatus = useAppStore((s) => s.updateStatus)
+  const shouldMountUpdateCard = useAppStore((s) => shouldMountUpdateCardForStatus(s.updateStatus))
   const activeContextualTourId = useAppStore((s) => s.activeContextualTourId)
   const hasSshCredentialRequest = useAppStore((s) => s.sshCredentialQueue.length > 0)
   const remoteServerUpdateDialogOpen = useAppStore((s) => s.remoteServerUpdateDialogOpen)
-
-  const renderPetOverlay = shouldRenderPetOverlay({ persistedUIReady, petEnabled, petVisible })
 
   return (
     <>
@@ -176,11 +144,12 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
           </OverlayBoundary>
         </Suspense>
       ) : null}
-      {/* Keep Create in the entry bundle so a stale lazy chunk cannot strand users. */}
       {activeModal === 'new-workspace-composer' ? (
-        <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
-          <NewWorkspaceComposerModal />
-        </ModalBoundary>
+        <Suspense fallback={<NewWorkspaceComposerLoadingFallback />}>
+          <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
+            <NewWorkspaceComposerModal />
+          </ModalBoundary>
+        </Suspense>
       ) : null}
       <Suspense fallback={null}>
         {shouldMountAddRepoDialog ? (
@@ -241,6 +210,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             <WorkspaceCleanupDialog />
           </ModalBoundary>
         ) : null}
+        {activeModal === 'workspace-cleanup-setup' ? (
+          <ModalBoundary boundaryId="modal.workspace-cleanup-setup" resetKey>
+            <WorkspaceCleanupSetupDialog />
+          </ModalBoundary>
+        ) : null}
       </Suspense>
       <Suspense fallback={null}>
         {mountedLazyModalIds.has('quick-open') ? (
@@ -283,7 +257,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         </Suspense>
       )}
       {/* Wait for UI hydration so default visibility cannot flash a saved-hidden pet. */}
-      {renderPetOverlay ? (
+      {shouldRenderPetOverlay({ persistedUIReady, petEnabled, petVisible }) ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.pet" resetKey={petVisible}>
             <PetOverlay />
@@ -293,7 +267,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
       <MacosUpdateRequirementHost />
       <AppNotificationCards
         activeView={activeView}
-        shouldMountUpdateCard={shouldMountUpdateCardForStatus(updateStatus)}
+        shouldMountUpdateCard={shouldMountUpdateCard}
         chatUiHereCornerCardOpen={onboardingGate.chatUiHereCornerCardOpen}
         onChatUiHereCornerCardClose={() => onboardingGate.setChatUiHereCornerCardOpen(false)}
       />
@@ -321,6 +295,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         <HistorySwipeIndicator />
       </OverlayBoundary>
       <Suspense fallback={null}>
+        {activeModal === 'delete-old-orca-chats' ? (
+          <ModalBoundary boundaryId="modal.delete-old-orca-chats" resetKey>
+            <DeleteOldOrcaChatsDialog />
+          </ModalBoundary>
+        ) : null}
         {activeModal === 'delete-worktree' ? (
           <ModalBoundary boundaryId="modal.delete-worktree" resetKey>
             <DeleteWorktreeDialog />
@@ -331,6 +310,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             <PreservedBranchBatchReviewModal />
           </ModalBoundary>
         ) : null}
+        <OrcaYamlTrustDialogHost />
       </Suspense>
       {hasSshCredentialRequest ? (
         <Suspense fallback={null}>
@@ -342,12 +322,10 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
       <ModalBoundary boundaryId="modal.markdown-template-picker" resetKey={activeModal}>
         <MarkdownTemplatePicker />
       </ModalBoundary>
-      <RecoverableRenderErrorBoundary
+      <ModalBoundary
         boundaryId="modal.crash-report"
-        surface="modal"
         reportAsCrash={false}
         resetKey={activeModal}
-        compact
         title={t('auto.App.722d03aa62', 'The crash report dialog hit an error.')}
         description={t(
           'auto.App.acd66311dc',
@@ -355,7 +333,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         )}
       >
         <CrashReportDialog />
-      </RecoverableRenderErrorBoundary>
+      </ModalBoundary>
       {onboardingGate.onboarding && onboardingGate.shouldRender
         ? createPortal(
             <Suspense fallback={null}>
@@ -382,7 +360,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             document.body
           )
         : null}
-      {(voiceEnabled || dictationState !== 'idle') && (
+      {shouldMountDictation && (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.dictation" resetKey={activeView}>
             <DictationController />

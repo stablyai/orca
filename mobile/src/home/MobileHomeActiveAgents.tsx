@@ -67,6 +67,7 @@ export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(props
       {slots > 0 ? (
         <>
           <MobileHomeSectionHeading
+            flush
             title={t('home.activeAgents.heading', 'Active')}
             count={props.expected > 0 ? undefined : props.rows.length}
             aside={t('home.activeAgents.seeAll', 'See all agents')}

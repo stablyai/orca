@@ -9,23 +9,24 @@ import {
 
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
+import { getMainHttpClient } from '../../../network/http-client'
 import type {
   ProviderRateLimits,
-  RateLimitWindow
+  UsageRateLimitFailureKind
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { parseUsageRetryAfterMs } from '../usage-retry-after'
+import {
+  deleteCachedZcodeTeamScope,
+  getCachedZcodeTeamScope,
+  isMissingPersonalCodingPlanError,
+  resolveZcodeTeamQuotaFallback,
+  setCachedZcodeTeamScope,
+  type ZcodeQuotaAttempt,
+  type ZcodeTeamScope
+} from './zcode-team-plan'
+import { mapZcodeQuotaLimits } from './zcode-usage-mapping'
 
 const API_TIMEOUT_MS = 15_000
-
-type QuotaLimit = {
-  type?: unknown
-  unit?: unknown
-  number?: unknown
-  usage?: unknown
-  currentValue?: unknown
-  remaining?: unknown
-  percentage?: unknown
-  nextResetTime?: unknown
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -50,8 +51,9 @@ function unavailable(error: string): ProviderRateLimits {
 
 function failed(
   error: string,
-  failureKind: 'network' | 'server' | 'parse',
-  authProvenance: string
+  failureKind: UsageRateLimitFailureKind,
+  authProvenance: string,
+  retryAtMs?: number | null
 ): ProviderRateLimits {
   return {
     provider: 'zcode',
@@ -61,68 +63,17 @@ function failed(
     updatedAt: Date.now(),
     error,
     status: 'error',
-    usageMetadata: { source: 'web', failureKind, authProvenance }
+    usageMetadata: {
+      source: 'web',
+      failureKind,
+      authProvenance,
+      ...(retryAtMs != null ? { retryAtMs } : {})
+    }
   }
 }
 
 function redactCredential(error: string, apiKey: string): string {
   return error.replaceAll(apiKey, '[redacted]')
-}
-
-function asNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null
-}
-
-function asUsedPercent(limit: QuotaLimit): number | null {
-  const total = asNumber(limit.usage)
-  if (total !== null && total > 0) {
-    const current = asNumber(limit.currentValue)
-    const remaining = asNumber(limit.remaining)
-    if (current !== null || remaining !== null) {
-      const used = current ?? total - (remaining ?? 0)
-      return Math.min(100, Math.max(0, (used / total) * 100))
-    }
-  }
-  const reported = asNumber(limit.percentage)
-  return reported === null ? null : Math.min(100, Math.max(0, reported))
-}
-
-function asResetTime(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
-}
-
-function asWindowMinutes(limit: QuotaLimit): number | null {
-  if (limit.type === 'TIME_LIMIT' && limit.unit === 5 && limit.number === 1) {
-    // Z.ai's monthly MCP marker is encoded as one minute.
-    return 30 * 24 * 60
-  }
-  const multipliers: Record<number, number> = { 1: 1440, 3: 60, 5: 1, 6: 10080 }
-  const unit = asNumber(limit.unit)
-  const count = asNumber(limit.number)
-  if (unit === null || count === null || !Number.isInteger(count) || count <= 0) {
-    return null
-  }
-  const multiplier = multipliers[unit]
-  return multiplier ? count * multiplier : null
-}
-
-function asWindow(limit: QuotaLimit | undefined): RateLimitWindow | null {
-  if (!limit) {
-    return null
-  }
-  const usedPercent = asUsedPercent(limit)
-  const windowMinutes = asWindowMinutes(limit)
-  if (usedPercent === null || windowMinutes === null) {
-    return null
-  }
-  const reset = asResetTime(limit.nextResetTime)
-  return {
-    usedPercent,
-    windowMinutes,
-    resetsAt:
-      windowMinutes === 300 && reset !== null && reset > Date.now() + 301 * 60_000 ? null : reset,
-    resetDescription: null
-  }
 }
 
 export async function fetchZcodeRateLimits(
@@ -140,7 +91,13 @@ export async function fetchZcodeRateLimits(
   }
   const cli = saved ? null : readZcodeUsageCredentials(options)
   if (cli?.status === 'error') {
-    return failed('Could not read the selected ZCode CLI Coding Plan credential', 'parse', '')
+    return failed(
+      cli.reason === 'os-keychain'
+        ? 'ZCode CLI credentials use OS keychain encryption and cannot be read automatically. Save a GLM Coding Plan API key in Settings.'
+        : 'Could not read the selected ZCode CLI Coding Plan credential',
+      'parse',
+      ''
+    )
   }
   const credentials = saved ?? (cli?.status === 'ok' ? cli.credentials : null)
   if (!credentials) {
@@ -160,48 +117,86 @@ export async function fetchZcodeRateLimits(
   return { ...result, usageMetadata: { ...result.usageMetadata, credentialSource: source } }
 }
 
-async function fetchUsage(
+async function requestQuota(
   credentials: ZcodeUsageCredentials,
   credentialSource: string,
-  callerSignal?: AbortSignal
-): Promise<ProviderRateLimits> {
+  teamScope: ZcodeTeamScope | null,
+  signal: AbortSignal
+): Promise<ZcodeQuotaAttempt> {
+  const url = teamScope ? `${credentials.quotaUrl}?type=2` : credentials.quotaUrl
+  const headers: Record<string, string> = {
+    Authorization: credentials.apiKey,
+    'Accept-Language': 'en-US,en',
+    'Content-Type': 'application/json'
+  }
+  if (teamScope) {
+    headers['bigmodel-organization'] = teamScope.organizationId
+    headers['bigmodel-project'] = teamScope.projectId
+  }
+
   let response: Response
   try {
-    response = await fetch(credentials.quotaUrl, {
+    response = await getMainHttpClient().fetch(url, {
       method: 'GET',
+      credentials: 'omit',
       redirect: 'error',
-      headers: {
-        Authorization: credentials.apiKey,
-        'Accept-Language': 'en-US,en',
-        'Content-Type': 'application/json'
-      },
-      signal: abortSignalWithTimeout(callerSignal, API_TIMEOUT_MS)
+      headers,
+      signal
     })
   } catch (error) {
-    return failed(
-      redactCredential(
-        error instanceof Error ? error.message : 'ZCode quota request failed',
-        credentials.apiKey
-      ),
-      'network',
-      credentials.authProvenance
-    )
+    return {
+      kind: 'transient',
+      reading: failed(
+        redactCredential(
+          error instanceof Error ? error.message : 'ZCode quota request failed',
+          credentials.apiKey
+        ),
+        'network',
+        credentials.authProvenance
+      )
+    }
   }
 
   if (!response.ok) {
+    const retryAfterMs =
+      response.status === 429 || response.status >= 500
+        ? parseUsageRetryAfterMs(response.headers.get('Retry-After'))
+        : null
     await cancelUnreadResponseBody(response)
-    return failed(
+    const retryAtMs = retryAfterMs !== null ? Date.now() + retryAfterMs : null
+    const reading = failed(
       `ZCode quota request failed (${response.status})`,
-      'server',
-      credentials.authProvenance
+      response.status === 429 ? 'rate-limited' : 'server',
+      credentials.authProvenance,
+      retryAtMs
     )
+    return {
+      kind: response.status === 429 || response.status >= 500 ? 'transient' : 'failed',
+      reading
+    }
   }
 
   let payload: Record<string, unknown> | null
   try {
     payload = readRecord(await response.json())
-  } catch {
-    return failed('Could not parse ZCode quota response', 'parse', credentials.authProvenance)
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return {
+        kind: 'failed',
+        reading: failed('Could not parse ZCode quota response', 'parse', credentials.authProvenance)
+      }
+    }
+    return {
+      kind: 'transient',
+      reading: failed(
+        redactCredential(
+          error instanceof Error ? error.message : 'ZCode quota request failed',
+          credentials.apiKey
+        ),
+        'network',
+        credentials.authProvenance
+      )
+    }
   }
   const data = readRecord(payload?.data)
   const code = payload?.code
@@ -213,43 +208,81 @@ async function fetchUsage(
   ) {
     const msg = payload?.msg
     const message = typeof msg === 'string' ? msg : 'Invalid ZCode quota response'
-    return failed(
-      redactCredential(message, credentials.apiKey),
-      'parse',
-      credentials.authProvenance
-    )
-  }
-
-  const limits = reported.filter((value): value is QuotaLimit => isRecord(value))
-  const planLimits = limits
-    .filter((limit) => limit.type === 'TOKENS_LIMIT' || limit.type === 'CREDIT_LIMIT')
-    .map(asWindow)
-    .filter((limit): limit is RateLimitWindow => limit !== null)
-    .sort((left, right) => left.windowMinutes - right.windowMinutes)
-  const session = planLimits.find((limit) => limit.windowMinutes === 300) ?? null
-  const weekly = planLimits.find((limit) => limit.windowMinutes === 10080) ?? null
-  const monthly = asWindow(limits.find((limit) => limit.type === 'TIME_LIMIT'))
-  if (!session && !weekly && !monthly) {
-    return failed(
-      'ZCode quota response contained no usable limits',
-      'parse',
-      credentials.authProvenance
-    )
-  }
-
-  return {
-    provider: 'zcode',
-    session,
-    weekly,
-    monthly,
-    planType: typeof data?.level === 'string' ? data.level : null,
-    updatedAt: Date.now(),
-    error: null,
-    status: 'ok',
-    usageMetadata: {
-      source: 'web',
-      credentialSource,
-      authProvenance: credentials.authProvenance
+    return {
+      kind: 'api-error',
+      code,
+      message,
+      reading: failed(
+        redactCredential(message, credentials.apiKey),
+        'parse',
+        credentials.authProvenance
+      )
     }
   }
+
+  const reading = mapZcodeQuotaLimits(
+    reported,
+    data ?? {},
+    credentialSource,
+    credentials.authProvenance
+  )
+  if (!reading) {
+    return {
+      kind: 'failed',
+      reading: failed(
+        'ZCode quota response contained no usable limits',
+        'parse',
+        credentials.authProvenance
+      )
+    }
+  }
+
+  return { kind: 'ok', reading }
+}
+
+async function fetchUsage(
+  credentials: ZcodeUsageCredentials,
+  credentialSource: string,
+  callerSignal?: AbortSignal
+): Promise<ProviderRateLimits> {
+  const signal = abortSignalWithTimeout(callerSignal, API_TIMEOUT_MS)
+  const cachedTeam = getCachedZcodeTeamScope(credentials.authProvenance)
+  let rejectedTeamScope: ZcodeTeamScope | null = null
+  let rejectedTeamReading: ProviderRateLimits | null = null
+  if (cachedTeam) {
+    const teamAttempt = await requestQuota(credentials, credentialSource, cachedTeam, signal)
+    if (teamAttempt.kind === 'ok') {
+      // Renew TTL on healthy reads so multi-project accounts don't restart discovery every 30m.
+      setCachedZcodeTeamScope(credentials.authProvenance, cachedTeam)
+      return teamAttempt.reading
+    }
+    if (signal.aborted || teamAttempt.kind === 'transient') {
+      return teamAttempt.reading
+    }
+    deleteCachedZcodeTeamScope(credentials.authProvenance)
+    rejectedTeamScope = cachedTeam
+    rejectedTeamReading = teamAttempt.reading
+  }
+
+  const personal = await requestQuota(credentials, credentialSource, null, signal)
+  if (personal.kind === 'ok') {
+    return personal.reading
+  }
+  if (
+    personal.kind !== 'api-error' ||
+    !isMissingPersonalCodingPlanError(personal.code, personal.message) ||
+    signal.aborted
+  ) {
+    return personal.reading
+  }
+
+  return resolveZcodeTeamQuotaFallback({
+    credentials,
+    signal,
+    rejectedTeamScope,
+    rejectedTeamReading,
+    requestScope: (scope) => requestQuota(credentials, credentialSource, scope, signal),
+    buildError: (message, failureKind, retryAtMs) =>
+      failed(message, failureKind, credentials.authProvenance, retryAtMs)
+  })
 }

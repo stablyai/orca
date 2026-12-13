@@ -1,3 +1,4 @@
+import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { holdStructuredMailSources } from '../observations/structured-agent-session-mail-sources'
 import {
@@ -40,7 +41,10 @@ type ReadContext = {
   sessions: Map<string, StructuredAgentSessionHostSession>
   serialize: <T>(id: string, task: () => Promise<T>) => Promise<T>
   seal: (id: string) => void
-  clientDelivery: Pick<StructuredAgentSessionClientDelivery, 'readCommandsSettled' | 'subscribers'>
+  clientDelivery: Pick<
+    StructuredAgentSessionClientDelivery,
+    'readCommandsSettled' | 'subscribers' | 'readChildWork' | 'backgroundWork'
+  >
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
   publishStatus: (id: string) => void
   runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'startFlights'>
@@ -241,6 +245,19 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       const { runtimeState, sessions } = context()
       return runtimeState.startFlights.has(id) || sessions.get(id)?.child?.phase === 'starting'
     },
+    hasRunningAgent: (agent: string): boolean => {
+      const { runtimeState, sessions, deps } = context()
+      const matches = (id: string) => {
+        const provider = deps.store.getConversation(id)?.provider
+        return !provider || optionCatalogAgent(provider) === optionCatalogAgent(agent)
+      }
+      for (const [id, session] of sessions) {
+        if (session.child && matches(id)) {
+          return true
+        }
+      }
+      return runtimeState.startFlights.startingSessionIds().some(matches)
+    },
     /** Its agent is attached, or a start is under way. */
     agentRunning: (id: string): boolean => {
       const { runtimeState, sessions } = context()
@@ -277,6 +294,12 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     /** A cancelled start's provider work, including releasing what it acquired, has ended. */
     startAttemptsEnded: (id: string) => context().runtimeState.startFlights.attemptsEnded(id),
     onSessionsHeld: (listener: () => void) => context().deps.store.onHeldChange(listener),
-    subscriberCount: (id: string) => context().clientDelivery.subscribers.subscriberCount(id)
+    subscriberCount: (id: string) => context().clientDelivery.subscribers.subscriberCount(id),
+    readChildWork: (id: string) => context().clientDelivery.readChildWork(id),
+    readBackgroundWork: (id: string) => context().clientDelivery.backgroundWork.read(id),
+    subscribeBackgroundWork: (
+      fn: Parameters<StructuredAgentSessionClientDelivery['backgroundWork']['subscribe']>[0],
+      id?: string
+    ) => context().clientDelivery.backgroundWork.subscribe(fn, id)
   }
 }

@@ -19,6 +19,7 @@ import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
 } from '../navigation/file-explorer-operation-owner'
+import { getFileExplorerDeletionEditors } from './file-explorer-deletion-editors'
 import {
   isMissingRuntimePathError,
   statRuntimePath
@@ -28,6 +29,7 @@ import { readWorktreeFileContent } from '@/runtime/files/reads/runtime-file-read
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { translate } from '@/i18n/i18n'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { appStoreActions } from '@/store/actions'
 
 type UseFileExplorerInlineInputParams = {
   activeWorktreeId: string | null
@@ -83,7 +85,14 @@ async function assertCreatedPathUnchanged(
     }
     throw error
   }
-  if (!unchanged) {
+  const state = useAppStore.getState()
+  if (
+    !unchanged ||
+    (kind === 'file' &&
+      getFileExplorerDeletionEditors(state, state.openFiles, path, context).some(
+        (file) => file.isDirty
+      ))
+  ) {
     throw new Error(
       translate(
         'components.toastFallbacks.undoCreateKeptContent',
@@ -104,8 +113,8 @@ export function useFileExplorerInlineInput({
   scrollRef,
   refreshDir
 }: UseFileExplorerInlineInputParams): UseFileExplorerInlineInputResult {
-  const toggleDir = useAppStore((s) => s.toggleDir)
-  const openFile = useAppStore((s) => s.openFile)
+  const toggleDir = appStoreActions.toggleDir
+  const openFile = appStoreActions.openFile
   const [inlineInput, setInlineInput] = useState<InlineInput | null>(null)
   const scrollFocusFrameRef = useRef<number | null>(null)
 

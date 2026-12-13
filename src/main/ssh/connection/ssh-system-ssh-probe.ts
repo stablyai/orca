@@ -1,3 +1,4 @@
+import { StringDecoder } from 'node:string_decoder'
 import type { ClientChannel } from 'ssh2'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { isOpenSshConfigBackedTarget } from '../system-transport/system-ssh-args'
@@ -70,6 +71,7 @@ export function waitForSystemSshProbe(
   return new Promise<void>((resolve, reject) => {
     let stdout = ''
     let stderr = ''
+    const stderrDecoder = new StringDecoder('utf8')
     let settled = false
     const cleanup = (): void => {
       clearTimeout(timeout)
@@ -91,12 +93,13 @@ export function waitForSystemSshProbe(
       stdout += data.toString('utf-8')
     }
     const onStderrData = (data: Buffer): void => {
-      stderr += data.toString('utf-8')
+      stderr += stderrDecoder.write(data)
     }
     const onError = (err: Error): void => {
       settle(() => reject(err))
     }
     const onClose = (code: number | null): void => {
+      stderr += stderrDecoder.end()
       settle(() => {
         if (!host.isCurrentAttempt()) {
           reject(createCancelledConnectAttemptError())

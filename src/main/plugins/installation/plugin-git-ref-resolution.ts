@@ -72,12 +72,23 @@ export function resolvePluginGitRefFromRemote(
     const tag = newestPluginVersionTag(refs.tags.keys())
     return tag ? { kind: 'latest-tag', ref: tag, commit: refs.tags.get(tag)! } : null
   }
-  const tagCommit = refs.tags.get(ref)
+  const tag = shortRefName(ref, 'refs/tags/')
+  const tagCommit = tag === null ? undefined : refs.tags.get(tag)
   if (tagCommit) {
     return { kind: 'tag', ref, commit: tagCommit }
   }
-  const branchCommit = refs.branches.get(ref)
+  const branch = shortRefName(ref, 'refs/heads/')
+  const branchCommit = branch === null ? undefined : refs.branches.get(branch)
   return branchCommit ? { kind: 'branch', ref, commit: branchCommit } : null
+}
+
+/** A bare name may be a tag or a branch; a full ref names only its own namespace, so it settles
+ *  which one wins when a branch and tag share a name. */
+function shortRefName(ref: string, namespace: 'refs/tags/' | 'refs/heads/'): string | null {
+  if (!ref.startsWith('refs/')) {
+    return ref
+  }
+  return ref.startsWith(namespace) ? ref.slice(namespace.length) : null
 }
 
 /** Commit SHA from `pluginGitResolveRefArgs` output, or null when missing or ambiguous. */

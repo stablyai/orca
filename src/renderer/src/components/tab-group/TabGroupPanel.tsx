@@ -3,7 +3,12 @@ import { useDroppable } from '@dnd-kit/core'
 import { useAppStore } from '../../store/index'
 import type { AppState } from '../../store/types'
 import { TabGroupHeaderStrip } from './panel/TabGroupHeaderStrip'
-import { tabGroupPaneFrameAttributes } from './panel/tab-group-frame'
+import {
+  ALL_OUTER_EDGES,
+  tabGroupOuterEdgeAttributes,
+  tabGroupPaneFrameAttributes,
+  type TabGroupEdgeTouch
+} from './panel/tab-group-frame'
 import { getTabPaneBodyDroppableId } from './drag/useTabDragSplit'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { tabGroupBodyAnchorName } from './retained-pane/tab-group-body-anchor'
@@ -30,10 +35,8 @@ import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
-/** The panel draws attached strips; external hosts provide their single strip in shell chrome. */
-export type TabGroupPanelTabStrip = 'attached' | 'external'
 
-type TabGroupBodyState = {
+export type TabGroupBodyState = {
   activeTabId: string | null
   activeTabEntityId: string | null
   activeTabContentType: TabContentType | null
@@ -113,7 +116,8 @@ export default function TabGroupPanel({
   isFocused,
   hasSplitGroups,
   isTopEdge = true,
-  tabStrip = 'attached',
+  isShellTopStrip = false,
+  outerEdges = ALL_OUTER_EDGES,
   markdownAnnotationsEnabled = true,
   reservedRightWidth,
   reserveClosedExplorerToggleSpace,
@@ -127,7 +131,8 @@ export default function TabGroupPanel({
   isFocused: boolean
   hasSplitGroups: boolean
   isTopEdge?: boolean
-  tabStrip?: TabGroupPanelTabStrip
+  isShellTopStrip?: boolean
+  outerEdges?: TabGroupEdgeTouch
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
   reservedRightWidth?: number
@@ -146,7 +151,6 @@ export default function TabGroupPanel({
   } = useAppStore((state) => selectBodyState(state, worktreeId, groupId))
   // Keep the strip mounted only while visible or while its quick-command dialog is open.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
-  const mountAttachedStrip = tabStrip === 'attached' && (isVisible || quickCommandEditorOpen)
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
   const bot = useBotForWorkspace(reserveClosedExplorerToggleSpace ? worktreeId : null)
 
@@ -226,13 +230,14 @@ export default function TabGroupPanel({
       onFocusCapture={focusGroup}
     >
       {/* Each visible split needs its own strip; hidden workspaces keep only a height-preserving spacer so body overlay anchors stay exact with zero strip subscriptions. */}
-      {tabStrip !== 'attached' ? null : mountAttachedStrip ? (
+      {isVisible || quickCommandEditorOpen ? (
         <TabGroupHeaderStrip
           groupId={groupId}
           worktreeId={worktreeId}
           isFocused={isFocused}
           hasSplitGroups={hasSplitGroups}
           isTopEdge={isTopEdge}
+          isShellTopStrip={isShellTopStrip}
           reservedRightWidth={reservedRightWidth}
           reserveClosedExplorerToggleSpace={reserveClosedExplorerToggleSpace}
           reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
@@ -245,17 +250,26 @@ export default function TabGroupPanel({
         />
       )}
 
-      {bot?.paused ? <BotPausedBanner bot={bot} /> : null}
+      {bot?.paused ? (
+        <BotPausedBanner
+          bot={bot}
+          {...tabGroupOuterEdgeAttributes(outerEdges, isTopEdge && !isShellTopStrip)}
+        />
+      ) : null}
       <div
         ref={setBodyRef}
         data-tab-group-body-id={groupId}
+        {...tabGroupOuterEdgeAttributes(
+          outerEdges,
+          (isTopEdge && !isShellTopStrip) || Boolean(bot?.paused)
+        )}
         data-translucent-tab-body={
           activeTabContentType === 'terminal' || (activeTabIsStructured && backdropActive)
             ? ''
             : undefined
         }
         data-worktree-id={worktreeId}
-        className="relative flex-1 min-h-0 overflow-hidden"
+        className="relative isolate flex-1 min-h-0 overflow-hidden"
         style={bodyAnchorStyle}
       >
         {/* Why: the empty anchor places the agent-sessions tip in terminal-area content. */}

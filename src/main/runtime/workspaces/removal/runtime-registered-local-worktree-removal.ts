@@ -11,8 +11,8 @@ import type {
 import { gateWorktreeRemovalOnArchiveHook } from '../../../workspaces/removal/worktree-archive-hook-gate'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { runHook, getEffectiveHooks } from '../../../workspace-hooks/hooks'
-import { getWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { runHook, getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
+import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { prepareRegisteredLocalWorktreeRemoval } from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 export { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
@@ -27,12 +27,16 @@ import {
   waitForWorktreeRemovalAcceptance
 } from '../../../workspaces/removal/worktree-background-removal'
 import { localBranchExists } from '../../../git/worktrees/removal/worktree-removal'
-import { normalizeLocalBranchRef } from '../../../git/worktrees/worktree-operation-options'
+import {
+  normalizeLocalBranchRef,
+  type VerifiedMergedBranchHead
+} from '../../../git/worktrees/worktree-operation-options'
 import { finishAlreadyRemovedLocalWorktree } from '../../../workspaces/removal/already-removed-local-worktree'
 import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { assertStoredWorktreeCompanionsClean } from '../task-folder/project-worktree-companion-cleanup'
+import type { CallerStopAcceptedFields } from './reply-before-caller-stop'
 
 // Keep the removal's own warning (a detached HEAD's recovery command) beside an archive-skip one.
 function withArchiveFields(
@@ -78,12 +82,14 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
   deleteBranch: boolean
+  verifiedMergedBranch?: VerifiedMergedBranchHead
   /** This removal archives the workspace rather than deleting it. */
   isArchive: boolean
   /** Legacy callers join accepted policy; explicit requests must match it. */
   requestedDeleteBranch?: boolean
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
-  stopPtys: () => Promise<void>
+  /** `accepted` is what an early reply to a caller inside the target reports (replyBeforeCallerStop). */
+  stopPtys: (accepted?: CallerStopAcceptedFields) => Promise<void>
   /** Runs after every refusal and the teardown, before any checkout file is deleted. */
   beforeCheckoutDelete?: (worktree: GitWorktreeInfo) => Promise<void>
   closeWatchers: (path: string) => Promise<void>
@@ -100,7 +106,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
-  const hooks = getEffectiveHooks(repo)
+  const hooks = await getEffectiveHooksAsync(repo)
   let warning: string | undefined
   // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
   const willCheckOrRunArchiveHook = Boolean(hooks?.scripts.archive && args.runHooks)
@@ -146,7 +152,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     args.force,
     getRepoExecutionHostId(repo)
   )
-  const linkedPaths = getWorktreeSharedLinkPaths(repo)
+  const linkedPaths = await getWorktreeSharedLinkPathsAsync(repo)
   // Always refresh the graph for archives or whenever an archive check/hook ran.
   const canReusePrelisted = !willCheckOrRunArchiveHook && !args.isArchive
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
@@ -180,10 +186,11 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       repoPath: repo.path,
       worktree: registeredWorktree,
       deleteBranch: args.deleteBranch,
+      verifiedMergedBranch: args.verifiedMergedBranch,
       localOptions,
       acquireWatcherRemoval: args.acquireWatcherRemoval,
       teardown: async () => {
-        await args.stopPtys()
+        await args.stopPtys(acceptedFields)
         await args.beforeCheckoutDelete?.(registeredWorktree)
       }
     })
@@ -206,7 +213,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     const gate = await args.acquireWatcherRemoval(canonicalPath)
     let accepted = false
     try {
-      await args.stopPtys()
+      await args.stopPtys(acceptedFields)
       if (args.beforeCheckoutDelete) {
         await guard.verify()
       }
@@ -267,6 +274,7 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
   | 'localOptions'
   | 'force'
   | 'deleteBranch'
+  | 'verifiedMergedBranch'
   | 'closeWatchers'
   | 'preserveBranchHead'
   | 'finishRemoval'

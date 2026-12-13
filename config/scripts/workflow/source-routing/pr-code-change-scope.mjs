@@ -80,6 +80,7 @@ const DEPENDENCY_ISOLATION_PREFIXES = [
 ]
 
 const MOBILE_WEB_APP_PREFIXES = [
+  '.github/actions/check-mobile-web-session/',
   '.github/scripts/prepare-ubuntu-apt.sh',
   'config/scripts/build-mobile-web-app',
   // Every file here feeds the page build (its plugins, chunking, manifest, verifier), so all of it.
@@ -103,6 +104,9 @@ const MOBILE_WEB_APP_PREFIXES = [
   'mobile/app/',
   'mobile/src/',
   'mobile/packages/',
+  // The session check's mock host.
+  'mobile/scripts/mock-server',
+  'mobile/scripts/mobile-lag-scenario.ts',
   'mobile/package.json',
   'mobile/pnpm-lock.yaml',
   'mobile/modules/orca-mobile-web-shell/',
@@ -287,8 +291,7 @@ const DESKTOP_IRRELEVANT_PREFIXES = [
 const STATIC_ANALYSIS_AUDIT_SCRIPTS = [
   'lint:js-plugins',
   'audit:code-quality:native',
-  'audit:code-quality:type-aware',
-  'audit:anti-slop'
+  'audit:code-quality:type-aware'
 ]
 
 // oxlint positional args name lint trees; --config consumes one value, other listed flags none.
@@ -457,16 +460,12 @@ function isPackageInput(file, prefixes) {
 export function isUnitTestSupportSource(file) {
   return (
     file === 'src/renderer/src/store/slices/editor/editor-slice-test-harness.ts' ||
-    file === 'src/renderer/src/store/slices/browser/browser-slice-test-harness.ts' ||
-    file === 'src/renderer/src/store/slices/linear/linear-slice-test-harness.ts' ||
     file ===
       'src/renderer/src/runtime/hosted-terminals/creation/testing/web-runtime-terminal-create.test-fixture.ts' ||
     file ===
       'src/renderer/src/runtime/sync-runtime-graph/testing/sync-runtime-graph-test-harness.ts' ||
     file ===
-      'src/renderer/src/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture.ts' ||
-    file ===
-      'src/renderer/src/components/native-chat/surfaces/integration/NativeChatStructuredSession.test-harness.tsx'
+      'src/renderer/src/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture.ts'
   )
 }
 

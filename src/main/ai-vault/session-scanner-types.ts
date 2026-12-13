@@ -82,6 +82,8 @@ export type AiVaultScanOptions = {
   executionHostId?: ExecutionHostId
   /** Search indexing reuses stats of quiet files between complete sweeps. */
   statCache?: SessionDiscoveryStatCache
+  /** Receives admitted sessions as they are parsed so callers can show results progressively. */
+  onSessionFound?: (session: AiVaultSession) => void
   signal?: AbortSignal
 }
 
@@ -100,6 +102,12 @@ export type FileWithMtime = {
   dev?: number
   ino?: number
   nlink?: number
+}
+
+/** Takes files past a scan's `limit` instead of keeping them; `settle` applies its backpressure. */
+export type UnlimitedOverflowSink = {
+  add(file: FileWithMtime): void
+  settle(): Promise<void>
 }
 
 /** Numeric change stamp persisted in cache and search index `size_bytes` columns. */
@@ -167,6 +175,8 @@ export type ResumableSessionParseState = {
   identity?(): TranscriptSessionIdentity | null
   clone(): ResumableSessionParseState
   touchFile(file: FileWithMtime): void
+  // JSON fold state a restarted scanner can resume from; absent where state is not plain data.
+  snapshot?(): unknown
   finalize(
     platform: NodeJS.Platform,
     options?: ResumableParseFinalizeOptions

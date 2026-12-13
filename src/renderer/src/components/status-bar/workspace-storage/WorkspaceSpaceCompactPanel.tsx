@@ -1,9 +1,8 @@
 import { useCallback } from 'react'
-import { HardDrive } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { useAppStore } from '../../../store/index'
 import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
-import { RESOURCE_ROW_CLS, ResourceRowLead } from '../resources/popover/resource-usage-metrics'
 import {
   getWorkspaceSpaceProgressLabel,
   getWorkspaceSpaceScanningFallbackLabel,
@@ -11,6 +10,7 @@ import {
 } from './workspace-space-format'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export function WorkspaceSpaceCompactPanel({
   onOpenFullPage
@@ -23,8 +23,8 @@ export function WorkspaceSpaceCompactPanel({
   const progress = useAppStore((state) => state.workspaceSpaceScanProgress)
   const scanError = useAppStore((state) => state.workspaceSpaceScanError)
   const isScanning = useAppStore((state) => state.workspaceSpaceScanning)
-  const refreshWorkspaceSpace = useAppStore((state) => state.refreshWorkspaceSpace)
-  const cancelWorkspaceSpaceScan = useAppStore((state) => state.cancelWorkspaceSpaceScan)
+  const refreshWorkspaceSpace = appStoreActions.refreshWorkspaceSpace
+  const cancelWorkspaceSpaceScan = appStoreActions.cancelWorkspaceSpaceScan
   const progressLabel = getWorkspaceSpaceProgressLabel(progress, t)
 
   const scan = useCallback((): void => {
@@ -84,16 +84,17 @@ export function WorkspaceSpaceCompactPanel({
         ? formatBytes(analysis.reclaimableBytes)
         : t('workspaceSpace.compact.notScanned', 'Not scanned')
 
-  // Why: one row in the footer's row style; the full status and scanned totals live in its tooltip.
   return (
-    <div className={RESOURCE_ROW_CLS}>
-      <ResourceRowLead level={0} icon={<HardDrive className="size-3" aria-hidden />}>
-        <span className="shrink-0">
-          {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.8ff597593d', 'Space')}
-        </span>
-        <span className="shrink-0 text-2xs text-muted-foreground">
-          {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.c361440dc0', 'Beta')}
-        </span>
+    <div className="flex items-center justify-between gap-2.5 rounded-lg border border-border/80 bg-foreground/[0.035] px-3 py-2.5 dark:bg-foreground/[0.045]">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="flex items-center gap-1.5">
+          <span className="truncate text-xs font-medium text-foreground">
+            {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.8ff597593d', 'Space')}
+          </span>
+          <span className="shrink-0 text-3xs font-medium text-muted-foreground">
+            {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.c361440dc0', 'Beta')}
+          </span>
+        </div>
         {/* Why: announce only finished states, in full sentences, never each progress tick. */}
         <span role="status" aria-live="polite" className="sr-only">
           {isScanning ? null : scanError ? (
@@ -108,9 +109,9 @@ export function WorkspaceSpaceCompactPanel({
           <TooltipTrigger asChild>
             <span
               tabIndex={0}
-              className="min-w-0 flex-1 truncate rounded-sm text-2xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="min-w-0 truncate rounded-sm text-2xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {shortStatus}
+              {scanError && !isScanning ? shortStatus : status}
             </span>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={6} className="max-w-[260px]">
@@ -132,23 +133,32 @@ export function WorkspaceSpaceCompactPanel({
             ) : null}
           </TooltipContent>
         </Tooltip>
-      </ResourceRowLead>
-      <div className="-mr-2 flex shrink-0 items-center">
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
         <Button
-          variant="ghost"
+          variant="secondary-pill"
           size="xs"
           onClick={isScanning ? cancelScan : scan}
           disabled={progress?.state === 'cancelling'}
         >
-          {isScanning
-            ? progress?.state === 'cancelling'
-              ? t('auto.components.status.bar.WorkspaceSpaceCompactPanel.5691353a21', 'Stopping')
-              : t('auto.components.status.bar.WorkspaceSpaceCompactPanel.2af2174d6d', 'Cancel')
-            : analysis
-              ? t('workspaceSpace.compact.rescan', 'Rescan')
-              : t('auto.components.status.bar.WorkspaceSpaceCompactPanel.0582df6d2e', 'Scan')}
+          {isScanning ? (
+            <>
+              <Loader2 className="size-3 animate-spin" aria-hidden />
+              {progress?.state === 'cancelling'
+                ? t('auto.components.status.bar.WorkspaceSpaceCompactPanel.5691353a21', 'Stopping')
+                : t('auto.components.status.bar.WorkspaceSpaceCompactPanel.2af2174d6d', 'Cancel')}
+            </>
+          ) : analysis ? (
+            t('workspaceSpace.compact.rescan', 'Rescan')
+          ) : (
+            t('auto.components.status.bar.WorkspaceSpaceCompactPanel.0582df6d2e', 'Scan')
+          )}
         </Button>
-        <Button variant="ghost" size="xs" onClick={onOpenFullPage}>
+        <Button
+          variant={analysis && !isScanning ? 'default' : 'secondary-pill'}
+          size="xs"
+          onClick={onOpenFullPage}
+        >
           {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.6a5dc3c61a', 'Review')}
         </Button>
       </div>

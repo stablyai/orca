@@ -1,6 +1,7 @@
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
+import { providerStderrDetail } from '../../provider-process/provider-stderr-tail'
 import { processEnvWithoutAgentSession } from '../../../shared/agent-launch/startup/parent-agent-session-env'
 import { stderrIndicatesMissingAppServer } from './codex-app-server-capability-signal'
 import {
@@ -59,7 +60,6 @@ export type CodexAppServerRpc = {
   notify: (method: string, params?: Record<string, unknown>) => void
 }
 
-const STDERR_DETAIL_MAX_CHARS = 400
 const CODEX_APP_SERVER_KILL_SITE = 'codex-app-server-session'
 
 /** Runs a bounded JSONL session; the POSIX supervisor also stops its group if Orca dies. */
@@ -269,7 +269,7 @@ async function runCodexAppServerSessionOnce<T>(
   }
 
   function stderrDetail(): string {
-    return managed.stderrTail().trim().slice(0, STDERR_DETAIL_MAX_CHARS)
+    return providerStderrDetail(managed.stderrTail())
   }
 
   function buildEarlyExitError(): Error {

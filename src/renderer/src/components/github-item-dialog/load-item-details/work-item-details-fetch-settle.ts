@@ -1,4 +1,5 @@
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import type { Translate } from '@/i18n/use-translate'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import {
   GitHubWorkItemTargetError,
@@ -134,7 +135,11 @@ export async function settleWorkItemDetailsFetch(
       ...(targetError ? { details: null, fetchedAt: 0 } : {}),
       ...(args.userAction
         ? {}
-        : { error: error ?? (prev.details ? undefined : WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE) })
+        : error
+          ? { error, errorCode: undefined }
+          : prev.details
+            ? { error: undefined, errorCode: undefined }
+            : { error: WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE, errorCode: 'unavailable' as const })
     })
     return { status: 'failed', error: error ?? WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE } as const
   }
@@ -143,6 +148,7 @@ export async function settleWorkItemDetailsFetch(
     details: result,
     pending: undefined,
     error: undefined,
+    errorCode: undefined,
     rereadOwed: undefined,
     fetchedAt: Date.now()
   })
@@ -188,7 +194,8 @@ export function startWorkItemDetailsFetch(
     details: previous?.details ?? null,
     fetchedAt: previous?.fetchedAt ?? 0,
     pending: inflight,
-    error: previous?.error
+    error: previous?.error,
+    errorCode: previous?.errorCode
   })
   const settled = settleWorkItemDetailsFetch({ ...options, detailsCacheKey: key, inflight })
   return {
@@ -239,4 +246,30 @@ export function getAcceptedWorkItemDetails({
     ...cachedDetails,
     comments: [...cachedDetails.comments, ...missing]
   }
+}
+
+export function resolveWorkItemDetailsError(
+  invalidOrRejected: boolean,
+  resource: GitHubWorkItemTarget | null,
+  details: GitHubWorkItemDetails | null,
+  cachedEntry: WorkItemDetailsCacheEntry | undefined,
+  t: Translate
+): string | null {
+  if (invalidOrRejected) {
+    return resource
+      ? new GitHubWorkItemTargetError(resource).message
+      : t(
+          'auto.components.GitHubItemDialog.unableToIdentifyItem',
+          'Unable to identify this GitHub item. Open it again from Tasks.'
+        )
+  }
+  if (details) {
+    return null
+  }
+  return cachedEntry?.errorCode === 'unavailable'
+    ? t(
+        'auto.components.GitHubItemDialog.unableToLoadDetails',
+        'Unable to load details for this GitHub item.'
+      )
+    : (cachedEntry?.error ?? null)
 }

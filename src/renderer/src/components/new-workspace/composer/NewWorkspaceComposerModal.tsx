@@ -36,6 +36,7 @@ import { useComposerHostedAddProject } from '../project-selection/use-composer-h
 import { useComposerState } from '@/hooks/useComposerState'
 import {
   composerAgentSetupAvailable,
+  composerFolderTarget,
   composerLaunchWorkspace,
   quickWorkspacePickerInputs
 } from '@/lib/workspace/creation/quick-workspace-agent-selection'
@@ -55,11 +56,11 @@ import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-r
 import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { appStoreActions } from '@/store/actions'
 
 export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
   const visible = useAppStore((s) => s.activeModal === 'new-workspace-composer')
   const modalData = useAppStore((s) => s.modalData as ComposerModalData | undefined)
-  const closeModal = useAppStore((s) => s.closeModal)
 
   if (!visible) {
     return null
@@ -72,7 +73,7 @@ export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
     )
   }
 
-  return <ComposerModalBody modalData={modalData ?? {}} onClose={closeModal} />
+  return <ComposerModalBody modalData={modalData ?? {}} onClose={appStoreActions.closeModal} />
 }
 
 function ComposerModalBody({
@@ -179,33 +180,32 @@ function QuickTabBody({
   const observation = useAgentMenuObservation(
     cardProps.agentRows?.target ?? null,
     active && Boolean(cardProps.agentRows),
-    cardProps.agentRows?.detectionTarget,
-    { wakeOnOpen: true }
+    cardProps.agentRows?.detectionTarget
   )
   // The rows' host list governs picks; until a paired server states it, preselect by this client's list.
-  const disabledTuiAgents = observation.preferences.disabledTuiAgents
+  const { disabledTuiAgents: hostDisabled } = observation.preferences
+  const disabled = observation.preferencesInherited ? settings?.disabledTuiAgents : hostDisabled
   // Pending discovery preserves the existing catalog fallback; current facts settle the default.
   const preferredQuickAgent = pickQuickWorkspaceAgent(
     settings?.defaultTuiAgent,
     cardProps.detectedAgentIds,
-    observation.preferencesInherited ? settings?.disabledTuiAgents : disabledTuiAgents,
+    disabled,
     offeredAgentIds,
     choicePending
   )
   // An explicit pick stays valid where it opens as a chat without its CLI.
-  const resolvedQuickAgentSelection = resolveQuickWorkspaceAgentSelection({
+  const { quickAgent, quickAgentOverride: override } = resolveQuickWorkspaceAgentSelection({
     quickAgentOverride,
     preferredQuickAgent,
     detectedAgentIds: cardProps.detectedAgentIds,
     offeredAgentIds,
     selectedChoiceUnresolved: Boolean(quickAgentOverride && choicePending(quickAgentOverride)),
-    disabledTuiAgents
+    disabledTuiAgents: hostDisabled
   })
-  if (resolvedQuickAgentSelection.quickAgentOverride !== quickAgentOverride) {
+  if (override !== quickAgentOverride) {
     // Repair invalid picks before children render an unavailable option.
-    setQuickAgentOverride(resolvedQuickAgentSelection.quickAgentOverride)
+    setQuickAgentOverride(override)
   }
-  const quickAgent = resolvedQuickAgentSelection.quickAgent
   const chipAgentIds =
     offeredAgentIds &&
     new Set([...offeredAgentIds, ...(quickAgent && choicePending(quickAgent) ? [quickAgent] : [])])
@@ -365,12 +365,13 @@ function QuickTabBody({
         nameInputRef={nameInputRef}
         quickAgent={quickAgent}
         agentPickerDraft={pickerDraft}
+        disabledTuiAgents={disabled}
         agentSetupDisabled={
           observation.model.state !== 'settled' ||
           !composerAgentSetupAvailable({
             executionHostId: composerExecutionHostId,
             hostCapabilities: observation.hostCapabilities,
-            folderTarget: isFolderWorkspaceTarget || launchWorkspace.kind === 'folder',
+            folderTarget: composerFolderTarget(isFolderWorkspaceTarget, launchWorkspace.kind),
             hostOnline: observation.hostOnline
           })
         }

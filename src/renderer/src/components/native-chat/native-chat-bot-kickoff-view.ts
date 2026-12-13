@@ -2,7 +2,7 @@
 import { createContext, useLayoutEffect, useMemo, useRef } from 'react'
 import type { Bot } from '../../../../shared/bot-types'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import { useBotForWorkspace } from '../bots/bot-workspace'
+import { useBotForChat, type BotChatHome } from '../bots/bot-workspace'
 import {
   nativeChatFirstScreen,
   nativeChatKickoffEnded,
@@ -41,10 +41,10 @@ export function useNativeChatBotKickoffView(
   messages: readonly NativeChatMessage[],
   session: KickoffSession,
   transport: NativeChatStructuredComposerTransport,
-  workspaceId: string | null,
+  home: BotChatHome | null,
   sessionId: string | null
 ): NativeChatBotKickoffView {
-  const bot = useBotForWorkspace(workspaceId)
+  const bot = useBotForChat(home)
   const latestTransport = useRef(transport)
   useLayoutEffect(() => {
     latestTransport.current = transport

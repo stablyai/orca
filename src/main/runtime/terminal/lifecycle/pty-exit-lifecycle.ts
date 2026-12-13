@@ -118,13 +118,13 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         exitPaneKeys.delete(paneKey)
       }
     }
+    const exitIncarnation = exitIncarnationId ?? pty?.incarnationId
+    const intentionalStops = this.intentionalPtyStops.claimExit(ptyId, exitIncarnation)
     if (processDeathCertified && exitPaneKeys.size > 0) {
       this.reconcileAgentStatusForEndedProcessFn?.(
         exitPaneKeys,
-        this.intentionalPtyStops
-          .claimExit(ptyId, exitIncarnationId ?? pty?.incarnationId)
-          .includes('reversible')
-          ? { ptyId, incarnationId: exitIncarnationId ?? pty?.incarnationId ?? undefined }
+        intentionalStops.includes('reversible')
+          ? { ptyId, incarnationId: exitIncarnation ?? undefined }
           : undefined
       )
     }
@@ -134,7 +134,8 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       `runtime:${this.runtimeId}:${this.getPtyLifecycleGeneration(ptyId)}`
     this.advancePtyLifecycleGeneration(ptyId)
     let retirement: Promise<void> | undefined
-    let preservesIntentionallyStoppedSurface = false
+    // Why all kinds: a sleep keeps its wake hint, and a restart's replacement takes the pane.
+    const preservesIntentionallyStoppedSurface = intentionalStops.length > 0
     try {
       const exactSurfaceByKey = new Map<
         string,
@@ -167,10 +168,6 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         addExactSurface(pty.worktreeId, recorded.tabId, parsedPaneKey.leafId)
       }
       const exactSurfaces = [...exactSurfaceByKey.values()]
-      // Why both kinds: a sleep keeps its wake hint, and a restart's replacement takes the pane.
-      preservesIntentionallyStoppedSurface =
-        this.intentionalPtyStops.claimExit(ptyId, exitIncarnationId ?? pty?.incarnationId).length >
-        0
       advertisedUrlWatcher.unbindPty(ptyId)
       this.mobileSubscribers.delete(ptyId)
       this.terminalViewSubscribers.clearSubscribers(ptyId)
@@ -215,6 +212,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       this.cancelPendingDriverMutations(ptyId)
       // Cold restore can reuse ids during delayed Enter; revoke it before it injects into a replacement.
       this.orchestrationMailboxNotifications.retirePty(ptyId)
+      this.clearDeferredWorkerAgentExit(ptyId)
       this.retireTerminalTurnStop(ptyId)
       // Repoint retained handle/pane mailbox pointers away from the retired session.
       for (const leaf of this.getLeavesForPty(ptyId)) {
@@ -229,8 +227,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         }
       }
 
-      if (this.terminalFitOverrides.has(ptyId)) {
-        this.terminalFitOverrides.delete(ptyId)
+      if (this.terminalFitOverrides.delete(ptyId)) {
         if (isOwnerPty(ptyId, pty)) {
           this.notifier?.terminalFitOverrideChanged(ptyId, 'desktop-fit', 0, 0)
         }
@@ -316,9 +313,12 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
     if (handle && !exitedSurfaces.some((surface) => surface.handle === handle)) {
       exitedSurfaces.push({ handle, paneKey: closedPane?.paneKey ?? this.paneOfPty(pty).paneKey })
     }
+    const isLocalPty = pty?.connectionId == null
     for (const surface of preservesAbnormalSshSurface ? [] : exitedSurfaces) {
       this.failActiveDispatchOnExit(surface.handle, surface.paneKey, exitCause, lastOutput, {
-        paneRespawning: options.paneRespawning === true && pty?.connectionId == null
+        paneRespawning: options.paneRespawning === true && isLocalPty,
+        replacedWithResume: intentionalStops.includes('replaced-resume') && isLocalPty,
+        processDeathCertified
       })
     }
     if (

@@ -7,38 +7,17 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { WslMoveOrchestratorUserAction } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
-import { addWslHostDistro } from '../sidebar/host-admission/wsl/add-wsl-host-distro'
-import { wslHostAddRefusalMessage } from '../sidebar/host-admission/wsl/wsl-host-failure-text'
-import { runWslDistroAsHost } from '../sidebar/project-admission/host-selection/wsl-host-offer-actions'
 import {
   wslBridgeChoiceRecorded,
   wslBridgeMovePrompts,
   type WslBridgeMovePrompt
 } from './wsl-bridge-move-prompt-eligibility'
 import { useWslBridgeOpenedDistros } from './wsl-bridge-opened-distros'
-import { openWslMoveDialogFor } from './wsl-move-entry'
 import { useWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
-import { findWslHostForDistro } from './wsl-move-scope-rows'
+import { useHoldWslSidebarAsk } from './wsl-sidebar-ask-order'
+import { moveWslBridgeDistro } from './wsl-bridge-move-distro'
 
 const EMPTY_LEGACY_IDS: readonly string[] = []
-
-/** Opens the existing move for the distro; a distro with no host yet is added first, as the add offer does. */
-async function moveDistro(distro: string): Promise<void> {
-  if (!findWslHostForDistro(useAppStore.getState().runtimeEnvironments, distro)) {
-    // The user's click is what may start it, as with the add-project offer's "Run as host".
-    const refusal = await runWslDistroAsHost(distro, {
-      readWslHostsSetting: () => isWslHostsSettingOn(useAppStore.getState().settings),
-      updateSettings: (updates) => useAppStore.getState().updateSettingsOrThrow(updates),
-      addWslHost: addWslHostDistro
-    })
-    if (refusal) {
-      toast.error(wslHostAddRefusalMessage(refusal))
-      return
-    }
-  }
-  openWslMoveDialogFor(distro)
-}
 
 async function recordChoice(
   distro: string,
@@ -64,13 +43,19 @@ async function recordChoice(
   }
 }
 
-function WslBridgeMovePromptCard({ prompt }: { prompt: WslBridgeMovePrompt }): React.JSX.Element {
+export function WslBridgeMovePromptCard({
+  prompt
+}: {
+  prompt: WslBridgeMovePrompt
+}): React.JSX.Element {
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
+  // Setting up a host can take a while: keep the slot so the card isn't swapped out mid-click.
+  useHoldWslSidebarAsk('wsl-move', busy)
   const { distro, projects } = prompt
   const move = (): void => {
     setBusy(true)
-    void moveDistro(distro).finally(() => setBusy(false))
+    void moveWslBridgeDistro(distro).finally(() => setBusy(false))
   }
   return (
     <section
@@ -99,7 +84,7 @@ function WslBridgeMovePromptCard({ prompt }: { prompt: WslBridgeMovePrompt }): R
           <p className="text-xs leading-snug text-muted-foreground">
             {t(
               'wslMove.bridgePrompt.waits',
-              "If something is still running in these projects, the move waits for it. Orca doesn't stop it for you."
+              "Projects with running work can't move until it ends. Orca won't stop it for you."
             )}
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -133,8 +118,11 @@ function WslBridgeMovePromptCard({ prompt }: { prompt: WslBridgeMovePrompt }): R
   )
 }
 
-/** Sidebar cards, one per distro whose bridge projects could move to its host. Mounted only while WSL hosts take new work. */
-export default function WslBridgeMovePrompts(): React.JSX.Element | null {
+/**
+ * Distros whose bridge projects could move to their host, before the registry's say; none unless
+ * WSL hosts take new work.
+ */
+export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[] {
   const repos = useAppStore((s) => s.repos)
   const folders = useAppStore(selectFolderWorkspaces)
   const statuses = useAppStore((s) => s.wslHostStatuses)
@@ -144,10 +132,10 @@ export default function WslBridgeMovePrompts(): React.JSX.Element | null {
   const opened = useWslBridgeOpenedDistros((s) => s.opened)
   const openedAt = useWslBridgeOpenedDistros((s) => s.openedAt)
   const [mountedAt] = useState(() => Date.now())
-  const prompts = useMemo(
+  return useMemo(
     () =>
       wslBridgeMovePrompts({
-        enabled: true,
+        enabled,
         recordsLoaded,
         records,
         repos,
@@ -157,16 +145,17 @@ export default function WslBridgeMovePrompts(): React.JSX.Element | null {
         openedDistros: opened,
         now: Math.max(mountedAt, openedAt)
       }),
-    [recordsLoaded, records, repos, folders, legacyIds, statuses, opened, mountedAt, openedAt]
-  )
-  if (prompts.length === 0) {
-    return null
-  }
-  return (
-    <>
-      {prompts.map((prompt) => (
-        <WslBridgeMovePromptCard key={prompt.distro} prompt={prompt} />
-      ))}
-    </>
+    [
+      enabled,
+      recordsLoaded,
+      records,
+      repos,
+      folders,
+      legacyIds,
+      statuses,
+      opened,
+      mountedAt,
+      openedAt
+    ]
   )
 }

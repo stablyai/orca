@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import {
   wslBridgeMovePrompts,
+  wslBridgeMovePromptsInRegistry,
   type WslBridgeMovePromptInput
 } from './wsl-bridge-move-prompt-eligibility'
 
@@ -54,6 +55,21 @@ describe('wslBridgeMovePrompts', () => {
     ).toEqual([])
   })
 
+  it('stays hidden for a WSL 1 distro, which the removal notice tells to convert', () => {
+    const registry = { registered: new Set(['ubuntu']), wsl1: new Set(['ubuntu']) }
+    expect(wslBridgeMovePromptsInRegistry(wslBridgeMovePrompts(input()), registry)).toEqual([])
+  })
+
+  it('stays hidden for a distro the registry no longer lists, once the registry was read', () => {
+    const prompts = wslBridgeMovePrompts(input())
+    const listing = (names: string[]) => ({ registered: new Set(names), wsl1: new Set<string>() })
+    expect(wslBridgeMovePromptsInRegistry(prompts, listing(['debian']))).toEqual([])
+    expect(wslBridgeMovePromptsInRegistry(prompts, listing(['ubuntu']))).toEqual([
+      { distro: 'Ubuntu', projects: 3 }
+    ])
+    expect(wslBridgeMovePromptsInRegistry(prompts, null)).toBe(prompts)
+  })
+
   it('stays hidden with the switch off', () => {
     expect(wslBridgeMovePrompts(input({ enabled: false }))).toEqual([])
   })
@@ -89,6 +105,20 @@ describe('wslBridgeMovePrompts', () => {
     }
     expect(wslBridgeMovePrompts(input({ records }))).toEqual([])
     expect(wslBridgeMovePrompts(input({ records, now: NOW + 1 }))).toHaveLength(1)
+  })
+
+  // A Restore leaves the record pending with the user's answer kept on it.
+  it("keeps the answer after a Restore: never after Don't ask again, Not now only once lapsed", () => {
+    const restored = (answer: WslMoveOrchestratorRecord['answer']) => ({
+      ubuntu: { ...parked('Ubuntu', { kind: 'pending' }), answer }
+    })
+    const declined = restored({ choice: 'not-asked' })
+    expect(
+      wslBridgeMovePrompts(input({ records: declined, now: Number.MAX_SAFE_INTEGER }))
+    ).toEqual([])
+    const notNow = restored({ choice: 'not-now', until: NOW + 1 })
+    expect(wslBridgeMovePrompts(input({ records: notNow }))).toEqual([])
+    expect(wslBridgeMovePrompts(input({ records: notNow, now: NOW + 1 }))).toHaveLength(1)
   })
 
   it("stays hidden after Don't ask again", () => {

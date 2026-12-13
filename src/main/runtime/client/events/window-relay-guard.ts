@@ -119,6 +119,7 @@ export const DESKTOP_CHANNEL_TABLE: Readonly<Record<string, DesktopChannelRow>> 
   'browser:pane-focus': { kind: 'notice', fields: ['worktreeId', 'browserPageId'] },
   'emulator:pane-focus': { kind: 'notice', fields: ['worktreeId'] },
   'ui:emulatorAutoAttach': { kind: 'act', fields: ['worktreeId'] },
+  'emulator:session-ended': { kind: 'notice', fields: ['worktreeId'] },
   'agentStatus:set': { kind: 'notice', fields: [] },
   'agentStatus:clear': { kind: 'notice', fields: [] },
   'agentStatus:migrationUnsupported': { kind: 'notice', fields: [] },
@@ -189,7 +190,6 @@ export function guardWindowRelays(raw: RuntimeNotifier, lists: WindowRelayLists)
   // A proxy, so a method `raw` lacks stays absent for the callers that test for it.
   return new Proxy(raw, {
     get(target, name, receiver) {
-      // oxlint-disable-next-line anti-slop/no-reflect-get -- Proxy `get` trap: only Reflect.get forwards a raw string|symbol key with the proxy receiver.
       const method: unknown = Reflect.get(target, name, receiver)
       if (typeof name !== 'string' || typeof method !== 'function' || name in Object.prototype) {
         return method

@@ -11,8 +11,11 @@ import { resolveDesktopAuthorizedPath } from '../access/local-file-access-resolu
 import { createSenderScopedRequestCancellations } from '../../renderer-requests/sender-scoped-request-cancellation'
 import { stopBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-stop'
 import { runBundledRipgrepTextSearch } from '../../../ripgrep/bundled-ripgrep-text-search'
+import { assertBundledRipgrepRootDistroRunning } from '../../../ripgrep/bundled-ripgrep-wsl-distro-gate'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
+
+const VALID_SEARCH_LANES = new Set(['sidebar', 'navigation', 'quick-open'])
 
 export function registerFilesystemContentSearchHandler(
   context: FilesystemHandlerContext,
@@ -32,12 +35,18 @@ export function registerFilesystemContentSearchHandler(
     ): Promise<SearchResult> => {
       const controller = searches.begin(event, args.requestToken)
       const signal = controller?.signal
-      const { requestToken: _requestToken, connectionId: _connectionId, ...options } = args
+      const {
+        requestToken: _requestToken,
+        connectionId: _connectionId,
+        searchLane,
+        ...options
+      } = args
       try {
         throwIfSignalAborted(signal)
         if (args.connectionId) {
           throw new SshHostNotServedError(args.connectionId)
         }
+        await assertBundledRipgrepRootDistroRunning(args.rootPath, store)
         const rootPath = await waitForPromiseWithSignal(
           resolveDesktopAuthorizedPath(args.rootPath, store),
           signal
@@ -48,7 +57,11 @@ export function registerFilesystemContentSearchHandler(
           args.rootPath,
           rootPath
         )
-        const searchKey = `${event.sender.id}:${rootPath}`
+        const lane =
+          typeof searchLane === 'string' && VALID_SEARCH_LANES.has(searchLane)
+            ? searchLane
+            : 'default'
+        const searchKey = `${event.sender.id}:${lane}:${rootPath}`
         const { wslDistro, wslDistroForOutput } = resolveBundledRipgrepWslRouting(
           rootPath,
           localGitOptions.wslDistro

@@ -167,7 +167,7 @@ async function createRestartHarness(input: {
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'queued next' }] },
         deliveryMode: 'queue'
       })
-      await journal.markQueueReopen(fence)
+      await journal.markQueueReopen(fence, 'restart')
     }
 
     const entry: StructuredAgentSessionRestartOfferSession = {

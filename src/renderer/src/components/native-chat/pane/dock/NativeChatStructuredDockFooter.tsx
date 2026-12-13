@@ -20,7 +20,6 @@ export function NativeChatStructuredDockFooter({
   botServerDown,
   hostOutage,
   install,
-  agentLabel,
   setupFailedInCard,
   composerStopControls,
   steerHead,
@@ -37,7 +36,6 @@ export function NativeChatStructuredDockFooter({
   install: Parameters<typeof NativeChatInstallSlot>[0]['install'] & {
     unavailableHint?: string
   }
-  agentLabel: string
   setupFailedInCard: boolean
   composerStopControls: Partial<ComposerProps>
   steerHead: ComposerProps['steerHead']
@@ -52,13 +50,7 @@ export function NativeChatStructuredDockFooter({
       {botServerDown && hostOutage ? (
         <BotServerOutageCard key={hostOutage.environmentId} outage={hostOutage} />
       ) : null}
-      {composerShown && (
-        <NativeChatInstallSlot
-          install={install}
-          agentLabel={agentLabel}
-          inCard={setupFailedInCard}
-        />
-      )}
+      {composerShown && <NativeChatInstallSlot install={install} inCard={setupFailedInCard} />}
       {composerShown ? (
         <NativeChatComposer
           ref={composerRef}

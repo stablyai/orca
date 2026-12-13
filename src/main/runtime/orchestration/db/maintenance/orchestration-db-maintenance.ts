@@ -5,7 +5,10 @@ import {
   type OrchestrationCheckpointThread
 } from './orchestration-checkpoint-thread'
 import type { RunPartyLiveness } from './settled-run-retirement'
+import type { BotItemDispatchHoldsReader } from './settled-run-retirement-holds'
 import { removeConversionLeftovers } from './orchestration-db-incremental-conversion'
+
+export type { BotItemDispatchHoldsReader }
 
 const MINUTE = 60_000
 const STARTUP_SHRINK_DELAY_MS = 10_000
@@ -56,7 +59,8 @@ export class OrchestrationDbMaintenance {
     private readonly chatIsReadable: (dispatchId: string) => boolean,
     private readonly runPartyLiveness: RunPartyLiveness,
     private readonly filename?: string,
-    sharedCheckpoints?: OrchestrationCheckpointThread
+    sharedCheckpoints?: OrchestrationCheckpointThread,
+    private readonly botItemDispatchHolds?: () => BotItemDispatchHoldsReader | undefined
   ) {
     if (sharedCheckpoints) {
       this.checkpoints = sharedCheckpoints
@@ -186,8 +190,13 @@ export class OrchestrationDbMaintenance {
   private async retireSettledRuns(): Promise<boolean> {
     const [
       { deleteExpiredOrchestrationRows, EXPIRED_ROW_SWEEPS, listRetiredRunCandidates },
-      { retireSettledRun }
-    ] = await Promise.all([import('./settled-run-retention'), import('./settled-run-retirement')])
+      { retireSettledRun },
+      { retireSettledRunWithHolds }
+    ] = await Promise.all([
+      import('./settled-run-retention'),
+      import('./settled-run-retirement'),
+      import('./settled-run-retirement-holds')
+    ])
     if (this.stopped.signal.aborted) {
       return false
     }
@@ -199,27 +208,17 @@ export class OrchestrationDbMaintenance {
         return false
       }
       for (const runId of page.candidates) {
-        const steps = retireSettledRun(db, runId, this.runPartyLiveness)
-        for (let done = false; !done;) {
-          const step = await this.slice(() => {
-            try {
-              return steps.next().done === true
-            } catch (error) {
-              // One Run that cannot go must not hold back the others; the next pass retries it.
-              console.warn('[orchestration] settled Run retention failed', { runId, error })
-              return true
-            }
-          })
-          if (step === undefined) {
-            try {
-              // Stopped mid-Run: closing the steps ends the Run's write watch.
-              steps.return(false)
-            } catch {
-              // A database closed since took its watch with it.
-            }
-            return false
-          }
-          done = step
+        const outcome = await retireSettledRunWithHolds({
+          db,
+          runId,
+          liveness: this.runPartyLiveness,
+          startSteps: (liveness) => retireSettledRun(db, runId, liveness),
+          holds: this.botItemDispatchHolds?.(),
+          slice: (step) => this.slice(step),
+          isStopped: () => this.stopped.signal.aborted
+        })
+        if (outcome === 'stopped') {
+          return false
         }
       }
       after = page.next

@@ -6,6 +6,8 @@ import {
 import { agentCliUpdateDefinition } from './agent-cli-update-agents'
 
 const SELF_UPDATE = { runnable: true, args: ['update'] }
+const claude = agentCliUpdateDefinition('claude')
+const STABLE_CASK = '/opt/homebrew/Caskroom/claude-code/2.1.326/claude'
 
 describe('claude update plan', () => {
   it.each([
@@ -13,8 +15,8 @@ describe('claude update plan', () => {
       '/opt/homebrew/Caskroom/claude-code@latest/2.1.330/claude',
       { runnable: false, command: 'brew upgrade --cask claude-code@latest' }
     ],
-    // The stable cask lags the latest channel Orca compares against.
-    ['/opt/homebrew/Caskroom/claude-code/2.1.323/claude', SELF_UPDATE],
+    // `claude update` only reports whether a Homebrew install is current.
+    [STABLE_CASK, { runnable: false, command: 'brew upgrade --cask claude-code' }],
     // A mise shim on PATH resolves into mise's own keg.
     ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', SELF_UPDATE],
     [
@@ -22,7 +24,27 @@ describe('claude update plan', () => {
       { runnable: false, command: 'winget upgrade Anthropic.ClaudeCode' }
     ]
   ])('%s', (realPath, plan) => {
-    expect(agentCliUpdateDefinition('claude').plan('2.1.323', realPath)).toEqual(plan)
+    expect(claude.plan('2.1.323', realPath)).toEqual(plan)
+  })
+})
+
+describe('claude release source', () => {
+  it.each([
+    ['/nvm/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe', { kind: 'claude-npm' }],
+    [
+      'C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe',
+      { kind: 'claude-npm' }
+    ],
+    ['/Users/a/.local/share/claude/versions/2.1.339', { kind: 'claude' }],
+    ['C:\\Users\\a\\.local\\bin\\claude.exe', { kind: 'claude' }],
+    // A cask install compares with the version its cask serves.
+    [STABLE_CASK, { kind: 'homebrew-cask', cask: 'claude-code' }],
+    [
+      '/opt/homebrew/Caskroom/claude-code@latest/2.1.332/claude',
+      { kind: 'homebrew-cask', cask: 'claude-code@latest' }
+    ]
+  ])('%s', (realPath, source) => {
+    expect(claude.latest('2.1.332', realPath)).toEqual(source)
   })
 })
 
@@ -72,5 +94,63 @@ describe('manual updates clients read from host plans', () => {
     expect(manual('kimi', '1.9.0', '/Users/a/.local/bin/kimi')).toEqual({
       command: 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash'
     })
+  })
+})
+
+describe('cursor and grok unified CLI release sources', () => {
+  it.each([
+    [
+      'cursor',
+      '2.0.15',
+      '/Users/a/.grok/downloads/agent-host-2.0.15-macos-aarch64',
+      { kind: 'grok-unified' }
+    ],
+    ['cursor', '2.0.15', 'C:\\Users\\a\\.local\\bin\\cursor-agent.exe', { kind: 'grok-unified' }],
+    [
+      'cursor',
+      '0.1.7567',
+      '/Users/a/.grok/downloads/agent-host-0.1.7567-linux-x86_64',
+      { kind: 'grok-unified' }
+    ],
+    [
+      'cursor',
+      '2026.12.04',
+      '/Users/a/.local/share/cursor-agent/versions/2026.12.04-3564be9/cursor-agent',
+      { kind: 'acp-registry', id: 'cursor' }
+    ],
+    [
+      'grok',
+      '2.0.15',
+      '/Users/a/.grok/downloads/agent-host-2.0.15-macos-aarch64',
+      { kind: 'grok-unified' }
+    ],
+    [
+      'grok',
+      '2.0.15',
+      'C:\\Users\\a\\.grok\\bin\\grok.exe',
+      { kind: 'grok-unified', fallbackNpm: '@xai-official/grok' }
+    ],
+    ['grok', '1.0.106', '/Users/a/.grok/bin/grok', { kind: 'npm', package: '@xai-official/grok' }],
+    [
+      'grok',
+      '2.0.0',
+      '/usr/local/lib/node_modules/@xai-official/grok/bin/grok',
+      { kind: 'npm', package: '@xai-official/grok' }
+    ],
+    [
+      'grok',
+      '2.0.0',
+      '/opt/homebrew/bin/grok',
+      { kind: 'grok-unified', fallbackNpm: '@xai-official/grok' }
+    ]
+  ] as const)('%s %s at %s', (agent, installed, realPath, expected) => {
+    expect(agentCliUpdateDefinition(agent).latest(installed, realPath)).toMatchObject(expected)
+  })
+
+  it('strips calendar commit hashes while preserving unified semver prereleases', () => {
+    const parse = agentCliUpdateDefinition('cursor').parseVersion!
+    expect(parse('2026.12.04-3564be9')).toBe('2026.12.04')
+    expect(parse('grok 2.0.15 (f5c6f2a85b5a, public 1.0.106) [unified]')).toBe('2.0.15')
+    expect(parse('grok 2.0.18-alpha.1 (abc123, public 1.0.106) [unified]')).toBe('2.0.18-alpha.1')
   })
 })
