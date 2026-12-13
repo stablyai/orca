@@ -1,17 +1,20 @@
+import { matchesAppQuery } from '@/components/bots/apps/bot-app-catalog'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 
-export function matchesMcpServer(term: string, name: string, url?: string | null): boolean {
-  if (name.toLowerCase().includes(term)) {
-    return true
-  }
+export function matchesMcpServer(
+  query: string,
+  name: string,
+  url?: string | null,
+  title = ''
+): boolean {
   // Never search URL credentials, query parameters or fragments.
   const address = url && URL.parse(url)
-  return (
-    !!address &&
-    (address.protocol === 'https:' || address.protocol === 'http:') &&
-    (address.origin + address.pathname).toLowerCase().includes(term)
-  )
+  const endpoint =
+    address && (address.protocol === 'https:' || address.protocol === 'http:')
+      ? address.origin + address.pathname
+      : ''
+  return matchesAppQuery(query, name, title, endpoint)
 }
 
 export function McpServerSearch({
@@ -33,6 +36,13 @@ export function McpServerSearch({
       placeholder={label}
       value={query}
       onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && query) {
+          event.preventDefault()
+          event.stopPropagation()
+          onChange('')
+        }
+      }}
     />
   )
 }
