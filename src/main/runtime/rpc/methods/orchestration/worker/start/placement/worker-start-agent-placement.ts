@@ -70,6 +70,7 @@ type WorkerAgentPlacementArgs = {
   }
   effects: WorkerEffect[]
   resources: WorkerStartResources
+  onSetup?: (setup: WorkerSetupReceipt) => void
   /** Attributes a throw to the step that was running, the way the caller's own stages do. */
   onStage: (stage: string) => void
   /** A follow-up continuing a worker; a closed one is brought back in place of a launch. */
@@ -209,6 +210,7 @@ async function launchWorkerAgent(
             ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
             effects: args.effects
           })
+          args.onSetup?.(created.setupReceipt)
           return {
             worktreeId: created.worktree.id,
             startupTerminalHandle: created.terminalHandle,
@@ -230,6 +232,12 @@ async function launchWorkerAgent(
       )
     })
   } catch (error) {
+    args.db.recordWorkerStage({
+      dispatchId: args.dispatchId,
+      stage: args.db.getWorkerDispatch(args.dispatchId)!.stage,
+      effects: args.effects,
+      residualResources: args.effects
+    })
     // The caller only sees a returned placement, so a session made before this throw is ours.
     await tearDownFailedWorkerStart({
       runtime: args.runtime,

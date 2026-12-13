@@ -47,11 +47,13 @@ export function workerSurfaceFactory(
       dispatchId: args.dispatchId,
       stage: 'terminal_creating',
       worktreeId,
-      effects: args.effects
+      effects: args.effects,
+      residualResources: args.effects
     })
   }
   return {
     createStructuredSession: async ({ worktreeId }) => {
+      recordSurfaceStage(worktreeId)
       if (args.resources.pendingSkill) {
         const resolved = await resolveWorkerStartResources({
           runtime: args.runtime,
@@ -63,7 +65,6 @@ export function workerSurfaceFactory(
         args.resources.skill = resolved.skill
         delete args.resources.pendingSkill
       }
-      recordSurfaceStage(worktreeId)
       const dispatch = args.db.getDispatchContextById(args.dispatchId)
       const session = await createStructuredWorkerSessionForWorktree({
         runtime: args.runtime,

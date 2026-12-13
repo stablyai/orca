@@ -1,3 +1,4 @@
+import { applyStructuredChatWorkspaceTrust } from '../../../../agent-launch/trust/agent-workspace-trust-spawn'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { resolveStructuredWorkerIdentityForSession } from './structured-worker-authority'
 import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -50,5 +51,15 @@ export function workerSessionAccountId(
       : undefined
   } catch {
     return undefined
+  }
+}
+
+export async function preparePinnedWorkerWorkspaceTrust(
+  provider: string,
+  codexHome: string,
+  options: Omit<Parameters<typeof applyStructuredChatWorkspaceTrust>[1], 'codexHome'>
+): Promise<void> {
+  if (provider === 'codex') {
+    await applyStructuredChatWorkspaceTrust('codex', { ...options, codexHome })
   }
 }
