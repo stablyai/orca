@@ -61,4 +61,15 @@ describe('resolvePlainFolderTaskRootPath', () => {
       branchName: 'UI-UX-fix'
     })
   })
+
+  it('keeps CJK in branch names while folders stay ASCII-folded', async () => {
+    await expect(resolveTaskNames('feature/123_搜索优化')).resolves.toEqual({
+      folder: 'feature-123_',
+      branchName: 'feature/123_搜索优化'
+    })
+    await expect(resolveTaskNames('feature/124_新增导出功能')).resolves.toEqual({
+      folder: 'feature-124_',
+      branchName: 'feature/124_新增导出功能'
+    })
+  })
 })

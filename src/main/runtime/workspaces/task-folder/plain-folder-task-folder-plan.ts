@@ -31,7 +31,8 @@ function sanitizeBranchName(raw: string, fallback: string): string {
   const cleaned = foldLatinAccents(raw)
     .trim()
     .replaceAll(/\s+/g, '-')
-    .replaceAll(/[^a-zA-Z0-9._/-]+/g, '-')
+    // Git refs accept Unicode letters, so branch names keep them (folders stay ASCII-folded).
+    .replaceAll(/[^\p{L}\p{M}\p{N}._/-]+/gu, '-')
     .split('/')
     .map((segment) => finishWorktreeNameSegment(segment, process.platform))
     .filter(Boolean)
