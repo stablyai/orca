@@ -29,6 +29,7 @@ describe('sidebar update pill performance', () => {
     vi.restoreAllMocks()
   })
 
+  // #66391: a hidden pill scanned retained CLI hosts on every store publication.
   it('skips retained run and offer probes on unrelated writes and resumes on map replacement', () => {
     vi.useFakeTimers()
     vi.setSystemTime(200_000_000)
