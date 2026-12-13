@@ -58,6 +58,8 @@ type BotRowProps = {
   onOpen: () => void
   /** The fold toggle for a bot with workspaces. */
   fold?: BotRowFold | null
+  /** A chat row listed under it shows an unread dot, so this row leaves its own off. */
+  unreadListed?: boolean
   /** The Bots section's reorder: this row is where a drag starts. */
   dragHandle?: boolean
   beginRename?: boolean
@@ -70,6 +72,7 @@ export function BotRow({
   isActive,
   onOpen,
   fold = null,
+  unreadListed = false,
   dragHandle = false,
   beginRename = false,
   onBeginRenameConsumed
@@ -113,6 +116,7 @@ export function BotRow({
         // The badge alone says it: its tip names the limit and when it resumes.
         stopTip={!offline && limit ? usageLimitStopBadgeTip(t, limit.stop, now, intlLocale) : null}
         isUnread={isUnread}
+        unreadDot={isUnread && !unreadListed}
         isActive={isActive || opening}
         expanded={fold ? !fold.folded : undefined}
         dimmed={bot.paused || offline}

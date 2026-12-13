@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
@@ -193,6 +193,8 @@ export function BotSidebarEntry({
       toggleCollapsedGroup(groupKey)
     }
   }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup])
+  const listsUnderRow = botListsUnderRow({ folded, hostDown: offline })
+  const [unreadListed, setUnreadListed] = useState(false)
   return (
     <BotSidebarDragFrame id={botSidebarEntryKey(bot)} drag={frameDrag}>
       <BotRow
@@ -200,6 +202,7 @@ export function BotSidebarEntry({
         home={home}
         isActive={isActive}
         onOpen={onOpen}
+        unreadListed={listsUnderRow && unreadListed}
         dragHandle={drag !== undefined && !offline}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
@@ -216,7 +219,7 @@ export function BotSidebarEntry({
         }
       />
       {/* Folded, the bot reads nothing from its host. */}
-      {!botListsUnderRow({ folded, hostDown: offline }) ? null : (
+      {!listsUnderRow ? null : (
         <div
           className={cn(
             // Nested workspace rows' spacing, so a selected row's highlight clears its neighbours.
@@ -237,6 +240,7 @@ export function BotSidebarEntry({
             activeLine={activeLine}
             lineLive={lineLive}
             onFoldBot={() => toggleCollapsedGroup(groupKey)}
+            onUnreadListed={setUnreadListed}
             onOpen={onOpen}
           />
         </div>
@@ -255,6 +259,7 @@ function BotSidebarList({
   activeLine,
   lineLive,
   onFoldBot,
+  onUnreadListed,
   onOpen
 }: {
   bot: Bot
@@ -265,6 +270,7 @@ function BotSidebarList({
   activeLine: Worktree | undefined
   lineLive: BotLineLive
   onFoldBot: () => void
+  onUnreadListed: (listed: boolean) => void
   onOpen: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -302,6 +308,7 @@ function BotSidebarList({
         onStep={setChatSteps}
         showOlder={showOlderChats}
         onToggleOlder={toggleOlderChats}
+        onUnreadListed={onUnreadListed}
         onOpen={onOpen}
       />
     )
