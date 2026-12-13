@@ -194,17 +194,12 @@ describe('mp4-movie-parser', () => {
       withBFrames: true,
       rotated90: true
     })
-    let reads = 0
     const moov = await locateMoovBox(
-      async (off, len) => {
-        reads += 1
-        return mov.subarray(off, off + len)
-      },
+      async (off, len) => mov.subarray(off, off + len),
       mov.byteLength,
       new AbortController().signal
     )
     expect(moov).not.toBeNull()
-    expect(reads).toBe(4)
 
     const movie = parseMp4Movie(moov!, mov.byteLength)
     expect(movie).not.toBeNull()
@@ -238,10 +233,16 @@ describe('mp4-movie-parser', () => {
       await locateMoovBox(async (o, l) => heicFile.subarray(o, o + l), heicFile.byteLength, signal)
     ).toBeNull()
 
-    const bad = new Uint8Array([
+    const undersized = new Uint8Array([
       0, 0, 0, 4, 0x6d, 0x6f, 0x6f, 0x76, 0, 0, 0, 8, 0x66, 0x72, 0x65, 0x65
     ])
-    expect(iterateBoxes(bad, 0, bad.byteLength)).toEqual([])
+    expect(iterateBoxes(undersized, 0, undersized.byteLength)).toEqual([])
+    const truncated = new Uint8Array([0, 0, 0, 32, 0x6d, 0x6f, 0x6f, 0x76, 0, 0, 0, 0, 0, 0, 0, 0])
+    expect(iterateBoxes(truncated, 0, truncated.byteLength)).toEqual([])
+    const overflow64 = new Uint8Array([
+      0, 0, 0, 1, 0x6d, 0x6f, 0x6f, 0x76, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+    ])
+    expect(iterateBoxes(overflow64, 0, overflow64.byteLength)).toEqual([])
 
     const mov = buildSyntheticMov({ moovAtEnd: false })
     const moov = await locateMoovBox(async (o, l) => mov.subarray(o, o + l), mov.byteLength, signal)

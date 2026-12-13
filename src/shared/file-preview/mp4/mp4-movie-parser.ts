@@ -105,16 +105,15 @@ function parseTrack(
   if (!timescale || duration === null || !edit || !stsd || stsd.end - stsd.dataStart < 16) {
     return null
   }
-  const entries =
+  const entry0 =
     view.getUint32(stsd.dataStart + 4, false) >= 1
-      ? iterateBoxes(bytes, stsd.dataStart + 8, stsd.end)
-      : []
-  const parsedEntry =
-    entries.length > 0
-      ? kind === 'video'
-        ? parseVideoSampleEntry(bytes, entries[0]!)
-        : parseAudioSampleEntry(bytes, entries[0]!)
-      : null
+      ? iterateBoxes(bytes, stsd.dataStart + 8, stsd.end)[0]
+      : undefined
+  const parsedEntry = entry0
+    ? kind === 'video'
+      ? parseVideoSampleEntry(bytes, entry0)
+      : parseAudioSampleEntry(bytes, entry0)
+    : null
   const table = parsedEntry ? parseTrackSampleTable(bytes, view, stbl, kind, fileSize, edit) : null
   if (!parsedEntry || !table) {
     return null
@@ -141,18 +140,19 @@ export function parseMp4Movie(moovBytes: Uint8Array, fileSize: number): Mp4Movie
     return null
   }
   const children = iterateBoxes(moovBytes, moov.dataStart, moov.end)
-  if (children.some((b) => b.type === 'mvex')) {
+  if (
+    children.length === 0 ||
+    children.at(-1)!.end !== moov.end ||
+    children.some((b) => b.type === 'mvex')
+  ) {
     return null
   }
   const mvhd = children.find((b) => b.type === 'mvhd')
-  if (!mvhd || mvhd.end - mvhd.dataStart < 24) {
+  const mvhdVer = mvhd && mvhd.end - mvhd.dataStart >= 1 ? moovBytes[mvhd.dataStart]! : -1
+  if (!mvhd || mvhd.end - mvhd.dataStart < (mvhdVer === 1 ? 32 : 24)) {
     return null
   }
   const view = new DataView(moovBytes.buffer, moovBytes.byteOffset, moovBytes.byteLength)
-  const mvhdVer = moovBytes[mvhd.dataStart]!
-  if (mvhdVer === 1 && mvhd.end - mvhd.dataStart < 32) {
-    return null
-  }
   const timescale = view.getUint32(mvhd.dataStart + (mvhdVer === 1 ? 20 : 12), false)
   const duration =
     mvhdVer === 1
@@ -164,10 +164,8 @@ export function parseMp4Movie(moovBytes: Uint8Array, fileSize: number): Mp4Movie
   let video: Mp4Track | null = null
   let audio: Mp4Track | null = null
   for (const child of children) {
-    if (child.type !== 'trak') {
-      continue
-    }
-    const parsed = parseTrack(moovBytes, child, timescale, fileSize)
+    const parsed =
+      child.type === 'trak' ? parseTrack(moovBytes, child, timescale, fileSize) : 'skip'
     if (parsed === 'skip') {
       continue
     }
@@ -195,104 +193,124 @@ export function parseMp4Movie(moovBytes: Uint8Array, fileSize: number): Mp4Movie
   }
 }
 
+function tickLessThan(aTick: number, aScale: number, bTick: number, bScale: number): boolean {
+  return BigInt(Math.round(aTick)) * BigInt(bScale) < BigInt(Math.round(bTick)) * BigInt(aScale)
+}
+
+function trackEndSec(track: Mp4Track, end: number): number {
+  return end < track.sampleCount
+    ? track.sampleDts[end]! / track.timescale
+    : (track.sampleDts[end - 1]! + track.sampleDurations[end - 1]!) / track.timescale
+}
+
 /** Splits the movie into byte-bounded, keyframe-indexed segments for instant startup and seeking. */
 export function planMp4Segments(movie: Mp4Movie): Mp4Segment[] {
   const { video, audio } = movie
   const segments: Mp4Segment[] = []
   if (video) {
+    if (video.keyframes.length > 0 && video.keyframes[0] !== 0) {
+      return []
+    }
     const keyframeSet = video.keyframes.length > 0 ? new Set(video.keyframes) : null
     let audioCursor = 0
     let sample = 0
     let currentKeyframeSeg = 0
     while (sample < video.sampleCount) {
       const segIndex = segments.length
-      const startsWithKeyframe = keyframeSet === null || sample === 0 || keyframeSet.has(sample)
+      const startsWithKeyframe = keyframeSet === null || keyframeSet.has(sample)
       if (startsWithKeyframe) {
         currentKeyframeSeg = segIndex
       }
       const isFirst = segIndex === 0
+      // Soft byte/duration budget: always include at least one sample so large 4K keyframes still stream.
       const maxBytes = isFirst ? FIRST_SEGMENT_MAX_BYTES : SEGMENT_MAX_BYTES
       const maxDurSec = isFirst ? FIRST_SEGMENT_MIN_DURATION_SEC : SEGMENT_MAX_DURATION_SEC
       const startSec = video.sampleDts[sample]! / video.timescale
       let bytes = 0
+      let audioEnd = audioCursor
       let end = sample
       while (end < video.sampleCount) {
         if (end > sample && keyframeSet !== null && keyframeSet.has(end)) {
           break
         }
-        const nextBytes = bytes + video.sampleSizes[end]!
+        let nextBytes = bytes + video.sampleSizes[end]!
+        let nextAudioEnd = audioEnd
+        if (audio) {
+          const cutTick = end + 1 < video.sampleCount ? video.sampleDts[end + 1]! : null
+          while (
+            nextAudioEnd < audio.sampleCount &&
+            (cutTick === null ||
+              tickLessThan(
+                audio.sampleDts[nextAudioEnd]!,
+                audio.timescale,
+                cutTick,
+                video.timescale
+              ))
+          ) {
+            nextBytes += audio.sampleSizes[nextAudioEnd++]!
+          }
+        }
         const durSec =
           (video.sampleDts[end]! + video.sampleDurations[end]!) / video.timescale - startSec
-        if (end > sample && (nextBytes > maxBytes || durSec > maxDurSec)) {
-          if (!isFirst || nextBytes > maxBytes || durSec >= FIRST_SEGMENT_MIN_DURATION_SEC) {
-            break
-          }
+        if (
+          end > sample &&
+          (nextBytes > maxBytes ||
+            (durSec > maxDurSec && (!isFirst || durSec >= FIRST_SEGMENT_MIN_DURATION_SEC)))
+        ) {
+          break
         }
         bytes = nextBytes
+        audioEnd = nextAudioEnd
         end += 1
-      }
-      const endSec =
-        end < video.sampleCount ? video.sampleDts[end]! / video.timescale : movie.durationSec
-      const audioStart = audioCursor
-      if (audio) {
-        if (end >= video.sampleCount) {
-          audioCursor = audio.sampleCount
-        } else {
-          const endAudioDts = endSec * audio.timescale
-          while (audioCursor < audio.sampleCount && audio.sampleDts[audioCursor]! < endAudioDts) {
-            audioCursor += 1
-          }
-        }
       }
       segments.push({
         index: segIndex,
         keyframeSegmentIndex: currentKeyframeSeg,
         startsWithKeyframe,
         startSec,
-        endSec,
+        endSec: trackEndSec(video, end),
         videoStart: sample,
         videoEnd: end,
-        audioStart,
-        audioEnd: audioCursor
+        audioStart: audioCursor,
+        audioEnd
       })
+      audioCursor = audioEnd
       sample = end
     }
     return segments
   }
-  if (audio) {
-    let sample = 0
-    while (sample < audio.sampleCount) {
-      const segIndex = segments.length
-      const startSec = audio.sampleDts[sample]! / audio.timescale
-      const maxBytes = segIndex === 0 ? FIRST_SEGMENT_MAX_BYTES : SEGMENT_MAX_BYTES
-      const maxDurSec = segIndex === 0 ? 1 : SEGMENT_MAX_DURATION_SEC
-      let bytes = 0
-      let end = sample
-      while (end < audio.sampleCount) {
-        const nextBytes = bytes + audio.sampleSizes[end]!
-        const durSec =
-          (audio.sampleDts[end]! + audio.sampleDurations[end]!) / audio.timescale - startSec
-        if (end > sample && (nextBytes > maxBytes || durSec > maxDurSec)) {
-          break
-        }
-        bytes = nextBytes
-        end += 1
+  if (!audio) {
+    return segments
+  }
+  for (let sample = 0; sample < audio.sampleCount;) {
+    const segIndex = segments.length
+    const startSec = audio.sampleDts[sample]! / audio.timescale
+    const maxBytes = segIndex === 0 ? FIRST_SEGMENT_MAX_BYTES : SEGMENT_MAX_BYTES
+    const maxDurSec = segIndex === 0 ? 1 : SEGMENT_MAX_DURATION_SEC
+    let bytes = 0
+    let end = sample
+    while (end < audio.sampleCount) {
+      const nextBytes = bytes + audio.sampleSizes[end]!
+      const durSec =
+        (audio.sampleDts[end]! + audio.sampleDurations[end]!) / audio.timescale - startSec
+      if (end > sample && (nextBytes > maxBytes || durSec > maxDurSec)) {
+        break
       }
-      const endSec =
-        end < audio.sampleCount ? audio.sampleDts[end]! / audio.timescale : movie.durationSec
-      segments.push({
-        index: segIndex,
-        keyframeSegmentIndex: segIndex,
-        startsWithKeyframe: true,
-        startSec,
-        endSec,
-        videoStart: 0,
-        videoEnd: 0,
-        audioStart: sample,
-        audioEnd: end
-      })
-      sample = end
+      bytes = nextBytes
+      end += 1
     }
+    segments.push({
+      index: segIndex,
+      keyframeSegmentIndex: segIndex,
+      startsWithKeyframe: true,
+      startSec,
+      endSec: trackEndSec(audio, end),
+      videoStart: 0,
+      videoEnd: 0,
+      audioStart: sample,
+      audioEnd: end
+    })
+    sample = end
   }
   return segments
 }
