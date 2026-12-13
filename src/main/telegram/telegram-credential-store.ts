@@ -99,9 +99,12 @@ export class TelegramCredentialStore {
     )
   }
 
-  saveBot(input: TelegramBotCredentialInput): Promise<TelegramBotCredential> {
+  saveBot(
+    input: TelegramBotCredentialInput,
+    options?: { replaceUnreadable?: boolean }
+  ): Promise<TelegramBotCredential> {
     return this.serialized(async () => {
-      const map = await this.readMap()
+      const map = await this.readMapForWrite(options?.replaceUnreadable)
       const saved: TelegramBotCredential = TelegramBotCredentialSchema.parse({
         ...input,
         updatedAt: input.updatedAt ?? new Date().toISOString()
@@ -165,6 +168,19 @@ export class TelegramCredentialStore {
 
   private serialized<T>(operation: () => Promise<T>): Promise<T> {
     return inCredentialFileOrder(`${this.filePath}.mutation`, operation)
+  }
+
+  private async readMapForWrite(
+    replaceUnreadable?: boolean
+  ): Promise<Record<string, TelegramBotCredential>> {
+    try {
+      return await this.readMap()
+    } catch (error) {
+      if (replaceUnreadable && error instanceof CredentialDecryptionError) {
+        return {}
+      }
+      throw error
+    }
   }
 
   private async readMap(): Promise<Record<string, TelegramBotCredential>> {

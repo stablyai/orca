@@ -124,14 +124,14 @@ describe('BOT_LARK_METHODS', () => {
 
   it('returns empty state without booting a lazy host when no apps are configured, boots on demand, and returns BOT_LARK_OFF when disabled by cloud override', async () => {
     const ensureLarkHost = vi.fn(async (opts?: { ifConfigured?: boolean }) =>
-      opts?.ifConfigured ? null : host
+      opts?.ifConfigured ? ({ status: 'idle' } as const) : ({ status: 'ready', host } as const)
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcContext for lazy-boot test.
     const lazyCtx = {
       runtime: {
         bots: ctx.runtime.bots,
         larkHost: null,
-        ensureLarkHost
+        larkHostLifecycle: { ensureStarted: ensureLarkHost, recover: vi.fn() }
       }
     } as unknown as RpcContext
 
@@ -145,7 +145,7 @@ describe('BOT_LARK_METHODS', () => {
       ok: true,
       value: undefined
     })
-    expect(ensureLarkHost).toHaveBeenLastCalledWith()
+    expect(ensureLarkHost).toHaveBeenLastCalledWith(undefined)
     expect(ensureLarkHost).toHaveBeenCalledTimes(2)
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcContext without host installer.
@@ -153,7 +153,7 @@ describe('BOT_LARK_METHODS', () => {
       runtime: {
         bots: ctx.runtime.bots,
         larkHost: null,
-        ensureLarkHost: null
+        larkHostLifecycle: null
       }
     } as unknown as RpcContext
     expect(await callMethod('bots.lark.state', null, noHostCtx)).toEqual({

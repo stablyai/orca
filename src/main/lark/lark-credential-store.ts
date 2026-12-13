@@ -98,9 +98,12 @@ export class LarkCredentialStore {
     )
   }
 
-  saveApp(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
+  saveApp(
+    input: LarkAppCredentialInput,
+    options?: { replaceUnreadable?: boolean }
+  ): Promise<LarkAppCredential> {
     return this.serialized(async () => {
-      const map = await this.readMap()
+      const map = await this.readMapForWrite(options?.replaceUnreadable)
       const saved: LarkAppCredential = LarkAppCredentialSchema.parse({
         ...input,
         installationId: input.installationId ?? randomUUID(),
@@ -167,6 +170,19 @@ export class LarkCredentialStore {
 
   private serialized<T>(operation: () => Promise<T>): Promise<T> {
     return inCredentialFileOrder(`${this.filePath}.mutation`, operation)
+  }
+
+  private async readMapForWrite(
+    replaceUnreadable?: boolean
+  ): Promise<Record<string, LarkAppCredential>> {
+    try {
+      return await this.readMap()
+    } catch (error) {
+      if (replaceUnreadable && error instanceof CredentialDecryptionError) {
+        return {}
+      }
+      throw error
+    }
   }
 
   private async readMap(): Promise<Record<string, LarkAppCredential>> {

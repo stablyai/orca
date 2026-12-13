@@ -40,7 +40,7 @@ describe('installTelegramHost', () => {
       onInstance,
       loadService
     })
-    expect(await installed.ensureStarted()).toBeNull()
+    expect(await installed.ensureStarted()).toEqual({ status: 'off' })
     expect(loadService).not.toHaveBeenCalled()
     expect(onInstance).not.toHaveBeenCalled()
   })
@@ -68,10 +68,14 @@ describe('installTelegramHost', () => {
       loadService
     })
     expect(loadService).not.toHaveBeenCalled()
-    const svc = await installed.ensureStarted()
-    expect(svc).not.toBeNull()
+    expect(await installed.ensureStarted({ ifConfigured: true })).toEqual({ status: 'idle' })
+    expect(loadService).not.toHaveBeenCalled()
+    const started = await installed.ensureStarted()
+    expect(started.status).toBe('ready')
     expect(start).toHaveBeenCalledTimes(1)
-    expect(onInstance).toHaveBeenCalledWith(svc)
+    if (started.status === 'ready') {
+      expect(onInstance).toHaveBeenCalledWith(started.host)
+    }
     installed.stop()
     expect(stop).toHaveBeenCalledTimes(1)
     expect(onInstance).toHaveBeenLastCalledWith(null)
@@ -96,7 +100,10 @@ describe('installTelegramHost', () => {
       onInstance: vi.fn(),
       loadService: vi.fn().mockResolvedValue({ TelegramHostService: Ctor })
     })
-    expect(await installed.ensureStarted()).toBeNull()
+    expect(await installed.ensureStarted()).toEqual({
+      status: 'failed',
+      reason: 'host_start_failed'
+    })
     expect(stop).toHaveBeenCalledTimes(1)
   })
 })

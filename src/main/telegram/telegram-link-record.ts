@@ -138,10 +138,11 @@ export async function commitTelegramLink(
   host: Pick<TelegramHostService, 'attachBot' | 'detachBot' | 'getCredential'>,
   updateBot: UpdateBotFn,
   cred: TelegramBotCredential,
-  replace: string | undefined
+  replace: string | undefined,
+  options?: { replaceUnreadable?: boolean; deferActivate?: boolean }
 ): Promise<ConnectorTelegramBotStatus | null> {
   const added = !host.getCredential(cred.telegramBotId)
-  const status = await host.attachBot(cred)
+  const status = await host.attachBot(cred, options)
   let saved = false
   try {
     saved = await saveTelegramLink(updateBot, cred, replace)
@@ -153,7 +154,7 @@ export async function commitTelegramLink(
   if (!saved) {
     return null
   }
-  if (replace) {
+  if (replace && !options?.deferActivate) {
     await host.detachBot(replace)
   }
   return status

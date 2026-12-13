@@ -203,4 +203,26 @@ describe('larkCardFace', () => {
     })
     expect(face.description).toBe('Scout')
   })
+
+  it('distinguishes startup credential/host failures from off and older-host errors', () => {
+    expect(larkCardFace(APP, { status: 'failed', error: 'credentials_unreadable' })).toMatchObject({
+      kind: 'credentials-unreadable',
+      status: { label: 'Couldn’t read credentials', tone: 'attention' }
+    })
+
+    expect(larkCardFace(APP, { status: 'failed', error: 'host_start_failed' })).toMatchObject({
+      kind: 'host-start-failed',
+      status: { label: 'Failed to start', tone: 'attention' }
+    })
+
+    // Older remote hosts sending off or generic failures keep the plain disconnected face.
+    expect(larkCardFace(APP, { status: 'off' })).toMatchObject({
+      kind: 'disconnected',
+      status: { label: 'Disconnected', tone: 'attention' }
+    })
+    expect(larkCardFace(APP, { status: 'failed', error: 'failed' })).toMatchObject({
+      kind: 'disconnected',
+      status: { label: 'Disconnected', tone: 'attention' }
+    })
+  })
 })

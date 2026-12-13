@@ -237,7 +237,41 @@ export function BotLarkCard({
 
   const pairingCode = face.kind === 'pairing-needed' ? face.live?.pairingCode : undefined
   const lead =
-    face.kind === 'auth-error' ? (
+    face.kind === 'credentials-unreadable' ? (
+      <LarkCardCallout
+        title={t('bots.connector.credentialsUnreadable', 'Couldn’t read credentials')}
+        action={
+          <Button size="xs" variant="outline" onClick={() => setUpdatingCredentials(true)}>
+            {t('bots.lark.connection.updateCredentials', 'Update credentials')}
+          </Button>
+        }
+      >
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t(
+            'bots.lark.connection.credentialsUnreadableDetail',
+            'Couldn’t read the saved {{service}} credentials on {{host}}. Set it up again to replace them.',
+            { service, host: hostLabel }
+          )}
+        </p>
+      </LarkCardCallout>
+    ) : face.kind === 'host-start-failed' ? (
+      <LarkCardCallout
+        title={t('bots.connector.failedToStart', 'Failed to start')}
+        action={
+          <Button size="xs" variant="outline" onClick={() => void refreshBotLark(bot.hostId)}>
+            {t('bots.lark.connection.tryAgain', 'Try again')}
+          </Button>
+        }
+      >
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t(
+            'bots.lark.connection.hostStartFailedDetail',
+            'Couldn’t start {{service}} on {{host}}. Try again, or set it up again if this keeps happening.',
+            { service, host: hostLabel }
+          )}
+        </p>
+      </LarkCardCallout>
+    ) : face.kind === 'auth-error' ? (
       <LarkCardCallout
         title={t('bots.lark.connection.disconnected', 'Disconnected')}
         action={

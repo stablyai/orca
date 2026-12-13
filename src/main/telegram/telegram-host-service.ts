@@ -208,12 +208,19 @@ export class TelegramHostService {
     }
   }
 
-  async attachBot(cred: TelegramBotCredential): Promise<ConnectorTelegramBotStatus> {
-    await this.stateStore.load()
-    await this.credentialStore.saveBot(cred)
-    this.activateCredential(cred)
-    this.bridge.startWatching()
-    this.deps.onStateChanged?.()
+  async attachBot(
+    cred: TelegramBotCredential,
+    options?: { replaceUnreadable?: boolean; deferActivate?: boolean }
+  ): Promise<ConnectorTelegramBotStatus> {
+    if (!options?.deferActivate) {
+      await this.stateStore.load()
+    }
+    await this.credentialStore.saveBot(cred, options)
+    if (!options?.deferActivate) {
+      this.activateCredential(cred)
+      this.bridge.startWatching()
+      this.deps.onStateChanged?.()
+    }
     return this.toStatus(cred)
   }
 

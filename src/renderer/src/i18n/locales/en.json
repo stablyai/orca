@@ -31089,7 +31089,9 @@
       "titleSeparator": " · ",
       "removeFrom": "Remove from {{place}}…",
       "actions": "{{name}} actions",
-      "reconnecting": "Reconnecting…"
+      "reconnecting": "Reconnecting…",
+      "credentialsUnreadable": "Couldn’t read credentials",
+      "failedToStart": "Failed to start"
     },
     "webhooks": {
       "hookCount": "{{count}} hooks",
@@ -32707,7 +32709,11 @@
       },
       "setUpNamed": "Set up {{name}}",
       "setUp": "Set up",
-      "couldNotConnect": "Couldn’t connect {{app}}"
+      "couldNotConnect": "Couldn’t connect {{app}}",
+      "credentialsUnreadableLine": "Couldn’t read saved credentials. Set up again to replace them.",
+      "hostStartFailedLine": "Failed to start on this computer.",
+      "setUpAgain": "Set up again",
+      "startupFailedTag": "Failed"
     },
     "panel": {
       "idle": "Idle",
@@ -33831,7 +33837,10 @@
         "privacyOn": "Group privacy is on",
         "finishSetup": "Finish setup",
         "waitingForPairCode": "Waiting for the pair code",
-        "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard"
+        "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard",
+        "setUpAgain": "Set up again",
+        "credentialsUnreadableDetail": "Couldn’t read the saved Telegram credentials on {{host}}. Set it up again to replace them.",
+        "hostStartFailedDetail": "Couldn’t start Telegram on {{host}}. Try again, or set it up again if this keeps happening."
       },
       "whoCanAsk": {
         "loadFailed": "Could not load people from Telegram. Try again.",
@@ -33962,7 +33971,10 @@
         "removeFailed": "Could not remove {{service}}. Try again.",
         "updateCredentials": "Update credentials",
         "failedDetail": "{{service}} rejected the saved credentials. The app may have been deleted or its App Secret changed.",
-        "disconnectedRetrying": "Disconnected, retrying"
+        "disconnectedRetrying": "Disconnected, retrying",
+        "credentialsUnreadableDetail": "Couldn’t read the saved {{service}} credentials on {{host}}. Set it up again to replace them.",
+        "tryAgain": "Try again",
+        "hostStartFailedDetail": "Couldn’t start {{service}} on {{host}}. Try again, or set it up again if this keeps happening."
       }
     },
     "toolOauth": {

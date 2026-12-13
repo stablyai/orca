@@ -101,4 +101,28 @@ describe('telegramCardFace', () => {
     expect(unclaimedBlip.kind).toBe('unclaimed')
     expect(unclaimedBlip.status?.label).toBe('Waiting for the pair code')
   })
+
+  it('distinguishes startup credential/host failures from off and older-host errors', () => {
+    expect(
+      telegramCardFace(LINK, { status: 'failed', error: 'credentials_unreadable' })
+    ).toMatchObject({
+      kind: 'credentials-unreadable',
+      status: { label: 'Couldn’t read credentials', tone: 'attention' }
+    })
+
+    expect(telegramCardFace(LINK, { status: 'failed', error: 'host_start_failed' })).toMatchObject({
+      kind: 'host-start-failed',
+      status: { label: 'Failed to start', tone: 'attention' }
+    })
+
+    // Older remote hosts sending off or generic failures keep the plain disconnected face.
+    expect(telegramCardFace(LINK, { status: 'off' })).toMatchObject({
+      kind: 'disconnected',
+      status: { label: 'Disconnected', tone: 'attention' }
+    })
+    expect(telegramCardFace(LINK, { status: 'failed', error: 'failed' })).toMatchObject({
+      kind: 'disconnected',
+      status: { label: 'Disconnected', tone: 'attention' }
+    })
+  })
 })

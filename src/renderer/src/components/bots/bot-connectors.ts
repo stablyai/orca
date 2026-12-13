@@ -91,8 +91,8 @@ export function useBotConnectorAvailable(
     linear: cloudHasIt(linear.status),
     github: cloudHasIt(github.status),
     discord: discord.status === 'ready' && discord.discord.allowed,
-    telegram: telegram.status === 'ready',
-    lark: lark.status === 'ready'
+    telegram: cloudHasIt(telegram.status),
+    lark: cloudHasIt(lark.status)
   }
   return (connector) =>
     connector.available &&

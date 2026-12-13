@@ -1,6 +1,9 @@
 // Host RPC methods for Telegram one-tap Managed Bots setup, pasted tokens, privacy check, people lookup & disconnect.
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
+import {
+  BOT_TELEGRAM_OFF,
+  type ConnectorTelegramClaimResult
+} from '../../../../shared/connector-bot-telegram-contract'
 import {
   BotTelegramConnectToken,
   BotTelegramDisconnect,
@@ -9,6 +12,13 @@ import {
   BotTelegramPeople,
   BotTelegramStartPairing
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
+import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '../../../../shared/connectors/local-connector-host-contract'
+import {
+  resolveLocalConnectorHost,
+  runLocalHostMethod,
+  runLocalSetupMethod,
+  runWithRecoverableLocalHost
+} from '../../../connector-cloud/local-connector-host-rpc'
 import { buildTelegramDiagnosticsBundle } from '../../../telegram/telegram-diagnostics'
 import type { TelegramHostService } from '../../../telegram/telegram-host-service'
 import { createTelegramPairingClient } from '../../../telegram/telegram-pairing-client'
@@ -25,7 +35,6 @@ import {
   connectTelegramWithToken,
   telegramClaimState
 } from '../../../telegram/telegram-token-connect'
-import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 import type { RpcContext } from '../core'
 import { defineMethod } from '../core'
 
@@ -33,8 +42,6 @@ type TelegramRpcResult<T> = { ok: true; value: T } | { ok: false; error: string 
 const ok = <T>(value: T): TelegramRpcResult<T> => ({ ok: true, value })
 const fail = <T>(error: string): TelegramRpcResult<T> => ({ ok: false, error })
 
-const hasTelegramBot = (ctx: RpcContext) =>
-  ctx.runtime.bots.list().some((e) => (e.telegramBots?.length ?? 0) > 0)
 const updateBot =
   (ctx: RpcContext) => (id: string, u: Parameters<typeof ctx.runtime.bots.update>[1]) =>
     ctx.runtime.bots.update(id, u)
@@ -49,13 +56,23 @@ function resolveOrcaVersion(): string {
   }
 }
 
-async function withHost<T>(
+function telegramAccessor(ctx: RpcContext) {
+  return {
+    offError: BOT_TELEGRAM_OFF,
+    getHost: () => ctx.runtime.telegramHost,
+    lifecycle: ctx.runtime.telegramHostLifecycle
+  }
+}
+
+const withHost = <T>(
   ctx: RpcContext,
   run: (host: TelegramHostService) => Promise<TelegramRpcResult<T>>
-): Promise<TelegramRpcResult<T>> {
-  const host = ctx.runtime.telegramHost ?? (await ctx.runtime.ensureTelegramHost?.()) ?? null
-  return host ? run(host) : fail(BOT_TELEGRAM_OFF)
-}
+): Promise<TelegramRpcResult<T>> => runLocalHostMethod(telegramAccessor(ctx), run)
+
+const withSetupHost = <T>(
+  ctx: RpcContext,
+  run: () => Promise<TelegramRpcResult<T>>
+): Promise<TelegramRpcResult<T>> => runLocalSetupMethod(telegramAccessor(ctx), run)
 
 export const BOT_TELEGRAM_METHODS = [
   defineMethod({
@@ -64,13 +81,19 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     params: null,
     handler: async (_p, ctx) => {
-      if (!ctx.runtime.telegramHost && !telegramConnectorOn()) {
-        return fail(BOT_TELEGRAM_OFF)
+      const resolved = await resolveLocalConnectorHost(telegramAccessor(ctx), {
+        ifConfigured: true
+      })
+      if (!resolved.ok) {
+        return resolved
       }
-      if (!ctx.runtime.telegramHost && !hasTelegramBot(ctx)) {
+      if (resolved.status === 'idle') {
         return ok({ bots: [] })
       }
-      return withHost(ctx, async (h) => ok({ bots: h.listBotStatuses() }))
+      if (resolved.status !== 'ready') {
+        return fail(LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE)
+      }
+      return ok({ bots: resolved.host.listBotStatuses() })
     }
   }),
   defineMethod({
@@ -79,7 +102,7 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     params: BotTelegramStartPairing,
     handler: ({ botId, replaceTelegramBotId }, ctx) =>
-      withHost(ctx, async () => {
+      withSetupHost(ctx, async () => {
         const bot = ctx.runtime.bots.list().find((e) => e.id === botId)
         return bot
           ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId)
@@ -92,15 +115,31 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     params: BotTelegramPairingId,
     handler: ({ pairingId }, ctx) =>
-      withHost(ctx, async (host) =>
-        ok(
-          await pollTelegramPairing({
+      runWithRecoverableLocalHost(
+        telegramAccessor(ctx),
+        async (host, recovering) => {
+          const polled = await pollTelegramPairing({
             pairingClient: pairingClient(ctx),
             host,
             updateBot: updateBot(ctx),
-            pairingId
+            pairingId,
+            ...(recovering ? { replaceUnreadable: true, deferActivate: true } : {})
           })
-        )
+          return {
+            recovered: recovering && polled.status === 'connected',
+            result: ok(polled)
+          }
+        },
+        async (host, result) => {
+          if (result.ok && result.value.status === 'connected') {
+            const live = host.getCredential(result.value.bot.telegramBotId)
+            return ok({
+              status: 'connected' as const,
+              bot: live ? host.toStatus(live) : result.value.bot
+            })
+          }
+          return result
+        }
       )
   }),
   defineMethod({
@@ -109,7 +148,7 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     params: BotTelegramPairingId,
     handler: ({ pairingId }, ctx) =>
-      withHost(ctx, async () => {
+      withSetupHost(ctx, async () => {
         cancelTelegramPairing(pairingId)
         return ok(undefined)
       })
@@ -120,8 +159,30 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     params: BotTelegramPairingId,
     handler: ({ pairingId }, ctx) =>
-      withHost(ctx, async (host) =>
-        ok(await clearWebhookAndFinishPairing({ host, updateBot: updateBot(ctx), pairingId }))
+      runWithRecoverableLocalHost(
+        telegramAccessor(ctx),
+        async (host, recovering) => {
+          const finished = await clearWebhookAndFinishPairing({
+            host,
+            updateBot: updateBot(ctx),
+            pairingId,
+            ...(recovering ? { replaceUnreadable: true, deferActivate: true } : {})
+          })
+          return {
+            recovered: recovering && finished.status === 'connected',
+            result: ok(finished)
+          }
+        },
+        async (host, result) => {
+          if (result.ok && result.value.status === 'connected') {
+            const live = host.getCredential(result.value.bot.telegramBotId)
+            return ok({
+              status: 'connected' as const,
+              bot: live ? host.toStatus(live) : result.value.bot
+            })
+          }
+          return result
+        }
       )
   }),
   defineMethod({
@@ -130,18 +191,26 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     params: BotTelegramConnectToken,
     handler: ({ botId, token, replaceTelegramBotId }, ctx) =>
-      withHost(ctx, async (host) => {
-        const bot = ctx.runtime.bots.list().find((e) => e.id === botId)
-        return bot
-          ? connectTelegramWithToken({
-              host,
-              updateBot: updateBot(ctx),
-              bot,
-              token,
-              replaceTelegramBotId
-            })
-          : fail('bot_not_found')
-      })
+      runWithRecoverableLocalHost<TelegramHostService, ConnectorTelegramClaimResult>(
+        telegramAccessor(ctx),
+        async (host, recovering) => {
+          const bot = ctx.runtime.bots.list().find((e) => e.id === botId)
+          if (!bot) {
+            return { recovered: false, result: fail('bot_not_found') }
+          }
+          const result = await connectTelegramWithToken({
+            host,
+            updateBot: updateBot(ctx),
+            bot,
+            token,
+            replaceTelegramBotId,
+            ...(recovering ? { replaceUnreadable: true, deferActivate: true } : {})
+          })
+          return { recovered: recovering && result.ok, result }
+        },
+        async (host, result) =>
+          result.ok ? telegramClaimState(host, result.value.bot.telegramBotId) : result
+      )
   }),
   defineMethod({
     name: 'bots.telegram.claimState',

@@ -124,7 +124,13 @@ describe('bots.telegram.* RPCs', () => {
     return {
       runtime: {
         telegramHost: activeHost,
-        ensureTelegramHost: async () => activeHost,
+        telegramHostLifecycle: {
+          ensureStarted: async () =>
+            activeHost
+              ? ({ status: 'ready', host: activeHost } as const)
+              : ({ status: 'off' } as const),
+          recover: async () => ({ status: 'off' }) as const
+        },
         getConnectorCloud: () => cloud,
         bots: {
           list: () => [bot],

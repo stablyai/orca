@@ -1,5 +1,5 @@
 // Connect a Telegram bot with a pasted @BotFather token; it answers no one until its pair code claims it.
-import type { Bot } from '../../shared/bot-types'
+import { botTelegramBots, type Bot } from '../../shared/bot-types'
 import {
   BOT_TELEGRAM_CONNECT_FAILED,
   BOT_TELEGRAM_LINK_LIMIT,
@@ -26,6 +26,8 @@ export async function connectTelegramWithToken(p: {
   replaceTelegramBotId?: string
   apiBaseUrl?: string
   fetchFn?: typeof fetch
+  replaceUnreadable?: boolean
+  deferActivate?: boolean
 }): Promise<ClaimRpcResult> {
   const refused = telegramPairingRefusal(p.bot, p.replaceTelegramBotId)
   if (refused) {
@@ -36,15 +38,17 @@ export async function connectTelegramWithToken(p: {
   if (known && known.botId !== p.bot.id) {
     return { ok: false, error: BOT_TELEGRAM_TOKEN_IN_USE }
   }
+  const savedLink =
+    !known && id ? botTelegramBots(p.bot).find((entry) => entry.telegramBotId === id) : undefined
   const res = await finishTelegramConnect({
     ...p,
     input: {
       botId: p.bot.id,
       token: p.token,
       // The same bot pasted again keeps whoever already claimed it.
-      ownerUserId: known?.ownerUserId,
-      ownerName: known?.ownerName,
-      ownerUsername: known?.ownerUsername,
+      ownerUserId: known?.ownerUserId ?? savedLink?.ownerTelegramUserId,
+      ownerName: known?.ownerName ?? savedLink?.ownerName,
+      ownerUsername: known?.ownerUsername ?? savedLink?.ownerUsername,
       ...(p.replaceTelegramBotId ? { replaceTelegramBotId: p.replaceTelegramBotId } : {})
     }
   })
@@ -61,6 +65,14 @@ export async function connectTelegramWithToken(p: {
         : res.error === BOT_TELEGRAM_LINK_LIMIT
           ? res.error
           : BOT_TELEGRAM_CONNECT_FAILED
+    }
+  }
+  if (p.deferActivate) {
+    return {
+      ok: true,
+      value: res.bot.ownerTelegramUserId
+        ? { status: 'claimed', bot: res.bot }
+        : { status: 'pending', bot: res.bot, code: '' }
     }
   }
   return telegramClaimState(p.host, res.bot.telegramBotId)

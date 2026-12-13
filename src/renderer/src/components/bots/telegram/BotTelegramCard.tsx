@@ -249,7 +249,31 @@ export function BotTelegramCard({
   )
 
   const lead =
-    face.kind === 'privacy-on' ? (
+    face.kind === 'credentials-unreadable' ? (
+      <TelegramNoticeStrip
+        actionLabel={t('bots.telegram.card.setUpAgain', 'Set up again')}
+        disabled={busy}
+        onAction={reconnectBot}
+      >
+        {t(
+          'bots.telegram.card.credentialsUnreadableDetail',
+          'Couldn’t read the saved Telegram credentials on {{host}}. Set it up again to replace them.',
+          { host: hostLabel }
+        )}
+      </TelegramNoticeStrip>
+    ) : face.kind === 'host-start-failed' ? (
+      <TelegramNoticeStrip
+        actionLabel={t('bots.telegram.card.retry', 'Retry')}
+        disabled={busy}
+        onAction={() => void refreshBotTelegram(bot.hostId)}
+      >
+        {t(
+          'bots.telegram.card.hostStartFailedDetail',
+          'Couldn’t start Telegram on {{host}}. Try again, or set it up again if this keeps happening.',
+          { host: hostLabel }
+        )}
+      </TelegramNoticeStrip>
+    ) : face.kind === 'privacy-on' ? (
       <TelegramNoticeStrip
         actionLabel={t('bots.telegram.card.check', 'Check')}
         disabled={busy}
