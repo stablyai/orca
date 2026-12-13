@@ -15918,15 +15918,15 @@
             "27a50fe970": "충돌 리뷰",
             "f6cb48b6fe": "AI로 해결",
             "3eeccbb221": "해결된 파일은 라이브 충돌 상태를 벗어나면 다시 일반 변경 사항으로 돌아갑니다.",
-            "c321542ee2": "{{value0}}행의 메모 삭제",
+            "c321542ee2": "{{value0}}줄의 메모 삭제",
             "b656381c18": "메모 삭제",
-            "c085946bda": "{{value0}}행의 메모 복사",
+            "c085946bda": "{{value0}}줄의 메모 복사",
             "1623bf4e19": "메모 복사",
             "655633c08a": "전송됨",
             "3eb9b2805e": "{{value0}}에서 메모 열기",
             "0d963bf982": "{{value0}} 열기",
             "59654650d3": "{{value0}}에 대한 메모 지우기",
-            "ac8cbe3bf5": "diff 보기에서 라인 위에 마우스를 놓고 +를 클릭하여 메모를 추가하세요.",
+            "ac8cbe3bf5": "diff 보기에서 줄 위에 마우스를 놓고 +를 클릭하여 메모를 추가하세요.",
             "286dbda4d6": "다시 시도",
             "476b77745b": "기준 참조 변경",
             "ed34038d0d": "브랜치 비교 새로고침",
@@ -18774,7 +18774,7 @@
         },
         "RichMarkdownAnnotationOverlay": {
           "069b5677b8": "선택한 텍스트",
-          "6f2f3a6001": "리뷰 메모 추가"
+          "6f2f3a6001": "리뷰 노트 추가"
         },
         "RichMarkdownCodeBlock": {
           "232d9ed853": "복사됨",
@@ -18828,8 +18828,8 @@
           "3ababd949d": "리뷰 노트"
         },
         "RichMarkdownReviewRailActions": {
-          "8aaf2c4c69": "리뷰 메모 표시",
-          "af02dc2456": "리뷰 메모 숨기기"
+          "8aaf2c4c69": "리뷰 노트 표시",
+          "af02dc2456": "리뷰 노트 숨기기"
         },
         "RichMarkdownSearchBar": {
           "de68b75bde": "검색 닫기",
@@ -19326,8 +19326,8 @@
           },
           "DiffCommentPopover": {
             "2b3ce6d394": "취소",
-            "e05063cfc1": "라인 {{value0}}",
-            "c845170b3b": "라인 {{value0}}-{{value1}}",
+            "e05063cfc1": "{{value0}}줄",
+            "c845170b3b": "{{value0}}-{{value1}}줄",
             "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
             "f6c449191e": "AI에게 전달할 메모 추가",
             "5fa4bfebaa": "메모 추가",
@@ -30198,8 +30198,8 @@
     }
   },
   "diffComments": {
-    "lineRangeMeta": "{{start}}-{{end}}행",
-    "lineMeta": "{{line}}행"
+    "lineRangeMeta": "{{start}}-{{end}}줄",
+    "lineMeta": "{{line}}줄"
   },
   "agentSendTargets": {
     "disabledReason": {
