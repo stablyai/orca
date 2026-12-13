@@ -2213,6 +2213,37 @@ body[data-modal-overlay-open]
   filter: blur(2px);
 }
 
+/* A looping status mark can keep an entire blurred region animating. Target only
+   those marks so finite transitions finish and the frontmost portal stays live. */
+:root:not([data-reduce-effects])
+  body:is([data-modal-overlay-open], [data-onboarding-overlay-open])
+  .app-layout
+  > :not(.window-controls),
+:root:not([data-reduce-effects])
+  body
+  > :is(
+    [data-slot='dialog-content'],
+    [data-slot='command-dialog-content'],
+    [data-slot='sheet-content'],
+    [data-onboarding-overlay]
+  ):has(
+    ~ :is([data-slot='dialog-overlay'], [data-slot='sheet-overlay']):not([data-state='closed'])
+  ) {
+  /* Like offscreen marks, restart on reveal to rejoin the shared animation clock. */
+  & :is(.agent-working-spinner, .loading-spinner, .agent-working-pulse, .stale-review-shimmer) {
+    animation: none;
+  }
+
+  /* Scope inheritance to the grid so a modal toggle never needs a universal cell selector. */
+  & .worker-dock-dot-grid {
+    --worker-dock-wave: none;
+  }
+
+  & :is(.animate-spin, .animate-pulse, .shimmer:not(.shimmer-once)) {
+    animation-play-state: paused;
+  }
+}
+
 /* Reduce visual effects (#20936): no blur passes over the workspace, and solid floating surfaces. */
 :root[data-reduce-effects] {
   --floating-surface: var(--popover);
@@ -3852,7 +3883,7 @@ html.native-shell .app-layout {
 
 .worker-dock-dot-grid > * {
   opacity: 0.9;
-  animation: worker-dock-dot-wave 2s ease-in-out infinite both;
+  animation: var(--worker-dock-wave, worker-dock-dot-wave 2s ease-in-out infinite both);
 }
 
 /* Offscreen, the cells drop the wave instead of pausing it, so the reveal re-anchors their phase. */
