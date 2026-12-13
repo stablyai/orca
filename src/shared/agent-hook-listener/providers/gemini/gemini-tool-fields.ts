@@ -6,6 +6,9 @@ import {
   toolUpdate
 } from '../../tool-input-preview'
 
+// Why: Gemini CLI sends this placeholder when a turn ends with no text (cancel, API error).
+const GEMINI_NO_RESPONSE_TEXT = '[no response text]'
+
 export function extractGeminiToolFields(
   eventName: unknown,
   hookPayload: Record<string, unknown>
@@ -28,7 +31,7 @@ export function extractGeminiToolFields(
   }
   if (eventName === 'AfterAgent') {
     const message = readString(hookPayload, 'prompt_response')
-    if (message) {
+    if (message && message !== GEMINI_NO_RESPONSE_TEXT) {
       return { lastAssistantMessage: message }
     }
   }
