@@ -17,7 +17,8 @@ export function registerClaudeAccountIpcHandlers(
   moveUnheldSessions: MoveUnheldClaudeSessions,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  ipc.handle('claudeAccounts:list', () => claudeAccounts.listAccounts())
+  // Async so a cold account's login check finishes before Settings, which reads once, sees the list.
+  ipc.handle('claudeAccounts:list', () => claudeAccounts.listAccountsAsync())
   ipc.handle(
     'claudeAccounts:add',
     (_event, args?: ClaudeAccountSelectionTarget & { copyLink?: boolean }) =>

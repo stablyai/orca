@@ -6,6 +6,7 @@ import {
   getManagedAccountDisplayName,
   type ManagedAccountDisplayNames
 } from '../../../shared/agent-accounts/managed-account-display-names'
+import { claudeAccountDistroKey } from '../../../shared/claude-account-identity'
 import { isSameClaudeLogin, type ClaudeFolderLogin } from '../sign-in/claude-account-folder'
 
 /** An account folder's login, recording what Claude changed about it (an organization's name, say).
@@ -102,6 +103,7 @@ export function markDuplicateClaudeLogin(
       !account.needsSignIn &&
       !other.needsSignIn &&
       (other.managedAuthRuntime ?? 'host') === (account.managedAuthRuntime ?? 'host') &&
+      claudeAccountDistroKey(other.wslDistro) === claudeAccountDistroKey(account.wslDistro) &&
       isSameClaudeLogin(other, account)
   )
   return twin ? { ...account, duplicateOfAccountId: twin.id } : account

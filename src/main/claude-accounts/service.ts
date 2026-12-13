@@ -110,7 +110,8 @@ export class ClaudeAccountService {
         ),
       router.systemDefaultLoginAsync()
     ])
-    await this.selection.logins.verify(this.selection.list().accounts)
+    // Raw summaries: the one-minute cache would hide the very accounts this must check.
+    await this.selection.logins.verify(this.selection.list({ raw: true }).accounts)
     return this.selection.list()
   }
 

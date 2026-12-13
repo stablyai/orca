@@ -96,14 +96,15 @@ export class ClaudeAccountSelection {
     (outcome) => this.selectionApplied(outcome)
   )
 
-  list(): ClaudeRateLimitAccountsState {
+  list({ raw = false }: { raw?: boolean } = {}): ClaudeRateLimitAccountsState {
     this.pruneSelection()
     const settings = this.store.getSettings()
     const selection = normalizeClaudeRuntimeSelection(settings)
     const accounts = settings.claudeManagedAccounts
       .map((account): ClaudeManagedAccountSummary => {
         try {
-          return this.logins.apply(this.summarize(account))
+          const summary = this.summarize(account)
+          return raw ? summary : this.logins.apply(summary)
         } catch (error) {
           console.warn('[claude-accounts] Could not read account folder:', error)
           return { ...this.savedSummary(account), needsSignIn: true }

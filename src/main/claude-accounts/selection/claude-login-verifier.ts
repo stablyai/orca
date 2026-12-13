@@ -11,7 +11,9 @@ async function folderHoldsUsableLogin(home: string): Promise<boolean> {
   }
   const login = await readClaudeOAuthCredentials({
     credentialsFileConfigDir: home,
-    keychainConfigDir: home
+    keychainConfigDir: home,
+    // Keeps an unreadable store's evidence, so an uncertain login is not called unusable.
+    forRenewalCheck: true
   })
   // An unreadable store is no answer, so it never claims the login is gone.
   if (login.unavailable || login.hasRefreshableCredentials) {
