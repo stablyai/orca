@@ -7,6 +7,7 @@ import type {
   RebaseStopToken
 } from '../../../../shared/git/status/git-status-types'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
+import { HOST_COPY } from '../../../../shared/host-copy/host-copy'
 import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
 import {
   type GitRuntimeOptions,
@@ -63,7 +64,11 @@ async function inspectRebaseStop(
   const indexAfter = await readRebaseIndexObservation(worktreePath, options)
   const after = await readRebaseStopToken(worktreePath, options)
   if (!indexBefore || indexBefore !== indexAfter || !sameStop(before, after)) {
-    return { outcome: 'failed', message: 'Rebase state changed while checking.' }
+    return {
+      outcome: 'failed',
+      message: HOST_COPY.rebaseStateChanged,
+      messageCode: 'rebaseStateChanged'
+    }
   }
   return {
     outcome: 'inspected',

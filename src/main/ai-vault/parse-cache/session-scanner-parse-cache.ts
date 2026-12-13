@@ -39,6 +39,7 @@ import {
   requestWholeTranscriptRead,
   type TranscriptReadStats
 } from '../transcripts/session-transcript-reader'
+import { readOrcaJournalTranscript } from '../scanners/orca-journal/session-scanner-orca-journal-reader'
 
 export type SessionParseStats = TranscriptReadStats & {
   reused: number
@@ -209,17 +210,27 @@ async function parseCachedInLane(
   }
 
   let skippedRecords: SkippedTranscriptRecord[] = []
-  const session = await readWholeTranscript({
-    candidate,
-    platform,
-    stats,
-    signal,
-    sessionForConsumers,
-    indexing,
-    onSkippedRecords: (records) => {
-      skippedRecords = mergeSkippedTranscriptRecords([], records)
-    }
-  })
+  const session = isOrcaJournalSessionPath(file.path)
+    ? await readOrcaJournalTranscript({
+        candidate,
+        platform,
+        allowResume: requireRead !== 'whole',
+        stats,
+        signal,
+        sessionForConsumers,
+        indexing
+      })
+    : await readWholeTranscript({
+        candidate,
+        platform,
+        stats,
+        signal,
+        sessionForConsumers,
+        indexing,
+        onSkippedRecords: (records) => {
+          skippedRecords = mergeSkippedTranscriptRecords([], records)
+        }
+      })
   storeSessionParseCacheEntry(key, {
     agent: candidate.agent,
     mtimeMs: file.mtimeMs,

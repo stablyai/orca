@@ -10,6 +10,7 @@ import {
 } from 'node:fs'
 import { open, readFile, rename, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { parseHangStacks, type HangStacks } from './hang-stacks'
 import { resolveObservabilityConsent } from '../observability'
 import { hasActiveTraceSink } from '../observability/tracer'
@@ -133,8 +134,8 @@ function admit(record: RendererHangRecord): RendererHangRecord {
   }
   if (bytes() > 3 * 1024) {
     for (const frame of candidate.stacks[0]?.frames ?? []) {
-      frame.name = frame.name.slice(0, 24)
-      frame.module = frame.module.slice(0, 24)
+      frame.name = sliceAtCodeUnitLimit(frame.name, 24)
+      frame.module = sliceAtCodeUnitLimit(frame.module, 24)
       candidate.truncated = true
     }
   }

@@ -22,8 +22,8 @@
     "conflict": "git.conflictOperation == 'cherry-pick'",
     "hasComment": "len(trim(ws.comment)) > 0",
     "titlePr": "vars.v2 && options.show.pr && (review != null || links.hasReview == true || (links.nonReviewCount != null && links.count > links.nonReviewCount))",
-    "details": "(vars.v2 ? (links.nonReviewCount != null && links.nonReviewCount > 0) : links.count > 0) || (options.show.issue && links.issue) || (options.show.linearIssue && links.linearIssue) || (options.show.jiraIssue && links.jiraIssue) || (!vars.newStyle && options.show.pr && review != null) || (options.show.comment && vars.hasComment) || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot",
-    "ports": "options.show.ports && ports.count > 0",
+    "details": "(vars.v2 ? (links.nonReviewCount != null && links.nonReviewCount > 0) : links.count > 0) || (options.show.issue && links.issue) || (options.show.linearIssue && links.linearIssue) || (options.show.jiraIssue && links.jiraIssue) || (!vars.newStyle && !place.compactLine && options.show.pr && review != null) || (options.show.comment && vars.hasComment) || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli && !place.compactLine) || provenance.bot",
+    "ports": "options.show.ports && ports.count > 0 && !place.compactLine",
     "indicators": "vars.details || vars.ports",
     "line2Agents": "vars.v2 && options.show.inlineAgents && options.agentRows == 'compact' && agents != null && agents.count > 0",
     "line2Children": "vars.v2 && lineage.toggleable",
@@ -35,7 +35,6 @@
     "hasMetaRow": "vars.metaRow ? (vars.v2 ? vars.line2Present : vars.metaLead || vars.metaIndicators) : vars.conflict || git.cacheTimerActive",
     "metaRowTrailing": "vars.v2 && vars.hasMetaRow",
     "star": "vars.compact && ws.isMain && !vars.folder",
-    "headerActions": "vars.star || place.deleteQuickAction",
     "inlineAgents": "options.show.inlineAgents && !vars.compact",
     "title": "trim(ws.title)",
     "hoverBranch": "vars.newStyle ? ws.identity : vars.compact && vars.branch ? ws.branch : null",
@@ -54,11 +53,16 @@
       "children": [
         {
           "el": "Row",
-          "props": { "align": "center", "justify": "between", "gap": "lg" },
+          "props": { "align": "center", "justify": "between", "gap": "lg", "anchor": true },
           "children": [
             {
               "el": "Row",
-              "props": { "grow": true, "align": "center", "gap": "md" },
+              "props": {
+                "grow": true,
+                "align": "center",
+                "gap": "md",
+                "marker": "=!place.deleteQuickAction ? null : vars.newStyle ? 'delete-covers-status' : 'delete-covers-end'"
+              },
               "children": [
                 {
                   "el": "RepoChip",
@@ -113,7 +117,13 @@
                 {
                   "el": "Row",
                   "when": "vars.titleIndicators || vars.lineRepo || vars.newStyle",
-                  "props": { "push": true, "keep": true, "align": "center", "gap": "sm" },
+                  "props": {
+                    "push": true,
+                    "keep": true,
+                    "align": "center",
+                    "gap": "sm",
+                    "marker": "delete-covers-trailing"
+                  },
                   "children": [
                     {
                       "el": "Row",
@@ -163,7 +173,7 @@
             },
             {
               "el": "Row",
-              "when": "vars.headerActions",
+              "when": "vars.star",
               "props": {
                 "push": true,
                 "keep": true,
@@ -172,11 +182,9 @@
                 "gap": "sm",
                 "inset": "end"
               },
-              "children": [
-                { "el": "PrimaryStar", "when": "vars.star" },
-                { "el": "DeleteQuickAction", "when": "place.deleteQuickAction" }
-              ]
-            }
+              "children": [{ "el": "PrimaryStar" }]
+            },
+            { "el": "DeleteQuickAction", "when": "place.deleteQuickAction" }
           ]
         },
         {

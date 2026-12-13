@@ -19,6 +19,7 @@ import { Label } from '../../../ui/label'
 import { managedServerOutcomeLabel } from './managed-server-copy'
 import { HostCombobox } from '../../../host-picker/HostCombobox'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type RuntimeInstallServerDialogProps = {
   open: boolean
@@ -82,7 +83,7 @@ export function RuntimeInstallServerDialog({
       }
       await onDeployed()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(readIpcErrorDetail(error) ?? String(error))
     } finally {
       if (mountedRef.current) {
         setDeploying(false)

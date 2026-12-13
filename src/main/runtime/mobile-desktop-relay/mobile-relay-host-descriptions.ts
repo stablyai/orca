@@ -72,18 +72,28 @@ export function describeRelayHostListing(
         ...(identity.unavailableOnDesktop ? { unavailableOnDesktop: true as const } : {}),
         ...(publishesRowChanges(answer) ? { rowChanges: true as const } : {}),
         ...(getManagedOrcadSshTargetId(identity) ? { managedOverSsh: true as const } : {}),
-        ...(identity.wslDistro ? { wsl: relayedWslHostOf(identity.wslDistro, answer) } : {})
+        ...(identity.wslDistro
+          ? { wsl: relayedWslHostOf(identity.wslDistro, answer, identity.idleOnDesktop) }
+          : {})
       }
     ]
   })
 }
 
 // Only a known older host needs an update; an unanswered one is just not reachable yet.
-function relayedWslHostOf(distro: string, answer: RuntimeStatus | null): MobileRelayHost['wsl'] {
+function relayedWslHostOf(
+  distro: string,
+  answer: RuntimeStatus | null,
+  idle: true | undefined
+): MobileRelayHost['wsl'] {
   const outdated =
     answer !== null &&
     !(answer.capabilities ?? []).includes(DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY)
-  return { distro, ...(outdated ? { clientsNeedUpdate: true as const } : {}) }
+  return {
+    distro,
+    ...(outdated ? { clientsNeedUpdate: true as const } : {}),
+    ...(idle ? { idle } : {})
+  }
 }
 
 export function relayHostFence(identity: DescribedRelayHost['identity']): string {

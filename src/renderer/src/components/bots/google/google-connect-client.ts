@@ -251,14 +251,25 @@ async function settle(run: SignInRun, first: GoogleSignInStatus): Promise<Google
   return status
 }
 
+/** A sign-in the host failed: its English, and the HOST_COPY code it sent beside it. */
+export class GoogleSignInFailedError extends Error {
+  readonly errorCode: string | undefined
+  constructor(message: string, errorCode: string | undefined) {
+    super(message)
+    this.errorCode = errorCode
+  }
+}
+
 async function untilSettled(run: SignInRun, first: GoogleSignInStatus): Promise<GoogleAccountView> {
   let status = first
   while (status.phase !== 'signedIn') {
-    if (status.phase === 'failed' || status.phase === 'cancelled' || run.cancelled) {
-      throw new Error(
-        run.cancelled || status.phase === 'cancelled'
-          ? googleSignInRunError('cancelled')
-          : (status.error ?? googleSignInRunError('failed'))
+    if (run.cancelled || status.phase === 'cancelled') {
+      throw new Error(googleSignInRunError('cancelled'))
+    }
+    if (status.phase === 'failed') {
+      throw new GoogleSignInFailedError(
+        status.error ?? googleSignInRunError('failed'),
+        status.errorCode
       )
     }
     status = await nextStatus(run, status)

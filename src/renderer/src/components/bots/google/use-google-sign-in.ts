@@ -14,7 +14,12 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { useBotHostPagesOpen } from '@/lib/bot-host-page'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { cancelGoogleSignIn, connectGoogle, type GoogleSignInWay } from './google-connect-client'
+import {
+  cancelGoogleSignIn,
+  connectGoogle,
+  GoogleSignInFailedError,
+  type GoogleSignInWay
+} from './google-connect-client'
 
 export type GoogleSignInState =
   | { kind: 'idle' }
@@ -26,7 +31,8 @@ export type GoogleSignInState =
       /** Kept-state marker: a waiting sign-in is never dropped to make room. */
       inFlight?: true
     }
-  | { kind: 'failed'; error: string }
+  /** `errorCode`: the host's HOST_COPY code for `error`, when it sent one. */
+  | { kind: 'failed'; error: string; errorCode?: string }
 
 const IDLE: GoogleSignInState = { kind: 'idle' }
 
@@ -97,7 +103,10 @@ export function useGoogleSignIn(
           setRun(null)
           setState({
             kind: 'failed',
-            error: error instanceof Error ? error.message : String(error)
+            error: error instanceof Error ? error.message : String(error),
+            ...(error instanceof GoogleSignInFailedError && error.errorCode
+              ? { errorCode: error.errorCode }
+              : {})
           })
         }
         return null

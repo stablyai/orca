@@ -4,11 +4,6 @@ import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useSupportedGroupHookSettings } from '../repository/hooks/use-supported-group-hook-settings'
 import { useMemo } from 'react'
-import {
-  getRuntimeEnvironmentsSearchEntry,
-  getWebRuntimeEnvironmentsSearchEntry
-} from '@/components/settings/runtime-environments/catalog/runtime-environments-search'
-import { getTerminalPaneSearchEntries } from '@/components/settings/terminal/terminal-search'
 import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
@@ -28,124 +23,26 @@ import {
   useStructuredAgentSessionHostQueuesMessages
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import {
-  buildCapabilitySettingsSections,
-  buildSetupSettingsSections
-} from './settings-navigation-capability-sections'
-import { buildInterfaceSettingsSections } from './settings-navigation-interface-sections'
-import {
-  buildBotSettingsSections,
-  buildBotsPageSettingsSections
-} from './settings-navigation-bots-sections'
-import {
-  buildProjectSettingsSections,
-  buildRemoteSettingsSections
-} from './settings-navigation-remote-sections'
-import { buildWorkflowSettingsSections } from './settings-navigation-workflow-sections'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 import { useMcpServersAvailable } from './use-mcp-servers-available'
 import {
   getOptInOnlyExperimentVisibility,
   type OptInOnlyExperimentVisibility
 } from '../advanced/experimental-search'
 import { isOrcaAccountSelfDeleteAvailable } from '../../../../../shared/orca-profiles/account-deletion'
+import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { isUpdateDelaySettingVisible } from '../updates/updates-search'
+import { isZcodeCliSetupVisible } from '../agents/launch/zcode-cli-setup-search'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
 import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
+import { buildSettingsNavigationMetadata } from './build-settings-navigation-metadata'
 
-export function buildSettingsNavigationMetadata(
-  {
-    isMac,
-    isWindows,
-    isLocalWindowsHost = isWindows,
-    isWindowsTerminalHost = isWindows,
-    isWebClient,
-    botsEnabled = true,
-    hostQueuesMessages = false,
-    typedChatPermissions = false,
-    managedBrowserCreationEnabled = !isWebClient,
-    mobileEmulatorCreationEnabled = !isWebClient,
-    showWorkspaceCardLayout = true,
-    worktreeCardStyleInSettings = false,
-    floatingWorkspaceInSettings = false,
-    floatingWorkspaceShortcutsActive = false,
-    workspaceBoardAvailable = true,
-    isDev = import.meta.env.DEV,
-    showAgentDashboardExperiment = false,
-    isLinearConnected = false,
-    accountSelfDeleteAvailable = false,
-    mcpServersAvailable = false,
-    defaultWorktreeHostAvailable = false,
-    repos,
-    bots = [],
-    projectGroups,
-    projectGrouping
-  }: Partial<Omit<SettingsNavigationBuildOptions, 'optInOnlyExperiments'>> &
-    Pick<SettingsNavigationBuildOptions, 'isMac' | 'isWindows' | 'isWebClient' | 'repos'> & {
-      showAgentDashboardExperiment?: boolean
-    },
-  t?: Translate
-): SettingsNavSection[] {
-  const terminalPaneSearchEntries = getTerminalPaneSearchEntries(
-    { isWindows, isWindowsTerminalHost, isMac },
-    t
-  )
-  const runtimeEnvironmentsSearchEntry = isWebClient
-    ? getWebRuntimeEnvironmentsSearchEntry()
-    : getRuntimeEnvironmentsSearchEntry()
-  const reposById = new Map<string, Repo>()
-  for (const repo of repos) {
-    if (!reposById.has(repo.id)) {
-      reposById.set(repo.id, repo)
-    }
-  }
-  const options: SettingsNavigationBuildOptions = {
-    isMac,
-    isWindows,
-    isLocalWindowsHost,
-    isWindowsTerminalHost,
-    isWebClient,
-    botsEnabled,
-    hostQueuesMessages,
-    typedChatPermissions,
-    managedBrowserCreationEnabled,
-    mobileEmulatorCreationEnabled,
-    showWorkspaceCardLayout,
-    worktreeCardStyleInSettings,
-    floatingWorkspaceInSettings,
-    floatingWorkspaceShortcutsActive,
-    workspaceBoardAvailable,
-    isDev,
-    optInOnlyExperiments: {
-      agentDashboard: showAgentDashboardExperiment
-    },
-    isLinearConnected,
-    accountSelfDeleteAvailable,
-    mcpServersAvailable,
-    defaultWorktreeHostAvailable,
-    repos,
-    bots,
-    projectGroups,
-    projectGrouping
-  }
-
-  return [
-    ...buildCapabilitySettingsSections(options, t),
-    ...buildSetupSettingsSections(options, t),
-    ...buildBotsPageSettingsSections(options),
-    ...buildWorkflowSettingsSections(options, terminalPaneSearchEntries, t),
-    ...buildInterfaceSettingsSections(options, t),
-    ...buildRemoteSettingsSections(options, runtimeEnvironmentsSearchEntry, t),
-    // Directly above Projects, as bots sit above the projects in the sidebar.
-    ...buildBotSettingsSections(options),
-    ...buildProjectSettingsSections(options, reposById, t)
-  ]
-}
+export { buildSettingsNavigationMetadata }
 
 const NO_SETTINGS_NAV_SECTIONS: SettingsNavSection[] = []
 
@@ -175,6 +72,7 @@ export function useSettingsNavigationMetadata(
       ] as const
     }, shallow)
   const showWorkspaceCardLayout = !useAppStore(selectDrawsNewWorktreeCards)
+  const showPluginIconTheme = usePluginIconThemeStore((state) => state.entries.length > 0)
   const worktreeCardStyleInSettings = isWorktreeCardStyleInSettings(settings)
   const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
   const groupingSettings = getProjectGroupingSettings(settings)
@@ -198,6 +96,22 @@ export function useSettingsNavigationMetadata(
   )
   // Why: navigation is shared with the palette, which has no host picker.
   const runtimeTarget = defaultScopeHost(settings)
+  const promptCacheTimerEnabled = settings?.promptCacheTimerEnabled === true
+  const showZcodeCliSetup = useAppStore((state) =>
+    isZcodeCliSetupVisible({
+      isWebClient,
+      pickedHost,
+      defaultHost: runtimeTarget,
+      runtimeEnvironments: state.runtimeEnvironments
+    })
+  )
+  const showUpdateDelay = useAppStore((state) =>
+    isUpdateDelaySettingVisible(
+      state.settings,
+      getOrcaCloudTeamCapabilities(state.orcaProfileAuthStatus)?.teamPolicy
+    )
+  )
+  const showRemoteServerUpdates = useAppStore((state) => state.remoteServerUpdates.size > 0)
   const mcpServersAvailable = useMcpServersAvailable(
     isWebClient ? { kind: 'local' } : runtimeTarget,
     isWebClient ? undefined : pickedHost
@@ -227,6 +141,7 @@ export function useSettingsNavigationMetadata(
               managedBrowserCreationEnabled,
               mobileEmulatorCreationEnabled,
               showWorkspaceCardLayout,
+              showPluginIconTheme,
               worktreeCardStyleInSettings,
               floatingWorkspaceInSettings,
               floatingWorkspaceShortcutsActive,
@@ -237,6 +152,10 @@ export function useSettingsNavigationMetadata(
               accountSelfDeleteAvailable,
               mcpServersAvailable,
               defaultWorktreeHostAvailable,
+              promptCacheTimerEnabled,
+              showZcodeCliSetup,
+              showUpdateDelay,
+              showRemoteServerUpdates,
               repos,
               bots,
               projectGroups,
@@ -262,6 +181,7 @@ export function useSettingsNavigationMetadata(
       managedBrowserCreationEnabled,
       mobileEmulatorCreationEnabled,
       showWorkspaceCardLayout,
+      showPluginIconTheme,
       worktreeCardStyleInSettings,
       floatingWorkspaceInSettings,
       floatingWorkspaceShortcutsActive,
@@ -271,6 +191,10 @@ export function useSettingsNavigationMetadata(
       accountSelfDeleteAvailable,
       mcpServersAvailable,
       defaultWorktreeHostAvailable,
+      promptCacheTimerEnabled,
+      showZcodeCliSetup,
+      showUpdateDelay,
+      showRemoteServerUpdates,
       repos,
       bots,
       projectGroups,
