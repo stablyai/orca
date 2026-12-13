@@ -2,11 +2,11 @@ import React, { useRef, useState } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuTrigger
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import {
   Select,
@@ -67,29 +67,52 @@ export function isUsageOptionsMenuTarget(target: EventTarget | null): boolean {
 export function UsageOptionsMenu({ machine }: { machine?: UsageMachineView }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const [tooltipOpen, setTooltipOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
   const title = t('auto.components.status.bar.UsageOptionsMenu.title', 'Usage options')
-  const triggerItem = useTriggerMenuItem(setOpen)
 
   return (
-    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
-      <Tooltip>
+    <DropdownMenuSub
+      open={open}
+      onOpenChange={(nextOpen) => {
+        setOpen(nextOpen)
+        if (nextOpen) {
+          setTooltipOpen(false)
+        }
+      }}
+    >
+      <Tooltip
+        open={!open && tooltipOpen}
+        onOpenChange={(nextTooltipOpen) => setTooltipOpen(!open && nextTooltipOpen)}
+      >
         <TooltipTrigger asChild>
-          <DropdownMenuItem asChild {...triggerItem}>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost-muted" size="icon-xs" type="button" aria-label={title}>
-                <SlidersHorizontal className="size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-          </DropdownMenuItem>
+          <DropdownMenuSubTrigger
+            asChild
+            hideChevron
+            onPointerDown={(event) => {
+              if (event.button === 0 && !open) {
+                setOpen(true)
+              }
+            }}
+          >
+            <Button variant="ghost-muted" size="icon-xs" type="button" aria-label={title}>
+              <SlidersHorizontal className="size-3.5" />
+            </Button>
+          </DropdownMenuSubTrigger>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>
           {title}
         </TooltipContent>
       </Tooltip>
       {hasOpened ? <UsageOptionsMenuContent machine={machine} /> : null}
-    </DropdownMenu>
+    </DropdownMenuSub>
   )
+}
+
+function preventOptionsMenuOutsideDismissal(event: Event): void {
+  if (isUsageOptionsMenuTarget(event.target)) {
+    event.preventDefault()
+  }
 }
 
 function UsageOptionsMenuContent({ machine }: { machine?: UsageMachineView }): React.JSX.Element {
@@ -99,14 +122,16 @@ function UsageOptionsMenuContent({ machine }: { machine?: UsageMachineView }): R
   const showMachine =
     machine !== undefined && (machine.hasOtherMachines || machine.pickedHostId !== null)
   return (
-    <DropdownMenuContent
+    <DropdownMenuSubContent
       {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
       {...OPTIONS_MENU_ATTR}
-      side="right"
-      align="start"
       sideOffset={8}
+      alignOffset={0}
       collisionPadding={COLLISION_PADDING}
       className={showMachine ? 'w-72' : 'w-60'}
+      onFocusOutside={preventOptionsMenuOutsideDismissal}
+      onPointerDownOutside={preventOptionsMenuOutsideDismissal}
+      onInteractOutside={preventOptionsMenuOutsideDismissal}
     >
       {showMachine && machine ? <MachineSection machine={machine} options={options} /> : null}
       <DropdownMenuLabel>
@@ -115,7 +140,7 @@ function UsageOptionsMenuContent({ machine }: { machine?: UsageMachineView }): R
       <div className="px-2 pt-0.5 pb-1">
         <DisplayToggle />
       </div>
-    </DropdownMenuContent>
+    </DropdownMenuSubContent>
   )
 }
 
@@ -150,7 +175,15 @@ function MachineSection({
             setUsageMachine(value === FOLLOW_VALUE ? null : normalizeUsageMachine(value))
           }
         >
-          <DropdownMenuItem asChild {...triggerItem}>
+          <DropdownMenuItem
+            asChild
+            {...triggerItem}
+            onPointerLeave={(event) => {
+              if (listOpen) {
+                event.preventDefault()
+              }
+            }}
+          >
             <SelectTrigger
               size="sm"
               density="compact"
