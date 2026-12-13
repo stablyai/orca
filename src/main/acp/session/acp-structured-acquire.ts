@@ -150,7 +150,7 @@ export async function acquireAcpStructuredSession(input: {
           event.kind === 'known' &&
           event.notification.update.sessionUpdate === 'available_commands_update'
         ) {
-          events?.publish()
+          events?.publish({ activity: false })
         }
       }
       if (childState.isAcpReadySession(session) && !session.ended && event.kind === 'known') {
