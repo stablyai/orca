@@ -1,4 +1,4 @@
-import { access, constants, stat } from 'node:fs/promises'
+import { access, constants } from 'node:fs/promises'
 import {
   assertStructuredAgentResolutionCurrent,
   bareCommandAbsentFromSpawnPath,
@@ -21,12 +21,11 @@ function warnRefused(program: string, why: string, output = ''): void {
   console.warn(`[agent-cli-version] ${program} --version: ${why}${said ? `: ${said}` : ''}`)
 }
 
-/** Unknown versions permit launch; missing means the program never started, or (`anotherProgram`) that the file by its name is another tool; cwdAccessDenied, that it could not enter its cwd. */
+/** Unknown versions permit launch; missing means the program never started; cwdAccessDenied, that it could not enter its cwd. */
 export type AgentCliVersionCheck =
   | { status: 'ready'; version: string }
   | { status: 'tooOld'; version: string; minimumVersion: string }
-  | { status: 'unknown' | 'cwdAccessDenied'; version: null }
-  | { status: 'missing'; version: null; anotherProgram?: true }
+  | { status: 'unknown' | 'missing' | 'cwdAccessDenied'; version: null }
 
 export type AgentCliVersionInput = Pick<ProcessSpec, 'program' | 'cwd' | 'env'> & {
   operation?: StructuredAgentResolutionOperation
@@ -34,30 +33,20 @@ export type AgentCliVersionInput = Pick<ProcessSpec, 'program' | 'cwd' | 'env'> 
   prefixArgs?: readonly string[]
 }
 
-/** `refused`: the program itself exited non-zero; not a timeout, an output cap, or a shell that could not run it. */
-type AgentCliVersionRead = {
-  version: string | null
-  started?: false
-  cwdAccessDenied?: true
-  refused?: true
-}
-
-export type AgentCliVersionReader = (input: AgentCliVersionInput) => Promise<AgentCliVersionRead>
+/** `refused`: the program ran and exited non-zero; not a timeout, an output cap, or a shell that could not run it. */
+export type AgentCliVersionReader = (
+  input: AgentCliVersionInput
+) => Promise<{ version: string | null; started?: false; cwdAccessDenied?: true; refused?: true }>
 
 export async function checkAgentCliVersion(
   input: AgentCliVersionInput,
   minimumVersions: AgentCliMinimumVersionPolicy,
-  read: AgentCliVersionReader = readAgentCliVersion,
-  /** Every release of the agent answers `--version`, so a refusal is another tool by its name. */
-  refusedVersionIsAnotherProgram = false
+  read: AgentCliVersionReader = readAgentCliVersion
 ): Promise<AgentCliVersionCheck> {
-  const { version, started, cwdAccessDenied, refused } = await read(input)
+  const { version, started, cwdAccessDenied } = await read(input)
   if (version === null) {
     if (cwdAccessDenied) {
       return { status: 'cwdAccessDenied', version: null }
-    }
-    if (refused && refusedVersionIsAnotherProgram) {
-      return { status: 'missing', version: null, anotherProgram: true }
     }
     return { status: started === false ? 'missing' : 'unknown', version: null }
   }
@@ -85,7 +74,7 @@ async function cwdDenied(cwd: string | undefined, spawnError: unknown): Promise<
 export async function readAgentCliVersion(
   input: AgentCliVersionInput,
   parseVersion: typeof parseCliVersion = parseCliVersion
-): Promise<AgentCliVersionRead> {
+): ReturnType<AgentCliVersionReader> {
   const { prefixArgs = [], operation, timeoutMs = 5_000, ...launch } = input
   assertStructuredAgentResolutionCurrent(operation)
   const spawnEnv = launch.env ?? process.env
@@ -139,9 +128,9 @@ export async function readAgentCliVersion(
         ? 'printed too much'
         : `exited ${result.code ?? result.signal}`
     warnRefused(input.program, why, output)
-    // 126 and 127 are env's or the shell's own, e.g. a script whose interpreter PATH lacks.
+    // 126 and 127 (cmd.exe: 9009) are env's or the shell's own, e.g. a script whose interpreter PATH lacks.
     const ranToFailure =
-      !result.timedOut && !result.outputTruncated && ![null, 126, 127].includes(result.code)
+      !result.timedOut && !result.outputTruncated && ![null, 126, 127, 9009].includes(result.code)
     return ranToFailure ? { version: null, refused: true } : { version: null }
   }
   const version = parseVersion(output)
@@ -150,33 +139,4 @@ export async function readAgentCliVersion(
     return { version: null }
   }
   return { version }
-}
-
-const versionRefusals = new Map<string, { stamp: string; refused: boolean }>()
-
-/** Whether the file at `program` refuses `--version`; asked once per file and environment, as agent lists are read often. */
-export async function agentCliRefusesVersion(input: AgentCliVersionInput): Promise<boolean> {
-  const file = await stat(input.program).catch(() => null)
-  if (!file) {
-    return false
-  }
-  const env = input.env ?? process.env
-  // Why the environment: it decides what the program finds (PATH) and how its runtime starts (NODE_OPTIONS).
-  const stamp = [
-    file.mtimeMs,
-    file.size,
-    JSON.stringify(Object.entries(env).sort()),
-    ...(input.prefixArgs ?? [])
-  ].join('\0')
-  const known = versionRefusals.get(input.program)
-  if (known?.stamp === stamp) {
-    return known.refused
-  }
-  const seen = await readAgentCliVersion(input)
-  const refused = seen.refused === true
-  // A timeout or a failed start says nothing about the file, so the next read asks again.
-  if (refused || seen.version !== null) {
-    versionRefusals.set(input.program, { stamp, refused })
-  }
-  return refused
 }

@@ -1,6 +1,5 @@
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
-import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentResolutionOperation } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
   keptRunningProviderRelayPid,
@@ -57,8 +56,7 @@ export async function checkAcpLaunchVersion(
       operation: launch.operation
     },
     spec.minimumVersions ?? [],
-    read,
-    spec.refusedVersionIsAnotherProgram
+    read
   )
   noteAcpForkVersion(spec.agent, result.version)
   return result
@@ -100,12 +98,6 @@ export async function resolveAcpVersionedSpec(
         )
   if (checked.status === 'tooOld') {
     throw AgentCliInstallationError.tooOld(spec.agent, checked)
-  }
-  if (checked.status === 'missing' && checked.anotherProgram) {
-    // Spawning it would run another tool with the agent's arguments.
-    throw new AgentSessionPreSpawnError(`${invocation.command} is not ${spec.agent}`, {
-      reason: 'cliMissing'
-    })
   }
   const launchedVersion = invocation.version ?? checked.version
   return {

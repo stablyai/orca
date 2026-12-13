@@ -24,6 +24,7 @@ import { recaptureHostShellEnvironment } from '../environment/structured-agent-s
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
 import { chatProgramInstalled } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { normalizePathEntry } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { withCliCommandLookupPass } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 
@@ -85,7 +86,7 @@ async function observeHostAgent(
     : { agent, state: 'unknown' }
 }
 
-/** Resolve chat program, spawning only to tell a namesake apart; bare names miss unless relative PATH entries require workspace resolution. */
+/** Resolve chat program, spawning only where resolution asks a file what it is; bare names miss unless relative PATH entries require workspace resolution. */
 async function observeChatProgram(
   { definition: { agent }, chatProgram, supportsLocation }: StructuredAgentRuntimeMetadata,
   runtime: HealthRuntime,
@@ -99,23 +100,28 @@ async function observeChatProgram(
   try {
     settings = runtime.requireStore().getSettings()
     shellEnv = await resolveHostStructuredAgentLaunchEnvironment(agent, settings, cachedOnly)
-    const launch = await chatProgram.resolve(shellEnv, settings)
-    const { command, env } = launch
+    // cliMissing: what is here by its name is not the program (another tool, a Windows copy in WSL): not found, and with no PATH the workspace check below has nothing to wait on.
+    const { command, env } = await Promise.resolve(chatProgram.resolve(shellEnv, settings)).catch(
+      (error: unknown): { command: string; env: Record<string, string> } => {
+        if (isAgentSessionPreSpawnError(error) && error.reason === 'cliMissing') {
+          return { command: '', env: {} }
+        }
+        throw error
+      }
+    )
     const { delimiter, isAbsolute } = process.platform === 'win32' ? win32 : posix
-    const found = isAbsolute(command)
-    if (found && !(await chatProgram.isAnotherProgram?.(launch))) {
+    if (isAbsolute(command)) {
       return 'available'
     }
     const path = (env.PATH ?? env.Path ?? '').split(delimiter)
     // A literal `~` entry (e.g. macOS /etc/paths.d/dotnet-cli-tools) practically never names a
     // workspace dir: execvp/libuv never expand it.
     if (
-      !found &&
-      (/[\\/]/.test(command) ||
-        path.some((rawEntry) => {
-          const entry = normalizePathEntry(process.platform, rawEntry.trim())
-          return entry && !isAbsolute(entry) && !/^~(?:[\\/]|$)/.test(entry)
-        }))
+      /[\\/]/.test(command) ||
+      path.some((rawEntry) => {
+        const entry = normalizePathEntry(process.platform, rawEntry.trim())
+        return entry && !isAbsolute(entry) && !/^~(?:[\\/]|$)/.test(entry)
+      })
     ) {
       return 'unknown'
     }
@@ -168,7 +174,7 @@ async function isChatProgramAvailableOnHost(
   )
 }
 
-/** One-shot single-agent check without spawning or starting the shared availability monitor. */
+/** One-shot single-agent check without starting the shared availability monitor; spawns only where resolution asks a file what it is. */
 export async function structuredAgentChatProgramInstalled(
   agent: string,
   runtime: HealthRuntime
@@ -177,7 +183,7 @@ export async function structuredAgentChatProgramInstalled(
   return metadata ? isChatProgramAvailableOnHost(metadata, runtime) : false
 }
 
-/** One-shot check of installed structured chat programs without starting the shared monitor; spawns only to tell a namesake apart. */
+/** One-shot check of installed structured chat programs without starting the shared monitor; spawns only where resolution asks a file what it is. */
 export async function installedStructuredChatAgents(
   runtime: HealthRuntime,
   options?: { onlyAgent?: string; skipAgents?: ReadonlySet<string> }
