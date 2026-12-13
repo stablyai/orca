@@ -32,4 +32,58 @@ describe('projectPluginWorkspaceAgents', () => {
     ).toEqual(['term_shown'])
     expect(terminalIds([restored, { ...restored, handle: 'term_other' }])).toEqual([null])
   })
+
+  it('keeps exited rows out by default and lists them with sessionId only under includeExited', () => {
+    const exitedRow = {
+      paneKey: 'tab2:leaf2',
+      worktreeId: 'wt1',
+      state: 'done' as const,
+      stateStartedAt: 2,
+      providerSessionOnly: true as const,
+      providerSession: { id: 'sess-abc-123' }
+    }
+
+    // Default: today's behaviour, an idle conversation is not listed at all.
+    expect(projectPluginWorkspaceAgents('wt1', [], [exitedRow])).toEqual([])
+
+    // Opt-in: the plugin can resolve it, with the exited state marked.
+    expect(
+      projectPluginWorkspaceAgents('wt1', [], [exitedRow], undefined, { includeExited: true })
+    ).toEqual([
+      {
+        terminalId: null,
+        title: null,
+        agent: null,
+        state: 'done',
+        stateStartedAt: 2,
+        sessionId: 'sess-abc-123',
+        providerSessionOnly: true,
+        task: null
+      }
+    ])
+  })
+
+  it('never marks a live row as providerSessionOnly, even with includeExited', () => {
+    const liveRow = {
+      paneKey: 'tab3:leaf3',
+      worktreeId: 'wt1',
+      state: 'working' as const,
+      stateStartedAt: 3,
+      providerSession: { id: 'sess-live-456' }
+    }
+
+    expect(
+      projectPluginWorkspaceAgents('wt1', [], [liveRow], undefined, { includeExited: true })
+    ).toEqual([
+      {
+        terminalId: null,
+        title: null,
+        agent: null,
+        state: 'working',
+        stateStartedAt: 3,
+        sessionId: 'sess-live-456',
+        task: null
+      }
+    ])
+  })
 })

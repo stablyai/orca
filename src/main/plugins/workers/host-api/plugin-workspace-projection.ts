@@ -173,10 +173,16 @@ export function projectPluginWorkspaceAgents(
   worktreeId: string,
   terminals: readonly PluginWorkspaceTerminal[],
   rows: readonly PluginAgentStatusRow[],
-  readTaskTitles: () => ReadonlyMap<string, string> = () => new Map()
+  readTaskTitles: () => ReadonlyMap<string, string> = () => new Map(),
+  options: { includeExited?: boolean } = {}
 ) {
+  const { includeExited } = options
   const listed = rows
-    .filter((row) => row.worktreeId === worktreeId && row.providerSessionOnly !== true)
+    .filter(
+      (row) =>
+        row.worktreeId === worktreeId &&
+        (includeExited === true || row.providerSessionOnly !== true)
+    )
     .toSorted((a, b) => b.stateStartedAt - a.stateStartedAt)
     .slice(0, PLUGIN_AGENT_LIST_LIMIT)
   const taskTitles = listed.length > 0 ? readTaskTitles() : new Map<string, string>()
@@ -190,6 +196,8 @@ export function projectPluginWorkspaceAgents(
       state: row.state,
       stateStartedAt: row.stateStartedAt,
       sessionId: pluginAgentSessionId(row.providerSession) ?? null,
+      // Why: distinguishes an exited agent listed via `includeExited` from a live one.
+      ...(row.providerSessionOnly === true ? { providerSessionOnly: true as const } : {}),
       // Only that it is a dispatched task, and its title: never the dispatch's own records.
       task:
         taskTitle === undefined
