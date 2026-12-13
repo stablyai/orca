@@ -29,6 +29,12 @@ export function coalescesBeforeIdleStart(
   return !mailboxHandle.startsWith('dispatch:') && batch.every(isFyi)
 }
 
+/** A working chat holds this mailbox's later mail behind its one waiting card and folds it: a
+ *  coordinator's or bot's inbox, never a coordinator's steering of its worker. */
+export function foldsWhileWorking(mailboxHandle: string): boolean {
+  return !mailboxHandle.startsWith('dispatch:')
+}
+
 /** Unread mail of this mailbox after `after` (a sequence): whether any of it needs action, and the
  *  newest sequence seen. The inbox index seeks to `after`, so a wait reads each arrival once. */
 function scanUnread(
