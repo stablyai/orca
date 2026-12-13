@@ -167,7 +167,7 @@ export async function verifyGitMemberCheckoutDir(
 }
 
 /** Reads a manifest only if it is a real regular file (never a symlink). */
-export async function readRealManifestFile(manifestPath: string): Promise<string | null> {
+async function readRealManifestFile(manifestPath: string): Promise<string | null> {
   const stat = await fs.lstat(manifestPath).catch(() => null)
   if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
     return null
@@ -217,7 +217,7 @@ export async function readPendingManifestState(manifestPath: string): Promise<{
 }
 
 /** Writes a manifest only if the existing file is a real regular file (never a symlink) and root identity holds. */
-export async function writeRealManifestFile(
+async function writeRealManifestFile(
   identity: TaskFolderRootIdentity,
   manifestPath: string,
   content: string
@@ -230,6 +230,21 @@ export async function writeRealManifestFile(
     return
   }
   await fs.writeFile(manifestPath, content, 'utf8')
+}
+
+/** Merges `fields` into a real (non-symlink) JSON-object manifest and stamps `updatedAt`; a missing or non-object manifest is left alone. */
+export async function patchRealManifestFile(
+  identity: TaskFolderRootIdentity,
+  manifestPath: string,
+  fields: Record<string, unknown>
+): Promise<void> {
+  const raw = await readRealManifestFile(manifestPath)
+  const parsed: unknown = raw ? JSON.parse(raw) : null
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return
+  }
+  const updated = { ...parsed, ...fields, updatedAt: Date.now() }
+  await writeRealManifestFile(identity, manifestPath, `${JSON.stringify(updated, null, 2)}\n`)
 }
 
 /** Unlinks loose top-level symlinks and removes empty real intermediate directories inside `identity`. */

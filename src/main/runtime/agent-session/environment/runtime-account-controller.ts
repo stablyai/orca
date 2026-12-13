@@ -175,16 +175,13 @@ export class RuntimeAccountController {
     // Only the phone's Refresh names its displayed accounts; the stream's fallback refresh does not.
     const duringPhoneRefresh = <T>(read: () => Promise<T>): Promise<T> =>
       displayedAccounts ? withCodexUsageRetry(read) : read()
+    const readSavedCodexAccounts = () => rateLimits.fetchInactiveCodexAccountsOnOpen()
     await Promise.allSettled([
       duringPhoneRefresh(() => rateLimits.refresh(displayedAccounts)),
       // Keep the RPC within the mobile 30s timeout while the shared passes finish and stream results.
       withTimeout(rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true), 10_000, undefined),
       // The Codex pass keeps the Refresh retry window open after the RPC stops waiting.
-      withTimeout(
-        duringPhoneRefresh(() => rateLimits.fetchInactiveCodexAccountsOnOpen()),
-        10_000,
-        undefined
-      )
+      withTimeout(duringPhoneRefresh(readSavedCodexAccounts), 10_000, undefined)
     ])
     void rateLimits.fetchInactiveAntigravityAccountsOnOpen().catch(() => {})
   }
@@ -214,7 +211,9 @@ export class RuntimeAccountController {
     }
     const before = claudeAccounts.listAccounts()
     // An answer to Ask selects nothing, so it can never undo a later switch.
-    const after = options.answersAsk ? before : await claudeAccounts.selectAccount(accountId)
+    const after = options.answersAsk
+      ? await claudeAccounts.withSystemDefaultSignInStatus(before)
+      : await claudeAccounts.selectAccount(accountId)
     const account = before.accounts.find((candidate) => candidate.id === accountId)
     const target: ClaudeAccountSelectionTarget = account
       ? getClaudeSelectionTargetForAccount(account)
@@ -254,7 +253,7 @@ export class RuntimeAccountController {
     // A phone replaces its whole snapshot with this one, so it keeps the OpenCode and Devin profiles.
     const snapshot = {
       ...readStreamDataAccountsSnapshot(),
-      claude: claudeAccounts.listAccounts(),
+      claude: await claudeAccounts.listAccountsAsync(),
       codex: result.codex,
       rateLimits: result.rateLimits
     }
@@ -306,7 +305,9 @@ export class RuntimeAccountController {
 
   renameAccount(provider: ManagedAccountNameProvider, id: string, name: string | null) {
     const { claudeAccounts, codexAccounts } = this.requireServices()
-    return (provider === 'claude' ? claudeAccounts : codexAccounts).renameAccount(id, name)
+    return provider === 'claude'
+      ? claudeAccounts.withSystemDefaultSignInStatus(claudeAccounts.renameAccount(id, name))
+      : codexAccounts.renameAccount(id, name)
   }
 
   addCodexFromHome(

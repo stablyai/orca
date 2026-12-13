@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
+import { appStoreActions } from '@/store/actions'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
   accountOwnerFor,
@@ -104,7 +105,7 @@ function HostUsageSection({
   const settings = useAppStore((s) => s.settings)
   const statusBarItems = useAppStore((s) => s.statusBarItems)
   const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
-  const refreshProviderUsage = useAppStore((s) => s.refreshProviderUsage)
+  const refreshProviderUsage = appStoreActions.refreshProviderUsage
   const target = useMemo<RuntimeClientTarget>(
     () => (environmentId ? { kind: 'environment', environmentId } : LOCAL_TARGET),
     [environmentId]
@@ -279,7 +280,6 @@ export function AllHostsUsagePanel({
   onHostViewChange,
   display,
   statusBarUsageMode,
-  onStatusBarUsageModeChange,
   renderRow,
   actionsAvailable,
   onUsageDetails,
@@ -288,7 +288,6 @@ export function AllHostsUsagePanel({
   onHostViewChange: (view: UsageHostView) => void
   display: UsagePercentageDisplay
   statusBarUsageMode: StatusBarUsageMode
-  onStatusBarUsageModeChange: (mode: StatusBarUsageMode) => void
   renderRow: RenderHostUsageRow
   actionsAvailable: boolean
   onUsageDetails: () => void
@@ -303,9 +302,9 @@ export function AllHostsUsagePanel({
       )
     )
   )
-  const refreshLocal = useAppStore((s) => s.refreshRateLimits)
-  const fetchInactiveClaude = useAppStore((s) => s.fetchInactiveClaudeAccountUsage)
-  const fetchInactiveCodex = useAppStore((s) => s.fetchInactiveCodexAccountUsage)
+  const refreshLocal = appStoreActions.refreshRateLimits
+  const fetchInactiveClaude = appStoreActions.fetchInactiveClaudeAccountUsage
+  const fetchInactiveCodex = appStoreActions.fetchInactiveCodexAccountUsage
   const { localAccounts, localRosterPending, refreshRoster } = useAllHostsLocalRoster()
   const [refreshing, setRefreshing] = useState(false)
   const refreshPending = useRef(false)
@@ -346,8 +345,6 @@ export function AllHostsUsagePanel({
       <UsagePopoverHeader
         hostView="all"
         onHostViewChange={onHostViewChange}
-        statusBarUsageMode={statusBarUsageMode}
-        onStatusBarUsageModeChange={onStatusBarUsageModeChange}
         isRefreshing={refreshing}
         onRefresh={refreshAll}
       />

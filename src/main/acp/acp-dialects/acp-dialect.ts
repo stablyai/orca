@@ -167,6 +167,9 @@ export type AcpDialectNotification =
       >
       /** Failure came from an assistant reply chunk; hold until turn end and flush as text if more turn output follows. */
       provisionalFailure?: true
+      /** A held provisional failure fails the turn only when the prompt fails; any other end
+       *  flushes it as text. */
+      commitOnlyOnFailure?: true
       usage?: AgentSessionContextUsage
       /** A model response completed; see `usageAwaitsResponse`. */
       responded?: true
@@ -280,6 +283,8 @@ export type AcpDialect = {
   normalizeToolUpdate?(update: ToolCallUpdate): ToolCallUpdate
   /** A diff with no old text is a file the call created; others also omit it for edits. */
   diffNullOldTextIsNewFile?: true
+  /** The call's own input already shows its edits, so its `diffCount` diff items would show each file twice. */
+  diffRepeatsCall?(call: AgentJournalToolCallItem, diffCount: number): boolean
   toolName?(update: ToolCallUpdate): string | undefined
   toolBackgroundTasks?(
     update: ToolCallUpdate,

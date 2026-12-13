@@ -41,7 +41,7 @@ export class RuntimeRepositoryRegistrationController {
     executionHostId?: ExecutionHostId | null,
     displayName?: string,
     options?: { preserveExistingKind?: boolean; allowWindowsDrive?: boolean }
-  ): Promise<Repo> {
+  ): Promise<{ repo: Repo; created: boolean }> {
     const store = this.requireStore()
     if (!isAbsolute(path)) {
       throw new Error('Project path must be an absolute path')
@@ -140,7 +140,7 @@ export class RuntimeRepositoryRegistrationController {
       await import('../../workspaces/creation/worktree-root-preparation')
     await prepareLocalWorktreeRootForRepo(store, repo)
     this.invalidate(repo.id)
-    return store.getRepo(repo.id) ?? repo
+    return { repo: store.getRepo(repo.id) ?? repo, created: true }
   }
 
   private async reuseExisting(
@@ -148,7 +148,7 @@ export class RuntimeRepositoryRegistrationController {
     existing: Repo,
     reopen: boolean,
     executionHostId: ExecutionHostId | null | undefined
-  ): Promise<Repo> {
+  ): Promise<{ repo: Repo; created: boolean }> {
     const previousKind = existing.kind
     let repo = existing
     if (reopen && !isFolderRepo(existing)) {
@@ -167,12 +167,12 @@ export class RuntimeRepositoryRegistrationController {
         executionHostId: host.id
       }
       this.invalidate(repo.id)
-      return adopted
+      return { repo: adopted, created: false }
     }
     if (kindChanged) {
       this.deps.notifyReposChanged()
     }
-    return repo
+    return { repo, created: false }
   }
 
   async create(

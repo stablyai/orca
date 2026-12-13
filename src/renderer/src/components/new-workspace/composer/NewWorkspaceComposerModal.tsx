@@ -56,11 +56,11 @@ import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-r
 import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { appStoreActions } from '@/store/actions'
 
 export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
   const visible = useAppStore((s) => s.activeModal === 'new-workspace-composer')
   const modalData = useAppStore((s) => s.modalData as ComposerModalData | undefined)
-  const closeModal = useAppStore((s) => s.closeModal)
 
   if (!visible) {
     return null
@@ -73,7 +73,7 @@ export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
     )
   }
 
-  return <ComposerModalBody modalData={modalData ?? {}} onClose={closeModal} />
+  return <ComposerModalBody modalData={modalData ?? {}} onClose={appStoreActions.closeModal} />
 }
 
 function ComposerModalBody({
@@ -112,7 +112,6 @@ function ComposerModalBody({
           modalData={modalData}
           onClose={onClose}
           isSubmissionCancelled={isSubmissionCancelled}
-          active
         />
       </DialogContent>
     </Dialog>
@@ -122,13 +121,11 @@ function ComposerModalBody({
 function QuickTabBody({
   modalData,
   onClose,
-  isSubmissionCancelled,
-  active
+  isSubmissionCancelled
 }: {
   modalData: ComposerModalData
   onClose: () => void
   isSubmissionCancelled: () => boolean
-  active: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const settings = useAppStore((s) => s.settings)
@@ -179,7 +176,7 @@ function QuickTabBody({
     agentChoicePending(useAppStore.getState(), agent, launchWorkspace, detected)
   const observation = useAgentMenuObservation(
     cardProps.agentRows?.target ?? null,
-    active && Boolean(cardProps.agentRows),
+    Boolean(cardProps.agentRows),
     cardProps.agentRows?.detectionTarget
   )
   // The rows' host list governs picks; until a paired server states it, preselect by this client's list.
@@ -308,7 +305,7 @@ function QuickTabBody({
   const nestedDialogOpen =
     agentSettingsOpen || addProject.addProjectOpen || addProject.nestedDialogCount > 0
   useEffect(() => {
-    if (!active || nestedDialogOpen) {
+    if (nestedDialogOpen) {
       // Nested dialogs own input; never submit the underlying composer through this capture handler.
       return
     }
@@ -328,7 +325,7 @@ function QuickTabBody({
     }
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [active, composerRef, createDisabled, handleCreate, nestedDialogOpen])
+  }, [composerRef, createDisabled, handleCreate, nestedDialogOpen])
 
   const hasUnsavedDraft = hasComposerModalUnsavedDraft(cardProps, modalData, pickerDraft)
   const handleManageProjects = useManageProjectsSettingsAction(hasUnsavedDraft)
@@ -377,6 +374,7 @@ function QuickTabBody({
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
+        projectLocked={modalData.lockProject === true}
         // Chips list offered agents, keeping a pick whose chat is still being learned.
         detectedAgentIds={chipAgentIds}
         createDisabled={createDisabled}

@@ -7,7 +7,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { UsageOptionsMenu } from './UsageOptionsMenu'
 import { UsageMachineIcon } from './UsageMachineIcon'
 import type { UsageMachineView } from './use-usage-host-options'
@@ -15,13 +14,11 @@ import type { UsageMachineView } from './use-usage-host-options'
 /** Which hosts the usage popover lists: every paired host, or the focused workspace's (or the machine picked in Usage options). */
 export type UsageHostView = 'all' | 'focused'
 
-/** The usage popover's title row, view picker and density picker, shared by its views. */
+/** The usage popover's title row and host picker, shared by its views. */
 export function UsagePopoverHeader({
   hostView,
   onHostViewChange,
   machine,
-  statusBarUsageMode,
-  onStatusBarUsageModeChange,
   isRefreshing,
   onRefresh,
   actionsAvailable = true
@@ -31,8 +28,6 @@ export function UsagePopoverHeader({
   onHostViewChange?: (view: UsageHostView) => void
   /** The machine a single-host view shows; absent where every host is listed. */
   machine?: UsageMachineView
-  statusBarUsageMode: StatusBarUsageMode
-  onStatusBarUsageModeChange: (mode: StatusBarUsageMode) => void
   isRefreshing: boolean
   onRefresh: () => void
   actionsAvailable?: boolean
@@ -45,10 +40,10 @@ export function UsagePopoverHeader({
           <span className="text-[13px] font-semibold text-foreground">
             {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
           </span>
-          {machine ? <UsageMachineIcon machine={machine} /> : null}
           <span className="truncate text-[11px]">
-            · {t('auto.components.status.bar.UsageRosterPanel.allAgents', 'all agents')}
+            {t('auto.components.status.bar.UsageRosterPanel.allAgents', 'all agents')}
           </span>
+          {machine ? <UsageMachineIcon machine={machine} /> : null}
           <DropdownMenuItem
             onSelect={(event) => {
               event.preventDefault()
@@ -63,17 +58,12 @@ export function UsagePopoverHeader({
         </div>
         <UsageOptionsMenu machine={machine} />
       </div>
-      <div className="flex gap-2 px-3.5 pb-2.5">
-        {hostView && onHostViewChange ? (
-          <MenuSegments
+      {hostView && onHostViewChange ? (
+        <div className="flex px-3.5 pb-2.5">
+          <HostViewSegments
             value={hostView}
-            onChange={(value) => {
-              if (value === 'all' || value === 'focused') {
-                onHostViewChange(value)
-              }
-            }}
+            onChange={onHostViewChange}
             ariaLabel={t('usage.hostView.aria', 'Hosts shown')}
-            hostPicker
             options={[
               {
                 value: 'all',
@@ -90,71 +80,39 @@ export function UsagePopoverHeader({
               }
             ]}
           />
-        ) : null}
-        <MenuSegments
-          value={statusBarUsageMode}
-          onChange={(value) => {
-            if (value === 'compact' || value === 'verbose') {
-              onStatusBarUsageModeChange(value)
-            }
-          }}
-          ariaLabel={t(
-            'auto.components.status.bar.UsageRosterPanel.footerDetailAria',
-            'Usage footer detail'
-          )}
-          options={[
-            {
-              value: 'verbose',
-              label: t('auto.components.status.bar.UsageRosterPanel.detailed', 'Detailed'),
-              tooltip: t(
-                'auto.components.status.bar.UsageRosterPanel.detailedTooltip',
-                'Full usage with bars, labels, and percentages'
-              )
-            },
-            {
-              value: 'compact',
-              label: t('auto.components.status.bar.UsageRosterPanel.compact', 'Compact'),
-              tooltip: t(
-                'auto.components.status.bar.UsageRosterPanel.compactTooltip',
-                'Condensed usage: one summary per provider'
-              )
-            }
-          ]}
-        />
-      </div>
+        </div>
+      ) : null}
     </>
   )
 }
 
-function MenuSegments({
+function HostViewSegments({
   value,
   onChange,
   ariaLabel,
-  options,
-  hostPicker = false
+  options
 }: {
-  value: string
-  onChange: (value: string) => void
+  value: UsageHostView
+  onChange: (value: UsageHostView) => void
   ariaLabel: string
-  options: { value: string; label: string; tooltip: string }[]
-  hostPicker?: boolean
+  options: { value: UsageHostView; label: string; tooltip: string }[]
 }): React.JSX.Element {
-  const segment = hostPicker ? 'host' : 'density'
-  const focusOption = (current: HTMLElement, next: string) => {
+  const focusOption = (current: HTMLElement, next: UsageHostView) => {
     const menu = current.closest('[role="menu"]')
     requestAnimationFrame(() =>
-      menu
-        ?.querySelector<HTMLElement>(
-          `[data-usage-segment="${segment}"][data-usage-option="${next}"]`
-        )
-        ?.focus()
+      menu?.querySelector<HTMLElement>(`[data-usage-host-option="${next}"]`)?.focus()
     )
   }
   return (
     <div className="min-w-0 flex-1 rounded-md border border-border bg-background/50 p-0.5">
       <DropdownMenuRadioGroup
         value={value}
-        onValueChange={onChange}
+        onValueChange={(next) => {
+          const match = options.find((option) => option.value === next)
+          if (match) {
+            onChange(match.value)
+          }
+        }}
         aria-label={ariaLabel}
         className="flex items-center"
       >
@@ -164,15 +122,10 @@ function MenuSegments({
               <DropdownMenuRadioItem
                 value={option.value}
                 variant="segment"
-                data-usage-segment={segment}
-                data-usage-option={option.value}
+                data-usage-host-option={option.value}
                 onSelect={(event) => {
                   event.preventDefault()
-                  if (
-                    hostPicker &&
-                    option.value !== value &&
-                    event.currentTarget instanceof HTMLElement
-                  ) {
+                  if (option.value !== value && event.currentTarget instanceof HTMLElement) {
                     focusOption(event.currentTarget, option.value)
                   }
                 }}

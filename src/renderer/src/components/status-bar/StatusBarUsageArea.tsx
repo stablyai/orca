@@ -78,7 +78,6 @@ export function StatusBarUsageArea({
     ownerUsage,
     remoteOwner,
     rosterProviders,
-    setStatusBarUsageMode,
     showEmptyUsageCta,
     statusBarUsageMode,
     usageMachine,
@@ -259,7 +258,6 @@ export function StatusBarUsageArea({
                     onHostViewChange={setHostView}
                     display={usagePercentageDisplay}
                     statusBarUsageMode={statusBarUsageMode}
-                    onStatusBarUsageModeChange={setStatusBarUsageMode}
                     renderRow={renderRosterRow}
                     actionsAvailable={
                       remoteOwner === null ||
@@ -275,8 +273,6 @@ export function StatusBarUsageArea({
                       hostView={hasPairedHosts ? hostView : undefined}
                       onHostViewChange={setHostView}
                       machine={usageMachine}
-                      statusBarUsageMode={statusBarUsageMode}
-                      onStatusBarUsageModeChange={setStatusBarUsageMode}
                       isRefreshing={isRefreshing || anyFetching}
                       onRefresh={handleRefresh}
                     />
@@ -310,7 +306,6 @@ export function StatusBarUsageArea({
                     display={usagePercentageDisplay}
                     machine={usageMachine}
                     statusBarUsageMode={statusBarUsageMode}
-                    onStatusBarUsageModeChange={setStatusBarUsageMode}
                     isRefreshing={isRefreshing || anyFetching}
                     onRefresh={handleRefresh}
                     isProviderRefreshing={isProviderRefreshing}

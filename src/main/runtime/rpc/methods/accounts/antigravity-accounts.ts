@@ -29,10 +29,10 @@ import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storag
 import { ANTIGRAVITY_LOGIN_METHODS } from './antigravity-login-methods'
 import { agyGoogleSignInEnv } from '../../../../antigravity/antigravity-chat-credential'
 
-const stopLiveChats = () => chatStop.stopStructuredAgentChats('antigravity', 'Antigravity')
-const restartLiveKeyChats = (runtime: OrcaRuntimeService): Promise<void> =>
+const releaseIdleAuthChats = () => chatBackend.releaseIdleAntigravityChats('auth settings')
+const restartIdleKeyChats = (runtime: OrcaRuntimeService): Promise<void> =>
   chatRoute.savedChatAuthUsesGeminiApiKey(runtime.requireStore().getSettings().antigravityChatAuth)
-    ? stopLiveChats().catch((e: unknown) => console.warn('[antigravity] chats kept old key:', e))
+    ? chatBackend.releaseIdleAntigravityChats('key')
     : Promise.resolve()
 const chatLaunchEnv = (runtime: OrcaRuntimeService) => () =>
   resolveHostStructuredAgentLaunchEnvironment('antigravity', runtime.requireStore().getSettings())
@@ -149,7 +149,7 @@ async function applyApiKeyChange(
   } else {
     antigravityChatSignIn.set({ ...current, invalidation: (current.invalidation ?? 0) + 1 })
   }
-  await restartLiveKeyChats(runtime)
+  await restartIdleKeyChats(runtime)
   return apiKeyStatus(runtime)
 }
 
@@ -290,7 +290,11 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     ...notShared('accounts-admin'),
     params: AntigravityChatAuthConfigSchema,
     handler: (config, ctx) =>
-      chatAuth.applyAntigravityChatAuthConfig(ctx.runtime.requireStore(), config, stopLiveChats)
+      chatAuth.applyAntigravityChatAuthConfig(
+        ctx.runtime.requireStore(),
+        config,
+        releaseIdleAuthChats
+      )
   }),
   defineMethod({
     name: 'accounts.antigravityChatApiKeyStatus',

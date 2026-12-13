@@ -18,6 +18,7 @@ import { useAppStore } from '../../index'
 import { useSettingsDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { pluginAppThemeSlotUpdate } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
 import { isPluginContentSwitchedOff } from '../../../../../shared/plugins/plugin-system-settings'
+import { appStoreActions } from '@/store/actions'
 
 const appThemes = createPluginContentListStore<PluginThemeRegistration>({
   kind: 'themes',
@@ -42,7 +43,7 @@ export function usePluginTerminalPaletteRefresh(): void {
   const terminalThemeDark = useAppStore((s) => s.settings?.terminalThemeDark)
   const terminalThemeLight = useAppStore((s) => s.settings?.terminalThemeLight)
   const terminalPluginPalettes = useAppStore((s) => s.settings?.terminalPluginPalettes)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   useEffect(() => {
     if (terminalThemeDark === undefined || terminalThemeLight === undefined) {
       return
@@ -68,7 +69,7 @@ export function usePluginTerminalPaletteRefresh(): void {
 export function usePluginAppThemeSync(): void {
   const pluginThemes = usePluginThemes()
   const loaded = usePluginThemeStore((s) => s.loaded)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const dark = useSettingsDarkTheme()
   const legacyPluginAppThemeId = useAppStore((s) => s.settings?.pluginAppTheme)
   // Undefined skips startup validation, null means no cached plugin can apply.

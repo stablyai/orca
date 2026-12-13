@@ -1,5 +1,5 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { sameAgentLaunchPickerModel } from './launch-menu/new-tab-agent-menu-model'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
@@ -291,7 +291,7 @@ export const AgentLaunchPicker = memo(
     const defaultChoice =
       triggerLabel !== undefined ? null : (agent ?? (onSelectBlankTerminal ? 'blank' : null))
     return (
-      <div className={inline ? 'min-w-0 max-w-full' : 'space-y-2'}>
+      <div className={inline ? 'min-w-0 max-w-full' : 'min-w-0 space-y-2'}>
         <DropdownMenu open={open} onOpenChange={setOpen} modal={!inline}>
           <AgentLaunchPickerTrigger
             triggerRef={trigger}

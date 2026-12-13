@@ -88,7 +88,7 @@ function memoryJournal(owed: JournalConnectorReplyRow[]) {
 }
 
 function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
-  const { client, deleted } = fakeClient()
+  const { client, deleted, raw } = fakeClient()
   const listeners = new Set<ConversationWatchListener>()
   const linked = new Set<string>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; LarkBridge only calls watch, linkedChat, start and send
@@ -157,7 +157,7 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
     bridge.stopWatching()
     store.close()
   }
-  return { bridge, routed, owed, sent, deleted, endTurn, close }
+  return { bridge, routed, owed, sent, deleted, endTurn, close, store, raw }
 }
 
 describe('LarkBridge status card recall', () => {
@@ -186,6 +186,25 @@ describe('LarkBridge status card recall', () => {
     await bridge.drainReplies(APP)
 
     expect(deleted).toEqual(['om_card_1'])
+    close()
+  })
+
+  it('keeps a failed recall pending after the answer is sent until a later sweep succeeds', async () => {
+    const { bridge, routed, owed, sent, deleted, store, raw, close } = setup({
+      outcome: 'accepted'
+    })
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    owed.push(answeredRow(1, 'oc_dm'))
+    const unavailable = vi.spyOn(raw, 'deleteMessage').mockRejectedValue(new Error('offline'))
+    await bridge.drainReplies(APP)
+
+    expect(sent.has('om_msg_0001')).toBe(true)
+    expect(store.listPendingStatusCards(APP).map((card) => card.messageId)).toEqual(['om_card_1'])
+
+    unavailable.mockRestore()
+    await bridge.drainReplies(APP)
+    expect(deleted).toEqual(['om_card_1'])
+    expect(store.listPendingStatusCards(APP)).toEqual([])
     close()
   })
 

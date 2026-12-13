@@ -34,6 +34,7 @@ import {
 } from './feedback-update-prompt'
 import { openHelpLink } from '../chrome/help-link-open'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
 
 const GITHUB_ISSUES_URL = 'https://github.com/stablyai/orca/issues/'
 const DISCORD_URL = 'https://discord.gg/fzjDKHxv8Q'
@@ -71,8 +72,8 @@ export function SidebarFeedbackDialog({
   // Store drafts survive sidebar collapse, which unmounts this dialog.
   const feedback = useAppStore((s) => s.feedbackDraft.feedback)
   const submitAnonymously = useAppStore((s) => s.feedbackDraft.submitAnonymously)
-  const setFeedbackDraft = useAppStore((s) => s.setFeedbackDraft)
-  const clearFeedbackDraft = useAppStore((s) => s.clearFeedbackDraft)
+  const setFeedbackDraft = appStoreActions.setFeedbackDraft
+  const clearFeedbackDraft = appStoreActions.clearFeedbackDraft
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [updatePromptOpen, setUpdatePromptOpen] = useState(false)
   const [viewer, setViewer] = useState<GitHubViewer | null>(null)
