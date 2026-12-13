@@ -13,8 +13,28 @@ vi.mock('../../api/rate-limit', () => ({
 
 const repo = { owner: 'acme', repo: 'demo', host: 'github.com' }
 
+type RollupContextNode =
+  | { __typename: 'CheckRun'; status: string; conclusion: string | null }
+  | { __typename: 'StatusContext'; state: string }
+  | null
+
+function rollup(
+  state: string,
+  nodes: RollupContextNode[],
+  { totalCount = nodes.length, hasNextPage = false } = {}
+) {
+  return {
+    state,
+    contexts: {
+      totalCount,
+      pageInfo: { hasNextPage },
+      nodes
+    }
+  }
+}
+
 function prNode(
-  statusCheckRollup: { state: string } | null,
+  statusCheckRollup: ReturnType<typeof rollup> | null,
   overrides: Record<string, unknown> = {}
 ) {
   return {
@@ -56,11 +76,42 @@ beforeEach(() => {
 })
 
 describe('fetchWorkItemPreview', () => {
-  it('maps GraphQL statusCheckRollup state for explicit PR links without inventing checksSummary', async () => {
+  it('derives checksSummary and checksStatus from complete GraphQL statusCheckRollup contexts', async () => {
     vi.mocked(ghExecFileAsync)
-      .mockResolvedValueOnce(graphqlResult(prNode({ state: 'SUCCESS' })))
-      .mockResolvedValueOnce(graphqlResult(prNode({ state: 'ERROR' })))
-      .mockResolvedValueOnce(graphqlResult(prNode({ state: 'EXPECTED' })))
+      .mockResolvedValueOnce(
+        graphqlResult(
+          prNode(
+            rollup('SUCCESS', [
+              { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'SUCCESS' },
+              { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'SKIPPED' },
+              { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'NEUTRAL' },
+              { __typename: 'StatusContext', state: 'SUCCESS' }
+            ])
+          )
+        )
+      )
+      .mockResolvedValueOnce(
+        graphqlResult(
+          prNode(
+            rollup('ERROR', [
+              { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'SUCCESS' },
+              { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'FAILURE' },
+              { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'CANCELLED' }
+            ])
+          )
+        )
+      )
+      .mockResolvedValueOnce(
+        graphqlResult(
+          prNode(
+            rollup('EXPECTED', [
+              { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'SUCCESS' },
+              { __typename: 'CheckRun', status: 'IN_PROGRESS', conclusion: null },
+              { __typename: 'StatusContext', state: 'PENDING' }
+            ])
+          )
+        )
+      )
       .mockResolvedValueOnce(graphqlResult(prNode(null)))
 
     const passing = await fetchWorkItemPreview('/repo', repo, 412, 'pr')
@@ -69,20 +120,90 @@ describe('fetchWorkItemPreview', () => {
     const none = await fetchWorkItemPreview('/repo', repo, 412, 'pr')
 
     expect(passing?.checksStatus).toBe('success')
-    expect(passing?.checksSummary).toBeUndefined()
+    expect(passing?.checksSummary).toEqual({
+      state: 'success',
+      total: 4,
+      passed: 3,
+      failed: 0,
+      cancelled: 0,
+      pending: 0,
+      neutral: 1
+    })
     expect(failing?.checksStatus).toBe('failure')
+    expect(failing?.checksSummary).toEqual({
+      state: 'failure',
+      total: 3,
+      passed: 1,
+      failed: 2,
+      cancelled: 1,
+      pending: 0,
+      neutral: 0
+    })
     expect(pending?.checksStatus).toBe('pending')
+    expect(pending?.checksSummary).toEqual({
+      state: 'pending',
+      total: 3,
+      passed: 1,
+      failed: 0,
+      cancelled: 0,
+      pending: 2,
+      neutral: 0
+    })
     expect(none?.checksStatus).toBeUndefined()
     expect(none?.checksSummary).toBeUndefined()
   })
 
-  it('resolves bare number links to PRs with CI status via the single GraphQL preview query', async () => {
-    vi.mocked(ghExecFileAsync).mockResolvedValueOnce(graphqlResult(prNode({ state: 'FAILURE' })))
+  it('omits checksSummary while preserving checksStatus when contexts are truncated', async () => {
+    vi.mocked(ghExecFileAsync)
+      .mockResolvedValueOnce(
+        graphqlResult(
+          prNode(
+            rollup(
+              'FAILURE',
+              [{ __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'SUCCESS' }],
+              { totalCount: 120, hasNextPage: true }
+            )
+          )
+        )
+      )
+      .mockResolvedValueOnce(
+        graphqlResult(
+          prNode(
+            rollup('PENDING', [null], {
+              totalCount: 1,
+              hasNextPage: false
+            })
+          )
+        )
+      )
+
+    const paginated = await fetchWorkItemPreview('/repo', repo, 412, 'pr')
+    const partialNull = await fetchWorkItemPreview('/repo', repo, 412, 'pr')
+
+    expect(paginated?.checksStatus).toBe('failure')
+    expect(paginated?.checksSummary).toBeUndefined()
+    expect(partialNull?.checksStatus).toBe('pending')
+    expect(partialNull?.checksSummary).toBeUndefined()
+  })
+
+  it('resolves bare number links to PRs with CI counts via the single GraphQL preview query', async () => {
+    vi.mocked(ghExecFileAsync).mockResolvedValueOnce(
+      graphqlResult(
+        prNode(
+          rollup('FAILURE', [
+            { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'SUCCESS' },
+            { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'FAILURE' }
+          ])
+        )
+      )
+    )
 
     const item = await fetchWorkItemPreview('/repo', { owner: 'acme', repo: 'demo' }, 412, 'issue')
 
     expect(item?.type).toBe('pr')
     expect(item?.checksStatus).toBe('failure')
+    expect(item?.checksSummary?.failed).toBe(1)
+    expect(item?.checksSummary?.total).toBe(2)
   })
 
   it('returns null when an explicit PR link points to an issue number', async () => {
@@ -127,5 +248,6 @@ describe('fetchWorkItemPreview', () => {
 
     expect(item?.title).toBe('GHES PR')
     expect(item?.checksStatus).toBeUndefined()
+    expect(item?.checksSummary).toBeUndefined()
   })
 })

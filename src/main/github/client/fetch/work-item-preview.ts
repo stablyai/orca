@@ -31,7 +31,18 @@ const NUMBER_PREVIEW_QUERY = `query($owner: String!, $repo: String!, $number: In
         ${COMMON_FIELDS}
         pullState: state isDraft headRefName baseRefName headRefOid headRepositoryOwner { login }
         additions deletions changedFiles mergeable mergeStateStatus autoMergeRequest { enabledAt }
-        statusCheckRollup { state }
+        statusCheckRollup {
+          state
+          contexts(first: 100) {
+            totalCount
+            pageInfo { hasNextPage }
+            nodes {
+              __typename
+              ... on CheckRun { status conclusion }
+              ... on StatusContext { state }
+            }
+          }
+        }
         reviewRequests(first: 100) {
           nodes { requestedReviewer {
             __typename
@@ -48,6 +59,19 @@ const NUMBER_PREVIEW_QUERY = `query($owner: String!, $repo: String!, $number: In
 
 const actorSchema = lazyZodSchema(() => z.object({ login: z.string(), avatarUrl: z.string() }))
 const labeledActorSchema = lazyZodSchema(() => actorSchema.extend({ __typename: z.string() }))
+const checkContextSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('__typename', [
+    z.object({
+      __typename: z.literal('CheckRun'),
+      status: z.string(),
+      conclusion: z.string().nullable()
+    }),
+    z.object({
+      __typename: z.literal('StatusContext'),
+      state: z.string()
+    })
+  ])
+)
 const connection = <T extends z.ZodType>(node: T) =>
   z.object({ nodes: z.array(node), pageInfo: z.object({ hasNextPage: z.literal(false) }) })
 const commonSchema = lazyZodSchema(() =>
@@ -82,7 +106,16 @@ const previewSchema = lazyZodSchema(() =>
       mergeable: z.enum(['MERGEABLE', 'CONFLICTING', 'UNKNOWN']),
       mergeStateStatus: z.string().nullable(),
       autoMergeRequest: z.object({ enabledAt: z.string() }).nullable(),
-      statusCheckRollup: z.object({ state: z.string() }).nullable(),
+      statusCheckRollup: z
+        .object({
+          state: z.string(),
+          contexts: z.object({
+            totalCount: z.number().int().nonnegative(),
+            pageInfo: z.object({ hasNextPage: z.boolean() }),
+            nodes: z.array(checkContextSchema.nullable())
+          })
+        })
+        .nullable(),
       reviewRequests: connection(
         z.object({
           requestedReviewer: z
@@ -161,11 +194,17 @@ async function readNumberPreview(
     }
     const { statusCheckRollup, ...rest } = item
     const checksStatus = mapRollupState(statusCheckRollup?.state)
+    const completeRollup =
+      statusCheckRollup !== null &&
+      !statusCheckRollup.contexts.pageInfo.hasNextPage &&
+      statusCheckRollup.contexts.nodes.length === statusCheckRollup.contexts.totalCount &&
+      statusCheckRollup.contexts.nodes.every((node) => node !== null)
     return {
       ...mapPullRequestWorkItem(
         {
           ...rest,
           ...associations,
+          ...(completeRollup ? { statusCheckRollup } : {}),
           state: item.pullState,
           mergeable: item.mergeable === 'UNKNOWN' ? null : item.mergeable,
           reviewRequests: item.reviewRequests.nodes.map(({ requestedReviewer }) =>

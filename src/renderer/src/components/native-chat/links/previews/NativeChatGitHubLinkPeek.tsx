@@ -7,7 +7,6 @@ import {
   useSyncExternalStore,
   type ReactNode
 } from 'react'
-import { CircleCheck, CircleX, Clock } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { Button } from '@/components/ui/button'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
@@ -21,9 +20,9 @@ import {
   type GitHubIssueOrPRLink
 } from '../../../../../../shared/github/repositories/links'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import { getProviderChecksOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { HostAuthorityKey } from '../../../../../../shared/execution-host/host-authority'
+import { NativeChatGitHubPeekChecksStatus } from './NativeChatGitHubPeekChecksStatus'
 import {
   githubLinkPreviewKey,
   loadGitHubLinkPreview,
@@ -44,44 +43,6 @@ import { loadBackgroundGitHubPreview } from './github-background-preview-admissi
 
 const subscribeNothing = (): (() => void) => () => {}
 const readNoRepo = (): null => null
-
-const PR_CHECKS_STYLE = {
-  success: { Icon: CircleCheck, tone: 'text-emerald-600 dark:text-emerald-300' },
-  failure: { Icon: CircleX, tone: 'text-rose-600 dark:text-rose-300' },
-  pending: { Icon: Clock, tone: 'text-amber-600 dark:text-amber-300' },
-  cancelled: { Icon: CircleX, tone: 'text-muted-foreground' }
-} as const
-
-function PrChecksStatus({ item }: { item: GitHubWorkItem }): React.JSX.Element | null {
-  const t = useTranslate()
-  if (item.type !== 'pr' || (item.state !== 'open' && item.state !== 'draft')) {
-    return null
-  }
-  const outcome = getProviderChecksOutcome(item.checksSummary, item.checksStatus)
-  if (
-    outcome !== 'success' &&
-    outcome !== 'failure' &&
-    outcome !== 'pending' &&
-    outcome !== 'cancelled'
-  ) {
-    return null
-  }
-  const { Icon, tone } = PR_CHECKS_STYLE[outcome]
-  const label =
-    outcome === 'success'
-      ? t('browser.newTab.checks.passing', 'Checks passing')
-      : outcome === 'failure'
-        ? t('browser.newTab.checks.failing', 'Checks failing')
-        : outcome === 'pending'
-          ? t('browser.newTab.checks.pending', 'Checks pending')
-          : t('browser.newTab.checks.canceled', 'Checks canceled')
-  return (
-    <span className={`inline-flex max-w-full items-center gap-1 text-2xs font-medium ${tone}`}>
-      <Icon className="size-3 shrink-0" aria-hidden />
-      <span>{label}</span>
-    </span>
-  )
-}
 
 function PeekFooter({ item }: { item: GitHubWorkItem }): React.JSX.Element {
   const t = useTranslate()
@@ -312,7 +273,7 @@ function GitHubPeekContent({
         </div>
         {state.status === 'ready' ? (
           <div className="flex max-w-full flex-wrap items-center gap-1.5">
-            <PrChecksStatus item={state.value} />
+            <NativeChatGitHubPeekChecksStatus item={state.value} />
             <WorkItemStateBadge
               item={state.value}
               closedIssue="neutral"

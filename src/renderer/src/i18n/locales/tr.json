@@ -24058,7 +24058,11 @@
         "comments": "{{count}} yorum",
         "unavailable": "Önizleme kullanılamıyor.",
         "retry": "Yeniden dene",
-        "retryKeyHint": "Önizleme kullanılamıyor. Yeniden denemek için {{key}} tuşuna basın."
+        "retryKeyHint": "Önizleme kullanılamıyor. Yeniden denemek için {{key}} tuşuna basın.",
+        "checksPassingCount": "{{passed}}/{{total}} başarılı",
+        "checksFailingCount": "{{failed}}/{{total}} başarısız",
+        "checksPendingCount": "{{pending}}/{{total}} bekleyen",
+        "checksCanceledCount": "{{canceled}}/{{total}} iptal edildi"
       },
       "webPeek": {
         "unavailable": "Bu sayfanın önizlemesi yok."

@@ -23204,7 +23204,11 @@
         "comments": "コメント {{count}} 件",
         "unavailable": "プレビューは利用できません。",
         "retry": "再試行",
-        "retryKeyHint": "プレビューは利用できません。{{key}} を押して再試行してください。"
+        "retryKeyHint": "プレビューは利用できません。{{key}} を押して再試行してください。",
+        "checksPassingCount": "{{passed}}/{{total}} 通過",
+        "checksFailingCount": "{{failed}}/{{total}} 失敗",
+        "checksPendingCount": "{{pending}}/{{total}} 保留中",
+        "checksCanceledCount": "{{canceled}}/{{total}} 中止"
       },
       "webPeek": {
         "unavailable": "このページのプレビューはありません。"

@@ -23468,7 +23468,11 @@
         "comments": "{{count}} comentarios",
         "unavailable": "Vista previa no disponible.",
         "retry": "Reintentar",
-        "retryKeyHint": "Vista previa no disponible. Pulsa {{key}} para reintentar."
+        "retryKeyHint": "Vista previa no disponible. Pulsa {{key}} para reintentar.",
+        "checksPassingCount": "{{passed}}/{{total}} correctas",
+        "checksFailingCount": "{{failed}}/{{total}} fallidas",
+        "checksPendingCount": "{{pending}}/{{total}} pendientes",
+        "checksCanceledCount": "{{canceled}}/{{total}} canceladas"
       },
       "webPeek": {
         "unavailable": "No hay vista previa de esta página."
