@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
@@ -9,7 +9,7 @@ import { parseAppSshPtyId } from '../../../../../../shared/remote-runtime/ssh/ss
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   resolveChecksPanelTerminalPtyId,

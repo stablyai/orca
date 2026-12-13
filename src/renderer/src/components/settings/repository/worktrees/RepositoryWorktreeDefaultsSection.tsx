@@ -1,17 +1,18 @@
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { BaseRefPicker } from '../../../source-control/BaseRefPicker'
 import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { getRepositoryGitWorktreeSearchMetadata } from './repository-git-worktree-search-entries'
 import { useTranslate } from '@/i18n/use-translate'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   effectiveExternalWorktreeVisibility,
   isLegacyRepoForExternalWorktreeVisibility
-} from '../../../../../../shared/external-worktree-visibility'
+} from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
 
 type RepositoryWorktreeDefaultsUpdate = Pick<Repo, 'worktreeBasePath' | 'worktreeBaseRef'> & {
   externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
@@ -36,6 +37,9 @@ export function RepositoryWorktreeDefaultsSection({
   forceVisible
 }: RepositoryWorktreeDefaultsSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const {
+    identity: [externalWorktreesSearch, baseSearch, locationSearch]
+  } = getRepositoryGitWorktreeSearchMetadata(repo, t)
   const isLegacyRepo = isLegacyRepoForExternalWorktreeVisibility(repo)
   const globalVisibility =
     settings?.worktreeVisibilityDefaults?.external ?? (isLegacyRepo ? 'show' : 'hide')
@@ -62,7 +66,7 @@ export function RepositoryWorktreeDefaultsSection({
           'auto.components.settings.RepositoryPane.externalWorktreesDescription',
           'Override whether worktrees created outside Orca appear for this project.'
         )}
-        keywords={[repo.displayName, 'external', 'non-Orca', 'visibility', 'sidebar']}
+        keywords={externalWorktreesSearch.keywords}
         className="space-y-2 py-3"
         forceVisible={forceVisible}
       >
@@ -123,7 +127,7 @@ export function RepositoryWorktreeDefaultsSection({
           'auto.components.settings.RepositoryPane.8984d06520',
           'Default base branch or ref when creating worktrees.'
         )}
-        keywords={[repo.displayName, 'base ref', 'branch']}
+        keywords={baseSearch.keywords}
         className="space-y-3 py-3"
         forceVisible={forceVisible}
       >
@@ -145,14 +149,7 @@ export function RepositoryWorktreeDefaultsSection({
           'auto.components.settings.RepositoryPane.e63bb96a9b',
           'Project-specific directory for new worktrees.'
         )}
-        keywords={[
-          repo.displayName,
-          'worktree path',
-          'workspace path',
-          'directory',
-          'relative',
-          '../worktrees'
-        ]}
+        keywords={locationSearch.keywords}
         className="space-y-2 py-3"
         forceVisible={forceVisible}
       >

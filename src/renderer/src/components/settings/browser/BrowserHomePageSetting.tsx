@@ -1,11 +1,12 @@
 import { toast } from 'sonner'
-import '../../../../../shared/constants'
+import '../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
 import { normalizeBrowserNavigationUrl } from '../../../../../shared/browser/navigation/browser-url'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { getBrowserPaneSettingKeywords } from './browser-pane-search'
 import { useTranslate } from '@/i18n/use-translate'
 
 type BrowserHomePageSettingProps = {
@@ -27,7 +28,7 @@ export function BrowserHomePageSetting({
         'auto.components.settings.BrowserHomePageSetting.6a37540f4b',
         'URL opened when creating a new browser tab. Leave empty to open a blank tab.'
       )}
-      keywords={['browser', 'home', 'homepage', 'default', 'url', 'new tab', 'blank']}
+      keywords={getBrowserPaneSettingKeywords('homePage')}
       className="flex items-start justify-between gap-4 py-3"
     >
       <div className="min-w-0 shrink space-y-0.5">

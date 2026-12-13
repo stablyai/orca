@@ -4,14 +4,14 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   BrowserPasswordEntrySummary,
   BrowserPasswordImportResult,
   BrowserPasswordsStatus
 } from '../../../../../../shared/browser/passwords/browser-passwords-types'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { BrowserPasswordPreferences } from './BrowserPasswordPreferences'
@@ -19,10 +19,7 @@ import {
   BrowserPasswordEntryDialog,
   type BrowserPasswordEntryFormStart
 } from './BrowserPasswordEntryDialog'
-import {
-  BrowserPasswordImportMenu,
-  type BrowserPasswordImportSource
-} from './BrowserPasswordImportMenu'
+import { BrowserPasswordImportMenu } from './BrowserPasswordImportMenu'
 import { BrowserPasswordList } from './BrowserPasswordList'
 import { BrowserPasswordNeverList } from './BrowserPasswordNeverList'
 import { toastBrowserPasswordImportResult } from './browser-password-import-toast'
@@ -118,8 +115,6 @@ function BrowserPasswordsProfile({
     await refresh()
   }
   const importCsv = (): void => void runImport(() => api.importCsv({ browserProfileId }))
-  const importBrowser = (source: BrowserPasswordImportSource): void =>
-    void runImport(() => api.importFromBrowser({ browserProfileId, ...source }))
 
   const authFailed = (): void => {
     toast.error(t('settings.browser.passwords.authFailed', 'Could not confirm it was you'))
@@ -197,15 +192,23 @@ function BrowserPasswordsProfile({
       title: t('common.delete', 'Delete'),
       description: t(
         'settings.browser.passwords.deleteAllConfirmDescription',
-        'Every saved password in the {{profile}} profile is permanently deleted. This can’t be undone.',
+        'All saved passwords, notes, and never-save sites in the {{profile}} profile will be permanently deleted. This can’t be undone.',
         { profile: profileLabel }
       ),
       confirmLabel: t('common.delete', 'Delete'),
       confirmVariant: 'destructive'
     })
-    if (confirmed && (await api.deleteAll({ browserProfileId }))) {
+    if (!confirmed) {
+      return
+    }
+    const result = await api.deleteAll({ browserProfileId })
+    if (result.ok) {
       toast.success(t('settings.browser.passwords.deletedAll', 'Password data deleted'))
       await refresh()
+    } else if (result.reason === 'auth-failed') {
+      authFailed()
+    } else {
+      toast.error(t('settings.browser.passwords.deleteAllFailed', 'Could not delete password data'))
     }
   }
 
@@ -229,9 +232,10 @@ function BrowserPasswordsProfile({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <BrowserPasswordImportMenu
+            browserProfileId={browserProfileId}
             disabled={actionsDisabled}
             onImportCsv={importCsv}
-            onImportBrowser={importBrowser}
+            onImported={() => void refresh()}
           />
           <Button
             type="button"

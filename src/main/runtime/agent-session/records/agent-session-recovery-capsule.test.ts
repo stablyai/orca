@@ -11,7 +11,10 @@ import {
   AgentSessionRecoveryCapsule,
   AGENT_SESSION_RECOVERY_CAPSULE_FILE
 } from './agent-session-recovery-capsule'
-import type { AgentSessionResumeFailureInput } from './agent-session-recovery-capsule-entries'
+import {
+  MAX_FAILURE_FIELD_LENGTH,
+  type AgentSessionResumeFailureInput
+} from './agent-session-recovery-capsule-entries'
 
 let directory: string
 let filePath: string
@@ -48,6 +51,43 @@ async function fileFailure(overrides: Partial<AgentSessionResumeFailureInput> = 
 }
 
 describe('durable restart offers', () => {
+  it('stores a crash offer in the shape released builds read, and reads it back as a crash', async () => {
+    await capsule.record([marker({ trigger: 'crash', teardownId: 'crash:runtime-1' })], NOW)
+
+    const stored = JSON.parse(await readFile(filePath, 'utf8'))
+    expect(stored.entries[0].marker).toMatchObject({ trigger: 'quit', cause: 'crash' })
+    expect((await capsule.list(NOW)).map((offer) => offer.trigger)).toEqual(['crash'])
+  })
+
+  it.each(['selected', 'all'] as const)(
+    'does not name as abandoned a failure being retried, dismissing %s',
+    async (which) => {
+      await capsule.record([marker()], NOW)
+      await fileFailure()
+      expect(await capsule.beginResume([SESSION], 'retry', NOW)).toHaveLength(1)
+      const dismissed =
+        which === 'all' ? await capsule.clearAll(NOW) : await capsule.dismiss([SESSION], NOW)
+      expect(dismissed.abandoned).toEqual([])
+    }
+  )
+
+  it('names a dismissed handoff the agent never confirmed as possibly still running', async () => {
+    await capsule.record([marker()], NOW)
+    await fileFailure({ outcome: 'unconfirmed' })
+    const dismissed = await capsule.dismiss([SESSION], NOW)
+    expect(dismissed.abandoned).toEqual([{ marker: expect.anything(), unconfirmed: true }])
+  })
+
+  it('names as abandoned only the offers a dismissal removed that nothing was continuing', async () => {
+    await capsule.record([marker(), marker({ sessionId: 'second' })], NOW)
+    await capsule.beginResume([SESSION], 'operation-a', NOW)
+
+    const dismissed = await capsule.dismiss('all', NOW)
+    expect(dismissed.count).toBe(2)
+    expect(dismissed.abandoned.map((offer) => offer.marker.sessionId)).toEqual(['second'])
+    expect((await capsule.dismiss('all', NOW)).abandoned).toEqual([])
+  })
+
   it('reserves only one copy of a selected session across competing owners', async () => {
     await capsule.record([marker(), marker({ sessionId: 'second' })], NOW)
     const other = new AgentSessionRecoveryCapsule(directory)
@@ -72,6 +112,17 @@ describe('durable restart offers', () => {
     expect(await capsule.listFailed(NOW)).toEqual([])
     await capsule.rollbackResume('operation-a', NOW)
     expect(await capsule.list(NOW)).toEqual([marker()])
+  })
+
+  it('bounds a failure reason and latest prompt without splitting an emoji at the limit', async () => {
+    const whole = 'x'.repeat(MAX_FAILURE_FIELD_LENGTH - 1)
+    const emojiStraddlingCap = `${whole}\u{1F600}`
+    await capsule.record([marker()], NOW)
+    await fileFailure({ reason: emojiStraddlingCap, latestPrompt: emojiStraddlingCap })
+
+    const [filed] = await capsule.listFailed(NOW)
+    expect(filed?.reason).toBe(whole)
+    expect(filed?.latestPrompt).toBe(whole)
   })
 
   it('forgets a superseded failure only while it is the one that was read', async () => {
@@ -111,6 +162,20 @@ describe('durable restart offers', () => {
 
     await capsule.rollbackResume('operation-a', NOW)
     expect(await capsule.list(NOW)).toEqual([marker()])
+  })
+
+  it('keeps dismissed the newer teardown a dismissed reservation held, when it is read again', async () => {
+    const newer = marker({
+      teardownId: 'teardown-new',
+      recordedAt: NOW + 1,
+      work: { kind: 'turn', id: 'turn-new' }
+    })
+    await capsule.record([marker()], NOW)
+    await capsule.beginResume([SESSION], 'operation-a', NOW)
+    await capsule.record([newer], NOW + 1)
+    await capsule.dismiss([SESSION], NOW + 2)
+    await capsule.record([newer], NOW + 3)
+    expect(await capsule.list(NOW + 3)).toEqual([])
   })
 
   it('keeps a newer same-session teardown behind an active reservation', async () => {

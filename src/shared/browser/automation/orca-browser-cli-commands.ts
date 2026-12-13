@@ -1,4 +1,4 @@
-import { orcaCliInvocations } from '../../orca-cli-invocations'
+import { orcaCliInvocations } from '../../cli/orca-cli-invocations'
 
 /** The browser CLI's command keys per handler group. Kept apart from the CLI's
  *  lazy handler imports so the renderer and mobile can read them too. */
@@ -37,6 +37,7 @@ export const ORCA_BROWSER_CLI_COMMAND_KEYS = {
     'get',
     'is',
     'inserttext',
+    'mouse click',
     'mouse move',
     'mouse down',
     'mouse up',
@@ -65,7 +66,14 @@ export const ORCA_BROWSER_CLI_COMMAND_KEYS = {
     'tab profile use-default',
     'tab profile clone'
   ],
-  'browser-cookie': ['cookie get', 'cookie set', 'cookie delete'],
+  'browser-cookie': [
+    'cookie get',
+    'cookie set',
+    'cookie delete',
+    'cookie sources',
+    'cookie import',
+    'cookie refresh'
+  ],
   'browser-capture': [
     'intercept enable',
     'intercept disable',

@@ -1,6 +1,6 @@
 import { useSyncExternalStore, type SetStateAction } from 'react'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { appendReturnedDraftText } from '../../../../../../src/shared/returned-draft-text'
+import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import {
   returnMobileNativeChatDraftAttachments,
   closeMobileNativeChatEditInputs,
@@ -91,6 +91,16 @@ export function restoreMobileNativeChatPickedSkills(
   saveMobileNativeChatDraft(draftKey, 'deferred')
 }
 
+/** A later pick of Orca's same-named command row decides the send, as on desktop. */
+export function forgetMobileNativeChatSkillOrigin(draftKey: string, token: string): void {
+  const current = drafts.get(draftKey)
+  if (current?.skillOrigin !== token) {
+    return
+  }
+  drafts.set(draftKey, { ...current, skillOrigin: undefined })
+  saveMobileNativeChatDraft(draftKey, 'deferred')
+}
+
 export function readMobileNativeChatSkillOrigin(draftKey: string): string | null {
   return drafts.get(draftKey)?.skillOrigin ?? null
 }
@@ -149,6 +159,10 @@ export function setMobileNativeChatDraftText(
 
 export function editMobileNativeChatDraft(draftKey: string, update: SetStateAction<string>): void {
   writeDraft(draftKey, update, true)
+}
+
+export function readMobileNativeChatDraftText(draftKey: string): string {
+  return drafts.get(draftKey)?.text ?? ''
 }
 
 export function readMobileNativeChatDraftEditGeneration(draftKey: string): number {
@@ -256,7 +270,8 @@ setMobileNativeChatDraftSource({
         text,
         skills: text === '' ? [] : inputs.skills,
         skillOrigin: text === '' ? undefined : drafts.get(scope)?.skillOrigin,
-        images: inputs.images.flatMap(({ path }) => (sending.has(path) ? [] : [{ path }])),
+        // A photo still uploading (no path yet) is saved once it lands.
+        images: inputs.images.flatMap(({ path }) => (!path || sending.has(path) ? [] : [{ path }])),
         files: savedMobileNativeChatFiles(inputs.files).filter((file) => !sending.has(file.path)),
         inFlight,
         queued: savedMobileNativeChatOfflineSends(scope, inFlight)
@@ -299,6 +314,11 @@ setMobileNativeChatDraftSource({
 
 export function useMobileNativeChatDraft(draftKey: string | null): string {
   const read = (): string => (draftKey ? (drafts.get(draftKey)?.text ?? '') : '')
+  return useSyncExternalStore(subscribe, read, read)
+}
+
+export function useMobileNativeChatDraftHasText(draftKey: string | null): boolean {
+  const read = (): boolean => (draftKey ? /\S/.test(drafts.get(draftKey)?.text ?? '') : false)
   return useSyncExternalStore(subscribe, read, read)
 }
 

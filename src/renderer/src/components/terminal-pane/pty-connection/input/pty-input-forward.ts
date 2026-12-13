@@ -1,4 +1,5 @@
 import { subscribeToTerminalInputData } from '../../input/terminal-user-input-signal'
+import { rescalePixelMouseReport } from '../../emulation/terminal-capability-replies'
 import { isPassiveTerminalInputReport } from '../../input/terminal-passive-input-report'
 import { installTerminalImeCompositionRoute } from '../../input/ime/terminal-ime-composition-route'
 import { useAppStore } from '@/store/index'
@@ -18,9 +19,13 @@ import { isCodexPaneStale } from './codex-pane-stale'
 import { installTerminalSelectionFitGuard } from '../../viewport/terminal-selection-fit-guard'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { recordAdmittedTerminalUserInput } from '@/diagnostics/telemetry/telemetry'
+import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
 
 export function installPtyInputForward(session: ConnectPanePtySession): void {
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
+    if (wasUserInput) {
+      noteTerminalWebglAtlasTyping()
+    }
     // During replay, drop query replies and pointer-generated mouse/arrows but preserve typing; stale TUI modes could send reports or recall history in the fresh shell (replay-guard.ts).
     if (
       isPaneReplaying(session.deps.replayingPanesRef, session.pane.id) &&
@@ -79,8 +84,9 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
     // Missed DOM keydowns can still yield exact Ctrl+C/Escape bytes; infer only on acknowledged transports, excluding fire-and-forget SSH.
     const acknowledgedIntent = intent ?? session.inferIntentFromExactTerminalInput(data)
     if (acknowledgedIntent && session.transport.sendInputAccepted) {
+      session.predictiveEcho?.onBoundaryInput()
       const interruptStatusBaseline =
-        useAppStore.getState().agentStatusByPaneKey[session.cacheKey] ?? null
+        useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey) ?? null
       // Why: equal snapshots retain double-Escape semantics while older snapshots lose ack races.
       if (session.sequencedInterruptStatusBaseline !== interruptStatusBaseline) {
         session.sequencedInterruptStatusBaseline = interruptStatusBaseline
@@ -124,6 +130,7 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
       return
     }
     if (intent) {
+      session.predictiveEcho?.onBoundaryInput()
       session.claimViewportForUserActivity(data)
       if (session.transport.sendInput(data, inputKind)) {
         if (wasUserInput) {
@@ -139,15 +146,20 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
       return
     }
     session.claimViewportForUserActivity(data)
-    if (session.transport.sendInput(data, inputKind)) {
+    const sent = session.predictiveEcho?.isRemote()
+      ? session.predictiveEcho.runForwardedInput(() => session.transport.sendInput(data, inputKind))
+      : session.transport.sendInput(data, inputKind)
+    if (sent) {
       if (wasUserInput) {
         recordAdmittedTerminalUserInput()
       }
+      session.predictiveEcho?.onUserInput(data, wasUserInput)
       session.markAcceptedTerminalInputSent()
       session.observeAcceptedShellCommandInput(data)
       session.observeAcceptedTerminalInput(data)
       session.observeSentTerminalInputIntent(data)
     } else {
+      session.predictiveEcho?.onBoundaryInput()
       session.clearPendingTerminalInputIntent()
       session.requestRecoveryForUndeliverableInput()
     }
@@ -157,7 +169,9 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
   const forwardUnclassifiedInput = (data: string): void => session.forwardPtyInput(data, false)
   session.onDataDisposable = subscribeToTerminalInputData(
     session.pane.terminal,
-    (data, wasUserInput) => {
+    (rawData, wasUserInput) => {
+      // Rescale before deferral so the report uses the geometry xterm measured the click on.
+      const data = rescalePixelMouseReport(session.pane.terminal, rawData)
       const forward = wasUserInput ? forwardUserInput : forwardUnclassifiedInput
       if (session.deps.deferPtyInput) {
         session.deps.deferPtyInput(session.pane.id, data, forward)

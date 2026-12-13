@@ -1,7 +1,7 @@
 import type {
   QueuedEditLease,
   QueuedEditLeaseLoss
-} from '../../../../../../src/shared/queued-message-edit-lease'
+} from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit-lease'
 import type { MobileStructuredAgentMutate } from '../../agent-session/use-mobile-structured-agent-mutation'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import {
@@ -23,12 +23,13 @@ import {
   queuedEditKeptImages,
   queuedEditTextForKeptImages,
   type QueuedMessageImageBlock
-} from '../../../../../../src/shared/queued-message-edit'
-import { appendReturnedDraftText } from '../../../../../../src/shared/returned-draft-text'
+} from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
+import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import {
   setMobileNativeChatDraftText,
   type MobileComposerWriter
 } from '../../composer/drafts/mobile-native-chat-draft-store'
+import { translate } from '../../../../i18n/mobile-i18n'
 import { nativeChatTextWithFileReferences } from '../../composer/attachments/mobile-native-chat-file-attachment'
 
 export type MobileQueuedMessageInlineEditor = {
@@ -128,7 +129,7 @@ export function closeMobileQueuedEditDraft(
       !dirty
     )
     if (dirty) {
-      notice?.('Your edit is in the chat box.')
+      notice?.(translate('chat.queuedMessages.editInChatBox', 'Your edit is in the chat box.'))
     }
   } else {
     closeMobileNativeChatEditInputs(edit.scopeKey)

@@ -5,6 +5,7 @@ import type {
   TerminalPaneRevealTarget
 } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { PtyPaneOf } from '../surface/pty-pane-query'
 import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { copySleepingAgentLaunchConfig } from '../launch/runtime-agent-launch-resolution'
 import type { OrcaRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../query/pty-terminal-summary'
@@ -84,10 +85,10 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
           }
           const recorded = this.paneOfPty(live.pty)
           const parsedPaneKey = parsePaneKey(recorded.paneKey ?? '')
-          const revealed = await notifier.revealTerminalSession(live.pty.worktreeId, {
+          const revealed = await notifier.revealTerminalSession(this.tabWorkspaceOf(live.pty), {
             ptyId: live.pty.ptyId,
             title:
-              this.getPtyManualTitle(live.pty, false) ??
+              this.getPtyManualTitle(live.pty) ??
               getLatestPtyTitle(this.getPtyDisplayRecord(live.pty)),
             ...(live.pty.launchConfig
               ? { launchConfig: copySleepingAgentLaunchConfig(live.pty.launchConfig) }
@@ -97,7 +98,8 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
             ...(recorded.tabId !== null ? { tabId: recorded.tabId } : {}),
             ...(parsedPaneKey ? { leafId: parsedPaneKey.leafId } : {})
           })
-          if (!ctx.isCurrent() || this.notifier !== notifier) {
+          // A notifier that answers nothing is not a confirmed reveal, as with focusTerminal.
+          if (!revealed || !ctx.isCurrent() || this.notifier !== notifier) {
             return {
               handle,
               tabId: revealed?.tabId ?? this.paneOfPty(live.pty).tabId ?? live.record.tabId,
@@ -107,7 +109,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
           }
           return {
             handle,
-            tabId: revealed?.tabId ?? this.paneOfPty(live.pty).tabId ?? live.record.tabId,
+            tabId: revealed.tabId,
             worktreeId: live.pty.worktreeId,
             navigated: true
           }
@@ -156,8 +158,10 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
             navigated: false
           }
         }
-        notifier.focusTerminal(liveLeaf.tabId, liveLeaf.worktreeId, liveLeaf.leafId)
-        if (!ctx.isCurrent() || this.notifier !== notifier) {
+        // Only a send the window took counts; a refused one, or a notifier that reports nothing,
+        // is not a navigation, as with activateWorktree.
+        const sent = notifier.focusTerminal(liveLeaf.tabId, liveLeaf.worktreeId, liveLeaf.leafId)
+        if (sent !== true || !ctx.isCurrent() || this.notifier !== notifier) {
           return {
             handle,
             tabId: liveLeaf.tabId,
@@ -184,17 +188,36 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
   }
 
   protected getPtyIdsForExplicitTabClose(worktreeId: string, tabId: string): string[] {
-    const ptyIds = new Set<string>()
+    return [...(this.getPtyIdsByTabForExplicitClose(worktreeId, tabId).get(tabId) ?? [])]
+  }
+
+  /** One pass over PTYs and leaves; `onlyTabId` keeps a single-tab close from grouping the rest. */
+  protected getPtyIdsByTabForExplicitClose(
+    worktreeId: string,
+    onlyTabId?: string
+  ): Map<string, Set<string>> {
+    const byTab = new Map<string, Set<string>>()
+    const add = (tabId: string | null | undefined, ptyId: string): void => {
+      if (!tabId || (onlyTabId !== undefined && tabId !== onlyTabId)) {
+        return
+      }
+      const ptyIds = byTab.get(tabId) ?? new Set<string>()
+      ptyIds.add(ptyId)
+      byTab.set(tabId, ptyIds)
+    }
+    // One lookup captured on first use: per-PTY `paneOfPty` would scan every main leaf for each PTY.
+    let paneOf: PtyPaneOf | undefined
     for (const pty of this.ptysById.values()) {
-      if (pty.connected && pty.worktreeId === worktreeId && this.paneOfPty(pty).tabId === tabId) {
-        ptyIds.add(pty.ptyId)
+      if (pty.connected && this.tabWorkspaceOf(pty) === worktreeId) {
+        paneOf ??= this.captureTerminalPaneReader()
+        add(paneOf(pty).tabId, pty.ptyId)
       }
     }
     for (const leaf of this.leaves.values()) {
-      if (leaf.worktreeId === worktreeId && leaf.tabId === tabId && leaf.ptyId) {
-        ptyIds.add(leaf.ptyId)
+      if (leaf.worktreeId === worktreeId && leaf.ptyId) {
+        add(leaf.tabId, leaf.ptyId)
       }
     }
-    return [...ptyIds]
+    return byTab
   }
 }

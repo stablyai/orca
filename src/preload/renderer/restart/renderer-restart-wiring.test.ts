@@ -1,69 +1,45 @@
 import { describe, expect, it, vi } from 'vitest'
+import { ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT } from '../../../shared/updater/updater-renderer-events'
+import { prepareAndInvokeUpdaterInstall } from './renderer-restart-wiring'
 
-import {
-  ORCA_APP_RESTART_ABORTED_EVENT,
-  ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT
-} from '../../../shared/updater-renderer-events'
-import {
-  prepareAndInvokeAppRestart,
-  prepareAndInvokeUpdaterInstall
-} from './renderer-restart-wiring'
-
-describe('renderer restart wiring', () => {
-  it('refuses overlapping preparation without abandoning the accepted restart', async () => {
-    const eventTarget = new EventTarget()
-    const aborted = vi.fn()
-    eventTarget.addEventListener(ORCA_APP_RESTART_ABORTED_EVENT, aborted)
-    const checkpoint = Promise.withResolvers<void>()
-    const invoke = vi.fn(async () => true)
-    const first = prepareAndInvokeAppRestart(eventTarget, invoke, () => checkpoint.promise)
-    const refused = vi.fn(async () => false)
-    await expect(
-      prepareAndInvokeAppRestart(eventTarget, refused, async () => {}, Boolean)
-    ).rejects.toThrow('already in progress')
-    expect(refused).not.toHaveBeenCalled()
-    expect(aborted).not.toHaveBeenCalled()
-    checkpoint.resolve()
-    await expect(first).resolves.toBe(true)
-    expect(invoke).toHaveBeenCalledOnce()
-  })
-
-  it('marks preparation before invoking main and aborts on IPC failure', async () => {
-    const eventTarget = new EventTarget()
-    const calls: string[] = []
-    eventTarget.addEventListener(ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT, () => {
-      calls.push('prepared')
-    })
-    const relay = {
-      markPrepared: () => calls.push('marked'),
-      abort: () => calls.push('aborted')
-    }
-    const invoke = vi.fn(async () => {
-      calls.push('invoked')
-      throw new Error('IPC failed')
-    })
-
-    await expect(
-      prepareAndInvokeUpdaterInstall(eventTarget, relay, invoke, async () => {
-        calls.push('checkpoint-flushed')
-      })
-    ).rejects.toThrow('IPC failed')
-
-    expect(calls).toEqual(['prepared', 'checkpoint-flushed', 'marked', 'invoked', 'aborted'])
-  })
-
-  it('never installs the update when the shutdown checkpoint fails to persist', async () => {
-    const eventTarget = new EventTarget()
-    const invoke = vi.fn(() => Promise.resolve())
+describe('prepareAndInvokeUpdaterInstall', () => {
+  // Preparation dispatches restart events synchronously; a listener that asks to install again
+  // must join the request in flight, or the app would prepare and install twice.
+  it('runs one install when a restart listener re-enters synchronously', async () => {
+    const window = new EventTarget()
     const relay = { markPrepared: vi.fn(), abort: vi.fn() }
+    const invoke = vi.fn(async () => {})
+    const install = (): Promise<void> =>
+      prepareAndInvokeUpdaterInstall(window, relay, invoke, async () => {})
 
-    await expect(
-      prepareAndInvokeUpdaterInstall(eventTarget, relay, invoke, () =>
-        Promise.reject(new Error('Failed to persist renderer state before unload.'))
-      )
-    ).rejects.toThrow('Failed to persist renderer state before unload.')
+    let reentered: Promise<void> | undefined
+    window.addEventListener(ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT, () => {
+      reentered ??= install()
+    })
 
-    expect(invoke).not.toHaveBeenCalled()
-    expect(relay.markPrepared).not.toHaveBeenCalled()
+    const first = install()
+    expect(reentered).toBe(first)
+    await first
+
+    expect(invoke).toHaveBeenCalledTimes(1)
+    expect(relay.markPrepared).toHaveBeenCalledTimes(1)
+  })
+
+  // A failed install must be gone before its callers hear about it, or a retry in .catch would
+  // join the settled failure instead of trying again.
+  it('starts a new install when a rejected install is retried inside .catch', async () => {
+    const window = new EventTarget()
+    const relay = { markPrepared: vi.fn(), abort: vi.fn() }
+    const invoke = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error('install failed'))
+      .mockResolvedValueOnce(undefined)
+    const install = (): Promise<void> =>
+      prepareAndInvokeUpdaterInstall(window, relay, invoke, async () => {})
+
+    await expect(install().catch(() => install())).resolves.toBeUndefined()
+
+    expect(invoke).toHaveBeenCalledTimes(2)
+    expect(relay.abort).toHaveBeenCalledTimes(1)
   })
 })

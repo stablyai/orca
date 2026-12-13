@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import { buildSidebarHostOptions } from '@/components/sidebar/worktree-list/controls/sidebar-host-options'
 import { getProjectGroupExecutionHostIdForRows } from '../../../../../shared/sidebar-list/hosts/host-filtering'
 import { buildPaletteFilterModel } from '@/components/cmd-j/palette-filter-options'
@@ -6,10 +7,10 @@ import {
   buildPaletteFilterPredicate,
   isPaletteFilterActive
 } from '@/components/cmd-j/palette-filter'
-import { getRepoHostIdentity } from '../../../../../shared/repo-host-identity'
+import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
-import { getSettingsFocusedExecutionHostId } from '../../../../../shared/execution-host'
+import { getSettingsFocusedExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteStoreState } from '../state/use-worktree-jump-palette-store-state'
 
@@ -76,6 +77,7 @@ export function useWorktreeJumpPaletteFilter({
   )
   const canCreateWorktree = repos.length > 0
   const defaultHostId = useMemo(() => getSettingsFocusedExecutionHostId(settings), [settings])
+  const groupingSettings = getProjectGroupingSettings(settings)
   const filterModel = useMemo(
     () =>
       buildPaletteFilterModel({
@@ -84,9 +86,10 @@ export function useWorktreeJumpPaletteFilter({
         hostOptions,
         projects,
         projectHostSetups,
+        groupingSettings,
         defaultHostId
       }),
-    [workspaces, defaultHostId, hostOptions, projectHostSetups, projects, repos]
+    [workspaces, defaultHostId, hostOptions, projectHostSetups, groupingSettings, projects, repos]
   )
   const filterActive = isPaletteFilterActive(filter)
   const hostFilterActive = filter.hostIds.length > 0

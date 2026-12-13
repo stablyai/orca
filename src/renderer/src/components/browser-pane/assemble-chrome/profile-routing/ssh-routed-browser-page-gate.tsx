@@ -1,14 +1,16 @@
 import { useEffect } from 'react'
-import { Globe } from 'lucide-react'
+import { ChevronRight, Globe } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { DOC_PREVIEW_PARTITION } from '../../../../../../shared/document-preview/doc-preview-scheme'
-import { destroyPersistentWebview, webviewRegistry } from '../../host-guest/webview-registry'
+import { webviewRegistry } from '../../host-guest/webview-registry'
+import { replacePersistentWebview } from '../../host-guest/browser-webview-disposal'
+import { admitBrowserPageMount } from '../../host-guest/retention/browser-page-mount-admission'
 import {
   useSshWorkspaceBrowserRoute,
   type SshWorkspaceBrowserRouteErrorKind
-} from '../../use-ssh-workspace-browser-route'
+} from './use-ssh-workspace-browser-route'
 
 /** Require a proxy-verified partition before mounting SSH browser guests; local egress is allowed only through explicit global or per-target opt-outs. */
 export function SshRoutedBrowserPageGate({
@@ -36,18 +38,19 @@ export function SshRoutedBrowserPageGate({
     }
     // Chrome unmount only parks guests; destroy pre-route guests so they cannot keep browsing with local egress behind the gate.
     for (const pageId of pageIds) {
+      const webview = webviewRegistry.get(pageId)
+      if (!webview) {
+        continue
+      }
       if (routedPartition) {
-        const partition = webviewRegistry.get(pageId)?.getAttribute('partition')
+        const partition = webview.getAttribute('partition')
         // Guests already on the verified route (or a local doc preview) survive remounts without reloading.
-        if (
-          partition === undefined ||
-          partition === routedPartition ||
-          partition === DOC_PREVIEW_PARTITION
-        ) {
+        if (partition === routedPartition || partition === DOC_PREVIEW_PARTITION) {
           continue
         }
       }
-      void destroyPersistentWebview(pageId)
+      admitBrowserPageMount(pageId)
+      void replacePersistentWebview(pageId)
     }
   }, [unrouted, routedPartition, pageIds])
 
@@ -75,9 +78,13 @@ export function SshRoutedBrowserPageGate({
             </div>
             {state.errorKind === 'unknown' ? (
               // Keep raw diagnostic errors collapsed beneath plain-language recovery.
-              <details className="max-w-full text-xs leading-5 text-muted-foreground">
-                <summary className="cursor-pointer select-none">
+              <details className="group max-w-full text-xs leading-5 text-muted-foreground">
+                <summary className="flex w-full cursor-pointer list-none items-center justify-center gap-1 select-none [&::-webkit-details-marker]:hidden">
                   {t('browser.sshRoute.showDetails', 'Show details')}
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
+                  />
                 </summary>
                 <div className="mt-1 break-words">{state.message}</div>
               </details>
@@ -92,7 +99,7 @@ export function SshRoutedBrowserPageGate({
                 </Button>
               ) : null}
               <Button type="button" variant="ghost" size="sm" onClick={browseFromThisDevice}>
-                {t('browser.sshRoute.browseLocally', 'Browse from this device instead')}
+                {t('browser.sshRoute.browseLocally', 'Browse locally')}
               </Button>
             </div>
           </>

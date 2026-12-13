@@ -8,13 +8,14 @@ import { getDiffSectionRowEstimatedHeight } from '@/components/editor/diff/secti
 import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
 import { getCombinedDiffBranchEntriesInTreeOrder } from '../../editor/combined-diff/browse-files/combined-diff-file-tree-filter'
 import type { CombinedDiffFileTreeEntry } from '../../editor/combined-diff/resolve-changes/combined-diff-section-identity'
-import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
+import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import type { GitBranchChangeEntry } from '../../../../../shared/git/diff/git-diff-compare-types'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
 import {
   PR_DIFF_OVERSCAN,
   getPRFileSectionKey,
   gitHubPRFileToBranchEntry,
+  indexPRFiles,
   type PRFilesCombinedDiffViewerProps
 } from '@/components/github/pr-file-diff-mapping'
 import { buildInlineReviewComments } from '@/components/pull-request-page/files/inline-comments'
@@ -114,7 +115,7 @@ function PRFilesCombinedDiffSections({
       largeDiffRenderLimit: null
     }))
   )
-  const fileByPath = useMemo(() => new Map(files.map((file) => [file.path, file])), [files])
+  const { fileByPath, viewedSectionKeys } = useMemo(() => indexPRFiles(files), [files])
   // Why: an inline arrow here re-keys every mounted row's comment decorator on every render.
   const getCommentableLineNumbers = useCallback(
     (section: DiffSection): readonly number[] | undefined =>
@@ -200,10 +201,6 @@ function PRFilesCombinedDiffSections({
 
   const allSectionsCollapsed = sections.length > 0 && sections.every((section) => section.collapsed)
   const sectionIndexByKey = useCombinedDiffSectionIndexMap({ entrySignature: signature, sections })
-  const viewedSectionKeys = useMemo(
-    () => new Set(files.filter(isPRFileViewed).map((file) => getPRFileSectionKey(file.path))),
-    [files]
-  )
 
   const virtualizer = useVirtualizer({
     count: sections.length,
@@ -300,11 +297,14 @@ function PRFilesCombinedDiffSections({
     [fileByPath, onViewedChange, pendingViewedPaths]
   )
 
+  const imageUploadAddress = useCallback(
+    () => githubCommentImageUploadAddress({ repoPath, repoId, sourceContext, type: 'pr', prRepo }),
+    [prRepo, repoId, repoPath, sourceContext]
+  )
+
   return (
     <PRFilesCombinedDiffBody
-      imageUploadAddress={() =>
-        githubCommentImageUploadAddress({ repoPath, repoId, sourceContext, type: 'pr', prRepo })
-      }
+      imageUploadAddress={imageUploadAddress}
       files={files}
       repoPath={repoPath}
       repoId={repoId}

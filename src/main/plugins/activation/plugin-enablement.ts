@@ -6,6 +6,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../plugin-service'
 import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
 import { verifyDeclarativePluginContent } from '../artifacts/plugin-declarative-content-integrity'
+import { isRequiredTeamPluginInstall } from '../installation/plugin-team-install-policy'
 
 // Desktop and headless writes share qualified-key consent; capability or worker-tier expansion requires reapproval.
 
@@ -16,6 +17,7 @@ export async function applyPluginConsent(input: {
   pluginKey: PluginConsentRequest['pluginKey']
   reviewedFingerprint: PluginConsentRequest['reviewedFingerprint']
   decision: PluginConsentRequest['decision']
+  teamRequirementStillApplies?: () => boolean
 }): Promise<void> {
   const { store, pluginService, pluginKey } = input
   const plugin = pluginService.findValidPlugin(pluginKey)
@@ -31,12 +33,17 @@ export async function applyPluginConsent(input: {
     // prove every declarative byte is still reviewable before enabling it.
     await verifyDeclarativePluginContent(plugin)
   }
+  if (input.teamRequirementStillApplies?.() === false) {
+    return
+  }
   const settings = store.getSettings()
   const disabled = new Set(normalizePluginIdList(settings.disabledPlugins))
   const consents = normalizePluginConsents(settings.pluginConsents)
   if (input.decision === 'approve') {
     consents[pluginKey] = plugin.consentFingerprint
-    disabled.delete(pluginKey)
+    if (!input.teamRequirementStillApplies) {
+      disabled.delete(pluginKey)
+    }
   } else {
     disabled.add(pluginKey)
   }
@@ -49,12 +56,17 @@ export async function applyPluginConsent(input: {
   await pluginService.reconcileActivationState()
 }
 
-/** Drops a plugin's recorded approval without disabling it, so it waits for review. */
-export async function revokePluginConsent(input: {
+/**
+ * Drops a plugin's recorded approval without disabling it, so it waits for review. Returns the
+ * step that applies the drop to running plugins.
+ * Why two steps: applying waits on the plugin service queue, which an uninstall holds while it
+ * waits for the install queue. An install drops inside its queue and applies after leaving it.
+ */
+export function revokePluginConsent(input: {
   store: Store
   pluginService: PluginService | null
   pluginKey: string
-}): Promise<void> {
+}): () => Promise<void> {
   const { store, pluginService, pluginKey } = input
   // Why throw: an install that cannot drop the old approval must not publish.
   if (!pluginService) {
@@ -62,11 +74,11 @@ export async function revokePluginConsent(input: {
   }
   const consents = normalizePluginConsents(store.getSettings().pluginConsents)
   if (!(pluginKey in consents)) {
-    return
+    return async () => undefined
   }
   delete consents[pluginKey]
   store.updateSettings({ pluginConsents: consents }, { notifyListeners: true })
-  await pluginService.reconcileActivationState()
+  return () => pluginService.reconcileActivationState()
 }
 
 /** Enabling cannot bypass missing/stale consent. */
@@ -80,6 +92,20 @@ export async function applyPluginEnablement(input: {
   const plugin = pluginService.findValidPlugin(pluginKey)
   if (!plugin) {
     throw new Error(`cannot change enablement for unknown plugin ${pluginKey}`)
+  }
+  const required = isRequiredTeamPluginInstall(plugin.teamPolicyInstall)
+  if (!enabled && required) {
+    throw new Error('This plugin is required by your team.')
+  }
+  if (enabled && required && pluginService.activationState(plugin) === 'approved') {
+    if (
+      pluginService.workerState(pluginKey).state === 'errored' ||
+      pluginService.activationError(pluginKey)
+    ) {
+      await pluginService.deactivatePlugin(pluginKey)
+      await pluginService.reconcileActivationState()
+    }
+    return
   }
   const settings = store.getSettings()
   const disabled = new Set(normalizePluginIdList(settings.disabledPlugins))

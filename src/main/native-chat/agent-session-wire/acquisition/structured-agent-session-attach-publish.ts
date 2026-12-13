@@ -29,6 +29,8 @@ export type BoundAttach = {
   acquisitionGeneration: string | null
   /** The account home the spawned child launched under, when its adapter reports one. */
   accountHome?: AgentSessionAccountHome
+  /** The saved account it launched on, when its adapter reports one. */
+  accountKey?: string
   owner: AttachedOwner
   fence: number
   journal: AgentSessionJournal
@@ -84,6 +86,7 @@ export async function publishAttachedChild(
   const permissionMode =
     owner === 'acquired' ? attempt.startup?.permissionMode : current?.permissionMode
   const accountHome = owner === 'acquired' ? bound.accountHome : current?.accountHome
+  const accountKey = owner === 'acquired' ? bound.accountKey : current?.accountKey
   const startedFor = owner === 'acquired' ? input.startedFor : current?.startedFor
   const child =
     owner === 'acquired'
@@ -96,7 +99,8 @@ export async function publishAttachedChild(
           exitObservation: eventSink.exitObservation,
           ...(startedFor === undefined ? {} : { startedFor }),
           ...(permissionMode === undefined ? {} : { permissionMode }),
-          ...(accountHome === undefined ? {} : { accountHome })
+          ...(accountHome === undefined ? {} : { accountHome }),
+          ...(accountKey === undefined ? {} : { accountKey })
         }
       : owner === 'kept' && current
         ? current
@@ -114,7 +118,7 @@ export async function publishAttachedChild(
     )
   }
   if (input.fenceBefore !== null && fence !== input.fenceBefore) {
-    context.subscribers.snapshot(sessionId, attached.journal, fence)
+    context.subscribers.rebaseFence(sessionId, attached.journal, fence)
   } else {
     context.subscribers.publish(sessionId, attached.journal)
   }
@@ -126,6 +130,9 @@ export async function publishAttachedChild(
   }
   context.runtimeState.adoptEventSink(sessionId, candidate.sink)
   attempt.committed = candidate.sink === input.attemptSink
+  if (context.runtimeState.startFlights.takeLost(sessionId, candidate.child)) {
+    candidate.child.outcomeLost = true
+  }
   indexProviderChild(conversation, candidate.child)
   context.runtimeState.startFlights.published(sessionId, candidate.child)
   if (attempt.startup) {

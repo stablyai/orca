@@ -145,7 +145,7 @@ export function SshHostDeltaMoveDialog({
         ) : error ? null : (
           <Loader2 className="size-4 animate-spin text-muted-foreground" />
         )}
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {error ? <p className="text-sm text-destructive wrap-anywhere">{error}</p> : null}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose} disabled={running}>
             {t('auto.components.settings.deltaMove.cancel', 'Cancel')}
@@ -155,7 +155,7 @@ export function SshHostDeltaMoveDialog({
             disabled={running || !preview || preview.added.length === 0 || blocked}
           >
             {running ? <Loader2 className="animate-spin" /> : null}
-            {t('auto.components.settings.deltaMove.confirm', 'Move the new projects')}
+            {t('auto.components.settings.deltaMove.confirm', 'Move new projects')}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -2,7 +2,9 @@ import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
+import { JOURNAL_COMPRESSED_WIRE_VERSION } from './journal-domain-item-wire'
 import { projectJournalStopNoteForTurnState } from './context-epochs/journal-stop-note-projection'
+import { hydrateJournalStoredItem } from './journal-stored-output-rows'
 
 export type JournalDomainItemTarget = { sessionId: string; epoch: string }
 
@@ -13,6 +15,9 @@ export function resolveJournalDomainDisplay(
   saved: unknown,
   turnState: unknown
 ): AgentJournalRenderItem {
+  if (version === JOURNAL_COMPRESSED_WIRE_VERSION) {
+    return source
+  }
   if (version !== AGENT_SESSION_ITEM_WIRE_VERSION) {
     return projectJournalStopNoteForTurnState(source, turnState)
   }
@@ -83,9 +88,18 @@ export function readJournalDomainDisplayedRow(
   row: SqliteRow,
   stopStates?: ReadonlyMap<string, unknown>
 ): { item: AgentJournalRenderItem; payload: string } {
-  const source: AgentJournalRenderItem = JSON.parse(String(row.payload_json))
+  const parsed: AgentJournalRenderItem = JSON.parse(String(row.payload_json))
+  // A row that did not select `output_blob` has it read by key.
+  const source = hydrateJournalStoredItem(
+    db,
+    [target.sessionId, target.epoch],
+    parsed,
+    row.output_blob,
+    row.item_owner_json
+  )
   const states =
-    row.wire_version === AGENT_SESSION_ITEM_WIRE_VERSION
+    row.wire_version === AGENT_SESSION_ITEM_WIRE_VERSION ||
+    row.wire_version === JOURNAL_COMPRESSED_WIRE_VERSION
       ? undefined
       : (stopStates ?? readJournalDomainStopStates(db, target, [String(row.item_id)]))
   const item = resolveJournalDomainDisplay(
@@ -96,6 +110,7 @@ export function readJournalDomainDisplayedRow(
   )
   return {
     item,
-    payload: item === source ? String(row.payload_json) : JSON.stringify(item)
+    // The row text is the item only when nothing was read back from its stored output.
+    payload: item === parsed ? String(row.payload_json) : JSON.stringify(item)
   }
 }

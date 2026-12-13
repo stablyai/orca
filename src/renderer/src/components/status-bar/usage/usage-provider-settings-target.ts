@@ -1,5 +1,5 @@
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
-import type { ProviderRateLimits } from '../../../../../shared/rate-limit-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export function getUsageProviderAccountsSectionId(
   provider: ProviderRateLimits['provider']
@@ -17,15 +17,20 @@ export function getUsageProviderAccountsSectionId(
       return 'accounts-minimax'
     case 'grok':
       return 'accounts-grok'
+    case 'antigravity':
+      return 'accounts-antigravity'
     case 'cursor':
       return 'accounts-cursor'
-    case 'antigravity':
+    case 'copilot':
+      return 'accounts-copilot'
     case 'kimi':
     case 'muse':
       // These CLIs keep their own credentials; Orca has no account settings for them.
       return null
     case 'zcode':
       return 'accounts-zcode'
+    case 'deepseek':
+      return 'accounts-deepseek'
   }
 }
 

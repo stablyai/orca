@@ -4,6 +4,7 @@ import { automationsPageLocationKey } from '../../store/slices/ui/automations-pa
 import type { AutomationsPageLocation } from './automation-page-state'
 import type { AutomationsPageNavigation } from './automations-page-navigation'
 import { requestAutomationRunReveal } from './runs/automations-reveal-run'
+import { appStoreActions } from '@/store/actions'
 
 /** Record each settled sub-page in app history and apply back/forward replays. */
 export function useAutomationsPageHistory({
@@ -15,8 +16,8 @@ export function useAutomationsPageHistory({
   navigation: Pick<AutomationsPageNavigation, 'goToLocation'>
 }): void {
   const request = useAppStore((s) => s.automationsPageLocationRequest)
-  const setRequest = useAppStore((s) => s.setAutomationsPageLocationRequest)
-  const record = useAppStore((s) => s.recordAutomationsPageVisit)
+  const setRequest = appStoreActions.setAutomationsPageLocationRequest
+  const record = appStoreActions.recordAutomationsPageVisit
 
   const key = location ? automationsPageLocationKey(location) : null
   const keyRef = useRef(key)
@@ -93,6 +94,12 @@ function revealReturnedRow(element: HTMLElement): void {
 
 // A page's title, or on the list and Runs pages (which have none) their named search field.
 const PAGE_FOCUS_TARGET = '[data-automations-page-title], [data-automations-page-search]'
+
+function resolvePageFocusTarget(container: HTMLElement): HTMLElement | undefined {
+  return Array.from(container.querySelectorAll<HTMLElement>(PAGE_FOCUS_TARGET)).find(
+    (element) => element.getClientRects().length > 0
+  )
+}
 
 const RETURN_HIGHLIGHT_MS = 1500
 // How long a returned-to row keeps focus through a list that is still re-rendering.
@@ -229,7 +236,7 @@ export function useAutomationsPageFocus(
       // Why: the row never came back (the refetch dropped it); land on the page's own target
       // rather than leaving focus on the body.
       if (!stillOurs && !container.querySelector(selector)) {
-        container.querySelector<HTMLElement>(PAGE_FOCUS_TARGET)?.focus({ preventScroll: false })
+        resolvePageFocusTarget(container)?.focus({ preventScroll: false })
       }
     }
     const attempt = (): void => {
@@ -244,9 +251,7 @@ export function useAutomationsPageFocus(
       }
       const element =
         (selector ? container.querySelector<HTMLElement>(selector) : null) ??
-        (selector && performance.now() < giveUpAt
-          ? null
-          : container.querySelector<HTMLElement>(PAGE_FOCUS_TARGET))
+        (selector && performance.now() < giveUpAt ? null : resolvePageFocusTarget(container))
       if (element) {
         if (selector && element.matches(selector)) {
           // Why: focus set from code after a pointer click draws no ring, so mark the row

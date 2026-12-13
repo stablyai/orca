@@ -186,9 +186,7 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
       clearProcessedPtyCharTotal(payload.id)
       clearReceivedPtyCharTotal(payload.id)
       const sidecars = ptyExitSidecars.get(payload.id)
-      if (sidecars) {
-        ptyExitSidecars.delete(payload.id)
-      }
+      ptyExitSidecars.delete(payload.id)
       const primary = ptyExitHandlers.get(payload.id)
       if (primary) {
         // Why: one-shot owner — remove before invoking so a throwing callback can't stay registered for a duplicate exit.
@@ -200,6 +198,7 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
         // Buffered exits carry their PTY lifetime because reused IDs can name a new shell (#16970).
         ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
         ...(payload.replacedByRestart === true ? { replacedByRestart: true } : {}),
+        ...(payload.hostLost === true ? { hostLost: true } : {}),
         ...(primary ? { primary } : {}),
         sidecars: sidecars ? Array.from(sidecars) : []
       })
@@ -249,6 +248,14 @@ const eagerPtyHandles = new Map<string, EagerPtyHandle>()
 
 export function getEagerPtyBufferHandle(ptyId: string): EagerPtyHandle | undefined {
   return eagerPtyHandles.get(ptyId)
+}
+
+export function getEagerPtyBufferIds(): Iterable<string> {
+  return eagerPtyHandles.keys()
+}
+
+export function hasEagerPtyBuffers(): boolean {
+  return eagerPtyHandles.size > 0
 }
 
 // Why: cap matches TerminalPane's scrollback serialization limit so a restored shell (e.g. tail -f) can't grow unbounded.

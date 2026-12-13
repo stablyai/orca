@@ -2,10 +2,18 @@ import {
   DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
-  DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
   DesktopBrowserBridgeAttachParams,
+  DesktopBrowserBridgeResultChunkParams,
   DesktopBrowserBridgeResultParams
 } from '../../../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import {
+  DESKTOP_BROWSER_BRIDGE_DOWNLOAD_ABORT_METHOD,
+  DESKTOP_BROWSER_BRIDGE_DOWNLOAD_WRITE_METHOD,
+  DESKTOP_BROWSER_BRIDGE_FILE_READ_METHOD,
+  DesktopBrowserBridgeDownloadAbortParams,
+  DesktopBrowserBridgeDownloadWriteParams,
+  DesktopBrowserBridgeFileReadParams
+} from '../../../../../shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
 import {
   getDesktopBrowserBridgeRegistry,
   isDesktopBrowserBridgeHostEnabled
@@ -34,6 +42,7 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
   defineStreamingMethod({
     name: 'desktopBrowserBridge.attach',
     permission: 'workspace',
+    share: 'not-shared',
     params: DesktopBrowserBridgeAttachParams,
     handler: async (params, context, emit) => {
       const caller = requireBridgeCaller(context)
@@ -46,9 +55,7 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
         enforcesExpectUrl:
           context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY) ??
           false,
-        readsTabAnnotations:
-          context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY) ??
-          false,
+        capabilities: context.clientCapabilities ?? [],
         emit
       })
       let release = (): void => {}
@@ -83,12 +90,61 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
     }
   }),
   defineMethod({
+    name: 'desktopBrowserBridge.resultChunk',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: DesktopBrowserBridgeResultChunkParams,
+    handler: (params, context) => {
+      const caller = requireBridgeCaller(context)
+      return {
+        accepted: getDesktopBrowserBridgeRegistry(context.runtime).appendResultChunk(caller, params)
+      }
+    }
+  }),
+  defineMethod({
     name: 'desktopBrowserBridge.result',
     permission: 'workspace',
+    share: 'not-shared',
     params: DesktopBrowserBridgeResultParams,
     handler: (params, context) => {
       const caller = requireBridgeCaller(context)
       return { accepted: getDesktopBrowserBridgeRegistry(context.runtime).settle(caller, params) }
     }
+  }),
+  defineMethod({
+    name: DESKTOP_BROWSER_BRIDGE_FILE_READ_METHOD,
+    permission: 'workspace',
+    share: 'not-shared',
+    params: DesktopBrowserBridgeFileReadParams,
+    handler: (params, context) =>
+      getDesktopBrowserBridgeRegistry(context.runtime).readHostFile(
+        requireBridgeCaller(context),
+        params
+      )
+  }),
+  defineMethod({
+    name: DESKTOP_BROWSER_BRIDGE_DOWNLOAD_WRITE_METHOD,
+    permission: 'workspace',
+    share: 'not-shared',
+    params: DesktopBrowserBridgeDownloadWriteParams,
+    handler: async (params, context) => ({
+      accepted: true as const,
+      ...(await getDesktopBrowserBridgeRegistry(context.runtime).writeDownload(
+        requireBridgeCaller(context),
+        params
+      ))
+    })
+  }),
+  defineMethod({
+    name: DESKTOP_BROWSER_BRIDGE_DOWNLOAD_ABORT_METHOD,
+    permission: 'workspace',
+    share: 'not-shared',
+    params: DesktopBrowserBridgeDownloadAbortParams,
+    handler: (params, context) => ({
+      released: getDesktopBrowserBridgeRegistry(context.runtime).abortDownload(
+        requireBridgeCaller(context),
+        params
+      )
+    })
   })
 ]

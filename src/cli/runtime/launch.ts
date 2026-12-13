@@ -10,8 +10,8 @@ import {
   pinServeUserDataPath,
   resolveLaunchUserDataPath
 } from './profile/launch-user-data-path'
-import { foregroundServeIsolatedProfileSwitches } from '../../shared/electron-isolated-profile-switches'
-import { headlessServeOzonePlatformSwitches } from '../../shared/headless-serve-ozone-platform'
+import { foregroundServeIsolatedProfileSwitches } from '../../shared/app-lifecycle/launch/electron-isolated-profile-switches'
+import { headlessServeOzonePlatformSwitches } from '../../shared/app-lifecycle/launch/headless-serve-ozone-platform'
 import { getMacAppBundlePath } from './serve/updates/mac-app-update-bundle'
 import { getPlatformUserDataPath } from './profile/metadata'
 import { isSameUserDataPath } from '../../shared/remote-runtime/serve-supervisor/serve-user-data-path'
@@ -21,18 +21,19 @@ import {
   superviseForegroundServe
 } from './serve/updates/serve-update-supervisor'
 import { RuntimeClientError } from './connection/types'
-import { BACKGROUND_OPEN_ARG } from '../../shared/background-open-argv'
+import { BACKGROUND_OPEN_ARG } from '../../shared/app-lifecycle/launch/background-open-argv'
 import {
   getExecutableAppArgs,
+  resolveAppChildCwd,
   resolveAppRoot,
   resolveForegroundOrcaExecutable,
-  stripElectronRunAsNode
+  appLaunchEnv
 } from './orca-app-executable'
 import {
   SERVE_RUNTIME_ELECTRON,
   SERVE_RUNTIME_ENV
 } from '../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
-import { findBundledWebClientRoot } from '../../shared/bundled-web-client-root'
+import { findBundledWebClientRoot } from '../../shared/web-client/bundled-web-client-root'
 import { resolveLocalServeRuntime, serveWithOrcad } from './serve/startup/serve-orcad-launch'
 import { findAppSpeechRecognizerDir } from './app-launch/serve-speech-recognizer'
 import {
@@ -48,13 +49,18 @@ import {
 import { MacServeStartupAbortError } from './serve/startup/serve-signal-exit-diagnostic'
 import { superviseServeService } from './serve/supervision/serve-supervised-service'
 import { reexecThisServeUnderInitReaper } from './serve/startup/serve-pid1-init-reaper'
-import { supervisedAppImageUpdate } from './serve/updates/serve-appimage-update'
+import {
+  resolveAppImageBuildWatch,
+  supervisedAppImageUpdate,
+  withServeAppImageRelaunch
+} from './serve/updates/serve-appimage-update'
 import { relocateThisServeSupervisor } from './serve/supervision/serve-supervisor-relocation'
 import {
   noteServeSupervisorStart,
   restartThisServeSupervisorIfReplaced
 } from './serve/updates/serve-replaced-app-restart'
 import { isSupervisedSpawnHeld } from './serve/supervision/serve-supervised-stop'
+import { appImageEphemeralRootOf } from '../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
 import { openServeBundlePark } from '../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
 import {
   redactingSpawn,
@@ -77,7 +83,7 @@ export function launchOrcaApp(): void {
   if (typeof overrideExecutable === 'string' && overrideExecutable.trim().length > 0) {
     const pinned = pinLaunchUserDataPath(
       [...getExecutableAppArgs(overrideExecutable), BACKGROUND_OPEN_ARG],
-      stripElectronRunAsNode(process.env),
+      appLaunchEnv(),
       userDataPath
     )
     spawnDetached(overrideExecutable, pinned.args, {
@@ -93,7 +99,7 @@ export function launchOrcaApp(): void {
       if (appBundlePath) {
         // Launch the macOS bundle through Launch Services to preserve its app lifecycle.
         spawnDetached('open', getMacOpenArgs(appBundlePath, userDataPath), {
-          env: stripElectronRunAsNode(process.env)
+          env: appLaunchEnv()
         })
         return
       }
@@ -101,7 +107,7 @@ export function launchOrcaApp(): void {
 
     const pinned = pinLaunchUserDataPath(
       [...getExecutableAppArgs(process.execPath), BACKGROUND_OPEN_ARG],
-      stripElectronRunAsNode(process.env),
+      appLaunchEnv(),
       userDataPath
     )
     spawnDetached(process.execPath, pinned.args, { env: pinned.env })
@@ -159,10 +165,10 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
         park: openServeBundlePark({ executable }),
         appImageUpdate: supervisedAppImageUpdate(executable, userDataPath, args.force === true),
         // --force overrides the brake once; later attempts use its updated state.
-        runOnce: () =>
+        runOnce: (appImageRelaunchTarget) =>
           serveOnce(
             executable,
-            { ...args, force: args.force === true && attempt++ === 0 },
+            { ...args, force: args.force === true && attempt++ === 0, appImageRelaunchTarget },
             userDataPath
           )
       })
@@ -204,15 +210,25 @@ async function serveWithSelectedRuntime(
       selection,
       args,
       userDataPath,
-      stripElectronRunAsNode(process.env),
+      appLaunchEnv(),
       findBundledWebClientRoot(resolveAppRoot()),
-      findAppSpeechRecognizerDir(resolveAppRoot())
+      findAppSpeechRecognizerDir(resolveAppRoot()),
+      servedAppImageForBrowser(executable)
     )
   }
   if (selection.reason) {
     process.stderr.write(`[serve] using Electron serve: ${selection.reason}\n`)
   }
   return serveWithElectron(executable, args, userDataPath)
+}
+
+/** The file, not the FUSE mount: it outlives this process and keeps its path across updates. */
+function servedAppImageForBrowser(executable: string): string | undefined {
+  // Extract-and-run means no FUSE here, so the file itself could not start.
+  if (appImageEphemeralRootOf(executable)?.kind === 'extract') {
+    return undefined
+  }
+  return resolveAppImageBuildWatch(executable)?.appImagePath
 }
 
 function serveWithElectron(
@@ -236,7 +252,7 @@ function spawnElectronServe(
 ): Promise<number> {
   const pinned = pinServeUserDataPath(
     getExecutableAppArgs(executable),
-    stripElectronRunAsNode(process.env),
+    appLaunchEnv(),
     userDataPath
   )
   const childArgs = pinned.args
@@ -248,7 +264,7 @@ function spawnElectronServe(
     args.recipeJson !== true && getMacAppBundlePath(executable)
       ? getServeUpdateHandoffPath(userDataPath)
       : null
-  const childEnv = pinned.env
+  const childEnv = withServeAppImageRelaunch(pinned.env, args.appImageRelaunchTarget ?? null)
   if (handoffPath) {
     childEnv[SERVE_UPDATE_HANDOFF_PATH_ENV] = handoffPath
   }
@@ -256,7 +272,7 @@ function spawnElectronServe(
     program: executable,
     args: childArgs,
     detached: args.recipeJson === true,
-    cwd: resolveAppRoot(),
+    cwd: resolveAppChildCwd(userDataPath),
     stdio:
       args.recipeJson === true
         ? ['ignore', 'pipe', 'inherit']

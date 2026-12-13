@@ -9,22 +9,28 @@ import {
   updateMobileNativeChatDraftInputs,
   useMobileNativeChatDraftInputs
 } from '../../composer/drafts/mobile-native-chat-draft-inputs'
-import { prepareQueuedMessageEditText } from '../../../../../../src/shared/queued-message-edit-command'
-import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/agent-session-message-source'
+import { prepareQueuedMessageEditText } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit-command'
+import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
+import {
+  resolveBotItemOwnerName,
+  type BotItemOwner
+} from '../../../../../../src/shared/bots/bot-item-owner'
 import { MobileAgentMessageSenders } from '../../transcript/agent-messages/MobileAgentMessageSenders'
-import { queuedMessageStyles as styles } from './mobile-native-chat-queued-message-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
-import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/non-secure-context-uuid'
+import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-styles'
+import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useThemedStyles } from '../../../../theme/themed-styles'
 
 export function MobileQueuedMessageComposer({
   editor,
-  from
+  from,
+  itemOwner
 }: {
   editor: MobileQueuedMessageInlineEditor
   from: AgentMessageSource | undefined
+  itemOwner?: BotItemOwner
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(queuedMessageStylesSheet)
   const t = useMobileTranslation()
   const context = useContext(MobileQueuedMessageComposerContext)
   const inputRef = useRef<TextInputInstance>(null)
@@ -58,15 +64,17 @@ export function MobileQueuedMessageComposer({
   const reported = context?.structured?.catalog.reported
   // As on desktop, a host-set goal is an action, not text a queued message can hold.
   const hostSetsGoals = context?.structured?.threadGoal?.changes === 'host'
+  const opensMcpPanel = context?.structured?.mcpPanel != null
   const acceptsText = useMemo(
     () =>
       prepareQueuedMessageEditText(
         agent,
         reported,
         hostSetsGoals,
-        context?.interactionModeSupported === true
+        context?.interactionModeSupported === true,
+        opensMcpPanel
       ),
-    [agent, reported, hostSetsGoals, context?.interactionModeSupported]
+    [agent, reported, hostSetsGoals, context?.interactionModeSupported, opensMcpPanel]
   )
   const refuseCommand = (text: string): boolean => {
     if (acceptsText(text)) {
@@ -86,7 +94,15 @@ export function MobileQueuedMessageComposer({
         <Text style={styles.caption}>
           {t('session.queuedMessageComposer.editing', 'Editing message')}
         </Text>
-        {from ? <MobileAgentMessageSenders queued from={from} /> : null}
+        {from ? (
+          <MobileAgentMessageSenders queued from={from} />
+        ) : itemOwner && resolveBotItemOwnerName(itemOwner) ? (
+          <Text style={styles.caption} numberOfLines={1}>
+            {t('bots.items.chat.forBot', 'For {{name}}', {
+              name: resolveBotItemOwnerName(itemOwner)
+            })}
+          </Text>
+        ) : null}
       </View>
       <MobileNativeChatComposer
         inputRef={inputRef}
@@ -124,6 +140,7 @@ export function MobileQueuedMessageComposer({
         onNeedSkills={context?.onNeedSkills}
         filePaths={context?.filePaths}
         onNeedFiles={context?.onNeedFiles}
+        fileReference={context?.fileReference}
         onPickSkill={(skill) =>
           updateMobileNativeChatDraftInputs(editor.scopeKey, (current) => ({
             ...current,

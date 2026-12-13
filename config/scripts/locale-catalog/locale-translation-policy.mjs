@@ -25,6 +25,8 @@ export const NEVER_TRANSLATE_VALUES = new Set([
   'Antigravity',
   'Auggie',
   'Autohand Code',
+  'Azure DevOps Repos',
+  'Azure Repos',
   'Charm',
   'Claude',
   'Claude Agent Teams',
@@ -42,8 +44,10 @@ export const NEVER_TRANSLATE_VALUES = new Set([
   'GitHub Copilot',
   'GitLab',
   'Goose',
+  'Google Agent Platform',
   'Grok',
   'Hermes',
+  'Hermes Agent',
   'Jcode',
   'Jira',
   'Kilocode',
@@ -75,6 +79,7 @@ export const NEVER_TRANSLATE_VALUES = new Set([
   'jcode',
   'anthropic',
   'Discord',
+  'Gmail',
   'WSL',
   'wsl',
   'darwin',
@@ -360,9 +365,10 @@ function applyCjkLatinTermSpacing(localeValue, locale) {
     )
   if (locale === 'ko') {
     // Re-glue Korean particles only at whole-token boundaries (Orca 에/PR 을); keep content-word spaces (Jira 이슈/Orca 로고/agent 에뮬레이터).
+    // Suffixes, the copula and hedged particles (Orca 용/Orca 입니다/GitHub 나/GitHub 이(가)) stay outside the repeating group so 용 cannot chain with 도 and glue Orca 용도.
     result = result.replace(
       new RegExp(
-        `(${CJK_LATIN_SPACED_TERM_PATTERN}) ((?:에서|에게|에는|에선|으로|로서|로써|부터|까지|보다|처럼|은|는|이|가|을|를|와|과|의|에|로|도|만)+)(?=$|[\\s.,!?…·:;)\\]}"'」』])`,
+        `(${CJK_LATIN_SPACED_TERM_PATTERN}) ((?:에서|에게|에는|에선|으로|로서|로써|부터|까지|보다|처럼|은|는|이|가|을|를|와|과|의|에|로|도|만)+|용이?|입니다|이?나|이\\(가\\)|을\\(를\\)|은\\(는\\)|와\\(과\\))(?=$|[\\s.,!?…·:;)\\]}"'」』])`,
         'g'
       ),
       '$1$2'

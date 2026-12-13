@@ -4,7 +4,8 @@ import { isNewTurnEvent } from '../../../shared/agent-hook-listener/provider-eve
 import {
   isSameAgentProcess,
   readAgentProcessIdentity,
-  type AgentProcessIdentity
+  type AgentProcessIdentity,
+  type AgentProcessPresence
 } from '../../../shared/agent-status/process/agent-process-presence'
 
 /** All pane aliases share the same exit evidence. */
@@ -13,6 +14,8 @@ export type AgentExitEvidence = {
   paneKeys: Set<string>
   agent?: string
   process?: AgentProcessIdentity
+  /** No user ended the agent (a signal, or a process simply gone), so its saved resume stays. */
+  resumeKept?: true
 }
 
 export type PersistedAgentExitEvidence = {
@@ -20,9 +23,17 @@ export type PersistedAgentExitEvidence = {
   paneKeys: string[]
   agent?: string
   process?: AgentProcessIdentity
+  resumeKept?: true
 }
 
-type EndedAgent = { agent?: string; process?: AgentProcessIdentity }
+type EndedAgent = { agent?: string; process?: AgentProcessIdentity; resumeKept?: true }
+
+/** The row's owner marked ended, keeping whatever process identity hooks proved. */
+export function endedPresenceOf(
+  row: Pick<AgentHookEventPayload, 'payload' | 'agentPresence'>
+): AgentProcessPresence {
+  return { agent: row.payload.agentType ?? 'unknown', ...row.agentPresence, ended: true }
+}
 
 export function recordAgentExit(
   exits: Map<string, AgentExitEvidence>,
@@ -34,7 +45,8 @@ export function recordAgentExit(
     at,
     paneKeys: new Set(paneKeys),
     ...(ended?.agent ? { agent: ended.agent } : {}),
-    ...(ended?.process ? { process: ended.process } : {})
+    ...(ended?.process ? { process: ended.process } : {}),
+    ...(ended?.resumeKept ? { resumeKept: true as const } : {})
   }
   for (const key of exit.paneKeys) {
     forgetAgentExit(exits, key)
@@ -109,7 +121,8 @@ export function serializeAgentExits(
     at: exit.at,
     paneKeys: [...exit.paneKeys],
     ...(exit.agent ? { agent: exit.agent } : {}),
-    ...(exit.process ? { process: exit.process } : {})
+    ...(exit.process ? { process: exit.process } : {}),
+    ...(exit.resumeKept ? { resumeKept: true as const } : {})
   }))
 }
 
@@ -142,7 +155,8 @@ export function readPersistedAgentExits(
         at,
         paneKeys: paneKeys.map(String),
         ...(agent ? { agent } : {}),
-        ...(process ? { process } : {})
+        ...(process ? { process } : {}),
+        ...('resumeKept' in entry && entry.resumeKept === true ? { resumeKept: true as const } : {})
       }
     ]
   })

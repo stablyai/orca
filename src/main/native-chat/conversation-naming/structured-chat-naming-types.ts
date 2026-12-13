@@ -1,5 +1,5 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import type { GlobalSettings } from '../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
 import type { AgentGenerationFailureOutput } from '../../text-generation/failures/agent-failure-output'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
@@ -15,12 +15,17 @@ export type StructuredChatNamingDeps = {
     AgentSessionRecordStore,
     'getRecord' | 'compareAndSetConversationName' | 'setUserConversationName'
   > | null
-  getSettings: () => Pick<GlobalSettings, 'nativeChatAutoName'>
+  getSettings: () => Pick<
+    GlobalSettings,
+    'nativeChatAutoName' | 'sourceControlAi' | 'antigravityChatNaming'
+  >
   readFirstPrompt: (sessionId: string, hostStartedAt: number) => Promise<string>
   /** The current context's first prompt, for a name the user asked for again. */
   readJournalFirstPrompt: (sessionId: string) => Promise<string>
   now?: () => number
   workerTaskTitle: (record: AgentSessionRecord) => { title: string } | null
+  isWorkerChat?: (record: AgentSessionRecord) => boolean
+  isBotHome?: (workspaceId: string) => boolean
   generate: (
     record: AgentSessionRecord,
     firstPrompt: string,

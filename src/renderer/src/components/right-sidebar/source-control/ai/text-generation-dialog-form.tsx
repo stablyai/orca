@@ -14,7 +14,6 @@ import {
 } from '@/components/ui/select'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { commitMessagePickerModel } from '@/components/feature-wall/commit-pr-settings/ai-commit-pr-picker'
 import type { AgentPickerEntry } from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { planSourceControlTextGeneration } from '@/lib/source-control/ai/source-control-generation-plan'
@@ -28,10 +27,11 @@ import { formatLinkedIssueTemplateValue } from '../../../../../../shared/source-
 import type { SourceControlTextActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
 import type { SourceControlRenderSettings } from '../listing/use-worktree-context'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { toast } from 'sonner'
 import { SourceControlActionVariableChips } from '../../../source-control/SourceControlActionVariableChips'
+import { buildBasePromptPreview } from './text-generation-prompt-preview'
 import { sourceControlTextGenerationDefaultsMatchTarget } from './text-generation-defaults'
 import {
   buildCommitMessageGenerationParams,
@@ -39,6 +39,7 @@ import {
 } from './text-generation-params'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { runWithFinally } from '@/lib/run-with-finally'
 
 export type SourceControlTextGenerationSaveTarget = {
   target: SourceControlAiWriteTarget
@@ -52,7 +53,6 @@ type SourceControlTextGenerationDialogFormProps = {
   settings: SourceControlRenderSettings | null
   repo: Pick<Repo, 'id' | 'sourceControlAi'> | null
   baseParams: ResolvedSourceControlAiGenerationParams | null
-  basePromptPreview?: string
   /** Omitted by workspace-less callers (Settings dry-run); `null` means "linked to nothing". */
   linkedIssue?: number | null
   saveTargets: SourceControlTextGenerationSaveTarget[]
@@ -88,7 +88,6 @@ export function SourceControlTextGenerationDialogForm({
   settings,
   repo,
   baseParams,
-  basePromptPreview,
   linkedIssue,
   saveTargets,
   onGenerate,
@@ -98,7 +97,7 @@ export function SourceControlTextGenerationDialogForm({
   const t = useTranslate()
   const entries = useMemo<AgentPickerEntry[]>(
     () =>
-      listCommitMessageAgentCapabilities().map((capability) => ({
+      listCommitMessageAgentCapabilities(actionId).map((capability) => ({
         agent: capability.id,
         label: agentLabel(capability.id),
         rows: [{ agent: capability.id, kind: 'cli' }],
@@ -109,7 +108,7 @@ export function SourceControlTextGenerationDialogForm({
         catalog: { origin: 'unknown' },
         arguments: ''
       })),
-    []
+    [actionId]
   )
   const pickerModel = useMemo(() => commitMessagePickerModel(entries), [entries])
   const showCustomAgent = Boolean(
@@ -128,9 +127,9 @@ export function SourceControlTextGenerationDialogForm({
   const [saveTargetKey, setSaveTargetKey] = useState(defaultSaveTargetKey)
   const commandTemplateId = `source-control-${actionId}-command-template`
   const selectedSaveTarget =
-    saveTargets.find((saveTarget) => {
-      return sourceControlTextGenerationSaveTargetKey(saveTarget.target) === saveTargetKey
-    }) ?? saveTargets[0]
+    saveTargets.find(
+      (item) => sourceControlTextGenerationSaveTargetKey(item.target) === saveTargetKey
+    ) ?? saveTargets[0]
 
   const buildParams = (settings: SourceControlRenderSettings | null) =>
     buildCommitMessageGenerationParams({
@@ -144,15 +143,12 @@ export function SourceControlTextGenerationDialogForm({
   const params = buildParams(settings)
   // Only chips use workspace previews; synthetic planning keeps empty linkedIssue from blocking repo/global recipe saves.
   const variablePreviews = useMemo(() => {
-    const previews: Record<string, string> = {}
-    if (basePromptPreview) {
-      previews.basePrompt = basePromptPreview
-    }
+    const previews: Record<string, string> = { basePrompt: buildBasePromptPreview(actionId) }
     if (linkedIssue !== undefined) {
       previews.linkedIssue = formatLinkedIssueTemplateValue(linkedIssue)
     }
-    return Object.keys(previews).length > 0 ? previews : undefined
-  }, [basePromptPreview, linkedIssue])
+    return previews
+  }, [actionId, linkedIssue])
   const paramsPlanResult = params ? planSourceControlTextGeneration(actionId, params, t) : null
   const canRunGeneration = Boolean(params && paramsPlanResult?.ok)
   const saving = savingTargetKey !== null
@@ -197,28 +193,30 @@ export function SourceControlTextGenerationDialogForm({
         }
         return false
       }
-      const targetKey = sourceControlTextGenerationSaveTargetKey(saveTarget.target)
-      setSavingTargetKey(targetKey)
-      try {
-        await onSaveDefaults(saveTarget.target, params)
-        if (options.showToast) {
-          toast.success(saveTarget.successMessage)
-        }
-        return true
-      } catch (error) {
-        console.error('Failed to save Source Control AI defaults', error)
-        if (options.showErrors) {
-          setGenerationError(
-            translate(
-              'sourceControl.actionSaveFailed',
-              'Could not save this action. Try saving it again in Settings.'
-            )
-          )
-        }
-        return false
-      } finally {
-        setSavingTargetKey(null)
-      }
+      setSavingTargetKey(sourceControlTextGenerationSaveTargetKey(saveTarget.target))
+      return runWithFinally(
+        async () => {
+          try {
+            await onSaveDefaults(saveTarget.target, params)
+            if (options.showToast) {
+              toast.success(saveTarget.successMessage)
+            }
+            return true
+          } catch (error) {
+            console.error('Failed to save Source Control AI defaults', error)
+            if (options.showErrors) {
+              setGenerationError(
+                translate(
+                  'sourceControl.actionSaveFailed',
+                  'Could not save this action. Try saving it again in Settings.'
+                )
+              )
+            }
+            return false
+          }
+        },
+        () => setSavingTargetKey(null)
+      )
     },
     [onSaveDefaults, params, paramsPlanResult, saving]
   )
@@ -273,22 +271,25 @@ export function SourceControlTextGenerationDialogForm({
               setAgentId(agent)
               setGenerationError(null)
             }}
-          >
-            {showCustomAgent ? (
-              <DropdownMenuItem
-                onSelect={() => {
-                  setAgentId(CUSTOM_AGENT_ID)
-                  setGenerationError(null)
-                }}
-              >
-                <Terminal className="size-3.5 text-muted-foreground" />
-                {t(
-                  'auto.components.right.sidebar.SourceControlTextGenerationDialogForm.914c8f6ac2',
-                  'Custom command'
-                )}
-              </DropdownMenuItem>
-            ) : null}
-          </AgentLaunchPicker>
+            choices={
+              showCustomAgent
+                ? [
+                    {
+                      id: CUSTOM_AGENT_ID,
+                      label: t(
+                        'auto.components.right.sidebar.SourceControlTextGenerationDialogForm.914c8f6ac2',
+                        'Custom command'
+                      ),
+                      icon: <Terminal className="size-3.5 text-muted-foreground" />,
+                      onSelect: () => {
+                        setAgentId(CUSTOM_AGENT_ID)
+                        setGenerationError(null)
+                      }
+                    }
+                  ]
+                : undefined
+            }
+          />
         </div>
 
         <div className="space-y-2">

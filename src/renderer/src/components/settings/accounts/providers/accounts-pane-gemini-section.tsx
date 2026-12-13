@@ -2,10 +2,12 @@ import { translate } from '../../../../i18n/i18n'
 import type { Translate } from '../../../../i18n/use-translate'
 import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
-import { GeminiIcon } from '../../../status-bar/accounts/provider-icons'
+import { useAppStore } from '../../../../store'
+import { AgentIcon } from '../../../agent/icons/AgentIcon'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
+import { getAccountsGeminiSearchEntries } from '../accounts-gemini-search'
 
 export function renderGeminiAccountsSection(
   model: AccountsPaneSectionModel,
@@ -18,7 +20,7 @@ export function renderGeminiAccountsSection(
       <SettingsGroup
         title={
           <span className="flex items-center gap-2">
-            <GeminiIcon size={16} />
+            <AgentIcon agent="gemini" size={16} />
             {t('auto.components.settings.AccountsPane.0c64dc2a64', 'Gemini CLI (legacy)')}
           </span>
         }
@@ -36,15 +38,7 @@ export function renderGeminiAccountsSection(
             'auto.components.settings.AccountsPane.d676c41fc6',
             'Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google. This uses credentials issued to the Gemini CLI app, not Orca. May break if Google updates the CLI. Use at your own risk.'
           )}
-          keywords={[
-            'gemini',
-            'cli',
-            'oauth',
-            'credentials',
-            'experimental',
-            'rate limit',
-            'status bar'
-          ]}
+          keywords={getAccountsGeminiSearchEntries()[0]?.keywords}
           className="flex items-center justify-between gap-4 py-3"
         >
           <div className="space-y-0.5">
@@ -73,6 +67,11 @@ export function renderGeminiAccountsSection(
               updateSettings({
                 geminiCliOAuthEnabled: checked
               })
+              // Usage polls only while its status bar item shows; older profiles saved a list without it.
+              const ui = useAppStore.getState()
+              if (checked && !ui.statusBarItems.includes('gemini')) {
+                ui.toggleStatusBarItem('gemini')
+              }
             }}
           />
         </SearchableSetting>

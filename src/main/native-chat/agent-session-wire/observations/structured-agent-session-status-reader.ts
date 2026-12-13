@@ -8,6 +8,8 @@ import {
   StructuredAgentSessionJournalProjections,
   type StructuredAgentSessionJournalProjection
 } from './structured-agent-session-status-journal-projection'
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { CorruptJournalReads } from './corrupt-journal-reads'
 
 type Observed = (projection: StructuredAgentSessionJournalProjection) => void
 
@@ -33,8 +35,18 @@ export function createStructuredAgentSessionStatusReader(
   invalidated: (sessionId: string) => void
 ) {
   const projections = new StructuredAgentSessionJournalProjections()
+  const corrupt = new CorruptJournalReads()
 
-  async function readSql(
+  function readSql(
+    sessionId: string,
+    journal: SqlAgentSessionJournal,
+    refresh: () => void,
+    observed?: Observed
+  ) {
+    return corrupt.read(journal, () => readSqlOnce(sessionId, journal, refresh, observed))
+  }
+
+  async function readSqlOnce(
     sessionId: string,
     journal: SqlAgentSessionJournal,
     refresh: () => void,
@@ -47,6 +59,20 @@ export function createStructuredAgentSessionStatusReader(
       deps.getConversation(sessionId)?.providerContextBoundary?.operationId ?? null
     )
     const latest = saved ? saved.value : await journal.stopMarks.latest()
+    const record = deps.getConversation(sessionId)
+    const workspaceId =
+      record?.location.workspaceId ?? deps.sessions.get(sessionId)?.params.location.workspaceId
+    const botSession =
+      isBotGroupMemberSession(sessionId) ||
+      (workspaceId !== undefined && deps.isBotHome?.(workspaceId) === true)
+    const turnEnd =
+      botSession || workspaceId !== undefined || deps.quietTurnEnd !== undefined
+        ? {
+            botSession,
+            quietEnd: (outcome: 'success' | 'failure', usageLimited?: boolean) =>
+              deps.quietTurnEnd?.(sessionId, outcome, usageLimited) === true
+          }
+        : undefined
     return projections.readSql(
       journal,
       () =>
@@ -56,7 +82,8 @@ export function createStructuredAgentSessionStatusReader(
           latest: journal.stopMarks.withCurrentSettlement(latest)
         }),
       refresh,
-      observed
+      observed,
+      turnEnd
     )
   }
 
@@ -92,8 +119,11 @@ export function createStructuredAgentSessionStatusReader(
     )
   }
 
-  const work = async (sessionId: string, journal: SqlAgentSessionJournal) =>
-    observedWork(journal, await projections.readWorkSql(journal, capture(sessionId, journal)))
+  const work = async (sessionId: string, journal: SqlAgentSessionJournal, signal?: AbortSignal) =>
+    observedWork(
+      journal,
+      await projections.readWorkSql(journal, capture(sessionId, journal), signal)
+    )
 
   const workFrame: StructuredAgentSessionWorkFrameReader = async (sessionId, journal, rows) => {
     const replaced = () => {

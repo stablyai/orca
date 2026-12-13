@@ -62,6 +62,8 @@ export type PRInfo = {
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null
   mergeQueueRequired?: boolean | null
+  /** False only when GitHub reports the viewer lacks write access to the PR's repository. */
+  viewerCanMerge?: boolean | null
   mergeMethodSettings?: GitHubPRMergeMethodSettings
   mergeStateStatus?: string | null
   /** GitHub-registered stack metadata. Absent for ordinary dependent PR chains. */
@@ -117,6 +119,8 @@ export type ProviderCheckSummary = {
   /** Subset of failed; absent when cancellation detail is unavailable. */
   cancelled?: number
   pending: number
+  /** Subset of pending waiting on a human (e.g. workflow approval); absent when none. */
+  actionRequired?: number
   neutral: number
   /** 'pipeline' when the state is a GitLab pipeline's own verdict, so its counts are not check counts. */
   scope?: 'pipeline'

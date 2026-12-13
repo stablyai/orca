@@ -16,7 +16,7 @@ export type MainWindowLoadObserver = {
 export type MainWindowOpenOptions = Pick<
   CreateMainWindowOptions,
   'revealOnDidFinishLoad' | 'revealInBackground'
->
+> & { loadObserver?: MainWindowLoadObserver }
 
 export type CreateMainWindowOptions = {
   /** Returns true when a manual app.quit() (Cmd+Q) is in progress, so the renderer skips the running-process confirm dialog. */
@@ -52,6 +52,8 @@ export type CreateMainWindowOptions = {
   revealInBackground?: boolean
   title?: string
   getKeybindings?: () => KeybindingOverrides | undefined
+  /** Published with the `getKeybindings` map; absent = floating chords stay with the page. */
+  getFloatingWorkspaceShortcutsActive?: () => boolean
   onBeforeReload?: (options: { ignoreCache: boolean; webContentsId: number }) => void
   /** Spare live PTYs from orphan sweeping until recovery restore (#5787); distinguish manual retries from automatic-recovery breadcrumbs. */
   onBeforeRecoveryReload?: (webContentsId: number, trigger: RecoveryReloadTrigger) => void

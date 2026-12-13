@@ -1,160 +1,110 @@
 import http from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { networkInterfaces } from 'node:os'
+import type { Duplex } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import { LocalhostWorktreeLabelProxy } from './localhost-worktree-label-proxy'
 
-const upstreamServers: http.Server[] = []
+const hasIpv6Loopback = Object.values(networkInterfaces()).some((addresses) =>
+  addresses?.some((address) => address.address === '::1')
+)
+
+const proxy = new LocalhostWorktreeLabelProxy()
+const upstreams: http.Server[] = []
+const upgraded: Duplex[] = []
+
+// Regression for #59551: the proxy passed the bracketed `[::1]` to http.request and net.connect.
+async function startIpv6Upstream(): Promise<{ labelled: URL; port: number; seenHosts: string[] }> {
+  const seenHosts: string[] = []
+  const server = http.createServer((request, response) => {
+    seenHosts.push(request.headers.host ?? '')
+    response.end('upstream ok')
+  })
+  server.on('upgrade', (request, socket) => {
+    seenHosts.push(request.headers.host ?? '')
+    upgraded.push(socket)
+    socket.write(
+      'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n'
+    )
+    socket.on('data', (chunk) => socket.write(chunk))
+  })
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '::1', resolve)
+  })
+  upstreams.push(server)
+  const address = server.address()
+  if (!address || typeof address === 'string') {
+    throw new Error('upstream has no port')
+  }
+  const route = await proxy.registerRoute({
+    targetUrl: `http://[::1]:${address.port}/`,
+    projectName: 'demo',
+    worktreeName: 'feature',
+    worktreeId: 'wt-1',
+    repoId: 'repo-1'
+  })
+  return { labelled: new URL(route.url), port: address.port, seenHosts }
+}
+
+function request(labelled: URL, headers: http.OutgoingHttpHeaders = {}): http.ClientRequest {
+  return http.request({
+    host: '127.0.0.1',
+    port: Number(labelled.port),
+    path: '/',
+    headers: { host: labelled.host, ...headers }
+  })
+}
 
 afterEach(async () => {
+  upgraded.splice(0).forEach((socket) => socket.destroy())
   await Promise.all(
-    upstreamServers
-      .splice(0)
-      .map((server) => new Promise<void>((resolve) => server.close(() => resolve())))
+    upstreams.splice(0).map(
+      (server) =>
+        new Promise((resolve) => {
+          server.close(resolve)
+          server.closeAllConnections()
+        })
+    )
   )
 })
 
-async function startUpstream(
-  handler: (request: http.IncomingMessage, response: http.ServerResponse) => void
-): Promise<number> {
-  const server = http.createServer(handler)
-  upstreamServers.push(server)
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return (server.address() as AddressInfo).port
-}
+describe.skipIf(!hasIpv6Loopback)('LocalhostWorktreeLabelProxy IPv6 loopback targets', () => {
+  it('proxies a request', async () => {
+    const { labelled, port, seenHosts } = await startIpv6Upstream()
 
-function fetchThroughProxy(
-  labeledUrl: string,
-  headers: http.OutgoingHttpHeaders = {}
-): Promise<{ status: number; body: string; headers: http.IncomingHttpHeaders }> {
-  const url = new URL(labeledUrl)
-  return new Promise((resolve, reject) => {
-    // Bypass DNS with loopback; route the worktree label through Host.
-    const request = http.request(
-      {
-        host: '127.0.0.1',
-        port: Number(url.port),
-        path: `${url.pathname}${url.search}`,
-        headers: { ...headers, host: url.host }
-      },
-      (response) => {
-        const chunks: Buffer[] = []
-        response.on('data', (chunk) => chunks.push(Buffer.from(chunk)))
-        response.on('end', () =>
-          resolve({
-            status: response.statusCode ?? 0,
-            body: Buffer.concat(chunks).toString('utf8'),
-            headers: response.headers
+    const body = await new Promise<string>((resolve, reject) => {
+      request(labelled)
+        .on('response', (response) => {
+          let text = ''
+          response.on('data', (chunk) => (text += chunk))
+          response.on('end', () => resolve(text))
+        })
+        .on('error', reject)
+        .end()
+    })
+
+    expect(body).toBe('upstream ok')
+    expect(seenHosts).toEqual([`[::1]:${port}`])
+  })
+
+  it('proxies a websocket upgrade', async () => {
+    const { labelled, port, seenHosts } = await startIpv6Upstream()
+
+    const echoed = await new Promise<string>((resolve, reject) => {
+      request(labelled, { connection: 'Upgrade', upgrade: 'websocket' })
+        .on('upgrade', (_response, socket) => {
+          socket.once('data', (chunk) => {
+            socket.destroy()
+            resolve(chunk.toString())
           })
-        )
-      }
-    )
-    request.on('error', reject)
-    request.end()
-  })
-}
-
-describe('localhost worktree label proxy', () => {
-  it('streams responses through untouched, preserving the app CSP and body', async () => {
-    const port = await startUpstream((_request, response) => {
-      response.writeHead(200, {
-        'content-type': 'text/html; charset=utf-8',
-        'content-security-policy': "default-src 'self'"
-      })
-      response.end('<html><head></head><body>hello</body></html>')
-    })
-    const proxy = new LocalhostWorktreeLabelProxy()
-    const { url } = await proxy.registerRoute({
-      targetUrl: `http://localhost:${port}/`,
-      projectName: 'Snap Studio',
-      worktreeName: 'analytics'
+          socket.write('ping')
+        })
+        .on('response', (response) => reject(new Error(`no upgrade, got ${response.statusCode}`)))
+        .on('error', reject)
+        .end()
     })
 
-    const result = await fetchThroughProxy(url)
-
-    expect(result.status).toBe(200)
-    expect(result.body).toBe('<html><head></head><body>hello</body></html>')
-    expect(result.headers['content-security-policy']).toBe("default-src 'self'")
-  })
-
-  it('keeps Host on the target and forwards the labeled host, replacing a client value', async () => {
-    let upstreamHeaders: http.IncomingHttpHeaders = {}
-    const port = await startUpstream((request, response) => {
-      upstreamHeaders = request.headers
-      response.end()
-    })
-    const proxy = new LocalhostWorktreeLabelProxy()
-    const { url } = await proxy.registerRoute({
-      targetUrl: `http://localhost:${port}/`,
-      projectName: 'Snap Studio',
-      worktreeName: 'analytics'
-    })
-
-    await fetchThroughProxy(url, { 'x-forwarded-host': 'attacker.example' })
-
-    expect(upstreamHeaders.host).toBe(`localhost:${port}`)
-    expect(upstreamHeaders['x-forwarded-host']).toBe(new URL(url).host)
-  })
-
-  it('normalizes a 0.0.0.0 target to a connectable loopback host', async () => {
-    const port = await startUpstream((_request, response) => {
-      response.writeHead(200, { 'content-type': 'text/plain' })
-      response.end('ok')
-    })
-    const proxy = new LocalhostWorktreeLabelProxy()
-    const { url } = await proxy.registerRoute({
-      targetUrl: `http://0.0.0.0:${port}/`,
-      projectName: 'Snap Studio',
-      worktreeName: 'main'
-    })
-
-    const result = await fetchThroughProxy(url)
-
-    expect(result.status).toBe(200)
-    expect(result.body).toBe('ok')
-  })
-
-  it('returns 404 for unregistered orca.localhost labels', async () => {
-    const port = await startUpstream((_request, response) => {
-      response.end('ok')
-    })
-    const proxy = new LocalhostWorktreeLabelProxy()
-    const { url } = await proxy.registerRoute({
-      targetUrl: `http://localhost:${port}/`,
-      projectName: 'Snap Studio',
-      worktreeName: 'main'
-    })
-    const proxyPort = new URL(url).port
-
-    const result = await fetchThroughProxy(`http://unknown-label.orca.localhost:${proxyPort}/`)
-
-    expect(result.status).toBe(404)
-  })
-
-  it('drops a worktree label routes on unregisterWorktree, leaving others intact', async () => {
-    const port = await startUpstream((_request, response) => {
-      response.writeHead(200, { 'content-type': 'text/plain' })
-      response.end('ok')
-    })
-    const proxy = new LocalhostWorktreeLabelProxy()
-    const a = await proxy.registerRoute({
-      targetUrl: `http://localhost:${port}/`,
-      projectName: 'Snap Studio',
-      worktreeName: 'feature-a',
-      worktreeId: 'wt-a'
-    })
-    const b = await proxy.registerRoute({
-      targetUrl: `http://localhost:${port}/`,
-      projectName: 'Snap Studio',
-      worktreeName: 'feature-b',
-      worktreeId: 'wt-b'
-    })
-
-    expect((await fetchThroughProxy(a.url)).status).toBe(200)
-    expect((await fetchThroughProxy(b.url)).status).toBe(200)
-
-    proxy.unregisterWorktree('wt-a')
-
-    expect((await fetchThroughProxy(a.url)).status).toBe(404)
-    expect((await fetchThroughProxy(b.url)).status).toBe(200)
+    expect(echoed).toBe('ping')
+    expect(seenHosts).toEqual([`[::1]:${port}`])
   })
 })

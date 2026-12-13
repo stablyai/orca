@@ -1,4 +1,4 @@
-import { attachMutationRecovery } from './client-error-recovery'
+import { attachMutationRecovery, hasNoEffects } from './client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'
 import { PLUGIN_HOOK_DENIED_CODE } from '../../../shared/plugins/contributions/plugin-hook-contribution'
 
@@ -20,14 +20,26 @@ export function attachDurableMutationRecovery(
   // Why: a text-plus-Enter prompt refuses a menu; text-only and bare-Enter sends stay direct input.
   const menuHint =
     error.code === 'agent_prompt_blocked'
-      ? ' The agent is showing a permission or trust prompt; to answer it, send --text and --enter as separate commands.'
+      ? ' The agent is showing a permission or trust prompt; a person answers it with separate --text and --enter sends, and another agent never answers it.'
       : ''
+  // A refusal that applied nothing is final: the host kept no receipt for this ID to replay.
+  if (hasNoEffects(error.data)) {
+    return withMessage(error, `${error.message}${menuHint}`, error.data)
+  }
   const message = `${error.message}${menuHint} Terminal prompt request ID: ${requestId}. Re-issue the exact command with --retry-request ${requestId} --wait-submit <seconds>; do not retry it without that ID.`
   const data = {
     ...(error.data && typeof error.data === 'object' ? error.data : {}),
     orchestrationRequestId: requestId,
     ...(originalCommand ? { originalCommand } : {})
   }
+  return withMessage(error, message, data)
+}
+
+function withMessage(
+  error: RuntimeClientError,
+  message: string,
+  data: unknown
+): RuntimeClientError {
   if (error instanceof RuntimeRpcFailureError) {
     return new RuntimeRpcFailureError({
       ...error.response,
@@ -104,11 +116,5 @@ function attachUnknownTerminalPromptRecovery(
   delete data.orchestrationRequestId
   delete data.originalCommand
   delete data.recovery
-  if (error instanceof RuntimeRpcFailureError) {
-    return new RuntimeRpcFailureError({
-      ...error.response,
-      error: { ...error.response.error, message, data }
-    })
-  }
-  return new RuntimeClientError(error.code, message, data)
+  return withMessage(error, message, data)
 }

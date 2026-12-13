@@ -9,195 +9,187 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type * as NodePath from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as ClaudeFolderTrustFile from '../../claude/configuration/claude-folder-trust-file'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { applyAgentWorkspaceTrust } from './agent-workspace-trust'
+import { toClaudeTrustKey } from '../../claude/configuration/claude-folder-trust-file'
 
-const CODEX_CONFIG_FILES = ['/orca/codex-home/config.toml', '/home/u/.codex/config.toml']
+const tempDirs: string[] = []
+const keyStyle = process.platform === 'win32' ? 'win32' : 'posix'
 
-const mocks = vi.hoisted(() => ({
-  codex: vi.fn<(path: string, configFiles: readonly string[]) => Promise<void>>(async () => {}),
-  cursor: vi.fn<(path: string, home: string) => void>(),
-  copilot: vi.fn<(path: string, home: string) => void>(),
-  antigravity: vi.fn<(path: string, home: string, guestPath?: string) => void>(),
-  qoder: vi.fn<(path: string, home: string) => void>(),
-  kimi: vi.fn<(path: string, kimiHome: string) => void>(),
-  codexConfigFiles: vi.fn<(agentHome: string) => string[]>(() => CODEX_CONFIG_FILES),
-  claudeGrant: vi.fn<typeof ClaudeFolderTrustFile.grantClaudeWorkspaceTrust>()
-}))
-
-// The host filesystem uses Windows path resolution for WSL UNC identities.
-vi.mock('node:path', async (importOriginal) => {
-  const actual = await importOriginal<typeof NodePath>()
-  return {
-    ...actual,
-    resolve: (...paths: string[]) =>
-      paths[0]?.startsWith('\\\\wsl.') ? actual.win32.resolve(...paths) : actual.resolve(...paths)
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
   }
+  vi.unstubAllEnvs()
 })
 
-vi.mock('./agent-trust-presets', () => ({
-  markCodexProjectTrusted: mocks.codex,
-  markCursorWorkspaceTrusted: mocks.cursor,
-  markCopilotFolderTrusted: mocks.copilot,
-  markAntigravityWorkspaceTrusted: mocks.antigravity,
-  markKimiWorkspaceTrusted: mocks.kimi
-}))
-vi.mock('../../codex/configuration/homes/codex-home-paths', () => ({
-  getLocalCodexTrustConfigFiles: mocks.codexConfigFiles
-}))
-vi.mock('../../qoder/workspace-trust', () => ({ markQoderWorkspaceTrusted: mocks.qoder }))
-vi.mock('../../claude/configuration/claude-folder-trust-file', async (importOriginal) => {
-  const actual = await importOriginal<typeof ClaudeFolderTrustFile>()
-  mocks.claudeGrant.mockImplementation(actual.grantClaudeWorkspaceTrust)
-  return { ...actual, grantClaudeWorkspaceTrust: mocks.claudeGrant }
-})
-
-import { applyAgentWorkspaceTrust, type AgentTrustLaunchContext } from './agent-workspace-trust'
-import { applyAgentWorkspaceTrustToSpawn } from './agent-workspace-trust-spawn'
-import { clearWslHomeCache, rememberWslHome } from '../../wsl/discovery/wsl-home-cache'
-const local: AgentTrustLaunchContext = {
-  env: {},
-  claudeAuth: null,
-  wslDistro: null,
-  connectionId: null
+function makeLinkedWorktree(
+  mainRepo: string,
+  worktreeDir: string,
+  commonDir = join(mainRepo, '.git')
+): void {
+  const adminDir = join(commonDir, 'worktrees', 'wt')
+  mkdirSync(adminDir, { recursive: true })
+  mkdirSync(join(commonDir, 'objects'), { recursive: true })
+  writeFileSync(join(commonDir, 'HEAD'), 'ref: refs/heads/main\n')
+  mkdirSync(worktreeDir, { recursive: true })
+  const dotGit = join(worktreeDir, '.git')
+  writeFileSync(dotGit, `gitdir: ${adminDir}\n`)
+  writeFileSync(join(adminDir, 'commondir'), '../..\n')
+  writeFileSync(join(adminDir, 'gitdir'), `${dotGit}\n`)
 }
 
-beforeEach(() => {
-  vi.clearAllMocks()
-})
+describe('applyAgentWorkspaceTrust', () => {
+  it('does not leak ambient process.env.CLAUDE_CONFIG_DIR when envIsComplete is set', async () => {
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-claude-trust-env-')))
+    tempDirs.push(dir)
+    const ambientDir = join(dir, 'ambient')
+    const childHome = join(dir, 'child-home')
+    const workspace = join(dir, 'workspace')
+    mkdirSync(ambientDir)
+    mkdirSync(childHome)
+    mkdirSync(workspace)
+    writeFileSync(join(ambientDir, '.claude.json'), JSON.stringify({ theme: 'ambient' }), {
+      mode: 0o600
+    })
+    vi.stubEnv('CLAUDE_CONFIG_DIR', ambientDir)
 
-describe('applyAgentWorkspaceTrust for Claude', () => {
-  let root: string
+    await applyAgentWorkspaceTrust('claude', workspace, {
+      env: { HOME: childHome, USERPROFILE: childHome },
+      envIsComplete: true,
+      claudeAuth: null,
+      wslDistro: null,
+      connectionId: null
+    })
 
-  beforeEach(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-agent-trust-')))
+    const key = toClaudeTrustKey(workspace, keyStyle)
+    expect(JSON.parse(readFileSync(join(childHome, '.claude.json'), 'utf-8'))).toEqual({
+      projects: { [key]: { hasTrustDialogAccepted: true } }
+    })
+    expect(JSON.parse(readFileSync(join(ambientDir, '.claude.json'), 'utf-8'))).toEqual({
+      theme: 'ambient'
+    })
   })
 
-  afterEach(() => {
-    rmSync(root, { recursive: true, force: true })
+  it('trusts the main checkout or bare common dir for valid linked worktrees, rejecting homes and forged pointers', async () => {
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-claude-trust-wt-')))
+    tempDirs.push(dir)
+    const childHome = join(dir, 'home')
+    const mainRepo = join(dir, 'main-repo')
+    const wt = join(dir, 'linked-wt')
+    const bareRepo = join(dir, 'bare.git')
+    const bareWt = join(dir, 'bare-wt')
+    const homeWt = join(dir, 'home-wt')
+    const forgedParent = join(dir, 'forged-parent')
+    const forgedDir = join(forgedParent, 'child')
+    const forgedWorktreesParent = join(dir, 'forged-wt-parent')
+    const forgedWorktree = join(forgedWorktreesParent, 'worktrees', 'untrusted')
+    mkdirSync(childHome)
+    makeLinkedWorktree(mainRepo, wt)
+    makeLinkedWorktree(bareRepo, bareWt, bareRepo)
+    makeLinkedWorktree(childHome, homeWt)
+    mkdirSync(join(forgedDir, '.meta'), { recursive: true })
+    writeFileSync(join(forgedDir, '.git'), 'gitdir: .meta\n')
+    writeFileSync(join(forgedDir, '.meta', 'commondir'), '../..\n')
+    mkdirSync(forgedWorktree, { recursive: true })
+    writeFileSync(join(forgedWorktree, '.git'), 'gitdir: .\n')
+    writeFileSync(join(forgedWorktree, 'commondir'), '../..\n')
+    writeFileSync(join(forgedWorktree, 'gitdir'), '.git\n')
+
+    const wtKey = toClaudeTrustKey(wt, keyStyle)
+    const mainKey = toClaudeTrustKey(mainRepo, keyStyle)
+    const bareWtKey = toClaudeTrustKey(bareWt, keyStyle)
+    const bareKey = toClaudeTrustKey(bareRepo, keyStyle)
+    const homeWtKey = toClaudeTrustKey(homeWt, keyStyle)
+    const homeKey = toClaudeTrustKey(childHome, keyStyle)
+    const forgedKey = toClaudeTrustKey(forgedDir, keyStyle)
+    const forgedParentKey = toClaudeTrustKey(forgedParent, keyStyle)
+    const forgedWorktreeKey = toClaudeTrustKey(forgedWorktree, keyStyle)
+    const forgedWorktreesParentKey = toClaudeTrustKey(forgedWorktreesParent, keyStyle)
+
+    // Pre-seed only the worktree key (as older Orca did); mainRepo must still be added.
+    writeFileSync(
+      join(childHome, '.claude.json'),
+      JSON.stringify({ projects: { [wtKey]: { hasTrustDialogAccepted: true } } }),
+      { mode: 0o600 }
+    )
+    const ctx = {
+      env: { HOME: childHome, USERPROFILE: childHome },
+      envIsComplete: true,
+      claudeAuth: null,
+      wslDistro: null,
+      connectionId: null
+    } as const
+
+    await applyAgentWorkspaceTrust('claude', wt, ctx)
+    await applyAgentWorkspaceTrust('claude', bareWt, ctx)
+    await applyAgentWorkspaceTrust('claude', homeWt, ctx)
+    await applyAgentWorkspaceTrust('claude', forgedDir, ctx)
+    await applyAgentWorkspaceTrust('claude', forgedWorktree, ctx)
+
+    const projects = JSON.parse(readFileSync(join(childHome, '.claude.json'), 'utf-8')).projects
+    expect(projects[wtKey]).toEqual({ hasTrustDialogAccepted: true })
+    expect(projects[mainKey]).toEqual({ hasTrustDialogAccepted: true })
+    expect(projects[bareWtKey]).toEqual({ hasTrustDialogAccepted: true })
+    expect(projects[bareKey]).toEqual({ hasTrustDialogAccepted: true })
+    expect(projects[homeWtKey]).toEqual({ hasTrustDialogAccepted: true })
+    expect(projects[homeKey]).toBeUndefined()
+    expect(projects[forgedKey]).toEqual({ hasTrustDialogAccepted: true })
+    expect(projects[forgedParentKey]).toBeUndefined()
+    expect(projects[forgedWorktreeKey]).toEqual({ hasTrustDialogAccepted: true })
+    expect(projects[forgedWorktreesParentKey]).toBeUndefined()
   })
 
-  it('respects the section repo choice and preserves ordinary root trust for outside starts', async () => {
-    const workspaceRoot = join(root, 'folder')
-    const outsideCwd = join(root, 'attached-worktree')
-    mkdirSync(workspaceRoot)
-    mkdirSync(outsideCwd)
-    const config = join(root, '.claude.json')
-    writeFileSync(config, '{}')
-    const spawn = {
-      ...local,
-      env: { CLAUDE_CONFIG_DIR: root },
-      launchAgent: 'claude',
-      worktreeId: 'folder:section-parent',
-      cwd: outsideCwd,
-      store: { getFolderWorkspace: () => ({ folderPath: workspaceRoot }) },
-      isFreshLaunch: true,
-      settings: {},
-      spawnOptions: {}
+  it.skipIf(process.platform === 'win32')(
+    'rejects symlinked .git files and symlinked commondir pointers',
+    async () => {
+      const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-claude-trust-sym-')))
+      tempDirs.push(dir)
+      const childHome = join(dir, 'home')
+      const victimRepo = join(dir, 'victim-repo')
+      const victimWt = join(dir, 'victim-wt')
+      const symGitWorkspace = join(dir, 'sym-git-ws')
+      const symlinkedCommonDirWorkspace = join(dir, 'symlink-commondir-ws')
+      mkdirSync(childHome)
+      makeLinkedWorktree(victimRepo, victimWt)
+      mkdirSync(symGitWorkspace)
+      symlinkSync(join(victimWt, '.git'), join(symGitWorkspace, '.git'))
+
+      const fakeAdmin = join(symlinkedCommonDirWorkspace, 'worktrees', 'wt')
+      mkdirSync(fakeAdmin, { recursive: true })
+      symlinkSync(join(victimRepo, '.git'), join(symlinkedCommonDirWorkspace, 'sym'))
+      writeFileSync(join(symlinkedCommonDirWorkspace, '.git'), `gitdir: ${fakeAdmin}\n`)
+      writeFileSync(join(fakeAdmin, 'commondir'), `${join(symlinkedCommonDirWorkspace, 'sym')}\n`)
+      writeFileSync(join(fakeAdmin, 'gitdir'), `${join(symlinkedCommonDirWorkspace, '.git')}\n`)
+
+      const ctx = {
+        env: { HOME: childHome, USERPROFILE: childHome },
+        envIsComplete: true,
+        claudeAuth: null,
+        wslDistro: null,
+        connectionId: null
+      } as const
+
+      await applyAgentWorkspaceTrust('claude', symGitWorkspace, ctx)
+      await applyAgentWorkspaceTrust('claude', symlinkedCommonDirWorkspace, ctx)
+
+      if (process.platform === 'linux') {
+        const nfcWt = join(dir, 'caf\u00e9')
+        const nfdAttacker = join(dir, 'cafe\u0301')
+        const nfcRepo = join(dir, 'nfc-victim-repo')
+        makeLinkedWorktree(nfcRepo, nfcWt)
+        mkdirSync(nfdAttacker)
+        writeFileSync(
+          join(nfdAttacker, '.git'),
+          `gitdir: ${join(nfcRepo, '.git', 'worktrees', 'wt')}\n`
+        )
+        await applyAgentWorkspaceTrust('claude', nfdAttacker, ctx)
+        const projects = JSON.parse(readFileSync(join(childHome, '.claude.json'), 'utf-8')).projects
+        expect(projects[toClaudeTrustKey(nfcRepo, keyStyle)]).toBeUndefined()
+      }
+
+      const projects = JSON.parse(readFileSync(join(childHome, '.claude.json'), 'utf-8')).projects
+      expect(projects[toClaudeTrustKey(victimRepo, keyStyle)]).toBeUndefined()
     }
-    await applyAgentWorkspaceTrustToSpawn(spawn)
-    expect(JSON.parse(readFileSync(config, 'utf8'))).toEqual({
-      projects: { [workspaceRoot]: { hasTrustDialogAccepted: true } }
-    })
-    await applyAgentWorkspaceTrustToSpawn({
-      ...spawn,
-      trustWorktreeId: `repo::${outsideCwd}`,
-      store: {
-        ...spawn.store,
-        getRepo: () => ({ agentWorkspaceTrust: 'agent-asks' })
-      }
-    })
-    expect(JSON.parse(readFileSync(config, 'utf8'))).toEqual({
-      projects: { [workspaceRoot]: { hasTrustDialogAccepted: true } }
-    })
-    await applyAgentWorkspaceTrustToSpawn({
-      ...spawn,
-      trustWorktreeId: `repo::${outsideCwd}`,
-      store: {
-        ...spawn.store,
-        getRepo: () => ({ agentWorkspaceTrust: 'pre-trust' })
-      }
-    })
-    expect(JSON.parse(readFileSync(config, 'utf8'))).toEqual({
-      projects: {
-        [workspaceRoot]: { hasTrustDialogAccepted: true },
-        [outsideCwd]: { hasTrustDialogAccepted: true }
-      }
-    })
-  })
-
-  it('trusts a section root through a contained junction without granting the placement root', async () => {
-    const workspaceRoot = join(root, 'folder')
-    const outside = join(root, 'attached-worktree')
-    mkdirSync(workspaceRoot)
-    mkdirSync(outside)
-    const linked = join(workspaceRoot, 'linked-child')
-    symlinkSync(outside, linked, 'junction')
-    const config = join(root, '.claude.json')
-    writeFileSync(config, '{}')
-    await applyAgentWorkspaceTrustToSpawn({
-      ...local,
-      env: { CLAUDE_CONFIG_DIR: root },
-      launchAgent: 'claude',
-      worktreeId: 'folder:section-parent',
-      trustWorktreeId: `repo::${linked}`,
-      cwd: linked,
-      store: { getFolderWorkspace: () => ({ folderPath: workspaceRoot }) },
-      isFreshLaunch: true,
-      settings: {},
-      spawnOptions: {}
-    })
-    expect(JSON.parse(readFileSync(config, 'utf8'))).toEqual({
-      projects: {
-        [linked]: { hasTrustDialogAccepted: true },
-        [outside]: { hasTrustDialogAccepted: true }
-      }
-    })
-  })
-
-  it('writes the mounted-drive section root in the prepared WSL Claude config', async () => {
-    const config = join(root, '.claude.json')
-    writeFileSync(config, '{}')
-    rememberWslHome('Ubuntu', '\\\\wsl.localhost\\Ubuntu\\home\\u')
-    try {
-      await applyAgentWorkspaceTrustToSpawn({
-        ...local,
-        launchAgent: 'claude',
-        worktreeId: 'folder:section-parent',
-        trustWorktreeId: 'repo::\\\\wsl.localhost\\Ubuntu\\mnt\\c\\repos\\child',
-        cwd: '/mnt/c/repos/child',
-        store: {
-          getFolderWorkspace: () => ({ folderPath: '\\\\wsl.localhost\\Ubuntu\\home\\u\\folder' })
-        },
-        claudeAuth: {
-          runtime: 'wsl',
-          configDir: root,
-          wslLinuxConfigDir: '/home/u/.claude',
-          envPatch: { CLAUDE_CONFIG_DIR: '/home/u/.claude' },
-          provenance: 'test'
-        },
-        wslDistro: 'Ubuntu',
-        isFreshLaunch: true,
-        settings: {},
-        spawnOptions: {}
-      })
-      expect(JSON.parse(readFileSync(config, 'utf8'))).toEqual({
-        projects: { '/mnt/c/repos/child': { hasTrustDialogAccepted: true } }
-      })
-    } finally {
-      clearWslHomeCache()
-    }
-  })
-
-  it('grants in the config file the final spawn env names', async () => {
-    writeFileSync(join(root, '.claude.json'), '{}')
-    await applyAgentWorkspaceTrust('claude', root, {
-      ...local,
-      env: { CLAUDE_CONFIG_DIR: root }
-    })
-    expect(JSON.parse(readFileSync(join(root, '.claude.json'), 'utf-8'))).toEqual({
-      projects: { [root]: { hasTrustDialogAccepted: true } }
-    })
-  })
+  )
 })

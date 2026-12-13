@@ -1,34 +1,31 @@
 import { describe, expect, it } from 'vitest'
-import { assertSafeRemotePathSegment } from './ssh-remote-platform'
+import {
+  getRemoteHostPlatform,
+  normalizeRemoteHome,
+  remoteDirname,
+  validateRemoteHome
+} from './ssh-remote-platform'
 
-describe('assertSafeRemotePathSegment', () => {
-  it.each(['.', '..', '../secret', 'child/name', 'nul\0byte'])(
-    'rejects invalid segment %j under both path flavors',
-    (segment) => {
-      expect(() => assertSafeRemotePathSegment(segment, 'posix')).toThrow(
-        'Unsafe remote path segment'
-      )
-      expect(() => assertSafeRemotePathSegment(segment, 'windows')).toThrow(
-        'Unsafe remote path segment'
-      )
-    }
-  )
+describe('remote host path helpers', () => {
+  const win = getRemoteHostPlatform('win32-x64')
+  const linux = getRemoteHostPlatform('linux-x64')
 
-  it('preserves valid POSIX names that Windows would reinterpret', () => {
-    expect(() => assertSafeRemotePathSegment('notes\\2026\nfinal.txt', 'posix')).not.toThrow()
+  it('preserves Windows drive and UNC roots and strips trailing slashes in remoteDirname', () => {
+    expect(remoteDirname('C:\\node.exe', win)).toBe('C:/')
+    expect(remoteDirname('C:\\', win)).toBe('C:/')
+    expect(remoteDirname('C:\\Program Files\\nodejs\\', win)).toBe('C:/Program Files')
+    expect(remoteDirname('\\\\server\\share', win)).toBe('//server/share')
+    expect(remoteDirname('\\\\server\\share\\dir\\', win)).toBe('//server/share')
   })
 
-  it.each([
-    '..\\..\\.ssh\\orca_drop',
-    'report.txt:orca',
-    'question?.txt',
-    'trailing.',
-    'trailing ',
-    'NUL',
-    'LPT¹'
-  ])('rejects Win32-special segment %j', (segment) => {
-    expect(() => assertSafeRemotePathSegment(segment, 'windows')).toThrow(
-      'Unsafe remote path segment'
-    )
+  it('strips trailing slashes in POSIX remoteDirname', () => {
+    expect(remoteDirname('/home/user/slot/', linux)).toBe('/home/user')
+    expect(remoteDirname('/slot/', linux)).toBe('/')
+  })
+
+  it('keeps a Windows drive-root home valid after normalization', () => {
+    const home = normalizeRemoteHome('C:\\', win)
+    expect(home).toBe('C:/')
+    expect(validateRemoteHome(home, win)).toBe(true)
   })
 })

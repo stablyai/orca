@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
 import { getEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
@@ -17,7 +16,11 @@ import type { TaskPageJiraBoardSection } from './task-page-jira-board-sections'
 import { JiraBoardMoveDialog, type JiraBoardMovePrompt } from './task-page-jira-board-move-dialog'
 import { applyJiraBoardMove, getJiraBoardMoveTransitions } from './task-page-jira-board-move'
 import { formatRelativeTime } from '../../task-page-source-context'
-import { enqueueJiraIssueMutation, jiraIssueRequestScope } from '../../../jira-issue-mutation-queue'
+import {
+  enqueueJiraIssueMutation,
+  jiraIssueRequestScope
+} from '../issue-workspace/jira-issue-mutation-queue'
+import { appStoreActions } from '@/store/actions'
 
 type Props = {
   issues: JiraIssue[]
@@ -26,6 +29,8 @@ type Props = {
   sourceContext: TaskSourceContext | null
   target: RuntimeClientTarget | null
   scopeKey: string
+  /** Scopes the saved lane order; the status order's own scope, so each board keeps its own. */
+  columnOrderScopeKey: string
   showSiteContext: boolean
   loading?: boolean
   onOpenIssue: (issue: JiraIssue) => void
@@ -40,6 +45,7 @@ export function TaskPageJiraBoardView({
   sourceContext,
   target,
   scopeKey,
+  columnOrderScopeKey,
   showSiteContext,
   loading = false,
   onOpenIssue,
@@ -47,7 +53,7 @@ export function TaskPageJiraBoardView({
   onRefresh
 }: Props): React.JSX.Element {
   const t = useTranslate()
-  const patchJiraIssue = useAppStore((state) => state.patchJiraIssue)
+  const patchJiraIssue = appStoreActions.patchJiraIssue
   const [prompt, setPrompt] = useState<JiraBoardMovePrompt | null>(null)
   const [pending, setPending] = useState(false)
   const lockedIssueRef = useRef<string | null>(null)
@@ -219,6 +225,7 @@ export function TaskPageJiraBoardView({
   return (
     <>
       <TaskPageJiraBoard
+        columnOrderScopeKey={columnOrderScopeKey}
         issues={issues}
         statusOrder={statusOrder}
         selectedIssue={selectedIssue}

@@ -1,4 +1,4 @@
-import { assertClipboardImageByteLengthWithinLimit } from '../../../shared/clipboard-image'
+import { assertClipboardImageByteLengthWithinLimit } from '../../../shared/clipboard/clipboard-image'
 import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 
 const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
@@ -16,7 +16,11 @@ async function callRuntimeClipboardMethod<TResult>(
     runtimeEnvironmentId,
     method,
     params,
-    CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS
+    CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS,
+    undefined,
+    undefined,
+    // A paste is the user's own act: it may wake an idle-stopped WSL host (#46567).
+    { wake: true }
   )
   if (!response.ok) {
     throw new Error(response.error.message)
@@ -28,14 +32,19 @@ async function saveClipboardImageBase64InRuntime(
   userDataPath: string,
   runtimeEnvironmentId: string,
   contentBase64: string,
-  connectionId: string | null
+  connectionId: string | null,
+  fileName?: string
 ): Promise<string> {
   const startResponse = await callRuntimeEnvironment(
     userDataPath,
     runtimeEnvironmentId,
     'clipboard.startImageUpload',
-    { expectedBase64Length: contentBase64.length, connectionId },
-    CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS
+    { expectedBase64Length: contentBase64.length, connectionId, ...(fileName ? { fileName } : {}) },
+    CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS,
+    undefined,
+    undefined,
+    // A paste is the user's own act: it may wake an idle-stopped WSL host (#46567).
+    { wake: true }
   )
   if (!startResponse.ok) {
     if (
@@ -109,13 +118,16 @@ export function saveClipboardImageBufferInRuntime(
   userDataPath: string,
   runtimeEnvironmentId: string,
   buffer: Buffer,
-  connectionId: string | null = null
+  connectionId: string | null = null,
+  /** The name the server saves it under; a host that predates names drops it and names it itself. */
+  fileName?: string
 ): Promise<string> {
   assertClipboardImageByteLengthWithinLimit(buffer.byteLength)
   return saveClipboardImageBase64InRuntime(
     userDataPath,
     runtimeEnvironmentId,
     buffer.toString('base64'),
-    connectionId
+    connectionId,
+    fileName
   )
 }

@@ -1,41 +1,47 @@
-import { NO_WORKSPACE_ROW_FILTERS } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import { describe, expect, it } from 'vitest'
+import { getMobileWorkspaceLineageGroupKey } from '../agent-lineage/mobile-workspace-lineage'
 import {
-  buildWorkspaceViewSettingsUpdate,
+  applyDesktopViewSettings,
   INITIAL_MOBILE_VIEW,
+  withSupportedGroupBy,
   type MobileViewState
 } from './workspace-view-settings'
 
-const base: MobileViewState = {
-  ...INITIAL_MOBILE_VIEW,
-  filters: { ...NO_WORKSPACE_ROW_FILTERS, alwaysShowDefaultBranchWorkspace: false },
-  sharesOtherClientFilter: true
-}
-
-describe('buildWorkspaceViewSettingsUpdate', () => {
-  const apply = (filters: Partial<MobileViewState['filters']>): MobileViewState => ({
-    ...base,
-    filters: { ...base.filters, ...filters }
+describe('withSupportedGroupBy', () => {
+  it('draws a remembered Host grouping by project and keeps the other settings', () => {
+    // Parsed like the phone's persisted cache, which may hold a grouping the type no longer lists.
+    const remembered: MobileViewState = JSON.parse(
+      JSON.stringify({
+        ...INITIAL_MOBILE_VIEW,
+        groupBy: 'host',
+        sortBy: 'name',
+        collapsedGroups: ['repo:a']
+      })
+    )
+    expect(withSupportedGroupBy(remembered)).toEqual({ ...remembered, groupBy: 'repo' })
   })
 
-  it('carries only the fields the patch touched (STA-5781)', () => {
+  it('migrates legacy mobile lineage collapse keys to desktop lineage keys on load', () => {
+    const legacy = [
+      'workspace-lineage:%7Crepo-a%3A%3A%2Flocal%2Fa',
+      'workspace-lineage:runtime%3Aremote-1%7Crepo-a%3A%3A%2Fsrv%2Frepo-a'
+    ]
+    const expected = [
+      getMobileWorkspaceLineageGroupKey({ worktreeId: 'repo-a::/local/a' }),
+      getMobileWorkspaceLineageGroupKey({
+        worktreeId: 'repo-a::/srv/repo-a',
+        hostId: 'runtime:remote-1'
+      })
+    ]
+    expect(expected).toEqual([
+      'lineage:repo-a::/local/a',
+      'lineage:runtime:remote-1|repo-a::/srv/repo-a'
+    ])
     expect(
-      buildWorkspaceViewSettingsUpdate(
-        { filters: { hideSleepingWorkspaces: true } },
-        apply({ hideSleepingWorkspaces: true })
-      )
-    ).toEqual({ hideSleepingWorkspaces: true })
+      withSupportedGroupBy({ ...INITIAL_MOBILE_VIEW, collapsedGroups: legacy }).collapsedGroups
+    ).toEqual(expected)
     expect(
-      buildWorkspaceViewSettingsUpdate(
-        { groupBy: 'workspace-status' },
-        { ...base, groupBy: 'workspace-status' }
-      )
-    ).toEqual({ groupBy: 'workspace-status' })
-    expect(
-      buildWorkspaceViewSettingsUpdate(
-        { collapsedGroups: ['g1'] },
-        { ...base, collapsedGroups: ['g1'] }
-      )
-    ).toEqual({ collapsedGroups: ['g1'] })
+      applyDesktopViewSettings(INITIAL_MOBILE_VIEW, { collapsedGroups: legacy }).collapsedGroups
+    ).toEqual(expected)
   })
 })

@@ -1,9 +1,9 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useGitHubTaskItems } from '@/hooks/useGitHubTaskItems'
+import { useGitHubTaskItems } from '@/lib/work-items/github/useGitHubTaskItems'
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
-import { useShallow } from 'zustand/react/shallow'
-import { forEachWithConcurrency } from '../../../../../shared/map-with-concurrency'
+import { useShallow } from '@/store/shallow'
+import { forEachWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
 import { createCmdJTaskSearchRequests } from '../../cmd-j/task-search-requests'
 import {
   isCmdJTaskSearchQuery,
@@ -14,8 +14,11 @@ import {
 import type { WorktreeJumpPaletteStoreState } from '../state/use-worktree-jump-palette-store-state'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteFilter } from '../results/use-worktree-jump-palette-filter'
-import { getRepoExecutionHostId, type ExecutionHostId } from '../../../../../shared/execution-host'
-import { translateHostDisplayLabel } from '../../sidebar/execution-host-label'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { translateHostDisplayLabel } from '../../../runtime/hosts/display/execution-host-label'
 const TASK_SEARCH_DEBOUNCE_MS = 600
 
 type Input = Pick<WorktreeJumpPaletteStoreState, 'visible' | 'repos' | 'settings'> &
@@ -25,6 +28,9 @@ type SearchSnapshot = {
   key: string
   session: object
   results: CmdJTaskSearchResult[]
+  /** Requests still out, including the debounce; `loading` is its delayed visible form. */
+  pending: boolean
+  hasSources: boolean
   loading: boolean
   failures: { provider: string; hostId: ExecutionHostId; hostLabel: string }[]
 }
@@ -103,16 +109,31 @@ export function useWorktreeJumpPaletteTaskSearch({
     const requests = buildRequests(controller.signal)
     let loadingVisible = false
     let pending = requests.length
+    const snapshotNow = (): SearchSnapshot => ({
+      key: requestKey,
+      session,
+      results: mergeCmdJTaskSearchResults([...resultsByRequest.values()]),
+      pending: pending > 0,
+      hasSources: requests.length > 0,
+      loading: pending > 0 && loadingVisible,
+      failures: [...failures]
+    })
     const publish = (): void => {
       if (!controller.signal.aborted) {
-        setSnapshot({
-          key: requestKey,
-          session,
-          results: mergeCmdJTaskSearchResults([...resultsByRequest.values()]),
-          loading: pending > 0 && loadingVisible,
-          failures: [...failures]
-        })
+        setSnapshot(snapshotNow())
       }
+    }
+    // Pending before the debounce follows the last search's sources; republish only when that flips,
+    // so typing costs no extra render. A re-run of the same key replaces its settled results.
+    setSnapshot((previous) =>
+      previous?.session === session &&
+      previous.key !== requestKey &&
+      previous.hasSources === requests.length > 0
+        ? previous
+        : snapshotNow()
+    )
+    if (requests.length === 0) {
+      return () => controller.abort()
     }
     const loadingTimer = setTimeout(() => {
       loadingVisible = true
@@ -148,9 +169,6 @@ export function useWorktreeJumpPaletteTaskSearch({
         clearTimeout(loadingTimer)
         publish()
       })
-      if (requests.length === 0) {
-        publish()
-      }
     }, TASK_SEARCH_DEBOUNCE_MS)
     return () => {
       controller.abort()
@@ -158,8 +176,8 @@ export function useWorktreeJumpPaletteTaskSearch({
       clearTimeout(loadingTimer)
     }
   }, [searchEnabled, session, requestKey])
-  const current =
-    searchEnabled && snapshot?.key === requestKey && snapshot.session === session ? snapshot : null
+  const sessionSnapshot = snapshot?.session === session ? snapshot : null
+  const current = searchEnabled && sessionSnapshot?.key === requestKey ? sessionSnapshot : null
   const githubItems = useMemo(
     () =>
       (current?.results ?? EMPTY_RESULTS).flatMap((r) =>
@@ -207,6 +225,9 @@ export function useWorktreeJumpPaletteTaskSearch({
   return {
     taskItems,
     taskSearchLoading: current?.loading ?? false,
+    // Before this key publishes, the last search's sources say whether results may still come.
+    taskSearchPending:
+      searchEnabled && (current ? current.pending : sessionSnapshot?.hasSources !== false),
     taskSearchFailures,
     retryTaskSearch
   }

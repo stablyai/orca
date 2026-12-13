@@ -13,7 +13,7 @@ import {
   terminalFileStatIdentity
 } from './artifact-integrity'
 import { statLocalTerminalArtifact } from './artifact-stat'
-import { runSerializedLocalFileWrite } from '../../../ipc/filesystem/local-disk-write-precondition'
+import { runSerializedLocalFileWrite } from '../../../filesystem/local-file-io/local-disk-write-precondition'
 
 export async function writeTerminalArtifactFile(
   grants: Pick<RuntimeTerminalFileGrants, 'requireTerminalFileGrant' | 'refreshTerminalFileGrant'>,
@@ -32,7 +32,7 @@ export async function writeTerminalArtifactFile(
     absolutePath,
     clientId
   )
-  if (isMobileBinaryPath(grant.absolutePath)) {
+  if (isMobileBinaryPath(basename(grant.absolutePath))) {
     throw new Error('binary_file')
   }
   // Separate grants (and editor saves) would otherwise both pass the content check before either renames.

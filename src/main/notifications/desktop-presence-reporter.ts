@@ -1,7 +1,7 @@
 import {
   DESKTOP_PRESENCE_REPORT_INTERVAL_MS,
   NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY
-} from '../../shared/desktop-client-presence'
+} from '../../shared/app-lifecycle/presence/desktop-client-presence'
 import { getRuntimeEnvironmentStatusSnapshots } from '../ipc/runtime-environments/connections/runtime-environment-request-connections'
 import {
   listReadySharedControlSockets,
@@ -79,12 +79,16 @@ export function createDesktopPresenceReporter(
 }
 
 export function listCapableSharedControlSockets(capability: string): ReadySharedControlSocket[] {
+  const ready = listReadySharedControlSockets()
+  if (ready.length === 0) {
+    return ready
+  }
   const capable = new Set(
     getRuntimeEnvironmentStatusSnapshots()
       .filter((snapshot) => snapshot.status?.capabilities?.includes(capability))
       .map((snapshot) => snapshot.environmentId)
   )
-  return listReadySharedControlSockets().filter((target) => capable.has(target.environmentId))
+  return ready.filter((target) => capable.has(target.environmentId))
 }
 
 export function startDesktopPresenceReporter(

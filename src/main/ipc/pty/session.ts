@@ -1,7 +1,7 @@
 import type { BrowserWindow, WebContents } from 'electron'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
-import type { GlobalSettings } from '../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import type { PtyModelRestoreReason } from '../../../shared/terminal/replay/pty-model-restore-marker'
 import type {
@@ -11,6 +11,7 @@ import type {
 import type { PtyRendererDeliveryDebugSnapshot } from './delivery/debug'
 import { PtyProducerFlowController } from './delivery/pty-producer-flow-control'
 import { PtyPendingDataDrainQueue } from './delivery/pty-pending-data-drain-queue'
+import type { RetainedHiddenPtyTail } from './delivery/pty-hidden-delivery-tail'
 import type { PendingPtyData } from './delivery/pty-pending-data-drain-contract'
 import { activeRendererPtys } from './delivery/visibility-state'
 import {
@@ -140,7 +141,12 @@ export type PtyIpcSession = {
     },
     outputSeq: number | undefined
   ) => void
-  sendPtyExitToRenderer: (payload: { id: string; code: number; incarnationId?: string }) => void
+  sendPtyExitToRenderer: (payload: {
+    id: string
+    code: number
+    incarnationId?: string
+    hostLost?: true
+  }) => void
   sendPtySpawnedToRenderer: (id: string) => void
   requestSerializedBuffer: (
     ptyId: string,
@@ -163,6 +169,8 @@ export type PtyIpcSession = {
     droppable: boolean
     droppedWhileHidden: boolean
     hiddenDropEpisode?: number
+    restoreMarkerWithheld?: true
+    hiddenTail?: RetainedHiddenPtyTail
     policyChanged: boolean
   }
   transitionSpawnHiddenRendererPtyDeliveryState: (id: string, hidden: boolean) => void

@@ -1,5 +1,6 @@
 ---
 title: Agent hooks & memory
+description: How Orca integrates with Claude Code and Codex hooks, worktree setup hooks, CLAUDE.md and AGENTS.md memory files, and restart-safe status hooks.
 ---
 
 import { Callout } from '@/components/docs/prose'
@@ -20,7 +21,7 @@ Claude's `CLAUDE.md` and Codex's `AGENTS.md` (at repo root or nested) are left a
 
 ## Agent status hooks
 
-**Settings → Agents → Agent status hooks** controls the Orca-managed hooks that report working / waiting / done into the UI. Turning the setting off removes those managed hooks and stops reinstalling them; turning it back on restores them **without restarting Orca** (on Windows, the WSL hook relay follows the same live gate). CLI equivalents: `orca agent hooks status|on|off --json`.
+**Settings → Agents → Agent status hooks** controls the Orca-managed hooks that report working / waiting / done into the UI. Turning the setting off removes those managed hooks and stops reinstalling them; turning it back on restores them **without restarting Orca** (on Windows, the WSL hook relay follows the same live gate). CLI equivalents: `orca agent hooks status|on|off --json`. Orca writes its Codex hook into `~/.codex` only when something changed, instead of on every launch, so Codex stops re-prompting to approve it.
 
 ## Surviving a restart
 

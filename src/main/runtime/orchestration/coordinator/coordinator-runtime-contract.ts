@@ -1,5 +1,7 @@
+import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import type { WorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import type { DispatchPreambleSendOptions } from '../workers/launch/worker-dispatch-preamble'
+import type { OrchestrationCliTarget } from '../workers/launch/orchestration-cli-command'
 
 export type WorktreeDrift = {
   base: string
@@ -42,5 +44,7 @@ export type CoordinatorRuntime = {
     hostScope?: WorkerTerminalHostScope
   } | null
   // The worker's native/WSL pane determines its packaged CLI name.
-  getTerminalOrchestrationCliCommand?(handle: string): 'orca' | 'orca-dev' | 'orca-ide'
+  getTerminalOrchestrationCliTarget?(handle: string): OrchestrationCliTarget
+  // Optional launch-settings store for deciding Windows brief-pointer sandbox hints.
+  requireStore?(): { getSettings(): AgentLaunchProfileSettings }
 }

@@ -9,7 +9,15 @@ import {
   hasShallowWatchDelivered,
   noteShallowWatchDelivered
 } from '../native-subscriptions/shallow-watch-delivery-probe'
-import { errorMessage } from '../../../../../shared/error-message'
+import { watchedDirectoryDeletionCheck } from '../../../../../shared/file-watch/windows-deleted-directory-watch'
+import { errorMessage } from '../../../../../shared/errors/error-message'
+
+import {
+  CANARY_STALL_BACKOFF_INITIAL_MS,
+  CANARY_STALL_BACKOFF_MAX_MS
+} from './parcel-watcher-delivery-health'
+
+export { CANARY_STALL_BACKOFF_INITIAL_MS, CANARY_STALL_BACKOFF_MAX_MS }
 
 const CANARY_INTERVAL_MS = 10_000
 const CANARY_EVENT_TIMEOUT_MS = 5_000
@@ -17,8 +25,6 @@ const CANARY_MAX_MISSES = 2
 const CANARY_NEXT_PROBE_DELAY_MS = CANARY_INTERVAL_MS - CANARY_EVENT_TIMEOUT_MS
 const INDEPENDENT_PROBE_WINDOW_MS = 5_000
 const INDEPENDENT_PROBE_WRITE_INTERVAL_MS = 1_000
-export const CANARY_STALL_BACKOFF_INITIAL_MS = 30_000
-export const CANARY_STALL_BACKOFF_MAX_MS = 5 * 60_000
 // Even an apparent OS stall may hide a deadlock; bound it with a crash-fuse-limited restart.
 export const CANARY_STALL_RESTART_AFTER_MS = 15 * 60_000
 
@@ -94,25 +100,31 @@ export async function startWatcherDeliveryCanary(
   // Keep one fs.watch: opening one per probe makes macOS rebuild the shared FSEventStream.
   let independentLastEventAt = 0
   let independentWatch: FSWatcher | null = null
+  const closeIndependentWatch = (target: FSWatcher): void => {
+    if (independentWatch === target) {
+      independentWatch = null
+    }
+    try {
+      target.close()
+    } catch {
+      // Already failed; close is best-effort.
+    }
+  }
+  const isCanaryDirDeleted = watchedDirectoryDeletionCheck(canaryDir)
   const ensureIndependentWatch = (): boolean => {
     if (independentWatch) {
       return true
     }
     try {
-      const created = watch(canaryDir, { persistent: false }, () => {
+      const created = watch(canaryDir, { persistent: false }, (eventType, fileName) => {
+        if (isCanaryDirDeleted(eventType, fileName)) {
+          closeIndependentWatch(created)
+          return
+        }
         independentLastEventAt = Date.now()
         noteShallowWatchDelivered()
       })
-      created.on('error', () => {
-        if (independentWatch === created) {
-          independentWatch = null
-        }
-        try {
-          created.close()
-        } catch {
-          // Already failed; close is best-effort.
-        }
-      })
+      created.on('error', () => closeIndependentWatch(created))
       independentWatch = created
       return true
     } catch {
@@ -200,6 +212,11 @@ export async function startWatcherDeliveryCanary(
     try {
       writeFileSync(join(canaryDir, 'canary.txt'), String(probedAt))
     } catch {
+      // Do not keep advertising obsolete `healthy` when the canary directory disappears or fails writes.
+      misses = 0
+      stallBackoffMs = null
+      stallStartedAt = null
+      setHealth('unknown')
       schedule(nextProbeDelay())
       return
     }

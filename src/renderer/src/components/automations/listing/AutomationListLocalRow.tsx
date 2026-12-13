@@ -1,3 +1,9 @@
+import { automationCadenceLabel, automationNextRunDisplay } from '../details/automation-when-label'
+import { useBots } from '@/lib/bot-catalog'
+import { automationWebhookUrlCopy } from '@/components/bots/webhooks/automation-webhook-url'
+import { automationTargetLabel } from '../authoring/automation-bot-target-label'
+import { automationAgentLabel, runsOnChatAgent } from '../authoring/automation-bot-runs-in-chat'
+import { AutomationWontFireMark } from '../details/AutomationWontFireNote'
 import {
   capturedAutomationOwner,
   type AutomationCapturedOwner,
@@ -5,7 +11,16 @@ import {
 } from '../hosts/automation-captured-owner'
 import type { RuntimeEnvironmentSshBucket } from '../../../store/slices/ssh/runtime-environment-ssh'
 import React from 'react'
-import { MoreHorizontal, Pause, Pencil, Play, ShieldCheck, Trash2 } from 'lucide-react'
+import {
+  Link,
+  MessageSquare,
+  MoreHorizontal,
+  Pause,
+  Pencil,
+  Play,
+  ShieldCheck,
+  Trash2
+} from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { MenuItem, MenuRunItem, MenuSeparator } from './AutomationListRowContextMenuItems'
 import { pendingAutomationSetupReviewFromSummary } from '../authoring/automation-setup-review'
@@ -17,16 +32,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { preloadAutomationsEditorDialog } from '../LazyAutomationsPageEditorDialog'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import { getAutomationRunRepoId } from '../../../../../shared/automations/history/automation-run-identity'
-import { formatUiAutomationSchedule } from '../details/automation-schedule-label'
 import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import type { ProjectHostSetup } from '../../../../../shared/project-types'
-import type { Repo } from '../../../../../shared/repo-types'
+import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { AutomationHostTarget } from '../hosts/automation-host-client'
@@ -35,9 +50,8 @@ import {
   getLocalAutomationLastRunSnapshot
 } from './automation-list-last-run'
 import { AutomationListLastRunCell } from './AutomationListLastRunCell'
-import { formatAutomationRelativeTime, formatAutomationDateTime } from '../automation-page-parts'
+import { formatAutomationDateTime } from '../automation-page-parts'
 import { getAutomationTargetAvailability } from '../hosts/automation-target-availability'
-import { getAgentLabel } from '../authoring/automation-draft-model'
 import { automationProjectName, type AutomationListRow } from './automation-list-row-identity'
 import { formatAutomationUsageSummary } from '../runs/automation-usage-model'
 import { automationsTableGridClass } from './automations-table-layout'
@@ -59,8 +73,7 @@ import { wslMovedProjectForAutomation } from '@/store/repos/wsl-moved-projects'
 export type AutomationListLocalRowProps = {
   row: AutomationListRow
   capturedOwners?: ReadonlyMap<string, AutomationCapturedOwner>
-  selectedRowKey: string | null | undefined
-  isSelectedLocal: boolean
+  isSelected: boolean
   lastRunByAutomationId: ReadonlyMap<string, AutomationRun>
   relativeNow: number
   repoMap: ReadonlyMap<string, Repo>
@@ -87,11 +100,10 @@ export type AutomationListLocalRowProps = {
 
 const EMPTY_HOST_LABELS: ReadonlyMap<string, string> = new Map()
 
-export function AutomationListLocalRow({
+export const AutomationListLocalRow = React.memo(function AutomationListLocalRow({
   capturedOwners,
   row,
-  selectedRowKey,
-  isSelectedLocal,
+  isSelected,
   lastRunByAutomationId,
   relativeNow,
   repoMap,
@@ -119,6 +131,7 @@ export function AutomationListLocalRow({
   const allows = (row: AutomationListRow, action: AutomationRowAction): boolean =>
     isActionEnabled?.(row, action) ?? true
   const { automation } = row
+  const bots = useBots()
   const automationRepo = repoForRow
     ? repoForRow(row)
     : repoMap.get(getAutomationRunRepoId(automation))
@@ -141,19 +154,20 @@ export function AutomationListLocalRow({
     },
     t
   )
-  const projectLabel =
-    automationProjectName(automation, automationRepo, repoMap, !!needsMigration?.(row)) ??
-    t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project')
-  const scheduleLabel = formatUiAutomationSchedule(automation.rrule, t, intlLocale)
-  const nextRunLabel =
-    formatAutomationRelativeTime(automation.nextRunAt, relativeNow, t, intlLocale) ??
-    formatAutomationDateTime(automation.nextRunAt, t, intlLocale)
-  const nextRunTitle = formatAutomationDateTime(automation.nextRunAt, t, intlLocale)
-  const isSelected = isSelectedLocal && selectedRowKey === row.key
+  const projectLabel = automation.bot
+    ? automationTargetLabel(automation, automationRepo, bots)
+    : (automationProjectName(automation, automationRepo, repoMap, !!needsMigration?.(row)) ??
+      t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project'))
+  const scheduleLabel = automationCadenceLabel(automation, t, intlLocale)
+  const nextRun = automationNextRunDisplay(automation, relativeNow, t, intlLocale)
+  const nextRunTitle = nextRun.scheduledAt
+    ? formatAutomationDateTime(nextRun.scheduledAt, t, intlLocale)
+    : undefined
   const movedToDistro = useAppStore(
     (state) => wslMovedProjectForAutomation(state.wslMovedProjects, automation)?.distro ?? null
   )
-  const agentLabel = getAgentLabel(automation.agentId)
+  const onChatAgent = runsOnChatAgent(automation)
+  const agentLabel = automationAgentLabel(automation)
   const hostLabel = automationRowHostLabel(row, automationRepo, hostLabelById)
   const agentTooltipLabel = `${agentLabel} · ${hostLabel} · ${formatAutomationUsageSummary(row.usageSummary ?? undefined, t, intlLocale)}`
   const canRunNow = automationRunAvailability.canRunNow && allows(row, 'run')
@@ -165,7 +179,10 @@ export function AutomationListLocalRow({
 
   const setupReview = pendingAutomationSetupReviewFromSummary(automation, row.usageSummary)
   const reviewContent = onReviewSetup && allows(row, 'save') ? setupReview?.content : null
-  const reviewSetupLabel = t('automations.setupTrust.reviewAction', 'Review and approve setup')
+  const reviewSetupLabel = t('automations.setupTrust.reviewAction', 'Review setup')
+
+  const copyUrl = automationWebhookUrlCopy(automation, bots)
+  const copyUrlLabel = t('bots.webhooks.copyUrl', 'Copy URL')
 
   const dropdownRunItem = (
     <DropdownMenuItem
@@ -205,6 +222,9 @@ export function AutomationListLocalRow({
         label={t('auto.components.automations.AutomationsPage.f4612e3f78', 'Edit')}
         onSelect={() => onEdit(row)}
       />
+      {copyUrl ? (
+        <MenuItem icon={<Link className="size-3.5" />} label={copyUrlLabel} onSelect={copyUrl} />
+      ) : null}
       <MenuItem
         disabled={!allows(row, 'toggle')}
         icon={automation.enabled ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
@@ -266,7 +286,11 @@ export function AutomationListLocalRow({
             <Tooltip>
               <TooltipTrigger asChild>
                 <span className="flex shrink-0 items-center" aria-label={agentTooltipLabel}>
-                  <AgentIcon agent={automation.agentId} size={16} />
+                  {onChatAgent ? (
+                    <MessageSquare className="size-4 text-muted-foreground" aria-hidden />
+                  ) : (
+                    <AgentIcon agent={automation.agentId} size={16} />
+                  )}
                 </span>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
@@ -275,6 +299,7 @@ export function AutomationListLocalRow({
             </Tooltip>
             <span className="flex min-w-0 flex-col">
               <span className="min-w-0 truncate font-medium">{automation.name}</span>
+              <AutomationWontFireMark automation={automation} bots={bots} />
               <span
                 className="min-w-0 truncate text-xs text-muted-foreground"
                 title={scheduleLabel}
@@ -291,27 +316,28 @@ export function AutomationListLocalRow({
               {hostLabel}
             </span>
           ) : null}
-          <span className="min-w-0" title={automation.enabled ? nextRunTitle : undefined}>
-            <AutomationListNextRunCell
-              enabled={automation.enabled}
-              nextRunLabel={nextRunLabel}
-              movedToDistro={movedToDistro}
-              needsMigration={needsMigration?.(row)}
-              setupSkipped={Boolean(setupReview)}
-            />
-          </span>
+          <AutomationListNextRunCell
+            enabled={automation.enabled}
+            nextRunLabel={nextRun.label}
+            nextRunTitle={nextRunTitle}
+            movedToDistro={movedToDistro}
+            needsMigration={needsMigration?.(row)}
+            setupSkipped={Boolean(setupReview)}
+          />
           <AutomationListLastRunCell snapshot={lastRunSnapshot} now={relativeNow} />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
-                variant="ghost"
-                size="icon-xs"
-                className="size-7 text-muted-foreground"
+                variant="ghost-muted"
+                size="icon-toolbar"
+                className="justify-self-end"
                 aria-label={t(
                   'auto.components.automations.AutomationListLocalRows.c92c9463c6',
                   'Automation actions'
                 )}
+                onPointerEnter={preloadAutomationsEditorDialog}
+                onFocus={preloadAutomationsEditorDialog}
                 onClick={(event) => event.stopPropagation()}
               >
                 <MoreHorizontal className="size-4" />
@@ -327,6 +353,12 @@ export function AutomationListLocalRow({
                 <Pencil className="size-3.5" />
                 {t('auto.components.automations.AutomationsPage.f4612e3f78', 'Edit')}
               </DropdownMenuItem>
+              {copyUrl ? (
+                <DropdownMenuItem onSelect={copyUrl}>
+                  <Link className="size-3.5" />
+                  {copyUrlLabel}
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem disabled={!allows(row, 'toggle')} onSelect={() => onToggle(row)}>
                 {automation.enabled ? (
                   <Pause className="size-3.5" />
@@ -359,4 +391,4 @@ export function AutomationListLocalRow({
       <ContextMenuContent className="w-48">{actionItems}</ContextMenuContent>
     </ContextMenu>
   )
-}
+})

@@ -1,6 +1,14 @@
+import {
+  startBrowserPageAttach,
+  waitForBrowserPageReady
+} from '../../guest-lifecycle/browser-page-memory'
 import type { BrowserRouteWebContentsRegistryDependencies } from './browser-route-webcontents-registry-dependencies'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
-import '../../../../shared/constants'
+import {
+  isSameExtensionNavigation,
+  parseChromeExtensionUrl
+} from '../../../../shared/browser/extensions/browser-extension-url'
+import '../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import type { WebContents } from 'electron'
 import {
@@ -28,8 +36,17 @@ export function createBrowserRouteGuestState(
   const whenDestroyed = new Promise<void>((resolve) => {
     resolveDestroyed = resolve
   })
+  let rendererWebContentsId: number | null = null
+  try {
+    const hostId = guest.hostWebContents?.id
+    if (typeof hostId === 'number' && Number.isInteger(hostId) && hostId > 0) {
+      rendererWebContentsId = hostId
+    }
+  } catch {}
   const state: BrowserRouteGuestState = {
     guest,
+    guestId: guest.id,
+    rendererWebContentsId,
     guestAuthority: Symbol('browser-route-guest'),
     partition,
     registration: null,
@@ -76,13 +93,32 @@ export function installBrowserRouteGuestQuarantine(
   state.guest.on('destroyed', state.onDestroyed)
 }
 
+type RouteGuestNavigationState = {
+  guest: Pick<WebContents, 'getURL'> & {
+    session?: { extensions?: { getExtension(extensionId: string): unknown } }
+  }
+  navigationGranted: boolean
+  registration: BrowserRoutePageGuestIdentity | null
+}
+
 export function isBrowserRouteGuestNavigationAllowed(
-  state: BrowserRouteGuestState,
+  state: RouteGuestNavigationState,
   rawUrl: string,
   isCurrent: () => boolean,
   allowUnregisteredBlank = true
 ): boolean {
   try {
+    const extensionUrl = parseChromeExtensionUrl(rawUrl)
+    if (extensionUrl) {
+      // Same-extension page moves stay inside the route guest's own loaded extension; web pages never cross in.
+      return Boolean(
+        state.navigationGranted &&
+        state.registration &&
+        isCurrent() &&
+        isSameExtensionNavigation(state.guest.getURL(), rawUrl) &&
+        state.guest.session?.extensions?.getExtension(extensionUrl.extensionId)
+      )
+    }
     const normalized = normalizeBrowserNavigationUrl(rawUrl)
     return (
       (allowUnregisteredBlank && normalized === ORCA_BROWSER_BLANK_URL) ||
@@ -118,7 +154,9 @@ export async function navigateBrowserRouteGuest(
     return false
   }
   try {
-    await state.guest.loadURL(normalized)
+    await (startBrowserPageAttach(state.guest, normalized)
+      ? waitForBrowserPageReady(registration.browserPageId, state.guest)
+      : state.guest.loadURL(normalized))
     return true
   } catch {
     return false

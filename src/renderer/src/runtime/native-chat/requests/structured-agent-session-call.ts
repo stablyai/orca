@@ -1,8 +1,8 @@
-import '../../../../../shared/agent-session/agent-session-attention-capabilities'
-import { AGENT_SESSION_REWIND_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/agent-session-runtime-capabilities'
-import '../../../../../shared/agent-session/structured-agent-session-surface-capabilities'
+import '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
+import { AGENT_SESSION_REWIND_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import '../../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-capabilities'
-import '../../../../../shared/agent-session/agent-session-create-capabilities'
+import '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import '../../hosts/capabilities/local-runtime-capabilities'
@@ -18,6 +18,9 @@ export async function callStructuredAgentSession<TResult>(
   options: {
     skipCompatibilityCheck?: true
     beforeSend?: () => void
+    /** Cancels a paired host's work; a local call only stops waiting unless abortableLocal is set. */
+    signal?: AbortSignal
+    abortableLocal?: boolean
     expectedEnvironmentRuntimeId?: string
     expectedEnvironmentPairingRevision?: number
   } = {}

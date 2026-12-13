@@ -6,7 +6,7 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
@@ -19,6 +19,7 @@ import {
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
   buildWindowsHookEnvironmentGuardLines
@@ -32,6 +33,8 @@ import {
   getKiroManagedScriptPath,
   getKiroRemoteAgentsDir,
   getKiroRemoteManagedCommand,
+  getKiroRemoteStandaloneManagedCommand,
+  getKiroStandaloneManagedCommand,
   isKiroAgentConfigFileName,
   isKiroHooksConfigSupported,
   KIRO_HOOK_EVENTS,
@@ -53,8 +56,8 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
-      'setlocal',
-      'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
+      'setlocal DisableDelayedExpansion',
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       ...buildWindowsHookEnvironmentGuardLines(),
       buildWindowsAgentHookCurlPostCommand('kiro'),
       'exit /b 0',
@@ -211,7 +214,7 @@ export class KiroHookService {
       })
     }
     // V3 applies it to every agent, including the built-in default.
-    installKiroStandaloneHooks(command)
+    installKiroStandaloneHooks(getKiroStandaloneManagedCommand(scriptPath))
     return this.getStatus()
   }
 
@@ -230,7 +233,7 @@ export class KiroHookService {
       const standalone = await installKiroStandaloneHooksRemote(
         sftp,
         getKiroRemoteStandaloneHooksFilePath(remoteHome, kiroHomeDir),
-        command
+        getKiroRemoteStandaloneManagedCommand(scriptPath)
       )
       const fileNames = ((await listRemoteDirectory(sftp, agentsDir)) ?? [])
         .filter(isKiroAgentConfigFileName)

@@ -1,12 +1,12 @@
 import type { TerminalLaunchResult } from '../../agent-session/lifecycle/agent-session-resume'
 import type * as AgentSessionResume from '../../agent-session/lifecycle/agent-session-resume'
 import type { StartupCommandDelivery } from '../../agent-launch/startup/codex-startup-delivery'
-import type { ExecutionHostId } from '../../execution-host'
+import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { PtyIncarnationId } from '../pty/lifecycle/pty-incarnation'
 import type { PtyLivenessVerdict } from '../pty/lifecycle/pty-liveness-verdict'
 import type { RuntimeListingHostScope } from '../../execution-host/runtime-listing-host-scope'
 import type { RuntimeMobileSessionTabsResult } from '../../remote-runtime/session-graph/runtime-session-contracts'
-import type { TabGroupLayoutNode } from '../../tab-types'
+import type { TabGroupLayoutNode } from '../../workspace-layout/tab-groups/tab-types'
 import type { TerminalExitCause } from '../pty/lifecycle/terminal-exit-cause'
 import type { TerminalPaneLayoutNode } from '../../workspace-layout/terminal-tab-types'
 import type { TerminalAgent } from '../../agent-status/identity/terminal-agent'
@@ -57,6 +57,8 @@ export type RuntimeTerminalVisualTerminalNode = {
   tabId: string
   leafId: string
   title: string | null
+  /** A user's name for this pane from the host's saved layout; absent when unset or the host predates it. */
+  paneTitle?: string
   connected: boolean
   active: boolean
 }
@@ -110,6 +112,16 @@ export type RuntimeTerminalListResult = {
   truncated: boolean
   /** Absent from hosts that predate the field; treat that scope as unverifiable. */
   hostScope?: RuntimeTerminalListHostScope
+}
+
+/** A `terminal.list` row asked for with `includePreview: false`: the host leaves `preview` out. */
+export type RuntimeTerminalSummaryWithoutPreview = Omit<RuntimeTerminalSummary, 'preview'>
+
+export type RuntimeTerminalListResultWithoutPreview = Omit<
+  RuntimeTerminalListResult,
+  'terminals'
+> & {
+  terminals: RuntimeTerminalSummaryWithoutPreview[]
 }
 
 export type RuntimeTerminalOrphanAdoptionClaim = {
@@ -202,6 +214,12 @@ export type RuntimeTerminalState = 'running' | 'exited' | 'unknown'
 export type RuntimeTerminalRowMetadata = {
   wrapped: boolean
   trailingSpaces: number
+}
+
+export type RuntimeTerminalProjection = {
+  lines: string[]
+  draft?: string
+  tailRows?: RuntimeTerminalRowMetadata[]
 }
 
 export type RuntimeTerminalRead = {
@@ -333,6 +351,7 @@ export type RuntimeTerminalWaitBlockedReason =
   | 'agent-approval-prompt'
   | 'agent-sign-in-prompt'
   | 'agent-startup-menu-prompt'
+  | 'agent-unexpected-composer-text'
 
 export type RuntimeTerminalWait = {
   handle: string

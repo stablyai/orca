@@ -56,6 +56,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   previousFocusElementRef,
   skipRestoreFocusRef,
   latestQueryRef,
+  liveQueryRef,
   setQuery,
   setSelectedItemId,
   setExpandedSectionCaps,
@@ -68,6 +69,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   defaultSelectionItemId,
   showCreateAction,
   deferredQuery,
+  resultsReady,
   prefetchCreateWorkspaceBaseForComposer,
   fallbackFocusOuterFrameRef,
   fallbackFocusInnerFrameRef,
@@ -105,15 +107,8 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
           ? document.activeElement
           : null
       skipRestoreFocusRef.current = false
-      // Why: an opener may seed the search, e.g. a plugin's Try it shows its commands.
-      const seededQuery = appState.modalData.query
-      const initialQuery = typeof seededQuery === 'string' ? seededQuery : ''
-      latestQueryRef.current = initialQuery
-      setQuery(initialQuery)
-      setSelectedItemId('')
-      setExpandedSectionCaps({})
+      latestQueryRef.current = liveQueryRef.current
       selectionMovedByUserRef.current = false
-      listRef.current?.scrollTo(0, 0)
     }
     if (!visible && wasVisibleRef.current) {
       setExpandedSectionCaps({})
@@ -133,7 +128,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     browserTabsByWorktree,
     createLookupGuard,
     latestQueryRef,
-    listRef,
+    liveQueryRef,
     preserveCreateLookupOnCloseRef,
     previousActiveTabTypeRef,
     previousBrowserFocusTargetRef,
@@ -143,12 +138,16 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     recordFeatureInteraction,
     selectionMovedByUserRef,
     setExpandedSectionCaps,
-    setQuery,
-    setSelectedItemId,
     skipRestoreFocusRef,
     visible,
     wasVisibleRef
   ])
+  // Before paint, so a reopen never flashes the list where it was left.
+  useLayoutEffect(() => {
+    if (visible) {
+      listRef.current?.scrollTo(0, 0)
+    }
+  }, [listRef, visible])
   const commandSelectedItemId =
     selectedItemId === CREATE_WORKTREE_ITEM_ID &&
     !selectionMovedByUserRef.current &&
@@ -168,7 +167,8 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     },
     [setSelectedItemId]
   )
-  // Late cmdk callbacks can restore stale cursors; commit the new list head when deferred query changes.
+  // Late cmdk callbacks can restore stale cursors; commit the new list head when deferred query changes,
+  // and again when results arrive after the opening frame so a seeded query picks the full list's head.
   // The empty query clears instead: a re-run mount effect (StrictMode) would commit the head before recent tabs load.
   useLayoutEffect(() => {
     if (!deferredQuery) {
@@ -185,8 +185,8 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
         autoSelectCreateAction: taskSourceUrl !== null
       })
     )
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- selection resets only when the deferred query commits.
-  }, [deferredQuery])
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- selection resets only when the deferred query or result readiness commits.
+  }, [deferredQuery, resultsReady])
   useEffect(() => {
     const isCreateWorkspaceHighlighted =
       commandSelectedItemId === CREATE_WORKTREE_ITEM_ID ||

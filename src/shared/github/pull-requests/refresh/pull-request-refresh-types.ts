@@ -1,4 +1,4 @@
-import type { RepoKind } from '../../../repo-types'
+import type { RepoKind } from '../../../repository/repo-types'
 import type { CheckStatus, PRInfo, PRMergeableState, PRState } from '../pull-request-types'
 
 /** Classified failures drive stable empty-state copy. Auth/permission/repo_unavailable/gh_unavailable make existing-review lookup impossible and must hide Create. */
@@ -49,6 +49,9 @@ export function isPRRevalidationOnly(value: unknown): value is PRRevalidationOnl
 /** `watch` is host-only: a background read for a chat's CI lines, never sent by a client. */
 export type GitHubPRRefreshReason = 'visible' | 'active' | 'post-push' | 'manual' | 'swr' | 'watch'
 
+export const PR_REFRESH_BACKEND_READY = 'gh:prRefreshBackendReady'
+export const PR_REFRESH_BACKEND_INCARNATION = 'gh:prRefreshBackendIncarnation'
+
 export type GitHubPRRefreshEnqueueResult =
   | { kind: 'queued' }
   | { kind: 'skipped'; skippedReason: 'validation-denied' | 'validation-backoff' }
@@ -63,6 +66,8 @@ export type GitHubPRRefreshAlias = {
   connectionId?: string | null
   executionHostId?: string | null
   linkedPRNumber?: number | null
+  /** Saved URL of the linked PR; names its repository when no git remote does. */
+  linkedPRUrl?: string
   fallbackPRNumber?: number | null
   fallbackPRSource?: 'explicit' | 'pr-cache' | 'hosted-review' | null
   // Carry request-time HEAD so merged PR containment can confirm divergence before consumers clear durable links.

@@ -9,7 +9,7 @@ import { readOpenCodeDatabase } from '../opencode/sqlite/session-scanner-opencod
 import type { SessionSidecarObservation } from '../../parse-cache/session-sidecar-stat'
 import { asRecord } from '../../parsing/session-record-fields'
 import { numberValue } from '../../parsing/session-scanner-token-values'
-import { extractString } from '../../../../shared/trimmed-string'
+import { extractString } from '../../../../shared/text/trimmed-string'
 
 // Devin stores workspace metadata absent from Windows transcripts in a sibling sessions.db.
 
@@ -129,10 +129,6 @@ export function devinSessionsIndexForSidecar(sidecar: SessionSidecarObservation 
   }
 }
 
-export function resetDevinSessionsIndexCacheForTests(): void {
-  indexCache.clear()
-}
-
 /** Read older schemas with available columns; absent sessions/id yields an empty index, while SQLite failures propagate. */
 function readDevinSessionsIndex(dbPath: string): DevinSessionsIndex {
   return readOpenCodeDatabase({
@@ -168,7 +164,7 @@ function readDevinSessionsIndex(dbPath: string): DevinSessionsIndex {
   })
 }
 
-function unixSecondsToIso(value: unknown): string | null {
+export function unixSecondsToIso(value: unknown): string | null {
   const seconds = numberValue(value)
   if (seconds <= 0) {
     return null

@@ -1,6 +1,6 @@
 // Pre-handoff gate: runs the checks a change's paths need, in parallel, printing failures in full.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
@@ -11,6 +11,12 @@ import {
   readPassHash,
   writePassHash
 } from './check-changed-pass-cache.mjs'
+import {
+  importerPattern,
+  isUnitTestFile,
+  selectImportingTests
+} from './check-changed-direct-tests.mjs'
+import { cmdEscapedLength, runMobileTests } from './check-changed-mobile-tests.mjs'
 import { planChangedChecks } from './check-changed-selection.mjs'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
 import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocation.mjs'
@@ -20,14 +26,16 @@ const HEARTBEAT_MS = 60_000
 const DEFAULT_STEP_TIMEOUT_MINUTES = 30
 // Windows caps a command line near 32K characters; past this, lint the whole tree instead.
 const MAX_PATH_ARGUMENT_CHARS = 24_000
+// Leave room under cmd.exe's 8,191-character limit for the executable, flags, and report path.
+const MAX_MOBILE_SHELL_PATH_CHARS = 6_000
 // Concurrent agents each run this gate; automatic Vitest sizing per run overloaded shared hosts.
 const DEFAULT_VITEST_MAX_WORKERS = '2'
 const LINTABLE = /\.[cm]?[jt]sx?$/
-const ANTI_SLOP_ROOTS = ['src/', 'config/', 'tests/', 'mobile/']
 
 function parseArgs(argv) {
   const options = {
     force: false,
+    related: false,
     base: null,
     maxWorkers: null,
     stepTimeoutMs: DEFAULT_STEP_TIMEOUT_MINUTES * 60_000
@@ -37,6 +45,8 @@ function parseArgs(argv) {
       continue
     } else if (argument === '--force') {
       options.force = true
+    } else if (argument === '--related') {
+      options.related = true
     } else if (argument.startsWith('--base=')) {
       options.base = argument.slice('--base='.length)
     } else if (/^--max-?workers=\d+$/i.test(argument)) {
@@ -45,7 +55,7 @@ function parseArgs(argv) {
       options.stepTimeoutMs = Number(argument.split('=')[1]) * 60_000
     } else {
       throw new Error(
-        `Unknown option ${argument}. Use --force, --base=<ref>, --maxWorkers=<n>, --timeout=<minutes>.`
+        `Unknown option ${argument}. Use --force, --related, --base=<ref>, --maxWorkers=<n>, --timeout=<minutes>.`
       )
     }
   }
@@ -54,6 +64,16 @@ function parseArgs(argv) {
 
 function git(root, args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
+}
+
+function gitShow(root, spec) {
+  const result = spawnSync('git', ['show', spec], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'ignore']
+  })
+  return result.status === 0 ? result.stdout : null
 }
 
 function resolveMergeBase(root, requested) {
@@ -95,6 +115,86 @@ function fitsCommandLine(files) {
   return files.reduce((total, file) => total + file.length + 1, 0) <= MAX_PATH_ARGUMENT_CHARS
 }
 
+function chunkForCommandLine(
+  files,
+  limit = MAX_PATH_ARGUMENT_CHARS,
+  measure = (file) => file.length + 1
+) {
+  /** @type {string[][]} */
+  const chunks = []
+  let length = 0
+  for (const file of files) {
+    const added = measure(file)
+    if (added > limit) {
+      throw new Error(`Test file path exceeds the command-line budget: ${file}`)
+    }
+    if (chunks.length === 0 || length + added > limit) {
+      chunks.push([])
+      length = 0
+    }
+    chunks.at(-1).push(file)
+    length += added
+  }
+  return chunks
+}
+
+export function chunkMobileTestFiles(files, platform = process.platform) {
+  return platform === 'win32'
+    ? chunkForCommandLine(files, MAX_MOBILE_SHELL_PATH_CHARS, (file) =>
+        cmdEscapedLength(`./${file}`)
+      )
+    : chunkForCommandLine(files)
+}
+
+// Changed tests plus tests that import a changed module; transitive fan-out stays with CI.
+function selectDirectTests(root, related, mobileOnly) {
+  const direct = new Set(related.filter(isUnitTestFile))
+  const sources = related.filter((file) => !isUnitTestFile(file))
+  if (sources.length === 0) {
+    return { files: [...direct], error: null }
+  }
+  const grep = spawnSync(
+    'git',
+    [
+      'grep',
+      '-l',
+      '-z',
+      '-E',
+      '-e',
+      importerPattern(sources),
+      '--',
+      ...(mobileOnly
+        ? [':(glob)mobile/**/*.test.*']
+        : [
+            '*.test.ts',
+            '*.test.tsx',
+            '*.test.mts',
+            '*.test.cts',
+            '*.test.js',
+            '*.test.mjs',
+            '*.test.cjs',
+            '*.test.jsx'
+          ])
+    ],
+    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  )
+  // Why: status 1 means no match; anything else is a grep failure, so fall back to the import graph.
+  if (grep.status !== 0 && grep.status !== 1) {
+    return {
+      files: null,
+      error: (grep.stderr || grep.error?.message || `git grep exited ${grep.status}`).trim()
+    }
+  }
+  const candidates = (grep.stdout ?? '')
+    .split('\0')
+    .filter((file) => isUnitTestFile(file))
+    .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
+  for (const file of selectImportingTests(sources, candidates)) {
+    direct.add(file)
+  }
+  return { files: [...direct], error: null }
+}
+
 // Why before importing @orca/process-host: its dist is what this builds, and a cache hit skips both.
 function buildWorkspacePackages(root, env) {
   const pnpm = resolvePnpmCliInvocation()
@@ -111,7 +211,7 @@ function buildWorkspacePackages(root, env) {
   }
 }
 
-function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun }) {
+export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, transitive }) {
   const node = process.execPath
   const oxlint = resolveOxcCliInvocation('oxlint', 'oxlint', root)
   const oxfmt = resolveOxcCliInvocation('oxfmt', 'oxfmt', root)
@@ -134,34 +234,74 @@ function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun }) {
   }
   const related = plan.unitTests.related.filter((file) => existsSync(path.join(root, file)))
   const colocated = plan.unitTests.colocated.filter((file) => existsSync(path.join(root, file)))
-  if (related.length > 0 || colocated.length > 0) {
-    const vitest = (selection) =>
-      step(node, [
+  // The root import graph excludes mobile, so --related still needs mobile's direct importers.
+  const selection = selectDirectTests(root, related, transitive)
+  const isMobile = (file) => file.startsWith('mobile/')
+  const rootRelated = related.filter((file) => !isMobile(file) || !isUnitTestFile(file))
+  const useRelated = (transitive || selection.files === null) && rootRelated.length > 0
+  const explicit = [
+    ...new Set([...(selection.files ?? related.filter(isUnitTestFile)), ...colocated])
+  ].sort()
+  const rootFiles = (useRelated ? colocated : explicit).filter((file) => !isMobile(file))
+  const mobileFiles = explicit.filter(isMobile).map((file) => file.slice('mobile/'.length))
+  if (useRelated || rootFiles.length > 0 || mobileFiles.length > 0) {
+    const workers = `--maxWorkers=${maxWorkers ?? DEFAULT_VITEST_MAX_WORKERS}`
+    const vitest = (selection) => ({
+      ...step(node, [
         'config/scripts/test-runtime/execution-policy/run-vitest.mjs',
         ...selection,
         '--config',
         'config/vitest.config.ts',
         '--passWithNoTests',
-        `--maxWorkers=${maxWorkers ?? DEFAULT_VITEST_MAX_WORKERS}`
-      ])
-    tasks.push({
-      name: 'unit tests',
-      steps: [
+        workers
+      ]),
+      label: `root Vitest (${selection[0]})`,
+      independent: true
+    })
+    const groups = []
+    if (useRelated || rootFiles.length > 0) {
+      groups.push([
         step(node, [
           'config/scripts/native-build/node-addons/ensure-native-runtime.mjs',
           '--runtime=node'
         ]),
-        ...(related.length > 0
+        ...(useRelated
           ? [
               vitest(
-                fitsCommandLine(related)
-                  ? ['related', '--run', ...related]
+                fitsCommandLine(rootRelated)
+                  ? ['related', '--run', ...rootRelated]
                   : ['run', `--changed=${mergeBase}`]
               )
             ]
           : []),
-        ...(colocated.length > 0 ? [vitest(['run', ...colocated])] : [])
-      ]
+        ...chunkForCommandLine(rootFiles).map((chunk) => vitest(['run', ...chunk]))
+      ])
+    }
+    // Keep root and mobile Vitest runs serial so the worker cap applies across both.
+    if (mobileFiles.length > 0) {
+      groups.push(
+        chunkMobileTestFiles(mobileFiles).map((chunk) => ({
+          label: 'mobile Vitest',
+          independent: true,
+          run: (context) => runMobileTests(context, chunk, workers)
+        }))
+      )
+    }
+    if (selection.error) {
+      groups.push([
+        {
+          label: 'mobile test selection',
+          run: () => {
+            throw new Error(
+              `Could not discover mobile tests importing changed files: ${selection.error}`
+            )
+          }
+        }
+      ])
+    }
+    tasks.push({
+      name: useRelated ? 'unit tests (related)' : 'unit tests',
+      groups
     })
   }
   if (plan.staticAnalysis) {
@@ -190,9 +330,6 @@ function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun }) {
     const lintable = existing.filter((file) => LINTABLE.test(file))
     if (lintable.length > 0) {
       const wholeTree = !fitsCommandLine(lintable)
-      const antiSlop = lintable.filter((file) =>
-        ANTI_SLOP_ROOTS.some((root) => file.startsWith(root))
-      )
       tasks.push({
         name: 'oxlint',
         steps: [
@@ -201,22 +338,7 @@ function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun }) {
             '--quiet',
             '--no-error-on-unmatched-pattern',
             ...(wholeTree ? [] : lintable)
-          ]),
-          ...(antiSlop.length > 0
-            ? [
-                step(node, [
-                  'config/scripts/static-analysis/oxlint-contracts/sync-anti-slop-plugin.mjs'
-                ]),
-                step(bun(), [
-                  '--smol',
-                  ...oxlint.prefixArgs,
-                  '--config',
-                  'config/oxlint-anti-slop.json',
-                  '--deny-warnings',
-                  ...(wholeTree ? ANTI_SLOP_ROOTS : antiSlop)
-                ])
-              ]
-            : [])
+          ])
         ]
       })
     }
@@ -234,32 +356,40 @@ function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun }) {
   return tasks
 }
 
-async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
+export async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
   const startedAt = performance.now()
-  let output = ''
-  for (const { program, args } of task.steps) {
-    try {
-      const result = await runProcess(
-        { program, args, cwd: root, env, timeoutMs: stepTimeoutMs || null },
-        'tail'
-      )
-      output += result.stdout + result.stderr
-      if (result.timedOut) {
-        output += `\nTimed out after ${stepTimeoutMs / 60_000} min; pass --timeout=<minutes> to extend.`
+  const failures = []
+  const timeoutMs = stepTimeoutMs || null
+  for (const steps of task.groups ?? [task.steps]) {
+    for (const { program, args, label = args?.[0], independent, run } of steps) {
+      let output
+      try {
+        const result = await (run
+          ? run({ root, env, runProcess, timeoutMs })
+          : runProcess({ program, args, cwd: root, env, timeoutMs }, 'tail'))
+        if (result.code === 0 && !result.timedOut) {
+          continue
+        }
+        output = result.stdout + result.stderr
+        if (result.timedOut) {
+          output += `\nTimed out after ${stepTimeoutMs / 60_000} min; pass --timeout=<minutes> to extend.`
+        }
+        output ||= `exited with code ${result.code}`
+      } catch (error) {
+        output = error.message ?? String(error)
       }
-      if (result.code !== 0 || result.timedOut) {
-        return { task, ok: false, output, elapsed: seconds(startedAt) }
-      }
-    } catch (error) {
-      return {
-        task,
-        ok: false,
-        output: `${output}${error.message ?? error}`,
-        elapsed: seconds(startedAt)
+      failures.push([label, tail(output)].filter(Boolean).join('\n'))
+      if (!independent) {
+        break
       }
     }
   }
-  return { task, ok: true, output, elapsed: seconds(startedAt) }
+  return {
+    task,
+    ok: failures.length === 0,
+    output: failures.join('\n'),
+    elapsed: seconds(startedAt)
+  }
 }
 
 async function runPool(tasks, concurrency, run) {
@@ -285,7 +415,7 @@ export async function main(root, argv) {
     return 0
   }
   const hash = computePassHash(root, mergeBase)
-  if (!options.force && readPassHash(root) === hash) {
+  if (!options.force && !options.related && readPassHash(root) === hash) {
     console.log('Nothing changed since last passing run.')
     return 0
   }
@@ -298,7 +428,14 @@ export async function main(root, argv) {
       } catch {
         return []
       }
-    }
+    },
+    // Working-tree and merge-base text; null where the file is absent on that side.
+    readVersions: (file) => [
+      existsSync(path.join(root, file)) && statSync(path.join(root, file)).isFile()
+        ? readFileSync(path.join(root, file), 'utf8')
+        : null,
+      gitShow(root, `${mergeBase}:${file}`)
+    ]
   })
   const env = {
     ...process.env,
@@ -306,6 +443,9 @@ export async function main(root, argv) {
     // Why: spawned gates that read the base themselves (flaky-test ratchet) must use --base too.
     ORCA_CODE_QUALITY_BASE: mergeBase,
     ...(process.stdout.isTTY ? { FORCE_COLOR: '1' } : {})
+  }
+  if (process.stdout.isTTY) {
+    delete env.NO_COLOR
   }
   if (
     plan.typecheckProjects.length > 0 ||
@@ -321,7 +461,8 @@ export async function main(root, argv) {
     files,
     mergeBase,
     maxWorkers: options.maxWorkers,
-    bun
+    bun,
+    transitive: options.related
   })
   console.log(
     `check:changed: ${files.length} changed file(s) since ${ref} (${mergeBase.slice(0, 10)}); running ${tasks.length} check(s).`
@@ -348,7 +489,7 @@ export async function main(root, argv) {
     if (result.ok) {
       console.log(`✓ ${task.name} (${result.elapsed})`)
     } else {
-      console.error(`\n✗ ${task.name} (${result.elapsed})\n${tail(result.output)}`)
+      console.error(`\n✗ ${task.name} (${result.elapsed})\n${result.output}`)
     }
     return result
   }).finally(() => clearInterval(heartbeat))

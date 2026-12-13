@@ -1,7 +1,4 @@
-import {
-  recordHiddenRendererPtyDataDrop,
-  shouldDropHiddenRendererPtyData
-} from './pty-hidden-delivery-gate'
+import { shouldDropHiddenRendererPtyData } from './pty-hidden-delivery-gate'
 import { advanceEscapeBoundary } from './pty-escape-boundary'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
 import { activeRendererPtys } from './visibility-state'
@@ -12,8 +9,9 @@ import {
   PTY_DISPATCHER_READY_WATCHDOG_MS
 } from './constants'
 import { makeDroppedOutputPayload } from './pending'
-import { resolveSynchronizedOutputSafeSplit } from '../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
+import { pendingPtyDataLength, takePendingPtyFlushSlice } from './pending-pty-chunks'
 import { makePtyDataPayload, sendModelRestoreNeededMarker, sendPtyDataToRenderer } from './payload'
+import { dropHiddenPendingPtyData } from './hidden-transition'
 import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
 import type { PtyIpcSession } from '../session'
 
@@ -105,12 +103,15 @@ export function flushPendingData(session: PtyIpcSession): void {
       }
       const { id, pending } = selection
       // The model already owns hidden bytes; discard delivery and restore from its snapshot on reveal.
-      if (shouldDropHiddenRendererPtyData(id, settings)) {
+      if (
+        shouldDropHiddenRendererPtyData(id, settings) &&
+        !(pending.droppedOutput === true && pending.data)
+      ) {
         session.pendingData.remove(selection)
         session.pendingOverflowMarkedPtys.delete(id)
         session.updateProducerFlowControl(id)
-        const drop = recordHiddenRendererPtyDataDrop(id, pending.data.length)
-        warnIfDroppingHiddenBytesForVisiblePty(session, id, pending.data.length)
+        const drop = dropHiddenPendingPtyData(session, id, pending)
+        warnIfDroppingHiddenBytesForVisiblePty(session, id, pendingPtyDataLength(pending))
         if (drop.shouldEmitRestoreMarker) {
           sendModelRestoreNeededMarker(
             session,
@@ -137,16 +138,15 @@ export function flushPendingData(session: PtyIpcSession): void {
         writes++
         continue
       }
-      const { data } = pending
       const indivisible = pending.transformed === true
       // Keep synchronized frames intact or xterm holds painting until the closing escape or its timeout.
-      const splitAt = indivisible
-        ? data.length
-        : resolveSynchronizedOutputSafeSplit(data, PTY_BATCH_FLUSH_CHUNK_CHARS)
-      const chunk = indivisible ? data : data.slice(0, splitAt)
-      const remaining = indivisible ? '' : data.slice(splitAt)
-      if (remaining) {
-        const nextPending: PendingPtyData = { data: remaining }
+      const { chunk, remainder } = takePendingPtyFlushSlice(
+        pending,
+        PTY_BATCH_FLUSH_CHUNK_CHARS,
+        indivisible
+      )
+      if (remainder) {
+        const nextPending: PendingPtyData = remainder
         if (typeof pending.startSeq === 'number') {
           nextPending.startSeq = pending.startSeq + chunk.length
         }

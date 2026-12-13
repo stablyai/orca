@@ -1,10 +1,21 @@
-import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
-import { throwIfSignalAborted, waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
-import { mapSettledWithConcurrency } from '../../shared/map-with-concurrency'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../shared/execution-host/execution-host'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../shared/concurrency/abort-signal-reason'
+import { mapSettledWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
 import { parsePtySessionId } from '../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { isFolderRepo } from '../../shared/repo-kind'
-import type { Repo } from '../../shared/repo-types'
+import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
+import { isFolderRepo } from '../../shared/repository/repo-kind'
+import type { Repo } from '../../shared/repository/repo-types'
 import { splitWorktreeId, worktreeIdentityKey } from '../../shared/worktree/id'
+import {
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey
+} from '../../shared/workspace/identity/person-workspace-key'
 import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
 import {
   getAllDaemonAdapters,
@@ -15,10 +26,10 @@ import { isFolderWorkspaceIdForRepo } from '../ipc/worktrees/folder-workspace-mo
 import type { Store } from '../persistence/loading-store/store'
 import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/project-runtime-git-options'
-import { listLocalRepoWorktreesStrict } from '../workspaces/catalog/repo-worktrees'
+import { listLocalRepoWorktreeGraphStrict } from '../workspaces/catalog/repo-worktrees'
 import { listRegisteredPtys, registerPty } from './pty-registry'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
-import { errorMessage } from '../../shared/error-message'
+import { errorMessage } from '../../shared/errors/error-message'
 
 type HydrationStore = Store
 
@@ -123,7 +134,7 @@ async function hydrateLocalPtyRegistry(
       async (repo) => {
         throwIfSignalAborted(signal)
         const worktrees = await waitForPromiseWithSignal(
-          listLocalRepoWorktreesStrict(repo, {
+          listLocalRepoWorktreeGraphStrict(repo, {
             ...getLocalProjectWorktreeGitOptions(store, repo),
             signal
           }),
@@ -180,7 +191,10 @@ async function hydrateLocalPtyRegistry(
       ptyId: info.sessionId,
       worktreeId,
       sessionId: info.sessionId,
+      // Unmounted, so no pane owns it yet: pane-matching consumers keep seeing null.
       paneKey: null,
+      // Lets the Resource Manager name the row by its tab and classify it before the pane mounts.
+      ...(info.paneKey && parsePaneKey(info.paneKey) ? { restoredPaneKey: info.paneKey } : {}),
       pid:
         typeof info.pid === 'number' && Number.isFinite(info.pid) && info.pid > 0 ? info.pid : null
     })
@@ -188,6 +202,10 @@ async function hydrateLocalPtyRegistry(
   return complete
 
   function isVerifiedLocalWorktree(worktreeId: string): boolean {
+    if (isPersonWorkspaceKey(worktreeId)) {
+      const home = homeOfPersonWorkspace(worktreeId)
+      return home !== null && verifiedLocalFolderKeys.has(home)
+    }
     if (verifiedLocalFolderKeys.has(worktreeId) || verifiedFolderWorktreeIds.has(worktreeId)) {
       return true
     }

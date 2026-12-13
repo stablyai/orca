@@ -1,12 +1,20 @@
 import type { AgentStatusState } from '../../shared/agent-status/contracts/agent-status-types'
 
 export const AGENT_AWAKE_STATUS_STALE_AFTER_MS = 2 * 60 * 60 * 1000
+// Shorter quiet window for background repo maintenance: silent agents become pseudo-inactive after 60m.
+export const AGENT_MAINTENANCE_ACTIVE_AFTER_MS = 60 * 60 * 1000
 
 export type AgentAwakeStatus = {
   paneKey: string
   state: AgentStatusState
   receivedAt: number
   observedInCurrentRuntime: boolean
+  /** True when the lead turn ended and only background shells/monitors hold `working`. */
+  monitoring?: boolean
+  /** Workspace/worktree ID that owns this pane, used to scope maintenance per repo. */
+  worktreeId?: string
+  /** True when relayed from a remote SSH host (does not touch this machine's local git stores). */
+  isRemoteHost?: boolean
 }
 
 export class AgentAwakeStatusLease {
@@ -20,19 +28,28 @@ export class AgentAwakeStatusLease {
   ) {}
 
   replace(statuses: AgentAwakeStatus[]): void {
-    this.statuses = new Map(statuses.map((status) => [status.paneKey, status]))
+    this.statuses = new Map(
+      statuses
+        .filter((status) => this.isEligible(status, this.now()))
+        .map((status) => [status.paneKey, status])
+    )
     this.scheduleNextExpiry()
   }
 
   /** Returns whether the renewed row is currently wake-eligible. */
   renew(status: AgentAwakeStatus): boolean {
-    this.statuses.set(status.paneKey, status)
+    this.statuses.delete(status.paneKey)
     const now = this.now()
     if (!this.isEligible(status, now)) {
       return false
     }
+    this.statuses.set(status.paneKey, status)
     this.scheduleAt(status.receivedAt + AGENT_AWAKE_STATUS_STALE_AFTER_MS, now)
     return true
+  }
+
+  remove(paneKey: string): void {
+    this.statuses.delete(paneKey)
   }
 
   countEligible(): number {
@@ -44,6 +61,27 @@ export class AgentAwakeStatusLease {
       }
     }
     return count
+  }
+
+  /** Worktree IDs of recently active, non-monitoring local panes (undefined means unscoped). */
+  listActiveMaintenanceWorktreeIds(
+    maxAgeMs = AGENT_MAINTENANCE_ACTIVE_AFTER_MS
+  ): (string | undefined)[] {
+    const now = this.now()
+    const worktreeIds: (string | undefined)[] = []
+    for (const status of this.statuses.values()) {
+      if (
+        status.observedInCurrentRuntime &&
+        status.state === 'working' &&
+        status.monitoring !== true &&
+        status.isRemoteHost !== true &&
+        Number.isFinite(status.receivedAt) &&
+        now - status.receivedAt <= maxAgeMs
+      ) {
+        worktreeIds.push(status.worktreeId)
+      }
+    }
+    return worktreeIds
   }
 
   dispose(): void {

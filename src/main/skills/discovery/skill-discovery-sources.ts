@@ -6,17 +6,21 @@ import type {
   SkillSourceKind
 } from '../../../shared/skills/discovery/skills'
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
-import type { Repo } from '../../../shared/repo-types'
-import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
+import type { Repo } from '../../../shared/repository/repo-types'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
 import {
   SKILL_INSTALL_PROVIDERS,
   type SkillInstallProviderId
 } from '../../../shared/skills/installation/skill-install-providers'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
+import { isSkillFolderOwnerOthersRead } from '../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { stablePathId } from './skill-discovery-classification'
 import {
   resolveDefaultHermesSkillsRoot,
-  resolveEnvironmentHermesSkillsRoot,
+  resolveEnvironmentHomeSkillsRoot,
   resolveEnvironmentSkillProviderRoots
 } from '../providers/skill-provider-runtime-roots'
 
@@ -42,21 +46,38 @@ function skillProvidersFor(id: SkillInstallProviderId): SkillProvider[] {
 function providerHomeSources(
   home: string,
   pathApi: SkillDiscoveryPathApi,
-  overrides: SkillProviderRootOverrides
+  overrides: SkillProviderRootOverrides,
+  keepsDefaultHomes: boolean
 ): SkillScanRoot[] {
   return SKILL_INSTALL_PROVIDERS.flatMap((provider) => {
     if (!provider.globalSegments) {
       return []
     }
+    const id = `home-${provider.id}`
+    const label = `${provider.displayName} home`
+    const providers = skillProvidersFor(provider.id)
+    const defaultPath = pathApi.join(home, ...provider.globalSegments)
+    const relocated = overrides[provider.id]
+    if (!relocated || relocated === defaultPath) {
+      return [source(id, label, defaultPath, 'home', providers, provider.id)]
+    }
+    if (!keepsDefaultHomes || !isSkillFolderOwnerOthersRead(provider.id)) {
+      return [source(id, label, relocated, 'home', providers, provider.id)]
+    }
+    // Agents that read this owner's folders join them to the user's home, whatever its override says.
     return [
-      source(
-        `home-${provider.id}`,
-        `${provider.displayName} home`,
-        overrides[provider.id] ?? pathApi.join(home, ...provider.globalSegments),
-        'home',
-        skillProvidersFor(provider.id),
-        provider.id
-      )
+      { ...source(id, label, relocated, 'home', providers, provider.id), readers: 'owner' },
+      {
+        ...source(
+          `${id}-default`,
+          `${label} (default)`,
+          defaultPath,
+          'home',
+          providers,
+          provider.id
+        ),
+        readers: 'borrowers'
+      }
     ]
   })
 }
@@ -84,6 +105,33 @@ function providerRepoSources(
   })
 }
 
+// Home folders these agents also read; they install into the canonical `~/.agents/skills` root.
+const HOME_SKILL_FOLDERS: readonly (readonly [AgentType, string, readonly string[]])[] = [
+  ['gemini', 'Gemini CLI home', ['.gemini', 'skills']],
+  ['droid', 'Droid home', ['.factory', 'skills']],
+  ['opencode', 'OpenCode home', ['.config', 'opencode', 'skills']],
+  ['pi', 'Pi home', ['.pi', 'agent', 'skills']],
+  ['omp', 'OMP home', ['.omp', 'agent', 'skills']],
+  ['qoder', 'Qoder home', ['.qoder', 'skills']],
+  ['prime-agent', 'Prime Agent home', ['.prime', 'agent', 'skills']],
+  // Muse also reads XDG config home.
+  ['muse', 'Muse home', ['.config', 'muse', 'skills']],
+  ['copilot', 'Copilot home', ['.copilot', 'skills']]
+]
+
+// Project folders these agents also read; they install into the canonical `.agents/skills` root.
+const PROJECT_SKILL_FOLDERS: readonly (readonly [AgentType, string, SkillProvider[]])[] = [
+  ['codex', '.codex', ['codex']],
+  ['cursor', '.cursor', ['agent-skills']],
+  ['droid', '.factory', ['agent-skills']],
+  ['copilot', '.github', ['agent-skills']],
+  ['qoder', '.qoder', ['agent-skills']],
+  ['opencode', '.opencode', ['agent-skills']],
+  ['prime-agent', '.prime/agent', ['agent-skills']],
+  ['omp', '.omp', ['agent-skills']],
+  ['dsh', '.dsh', ['agent-skills']]
+]
+
 export function buildSkillDiscoverySources(
   args: {
     homeDir?: string
@@ -92,6 +140,8 @@ export function buildSkillDiscoverySources(
     includeCwd?: boolean
     pathApi?: SkillDiscoveryPathApi
     providerRootOverrides?: SkillProviderRootOverrides
+    /** A bot home's linked-project skills folder, which every chat of that bot loads. */
+    linkedSkillsFolder?: string
   } = {}
 ): SkillScanRoot[] {
   const pathApi = args.pathApi ?? { basename, join }
@@ -99,10 +149,14 @@ export function buildSkillDiscoverySources(
   const cwd = args.cwd ?? process.cwd()
   const providerRootOverrides =
     args.providerRootOverrides ?? (args.pathApi ? {} : resolveEnvironmentSkillProviderRoots())
-  // Read HERMES_HOME only on this process's host; a custom path adapter describes another host with POSIX Hermes defaults.
+  // Read HERMES_HOME and DSH_HOME only on this process's host; a custom path adapter describes another host with POSIX defaults.
   const hermesSkillsRoot = args.pathApi
     ? pathApi.join(home, '.hermes', 'skills')
-    : (resolveEnvironmentHermesSkillsRoot() ?? resolveDefaultHermesSkillsRoot({ homeDir: home }))
+    : (resolveEnvironmentHomeSkillsRoot('HERMES_HOME') ??
+      resolveDefaultHermesSkillsRoot({ homeDir: home }))
+  const dshSkillsRoot = args.pathApi
+    ? pathApi.join(home, '.dsh', 'skills')
+    : (resolveEnvironmentHomeSkillsRoot('DSH_HOME') ?? join(home, '.dsh', 'skills'))
   const roots: SkillScanRoot[] = [
     // Why: Codex reads `.agents/skills` today; this legacy home still holds older installs.
     source(
@@ -130,57 +184,29 @@ export function buildSkillDiscoverySources(
       'codex'
     ),
     // Provider home roots also receive global npx installs; canonical roots alone miss them.
-    ...providerHomeSources(home, pathApi, providerRootOverrides),
-    // Why: discovery-only agent folders; installs for these agents go to the canonical root.
-    source(
-      'home-opencode',
-      'OpenCode home',
-      pathApi.join(home, '.config', 'opencode', 'skills'),
-      'home',
-      ['agent-skills'],
-      'opencode'
+    // WSL walks each root in the guest, where a relocated home linked to the default one cannot be
+    // folded into one scan, so it keeps the relocated root alone.
+    ...providerHomeSources(home, pathApi, providerRootOverrides, !args.pathApi),
+    ...HOME_SKILL_FOLDERS.map(([owner, label, segments]) =>
+      source(
+        `home-${owner}`,
+        label,
+        pathApi.join(home, ...segments),
+        'home',
+        ['agent-skills'],
+        owner
+      )
     ),
-    source(
-      'home-pi',
-      'Pi home',
-      pathApi.join(home, '.pi', 'agent', 'skills'),
-      'home',
-      ['agent-skills'],
-      'pi'
-    ),
-    source(
-      'home-omp',
-      'OMP home',
-      pathApi.join(home, '.omp', 'agent', 'skills'),
-      'home',
-      ['agent-skills'],
-      'omp'
-    ),
-    source(
-      'home-qoder',
-      'Qoder home',
-      pathApi.join(home, '.qoder', 'skills'),
-      'home',
-      ['agent-skills'],
-      'qoder'
-    ),
+    source('home-dsh', 'DSH home', dshSkillsRoot, 'home', ['agent-skills'], 'dsh'),
     source('home-hermes', 'Hermes home', hermesSkillsRoot, 'home', ['agent-skills'], 'hermes'),
+    // Cursor writes its own built-in skills here; they cannot be deleted like a user's.
     source(
-      'home-prime-agent',
-      'Prime Agent home',
-      pathApi.join(home, '.prime', 'agent', 'skills'),
-      'home',
+      'home-cursor-builtin',
+      'Cursor',
+      pathApi.join(home, '.cursor', 'skills-cursor'),
+      'bundled',
       ['agent-skills'],
-      'prime-agent'
-    ),
-    // Why: Muse installs to `.agents/skills` but also reads XDG config home.
-    source(
-      'home-muse',
-      'Muse home',
-      pathApi.join(home, '.config', 'muse', 'skills'),
-      'home',
-      ['agent-skills'],
-      'muse'
+      'cursor'
     ),
     // Why: Antigravity also reads its CLI's skill folder beside the `config/skills` install root.
     source(
@@ -218,25 +244,47 @@ export function buildSkillDiscoverySources(
         null
       ),
       ...providerRepoSources(repoPath, label, pathApi),
-      // OpenCode and Qoder also read their own project folders; they install into the canonical root above.
-      source(
-        `repo-qoder-${stablePathId(repoPath)}`,
-        `${label} .qoder`,
-        pathApi.join(repoPath, '.qoder', 'skills'),
-        'repo',
-        ['agent-skills'],
-        'qoder'
-      ),
-      source(
-        `repo-opencode-${stablePathId(repoPath)}`,
-        `${label} .opencode`,
-        pathApi.join(repoPath, '.opencode', 'skills'),
-        'repo',
-        ['agent-skills'],
-        'opencode'
+      ...PROJECT_SKILL_FOLDERS.map(([owner, folder, providers]) =>
+        source(
+          `repo-${owner}-${stablePathId(repoPath)}`,
+          `${label} ${folder}`,
+          pathApi.join(repoPath, folder, 'skills'),
+          'repo',
+          providers,
+          owner
+        )
       )
     )
   }
+  if (args.linkedSkillsFolder) {
+    roots.push(...linkedSkillsFolderSources(args.linkedSkillsFolder, pathApi))
+  }
 
   return roots
+}
+
+// Same links in both: Claude loads .claude/skills as an added directory, every other agent skills/.
+function linkedSkillsFolderSources(
+  folder: string,
+  pathApi: SkillDiscoveryPathApi
+): SkillScanRoot[] {
+  const id = stablePathId(folder)
+  return [
+    source(
+      `linked-claude-${id}`,
+      'Linked projects',
+      pathApi.join(folder, '.claude', 'skills'),
+      'repo',
+      ['claude'],
+      'claude'
+    ),
+    source(
+      `linked-agents-${id}`,
+      'Linked projects',
+      pathApi.join(folder, 'skills'),
+      'repo',
+      ['codex', 'agent-skills'],
+      null
+    )
+  ]
 }

@@ -1,9 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { removeTreeSync } from '../../../../../shared/file-write/windows-transient-lock-removal'
 import { DeviceRegistry } from './device-registry'
 import { devicePrincipalOf, fingerprintAuthenticatedPairingCredential } from './device-principal'
+import { hashPairingToken } from './device-token-hash'
 import { PairingTicketExchangeError } from './pairing-ticket-exchange'
 import './mobile-pairing-files'
 
@@ -16,7 +18,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  rmSync(dir, { recursive: true, force: true })
+  removeTreeSync(dir)
 })
 
 function pairedOffer(registry: DeviceRegistry) {
@@ -44,9 +46,14 @@ describe('pairing ticket exchange', () => {
     expect(registry.validateToken(offer.token)?.deviceId).toBe(offer.deviceId)
 
     const signedIn = registry.validateToken(REPLACEMENT)
-    expect(signedIn).toMatchObject({ deviceId: offer.deviceId, token: REPLACEMENT })
+    expect(signedIn).toMatchObject({
+      deviceId: offer.deviceId,
+      tokenHash: hashPairingToken(REPLACEMENT)
+    })
+    expect(signedIn?.token).toBeUndefined()
     expect(signedIn?.ticket).toBeUndefined()
     expect(signedIn?.exchangeToken).toBeUndefined()
+    expect(signedIn?.exchangeTokenHash).toBeUndefined()
     expect(registry.validateToken(offer.token)).toBeNull()
 
     // Same pairing for orchestration ownership; sockets still on the pairing token are cut.
@@ -80,7 +87,7 @@ describe('pairing ticket exchange', () => {
     const reloaded = new DeviceRegistry(dir)
     expect(reloaded.validateToken(offer.token)?.deviceId).toBe(offer.deviceId)
     expect(reloaded.validateToken(RETRY)).toBeNull()
-    expect(reloaded.validateToken(REPLACEMENT)?.token).toBe(REPLACEMENT)
+    expect(reloaded.validateToken(REPLACEMENT)?.tokenHash).toBe(hashPairingToken(REPLACEMENT))
     expect(reloaded.validateToken(offer.token)).toBeNull()
   })
 
@@ -95,7 +102,10 @@ describe('pairing ticket exchange', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const signedIn = registry.validateToken(REPLACEMENT)
-    expect(signedIn).toMatchObject({ deviceId: offer.deviceId, token: REPLACEMENT })
+    expect(signedIn).toMatchObject({
+      deviceId: offer.deviceId,
+      tokenHash: hashPairingToken(REPLACEMENT)
+    })
     // The replacement socket stays authenticated on later requests.
     expect(
       registry.resolveAuthenticatedPrincipal({

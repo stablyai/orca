@@ -1,327 +1,576 @@
-import { EventEmitter } from 'node:events'
-import { afterEach, expect, it, vi } from 'vitest'
-import {
-  BACKEND_CONNECTION_CHANGED,
-  BACKEND_PORT_DELIVERY,
-  BACKEND_PORT_REQUEST
-} from '../../shared/backend/backend-service-contract'
-const rig = vi.hoisted(() => ({
-  fork: vi.fn(),
-  handle: vi.fn(),
-  call: vi.fn(),
-  appOn: vi.fn(),
-  appOff: vi.fn()
-}))
-vi.mock('electron', () => ({
-  app: { on: rig.appOn, off: rig.appOff },
-  BrowserWindow: { fromWebContents: () => ({}) },
-  ipcMain: { handle: rig.handle, removeHandler: vi.fn() },
-  utilityProcess: { fork: rig.fork },
-  MessageChannelMain: class {
-    port1 = {}
-    port2 = {}
-  }
-}))
-vi.mock('./backend-bootstrap', () => ({ capturedBootstrap: {} }))
-vi.mock('../../shared/backend/backend-port-rpc', () => ({
-  BackendPortRpc: class {
-    call = rig.call
-    close() {}
-  }
-}))
-vi.mock('../backend/backend-message-port', () => ({ backendMessagePort: () => ({}) }))
-vi.mock('../crash-reporting/breadcrumbs/durable-crash-breadcrumb', () => ({
-  recordDurableCrashBreadcrumb: vi.fn()
-}))
-vi.mock('../worker-threads/worker-thread-entry-path', () => ({
-  currentWorkerEntryLayout: () => ({ moduleDir: '/' }),
-  resolveWorkerThreadEntryPath: () => 'backend-entry.js'
-}))
-vi.mock('../window/security/renderer-document-navigation', () => ({
-  isRendererDocumentNavigation: () => true
-}))
-vi.mock('../usage/worktree-attribution/usage-worktree-metadata', () => ({
-  loadKnownUsageWorktreesByRepo: vi.fn()
-}))
-vi.mock('../claude-usage/transcript-file-discovery', () => ({
-  claudeProfileTranscriptDirs: vi.fn()
-}))
-vi.mock('../telemetry/client', () => ({ isTelemetryEnabled: vi.fn(), track: vi.fn() }))
-import { BackendSupervisor } from './backend-supervisor'
-afterEach(() => {
-  vi.useRealTimers()
-  vi.clearAllMocks()
-})
+import type { EventEmitter } from 'node:events'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-it('keeps ready-generated recovery behind owner backoff and the cap, then admits real demand', async () => {
-  vi.useFakeTimers()
-  const children: (EventEmitter & {
-    postMessage: ReturnType<typeof vi.fn>
-    kill: ReturnType<typeof vi.fn>
-  })[] = []
-  rig.fork.mockImplementation(() => {
-    const child = Object.assign(new EventEmitter(), { postMessage: vi.fn(), kill: vi.fn() })
-    children.push(child)
-    return child
-  })
-  const supervisor = new BackendSupervisor({
-    getRepos: () => [],
-    getAllWorktreeMeta: () => ({}),
-    getRememberedWorktreeDisplayNames: () => new Map(),
-    whenLoaded: async () => {}
-  })
-  const frame = { postMessage: vi.fn() }
-  const sender = Object.assign(new EventEmitter(), {
-    id: 2,
-    mainFrame: frame,
-    isDestroyed: () => false,
-    getType: () => 'window',
-    getURL: () => 'file:///index.html'
-  })
-  const request = rig.handle.mock.calls.find(([channel]) => channel === BACKEND_PORT_REQUEST)?.[1]
-  const event = { sender, senderFrame: frame }
-  const token = '11111111-1111-1111-1111-111111111111'
-  const joined = request(event, token, 'recovery')
-  children[0].emit('message', { type: 'ready', protocol: 1, capabilities: ['usage'] })
-  await joined
-  for (let i = 0; i < 3; i++) {
-    children[i].emit('exit', 1)
-    await expect(request(event, token, 'recovery')).rejects.toThrow('Usage is unavailable')
-    expect(children).toHaveLength(i + 1)
-    if (i < 2) {
-      const delay = i === 0 ? 500 : 1000
-      await vi.advanceTimersByTimeAsync(delay - 1)
-      expect(children).toHaveLength(i + 1)
-      await vi.advanceTimersByTimeAsync(1)
-      expect(children).toHaveLength(i + 2)
-      const recovery = request(event, token, 'recovery')
-      children[i + 1].emit('message', { type: 'ready', protocol: 1, capabilities: ['usage'] })
-      await recovery
+const state = await vi.hoisted(async () => {
+  const { EventEmitter: NodeEventEmitter } = await import('node:events')
+  const children: FakeChild[] = []
+  const ipcHandlers = new Map<string, (...args: unknown[]) => unknown>()
+  const ipcListeners = new Map<string, Set<(...args: unknown[]) => void>>()
+  const appEmitter = new NodeEventEmitter()
+  const breadcrumbs: { name: string; data: unknown }[] = []
+
+  class FakeChild extends NodeEventEmitter {
+    pid = 1000 + children.length
+    killed = false
+    posted: { message: unknown; ports: unknown[] }[] = []
+    stderr = new NodeEventEmitter()
+    postMessage = vi.fn((message: unknown, ports: unknown[] = []) => {
+      this.posted.push({ message, ports })
+    })
+    kill = vi.fn(() => {
+      if (this.killed) {
+        return false
+      }
+      this.killed = true
+      queueMicrotask(() => this.emit('exit', 1))
+      return true
+    })
+  }
+
+  class FakePort extends NodeEventEmitter {
+    peer?: FakePort
+    closed = false
+    start(): void {}
+    postMessage(message: unknown): void {
+      if (this.closed) {
+        throw new Error('Port closed')
+      }
+      queueMicrotask(() => {
+        if (!this.peer || this.peer.closed) {
+          return
+        }
+        this.peer.emit('message', { data: message })
+      })
+    }
+    close(): void {
+      if (this.closed) {
+        return
+      }
+      this.closed = true
+      this.emit('close')
+      this.peer?.close()
     }
   }
-  await vi.advanceTimersByTimeAsync(5000)
-  expect(children).toHaveLength(3)
-  expect(frame.postMessage).toHaveBeenCalledWith(BACKEND_CONNECTION_CHANGED, {
-    connected: false,
-    unavailable: true
-  })
-  await expect(request(event, token, 'invalid')).rejects.toThrow(
-    'Invalid backend connection request'
-  )
-  const demand = request(event, token)
-  expect(children).toHaveLength(4)
-  children[3].emit('message', { type: 'ready', protocol: 1, capabilities: ['usage'] })
-  await demand
-  children[3].emit('exit', 1)
-  rig.call.mockResolvedValueOnce({ inputTokens: 42 })
-  const automation = supervisor.automationClient('claudeUsage').getAutomationRunUsage({
-    worktreeId: null,
-    terminalSessionId: null,
-    startedAt: null,
-    completedAt: null
-  })
-  expect(children).toHaveLength(5)
-  children[4].emit('message', { type: 'ready', protocol: 1, capabilities: ['usage'] })
-  await expect(automation).resolves.toEqual({ inputTokens: 42 })
-  await vi.advanceTimersByTimeAsync(1000)
-  expect(children).toHaveLength(5)
-  children[4].emit('exit', 1)
-  await vi.advanceTimersByTimeAsync(499)
-  expect(children).toHaveLength(5)
-  await vi.advanceTimersByTimeAsync(1)
-  expect(children).toHaveLength(6)
-  children[5].emit('message', { type: 'ready', protocol: 1, capabilities: ['usage'] })
-  const stopped = supervisor.stop()
-  children[5].emit('exit', 0)
-  await stopped
-})
 
-it('retires only the exited renderer document and rejects its pending port delivery', async () => {
-  const child = Object.assign(new EventEmitter(), { postMessage: vi.fn(), kill: vi.fn() })
-  rig.fork.mockReturnValue(child)
-  const supervisor = new BackendSupervisor({
-    getRepos: () => [],
-    getAllWorktreeMeta: () => ({}),
-    getRememberedWorktreeDisplayNames: () => new Map(),
-    whenLoaded: async () => {}
-  })
-  const frame = { postMessage: vi.fn() }
-  const sender = Object.assign(new EventEmitter(), {
-    id: 3,
-    mainFrame: frame,
-    isDestroyed: () => false,
-    getType: () => 'window',
-    getURL: () => 'file:///index.html'
-  })
-  const request = rig.handle.mock.calls.find(([channel]) => channel === BACKEND_PORT_REQUEST)?.[1]
-  const gone = rig.appOn.mock.calls.find(([event]) => event === 'render-process-gone')?.[1]
-  const token = '33333333-3333-3333-3333-333333333333'
-  const initial = request({ sender, senderFrame: frame }, token)
-  const rejected = expect(initial).rejects.toThrow('The document was replaced')
-  gone({}, { id: 99 })
-  expect(child.postMessage).not.toHaveBeenCalledWith({ type: 'retire', token })
-  gone({}, sender)
-  expect(child.postMessage).toHaveBeenCalledWith({ type: 'retire', token })
-  child.emit('message', { type: 'ready', protocol: 1, capabilities: ['usage'] })
-  await rejected
-  expect(frame.postMessage.mock.calls.some(([channel]) => channel === BACKEND_PORT_DELIVERY)).toBe(
-    false
-  )
-  await request({ sender, senderFrame: frame }, token)
-  expect(
-    child.postMessage.mock.calls.filter(([message]) => message.type === 'client')
-  ).toHaveLength(1)
-  gone({}, sender)
-  expect(
-    child.postMessage.mock.calls.filter(([message]) => message.type === 'retire')
-  ).toHaveLength(2)
-  const stopped = supervisor.stop()
-  expect(rig.appOff).toHaveBeenCalledWith('render-process-gone', gone)
-  child.emit('exit', 0)
-  await stopped
-})
+  class FakeMessageChannelMain {
+    port1 = new FakePort()
+    port2 = new FakePort()
+    constructor() {
+      this.port1.peer = this.port2
+      this.port2.peer = this.port1
+    }
+  }
 
-function startupFixture() {
-  const children: (EventEmitter & {
-    postMessage: ReturnType<typeof vi.fn>
-    kill: ReturnType<typeof vi.fn>
-  })[] = []
-  rig.fork.mockImplementation(() => {
-    const child = Object.assign(new EventEmitter(), {
-      postMessage: vi.fn(),
-      kill: vi.fn(() => false)
-    })
-    children.push(child)
-    return child
-  })
-  const supervisor = new BackendSupervisor({
-    getRepos: () => [],
-    getAllWorktreeMeta: () => ({}),
-    getRememberedWorktreeDisplayNames: () => new Map(),
-    whenLoaded: async () => {}
-  })
-  const frame = { postMessage: vi.fn() }
-  const sender = Object.assign(new EventEmitter(), {
-    id: 4,
-    mainFrame: frame,
-    isDestroyed: () => false,
-    getType: () => 'window',
-    getURL: () => 'file:///index.html'
-  })
-  const request = rig.handle.mock.calls.find(([channel]) => channel === BACKEND_PORT_REQUEST)?.[1]
-  const token = '44444444-4444-4444-4444-444444444444'
-  const read = () =>
-    supervisor.automationClient('claudeUsage').getAutomationRunUsage({
-      worktreeId: null,
-      terminalSessionId: null,
-      startedAt: null,
-      completedAt: null
-    })
   return {
     children,
-    supervisor,
-    frame,
-    read,
-    request: (purpose = 'demand', contents = sender, requestToken = token) =>
-      request({ sender: contents, senderFrame: contents.mainFrame }, requestToken, purpose)
+    ipcHandlers,
+    ipcListeners,
+    appEmitter,
+    breadcrumbs,
+    FakeChild,
+    FakeMessageChannelMain
   }
-}
-
-it('retries a rejected signal-free launch on new demand without replay or false retirement', async () => {
-  vi.useFakeTimers()
-  const { children, supervisor, frame, read, request } = startupFixture()
-  const ready = { type: 'ready', protocol: 1, capabilities: ['usage'] }
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const demand = expect(read()).rejects.toThrow('Usage is still unavailable')
-    const joined = expect(request('recovery')).rejects.toThrow('Usage is still unavailable')
-    await vi.advanceTimersByTimeAsync(30_000)
-    await demand
-    await joined
-    children[attempt].emit('message', ready)
-    expect(frame.postMessage).not.toHaveBeenCalledWith(BACKEND_CONNECTION_CHANGED, {
-      connected: true,
-      unavailable: false
-    })
-    await expect(request('recovery')).rejects.toThrow('Usage is still unavailable')
-    expect(children).toHaveLength(attempt + 1)
-    expect(rig.call).not.toHaveBeenCalled()
-  }
-  const retry = read()
-  const port = request()
-  children[4].emit('message', ready)
-  rig.call.mockResolvedValueOnce({ inputTokens: 42 })
-  await expect(retry).resolves.toEqual({ inputTokens: 42 })
-  await port
-  expect(rig.call).toHaveBeenCalledTimes(1)
-  const notifications = frame.postMessage.mock.calls.slice()
-  for (const child of children.slice(0, 4)) {
-    child.kill.mockClear()
-    child.emit('spawn')
-    expect(child.kill).toHaveBeenCalledTimes(1)
-    child.emit('message', ready)
-    child.emit('exit', 1)
-  }
-  expect(frame.postMessage.mock.calls).toEqual(notifications)
-  const { recordDurableCrashBreadcrumb } =
-    await import('../crash-reporting/breadcrumbs/durable-crash-breadcrumb')
-  expect(recordDurableCrashBreadcrumb).toHaveBeenLastCalledWith('backend_process_exited', {
-    pid: null,
-    incarnation: null,
-    exitCode: 1,
-    expected: true
-  })
-  // A rejection after successful readiness cannot turn that owner into a failed startup.
-  children[4].emit('error', new Error('late error'))
-  rig.call.mockResolvedValueOnce({ inputTokens: 43 })
-  await expect(read()).resolves.toEqual({ inputTokens: 43 })
-  expect(children).toHaveLength(5)
-  const stopped = supervisor.stop()
-  let quit = false
-  void stopped.then(() => {
-    quit = true
-  })
-  await Promise.resolve()
-  expect(quit).toBe(false)
-  children[4].emit('exit', 0)
-  await stopped
-  await expect(read()).rejects.toThrow('Orca is shutting down')
-  expect(children).toHaveLength(5)
 })
 
-it('rejects old requests when ownership changes across readiness instead of rerouting them', async () => {
-  const { children, supervisor, frame, read, request } = startupFixture()
-  const ready = { type: 'ready', protocol: 1, capabilities: ['usage'] }
-  children[0].emit('message', ready)
-  const oldRead = expect(read()).rejects.toThrow('Usage disconnected')
-  const oldPort = expect(request()).rejects.toThrow('The document was replaced')
-  children[0].emit('exit', 1)
-  const replacementFrame = { postMessage: vi.fn() }
-  const replacementSender = Object.assign(new EventEmitter(), {
-    id: 5,
-    mainFrame: replacementFrame,
-    isDestroyed: () => false,
-    getType: () => 'window',
-    getURL: () => 'file:///index.html'
+vi.mock('electron', () => ({
+  app: Object.assign(state.appEmitter, {
+    getVersion: () => '1.0.0',
+    getPath: () => '/tmp/orca-test-userdata',
+    getAppPath: () => '/tmp/orca-test-app',
+    isPackaged: false
+  }),
+  ipcMain: {
+    handle: vi.fn((channel: string, handler: (...args: unknown[]) => unknown) => {
+      state.ipcHandlers.set(channel, handler)
+    }),
+    removeHandler: vi.fn((channel: string) => {
+      state.ipcHandlers.delete(channel)
+    }),
+    on: vi.fn((channel: string, listener: (...args: unknown[]) => void) => {
+      let set = state.ipcListeners.get(channel)
+      if (!set) {
+        set = new Set()
+        state.ipcListeners.set(channel, set)
+      }
+      set.add(listener)
+    }),
+    off: vi.fn((channel: string, listener: (...args: unknown[]) => void) => {
+      state.ipcListeners.get(channel)?.delete(listener)
+    })
+  },
+  MessageChannelMain: state.FakeMessageChannelMain,
+  utilityProcess: {
+    fork: vi.fn(() => {
+      const child = new state.FakeChild()
+      state.children.push(child)
+      return child
+    })
+  },
+  BrowserWindow: {
+    fromWebContents: () => ({})
+  }
+}))
+
+vi.mock('../crash-reporting/breadcrumbs/durable-crash-breadcrumb', () => ({
+  recordDurableCrashBreadcrumb: vi.fn((name: string, data: unknown) => {
+    state.breadcrumbs.push({ name, data })
   })
-  const token = '55555555-5555-5555-5555-555555555555'
-  const replacement = request('demand', replacementSender, token)
-  children[1].emit('message', ready)
-  await oldRead
-  await oldPort
-  await replacement
-  expect(rig.call).not.toHaveBeenCalled()
-  expect(
-    frame.postMessage.mock.calls.filter(([channel]) => channel === BACKEND_PORT_DELIVERY)
-  ).toHaveLength(0)
-  expect(
-    replacementFrame.postMessage.mock.calls.filter(([channel]) => channel === BACKEND_PORT_DELIVERY)
-  ).toHaveLength(1)
-  expect(
-    children[1].postMessage.mock.calls.filter(([message]) => message.type === 'client')
-  ).toEqual([[{ type: 'client', token }, [{}]]])
-  const stopped = supervisor.stop()
-  children[1].emit('spawn')
-  expect(children[1].kill).toHaveBeenCalled()
-  children[1].emit('exit', 0)
-  await stopped
+}))
+
+vi.mock('./backend-bootstrap', () => ({
+  capturedBootstrap: {
+    protocol: 1,
+    requiredCapabilities: ['usage'],
+    services: ['usage'],
+    build: '1.0.0',
+    paths: { userData: '/tmp/orca-test-userdata' },
+    appPath: '/tmp/orca-test-app',
+    isPackaged: false
+  },
+  captureBackendBootstrap: vi.fn(),
+  sendBackendBootstrap: vi.fn(
+    (child: { postMessage: (msg: unknown, ports: unknown[]) => void }, port: unknown) => {
+      child.postMessage({ type: 'bootstrap' }, [port])
+    }
+  )
+}))
+
+import { BackendSupervisor } from './backend-supervisor'
+import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
+import {
+  BACKEND_CONNECTION_CHANGED,
+  BACKEND_STALL_REPORT,
+  type BackendConnectionState
+} from '../../shared/backend/backend-service-contract'
+import { readDesktopCoreOwner } from '../../shared/backend/desktop-core-owner-switch'
+import type { WebContents } from 'electron'
+
+const emptyStore: UsageWorktreeSource = {
+  getRepos: () => [],
+  getAllWorktreeMeta: () => ({}),
+  getRememberedWorktreeDisplayNames: () => new Map(),
+  whenLoaded: () => Promise.resolve()
+}
+
+function isBootstrapPort(
+  value: unknown
+): value is EventEmitter & { postMessage(msg: unknown): void } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'on' in value &&
+    typeof value.on === 'function' &&
+    'postMessage' in value &&
+    typeof value.postMessage === 'function'
+  )
+}
+
+describe('BackendSupervisor crash detection without idle heartbeat', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    state.children.length = 0
+    state.ipcHandlers.clear()
+    state.ipcListeners.clear()
+    state.breadcrumbs.length = 0
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('detects a backend crash via utilityProcess exit with zero idle heartbeat polling', async () => {
+    const supervisor = new BackendSupervisor(emptyStore, { stallTimeoutMs: 5_000 })
+
+    // Kick off backend via a control call and immediately resolve it from the backend port.
+    const callPromise = supervisor.callControl('claudeUsage:getSummary', {})
+    const child = state.children[0]
+    expect(child).toBeDefined()
+
+    const bootstrapPort = child.posted[0]?.ports[0]
+    if (!isBootstrapPort(bootstrapPort)) {
+      throw new Error('Expected bootstrap port to be transferred to backend child.')
+    }
+    bootstrapPort.on('message', (event: { data: { id?: string; method?: string } }) => {
+      if (event.data?.id && event.data.method === 'claudeUsage:getSummary') {
+        bootstrapPort.postMessage({
+          id: event.data.id,
+          ok: true,
+          result: { ok: true },
+          _meta: { runtimeId: 'inc-1' }
+        })
+      }
+    })
+
+    child.emit('message', {
+      type: 'ready',
+      protocol: 1,
+      capabilities: ['usage'],
+      incarnation: 'inc-1'
+    })
+    await expect(callPromise).resolves.toEqual({ ok: true })
+
+    // While idle (before the 2-minute idle-stop), zero heartbeat messages are posted to the child.
+    const postedBeforeIdle = child.postMessage.mock.calls.length
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(child.postMessage.mock.calls.length).toBe(postedBeforeIdle)
+    expect(child.kill).not.toHaveBeenCalled()
+
+    // Crash the child unexpectedly; exit event detects it immediately without any heartbeat.
+    child.emit('exit', 137)
+    expect(state.breadcrumbs).toContainEqual(
+      expect.objectContaining({
+        name: 'backend_process_exited',
+        data: expect.objectContaining({ exitCode: 137, expected: false })
+      })
+    )
+
+    await supervisor.stop()
+  })
+
+  it('kills a wedged backend when an in-flight control RPC fails the liveness probe', async () => {
+    const supervisor = new BackendSupervisor(emptyStore, {
+      stallTimeoutMs: 5_000,
+      probeTimeoutMs: 1_000
+    })
+
+    const hangingCall = supervisor.callControl('claudeUsage:getSummary', {})
+    const child = state.children[0]
+    child.emit('message', {
+      type: 'ready',
+      protocol: 1,
+      capabilities: ['usage'],
+      incarnation: 'inc-2'
+    })
+    await Promise.resolve()
+
+    await vi.advanceTimersByTimeAsync(5_999)
+    expect(child.kill).not.toHaveBeenCalled()
+
+    const rejection = expect(hangingCall).rejects.toThrow(/disconnected/i)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(child.kill).toHaveBeenCalledTimes(1)
+    await rejection
+
+    await supervisor.stop()
+  })
+})
+
+function createFakeTrustedWindow(id: number) {
+  const posted: { channel: string; data: unknown }[] = []
+  const frame = {
+    postMessage: vi.fn((channel: string, data: unknown) => {
+      posted.push({ channel, data })
+    })
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal WebContents test double for connection state broadcasts.
+  const contents = { id, isDestroyed: () => false, mainFrame: frame } as unknown as WebContents
+  return { contents, posted }
+}
+
+function emitRuntimeReady(child: EventEmitter, incarnation: string): void {
+  child.emit('message', {
+    type: 'ready',
+    protocol: 1,
+    capabilities: ['usage', 'runtime'],
+    incarnation
+  })
+}
+
+async function stopSupervisorWithFakeTimers(supervisor: BackendSupervisor): Promise<void> {
+  const stopPromise = supervisor.stop()
+  await vi.advanceTimersByTimeAsync(20_000)
+  await stopPromise
+}
+
+describe('BackendSupervisor runtime role state machine', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    state.children.length = 0
+    state.ipcHandlers.clear()
+    state.ipcListeners.clear()
+    state.breadcrumbs.length = 0
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('defaults desktop core owner switch to main and enables backend only for exact opt-in', () => {
+    const warnings: string[] = []
+    expect(readDesktopCoreOwner({}, (msg) => warnings.push(msg))).toBe('main')
+    expect(
+      readDesktopCoreOwner({ ORCA_DESKTOP_CORE_OWNER: 'backend' }, (msg) => warnings.push(msg))
+    ).toBe('backend')
+    expect(
+      readDesktopCoreOwner({ ORCA_DESKTOP_CORE_OWNER: 'invalid' }, (msg) => warnings.push(msg))
+    ).toBe('main')
+    expect(warnings).toHaveLength(1)
+  })
+
+  it('starts eagerly, never idle-stops, requires runtime capability, and publishes state to windows', async () => {
+    const win = createFakeTrustedWindow(101)
+    const transitions: BackendConnectionState[] = []
+    const supervisor = new BackendSupervisor(emptyStore, {
+      role: 'runtime',
+      startupProgressTimeoutMs: 5_000,
+      listTrustedWindows: () => [win.contents]
+    })
+    supervisor.onConnectionStateChanged((next) => transitions.push(next))
+
+    expect(state.children).toHaveLength(1)
+    expect(supervisor.getConnectionState().phase).toBe('starting')
+
+    const child = state.children[0]
+    child.emit('message', {
+      type: 'ready',
+      protocol: 1,
+      capabilities: ['usage'],
+      incarnation: 'inc-missing-cap'
+    })
+    expect(supervisor.getConnectionState().phase).toBe('starting')
+
+    await vi.advanceTimersByTimeAsync(4_000)
+    child.emit('message', {
+      type: 'startup-progress',
+      incarnation: 'inc-rt-1',
+      stage: 'migrations'
+    })
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(child.kill).not.toHaveBeenCalled()
+
+    emitRuntimeReady(child, 'inc-rt-1')
+    expect(supervisor.getConnectionState()).toEqual({
+      connected: true,
+      unavailable: false,
+      phase: 'ready',
+      incarnation: 'inc-rt-1'
+    })
+    expect(win.posted).toEqual([
+      { channel: BACKEND_CONNECTION_CHANGED, data: { connected: true, unavailable: false } }
+    ])
+    expect(transitions.at(-1)?.phase).toBe('ready')
+
+    // Complete a control call to exercise scheduleIdleStopIfUnused(), then verify runtime never idle-stops.
+    const bootstrapPort = child.posted[0]?.ports[0]
+    if (isBootstrapPort(bootstrapPort)) {
+      bootstrapPort.on('message', (event: { data: { id?: string } }) => {
+        if (event.data?.id) {
+          bootstrapPort.postMessage({
+            id: event.data.id,
+            ok: true,
+            result: { ok: true },
+            _meta: { runtimeId: 'inc-rt-1' }
+          })
+        }
+      })
+    }
+    await expect(supervisor.callControl('claudeUsage:getSummary', {})).resolves.toEqual({
+      ok: true
+    })
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(child.kill).not.toHaveBeenCalled()
+    expect(state.children).toHaveLength(1)
+    await stopSupervisorWithFakeTimers(supervisor)
+  })
+
+  it('restarts with exponential backoff without open views, gives up after 3 failures in 5 minutes, and recovers on explicit restart', async () => {
+    const win = createFakeTrustedWindow(202)
+    const supervisor = new BackendSupervisor(emptyStore, {
+      role: 'runtime',
+      restartBaseDelayMs: 250,
+      maxRestartsInWindow: 3,
+      listTrustedWindows: () => [win.contents]
+    })
+
+    // A crash older than 5 minutes expires and does not count toward the 3-in-5m give-up window.
+    emitRuntimeReady(state.children[0], 'inc-old')
+    state.children[0].emit('exit', 1)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(state.children).toHaveLength(2)
+    emitRuntimeReady(state.children[1], 'inc-0')
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 1)
+
+    state.children[1].emit('exit', 137)
+    expect(supervisor.getConnectionState().phase).toBe('reconnecting')
+    expect(state.breadcrumbs).toContainEqual(
+      expect.objectContaining({
+        name: 'backend_process_exited',
+        data: expect.objectContaining({ exitCode: 137, expected: false, incarnation: 'inc-0' })
+      })
+    )
+
+    await vi.advanceTimersByTimeAsync(499)
+    expect(state.children).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(state.children).toHaveLength(3)
+
+    state.children[2].emit('exit', 1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(state.children).toHaveLength(4)
+
+    state.children[3].emit('exit', 1)
+    expect(supervisor.getConnectionState()).toEqual({
+      connected: false,
+      unavailable: true,
+      phase: 'unavailable',
+      incarnation: null
+    })
+    expect(win.posted.at(-1)).toEqual({
+      channel: BACKEND_CONNECTION_CHANGED,
+      data: { connected: false, unavailable: true }
+    })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(state.children).toHaveLength(4)
+    await expect(supervisor.callRuntimeControl('runtime-call.dispatch', {})).rejects.toThrow(
+      'Orca backend disconnected'
+    )
+    expect(state.children).toHaveLength(4)
+
+    const restartPromise = supervisor.restart()
+    expect(state.children).toHaveLength(5)
+    emitRuntimeReady(state.children[4], 'inc-recovered')
+    await expect(restartPromise).resolves.toBeUndefined()
+    expect(supervisor.getConnectionState().incarnation).toBe('inc-recovered')
+    await stopSupervisorWithFakeTimers(supervisor)
+    await expect(supervisor.callControl('claudeUsage:getSummary', {})).rejects.toThrow(
+      'Orca is shutting down.'
+    )
+  })
+
+  it('escalates SIGKILL and only restarts after confirming death when a killed startup child misses exit', async () => {
+    let alive = true
+    const forceKilled: number[] = []
+    const supervisor = new BackendSupervisor(emptyStore, {
+      role: 'runtime',
+      startupProgressTimeoutMs: 2_000,
+      killExitGraceMs: 1_000,
+      killConfirmMs: 100,
+      restartBaseDelayMs: 250,
+      isProcessAlive: () => alive,
+      forceKillPid: (pid) => {
+        forceKilled.push(pid)
+        alive = false
+      }
+    })
+    const wedgedChild = state.children[0]
+    wedgedChild.kill = vi.fn(() => true)
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(forceKilled).toEqual([wedgedChild.pid])
+    expect(supervisor.getConnectionState().phase).toBe('reconnecting')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(state.children).toHaveLength(2)
+    wedgedChild.emit('exit', 137)
+    emitRuntimeReady(state.children[1], 'inc-after-missed-exit')
+    expect(supervisor.getConnectionState().phase).toBe('ready')
+    await stopSupervisorWithFakeTimers(supervisor)
+  })
+
+  it('retains ownership and blocks duplicate spawn if a wedged process stays alive after SIGKILL', async () => {
+    const forceKilled: number[] = []
+    const supervisor = new BackendSupervisor(emptyStore, {
+      role: 'runtime',
+      startupProgressTimeoutMs: 2_000,
+      killExitGraceMs: 1_000,
+      killConfirmMs: 100,
+      restartBaseDelayMs: 250,
+      isProcessAlive: () => true,
+      forceKillPid: (pid) => {
+        forceKilled.push(pid)
+      }
+    })
+    const stuckChild = state.children[0]
+    stuckChild.kill = vi.fn(() => true)
+    await vi.advanceTimersByTimeAsync(6_000)
+    expect(forceKilled).toEqual([stuckChild.pid])
+    expect(state.children).toHaveLength(1)
+    await expect(supervisor.restart()).rejects.toThrow(/still shutting down/i)
+    expect(state.children).toHaveLength(1)
+    stuckChild.emit('exit', 9)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(state.children).toHaveLength(2)
+    await stopSupervisorWithFakeTimers(supervisor)
+  })
+
+  it('recovers via fallback when child emits error without exit', async () => {
+    const supervisor = new BackendSupervisor(emptyStore, {
+      role: 'runtime',
+      startupProgressTimeoutMs: 10_000,
+      killExitGraceMs: 500,
+      restartBaseDelayMs: 250,
+      isProcessAlive: () => false
+    })
+    const brokenChild = state.children[0]
+    brokenChild.kill = vi.fn(() => true)
+    brokenChild.emit('error', new Error('spawn failed'))
+    expect(brokenChild.kill).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(state.children).toHaveLength(2)
+    await stopSupervisorWithFakeTimers(supervisor)
+  })
+
+  it('probes and kills a wedged backend when a trusted renderer reports a document RPC stall', async () => {
+    vi.stubEnv('ELECTRON_RENDERER_URL', 'http://127.0.0.1:5173/index.html')
+    try {
+      const supervisor = new BackendSupervisor(emptyStore, {
+        role: 'runtime',
+        stallTimeoutMs: 30_000,
+        probeTimeoutMs: 500
+      })
+      const child = state.children[0]
+      emitRuntimeReady(child, 'inc-renderer-stall')
+      const listeners = state.ipcListeners.get(BACKEND_STALL_REPORT)
+      expect(listeners?.size).toBe(1)
+      const trustedSender = {
+        id: 501,
+        isDestroyed: () => false,
+        getType: () => 'window',
+        getURL: () => 'http://127.0.0.1:5173/index.html'
+      }
+      for (const listener of listeners ?? []) {
+        listener({ sender: trustedSender })
+      }
+      await vi.advanceTimersByTimeAsync(499)
+      expect(child.kill).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(child.kill).toHaveBeenCalledTimes(1)
+      await stopSupervisorWithFakeTimers(supervisor)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('does not stall-kill before readiness in runtime role, and kills after readiness', async () => {
+    vi.stubEnv('ELECTRON_RENDERER_URL', 'http://127.0.0.1:5173/index.html')
+    try {
+      const supervisor = new BackendSupervisor(emptyStore, {
+        role: 'runtime',
+        startupProgressTimeoutMs: 30_000,
+        stallTimeoutMs: 1_000,
+        probeTimeoutMs: 500
+      })
+      const child = state.children[0]
+      // Trigger a liveness probe before readiness; it must expire without killing the child.
+      const trustedSender = {
+        id: 502,
+        isDestroyed: () => false,
+        getType: () => 'window',
+        getURL: () => 'http://127.0.0.1:5173/index.html'
+      }
+      for (const listener of state.ipcListeners.get(BACKEND_STALL_REPORT) ?? []) {
+        listener({ sender: trustedSender })
+      }
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(child.kill).not.toHaveBeenCalled()
+
+      emitRuntimeReady(child, 'inc-stall-check')
+      const wedgedCall = supervisor.callControl('claudeUsage:getSummary', {})
+      const rejection = expect(wedgedCall).rejects.toThrow(/disconnected/i)
+      await vi.advanceTimersByTimeAsync(1_500)
+      expect(child.kill).toHaveBeenCalledTimes(1)
+      await rejection
+      await supervisor.stop()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })

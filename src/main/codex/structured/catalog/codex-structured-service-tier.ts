@@ -4,9 +4,9 @@ import {
 } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type {
   AgentSessionFastModeSupport,
-  AgentSessionModelOption,
   AgentSessionOptionChoice
 } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexOpenedThread } from '../threads/codex-structured-thread-open'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
@@ -15,6 +15,18 @@ import { effectiveServiceTier } from '../../../../shared/agent-session/options/r
 import { isFastServiceTier } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 
 export const CODEX_DEFAULT_SERVICE_TIER = 'default'
+
+/** The tier a thread opened with; one that names none reads the user's configured default. */
+export async function openedCodexServiceTier(
+  opened: Pick<CodexOpenedThread, 'serviceTier'>,
+  readConfigured: () => Promise<{ serviceTier?: string | null } | null>
+): Promise<string | undefined> {
+  if (opened.serviceTier !== undefined) {
+    return opened.serviceTier ?? CODEX_DEFAULT_SERVICE_TIER
+  }
+  const configured = await readConfigured()
+  return configured ? (configured.serviceTier ?? CODEX_DEFAULT_SERVICE_TIER) : undefined
+}
 
 function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value : null

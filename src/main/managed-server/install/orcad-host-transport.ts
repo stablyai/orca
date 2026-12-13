@@ -3,14 +3,26 @@ import type { WslOrcadHostTarget } from '../../wsl/orcad/wsl-orcad-host-target'
 import type { RemoteInstallTransport } from './remote-install-transport'
 import type { OrcadLaunchDetach } from './orcad-remote-launch'
 
+/** Host target for in-place local Linux orcad management without SSH or WSL. */
+export type LocalOrcadHostTarget = {
+  readonly kind: 'local'
+  readonly id: string
+  readonly label: string
+}
+
 /** Only id/label have the same meaning across host kinds. */
-export type OrcadHostTarget = SshTarget | WslOrcadHostTarget
+export type OrcadHostTarget = SshTarget | WslOrcadHostTarget | LocalOrcadHostTarget
 
 export function isWslOrcadHostTarget(target: OrcadHostTarget): target is WslOrcadHostTarget {
   return 'kind' in target && target.kind === 'wsl'
 }
 
+export function isLocalOrcadHostTarget(target: OrcadHostTarget): target is LocalOrcadHostTarget {
+  return 'kind' in target && target.kind === 'local'
+}
+
 export type OrcadHostTransport = RemoteInstallTransport & {
+  readonly cleanupTransport?: OrcadHostTransport
   getTarget(): OrcadHostTarget
   /** Absent on SSH, which detaches with nohup. */
   readonly orcadLaunchDetach?: OrcadLaunchDetach
@@ -18,6 +30,10 @@ export type OrcadHostTransport = RemoteInstallTransport & {
   readonly orcadLaunchEnv?: (
     launch: OrcadLaunchEnvRequest
   ) => Promise<readonly OrcadLaunchEnvEntry[]>
+  /** The same host with `signal` also cancelling every command; its cleanup transport stays uncancelled. */
+  readonly withOperationSignal?: (signal: AbortSignal) => OrcadHostTransport
+  /** POSIX transport whose every host command first runs the fence statement. */
+  readonly withCommandFence?: (fence: string) => OrcadHostTransport
 }
 
 /** The slot being launched; entries only its own build understands must check the version. */

@@ -3,9 +3,13 @@ import type {
   AutomationRunStatus
 } from '../../../../../shared/automations/history/automation-run'
 import type { AutomationRunWorkspaceRecord } from './automation-run-view-state'
-import { parseExecutionHostId } from '../../../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 
 export type AutomationRunsDashboardRun = AutomationRunWorkspaceRecord &
   Pick<
@@ -137,7 +141,8 @@ export function filterAutomationRunsDashboardEntries({
   query: string
   hostKeys: readonly string[]
 }): AutomationRunsDashboardEntry[] {
-  const normalizedQuery = query.trim().toLowerCase()
+  // Why: names macOS stores decomposed (NFD) must match a composed query, and vice versa.
+  const search = toComposedSearchQuery(query.trim())
   const selectedHosts = new Set(hostKeys)
   return entries.filter((entry) => {
     if (
@@ -146,10 +151,10 @@ export function filterAutomationRunsDashboardEntries({
     ) {
       return false
     }
-    if (!normalizedQuery) {
+    if (!search.lower) {
       return true
     }
-    return entry.searchText.includes(normalizedQuery)
+    return includesComposedSearchText(entry.searchText, search)
   })
 }
 

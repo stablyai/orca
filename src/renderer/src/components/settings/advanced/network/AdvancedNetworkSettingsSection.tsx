@@ -1,17 +1,18 @@
 import type React from 'react'
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import {
   normalizeProxyBypassRules,
   normalizeProxyUrl,
   PROXY_URL_FAILURE_COPY,
   type ProxyUrlFailureCode
-} from '../../../../../../shared/network-proxy'
+} from '../../../../../../shared/network/network-proxy'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../../store/index'
 import { Button } from '../../../ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../ui/collapsible'
+import { Collapse } from '../../../ui/collapse'
+import { Collapsible, CollapsibleTrigger } from '../../../ui/collapsible'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Textarea } from '../../../ui/textarea'
@@ -281,7 +282,7 @@ export function AdvancedNetworkSettingsSection({
           </Button>
         </CollapsibleTrigger>
         {/* Mounted while closed so a settings jump can find and reveal the proxy fields. */}
-        <CollapsibleContent forceMount className="data-[state=closed]:hidden">
+        <Collapse open={proxyConfigExpanded} keepMounted>
           <div className="mt-2 space-y-4 rounded-md border border-border/60 bg-muted/20 px-3 py-3">
             <div className="space-y-2">
               <Label htmlFor="settings-http-proxy-url">
@@ -365,7 +366,7 @@ export function AdvancedNetworkSettingsSection({
               />
             </div>
           </div>
-        </CollapsibleContent>
+        </Collapse>
       </Collapsible>
     </SearchableSetting>
   )

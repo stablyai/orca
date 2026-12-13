@@ -6,8 +6,13 @@ import {
   type PointerEventHandler,
   type RefObject
 } from 'react'
-import { flushSync } from 'react-dom'
-import { markdownMathSelectionText } from '../../../../../../shared/markdown-math-selection'
+import { createPortal, flushSync } from 'react-dom'
+import {
+  formatNativeChatQuote,
+  nativeChatSelectionText,
+  shadowTreeSelection
+} from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { readNativeChatTranscriptSelection } from '../../selection-quotes/native-chat-transcript-selection'
 import { Clipboard, Copy, Image as ImageIcon, SquareTerminal } from 'lucide-react'
 import {
   DropdownMenu,
@@ -24,16 +29,12 @@ import {
   type NativeChatCopyImage
 } from '../../media/images/native-chat-image-copy'
 import { isMacPlatform } from '../routing/native-chat-shortcut'
-import { formatOptionalPrimaryShortcutLabel } from '@/hooks/useShortcutLabel'
+import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useAppStore } from '@/store'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { findEditablePrimarySelectionPasteTarget } from '@/lib/clipboard/primary-selection/primary-selection-paste'
 import { NativeChatCopyOrcaSessionIdMenuItem } from './NativeChatCopyOrcaSessionIdMenuItem'
 import { NativeChatSelectionQuote } from '../../selection-quotes/NativeChatSelectionQuote'
-import {
-  formatNativeChatQuote,
-  readNativeChatTranscriptSelection
-} from '../../selection-quotes/native-chat-quote-selection'
 import { NativeChatPaneMenuItems } from './NativeChatPaneMenuItems'
 import { NativeChatStructuredPaneMenuItems } from './NativeChatStructuredPaneMenuItems'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
@@ -42,7 +43,8 @@ import { AgentSessionContextCopyMenuItem } from '@/components/terminal-pane/clip
 import {
   noNativeChatContextMenuTarget,
   readNativeChatContextMenuTarget,
-  type NativeChatContextMenuTarget
+  type NativeChatContextMenuTarget,
+  type NativeChatLinkContextResolver
 } from './native-chat-context-menu-target'
 import {
   NativeChatContextMenuTargetItems,
@@ -64,7 +66,7 @@ type NativeChatContextMenuState = {
   returnFocusTo: Element | null
 }
 
-type UseNativeChatContextMenuArgs = {
+export type UseNativeChatContextMenuArgs = {
   rootRef: RefObject<HTMLElement | null>
   composerRef: RefObject<NativeChatComposerHandle | null>
   enabled?: boolean
@@ -83,8 +85,11 @@ type UseNativeChatContextMenuArgs = {
 } & NativeChatContextMenuTargetArgs
 
 export type NativeChatContextMenuTargetArgs = {
-  messageListRef?: RefObject<Pick<NativeChatMessageListHandle, 'messageCopyText'> | null>
-  fileLinkContext?: NativeChatFileLinkContext | null
+  messageListRef?: RefObject<Partial<
+    Pick<NativeChatMessageListHandle, 'messageCopyText' | 'messageReplyBot'>
+  > | null>
+  /** A function resolves per link, for a transcript whose rows come from several workspaces. */
+  fileLinkContext?: NativeChatFileLinkContext | null | NativeChatLinkContextResolver
   rewind?: NativeChatRewindSurface
   onFind?: (returnFocusTo: Element | null) => void
 }
@@ -175,7 +180,8 @@ export function useNativeChatContextMenu({
     hasSelection ||
     state.canPaste ||
     Boolean(target.quoteText ?? target.link ?? target.codeText ?? target.messageText) ||
-    (target.rewindItemId !== null && rewind !== undefined)
+    (target.rewindItemId !== null && rewind !== undefined) ||
+    target.slackPostedItemId !== null
   const hasSessionItems = onFind !== undefined || onHandOff !== undefined || showTerminalPaneActions
   const hasItems =
     hasEditItems || hasSessionItems || chatPane !== undefined || resolveOrcaSessionId !== undefined
@@ -248,14 +254,18 @@ export function useNativeChatContextMenu({
           composerRef={composerRef}
           enabled={enabled && !(state.open && hasItems)}
         />
-        <DropdownMenuTrigger asChild>
-          <button
-            aria-hidden
-            tabIndex={-1}
-            className="pointer-events-none fixed size-px opacity-0"
-            style={{ left: state.point.x, top: state.point.y }}
-          />
-        </DropdownMenuTrigger>
+        {/* Portal to body so viewport-relative clientX/clientY coordinates are unaffected by container-type:size on NativeChatSurface. */}
+        {createPortal(
+          <DropdownMenuTrigger asChild>
+            <button
+              aria-hidden
+              tabIndex={-1}
+              className="pointer-events-none fixed size-px opacity-0"
+              style={{ left: state.point.x, top: state.point.y }}
+            />
+          </DropdownMenuTrigger>,
+          document.body
+        )}
         <DropdownMenuContent
           data-native-chat-context-menu=""
           className="min-w-56"
@@ -319,7 +329,7 @@ export function useNativeChatContextMenu({
                   <SquareTerminal />
                   {t(
                     'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-                    'Continue with Terminal Agent'
+                    'Continue in terminal'
                   )}
                   {shortcutLabel ? (
                     <DropdownMenuShortcut>{shortcutLabel}</DropdownMenuShortcut>
@@ -370,7 +380,13 @@ function keepSelectionThroughMenuPress(event: React.PointerEvent<HTMLElement>): 
 // Native menus act on what was pressed, so a selection the press missed is not offered.
 function menuPointMissesSelection(x: number, y: number): boolean {
   const selection = window.getSelection()
-  const caret = document.caretPositionFromPoint?.(x, y)
+  const shadow = selection ? shadowTreeSelection(selection) : null
+  // Without the shadow root named, the caret resolves to the diff card's host, outside its rows.
+  const caret = document.caretPositionFromPoint?.(
+    x,
+    y,
+    shadow?.host.shadowRoot ? { shadowRoots: [shadow.host.shadowRoot] } : undefined
+  )
   const node = caret?.offsetNode
   // A text control's caret offset counts its value, not DOM children, so it maps to no DOM point.
   if (
@@ -381,7 +397,7 @@ function menuPointMissesSelection(x: number, y: number): boolean {
   ) {
     return false
   }
-  return !selection.getRangeAt(0).isPointInRange(caret.offsetNode, caret.offset)
+  return !(shadow?.range ?? selection.getRangeAt(0)).isPointInRange(caret.offsetNode, caret.offset)
 }
 
 // Why: only Chromium's own menu for a typing target carries the OS spellchecker's suggestions.
@@ -391,6 +407,10 @@ function opensNativeEditableMenu(target: EventTarget | null): boolean {
 
 function getNativeChatSelectedText(root: HTMLElement | null): string {
   const selection = window.getSelection()
+  const shadow = selection ? shadowTreeSelection(selection) : null
+  if (root && shadow) {
+    return root.contains(shadow.host) ? selection!.toString() : ''
+  }
   if (!root || !selection || selection.isCollapsed) {
     return ''
   }
@@ -399,12 +419,9 @@ function getNativeChatSelectedText(root: HTMLElement | null): string {
   if (!nodeBelongsToRoot(anchor, root) || !nodeBelongsToRoot(focus, root)) {
     return ''
   }
-  return markdownMathSelectionText(selection, root) ?? selection.toString()
+  return nativeChatSelectionText(selection, root)
 }
 
 function nodeBelongsToRoot(node: Node | null, root: HTMLElement): boolean {
-  if (!node) {
-    return false
-  }
-  return root.contains(node)
+  return node !== null && root.contains(node)
 }

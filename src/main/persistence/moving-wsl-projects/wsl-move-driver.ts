@@ -11,7 +11,10 @@
  * rebinds it: a manifest taken before Sleep would carry scrollback Sleep then rewrites.
  */
 import type { WslMoveRequest, WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveCutover } from '../../../shared/wsl-move/wsl-move-cutover'
+import type {
+  WslMoveCutover,
+  WslMoveFocusBeforePause
+} from '../../../shared/wsl-move/wsl-move-cutover'
 import {
   removeWslMoveCutover,
   writeWslMoveCutover
@@ -23,7 +26,8 @@ import {
   daemonHistoryLeafOf,
   type WslMoveSleptScrollback
 } from './terminal-state/wsl-move-slept-scrollback'
-import { reportWslMoveRunEnd } from './execution/wsl-move-driver-run-end'
+import { reportWslMoveRunEnd, wslMoveFocusInScope } from './execution/wsl-move-driver-run-end'
+import { wslMoveQuiesceRefusal } from './quiescence/wsl-move-pause-refusal'
 import {
   exportRequestOf,
   isWslMoveScopeChanged,
@@ -40,7 +44,7 @@ import {
   wslMoveCopyBytes
 } from './execution/wsl-move-driver-transfer'
 import { pauseWslMoveScope } from './execution/wsl-move-driver-pause'
-import { quiesceWslMove, type WslMoveQuiesceRefusalReason } from './quiescence/wsl-move-quiesce'
+import { quiesceWslMove } from './quiescence/wsl-move-quiesce'
 import { finishWslMove as finish } from './execution/wsl-move-driver-finish'
 import { resetWslMoveToZero } from './cutover-recovery/wsl-move-reset'
 import {
@@ -53,6 +57,8 @@ import {
   holdWslMoveWindowWritesForCommit,
   settleWslMoveWindowWriteHoldForCommit
 } from './quiescence/wsl-move-window-write-hold'
+
+import { runAsWslBridgeMove } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 
 class WslMoveStop extends Error {}
 
@@ -71,15 +77,25 @@ export async function moveProjectsToWslHost(
   }
   const migrationId = deps.newMigrationId()
   running.migrationId = migrationId
+  let pausedFocus: WslMoveFocusBeforePause | null = null
   // Anything unforeseen: back to zero without the host, which never resets a possible commit.
-  return reportWslMoveRunEnd(deps, request.distro, (tracked) =>
-    runMove(tracked, request, migrationId, running)
-      .catch((error: unknown) => putBack(tracked, null, migrationId, describe(error)))
-      .finally(() => {
-        releaseWslMoveRun(request.distro, running)
-        // Committed runs settled it in `finish`; any other end leaves the window as it was.
-        settleWslMoveWindowWriteHoldForCommit(false)
-      })
+  // The run may read a bridge project that is offline (slice 10): moving it is the way out.
+  return runAsWslBridgeMove(() =>
+    reportWslMoveRunEnd(
+      deps,
+      request.distro,
+      (tracked) =>
+        runMove(tracked, request, migrationId, running, (focus) => {
+          pausedFocus = focus
+        })
+          .catch((error: unknown) => putBack(tracked, null, migrationId, describe(error)))
+          .finally(() => {
+            releaseWslMoveRun(request.distro, running)
+            // Committed runs settled it in `finish`; any other end leaves the window as it was.
+            settleWslMoveWindowWriteHoldForCommit(false)
+          }),
+      () => pausedFocus
+    )
   )
 }
 
@@ -87,13 +103,22 @@ async function runMove(
   deps: WslMoveDriverDeps,
   request: WslMoveRequest,
   migrationId: string,
-  running: RunningWslMove
+  running: RunningWslMove,
+  onPausing: (focus: WslMoveFocusBeforePause | null) => void = () => {}
 ): Promise<WslMoveResult> {
   const { signal } = running.controller
   const { distro } = request
   deps.progress({ distro, step: 'preparing' })
   const startedAt = deps.now()
-  const prepared = await prepareWslMove(deps, request, migrationId, startedAt, 'finish-now')
+  // The start re-reads the mapped drives and refuses if they moved since the preview showed them.
+  const prepared = await prepareWslMove(
+    deps,
+    request,
+    migrationId,
+    startedAt,
+    'finish-now',
+    request.mappedDrives ?? []
+  )
   if ('outcome' in prepared) {
     return prepared
   }
@@ -105,6 +130,9 @@ async function runMove(
   }
   const { host, scope } = prepared
   deps.progress({ distro, step: 'pausing-terminals', migrationId })
+  // Before the pause: sleeping the active workspace clears the focus the rewrite moves to the host.
+  const focusBeforePause = deps.sessionFocus()
+  onPausing(wslMoveFocusInScope(focusBeforePause, scope.workspaceIds))
   const paused = await pauseWslMoveScope(deps, scope, request.sleptPanes)
   if ('outcome' in paused) {
     return paused
@@ -116,10 +144,18 @@ async function runMove(
     distro,
     migrationId,
     scope.workspaceIds,
-    request.sleptPanes
+    request.sleptPanes,
+    prepared.plan.mappedDrives
   )
   try {
-    const journaled = await journalSleptWslMove(deps, prepared, migrationId, startedAt, slept)
+    const journaled = await journalSleptWslMove(
+      deps,
+      prepared,
+      migrationId,
+      startedAt,
+      slept,
+      focusBeforePause
+    )
     if ('outcome' in journaled) {
       return journaled
     }
@@ -143,17 +179,15 @@ async function runMove(
       if (!quiesced.fenceLifted) {
         return await putBack(deps, host, migrationId, `pause:${quiesced.reason}`)
       }
-      return quiesced.reason === 'terminals-blocked'
-        ? refusal('wsl_move_terminals_blocked', { blockers: quiesced.blockers ?? [] })
-        : refusal('wsl_move_pause_failed', {
-            detail: pauseDetail(quiesced.reason, quiesced.detail)
-          })
+      return wslMoveQuiesceRefusal(quiesced)
     }
-    try {
-      return await moveQuiesced(deps, host, quiesced.cutover, prepared, running, slept)
-    } catch (error) {
-      return await putBack(deps, host, migrationId, describe(error))
-    }
+    const result = await moveQuiesced(deps, host, quiesced.cutover, prepared, running, slept).catch(
+      (error: unknown) => putBack(deps, host, migrationId, describe(error))
+    )
+    // The projects the preview showed that this start left say why in the result.
+    return result.outcome === 'moved' && prepared.droppedForDrives
+      ? { ...result, droppedForMappedDrives: prepared.droppedForDrives }
+      : result
   } finally {
     slept.dispose()
   }
@@ -241,6 +275,7 @@ async function proveStillExited(
 ): Promise<void> {
   const proof = await deps.quiesce.proveExited({
     distro: quiesced.manifest.source.distro,
+    mappedDrives: quiesced.mappedDrives ?? [],
     workspaceKeys: prepared.scope.workspaceKeys,
     sessionIds: new Set(quiesced.provenExitedSessionIds)
   })
@@ -284,10 +319,6 @@ async function putBack(
     return refusal('wsl_move_pause_failed', { detail })
   }
   return { outcome: 'reset', migrationId, detail }
-}
-
-function pauseDetail(reason: WslMoveQuiesceRefusalReason, detail: string | undefined): string {
-  return detail ? `${reason}: ${detail}` : reason
 }
 
 function describe(error: unknown): string {

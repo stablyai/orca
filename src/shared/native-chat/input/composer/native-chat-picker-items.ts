@@ -1,8 +1,16 @@
 import type { DiscoveredSkill, SkillSourceKind } from '../../../skills/discovery/skills'
-import * as reportedSkills from '../../native-chat-reported-skill'
+import * as reportedSkills from './native-chat-reported-skill'
 import type * as Commands from '../commands/native-chat-slash-commands'
-import { stripUnsafeDisplayCharacters } from '../../../display-text-safety'
-import { compareBaseSensitivityLocaleText } from '../../../locale-text-collators'
+import { stripUnsafeDisplayCharacters } from '../../../text/display-text-safety'
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
+import {
+  compareDiscoveredSkills,
+  comparePickerSkills,
+  compareRankedPickerEntries,
+  limitSkillsAcrossScopes
+} from './native-chat-picker-skill-selection'
+import { getMatchRank } from './native-chat-picker-match-rank'
+import { toComposedSearchQuery } from '../../../quick-open/quick-open-path-search'
 
 export type NativeChatPickerItem =
   | {
@@ -14,6 +22,7 @@ export type NativeChatPickerItem =
       description?: string
       /** How the provider says the command is invoked, e.g. `<objective>`. */
       argumentHint?: string
+      aliases?: readonly string[]
       skillCollision: boolean
       orcaOwned?: true
       /** The provider reported this as its built-in command. */
@@ -32,6 +41,8 @@ export type NativeChatPickerItem =
       path?: string
       /** Distinguishes same-named reported files independently of description or scanner scope. */
       location?: string
+      /** Shown with this reason instead of its description; picking it does nothing. */
+      unavailableReason?: string
     }
 
 export type NativeChatSkillDiscoverySnapshot = {
@@ -68,13 +79,8 @@ function normalizedDescription(description: string | null | undefined): string {
   return description?.replace(/\s+/g, ' ').trim() ?? ''
 }
 
-const PICKER_RESULT_LIMIT = 50
-const SCOPE_PRIORITY: Record<SkillSourceKind, number> = {
-  repo: 0,
-  home: 1,
-  bundled: 2,
-  plugin: 3
-}
+const COMMAND_RESULT_LIMIT = 50
+const SKILL_RESULT_LIMIT = 500
 
 export function buildNativeChatPickerItems(
   commands: readonly Commands.SlashCommandSuggestion[],
@@ -82,8 +88,8 @@ export function buildNativeChatPickerItems(
   query: string,
   skillSigil: '/' | '$',
   sessionSkills?: readonly Commands.NativeChatSessionSkill[],
-  /** Rows kept per group; a caller that needs every skill passes Infinity. */
-  limit = PICKER_RESULT_LIMIT,
+  /** Override both group limits; a caller that needs every skill passes Infinity. */
+  limit?: number,
   /** `$` matches skill names only, so a shell word like `$CODEX_HOME` never hits a description. */
   trigger: '/' | '$' = '/',
   commandAvailable?: (name: string) => boolean
@@ -124,6 +130,7 @@ export function buildNativeChatPickerItems(
         argumentHint: command.argumentHint
           ? sanitizePickerText(command.argumentHint, 80)
           : undefined,
+        ...(command.aliases ? { aliases: command.aliases } : {}),
         skillCollision: sharedSigil && !command.orcaOwned && skillNames.has(command.name),
         ...(command.orcaOwned ? { orcaOwned: true as const } : {}),
         ...(command.builtin ? { builtin: true as const } : {})
@@ -139,7 +146,11 @@ export function buildNativeChatPickerItems(
     query,
     trigger === '/'
   )
-  return [...commandItems.slice(0, limit), ...skillItems.slice(0, limit)]
+  const skillLimit = limit ?? SKILL_RESULT_LIMIT
+  return [
+    ...commandItems.slice(0, limit ?? COMMAND_RESULT_LIMIT),
+    ...(query ? skillItems.slice(0, skillLimit) : limitSkillsAcrossScopes(skillItems, skillLimit))
+  ]
 }
 
 function mergeNativeChatSkills(
@@ -241,10 +252,11 @@ function rankItems<T extends NativeChatPickerItem>(
   if (!query) {
     return entries.map((entry) => entry.item)
   }
+  const searchQuery = toComposedSearchQuery(query)
   return entries
-    .map((entry) => ({ ...entry, rank: getMatchRank(entry.item, query, matchDescriptions) }))
+    .map((entry) => ({ ...entry, rank: getMatchRank(entry.item, searchQuery, matchDescriptions) }))
     .filter((entry) => entry.rank !== null)
-    .sort((a, b) => a.rank! - b.rank! || a.stableOrder - b.stableOrder)
+    .sort(compareRankedPickerEntries)
     .map((entry) => entry.item)
 }
 
@@ -254,10 +266,13 @@ export function preferredNativeChatPickerIndex(
   items: readonly NativeChatPickerItem[],
   query: string
 ): number {
+  const searchQuery = toComposedSearchQuery(query)
   let bestIndex = 0
   let bestRank = Number.POSITIVE_INFINITY
   for (let index = 0; index < items.length; index += 1) {
-    const rank = getMatchRank(items[index], query, true)
+    const item = items[index]
+    const rank =
+      item.kind === 'skill' && item.unavailableReason ? null : getMatchRank(item, searchQuery, true)
     if (rank !== null && rank < bestRank) {
       bestRank = rank
       bestIndex = index
@@ -266,70 +281,6 @@ export function preferredNativeChatPickerIndex(
   return bestIndex
 }
 
-function getMatchRank(
-  item: Pick<NativeChatPickerItem, 'name' | 'description'>,
-  query: string,
-  matchDescriptions: boolean
-): number | null {
-  const normalizedQuery = query.toLowerCase()
-  const name = item.name.toLowerCase()
-  if (name === normalizedQuery) {
-    return 0
-  }
-  if (name.startsWith(normalizedQuery)) {
-    return 1
-  }
-  if (name.includes(normalizedQuery)) {
-    return 2
-  }
-  if (isSubsequence(normalizedQuery, name)) {
-    return 3
-  }
-  if (matchDescriptions && item.description?.toLowerCase().includes(normalizedQuery)) {
-    return 4
-  }
-  return null
-}
-
-function isSubsequence(query: string, value: string): boolean {
-  let queryIndex = 0
-  for (const character of value) {
-    if (character === query[queryIndex]) {
-      queryIndex += 1
-    }
-    if (queryIndex === query.length) {
-      return true
-    }
-  }
-  return false
-}
-
 function sanitizePickerText(value: string, maxLength: number): string {
-  return stripUnsafeDisplayCharacters(value).slice(0, maxLength)
-}
-
-function compareDiscoveredSkills(a: DiscoveredSkill, b: DiscoveredSkill): number {
-  return (
-    SCOPE_PRIORITY[a.sourceKind] - SCOPE_PRIORITY[b.sourceKind] ||
-    compareBaseSensitivityLocaleText(a.name, b.name) ||
-    a.skillFilePath.localeCompare(b.skillFilePath)
-  )
-}
-
-// Unlocated reported skills remain invocable but lack description/scope for ranking; sort last.
-const UNLOCATED_SCOPE_PRIORITY = Object.keys(SCOPE_PRIORITY).length
-
-function skillScopePriority(item: Extract<NativeChatPickerItem, { kind: 'skill' }>): number {
-  const sourceKind = item.sources[0]?.sourceKind
-  return sourceKind === undefined ? UNLOCATED_SCOPE_PRIORITY : SCOPE_PRIORITY[sourceKind]
-}
-
-function comparePickerSkills(
-  a: Extract<NativeChatPickerItem, { kind: 'skill' }>,
-  b: Extract<NativeChatPickerItem, { kind: 'skill' }>
-): number {
-  return (
-    skillScopePriority(a) - skillScopePriority(b) ||
-    compareBaseSensitivityLocaleText(a.name, b.name)
-  )
+  return sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(value), maxLength)
 }

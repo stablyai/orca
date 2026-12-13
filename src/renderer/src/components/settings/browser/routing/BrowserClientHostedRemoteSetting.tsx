@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { BROWSER_CLIENT_HOSTED_REMOTE_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
@@ -7,6 +7,7 @@ import {
   getBrowserClientHostedRemoteDescription,
   getBrowserClientHostedRemoteTitle
 } from './browser-client-hosted-remote-copy'
+import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
 
 type BrowserClientHostedRemoteSettingProps = {
   settings: Pick<GlobalSettings, 'browserClientHostedRemoteEnabled'>
@@ -26,18 +27,7 @@ export function BrowserClientHostedRemoteSetting({
       id={BROWSER_CLIENT_HOSTED_REMOTE_SETTINGS_TARGET_ID}
       title={title}
       description={description}
-      keywords={[
-        'browser',
-        'remote',
-        'client',
-        'host',
-        'hosted',
-        'desktop',
-        'webview',
-        'placement',
-        'render',
-        'stream'
-      ]}
+      keywords={getBrowserPaneSettingKeywords('clientHostedRemote')}
     >
       <SettingsRow
         label={title}

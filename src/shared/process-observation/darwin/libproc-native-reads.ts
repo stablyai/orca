@@ -3,7 +3,7 @@ import {
   createSettleNotifier,
   monotonicNow,
   type Settled
-} from '../../deadline-settle-notifier'
+} from '../../concurrency/deadline-settle-notifier'
 import type { LibprocAddon, LibprocProcessRow, LibprocQuery } from './libproc-addon'
 
 type NativeRead = {
@@ -157,13 +157,4 @@ export async function readFreshNativeTable(
     }
     return settled.value
   }
-}
-
-export function resetNativeReadsForTests(): void {
-  sharedReads.clear()
-  slotWaiters.clear()
-  outstandingReads = 0
-  poolStalled = false
-  consecutiveRejections = 0
-  unhealthyUntil = Number.NEGATIVE_INFINITY
 }

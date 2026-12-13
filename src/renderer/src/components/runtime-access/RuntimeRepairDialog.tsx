@@ -29,18 +29,20 @@ type RuntimeRepairDialogProps = {
   onOpenChange: (open: boolean) => void
   environmentId: string
   name: string
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 export function RuntimeRepairDialog({
   open,
   onOpenChange,
   environmentId,
-  name
+  name,
+  onCloseAutoFocus
 }: RuntimeRepairDialogProps): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
         {/* Unmount form content on close so reopening starts with an empty link. */}
         <RuntimeRepairForm
           environmentId={environmentId}

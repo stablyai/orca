@@ -4,8 +4,8 @@ import {
   useAppStateValue
 } from '@/store/retained-views/app-state-view'
 import { useCallback, useEffect, useMemo } from 'react'
-import type { Tab } from '../../../../../shared/tab-types'
-import { isAgentSessionConversationName } from '../../../../../shared/agent-session/agent-session-conversation-name'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { isAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type {
   AgentSessionNamingError,
   AgentSessionConversationName
@@ -18,7 +18,7 @@ import {
   getStructuredAgentSessionStatusFeed,
   type StructuredAgentSessionStatusFeedOwner
 } from '../status/structured-agent-session-status-feed'
-import { agentSessionShownName } from '../../../../../shared/agent-session/agent-session-fork-name'
+import { agentSessionShownName } from '../../../../../shared/agent-session/conversation-naming/agent-session-fork-name'
 import {
   structuredChatForkSourceId,
   structuredChatForkSourceSavedName,
@@ -28,9 +28,9 @@ import {
 const noSubscription = (): (() => void) => () => {}
 
 /**
- * The owning host's saved name for one native chat, read from that host's status feed. The feed
- * keeps a closed chat's summary, so the name outlives tabs and Vault results; null while unnamed,
- * unpublished, or from a host that predates the field.
+ * The owning host's saved name for one native chat, read from that host's status feed. Its naming
+ * snapshot carries every saved chat's name, so the name outlives tabs and Vault results; null while
+ * unnamed, unpublished, or from a host that predates the field.
  */
 export function useStructuredConversationName(
   executionHostId: string | null | undefined,
@@ -44,6 +44,8 @@ export type StructuredChatNaming = Readonly<{
   name: string | null
   /** The chat this one was forked from; null when it is not a fork or its host predates the mark. */
   forkSourceId: string | null
+  /** True when the host's saved name came from an explicit user rename. */
+  userNamed: boolean
 }>
 
 /** The chat's shown name and fork mark. Reads its source only for an older fork's title, so a plain
@@ -64,7 +66,8 @@ export function useStructuredChatNaming(
     const shown = note ? agentSessionShownName(note, sourceSavedName ?? undefined) : null
     return {
       name: isAgentSessionConversationName(shown) ? shown : null,
-      forkSourceId: structuredChatForkSourceId(note ?? undefined)
+      forkSourceId: structuredChatForkSourceId(note ?? undefined),
+      userNamed: note?.conversationNameSource === 'user'
     }
   }, [note, sourceSavedName])
 }

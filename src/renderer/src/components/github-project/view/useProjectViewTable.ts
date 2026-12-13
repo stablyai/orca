@@ -2,7 +2,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useGitHubTaskProjectTable } from '@/hooks/useGitHubTaskItems'
+import { useGitHubTaskProjectTable } from '@/lib/work-items/github/useGitHubTaskItems'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { projectViewCacheKey, projectViewSourceScope } from '@/store/github/cache/cache-identity'
@@ -28,6 +28,7 @@ import {
   type CachedVisibleProjectTable
 } from './project-visible-table-cache'
 import { useRepoSlugIndex } from '@/lib/workspace/catalog/repo-slug-index'
+import { appStoreActions } from '@/store/actions'
 
 export function useProjectViewTable(
   selectedRepoIds: ReadonlySet<string>,
@@ -35,7 +36,7 @@ export function useProjectViewTable(
 ) {
   const settings = useAppStore((state) => state.settings)
   const projectViewCache = useAppStore((state) => state.projectViewCache)
-  const fetchProjectViewTable = useAppStore((state) => state.fetchProjectViewTable)
+  const fetchProjectViewTable = appStoreActions.fetchProjectViewTable
   const activeProject = settings?.githubProjects?.activeProject ?? null
   const lastViewByProject = settings?.githubProjects?.lastViewByProject ?? {}
   const { lookupSlugMatches, ready: slugIndexReady } = useRepoSlugIndex()

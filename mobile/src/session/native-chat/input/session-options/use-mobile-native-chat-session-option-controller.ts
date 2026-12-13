@@ -1,12 +1,11 @@
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileNativeChatModelDiscovery } from './use-mobile-native-chat-model-discovery'
-import { writeMobileNativeChatSessionOptions } from './mobile-native-chat-session-option-persistence'
 import { getAgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/agent-session-option-catalog'
 import type { AgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/agent-session-conversation-command'
+import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import { useCallback, useMemo } from 'react'
+import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type {
-  NativeChatSessionOptionSettingsMutation,
   SessionOptionDescriptor,
   SessionOptionValue,
   SessionOptionsSurface
@@ -32,8 +31,8 @@ export function useMobileNativeChatSessionOptionController(args: {
   hostId: string
   isTabChatView: (tabId: string) => boolean
   isWorking: boolean
-  reportedModel: string | null
-  modelSwitchCommand?: string
+  /** The terminal agent's status row: its model, live effort and session, as desktop reads them. */
+  reportedStatus?: Pick<AgentStatusEntry, 'model' | 'modelSwitchCommand' | 'providerSession'> | null
   structured: {
     optionSurface?: SessionOptionsSurface
     conversationCommands?: readonly AgentSessionConversationCommand[]
@@ -60,7 +59,7 @@ export function useMobileNativeChatSessionOptionController(args: {
     hostId,
     isTabChatView,
     isWorking,
-    reportedModel,
+    reportedStatus,
     structured,
     toggleTabChatView,
     worktreeId
@@ -91,23 +90,16 @@ export function useMobileNativeChatSessionOptionController(args: {
       agent !== null &&
       isAuthoritativeListing(getAgentSessionOptionCatalog(agent))
   })
-  const writeSettings = useCallback(
-    (mutation: NativeChatSessionOptionSettingsMutation) => {
-      if (client) {
-        void writeMobileNativeChatSessionOptions(client, mutation)
-      }
-    },
-    [client]
-  )
   const sessionOptions = useMobileNativeChatSessionOptions({
     discoveredModels,
-    modelSwitchCommand: args.modelSwitchCommand,
+    modelSwitchCommand: reportedStatus?.modelSwitchCommand,
     agent: activeChatStructured ? null : agent,
     scopeKey: mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId),
-    reportedModel,
+    reportedModel: reportedStatus?.model ?? null,
+    reportedEffort: reportedStatus?.providerSession?.effort,
+    reportingSessionId: reportedStatus?.providerSession?.id,
     dispatchCommand,
-    onAgentPicker: handleAgentPicker,
-    writeSettings
+    onAgentPicker: handleAgentPicker
   })
   // Kept with nothing to pick (OMP lists no models): the "/" menu reads the chat's commands from it.
   const structuredController = useMemo<MobileNativeChatSessionOptionsController | null>(

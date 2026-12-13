@@ -1,0 +1,111 @@
+import type { AppState } from '../../../store/types'
+import { isDecorativeAgentTitleFrameChange } from '../../../../../shared/agent-status/title/agent-decorative-title-signature'
+import { createWorktreeTabBucketProjection } from '../tabs/worktree-tab-bucket-projection'
+import { readRecordChanges } from '../../../store/record-transitions/keyed-record-change-reads'
+import type { Keyed } from '../../../store/record-transitions/keyed-record-transitions'
+
+// Title changes only: the rest of a tab feeds other saved fields (layouts, reconnect, groups).
+const TERMINAL_TAB_TITLE_KEYS: ReadonlySet<string> = new Set([
+  'title',
+  'defaultTitle',
+  'generatedTitle'
+])
+const UNIFIED_TAB_LABEL_KEYS: ReadonlySet<string> = new Set(['label', 'generatedLabel'])
+
+type TabBuckets = Readonly<Record<string, readonly { id: string }[]>>
+
+export type TitleChangeScope = Set<string>
+
+function onlyKeysChanged(
+  previous: readonly { id: string }[],
+  next: readonly { id: string }[],
+  allowed: ReadonlySet<string>
+): boolean {
+  if (previous.length !== next.length) {
+    return false
+  }
+  return next.every((tab, index) => {
+    const before: Record<string, unknown> = previous[index] ?? {}
+    const after: Record<string, unknown> = tab
+    if (before === after) {
+      return true
+    }
+    if (before.id !== after.id) {
+      return false
+    }
+    for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      if (before[key] !== after[key] && !allowed.has(key)) {
+        return false
+      }
+    }
+    return true
+  })
+}
+
+export function changedTitleBuckets(
+  tabs: 'terminal' | 'unified',
+  previous: TabBuckets | null,
+  next: TabBuckets,
+  previousSource: Keyed | null,
+  nextSource: Keyed
+): TitleChangeScope | 'whole' {
+  if (!previous || !previousSource) {
+    return 'whole'
+  }
+  const allowed = tabs === 'terminal' ? TERMINAL_TAB_TITLE_KEYS : UNIFIED_TAB_LABEL_KEYS
+  const changes = readRecordChanges(nextSource, previousSource)
+  if (changes?.kind !== 'addressed' || changes.added.length > 0 || changes.deleted.size > 0) {
+    return 'whole'
+  }
+  const worktreeIds = new Set<string>()
+  for (const worktreeId of changes.keys) {
+    const before = previous[worktreeId]
+    const after = next[worktreeId]
+    if (before === after) {
+      continue
+    }
+    if (!before || !after || !onlyKeysChanged(before, after, allowed)) {
+      return 'whole'
+    }
+    worktreeIds.add(worktreeId)
+  }
+  return worktreeIds.size > 0 ? worktreeIds : 'whole'
+}
+
+type TabsByWorktree = AppState['tabsByWorktree']
+type TerminalTab = TabsByWorktree[string][number]
+type UnifiedTabsByWorktree = AppState['unifiedTabsByWorktree']
+type UnifiedTab = UnifiedTabsByWorktree[string][number]
+
+function changedOutsideTitle(
+  previous: Record<string, unknown>,
+  next: Record<string, unknown>,
+  ignored: readonly string[]
+): boolean {
+  return [...Object.keys(previous), ...Object.keys(next)].some(
+    (key) => !ignored.includes(key) && previous[key] !== next[key]
+  )
+}
+
+export function createTerminalSessionTabsProjection() {
+  return createWorktreeTabBucketProjection<TerminalTab, TerminalTab>({
+    projectTab: (tab) => tab,
+    isSameProjectedTab: (prev, next) =>
+      prev === next ||
+      (!changedOutsideTitle(prev, next, ['title', 'pendingActivationSpawn', 'recovery']) &&
+        (prev.title === next.title || isDecorativeAgentTitleFrameChange(prev.title, next.title)))
+  })
+}
+
+export function createUnifiedSessionTabsProjection() {
+  return createWorktreeTabBucketProjection<UnifiedTab, UnifiedTab>({
+    projectTab: (tab) => tab,
+    isSameProjectedTab: (prev, next) =>
+      prev === next ||
+      (!changedOutsideTitle(prev, next, ['label']) &&
+        (prev.label === next.label ||
+          (prev.contentType === 'terminal' &&
+            next.contentType === 'terminal' &&
+            isDecorativeAgentTitleFrameChange(prev.label, next.label))))
+  })
+}

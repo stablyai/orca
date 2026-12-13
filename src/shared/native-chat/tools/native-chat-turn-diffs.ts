@@ -29,6 +29,8 @@ export type NativeChatTurnDiffFile = {
   added: number
   removed: number
   truncated: boolean
+  /** The turn's last edit removed the file, so there is nothing left to open. */
+  deleted: boolean
   target: NativeChatDiffTarget
   edits: NativeChatTurnDiffEdit[]
 }
@@ -52,7 +54,9 @@ export function nativeChatTurnDiffs(
   turnKeys: readonly (string | undefined)[],
   subagentSectionsOf?: ReadonlyMap<string, readonly string[]>,
   /** A turn only partly loaded, whose totals would read as the whole turn's. */
-  partialTurnKey?: string
+  partialTurnKey?: string,
+  /** One key per file however an edit spells its path (relative or absolute); the raw path without it. */
+  fileKey: (path: string) => string = (path) => path
 ): Map<string, NativeChatTurnDiff> {
   const turns = new Map<string, Map<string, NativeChatTurnDiffFile>>()
   let editOrder = 0
@@ -69,11 +73,12 @@ export function nativeChatTurnDiffs(
         turns.set(turnKey, files)
       }
       for (const [fileIndex, file] of edit.files.entries()) {
-        const previous = files.get(file.path)
-        const renamed =
-          file.oldPath && file.oldPath !== file.path ? files.get(file.oldPath) : undefined
+        const key = fileKey(file.path)
+        const oldKey = file.oldPath ? fileKey(file.oldPath) : key
+        const previous = files.get(key)
+        const renamed = oldKey !== key ? files.get(oldKey) : undefined
         if (renamed) {
-          files.delete(renamed.path)
+          files.delete(oldKey)
         }
         const target: NativeChatDiffTarget = {
           messageId: message.id,
@@ -87,6 +92,7 @@ export function nativeChatTurnDiffs(
             added: 0,
             removed: 0,
             truncated: false,
+            deleted: false,
             target,
             edits: []
           }
@@ -101,9 +107,10 @@ export function nativeChatTurnDiffs(
         entry.added += file.added
         entry.removed += file.removed
         entry.truncated ||= file.truncated
+        entry.deleted = file.changeKind === 'deleted'
         entry.target = target
         entry.edits.push({ call, result: edit.result, fileIndex, target, order: editOrder++ })
-        files.set(file.path, entry)
+        files.set(key, entry)
       }
     }
   }

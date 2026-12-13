@@ -6,15 +6,17 @@ import {
 } from '../../../../../src/shared/github/checks/checks-detail-polling-policy'
 import type { PRCheckDetail } from '../../../../../src/shared/github/checks/check-types'
 import type { PRInfo } from '../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { PRAutoRefreshCadence } from '../../../../../src/shared/review-refresh-policy'
+import type { PRAutoRefreshCadence } from '../../../../../src/shared/source-control/hosted-review/review-refresh-policy'
 import { useHostQuery } from '../../../query/host-query'
 import {
   NO_SOURCE_CONTROL_SETTINGS_INPUT,
   sourceControlSettingsQuery
 } from '../../settings/mobile-source-control-settings'
 import {
+  gitlabMrChecksQuery,
   NO_BRANCH,
   NO_CHECKS,
+  NO_GITLAB_MR,
   NO_PR,
   prBranchReviewQuery,
   prChecksQuery,
@@ -22,6 +24,7 @@ import {
   type PrQueryScope
 } from './mobile-pr-queries'
 import { prSidebarResourceKey, type PrSidebarState } from './mobile-pr-sidebar-state'
+import { usePrCommentPolling } from './comments/pr-comment-polling'
 
 /** What is on screen: nothing to keep fresh, the PR and its checks, or its comments too. */
 export type PrTabLive = false | 'checks' | 'details'
@@ -31,6 +34,7 @@ type Input = {
   state: PrSidebarState
   live: PrTabLive
   connected: boolean
+  hasPendingCommentWrites?: () => boolean
 }
 
 type Cadence = {
@@ -48,6 +52,7 @@ const FIRST_BACKOFF_MS = 60_000
 const REVALIDATION_RETRY_FLOOR_MS = 10_000
 const NO_HOST = { hostId: '', client: null }
 const NO_TARGET = { exec: 'local' as const }
+const noPendingWrites = () => false
 
 function freshCadence(resource: string | null): Cadence {
   return {
@@ -111,7 +116,13 @@ export function pollDelayMs(
 // changes and up to 15 min on failures, stopping once a merged PR's checks settle. It runs only while
 // the PR is on screen, its route is focused, the host is connected and the app is in the foreground
 // (TanStack's focus manager pauses intervals in the background). Elsewhere details follow the PR's updatedAt.
-export function useMobilePrPolling({ queries, state, live, connected }: Input): {
+export function useMobilePrPolling({
+  queries,
+  state,
+  live,
+  connected,
+  hasPendingCommentWrites = noPendingWrites
+}: Input): {
   /** Polling is running for an open PR, so the screen can say "Live" instead of offering Refresh. */
   polling: boolean
 } {
@@ -128,7 +139,11 @@ export function useMobilePrPolling({ queries, state, live, connected }: Input): 
   const target = queries?.target ?? NO_TARGET
 
   // Each PR incarnation starts its own cadence, so a read for the last one cannot steer this one's.
-  const resource = pr ? prSidebarResourceKey(pr) : null
+  const isGitLab = state.kind === 'ready' && state.data.provider === 'gitlab'
+  const resource =
+    state.kind === 'ready'
+      ? prSidebarResourceKey(state.data.pr, state.data.provider, state.data.gitlabProject)
+      : null
   const [cadence, setCadence] = useState(() => freshCadence(resource))
   const current = cadence.resource === resource ? cadence : freshCadence(resource)
   const prState = pr?.state
@@ -155,19 +170,40 @@ export function useMobilePrPolling({ queries, state, live, connected }: Input): 
         : refetchInterval
   })
   const checksRead = useHostQuery(prChecksQuery, host, target, queries?.checksInput ?? NO_CHECKS, {
-    enabled: running && queries?.checksInput != null,
+    enabled: running && !isGitLab && queries?.checksInput != null,
     refetchInterval
   })
-  // Thread resolution and comment edits leave the PR's updatedAt alone, so open Comments polls its details too.
-  const pollDetails = running && live === 'details' && queries?.detailsInput != null
+  // Poll GitLab's lightweight checks query (skips diffs/approvals/reviewers); pause while the superset details query is fetching.
+  const gitlabChecksRead = useHostQuery(
+    gitlabMrChecksQuery,
+    host,
+    target,
+    queries?.gitlabDetailsInput ?? NO_GITLAB_MR,
+    {
+      enabled:
+        running &&
+        isGitLab &&
+        queries?.gitlabDetailsInput != null &&
+        !queries.gitlabDetailsFetching,
+      refetchInterval
+    }
+  )
+  const showComments = running && !isGitLab && live === 'details' && queries?.detailsInput != null
   useHostQuery(prDetailsQuery, host, target, queries?.detailsInput ?? NO_PR, {
-    enabled: pollDetails,
-    refetchInterval: pollDetails ? refetchInterval : false
+    enabled: showComments
   })
+  // Thread resolution and comment edits can leave the PR's updatedAt alone.
+  usePrCommentPolling(
+    host,
+    target,
+    queries?.detailsInput ?? NO_PR,
+    showComments ? refetchInterval : false,
+    hasPendingCommentWrites
+  )
   const next = stepCadence(current, {
-    data: checksRead.data,
-    dataAt: checksRead.dataUpdatedAt,
-    errorAt: checksRead.errorUpdatedAt
+    data: isGitLab ? gitlabChecksRead.data?.checks : checksRead.data,
+    dataAt: isGitLab ? gitlabChecksRead.dataUpdatedAt : checksRead.dataUpdatedAt,
+    errorAt: isGitLab ? gitlabChecksRead.errorUpdatedAt : checksRead.errorUpdatedAt
   })
   if (next !== cadence) {
     setCadence(next)

@@ -1,12 +1,51 @@
 import type { AgentSessionStatusEvent } from '../../../../shared/agent-session/agent-session-wire'
-import type { StructuredAgentSessionStatusSubscriber } from './structured-agent-session-status-feed-deps'
+import type {
+  RemovedStatusSession,
+  StructuredAgentSessionStatusSubscriber
+} from './structured-agent-session-status-feed-deps'
+
+/** How many removed sessions a new reader is told of; older ones stay only on readers offline since. */
+const RECENTLY_REMOVED_STATUS_MAX = 256
 
 export class StructuredAgentSessionStatusSubscriptions {
   private readonly subscribers = new Map<string, StructuredAgentSessionStatusSubscriber>()
+  // Snapshots merge into what a reader kept, so one offline at a removal learns of it on its return.
+  // In memory only: a reader offline across a host restart keeps the stale row until it reloads.
+  private readonly recentlyRemoved = new Map<string, RemovedStatusSession>()
 
   add(subscriber: StructuredAgentSessionStatusSubscriber): () => void {
     this.subscribers.set(subscriber.id, subscriber)
+    // Before its snapshot, which restores any session listed again.
+    this.emitRemoved(subscriber, [...this.recentlyRemoved.values()])
     return () => this.unsubscribe(subscriber.id)
+  }
+
+  remove(sessions: readonly RemovedStatusSession[]): void {
+    for (const session of sessions) {
+      this.recentlyRemoved.set(session.sessionId, session)
+    }
+    for (const sessionId of this.recentlyRemoved.keys()) {
+      if (this.recentlyRemoved.size <= RECENTLY_REMOVED_STATUS_MAX) {
+        break
+      }
+      this.recentlyRemoved.delete(sessionId)
+    }
+    // Map iteration permits failed subscribers to remove themselves.
+    for (const subscriber of this.subscribers.values()) {
+      this.emitRemoved(subscriber, sessions)
+    }
+  }
+
+  private emitRemoved(
+    subscriber: StructuredAgentSessionStatusSubscriber,
+    sessions: readonly RemovedStatusSession[]
+  ): void {
+    const sessionIds = sessions.flatMap(({ sessionId, agent }) =>
+      subscriber.readsAgent?.(agent) === false ? [] : [sessionId]
+    )
+    if (sessionIds.length > 0) {
+      this.emit(subscriber, { type: 'removed', sessionIds })
+    }
   }
 
   unsubscribe(id: string): void {

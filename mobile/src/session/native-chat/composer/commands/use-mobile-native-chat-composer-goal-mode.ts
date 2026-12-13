@@ -12,7 +12,7 @@ type ComposerSend = (text: string, intent?: MobileNativeChatSendIntent) => Promi
 
 /** Desktop's goal mode on a structured chat's composer: `/goal` turns the draft into the chat's goal objective. */
 export function useMobileNativeChatComposerGoalMode(
-  structured: { threadGoal?: MobileStructuredThreadGoal | null } | null,
+  structured: { threadGoal?: MobileStructuredThreadGoal | null; mcpPanel?: unknown } | null,
   editing: boolean,
   sendSurfaceId: string
 ): {
@@ -55,14 +55,18 @@ export function useMobileNativeChatComposerGoalMode(
       return true
     },
     send: async (send, text, intent) => {
-      if (!active) {
+      // `/mcp` opens its tray as a command, never becoming the objective, and goal mode stays.
+      if (!active || (structured?.mcpPanel && /^\/mcp\s*$/i.test(text))) {
         return intent ? send(text, intent) : send(text)
       }
       const sentFrom = entered
-      // Keep the caller's choice, such as Steer for an agent-owned /goal sent mid-turn.
-      const accepted = await send(text, { ...intent, goal: true })
-      if (accepted) {
+      const exitSentFrom = (): void =>
         setEntered((current) => (current === sentFrom ? null : current))
+      // Keep the caller's choice, such as Steer for an agent-owned /goal sent mid-turn.
+      // Goals stay off until the agent's config changes, so the kept draft goes out as a message next.
+      const accepted = await send(text, { ...intent, goal: true, onGoalsDisabled: exitSentFrom })
+      if (accepted) {
+        exitSentFrom()
       }
       return accepted
     },

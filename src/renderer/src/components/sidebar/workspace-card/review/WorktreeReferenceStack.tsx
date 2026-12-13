@@ -5,7 +5,7 @@ import { JiraIcon } from '@/components/icons/JiraIcon'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { getProviderChecksOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
-import { ReviewIcon } from './worktree-review-presentation'
+import { ReviewIcon } from '@/components/github/review-status-icon'
 import { workspaceAttachmentLabel } from '../metadata/worktree-attachment-editing'
 import {
   workspaceReferenceReview,
@@ -116,6 +116,17 @@ export function WorktreeReferenceStack({
   if (!front) {
     return null
   }
+  const kind = front.type === 'issue' ? front.provider : 'review'
+  if (items.length === 1) {
+    return (
+      <span className="workspace-reference-stack" data-workspace-reference-stack={kind}>
+        <span className="workspace-reference-stack-front" data-reference-front="" aria-hidden>
+          <ReferenceGlyph item={front} details={details} />
+        </span>
+        <span className="sr-only">{singleReferenceLabel(front, t)}</span>
+      </span>
+    )
+  }
   const summary = ordered
     .map((item) => {
       const detail = details[getWorkspaceAttachmentKey(item)]
@@ -131,43 +142,22 @@ export function WorktreeReferenceStack({
     })
     .join(', ')
   return (
-    <span
-      className="workspace-reference-stack"
-      data-workspace-reference-stack={front.type === 'issue' ? front.provider : 'review'}
-    >
-      {ordered
-        .slice(1, 3)
-        .toReversed()
-        .map((item, index, ghosts) => (
-          <span
-            key={getWorkspaceAttachmentKey(item)}
-            className="workspace-reference-stack-ghost"
-            data-depth={ghosts.length - index}
-            aria-hidden
-          >
-            <ReferenceGlyph item={item} details={details} />
-          </span>
-        ))}
+    <span className="workspace-reference-stack" data-workspace-reference-stack={kind}>
       <span className="workspace-reference-stack-front" data-reference-front="" aria-hidden>
         <ReferenceGlyph item={front} details={details} />
       </span>
-      {items.length > 1 ? (
-        <span
-          className="workspace-reference-stack-count z-3 text-3xs leading-none font-medium text-muted-foreground"
-          data-reference-count=""
-          data-multiple-digits={items.length > 9}
-          aria-hidden
-        >
-          {items.length}
-        </span>
-      ) : null}
+      <span
+        className="workspace-reference-stack-count text-3xs leading-none font-medium text-muted-foreground"
+        data-reference-count=""
+        aria-hidden
+      >
+        {items.length}
+      </span>
       <span className="sr-only">
-        {items.length === 1
-          ? singleReferenceLabel(front, t)
-          : t('workspace.links.stackSummary', '{{count}} linked: {{references}}', {
-              count: items.length,
-              references: summary
-            })}
+        {t('workspace.links.stackSummary', '{{count}} linked: {{references}}', {
+          count: items.length,
+          references: summary
+        })}
       </span>
     </span>
   )

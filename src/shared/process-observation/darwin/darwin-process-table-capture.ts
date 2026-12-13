@@ -1,12 +1,11 @@
 import { nameDarwinTerminals } from './darwin-terminal-names'
 import {
   claimDarwinTerminalNaming,
-  isDarwinTerminalNamingInFlight,
-  resetDarwinTerminalNamingForTests
+  isDarwinTerminalNamingInFlight
 } from './darwin-terminal-naming-single-flight'
-import { errorMessage } from '../../error-message'
+import { errorMessage } from '../../errors/error-message'
 import { ProcessTableCaptureError, PS_ARGS } from '../tables/process-table-snapshot'
-import { withTimeout } from '../../promise-timeout-fallback'
+import { withTimeout } from '../../concurrency/promise-timeout-fallback'
 
 let deviceColumnUnsupported = false
 
@@ -94,9 +93,4 @@ export async function captureDarwinProcessTable(
   }
   remainingBudget()
   return validated
-}
-
-export function resetDarwinProcessTableCaptureForTests(): void {
-  deviceColumnUnsupported = false
-  resetDarwinTerminalNamingForTests()
 }

@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { sameSourceControlSetupSelection } from '../../lib/source-control/ai/source-control-agent-launch-picker'
 import type { AgentPickerDraft } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 

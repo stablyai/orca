@@ -1,6 +1,6 @@
-import { BoundedMap } from '../../../../../src/shared/bounded-map'
-import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../src/shared/markdown-math-rules'
-import { copyMarkdownMathSelection } from '../../../../../src/shared/markdown-math-selection'
+import { BoundedMap } from '../../../../../src/shared/collections/bounded-map'
+import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../src/shared/markdown/markdown-math-rules'
+import { copyMarkdownMathSelection } from '../../../../../src/shared/markdown/markdown-math-selection'
 import { KATEX_PAGE_STYLE } from './katex-page-style.generated'
 import { GITHUB_MATH_SIZE_MACROS } from './mobile-markdown-math-nodes'
 import type { MobileMathTypesetter } from './mobile-markdown-math-typesetter'
@@ -13,7 +13,7 @@ const results = new BoundedMap<string, string | null>({
   sizeOf: (html, key) => 256 + 2 * (key.length + (html?.length ?? 0))
 })
 
-/** KaTeX loads with the first formula a page shows, from the chunk mermaid also uses. */
+/** KaTeX loads with the first formula a page shows, from the chunk diagram math labels also use. */
 export async function loadMobileMathTypesetter(): Promise<MobileMathTypesetter | null> {
   const { default: katex } = await import('katex')
   const style = document.createElement('style')

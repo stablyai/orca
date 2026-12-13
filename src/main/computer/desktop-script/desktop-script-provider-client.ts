@@ -8,7 +8,7 @@ import type {
   ComputerListWindowsResult,
   ComputerProviderCapabilities,
   ComputerSnapshotResult
-} from '../../../shared/computer-use-runtime-types'
+} from '../../../shared/computer/computer-use-runtime-types'
 import {
   actionCapabilityKey,
   bridgeTool,
@@ -25,13 +25,11 @@ import { launchBridgeApp, listBridgeApps } from './desktop-script-apps'
 import {
   optionalNumberParam,
   optionalStringParam,
+  screenshotRequestParams,
   stringParam
 } from './desktop-script-provider-params'
-import {
-  desktopScriptPlatform,
-  resolveDesktopScriptProviderPath,
-  type DesktopScriptPlatform
-} from './desktop-script-provider-paths'
+import { desktopScriptPlatform, type DesktopScriptPlatform } from './desktop-script-provider-layout'
+import { resolveDesktopScriptProviderPath } from './desktop-script-provider-paths'
 import type {
   BridgeRequest,
   BridgeResponse,
@@ -130,7 +128,7 @@ export class DesktopScriptProviderClient {
       app,
       windowId: optionalNumberParam(params, 'windowId'),
       windowIndex: optionalNumberParam(params, 'windowIndex'),
-      noScreenshot: params.noScreenshot === true,
+      ...screenshotRequestParams(params),
       restoreWindow: params.restoreWindow === true
     })
     return this.rememberAndRender(app, response, params.noScreenshot === true, params)
@@ -176,7 +174,7 @@ export class DesktopScriptProviderClient {
       value: optionalStringParam(params, 'value'),
       windowBounds: null,
       ...actionWindowTarget,
-      noScreenshot: params.noScreenshot === true,
+      ...screenshotRequestParams(params),
       restoreWindow: params.restoreWindow === true
     })
     const action = verifyDesktopAction(

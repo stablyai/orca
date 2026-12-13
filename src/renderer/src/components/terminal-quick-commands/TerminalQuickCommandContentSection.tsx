@@ -12,14 +12,12 @@ import {
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
-import {
-  formatKilobytes,
-  type TerminalQuickCommandBodySize
-} from '../../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+import type { TerminalQuickCommandBodySize } from '../../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+import { formatFileSize } from '../../../../shared/text/format-bytes'
 import { Label } from '@/components/ui/label'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { NewTabAgentMenuModel } from '../tab-bar/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { cn } from '@/lib/class-names'
 import { getIntlLocale, translate } from '@/i18n/i18n'
@@ -64,7 +62,7 @@ function getBodyLengthLabel(
     return t(
       'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.size_count',
       '{{value0}} / {{value1}}',
-      { value0: formatKilobytes(bodySize.used), value1: formatKilobytes(bodySize.max) }
+      { value0: formatFileSize(bodySize.used), value1: formatFileSize(bodySize.max) }
     )
   }
   return t(
@@ -155,15 +153,16 @@ export function TerminalQuickCommandContentSection({
           keeps the fixed dialog from snapping between content heights. */}
       <div
         className={cn(
-          'grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out',
+          'grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none',
           isAgentAction ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
         )}
         aria-hidden={!isAgentAction}
+        inert={!isAgentAction}
       >
         <div className="min-h-0">
           <div
             className={cn(
-              'space-y-2 px-1 pt-1 pb-1 transition-[opacity,transform] duration-150 ease-out',
+              'space-y-2 px-1 pt-1 pb-1 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
               isAgentAction
                 ? 'translate-y-0 opacity-100 delay-200'
                 : '-translate-y-1 opacity-0 delay-0'

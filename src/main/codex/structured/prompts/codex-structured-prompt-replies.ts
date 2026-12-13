@@ -1,4 +1,4 @@
-import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/agent-session-question-answer'
+import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { CODEX_PROMPT_MAX_ANSWER_BYTES } from './codex-prompt-registry-bounds'
 import {
@@ -40,12 +40,16 @@ export function decodeCodexQuestionOptionId(
 export type CodexPreparedAnswer =
   | { kind: 'decision'; decision: CodexApprovalDecision }
   | { kind: 'answer'; questionId: string; answer: string }
+  | { kind: 'reply'; reply: Record<string, unknown> }
 
 /** Validate without mutation so unusable answers are rejected before journal commit. */
 export function prepareCodexPromptAnswer(
   prompt: CodexPendingPrompt,
   response: AgentSessionPromptResponse
 ): CodexPreparedAnswer {
+  if (prompt.formReply) {
+    return { kind: 'reply', reply: Object.assign({}, prompt.formReply(response), { _meta: null }) }
+  }
   if (prompt.method !== CODEX_USER_INPUT_METHOD) {
     if (response.kind !== 'option' || !isCodexApprovalDecision(response.optionId)) {
       throw new Error(`Codex item ${prompt.codexItemId} takes an approval decision`)
@@ -97,6 +101,9 @@ export function applyCodexPromptAnswer(
   prompt: CodexPendingPrompt,
   prepared: CodexPreparedAnswer
 ): Record<string, unknown> | null {
+  if (prepared.kind === 'reply') {
+    return prepared.reply
+  }
   if (prepared.kind === 'decision') {
     return prompt.method === CODEX_MCP_ELICITATION_METHOD
       ? codexMcpElicitationReply(prepared.decision)
@@ -117,13 +124,14 @@ export function applyCodexPromptAnswer(
   return { answers }
 }
 
-/** A lost claim reports the committed answer as unconfirmed on the wire. */
+/** A lost claim or an unwritten reply reports the committed answer as unconfirmed on the wire.
+ *  True once the reply carrying this answer is written; false while it waits for other questions. */
 export function answerCodexPrompt(
   registry: CodexPromptRegistry,
   connection: Pick<CodexAppServerConnection, 'respond'>,
   claim: CodexPromptClaim,
   prepared: CodexPreparedAnswer
-): void {
+): boolean {
   if (!registry.ownsClaim(claim)) {
     throw new Error(`codex app-server is no longer waiting on ${claim.itemId}`)
   }
@@ -131,9 +139,12 @@ export function answerCodexPrompt(
   const reply = applyCodexPromptAnswer(prompt, prepared)
   if (reply === null) {
     registry.releaseClaim(claim)
-    return
+    return false
   }
   // Forget before responding to prevent duplicate replies.
   registry.forget(prompt)
-  connection.respond(prompt.requestId, reply)
+  if (!connection.respond(prompt.requestId, reply)) {
+    throw new Error(`codex app-server could not take the answer to ${claim.itemId}`)
+  }
+  return true
 }

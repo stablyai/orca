@@ -1,3 +1,5 @@
+import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import type { NativeChatSendClassification } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
 import { useNativeChatPickerCommandDispatch } from '../../composer/pickers/use-native-chat-picker-command-dispatch'
 import {
@@ -11,7 +13,7 @@ import {
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
-import { prepareQueuedMessageEditText } from '../../../../../../shared/queued-message-edit-command'
+import { prepareQueuedMessageEditText } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit-command'
 import { translate } from '@/i18n/i18n'
 import { registerDictationComposerTarget } from '../../../dictation/dictation-insertion-target'
 import { useSendAfterDictation } from '../../../dictation/use-dictation-queued-send'
@@ -37,7 +39,8 @@ export function useNativeChatComposerEditSession({
   setNotice,
   disabled,
   sendHeld,
-  sendMessage,
+  submission,
+  peekSendClassification,
   completeItem
 }: {
   editSession: NativeChatComposerProps['editSession']
@@ -53,17 +56,31 @@ export function useNativeChatComposerEditSession({
   setNotice: (text: string) => void
   disabled: boolean
   sendHeld: boolean
-  sendMessage: (intent?: NativeChatComposerSendIntent) => void
+  /** Enter's send, and whether Enter would deliver the draft to the agent as a message rather than run it as a command. */
+  submission: {
+    send: (intent?: NativeChatComposerSendIntent) => void
+    messageDelivery: boolean
+    /** A goal is being set: it takes no images, so no notes either. */
+    goalActive?: boolean
+  }
+  peekSendClassification: (draft: string) => NativeChatSendClassification
   completeItem: (item: NativeChatPickerItem) => void
 }) {
   const sessionCommands = structuredTransport?.sessionCommands
   const hostSetsGoals = structuredTransport?.threadGoal !== undefined
   const hostSetsInteractionMode =
     structuredTransport?.optionSnapshot.some((entry) => entry.id === 'interactionMode') === true
+  const opensMcpPanel = structuredTransport?.mcpPanel !== undefined
   const acceptsText = useMemo(
     () =>
-      prepareQueuedMessageEditText(agent, sessionCommands, hostSetsGoals, hostSetsInteractionMode),
-    [agent, sessionCommands, hostSetsGoals, hostSetsInteractionMode]
+      prepareQueuedMessageEditText(
+        agent,
+        sessionCommands,
+        hostSetsGoals,
+        hostSetsInteractionMode,
+        opensMcpPanel
+      ),
+    [agent, sessionCommands, hostSetsGoals, hostSetsInteractionMode, opensMcpPanel]
   )
   const isEditing = editSession !== undefined
   useLayoutEffect(() => {
@@ -109,7 +126,7 @@ export function useNativeChatComposerEditSession({
     },
     [editSession, setNotice, acceptsText]
   )
-  const sendOrQueue = useSendAfterDictation(root, sendMessage)
+  const sendOrQueue = useSendAfterDictation(root, submission.send)
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       if (!editSession) {
@@ -123,8 +140,31 @@ export function useNativeChatComposerEditSession({
     [disabled, editSession, sendHeld, sendOrQueue]
   )
   const submit = useLatestHandler(() => send())
+  // Notes may send with the draft only when Enter would deliver it as a message, never run it as a command.
+  const notesBlocked = useLatestHandler(
+    (): 'unavailable' | 'images' | 'editing' | 'goal' | 'command' | null => {
+      if (isEditing) {
+        return 'editing'
+      }
+      // A message box that takes no input, or no images, has nowhere to put the marked copy.
+      if (disabled) {
+        return 'unavailable'
+      }
+      if (structuredTransport?.acceptsImages === false) {
+        return 'images'
+      }
+      if (submission.goalActive) {
+        return 'goal'
+      }
+      const text = readNativeChatComposerDraft(draftScopeKey).text
+      return submission.messageDelivery &&
+        (Boolean(structuredTransport) || peekSendClassification(text) !== 'command')
+        ? null
+        : 'command'
+    }
+  )
   // The pane's own handle object, so its identity changes only when that handle does.
-  useImperativeHandle(ref, () => Object.assign(handle.current!, { submit }))
+  useImperativeHandle(ref, () => Object.assign(handle.current!, { submit, notesBlocked }))
   const chooseEditItem = useCallback(
     (item: Parameters<typeof completeItem>[0]) => {
       if (item.kind === 'command' && refuseEditCommand(`/${item.name}`)) {

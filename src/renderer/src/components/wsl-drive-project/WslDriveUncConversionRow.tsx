@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
-import type { Repo } from '../../../../shared/repo-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslDriveUncConversionResult } from '../../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 import { parseWslUncPath, wslUncDrivePathToWindows } from '../../../../shared/file-access/wsl-paths'
 import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
@@ -71,7 +71,7 @@ export function WslDriveUncConversionRow({
         }
       />
       {step.kind === 'problem' ? (
-        <div role="alert" className="space-y-1 text-xs text-muted-foreground">
+        <div role="alert" className="space-y-1 text-xs text-muted-foreground wrap-anywhere">
           {step.messages.map((message) => (
             <p key={message}>{message}</p>
           ))}

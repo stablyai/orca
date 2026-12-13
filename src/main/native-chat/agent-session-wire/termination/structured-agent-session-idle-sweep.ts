@@ -1,7 +1,7 @@
 // Derive owed work each tick, independent of viewers; retire quiet children and cached folds,
 // preserving durable conversations for the next send.
 
-import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../../../../shared/native-chat/native-chat-idle-stop'
+import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { AgentSessionIdleConfirmation } from '../providers/structured-agent-session-adapter'
@@ -42,6 +42,10 @@ export type StructuredAgentSessionIdleSweepDeps = {
   intervalMs?: number
   /** Read every tick so a settings change applies without a restart; null never stops a chat. */
   idleMs?: () => number | null
+  /** A client is subscribed to the chat; an early release leaves it to the window. */
+  viewed?: (sessionId: string) => boolean
+  /** Optional periodic hook piggybacked on the sweep tick (e.g. daily quiet bot-chat close). */
+  onTick?: (now: number) => Promise<void> | void
 }
 
 export type StructuredAgentSessionChildWorkReads = {
@@ -49,7 +53,8 @@ export type StructuredAgentSessionChildWorkReads = {
   currentWork: () => Promise<JournalWorkAnswer<'child-work'> | null>
   /** Provider evidence; bounded stores may have refused a record. */
   childWorkOpen: () => boolean
-  hasOpenDispatch: () => boolean
+  /** Orchestration dispatch custody; omitted when only live child-process work blocks eviction. */
+  hasOpenDispatch?: () => boolean
   providerHoldsDispatch: () => boolean
 }
 
@@ -61,7 +66,7 @@ export function structuredAgentSessionChildHasOpenWork(
   return (
     work?.activeTurn === true ||
     reads.childWorkOpen() ||
-    reads.hasOpenDispatch() ||
+    reads.hasOpenDispatch?.() === true ||
     reads.providerHoldsDispatch() ||
     work?.actionablePrompt === true
   )
@@ -107,8 +112,27 @@ export class StructuredAgentSessionIdleSweep {
           )
         )
       )
+      if (!this.deps.isDisposed() && this.deps.onTick) {
+        try {
+          await this.deps.onTick(this.deps.now())
+        } catch (error: unknown) {
+          this.deps.logger.warn('an idle sweep hook failed', {
+            scope: 'idle-sweep',
+            error
+          })
+        }
+      }
     } finally {
       this.running = false
+    }
+  }
+
+  /** Stop now what a sweep past the window would, for a finished run nobody watches; Never keeps
+   *  it. `anyway` also stops a viewed or Never chat's idle agent, e.g. after an account switch. */
+  async release(sessionId: string, anyway = false, onlyAccountKey?: string): Promise<void> {
+    const window = (): 0 | null => (anyway ? 0 : this.releaseWindow(sessionId))
+    if (!this.deps.isDisposed() && window() === 0) {
+      await this.sweepSession(sessionId, 0, window, onlyAccountKey)
     }
   }
 
@@ -116,22 +140,43 @@ export class StructuredAgentSessionIdleSweep {
     return this.deps.idleMs ? this.deps.idleMs() : STRUCTURED_AGENT_SESSION_IDLE_MS
   }
 
+  private releaseWindow(sessionId: string): 0 | null {
+    return this.idleWindow() === null || this.deps.viewed?.(sessionId) ? null : 0
+  }
+
   /** Ask outside serialization so a slow provider never delays user actions; recheck before stopping. */
-  private async sweepSession(sessionId: string, agentIdleMs: number | null): Promise<void> {
+  private async sweepSession(
+    sessionId: string,
+    agentIdleMs: number | null,
+    release?: () => 0 | null,
+    onlyAccountKey?: string
+  ): Promise<void> {
     const unconfirmed = await this.deps.serialize(sessionId, () =>
-      this.tickUnderSerialize(sessionId, agentIdleMs, null)
+      this.tickUnderSerialize(
+        sessionId,
+        release ? release() : agentIdleMs,
+        null,
+        !!release,
+        onlyAccountKey
+      )
     )
-    if (!unconfirmed) {
+    if (!unconfirmed || this.deps.isDisposed()) {
       return
     }
     const answer = (await this.deps.confirmIdle(sessionId)) ?? 'idle'
-    if (answer === 'unknown') {
+    if (answer === 'unknown' || this.deps.isDisposed()) {
       return
     }
     await this.deps.serialize(sessionId, async () => {
       if (answer === 'idle') {
         // The answer can take seconds; a window changed meanwhile (to Never, say) still applies.
-        await this.tickUnderSerialize(sessionId, this.idleWindow(), unconfirmed)
+        await this.tickUnderSerialize(
+          sessionId,
+          release ? release() : this.idleWindow(),
+          unconfirmed,
+          !!release,
+          onlyAccountKey
+        )
       } else if (this.deps.sessions.get(sessionId)?.child === unconfirmed) {
         this.deps.sessions.touch(sessionId)
       }
@@ -142,10 +187,15 @@ export class StructuredAgentSessionIdleSweep {
   private async tickUnderSerialize(
     sessionId: string,
     agentIdleMs: number | null,
-    confirmed: RunningChild | null
+    confirmed: RunningChild | null,
+    releasing = false,
+    onlyAccountKey?: string
   ): Promise<RunningChild | null> {
     const session = this.deps.sessions.get(sessionId)
     if (!session || this.deps.isDisposed()) {
+      return null
+    }
+    if (onlyAccountKey !== undefined && session.child?.accountKey !== onlyAccountKey) {
       return null
     }
     // Wall-clock idle counts sleep, so it never ends a start its own deadline still times.
@@ -156,7 +206,8 @@ export class StructuredAgentSessionIdleSweep {
     if (
       session.child &&
       session.child.phase !== 'starting' &&
-      (await this.owesWork(sessionId, session))
+      ((!releasing && this.deps.childWorkOpen(sessionId)) ||
+        (await this.owesWork(sessionId, session)))
     ) {
       this.deps.sessions.touch(sessionId)
       return null
@@ -172,6 +223,10 @@ export class StructuredAgentSessionIdleSweep {
     }
     if (session.child) {
       if (session.child.phase === 'starting') {
+        // A start after the run ended is someone's new send.
+        if (releasing) {
+          return null
+        }
         await this.deps.stopStartingAgent(sessionId)
         return null
       }

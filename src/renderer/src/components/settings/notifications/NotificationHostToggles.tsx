@@ -1,12 +1,15 @@
 import { useMemo } from 'react'
 import { ChevronDown, Server } from 'lucide-react'
-import type { NotificationSourceId } from '../../../../../shared/notification-source'
+import type { NotificationSourceId } from '../../../../../shared/notifications/notification-source'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
 import { useNotificationSourceOptions } from './use-notification-source-options'
 import { pickerExecutionHosts } from '../../../../../shared/execution-host/managed-orcad-execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { translateHostDisplayLabel } from '../../sidebar/execution-host-label'
+import {
+  translateExecutionHostDetail,
+  translateHostDisplayLabel
+} from '../../../runtime/hosts/display/execution-host-label'
 import { useBoundedHostRows } from '../../host-picker/use-bounded-host-rows'
 import { HostListSearchField } from '../../host-picker/HostListSearchField'
 import { HostListOverflowNote } from '../../host-picker/HostListOverflowNote'
@@ -94,7 +97,7 @@ export function NotificationHostToggles({
               <div key={host.id}>
                 <NotificationSettingToggle
                   label={translateHostDisplayLabel(host, t)}
-                  description={host.detail}
+                  description={translateExecutionHostDetail(host.detail, t)}
                   checked={!isMuted(host)}
                   disabled={disabled}
                   onToggle={() => onChange([host.id, ...(host.aliasHostIds ?? [])], !isMuted(host))}

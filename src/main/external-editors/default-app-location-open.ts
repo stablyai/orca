@@ -1,9 +1,10 @@
 import { runProcess } from '@orca/process-host'
-import { app, shell } from 'electron'
+import { app } from 'electron'
 import { posix } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { openPathWithSystemDefault } from '../system-default-open-path'
 import { formatFileLinkLocation } from '../../shared/file-links/file-link-location'
-import { isPositiveSafeInteger } from '../../shared/positive-safe-integer'
+import { isPositiveSafeInteger } from '../../shared/validation/positive-safe-integer'
 import type { RuntimeFileOpenPosition } from '../../shared/file-access/runtime-editor-file-open'
 
 // Bundles whose app accepts `--goto path:line:column` on its command line.
@@ -67,5 +68,5 @@ export async function openPathInDefaultApp(
   ) {
     return ''
   }
-  return shell.openPath(filePath)
+  return openPathWithSystemDefault(filePath)
 }

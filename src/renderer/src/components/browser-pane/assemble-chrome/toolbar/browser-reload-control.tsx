@@ -13,6 +13,7 @@ import { useTranslate } from '@/i18n/use-translate'
 
 /** Share left-click reload/right-click hard reload gestures; the caller defines the hard variant. */
 export function BrowserReloadControl({
+  browserPageId,
   menuOpen,
   onMenuOpenChange,
   label,
@@ -24,6 +25,7 @@ export function BrowserReloadControl({
   onReload,
   onHardReload
 }: {
+  browserPageId?: string
   menuOpen: boolean
   onMenuOpenChange: Dispatch<SetStateAction<boolean>>
   label: string
@@ -45,9 +47,8 @@ export function BrowserReloadControl({
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7"
+              size="icon-xs"
+              variant="muted-field-icon"
               aria-label={label}
               // Prevent Radix left-click opening so the primary action remains reload and only right-click opens the menu.
               onPointerDown={(e) => {
@@ -68,7 +69,7 @@ export function BrowserReloadControl({
                 onMenuOpenChange(true)
               }}
             >
-              {showStop ? <X className="size-4" /> : <RefreshCw className="size-4" />}
+              {showStop ? <X className="size-3.5" /> : <RefreshCw className="size-3.5" />}
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
@@ -77,7 +78,7 @@ export function BrowserReloadControl({
           {reloadShortcut && showShortcutHint ? ` · ${reloadShortcut}` : ''}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="start" alignOffset={-4}>
+      <DropdownMenuContent align="start" alignOffset={-4} data-browser-page-menu-id={browserPageId}>
         <DropdownMenuItem onClick={onReload}>
           {t('auto.components.browser.pane.BrowserPane.0e080d820e', 'Reload')}
           <DropdownMenuShortcut>{reloadShortcut}</DropdownMenuShortcut>

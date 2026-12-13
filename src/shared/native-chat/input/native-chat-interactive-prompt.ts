@@ -4,7 +4,10 @@ import {
   parseNativeChatStartupMenuEnvelope
 } from './approvals/native-chat-approval-envelope'
 import { formatAgentTypeLabel } from '../../agent-status/presentation/agent-type-label'
-import type { AgentJournalApprovalItem } from '../../agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalApprovalItem,
+  AgentJournalPromptIntent
+} from '../../agent-session/journal/agent-session-journal-types'
 import type { AgentJournalApprovalSubject } from '../../agent-session/journal/agent-session-journal-approval-subject'
 import { parseAskFromStatus, resolveNativeChatAsk } from './native-chat-ask'
 import type { AskPrompt } from './questions/native-chat-ask-types'
@@ -14,12 +17,15 @@ import { parseOmpPlanReviewPrompt } from './questions/omp-plan-review-prompt'
 export type ChatApproval = {
   title: string
   displayName?: string
+  /** The tool the agent asks to run, when its provider names it. */
+  toolName?: string
   description?: string
   decisionReason?: string
   blockedPath?: string
   subject?: AgentJournalApprovalSubject
   detail?: string
-  options: { label: string; send: string }[]
+  /** `declines`: the choice refuses the request (a deny), drawn as such. */
+  options: { label: string; send: string; declines?: true; intent?: AgentJournalPromptIntent }[]
   /**
    * The screen-read startup dialog envelope this card answers. It can't collapse (a freed composer's
    * Return would answer the dialog), and the host writes a choice only while its screen still reads as it.
@@ -34,12 +40,18 @@ export function chatApprovalFromJournal(body: AgentJournalApprovalItem): ChatApp
   return {
     title: body.title,
     ...(body.displayName ? { displayName: body.displayName } : {}),
+    ...(body.toolName ? { toolName: body.toolName } : {}),
     ...(body.description ? { description: body.description } : {}),
     ...(body.decisionReason ? { decisionReason: body.decisionReason } : {}),
     ...(body.blockedPath ? { blockedPath: body.blockedPath } : {}),
     ...(body.subject ? { subject: body.subject } : {}),
     ...(body.detail ? { detail: body.detail } : {}),
-    options: body.options.map((option) => ({ label: option.label, send: option.id }))
+    options: body.options.map((option) => ({
+      label: option.label,
+      send: option.id,
+      ...(option.intent ? { intent: option.intent } : {}),
+      ...(option.intent?.startsWith('reject') ? { declines: true as const } : {})
+    }))
   }
 }
 
@@ -97,7 +109,7 @@ export function parseApprovalFromStatus(
         ...(folderTrust.trustSend
           ? [{ label: say('trustFolder'), send: folderTrust.trustSend }]
           : []),
-        { label: say('exit'), send: folderTrust.exitSend }
+        { label: say(folderTrust.escBack ? 'deny' : 'exit'), send: folderTrust.exitSend }
       ]
     }
   }
@@ -121,7 +133,7 @@ export function parseApprovalFromStatus(
     detail: envelope.summary,
     options: [
       { label: say('allow'), send: envelope.allowSend },
-      { label: say('deny'), send: envelope.denySend }
+      { label: say('deny'), send: envelope.denySend, declines: true }
     ]
   }
 }

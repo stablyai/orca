@@ -74,13 +74,13 @@ export function SshHostKeepServerVersionDialog({
             )}
           </DialogDescription>
         </DialogHeader>
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {error ? <p className="text-sm text-destructive wrap-anywhere">{error}</p> : null}
         <DialogFooter>
           <Button variant="ghost" onClick={() => setKeeping(false)} disabled={busy}>
             {t('auto.components.settings.keepServer.cancel', 'Cancel')}
           </Button>
           <Button onClick={() => void keepServerVersion()} disabled={busy}>
-            {t('auto.components.settings.keepServer.confirm', 'Keep the server’s version')}
+            {t('auto.components.settings.keepServer.confirm', 'Keep server version')}
           </Button>
         </DialogFooter>
       </DialogContent>

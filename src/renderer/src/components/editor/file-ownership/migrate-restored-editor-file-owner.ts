@@ -14,7 +14,7 @@ import { requestEditorSaveQuiesce } from '../autosave/editor-autosave'
 import type { RestoredEditorOwnerResult as RestoredEditorOwnerMigrationResult } from '@/store/slices/editor/types/restored-editor-owner'
 import { contentRekeyOutcome } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function restoredOwnerMigrationErrorMessage(
   reason: Extract<RestoredEditorOwnerMigrationResult, { ok: false }>['reason']
@@ -30,7 +30,29 @@ export function restoredOwnerMigrationErrorMessage(
       )
 }
 
-export async function migrateRestoredEditorFileOwner(
+/** One migration per file at a time: the editor's load and a server's gate both ask for the same move. */
+const inFlight = new Map<string, Promise<RestoredEditorOwnerMigrationResult>>()
+
+export function migrateRestoredEditorFileOwner(
+  fileId: string,
+  route: RuntimeWorkspaceFileRoute,
+  runtimeEnvironmentId: string | null
+): Promise<RestoredEditorOwnerMigrationResult> {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return migrateOnce(fileId, route, runtimeEnvironmentId)
+  }
+  const running = inFlight.get(fileId)
+  if (running) {
+    return running
+  }
+  const migration = migrateOnce(fileId, route, runtimeEnvironmentId).finally(() => {
+    inFlight.delete(fileId)
+  })
+  inFlight.set(fileId, migration)
+  return migration
+}
+
+async function migrateOnce(
   fileId: string,
   route: RuntimeWorkspaceFileRoute,
   runtimeEnvironmentId: string | null

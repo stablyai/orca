@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import type { ProjectDetailLoadingModel } from './use-mobile-tasks-project-detail-loading'
 import { useEffect } from 'react'
 import type { GitHubIssueType } from '../mobile-tasks-view-state-types'
@@ -51,13 +52,20 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
         }
         const result = githubProjectLabelListRead.interpret(response)
         if (!result.ok) {
-          throw new Error(result.error?.message ?? 'Failed to load labels')
+          throw new Error(
+            result.error?.message ??
+              translate('tasks.itemActions.loadLabelsFailed', 'Failed to load labels')
+          )
         }
         setProjectAvailableLabels(result.labels ?? [])
       })
       .catch((err) => {
         if (!stale) {
-          setProjectLabelsError(err instanceof Error ? err.message : 'Failed to load labels')
+          setProjectLabelsError(
+            err instanceof Error
+              ? err.message
+              : translate('tasks.itemActions.loadLabelsFailed', 'Failed to load labels')
+          )
         }
       })
       .finally(() => {
@@ -101,14 +109,19 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
         }
         const result = githubProjectAssignableUserListRead.interpret(response)
         if (!result.ok) {
-          throw new Error(result.error?.message ?? 'Failed to load assignees')
+          throw new Error(
+            result.error?.message ??
+              translate('tasks.itemActions.loadAssigneesFailed', 'Failed to load assignees')
+          )
         }
         setProjectAssignableUsers(result.users ?? [])
       })
       .catch((err) => {
         if (!stale) {
           setProjectAssignableUsersError(
-            err instanceof Error ? err.message : 'Failed to load assignees'
+            err instanceof Error
+              ? err.message
+              : translate('tasks.itemActions.loadAssigneesFailed', 'Failed to load assignees')
           )
         }
       })
@@ -154,7 +167,10 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
         }
         const result = githubProjectIssueTypeListRead.interpret(response)
         if (!result.ok) {
-          throw new Error(result.error?.message ?? 'Failed to load issue types')
+          throw new Error(
+            result.error?.message ??
+              translate('tasks.projectBoard.loadIssueTypesFailed', 'Failed to load issue types')
+          )
         }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the `id` the issue-type write sends and types `name`; `color` and `description` are declared non-nullable by GitHubIssueType but absent from the recorded reply, so requiring them would drop a row main renders.
         setProjectIssueTypes((result.types ?? []) as GitHubIssueType[])
@@ -162,7 +178,9 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
       .catch((err) => {
         if (!stale) {
           setProjectIssueTypesError(
-            err instanceof Error ? err.message : 'Failed to load issue types'
+            err instanceof Error
+              ? err.message
+              : translate('tasks.projectBoard.loadIssueTypesFailed', 'Failed to load issue types')
           )
         }
       })

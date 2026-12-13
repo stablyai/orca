@@ -3,7 +3,7 @@ import type { StructuredAgentSessionChildWorkProducer } from '../../../native-ch
 import type {
   AgentSessionBackgroundTask,
   AgentSessionBackgroundTaskState
-} from '../../../../shared/agent-session/agent-session-background-task-wire'
+} from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   observeCodexExecutionFrame,
@@ -50,7 +50,7 @@ export class CodexBackgroundTaskTracker {
   private terminalStops: CodexTerminalStopSupport | 'probing' = 'unknown'
 
   constructor(
-    private readonly primaryThreadId: string,
+    readonly primaryThreadId: string,
     private readonly executions = new CodexSubagentExecutions(),
     private readonly childWorkSink?: CodexChildWorkSink
   ) {
@@ -84,6 +84,15 @@ export class CodexBackgroundTaskTracker {
     this.terminalStops = support
     if (support === 'supported') {
       this.childWork.restateCommands(this.commands.liveCommands())
+    }
+  }
+
+  /** The work the open app's idle stop counts, keyed as `CODEX_RELAY_WORK_MARKERS` key it. */
+  relayOpenWork(rootTurnRunning: boolean): Record<string, string[][]> {
+    const turns = this.executions.workingChildren().map((child) => [child.agentThreadId])
+    return {
+      turn: rootTurnRunning ? [[this.primaryThreadId], ...turns] : turns,
+      command: this.commands.openKeys()
     }
   }
 
@@ -163,6 +172,27 @@ export class CodexBackgroundTaskTracker {
     return this.updateProjection(this.executions.takeChangedThreads(), commands)
       ? this.refresh()
       : false
+  }
+
+  takeUnprovenCommands(): ReadonlyMap<string, readonly string[]> {
+    return this.commands.takeUnproven()
+  }
+
+  markUnprovenCommands(threadId: string, itemIds: readonly string[]): void {
+    this.commands.markUnproven(threadId, itemIds)
+  }
+
+  /** Codex drops some commands' completions (openai/codex#53488); unlisted ones have ended. */
+  endUnlisted(
+    threadId: string,
+    itemIds: readonly string[],
+    listedItems: ReadonlySet<string>
+  ): void {
+    const ended = this.commands.endUnlisted(threadId, itemIds, listedItems)
+    this.childWork.restateCommands(ended)
+    if (this.updateProjection([], ended)) {
+      this.refresh()
+    }
   }
 
   clear(processExit?: StructuredAgentSessionEndedEvent['processExit']): boolean {

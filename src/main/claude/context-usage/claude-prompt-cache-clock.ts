@@ -1,0 +1,56 @@
+import type { AgentSessionPromptCacheClock } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-idle-compaction'
+import { contextTokensFromUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import { isRootClaudeFrame } from '../structured/turns/claude-turn-opening'
+import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
+import { claudeTokenUsage, positiveCount } from './claude-context-usage'
+
+type Fields = Record<string, unknown>
+type Frame = { message: Fields; observedAt?: number; startedSend?: unknown }
+
+/** The main thread's prompt cache, from the lifetime each request's `message_start` says it wrote. */
+export class ClaudePromptCacheClock {
+  current: AgentSessionPromptCacheClock | null = null
+  // A kept agent's replayed output arrives now, not when its requests ran: trust Orca's next send.
+  private replaying = false
+
+  replayingKeptAgent(): void {
+    this.replaying = true
+    this.current = null
+  }
+
+  observe({ message, observedAt, startedSend }: Frame): void {
+    if (startedSend) {
+      this.replaying = false
+    }
+    const event = claudeRecord(message.event)
+    const usage = claudeRecord(claudeRecord(event?.message)?.usage)
+    if (
+      message.type !== 'stream_event' ||
+      event?.type !== 'message_start' ||
+      this.replaying ||
+      !isRootClaudeFrame(message) ||
+      !usage
+    ) {
+      return
+    }
+    const counts = claudeTokenUsage(usage)
+    const written = claudeRecord(usage.cache_creation)
+    // Any five-minute write bounds the whole prompt; a pure cache read renews the lifetime it read.
+    const ttlMs = positiveCount(written?.ephemeral_5m_input_tokens)
+      ? 5 * 60_000
+      : positiveCount(written?.ephemeral_1h_input_tokens)
+        ? 60 * 60_000
+        : counts?.cacheReadInputTokens
+          ? (this.current?.ttlMs ?? null)
+          : null
+    this.current =
+      ttlMs === null
+        ? null
+        : {
+            // The frame arrives after the request's time to first token.
+            requestedAt: (observedAt ?? Date.now()) - positiveCount(message.ttft_ms),
+            ttlMs,
+            contextTokens: counts ? contextTokensFromUsage(counts) : 0
+          }
+  }
+}

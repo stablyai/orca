@@ -1,8 +1,9 @@
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
-import type { Tab } from '../../../../../../shared/tab-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
+import { openFileIndex } from '../tabs/workspace-editor-files'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { withPreviewEnded } from '../../tabs/tab-preview-flag'
 import { previewEditorTabsOf } from '../tabs/editor-tab-layout-owner'
 import {
@@ -18,7 +19,7 @@ import { getDiskBaselineSignature } from '../../../../../../shared/file-write/di
 import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { isSameEditorFileOperationIdentity } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { editorBufferSiblingViewIds } from '../buffers/editor-buffer-views'
-import { replaceTabBuckets } from '../../../keyed-record-transitions'
+import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
 import type { AppState } from '../../../types'
 
 function withoutKeys<T>(record: Record<string, T>, keys: readonly string[]): Record<string, T> {
@@ -103,12 +104,13 @@ export function createOpenFileMutations(
       return captured
     },
     setActiveFile: (fileId, targetWorktreeId) => {
-      if (!get().openFiles.some((file) => file.id === fileId)) {
+      // The id index is shared with tab rendering, so activation never walks every open file.
+      const file = openFileIndex(get().openFiles).get(fileId)
+      if (!file) {
         return
       }
       set((s) => {
-        const file = s.openFiles.find((f) => f.id === fileId)
-        const worktreeId = file?.worktreeId
+        const worktreeId = file.worktreeId
         // Floating/background activation stays workspace-local or violates agent-auto-ack’s global-selection invariant.
         const scopeWorktreeId = targetWorktreeId ?? worktreeId ?? s.activeWorktreeId
         return {
@@ -119,10 +121,7 @@ export function createOpenFileMutations(
         }
       })
       const state = get()
-      const worktreeId =
-        targetWorktreeId ??
-        state.openFiles.find((file) => file.id === fileId)?.worktreeId ??
-        state.activeWorktreeId
+      const worktreeId = targetWorktreeId ?? file.worktreeId ?? state.activeWorktreeId
       if (!worktreeId) {
         return
       }
@@ -136,7 +135,7 @@ export function createOpenFileMutations(
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'diff') ??
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'conflict-review')
       if (item) {
-        state.activateTab?.(item.id)
+        state.activateTab?.(item.id, { worktreeId })
       }
     },
 

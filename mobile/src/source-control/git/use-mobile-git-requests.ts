@@ -1,4 +1,8 @@
 import { useCallback } from 'react'
+import {
+  GIT_WRITE_RPC_METHODS,
+  GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS
+} from '../../../../src/shared/git/commands/git-write-rpc-timeout'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -21,17 +25,18 @@ export function useMobileGitRequests({ client, connState, worktreeId }: Params) 
   const sendGitRequest = useCallback(
     async <T>(method: string, params?: Record<string, unknown>): Promise<T> => {
       if (!client || connState !== 'connected') {
-        throw new Error(
-          translate(
-            'sourceControl.useMobileGitRequests.waitingForDesktop',
-            'Waiting for desktop...'
-          )
-        )
+        throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
       }
-      const response = await client.sendRequest(method, {
-        worktree: `id:${worktreeId}`,
-        ...params
-      })
+      const response = await client.sendRequest(
+        method,
+        {
+          worktree: `id:${worktreeId}`,
+          ...params
+        },
+        GIT_WRITE_RPC_METHODS.has(method)
+          ? { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+          : undefined
+      )
       if (!response.ok) {
         const error: GitRequestError = new Error(
           response.error?.message ||

@@ -4,14 +4,20 @@ import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-ses
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { AgentJournalApprovalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { mintAgentSessionOperationId } from '../../mailbox/structured-pointer/structured-pointer-operation-id'
-import { workerApprovalDecisionOf, workerApprovalOption } from './worker-approval'
-import type {
-  WorkerApprovalDecision,
-  WorkerApprovalOutcome
+import {
+  chatApprovalRedactedAcrossLines,
+  workerApprovalDecisionOf,
+  workerApprovalOption
+} from './worker-approval'
+import {
+  ORCHESTRATION_APPROVAL_CALLER_PREFIX,
+  ORCHESTRATION_COORDINATOR_APPROVAL_CALLER_PREFIX,
+  ORCHESTRATION_PERSON_APPROVAL_CALLER_PREFIX,
+  type WorkerApprovalDecision,
+  type WorkerApprovalOutcome
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 
-/** Marks a prompt Orca answered for a coordinator or a person, so the chat's own closer leaves it alone. */
-export const ORCHESTRATION_APPROVAL_CALLER_PREFIX = 'trusted-local:orchestration:approval:'
+export { ORCHESTRATION_APPROVAL_CALLER_PREFIX }
 
 export type ChatWorkerPrompt = { revision: number; body: AgentJournalApprovalItem }
 export type ChatWorkerPromptReader = (
@@ -97,7 +103,11 @@ export async function answerChatWorkerApproval(input: {
   }
   // A prompt answered meanwhile is not open, whoever may answer it.
   const open = prompt.body.resolution.state === 'pending'
-  if (open && decision === 'allow' && input.byAgent && prompt.body.personOnly) {
+  if (
+    open &&
+    decision === 'allow' &&
+    (chatApprovalRedactedAcrossLines(prompt.body) || (input.byAgent && prompt.body.personOnly))
+  ) {
     return { ok: false, code: 'approval_requires_person', message: personOnlyMessage(approvalId) }
   }
   const option = workerApprovalOption(prompt.body.options, decision)
@@ -111,7 +121,8 @@ export async function answerChatWorkerApproval(input: {
           : `Approval ${approvalId} offers no way to allow just this request. A person must answer it on the worker.`
     }
   }
-  const callerKey = `${ORCHESTRATION_APPROVAL_CALLER_PREFIX}${input.dispatchId}`
+  // The worker's chat names who answered: the coordinator, or a person in its chat.
+  const callerKey = `${input.byAgent ? ORCHESTRATION_COORDINATOR_APPROVAL_CALLER_PREFIX : ORCHESTRATION_PERSON_APPROVAL_CALLER_PREFIX}${input.dispatchId}`
   const { resolution } = prompt.body
   // A retry of this Dispatch's own answer: the same receipt, and no second effect.
   if (

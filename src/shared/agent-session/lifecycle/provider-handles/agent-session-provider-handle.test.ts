@@ -1,132 +1,212 @@
 import { describe, expect, it } from 'vitest'
 import {
-  agentSessionProviderHandlesEqual,
+  MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS,
   appendAgentSessionProviderHandleLink,
   isAgentSessionProviderHandleChain,
-  type AgentSessionProviderHandle,
   type AgentSessionProviderHandleLink
 } from './agent-session-provider-handle'
 import {
   agentSessionProviderHandleKey,
-  claudeProviderHandle,
-  codexProviderHandle
+  claudeProviderHandle
 } from './agent-session-provider-handle-encoding'
 
-const CLAUDE: AgentSessionProviderHandle = claudeProviderHandle('sess-1', 'leaf-1')
-
-function link(overrides: Partial<AgentSessionProviderHandleLink> = {}) {
+function created(fence: number, leaf: string | null = null): AgentSessionProviderHandleLink {
   return {
-    linkId: 'link-1',
-    handle: CLAUDE,
+    linkId: `created-${fence}`,
+    handle: claudeProviderHandle('conversation-0', leaf),
     origin: 'created',
-    mintedAtFence: 1,
-    observedAt: 1_000,
-    ...overrides
-  } as AgentSessionProviderHandleLink
+    mintedAtFence: fence,
+    observedAt: fence
+  }
 }
 
-describe('handle identity', () => {
-  it('uses collision-free keys when Claude ids contain delimiters', () => {
-    const left = claudeProviderHandle('a#b', 'c')
-    const right = claudeProviderHandle('a', 'b#c')
-    expect(agentSessionProviderHandlesEqual(left, right)).toBe(false)
-  })
-})
-
-describe('superseding a creation the provider never saved', () => {
-  const unsaved: AgentSessionProviderHandle = codexProviderHandle('thread-unsaved')
-  const created = link({ linkId: 'codex-1-thread-unsaved', handle: unsaved })
-  function replacement(overrides: Partial<AgentSessionProviderHandleLink> = {}) {
-    return link({
-      linkId: 'codex-3-thread-new',
-      handle: codexProviderHandle('thread-new'),
-      mintedAtFence: 3,
-      supersedesKey: agentSessionProviderHandleKey(unsaved),
-      ...overrides
-    })
-  }
-
-  it('names exactly the head it replaces, on a new root, under a current fence', () => {
-    expect(() =>
-      appendAgentSessionProviderHandleLink(
-        [created],
-        replacement({ supersedesKey: 'codex:"thread-other"' })
-      )
-    ).toThrow('agent_session_provider_handle_invalid')
-    expect(() =>
-      appendAgentSessionProviderHandleLink([created], replacement({ handle: unsaved }))
-    ).toThrow('agent_session_provider_handle_invalid')
-    expect(() =>
-      appendAgentSessionProviderHandleLink([created], replacement({ linkId: created.linkId }))
-    ).toThrow('agent_session_provider_handle_invalid')
-    expect(() =>
-      appendAgentSessionProviderHandleLink(
-        [{ ...created, mintedAtFence: 4 }],
-        replacement({ mintedAtFence: 3 })
-      )
-    ).toThrow('agent_session_provider_handle_stale_fence')
-  })
-})
-
-describe('replacing a conversation the provider could not restore', () => {
-  const acp = (nativeId: string): AgentSessionProviderHandle => ({
-    transport: 'acp',
-    agent: 'grok',
-    nativeId
-  })
-  const created = link({ handle: acp('s-1') })
-  const resumed = link({
-    linkId: 'link-2',
+function resumed(
+  fence: number,
+  leaf: string | null = `leaf-${fence}`,
+  conversation = 'conversation-0',
+  linkId = `resumed-${fence}`
+): AgentSessionProviderHandleLink {
+  return {
+    linkId,
+    handle: claudeProviderHandle(conversation, leaf),
     origin: 'resumed',
-    handle: acp('s-1'),
-    mintedAtFence: 2
-  })
-  const lost = {
-    key: agentSessionProviderHandleKey(acp('s-1')),
-    reason: 'restore-failed',
-    replacedAt: 3_000
+    mintedAtFence: fence,
+    observedAt: fence
   }
-  function fresh(overrides: Partial<AgentSessionProviderHandleLink> = {}) {
-    return link({
-      linkId: 'link-3',
-      handle: acp('s-2'),
-      mintedAtFence: 3,
-      observedAt: 3_000,
-      replaces: lost,
-      ...overrides
-    })
-  }
+}
 
-  it('stays lost when a fresh conversation the agent never saved is superseded in turn', () => {
-    const chain = appendAgentSessionProviderHandleLink([created, resumed], fresh())
-    const superseding = link({
-      linkId: 'link-5',
-      handle: acp('s-3'),
-      mintedAtFence: 5,
-      supersedesKey: agentSessionProviderHandleKey(acp('s-2'))
-    })
-    const superseded = appendAgentSessionProviderHandleLink(chain, superseding)
-    expect(superseded).toEqual([created, resumed, { ...superseding, replaces: lost }])
-    expect(isAgentSessionProviderHandleChain(superseded)).toBe(true)
-    // Unused across many restarts, it still does not grow.
-    const again = appendAgentSessionProviderHandleLink(superseded, {
-      ...superseding,
-      linkId: 'link-6',
-      handle: acp('s-4'),
-      mintedAtFence: 6,
-      supersedesKey: agentSessionProviderHandleKey(acp('s-3'))
-    })
-    expect(again).toHaveLength(3)
-    expect(again.at(-1)?.replaces).toEqual(lost)
-    // A supersession cannot rewrite what was lost, nor land back on it.
+function forked(
+  fence: number,
+  conversation: string,
+  from: AgentSessionProviderHandleLink
+): AgentSessionProviderHandleLink {
+  return {
+    linkId: `forked-${fence}`,
+    handle: claudeProviderHandle(conversation, null),
+    origin: 'forked',
+    mintedAtFence: fence,
+    observedAt: fence,
+    forkedFromKey: agentSessionProviderHandleKey(from.handle)
+  }
+}
+
+function chainOf(links: readonly AgentSessionProviderHandleLink[]) {
+  return links.reduce<AgentSessionProviderHandleLink[]>(
+    (chain, link) => appendAgentSessionProviderHandleLink(chain, link),
+    []
+  )
+}
+
+/** One creation and a resume for every later restart, as a long-lived chat records them. */
+function restartedChain(length: number): AgentSessionProviderHandleLink[] {
+  return chainOf([
+    created(0),
+    ...Array.from({ length: length - 1 }, (_, index) => resumed(index + 1))
+  ])
+}
+
+describe('provider handle chain at its cap', () => {
+  it('grows by one link per resume below the cap', () => {
+    const chain = restartedChain(3)
+    const next = appendAgentSessionProviderHandleLink(chain, resumed(3))
+    expect(next.map((link) => link.linkId)).toEqual([
+      'created-0',
+      'resumed-1',
+      'resumed-2',
+      'resumed-3'
+    ])
+  })
+
+  it('accepts the next resume of a chat restarted until its chain is full', () => {
+    const full = restartedChain(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
+    const fence = MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS
+    const next = appendAgentSessionProviderHandleLink(full, resumed(fence))
+    expect(next).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
+    expect(next[0]).toEqual(full[0])
+    expect(next.at(-1)?.linkId).toBe(`resumed-${fence}`)
+    // The oldest repeated resume made room; every other link is kept in order.
+    expect(next.map((link) => link.linkId)).toEqual([
+      'created-0',
+      ...full.slice(2).map((link) => link.linkId),
+      `resumed-${fence}`
+    ])
+    expect(isAgentSessionProviderHandleChain(next)).toBe(true)
+  })
+
+  it('keeps accepting resumes however many times the chat restarts', () => {
+    let chain = restartedChain(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
+    for (let extra = 0; extra < 600; extra += 1) {
+      // The same leaf each time: an agent restarted without a turn in between.
+      chain = appendAgentSessionProviderHandleLink(
+        chain,
+        resumed(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS + extra, 'idle-leaf')
+      )
+    }
+    expect(chain).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
+    expect(chain[0]?.linkId).toBe('created-0')
+    expect(isAgentSessionProviderHandleChain(chain)).toBe(true)
+  })
+
+  it('keeps a fork and the link it was forked from', () => {
+    const base = restartedChain(3)
+    const fork = forked(3, 'conversation-1', base.at(-1)!)
+    const resumes = Array.from(
+      { length: MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS - 4 },
+      (_, index) => resumed(index + 4, `leaf-${index + 4}`, 'conversation-1')
+    )
+    const full = chainOf([...base, fork, ...resumes])
+    expect(full).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
+    const fence = MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS
+    const next = appendAgentSessionProviderHandleLink(
+      full,
+      resumed(fence, `leaf-${fence}`, 'conversation-1')
+    )
+    // `resumed-1` goes: `resumed-2` follows it. `resumed-2` stays: the fork names it.
+    expect(next.slice(0, 4).map((link) => link.linkId)).toEqual([
+      'created-0',
+      'resumed-2',
+      'forked-3',
+      'resumed-4'
+    ])
+    expect(isAgentSessionProviderHandleChain(next)).toBe(true)
+  })
+
+  it('never leaves two neighbours that read as one retried resume', () => {
+    const full = chainOf([
+      created(1, 'leaf-a'),
+      resumed(1, 'leaf-b', 'conversation-0', 'resumed-b'),
+      resumed(1, 'leaf-a', 'conversation-0', 'resumed-a'),
+      ...Array.from({ length: MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS - 3 }, (_, index) =>
+        resumed(index + 2)
+      )
+    ])
+    expect(full).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
+    const fence = MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS
+    const next = appendAgentSessionProviderHandleLink(full, resumed(fence))
+    // Dropping `resumed-b` would put two equal handles at one fence side by side.
+    expect(next.slice(0, 3).map((link) => link.linkId)).toEqual([
+      'created-1',
+      'resumed-b',
+      'resumed-2'
+    ])
+    expect(isAgentSessionProviderHandleChain(next)).toBe(true)
+  })
+
+  it('still refuses a full chain that holds only identity changes', () => {
+    const links: AgentSessionProviderHandleLink[] = [created(0)]
+    for (let fence = 1; fence < MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS; fence += 1) {
+      links.push(forked(fence, `conversation-${fence}`, links.at(-1)!))
+    }
+    const full = chainOf(links)
+    const fence = MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS
     expect(() =>
-      appendAgentSessionProviderHandleLink(chain, {
-        ...superseding,
-        replaces: { ...lost, replacedAt: 9 }
-      })
-    ).toThrow('agent_session_provider_handle_invalid')
+      appendAgentSessionProviderHandleLink(
+        full,
+        forked(fence, `conversation-${fence}`, full.at(-1)!)
+      )
+    ).toThrow('agent_session_provider_handle_chain_overflow')
+    // A resume has nothing to displace either: no fork may go to make room for it.
     expect(() =>
-      appendAgentSessionProviderHandleLink(chain, { ...superseding, handle: acp('s-1') })
-    ).toThrow('agent_session_provider_handle_invalid')
+      appendAgentSessionProviderHandleLink(full, resumed(fence, null, `conversation-${fence - 1}`))
+    ).toThrow('agent_session_provider_handle_chain_overflow')
+  })
+
+  it('elides a trailing resume at the cap when the incoming link is another resume', () => {
+    const links: AgentSessionProviderHandleLink[] = [created(0)]
+    for (let fence = 1; fence < MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS - 1; fence += 1) {
+      links.push(forked(fence, `conversation-${fence}`, links.at(-1)!))
+    }
+    const lastConversation = `conversation-${MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS - 2}`
+    links.push(resumed(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS - 1, 'leaf-a', lastConversation))
+    const full = chainOf(links)
+    expect(full).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
+    const next = appendAgentSessionProviderHandleLink(
+      full,
+      resumed(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS, 'leaf-b', lastConversation)
+    )
+    expect(next).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
+    expect(next.at(-1)?.linkId).toBe(`resumed-${MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS}`)
+    expect(isAgentSessionProviderHandleChain(next)).toBe(true)
+  })
+
+  it('accepts a legacy Claude fork key whose serialized sessionId and leafUuid exceed 512 chars', () => {
+    const longOrigin: AgentSessionProviderHandleLink = {
+      linkId: 'created-long',
+      handle: claudeProviderHandle('s'.repeat(300), 'l'.repeat(300)),
+      origin: 'created',
+      mintedAtFence: 0,
+      observedAt: 0
+    }
+    const longKey = agentSessionProviderHandleKey(longOrigin.handle)
+    expect(longKey.length).toBeGreaterThan(512)
+    const chain = appendAgentSessionProviderHandleLink([longOrigin], {
+      linkId: 'forked-long',
+      handle: claudeProviderHandle('next-conversation', null),
+      origin: 'forked',
+      mintedAtFence: 1,
+      observedAt: 1,
+      forkedFromKey: longKey
+    })
+    expect(isAgentSessionProviderHandleChain(chain)).toBe(true)
   })
 })

@@ -1,4 +1,4 @@
-import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/agent-session-conversation-command'
+import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import { useMobileStructuredOptionState } from './use-mobile-structured-option-state'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { isAgentSessionHandleProvider } from '../../../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -6,7 +6,7 @@ import { structuredAgentSessionSeedCatalog } from '../../../../../../src/shared/
 import {
   structuredAgentSessionOptionView,
   structuredAgentSessionSendSelection,
-  structuredAgentSessionMessageSelection,
+  structuredAgentSessionMessageSendControl,
   structuredAgentSessionShownSnapshot
 } from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-option-view'
 import { agentChatPermissionModes } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-support'
@@ -248,7 +248,7 @@ export function useMobileStructuredAgentOptions(args: {
       controller.overlay()
     )
     return hostSupport?.sendSelection
-      ? { selection: structuredAgentSessionMessageSelection(view) }
+      ? structuredAgentSessionMessageSendControl(view, false)
       : hostSupport?.sendOptions
         ? { options: structuredAgentSessionSendSelection(view) }
         : {}
@@ -274,6 +274,14 @@ export function useMobileStructuredAgentOptions(args: {
       conversationSupport?.sessionId === sessionId ? conversationSupport.forkSupport : undefined,
     contextUsageSupport:
       conversationSupport?.sessionId === sessionId ? conversationSupport.contextUsage : undefined,
+    /** The options read says `/usage` can show this chat's account. */
+    accountUsageReported:
+      conversationSupport?.sessionId === sessionId && conversationSupport.accountUsage,
+    /** Undefined until this fence's options read answers, or from a host that predates it. */
+    steering:
+      conversationSupport?.sessionId === sessionId && conversationSupport.fence === fence
+        ? conversationSupport.steering
+        : undefined,
     threadGoalSupport: threadGoalSupport?.sessionId === sessionId ? threadGoalSupport : null,
     acceptsImages:
       (imageSupport?.sessionId === sessionId ? imageSupport.acceptsImages : undefined) ??

@@ -5,7 +5,7 @@ import {
   type AgentSessionExecutionLocation
 } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { decodePersistedAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
-import { activeProviderContext } from '../../../shared/agent-session/agent-session-provider-context'
+import { activeProviderContext } from '../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { agentConversationCopyRefusal } from '../conversation-adoption/agent-conversation-copy-error'
 import { structuredAgentSessionForkBoundary } from '../agent-session-wire/acquisition/structured-agent-session-fork-boundary'
 import { readJournalDomainForkBoundary } from './journal-domain-fork-reads'
@@ -14,7 +14,7 @@ import { JournalSqlScope } from './journal-sql-scope'
 export type JournalForkSourceProof = {
   sessionId: string
   throughItemId: string
-  capability: 'checkpoint' | 'tip'
+  capability: 'checkpoint' | 'tip' | 'portable'
   retained: string
   location: AgentSessionExecutionLocation
   submissionsToken: string | null
@@ -38,9 +38,9 @@ export function validateJournalForkSource(db: Database.Database, proof: JournalF
   }
   const record = decodePersistedAgentSessionRecord(value).record
   const context = activeProviderContext(record)
+  // A portable fork copies Orca's own history, so the source needs no saved agent conversation.
   if (
-    !context.head ||
-    context.pendingClear ||
+    (proof.capability !== 'portable' && (!context.head || context.pendingClear)) ||
     record.rewind?.phase === 'prepared' ||
     record.rewind?.phase === 'provider-succeeded' ||
     (record.conversationCommand?.command === 'clear' &&

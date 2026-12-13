@@ -1,16 +1,19 @@
 import {
   addPendingRemoval,
-  assertAcceptedBranchChoice,
   settlementsByWorktreeId,
   waitForPendingWorktreeRemoval,
   type RemovalSettlement
 } from './worktree-removal-settlement'
+export { readCheckoutMarkerIdentity as markerIdentity } from './worktree-removal-gitdir-identity'
 export {
   waitForPendingWorktreeRemoval,
   waitForWorktreeRemovalAcceptance,
   finishAcceptedWorktreeRemoval
 } from './worktree-removal-settlement'
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../shared/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { normalizeLocalBranchRef } from '../../git/worktrees/worktree-operation-options'
@@ -19,7 +22,7 @@ import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/workt
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { readWorktreeRemovalRecords, type WorktreeRemovalRecord } from './worktree-removal-records'
 import { failureLeftByGit } from './worktree-removal-failure'
-import { differentCheckoutAtPathError, isCheckoutRegistered } from './worktree-removal-leftover'
+import { assertRetryableRegisteredCheckout } from './worktree-removal-leftover'
 import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
@@ -30,18 +33,13 @@ import {
   recordWorktreeRemoval,
   setWorktreeRemovalRecordsDirectory
 } from './worktree-removal-table'
-import {
-  worktreeRemovalLifetime,
-  _resetWorktreeRemovalLifetimeForTests
-} from './worktree-removal-lifetime'
+import { worktreeRemovalLifetime } from './worktree-removal-lifetime'
 
 export type BackgroundWorktreeRemovalJob = {
   /** Abort only the checkout delete on orderly quit. */
   run: (stopSignal: AbortSignal) => Promise<RemoveWorktreeResult>
   /** Publish on acceptance and after removing the pending entry. */
   publish: () => void
-  /** Clean the push-target remote even when Git partially fails. */
-  cleanupPushTargetRemote?: () => Promise<void>
   /** Release teardown fences when durable admission fails before run can take ownership. */
   admissionFailed?: () => Promise<void>
 }
@@ -73,7 +71,7 @@ export async function loadWorktreeRemovalRecords(
       try {
         startupFencesByWorktreeId.set(
           record.worktreeId,
-          acquireWatcherRemovalGate(record.worktreePath)
+          acquireWatcherRemovalGate(record.trashPath ?? record.worktreePath)
         )
       } catch {
         // An overlapping loaded removal already fences this path.
@@ -103,7 +101,7 @@ export function startBackgroundWorktreeRemoval(
   args: {
     removal: Pick<
       WorktreeRemovalRecord,
-      'worktreeId' | 'repoId' | 'repoPath' | 'deleteBranch' | 'force'
+      'worktreeId' | 'repoId' | 'repoPath' | 'deleteBranch' | 'force' | 'gitdir'
     > & { worktree: Pick<GitWorktreeInfo, 'path' | 'branch' | 'head'> }
   } & BackgroundWorktreeRemovalJob
 ): Promise<RemoveWorktreeResult> {
@@ -128,7 +126,7 @@ export function startBackgroundWorktreeRemoval(
   return settlement.result
 }
 
-/** Retry only after the folder and Git registration are gone; preserve the originally accepted choices. */
+/** Retry a failed removal, honoring an explicit branch choice on retry since the earlier attempt did not complete. */
 export function retryFailedWorktreeRemoval(
   worktreeId: string,
   hostId: ExecutionHostId | undefined,
@@ -147,19 +145,23 @@ export function retryFailedWorktreeRemoval(
   if (!failed) {
     return waitForPendingWorktreeRemoval(worktreeId, hostId, deleteBranch)
   }
-  assertAcceptedBranchChoice(failed, deleteBranch)
   const release = worktreeRemovalLifetime.acquirePreparation()
   try {
     const { failure: _failure, ...original } = failed
-    const record = { ...original, force: force ?? original.force }
+    const record: WorktreeRemovalRecord = {
+      ...original,
+      force: force ?? original.force,
+      deleteBranch: deleteBranch ?? original.deleteBranch
+    }
     const settlement = addPendingRemoval(record)
     const job = jobFor(record)
     const leftoverOnly: BackgroundWorktreeRemovalJob = {
       ...job,
       run: async (stopSignal) => {
-        // A newly registered checkout at this path needs a fresh delete, not the leftover's recorded choices.
-        if (await isCheckoutRegistered(record, { signal: stopSignal })) {
-          throw differentCheckoutAtPathError(record.worktreePath)
+        // A newly registered checkout at the original path survives when only trashPath is being deleted;
+        // an original partial-removal registration remains retryable once blocking files are cleared.
+        if (!record.trashPath) {
+          await assertRetryableRegisteredCheckout(record, { signal: stopSignal })
         }
         return job.run(stopSignal)
       }
@@ -248,7 +250,9 @@ async function settleBackgroundWorktreeRemoval(
       return
     }
     const result = await job.run(stopSignal)
-    finishedWorktreeRemovals.add(record)
+    if (!result.replacementCheckoutAtPath) {
+      finishedWorktreeRemovals.add(record)
+    }
     settle = (settlement) => settlement.resolve(result)
   } catch (error) {
     if (stopSignal.aborted) {
@@ -258,7 +262,7 @@ async function settleBackgroundWorktreeRemoval(
     console.warn(`[worktrees] background removal of ${record.worktreePath} failed`, error)
     settle = (settlement) => settlement.reject(error)
     // Git may drop registration before file deletion fails; keep the leftover listed for an explicit retry.
-    failure = await failureLeftByGit(record, error, job.cleanupPushTargetRemote)
+    failure = await failureLeftByGit(record, error)
   } finally {
     // A resumed job that ended before taking its own gate still holds the fence loading gave it.
     releaseStartupRemovalFence(record.worktreeId)
@@ -270,10 +274,10 @@ async function settleBackgroundWorktreeRemoval(
     settlementsByWorktreeId.delete(record.worktreeId)
     if (failure) {
       failedWorktreeRemovals.set(record.worktreeId, { ...record, failure })
-      // Git's catalog changed under a failed delete; cached scans still list the checkout.
-      runWorktreeChangeInvalidators(record.repoId)
     }
   }
+  // Completion or failure may have changed Git state; publishWorktreeRemovalChange is notify-only.
+  runWorktreeChangeInvalidators(record.repoId)
   // IPC and RPC coalesce separately; a replacement record must not strand this run's waiting request.
   if (settlement) {
     settle(settlement)
@@ -293,12 +297,6 @@ function publishSafely(publish: () => void): void {
   }
 }
 
-export async function _settlePendingWorktreeRemovalsForTests(): Promise<void> {
-  while (jobsByWorktreeId.size > 0) {
-    await Promise.all(jobsByWorktreeId.values())
-  }
-}
-
 export async function drainBackgroundWorktreeRemovals(): Promise<void> {
   const results = await Promise.allSettled(jobsByWorktreeId.values())
   await closeWorktreeRemovalRecords()
@@ -306,17 +304,4 @@ export async function drainBackgroundWorktreeRemovals(): Promise<void> {
   if (errors.length > 0) {
     throw new AggregateError(errors, 'Could not finish stopping workspace deletion.')
   }
-}
-
-export function _resetPendingWorktreeRemovalsForTests(): void {
-  _resetWorktreeRemovalLifetimeForTests()
-  pendingWorktreeRemovals.clear()
-  failedWorktreeRemovals.clear()
-  jobsByWorktreeId.clear()
-  settlementsByWorktreeId.clear()
-  for (const fence of startupFencesByWorktreeId.values()) {
-    fence.release()
-  }
-  startupFencesByWorktreeId.clear()
-  setWorktreeRemovalRecordsDirectory(null)
 }

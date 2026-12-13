@@ -1,10 +1,8 @@
 import { toast } from 'sonner'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import {
-  isPathInsideWorktree,
-  toWorktreeRelativePath
-} from '../../../../../shared/terminal/links/terminal-links'
+import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/terminal-links'
 import { useAppStore } from '@/store/index'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { basename, joinPath } from '@/lib/path'
 import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-file-import-client'
@@ -13,11 +11,11 @@ import { translate } from '@/i18n/i18n'
 import { describeSharedDropFailureReason } from '@/lib/files/drop/drop-skip-reason-copy'
 import { captureWorktreeSshMutationExpectation } from '@/runtime/hosts/ssh/ssh-mutation-expectation'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/constants'
-import { DROP_STAGING_RELATIVE_DIR } from '../../../../../shared/drop-staging-ignore'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { DROP_STAGING_RELATIVE_DIR } from '../../../../../shared/file-import/drop-staging-ignore'
 import { openDocumentInFloatingWorkspace } from '@/components/floating-terminal/workspace/open-document-in-floating-workspace'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
-import { parseExecutionHostId } from '../../../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isResolvedWorkspaceFileDragExecutionHost } from '@/lib/files/drop/workspace-file-drag'
 import type { WorkspaceFileDragSource } from '@/lib/files/drop/workspace-file-drag'
 import {
@@ -269,9 +267,10 @@ async function openEditorFileDropPaths(
       }
       let relativePath = filePath
       // Escaping project links retain absolute paths so they are treated as user-named files rather than rejected project resources.
-      if (worktreePath && !stat.escapesWorktree && isPathInsideWorktree(filePath, worktreePath)) {
-        const maybeRelative = toWorktreeRelativePath(filePath, worktreePath)
-        if (maybeRelative !== null && maybeRelative.length > 0) {
+      if (worktreePath && !stat.escapesWorktree) {
+        const fold = { foldUnicode: worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath) }
+        const maybeRelative = toWorktreeRelativePath(filePath, worktreePath, fold)
+        if (maybeRelative) {
           relativePath = maybeRelative
         }
       }

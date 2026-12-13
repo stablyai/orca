@@ -12,7 +12,7 @@
     "pretest": "pnpm --dir ../.. build:process-host && pnpm --filter @orca-cloud/postgres-schema build && pnpm --filter @orca-cloud/relay-contract build",
     "start": "node dist/index.js",
     "test": "node --import tsx --conditions=orca-source ../../dev/scripts/run-relay-tests.mjs",
-    "typecheck": "pnpm --dir ../.. build:process-host && tsc -p tsconfig.json --noEmit"
+    "typecheck": "pnpm --dir ../.. build:process-host && node ../../scripts/typecheck.mjs -p tsconfig.json"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.6",
@@ -31,7 +31,6 @@
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "typescript-api": "npm:typescript@6.0.3",
     "vitest": "^5.0.5"
   }
 }

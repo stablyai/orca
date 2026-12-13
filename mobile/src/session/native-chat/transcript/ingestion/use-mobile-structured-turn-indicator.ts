@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/structured-agent-session-reducer'
+import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { NativeChatLiveTurnIndicator } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import { isStructuredAgentSessionThinking } from '../../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
 import { selectStructuredAgentTurnActivity } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-activity'
@@ -27,10 +27,13 @@ export function useMobileStructuredTurnIndicator(input: {
   sendFollowUp?: NativeChatSendFollowUp
 } {
   const { state, turnId, hostStopping, stopPressed, queueCapable, queueFollowUps } = input
-  const activityText = useMemo(
-    () => selectStructuredAgentTurnActivity(state.items, turnId, state.activity)?.text ?? null,
-    [state.items, turnId, state.activity]
+  const retryHostClock = state.activity?.retry?.retryAt !== undefined ? state.hostClock : null
+  const turnActivity = useMemo(
+    () => selectStructuredAgentTurnActivity(state.items, turnId, state.activity, retryHostClock),
+    [retryHostClock, state.items, turnId, state.activity]
   )
+  const activityText = turnActivity?.text ?? null
+  const retry = turnActivity?.retry ?? null
   const thinking = isStructuredAgentSessionThinking(state)
   const working = input.isWorking || input.canStop
   const stopping = agentStopDisplayStatus({ working, hostStopping, stopPressed }) === 'stopping'
@@ -57,6 +60,7 @@ export function useMobileStructuredTurnIndicator(input: {
     () => ({
       thinking,
       activityText,
+      ...(retry ? { retry } : {}),
       stopping,
       stopRequestInFlight,
       ...(followUpAction
@@ -67,6 +71,7 @@ export function useMobileStructuredTurnIndicator(input: {
     [
       thinking,
       activityText,
+      retry,
       stopping,
       stopRequestInFlight,
       followUpAction,

@@ -1,3 +1,4 @@
+import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { ipcRenderer } from 'electron'
 import {
   RUNTIME_HOST_STATUS_CHANNEL,
@@ -11,20 +12,25 @@ import type {
   RuntimeEnvironmentRemoval
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+import {
+  BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL,
+  type BrowserClientHostViewerChangedEvent
+} from '../../../shared/browser/client-hosting/browser-client-host-placement'
 import { RUNTIME_ENVIRONMENT_DIAGNOSTICS_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-diagnostics'
 import { RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-catalog-channel'
+import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '../../../shared/remote-runtime/relay/relayed-wsl-host-list-channel'
 import {
   WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL,
   type WslOrcadAccountNotAppliedEvent
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-orcad-account-notice'
 import {
   subscribeRuntimeEnvironmentFromPreload,
-  subscribeCrewAttemptFromPreload,
   cancelRuntimeEnvironmentSubscriptionFromPreload,
   type RuntimeEnvironmentSubscriptionHandle
 } from '../../runtime/runtime-environment-subscriptions'
 import type { PreloadApi } from '../../api-types'
 import { managedOrcadApi } from './managed-orcad-api'
+import { runtimePortForwardsApi } from './runtime-port-forwards-api'
 import { getWslHostsApi } from '../wsl/wsl-hosts-api'
 
 export const runtimeEnvironmentsApi = {
@@ -32,6 +38,8 @@ export const runtimeEnvironmentsApi = {
     ipcRenderer.invoke('runtimeEnvironments:desktopCreatedChatIds'),
   getStatusSnapshots: (): Promise<RuntimeHostStatusSnapshot[]> =>
     ipcRenderer.invoke('runtimeEnvironments:getStatusSnapshots'),
+  listRelayedWslHosts: (pairedEnvironmentId?: string): Promise<RelayedWslHostMachine[]> =>
+    ipcRenderer.invoke('runtimeEnvironments:listRelayedWslHosts', pairedEnvironmentId),
   onStatusChanged: (callback: (snapshot: RuntimeHostStatusSnapshot) => void): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
@@ -39,6 +47,11 @@ export const runtimeEnvironmentsApi = {
     ): void => callback(snapshot)
     ipcRenderer.on(RUNTIME_HOST_STATUS_CHANNEL, listener)
     return () => ipcRenderer.removeListener(RUNTIME_HOST_STATUS_CHANNEL, listener)
+  },
+  onRelayedWslHostListStale: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on(RELAYED_WSL_HOST_LIST_STALE_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(RELAYED_WSL_HOST_LIST_STALE_CHANNEL, listener)
   },
   onCatalogChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
@@ -63,6 +76,8 @@ export const runtimeEnvironmentsApi = {
     pairingCode: string
   }): Promise<VerifyAndAddRuntimeEnvironmentResult> =>
     ipcRenderer.invoke('runtimeEnvironments:repairFromPairingCode', args),
+  bindTeammateView: (args: { view: string; environmentId: string }): Promise<void> =>
+    ipcRenderer.invoke('runtimeEnvironments:bindTeammateView', args),
   resolve: (args: { selector: string }): Promise<PublicKnownRuntimeEnvironment> =>
     ipcRenderer.invoke('runtimeEnvironments:resolve', args),
   remove: (args: { selector: string }): Promise<RuntimeEnvironmentRemoval> =>
@@ -80,6 +95,7 @@ export const runtimeEnvironmentsApi = {
     selector: string
     timeoutMs?: number
     observeOnly?: true
+    force?: true
   }): Promise<RuntimeRpcResponse<RuntimeStatus>> =>
     ipcRenderer.invoke('runtimeEnvironments:getStatus', args),
   onSharedControlDiagnostics: (
@@ -112,6 +128,16 @@ export const runtimeEnvironmentsApi = {
   },
   prepareBrowserClientHostPlacement: (args) =>
     ipcRenderer.invoke('runtimeEnvironments:prepareBrowserClientHostPlacement', args),
+  browserClientHostViewer: (environmentId) =>
+    ipcRenderer.invoke('runtimeEnvironments:browserClientHostViewer', environmentId),
+  onBrowserClientHostViewerChanged: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: BrowserClientHostViewerChangedEvent
+    ): void => callback(data)
+    ipcRenderer.on(BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL, listener)
+  },
   retryConnectionsNow: (): Promise<void> =>
     ipcRenderer.invoke('runtimeEnvironments:retryConnectionsNow'),
   call: (args: {
@@ -119,13 +145,15 @@ export const runtimeEnvironmentsApi = {
     method: string
     params?: unknown
     timeoutMs?: number
+    responseTimeoutMs?: number
     expectedEnvironmentPairingRevision?: number
     expectedEnvironmentRuntimeId?: string
+    background?: boolean
+    wake?: boolean
+    orchestrationRequestId?: string
   }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtimeEnvironments:call', args),
   cancelSubscription: (args: { subscriptionId: string }): Promise<void> =>
     cancelRuntimeEnvironmentSubscriptionFromPreload(ipcRenderer, args.subscriptionId),
-  subscribeCrewAttempt: (args, callbacks) =>
-    subscribeCrewAttemptFromPreload(ipcRenderer, args, callbacks),
   subscribe: async (
     args: {
       subscriptionId?: string
@@ -135,6 +163,8 @@ export const runtimeEnvironmentsApi = {
       timeoutMs?: number
       expectedEnvironmentPairingRevision?: number
       expectedEnvironmentRuntimeId?: string
+      background?: boolean
+      wake?: boolean
     },
     callbacks: {
       onResponse: (response: RuntimeRpcResponse<unknown>) => void
@@ -145,5 +175,6 @@ export const runtimeEnvironmentsApi = {
   ): Promise<RuntimeEnvironmentSubscriptionHandle> =>
     subscribeRuntimeEnvironmentFromPreload(ipcRenderer, args, callbacks),
   managedOrcad: managedOrcadApi,
+  portForwards: runtimePortForwardsApi,
   wslHosts: getWslHostsApi()
 } satisfies PreloadApi['runtimeEnvironments']

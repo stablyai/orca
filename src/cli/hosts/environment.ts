@@ -9,7 +9,7 @@ import {
   LOCAL_HOST_LIST_NAME,
   type SshTargetSummary
 } from './host-selector-alternatives'
-import { normalizeTypedName } from '../../shared/typed-name-normalization'
+import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
@@ -27,6 +27,7 @@ import {
 } from '../runtime/pairing/environments'
 import { exchangeCliPairingCode } from '../runtime/pairing/environment-pairing-exchange'
 import { refuseReservedEnvironmentName } from './local-environment-selector'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 
 export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
@@ -88,7 +89,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       kind: 'environment' as const,
       name: environment.name,
       id: environment.id,
-      selector: `--environment ${environment.name}`
+      selector: `--environment ${quoteCliCommandArgument(environment.name)}`
     }))
     const hosts = [
       {

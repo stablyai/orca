@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
-import { useShallow } from 'zustand/react/shallow'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import { MATCH_TERMINAL_APP_THEME } from '../../../../shared/plugin-theme-settings'
+import { useShallow } from '@/store/shallow'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { MATCH_TERMINAL_APP_THEME } from '../../../../shared/plugins/appearance/plugin-theme-settings'
 import type { PluginThemeRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
 import { useAppStore } from '../../store'
 import { usePluginThemeStore, usePluginThemes } from '../../store/plugins/appearance/plugin-themes'
-import { useDocumentDarkTheme, useSettingsDarkTheme } from '@/hooks/use-document-dark-theme'
+import { useDocumentDarkTheme, useSettingsDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import {
   applyCachedPluginAppTheme,
@@ -15,6 +15,7 @@ import {
   resolveDocumentTheme
 } from './document-theme'
 import { browserColorProbe } from './plugin-theme-tokens'
+import { syncTitleBarOverlayColors } from '../chrome/sync-title-bar-overlay-colors'
 import {
   resolvePaintedTheme,
   synthesizeTerminalAppTheme,
@@ -88,6 +89,7 @@ export function useAppThemePaint(): AppThemePaintState {
     if (theme) {
       // Why the painted mode: Match Terminal may show a terminal theme of the other mode.
       applyDocumentTheme(dark ? 'dark' : 'light')
+      syncTitleBarOverlayColors()
     }
   }, [theme, dark])
 
@@ -96,6 +98,7 @@ export function useAppThemePaint(): AppThemePaintState {
     // Why theme too: contrast is checked against the built-ins of the current mode.
     if (ready && theme) {
       appPainted.current = applyPluginAppTheme(appTheme)
+      syncTitleBarOverlayColors()
     }
   }, [appTheme, ready, theme, dark])
 

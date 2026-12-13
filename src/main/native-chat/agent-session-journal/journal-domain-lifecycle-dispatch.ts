@@ -67,6 +67,12 @@ export function applyJournalDomainLifecycleDispatches(
         !body.command &&
         !journalDomainQueueRow(db, target, dispatch.clientMessageId)
       ) {
+        const handle = attempt.admission.providerHandle
+        const handleAgent = handle
+          ? handle.kind === 'opaque'
+            ? handle.agent
+            : handle.kind
+          : undefined
         const card = {
           messageId: dispatch.clientMessageId,
           body,
@@ -80,7 +86,18 @@ export function applyJournalDomainLifecycleDispatches(
           queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
           deliveryMode: 'queue' as const,
           unattended: !attempt.admittedPersonal,
-          ...(attempt.admission.options ? { options: attempt.admission.options } : {})
+          ...(!(
+            attempt.submission.targetSelection?.options &&
+            Object.keys(attempt.submission.targetSelection.options).length > 0
+          ) && attempt.admission.options
+            ? {
+                options: attempt.admission.options,
+                ...(handleAgent ? { optionsAgent: handleAgent } : {})
+              }
+            : {}),
+          ...(attempt.submission.targetSelection
+            ? { targetSelection: attempt.submission.targetSelection }
+            : {})
         }
         insertJournalDomainQueueRow(db, target, card)
         const sequence = result.cursor.sequence + 1

@@ -1,8 +1,10 @@
+import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../../../lib/workspace/ownership/worktree-runtime-owner'
 import type { AppState } from '../../../../store/types'
 import type { WorktreeRuntimeOwnerState } from '../../../../lib/workspace/ownership/worktree-runtime-owner-state'
 import {
-  resolveNativeChatTabDirectory,
+  resolveNativeChatSessionFolder,
+  resolveNativeChatTabDirectoryResolution,
   type NativeChatTabDirectoryState
 } from '../../pane/routing/native-chat-tab-directory'
 
@@ -17,6 +19,9 @@ export type NativeChatFileLinkContext = {
   runtimeEnvironmentId: string | null
   /** The chat's own tab (terminal or agent-session); editor opens place beside its group. */
   sourceTabId?: string
+  /** Where relative paths resolve when not worktreePath: a group member's own folder, a
+   *  multi-repo Task Folder root, or the sub-folder an adopted chat runs in. Opens stay in worktreeId. */
+  pathBase?: string
 }
 
 export type NativeChatFileLinkState = Pick<
@@ -106,15 +111,22 @@ export function resolveNativeChatFileLinkContextForOwner(
   if (!worktreeId) {
     return null
   }
-  const worktreePath = resolveNativeChatTabDirectory(state, terminalTabId, worktreeId)
-  if (!worktreePath) {
+  const directory = resolveNativeChatTabDirectoryResolution(state, terminalTabId, worktreeId)
+  if (directory.status !== 'resolved') {
     return null
   }
+  const worktreePath = directory.directory
 
+  const pathBase = nativeChatPathBase(
+    worktreePath,
+    resolveNativeChatSessionFolder(state, terminalTabId, worktreeId),
+    directory.taskFolderRoot
+  )
   return {
     worktreeId,
     worktreePath,
     runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
-    sourceTabId: terminalTabId
+    sourceTabId: terminalTabId,
+    ...(pathBase ? { pathBase } : {})
   }
 }

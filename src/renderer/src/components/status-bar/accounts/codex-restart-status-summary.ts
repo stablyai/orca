@@ -1,4 +1,4 @@
-import { awaitsCodexRestartAnswer } from '@/components/codex-restart-notice-state'
+import { awaitsCodexRestartAnswer } from '@/components/terminal-pane/account-restart/codex-restart-notice-state'
 import type { CodexRestartNotice } from '@/store/terminals/terminal-contracts'
 
 type TabLookup = Record<string, { id: string }[]>
@@ -16,7 +16,7 @@ export type CodexRestartStatusSummary = {
   staleWorktreeCount: number
 }
 
-const EMPTY_CODEX_RESTART_STATUS_SUMMARY: CodexRestartStatusSummary = {
+export const EMPTY_CODEX_RESTART_STATUS_SUMMARY: CodexRestartStatusSummary = {
   stalePtyIds: [],
   staleSessionCount: 0,
   staleTabCount: 0,

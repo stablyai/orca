@@ -3,7 +3,7 @@ import {
   type AutomationCapturedOwner
 } from './automation-captured-owner'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
-import { parseExecutionHostId } from '../../../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   setupHostMatchesRunContext,
   repoHostMatchesRunContext
@@ -15,16 +15,17 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
   RUNTIME_PROTOCOL_VERSION
-} from '../../../../../shared/protocol-version'
+} from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import type { AutomationHostTarget } from './automation-host-client'
 import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import type { ProjectHostSetup } from '../../../../../shared/project-types'
-import type { Repo } from '../../../../../shared/repo-types'
+import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { RuntimeEnvironmentSshBucket } from '../../../store/slices/ssh/runtime-environment-ssh'
 
 import type { AutomationTargetAvailability } from './automation-target-availability-types'
+import { projectHostSetupStateCopy } from '../runs/automation-run-error-copy'
 
 type AutomationTargetAvailabilityArgs = {
   automation: Automation
@@ -52,6 +53,10 @@ export function getAutomationTargetAvailability(
   }: AutomationTargetAvailabilityArgs,
   t: Translate = translate
 ): AutomationTargetAvailability {
+  // A bot run needs no project; the host checks the bot itself and refuses a deleted or paused one.
+  if (automation.bot) {
+    return { canRunNow: true, reason: 'available', message: null }
+  }
   const reselection = automationHostReselectionMessage(capturedOwner, t)
   if (reselection) {
     return unavailable('host-reselection', reselection)
@@ -93,13 +98,21 @@ export function getAutomationTargetAvailability(
       }
       return unavailable(
         'missing-project-host-setup',
-        'Project is not set up on the selected automation host anymore.'
+        t(
+          'automations.runFailures.projectSetupMissing',
+          'Project is not set up on the selected automation host anymore.'
+        )
       )
     }
     if (setup.setupState !== 'ready') {
       return unavailable(
         'project-host-setup-not-ready',
-        `Project setup on the selected automation host is ${setup.setupState}.`
+        projectHostSetupStateCopy(setup.setupState, t) ??
+          t(
+            'auto.components.automations.automationTargetAvailability.projectSetupNotReady',
+            'Project setup on the selected automation host is {{setupState}}.',
+            { setupState: setup.setupState }
+          )
       )
     }
     // Derived project IDs upgrade repo→git→github; preserve saved targets by stable repoId/path/host instead.

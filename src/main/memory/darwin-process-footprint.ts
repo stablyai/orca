@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { access, constants } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 
@@ -7,6 +7,10 @@ const HELPER_EXECUTABLE = 'orca-process-footprint'
 // One `top` sample costs ~0.3-0.6 s of CPU, so without the helper the 2 s resource poll reuses it for this long.
 export const DARWIN_FOOTPRINT_REFRESH_MS = 10_000
 const SAMPLE_TIMEOUT_MS = 5_000
+// Older samples misreport new and exited processes, so callers get RSS instead.
+const MAX_SAMPLE_AGE_MS = DARWIN_FOOTPRINT_REFRESH_MS
+// A failed source is retried after this, so one timeout does not cost footprints for the session.
+const DARWIN_FOOTPRINT_RETRY_MS = 60_000
 const SAMPLE_MAX_BUFFER = 4 * 1024 * 1024
 
 const UNIT_BYTES: Record<string, number> = {
@@ -26,8 +30,9 @@ type FootprintSource = {
 
 let cache: { sampledAt: number; footprints: ReadonlyMap<number, number> } | null = null
 let inflight: Promise<ReadonlyMap<number, number> | null> | null = null
-let helperAvailable: boolean | undefined
-let supported = true
+let helperInstalled: boolean | undefined
+let helperRetryAt = 0
+let samplingRetryAt = 0
 
 /** Parses the helper's `<pid> <bytes>` lines. */
 export function parseHelperFootprints(stdout: string): Map<number, number> {
@@ -69,50 +74,74 @@ const TOP_SOURCE: FootprintSource = {
   parse: parseTopFootprints
 }
 
-function currentSource(): FootprintSource {
-  const helperPath = join(dirname(process.execPath), HELPER_EXECUTABLE)
-  helperAvailable ??= existsSync(helperPath)
-  return helperAvailable
-    ? { program: helperPath, args: [], refreshMs: 0, parse: parseHelperFootprints }
-    : TOP_SOURCE
+async function probeHelper(helperPath: string): Promise<boolean | undefined> {
+  try {
+    await access(helperPath, constants.X_OK)
+    return true
+  } catch (error) {
+    const code = error instanceof Error && 'code' in error ? error.code : undefined
+    // Only definitive absence is cached; a transient probe error is re-probed after the retry window.
+    return code === 'ENOENT' || code === 'ENOTDIR' ? false : undefined
+  }
 }
 
-/** Per-pid physical footprint on macOS, or null when unavailable (callers fall back to RSS). */
-export async function readDarwinProcessFootprints(
-  now = Date.now()
-): Promise<ReadonlyMap<number, number> | null> {
-  if (!supported) {
-    return null
+async function currentSource(now: number): Promise<FootprintSource> {
+  if (helperInstalled === false || now < helperRetryAt) {
+    return TOP_SOURCE
   }
-  const source = currentSource()
-  if (cache && now - cache.sampledAt < source.refreshMs) {
+  const helperPath = join(dirname(process.execPath), HELPER_EXECUTABLE)
+  helperInstalled ??= await probeHelper(helperPath)
+  if (helperInstalled) {
+    return { program: helperPath, args: [], refreshMs: 0, parse: parseHelperFootprints }
+  }
+  if (helperInstalled === undefined) {
+    helperRetryAt = now + DARWIN_FOOTPRINT_RETRY_MS
+  }
+  return TOP_SOURCE
+}
+
+function recentSample(now: number): ReadonlyMap<number, number> | null {
+  return cache && now - cache.sampledAt <= MAX_SAMPLE_AGE_MS ? cache.footprints : null
+}
+
+/**
+ * Per-pid physical footprint on macOS, or null when unavailable (callers fall back to RSS).
+ * `now` is a monotonic clock so a wall-clock change cannot keep a sample fresh or delay a retry.
+ */
+export async function readDarwinProcessFootprints(
+  now: () => number = () => performance.now()
+): Promise<ReadonlyMap<number, number> | null> {
+  const readAt = now()
+  if (readAt < samplingRetryAt) {
+    return recentSample(readAt)
+  }
+  const source = await currentSource(readAt)
+  if (cache && readAt - cache.sampledAt < source.refreshMs) {
     return cache.footprints
   }
-  inflight ??= sampleFootprints(source).finally(() => {
+  inflight ??= sampleFootprints(source, now).finally(() => {
     inflight = null
   })
   return inflight
 }
 
 async function sampleFootprints(
-  source: FootprintSource
+  source: FootprintSource,
+  now: () => number
 ): Promise<ReadonlyMap<number, number> | null> {
   const footprints = await runSource(source)
   if (footprints) {
-    cache = { sampledAt: Date.now(), footprints }
+    cache = { sampledAt: now(), footprints }
     return footprints
-  }
-  // A transient failure keeps the last good sample; a source that never answered is dropped.
-  if (cache) {
-    return cache.footprints
   }
   if (source !== TOP_SOURCE) {
     // A broken helper (quarantined, wrong arch) degrades to the slower top path rather than RSS.
-    helperAvailable = false
-    return sampleFootprints(TOP_SOURCE)
+    helperRetryAt = now() + DARWIN_FOOTPRINT_RETRY_MS
+    return sampleFootprints(TOP_SOURCE, now)
   }
-  supported = false
-  return null
+  const failedAt = now()
+  samplingRetryAt = failedAt + DARWIN_FOOTPRINT_RETRY_MS
+  return recentSample(failedAt)
 }
 
 async function runSource(source: FootprintSource): Promise<Map<number, number> | null> {

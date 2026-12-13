@@ -1,5 +1,5 @@
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
-import type { ClassifiedError } from '../../../shared/classified-error'
+import type { ClassifiedError } from '../../../shared/errors/classified-error'
 import type {
   GetGitLabRateLimitResult,
   GitLabAssignableUser,
@@ -22,7 +22,7 @@ import type {
   ListMergeRequestsResult,
   MRInfo,
   MRListState
-} from '../../../shared/gitlab-types'
+} from '../../../shared/gitlab/gitlab-types'
 
 export type GitLabRepoSelectorArgs = {
   repoPath: string
@@ -105,27 +105,32 @@ export type GitLabApi = {
       includeReviewDetails?: boolean
       /** A checks-panel poll: refused rather than booting a stopped WSL distro. */
       background?: boolean
+      projectRef?: GitLabProjectRef | null
     }
   ) => Promise<GitLabWorkItemDetails | null>
   closeMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: GitLabProjectRef | null
     }
   ) => Promise<{ ok: true } | { ok: false; error: string }>
   reopenMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: GitLabProjectRef | null
     }
   ) => Promise<{ ok: true } | { ok: false; error: string }>
   mergeMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: GitLabProjectRef | null
       method?: 'merge' | 'squash' | 'rebase'
     }
   ) => Promise<{ ok: true } | { ok: false; error: string }>
   updateMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: GitLabProjectRef | null
       updates: GitLabMRUpdate
     }
   ) => Promise<{ ok: true } | { ok: false; error: string }>
@@ -154,6 +159,7 @@ export type GitLabApi = {
       iid: number
       discussionId: string
       resolved: boolean
+      projectRef?: GitLabProjectRef | null
     }
   ) => Promise<GitLabDiscussionResolveResult>
   jobTrace: (

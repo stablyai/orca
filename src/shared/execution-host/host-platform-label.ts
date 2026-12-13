@@ -12,8 +12,9 @@ const PLATFORM_LABELS: Record<NodeJS.Platform, string> = {
   win32: 'Windows'
 }
 
-export function hostPlatformDisplayName(
-  platform: NodeJS.Platform | null | undefined
-): string | null {
-  return platform ? PLATFORM_LABELS[platform] : null
+const LABELS_BY_NAME: ReadonlyMap<string, string> = new Map(Object.entries(PLATFORM_LABELS))
+
+/** Takes any reported platform string, so a peer's unknown value reads as no label. */
+export function hostPlatformDisplayName(platform: string | null | undefined): string | null {
+  return platform ? (LABELS_BY_NAME.get(platform) ?? null) : null
 }

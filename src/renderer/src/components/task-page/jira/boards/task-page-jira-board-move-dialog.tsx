@@ -8,7 +8,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { JiraTransitionFieldsForm } from '../../../jira-transition-fields-form'
+import { JiraTransitionFieldsForm } from '../issue-workspace/jira-transition-fields-form'
 import { classifyTransitionRequirements } from '../../../../../../shared/jira/jira-transition-fields'
 import type {
   JiraIssue,
@@ -75,7 +75,7 @@ export function JiraBoardMoveDialog({
           </p>
         ) : null}
         {prompt?.error ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-destructive wrap-anywhere">
             {prompt.error}
           </p>
         ) : null}

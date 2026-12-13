@@ -6,6 +6,7 @@ import type {
 
 /** Plain-words names for the rule that matched a workspace. */
 export const WORKSPACE_CLEANUP_RULE_REASON_LABELS: Record<WorkspaceCleanupRuleReason, string> = {
+  'bot-workspace': 'finished bot workspace',
   merged: 'merged',
   unchanged: 'no changes',
   inactive: 'inactive',
@@ -24,6 +25,10 @@ export const WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS: Record<WorkspaceCleanupKeepCau
   'recently-active': 'used recently',
   'active-workspace': 'active workspace',
   'agent-running': 'agent running',
+  'bot-work-active': 'bot work still active',
+  'bot-workspace-shared': 'still needed by a bot',
+  'bot-storage-unverified': "couldn't verify bot state",
+  'open-pr': 'pull request still open',
   'terminal-running': 'terminal running a process',
   'terminal-unknown': 'terminal state unknown',
   'unsaved-editor-changes': 'unsaved editor changes',
@@ -33,7 +38,8 @@ export const WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS: Record<WorkspaceCleanupKeepCau
   'git-unknown': 'Git status unknown',
   'archive-unavailable': 'archive not available',
   'archive-script': 'has an archive script',
-  removing: 'already being removed'
+  removing: 'already being removed',
+  'folder-workspace-sibling': 'another repository in this workspace is still in use'
 }
 
 // A newer host can send a value this build has no label for; show it raw rather than nothing.
@@ -46,6 +52,6 @@ export function formatWorkspaceCleanupKeepCause(
   waiting?: WorkspaceCleanupWaiting
 ): string {
   return cause === 'waiting' && waiting
-    ? `waiting ${waiting.elapsedDays} of ${waiting.afterDays} days`
+    ? `waiting ${waiting.elapsedDays} of ${waiting.afterDays} ${waiting.afterDays === 1 ? 'day' : 'days'}`
     : (WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS[cause] ?? cause)
 }
