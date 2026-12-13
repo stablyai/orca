@@ -156,7 +156,8 @@ export function BotChatTreeWorkerRow({
   bot,
   worker,
   chat,
-  showChat = false
+  showChat = false,
+  onAfterOpen
 }: {
   bot: Bot
   worker: BotChatTreeWorker
@@ -164,6 +165,7 @@ export function BotChatTreeWorkerRow({
   chat: string
   /** Listed apart from its chat, so a second line names it. */
   showChat?: boolean
+  onAfterOpen?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const parsedHost = parseExecutionHostId(worker.hostId)
@@ -185,7 +187,14 @@ export function BotChatTreeWorkerRow({
   // Stopped on its usage limit, it reads stopped, never running; a question for the owner still wins.
   const found = useBotUsageLimitStopIndex().byWorkspace.get(worktreeId ?? '')
   const stop = found && worker.state !== 'needs-you' ? found : null
-  const onOpen = botChatTreeWorkerOpen(bot, worker)
+  const openWorker = botChatTreeWorkerOpen(bot, worker)
+  const onOpen =
+    openWorker && onAfterOpen
+      ? () => {
+          openWorker()
+          onAfterOpen()
+        }
+      : openWorker
   const running = botChatTreeWorkerRunning(worker)
   return (
     <WorkerActivityRow
