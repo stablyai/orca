@@ -28,6 +28,8 @@ export type ProcessFileExplorerFsPayloadArgs = {
   setSelectedPath: Dispatch<SetStateAction<string | null>>
   refreshDir: (dirPath: string) => void
   refreshTree: () => void
+  /** Refresh parent folders on file content updates (needed when sorting by modified time). */
+  refreshOnFileUpdate?: boolean
   /** Supersedes reads under purged dirs, including first reads not yet in the `cache` snapshot; returns their dirs. */
   invalidateDirLoads?: (roots: ReadonlySet<string>) => readonly string[]
   /** Drops reads queued for these subtrees before they take a load token. */
@@ -204,11 +206,12 @@ export function processFileExplorerFsPayload(
         continue
       }
 
-      // Windows can classify a new file as update; existing file updates do not invalidate the tree.
+      // Windows can classify a new file as update; existing file updates invalidate the parent only when sorting by modified time.
       if (
         cachedParent &&
         !dirsToRefresh.has(cachedParent) &&
-        !cachedDirectoryChild(cache, cachedParent, normalizedPath)
+        (args.refreshOnFileUpdate === true ||
+          !cachedDirectoryChild(cache, cachedParent, normalizedPath))
       ) {
         dirsToRefresh.add(cachedParent)
       }

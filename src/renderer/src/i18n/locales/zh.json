@@ -27642,6 +27642,20 @@
       "fileOptionCollapsedWithFolder_one": "{{name}}，{{folder}}，{{count}} 处匹配，已折叠",
       "fileOptionExpanded_one": "{{name}}，{{count}} 处匹配，已展开",
       "fileOptionExpandedWithFolder_one": "{{name}}，{{folder}}，{{count}} 处匹配，已展开"
+    },
+    "sort": {
+      "sortByLabel": "排序依据",
+      "orderLabel": "排序方向",
+      "byName": "名称",
+      "byModified": "修改时间",
+      "byCreated": "创建时间",
+      "byType": "类型",
+      "ascending": "升序 (A–Z)",
+      "descending": "降序 (Z–A)",
+      "newestFirst": "最新优先",
+      "oldestFirst": "最早优先",
+      "foldersFirst": "文件夹置顶",
+      "tooltip": "排序：{{by}}（{{direction}}）"
     }
   },
   "sparsePreset": {

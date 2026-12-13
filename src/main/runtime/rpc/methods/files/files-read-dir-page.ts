@@ -18,6 +18,7 @@ type DirPageRequest = {
   worktree: string
   relativePath: string
   followSymlinks?: boolean
+  includeMetadata?: boolean
   after?: DirEntryCursor
   limit?: number
 }
@@ -67,7 +68,8 @@ export class DirListingPageCache {
             connectionId,
             request.worktree,
             request.relativePath,
-            request.followSymlinks === true
+            request.followSymlinks === true,
+            request.includeMetadata === true
           ])
     const cached = key !== null && request.after ? this.take(key) : null
     const listing = cached ?? {

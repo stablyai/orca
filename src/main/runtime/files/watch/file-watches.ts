@@ -44,14 +44,21 @@ export class RuntimeFileWatches {
   async readFileExplorerDir(
     worktreeSelector: string,
     relativePath: string,
-    options: { followSymlinks?: boolean; allowProjectFolderLinks?: boolean } = {}
+    options: {
+      followSymlinks?: boolean
+      includeMetadata?: boolean
+      allowProjectFolderLinks?: boolean
+    } = {}
   ): Promise<DirEntry[]> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     // Providers do not guarantee directory ordering.
     return sortDirEntries(
       await requireRuntimeReadFileProvider(target, this.host, {
         allowProjectFolderLinks: options.allowProjectFolderLinks
-      }).readDir(target.path, { followSymlinks: options.followSymlinks })
+      }).readDir(target.path, {
+        followSymlinks: options.followSymlinks,
+        includeMetadata: options.includeMetadata
+      })
     )
   }
 

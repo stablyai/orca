@@ -1,10 +1,13 @@
 import React from 'react'
-import { Ellipsis, ListCollapse, Loader2, RefreshCw, Search } from 'lucide-react'
+import { ArrowUpDown, Ellipsis, ListCollapse, Loader2, RefreshCw, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger
@@ -15,6 +18,14 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { cn } from '@/lib/class-names'
+import {
+  defaultDirectionForSortBy,
+  isDefaultFileExplorerSortOrder,
+  isFileExplorerSortBy,
+  isFileExplorerSortDirection,
+  isTimeSortBy,
+  type FileExplorerSortOrder
+} from '../../../../../../shared/file-listing/file-explorer-sort'
 
 type FileExplorerToolbarProps = {
   repoName: string
@@ -44,6 +55,8 @@ type FileExplorerToolbarProps = {
   searchRegionId?: string
   searchToggleRef?: React.Ref<HTMLButtonElement>
   onToggleSearch: () => void
+  sortOrder: FileExplorerSortOrder
+  onChangeSortOrder: (next: FileExplorerSortOrder) => void
 }
 
 function formatOpenInAppLabel(appName: string): string {
@@ -77,7 +90,9 @@ export function FileExplorerToolbar({
   hasActiveSearchFilters,
   searchRegionId,
   searchToggleRef,
-  onToggleSearch
+  onToggleSearch,
+  sortOrder,
+  onChangeSortOrder
 }: FileExplorerToolbarProps): React.JSX.Element {
   const t = useTranslate()
   const toggleDotfilesShortcut = useOptionalShortcutLabel('fileExplorer.toggleDotfiles')
@@ -87,6 +102,46 @@ export function FileExplorerToolbar({
     (label, index, all): label is string => Boolean(label) && all.indexOf(label) === index
   )
   const searchLabel = t('auto.components.right.sidebar.SearchQueryRow.queryLabel', 'Search files')
+  const timeSort = isTimeSortBy(sortOrder.by)
+  const hasCustomSort = !isDefaultFileExplorerSortOrder(sortOrder)
+  const sortByLabel =
+    sortOrder.by === 'modified'
+      ? t('fileExplorer.sort.byModified', 'Date Modified')
+      : sortOrder.by === 'created'
+        ? t('fileExplorer.sort.byCreated', 'Date Created')
+        : sortOrder.by === 'type'
+          ? t('fileExplorer.sort.byType', 'Type')
+          : t('fileExplorer.sort.byName', 'Name')
+  const sortDirectionLabel = timeSort
+    ? sortOrder.direction === 'desc'
+      ? t('fileExplorer.sort.newestFirst', 'Newest First')
+      : t('fileExplorer.sort.oldestFirst', 'Oldest First')
+    : sortOrder.direction === 'asc'
+      ? t('fileExplorer.sort.ascending', 'Ascending (A–Z)')
+      : t('fileExplorer.sort.descending', 'Descending (Z–A)')
+  const sortTooltip = t('fileExplorer.sort.tooltip', 'Sort: {{by}} ({{direction}})', {
+    by: sortByLabel,
+    direction: sortDirectionLabel
+  })
+  const handleSelectSortBy = (value: string): void => {
+    if (!isFileExplorerSortBy(value)) {
+      return
+    }
+    onChangeSortOrder({
+      ...sortOrder,
+      by: value,
+      direction: value === sortOrder.by ? sortOrder.direction : defaultDirectionForSortBy(value)
+    })
+  }
+  const handleSelectDirection = (value: string): void => {
+    if (!isFileExplorerSortDirection(value)) {
+      return
+    }
+    onChangeSortOrder({
+      ...sortOrder,
+      direction: value
+    })
+  }
   return (
     <div data-explorer-toolbar="" className="flex h-7 min-h-7 items-center gap-1.5 px-2">
       <span
@@ -121,6 +176,79 @@ export function FileExplorerToolbar({
             : searchLabel}
         </TooltipContent>
       </Tooltip>
+      <DropdownMenu>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost-muted"
+                size="icon-xs"
+                data-explorer-sort-trigger=""
+                className="relative"
+                aria-label={sortTooltip}
+              >
+                <ArrowUpDown className="size-3" />
+                {hasCustomSort ? (
+                  <span className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-foreground" />
+                ) : null}
+              </Button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={4}>
+            {sortTooltip}
+          </TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent align="end" className="min-w-[12rem]">
+          <DropdownMenuLabel>{t('fileExplorer.sort.sortByLabel', 'Sort by')}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={sortOrder.by} onValueChange={handleSelectSortBy}>
+            <DropdownMenuRadioItem value="name" indicator="check">
+              {t('fileExplorer.sort.byName', 'Name')}
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="modified" indicator="check">
+              {t('fileExplorer.sort.byModified', 'Date Modified')}
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="created" indicator="check">
+              {t('fileExplorer.sort.byCreated', 'Date Created')}
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="type" indicator="check">
+              {t('fileExplorer.sort.byType', 'Type')}
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>{t('fileExplorer.sort.orderLabel', 'Order')}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={sortOrder.direction} onValueChange={handleSelectDirection}>
+            {timeSort ? (
+              <>
+                <DropdownMenuRadioItem value="desc" indicator="check">
+                  {t('fileExplorer.sort.newestFirst', 'Newest First')}
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="asc" indicator="check">
+                  {t('fileExplorer.sort.oldestFirst', 'Oldest First')}
+                </DropdownMenuRadioItem>
+              </>
+            ) : (
+              <>
+                <DropdownMenuRadioItem value="asc" indicator="check">
+                  {t('fileExplorer.sort.ascending', 'Ascending (A–Z)')}
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="desc" indicator="check">
+                  {t('fileExplorer.sort.descending', 'Descending (Z–A)')}
+                </DropdownMenuRadioItem>
+              </>
+            )}
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuCheckboxItem
+            checked={sortOrder.foldersFirst}
+            onCheckedChange={(checked) =>
+              onChangeSortOrder({ ...sortOrder, foldersFirst: checked === true })
+            }
+          >
+            {t('fileExplorer.sort.foldersFirst', 'Keep Folders on Top')}
+          </DropdownMenuCheckboxItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

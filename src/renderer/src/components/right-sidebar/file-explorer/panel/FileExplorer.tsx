@@ -26,6 +26,10 @@ import {
 import { FileExplorerBackgroundMenu } from './FileExplorerBackgroundMenu'
 import { FileExplorerFilesTreePane } from '../tree/FileExplorerFilesTreePane'
 import { FileExplorerToolbar } from './FileExplorerToolbar'
+import {
+  useFileExplorerSortOrder,
+  useFileExplorerSortTimestampRefresh
+} from '../tree/file-explorer-sort-store'
 import { folderRelativePathToIncludeGlob } from '../content-search/file-search-include-pattern'
 import {
   FileExplorerSearchPane,
@@ -84,6 +88,7 @@ function FileExplorerFiles(): React.JSX.Element {
     activeWorktreeId ? (showDotfilesByWorktree[activeWorktreeId] ?? true) : true
   )
   const toggleShowDotfilesForWorktree = appStoreActions.toggleShowDotfilesForWorktree
+  const [sortOrder, setSortOrder] = useFileExplorerSortOrder()
 
   const savedRoot = useAppStoreKey(
     'explorerDisplayRootByWorktree',
@@ -192,11 +197,14 @@ function FileExplorerFiles(): React.JSX.Element {
       expanded,
       activeRepoSupportsGit,
       showDotfiles,
-      visibleFilesWorktreePath ? displayRootPath : null
+      visibleFilesWorktreePath ? displayRootPath : null,
+      sortOrder
     )
   const rowExpandedPaths = expanded
   const visibleRowCount = rowProjection.getVisibleCount()
-  const manualRefresh = useFileExplorerManualRefresh(tree.refreshTree)
+  const { refreshTree } = tree
+  const manualRefresh = useFileExplorerManualRefresh(refreshTree)
+  useFileExplorerSortTimestampRefresh(sortOrder.by, displayRootPath, tree.dirCache, refreshTree)
   const canCollapseAll = !hasNameFilter && expanded.size > 0
   const handleCollapseAll = useCallback(() => {
     if (!activeWorktreeId || hasNameFilter) {
@@ -235,7 +243,8 @@ function FileExplorerFiles(): React.JSX.Element {
     rowProjection,
     rowExpandedPaths,
     visibleRowCount,
-    pathOwner: openInOwner
+    pathOwner: openInOwner,
+    refreshOnFileUpdate: sortOrder.by === 'modified'
   })
   const { inlineInputState, rowScrolling } = paneState
   const {
@@ -320,6 +329,8 @@ function FileExplorerFiles(): React.JSX.Element {
           searchRegionId={searchRegionId}
           searchToggleRef={searchToggleRef}
           onToggleSearch={toggleSearch}
+          sortOrder={sortOrder}
+          onChangeSortOrder={setSortOrder}
         />
         {activeWorktree?.isSparse && (
           <FileExplorerScopeNotice

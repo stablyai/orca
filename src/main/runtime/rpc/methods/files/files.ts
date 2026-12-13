@@ -213,6 +213,7 @@ export const FILE_METHODS = [
       const list = () =>
         runtime.readFileExplorerDir(params.worktree, params.relativePath, {
           ...(params.followSymlinks === undefined ? {} : { followSymlinks: params.followSymlinks }),
+          ...(params.includeMetadata ? { includeMetadata: true } : {}),
           allowProjectFolderLinks
         })
       const budget = remoteFileContentBudget(clientKind, requestId)

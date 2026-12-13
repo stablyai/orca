@@ -2,6 +2,8 @@ import { useAppStore } from '@/store/index'
 import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
 import { sortDirEntries } from '../../../../../../shared/file-listing/file-name-sort'
+import { isTimeSortBy } from '../../../../../../shared/file-listing/file-explorer-sort'
+import { getFileExplorerSortOrder } from './file-explorer-sort-store'
 import {
   readRuntimeDirectoryPage,
   runtimeDirectoryPagesSupported
@@ -54,6 +56,8 @@ export function fileExplorerEntriesToTreeNodes(
       relativePath: getRelativePathInsideRoot(path, worktreePath) ?? entry.name,
       isDirectory: entry.isDirectory,
       isSymlink: entry.isSymlink,
+      ...(entry.mtimeMs !== undefined ? { mtimeMs: entry.mtimeMs } : {}),
+      ...(entry.birthtimeMs !== undefined ? { birthtimeMs: entry.birthtimeMs } : {}),
       depth: depth + 1,
       operationOwner,
       ...(outsideProject ? { outsideProject: true as const } : {})
@@ -188,6 +192,7 @@ export async function readFileExplorerDirectory(
     ...(useAppStore.getState().settings?.followSymlinkedDirectories
       ? { followSymlinks: true }
       : {}),
+    ...(isTimeSortBy(getFileExplorerSortOrder().by) ? { includeMetadata: true } : {}),
     ...(options.wakeWslDistro === undefined ? {} : { wakeWslDistro: options.wakeWslDistro })
   }
   if (!options.paged && !options.after) {

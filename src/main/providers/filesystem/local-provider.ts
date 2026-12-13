@@ -126,13 +126,16 @@ export function createLocalFilesystemProvider(
   }
   return {
     readDir: async (dirPath, readOptions = {}) => {
-      const entries = await readdir(await authorize(dirPath), { withFileTypes: true })
+      const authorizedDirPath = await authorize(dirPath)
+      const entries = await readdir(authorizedDirPath, { withFileTypes: true })
       const store = options.requireStore()
       return classifyFilesystemDirectoryEntries(
         dirPath,
         entries,
         readOptions.followSymlinks ?? store.getSettings().followSymlinkedDirectories ?? false,
-        (path) => resolveAuthorizedPath(path, store)
+        (path) => resolveAuthorizedPath(path, store),
+        authorizedDirPath,
+        readOptions.includeMetadata === true
       )
     },
     readDocPreviewFile: readAuthorizedDocPreviewFile,

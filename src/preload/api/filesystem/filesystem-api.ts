@@ -71,6 +71,8 @@ export type FilesystemApi = {
       dirPath: string
       connectionId?: string
       followSymlinks?: boolean
+      /** Collect entry timestamps (mtimeMs/birthtimeMs) only when time-based sorting needs them. */
+      includeMetadata?: boolean
       /** A user act (open or Retry); may start a stopped WSL distro. */
       wakeWslDistro?: boolean
       access?: LocalFileAccess

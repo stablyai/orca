@@ -119,7 +119,9 @@ export const FileTreePath = lazyZodSchema(() =>
 export const FileDirRead = lazyZodSchema(() =>
   FileTreePath.extend({
     after: z.object({ name: z.string().min(1).max(4096), isDirectory: z.boolean() }).optional(),
-    limit: z.number().int().positive().max(FILE_READ_DIR_MAX_PAGE_ENTRIES).optional()
+    limit: z.number().int().positive().max(FILE_READ_DIR_MAX_PAGE_ENTRIES).optional(),
+    // Older hosts strip it and return entries without timestamps; callers fall back to name order.
+    includeMetadata: z.boolean().optional()
   })
 )
 

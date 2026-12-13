@@ -44,7 +44,10 @@ export type FileRangeReadResult = {
 }
 
 export type IFilesystemProvider = {
-  readDir(dirPath: string, options?: { followSymlinks?: boolean }): Promise<DirEntry[]>
+  readDir(
+    dirPath: string,
+    options?: { followSymlinks?: boolean; includeMetadata?: boolean }
+  ): Promise<DirEntry[]>
   readFile(filePath: string, limits?: FileReadLimits): Promise<FileReadResult>
   readDocPreviewFile?(request: DocPreviewFileAccessRequest): Promise<DocPreviewFileAccessResult>
   readDocPreviewFileChunk?(

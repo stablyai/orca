@@ -27864,6 +27864,20 @@
       "fileOptionCollapsedWithFolder_one": "{{name}}，{{folder}}，{{count}} 個相符項目，已收合",
       "fileOptionExpanded_one": "{{name}}，{{count}} 個相符項目，已展開",
       "fileOptionExpandedWithFolder_one": "{{name}}，{{folder}}，{{count}} 個相符項目，已展開"
+    },
+    "sort": {
+      "sortByLabel": "排序依據",
+      "orderLabel": "排序方向",
+      "byName": "名稱",
+      "byModified": "修改時間",
+      "byCreated": "建立時間",
+      "byType": "類型",
+      "ascending": "升冪 (A–Z)",
+      "descending": "降冪 (Z–A)",
+      "newestFirst": "最新優先",
+      "oldestFirst": "最舊優先",
+      "foldersFirst": "資料夾置頂",
+      "tooltip": "排序：{{by}}（{{direction}}）"
     }
   },
   "sparsePreset": {

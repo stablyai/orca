@@ -57,6 +57,7 @@ type UseFileExplorerTreePaneStateParams = {
   rowExpandedPaths: Set<string>
   visibleRowCount: number
   pathOwner: LocalPathOpenOwner
+  refreshOnFileUpdate?: boolean
 }
 
 type UseFileExplorerTreePaneStateResult = {
@@ -95,7 +96,8 @@ export function useFileExplorerTreePaneState({
   rowProjection,
   rowExpandedPaths,
   visibleRowCount,
-  pathOwner
+  pathOwner,
+  refreshOnFileUpdate = false
 }: UseFileExplorerTreePaneStateParams): UseFileExplorerTreePaneStateResult {
   const {
     dirCache,
@@ -221,7 +223,8 @@ export function useFileExplorerTreePaneState({
     inlineInput: inlineInputState.inlineInput,
     dragSourcePath: dragDrop.dragSourcePath,
     isNativeDragOver: dragDrop.isNativeDragOver,
-    operationOwner: rootCache?.operationOwner
+    operationOwner: rootCache?.operationOwner,
+    refreshOnFileUpdate
   })
 
   const fileDropOwnerRef = useFileExplorerImport({

@@ -27893,6 +27893,20 @@
       "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} match, expanded",
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} matches, expanded",
       "matchOption": "Line {{line}}: {{preview}}"
+    },
+    "sort": {
+      "byModified": "Date Modified",
+      "byCreated": "Date Created",
+      "byType": "Type",
+      "byName": "Name",
+      "newestFirst": "Newest First",
+      "oldestFirst": "Oldest First",
+      "ascending": "Ascending (A–Z)",
+      "descending": "Descending (Z–A)",
+      "tooltip": "Sort: {{by}} ({{direction}})",
+      "sortByLabel": "Sort by",
+      "orderLabel": "Order",
+      "foldersFirst": "Keep Folders on Top"
     }
   },
   "sparsePreset": {
