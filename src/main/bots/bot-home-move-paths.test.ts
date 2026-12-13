@@ -1,0 +1,114 @@
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  readlink,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import * as fsPromises from 'node:fs/promises'
+import { botToolsPath } from './bot-tools-path'
+import { rebaseMovedBotOwnSkills, rebaseMovedBotTools } from './bot-home-move-paths'
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof fsPromises>()
+  return { ...actual, symlink: vi.fn(actual.symlink) }
+})
+
+const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+const roots: string[] = []
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+})
+async function fixture() {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-move-paths-')))
+  roots.push(root)
+  const home = join(root, 'before')
+  await mkdir(join(home, '.orca'), { recursive: true })
+  return { root, home }
+}
+
+it('rebases Windows stdio paths across separator and case variants without touching sibling homes', async () => {
+  const { home } = await fixture()
+  await writeFile(
+    botToolsPath(home),
+    JSON.stringify({
+      servers: [
+        {
+          command: 'C:/Users/owner/bots/before/tool.exe',
+          args: [
+            '--config=c:/users/OWNER/bots/before/config.json',
+            'C:/Users/owner/bots/before-other/keep'
+          ],
+          env: { HOME: 'c:\\Users\\owner\\bots\\before', KEEP: 'relative/path' }
+        }
+      ]
+    })
+  )
+  await rebaseMovedBotTools(
+    home,
+    'C:\\Users\\owner\\bots\\before',
+    'C:\\Users\\owner\\bots\\after',
+    'win32'
+  )
+  expect(JSON.parse(await readFile(botToolsPath(home), 'utf8')).servers[0]).toEqual({
+    command: 'C:\\Users\\owner\\bots\\after\\tool.exe',
+    args: [
+      '--config=C:\\Users\\owner\\bots\\after\\config.json',
+      'C:/Users/owner/bots/before-other/keep'
+    ],
+    env: { HOME: 'C:\\Users\\owner\\bots\\after', KEEP: 'relative/path' }
+  })
+})
+
+it('preserves the old whole-directory skill link when its replacement fails so the move can retry', async () => {
+  const { home, root } = await fixture()
+  await mkdir(join(home, 'skills'))
+  await mkdir(join(home, '.claude'))
+  await symlink(join(home, 'skills'), join(home, '.claude', 'skills'), linkType)
+  const moved = join(root, 'after')
+  await rename(home, moved)
+  vi.mocked(fsPromises.symlink).mockRejectedValueOnce(new Error('skill link denied'))
+  await expect(rebaseMovedBotOwnSkills(moved, home)).rejects.toThrow('skill link denied')
+  expect(await readlink(join(moved, '.claude', 'skills'))).toBe(join(home, 'skills'))
+  await rebaseMovedBotOwnSkills(moved, home)
+  expect(await readlink(join(moved, '.claude', 'skills'))).toBe(join(moved, 'skills'))
+})
+
+it('repairs whole-directory and per-skill owned links and preserves external links', async () => {
+  const { home, root } = await fixture()
+  await mkdir(join(home, 'skills', 'keeper'), { recursive: true })
+  await mkdir(join(home, '.claude'))
+  await mkdir(join(home, '.agents', 'skills'), { recursive: true })
+  await symlink(join(home, 'skills'), join(home, '.claude', 'skills'), linkType)
+  await symlink(join(home, 'skills', 'keeper'), join(home, '.agents', 'skills', 'keeper'), linkType)
+  await symlink(root, join(home, '.agents', 'skills', 'external'), linkType)
+  const moved = join(root, 'after')
+  await rename(home, moved)
+  await rebaseMovedBotOwnSkills(moved, home)
+  expect(await readlink(join(moved, '.claude', 'skills'))).toBe(join(moved, 'skills'))
+  expect(await readlink(join(moved, '.agents', 'skills', 'keeper'))).toBe(
+    join(moved, 'skills', 'keeper')
+  )
+  expect(await readlink(join(moved, '.agents', 'skills', 'external'))).toBe(root)
+})
+
+it('accepts a repaired per-skill link when the normal sync replaces its parent with a whole-directory link', async () => {
+  const { home, root } = await fixture()
+  await mkdir(join(home, 'skills', 'keeper'), { recursive: true })
+  await mkdir(join(home, '.claude', 'skills'), { recursive: true })
+  await symlink(join(home, 'skills', 'keeper'), join(home, '.claude', 'skills', 'keeper'), linkType)
+  const moved = join(root, 'after')
+  await rename(home, moved)
+  await rebaseMovedBotOwnSkills(moved, home)
+  expect(await realpath(join(moved, '.claude', 'skills', 'keeper'))).toBe(
+    join(moved, 'skills', 'keeper')
+  )
+})

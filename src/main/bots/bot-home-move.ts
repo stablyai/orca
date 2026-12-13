@@ -28,7 +28,6 @@ import {
 import {
   botHomeCredentialsMoveTransaction,
   botToolCredentialsHomeMoved,
-  botToolCredentialsPath,
   prepareBotToolCredentialsMove
 } from './bot-tool-credentials'
 import { prepareBotToolCredentialsRollback } from './bot-home-move-credentials'
@@ -150,6 +149,7 @@ export async function moveBotHome(
       })
     }
     let release: BotHomeMoveRelease | undefined
+    let recoveryRequired = !createdMove
     try {
       release = await host.quiesce(
         current,
@@ -176,7 +176,10 @@ export async function moveBotHome(
           if (operation.rollback) {
             credentials = await prepareBotToolCredentialsRollback(goalPath, otherPath)
           } else if (!credentialsAlreadyMoved) {
-            credentials = await prepareBotToolCredentialsMove(otherPath, goalPath, true)
+            credentials = await prepareBotToolCredentialsMove(otherPath, goalPath, true, () => {
+              // A rename attempt can leave a visible copy even when the write rejects.
+              recoveryRequired = true
+            })
           }
           const savePhase = async (phase: BotHomeMoveJournal['phase']) => {
             operation.phase = phase
@@ -186,6 +189,7 @@ export async function moveBotHome(
               requirePrivateWindowsFile: true
             })
           }
+          recoveryRequired = true
           await savePhase('credentials')
           if (goal === operation.from ? toExists : fromExists) {
             await renameLocalPathSerializedByDestination(otherPath, goalPath)
@@ -206,13 +210,7 @@ export async function moveBotHome(
         }
       )
     } catch (error) {
-      // Before credentials or files change, a failed admission needs no recovery step.
-      if (
-        createdMove &&
-        (!release ||
-          ((await readBotHomeMoveJournal(root))?.phase === 'prepared' &&
-            !(await botHomeMovePathExists(botToolCredentialsPath(join(root, move.to))))))
-      ) {
+      if (!recoveryRequired) {
         await unlink(journalPath)
       }
       throw error

@@ -28,12 +28,24 @@ export async function botToolCredentialsHomeMoved(from: string, to: string): Pro
   const destination = retiredBotToolHome(await readHomeCredentials(from))
   return destination !== null && resolve(destination) === resolve(to)
 }
-const write = (folder: string, text: string, expected: string | null) =>
+const write = (
+  folder: string,
+  text: string,
+  expected: string | null,
+  hooks: { beforeRename?: () => void; onPublished?: () => void } = {}
+) =>
   stageCredentialFile(botToolCredentialsPath(folder), text, {
     durable: true,
     createDirectory: true,
     requirePrivateWindowsFile: true,
-    shouldPublish: async () => (await readHomeCredentials(folder)) === expected
+    onPublished: hooks.onPublished,
+    shouldPublish: async () => {
+      if ((await readHomeCredentials(folder)) !== expected) {
+        return false
+      }
+      hooks.beforeRename?.()
+      return true
+    }
   })
 function opened(folder: string, text: string | null): Map<string, Entry> {
   return new Map(
@@ -80,7 +92,12 @@ function matchesCopy(
 }
 
 /** Reuse retired paths, but never overwrite unrelated active entries. Copies get a new incarnation. */
-export async function prepareBotToolCredentialsMove(from: string, to: string, recover = false) {
+export async function prepareBotToolCredentialsMove(
+  from: string,
+  to: string,
+  recover = false,
+  beforeRename?: () => void
+) {
   const original = await readHomeCredentials(from)
   const destination = await readHomeCredentials(to)
   const entries = opened(from, original)
@@ -107,17 +124,24 @@ export async function prepareBotToolCredentialsMove(from: string, to: string, re
         return [id, sealEntry(to, id, movedEntry(entry)).envelope]
       })
     )
-    if (!(await write(to, `${JSON.stringify({ version: 2, credentials })}\n`, destination))) {
+    if (
+      !(await write(to, `${JSON.stringify({ version: 2, credentials })}\n`, destination, {
+        beforeRename
+      }))
+    ) {
       throw new Error('The saved tools changed during the move; recovery needs review.')
     }
   }
   const prepared = await readHomeCredentials(to)
   return {
     async commit() {
-      if (!(await write(from, retired(to), original))) {
+      if (
+        !(await write(from, retired(to), original, {
+          onPublished: () => announceBotToolCredentialsEnded(from, entries.keys())
+        }))
+      ) {
         throw new Error('The saved tools changed during the move; recovery needs review.')
       }
-      announceBotToolCredentialsEnded(from, entries.keys())
     },
     async rollback() {
       if ((await readHomeCredentials(to)) !== prepared) {
@@ -152,11 +176,12 @@ export async function prepareBotToolCredentialsRollback(from: string, to: string
     async commit() {
       if (
         (await readHomeCredentials(from)) !== original ||
-        !(await write(to, retired(from), destination))
+        !(await write(to, retired(from), destination, {
+          onPublished: () => announceBotToolCredentialsEnded(to, target.keys())
+        }))
       ) {
         throw new Error('The saved tools changed during the move; recovery needs review.')
       }
-      announceBotToolCredentialsEnded(to, target.keys())
     }
   }
 }

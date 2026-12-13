@@ -1,6 +1,7 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type { PtyLivenessVerdict } from '../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { Bot } from '../../shared/bot-types'
+import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -70,7 +71,7 @@ export function botHomeMoveQuiescence(deps: {
       }
       if (
         [...deps.ptys()].some(([ptyId, pty]) => {
-          if (pty.worktreeId !== key) {
+          if (physicalWorkspaceOf(pty.worktreeId) !== key) {
             return false
           }
           const verdict = deps.getPtyLivenessVerdict(ptyId)

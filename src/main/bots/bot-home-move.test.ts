@@ -11,8 +11,9 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
+import * as durableStorage from '../../shared/secure-storage/secure-file-async-write'
 import { _resetSecretStoreForTests } from '../../shared/secure-storage/secret-store'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { newBotRecord } from './bot-new-record'
@@ -20,6 +21,7 @@ import { localBotHomeFilesystem, writeBotHome } from './bot-home'
 import { moveBotHome } from './bot-home-move'
 import { botHomeMoveJournalPath, readBotHomeMoveJournal } from './bot-home-move-journal'
 import {
+  botToolCredentialsPath,
   changeBotToolCredentials,
   prepareBotToolCredentialsMove,
   readBotToolCredential,
@@ -376,3 +378,40 @@ it.each(['retry', 'rollback'])(
     expect(readBotToolCredential(goal, 'keeper')).toEqual(credential)
   }
 )
+
+it('clears a fresh journal when unreadable tools prevent a move back to a retired home', async () => {
+  const host = await fixture()
+  const botId = host.bot.id
+  const saved = { url: 'https://synthetic.invalid', headers: { authorization: 'SYNTHETIC_ONLY' } }
+  changeBotToolCredentials(host.home, new Map([['keeper', saved]]))
+  const wrongHome = readFileSync(botToolCredentialsPath(host.home))
+  await moveBotHome(host, { botId, folder: 'after' })
+  const marker = readFileSync(botToolCredentialsPath(host.home), 'utf8')
+  const source = botToolCredentialsPath(join(host.root, 'after'))
+  writeFileSync(source, wrongHome)
+  await expect(moveBotHome(host, { botId, folder: 'before' })).rejects.toThrow(/cannot be unlocked/)
+  expect(readFileSync(botToolCredentialsPath(host.home), 'utf8')).toBe(marker)
+  expect(await readBotHomeMoveJournal(host.root)).toBeNull()
+})
+
+it('keeps recovery available when the new credential copy is visible but its sync failed', async () => {
+  const host = await fixture()
+  const input = { botId: host.bot.id, folder: 'after' }
+  const sync = durableStorage.bestEffortFsyncDirectory
+  const fault = vi
+    .spyOn(durableStorage, 'bestEffortFsyncDirectory')
+    .mockImplementation(async (dir) => {
+      if (dir === join(testState.dir, 'sealed-tools')) {
+        throw new Error('destination sync failed')
+      }
+      await sync(dir)
+    })
+  try {
+    await expect(moveBotHome(host, input)).rejects.toThrow('destination sync failed')
+  } finally {
+    fault.mockRestore()
+  }
+  expect(await readBotHomeMoveJournal(host.root)).toMatchObject({ phase: 'prepared' })
+  await moveBotHome(host, input)
+  expect(await readBotHomeMoveJournal(host.root)).toBeNull()
+})

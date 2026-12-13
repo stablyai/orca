@@ -1,3 +1,6 @@
+import * as durableStorage from '../../shared/secure-storage/secure-file-async-write'
+import { onBotToolCredentialEnded } from './bot-tool-credential-ended'
+import { prepareBotToolCredentialsRollback } from './bot-home-move-credentials'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -375,3 +378,34 @@ describe("a bot's sealed tool credentials", () => {
     expect(await ask(folder, 'cred-1')).toEqual({ kind: 'lost' })
   })
 })
+
+it.each(['commit', 'rollback'])(
+  'ends live tool use on %s even when sync fails after retirement',
+  async (mode) => {
+    const before = tempDir('before-')
+    const after = tempDir('after-')
+    saveLinear(before)
+    const forward = await prepareBotToolCredentialsMove(before, after)
+    const migration =
+      mode === 'commit' ? forward : await prepareBotToolCredentialsRollback(before, after)
+    const retired = mode === 'commit' ? before : after
+    const ended: string[] = []
+    const unsubscribe = onBotToolCredentialEnded(({ folder, credentialId }) => {
+      if (folder === retired) {
+        ended.push(credentialId)
+      }
+    })
+    try {
+      vi.spyOn(durableStorage, 'bestEffortFsyncDirectory').mockRejectedValueOnce(
+        new Error('sync failed')
+      )
+      await expect(migration?.commit()).rejects.toThrow('sync failed')
+      expect(JSON.parse(readFileSync(botToolCredentialsPath(retired), 'utf8')).movedTo).toBe(
+        mode === 'commit' ? after : before
+      )
+      expect(ended).toEqual(['cred-1'])
+    } finally {
+      unsubscribe()
+    }
+  }
+)

@@ -7,6 +7,7 @@ import {
   agentSessionRecordFixture
 } from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { botHomeMoveQuiescence } from './bot-home-move-quiescence'
+import { personWorkspaceKey } from '../../shared/workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../shared/bot-types'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
@@ -190,6 +191,42 @@ it('allows a retained CLI-closed terminal only after exit proof for its current 
     verdicts.set('terminal', { status: 'exited', incarnationId: 'second' })
     const reusedLease = await guard(homeBot)
     reusedLease.release()
+  } finally {
+    ptys.clear()
+    verdicts.clear()
+  }
+})
+
+it('checks retained teammate terminals against their physical bot home', async () => {
+  records.splice(0)
+  const guard = moveGuard()
+  ptys.set('teammate-terminal', {
+    worktreeId: personWorkspaceKey({
+      folderWorkspaceId: 'workspace',
+      botId: 'bot',
+      accountId: 'former-teammate'
+    }),
+    incarnationId: 'current'
+  })
+  try {
+    verdicts.set('teammate-terminal', { status: 'live', ptyIds: ['teammate-terminal'] })
+    await expect(guard(homeBot)).rejects.toThrow('terminals')
+    verdicts.set('teammate-terminal', { status: 'exited', incarnationId: 'previous' })
+    await expect(guard(homeBot)).rejects.toThrow('terminals')
+    verdicts.set('teammate-terminal', { status: 'exited', incarnationId: 'current' })
+    const lease = await guard(homeBot)
+    lease.release()
+    ptys.set('teammate-terminal', {
+      worktreeId: personWorkspaceKey({
+        folderWorkspaceId: 'another-home',
+        botId: 'another-bot',
+        accountId: 'teammate'
+      }),
+      incarnationId: 'another-current'
+    })
+    verdicts.clear()
+    const unrelatedLease = await guard(homeBot)
+    unrelatedLease.release()
   } finally {
     ptys.clear()
     verdicts.clear()
