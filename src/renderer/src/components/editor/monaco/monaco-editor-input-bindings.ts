@@ -67,7 +67,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   const cleanupHistoryBindings = passiveMirror
     ? () => {}
     : installMonacoEditorHistoryBindings(editorInstance)
-  const cleanupAddReviewNoteShortcut = installEditorAddReviewNoteShortcut(editorDomNode, () => {
+  const addReviewNote = (): boolean => {
     // Preserve open drafts during same-tick chords before the composer guard mounts.
     if (commentPopoverRef.current) {
       return true
@@ -88,6 +88,23 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
     setCommentPopover(target)
     setSelectionAnnotationTarget(null)
     return true
+  }
+  const cleanupAddReviewNoteShortcut = installEditorAddReviewNoteShortcut(
+    editorDomNode,
+    addReviewNote
+  )
+  const addReviewNoteAction = editorInstance.addAction({
+    id: 'orca.addReviewNote',
+    label: translate(
+      'auto.components.diff.comments.DiffCommentPopover.f6c449191e',
+      'Add note for the AI'
+    ),
+    precondition: 'editorHasSelection',
+    contextMenuGroupId: '9_cutcopypaste',
+    contextMenuOrder: 6,
+    run: () => {
+      addReviewNote()
+    }
   })
   const searchInFilesAction = editorInstance.addAction({
     id: 'orca.searchInFiles',
@@ -176,6 +193,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
       cleanupFindShortcut()
       cleanupHistoryBindings()
       cleanupAddReviewNoteShortcut()
+      addReviewNoteAction.dispose()
       pasteCaptureNode.removeEventListener('paste', onLargeTextPaste, { capture: true })
       searchInFilesAction.dispose()
       addToChatAction.dispose()

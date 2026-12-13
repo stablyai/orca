@@ -165,9 +165,11 @@ export function DiffCommentsInlineList({
                     {getDiffCommentLineLabel(c, true)}
                   </span>
                   <span className="shrink-0 rounded bg-muted/70 px-1 py-0.5 text-[10px] leading-none text-muted-foreground">
-                    {getDiffCommentSource(c) === 'markdown'
-                      ? t('auto.components.right.sidebar.SourceControl.94c42b252e', 'MD')
-                      : t('auto.components.right.sidebar.SourceControl.c56ba7fa06', 'Diff')}
+                    {getDiffCommentSource(c) === 'file'
+                      ? t('components.fileReviewNotes.file', 'File')
+                      : getDiffCommentSource(c) === 'markdown'
+                        ? t('auto.components.right.sidebar.SourceControl.94c42b252e', 'MD')
+                        : t('auto.components.right.sidebar.SourceControl.c56ba7fa06', 'Diff')}
                   </span>
                   {c.sentAt ? (
                     <span className="shrink-0 rounded bg-muted/70 px-1 py-0.5 text-[10px] leading-none text-muted-foreground">

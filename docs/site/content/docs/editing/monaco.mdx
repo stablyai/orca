@@ -51,6 +51,23 @@ The Git blame status item shows the author and date for the line at your cursor.
 
 Toggle **Changes view mode** in any editor tab to flip the file into an in-tab HEAD-vs-working-tree diff without leaving your cursor position. Toggle again to return to the regular file view.
 
+## Review files without a diff
+
+You can add review notes to source files without changing them. Use this to review an existing codebase, even when the workspace has no Git changes.
+
+1. Open a text file. Hover over a line and select **+**, or select text and choose **Add note for the AI** from the context menu.
+2. Enter a note and press `Enter` to save it. Use `Shift-Enter` for a new line or `Esc` to cancel.
+3. Open another file and add more notes. Select **N file notes** in the file header to see the notes grouped by file. Select a note to return to its source.
+4. Select **Send notes** in that list. Choose an existing agent or start a new agent. Use **Copy notes** to copy the batch instead.
+
+Orca saves notes with the workspace, not in the source files. Notes remain when you close a tab or restart Orca. Each note includes its path, line range, and captured source text. Line numbers can become stale after edits. Use the captured text to find the original code.
+
+This works with local and remote workspaces, including folder workspaces without Git. Markdown continues to use its existing review notes. Binary files and custom preview surfaces do not support line notes; open the source view for text files.
+
+### Read notes from an agent
+
+Run `orca file annotations` in the workspace, or use `orca file annotations --worktree <selector> --json`. The command returns unsent source-file and Markdown notes across files. It does not open files, send notes, or clear them. Notes sent through Orca arrive in the selected agent's conversation.
+
 ## Word wrap
 
 File editors wrap long lines by default. Toggle **Word Wrap** from the editor tab's **⋯** menu, press `Alt+Z` (same as VS Code; remappable under [Settings → Shortcuts](/docs/settings)), or set the default under [Settings → General → Editor Word Wrap](/docs/settings). This setting is separate from **Diff Word Wrap**, which only affects diff editors.

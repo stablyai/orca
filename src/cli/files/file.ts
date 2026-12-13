@@ -1,4 +1,6 @@
 import { getFileOpenPosition } from './file-open-position'
+import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import { formatDiffComments } from '../../shared/file-review/diff-comments-format'
 import type { GitStatusEntry } from '../../shared/git/status/git-status-types'
 import { stagedRenameSource } from '../../shared/git/status/git-status-staged-rename-source'
 import type { RuntimeFileOpenResult } from '../../shared/file-access/runtime-editor-file-open'
@@ -133,6 +135,22 @@ function formatFileDiff(result: RuntimeFileOpenResult): string {
 }
 
 export const FILE_HANDLERS: Record<string, CommandHandler> = {
+  'file annotations': async (ctx) => {
+    const worktree = await getFileWorktreeSelector(ctx)
+    const result = await ctx.client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+      worktree,
+      matchFolderWorkspaces: true
+    })
+    const annotations = (result.result.worktree.diffComments ?? []).filter(
+      (note) => !note.sentAt && (note.source === 'file' || note.source === 'markdown')
+    )
+    printResult(
+      { ...result, result: { worktree: result.result.worktree.id, annotations } },
+      ctx.json,
+      ({ annotations }) =>
+        annotations.length > 0 ? formatDiffComments(annotations) : 'No unsent file annotations.'
+    )
+  },
   'file open': async (ctx) => {
     const path = getRequiredStringFlag(ctx.flags, 'path')
     const position = getFileOpenPosition(ctx.flags)

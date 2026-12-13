@@ -87,7 +87,7 @@ export function useSourceControlNoteOpening({
       const noteOpenToken = ++noteOpenTokenRef.current
       cancelSourceControlEditorRevealFrames(pendingCommentEditorRevealFrameIdsRef)
       useAppStore.getState().setScrollToDiffCommentId(null)
-      if (getDiffCommentSource(comment) === 'markdown') {
+      if (getDiffCommentSource(comment) !== 'diff') {
         const absPath = joinHostRelativeFilePath(worktreePath, filePath)
         const language = detectLanguage(filePath)
         const opened = useAppStore.getState().openFile(

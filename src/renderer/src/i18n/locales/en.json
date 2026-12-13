@@ -26880,6 +26880,12 @@
       "web": {
         "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
       }
+    },
+    "fileReviewNotes": {
+      "count_one": "{{count}} file note",
+      "count_other": "{{count}} file notes",
+      "title": "File review notes",
+      "file": "File"
     }
   },
   "dashboardPopout": {

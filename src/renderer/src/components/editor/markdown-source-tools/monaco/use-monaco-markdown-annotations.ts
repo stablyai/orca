@@ -23,9 +23,9 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMarkdownComment } from '@/lib/source-control/review/comments/diff-comment-compat'
 import {
   formatMarkdownReviewNotes,
-  getMarkdownReviewHighlightedText,
-  type MarkdownReviewNote
+  getMarkdownReviewHighlightedText
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
+import { formatDiffComment } from '../../../../../../shared/file-review/diff-comments-format'
 import { useDiffCommentDecorator } from '../../../diff-comments/useDiffCommentDecorator'
 import {
   getDiffCommentPopoverLeft,
@@ -66,6 +66,7 @@ export function useMonacoMarkdownAnnotations(params: {
   worktreeId: string | undefined
   noteSource: WorkspaceResource
   markdownAnnotationsEnabled: boolean
+  fileAnnotationsEnabled: boolean
 }): MonacoMarkdownAnnotations {
   const t = useTranslate()
   const {
@@ -76,7 +77,8 @@ export function useMonacoMarkdownAnnotations(params: {
     language,
     worktreeId,
     noteSource,
-    markdownAnnotationsEnabled
+    markdownAnnotationsEnabled,
+    fileAnnotationsEnabled
   } = params
 
   const { owner: commentOwner, comments: allDiffComments } = useDiffCommentView(
@@ -94,8 +96,12 @@ export function useMonacoMarkdownAnnotations(params: {
       relativePath,
       lazyWorktreeHostFoldsUnicodeSpellings(worktreeId ?? null)
     )
-    return (allDiffComments ?? []).filter((c) => isMarkdownComment(c) && matchesPath(c.filePath))
-  }, [allDiffComments, relativePath, worktreeId])
+    return (allDiffComments ?? []).filter(
+      (c) =>
+        (language === 'markdown' ? isMarkdownComment(c) : c.source === 'file') &&
+        matchesPath(c.filePath)
+    )
+  }, [allDiffComments, language, relativePath, worktreeId])
 
   const [commentPopover, setCommentPopover, commentPopoverOwnerRef] =
     useOwnedDiffCommentTarget<MarkdownCommentPopoverState>(worktreeId, noteSource)
@@ -108,7 +114,8 @@ export function useMonacoMarkdownAnnotations(params: {
   }, [commentPopover])
 
   const shouldShowMarkdownAnnotations =
-    markdownAnnotationsEnabled && language === 'markdown' && Boolean(worktreeId && commentOwner)
+    (language === 'markdown' ? markdownAnnotationsEnabled : fileAnnotationsEnabled) &&
+    Boolean(worktreeId && commentOwner)
   // Why: the mount closure installs keydown listeners once, so the shortcut reads current enablement through a ref.
   const shouldShowMarkdownAnnotationsRef = useRef(shouldShowMarkdownAnnotations)
   useEffect(() => {
@@ -124,7 +131,10 @@ export function useMonacoMarkdownAnnotations(params: {
       : null
   }, [markdownComments, scrollToDiffCommentId, shouldShowMarkdownAnnotations])
   const formatMarkdownCommentPrompt = useCallback(
-    (comment: DiffComment) => formatMarkdownReviewNotes([comment as MarkdownReviewNote], content),
+    (comment: DiffComment) =>
+      isMarkdownComment(comment)
+        ? formatMarkdownReviewNotes([comment], content)
+        : formatDiffComment(comment),
     [content]
   )
 
@@ -146,7 +156,10 @@ export function useMonacoMarkdownAnnotations(params: {
           : undefined,
         // Snapshot at open so edits above the composer or later can't re-point the note's excerpt.
         selectedText:
-          getMarkdownReviewHighlightedText(content, { lineNumber, startLine }) || undefined
+          getMarkdownReviewHighlightedText(mountedEditor?.getValue() ?? content, {
+            lineNumber,
+            startLine
+          }) || undefined
       })
     },
     onDeleteComment: (id) => {
@@ -221,7 +234,7 @@ export function useMonacoMarkdownAnnotations(params: {
       ? addDiffComment(owner, {
           worktreeId,
           filePath: relativePath,
-          source: 'markdown',
+          source: language === 'markdown' ? 'markdown' : 'file',
           startLine: commentPopover.startLine,
           lineNumber: commentPopover.lineNumber,
           selectedText: commentPopover.selectedText,

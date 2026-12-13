@@ -258,6 +258,7 @@ export function EditorEditFileSurface({
 
   // Remount per pane/path so cleanup snapshots scroll instead of reusing an instance across files.
   const monacoRemountKey = `${viewStateScopeId}\u0000${activeFile.filePath}`
+  const isReadOnly = activeFile.readOnly === true
   const matchedReveal = matchesPendingEditorReveal(
     pendingEditorReveal,
     activeFile,
@@ -282,20 +283,13 @@ export function EditorEditFileSurface({
         relativePath={activeFile.relativePath}
         content={currentContent}
         language={monacoLanguage}
-        readOnly={activeFile.readOnly === true}
+        readOnly={isReadOnly}
         liveTail={activeFile.liveTail === true}
-        onContentChange={
-          activeFile.readOnly === true ? noopEditorContentChange : handleContentChange
-        }
-        onSave={
-          activeFile.readOnly === true
-            ? noopEditorSave
-            : isMarkdown
-              ? markdownDocuments.mdSave
-              : handleSave
-        }
+        onContentChange={isReadOnly ? noopEditorContentChange : handleContentChange}
+        onSave={isReadOnly ? noopEditorSave : isMarkdown ? markdownDocuments.mdSave : handleSave}
         worktreeId={activeFile.worktreeId}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled && isMarkdown}
+        fileAnnotationsEnabled={!activeFile.isUntitled && !activeFile.externalSshTargetId}
         conflictDecorationsEnabled={activeFile.conflict?.conflictStatus === 'unresolved'}
         revealLine={matchedReveal?.line}
         revealColumn={matchedReveal?.column}

@@ -8,8 +8,76 @@ import {
   createGoldenWorktree
 } from './golden-source-control'
 import { waitForSessionReady } from '../desktop/renderer-probes/store'
+import { execFileSync } from 'node:child_process'
 
 const README_PATH = 'README.md'
+
+test('@golden batches source-file annotations without changing tracked files', async ({
+  orcaPage,
+  testRepoPath,
+  registerPostElectronShutdownCleanup
+}) => {
+  const fixture = createGoldenWorktree(testRepoPath, 'file-annotations')
+  registerPostElectronShutdownCleanup(async () => cleanupGoldenWorktree(testRepoPath, fixture))
+  await orcaPage.setViewportSize({ width: 1200, height: 800 })
+  await waitForSessionReady(orcaPage)
+  await activateGoldenWorktree(orcaPage, testRepoPath, fixture.worktreePath)
+
+  const openSource = async (relativePath: string): Promise<void> => {
+    await orcaPage.evaluate(
+      ({ filePath, relativePath }) => {
+        const state = window.__store!.getState()
+        state.openFile({
+          filePath,
+          relativePath,
+          worktreeId: state.activeWorktreeId!,
+          language: relativePath.endsWith('.ts') ? 'typescript' : 'json',
+          mode: 'edit'
+        })
+      },
+      { filePath: path.join(fixture.worktreePath, relativePath), relativePath }
+    )
+    await expect(orcaPage.locator('.editor-header-path').first()).toContainText(relativePath)
+    await expect(orcaPage.locator('.monaco-editor .view-lines').first()).toBeVisible()
+  }
+  const addNote = async (body: string): Promise<void> => {
+    await orcaPage.locator('.monaco-editor .view-lines').first().click()
+    await orcaPage.keyboard.press('ControlOrMeta+Home')
+    await orcaPage.keyboard.press('Shift+End')
+    await orcaPage.getByRole('button', { name: 'Add note on selected text', exact: true }).click()
+    const draft = orcaPage.getByPlaceholder('Add note for the AI', { exact: true })
+    await draft.fill(body)
+    await draft.press('Enter')
+    await expect(draft).toHaveCount(0)
+    await expect(orcaPage.locator('.orca-diff-comment-card')).toContainText(body)
+  }
+
+  await openSource('src/index.ts')
+  await addNote('Check how callers handle missing input.')
+  await openSource('package.json')
+  await addNote('Document the supported runtime.')
+  await orcaPage.getByRole('button', { name: '2 file notes', exact: true }).click()
+  const stack = orcaPage.getByLabel('File review notes', { exact: true })
+  await expect(stack).toContainText('src/index.ts')
+  await expect(stack).toContainText('package.json')
+  await expect(stack).toContainText('Check how callers handle missing input.')
+  await expect(stack).toContainText('Document the supported runtime.')
+  await stack.getByRole('button', { name: /Open src\/index.ts \(line 1\)/ }).click()
+  await expect(orcaPage.locator('.editor-header-path').first()).toContainText('src/index.ts')
+  await expect(orcaPage.locator('.orca-diff-comment-card')).toContainText(
+    'Check how callers handle missing input.'
+  )
+
+  await orcaPage.reload()
+  await waitForSessionReady(orcaPage)
+  await expect(orcaPage.getByRole('button', { name: '2 file notes', exact: true })).toBeVisible()
+  expect(
+    execFileSync('git', ['status', '--porcelain'], {
+      cwd: fixture.worktreePath,
+      encoding: 'utf8'
+    })
+  ).toBe('')
+})
 
 test('@golden opens, edits, saves, and reopens a tracked file', async ({
   orcaPage,

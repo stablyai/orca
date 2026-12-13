@@ -4,7 +4,7 @@ import type {
 } from '../../../../../../shared/file-review/diff-comment-types'
 
 export function getDiffCommentSource(comment: Pick<DiffComment, 'source'>): DiffCommentSource {
-  return comment.source === 'markdown' ? 'markdown' : 'diff'
+  return comment.source ?? 'diff'
 }
 
 export function isDiffComment(comment: Pick<DiffComment, 'source'>): boolean {

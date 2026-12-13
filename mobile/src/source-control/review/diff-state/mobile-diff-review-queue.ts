@@ -150,6 +150,7 @@ export function mobileDiffReviewCommentMatchesItem(
   if (
     item.scope === 'commit' ||
     comment.source === 'markdown' ||
+    comment.source === 'file' ||
     comment.filePath !== item.filePath
   ) {
     return false
