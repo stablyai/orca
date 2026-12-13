@@ -13,6 +13,7 @@ import type { AcpStructuredSession } from './acp-structured-session-contract'
 
 import * as msgOptions from '../turns/acp-message-execution-options'
 import * as stop from '../turns/acp-structured-stop'
+import { acpSteerCommand } from '../turns/acp-pending-steers'
 import { acpDispatchPrompt } from '../turns/acp-prompt-content'
 import * as adapterDeps from './acp-structured-session-adapter-deps'
 import { readAcpLiveOptions } from '../options/acp-live-options'
@@ -171,16 +172,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       input.signal?.throwIfAborted()
       const commit = fallback.admitting(() => {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
-        const mode = mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
-        const guard = msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
         session.turns.dispatch(
           {
             clientMessageId: input.clientMessageId,
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
-            ...guard
+            steerCommand: acpSteerCommand(session, input.body),
+            ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
           },
-          mode
+          mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
         )
       })
       return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
