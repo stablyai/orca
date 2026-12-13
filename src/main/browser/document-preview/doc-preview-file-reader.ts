@@ -14,6 +14,7 @@ import {
   toRuntimeWorktreeRelativePath,
   type DocPreviewGrant
 } from './doc-preview-grant-registry'
+import { docPreviewReadIntent, type DocPreviewReadIntent } from './doc-preview-read-intent'
 import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
 import {
   readDocPreviewGrantedFile,
@@ -142,7 +143,8 @@ function toOutcome(source: PreviewFileBytes, contentType: string): DocPreviewRea
 
 async function readRuntimeDocPreviewFile(
   environmentId: string,
-  params: RuntimeDocPreviewReadParams
+  params: RuntimeDocPreviewReadParams,
+  intent: DocPreviewReadIntent
 ): Promise<PreviewFileBytes> {
   const response = await callRuntimeEnvironment(
     getRuntimeEnvironmentRegistryRoot(),
@@ -152,8 +154,7 @@ async function readRuntimeDocPreviewFile(
     DOC_PREVIEW_READ_TIMEOUT_MS,
     undefined,
     undefined,
-    // Opening a preview is the user's own act: it may wake an idle-stopped WSL host (#46567).
-    { wake: true }
+    intent
   )
   if (!response.ok) {
     // Old hosts lack scoped reads; report the required update instead of method_not_found.
@@ -239,7 +240,10 @@ export async function readDocPreviewFile(
       // Classify the host's target, so a media-named link can't stream another file type.
       if (!media || !isDocPreviewMediaPath(grantedFile.absolutePath)) {
         try {
-          return toOutcome(await readDocPreviewGrantedFile(grantedFile), contentType)
+          return toOutcome(
+            await readDocPreviewGrantedFile(grantedFile, docPreviewReadIntent(grant)),
+            contentType
+          )
         } catch (error) {
           if (!isTooLargeReadError(error)) {
             throw error
@@ -286,7 +290,11 @@ export async function readDocPreviewFile(
     }
     try {
       return toOutcome(
-        await readRuntimeDocPreviewFile(runtimeOwner.environmentId, params),
+        await readRuntimeDocPreviewFile(
+          runtimeOwner.environmentId,
+          params,
+          docPreviewReadIntent(grant)
+        ),
         contentType
       )
     } catch (error) {

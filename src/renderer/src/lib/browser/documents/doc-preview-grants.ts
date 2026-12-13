@@ -4,6 +4,7 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import type { AppState } from '@/store/types'
+import { hasRecentUserGestureFor } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 
 /** `location` is what the grant was minted for, so its readers and its share key stay on that host. */
 export type DocPreviewGrantHandle = {
@@ -16,7 +17,7 @@ export type DocPreviewGrantHandle = {
 const grantsByPreviewId = new Map<string, Promise<DocPreviewGrantHandle>>()
 
 /** The page is filled in by `ensureDocPreviewGrant`, so the grant and its key name one surface. */
-export type DocPreviewGrantLocation = Omit<DocPreviewGrantRequest, 'browserPageId'>
+export type DocPreviewGrantLocation = Omit<DocPreviewGrantRequest, 'browserPageId' | 'wake'>
 
 export function buildDocPreviewGrantRequest(
   state: AppState,
@@ -79,7 +80,12 @@ export function ensureDocPreviewGrant(
     return existing
   }
   const pending: Promise<DocPreviewGrantHandle> = window.api.docPreview
-    .mintGrant({ ...location, browserPageId: previewId })
+    .mintGrant({
+      ...location,
+      browserPageId: previewId,
+      // Why: a preview restored at launch or mounted without a click must not wake an idle host (E9).
+      wake: hasRecentUserGestureFor(location.owner.environmentId)
+    })
     .then((minted) => ({ ...minted, location }))
     .catch((error: unknown) => {
       // Delete only this entry: release/reopen may install a newer grant before rejection, and evicting it would prevent revocation.

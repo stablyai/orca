@@ -8,6 +8,7 @@ import {
   toRuntimeWorktreeRelativePath,
   type DocPreviewGrant
 } from './doc-preview-grant-registry'
+import { docPreviewReadIntent, type DocPreviewReadIntent } from './doc-preview-read-intent'
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
 import { remoteFileRequest } from '../../../shared/file-access/remote-file-locator'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
@@ -36,7 +37,8 @@ export type DocPreviewTerminalRead =
 
 /** The whole file under the host's grant that `readDocPreviewTerminalFile` resolved. */
 export async function readDocPreviewGrantedFile(
-  address: GrantedRemoteFilePreviewAddress
+  address: GrantedRemoteFilePreviewAddress,
+  intent: DocPreviewReadIntent
 ): Promise<RuntimeFilePreviewResult> {
   const { method, params } = remoteFileRequest(address.worktree, address, 'preview')
   const response = await callRuntimeEnvironment(
@@ -47,8 +49,7 @@ export async function readDocPreviewGrantedFile(
     TIMEOUT_MS,
     address.expectedEnvironmentPairingRevision,
     undefined,
-    // Opening a preview is the user's own act: it may wake an idle-stopped WSL host (#46567).
-    { wake: true }
+    intent
   )
   if (!response.ok) {
     throw new Error(response.error.message)
@@ -82,7 +83,7 @@ export async function readDocPreviewTerminalFile(
       TIMEOUT_MS,
       revision,
       undefined,
-      { wake: true }
+      docPreviewReadIntent(grant)
     )
     if (!response.ok) {
       throw new Error(response.error.message)

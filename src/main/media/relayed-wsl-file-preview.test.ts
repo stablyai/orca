@@ -88,6 +88,20 @@ const environmentId = toRelayedWslHostEnvironmentId({
   hostEnvironmentId: 'wsl:Ubuntu'
 })
 
+function workspaceGrant(browserPageId: string) {
+  return {
+    owner: {
+      kind: 'runtime' as const,
+      environmentId,
+      worktreeSelector: 'id:wt',
+      worktreeRoot: '/home/me/repo'
+    },
+    root: '/home/me/repo/docs',
+    entryRelativePath: 'notes.md',
+    browserPageId
+  }
+}
+
 beforeEach(() => {
   sent.length = 0
   snapshots.set('windows', {
@@ -117,17 +131,7 @@ describe('a file on a relayed WSL host’s worktree', () => {
   })
 
   it('previews as a document read from the host through the machine’s relay', async () => {
-    const grant = mintDocPreviewGrant({
-      owner: {
-        kind: 'runtime',
-        environmentId,
-        worktreeSelector: 'id:wt',
-        worktreeRoot: '/home/me/repo'
-      },
-      root: '/home/me/repo/docs',
-      entryRelativePath: 'notes.md',
-      browserPageId: 'page-1'
-    })
+    const grant = mintDocPreviewGrant({ ...workspaceGrant('page-1'), wake: true })
     await expect(readDocPreviewFile(grant, 'notes.md')).resolves.toMatchObject({ ok: true })
     expect(sent).toEqual([
       expect.objectContaining({
@@ -135,8 +139,25 @@ describe('a file on a relayed WSL host’s worktree', () => {
         envelope: { executionHost: 'runtime:wsl%3AUbuntu' }
       })
     ])
-    // Opening a preview is the person's own act: it may wake the host.
+    // A preview a person clicked open may wake the host.
     expect(sent[0].send.idlePassive).not.toBe(true)
+  })
+
+  it('reads idle-passively for a preview mounted without a gesture, so a stopped host stays down', async () => {
+    const grant = mintDocPreviewGrant(workspaceGrant('page-3'))
+    await expect(readDocPreviewFile(grant, 'notes.md')).resolves.toMatchObject({ ok: true })
+    expect(sent.map(({ method }) => method)).toEqual(['files.readDocPreview'])
+    expect(sent[0].send.idlePassive).toBe(true)
+  })
+
+  it('reads a mounted preview’s media by range idle-passively too', async () => {
+    const grant = mintDocPreviewGrant({
+      ...workspaceGrant('page-4'),
+      entryRelativePath: 'clip.mp4'
+    })
+    await readDocPreviewFile(grant, 'clip.mp4')
+    expect(sent.map(({ method }) => method)).toEqual(['files.readDocPreviewChunk'])
+    expect(sent[0].send.idlePassive).toBe(true)
   })
 
   it('previews a file a terminal linked, through the machine’s relay', async () => {
@@ -158,6 +179,8 @@ describe('a file on a relayed WSL host’s worktree', () => {
     )
     for (const call of sent) {
       expect(call.envelope).toEqual({ executionHost: 'runtime:wsl%3AUbuntu' })
+      // Minted without a gesture: neither the resolve nor the read may wake the host.
+      expect(call.send.idlePassive).toBe(true)
     }
   })
 })

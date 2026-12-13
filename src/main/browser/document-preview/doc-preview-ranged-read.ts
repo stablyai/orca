@@ -20,6 +20,7 @@ import {
   type GrantedRemoteFilePreviewAddress
 } from '../../media/remote-file-preview-reader'
 import { getDocPreviewGrant, type DocPreviewGrant } from './doc-preview-grant-registry'
+import { docPreviewReadIntent, type DocPreviewReadIntent } from './doc-preview-read-intent'
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
 
 const DOC_PREVIEW_CHUNK_TIMEOUT_MS = 15_000
@@ -74,9 +75,14 @@ export async function readRuntimeDocPreviewChunk(
   params: RuntimeDocPreviewReadParams,
   offset: number,
   length: number,
-  options: { media?: boolean; streamHtml?: boolean; signal: AbortSignal }
+  options: {
+    media?: boolean
+    streamHtml?: boolean
+    signal: AbortSignal
+    intent: DocPreviewReadIntent
+  }
 ): Promise<DocPreviewFileChunk> {
-  const { signal, ...mode } = options
+  const { signal, intent, ...mode } = options
   const response = await callRuntimeEnvironment(
     getRuntimeEnvironmentRegistryRoot(),
     environmentId,
@@ -85,8 +91,7 @@ export async function readRuntimeDocPreviewChunk(
     DOC_PREVIEW_CHUNK_TIMEOUT_MS,
     undefined,
     undefined,
-    // Reading the preview the user opened may wake an idle-stopped WSL host (#46567).
-    { wake: true, signal }
+    { ...intent, signal }
   )
   if (!response.ok) {
     // Hosts before ranged preview reads keep the one-reply size refusal.
@@ -122,7 +127,8 @@ export async function openWorkspaceDocPreviewMedia(
   const read = (offset: number, length: number): Promise<DocPreviewFileChunk> =>
     readRuntimeDocPreviewChunk(environmentId, params, offset, length, {
       media: true,
-      signal: lifetime.signal
+      signal: lifetime.signal,
+      intent: docPreviewReadIntent(grant)
     })
   // Why: the first chunk carries size and type, so the response's first page costs no extra round trip.
   const first = await read(firstRead.offset, firstRead.length)
@@ -237,7 +243,8 @@ export async function readRuntimeDocPreviewFileInChunks(
     assertGrantLive(grant)
     return readRuntimeDocPreviewChunk(environmentId, params, offset, DOC_PREVIEW_CHUNK_BYTES, {
       signal,
-      streamHtml
+      streamHtml,
+      intent: docPreviewReadIntent(grant)
     })
   }
   const first = await fetchChunk(0, signal)

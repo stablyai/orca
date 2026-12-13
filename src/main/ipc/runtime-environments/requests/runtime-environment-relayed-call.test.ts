@@ -176,6 +176,21 @@ describe('callRuntimeEnvironment for a relayed WSL host', () => {
     expect(direct).toEqual([])
   })
 
+  it('pins the host’s runtime: a call expecting another one refuses before sending', async () => {
+    // The host answered once with its runtime, which the next call may pin.
+    await expect(call()).resolves.toMatchObject({ ok: true })
+    sent.length = 0
+    await expect(call({ expectedEnvironmentRuntimeId: 'old-runtime' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'runtime_environment_changed' }
+    })
+    expect(sent).toEqual([])
+    await expect(call({ expectedEnvironmentRuntimeId: 'wsl-runtime' })).resolves.toMatchObject({
+      ok: true
+    })
+    expect(sent).toHaveLength(1)
+  })
+
   it('pins the paired machine’s pairing: a re-pair since refuses before sending', async () => {
     await expect(call(undefined, { revision: 2 })).resolves.toMatchObject({
       ok: false,
