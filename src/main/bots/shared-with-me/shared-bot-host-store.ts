@@ -185,9 +185,10 @@ function parseFile(text: string): ParsedFile | null {
 
 const NOTHING_KEPT: ParsedFile['kept'] = { shares: [], declined: [], top: {} }
 
-function shareIdOf(raw: unknown): unknown {
-  return typeof raw === 'object' && raw !== null && 'shareId' in raw ? raw.shareId : undefined
-}
+const shareIdOf = (raw: unknown): string | undefined =>
+  typeof raw === 'object' && raw !== null && 'shareId' in raw && typeof raw.shareId === 'string'
+    ? raw.shareId
+    : undefined
 
 /** Read once at start; every change is kept in memory at once and written behind, in order. */
 export class SharedBotHostStore {
@@ -268,19 +269,11 @@ export class SharedBotHostStore {
 
   /** Share ids of the entries this build can't read. */
   unreadShareIds(): string[] {
-    return this.kept.shares.flatMap((raw) => {
-      const shareId = shareIdOf(raw)
-      return typeof shareId === 'string' ? [shareId] : []
-    })
+    return this.kept.shares.flatMap((raw) => shareIdOf(raw) ?? [])
   }
 
   put(entry: SharedBotHostEntry): void {
-    if (this.hasUnread(entry.shareId)) {
-      console.warn('[shared-agents] not keeping a second entry for a share this Orca cannot read')
-      return
-    }
-    this.removed.delete(entry.environmentId)
-    this.write([...this.entries.filter((other) => other.shareId !== entry.shareId), entry])
+    this.update({ put: [entry] })
   }
 
   /** Keeps the host's status answer with its share; written only when it changed. */
@@ -293,20 +286,42 @@ export class SharedBotHostStore {
   }
 
   remove(shareIds: ReadonlySet<string>): void {
-    for (const entry of this.entries.filter((candidate) => shareIds.has(candidate.shareId))) {
-      this.removed.add(entry.environmentId)
+    this.update({ remove: shareIds })
+  }
+
+  /** Applies removals and puts in a single store write, or none when nothing changed. */
+  update(changes: { remove?: ReadonlySet<string>; put?: readonly SharedBotHostEntry[] }): void {
+    const removeIds = changes.remove
+    let anyRemoved = false
+    let nextEntries = this.entries
+    if (removeIds && removeIds.size > 0) {
+      const removed = nextEntries.filter((entry) => removeIds.has(entry.shareId))
+      removed.forEach((entry) => this.removed.add(entry.environmentId))
+      // An ended share's unread entry goes with it: its keys open nothing any more.
+      const isRemoved = (id: string | undefined) => id !== undefined && removeIds.has(id)
+      const unread = this.kept.shares.filter((raw) => !isRemoved(shareIdOf(raw)))
+      anyRemoved = removed.length > 0 || unread.length !== this.kept.shares.length
+      if (anyRemoved) {
+        this.kept = { ...this.kept, shares: unread }
+        nextEntries = nextEntries.filter((entry) => !removeIds.has(entry.shareId))
+      }
     }
-    // An ended share's unread entry goes with it: its keys open nothing any more.
-    const unread = this.kept.shares.filter((raw) => {
-      const shareId = shareIdOf(raw)
-      return typeof shareId !== 'string' || !shareIds.has(shareId)
-    })
-    const unreadGone = unread.length !== this.kept.shares.length
-    this.kept = { ...this.kept, shares: unread }
-    if (unreadGone || this.entries.some((entry) => shareIds.has(entry.shareId))) {
-      this.write(this.entries.filter((entry) => !shareIds.has(entry.shareId)))
-      for (const listener of this.removedListeners) {
-        listener()
+    const puts = new Map<string, SharedBotHostEntry>()
+    for (const entry of changes.put ?? []) {
+      if (this.hasUnread(entry.shareId)) {
+        console.warn('[shared-agents] not keeping a second entry for a share this Orca cannot read')
+      } else {
+        this.removed.delete(entry.environmentId)
+        puts.set(entry.shareId, entry)
+      }
+    }
+    if (puts.size > 0) {
+      nextEntries = [...nextEntries.filter((other) => !puts.has(other.shareId)), ...puts.values()]
+    }
+    if (anyRemoved || puts.size > 0) {
+      this.write(nextEntries)
+      if (anyRemoved) {
+        this.removedListeners.forEach((listener) => listener())
       }
     }
   }
