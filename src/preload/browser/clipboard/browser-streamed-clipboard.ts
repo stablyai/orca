@@ -13,13 +13,13 @@ const MAX_IPC_PER_WINDOW = 32
 
 function hasClipboardWritePolicy(doc: object): boolean {
   for (const key of ['featurePolicy', 'permissionsPolicy'] as const) {
-    const policy: unknown = key in doc ? Reflect.get(doc, key) : null
+    const p: unknown = key in doc ? Reflect.get(doc, key) : null
     const fn: unknown =
-      typeof policy === 'object' && policy !== null && 'allowsFeature' in policy
-        ? Reflect.get(policy, 'allowsFeature')
+      typeof p === 'object' && p !== null && 'allowsFeature' in p
+        ? Reflect.get(p, 'allowsFeature')
         : null
     if (typeof fn === 'function') {
-      return Reflect.apply(fn, policy, ['clipboard-write']) === true
+      return Reflect.apply(fn, p, ['clipboard-write']) === true
     }
   }
   return false
@@ -28,8 +28,8 @@ function hasClipboardWritePolicy(doc: object): boolean {
 /** Runs serialized in the page's main world so copy buttons deliver text to the remote viewer. */
 function installClipboardWriteCapture(
   isEligible: () => boolean,
-  captureText: (text: string | null) => Promise<Result>,
-  probeCapture: () => Promise<boolean>,
+  captureText: (text: string | null, token?: number) => Promise<Result>,
+  probeCapture: () => Promise<number | null>,
   maxBytes: number
 ): void {
   const clip = navigator.clipboard
@@ -39,9 +39,9 @@ function installClipboardWriteCapture(
   const Ctor = typeof Clipboard === 'function' ? Clipboard : null
   const DomErr = DOMException
   const Prom = Promise
-  const reflectApply = Reflect.apply
-  const reflectGet = Reflect.get
-  const strConcat = String.prototype.concat
+  const apply = Reflect.apply
+  const get = Reflect.get
+  const concat = String.prototype.concat
   const { isArray } = Array
   const includes = Array.prototype.includes
   const getType = typeof ClipboardItem === 'function' ? ClipboardItem.prototype.getType : null
@@ -71,11 +71,11 @@ function installClipboardWriteCapture(
     patch('writeText', function writeText(this: Clipboard, ...args: unknown[]): Promise<void> {
       // Unstreamed local tabs skip coercion and fall straight through with native WebIDL semantics.
       if (!isLive(this) || args.length === 0 || !isEligible()) {
-        return reflectApply(origWriteText, this, args)
+        return apply(origWriteText, this, args)
       }
       let text: string
       try {
-        text = reflectApply(strConcat, '', [args[0]])
+        text = apply(concat, '', [args[0]])
       } catch (error) {
         return Prom.reject(error)
       }
@@ -85,7 +85,7 @@ function installClipboardWriteCapture(
           throw limitErr()
         }
         if (r !== 'captured') {
-          return reflectApply(origWriteText, this, [text])
+          return apply(origWriteText, this, [text])
         }
       })()
     })
@@ -94,7 +94,7 @@ function installClipboardWriteCapture(
     patch('write', function write(this: Clipboard, ...args: unknown[]): Promise<void> {
       // Unstreamed local tabs skip inspecting args[0] so getters and WebIDL brand checks stay untouched.
       if (!isLive(this) || args.length === 0 || !isEligible()) {
-        return reflectApply(origWrite, this, args)
+        return apply(origWrite, this, args)
       }
       let first: unknown
       let types: unknown
@@ -103,26 +103,27 @@ function installClipboardWriteCapture(
         first = isArray(items) && items.length ? items[0] : null
         types =
           typeof first === 'object' && first !== null && 'types' in first
-            ? reflectGet(first, 'types')
+            ? get(first, 'types')
             : null
       } catch (error) {
         return Prom.reject(error)
       }
-      if (!isArray(types) || !reflectApply(includes, types, ['text/plain'])) {
-        return reflectApply(origWrite, this, args)
+      if (!isArray(types) || !apply(includes, types, ['text/plain'])) {
+        return apply(origWrite, this, args)
       }
       return (async () => {
-        if (!(await probeCapture())) {
-          return reflectApply(origWrite, this, args)
+        const token = await probeCapture()
+        if (token === null) {
+          return apply(origWrite, this, args)
         }
-        const blob = await reflectApply(getType, first, ['text/plain'])
+        const blob = await apply(getType, first, ['text/plain'])
         const over = blob && typeof blob.size === 'number' && blob.size > maxBytes
-        const r = await captureText(over ? null : await reflectApply(blobText, blob, []))
+        const r = await captureText(over ? null : await apply(blobText, blob, []), token)
         if (r === 'rejected') {
           throw limitErr()
         }
         if (r !== 'captured') {
-          return reflectApply(origWrite, this, args)
+          return apply(origWrite, this, args)
         }
       })()
     })
@@ -171,11 +172,14 @@ export function installStreamedBrowserClipboard(
       return 'unhandled'
     }
   }
-  const probeCapture = async (): Promise<boolean> => (await send({ probe: true })) === 'armed'
-  const captureText = async (text: string | null): Promise<Result> => {
-    const payload =
+  const probeCapture = async (): Promise<number | null> => {
+    const r = await send({ probe: true })
+    return typeof r === 'number' ? r : null
+  }
+  const captureText = async (text: string | null, token?: number): Promise<Result> => {
+    const v =
       typeof text === 'string' && isStreamedBrowserClipboardTextWithinLimit(text) ? text : null
-    const r = await send(payload)
+    const r = await send(token === undefined ? v : { text: v, token })
     return r === 'captured' || r === 'rejected' ? r : 'unhandled'
   }
   contextBridge.executeInMainWorld({

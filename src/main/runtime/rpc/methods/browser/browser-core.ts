@@ -1,5 +1,4 @@
 import { BROWSER_EXTENSION_METHODS } from './browser-extension-rpc-methods'
-import { resolveViewerClipboardCapture } from '../../../../browser/guest-lifecycle/input/browser-streamed-clipboard-capture'
 import { notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
@@ -183,11 +182,7 @@ export const BROWSER_CORE_METHODS = [
     name: 'browser.keypress',
     ...notShared('workspace'),
     params: Keypress,
-    handler: async (params, { runtime, caller }) =>
-      runtime.browserKeypress({
-        ...params,
-        captureClipboard: resolveViewerClipboardCapture(params, caller)
-      })
+    handler: async (params, { runtime }) => runtime.browserKeypress(params)
   }),
   defineMethod({
     name: 'browser.pdf',

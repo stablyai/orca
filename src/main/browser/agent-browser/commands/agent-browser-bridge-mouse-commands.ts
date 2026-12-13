@@ -25,7 +25,6 @@ import { assertUploadFilesExist } from '../../cdp/input/browser-upload-files'
 import { noteInjectedRightPress } from '../../guest-lifecycle/input/browser-guest-context-menu-target'
 import {
   beginActiveViewerClipboardCapture,
-  type StreamedBrowserClipboardCaptureHandle,
   type StreamedBrowserClipboardCaptureOption
 } from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
 
@@ -57,8 +56,8 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
         const cdpModifiers = cdpMouseModifierMask(modifiers)
         const lease = acquireElectronDebugger(wc)
         let releaseFocusGuard = (): void => {}
-        const capture = cdpButton === 'left' ? captureClipboard : undefined
-        let clipboard: StreamedBrowserClipboardCaptureHandle | undefined
+        let clipboard: ReturnType<typeof beginActiveViewerClipboardCapture>
+        const clip = cdpButton === 'left' ? captureClipboard : undefined
         let succeeded = false
         try {
           await this.waitForPagePaint(wc, target.webContentsId)
@@ -85,7 +84,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
           }
           if (radius !== undefined) {
             creditClick()
-            clipboard = beginActiveViewerClipboardCapture(wc, capture)
+            clipboard = beginActiveViewerClipboardCapture(wc, clip)
           }
           const point =
             cdpButton === 'left'
@@ -98,8 +97,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
             await this.browserManager.showAgentPointer(wc, pressPointer)
           } else {
             // Keep preparatory mouseMoved outside clipboard capture so hover handlers cannot hijack clicks.
-            clipboard?.close({ grantAsyncCredit: false })
-            clipboard = undefined
+            clipboard = (clipboard?.close({ grantAsyncCredit: false }), undefined)
             // Hit testing awaits the page; recheck the URL before sending the initial move.
             assertExpectedPageUrlForStep()
             await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
@@ -127,7 +125,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
             if (cdpButton === 'right') {
               noteInjectedRightPress(wc, 'mousePressed')
             } else {
-              clipboard = beginActiveViewerClipboardCapture(wc, capture)
+              clipboard = beginActiveViewerClipboardCapture(wc, clip)
             }
             await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
               type: 'mousePressed',
@@ -153,8 +151,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
                 clickCount: 1
               })
             } catch (error) {
-              clipboard?.close({ grantAsyncCredit: false })
-              clipboard = undefined
+              clipboard = (clipboard?.close({ grantAsyncCredit: false }), undefined)
               // Cancel with button:'none' off-frame so a capturing button on the new route never fires click.
               if (cdpButton === 'right') {
                 noteInjectedRightPress(wc, 'mouseReleased')

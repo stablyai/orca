@@ -21,8 +21,11 @@ export function buildSidecarRequestParams(
   }
   if (params.captureClipboard === true) {
     const caller = getActiveRpcCaller()
-    params.clipboardViewerId =
-      caller?.kind === 'paired-device' && !isAgentRpcCaller(caller) ? caller.deviceId : undefined
+    if (!caller || isAgentRpcCaller(caller)) {
+      params.captureClipboard = undefined
+    } else if (caller.kind === 'paired-device') {
+      params.clipboardViewerId = caller.deviceId
+    }
   }
   return params
 }

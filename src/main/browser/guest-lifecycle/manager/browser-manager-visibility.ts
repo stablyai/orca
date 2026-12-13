@@ -77,10 +77,10 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
     const ownerTabId =
       pageGuestId === null ? null : this.resolveBrowserTabIdForGuestWebContentsId(pageGuestId)
     this.pageInputCredit.withdraw(ownerTabId ?? browserPageId)
-    clearStreamedBrowserClipboardCreditOnAgentWithdraw([
-      pageGuestId,
-      ...(ownerTabId ? this.guestIdsInTab(ownerTabId) : [])
-    ])
+    const guests = [pageGuestId, ...(ownerTabId ? this.guestIdsInTab(ownerTabId) : [])]
+    clearStreamedBrowserClipboardCreditOnAgentWithdraw(guests, ownerTabId, (id) =>
+      this.resolveBrowserTabIdForGuestWebContentsId(id)
+    )
   }
 
   private leadAgentOnPage(browserPageId: string): void {

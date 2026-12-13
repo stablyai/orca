@@ -24,6 +24,7 @@ import { waitForGuestFirstPaint } from '../../cdp/debugger/guest-first-paint'
 import { noteInjectedRightPress } from '../../guest-lifecycle/input/browser-guest-context-menu-target'
 import { activeRpcBrowserPagePicker } from '../session-routing/person-pick-hold'
 import {
+  clearInertPointerClipboardCredit,
   runWithViewerClipboardCapture,
   type StreamedBrowserClipboardCaptureOption
 } from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
@@ -70,6 +71,8 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       releaseDebugger = acquireElectronDebugger(wc).release
       const { params, preMoveParams, press, captureClipboard, result } = build(state)
       await this.waitForPagePaint(wc, target.webContentsId)
+      const isPerson = this.browserManager.isPersonCommandRunning(wc.id)
+      clearInertPointerClipboardCredit(wc.id, params.type, isPerson)
       if (preMoveParams) {
         await this.browserManager.showAgentPointer(wc, preMoveParams)
         assertExpectedPageUrlForStep()

@@ -16,11 +16,8 @@ const LOOPBACK_V4 =
   /^127\.(?:25[0-5]|2[0-4]\d|1?\d?\d)\.(?:25[0-5]|2[0-4]\d|1?\d?\d)\.(?:25[0-5]|2[0-4]\d|1?\d?\d)$/
 
 export function isAllowedStreamedClipboardFrameUrl(url: string | undefined): boolean {
-  if (!url) {
-    return false
-  }
-  if (url === 'about:srcdoc' || url === 'about:blank') {
-    return true
+  if (!url || url === 'about:srcdoc' || url === 'about:blank') {
+    return Boolean(url)
   }
   const isBlob = url.startsWith('blob:')
   try {

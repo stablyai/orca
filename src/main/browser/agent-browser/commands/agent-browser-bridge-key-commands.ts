@@ -21,11 +21,6 @@ import type { GuestSessionCdpSender } from '../../cdp/input/guest-frame-input-se
 import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { AgentBrowserBridgeCaptureCommands } from './agent-browser-bridge-capture-commands'
-import {
-  clearStreamedBrowserClipboardCreditForCaller,
-  runWithViewerClipboardCapture,
-  type StreamedBrowserClipboardCaptureOption
-} from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
 
 // Bounds the events a typed run holds and how long it keeps the main loop busy.
 const MAX_KEY_EVENTS_PER_RUN = 512
@@ -34,36 +29,20 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
   async keypress(
     key: string,
     worktreeId?: string,
-    browserPageId?: string,
-    captureClipboard?: StreamedBrowserClipboardCaptureOption
+    browserPageId?: string
   ): Promise<BrowserKeypressResult> {
     return this.enqueuePageAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) => {
-        const wc = this.getWebContents(target.webContentsId)
-        const run = async (): Promise<BrowserKeypressResult> => {
-          const parsed = parseCdpKeyEvent(key) ?? imeFallbackKeyEvent(key)
-          if (!parsed) {
-            if (wc && !wc.isDestroyed()) {
-              clearStreamedBrowserClipboardCreditForCaller(
-                wc.id,
-                this.browserManager.isPersonCommandRunning(wc.id)
-              )
-            }
-            // Unknown keys need the helper; create its session only on this fallback path.
-            await this.ensureSession(sessionName, target.browserPageId, target.webContentsId)
-            return (await this.execAgentBrowser(sessionName, [
-              'press',
-              key
-            ])) as BrowserKeypressResult
-          }
-          await this.pressKeysInPage(sessionName, target, [parsed])
-          return { pressed: key }
+        const parsed = parseCdpKeyEvent(key) ?? imeFallbackKeyEvent(key)
+        if (!parsed) {
+          // Unknown keys need the helper; create its session only on this fallback path.
+          await this.ensureSession(sessionName, target.browserPageId, target.webContentsId)
+          return (await this.execAgentBrowser(sessionName, ['press', key])) as BrowserKeypressResult
         }
-        return wc && !wc.isDestroyed()
-          ? runWithViewerClipboardCapture(wc, captureClipboard, run)
-          : run()
+        await this.pressKeysInPage(sessionName, target, [parsed])
+        return { pressed: key }
       },
       { ensureSession: false, requireScopedTarget: true }
     )
@@ -114,10 +93,6 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
     steps: Iterable<TypedInputStep>
   ): Promise<void> {
     const wc = this.requireTargetWebContents(target)
-    clearStreamedBrowserClipboardCreditForCaller(
-      wc.id,
-      this.browserManager.isPersonCommandRunning(wc.id)
-    )
     let releaseDebugger = (): void => {}
     try {
       releaseDebugger = acquireElectronDebugger(wc).release

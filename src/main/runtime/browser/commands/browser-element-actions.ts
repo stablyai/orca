@@ -16,7 +16,6 @@ import type {
 import type { BrowserCommandTargetParams } from './browser-command-contracts'
 import type { AgentBrowserPassthroughCaller } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-paths'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
-import type { StreamedBrowserClipboardCaptureOption } from '../../../browser/guest-lifecycle/input/browser-streamed-clipboard-capture'
 
 export class RuntimeBrowserElementActions {
   constructor(
@@ -153,15 +152,12 @@ export class RuntimeBrowserElementActions {
   }
 
   async browserKeypress(
-    params: {
-      key: string
-      captureClipboard?: StreamedBrowserClipboardCaptureOption
-    } & BrowserCommandTargetParams
+    params: { key: string } & BrowserCommandTargetParams
   ): Promise<BrowserKeypressResult> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     return this.targets
       .requireAgentBrowserBridge()
-      .keypress(params.key, target.worktreeId, target.browserPageId, params.captureClipboard)
+      .keypress(params.key, target.worktreeId, target.browserPageId)
   }
 
   async browserDblclick(
