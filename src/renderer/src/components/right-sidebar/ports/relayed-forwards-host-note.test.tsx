@@ -50,11 +50,11 @@ function machine(verification: 'verified' | 'unavailable'): void {
   })
 }
 
-function forwardsListed(count: number): void {
+function forwardsListed(count: number, environmentId = HOST): void {
   useAppStore.setState({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the note reads only how many there are.
     portForwardsByConnection: {
-      [HOST]: Array.from({ length: count }, (_, index) => ({ id: `f${index}` }))
+      [environmentId]: Array.from({ length: count }, (_, index) => ({ id: `f${index}` }))
     } as unknown as AppState['portForwardsByConnection']
   })
 }
@@ -118,7 +118,9 @@ it('says nothing while the machine is up and the host runs', () => {
 })
 
 it('says nothing for a server paired directly', () => {
+  // Offline, with a forward listed: the note is only for hosts relayed through a machine.
   machine('unavailable')
+  forwardsListed(1, 'windows')
   render(<RelayedForwardsHostNote environmentId="windows" />)
   expect(screen.queryByRole('status')).toBeNull()
 })
