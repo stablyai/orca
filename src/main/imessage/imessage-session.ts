@@ -118,7 +118,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
               : accounts.length
                 ? 'account'
                 : 'signed-out'
-    destinations = receivingAddresses(binding.address, info.aliases)
+    destinations = receivingAddresses(binding.address, info.aliases, destinations)
     return { reason, automation, readable } as const
   }
   async function refused(reason: 'permission' | IMessageProblem) {
@@ -136,19 +136,16 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
     const active = () => !stopped && before === revision && !!bridge
     const verify = async () => {
       const { reason } = await inspect(false, false)
-      if (!active()) {
-        return false
-      }
-      if (reason !== 'connected') {
+      if (active() && reason !== 'connected') {
         await suspend(reason)
-        return false
       }
-      return true
+      return active() && reason === 'connected'
     }
     if (!active() || (command.kind === 'reply' && (deps.now() < retryAt || !(await verify())))) {
       return {}
     }
-    const result = await deps.call(command.kind === 'scan' ? { ...command, destinations } : command)
+    const check = command.kind === 'scan' || command.kind === 'reply'
+    const result = await deps.call(check ? { ...command, destinations } : command)
     if (!active() || (result.rows?.length && !(await verify()))) {
       return {}
     }
@@ -197,7 +194,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
       return access
     }
     if (binding.pause) {
-      const next = await deps.call({ kind: 'resume', generation: binding.generation })
+      const next = await deps.call({ kind: 'resume', generation: binding.generation, destinations })
       if (!next.binding) {
         const issue =
           isProblem(next.outcome) || next.outcome === 'permission' ? next.outcome : 'database'

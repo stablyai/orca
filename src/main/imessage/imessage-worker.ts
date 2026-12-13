@@ -45,7 +45,8 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
           throw new Error('IMESSAGE_CONNECTION_CHANGED')
         }
         try {
-          retryRead(() => connect(state, path, current.target, now(), current.connection))
+          const target = { ...current.target, destinations: command.destinations }
+          retryRead(() => connect(state, path, target, now(), current.connection))
         } catch (error) {
           if (error instanceof Error && error.message === 'IMESSAGE_BUSY') {
             throw error
@@ -105,6 +106,9 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
     if (!current || current.connection.generation !== command.generation) {
       throw new Error('IMESSAGE_CONNECTION_CHANGED')
     }
+    if (command.kind === 'scan' || command.kind === 'reply') {
+      current.target = { ...current.target, destinations: command.destinations }
+    }
     switch (command.kind) {
       case 'positions': {
         const row = state
@@ -128,14 +132,10 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
         return changes ? {} : { outcome: 'unknown' }
       }
       case 'scan': {
-        const scan = {
-          ...current,
-          target: { ...current.target, destinations: command.destinations }
-        }
         try {
-          retryRead(() => readSelfChat(scan, now(), command.signature))
+          retryRead(() => readSelfChat(current, now(), command.signature))
           current.firstScan = false
-          return { rows: retryRead(() => recoverPending(scan, now(), digest)) }
+          return { rows: retryRead(() => recoverPending(current, now(), digest)) }
         } catch (error) {
           const outcome = readProblem(error)
           if (outcome) {

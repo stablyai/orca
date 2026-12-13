@@ -11,7 +11,7 @@ type Deps = {
   open: (setup: Setup) => Promise<unknown>
   now: () => number
 }
-type Challenge = { token: string; target: Setup; claim: Claim; destinations: string[] }
+type Challenge = { token: string; target: Setup; claim: Claim }
 
 export function createIMessageSetup({ probe, accounts, open, now }: Deps) {
   let pending: Challenge | undefined
@@ -29,11 +29,7 @@ export function createIMessageSetup({ probe, accounts, open, now }: Deps) {
         pending = undefined
         return { step: 'expired' }
       }
-      const result = await probe({
-        kind: 'probe',
-        target: { ...target, destinations: current.destinations },
-        claim
-      })
+      const result = await probe({ kind: 'probe', target, claim })
       if (pending !== current) {
         return { step: 'expired' }
       }
@@ -84,13 +80,19 @@ export function createIMessageSetup({ probe, accounts, open, now }: Deps) {
     if (!address || (action.owner !== undefined && available.some((a) => a.address === address))) {
       throw new Error('IMESSAGE_OWNER')
     }
-    const target = { address, accountId: account.id, botId, chatGuid: '' }
+    const destinations = receivingAddresses(account.address, aliases)
+    const target = {
+      ...(destinations.length ? { destinations } : {}),
+      address,
+      accountId: account.id,
+      botId,
+      chatGuid: ''
+    }
     if (action.owner !== undefined) {
       const code = randomBytes(5).toString('hex').toUpperCase()
       const token = randomUUID()
       pending = {
         token,
-        destinations: receivingAddresses(account.address, aliases),
         target: { ...target, dedicatedAccount: account.address },
         claim: { file: snapshot.file, baseline: snapshot.high, issued: now(), code }
       }

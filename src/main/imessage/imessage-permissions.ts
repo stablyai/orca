@@ -50,6 +50,14 @@ export function verifiedAccounts(data: unknown): Account[] {
   return new Set(accounts.map((a) => a.address)).size === accounts.length ? accounts : []
 }
 
+function parseOutput(output: string): unknown {
+  try {
+    return JSON.parse(output)
+  } catch {
+    throw new Error('IMESSAGE_CHECK_FAILED')
+  }
+}
+
 export async function messagesAccounts(allow: boolean): Promise<{
   automation: IMessageAccess['automation']
   accounts: Account[]
@@ -67,7 +75,17 @@ export async function messagesAccounts(allow: boolean): Promise<{
   if (probe.code !== 0 || probe.timedOut) {
     throw new Error('IMESSAGE_CHECK_FAILED')
   }
-  const { permission, aliases } = JSON.parse(probe.stdout)
+  const data = parseOutput(probe.stdout)
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    !('permission' in data) ||
+    typeof data.permission !== 'number'
+  ) {
+    throw new Error('IMESSAGE_CHECK_FAILED')
+  }
+  const permission = data.permission
+  const aliases = 'aliases' in data ? data.aliases : undefined
   if (!allow && permission !== 0) {
     if (permission === -600) {
       return { automation: 'closed', accounts: [], aliases }
@@ -87,14 +105,17 @@ export async function messagesAccounts(allow: boolean): Promise<{
     }
     throw new Error('IMESSAGE_CHECK_FAILED')
   }
-  const rows: unknown = JSON.parse(result.stdout)
+  const rows = parseOutput(result.stdout)
+  if (!Array.isArray(rows)) {
+    throw new Error('IMESSAGE_CHECK_FAILED')
+  }
   const accounts = verifiedAccounts(rows)
-  const unverified = !accounts.length && (!Array.isArray(rows) || rows.length > 0)
+  const unverified = !accounts.length && rows.length > 0
   return {
     automation: 'allowed',
     accounts,
     unverified,
-    aliases: accounts.length === 1 ? aliases : undefined
+    aliases: accounts.length === 1 ? aliases : null
   }
 }
 

@@ -56,7 +56,7 @@ installReplyMatrix()
 export async function harness(
   dedicated: boolean | 'phone' | 'email' = false,
   beforeCheck?: () => Promise<void>,
-  receiving?: { aliases: unknown; claim?: string }
+  receiving?: { aliases: unknown; claim?: string; account?: string }
 ) {
   const { reader, writer, add, restart } = fixture()
   disconnect(reader.state, reader.connection, reader.target)
@@ -64,6 +64,9 @@ export async function harness(
   const target = { ...reader.target, botId }
   const phone = dedicated === 'phone'
   const address = phone ? '+14155550123' : 'owner@example.test'
+  if (receiving?.account) {
+    writer.prepare('UPDATE chat SET account_login=?').run(receiving.account)
+  }
   if (dedicated) {
     writer
       .prepare("UPDATE chat SET chat_identifier=?,guid='dedicated'")
@@ -114,7 +117,7 @@ export async function harness(
       accounts: [{ id: target.accountId, address: target.address }]
     }),
     open: async (setup) => {
-      expect(setup).toEqual(expected)
+      expect(setup).toMatchObject(expected)
       opened = await call({ kind: 'open', setup })
     }
   })
@@ -140,6 +143,9 @@ export async function harness(
     expect(await setupFlow(poll)).toEqual({ step: 'waiting' })
     expect((await call({ kind: 'open' })).binding).toBeUndefined()
     const code = add(result.code, 0)
+    if (receiving?.account) {
+      writer.prepare('UPDATE message SET account=? WHERE ROWID=?').run(receiving.account, code)
+    }
     if (receiving?.claim) {
       writer
         .prepare('UPDATE message SET destination_caller_id=? WHERE ROWID=?')
@@ -249,6 +255,10 @@ export async function harness(
         throw new Error('missing export')
       }
       return result.json
+    },
+    scriptOutput(...outputs: string[]) {
+      checks.push(...outputs)
+      useScriptedCheck = true
     },
     scriptAccounts(records: string[][]) {
       checks.push('{"permission":0}', JSON.stringify(records))

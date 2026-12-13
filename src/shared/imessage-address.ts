@@ -41,7 +41,14 @@ export function participantPattern(address: string): string {
 }
 
 // Messages preferences are login-wide. Never attribute them to an ambiguous account.
-export function receivingAddresses(login: string, aliases: unknown): string[] {
+export function receivingAddresses(
+  login: string,
+  aliases: unknown,
+  previous: string[] = []
+): string[] {
+  if (aliases === undefined) {
+    return previous
+  }
   if (
     !aliases ||
     typeof aliases !== 'object' ||

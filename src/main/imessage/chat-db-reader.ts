@@ -13,7 +13,7 @@ import {
   type SelfChat
 } from './imessage-state'
 import { requireIMessageHost } from './imessage-switch'
-import { canonicalEmail, canonicalPeer } from '../../shared/imessage-address'
+import { canonicalPeer } from '../../shared/imessage-address'
 import { decodeBody, MAX_BODY_BYTES } from './text-codec'
 
 const APPLE_EPOCH_MS = Date.UTC(2001, 0, 1)
@@ -110,7 +110,7 @@ export function loadRows(
       !row.guid ||
       typeof row.date !== 'bigint' ||
       !destinations.has(canonicalPeer(row.destination_caller_id) ?? '') ||
-      (row.account && canonicalEmail(row.account) !== login)
+      (row.account && !destinations.has(canonicalPeer(row.account) ?? ''))
     ) {
       continue
     }
