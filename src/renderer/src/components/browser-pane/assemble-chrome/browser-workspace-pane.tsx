@@ -4,6 +4,7 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
 import type { BrowserWorkspace as BrowserWorkspaceState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { replacePersistentWebview } from '../host-guest/browser-webview-disposal'
+import { webviewRegistry } from '../host-guest/webview-registry'
 import { useBrowserAutomationVisiblePageIds } from '../host-guest/retention/browser-automation-visibility'
 import { getBrowserPagesForWorkspace } from './browser-pane-page-selection'
 import { BrowserMobileDriverOverlay } from './feedback/BrowserMobileDriverOverlay'
@@ -29,6 +30,7 @@ import {
 } from './profile-routing/managed-browser-profile-hold'
 import { useBrowserPageMountAdmissions } from '../host-guest/retention/browser-page-mount-admission'
 import { takeBackAllFromPhone } from '../../terminal-pane/viewport/take-back-all-from-phone'
+import { appStoreActions } from '@/store/actions'
 
 export default function BrowserPane({
   browserTab,
@@ -50,8 +52,8 @@ export default function BrowserPane({
   )
   const activeBrowserPage =
     browserPages.find((page) => page.id === browserTab.activePageId) ?? browserPages[0] ?? null
-  const updateBrowserPageState = useAppStore((s) => s.updateBrowserPageState)
-  const setBrowserPageUrl = useAppStore((s) => s.setBrowserPageUrl)
+  const updateBrowserPageState = appStoreActions.updateBrowserPageState
+  const setBrowserPageUrl = appStoreActions.setBrowserPageUrl
   const activeBrowserRuntimeEnvironmentId = activeBrowserPage
     ? getBrowserPageRuntimeEnvironmentId(activeBrowserPage, activeRuntimeEnvironmentId)
     : null
@@ -90,6 +92,9 @@ export default function BrowserPane({
     }
     for (const page of browserPages) {
       if (getBrowserPageRuntimeEnvironmentId(page, activeRuntimeEnvironmentId)) {
+        if (webviewRegistry.has(page.id)) {
+          void window.api.browser.setViewportOverride({ browserPageId: page.id, override: null })
+        }
         void replacePersistentWebview(page.id)
       }
     }

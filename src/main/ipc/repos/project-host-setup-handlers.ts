@@ -34,6 +34,7 @@ import {
   parseProjectGroupIpcArgs
 } from './repo-ipc-arg-schemas'
 import { addLocalRepoFromPath } from './local-repo-registration'
+import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
 import { sshHostWithoutServerMessage } from '../../../shared/project/host-setup/project-host-setup-target'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import {
@@ -184,6 +185,9 @@ export function registerProjectHostSetupHandlers(
       emitRepoAdded('folder_picker', result.alreadyExisted)
       if (result.alreadyExisted) {
         await prepareLocalWorktreeRootForRepo(store, aligned.repo)
+      } else {
+        // Only now: a failed link above deletes the new row without a removal tombstone.
+        void restoreOrphanedChats(store, aligned.repo)
       }
       return aligned
     }

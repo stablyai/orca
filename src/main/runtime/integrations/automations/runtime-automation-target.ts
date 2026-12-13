@@ -4,6 +4,7 @@ import type {
   AutomationWorkspaceMode
 } from '../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../shared/bot-types'
+import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { assertHostBotsEnabled } from '../../../bots/bot-team-policy'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -221,7 +222,7 @@ export function requireCreatableAutomationBot(
 export type BotChatLookup = (bot: Bot, id: string) => Promise<{ title: string | null } | null>
 
 export function botChatGone(botName: string, id: string): string {
-  return `${botName} has no chat chat:${id} that takes mail, so pick one that \`orca bot chats --bot "${botName}"\` lists.`
+  return `${botName} has no chat chat:${id} that takes mail, so pick one that \`orca bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(botName)}\` lists.`
 }
 
 /** A target that runs in a chosen chat, once that is one of the bot's chats that takes mail; saved

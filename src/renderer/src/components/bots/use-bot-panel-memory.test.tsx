@@ -102,4 +102,28 @@ describe('useBotPanelMemory', () => {
     expect(useAppStore.getState().rightSidebarOpenBeforeBots).toBeNull()
     expect(pendingWrite()).toEqual({})
   })
+
+  it('keeps the workspace tab when a bot page tab is picked', () => {
+    launch(makePersistedUI({ rightSidebarOpen: true, rightSidebarTab: 'source-control' }), 'ws')
+    navigate(BOT_HOME)
+    act(() => useAppStore.getState().setRightSidebarTab('bot-connectors'))
+    expect(useAppStore.getState().rightSidebarTab).toBe('bot-connectors')
+    expect(pendingWrite()).toEqual({})
+
+    navigate('ws')
+    expect(useAppStore.getState().rightSidebarTab).toBe('source-control')
+    expect(useAppStore.getState().rightSidebarTabBeforeBots).toBeNull()
+    expect(pendingWrite()).toEqual({})
+  })
+
+  it('lets a sidebar route made with leaving bots win over the workspace tab', () => {
+    launch(makePersistedUI({ rightSidebarOpen: true, rightSidebarTab: 'source-control' }), 'ws')
+    navigate(BOT_HOME)
+    act(() => {
+      useAppStore.getState().setRightSidebarTab('checks')
+      useAppStore.setState({ activeWorktreeId: 'ws' })
+    })
+    expect(useAppStore.getState().rightSidebarTab).toBe('checks')
+    expect(pendingWrite()).toEqual({ rightSidebarTab: 'checks' })
+  })
 })

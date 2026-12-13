@@ -313,7 +313,7 @@ export function DeveloperPermissionsPane(): React.JSX.Element {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <TerminalTccAttributionNotice />
       <SettingsGroup
         id={DEVELOPER_PERMISSIONS_OVERVIEW_ID}

@@ -1,7 +1,7 @@
 import { OrcaRuntimeWithVisibleSnapshotPreview } from './terminal-visible-state'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../wait/terminal-interactive-probe-budget'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { showsAgentDialog } from '../wait/claude-open-dialog-hold'
+import { isClaudeDialogHoldingPane, showsAgentDialog } from '../wait/claude-open-dialog-hold'
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -77,6 +77,19 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     return this.providerSnapshotPreferredPtys.has(ptyId)
       ? this.readCurrentProviderVisibleState(ptyId)
       : this.readCaughtUpRuledScreen(ptyId)
+  }
+
+  protected isClaudeDialogHoldingPty(ptyId: string): boolean {
+    const join = this.readHookRowJoinForPty(ptyId)
+    return isClaudeDialogHoldingPane({
+      row: join ? selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true }) : null,
+      respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
+      readScreenLines: () => this.readLiveTerminalScreenLines(ptyId),
+      readTrustedScreenLines: () =>
+        this.getPaneAgentForTuiIdle(ptyId) === 'claude'
+          ? (this.readCurrentTrustedScreen(ptyId)?.lines ?? null)
+          : null
+    })
   }
 
   /** Bounded async catch-up of the trusted screen before sending a sensitive keystroke like Enter.

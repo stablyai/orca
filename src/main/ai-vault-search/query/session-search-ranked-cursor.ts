@@ -1,12 +1,13 @@
 import { SessionSearchCursorError } from './session-search-page-cursor'
 import { SESSION_SEARCH_MESSAGE_CANDIDATES } from './session-search-postings'
+import { AI_VAULT_SEARCH_NAMED_SESSIONS_MAX } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
 
 export const SESSION_SEARCH_MAX_CANDIDATES = 600
-// Text hits fold every distinct session among the admitted message rows before the candidate slice.
-const MAX_DUPLICATE_COUNT = Math.max(
-  SESSION_SEARCH_MAX_CANDIDATES,
-  SESSION_SEARCH_MESSAGE_CANDIDATES
-)
+// Text hits fold every distinct session among the admitted message rows, title matches and named sessions before the candidate slice.
+const MAX_DUPLICATE_COUNT =
+  SESSION_SEARCH_MAX_CANDIDATES +
+  SESSION_SEARCH_MESSAGE_CANDIDATES +
+  AI_VAULT_SEARCH_NAMED_SESSIONS_MAX
 const PREFIX = 'ss2.'
 const MAX_CURSOR_CHARS = 256 * 1024
 

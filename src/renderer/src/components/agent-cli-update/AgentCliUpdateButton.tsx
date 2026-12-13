@@ -2,12 +2,12 @@ import { useEffect, useMemo } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { agentCliUpdateHostTarget } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import { useAgentCliUpdate } from './use-agent-cli-update'
 import { AgentCliUpdateFailedChip } from './AgentCliUpdateFailedChip'
+import { appStoreActions } from '@/store/actions'
 
 // WSL distros and direct SSH hosts aren't checked; Orca's own server there would run the update.
 function updateHostKey(target: AgentDetectionTarget): string | null {
@@ -33,7 +33,7 @@ export function AgentCliUpdateButton({
     [hostKey]
   )
   const { update, run, start, openFailure } = useAgentCliUpdate(target, agent)
-  const checkAgentCliUpdates = useAppStore((s) => s.checkAgentCliUpdates)
+  const checkAgentCliUpdates = appStoreActions.checkAgentCliUpdates
   // Opening Settings on a host counts as using it; the host answers from its cache.
   useEffect(() => {
     if (target) {
