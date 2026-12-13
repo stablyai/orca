@@ -38,7 +38,7 @@ export type HostMcpSyncDeps = {
   cloudNames?: () => Promise<Set<string>>
 }
 
-function syncerLedgerPath(sharedLedger: string, syncer: string): string {
+export function syncerLedgerPath(sharedLedger: string, syncer: string): string {
   return sharedLedger.replace(/\.json$/, `-${syncer}.json`)
 }
 

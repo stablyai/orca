@@ -22,6 +22,5 @@ export const ORCA_CLOUD_HELP_LINES: readonly string[] = [
   '  cloud projects list       List Orca Cloud projects',
   '  cloud routine             List Orca Cloud routines or run one now',
   "  secret list               List this workspace's secret names and which have a value",
-  '  secret request            Ask the person for a secret this workspace needs',
-  '  local-command run         Ask the person to run a command on their own computer'
+  '  secret request            Ask the person for a secret this workspace needs'
 ]

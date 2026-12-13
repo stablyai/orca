@@ -53,11 +53,6 @@ export const LAZY_CLOUD_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     }
   ),
   group(
-    ['localCommands.'],
-    async () => (await import('./local-commands/local-command-methods')).LOCAL_COMMAND_METHODS,
-    { streamingNames: ['localCommands.attach'] }
-  ),
-  group(
     ['cloudSsh.'],
     async () => (await import('./cloud-ssh/cloud-ssh-methods')).CLOUD_SSH_METHODS
   ),

@@ -2,7 +2,6 @@ import {
   getOrcaCloudApiConsoleSearchEntries,
   getOrcaCloudBillingSearchEntries,
   getOrcaCloudEnvironmentsSearchEntries,
-  getOrcaCloudLocalCommandsSearchEntries,
   getOrcaCloudMcpSearchEntries,
   getOrcaCloudSkillsSearchEntries,
   getOrcaCloudSecretsSearchEntries,
@@ -26,8 +25,7 @@ import {
   KeySquare,
   LockKeyhole,
   LogIn,
-  Plug,
-  SquareTerminal
+  Plug
 } from 'lucide-react'
 import type { SettingsNavigationBuildOptions } from '../components/settings/navigation/settings-navigation-build-options'
 
@@ -126,17 +124,6 @@ export function buildOrcaCloudSettingsSections(
       ),
       icon: Plug,
       searchEntries: getOrcaCloudMcpSearchEntries(),
-      group
-    },
-    {
-      id: 'cloud-local-commands',
-      title: t('localCommands.settings.title', 'Commands on this computer'),
-      description: t(
-        'localCommands.settings.description',
-        'Let agents in your cloud workspaces ask to run a command on this computer. You approve each one.'
-      ),
-      icon: SquareTerminal,
-      searchEntries: getOrcaCloudLocalCommandsSearchEntries(),
       group
     },
     // API keys and connected apps are managed in the web console: the page is one link row.

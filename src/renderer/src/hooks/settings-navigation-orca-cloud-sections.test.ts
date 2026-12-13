@@ -50,7 +50,6 @@ describe('Orca Cloud settings group', () => {
       'cloud-skills',
       'cloud-environments',
       'cloud-mcp',
-      'cloud-local-commands',
       'cloud-api-keys'
     ])
     // Routines are managed in the web console: no section, no search.

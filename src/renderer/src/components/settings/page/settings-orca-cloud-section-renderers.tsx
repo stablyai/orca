@@ -1,6 +1,5 @@
 import {
   OrcaCloudEnvironmentsPane,
-  OrcaCloudLocalCommandsSettingsPane,
   OrcaCloudMcpPane,
   OrcaCloudSecretsPane,
   OrcaCloudSkillsSyncPane,
@@ -43,7 +42,6 @@ export function renderOrcaCloudSettingsSections(
     { id: 'cloud-skills', pane: <OrcaCloudSkillsSyncPane /> },
     { id: 'cloud-environments', pane: <OrcaCloudEnvironmentsPane /> },
     { id: 'cloud-mcp', pane: <OrcaCloudMcpPane /> },
-    { id: 'cloud-local-commands', pane: <OrcaCloudLocalCommandsSettingsPane /> },
     // Managed in the web console; the desktop keeps one row that opens it.
     {
       id: 'cloud-api-keys',

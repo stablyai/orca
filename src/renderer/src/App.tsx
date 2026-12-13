@@ -14,7 +14,6 @@ import { CloudSecretsAskDialogHost } from './components/cloud-secrets-ask/CloudS
 import { OrcaCloudSignInSheet } from './components/settings/agent-accounts/sign-in-sheet/OrcaCloudSignInSheet'
 import { AgentHostPanel } from './components/agent-host-panel/AgentHostPanel'
 import { SecretRequestUnseenNotifier } from './components/agent-pane/SecretRequestUnseenNotifier'
-import { LocalCommandApprovalDialogHost } from './components/local-commands/LocalCommandApprovalDialog'
 import { CloudWorkspacePickerDialog } from './components/cloud-workspaces/CloudWorkspacePicker'
 import { OwnerChangeNotices } from './components/cloud-workspaces/OwnerChangeNotices'
 import { LinkRoutingPreferenceDialogProvider } from './components/link-actions/link-routing-preference-dialog'
@@ -189,7 +188,6 @@ function App(): React.JSX.Element {
                 <AgentHostPanel />
                 <OrcaCloudSignInSheet />
                 <SecretRequestUnseenNotifier />
-                <LocalCommandApprovalDialogHost />
                 <CloudWorkspacePickerDialog />
                 <OwnerChangeNotices />
               </LinkRoutingPreferenceDialogProvider>

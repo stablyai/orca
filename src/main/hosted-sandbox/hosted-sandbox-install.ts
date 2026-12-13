@@ -65,10 +65,6 @@ import {
   registerCloudMcpSyncHandlers
 } from '../agent-mcp-sync/desktop/cloud-mcp-sync-ipc'
 import {
-  installLocalCommands,
-  registerLocalCommandHandlers
-} from '../local-commands/local-command-service'
-import {
   installCloudAgentConfigSync,
   registerCloudAgentConfigSyncHandlers
 } from '../agent-config-sync/desktop/cloud-agent-config-sync-ipc'
@@ -100,7 +96,6 @@ export function installHostedSandbox(
   registerCloudMcpSyncHandlers()
   registerCloudAgentConfigSyncHandlers()
   const userDataPath = app.getPath('userData')
-  registerLocalCommandHandlers()
   const config = getHostedSandboxConfig(
     userDataPath,
     withCloudBuildDefaults(process.env),
@@ -132,7 +127,6 @@ export function installHostedSandbox(
   })
   // A cloud list refresh or a not-found status read asks for the prune now.
   setCloudGonePruneRunner(() => accountBackfill.run({ force: true }))
-  installLocalCommands(userDataPath)
   installDevTokenClaimsProbe(() => config.getAccessToken(), app.isPackaged)
   const mcpSync = installCloudMcpSync(userDataPath, {
     baseUrl: config.controlPlaneUrl,
