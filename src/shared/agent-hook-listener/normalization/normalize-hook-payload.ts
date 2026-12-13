@@ -84,6 +84,7 @@ export function normalizeHookPayload(
     eventName,
     paneKey: stampedPaneKey,
     hookPayloadRecord,
+    agentType,
     tabId: stampedTabId,
     worktreeId: stampedWorktreeId,
     launchToken: stampedLaunchToken
@@ -196,7 +197,7 @@ export function normalizeHookPayload(
         statusAdmissionSession,
         ...claudeClear.markers,
         agentPresence: reportedProcess ? { agent: source, process: reportedProcess } : undefined,
-        payload: { agentType: source, state: 'working', prompt: '' }
+        payload: { agentType, state: 'working', prompt: '' }
       },
       admissionStatus,
       processAdmission.verdict
@@ -229,6 +230,7 @@ export function normalizeHookPayload(
     return buildProcessExitSessionEndEvent({
       eventName,
       hookPayload: hookPayloadRecord,
+      agentType,
       paneKey,
       source,
       launchToken,
