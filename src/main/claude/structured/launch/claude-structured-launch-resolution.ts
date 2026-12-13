@@ -256,13 +256,16 @@ export function claudeStructuredLaunchPart(
       offered,
       () => claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
-    // After delivery, so the relay key is named in env only while a server still carries it.
-    const { tools: delivered, mcpServersDelivery } = await claudeLaunchServersFor(
-      deliveredHere,
-      flags.mcpServersDelivery,
-      async (flag, ...budget) =>
-        deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown'
-    )
+    // After delivery, so the relay key is named in env only while a server still carries it; never
+    // when managed settings refuse the servers, since then the launch passes none.
+    const { tools: delivered, mcpServersDelivery } = refused.mcpConfig
+      ? { tools: deliveredHere, mcpServersDelivery: flags.mcpServersDelivery }
+      : await claudeLaunchServersFor(
+          deliveredHere,
+          flags.mcpServersDelivery,
+          async (flag, ...budget) =>
+            deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown'
+        )
     // A host server left out for an unknown CLI isn't the session's.
     forgetSessionHostMcpDelivered(
       record.sessionId,

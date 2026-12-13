@@ -32,7 +32,7 @@ export async function claudeBotToolProblems(
   cli: BotToolsCli,
   launchTools: SessionMcpTools,
   signal?: AbortSignal
-): Promise<Map<string, BotToolProblem>> {
+): Promise<{ checked: Map<string, BotToolProblem>; notChecked: Record<string, BotToolProblem> }> {
   const cliLaunch = {
     command: cli.command,
     prefixArgs: cli.prefixArgs,
@@ -48,9 +48,15 @@ export async function claudeBotToolProblems(
   )
   // Only the servers Claude was given are waited for; any left out are reported at once.
   const servers = tools.servers
-  const omitted = launchTools.servers.filter(
-    (server) => !servers.some((sent) => sent.name === server.name)
+  // Apart from the checked rows, so nothing the check or the relay learns replaces why.
+  const notChecked = Object.fromEntries(
+    launchTools.servers
+      .filter((server) => !servers.some((sent) => sent.name === server.name))
+      .map((server) => [server.name, { kind: 'failed', detail: NOT_SENT_UNKNOWN_VERSION } as const])
   )
+  if (servers.length === 0) {
+    return { checked: new Map(), notChecked }
+  }
   const launch: ClaudeStreamJsonLaunch = {
     pathToClaudeCodeExecutable: cli.command,
     prefixArgs: cli.prefixArgs,
@@ -120,8 +126,5 @@ export async function claudeBotToolProblems(
   if (!closed) {
     throw new Error('Claude Code tool check is still closing. Try again once it stops.')
   }
-  for (const server of omitted) {
-    problems.set(server.name, { kind: 'failed', detail: NOT_SENT_UNKNOWN_VERSION })
-  }
-  return problems
+  return { checked: problems, notChecked }
 }

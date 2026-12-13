@@ -19,7 +19,7 @@ afterEach(() => {
   rmSync(claudeDir, { recursive: true, force: true })
 })
 
-async function launchBotChat(version: string | null, sessionId: string) {
+async function launchBotChat(version: string | null, sessionId: string, refuseMcpConfig = false) {
   const record = agentSessionRecordFixture({
     sessionId,
     accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: claudeDir }
@@ -41,6 +41,22 @@ async function launchBotChat(version: string | null, sessionId: string) {
       }
     }
   )
+  const cliFlags = createClaudeCliFlagSupport({
+    probe: async () => version,
+    keyOf: async () => `/usr/bin/claude\n${sessionId}\n${claudeDir}`,
+    budgetMs: 500,
+    now: () => 0
+  })
+  if (refuseMcpConfig) {
+    cliFlags.observeExit(
+      { command: '/usr/bin/claude', cwd: claudeDir, env: { CLAUDE_CONFIG_DIR: claudeDir } },
+      new Error(
+        "--mcp-config is disabled by your organization's managed settings (disableSideloadFlags)"
+      )
+    )
+    // The refusal is recorded once the binary's key resolves.
+    await Promise.resolve()
+  }
   const resolve = createClaudeStructuredLaunchResolver({
     store: { getRecord: () => record, pinLaunchDirectory: async () => record },
     resolveWorkspacePath: async () => claudeDir,
@@ -50,12 +66,7 @@ async function launchBotChat(version: string | null, sessionId: string) {
     resolveLaunchArgs: () => [],
     resolveCommand: async () => ({ command: '/usr/bin/claude', prefixArgs: [] }),
     resolveAuthPolicy: () => ({ account: 'system' }),
-    cliFlags: createClaudeCliFlagSupport({
-      probe: async () => version,
-      keyOf: async () => `/usr/bin/claude\n${sessionId}\n${claudeDir}`,
-      budgetMs: 500,
-      now: () => 0
-    })
+    cliFlags
   })
   const resolved = await resolve({
     identity: {
@@ -88,6 +99,13 @@ describe('a bot chat’s Claude launch', () => {
     expect(resolved.options.mcpServersDelivery).toBe('argv')
     expect(authorization('calendar')).toBe('Bearer ${ORCA_BOT_TOOLS_TOKEN}')
     expect(resolved.env.ORCA_BOT_TOOLS_TOKEN).toBe('relay-key-for-test')
+  })
+
+  it('keeps the relay key out of env when managed settings refuse the servers', async () => {
+    const { resolved } = await launchBotChat('2.1.325', 'claude-bot-refused', true)
+    expect(resolved.options.mcpServers).toBeUndefined()
+    expect(JSON.stringify(resolved.env)).not.toContain('relay-key-for-test')
+    expect(resolved.env.ORCA_BOT_TOOLS_TOKEN).toBe('identity-key-for-test')
   })
 
   it('leaves the relayed tools out for an unknown CLI, and records none of them as delivered', async () => {

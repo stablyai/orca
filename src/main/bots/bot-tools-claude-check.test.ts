@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import {
   CLAUDE_MCP_SERVERS_INITIALIZE_DELIVERY,
@@ -7,6 +10,10 @@ import type * as ClaudeCliFlagSupportModule from '../claude/cli-capabilities/cla
 import type { ClaudeStreamJsonLaunch } from '../claude/claude-stream-json-connection'
 import { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import { claudeBotToolProblems } from './bot-tools-claude-check'
+import { changeBotToolCredentials, useBotToolCredentialsRoot } from './bot-tool-credentials'
+import { writeBotToolServers } from './bot-tools-file'
+import { botToolProblems } from './bot-tools-host'
+import { botToolRelay } from './tool-relay/bot-tool-relay'
 import type { BotToolsCli } from './bot-tools-home'
 
 const state = vi.hoisted(() => {
@@ -147,14 +154,12 @@ it("waits for a bot's CLI version, so a current CLI gets the relay key only in i
   expect(state.launches[0]?.env?.ORCA_BOT_TOOLS_TOKEN).toBe('identity-key-for-test')
 })
 
-it("keeps a bot's relay key out of env when its CLI version stays unknown, leaving those tools out", async () => {
+it("starts no CLI with a bot's relay key when its CLI version stays unknown and only relayed tools remain", async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a binary lookup that finds nothing answers null.
   state.key = Promise.resolve(null) as unknown as Promise<string>
-  await claudeBotToolProblems(cli, await botTools()).catch(() => undefined)
+  await claudeBotToolProblems(cli, await botTools())
 
-  expect(JSON.stringify(state.launches[0]?.env)).not.toContain('relay-key-for-test')
-  expect(state.launches[0]?.env?.ORCA_BOT_TOOLS_TOKEN).toBe('identity-key-for-test')
-  expect(state.launches[0]?.options.mcpServers?.calendar).toBeUndefined()
+  expect(state.launches).toEqual([])
 })
 
 it("names a bot's relay key in env only for a CLI known to take servers on argv", async () => {
@@ -176,8 +181,48 @@ it('reports the tools left out for an unknown CLI at once, without waiting for t
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a binary lookup that finds nothing answers null.
   state.key = Promise.resolve(null) as unknown as Promise<string>
   state.statusAnswers = true
-  const problems = await claudeBotToolProblems(cli, await botTools())
-  // One status read settles it: nothing Claude was given is left unconfirmed.
-  expect(state.statusCalls).toBe(1)
-  expect(problems.get('calendar')).toMatchObject({ kind: 'failed' })
+  const { notChecked } = await claudeBotToolProblems(cli, await botTools())
+  // Nothing Claude was given is left to wait for.
+  expect(state.statusCalls).toBe(0)
+  expect(notChecked.calendar).toMatchObject({ kind: 'failed' })
+})
+
+it('reports the tools left out for an unknown CLI without asking a CLI that was given none', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a binary lookup that finds nothing answers null.
+  state.key = Promise.resolve(null) as unknown as Promise<string>
+  const { notChecked } = await claudeBotToolProblems(cli, await botTools())
+  expect(state.statusCalls).toBe(0)
+  expect(notChecked.calendar?.detail).toMatch(/^Not checked/)
+})
+
+it("keeps a left-out tool's “Not checked” row over the relay's last refusal", async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a binary lookup that finds nothing answers null.
+  state.key = Promise.resolve(null) as unknown as Promise<string>
+  state.statusAnswers = true
+  const folder = await mkdtemp(join(tmpdir(), 'claude-check-rows-'))
+  const grant = vi.spyOn(botToolRelay, 'grant').mockResolvedValue({
+    origin: 'http://127.0.0.1:1',
+    token: 'relay-key-for-test',
+    identity: 'identity-key-for-test'
+  })
+  const lastProblem = vi
+    .spyOn(botToolRelay, 'lastProblem')
+    .mockReturnValue('The server refused its saved values.')
+  useBotToolCredentialsRoot(join(folder, 'credentials'))
+  try {
+    changeBotToolCredentials(
+      folder,
+      new Map([['calendar-cred', { url: 'https://calendar.example/mcp', headers: {} }]])
+    )
+    await writeBotToolServers(folder, [
+      { name: 'calendar', url: 'https://calendar.example/mcp', credential: 'calendar-cred' }
+    ])
+    const problems = await botToolProblems({ ...cli, folder })
+    expect(problems.calendar?.detail).toMatch(/^Not checked/)
+  } finally {
+    useBotToolCredentialsRoot(null)
+    grant.mockRestore()
+    lastProblem.mockRestore()
+    await rm(folder, { recursive: true, force: true })
+  }
 })
