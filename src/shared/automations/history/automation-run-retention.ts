@@ -1,4 +1,8 @@
-import { isFinalAutomationRunStatus, type AutomationRun } from './automation-run'
+import {
+  isFinalAutomationRunStatus,
+  isRecoveringAutomationRun,
+  type AutomationRun
+} from './automation-run'
 
 export const MAX_AUTOMATION_RUNS_PER_AUTOMATION = 100
 
@@ -44,7 +48,12 @@ export function pruneAutomationRuns(
     const evictable = automationRuns.filter((run) => !protectedIds.has(run.id))
     // Order by append createdAt then scheduledFor for stable same-millisecond eviction.
     if (evictable.length > remaining) {
-      evictable.sort((a, b) => b.createdAt - a.createdAt || b.scheduledFor - a.scheduledFor)
+      evictable.sort(
+        (a, b) =>
+          Number(isRecoveringAutomationRun(b)) - Number(isRecoveringAutomationRun(a)) ||
+          b.createdAt - a.createdAt ||
+          b.scheduledFor - a.scheduledFor
+      )
     }
     for (const run of evictable.slice(0, remaining)) {
       kept.add(run.id)

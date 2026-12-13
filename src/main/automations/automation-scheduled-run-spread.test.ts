@@ -216,10 +216,12 @@ describe('runOnceDue expiry without a deadline', () => {
       store: {
         listAutomations: () => [automation],
         listAutomationRuns: () => runs,
+        listRecoveringAutomationIds: () => new Set<string>(),
         getLatestAutomationOccurrence: () => null,
         getAutomationScheduleSpreadMs: () => 0
       },
       runs: {
+        recoverMissed: async () => false,
         createRun: async (_automation, scheduledFor, trigger = 'scheduled') => {
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runOnceDue and onceClaimed read only these fields
           const run = {
