@@ -18,7 +18,7 @@ function amount(value: unknown): number {
 
 export type CodebuddyEnvelope =
   | { kind: 'ok'; data: Record<string, unknown> }
-  | { kind: 'rejected'; message: string }
+  | { kind: 'rejected'; code: number; message: string }
   | { kind: 'unparseable' }
 
 /** Splits `{code, msg, data}`; `code !== 0` is a business rejection carrying the backend message. */
@@ -32,12 +32,16 @@ export function parseCodebuddyEnvelope(payload: unknown): CodebuddyEnvelope {
     const raw = record.msg ?? record.message
     const message =
       typeof raw === 'string' && raw.trim() ? raw.trim().slice(0, 200) : `code ${code}`
-    return { kind: 'rejected', message }
+    return { kind: 'rejected', code, message }
   }
   const data = record.data
   return typeof data === 'object' && data !== null
     ? { kind: 'ok', data: data as Record<string, unknown> }
-    : { kind: 'rejected', message: 'CodeBuddy did not return usage data' }
+    : {
+        kind: 'rejected',
+        code,
+        message: 'CodeBuddy did not return usage data'
+      }
 }
 
 export type CodebuddyPersonalCredits = {
@@ -90,10 +94,22 @@ export type CodebuddyEnterpriseCredits = {
   resetsAt: number | null
 }
 
-/** `limitNum < 0` (or `limit_num`) means unlimited; `credit`/`used_num` is used, never remaining. */
+/**
+ * `limitNum < 0` (or `limit_num`) means unlimited; `credit`/`used_num` is used, never remaining.
+ * Null when no enterprise field is present at all: an envelope without them proves nothing and
+ * must surface as a parse failure, not as a zero balance.
+ */
 export function parseCodebuddyEnterpriseUsage(
   data: Record<string, unknown>
-): CodebuddyEnterpriseCredits {
+): CodebuddyEnterpriseCredits | null {
+  const hasEnterpriseFields =
+    data.limitNum !== undefined ||
+    data.limit_num !== undefined ||
+    data.credit !== undefined ||
+    data.used_num !== undefined
+  if (!hasEnterpriseFields) {
+    return null
+  }
   const limit = parseUsageNumber(data.limitNum ?? data.limit_num)
   const unlimited = limit !== null && limit < 0
   const total = unlimited ? 0 : limit !== null ? limit : 0

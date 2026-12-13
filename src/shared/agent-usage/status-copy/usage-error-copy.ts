@@ -150,6 +150,10 @@ export function getProviderUsageStatusLabel(
   ) {
     return t('auto.components.status.bar.tooltip.minimax.expired.label', 'Sign-in expired')
   }
+  // A rejected CodeBuddy login needs a re-login, not another fetch.
+  if (p.provider === 'codebuddy' && p.usageMetadata?.failureKind === 'stale-token') {
+    return t('auto.components.status.bar.tooltip.codebuddy.signinExpiredLabel', 'Sign-in expired')
+  }
   // Cursor-agent owns token rotation; signing into its CLI repairs expiry, not another Orca fetch.
   if (p.provider === 'cursor' && p.usageMetadata?.failureKind === 'stale-token') {
     return t('auto.components.status.bar.tooltip.cursor.expired.label', 'Sign-in expired')

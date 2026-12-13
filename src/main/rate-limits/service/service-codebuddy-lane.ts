@@ -1,4 +1,9 @@
 import {
+  codebuddyCredentialWatchPaths,
+  getCodebuddyAuthDir
+} from '../providers/codebuddy/codebuddy-credentials'
+import { readCredentialPathsFingerprint } from './credential-change-fingerprint'
+import {
   settleSiblingProviderResult,
   type SettledProviderResult
 } from './service-sibling-provider-result'
@@ -13,6 +18,9 @@ export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetc
   private codebuddyLaneStartedAt = 0
   private codebuddyLaneRunning = false
   private codebuddyLaneQueued: boolean | null = null
+  private codebuddyLaneIdleResolvers: (() => void)[] = []
+  /** Fingerprint of the login the meter last rejected; automatic reads stay locked until the CLI file changes. */
+  private codebuddyRejectedCredentialFingerprint: string | null = null
 
   // Kicked beside Antigravity's lane on every full fetch so a stale balance recovers without a poll.
   protected override fetchAll(options?: { force?: boolean; startedAt?: number }): Promise<void> {
@@ -20,29 +28,58 @@ export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetc
     return super.fetchAll(options)
   }
 
+  private async codebuddyCredentialFingerprint(): Promise<string> {
+    return readCredentialPathsFingerprint(codebuddyCredentialWatchPaths(getCodebuddyAuthDir()))
+  }
+
   protected async fetchCodebuddyOnly(options?: { force?: boolean }): Promise<void> {
-    if (!options?.force && this.isWithinRefetchLimit(this.codebuddyLaneStartedAt)) {
+    const force = options?.force === true
+    if (!force && this.isWithinRefetchLimit(this.codebuddyLaneStartedAt)) {
       return
     }
+    // Re-sending a token the meter already rejected would repeat the 401 on every poll;
+    // only a changed CLI login file (fresh `codebuddy` sign-in) unlocks automatic reads.
+    if (!force && this.codebuddyRejectedCredentialFingerprint !== null) {
+      const fingerprint = await this.codebuddyCredentialFingerprint()
+      if (fingerprint === this.codebuddyRejectedCredentialFingerprint) {
+        return
+      }
+      this.codebuddyRejectedCredentialFingerprint = null
+    }
     if (this.codebuddyLaneRunning) {
-      if (options?.force) {
+      if (force) {
         this.codebuddyLaneQueued = true
+        // A forced refresh must return the reading it caused, not the stale snapshot.
+        await this.waitForCodebuddyLaneIdle()
       }
       return
     }
     this.codebuddyLaneRunning = true
     try {
-      let force: boolean | null = options?.force === true
-      while (force !== null && !this.publicationStopped) {
-        this.codebuddyLaneStartedAt = Date.now()
-        await this.runFetchCodebuddyOnlyCycle({ force })
-        force = this.codebuddyLaneQueued
+      let nextForce: boolean | null = force
+      while (nextForce !== null && !this.publicationStopped) {
+        await this.runFetchCodebuddyOnlyCycle({ force: nextForce })
+        nextForce = this.codebuddyLaneQueued
         this.codebuddyLaneQueued = null
       }
     } finally {
       this.codebuddyLaneRunning = false
       this.codebuddyLaneQueued = null
+      const waiters = this.codebuddyLaneIdleResolvers
+      this.codebuddyLaneIdleResolvers = []
+      for (const resolve of waiters) {
+        resolve()
+      }
     }
+  }
+
+  private waitForCodebuddyLaneIdle(): Promise<void> {
+    if (!this.codebuddyLaneRunning) {
+      return Promise.resolve()
+    }
+    return new Promise((resolve) => {
+      this.codebuddyLaneIdleResolvers.push(resolve)
+    })
   }
 
   // A forced refresh re-reads the CLI's own login file even when the status item is hidden;
@@ -69,7 +106,13 @@ export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetc
       return
     }
     const codebuddy = settleSiblingProviderResult('codebuddy', settled)
+    // Only real attempts consume the refetch window; gate-skipped cycles must not throttle re-enabling.
+    this.codebuddyLaneStartedAt = Date.now()
     this.trackActiveFailureStreak('codebuddy', codebuddy)
+    this.codebuddyRejectedCredentialFingerprint =
+      codebuddy.usageMetadata?.failureKind === 'stale-token'
+        ? await this.codebuddyCredentialFingerprint()
+        : null
     this.updateState({
       ...this.state,
       codebuddy: this.applyStalePolicy(codebuddy, previous)

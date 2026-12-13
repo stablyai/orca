@@ -50,17 +50,26 @@ describe('parseCodebuddyEnvelope', () => {
 
   it('reports business rejections with the backend message', () => {
     const envelope = parseCodebuddyEnvelope({ code: 10001, msg: 'uid or enterpriseID is empty' })
-    expect(envelope).toEqual({ kind: 'rejected', message: 'uid or enterpriseID is empty' })
+    expect(envelope).toEqual({
+      kind: 'rejected',
+      code: 10001,
+      message: 'uid or enterpriseID is empty'
+    })
   })
 
   it('falls back to a code label when the rejection has no message', () => {
-    expect(parseCodebuddyEnvelope({ code: 500 })).toEqual({ kind: 'rejected', message: 'code 500' })
+    expect(parseCodebuddyEnvelope({ code: 500 })).toEqual({
+      kind: 'rejected',
+      code: 500,
+      message: 'code 500'
+    })
   })
 
   it('marks non-object payloads and missing data as unparseable or rejected', () => {
     expect(parseCodebuddyEnvelope('not json')).toEqual({ kind: 'unparseable' })
     expect(parseCodebuddyEnvelope({ code: 0 })).toEqual({
       kind: 'rejected',
+      code: 0,
       message: 'CodeBuddy did not return usage data'
     })
   })
@@ -106,8 +115,9 @@ describe('parseCodebuddyEnterpriseUsage', () => {
       cycleEndTime: '2026-12-31 23:59:59',
       cycleResetTime: 'REDACTED'
     })
+    expect(credits).not.toBeNull()
     expect(credits).toMatchObject({ total: 1000, used: 410.5, remaining: 589.5, unlimited: false })
-    expect(credits.resetsAt).toBe(Date.parse('2026-12-31T23:59:59'))
+    expect(credits?.resetsAt).toBe(Date.parse('2026-12-31T23:59:59'))
   })
 
   it('marks negative limits as unlimited with no remaining figure', () => {
@@ -125,8 +135,12 @@ describe('parseCodebuddyEnterpriseUsage', () => {
 
   it('drops an unreadable cycle end instead of inventing a reset time', () => {
     expect(
-      parseCodebuddyEnterpriseUsage({ credit: '0', limitNum: '5', cycleEndTime: 'nope' }).resetsAt
+      parseCodebuddyEnterpriseUsage({ credit: '0', limitNum: '5', cycleEndTime: 'nope' })?.resetsAt
     ).toBeNull()
+  })
+
+  it('returns null when the envelope names no enterprise field at all', () => {
+    expect(parseCodebuddyEnterpriseUsage({ cycleEndTime: '2026-12-31 23:59:59' })).toBeNull()
   })
 })
 
@@ -153,13 +167,13 @@ describe('reading mappers', () => {
   })
 
   it('maps an enterprise reading with its cycle end as the reset', () => {
-    const reading = mapCodebuddyEnterpriseReading(
-      parseCodebuddyEnterpriseUsage({
-        credit: '10',
-        limitNum: '100',
-        cycleEndTime: '2026-12-31 23:59:59'
-      })
-    )
+    const credits = parseCodebuddyEnterpriseUsage({
+      credit: '10',
+      limitNum: '100',
+      cycleEndTime: '2026-12-31 23:59:59'
+    })
+    expect(credits).not.toBeNull()
+    const reading = mapCodebuddyEnterpriseReading(credits!)
     expect(reading.extraUsage).toMatchObject({ balance: 90, unlimited: false })
     expect(
       reading.extraUsage && reading.extraUsage.unit === 'credits' && reading.extraUsage.resetsAt

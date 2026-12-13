@@ -7745,7 +7745,8 @@
             "rateLimitResetsAvailable_one": "{{count}} reset available",
             "rateLimitResetsAvailable_other": "{{count}} resets available",
             "remoteOwnerManagedByDesktop": "Accounts for {{server}} are managed by its host desktop.",
-            "codebuddy.refreshLabel": "Run CodeBuddy to refresh"
+            "codebuddy.refreshLabel": "Run CodeBuddy to refresh",
+            "codebuddy.signinExpiredLabel": "Sign-in expired"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH Host"

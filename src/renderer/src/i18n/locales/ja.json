@@ -6659,7 +6659,8 @@
             },
             "rateLimitResetsAvailable_one": "リセットが {{count}} 回利用可能",
             "remoteOwnerManagedByDesktop": "{{server}} のアカウントは、そのホストデスクトップで管理されています。",
-            "codebuddy.refreshLabel": "CodeBuddy を実行して更新"
+            "codebuddy.refreshLabel": "CodeBuddy を実行して更新",
+            "codebuddy.signinExpiredLabel": "サインインが期限切れです"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH ホスト"
