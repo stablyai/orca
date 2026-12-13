@@ -166,8 +166,8 @@ describe('mobile-media-source-buffer invariants', () => {
     const negDts = new Float64Array(300)
     const negCtts = new Int32Array(300).fill(-100)
     const negDurs = new Uint32Array(300).fill(33)
-    for (let s = 0; s < 5; s += 1) {
-      negDts[s * 60] = s * 2000
+    for (let i = 0; i < 300; i += 1) {
+      negDts[i] = Math.floor((i * 2000) / 60)
     }
     const shiftedSb = { buffered: { length: 1, start: () => 0, end: () => 3.9 } }
     expect(
@@ -209,8 +209,10 @@ describe('mobile-media-source-buffer invariants', () => {
     // Negative ctts (-0.1s) shifts the 16.7s keyframe's presentation time to 16.6s; cutoff must stay below 16.6s.
     const dts = new Float64Array(350)
     for (const seg of longGop) {
-      dts[seg.videoStart] = Math.round(seg.startSec * 1000)
-      dts[seg.videoEnd - 1] = Math.round((seg.endSec - 0.067) * 1000)
+      const spanMs = (seg.endSec - seg.startSec) * 1000
+      for (let i = seg.videoStart; i < seg.videoEnd; i += 1) {
+        dts[i] = Math.round(seg.startSec * 1000 + ((i - seg.videoStart) / 50) * spanMs)
+      }
     }
     const ctts = new Int32Array(350)
     ctts[250] = -100

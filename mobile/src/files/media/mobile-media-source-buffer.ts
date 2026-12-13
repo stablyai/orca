@@ -30,20 +30,18 @@ export function resolveSeekSegmentIndex(
   const ahead = bufferedAheadOf(sb, currentTime)
   if (ahead > 0.25) {
     const bufferedEnd = currentTime + ahead
-    const next = segments.findIndex(
-      (_, i) => segmentEndPtsSec(segments, i, video) > bufferedEnd + 0.05
-    )
+    const next = segments.findIndex((s) => segmentPtsBounds(s, video).end > bufferedEnd + 0.05)
     if (next === -1) {
       return segments.length
     }
     const seg = segments[next]!
     const contiguous =
-      segmentPtsSec(seg, video) <= bufferedEnd + 0.05 &&
+      segmentPtsBounds(seg, video).start <= bufferedEnd + 0.05 &&
       (seg.startsWithKeyframe || next === lastAppendedSegIndex + 1)
     return contiguous ? next : seg.keyframeSegmentIndex
   }
   const target = segments.find(
-    (_, i) => currentTime < segmentEndPtsSec(segments, i, video) || i === segments.length - 1
+    (s, i) => currentTime < segmentPtsBounds(s, video).end || i === segments.length - 1
   )
   return target?.keyframeSegmentIndex ?? 0
 }
@@ -85,24 +83,26 @@ function segmentPtsSec(seg: Mp4Segment, video?: KeyframePtsTrack | null): number
   )
 }
 
-function segmentEndPtsSec(
-  segments: readonly Mp4Segment[],
-  index: number,
+function segmentPtsBounds(
+  seg: Mp4Segment,
   video?: KeyframePtsTrack | null
-): number {
-  const seg = segments[index]!
+): { start: number; end: number } {
   if (!video || seg.videoEnd <= seg.videoStart) {
-    return seg.endSec
+    return { start: seg.startSec, end: seg.endSec }
   }
-  const next = segments[index + 1]
-  if (next && next.videoEnd > next.videoStart) {
-    return segmentPtsSec(next, video)
+  let minTick = Infinity
+  let maxEndTick = -Infinity
+  for (let i = seg.videoStart; i < seg.videoEnd; i += 1) {
+    const pts = video.sampleDts[i]! + (video.sampleCtts?.[i] ?? 0)
+    const end = pts + video.sampleDurations[i]!
+    if (pts < minTick) {
+      minTick = pts
+    }
+    if (end > maxEndTick) {
+      maxEndTick = end
+    }
   }
-  const last = seg.videoEnd - 1
-  return (
-    (video.sampleDts[last]! + (video.sampleCtts?.[last] ?? 0) + video.sampleDurations[last]!) /
-    video.timescale
-  )
+  return { start: minTick / video.timescale, end: maxEndTick / video.timescale }
 }
 
 /** Returns a presentation-time keyframe-aligned behind-eviction cutoff protecting the active GOP. */
@@ -114,7 +114,7 @@ export function keyframeAlignedEvictEnd(
 ): number {
   const playheadSeg =
     segments.find(
-      (_, i) => currentTime < segmentEndPtsSec(segments, i, video) || i === segments.length - 1
+      (s, i) => currentTime < segmentPtsBounds(s, video).end || i === segments.length - 1
     ) ?? segments[0]
   if (!playheadSeg) {
     return 0
