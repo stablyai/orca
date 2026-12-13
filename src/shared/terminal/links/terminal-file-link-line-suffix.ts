@@ -5,14 +5,31 @@ import type { ParsedTerminalFileLink } from './terminal-links'
 // Python `File "path", line 42`; PyYAML `in "path", line 12, column 5`; Ansible `in 'path': line 12, column 5`;
 // OCaml/Reason/Coq `..., characters 5-10` (counted from 0); Gradle `Build file 'path' line: 6`; others `"path":12:4`.
 // OCaml spans lines as `lines 5-7`, opened at the first line; IBM XL writes a 1-based `line 12.5:` column.
+// Nu Html Checker prints `"file:/path":5.9-10.5:`, `:12-14:` or `:7.2:`, opened at the first line and column.
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
 const QUOTED_LINE_SUFFIX_REGEX =
-  /["'](?:(?:, lines? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
+  /["'](?:(?:, lines? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$))|:(\d+)(?:\.(\d+)(?:-\d+\.\d+)?|-\d+):(?=\s))/y
 const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 
 function oneBasedColumnDigits(zeroBasedDigits: string | undefined): string | undefined {
   return zeroBasedDigits === undefined ? undefined : String(Number(zeroBasedDigits) + 1)
+}
+
+// Apache httpd prints `Syntax error on line 12 of path`, naming the line before the config file.
+// Why sticky lookbehind: it reads only the text just before the link, not the whole line prefix per link.
+const HTTPD_CONFIG_LINE_PREFIX_REGEX = /(?<=Syntax error on line (\d+) of )/y
+
+function withHttpdConfigLine(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  HTTPD_CONFIG_LINE_PREFIX_REGEX.lastIndex = link.startIndex
+  const location = parseLineColumn(HTTPD_CONFIG_LINE_PREFIX_REGEX.exec(lineText)?.[1], undefined)
+  return location.line === null ? link : { ...link, ...location }
 }
 
 function withQuotedLineSuffix(
@@ -28,8 +45,8 @@ function withQuotedLineSuffix(
     return link
   }
   const location = parseLineColumn(
-    match[1] ?? match[5],
-    match[2] ?? match[3] ?? oneBasedColumnDigits(match[4]) ?? match[6]
+    match[1] ?? match[5] ?? match[7],
+    match[2] ?? match[3] ?? oneBasedColumnDigits(match[4]) ?? match[6] ?? match[8]
   )
   if (location.line === null) {
     return link
@@ -316,13 +333,14 @@ function withTrailingColumnSuffix(
   return column === null ? link : { ...link, column }
 }
 
-/** Reads the line and column a tool prints right after a link path in `lineText`, when the path itself carried none. */
+/** Reads the line and column a tool prints before or after a link path in `lineText`, when the path itself carried none. */
 export function createTerminalLineSuffixReader(
   lineText: string
 ): (link: ParsedTerminalFileLink) => ParsedTerminalFileLink {
   const lineEnd = readLineEndLocation(lineText)
   return (link) => {
     let resolved = withOdinLocationSuffix(link, lineText)
+    resolved = withHttpdConfigLine(resolved, lineText)
     resolved = withQuotedLineSuffix(resolved, lineText)
     resolved = withEnclosedLineSuffix(
       resolved,

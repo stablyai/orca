@@ -60,6 +60,58 @@ describe('terminal file-link line suffix', () => {
     }
   )
 
+  // vnu prints Java's `File.toURI()` systemId (`file:/home/u/a.html`, `file:/C:/...`) and a GNU location.
+  it.each([
+    [
+      '"file:/home/u/a.html":5.9-10.5: error: Bad value “x” for attribute “id”.',
+      3,
+      '/home/u/a.html',
+      5,
+      9
+    ],
+    [
+      '"file:/C:/Users/u/a.html":5.9-10.5: error: Stray end tag “div”.',
+      3,
+      'C:/Users/u/a.html',
+      5,
+      9
+    ],
+    [
+      '"file:/home/u/my%20site/a.html":12-14: error: Unclosed element “p”.',
+      3,
+      '/home/u/my site/a.html',
+      12,
+      null
+    ],
+    [
+      '"file:/home/u/a.html":7.2: info warning: Consider adding a “lang” attribute.',
+      3,
+      '/home/u/a.html',
+      7,
+      2
+    ],
+    ['"file:/home/u/a.html":14: error: End of file seen.', 3, '/home/u/a.html', 14, null]
+  ])(
+    'reads the location the Nu Html Checker prints after the quoted file URL in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it('reads the line httpd prints before the config path', () => {
+    expect(
+      readingsAt('AH00526: Syntax error on line 12 of /etc/apache2/apache2.conf:', 40)
+    ).toContainEqual({ pathText: '/etc/apache2/apache2.conf', line: 12, column: null })
+  })
+
+  it('leaves a Nu Html Checker location without its closing colon unread', () => {
+    expect(readingsAt('"file:/home/u/a.html":5.9 error: Bad value', 3)).toContainEqual({
+      pathText: '/home/u/a.html',
+      line: null,
+      column: null
+    })
+  })
+
   it.each([
     ['see a.ts[12, 5] here', 5, 'a.ts', null, null],
     ['config.yaml[3]: invalid', 5, 'config.yaml', null, null],
