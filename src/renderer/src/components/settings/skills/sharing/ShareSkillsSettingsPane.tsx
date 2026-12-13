@@ -120,7 +120,7 @@ export function ShareSkillsSettingsPane({
   ]
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup
         title={t('auto.components.settings.shareSkills.linkTitle', 'Unlisted skill links')}
         description={t(

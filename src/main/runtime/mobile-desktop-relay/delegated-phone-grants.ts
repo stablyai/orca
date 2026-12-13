@@ -59,13 +59,22 @@ export async function syncDelegatedPhoneGrants(
   const runtimeDevices = capabilities.includes(DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY)
   const sent = runtimeDevices ? phones : phones.filter((phone) => phone.scope !== 'runtime')
   await beforeSync()
-  const response = await hosts.call(host, DELEGATED_MOBILE_DEVICE_SYNC_METHOD, {
-    phones: sent.slice(0, DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES),
-    // Names this installation, so the host drops only its phones on a row other desktops share.
-    ...(capabilities.includes(DELEGATED_MOBILE_DEVICE_SYNC_ORIGIN_RUNTIME_CAPABILITY)
-      ? { clientInstanceId: await pairedDesktopInstanceId(getAppEnvironment().getPath('userData')) }
-      : {})
-  })
+  const response = await hosts.call(
+    host,
+    DELEGATED_MOBILE_DEVICE_SYNC_METHOD,
+    {
+      phones: sent.slice(0, DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES),
+      // Names this installation, so the host drops only its phones on a row other desktops share.
+      ...(capabilities.includes(DELEGATED_MOBILE_DEVICE_SYNC_ORIGIN_RUNTIME_CAPABILITY)
+        ? {
+            clientInstanceId: await pairedDesktopInstanceId(getAppEnvironment().getPath('userData'))
+          }
+        : {})
+    },
+    // This desktop's own bookkeeping, run on every link open and client exit: never a person's call,
+    // so it neither resets a status probe's wake allowance nor holds the host awake (E9).
+    { background: true }
+  )
   if (!response.ok) {
     throw new RemoteRuntimeClientError('remote_runtime_unavailable', response.error.message)
   }

@@ -37,16 +37,17 @@ export class RelayedWslHostCatalog {
       views: readonly RelayedWslHostView[],
       answeredMachineIds: readonly string[],
       listed?: RelayedWslMachinesListed,
-      machineId?: string
+      machineId?: string,
+      fresh?: boolean
     ) => void
   ) {}
 
-  refresh(machineId?: string): HostRead {
+  refresh(machineId?: string, fresh = false): HostRead {
     const current = this.inflight.get(machineId)
     if (current) {
       return current
     }
-    const read = this.load(machineId).finally(() => {
+    const read = this.load(machineId, fresh).finally(() => {
       this.inflight.delete(machineId)
     })
     this.inflight.set(machineId, read)
@@ -57,7 +58,7 @@ export class RelayedWslHostCatalog {
   refreshFresh(machineId?: string): HostRead {
     const current = this.inflight.get(machineId)
     if (!current) {
-      return this.refresh(machineId)
+      return this.refresh(machineId, true)
     }
     const queued = this.trailing.get(machineId)
     if (queued) {
@@ -67,13 +68,13 @@ export class RelayedWslHostCatalog {
       .catch(() => undefined)
       .then(() => {
         this.trailing.delete(machineId)
-        return this.refresh(machineId)
+        return this.refresh(machineId, true)
       })
     this.trailing.set(machineId, read)
     return read
   }
 
-  private async load(machineId?: string): HostRead {
+  private async load(machineId: string | undefined, fresh: boolean): HostRead {
     const sequence = ++this.sequence
     let machines: RelayedWslHostMachine[] | undefined
     const readStartedAt = relayedWslContactEpoch()
@@ -124,7 +125,7 @@ export class RelayedWslHostCatalog {
       ),
       readStartedAt
     }
-    this.publish(views, [...this.byMachine.keys()], listed, machineId)
+    this.publish(views, [...this.byMachine.keys()], listed, machineId, fresh)
     return views
   }
 }
@@ -150,11 +151,11 @@ export function setRelayedWslHostStatusStore(store: RelayedWslHostStatusStore | 
 
 const catalog = new RelayedWslHostCatalog(
   async (machineId) => await window.api.runtimeEnvironments.listRelayedWslHosts?.(machineId),
-  (views, answeredMachineIds, listed, machineId) => {
+  (views, answeredMachineIds, listed, machineId, fresh) => {
     setRelayedWslHosts(views, answeredMachineIds, listed)
     forgetChangedListings(views)
     if (statusStore) {
-      void syncRelayedWslHostStatuses(views, statusStore, undefined, machineId)
+      void syncRelayedWslHostStatuses(views, statusStore, undefined, { machineId, fresh })
     }
   }
 )

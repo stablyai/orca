@@ -167,6 +167,9 @@ export type AcpDialectNotification =
       >
       /** Failure came from an assistant reply chunk; hold until turn end and flush as text if more turn output follows. */
       provisionalFailure?: true
+      /** A held provisional failure fails the turn only when the prompt fails; any other end
+       *  flushes it as text. */
+      commitOnlyOnFailure?: true
       usage?: AgentSessionContextUsage
       /** A model response completed; see `usageAwaitsResponse`. */
       responded?: true

@@ -27,11 +27,11 @@ import {
   withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/environment/structured-session-child-env'
-import {
-  isBuiltinAcpAgent,
-  type AcpHostBackendInput,
-  type AcpHostBackendSettings,
-  type AcpLaunchSpec
+import { isBuiltinAcpAgent } from './acp-agent-id'
+import type {
+  AcpHostBackendInput,
+  AcpHostBackendSettings,
+  AcpLaunchSpec
 } from './acp-launch-contract'
 
 /** Prefer explicit commands, then managed releases, then complete pinned copies on PATH. */

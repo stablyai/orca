@@ -3,11 +3,7 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpAccountBinding } from './acp-account-binding'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import {
-  isCustomAcpAgentId,
-  type CustomAcpAgentId
-} from '../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import type { AcpAgentId } from './acp-agent-id'
 import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
 import type { AgentCliMinimumVersionPolicy } from '../../agent-launch/preflight/agent-cli-minimum-version'
@@ -30,6 +26,14 @@ import type * as discoveryPolicy from '../discovery/acp-model-discovery-policy'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type * as acpProtocol from '../generated/acp-protocol.generated'
 import type { AcpConversationBackend } from './acp-conversation-backend-contract'
+
+export type AcpSessionCompactionRun = {
+  launch: Pick<AcpStructuredLaunch, 'command' | 'prefixArgs' | 'env' | 'envToDelete'>
+  /** The session's folder on the agent's host. */
+  cwd: string
+  sessionId: string
+  signal: AbortSignal
+}
 
 /** Per-chat session store fields carried on an ACP launch across preparation and spawn refresh. */
 export type AcpSessionStoreLaunchFields = {
@@ -118,13 +122,6 @@ export type AcpLaunchAccount = {
 /** A chat whose agent the terminal host kept running when its launch resolved; `only`: the launch
  *  couldn't resolve its program or prepare its login, so only that agent's reattach may go on. */
 export type AcpKeptLaunch = 'running' | 'only'
-
-/** A built-in agent, or one the host's settings define. */
-export type AcpAgentId = TuiAgent | CustomAcpAgentId
-
-export function isBuiltinAcpAgent(agent: AcpAgentId): agent is TuiAgent {
-  return !isCustomAcpAgentId(agent)
-}
 
 export type AcpLaunchSpec = {
   agent: AcpAgentId
@@ -231,6 +228,8 @@ export type AcpLaunchSpec = {
   }
   /** Enables /compact as a prompt command. */
   compaction?: true
+  /** Compacts the idle chat outside ACP, for an agent whose ACP has no compaction. */
+  compactSession?: (run: AcpSessionCompactionRun) => Promise<void>
   /** The agent's `/compact` honours text after the command; others would silently drop it. */
   compactionInstructions?: true
   /** Rejects copy arguments that route the CLI away from the copy's store. */
