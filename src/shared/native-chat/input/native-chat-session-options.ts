@@ -1,5 +1,7 @@
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import type {
+  AgentCliChannelLag,
+  AgentCliManualUpdate,
   AgentCliModelRequirement,
   AgentCliUpdateAgent
 } from '../../agent-launch/installation/agent-cli-update'
@@ -131,10 +133,14 @@ export type NativeChatSessionOptionSettingsMutation =
 /** The user's own CLI on the chat's host, too old for models on Orca's list. */
 export type SessionOptionsCliUpdate = {
   agent: AgentCliUpdateAgent
-  /** Newest first. */
+  /** Newest first; models brought by the available update (empty when only channelLag applies). */
   models: readonly AgentCliModelRequirement[]
-  /** False when the user runs the update themselves; the rows then only say why. */
+  /** False when the user runs the update themselves. */
   runnable: boolean
+  /** Set when `runnable` is false and an update is available: command to copy or URL to open. */
+  manual?: AgentCliManualUpdate | null
+  /** Models that even the newest release on this install channel does not yet bring. */
+  channelLag?: AgentCliChannelLag | null
   phase: 'idle' | 'running' | 'failed'
   start: () => void
   /** Opens the failed run's output; its Try again runs `start`. */
