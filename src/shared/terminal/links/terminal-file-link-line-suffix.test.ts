@@ -86,6 +86,44 @@ describe('terminal file-link line suffix', () => {
   )
 
   it.each([
+    ['src/main.odin(45:3) Error: Undeclared name: foo', 5, 'src/main.odin', 45, 3],
+    ['/home/u/proj/game.odin(7:12): Error: bad', 10, '/home/u/proj/game.odin', 7, 12],
+    ['C:\\work\\main.ODIN(3:1) Error: bad', 10, 'C:\\work\\main.ODIN', 3, 1],
+    ['main.odin(45:3) Error: Undeclared name: foo', 3, 'main.odin', 45, 3],
+    ['/Users/u/My Proj/main.odin(45:3) Error: bad', 3, '/Users/u/My Proj/main.odin', 45, 3],
+    [
+      'C:\\Users\\First Last\\proj\\main.odin(3:1) Error: bad',
+      5,
+      'C:\\Users\\First Last\\proj\\main.odin',
+      3,
+      1
+    ],
+    ['see notes.txt(12:5) here', 8, 'notes.txt', null, null]
+  ])(
+    'reads the line and column Odin prints after a path in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['"src/main.c", line 12.5: 1506-068 (W) Operation between types', 3, 'src/main.c', 12, 5],
+    [
+      '"C:\\src\\a.cpp", line 4.3: 1540-0590 (I) Dereference may not conform',
+      4,
+      'C:\\src\\a.cpp',
+      4,
+      3
+    ],
+    ['"src/main.f90", line 12.5: 1515-019 (S) Syntax error', 5, 'src/main.f90', 12, 5]
+  ])(
+    'reads the column IBM XL prints after the line in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
     [
       'error: cannot format /home/u/app/a.py: Cannot parse: 23:4: item.add_marker("x")',
       25,

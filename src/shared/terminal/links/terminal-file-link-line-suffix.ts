@@ -4,10 +4,10 @@ import type { ParsedTerminalFileLink } from './terminal-links'
 
 // Python `File "path", line 42`; PyYAML `in "path", line 12, column 5`; Ansible `in 'path': line 12, column 5`;
 // OCaml/Reason/Coq `..., characters 5-10` (counted from 0); Gradle `Build file 'path' line: 6`; others `"path":12:4`.
-// OCaml prints a location that spans lines as `lines 5-7`, which opens at its first line.
+// OCaml spans lines as `lines 5-7`, opened at the first line; IBM XL writes a 1-based `line 12.5:` column.
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
 const QUOTED_LINE_SUFFIX_REGEX =
-  /["'](?:(?:, lines? | line: |: line )(\d+)(?:-\d+)?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
+  /["'](?:(?:, lines? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
 const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 
@@ -28,15 +28,15 @@ function withQuotedLineSuffix(
     return link
   }
   const location = parseLineColumn(
-    match[1] ?? match[4],
-    match[2] ?? oneBasedColumnDigits(match[3]) ?? match[5]
+    match[1] ?? match[5],
+    match[2] ?? match[3] ?? oneBasedColumnDigits(match[4]) ?? match[6]
   )
   if (location.line === null) {
     return link
   }
   // Why: spaced JSON (`{"src/a.ts":95, "dist/b.js":4}`) has a single `:number` after `{` or `,`, not a file line.
   if (
-    match[4] !== undefined &&
+    match[5] !== undefined &&
     location.column === null &&
     JSON_KEY_OPEN_PREFIX_REGEX.test(lineText.slice(0, Math.max(0, link.startIndex - 1))) &&
     JSON_VALUE_AFTER_NUMBER_REGEX.test(lineText.slice(QUOTED_LINE_SUFFIX_REGEX.lastIndex))
@@ -44,6 +44,36 @@ function withQuotedLineSuffix(
     return link
   }
   return { ...link, ...location }
+}
+
+// Odin prints `path(line:column)`. The path scanner keeps `(line` of an unspaced path and reads `:column` as the line.
+const ODIN_PATH_REGEX = /\.odin$/i
+const ODIN_LINE_SWALLOWED_REGEX = /(?<=\.odin)\(\d+$/i
+const ODIN_LOCATION_SUFFIX_REGEX = /\((\d+):(\d+)\)/y
+
+function withOdinLocationSuffix(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  const swallowed = ODIN_LINE_SWALLOWED_REGEX.exec(link.pathText)
+  if (!swallowed && (link.line !== null || !ODIN_PATH_REGEX.test(link.pathText))) {
+    return link
+  }
+  const pathText = swallowed ? link.pathText.slice(0, swallowed.index) : link.pathText
+  const endIndex = swallowed ? link.startIndex + pathText.length : link.endIndex
+  ODIN_LOCATION_SUFFIX_REGEX.lastIndex = endIndex
+  const match = ODIN_LOCATION_SUFFIX_REGEX.exec(lineText)
+  const location = parseLineColumn(match?.[1], match?.[2])
+  if (location.line === null) {
+    return link
+  }
+  return {
+    ...link,
+    ...location,
+    pathText,
+    endIndex,
+    displayText: link.displayText.slice(0, endIndex - link.startIndex)
+  }
 }
 
 // TSLint's verbose formatter prints `path[line, column]: message`. Brackets are valid path characters, so the path
@@ -292,7 +322,8 @@ export function createTerminalLineSuffixReader(
 ): (link: ParsedTerminalFileLink) => ParsedTerminalFileLink {
   const lineEnd = readLineEndLocation(lineText)
   return (link) => {
-    let resolved = withQuotedLineSuffix(link, lineText)
+    let resolved = withOdinLocationSuffix(link, lineText)
+    resolved = withQuotedLineSuffix(resolved, lineText)
     resolved = withEnclosedLineSuffix(
       resolved,
       lineText,
