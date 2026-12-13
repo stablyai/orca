@@ -14,12 +14,15 @@ export type SessionSearchScope = 'conversation' | 'all'
 
 export type SessionSearchSort = 'relevance' | 'newest'
 
+/** A moved chat's transcript keeps its old folder; scope and path:/repo: use this one instead. */
+export type SessionSearchMovedSession = { agent: string; sessionId: string; cwd: string }
+
 export type SessionSearchFilters = {
   agents?: readonly AiVaultAgent[]
   /** Only sessions whose cwd is that path or inside it. */
   scopePaths?: readonly string[]
-  /** Sessions inside the scope whatever their cwd: chats moved into it keep their old folder. */
-  scopeSessions?: readonly { agent: string; sessionId: string }[]
+  /** Chats moved to another project, with the folder each is filed under now. */
+  movedSessions?: readonly SessionSearchMovedSession[]
   /** ISO timestamp; only sessions updated at or after it. */
   since?: string
   sort?: SessionSearchSort

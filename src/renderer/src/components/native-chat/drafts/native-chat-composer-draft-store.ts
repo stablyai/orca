@@ -228,7 +228,16 @@ export function reownNativeChatComposerDraft(
   }
   installNativeChatDraftRecord(scopeKey, { ...current, owner })
   if (!isNativeChatMemoryOnlyDraft(scopeKey)) {
-    persistNativeChatComposerDraft(scopeKey, 'immediate')
+    // Before the load, memory may hold only appended text: change the owner on the saved record
+    // in place, so the older saved text is kept. A loaded or edited draft is written whole.
+    persistNativeChatComposerDraft(scopeKey, 'immediate', (draft) => {
+      const reowned = { ...draft, owner }
+      const position = nativeChatDraftPositions.get(draft)
+      if (position) {
+        nativeChatDraftPositions.set(reowned, position)
+      }
+      return reowned
+    })
   }
 }
 
