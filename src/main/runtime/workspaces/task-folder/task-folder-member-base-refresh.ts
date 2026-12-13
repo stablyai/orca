@@ -1,6 +1,5 @@
 import { resolveRemoteHeadBranchViaExec } from '../../../../shared/git/refs/git-default-base-ref'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { resolveWorktreeAddBaseContext } from '../../../git/worktrees/creation/worktree-add'
 import { resolveRemoteTrackingBase } from '../../repositories/remote-tracking-base-resolution'
 import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import { assertSafeGitArg, runTaskFolderGit } from './task-folder-git'
@@ -26,13 +25,12 @@ async function inferredRemoteBase(repoPath: string, remote: string): Promise<str
   return undefined
 }
 
-export async function prepareTaskFolderMemberBaseRefresh(args: {
+export async function refreshTaskFolderMemberBase(args: {
   repoPath: string
-  taskBranch: string
   resolvedBase?: string
   hasRequestedBase: boolean
   defaultRemote?: string
-}): Promise<{ checkoutBase: string; updateLocalBase: () => Promise<void> } | undefined> {
+}): Promise<string | undefined> {
   const { repoPath, resolvedBase } = args
   const wslDistro = parseWslUncPath(repoPath)?.distro
   const options = wslDistro ? { wslDistro } : {}
@@ -76,25 +74,8 @@ export async function prepareTaskFolderMemberBaseRefresh(args: {
     ) {
       return undefined
     }
-    const fetchedBase = remote
-    return {
-      checkoutBase: fetchedBase.ref,
-      updateLocalBase: async () => {
-        try {
-          const context = await resolveWorktreeAddBaseContext(
-            repoPath,
-            fetchedBase.ref,
-            true,
-            { ...options, remoteTrackingBase: fetchedBase },
-            args.taskBranch
-          )
-          // Only refresh an unused ref; a background merge could act on a switched checkout.
-          await context.pendingLocalBaseRefRefresh
-        } catch {
-          // A local-base refresh can't roll back a successfully materialized TaskFolder.
-        }
-      }
-    }
+    // A shell can check out a local base at any time; only refresh the task's start point.
+    return remote.ref
   } catch {
     // Advisory: retain the original worktree base if no safe refresh finished.
     return undefined

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -196,7 +196,7 @@ afterEach(async () => {
 })
 
 describe('plain-folder TaskFolder base refresh', () => {
-  it('refreshes the worktree start and only fast-forwards eligible, participating local bases', async () => {
+  it('refreshes participating task branches without moving shared local bases', async () => {
     const project = await fixture()
     const [clean, dirty, diverged, ahead, ignored] = await Promise.all([
       staleClone(project, 'clean', 'master'),
@@ -205,7 +205,7 @@ describe('plain-folder TaskFolder base refresh', () => {
       staleClone(project, 'ahead'),
       staleClone(project, 'ignored')
     ])
-    // An inactive base can be refreshed by explicit ref without touching the owner checkout.
+    // Even an inactive base stays unchanged: an independent checkout can claim it at any time.
     git(clean.folder, 'switch', '-c', 'working-copy')
     // Worktree is checked out on the dirty local base and cannot be merged.
     await fs.writeFile(path.join(dirty.folder, 'README.md'), 'Uncommitted content\n')
@@ -245,7 +245,7 @@ describe('plain-folder TaskFolder base refresh', () => {
         )
       ).toBe('refs/heads/refresh-bases:')
     }
-    await vi.waitFor(() => expect(ref(clean, clean.branch)).toBe(clean.remote), { timeout: 5000 })
+    expect(ref(clean, clean.branch)).toBe(clean.initial)
     expect(git(clean.folder, 'symbolic-ref', 'HEAD')).toBe('refs/heads/working-copy')
     expect(ref(clean, 'working-copy')).toBe(clean.initial)
     expect(ref(dirty, dirty.branch)).toBe(dirty.initial)
@@ -265,16 +265,10 @@ describe('plain-folder TaskFolder base refresh', () => {
     const heads = await createTask(project, [checkedOut], true, 'fresh-task')
     expect(Object.fromEntries(heads)).toEqual({ 'checked-out': checkedOut.remote })
     expect(git(checkedOut.folder, 'symbolic-ref', 'HEAD')).toBe(`refs/heads/${checkedOut.branch}`)
-    // Catch a background checkout update even if createTask has already returned.
-    const checkoutAdvanced = await vi
-      .waitFor(() => expect(ref(checkedOut, checkedOut.branch)).toBe(checkedOut.remote), {
-        timeout: 2000
-      })
-      .then(
-        () => true,
-        () => false
-      )
-    expect(checkoutAdvanced).toBe(false)
+    expect(git(checkedOut.folder, 'status', '--porcelain')).toBe('')
+    expect(await fs.readFile(path.join(checkedOut.folder, 'README.md'), 'utf8')).toBe(
+      'Original content\n'
+    )
     expect(ref(checkedOut, checkedOut.branch)).toBe(checkedOut.initial)
   })
 
@@ -301,7 +295,8 @@ describe('plain-folder TaskFolder base refresh', () => {
     const heads = await createTask(project, [remote], true, 'remote-override', {
       remote: 'refs/remotes/origin/main'
     })
-    expect(heads.has(remote.name)).toBe(true)
+    expect(heads.get(remote.name)).toBe(remote.remote)
+    expect(ref(remote, remote.branch)).toBe(remote.initial)
     expect(
       git(remote.folder, 'for-each-ref', '--format=%(upstream)', 'refs/heads/remote-override')
     ).toBe('refs/remotes/origin/main')
