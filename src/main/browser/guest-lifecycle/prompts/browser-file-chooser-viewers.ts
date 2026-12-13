@@ -29,6 +29,11 @@ type PendingChooser = {
 
 const viewersByGuestId = new Map<number, Map<string, BrowserFileChooserViewer>>()
 const pendingChoosers = new Map<string, PendingChooser>()
+
+/** Whether this process holds the page's open file picker, so only its answer here can settle it. */
+export function holdsBrowserFileChooser(requestId: string): boolean {
+  return pendingChoosers.has(requestId)
+}
 const watchedGuests = new WeakSet<WebContents>()
 
 export function addBrowserFileChooserViewer(

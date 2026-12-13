@@ -51,6 +51,11 @@ export type BrowserPagePromptOpening = 'prompting' | 'refused' | 'no-window'
 
 const pendingPrompts = new Map<string, PendingPrompt>()
 
+/** Whether this process raised the prompt, so only its answer here can settle it. */
+export function holdsBrowserPagePrompt(requestId: string): boolean {
+  return pendingPrompts.has(requestId)
+}
+
 export function browserPagePromptOrigin(rawUrl: string | null): string | null {
   if (!rawUrl) {
     return null

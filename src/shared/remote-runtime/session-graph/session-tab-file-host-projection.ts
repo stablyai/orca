@@ -27,21 +27,27 @@ export function projectSessionTabFileHosts(
   if (clientKind !== 'runtime') {
     return stripped
   }
-  // A relayed WSL host's page plays here; its row is the host's, but only this desktop knows its sound.
+  // A relayed WSL host's page plays and loads here; its row is the host's, but only this desktop knows
+  // its sound and load error.
   const sound: NonNullable<RuntimeMobileSessionTabsResult['hostedBrowserSound']> = {}
+  const loadErrors: NonNullable<RuntimeMobileSessionTabsResult['hostedBrowserLoadErrors']> = {}
   for (const tab of payload.tabs) {
-    if (
-      tab.type === 'browser' &&
-      tab.browserPageId &&
-      hosted.has(tab.id) &&
-      (tab.audible || tab.audioMuted)
-    ) {
+    if (tab.type !== 'browser' || !tab.browserPageId || !hosted.has(tab.id)) {
+      continue
+    }
+    if (tab.audible || tab.audioMuted) {
       sound[tab.browserPageId] = {
         ...(tab.audible ? { audible: true as const } : {}),
         ...(tab.audioMuted ? { audioMuted: true as const } : {})
       }
     }
+    if (tab.loadError) {
+      loadErrors[tab.browserPageId] = tab.loadError
+    }
   }
-  const projected = withoutSessionTabs(stripped, hosted)
-  return Object.keys(sound).length > 0 ? { ...projected, hostedBrowserSound: sound } : projected
+  return {
+    ...withoutSessionTabs(stripped, hosted),
+    ...(Object.keys(sound).length > 0 ? { hostedBrowserSound: sound } : {}),
+    ...(Object.keys(loadErrors).length > 0 ? { hostedBrowserLoadErrors: loadErrors } : {})
+  }
 }

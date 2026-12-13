@@ -25,6 +25,7 @@ import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/init
 import { useAppStore } from '@/store/index'
 import { sessionTabsFrameOtherOwner } from '../identity/session-tabs-frame-owner'
 import { pairedMachineBrowserAudioPatch } from '../identity/paired-machine-browser-audio'
+import { pairedMachineBrowserLoadErrorChanges } from '../identity/paired-machine-browser-load-errors'
 import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 
 /** A frame's fate, paired with whether that fate is host evidence for the worktree. */
@@ -74,7 +75,7 @@ export function decideWebSessionTabsSnapshot(
     snapshot.worktree
   )
   if (otherOwner) {
-    takePairedMachineBrowserAudio(snapshot, environmentId, otherOwner)
+    takePairedMachineBrowserState(snapshot, environmentId, otherOwner)
     return WEB_SESSION_TABS_FRAME_OUTRANKED
   }
   const key = sessionTabsFreshnessKey(environmentId, snapshot.worktree)
@@ -225,7 +226,7 @@ export function shouldSyncAllRuntimeSessionTabs(args: {
 }
 
 /** After the deciding batch: a store write inside it would be overwritten by that batch's patch. */
-function takePairedMachineBrowserAudio(
+function takePairedMachineBrowserState(
   snapshot: RuntimeMobileSessionTabsResult,
   environmentId: string,
   ownerEnvironmentId: string
@@ -239,6 +240,15 @@ function takePairedMachineBrowserAudio(
     )
     if (patch) {
       useAppStore.setState(patch)
+    }
+    const state = useAppStore.getState()
+    for (const [pageId, loadError] of pairedMachineBrowserLoadErrorChanges(
+      state,
+      snapshot,
+      environmentId,
+      ownerEnvironmentId
+    )) {
+      state.updateBrowserPageState(pageId, { loadError })
     }
   })
 }

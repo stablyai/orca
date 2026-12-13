@@ -77,8 +77,7 @@ export class MobileDesktopRelay {
   }
 
   localRequestFor(request: RpcRequest, environmentId: string): RpcRequest | null {
-    const { hostsBrowserPage } = this.options.hosts
-    return localHostedBrowserPageRequest(request, environmentId, hostsBrowserPage)
+    return localHostedBrowserPageRequest(request, environmentId, this.options.hosts)
   }
 
   async forward(

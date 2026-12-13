@@ -1,4 +1,5 @@
 import type { ManagedOrcadDeploymentSummary } from '../../../shared/execution-host/managed-orcad-execution-host'
+import type { HostedBrowserPageRoute } from './hosted-browser-page-route'
 import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { RuntimeEnvironmentSource } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeEnvironmentStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -96,7 +97,9 @@ export type MobileDesktopRelayHosts = {
   /** Applies desktop team update policy to relayed updater.getStatus replies. */
   rewriteRelayedUpdaterStatus?: (result: Record<string, unknown>) => boolean
   /** Whether this desktop renders the page itself as a client-placed page of that server. */
-  hostsBrowserPage: (environmentId: string, browserPageId: string) => boolean
+  hostsBrowserPage: HostedBrowserPageRoute['hostsBrowserPage']
+  holdsPageAnswer?: HostedBrowserPageRoute['holdsPageAnswer']
+  localStagedFilePaths?: HostedBrowserPageRoute['localStagedFilePaths']
   /** Active desktop browser host, used only after the delegated phone is admitted on the server. */
   browserHostClientId?: (environmentId: string) => string | null
   prepareBrowserHost?: (

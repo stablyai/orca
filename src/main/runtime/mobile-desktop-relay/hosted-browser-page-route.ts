@@ -10,11 +10,37 @@ const BrowserCallParams = lazyZodSchema(() =>
   })
 )
 
+// Answers to what a page's stream raised: no page, only the id of the prompt, picker, print or
+// copy. The process that raised it holds the id, and only an answer there can settle it.
+const PAGE_ANSWER_ID_FIELD: ReadonlyMap<string, 'requestId' | 'printId' | 'copyId'> = new Map([
+  ['browser.pagePromptAnswer', 'requestId'],
+  ['browser.fileChooserAnswer', 'requestId'],
+  ['browser.readPrintPdf', 'printId'],
+  ['browser.releasePrintPdf', 'printId'],
+  ['browser.downloadCopyStream', 'copyId'],
+  ['browser.releaseDownloadCopy', 'copyId']
+])
+
+// Calls whose `files` the host staged in its own filesystem for the page to open.
+const STAGED_FILE_METHODS: ReadonlySet<string> = new Set([
+  'browser.dropFiles',
+  'browser.fileChooserAnswer'
+])
+
+export type HostedBrowserPageRoute = {
+  /** Whether this desktop renders the page itself as a client-placed page of that server. */
+  hostsBrowserPage: (environmentId: string, browserPageId: string) => boolean
+  /** Whether this desktop's own stream raised what a page-less answer names. */
+  holdsPageAnswer?: (method: string, id: string) => boolean
+  /** The paths this desktop opens for files the server staged; null leaves them as sent. */
+  localStagedFilePaths?: (environmentId: string, files: readonly string[]) => string[] | null
+}
+
 /** Rewrite calls for locally rendered client-placed pages; their server cannot screencast them. */
 export function localHostedBrowserPageRequest(
   request: RpcRequest,
   environmentId: string,
-  hostsBrowserPage: (environmentId: string, browserPageId: string) => boolean
+  route: HostedBrowserPageRoute
 ): RpcRequest | null {
   // tabCreate names a new page; the server owns placement.
   if (!request.method.startsWith('browser.') || request.method === 'browser.tabCreate') {
@@ -26,13 +52,32 @@ export function localHostedBrowserPageRequest(
   }
   // Server workspace selectors cannot resolve here; page ids are stable.
   const { worktree: _serverSelector, ...params } = parsed.data
-  const page =
-    request.method === 'browser.screencast.unsubscribe' ||
-    request.method === 'browser.screencast.ack'
-      ? browserScreencastSubscriptionPageId(params.subscriptionId ?? '')
-      : params.page || null
-  if (page === null || !hostsBrowserPage(environmentId, page)) {
-    return null
+  const answerIdField = PAGE_ANSWER_ID_FIELD.get(request.method)
+  if (answerIdField) {
+    const id = params[answerIdField]
+    if (typeof id !== 'string' || !route.holdsPageAnswer?.(request.method, id)) {
+      return null
+    }
+  } else {
+    const page =
+      request.method === 'browser.screencast.unsubscribe' ||
+      request.method === 'browser.screencast.ack'
+        ? browserScreencastSubscriptionPageId(params.subscriptionId ?? '')
+        : params.page || null
+    if (page === null || !route.hostsBrowserPage(environmentId, page)) {
+      return null
+    }
+  }
+  const { files } = params
+  if (
+    STAGED_FILE_METHODS.has(request.method) &&
+    Array.isArray(files) &&
+    files.every((file) => typeof file === 'string')
+  ) {
+    const local = route.localStagedFilePaths?.(environmentId, files)
+    if (local) {
+      return { ...request, params: { ...params, files: local } }
+    }
   }
   return { ...request, params }
 }

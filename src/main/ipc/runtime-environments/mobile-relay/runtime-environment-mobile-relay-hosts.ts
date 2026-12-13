@@ -1,4 +1,6 @@
 import { describePairedServerHosts } from '../../../../shared/remote-runtime/host-catalog/paired-server-hosts'
+import { holdsBrowserPageAnswer } from '../../../browser/guest-lifecycle/prompts/browser-page-answer-holders'
+import { wslHostStagedFilePaths } from './wsl-host-staged-file-paths'
 import {
   pairedRuntimeBrowserClientHostId,
   pairedRuntimeBrowserClientHostsPage
@@ -219,6 +221,10 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       await recipeVmServerState(userDataPath, environmentId),
     userDisconnects: runtimeEnvironmentManualDisconnectCount,
     hostsBrowserPage: pairedRuntimeBrowserClientHostsPage,
+    holdsPageAnswer: holdsBrowserPageAnswer,
+    // Only on a person's drop or pick, served for a distro whose host just staged the files.
+    localStagedFilePaths: (environmentId, files) =>
+      wslHostStagedFilePaths(userDataPath, environmentId, files),
     browserHostClientId: pairedRuntimeBrowserClientHostId,
     prepareBrowserHost: (host, enabled) =>
       prepareRuntimeEnvironmentBrowserPlacement(userDataPath, {

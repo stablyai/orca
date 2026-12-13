@@ -56,11 +56,10 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
     binaryLanes: { expect: () => () => {} },
     forward,
     localRequestFor: (request: Parameters<typeof localHostedBrowserPageRequest>[0], id: string) =>
-      localHostedBrowserPageRequest(
-        request,
-        id,
-        (environmentId, page) => environmentId === 'wsl-ubuntu' && page === 'hosted-page'
-      ),
+      localHostedBrowserPageRequest(request, id, {
+        hostsBrowserPage: (environmentId, page) =>
+          environmentId === 'wsl-ubuntu' && page === 'hosted-page'
+      }),
     forwardClientCapabilities: () => {},
     phonesChanged: () => {}
   } as never

@@ -40,6 +40,11 @@ type PrintSlot = {
 const viewersByGuestId = new Map<number, Set<BrowserPrintViewer>>()
 const slots = new Map<string, PrintSlot>()
 
+/** Whether this process holds the print, so only a read here can return it. */
+export function holdsBrowserPrintPdf(printId: string): boolean {
+  return slots.has(printId)
+}
+
 function deviceViewers(guestWebContentsId: number, pairedDeviceId: string): BrowserPrintViewer[] {
   return [...(viewersByGuestId.get(guestWebContentsId) ?? [])].filter(
     (viewer) => viewer.pairedDeviceId === pairedDeviceId
