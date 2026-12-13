@@ -31,10 +31,8 @@ import { clearSessionSearchInService } from '../../ai-vault/scan-service/session
 import { searchAllExecutionHosts, type SessionSearchHostLeg } from './ai-vault-search-all-hosts'
 import { getActiveRuntimeAiVaultHostInfosResult } from './ai-vault'
 import { AI_VAULT_ALL_HOST_TIMEOUT_MS } from './ai-vault-all-host-timeouts'
-import {
-  OPENS_EVERY_STRUCTURED_CHAT,
-  searchWithStructuredOwners
-} from '../../ai-vault/structured-sessions/structured-session-ownership'
+import { OPENS_EVERY_STRUCTURED_CHAT } from '../../ai-vault/structured-sessions/structured-session-ownership'
+import { searchWithStructuredOwners } from '../../ai-vault/structured-sessions/structured-session-search-owners'
 import { englishTranslate } from '../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
@@ -153,7 +151,8 @@ async function searchByExecutionHostScope(
 
 async function searchLocalSessions(request: AiVaultSearchRequest): Promise<AiVaultSearchResponse> {
   return searchWithStructuredOwners(
-    (chatNamed) => searchSessionService(request, 'ipc', undefined, { chatNamed }),
+    (chatNamed, movedChats) =>
+      searchSessionService(request, 'ipc', undefined, { chatNamed, movedChats }),
     {
       query: request.titles === false ? undefined : request.query,
       ensureHost: handlerOptions.ensureStructuredSessionOwnership,

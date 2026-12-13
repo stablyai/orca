@@ -1,5 +1,6 @@
 import { cwdKey } from '../storage/session-search-file-records'
 import type { SessionSearchFilters } from './session-search-engine-types'
+import { sessionSearchChildPrefix, sessionSearchScopeMatcher } from './session-search-scope-match'
 
 type SessionRowPredicate = {
   conditions: string[]
@@ -9,7 +10,7 @@ type SessionRowPredicate = {
 /** Population SQL and point eligibility share all predicates and scope normalization. */
 export type SessionRowFilter = SessionRowPredicate & {
   candidate: SessionRowPredicate
-  matchesScope: (key: string | null) => boolean
+  matchesScope: (row: { cwdKey: string | null; agent: string; sessionId: string }) => boolean
 }
 
 // Use the sidebar’s cwd identity so indexed sessions and scopes share path normalization.
@@ -47,13 +48,21 @@ export function sessionRowFilter(
       .map(cwdKey)
       .filter((key) => key !== null)
       .map((key) => key.toWellFormed())
-    filter.matchesScope = scopeMatcher(keys)
-    if (keys.length === 0) {
-      filter.conditions.push('0 = 1')
-    } else {
-      filter.conditions.push(SCOPE_CONDITION)
+    const inScope = sessionSearchScopeMatcher(keys)
+    const sessions = filters.scopeSessions ?? []
+    const named = new Set(sessions.map(({ agent, sessionId }) => `${agent}\0${sessionId}`))
+    filter.matchesScope = ({ cwdKey: key, agent, sessionId }) =>
+      inScope(key) || named.has(`${agent}\0${sessionId}`)
+    const scoped: string[] = []
+    if (keys.length > 0) {
+      scoped.push(SCOPE_CONDITION)
       filter.values.push(JSON.stringify(keys.map(scopeRange)))
     }
+    if (sessions.length > 0) {
+      scoped.push(SCOPE_SESSIONS_CONDITION)
+      filter.values.push(JSON.stringify(sessions.map(({ agent, sessionId }) => [agent, sessionId])))
+    }
+    filter.conditions.push(scoped.length > 0 ? `(${scoped.join(' OR ')})` : '0 = 1')
   }
   return filter
 }
@@ -65,32 +74,14 @@ const SCOPE_CONDITION = `id IN (
     OR (scoped.${CWD} >= scope.value ->> 1 AND scoped.${CWD} < scope.value ->> 2)
 )`
 
-function scopeMatcher(keys: readonly string[]): SessionRowFilter['matchesScope'] {
-  const exact = new Set(keys)
-  const children = new Set(keys.map(childPrefix))
-  return (key) => {
-    if (key === null) {
-      return false
-    }
-    if (exact.has(key)) {
-      return true
-    }
-    // Why: ancestor-prefix lookups scale with this path's depth, not the number of scopes.
-    for (let slash = key.indexOf('/'); slash !== -1; slash = key.indexOf('/', slash + 1)) {
-      if (children.has(key.slice(0, slash + 1))) {
-        return true
-      }
-    }
-    return false
-  }
-}
-
-function childPrefix(key: string): string {
-  return key.endsWith('/') ? key : `${key}/`
-}
+// Sessions asked for by identity, found through the session_id index.
+const SCOPE_SESSIONS_CONDITION = `id IN (
+  SELECT named.id FROM json_each(?) AS wanted JOIN sessions AS named
+    ON named.session_id = wanted.value ->> 1 AND named.agent = wanted.value ->> 0
+)`
 
 function scopeRange(scopeKey: string): [string, string, string] {
-  const children = childPrefix(scopeKey)
+  const children = sessionSearchChildPrefix(scopeKey)
   return [scopeKey, children, nextAfterPrefix(children)]
 }
 

@@ -22,9 +22,9 @@ import {
 import { resetSessionParseCacheForTests } from '../../parse-cache/session-parse-cache-store'
 import {
   finalizeUnprojectedSearchResponse,
-  OPENS_EVERY_STRUCTURED_CHAT,
-  searchWithStructuredOwners
+  OPENS_EVERY_STRUCTURED_CHAT
 } from '../../structured-sessions/structured-session-ownership'
+import { searchWithStructuredOwners } from '../../structured-sessions/structured-session-search-owners'
 import { installChats } from '../../structured-sessions/structured-session-ownership.test-support'
 import { resetTranscriptConsumersForTests } from '../../transcripts/session-transcript-consumers'
 

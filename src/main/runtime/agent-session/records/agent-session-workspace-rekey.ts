@@ -125,6 +125,7 @@ export function rekeyAgentSessionRecordWorkspaces(
       records.set(sessionId, {
         ...unpinned,
         updatedAt: target.chatMove.at,
+        movedAt: target.chatMove.at,
         ...(receipt
           ? { acquiredAccount: { ...receipt, scope: agentSessionScopeKey(location) } }
           : {}),
