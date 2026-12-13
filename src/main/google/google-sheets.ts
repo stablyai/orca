@@ -261,6 +261,8 @@ export async function upsertSheet(
   // number and a text cell as its exact text, not as the display a person sees.
   const currentUrl = valuesUrl(sheet.spreadsheetId, quotedTab(tab))
   currentUrl.searchParams.set('valueRenderOption', 'UNFORMATTED_VALUE')
+  // A date cell's raw value is a serial number; its formatted string is what a person types as the key.
+  currentUrl.searchParams.set('dateTimeRenderOption', 'FORMATTED_STRING')
   const current = await api.get('sheets', currentUrl.toString(), parseGoogleJson(ValuesSchema))
   const origin = splitA1(current.range)
   const existing = current.values
@@ -276,6 +278,7 @@ export async function upsertSheet(
   )
   const updates: { range: string; values: Cell[][] }[] = []
   const additions: Cell[][] = []
+  const targeted = new Set<number>()
   for (const [rowIndex, row] of rows.entries()) {
     const key = keys[rowIndex]!
     const at = stored.findIndex((line) => line !== null && sameUpsertKey(line, key))
@@ -283,6 +286,12 @@ export async function upsertSheet(
       additions.push(cellsForInput([row], formulas)[0]!)
       continue
     }
+    if (targeted.has(at)) {
+      throw new GoogleToolError(
+        `Two input rows match the same existing row ${origin.row + at}. Nothing changed.`
+      )
+    }
+    targeted.add(at)
     updates.push({
       range: `${quotedTab(tab)}!${columnLetters(origin.column)}${origin.row + at}`,
       values: [cellsForInput([row], formulas)[0]!]

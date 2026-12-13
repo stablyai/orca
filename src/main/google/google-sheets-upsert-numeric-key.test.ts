@@ -5,7 +5,7 @@ import { upsertSheet, type Cell } from './google-sheets'
 const id = 'sheets-upsert-numeric-key-fixture'
 const header = ['Key', 'Value']
 
-function sheetApi(writes: GoogleWrite[], rows: Cell[][]): GoogleApi {
+function sheetApi(writes: GoogleWrite[], rows: Cell[][], urls?: string[]): GoogleApi {
   return {
     email: 'owner@example.test',
     find: async (_service, _url, read) =>
@@ -14,7 +14,8 @@ function sheetApi(writes: GoogleWrite[], rows: Cell[][]): GoogleApi {
         properties: { title: 'Records' },
         sheets: [{ properties: { title: 'Data' } }]
       }),
-    get: async (_service, _url, read) => {
+    get: async (_service, url, read) => {
+      urls?.push(String(url))
       const result = read({
         range: `Data!A1:B${rows.length + 1}`,
         values: [header, ...rows]
@@ -88,5 +89,29 @@ it('rejects two input keys that read back as the same number', async () => {
       values: [header, ['1', 'first'], ['+1', 'second']]
     })
   ).rejects.toThrow('Duplicate input key')
+  expect(writes).toEqual([])
+})
+
+it('reads the key column unformatted and dates as their formatted string', async () => {
+  const urls: string[] = []
+  await upsertSheet(sheetApi([], [['12/13/2026', 'original']], urls), {
+    ref: id,
+    key: 'Key',
+    values: [header, ['12/13/2026', 'changed']]
+  })
+  const url = new URL(urls[0]!)
+  expect(url.searchParams.get('valueRenderOption')).toBe('UNFORMATTED_VALUE')
+  expect(url.searchParams.get('dateTimeRenderOption')).toBe('FORMATTED_STRING')
+})
+
+it('refuses two input keys that would update the same existing row', async () => {
+  const writes: GoogleWrite[] = []
+  await expect(
+    upsertSheet(sheetApi(writes, [[1, 'original']]), {
+      ref: id,
+      key: 'Key',
+      values: [header, ['1.0', 'by number'], ["'1", 'by text']]
+    })
+  ).rejects.toThrow('match the same existing row')
   expect(writes).toEqual([])
 })
