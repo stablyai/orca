@@ -220,6 +220,9 @@ it('agrees on browser choices across local, paired desktop, paired web, and CLI-
   ).toEqual(['regular'])
   expect(
     botToolSignInBrowserChoices(remoteBot.hostId, { owned: false, pairedWebClient: false })
+  ).toEqual(['regular', 'paired'])
+  expect(
+    botToolSignInBrowserChoices(remoteBot.hostId, { owned: false, pairedWebClient: true })
   ).toEqual(['paired'])
 })
 
@@ -325,4 +328,101 @@ it('omits browser choices on Windows only for local Claude agent-CLI tools', () 
   expect(
     botToolSignInBrowserChoices('local', { owned: false, agent: 'claude', windowsDesktop: false })
   ).toEqual(['regular', 'local'])
+})
+
+it('relays remote agent-CLI tool OAuth callbacks through desktop oauthLoopback to bots.tools.finishSignIn', async () => {
+  const cliAuthUrl =
+    'https://mcp.example.test/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A43210%2Fcallback&state=cli-state'
+  const callbackUrl = 'http://127.0.0.1:43210/callback?code=cli-code&state=cli-state'
+  const waitResult = Promise.withResolvers<unknown>()
+  const oauthLoopback = {
+    open: vi.fn().mockResolvedValue({ listenerId: 'L-cli', port: 43210 }),
+    arm: vi.fn().mockResolvedValue(true),
+    wait: vi.fn().mockReturnValue(waitResult.promise),
+    finish: vi.fn().mockResolvedValue(undefined),
+    cancel: vi.fn().mockResolvedValue(undefined)
+  }
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { shell: { openUrl }, oauthLoopback }
+  })
+  rpc.mockImplementation(async (_bot, method) => {
+    switch (method) {
+      case 'bots.tools.connect':
+        return { authorizationUrl: cliAuthUrl }
+      case 'bots.tools.finishSignIn':
+        return { finished: 'vercel' }
+      case 'bots.tools.signInStatus':
+        return { status: 'pending' }
+      default:
+        throw new Error(`unexpected rpc: ${String(method)}`)
+    }
+  })
+
+  const tool = {
+    name: 'vercel',
+    transport: 'http' as const,
+    detail: 'https://mcp.vercel.com',
+    remote: true
+  }
+  const { result } = renderHook(() => useBotToolSignInAction(remoteBot, tool, { kind: 'sign-in' }))
+
+  await act(async () => {
+    await connectBotTool(remoteBot, 'vercel', false)
+  })
+
+  expect(oauthLoopback.open).toHaveBeenCalledWith(
+    expect.objectContaining({
+      host: '127.0.0.1',
+      port: 43210,
+      path: '/callback',
+      expectedState: 'cli-state',
+      requireState: true
+    })
+  )
+  expect(openConnectorPageIn).toHaveBeenCalledWith(
+    'regular',
+    remoteBot,
+    cliAuthUrl,
+    expect.any(AbortSignal),
+    expect.objectContaining({ onOpenedInOrca: expect.any(Function) })
+  )
+  expect(result.current.pasteBack).toBe(false)
+
+  await act(async () => {
+    waitResult.resolve({ status: 'received', query: '?code=cli-code&state=cli-state', callbackUrl })
+    await Promise.resolve()
+  })
+
+  await vi.waitFor(() => {
+    expect(rpc).toHaveBeenCalledWith(remoteBot, 'bots.tools.finishSignIn', {
+      botId: remoteBot.id,
+      name: 'vercel',
+      address: callbackUrl
+    })
+    expect(oauthLoopback.finish).toHaveBeenCalledWith({
+      listenerId: 'L-cli',
+      outcome: { ok: true }
+    })
+  })
+})
+
+it('does not open desktop oauthLoopback for local agent-CLI tool sign-in', async () => {
+  const cliAuthUrl =
+    'https://mcp.example.test/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A43211%2Fcallback&state=local-state'
+  const oauthLoopback = {
+    open: vi.fn(),
+    arm: vi.fn(),
+    wait: vi.fn(),
+    finish: vi.fn(),
+    cancel: vi.fn()
+  }
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { shell: { openUrl }, oauthLoopback }
+  })
+  rpc.mockResolvedValueOnce({ authorizationUrl: cliAuthUrl })
+
+  expect(await connectBotTool(localBot, 'vercel', false, 'regular')).toBe(cliAuthUrl)
+  expect(oauthLoopback.open).not.toHaveBeenCalled()
 })

@@ -9,6 +9,7 @@ import { googleSignInRunError } from './google-copy'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { openGoogleLoopback } from './google-loopback-relay'
 import type { GoogleClientView } from '../../../../../shared/google/google-client-config'
 import {
   GOOGLE_CONNECT_RUNTIME_CAPABILITY,
@@ -221,6 +222,7 @@ type SignInRun = {
   target: RuntimeClientTarget
   flowId: string | null
   cancelled: boolean
+  loopback?: { cancel: () => void } | null
   /** Where Google's page opened, for Open again. */
   reopen: (url: string) => void
 }
@@ -295,22 +297,33 @@ export async function connectGoogle(
   }
   const run: SignInRun = { target, flowId: null, cancelled: false, reopen: openInMyBrowser }
   running = run
+  const loopback = await openGoogleLoopback(target)
+  run.loopback = loopback
   try {
-    const started = await callRuntimeRpc<GoogleSignInStatus>(target, 'google.signIn.start', request)
+    if (run.cancelled) {
+      throw new Error(googleSignInRunError('cancelled'))
+    }
+    const params = loopback ? { ...request, callerLoopbackPort: loopback.port } : request
+    const started = await callRuntimeRpc<GoogleSignInStatus>(target, 'google.signIn.start', params)
     run.flowId = started.flowId
     const waiting = await settle(run, started)
-    if (waiting.phase !== 'waiting' || !waiting.prompt) {
+    const prompt = waiting.phase === 'waiting' ? waiting.prompt : undefined
+    if (!prompt) {
       return await untilSettled(run, waiting)
     }
-    // Google uses the regular browser. A paired host's loopback requires the pasted address.
+    const relayed = await loopback?.arm(prompt, finishGoogleSignInWithAddress, () =>
+      run.cancelled ? undefined : onPrompt(prompt, 'paste')
+    )
     const way: GoogleSignInWay =
-      target.kind === 'local' && !isPairedWebClientWindow() ? 'browser' : 'paste'
-    onPrompt(waiting.prompt, way)
-    if (way === 'paste' || !waiting.prompt.browserOpened) {
-      openInMyBrowser(waiting.prompt.authorizeUrl)
+      (target.kind === 'local' && !isPairedWebClientWindow()) || relayed ? 'browser' : 'paste'
+    onPrompt(prompt, way)
+    if (way === 'paste' || !prompt.browserOpened) {
+      openInMyBrowser(prompt.authorizeUrl)
     }
-    return await untilSettled(run, waiting)
+    const settled = untilSettled(run, waiting)
+    return await (loopback ? loopback.settleWith(settled) : settled)
   } finally {
+    loopback?.cancel()
     if (running === run) {
       running = null
     }
@@ -341,6 +354,7 @@ export async function cancelGoogleSignIn(): Promise<void> {
     return
   }
   run.cancelled = true
+  run.loopback?.cancel()
   if (run.flowId) {
     await callRuntimeRpc(run.target, 'google.signIn.cancel', { flowId: run.flowId }).catch(() => {})
   }
