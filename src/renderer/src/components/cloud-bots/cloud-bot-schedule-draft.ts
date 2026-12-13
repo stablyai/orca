@@ -68,7 +68,8 @@ export function draftOfSchedule(schedule: ScheduleView): CloudBotScheduleDraft {
         time: formatAutomationTimeInput(shape.hour, shape.minute),
         dayOfWeek: String(shape.dayOfWeek)
       }
-    default:
+    case 'custom':
+    case 'invalid':
       return { ...base, preset: 'custom' }
   }
 }

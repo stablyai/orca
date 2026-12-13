@@ -19,7 +19,7 @@ import {
 } from '../automations/authoring/AutomationSchedulePicker'
 import { cronOfDraft, type CloudBotScheduleDraft } from './cloud-bot-schedule-draft'
 
-const CONTROL = 'w-full min-w-0 border-input bg-input/30 shadow-xs dark:bg-input/30'
+const CONTROL = 'w-full min-w-0'
 const WEEKDAYS = ['0', '1', '2', '3', '4', '5', '6'] as const
 
 /** Every zone this runtime knows, for the zone field's suggestions; empty where Intl can't list them. */
@@ -110,7 +110,7 @@ export function CloudBotScheduleWhenFields({
           <Input
             value={draft.customCron}
             spellCheck={false}
-            className="font-mono"
+            variant="code"
             placeholder="0 9 * * 1-5"
             onChange={(event) => onChange({ customCron: event.target.value })}
           />

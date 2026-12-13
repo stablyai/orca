@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ScheduleView } from '../../../../shared/cloud-bots/cloud-bots-schedule-wire'
+import { ScheduleResponse } from '../../../../shared/cloud-bots/cloud-bots-schedule-wire'
+import { CLOUD_BOTS_SCHEDULE_WIRE_FIXTURES } from '../../../../shared/cloud-bots/cloud-bots-schedule-wire-fixtures'
 import {
   cronOfDraft,
   draftOfSchedule,
@@ -10,12 +11,13 @@ import {
 } from './cloud-bot-schedule-draft'
 
 const saved = {
+  ...ScheduleResponse.parse(CLOUD_BOTS_SCHEDULE_WIRE_FIXTURES.ScheduleResponse?.[0]).schedule,
   name: 'Weekly triage',
   prompt: 'Triage new issues.',
   cron: '0 9 * * 1',
   timezone: 'America/New_York',
-  conversationMode: 'new'
-} as ScheduleView
+  conversationMode: 'new' as const
+}
 
 describe('cloud bot schedule draft', () => {
   it('builds the cron each preset means', () => {

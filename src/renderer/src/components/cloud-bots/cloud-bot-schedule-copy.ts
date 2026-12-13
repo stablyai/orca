@@ -40,7 +40,7 @@ export function scheduleFireOutcomeCopy(fire: ScheduleFireView, t: Translate): s
         'cloudBots.schedules.fire.missed',
         'Missed: Orca Cloud was too late for this time to count'
       )
-    default:
+    case 'unknown':
       return t('cloudBots.schedules.fire.other', 'Handled')
   }
 }

@@ -6,8 +6,7 @@ import type {
 import { BOT_DETAIL, installCloudBotsFixtureApi, ok } from './cloud-bots-api-fixtures'
 import { CloudBotScheduleEditor } from './CloudBotScheduleEditor'
 import { CloudBotScheduleFiresList } from './CloudBotScheduleFires'
-import { CloudBotSchedulesGroup } from './CloudBotSchedulesGroup'
-import { SCHEDULES_FEATURE } from './CloudBotSchedulesGroup'
+import { CloudBotSchedulesGroup, SCHEDULES_FEATURE } from './CloudBotSchedulesGroup'
 
 const BOT = BOT_DETAIL.bot.botId
 const USER = BOT_DETAIL.bot.createdByUserId
