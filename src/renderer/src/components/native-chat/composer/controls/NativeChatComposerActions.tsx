@@ -12,7 +12,7 @@ import type {
   SessionOptionDescriptor,
   SessionOptionsSurface
 } from '../../../../../../shared/native-chat/input/native-chat-session-options'
-import { NativeChatComposerPlanChip, useNativeChatPlanMode } from './NativeChatComposerPlanChip'
+import { NativeChatComposerPlanChip, type useNativeChatPlanMode } from './NativeChatComposerPlanChip'
 import {
   NativeChatComposerToolbar,
   type NativeChatComposerControl
@@ -67,6 +67,7 @@ export type NativeChatComposerActionsProps = {
   sessionOptionsPickerRequest?: NativeChatOptionPickerRequest | null
   harnessSwitch?: NativeChatHarnessSwitchControl | null
   focusComposer?: () => void
+  planMode?: ReturnType<typeof useNativeChatPlanMode>
   /** Present while the composer is in goal mode; the chip calls it to leave. */
   onExitGoalMode?: () => void
   /** Absent until the session has reported or the transcript can estimate. */
@@ -109,6 +110,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   onExitGoalMode,
   contextUsage,
   focusComposer,
+  planMode = null,
   agent,
   launchPrompt = false
 }: NativeChatComposerActionsProps): React.JSX.Element {
@@ -117,11 +119,6 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   const saveReason =
     editSession && sendDisabled && saveReasonId ? editSession.saveBlockedReason : undefined
   const roomReplies = useContext(NativeChatRoomContext)?.replies
-  const mode = useNativeChatPlanMode({
-    surface: sessionOptionsSurface,
-    snapshot: sessionOptionsSnapshot,
-    focusComposer
-  })
   // Like Enter, a typed draft sends while the agent works; Esc still stops.
   const stops = isWorking && !hasDraft
   const handleCriticalAction = (event: React.MouseEvent<HTMLButtonElement>): void => {
@@ -244,14 +241,14 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         />
       )
     },
-    ...(mode
+    ...(planMode?.active
       ? [
           {
             id: 'plan',
             priority: 4,
-            content: <NativeChatComposerPlanChip control={mode} />,
+            content: <NativeChatComposerPlanChip control={planMode} />,
             overflow: (close: () => void) => (
-              <NativeChatComposerPlanChip control={mode} onExit={close} />
+              <NativeChatComposerPlanChip control={planMode} onExit={close} />
             )
           }
         ]

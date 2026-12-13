@@ -4,8 +4,12 @@ import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { useAppStore } from '@/store/index'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
+import { useNativeChatPlanMode } from '../controls/NativeChatComposerPlanChip'
+import { handleNativeChatPlanModeShortcut } from './native-chat-plan-mode-shortcut'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
 import { NativeChatReplyStrip } from '../reply/NativeChatReplyStrip'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
@@ -140,9 +144,34 @@ export function NativeChatComposerField({
     !goalMode?.active &&
     placeholderHint == null &&
     suggestion == null
+  // Stable so the memoized option pickers keep their identity.
+  const focusComposer = useCallback(() => textareaRef.current?.focus(), [textareaRef])
+  const planMode = useNativeChatPlanMode({
+    surface: sessionOptionsSurface,
+    snapshot: sessionOptionsSnapshot,
+    focusComposer
+  })
+  const keybindings = useAppStore((state) => state.keybindings)
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (imeEnterGesture.ownsKeyDown(event)) {
+      return
+    }
+    const canTogglePlan =
+      agent === 'codex' &&
+      !launchPrompt &&
+      !editSession &&
+      !goalMode?.active &&
+      !disabled &&
+      autocomplete.mode === 'none' &&
+      !imeEnterGesture.isComposing()
     if (
-      !imeEnterGesture.ownsKeyDown(event) &&
+      canTogglePlan &&
+      planMode?.canToggle &&
+      handleNativeChatPlanModeShortcut(event, planMode.toggle, getShortcutPlatform(), keybindings)
+    ) {
+      return
+    }
+    if (
       !acceptNativeChatPromptSuggestion(
         event,
         placeholderSuggestion,
@@ -214,8 +243,6 @@ export function NativeChatComposerField({
     editorDraftRef.current = draft
   }, [draft, imeEnterGesture, textareaRef])
 
-  // Stable so the memoized option pickers keep their identity.
-  const focusComposer = useCallback(() => textareaRef.current?.focus(), [textareaRef])
   // A launch prompt sits in a popover, so it takes the app's surface instead of the chat's.
   const launch = launchPrompt !== undefined
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
@@ -416,6 +443,7 @@ export function NativeChatComposerField({
                 sessionOptionsPickerRequest={sessionOptionsPickerRequest}
                 harnessSwitch={harnessSwitch}
                 focusComposer={focusComposer}
+                planMode={planMode}
                 onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
                 launchPrompt={launch}
                 {...(agent ? { agent } : {})}

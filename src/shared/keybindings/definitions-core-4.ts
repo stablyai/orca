@@ -57,6 +57,16 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.toggleCodexPlanMode',
+    title: 'Toggle Codex Plan Mode',
+    group: 'Chat',
+    scope: 'chat',
+    searchKeywords: ['shortcut', 'codex', 'chat', 'plan', 'build', 'mode', 'toggle'],
+    defaultBindings: platformBindings([]),
+    // The explicitly chosen Shift+Tab chord is scoped to the Codex message composer.
+    allowShiftOnlyKeybindings: true
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',
