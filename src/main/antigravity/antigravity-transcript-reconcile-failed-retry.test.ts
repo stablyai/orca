@@ -1,0 +1,118 @@
+import { afterEach, expect, it } from 'vitest'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  cleanupAntigravityReconcileHarnesses,
+  seedCompletedNativeTurn,
+  setupAntigravityReconcileHarness,
+  TEST_NOW,
+  TEST_PROVIDER_SESSION_ID
+} from './antigravity-transcript-reconcile.test-fixture'
+
+afterEach(cleanupAntigravityReconcileHarnesses)
+
+function transcriptLine(step: number, role: 'user' | 'assistant', text: string): string {
+  return JSON.stringify({
+    step_index: step,
+    source: role === 'user' ? 'USER_EXPLICIT' : 'MODEL',
+    type: role === 'user' ? 'USER_INPUT' : 'PLANNER_RESPONSE',
+    status: 'DONE',
+    created_at: new Date(TEST_NOW + (step + 10) * 1000).toISOString(),
+    content: role === 'user' ? `<USER_REQUEST>${text}</USER_REQUEST>` : text
+  })
+}
+
+it('preserves an identical successful retry after an unrecorded failure, while still importing continuation and honoring an actual rewind', async () => {
+  const sessionId = 'agy-failed-opener-retry'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+  const live = await harness.openForWrite()
+  const failedUser = await live.appendItem(
+    { provider: 'orca', clientMessageId: 'failed' },
+    { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Inspect the build' }] },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  const failedTurnId = `p:${TEST_PROVIDER_SESSION_ID}:prompt:failed`
+  const failedTurn = await live.appendItem(
+    {
+      provider: 'legacy',
+      agent: 'antigravity',
+      sessionId,
+      recordId: `turn-lifecycle:${failedTurnId}`
+    },
+    {
+      kind: 'turn',
+      turnId: failedTurnId,
+      state: 'completed',
+      outcome: 'failure',
+      userItemId: failedUser.itemId,
+      startedAt: TEST_NOW + 1000,
+      completedAt: TEST_NOW + 1500
+    },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await live.appendItem(
+    { provider: 'orca', clientMessageId: 'executor-failure' },
+    { kind: 'status', text: 'failed to construct executor: plan model not specified' },
+    { fence: 1, turnScope: { kind: 'turn', turnItemId: failedTurn.itemId } }
+  )
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'retry',
+    prompt: 'Inspect the build',
+    reply: 'The build passes.',
+    toolCall: { id: 'build-check', name: 'run_command' },
+    turnIndex: 2
+  })
+  const before = live.cursor()
+  await live.close()
+
+  const retryTranscript = [
+    transcriptLine(0, 'user', 'Inspect the build'),
+    transcriptLine(1, 'assistant', 'The build passes.')
+  ]
+  await harness.writeTranscript(retryTranscript, 10)
+  const reopened = await harness.openAtRest()
+  expect(reopened.journal.cursor()).toEqual(before)
+  const messages = async () =>
+    (await harness.readItems(reopened.journal)).flatMap((item) =>
+      item.body.kind === 'message'
+        ? [
+            `${item.body.role}:${item.body.blocks
+              .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+              .join('\n')}`
+          ]
+        : []
+    )
+  expect(await messages()).toEqual([
+    'user:Inspect the build',
+    'user:Inspect the build',
+    'assistant:The build passes.'
+  ])
+  expect(
+    (await harness.readItems(reopened.journal)).filter((item) => item.body.kind === 'tool-call')
+  ).toHaveLength(1)
+
+  await harness.writeTranscript(
+    [
+      ...retryTranscript,
+      transcriptLine(2, 'user', 'Check the tests too'),
+      transcriptLine(3, 'assistant', 'The tests pass.')
+    ],
+    20
+  )
+  await harness.refreshAtRest(reopened)
+  expect(await messages()).toEqual([
+    'user:Inspect the build',
+    'user:Inspect the build',
+    'assistant:The build passes.',
+    'user:Check the tests too',
+    'assistant:The tests pass.'
+  ])
+
+  // A transcript that really kept only the failed prompt does not contain the retry's reply.
+  await harness.writeTranscript([transcriptLine(0, 'user', 'Inspect the build')], 30)
+  await harness.refreshAtRest(reopened)
+  expect(await messages()).toEqual(['user:Inspect the build'])
+  expect(
+    (await harness.readItems(reopened.journal)).filter((item) => item.body.kind === 'tool-call')
+  ).toHaveLength(0)
+})

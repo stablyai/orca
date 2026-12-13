@@ -23,11 +23,9 @@ import {
   revalidateAntigravitySourceStamp
 } from './antigravity-transcript-source-discovery'
 import { planNormalizedAntigravityUserSteps } from './antigravity-transcript-prompt-digests'
-import {
-  findAntigravityReconcileMatchedPrefix,
-  withoutUnrecordedAntigravitySteers
-} from './antigravity-transcript-turn-matching'
+import { findAntigravityReconcileMatchedPrefix } from './antigravity-transcript-turn-matching'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
+import { alignAntigravityJournalAttempts } from './antigravity-transcript-attempt-alignment'
 
 const RECONCILE_CONCURRENCY = new PrioritySemaphore(4)
 const TOTAL_DEADLINE_MS = 10_000
@@ -216,7 +214,7 @@ async function runReconcile(
         if (read.turns.length === 0) {
           return null
         }
-        const journalTurns = withoutUnrecordedAntigravitySteers(baseline.journalTurns, read.turns)
+        const journalTurns = alignAntigravityJournalAttempts(baseline.journalTurns, read.turns)
         const matchedPrefix = findAntigravityReconcileMatchedPrefix(journalTurns, read.turns)
         let normalizePlans: Awaited<ReturnType<typeof planNormalizedAntigravityUserSteps>>
         try {

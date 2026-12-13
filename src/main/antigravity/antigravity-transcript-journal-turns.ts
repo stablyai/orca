@@ -15,33 +15,11 @@ import {
   type PositionedJournalItem
 } from './antigravity-transcript-turn-matching'
 
+import type { CompactRootJournalItem } from './antigravity-transcript-journal-types'
+
 const ITEMS_PER_YIELD = 256
 
-export type CompactRootJournalItem =
-  | {
-      kind: 'turn'
-      itemId: string
-      sequence: number
-      sequenceIndex: number
-      turnId: string
-      userItemId?: string
-      commandTurn: boolean
-      ownership: 'own' | 'foreign' | 'minted'
-    }
-  | {
-      kind: 'message'
-      itemId: string
-      sequence: number
-      sequenceIndex: number
-      role: 'user' | 'assistant'
-      text: string
-      hasNonText: boolean
-      command: boolean
-      scopedTurnId?: string
-      ownLegacyStep: boolean
-      foreignLegacyItem: boolean
-      orcaClientMessageId?: string
-    }
+export type { CompactRootJournalItem } from './antigravity-transcript-journal-types'
 
 type CompactTurnItem = Extract<CompactRootJournalItem, { kind: 'turn' }>
 
@@ -58,6 +36,7 @@ type JournalTurnBuilder = {
   sentMidTurn?: boolean
   answeredSteer?: boolean
   notAnswered?: boolean
+  failedWithoutProviderTurn?: boolean
 }
 
 function isFoldableSelfOpenedTurn(
@@ -224,7 +203,8 @@ export async function buildAntigravityJournalTurns(input: {
           scopedCandidate.userItemId !== scopedCandidate.itemId &&
           scopedCandidate.userItemId !== item.itemId,
         answeredSteer: input.answeredSteerSubmissionIds?.has(item.itemId) === true,
-        notAnswered: input.notAnsweredSubmissionIds?.has(item.itemId) === true
+        notAnswered: input.notAnsweredSubmissionIds?.has(item.itemId) === true,
+        failedWithoutProviderTurn: associated?.failedWithoutProviderTurn === true
       }
       builders.push(entry)
       if (associated) {
@@ -306,6 +286,7 @@ export async function buildAntigravityJournalTurns(input: {
           startPosition: entry.startPosition,
           endPosition: entry.endPosition,
           turnItemIds: entry.turnItemIds,
+          unansweredFailedAttempt: !hasAssistText && entry.failedWithoutProviderTurn === true,
           unansweredSteer:
             !hasAssistText &&
             (entry.notAnswered === true ||
