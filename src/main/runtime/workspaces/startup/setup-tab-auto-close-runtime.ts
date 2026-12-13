@@ -1,9 +1,4 @@
-import { OrcaRuntimeWithClosedTabReopen } from '../../session-tabs/reopen/closed-tab-reopen-runtime'
-import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type {
-  LayoutCommandRunOptions,
-  WindowLayoutCommand
-} from '../../terminal/layout/runtime-layout-apply'
+import { OrcaRuntimeWithWindowOwnership } from '../../window-ownership/orca-runtime-window-ownership'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { closeInMainLayout } from '../../session-tabs/layout/main-layout-close-command'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -11,12 +6,7 @@ import { SetupTabAutoClose } from './setup-tab-auto-close'
 import { closeFinishedSetupTab } from './setup-tab-close'
 
 /** Closes a Setup tab whose setup ended with exit 0, in whichever layout owner holds the workspace. */
-export abstract class OrcaRuntimeWithSetupTabAutoClose extends OrcaRuntimeWithClosedTabReopen {
-  abstract override applyLayoutCommand(
-    command: WindowLayoutCommand,
-    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility'>
-  ): Promise<LayoutApplyReply>
-
+export abstract class OrcaRuntimeWithSetupTabAutoClose extends OrcaRuntimeWithWindowOwnership {
   protected readonly setupTabAutoClose = new SetupTabAutoClose({
     isEnabled: () => this.isSetupTabAutoCloseEnabled(),
     subscribeToData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener),
@@ -31,21 +21,21 @@ export abstract class OrcaRuntimeWithSetupTabAutoClose extends OrcaRuntimeWithCl
   })
 
   /** A terminal in a workspace whose host handed its Setup token to the renderer may be that Setup. */
-  override registerPty(...args: Parameters<OrcaRuntimeWithClosedTabReopen['registerPty']>): void {
+  override registerPty(...args: Parameters<OrcaRuntimeWithWindowOwnership['registerPty']>): void {
     super.registerPty(...args)
     this.setupTabAutoClose.adoptRegisteredPty(args[0], args[1])
   }
 
   override noteTerminalSpawnCommit(
-    ...args: Parameters<OrcaRuntimeWithClosedTabReopen['noteTerminalSpawnCommit']>
+    ...args: Parameters<OrcaRuntimeWithWindowOwnership['noteTerminalSpawnCommit']>
   ): void {
     super.noteTerminalSpawnCommit(...args)
     this.setupTabAutoClose.noteSpawnCommitted(args[0].id)
   }
 
   override onPtyExit(
-    ...args: Parameters<OrcaRuntimeWithClosedTabReopen['onPtyExit']>
-  ): ReturnType<OrcaRuntimeWithClosedTabReopen['onPtyExit']> {
+    ...args: Parameters<OrcaRuntimeWithWindowOwnership['onPtyExit']>
+  ): ReturnType<OrcaRuntimeWithWindowOwnership['onPtyExit']> {
     const [ptyId, , exitIncarnationId] = args
     const candidate = this.pendingPtyRegistrationIncarnations.has(ptyId)
       ? this.pendingPtyRegistrationIncarnations.get(ptyId)?.incarnationId

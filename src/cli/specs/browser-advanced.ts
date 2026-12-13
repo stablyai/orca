@@ -58,10 +58,11 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
   ...BROWSER_COOKIE_IMPORT_SPECS,
   {
     path: ['viewport'],
-    summary: 'Set browser viewport size',
+    summary: 'Set browser viewport size; it holds across loads and pane resizes until --reset',
     usage:
-      'orca viewport --width <w> --height <h> [--scale <n>] [--mobile] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'width', 'height', 'scale', 'mobile', 'worktree']
+      'orca viewport (--width <w> --height <h> [--scale <n>] [--mobile] | --reset) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'width', 'height', 'scale', 'mobile', 'reset', 'worktree'],
+    booleanFlags: ['reset']
   },
   {
     path: ['geolocation'],

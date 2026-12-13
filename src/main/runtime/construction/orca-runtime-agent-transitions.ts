@@ -163,7 +163,6 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
 
   onChatMessageAdmitted(message: AdmittedMessage): void {
     this.externalConversations.current()?.messageAdmitted(message)
-    this.externalConversations.slackMirror()?.admitted(message)
   }
 
   /** Posts the owner's Orca-typed messages to their bot chats' Slack threads; null without a store. */

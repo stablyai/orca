@@ -1,5 +1,6 @@
 // Direct 1:1 appId -> botId router, Who-can-ask authorization, 1/hr notice cap, and card callbacks.
-import { botMemberSource, type Bot } from '../../shared/bot-types'
+import { localSenderRole } from '../external-conversations/local-connector-admission'
+import type { Bot } from '../../shared/bot-types'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkString } from './lark-http-transport'
 import { extractLarkMessageText, parseLarkConversationExternalId } from './lark-message-text'
@@ -25,7 +26,7 @@ export type {
 export { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 
 const NOTICE_COOLDOWN_MS = 60 * 60 * 1_000
-const UNSUPPORTED_MESSAGE_NOTICE = "I can't read attachments here. Please paste the text."
+const UNSUPPORTED_MESSAGE_NOTICE = "Attachments can't be read here. Paste the text instead."
 const MAX_TEAMMATE_CONTEXT_LINES = 20
 export {
   DEFAULT_PAIRING_CODE_TTL_MS,
@@ -214,13 +215,7 @@ export class LarkRouter {
     bot: Bot,
     openId: string
   ): 'owner' | 'member' | null {
-    if (app.ownerOpenId && openId === app.ownerOpenId) {
-      return 'owner'
-    }
-    const allowed = bot.members.some(
-      (m) => botMemberSource(m) === 'lark' && m.id === openId && m.workspaceId === app.appId
-    )
-    return allowed ? 'member' : null
+    return localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, openId)
   }
 
   private async tryManualOwnerPairing(
@@ -293,6 +288,6 @@ export class LarkRouter {
       return
     }
     this.noticeCooldown.set(key, now)
-    await this.deps.sendNotice(app, event, text)
+    await this.deps.sendNotice(app, event, text, kind)
   }
 }

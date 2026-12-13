@@ -54,8 +54,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Per-host value is host override ?? client default, keyed by ExecutionHostId. */
   hostSettingOverrides?: Partial<Record<ExecutionHostId, HostSettingOverrides>>
   nestWorkspaces: boolean
-  /** Opt-in: a Setup tab that finishes with exit 0 closes itself unless the user typed in it or it is pinned or alone. */
-  autoCloseSetupTerminalOnSuccess?: boolean
   workspaceDirHistory?: OrcaWorkspaceLayout[]
   refreshLocalBaseRefOnWorktreeCreate: boolean
   /** Permanently dismisses the suggestion to enable local base refresh. */
@@ -84,6 +82,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   editorInlineBlame: boolean
   /** Defaults on for profiles saved before file-editor wrapping became configurable. */
   editorWordWrap?: boolean
+  /** Fetch remote JSON schemas and SchemaStore filename mappings for JSON/JSONC validation. */
+  editorRemoteJsonSchemas?: boolean
   /** Persisted opt-out for browser spellcheck noise in rich Markdown editing surfaces. */
   richMarkdownSpellcheckEnabled?: boolean
   /** View newly opened Markdown files start in (see markdown-default-view-mode.ts); absent = Rich. */

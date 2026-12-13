@@ -1,15 +1,12 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { filterRecord, omitStoredFields, withoutKey } from '../persistence/stored-record-fields'
-import { canReplacePreviewContentType, partitionPinnedTabOrder } from '../tab-groups/tab-order'
+import { partitionPinnedTabOrder } from '../tab-groups/tab-order'
 import { getNextTerminalOrdinal } from '../terminal-topology/terminal-tab-ordinal'
 import { layoutContainsLeafId } from '../terminal-topology/terminal-pane-tree'
-import {
-  editorTabShowsFile,
-  keptAfterEditorClose
-} from '../editor-tabs/workspace-layout-editor-tab-file'
+import { keptAfterEditorClose } from '../editor-tabs/workspace-layout-editor-tab-file'
 import {
   applied,
   boundPtyIds,
+  boundStoppedPtys,
   workspaceOrEmpty,
   findTab,
   findTerminal,
@@ -17,18 +14,17 @@ import {
   placeNewTab,
   refuse,
   updateTab,
-  type Applied,
-  type TabPlacement
+  type Applied
 } from './workspace-layout-command-steps'
 import type {
   CommandOf,
   LayoutCommandResult,
-  LayoutContext
+  LayoutContext,
+  LayoutStoppedPty
 } from '../workspace-layout-command-types'
 import {
   paneKeyOf,
   type LayoutClosedTab,
-  type LayoutContentTab,
   type LayoutTab,
   type LayoutTerminalTab,
   type WorkspaceLayout,
@@ -110,10 +106,8 @@ export function closeTab(
     next = {
       ...next,
       editorFiles: next.editorFiles.filter(
-        // Why the switch: shipped builds close through this code too.
-        ORCA_LAYOUT_OWNER_IS_MAIN
-          ? keptAfterEditorClose(workspace, next, tab.entityId)
-          : (file) => !editorTabShowsFile(tab.entityId, file, next.worktreeId)
+        // Keep dropped tabs in the closed-tab list.
+        keptAfterEditorClose(workspace, next, tab.entityId)
       )
     }
   }
@@ -136,6 +130,7 @@ export function closeTabs(
   const recorded: string[] = []
   const refused: RefusedClose[] = []
   const stopPtyIds: string[] = []
+  const stoppedPtys: LayoutStoppedPty[] = []
   for (const tabId of command.tabIds) {
     const tab = findTab(next.workspaces[command.workspace]!, tabId)
     if (!tab) {
@@ -155,7 +150,9 @@ export function closeTabs(
       refused.push({ tabId, code: 'editor_tab_has_unsaved_draft' })
       continue
     }
-    stopPtyIds.push(...boundPtyIds(next.workspaces[command.workspace]!, tab))
+    const workspace = next.workspaces[command.workspace]!
+    stopPtyIds.push(...boundPtyIds(workspace, tab))
+    stoppedPtys.push(...boundStoppedPtys(workspace, tab))
     next = closeTab(next, command.workspace, tabId)
     closed.push(tabId)
     if (tab.kind === 'terminal') {
@@ -168,7 +165,11 @@ export function closeTabs(
       closedAt: context.now()
     })
   }
-  return applied(next, { closed, refused }, { stopPtyIds })
+  return applied(
+    next,
+    { closed, refused },
+    { stopPtyIds, ...(stoppedPtys.length ? { stoppedPtys } : {}) }
+  )
 }
 
 /** A finished Setup closes only while it is one unpinned pane and the workspace keeps another tab. */
@@ -252,66 +253,4 @@ export function setChatPane(
   })
 }
 
-export function promotePreviewTab(
-  model: WorkspaceLayoutModel,
-  command: CommandOf<'promotePreviewTab'>
-): Applied {
-  const tab = findTab(model.workspaces[command.workspace]!, command.tabId)
-  if (!tab) {
-    return refuse('tab_not_found')
-  }
-  const promoted = { ...tab }
-  delete promoted.isPreview
-  return updateTab(model, command.workspace, promoted)
-}
-
-/** Place the new tab before closing its compatible preview so the group survives. Refuse the preview close normally for unsaved drafts, retaining both tabs. */
-export function placeContentTab(
-  model: WorkspaceLayoutModel,
-  key: string,
-  tab: LayoutContentTab,
-  placement: TabPlacement & { dirtyTabIds?: string[] },
-  context: LayoutContext
-): { model: WorkspaceLayoutModel; refused: RefusedClose[] } {
-  const workspace = workspaceOrEmpty(model, key)
-  // A host's open names no group; a window's names one from main's own frame.
-  const group =
-    workspace.groups.find((entry) => entry.id === placement.groupId) ?? workspace.groups[0]
-  const preview = tab.isPreview
-    ? workspace.tabs.find(
-        (entry) =>
-          entry.isPreview &&
-          (!context.visibility || context.visibility(entry)) &&
-          group?.tabOrder.includes(entry.id) &&
-          canReplacePreviewContentType(tab.kind, entry.kind)
-      )
-    : undefined
-  const placed = withWorkspace(
-    model,
-    key,
-    placeNewTab(
-      workspace,
-      key,
-      tab,
-      {
-        groupId: group?.id ?? placement.groupId,
-        afterTabId: placement.afterTabId,
-        index: placement.index
-      },
-      context,
-      preview && !placement.dirtyTabIds?.includes(preview.id) ? preview.id : undefined
-    )
-  )
-  if (!preview) {
-    return { model: placed, refused: [] }
-  }
-  const closing = closeTabs(placed, {
-    type: 'closeTabs',
-    workspace: key,
-    tabIds: [preview.id],
-    dirtyTabIds: placement.dirtyTabIds
-  })
-  return closing.ok
-    ? { model: closing.model, refused: closing.result.refused ?? [] }
-    : { model: placed, refused: [] }
-}
+export { placeContentTab, promotePreviewTab } from './workspace-layout-content-tab-placement'

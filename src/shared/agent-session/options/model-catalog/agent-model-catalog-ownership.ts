@@ -18,6 +18,8 @@ export function keepsRicherAgentModelListing(agent: string): boolean {
   return agent === 'antigravity'
 }
 
+export const EXPIRING_AGENT_MODEL_LISTING_TTL_MS = 15 * 60_000
+
 /** OpenCode providers and Codex's account model list change their advertised models without
  *  touching any local config file, so their listings expire on a clock. opencode2 is the same CLI
  *  under its 2.x alias. */

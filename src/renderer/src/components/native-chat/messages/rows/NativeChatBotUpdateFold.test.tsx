@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { FoldedIconStack, FoldedMailIconStack } from './NativeChatFoldedMailIcons'
-import { nativeChatBotUpdateLine } from './native-chat-bot-update-line'
+import { nativeChatBotUpdateLine } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 import { useNativeChatCalmFoldHead } from './use-native-chat-calm-fold-head'
 
