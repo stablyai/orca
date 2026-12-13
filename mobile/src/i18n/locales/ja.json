@@ -4493,7 +4493,7 @@
     "workerAutoClose": {
       "badge": "ワーカー",
       "badgeTooltip": "オーケストレーションワーカー",
-      "keepOpen": "開いたまま",
+      "keepOpen": "閉じない",
       "running": "完了2分後に閉じる",
       "finished": "{{countdown}}後に閉じる"
     },
