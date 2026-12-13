@@ -14,6 +14,7 @@ import {
   type StoreDomains,
   type StoreDomainOperations
 } from './store-domain-composition'
+import type { ReadonlyAutomationRun } from '../../../shared/automations/history/automation-run'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
@@ -22,6 +23,7 @@ import { trackIndexedWorktreeMetaRecord } from './worktree-metadata/worktree-met
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
+import { enqueuePrimaryStateOperation } from './profile-writing/primary-state-writes'
 import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
 import { initializeLoadedDurableSessionDomains } from './profile-writing/primary-state-write-runtime'
 import {
@@ -209,6 +211,16 @@ export class Store {
     }
   }
 
+  verifyPersistedRevision(): Promise<void> {
+    return enqueuePrimaryStateOperation(this, async () => {
+      const authority = this.runtime.profileStateAuthority
+      if (!authority?.assertCurrentRevision || this.runtime.writesFrozen) {
+        throw new Error('Profile revision unavailable')
+      }
+      await authority.assertCurrentRevision()
+    })
+  }
+
   peekWorktreeMetaForHost(
     worktreeId: string,
     executionHostId: ExecutionHostId
@@ -229,6 +241,11 @@ export class Store {
       throw new Error('SQLite profile-state quarantine is unavailable')
     }
     return authority.quarantineDatabase(quarantineRoot, reason)
+  }
+
+  /** Unsorted internal view. Run writes replace the array, so identity tracks history changes. */
+  getAutomationRunsSnapshot(): readonly ReadonlyAutomationRun[] {
+    return this.runtime.state.automationRuns
   }
 
   isAutomationStorageUnverified(): boolean {
