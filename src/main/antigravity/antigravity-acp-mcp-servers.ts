@@ -8,6 +8,7 @@ import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { thisAppOrcaCliLauncher } from '../cli/launchers/this-app-orca-cli-launcher'
 import { cmdShimArgument } from '../bots/bot-tools-claude'
 import { relayToolPath } from '../bots/tool-relay/bot-tool-relay-grants'
+import { isStdioMcpServer } from '../acp/launch/acp-mcp-server'
 
 const STDIO_BRIDGE_ARGS = ['mcp', 'stdio-bridge'] as const
 const MCP_STDIO_TARGET_ENV = 'ORCA_MCP_STDIO_TARGET'
@@ -47,9 +48,6 @@ export function encodeStdioTargetEnv(
   return entries
 }
 
-const isStdioServer = (server: McpServer): server is Extract<McpServer, { command: string }> =>
-  'command' in server
-
 const isUrlServer = (server: McpServer): server is Extract<McpServer, { type: 'http' | 'sse' }> =>
   'type' in server && (server.type === 'http' || server.type === 'sse')
 
@@ -77,7 +75,7 @@ function loopbackRelayPath(url: string): string | null {
 
 /** Stable config identity for scoping: excludes ephemeral loopback relay port and bearer token. */
 function stableAntigravityMcpIdentity(server: McpServer): unknown {
-  if (isStdioServer(server)) {
+  if (isStdioMcpServer(server)) {
     return {
       kind: 'stdio',
       command: server.command,
@@ -152,7 +150,7 @@ export async function wrapAntigravityAcpMcpServers(
     return servers
   }
   const scoped = scopeAntigravityAcpMcpServers(agent, servers, { botId: options.botId ?? null })
-  if (!scoped.some(isStdioServer)) {
+  if (!scoped.some(isStdioMcpServer)) {
     return scoped
   }
   let launcher = options.launcher
@@ -173,7 +171,7 @@ export async function wrapAntigravityAcpMcpServers(
   const viaCmd =
     (options.platform ?? process.platform) === 'win32' && /\.(cmd|bat)$/i.test(launcher)
   return scoped.map((server) => {
-    if (!isStdioServer(server)) {
+    if (!isStdioMcpServer(server)) {
       return server
     }
     const payload = JSON.stringify({

@@ -9,6 +9,8 @@ export const ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS = ANTIGRAVITY_KEYCHAIN_PROMPT
 export type AntigravityAccountSummary = {
   id: string
   email: string | null
+  /** The name the user gave this account; the email stays its sign-in identity. */
+  displayName?: string
   subject: string | null
   authMethod: string
   createdAt: number
@@ -51,6 +53,9 @@ export type AntigravityAccountState = {
   agyInstalled?: boolean
   /** Host only: new chats run on agy, which isn't signed in yet. Absent from older hosts and WSL. */
   chatAgySignedOut?: boolean
+  /** Host only: agy signs in from the login `agy login` keeps apart in the macOS keychain, which
+   *  Orca can't read, save or switch; `currentAccount` is null with it. */
+  agyUnifiedLogin?: true
   /** Where new Google-account chats run, as the route answered: agy, or Orca's server sign-in.
    *  Absent when the saved method isn't Google account, the route didn't answer in time, on older
    *  hosts and on WSL; Settings shows the Google sign-in choice only where it is present. */
@@ -89,6 +94,8 @@ export type AntigravityChatSignInState = {
   /** agy launched the browser on this host; only a local desktop client skips opening `url`. */
   hostOpenedBrowser?: true
   error?: string
+  /** Set when `error` is Orca's own HOST_COPY text; absent from older hosts. */
+  errorCode?: string
 }
 
 /** The server's latest answer on this host: a chat session started, or it asked to sign in.
@@ -101,6 +108,9 @@ export type AntigravityChatSignInStatus = {
   auth: AntigravityChatAuth
   /** The latest flow; an ended one stays readable until the next starts. */
   flow: AntigravityChatSignInState | null
+  /** Monotonic count of credential removals (e.g. API-key clear, external logout) that refresh
+   *  detection and catalogs without counting as a sign-in. Absent on older hosts. */
+  invalidation?: number
 }
 
 /** A live agy in one of the host's own terminals, on a saved account other than the selected one. */
@@ -130,6 +140,14 @@ export type AntigravityAccountSelectResult = AntigravityAccountState & {
 export type AntigravityAccountTarget = {
   runtime: 'host' | 'wsl'
   wslDistro?: string | null
+}
+
+/** Result of renaming a saved Antigravity account without probing native credentials or chat backends. */
+export type AntigravityAccountRenameResult = {
+  accountId: string
+  displayName: string | null
+  /** WSL only: concrete distro that served the request (resolves "default distro" targets). */
+  resolvedWslDistro?: string
 }
 
 /** Older hosts return only the accepted flow's id. */

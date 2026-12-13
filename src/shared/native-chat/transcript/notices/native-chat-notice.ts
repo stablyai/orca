@@ -1,10 +1,19 @@
 // Shared host/command/plan notice presentation: desktop translates the copy; mobile renders it directly.
 
+import {
+  readAutomaticSwitchMove,
+  type AutomaticSwitchMove
+} from '../../../agent-session/journal/automatic-switch-note'
 import { readClaudeModelFallbackFrame } from './claude-model-fallback'
+import { readCodexModelRerouteFrame } from './codex-model-reroute'
 import {
   readAgentAccountSwitchFrame,
   type AgentAccountSwitchNotice
 } from './agent-account-switch-notice'
+import {
+  readAgentPermissionNextMessageFrame,
+  type AgentPermissionNextMessageNotice
+} from './agent-permission-next-message-notice'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
 import {
   isAgentSessionHostStatusPresentation,
@@ -60,13 +69,16 @@ export type NativeChatNoticeLook =
       toModel?: string
     }
   /** Laid out in columns, so drawn in monospace. */
+  | ({ kind: 'automatic-switch' } & AutomaticSwitchMove)
   | { kind: 'command-output' }
   /** The host's line in the reader's words, drawn faint. */
   | { kind: 'host-status'; presentation: AgentSessionHostStatusPresentation }
   | { kind: 'plan' }
-  | { kind: 'model-fallback'; from: string; to: string }
+  | { kind: 'model-fallback'; provider: 'claude' | 'codex'; from: string; to: string }
   /** A turn finishing on the account it started on, or a chat that couldn't start on the selected one. */
   | ({ kind: 'account-switch' } & AgentAccountSwitchNotice)
+  /** A permission pick that couldn't apply to the running reply and waits for the next message. */
+  | ({ kind: 'permission-next-message' } & AgentPermissionNextMessageNotice)
   /** Faint, as a system row with no notice of its own is. */
   | { kind: 'aside' }
   | {
@@ -96,7 +108,11 @@ export function nativeChatNoticeBlock(
   )
 }
 
-export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoticeLook {
+/** `messageId` is the row's journal item id; an Orca automatic-switch move reads from it. */
+export function nativeChatNoticeLook(
+  block: NativeChatTextBlock,
+  messageId?: string
+): NativeChatNoticeLook {
   const { presentation } = block
   if (presentation === 'compaction') {
     return { kind: 'compaction', failure: null, ...block.compaction }
@@ -125,6 +141,10 @@ export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoti
       ...(block.harnessSwitch.toModel ? { toModel: block.harnessSwitch.toModel } : {})
     }
   }
+  const move = readAutomaticSwitchMove(messageId, block.text)
+  if (move) {
+    return { kind: 'automatic-switch', ...move }
+  }
   if (presentation === 'command-output') {
     return { kind: 'command-output' }
   }
@@ -144,15 +164,20 @@ export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoti
   if (presentation === AGENT_SESSION_ORCA_STOP_PRESENTATION) {
     return { kind: 'line', tone: 'notice' }
   }
-  const modelFallback =
+  if (
     !block.failure &&
     !block.orcaStop &&
     (presentation === undefined || presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION) &&
     (block.tone === undefined || block.tone === 'notice')
-      ? readClaudeModelFallbackFrame(block.providerFrame)
-      : null
-  if (modelFallback) {
-    return { kind: 'model-fallback', ...modelFallback }
+  ) {
+    const modelFallback = readClaudeModelFallbackFrame(block.providerFrame)
+    if (modelFallback) {
+      return { kind: 'model-fallback', provider: 'claude', ...modelFallback }
+    }
+    const codexReroute = readCodexModelRerouteFrame(block.providerFrame)
+    if (codexReroute) {
+      return { kind: 'model-fallback', provider: 'codex', ...codexReroute }
+    }
   }
   const accountSwitch =
     presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION && !block.failure
@@ -160,6 +185,13 @@ export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoti
       : null
   if (accountSwitch) {
     return { kind: 'account-switch', ...accountSwitch }
+  }
+  const permissionNextMessage =
+    presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION && !block.failure
+      ? readAgentPermissionNextMessageFrame(block.providerFrame)
+      : null
+  if (permissionNextMessage) {
+    return { kind: 'permission-next-message', ...permissionNextMessage }
   }
   // Declared notification kinds select disclosure; prose and nested failures do not.
   if (presentation === undefined && !block.failure && !block.orcaStop) {

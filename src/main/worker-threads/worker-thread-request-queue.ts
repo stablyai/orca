@@ -1,46 +1,15 @@
 import { LazyWorkerThreadHost } from './lazy-worker-thread-host'
-import type { WorkerRequestTransport, WorkerThreadFactory } from './worker-thread-transport'
+import type {
+  WorkerQueueOwnerFailures as OwnerFailures,
+  WorkerQueuePendingCall as PendingCall,
+  WorkerThreadRequestOwner,
+  WorkerThreadRequestQueueOptions
+} from './worker-thread-transport'
 import { UTILITY_WORKER_HOST_PAUSED } from '../utility-worker-host/utility-worker-host-protocol'
 
+export type { WorkerThreadRequestOwner, WorkerThreadRequestQueueOptions }
+
 /** Serialize worker calls; failures must never move their work onto the main thread. */
-
-export type WorkerThreadRequestQueueOptions<TRequest> = {
-  factory: WorkerThreadFactory
-  idleTeardownMs: number
-  /** Consecutive deaths after which the remaining queue is failed rather than respawned. */
-  maxConsecutiveDeaths: number
-  /** Omit for an unbounded queue. */
-  queueCap?: { maxQueuedCalls: number; describeFull: (request: TRequest) => string }
-  /** Progress messages restart the active call deadline without settling it. */
-  isProgress?: (message: { id: number }) => boolean
-  createUnavailableError: (message: string) => Error
-  describeTimeout: (timeoutMs: number) => string
-  describeExit: (code: number) => string
-  describeCrashLoop: (lastError: string) => string
-  /** Called only on the first spawn failure. */
-  onUnavailable: (error: unknown) => void
-  /** Refuse new work until the terminated worker exits; native calls can delay its exit. */
-  awaitRetirement?: boolean
-}
-
-export type WorkerThreadRequestOwner = { readonly signal: AbortSignal }
-
-type OwnerFailures = { consecutiveDeaths: number; refused: Error | null }
-
-type PendingCall<TRequest, TResponse> = {
-  request: TRequest
-  timeoutMs: number
-  resolve: (value: TResponse) => void
-  reject: (error: Error) => void
-  timer: NodeJS.Timeout | null
-  signal?: AbortSignal
-  owner?: WorkerThreadRequestOwner
-  /** An abort only withdraws the call while it waits; a running one finishes, so no thread retires. */
-  abortWhileQueuedOnly?: boolean
-  /** Send only if this exact worker instance is still live; never spawn a replacement. */
-  targetWorker?: WorkerRequestTransport
-  cleanupAbort: () => void
-}
 
 export class WorkerThreadRequestQueue<
   TRequest extends { id: number },
@@ -109,6 +78,7 @@ export class WorkerThreadRequestQueue<
       const call: PendingCall<TRequest, TResponse> = {
         request,
         timeoutMs,
+        deadlineAt: this.options.deadlineIncludesQueue ? Date.now() + timeoutMs : undefined,
         resolve,
         reject,
         timer: null,
@@ -131,6 +101,17 @@ export class WorkerThreadRequestQueue<
         this.afterSettle()
       }
       signal?.addEventListener('abort', abort, { once: true })
+      if (call.deadlineAt !== undefined) {
+        call.timer = setTimeout(() => {
+          if (this.active === call || !this.queue.includes(call)) {
+            return
+          }
+          this.queue = this.queue.filter((queued) => queued !== call)
+          this.settle(call, () => reject(new Error(this.options.describeTimeout(call.timeoutMs))))
+          this.afterSettle()
+        }, timeoutMs)
+        call.timer.unref?.()
+      }
       this.queue.push(call)
       this.pump()
     })
@@ -169,6 +150,13 @@ export class WorkerThreadRequestQueue<
         )
         continue
       }
+      if (head.deadlineAt !== undefined && head.deadlineAt <= Date.now()) {
+        this.queue.shift()
+        this.settle(head, () =>
+          head.reject(new Error(this.options.describeTimeout(head.timeoutMs)))
+        )
+        continue
+      }
       if (head.targetWorker && this.host.current !== head.targetWorker) {
         this.queue.shift()
         this.settle(head, () => head.reject(new Error('Worker is not running')))
@@ -193,7 +181,12 @@ export class WorkerThreadRequestQueue<
     this.host.clearIdleTimer()
     this.armDeadline(call)
     try {
-      worker.postMessage(call.request)
+      const transfer = this.options.getTransferList?.(call.request)
+      if (transfer && transfer.length > 0) {
+        worker.postMessage(call.request, transfer)
+      } else {
+        worker.postMessage(call.request)
+      }
     } catch (error) {
       this.onWorkerFault(error instanceof Error ? error : new Error(String(error)))
     }
@@ -203,7 +196,9 @@ export class WorkerThreadRequestQueue<
     if (call.timer) {
       clearTimeout(call.timer)
     }
-    call.timer = setTimeout(() => this.onTimeout(call), call.timeoutMs)
+    const delayMs =
+      call.deadlineAt !== undefined ? Math.max(1, call.deadlineAt - Date.now()) : call.timeoutMs
+    call.timer = setTimeout(() => this.onTimeout(call), delayMs)
     call.timer.unref?.()
   }
 
@@ -213,7 +208,11 @@ export class WorkerThreadRequestQueue<
       return
     }
     if (this.options.isProgress?.(response)) {
-      this.armDeadline(call)
+      if (call.deadlineAt === undefined) {
+        this.armDeadline(call)
+      } else if (call.deadlineAt <= Date.now()) {
+        this.onTimeout(call)
+      }
       return
     }
     if (call.owner) {

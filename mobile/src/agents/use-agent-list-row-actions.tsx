@@ -9,6 +9,7 @@ import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import type { HostProfile } from '../host-catalog/host-profile'
 import type { AgentActivityChange, AgentListRow } from './agent-list-rows'
 import type { AgentListRowHandlers } from './MobileAgentListRows'
+import { useAgentListReadGrace } from './agent-list-read-grace'
 import type { AgentActivityFailure } from './use-agent-activity-writes'
 /**
  * Tap opens the agent's tab and marks it read; long-press offers it, its workspace, its title and
@@ -20,9 +21,9 @@ export function useAgentListRowActions(
   applyActivity: (
     rows: readonly AgentListRow[],
     change: AgentActivityChange
-  ) => Promise<AgentActivityFailure[]>,
-  markRead: (rowKey: string) => void
+  ) => Promise<AgentActivityFailure[]>
 ) {
+  const { markRead, data: readGrace } = useAgentListReadGrace()
   const t = useMobileTranslation()
   const openMobileSession = useOpenMobileSession()
   const clipboard = useClipboardWriter()
@@ -70,7 +71,6 @@ export function useAgentListRowActions(
         // Like desktop opening a pane; a refusal here isn't worth interrupting the open.
         if (row.unread) {
           void applyActivity([row], { unread: false })
-          // Mark as gracefully read for the 5-minute grace period
           markRead(row.key)
         }
         open(row, true)
@@ -161,5 +161,5 @@ export function useAgentListRowActions(
       <TransientToast message={message} bottomInset={toastBottomInset} />
     </>
   )
-  return { handlers, sheet }
+  return { handlers, sheet, readGrace }
 }

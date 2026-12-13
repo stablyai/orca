@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   getGitHubLandingQuery,
   normalizeGitHubTaskPreset,
-  resolveGitHubLandingPreset
+  resolveGitHubLandingPreset,
+  scopeGitHubTaskSearch
 } from './task-github-search'
+import { parseTaskQuery } from './task-query'
 import { getTaskPresetQuery } from './task-preset-query'
 
 describe('getGitHubLandingQuery', () => {
@@ -28,5 +30,17 @@ describe('persisted preset ids outside the enum', () => {
     expect(getTaskPresetQuery(resolveGitHubLandingPreset(unknown, 'issues'))).toBe(
       'is:issue is:open'
     )
+  })
+})
+
+describe('scopeGitHubTaskSearch', () => {
+  it('treats GitHub type:pr and type:issue as the same scope as is:pr and is:issue', () => {
+    expect(parseTaskQuery(scopeGitHubTaskSearch('type:pr fix', 'issues'))).toEqual(
+      parseTaskQuery(scopeGitHubTaskSearch('is:pr fix', 'issues'))
+    )
+    expect(parseTaskQuery(scopeGitHubTaskSearch('type:issue bug', 'prs'))).toEqual(
+      parseTaskQuery(scopeGitHubTaskSearch('is:issue bug', 'prs'))
+    )
+    expect(scopeGitHubTaskSearch('type:Bug crash', 'prs')).toBe('is:pr type:Bug crash')
   })
 })

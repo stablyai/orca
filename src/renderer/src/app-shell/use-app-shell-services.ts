@@ -4,6 +4,7 @@ import { useIpcEvents } from '../hooks/useIpcEvents'
 import { useReadOnScreenAttention } from '../attention/useReadOnScreenAttention'
 import { useAppMenuPaste } from '../hooks/clipboard/menu/useAppMenuPaste'
 import { useAppMenuSelectionActions } from '../hooks/app-commands/useAppMenuSelectionActions'
+import { useMouseHistoryButtons } from '../hooks/app-commands/mouse-history-buttons'
 import { useLargeTextControlPaste } from '../hooks/text-input/paste/useLargeTextControlPaste'
 import {
   resolvePrimarySelectionMiddleClickPaste,
@@ -12,6 +13,7 @@ import {
 import { useRadixBodyPointerEventsRecovery } from './useRadixBodyPointerEventsRecovery'
 import { useOsc52ClipboardDefaultOnNotice } from '../components/terminal-pane/clipboard/osc52-clipboard-default-on-notice'
 import { useWindowsTerminalFontWeightNotice } from '../components/terminal-pane/appearance/windows-terminal-font-weight-notice'
+import { useTerminalAttentionDeprecationNotice } from '../components/terminal-pane/attention-deprecation/terminal-attention-deprecation-notice'
 import { useLocalStructuredSessionTabsSync } from '../runtime/local-structured-session-tabs-sync/use-local-structured-session-tabs-sync'
 import { useTeammateViewLifetime } from '../runtime/teammate-view/teammate-view-lifetime'
 import { useHostStructuredAgentsSync } from '../runtime/native-chat/agent-catalogs/host-structured-agents-sync'
@@ -54,10 +56,12 @@ export function useAppShellServices(): void {
   useReadOnScreenAttention()
   useAppMenuPaste()
   useAppMenuSelectionActions()
+  useMouseHistoryButtons()
   useLargeTextControlPaste()
   usePrimarySelectionPaste(primarySelectionMiddleClickPaste)
   useOsc52ClipboardDefaultOnNotice(persistedUIReady)
   useWindowsTerminalFontWeightNotice(persistedUIReady)
+  useTerminalAttentionDeprecationNotice(persistedUIReady)
   useBrowserIdentityMigrationNotice()
   useBrowserClientHostedDownloadNotices()
   useCodexTerminalServerIsolationNotice()

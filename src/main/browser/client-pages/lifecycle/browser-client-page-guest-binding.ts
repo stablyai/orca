@@ -1,7 +1,7 @@
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 import type { BrowserRoutePageGuestIdentity } from '../../routing/guest-authority/browser-route-page-authority'
 import { resolveTabRegistrationWaiters } from '../../../ipc/browser/browser-tab-registration-wait'
-import { announceRegisteredBrowserExtensionTab } from '../../extensions/tabs-and-windows/browser-extension-tab-lifecycle'
+import { announceRegisteredBrowserExtensionTabIfLoaded } from '../../extensions/browser-extension-runtime-hooks'
 
 export type BrowserClientPageGuestBindingInput = {
   registration: BrowserRoutePageGuestIdentity
@@ -25,7 +25,7 @@ type BrowserClientPageGuestBindingHooks = {
 
 function defaultOnRegistered(browserPageId: string, webContentsId: number): void {
   resolveTabRegistrationWaiters(browserPageId)
-  announceRegisteredBrowserExtensionTab(browserPageId, webContentsId)
+  announceRegisteredBrowserExtensionTabIfLoaded(browserPageId, webContentsId)
 }
 
 export function createBrowserClientPageGuestBinding(

@@ -1,11 +1,12 @@
 import { constants as fsConstants } from 'node:fs'
 import { open, rm, stat, writeFile } from 'node:fs/promises'
-import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
+import path from 'node:path'
 import { fsErrorCode, isAbsentFsError } from './git-checkpoint-attributes-guard'
-import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
+import { readCommitBlob, type CommitTreeEntry } from './git-checkpoint-commit-attributes-io'
+import type { CheckpointGitTarget } from './git-checkpoint-env'
 import { toHostFsPath } from './git-checkpoint-path-containment'
 
-const MAX_CORE_ATTRIBUTES_BYTES = 16 * 1024 * 1024
+export const MAX_CORE_ATTRIBUTES_BYTES = 16 * 1024 * 1024
 const COPY_CHUNK_BYTES = 64 * 1024
 
 function assertRegularAttrFile(
@@ -118,68 +119,61 @@ export async function copyBoundedCoreAttributes(
   }
 }
 
-/** Resolve extra `-c core.attributesFile=...` to union into checkpoint-side tracked filtering so reverse transitions cannot overwrite LFS payloads while never loosening live LFS protection. */
-export async function prepareCheckpointCoreAttributesArgs(input: {
+export async function writeCommitAttributesBlob(input: {
   topTarget: CheckpointGitTarget
-  commitOid: string
-  coreAttrsRelFromTop: string | null
-  inExtraWorktree: boolean
-  longPaths: readonly string[]
+  entry: CommitTreeEntry
   wslDistro: string | undefined
   checkpointCoreAttrsPath: string
-  liveAttrsGitArgs: readonly string[]
-}): Promise<readonly string[]> {
-  if (!input.coreAttrsRelFromTop) {
-    return input.inExtraWorktree ? input.liveAttrsGitArgs : []
-  }
-  const lsResult = await runCheckpointGit(
-    input.topTarget,
-    [
-      '--literal-pathspecs',
-      ...input.longPaths,
-      'ls-tree',
-      '-l',
-      '-z',
-      input.commitOid,
-      '--',
-      input.coreAttrsRelFromTop
-    ],
-    { allowNonZeroExit: true }
-  )
-  if (lsResult.exitCode !== 0) {
-    throw new Error(
-      lsResult.stderr.trim() || 'Could not inspect checkpoint core.attributesFile during restore.'
-    )
-  }
-  const record = lsResult.stdout.split('\0').find((entry) => entry.length > 0)
-  const tab = record ? record.indexOf('\t') : -1
-  if (!record || tab === -1) {
-    return []
-  }
-  const [mode = '', type = '', oid = '', rawSize = ''] = record.slice(0, tab).trim().split(/\s+/)
-  if (
-    (mode !== '100644' && mode !== '100755') ||
-    type !== 'blob' ||
-    !/^[0-9a-f]{40,64}$/.test(oid)
-  ) {
-    return []
-  }
-  const size = Number(rawSize)
+  exemptPaths: Set<string>
+}): Promise<{ gitArgs: readonly string[]; exemptPaths: ReadonlySet<string> }> {
+  const size = Number(input.entry.rawSize)
   if (!Number.isFinite(size) || size < 0 || size > MAX_CORE_ATTRIBUTES_BYTES) {
     throw new Error(
       `Cannot restore checkpoint: checkpoint core.attributesFile exceeds ${MAX_CORE_ATTRIBUTES_BYTES} bytes.`
     )
   }
-  const blob = await gitExecFileAsyncBuffer(['cat-file', 'blob', oid], {
-    cwd: input.topTarget.cwd,
-    ...(input.wslDistro ? { wslDistro: input.wslDistro } : {}),
-    ...(input.topTarget.signal ? { signal: input.topTarget.signal } : {}),
-    ...(input.topTarget.timeoutMs !== undefined ? { timeout: input.topTarget.timeoutMs } : {}),
-    maxBuffer: MAX_CORE_ATTRIBUTES_BYTES + 1024,
-    admissionTier: 'interactive'
-  })
-  await writeFile(toHostFsPath(input.checkpointCoreAttrsPath, input.wslDistro), blob.stdout, {
+  const blob = await readCommitBlob(
+    input.topTarget,
+    input.entry.oid,
+    input.wslDistro,
+    MAX_CORE_ATTRIBUTES_BYTES
+  )
+  await writeFile(toHostFsPath(input.checkpointCoreAttrsPath, input.wslDistro), blob, {
     mode: 0o600
   })
-  return ['-c', `core.attributesFile=${input.checkpointCoreAttrsPath}`]
+  input.exemptPaths.add(input.entry.path)
+  return {
+    gitArgs: ['-c', `core.attributesFile=${input.checkpointCoreAttrsPath}`],
+    exemptPaths: input.exemptPaths
+  }
+}
+
+/** Allocate private per-restore scratch index and attributes snapshot paths with paired host-aware cleanup. */
+export function createRestoreScratchPaths(
+  baseDir: string,
+  token: string,
+  wslDistro: string | undefined
+): {
+  tempIndex: string
+  liveAttrsIndex: string
+  liveCoreAttrsPath: string
+  checkpointCoreAttrsPath: string
+  cleanup: () => Promise<void>
+} {
+  const makePath = (name: string) =>
+    wslDistro ? `/tmp/${name}-${token}` : path.join(baseDir, `${name}-${token}`)
+  const tempIndex = makePath('orca-restore-index')
+  const liveAttrsIndex = makePath('orca-restore-attrs')
+  const liveCoreAttrsPath = makePath('orca-restore-core-attrs')
+  const checkpointCoreAttrsPath = makePath('orca-restore-ckpt-core-attrs')
+  const cleanup = async () => {
+    const host = (filePath: string) => toHostFsPath(filePath, wslDistro)
+    const files = [
+      ...[tempIndex, liveAttrsIndex].flatMap((p) => [host(p), `${host(p)}.lock`]),
+      host(liveCoreAttrsPath),
+      host(checkpointCoreAttrsPath)
+    ]
+    await Promise.all(files.map((file) => rm(file, { force: true }).catch(() => {})))
+  }
+  return { tempIndex, liveAttrsIndex, liveCoreAttrsPath, checkpointCoreAttrsPath, cleanup }
 }

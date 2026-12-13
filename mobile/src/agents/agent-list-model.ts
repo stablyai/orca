@@ -1,4 +1,5 @@
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
+import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
 import { agentListEntryMatches } from './agent-list-row-text'
 import {
   agentStatusGroup,
@@ -103,7 +104,7 @@ export function buildAgentList(
   // With no desktop read this session, an empty list says nothing about running agents.
   const anyLive = hosts.some((host) => host.live)
   const nameDesktop = input.hosts.length > 1 && options.hostFilter === null
-  const query = options.query.trim().toLowerCase()
+  const query = toComposedSearchQuery(options.query.trim())
 
   const filtered = view.workingOnly || view.unreadOnly
   const shown = (row: AgentListRow): boolean => {
@@ -120,7 +121,7 @@ export function buildAgentList(
   }
   // `flat`: each agent under its own status, as desktop's Status grouping lists them.
   const topLevel = (host: HostAgents, flat = false): AgentListRow[] => {
-    if (query) {
+    if (query.lower) {
       // A match is shown on its own; its coordinator may not match.
       return everyRow(host.roots)
         .filter((row) => agentListEntryMatches(row.entry, query))
@@ -168,7 +169,7 @@ export function buildAgentList(
     const sections = hosts.flatMap((host): AgentListSection[] => {
       const rows = topLevel(host)
       // An offline desktop keeps its header, so its absence reads as offline rather than idle.
-      if (rows.length === 0 && (host.live || query)) {
+      if (rows.length === 0 && (host.live || query.lower)) {
         return []
       }
       return [
@@ -232,7 +233,10 @@ export function buildAgentList(
   const drafts =
     view.groupBy === 'workspace'
       ? groupRows(rows, (row) => ({
-          key: `${row.hostId}:${row.entry.worktreeId}`,
+          // A relayed host's workspace can share the desktop's worktree id; the host keeps them apart.
+          key: row.entry.executionHost
+            ? `${row.hostId}:${row.entry.executionHost.id}:${row.entry.worktreeId}`
+            : `${row.hostId}:${row.entry.worktreeId}`,
           title: row.entry.workspaceName,
           hostId: row.hostId
         }))

@@ -15,6 +15,7 @@ import { savedChatUiWithTerminalDefaultView } from '../../applying-settings/term
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 import {
+  EXISTING_PROFILE_ON_COHORT_KEYS,
   isTelemetryOnlyProfile,
   NEW_PROFILE_COHORT_SEEDS,
   NEW_PROFILE_WORKTREE_CARD_NOTICES,
@@ -52,12 +53,7 @@ export class LoadedCohortMigrationOperations {
       }
     }
     // Not defaults: a writer that spreads defaults into saved settings would turn existing profiles off.
-    for (const key of [
-      'floatingWorkspaceInSettings',
-      'worktreeCardStyleInSettings',
-      'nativeChatMarkNewMessages',
-      'nativeChatComposerDetails'
-    ] as const) {
+    for (const key of EXISTING_PROFILE_ON_COHORT_KEYS) {
       if (typeof state.settings?.[key] !== 'boolean') {
         this.runtime.loadNeedsSave = true
         state = {

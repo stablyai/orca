@@ -155,12 +155,25 @@ it('reuses only a kept, unchanged, fresh row, and re-reads only ref evidence aft
   await runPass({ now: NOW + 24 * 60 * 60 * 1000 })
   expect(reads()).toEqual([6, 7])
 
+  // Any remote ref can change a `--not --remotes` answer; a dirty row never asked it.
+  const addRemoteRef = (name: string) =>
+    git(repoPath, ['update-ref', `refs/remotes/origin/${name}`, 'HEAD'])
+  addRemoteRef('other')
+  await runPass()
+  expect(reads()).toEqual([6, 8])
+  readLocal.mockResolvedValue({ ...local, clean: false })
+  await runPass({ reuse: false })
+  addRemoteRef('another')
+  await runPass()
+  expect(reads()).toEqual([7, 9])
+  readLocal.mockResolvedValue(local)
+
   // A landed HEAD stays landed as the base moves.
   refs = { merge: { headInDefaultBranch: true, aheadOfDefault: 0 }, unpushed: null }
   await runPass({ reuse: false })
   moveBase('later.txt')
   await runPass()
-  expect(reads()).toEqual([7, 8])
+  expect(reads()).toEqual([8, 10])
 })
 
 it('reads a row fresh when its index never answers, and stops asking for the rest of the repo', async () => {
@@ -183,4 +196,38 @@ it('reads a row fresh when its index never answers, and stops asking for the res
   // No timer advances here: a second wait on the hung mount would never settle.
   expect(await reuse.read(worktree, null, parts)).toEqual({ local, refs })
   expect(hungStat.calls).toBe(1)
+})
+
+it('keeps a row that waits for budget while its index never answers, and reuses it once it does', async () => {
+  const { repo, worktree } = createRepoWithWorktree()
+  const refs: WorkspaceCleanupRefGitEvidence = {
+    merge: { headInDefaultBranch: false, aheadOfDefault: 1 },
+    unpushed: 'unpushed-commits'
+  }
+  const parts = { readLocal: vi.fn(async () => local), readRefs: vi.fn(async () => refs) }
+  const memo = new WorkspaceCleanupGitEvidenceReuse()
+  const runPass = async (readBudget?: number): Promise<unknown> => {
+    const pass = memo.beginPass({ reuse: true, now: NOW, readBudget })
+    const read = pass
+      .forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo))
+      .read(worktree, null, parts)
+    if (hungStat.path) {
+      await vi.advanceTimersByTimeAsync(8_000)
+    }
+    const halves = await read
+    pass.commit([worktree.id])
+    return halves
+  }
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  await runPass()
+  expect(parts.readLocal).toHaveBeenCalledTimes(1)
+
+  hungStat.path = resolve(repo.path, '.git', 'worktrees', 'wt', 'index')
+  // Out of budget with unreadable keys, the row waits unread.
+  expect(await runPass(0)).toBe('deferred')
+
+  hungStat.path = ''
+  expect(await runPass()).toEqual({ local, refs })
+  expect(parts.readLocal).toHaveBeenCalledTimes(1)
+  expect(parts.readRefs).toHaveBeenCalledTimes(1)
 })

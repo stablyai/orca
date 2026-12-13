@@ -4,6 +4,7 @@ import { agentMessageSenderIsSelfNamed } from '../../../../../../src/shared/agen
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { useMobileAgentMessageView } from './mobile-agent-message-context'
+import { EVENT_GLYPH_SIZE } from '../messages/MobileNativeChatEventRow'
 
 type Sender = AgentMessageSource['senders'][number]
 
@@ -17,10 +18,10 @@ export function MobileAgentMessageSenderMark({
 }) {
   const colors = useMobileColors()
   return agentType ? (
-    <MobileAgentIcon agentId={agentType} size={14} />
+    <MobileAgentIcon agentId={agentType} size={EVENT_GLYPH_SIZE} />
   ) : agentMessageSenderIsSelfNamed(sender) ? (
-    <SquareTerminal size={14} color={colors.textMuted} strokeWidth={2} />
+    <SquareTerminal size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />
   ) : (
-    <Bot size={14} color={colors.textMuted} strokeWidth={2} />
+    <Bot size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />
   )
 }

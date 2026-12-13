@@ -3,6 +3,8 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { nativeChatMarksNewMessages } from '../../shared/native-chat/settings/native-chat-appearance-settings'
+import { nativeChatQueueFollowUps } from '../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import { isOrcaChatHistoryNoticeEligible } from '../../shared/perf-notices/perf-notice-settings'
 import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   closeTestStores,
@@ -210,6 +212,37 @@ describe('existing-profile default cohorts', () => {
       }
     })
     expect(createStore().getSettings().showMobileButton).toBe(false)
+  })
+
+  it('marks the Agent Dashboard as enabled before only for profiles that turned it on', async () => {
+    const everEnabled = (settings: Record<string, unknown>) => {
+      writeDataFile(legacyProfile(settings))
+      return createStore().getSettings().experimentalAgentDashboardEverEnabled
+    }
+    expect(everEnabled({ theme: 'dark' })).toBe(false)
+    await closeTestStores()
+    // v1.4.156-v1.4.175 saved 'in-window' into every profile as the default.
+    expect(everEnabled({ experimentalAgentDashboardMode: 'in-window' })).toBe(false)
+    await closeTestStores()
+    expect(
+      everEnabled({
+        experimentalAgentDashboardPopout: false,
+        experimentalAgentDashboardMode: 'popout'
+      })
+    ).toBe(true)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ experimentalAgentDashboardPopout: true }))
+    const enabled = createStore()
+    expect(enabled.getSettings().experimentalAgentDashboardEverEnabled).toBe(true)
+    enabled.updateSettings({ experimentalAgentDashboardPopout: false })
+    expect(enabled.getSettings().experimentalAgentDashboardEverEnabled).toBe(true)
+    await enabled.flushAsync()
+    await closeTestStores()
+    expect(createStore().getSettings()).toMatchObject({
+      experimentalAgentDashboardPopout: false,
+      experimentalAgentDashboardEverEnabled: true
+    })
   })
 
   it('deletes Orca chats with their workspace only for new profiles or an earlier opt-in', async () => {
@@ -654,6 +687,30 @@ describe('existing-profile default cohorts', () => {
     expect(nativeChatMarksNewMessages(createStore().getSettings())).toBe(false)
   })
 
+  it('queues chat follow-ups only for existing profiles without a choice', async () => {
+    const fresh = createStore()
+    expect(nativeChatQueueFollowUps(fresh.getSettings())).toBe(false)
+    await fresh.flushAsync()
+    await closeTestStores()
+    expect(nativeChatQueueFollowUps(createStore().getSettings())).toBe(false)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ theme: 'dark' }))
+    const existing = createStore()
+    expect(nativeChatQueueFollowUps(existing.getSettings())).toBe(true)
+    await existing.flushAsync()
+    await closeTestStores()
+    expect(nativeChatQueueFollowUps(createStore().getSettings())).toBe(true)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ nativeChatQueueFollowUps: true }))
+    expect(nativeChatQueueFollowUps(createStore().getSettings())).toBe(true)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ nativeChatQueueFollowUps: false }))
+    expect(nativeChatQueueFollowUps(createStore().getSettings())).toBe(false)
+  })
+
   it('keeps New messages on for an existing profile after an offline write that spreads defaults', async () => {
     writePersistedStateJson(dataFile(), JSON.stringify(legacyProfile({ theme: 'dark' })))
     updateAgentHookSettingsFromProfileState(
@@ -748,5 +805,49 @@ describe('existing-profile default cohorts', () => {
     )
     expect(readPersistedState().settings.showMobileButton).toBe(false)
     expect(createStore().getSettings().showMobileButton).toBe(false)
+  })
+
+  it('gates the large chat history tip to existing profiles whose deletion switch is off', async () => {
+    // New profile: deleteOrcaChatsWithWorkspace starts on and tip cohort is frozen off even if later disabled.
+    const fresh = createStore()
+    expect(fresh.getSettings()).toMatchObject({
+      deleteOrcaChatsWithWorkspace: true,
+      orcaChatHistoryNoticeEligible: false
+    })
+    expect(isOrcaChatHistoryNoticeEligible(fresh.getSettings())).toBe(false)
+    fresh.updateSettings({ deleteOrcaChatsWithWorkspace: false })
+    expect(isOrcaChatHistoryNoticeEligible(fresh.getSettings())).toBe(false)
+    await fresh.flushAsync()
+    await closeTestStores()
+
+    // Existing profile with setting off: eligible for the tip.
+    rmSync(testState.dir, { recursive: true, force: true })
+    testState.dir = mkdtempSync(join(tmpdir(), 'orca-default-cohorts-'))
+    writePersistedStateJson(dataFile(), JSON.stringify(legacyProfile({ theme: 'dark' })))
+    const existingOff = createStore()
+    expect(existingOff.getSettings()).toMatchObject({
+      deleteOrcaChatsWithWorkspace: false,
+      orcaChatHistoryNoticeEligible: true
+    })
+    expect(isOrcaChatHistoryNoticeEligible(existingOff.getSettings())).toBe(true)
+    // Turning the setting on immediately suppresses the tip.
+    existingOff.updateSettings({ deleteOrcaChatsWithWorkspace: true })
+    expect(isOrcaChatHistoryNoticeEligible(existingOff.getSettings())).toBe(false)
+    await existingOff.flushAsync()
+    await closeTestStores()
+
+    // Existing profile with combined setting already on: never eligible.
+    rmSync(testState.dir, { recursive: true, force: true })
+    testState.dir = mkdtempSync(join(tmpdir(), 'orca-default-cohorts-'))
+    writePersistedStateJson(
+      dataFile(),
+      JSON.stringify(legacyProfile({ deleteChatHistoryWithWorkspace: true }))
+    )
+    const existingOn = createStore()
+    expect(existingOn.getSettings()).toMatchObject({
+      deleteOrcaChatsWithWorkspace: true,
+      orcaChatHistoryNoticeEligible: true
+    })
+    expect(isOrcaChatHistoryNoticeEligible(existingOn.getSettings())).toBe(false)
   })
 })

@@ -71,6 +71,9 @@ export async function scanFileRegionsBackwardAsync<T>(
   let handle: Awaited<ReturnType<typeof open>> | undefined
   try {
     handle = await open(filePath, REGULAR_FILE_OPEN_FLAGS)
+    if (!keepReading()) {
+      return undefined
+    }
     const stat = await handle.stat()
     if (!stat.isFile()) {
       // A directory or FIFO opens but isn't a readable transcript: a failed scan, not an empty one.
@@ -98,7 +101,7 @@ export async function scanFileRegionsBackwardAsync<T>(
       const position = scanEnd - chunkSize
       const buffer = Buffer.alloc(chunkSize)
       let filled = 0
-      while (filled < chunkSize) {
+      while (filled < chunkSize && keepReading()) {
         const { bytesRead: read } = await handle.read(
           buffer,
           filled,
@@ -109,6 +112,9 @@ export async function scanFileRegionsBackwardAsync<T>(
           break
         }
         filled += read
+      }
+      if (!keepReading()) {
+        return undefined
       }
       if (filled < chunkSize) {
         // The file shrank mid-scan: report it so a retry reads in full rather than trusting its size.

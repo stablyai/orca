@@ -1,13 +1,17 @@
-import { lazy, Suspense, useState } from 'react'
+import { Suspense, useState } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { getZcodeCliSetupSearchEntry } from './zcode-cli-setup-search'
 
-const OnboardingInlineCommandTerminal = lazy(() =>
-  import('../../../onboarding/OnboardingInlineCommandTerminal').then((module) => ({
-    default: module.OnboardingInlineCommandTerminal
-  }))
+const OnboardingInlineCommandTerminal = lazyWithRetry(
+  () =>
+    import('../../../onboarding/OnboardingInlineCommandTerminal').then((module) => ({
+      default: module.OnboardingInlineCommandTerminal
+    })),
+  { reloadKey: 'zcode-cli-setup-inline-command-terminal' }
 )
 
 type SetupChoice = 'zai' | 'bigmodel' | 'api-key'
@@ -29,7 +33,7 @@ export function ZcodeCliSetupSection(): React.JSX.Element {
     <SearchableSetting
       title={title}
       description={description}
-      keywords={['zcode', 'glm', 'oauth', 'login', 'model', 'api key']}
+      keywords={getZcodeCliSetupSearchEntry().keywords}
       className="space-y-2"
     >
       <h4 className="text-xs font-medium">{title}</h4>

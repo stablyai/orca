@@ -137,7 +137,7 @@ it('reconciles a rewound cancelled turn and post-rewind turns while preserving e
   ])
 })
 
-it('replaces a cancelled turn when rewound and resent with the exact same prompt text', async () => {
+it('preserves a cancelled final native turn when the prompt text still matches and assistant text differs', async () => {
   const sessionId = 'session-57551-same-prompt-rerun'
   const harness = await setupHarness(sessionId)
 
@@ -155,6 +155,7 @@ it('replaces a cancelled turn when rewound and resent with the exact same prompt
     prompt: 'Run tests',
     turnIndex: 2
   })
+  const cursorBefore = live.cursor()
   await live.close()
 
   await harness.writeTranscript([
@@ -165,13 +166,14 @@ it('replaces a cancelled turn when rewound and resent with the exact same prompt
   ])
 
   const reopened = await harness.openAtRest()
+  expect(reopened.journal.cursor()).toEqual(cursorBefore)
   expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual([
     'user:Hello',
     'turn:success',
     'assistant:Hi there.',
-    'status:continued-outside',
     'user:Run tests',
-    'assistant:All 12 tests passed.'
+    'turn:cancellation',
+    'status:Cancellation requested.'
   ])
 })
 
