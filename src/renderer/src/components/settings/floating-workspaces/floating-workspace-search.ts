@@ -14,11 +14,11 @@ function buildFloatingWorkspaceSearchEntries(includeBrowser: boolean) {
         'Enable the floating workspace, choose where new tabs start, and choose where the toggle button appears.'
       ),
       keywords: [
-        translate(
+        ...translateSearchKeyword(
           'auto.components.settings.floating.workspace.search.a08e482f6d',
           'floating workspace'
         ),
-        translate(
+        ...translateSearchKeyword(
           'auto.components.settings.floating.workspace.search.6f183fa1b9',
           'floating terminal'
         ),
@@ -56,7 +56,7 @@ function buildFloatingWorkspaceSearchEntries(includeBrowser: boolean) {
           'auto.components.settings.floating.workspace.search.a38bfc3f77',
           'quick panel'
         ),
-        translate(
+        ...translateSearchKeyword(
           'auto.components.settings.floating.workspace.search.6765b85e48',
           'launch directory'
         ),

@@ -273,7 +273,7 @@ export class TerminalUsageLimit {
             home,
             account
           })
-          return runTrackedTerminalAccountSwitch(adapter.provider, () =>
+          const answer = await runTrackedTerminalAccountSwitch(adapter.provider, () =>
             adapter.switch({
               provider: adapter.provider,
               hostId: LOCAL_EXECUTION_HOST_ID,
@@ -282,6 +282,8 @@ export class TerminalUsageLimit {
               commitAtCut: async (_trigger, run) => (isCurrent() ? run() : undefined)
             })
           )
+          // A busy wait decides nothing, so the pane still follows a move another switch made.
+          return answer && 'deferred' in answer && !answer.reasons.length ? undefined : answer
         })()
         this.inFlightSwitchByProvider.set(adapter.provider, switchPromise)
         try {

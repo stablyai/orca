@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { extractLarkMessageText } from './lark-message-text'
 
+const post = (nodes: unknown[]) => JSON.stringify({ title: '', content: [nodes] })
+
 describe('extractLarkMessageText', () => {
   it.each([
     ['image', '{"image_key":"img_v2_fixture"}'],
@@ -10,6 +12,21 @@ describe('extractLarkMessageText', () => {
     ['sticker', '{"file_key":"file_v2_fixture"}']
   ])('does not turn %s metadata into a prompt', (type, content) => {
     expect(extractLarkMessageText(type, content, [])).toBeNull()
+  })
+
+  it('treats a post with only an attachment after removing the bot mention as unreadable', () => {
+    const mentions = [{ key: '@_user_1', openId: 'ou_bot' }]
+    const content = post([
+      { tag: 'at', user_id: '@_user_1' },
+      { tag: 'text', text: ' ' },
+      { tag: 'media', file_key: 'file_v2_fixture', image_key: 'img_v2_fixture' }
+    ])
+    expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBeNull()
+  })
+
+  it('treats an image-only post like a standalone image', () => {
+    const content = post([{ tag: 'img', image_key: 'img_v2_fixture' }])
+    expect(extractLarkMessageText('post', content, [])).toBeNull()
   })
 
   it.each([
@@ -33,8 +50,6 @@ describe('extractLarkMessageText', () => {
 })
 
 describe('extractLarkMessageText post anchors', () => {
-  const post = (nodes: unknown[]) => JSON.stringify({ title: '', content: [nodes] })
-
   it('keeps an anchor destination beside a different label', () => {
     const content = post([
       { tag: 'text', text: 'Summarize ' },
@@ -88,5 +103,52 @@ describe('extractLarkMessageText post anchors', () => {
       { tag: 'img', image_key: 'img_v2_123', href: 'https://example.com/img' }
     ])
     expect(extractLarkMessageText('post', content, [])).toBe('look')
+  })
+})
+
+describe('extractLarkMessageText post mentions', () => {
+  const mentions = [
+    { key: '@_user_1', openId: 'ou_bot' },
+    { key: '@_user_2', openId: 'ou_maya' }
+  ]
+
+  it('keeps people a post mentions and removes only the bot', () => {
+    const content = post([
+      { tag: 'at', user_id: '@_user_1', user_name: '' },
+      { tag: 'text', text: ' ask ' },
+      { tag: 'at', user_id: '@_user_2', user_name: '' },
+      { tag: 'text', text: ' about the deploy' }
+    ])
+    expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBe(
+      'ask @_user_2 about the deploy'
+    )
+  })
+
+  it('drops the bot mention even when text follows it without a space', () => {
+    const content = post([
+      { tag: 'at', user_id: '@_user_1', user_name: '' },
+      { tag: 'text', text: 'hello' }
+    ])
+    expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBe('hello')
+  })
+
+  it('keeps another person mention apart from the word that follows it', () => {
+    const content = post([
+      { tag: 'at', user_id: '@_user_1', user_name: '' },
+      { tag: 'at', user_id: '@_user_2', user_name: '' },
+      { tag: 'text', text: 'hi' }
+    ])
+    expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBe('@_user_2 hi')
+  })
+
+  it('keeps punctuation that follows a person mention attached to it', () => {
+    const content = post([
+      { tag: 'text', text: 'thanks ' },
+      { tag: 'at', user_id: '@_user_2', user_name: '' },
+      { tag: 'text', text: ', please' }
+    ])
+    expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBe(
+      'thanks @_user_2, please'
+    )
   })
 })
