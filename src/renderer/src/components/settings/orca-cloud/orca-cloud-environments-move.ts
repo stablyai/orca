@@ -24,7 +24,7 @@ export function hideMovedCloudEnvironments(
 }
 
 type RepoPickState = {
-  repos: readonly Repo[]
+  repos: readonly Pick<Repo, 'id' | 'kind'>[]
   projects: readonly Pick<Project, 'cloudTarget' | 'sourceRepoIds'>[] | null | undefined
   activeRepoId: string | null
 }

@@ -9,7 +9,7 @@ import {
   resolveCloudEnvironmentsTarget
 } from './orca-cloud-environments-move'
 
-const repo = (id: string, kind: Repo['kind'] = 'git'): Repo => ({ id, kind }) as Repo
+const repo = (id: string, kind: Repo['kind'] = 'git'): Pick<Repo, 'id' | 'kind'> => ({ id, kind })
 const linked = (...sourceRepoIds: string[]) => ({
   sourceRepoIds,
   cloudTarget: {
