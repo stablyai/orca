@@ -350,7 +350,9 @@ describe('terminal path helpers', () => {
   it.each([
     ['  File "src/a.ml", line 12, characters 5-10:', 8, 'src/a.ml', 12, 6],
     ['File "./src/a.v", line 3, characters 0-4:', 6, './src/a.v', 3, 1],
-    ['File "src/a.ml", line 12, characters 5x:', 8, 'src/a.ml', 12, null]
+    ['File "src/a.ml", line 12, characters 5x:', 8, 'src/a.ml', 12, null],
+    ['File "bin/main.ml", lines 5-7, characters 2-10:', 8, 'bin/main.ml', 5, 3],
+    ['File "bin/main.ml", lines 5-7:', 8, 'bin/main.ml', 5, null]
   ])(
     'reads the column OCaml, Reason and Coq print after the line in %s',
     (lineText, hoverColumn, pathText, line, column) => {
