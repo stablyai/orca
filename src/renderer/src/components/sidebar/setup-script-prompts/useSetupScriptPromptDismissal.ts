@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { selectEphemeralVmWorkspaceRuntime } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import { isSetupScriptPromptDismissed } from '@/runtime/repo-hooks/setup-script-prompt'
@@ -56,12 +58,26 @@ export function useSetupScriptPromptDismissal(input: {
   const mayBeRecipe =
     host?.kind === 'runtime' || (host?.kind === 'ssh' && isRuntimeOwnedSshTargetId(host.targetId))
   const hasRuntimeCatalog = typeof globalThis.window?.api?.ephemeralVm?.listRuntimes === 'function'
+  const needsCatalog = mayBeRecipe && hasRuntimeCatalog
+  const retryCatalog = useAppStore((s) => needsCatalog && s.ephemeralVmCatalogStatus === 'failed')
+  // Retry once on first failure, then only on workspace changes or refocus.
+  useEffect(() => {
+    if (!retryCatalog) {
+      return
+    }
+    const refresh = (): void => {
+      void appStoreActions.refreshEphemeralVmRuntimes().catch(() => undefined)
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [retryCatalog, activeWorktreeId, activeRepo?.id])
+
   const recipeSourceRepoId = useAppStore((state) => {
     // Never persist a disposable checkout key while its source is still unknown.
     if (
-      mayBeRecipe &&
-      hasRuntimeCatalog &&
-      (!state.ephemeralVmRuntimesLoaded || (activeWorktreeId && !activeWorktree))
+      needsCatalog &&
+      (state.ephemeralVmCatalogStatus !== 'loaded' || (activeWorktreeId && !activeWorktree))
     ) {
       return null
     }

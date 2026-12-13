@@ -26,7 +26,7 @@ export type EphemeralVmLifecycleSlice = {
   /** Live (not cleaned up) VM runtimes by the workspace they back. */
   ephemeralVmRuntimesByWorkspaceId: Record<string, EphemeralVmWorkspaceRuntime>
   /** An empty first snapshot still confirms that no workspaces have a VM. */
-  ephemeralVmRuntimesLoaded: boolean
+  ephemeralVmCatalogStatus: 'pending' | 'failed' | 'loaded'
   /** Workspaces whose VM resume is in flight; the record only flips when it finishes. */
   wakingEphemeralVmWorkspaceIds: Record<string, true>
   refreshEphemeralVmRuntimes: () => Promise<void>
@@ -122,7 +122,7 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
   EphemeralVmLifecycleSlice
 > = (set) => ({
   ephemeralVmRuntimesByWorkspaceId: {},
-  ephemeralVmRuntimesLoaded: false,
+  ephemeralVmCatalogStatus: 'pending',
   wakingEphemeralVmWorkspaceIds: {},
   refreshEphemeralVmRuntimes: () => {
     const listRuntimes = window.api?.ephemeralVm?.listRuntimes
@@ -131,17 +131,31 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
     }
     const sequence = ++refreshSequence
     const refresh = (async (): Promise<void> => {
-      const next = projectEphemeralVmWorkspaceRuntimes(await listRuntimes())
+      let next: EphemeralVmLifecycleSlice['ephemeralVmRuntimesByWorkspaceId']
+      try {
+        next = projectEphemeralVmWorkspaceRuntimes(await listRuntimes())
+      } catch (error) {
+        if (sequence !== refreshSequence) {
+          return latestRefresh
+        }
+        // A failed refresh must not invalidate a previously confirmed snapshot.
+        set((state) =>
+          state.ephemeralVmCatalogStatus === 'pending'
+            ? { ephemeralVmCatalogStatus: 'failed' }
+            : state
+        )
+        throw error
+      }
       // Out-of-order replies must not roll a newer lifecycle status back; a superseded caller
       // settles with the newer read, so it never acts on a store that has not caught up.
       if (sequence !== refreshSequence) {
         return latestRefresh
       }
       set((state) =>
-        state.ephemeralVmRuntimesLoaded &&
+        state.ephemeralVmCatalogStatus === 'loaded' &&
         sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next)
           ? state
-          : { ephemeralVmRuntimesByWorkspaceId: next, ephemeralVmRuntimesLoaded: true }
+          : { ephemeralVmRuntimesByWorkspaceId: next, ephemeralVmCatalogStatus: 'loaded' }
       )
     })()
     latestRefresh = refresh

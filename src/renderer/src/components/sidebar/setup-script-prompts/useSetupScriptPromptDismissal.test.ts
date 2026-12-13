@@ -44,7 +44,7 @@ it.each([
   { source: 'source', expected: 'local\0source' },
   { source: null, expected: 'runtime:env\0checkout' }
 ])(
-  'withholds the checkout key until the first VM snapshot resolves to $source',
+  'withholds the checkout key across catalog failures until refocus resolves to $source',
   async ({ source, expected }) => {
     const originalApi = window.api
     const records = source
@@ -61,9 +61,16 @@ it.each([
           }
         ]
       : []
+    let unavailable = true
+    const listRuntimes = async () => {
+      if (unavailable) {
+        throw new Error('catalog unavailable')
+      }
+      return records
+    }
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { ephemeralVm: { listRuntimes: async () => records } }
+      value: { ephemeralVm: { listRuntimes } }
     })
     try {
       const { result } = renderHook(() =>
@@ -82,7 +89,16 @@ it.each([
         })
       )
       expect(result.current).toBeNull()
-      await act(() => useAppStore.getState().refreshEphemeralVmRuntimes())
+      await act(async () => {
+        await expect(useAppStore.getState().refreshEphemeralVmRuntimes()).rejects.toThrow(
+          'catalog unavailable'
+        )
+      })
+      expect(result.current).toBeNull()
+      unavailable = false
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'))
+      })
       expect(result.current?.dismissalRepoHostIdentity).toBe(expected)
     } finally {
       cleanup()
