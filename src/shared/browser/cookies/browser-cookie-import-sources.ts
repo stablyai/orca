@@ -8,7 +8,8 @@ const CHROMIUM_COOKIE_IMPORT_SOURCES = [
   { label: 'Chromium', mac: true, win: true, linux: true },
   { label: 'Comet', mac: true, win: true, linux: false },
   { label: 'Helium', mac: true, win: false, linux: false },
-  { label: 'Vivaldi', mac: true, win: true, linux: true }
+  { label: 'Vivaldi', mac: true, win: true, linux: true },
+  { label: 'Ego Lite', mac: true, win: true, linux: false }
 ] as const
 
 export function getBrowserCookieImportSourceLabels(

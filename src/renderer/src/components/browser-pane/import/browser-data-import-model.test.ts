@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildBrowserImportSourceOptions,
   defaultBrowserImportSourceOption,
+  effectiveImportCategories,
   resolveActiveOrcaProfileAccountEmail,
   type DetectedImportBrowser
 } from './browser-data-import-model'
@@ -175,5 +176,24 @@ describe('defaultBrowserImportSourceOption', () => {
       defaultBrowserImportSourceOption(firefoxOnly, options, 'alex@example.com')?.profileDirectory
     ).toBe('default-release')
     expect(defaultBrowserImportSourceOption([], [], 'alex@example.com')).toBeNull()
+  })
+})
+
+describe('effectiveImportCategories', () => {
+  it('keeps Chromium-only categories enabled for Ego Lite and disables them for Firefox', () => {
+    const allSelected = { passwords: true, cookies: true, history: true, extensions: true }
+
+    expect(effectiveImportCategories(allSelected, 'ego-lite')).toEqual({
+      passwords: true,
+      cookies: true,
+      history: true,
+      extensions: true
+    })
+    expect(effectiveImportCategories(allSelected, 'firefox')).toEqual({
+      passwords: false,
+      cookies: true,
+      history: true,
+      extensions: false
+    })
   })
 })

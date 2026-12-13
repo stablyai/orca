@@ -36,7 +36,8 @@ const CHROMIUM_DATA_IMPORT_FAMILIES = new Set([
   'edge',
   'comet',
   'helium',
-  'vivaldi'
+  'vivaldi',
+  'ego-lite'
 ])
 
 export const BROWSER_IMPORT_CATEGORY_ORDER: readonly BrowserImportCategory[] = [

@@ -152,6 +152,7 @@ export type BrowserSessionProfileSource = {
     | 'comet'
     | 'helium'
     | 'vivaldi'
+    | 'ego-lite'
     | 'manual'
   profileName?: string
   importedAt: number
