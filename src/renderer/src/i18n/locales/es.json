@@ -27951,7 +27951,7 @@
       "excluded": "Excluido",
       "pushPr": "Push y PR",
       "loadingDiff": "Cargando diff...",
-      "allRepos": "Todos los repositorios",
+      "allRepos": "Todos",
       "refresh": "Actualizar repositorios",
       "prSummaryTooltip": "Pull requests en todos los repositorios",
       "prCountSummary": "{{open}}/{{total}} PR",

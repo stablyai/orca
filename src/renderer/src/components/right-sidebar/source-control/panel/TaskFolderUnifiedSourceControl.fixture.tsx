@@ -67,7 +67,7 @@ async function waitForReposLoaded(frame: HTMLElement, repoName: string): Promise
   throw new Error('Timed out waiting for multi-repo status fixture to load')
 }
 
-type Locale = 'en' | 'de' | 'ja' | 'fr' | 'es' | 'zh' | 'ru'
+type Locale = 'en' | 'de' | 'es' | 'fr' | 'ja' | 'ko' | 'pt' | 'ru' | 'tr' | 'zh' | 'zh-Hant'
 
 function buildFixture(options: {
   panelWidth: number
@@ -213,6 +213,26 @@ function buildFixture(options: {
         }
       }
 
+      if (!selectRepoName) {
+        const menuLabel = headerRow.querySelector<HTMLElement>(
+          '[data-slot="dropdown-menu-trigger"] > span'
+        )
+        const buttonLabels = buttons.map((button) => button.querySelector<HTMLElement>('span'))
+        const clipped = [
+          { name: 'menu', el: menuLabel },
+          { name: 'commit', el: buttonLabels[0] },
+          { name: 'push', el: buttonLabels[1] }
+        ]
+          .filter(({ el }) => el && el.scrollWidth > el.clientWidth + 1)
+          .map(
+            ({ name, el }) =>
+              `${name}("${el?.textContent ?? ''}" ${el?.scrollWidth}/${el?.clientWidth})`
+          )
+        if (clipped.length > 0) {
+          throw new Error(`Locale ${locale} clipped at ${panelWidth}px: ${clipped.join(', ')}`)
+        }
+      }
+
       if (openDropdown) {
         const trigger = frame.querySelector<HTMLButtonElement>(
           '[data-slot="dropdown-menu-trigger"]'
@@ -291,5 +311,29 @@ export const narrowBatchEs = buildFixture({
 export const narrowBatchZh = buildFixture({
   panelWidth: NARROW_PANEL_WIDTH,
   locale: 'zh',
+  snapshot: makeSnapshot({ dirtyCount: 2 })
+})
+
+export const narrowBatchKo = buildFixture({
+  panelWidth: NARROW_PANEL_WIDTH,
+  locale: 'ko',
+  snapshot: makeSnapshot({ dirtyCount: 2 })
+})
+
+export const narrowBatchPt = buildFixture({
+  panelWidth: NARROW_PANEL_WIDTH,
+  locale: 'pt',
+  snapshot: makeSnapshot({ dirtyCount: 2 })
+})
+
+export const narrowBatchTr = buildFixture({
+  panelWidth: NARROW_PANEL_WIDTH,
+  locale: 'tr',
+  snapshot: makeSnapshot({ dirtyCount: 2 })
+})
+
+export const narrowBatchZhHant = buildFixture({
+  panelWidth: NARROW_PANEL_WIDTH,
+  locale: 'zh-Hant',
   snapshot: makeSnapshot({ dirtyCount: 2 })
 })

@@ -26767,7 +26767,7 @@
       "emptyDiff": "无可用文本差异",
       "includeRepo": "在批处理中包含 {{name}}",
       "excluded": "已排除",
-      "pushPr": "推送并创建 PR",
+      "pushPr": "推送与 PR",
       "loadingDiff": "正在加载差异…",
       "allRepos": "所有仓库",
       "refresh": "刷新仓库",
@@ -26789,7 +26789,7 @@
       "batchCommit": "提交（{{count}}）",
       "stageAllAndCommit": "全部暂存并提交",
       "commitPlaceholder": "提交消息",
-      "batchPushPr": "推送并创建 PR（{{count}}）",
+      "batchPushPr": "推送与 PR ({{count}})",
       "includedSummary": "已包含 {{included}} / {{total}} 个仓库",
       "includeAll": "全部包含"
     },

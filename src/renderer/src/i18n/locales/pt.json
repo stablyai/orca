@@ -50,7 +50,7 @@
       "excluded": "Excluído",
       "pushPr": "Push e PR",
       "loadingDiff": "Carregando diff...",
-      "allRepos": "Todos os repositórios",
+      "allRepos": "Todos",
       "refresh": "Atualizar repositórios",
       "prSummaryTooltip": "Pull requests entre repositórios",
       "prCountSummary": "{{open}}/{{total}} PRs",
