@@ -84,7 +84,7 @@ describe('the notice for what Orca moved on its own', () => {
       (id) => names[id]
     )
     expect(description()).toBe(
-      'They open from the host now. The sidebar lists them under Moved to WSL hosts. 2 projects stayed on this computer because their folder is already a project on the WSL host: app, site. Remove the copy you don’t need. To keep this computer’s copy instead, remove the project from the Ubuntu host first, then use Move projects on that host in Settings.'
+      'They open from the host now. The sidebar lists them under Moved to WSL hosts. 2 projects stayed on this computer because their folder is already a project on the WSL host: app, site. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the Ubuntu host, then use Move projects on that host in Settings.'
     )
   })
 

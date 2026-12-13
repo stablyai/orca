@@ -66,23 +66,23 @@ function skippedText(
   return names
     ? translate(
         'wslMove.orchestrator.autoMovedNoticeSkippedNamed',
-        '{{count}} projects stayed on this computer because their folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, remove the project from the {{distro}} host first, then use Move projects on that host in Settings.',
+        '{{count}} projects stayed on this computer because their folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.',
         {
           count,
           names,
           distro,
           defaultValue_one:
-            '{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, remove the project from the {{distro}} host first, then use Move projects on that host in Settings.'
+            '{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.'
         }
       )
     : translate(
         'wslMove.orchestrator.autoMovedNoticeSkipped',
-        '{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, remove the project from the {{distro}} host first, then use Move projects on that host in Settings.',
+        '{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.',
         {
           count,
           distro,
           defaultValue_one:
-            '{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, remove the project from the {{distro}} host first, then use Move projects on that host in Settings.'
+            '{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.'
         }
       )
 }
