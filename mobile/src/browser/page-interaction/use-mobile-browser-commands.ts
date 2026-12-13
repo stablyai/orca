@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
+import { useClipboardWriter } from '../../platform/clipboard/clipboard'
+import { readStreamedBrowserClipboardText } from '../../../../src/shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
@@ -58,6 +60,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     zoomRef
   } = args
 
+  const clipboard = useClipboardWriter()
   const dialogAnswerTokenRef = useRef(0)
   const { commandGenerationRef, commandsMountedRef, sendWheel, retireWheels } =
     useMobileBrowserWheelQueue({
@@ -85,7 +88,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
       retireWheels()
       const generation = commandGenerationRef.current
       try {
-        browserPointerClick.interpret(
+        const result = browserPointerClick.interpret(
           await browserPointerClick.request(
             client,
             {
@@ -97,6 +100,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
               fileChooserRefusal: 1,
               ...(button === 'left'
                 ? {
+                    captureClipboard: true,
                     radius: computeBrowserTouchClickRadiusCss(
                       layoutRef.current,
                       frameMetadataRef.current,
@@ -110,6 +114,12 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
           )
         )
         if (generation === commandGenerationRef.current) {
+          const text = button === 'left' ? readStreamedBrowserClipboardText(result) : undefined
+          if (text !== undefined) {
+            await clipboard.writeText(text).catch(() => {
+              onToast(translate('components.sourceCopyButton.copyFailed', 'Copy failed'), 1500)
+            })
+          }
           setError(null)
         }
         return
@@ -150,7 +160,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
         // Other pointer failures race navigation; keep stream and surface actionable failures through navigation/stream paths.
       }
     },
-    [client, onToast, pageParams, retireWheels]
+    [client, clipboard, onToast, pageParams, retireWheels]
   )
 
   const mapTouchPoint = useCallback(

@@ -23,6 +23,7 @@ import { enablePageFocusEmulation } from '../../cdp/input/agent-input-focus-guar
 import { waitForGuestFirstPaint } from '../../cdp/debugger/guest-first-paint'
 import { noteInjectedRightPress } from '../../guest-lifecycle/input/browser-guest-context-menu-target'
 import { activeRpcBrowserPagePicker } from '../session-routing/person-pick-hold'
+import { beginStreamedBrowserClipboardCapture } from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
 
 type CdpPointerEventParams = {
   type: 'mouseMoved' | 'mousePressed' | 'mouseReleased' | 'mouseWheel'
@@ -38,7 +39,7 @@ type CdpPointerEventParams = {
 
 /** Coordinate input needs no snapshot and can bypass the helper. */
 export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBridgeInputCommands {
-  private async dispatchPointerEvent<T>(
+  private async dispatchPointerEvent<T extends object>(
     sessionName: string,
     target: ResolvedBrowserCommandTarget,
     describe: string,
@@ -47,7 +48,8 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       preMoveParams?: CdpPointerEventParams
       press?: boolean
       result: T
-    }
+    },
+    captureClipboard?: true
   ): Promise<T> {
     const wc = this.getWebContents(target.webContentsId)
     if (!wc || wc.isDestroyed()) {
@@ -81,8 +83,16 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       ) {
         noteInjectedRightPress(wc, params.type)
       }
-      await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', params)
-      return result
+      const clipboard =
+        captureClipboard && params.button === 'left' && params.type === 'mouseReleased'
+          ? beginStreamedBrowserClipboardCapture(wc)
+          : undefined
+      try {
+        await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', params)
+        return clipboard ? { ...result, ...clipboard.result() } : result
+      } finally {
+        clipboard?.close()
+      }
     } catch (error) {
       Object.assign(state, preDispatch)
       // Browser error codes let the pane recognize and reclaim a dead page.
@@ -225,32 +235,39 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     browserPageId?: string,
     modifiers?: BrowserMouseModifier[],
     x?: number,
-    y?: number
+    y?: number,
+    captureClipboard?: true
   ): Promise<unknown> {
     return this.enqueuePageAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) =>
-        this.dispatchPointerEvent(sessionName, target, 'release the pointer', (state) => {
-          const { positioned, preMoveParams } = this.preparePositionedPreMove(state, x, y)
-          const cdpButton = normalizeCdpPointerButton(
-            button ?? resolveCdpPointerReleaseButton(state)
-          )
-          releaseCdpPointerButton(state, cdpButton)
-          return {
-            preMoveParams,
-            params: {
-              type: 'mouseReleased',
-              x: state.x,
-              y: state.y,
-              button: cdpButton,
-              buttons: state.buttons,
-              clickCount: state.clickCount,
-              modifiers: cdpMouseModifierMask(modifiers)
-            },
-            result: { released: true, ...(positioned ? { positioned: true } : {}) }
-          }
-        }),
+        this.dispatchPointerEvent(
+          sessionName,
+          target,
+          'release the pointer',
+          (state) => {
+            const { positioned, preMoveParams } = this.preparePositionedPreMove(state, x, y)
+            const cdpButton = normalizeCdpPointerButton(
+              button ?? resolveCdpPointerReleaseButton(state)
+            )
+            releaseCdpPointerButton(state, cdpButton)
+            return {
+              preMoveParams,
+              params: {
+                type: 'mouseReleased',
+                x: state.x,
+                y: state.y,
+                button: cdpButton,
+                buttons: state.buttons,
+                clickCount: state.clickCount,
+                modifiers: cdpMouseModifierMask(modifiers)
+              },
+              result: { released: true, ...(positioned ? { positioned: true } : {}) }
+            }
+          },
+          captureClipboard
+        ),
       { ensureSession: false }
     )
   }

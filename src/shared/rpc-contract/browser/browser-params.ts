@@ -123,7 +123,8 @@ export const MouseButton = lazyZodSchema(() =>
     button: OptionalPlainString,
     modifiers: MouseModifiers,
     x: OptionalFiniteNumber,
-    y: OptionalFiniteNumber
+    y: OptionalFiniteNumber,
+    captureClipboard: z.literal(true).optional()
   })
 )
 

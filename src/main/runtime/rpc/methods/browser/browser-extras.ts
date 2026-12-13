@@ -1,4 +1,6 @@
 import { defineMethod } from '../../core'
+import { isAgentRpcCaller, type RpcCallerIdentity } from '../../callers/rpc-caller-identity'
+import { isBrowserEngineSidecarLaunch } from '../../callers/browser-engine-sidecar-launch'
 import { assertRpcClipboardTextWriteWithinLimit } from '../../clipboard/rpc-clipboard-text-validation'
 import {
   BrowserTarget,
@@ -34,6 +36,16 @@ import {
   SiteColorScheme,
   SiteFitWidth
 } from '../../../../../shared/rpc-contract/browser/browser-core-params'
+
+function viewerClipboardCapture(
+  requested: true | undefined,
+  caller: RpcCallerIdentity | undefined
+): true | undefined {
+  return requested === true &&
+    (isBrowserEngineSidecarLaunch() || (caller !== undefined && !isAgentRpcCaller(caller)))
+    ? true
+    : undefined
+}
 
 export const BROWSER_EXTRA_METHODS = [
   defineMethod({
@@ -111,7 +123,11 @@ export const BROWSER_EXTRA_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: MouseClick,
-    handler: async (params, { runtime }) => runtime.browserMouseClick(params)
+    handler: async (params, { runtime, caller }) =>
+      runtime.browserMouseClick({
+        ...params,
+        captureClipboard: viewerClipboardCapture(params.captureClipboard, caller)
+      })
   }),
   defineMethod({
     name: 'browser.dropFiles',
@@ -125,7 +141,11 @@ export const BROWSER_EXTRA_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: MouseButton,
-    handler: async (params, { runtime }) => runtime.browserMouseUp(params)
+    handler: async (params, { runtime, caller }) =>
+      runtime.browserMouseUp({
+        ...params,
+        captureClipboard: viewerClipboardCapture(params.captureClipboard, caller)
+      })
   }),
   defineMethod({
     name: 'browser.zoom',

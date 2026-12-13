@@ -28,6 +28,7 @@ import {
 } from './offscreen-page-idle-freeing'
 import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from '../../window/web-contents-listener-budget'
 import { loadOffscreenPageUrl } from './offscreen-page-load'
+import { registerStreamedBrowserClipboard } from '../guest-lifecycle/input/browser-streamed-clipboard-capture'
 
 // orca serve has no renderer for webviews; hidden offscreen BrowserWindows host its pages.
 // Headless Linux requires Xvfb; Electron --headless segfaults.
@@ -112,6 +113,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     // Nothing reads offscreen paint frames: CDP captures and screencasts copy from the compositor,
     // and delivering every animation frame to main costs hundreds of MB per animated tab.
     win.webContents.stopPainting()
+    registerStreamedBrowserClipboard(win.webContents)
     // Same browser subsystems watch it as a desktop guest, so the same per-event budget.
     win.webContents.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
     followPublicationLeasesWithFrameRate(win.webContents)

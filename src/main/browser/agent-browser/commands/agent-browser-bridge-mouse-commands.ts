@@ -1,6 +1,4 @@
-import { z } from 'zod'
-import { applyAgentViewport } from './agent-browser-viewport'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { AgentBrowserDevice, applyAgentViewport } from './agent-browser-viewport'
 import type { BrowserMouseModifier } from '../../cdp/input/cdp-pointer-targets'
 import { BrowserError } from '../../browser-error'
 import {
@@ -20,19 +18,12 @@ import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-b
 import { forgetRemoteCliHeldMousePress } from '../../routing/input-ownership/remote-cli-page-admission'
 import { AgentBrowserBridgePointerCommands } from './agent-browser-bridge-pointer-commands'
 import { agentBrowserSetMediaArguments } from '../protocol/agent-browser-set-media-arguments'
-import { forgetBrowserGuestInputGestures } from '../../guest-lifecycle/input/browser-guest-input-gesture'
 import { assertFinitePointerValues, cdpPointerStateFor } from '../../cdp/input/cdp-pointer-input'
 import { activeRpcBrowserPagePicker } from '../session-routing/person-pick-hold'
 import { assertUploadFilesExist } from '../../cdp/input/browser-upload-files'
 import { noteInjectedRightPress } from '../../guest-lifecycle/input/browser-guest-context-menu-target'
-
-const AgentBrowserDevice = lazyZodSchema(() =>
-  z.object({
-    width: z.number().positive(),
-    height: z.number().positive(),
-    deviceScaleFactor: z.number().positive()
-  })
-)
+import { forgetBrowserGuestInputGestures } from '../../guest-lifecycle/input/browser-guest-input-gesture'
+import { beginStreamedBrowserClipboardCapture } from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
 
 export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridgePointerCommands {
   async mouseClick(
@@ -42,7 +33,8 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
     worktreeId?: string,
     browserPageId?: string,
     radius?: number,
-    modifiers?: BrowserMouseModifier[]
+    modifiers?: BrowserMouseModifier[],
+    captureClipboard?: true
   ): Promise<unknown> {
     return this.enqueuePageAction(
       worktreeId,
@@ -61,6 +53,10 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
         const cdpModifiers = cdpMouseModifierMask(modifiers)
         const lease = acquireElectronDebugger(wc)
         let releaseFocusGuard = (): void => {}
+        const clipboard =
+          captureClipboard && cdpButton === 'left'
+            ? beginStreamedBrowserClipboardCapture(wc)
+            : undefined
         try {
           await this.waitForPagePaint(wc, target.webContentsId)
           await this.browserManager.showAgentPointer(wc, { type: 'mouseMoved', x, y })
@@ -188,9 +184,11 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
               button: cdpButton,
               adjusted: point.adjusted,
               handled: point.handled
-            }
+            },
+            ...clipboard?.result()
           }
         } finally {
+          clipboard?.close()
           releaseFocusGuard()
           lease.release()
         }
