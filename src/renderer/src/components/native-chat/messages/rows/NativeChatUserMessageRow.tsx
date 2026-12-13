@@ -31,7 +31,6 @@ import {
   NativeChatSlackMirrorTag,
   useNativeChatSlackMirrorPost
 } from '../../slack-mirror/NativeChatSlackMirrorPost'
-import { slackMirrorPostLine } from '../../../../../../shared/connectors/slack-mirror-post-line'
 import { NativeChatConnectorNoAccessNote } from '../../NativeChatConnectorNoAccessNote'
 import { nativeChatHostDetailText } from '../notices/native-chat-host-detail-text'
 import { NativeChatDetailsDisclosure } from '../diagnostics/NativeChatProviderDetails'
@@ -41,15 +40,13 @@ import type { deriveNativeChatRowContent } from '../../../../../../shared/native
 const USER_META_REVEAL =
   'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'
 
-/** Copy, time and rewind reveal on hover; a send still in flight keeps no rewind. Image-only prompts offer no text copy. */
 function UserMessageMeta({
   markdown,
   messageId,
   timestamp,
   sending,
   replyable,
-  rewind,
-  endsRow
+  rewind
 }: {
   markdown: string
   messageId: string
@@ -58,36 +55,22 @@ function UserMessageMeta({
   /** Delivered, so its id is the message's own: a sending or not-sent row's id goes away. */
   replyable: boolean
   rewind?: { itemId: string; surface: NativeChatRewindSurface }
-  /** Nothing draws under it, so where hover reveals it, it lies in the gap below and takes no height. */
-  endsRow: boolean
 }): React.JSX.Element | null {
   if (!markdown && timestamp === null && !rewind) {
     return null
   }
   return (
-    <div
-      // Hover-only, so find skips it.
-      data-native-chat-find-skip
-      // A "New" line under it leaves it room (`NativeChatTranscriptRow`).
-      data-native-chat-hover-strip={endsRow ? 'prompt' : undefined}
-      className={cn(
-        'flex select-none items-center gap-1',
-        USER_META_REVEAL,
-        // A 16px strip in the block gap, spanning the row so a pointer moving down keeps it shown;
-        // `pt-2` drops its 24px buttons to start at the bubble's edge, not overlap it, so while shown
-        // it sits above the next row, whose top its hover fill and focus ring reach into.
-        endsRow &&
-          'can-hover:absolute can-hover:inset-x-0 can-hover:top-full can-hover:h-4 can-hover:justify-end can-hover:pt-2 group-hover:z-10 [.group:has(:focus-visible)_&]:z-10'
-      )}
-    >
-      {markdown ? <NativeChatCopyButton text={markdown} /> : null}
-      {markdown && replyable ? (
-        <NativeChatReplyAction source={{ messageId, author: 'user', text: markdown }} />
-      ) : null}
+    <div data-native-chat-find-skip className="flex select-none items-center gap-1">
+      <div className={cn('flex items-center gap-1', USER_META_REVEAL)}>
+        {markdown ? <NativeChatCopyButton text={markdown} /> : null}
+        {markdown && replyable ? (
+          <NativeChatReplyAction source={{ messageId, author: 'user', text: markdown }} />
+        ) : null}
+        {rewind && !sending ? (
+          <NativeChatRewindAction itemId={rewind.itemId} rewind={rewind.surface} />
+        ) : null}
+      </div>
       <NativeChatMessageTimestamp timestamp={timestamp} focusable />
-      {rewind && !sending ? (
-        <NativeChatRewindAction itemId={rewind.itemId} rewind={rewind.surface} />
-      ) : null}
     </div>
   )
 }
@@ -144,8 +127,6 @@ export function NativeChatUserMessageRow({
       data-native-chat-reply-unavailable={from || replyable ? undefined : ''}
       data-native-chat-rewind-item={rewind && !sending ? message.id : undefined}
       data-native-chat-slack-posted={slackPost?.state === 'posted' ? message.id : undefined}
-      // A "New" line right after it leaves room for its hover actions (`NativeChatTranscriptRow`).
-      data-native-chat-prompt-row
       className={cn(
         'group relative flex flex-col gap-0.5',
         NATIVE_CHAT_ROW_LANDING_RING,
@@ -252,11 +233,6 @@ export function NativeChatUserMessageRow({
           sending={sending}
           replyable={replyable}
           {...(rewind ? { rewind: { itemId: message.id, surface: rewind } } : {})}
-          endsRow={
-            slackMirrorPostLine(slackPost) === null &&
-            deliveryNotice?.text === undefined &&
-            !deliveryNotice?.detail
-          }
         />
       ) : null}
       {from ? null : <NativeChatSlackMirrorPostLine itemId={message.id} post={slackPost} />}
