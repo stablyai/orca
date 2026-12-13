@@ -1,3 +1,4 @@
+import { isAutomationCoordinatorAddress } from '../../../../../shared/orchestration/automation-coordinator'
 import {
   mergeDeferredReservedTypes,
   type DeferredReservedTypesByMailbox
@@ -62,7 +63,11 @@ export class OrchestrationMailboxDeliveryTarget {
     if (!ownerHandle) {
       return null
     }
-    if (this.deps.isStructuredSessionOwner(ownerHandle)) {
+    // A headless automation coordinator has no pane to wake; it reads the Run inbox with check.
+    if (
+      this.deps.isStructuredSessionOwner(ownerHandle) ||
+      isAutomationCoordinatorAddress(ownerHandle)
+    ) {
       return null
     }
     if (!this.deps.hasTerminalHandle(ownerHandle)) {
