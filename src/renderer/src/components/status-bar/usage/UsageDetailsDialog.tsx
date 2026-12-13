@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
+import { appStoreActions } from '@/store/actions'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits
@@ -98,8 +99,6 @@ export function UsageDetailsDialog({
       : []
   )
   const settings = useAppStore((s) => s.settings)
-  const fetchInactiveCodex = useAppStore((s) => s.fetchInactiveCodexAccountUsage)
-  const fetchInactiveClaude = useAppStore((s) => s.fetchInactiveClaudeAccountUsage)
   const codexSyncKey = useMemo(
     () =>
       !settings
@@ -187,10 +186,10 @@ export function UsageDetailsDialog({
 
   useEffect(() => {
     if (open && localEnabled) {
-      void fetchInactiveCodex()
-      void fetchInactiveClaude()
+      void appStoreActions.fetchInactiveCodexAccountUsage()
+      void appStoreActions.fetchInactiveClaudeAccountUsage()
     }
-  }, [open, localEnabled, fetchInactiveCodex, fetchInactiveClaude])
+  }, [open, localEnabled])
 
   const codexProvider = providers.find((p) => p.provider === 'codex') ?? null
   const claudeProvider = providers.find((p) => p.provider === 'claude') ?? null
