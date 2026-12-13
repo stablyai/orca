@@ -119,6 +119,7 @@ function streamInSpan(
               ? gitOptionalLocksDisabledEnv(nonInteractiveGitEnv(gitOptions.env))
               : nonInteractiveGitEnv(gitOptions.env)
         const spawnOptions = {
+          ...(gitOptions.admissionTier ? { admissionTier: gitOptions.admissionTier } : {}),
           cwd: options.cwd,
           ...(env !== undefined ? { env } : {}),
           ...(gitEnvRecipe ? { gitEnvRecipe } : {}),

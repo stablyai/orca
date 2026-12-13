@@ -10,6 +10,7 @@ import {
 import { useAppStore } from '@/store/index'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { appStoreActions } from '@/store/actions'
 
 type OrcaYamlApprovalRowProps = {
@@ -123,7 +124,27 @@ export function OrcaYamlApprovalRow({
       description={description}
       className="py-4"
       forceVisible={forceVisible}
-      keywords={['orca.yaml', 'approve', 'approval', 'trust', 'revoke', 'scripts', 'hooks']}
+      keywords={searchKeywords(
+        [
+          { key: 'auto.components.settings.repository.search.603c68b68c', fallback: 'orca.yaml' },
+          {
+            key: 'components.settings.RepositoryHooksSection.keywordApprove',
+            fallback: 'approve'
+          },
+          {
+            key: 'components.settings.RepositoryHooksSection.keywordApproval',
+            fallback: 'approval'
+          },
+          { key: 'components.settings.RepositoryHooksSection.keywordTrust', fallback: 'trust' },
+          { key: 'components.settings.RepositoryHooksSection.keywordRevoke', fallback: 'revoke' },
+          {
+            key: 'auto.components.settings.repository.search.8655e3387b',
+            fallback: 'hooks',
+            aliases: ['scripts']
+          }
+        ],
+        t
+      )}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 space-y-1">

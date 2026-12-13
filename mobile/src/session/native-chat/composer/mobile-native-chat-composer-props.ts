@@ -11,6 +11,7 @@ import type { MobileNativeChatSendIntent } from './delivery/mobile-native-chat-s
 import type { MobileNativeChatMicProps } from './dictation/MobileNativeChatComposerMic'
 import type { MobileNativeChatStructuredComposer } from './commands/mobile-native-chat-structured-composer'
 import type { MobileNativeChatSteerHead } from './menus/use-mobile-native-chat-composer-tray'
+import type { MobileNativeChatImageSource } from '../visual/mobile-native-chat-image-preview'
 
 export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   roomReplies?: React.ReactNode
@@ -49,6 +50,8 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   /** A terminal-backed chat's Files and Videos rows; a structured chat brings its own. */
   onAttachFiles?: (from: MobilePickedFileSource) => void
   attachments?: PendingNativeChatImage[]
+  /** Fallback host image source for composers mounted outside MobileNativeChatRowOverlaysHost. */
+  imageSource?: MobileNativeChatImageSource
   onRemoveAttachment?: (id: string) => void
   isAttaching?: boolean
   disabled?: boolean

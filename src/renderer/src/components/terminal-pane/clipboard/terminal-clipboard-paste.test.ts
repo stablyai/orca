@@ -8,7 +8,11 @@ describe('pasteTerminalClipboard', () => {
     const result = await pasteTerminalClipboard({
       readClipboardContent: async () => ({ text: '', filePaths: [], linkHtml: '', hasImage: null }),
       eventCopiedFilePaths: ['C:\\shots\\shot.png'],
-      copiedFiles: { hasImage: async () => true, paste: pasteFiles },
+      copiedFiles: {
+        hasImage: async () => true,
+        paste: pasteFiles,
+        toPaneShellPath: (path) => path
+      },
       saveClipboardImageAsTempFile: async () => '/tmp/orca-paste.png',
       pasteText
     })

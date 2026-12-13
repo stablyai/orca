@@ -53,6 +53,8 @@ export class MobilePickedFileGoneError extends Error {
 
 /** `maxBytes` null: the shell refused it at its own limit, which an older shell doesn't report. */
 export class MobileFileTooLargeError extends Error {
+  readonly fileName: string | null
+
   constructor(
     fileName: string | null,
     readonly maxBytes: number | null = MOBILE_PICKED_FILE_MAX_BYTES
@@ -63,6 +65,7 @@ export class MobileFileTooLargeError extends Error {
         : `${fileName ?? 'That file'} is over ${Math.floor(maxBytes / (1024 * 1024))} MB`
     )
     this.name = 'MobileFileTooLargeError'
+    this.fileName = fileName
   }
 }
 
