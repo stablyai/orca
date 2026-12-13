@@ -1082,6 +1082,7 @@
       "noEffortLevels": "사용 가능한 추론 수준 없음",
       "toggleOption": "{{value0}} 전환",
       "ultra": "울트라",
+      "persistent": "지속",
       "xhigh": "매우 높음",
       "xhighShort": "매우 높음",
       "ultracode": "Ultracode",

@@ -744,6 +744,7 @@
       "noEffortLevels": "没有可用的推理强度选项",
       "toggleOption": "切换{{value0}}",
       "ultra": "极致",
+      "persistent": "持续",
       "xhigh": "Extra high",
       "xhighShort": "XHigh"
     },

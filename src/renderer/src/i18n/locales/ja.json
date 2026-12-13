@@ -22188,6 +22188,7 @@
           "xhigh": "最高",
           "max": "最大",
           "ultra": "ウルトラ",
+          "persistent": "持続",
           "standard": "標準"
         },
         "noCommandsOrSkills": "一致するコマンドやスキルがありません",

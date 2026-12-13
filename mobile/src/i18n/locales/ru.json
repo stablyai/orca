@@ -741,6 +741,7 @@
       "noEffortLevels": "Нет доступных уровней усилия",
       "toggleOption": "Переключить {{value0}}",
       "ultra": "Предельный",
+      "persistent": "Упорный",
       "xhigh": "Очень высокий",
       "xhighShort": "Очень выс.",
       "ultracode": "Ultracode",
