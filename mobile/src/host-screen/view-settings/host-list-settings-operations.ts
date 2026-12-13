@@ -6,6 +6,7 @@ type HostListSettings = {
   showPinnedWorktreesInGroups: boolean
   compactWorktreeCards: boolean
   newCardStyle: boolean
+  sortTabsAlphabetically: boolean
 }
 
 // Older hosts omit these settings; only explicit true overrides their disabled defaults.
@@ -22,7 +23,8 @@ const hostListSettingsReader: RpcCompatibleReader<
     value: {
       showPinnedWorktreesInGroups: isOn('showPinnedWorktreesInGroups'),
       compactWorktreeCards: isOn('compactWorktreeCards'),
-      newCardStyle: isOn('experimentalNewWorktreeCardStyle')
+      newCardStyle: isOn('experimentalNewWorktreeCardStyle'),
+      sortTabsAlphabetically: isOn('sortTabsAlphabetically')
     },
     salvage: { droppedPaths: [], droppedCount: 0 }
   }

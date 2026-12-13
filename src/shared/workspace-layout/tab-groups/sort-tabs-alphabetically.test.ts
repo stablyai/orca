@@ -36,8 +36,8 @@ describe('sortTabOrderAlphabetically', () => {
 describe('sortTabOrderAlphabetically with a title resolver', () => {
   it('sorts by the resolved title, not the stored label', () => {
     const tabs = [
-      { id: 'a', label: 'Terminal 2', isPinned: false },
-      { id: 'b', label: 'Logs', isPinned: false }
+      { id: 'a', label: 'Terminal 2', customLabel: null, isPinned: false },
+      { id: 'b', label: 'Logs', customLabel: null, isPinned: false }
     ]
     const resolve = (tab: { id: string; label: string }): string =>
       tab.id === 'a' ? 'Deploy' : tab.label

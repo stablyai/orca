@@ -119,8 +119,8 @@ export function useHostViewSettings(args: {
           next = applyCollapse(next, key, false)
         }
         if (hostSettings.accepted) {
-          const { compactWorktreeCards, newCardStyle } = hostSettings.value
-          next = { ...next, compactWorktreeCards, newCardStyle }
+          const { compactWorktreeCards, newCardStyle, sortTabsAlphabetically } = hostSettings.value
+          next = { ...next, compactWorktreeCards, newCardStyle, sortTabsAlphabetically }
         }
         if (next !== viewRef.current) {
           applyViewState(next)
