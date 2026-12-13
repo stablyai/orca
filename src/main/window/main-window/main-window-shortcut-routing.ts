@@ -103,7 +103,10 @@ export function installMainWindowShortcutRouting(args: {
       return true
     }
 
-    if (action.type === 'toggleQuickCommandsMenu' && isAutoRepeat) {
+    if (
+      (action.type === 'toggleQuickCommandsMenu' || action.type === 'toggleQuickOpen') &&
+      isAutoRepeat
+    ) {
       event.preventDefault()
       return true
     }

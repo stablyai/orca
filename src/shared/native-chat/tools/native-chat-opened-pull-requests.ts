@@ -1,3 +1,4 @@
+import { findGitSubcommandIndex } from '../../git/commands/git-command-classification'
 import { parseGitHubIssueOrPRLink, type RepoSlug } from '../../github/repositories/links'
 import { parseGitLabIssueOrMRLink, type ProjectSlug } from '../../new-workspace/gitlab-links'
 import type { NativeChatMessage } from '../native-chat-types'
@@ -108,6 +109,21 @@ export function shellSegments(script: string): string[] {
   return shellSegmentRanges(script).map(({ start, end }) => script.slice(start, end))
 }
 
+const WHITESPACE = /\s+/u
+// Code without this word can't push, so it skips the costlier command split and word scan.
+const PUSH_WORD = /\bpush\b/u
+
+/** Index of the `push` subcommand after a command's `git`, past its global options; -1 if none. */
+export function gitPushIndex(words: readonly string[]): number {
+  const git = words.indexOf('git')
+  if (git === -1) {
+    return -1
+  }
+  const offset = findGitSubcommandIndex(words.slice(git + 1))
+  const subcommand = git + 1 + offset
+  return offset !== -1 && words[subcommand] === 'push' ? subcommand : -1
+}
+
 /** One pull request however its URL was printed (`/pull/12` and `/pull/12/files`). */
 export function nativeChatOpenedPullRequestKey(pullRequest: NativeChatOpenedPullRequest): string {
   const repo =
@@ -189,6 +205,15 @@ export function pullRequestsOpenedBy(
 const CHANGES_PULL_REQUEST =
   /\b(?:git\s+push|gh\s+pr\s+(?:merge|edit|close|reopen|ready)|glab\s+mr\s+(?:merge|update|close|reopen))\b/u
 
+/** Also `git push` behind git's global options, as in `git -C <dir> push`. */
+function changesPullRequest(code: string): boolean {
+  return (
+    CHANGES_PULL_REQUEST.test(code) ||
+    (PUSH_WORD.test(code) &&
+      shellSegments(code).some((segment) => gitPushIndex(segment.trim().split(WHITESPACE)) !== -1))
+  )
+}
+
 export type NativeChatTurnOpenedPullRequests = {
   byTurn: ReadonlyMap<string, readonly NativeChatOpenedPullRequest[]>
   /** Create commands' results cut to a head; their full text decides what they opened. */
@@ -225,7 +250,7 @@ function messageEvidence(
       continue
     }
     const creates = isPullRequestCreateScript(script)
-    if (creates || CHANGES_PULL_REQUEST.test(shellCode(script))) {
+    if (creates || changesPullRequest(shellCode(script))) {
       changeKey = `${message.id}:${pairIndex}`
     }
     if (!creates) {

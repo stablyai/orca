@@ -63,16 +63,42 @@ export function droppedWslMoveRetakeAutomations(
   return (previous?.retakeAutomations ?? []).filter((id) => !kept.has(id))
 }
 
-/** A step's record with the user's Remove and Add on host marks it read before them kept. */
+/**
+ * A step's record with the user's Remove and Add on host marks it read before them kept, and a
+ * notice the user dismissed since the step read `seen` left dismissed.
+ */
 export function withWslMoveUserListEdits(
   current: WslMoveOrchestratorRecord | undefined,
-  next: WslMoveOrchestratorRecord
+  next: WslMoveOrchestratorRecord,
+  seen?: WslMoveOrchestratorRecord
 ): WslMoveOrchestratorRecord {
+  const dismissed =
+    next.notice !== undefined &&
+    current !== undefined &&
+    !current.notice &&
+    JSON.stringify(seen?.notice) === JSON.stringify(next.notice)
+  const kept = dismissed ? withoutNotice(next) : next
   if (!current?.newDistroProjects) {
-    return next
+    return kept
   }
-  const marked = { ...next, newDistroProjects: current.newDistroProjects }
-  return withWslMoveNewDistroProjects(marked, next.newDistroProjects?.projects ?? [])
+  const marked = { ...kept, newDistroProjects: current.newDistroProjects }
+  return withWslMoveNewDistroProjects(marked, kept.newDistroProjects?.projects ?? [])
+}
+
+function withoutNotice(record: WslMoveOrchestratorRecord): WslMoveOrchestratorRecord {
+  const { notice: _dismissed, ...rest } = record
+  return rest
+}
+
+/** A pending notice of Orca's own move is shown once its journal shows the move committed. */
+export function withWslMoveAutoMoveNoticeConfirmed(
+  record: WslMoveOrchestratorRecord,
+  finishedMigrationId: string | undefined
+): WslMoveOrchestratorRecord {
+  const { notice } = record
+  return notice?.kind === 'moved' && notice.pending && notice.migrationId === finishedMigrationId
+    ? { ...record, notice: { kind: 'moved', migrationId: notice.migrationId } }
+    : record
 }
 
 /** Turns back on the re-take automations `next` stops holding: never left off unseen. */
