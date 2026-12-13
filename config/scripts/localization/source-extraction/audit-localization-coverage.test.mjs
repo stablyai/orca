@@ -202,4 +202,61 @@ describe('localization coverage audit', () => {
       otherKind
     ])
   })
+
+  it('scans runtime class heritage expressions while skipping generic type arguments', () => {
+    const source = [
+      "class Screen extends makeBase({ title: 'Visible title' }) {}",
+      "class GenericScreen extends makeBase({ subtitle: 'With type arg' })<'TypeOnly'> {}",
+      "class TypedOnly extends Base<'TypeOnly'> {}",
+      "const Dynamic = class extends makeBase<'IgnoredGeneric'>({ label: 'Dynamic label' }) {}"
+    ].join('\n')
+    expect(scan('src/renderer/src/components/settings/Screen.ts', source)).toEqual([
+      'object-property:title: Visible title',
+      'object-property:subtitle: With type arg',
+      'object-property:label: Dynamic label'
+    ])
+  })
+
+  it('stops ternary-condition and element-key suppression at function boundaries', () => {
+    const source = [
+      'export function evaluate(flags: Record<string, boolean>, check: (fn: () => unknown) => boolean, getKey: (fn: () => unknown) => string) {',
+      "  const directCondition = { title: 'Direct condition title' } ? 'yes' : 'no'",
+      "  const direct = flags['advanced'] ? { title: 'Branch title' } : null",
+      "  const nestedTernary = check(() => ({ title: 'Callback title' })) ? 'yes' : 'no'",
+      "  const nestedConfirm = (() => confirm('Proceed?'))() ? 'yes' : 'no'",
+      "  const nestedElement = flags[getKey(() => ({ label: 'Element callback label' }))]",
+      "  const innerCondition = check(() => (flags['innerKey'] ? { title: 'Inner branch' } : null)) ? 'yes' : 'no'",
+      '  return [directCondition, direct, nestedTernary, nestedConfirm, nestedElement, innerCondition]',
+      '}'
+    ].join('\n')
+    expect(scan('src/renderer/src/components/settings/Evaluate.ts', source)).toEqual([
+      'object-property:title: Branch title',
+      'object-property:title: Callback title',
+      'user-visible-call: Proceed?',
+      'object-property:label: Element callback label',
+      'object-property:title: Inner branch'
+    ])
+  })
+
+  it('classifies nested user-visible calls and JSX expressions consistently', () => {
+    const source = [
+      'export function Notice() {',
+      "  const entry = { customRender: <div>{showToast('Nested notice')}</div> }",
+      '  return (',
+      '    <div>',
+      '      {entry.customRender}',
+      "      {confirm('Delete this item?') ? 'Deleted' : 'Kept'}",
+      "      {toast.error(<span data-id='ignored-attr'>{'Connection lost'}</span>)}",
+      '    </div>',
+      '  )',
+      '}'
+    ].join('\n')
+    expect(scan('src/renderer/src/components/settings/Notice.tsx', source)).toEqual([
+      'user-visible-call: Nested notice',
+      'user-visible-call: Delete this item?',
+      'jsx-expression: Deleted',
+      'jsx-expression: Kept',
+      'user-visible-call: Connection lost'
+    ])
+  })
 })

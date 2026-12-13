@@ -391,6 +391,11 @@ export function collectLocalizationCandidates(
   }
 
   function visit(node) {
+    if (ts.isExpressionWithTypeArguments(node)) {
+      visit(node.expression)
+      return
+    }
+
     if (ts.isTypeNode(node)) {
       return
     }
