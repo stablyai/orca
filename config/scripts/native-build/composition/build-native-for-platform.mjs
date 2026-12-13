@@ -66,6 +66,7 @@ const exitCodes = await Promise.all(
     'build:computer-macos',
     'build:keyboard-layout-macos',
     'build:notification-status-macos',
+    'build:screen-geometry-macos',
     'build:process-footprint-macos',
     'build:menu-bar-macos',
     'build:socket-owner-macos'
