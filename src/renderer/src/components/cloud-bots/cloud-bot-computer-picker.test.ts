@@ -39,6 +39,30 @@ describe('New bot Computer list with Orca Cloud', () => {
     expect(selected).toBe(false)
   })
 
+  it('offers Run on\'s sign-in row when signed out, which signs in rather than picks', () => {
+    let signIns = 0
+    const props = cloudBotComputerPickerProps({
+      offered: false,
+      selected: false,
+      setSelected: () => {},
+      signIn: () => {
+        signIns += 1
+      }
+    })
+    expect(props.orcaCloudAvailability).toBe('needs-sign-in')
+    expect(props.recipes).toBeUndefined()
+    const { rows } = buildRunTargetRows({
+      hostOptions: [host('local')],
+      recipes: [],
+      query: '',
+      hasAddHost: false,
+      orcaCloudOffered: true
+    })
+    expect(rows.map((row) => row.kind)).toEqual(['host', 'orca-cloud'])
+    props.onSelectOrcaCloud?.()
+    expect(signIns).toBe(1)
+  })
+
   it('offers nothing to an account without cloud.bots', () => {
     expect(
       cloudBotComputerPickerProps({ offered: false, selected: false, setSelected: () => {} })

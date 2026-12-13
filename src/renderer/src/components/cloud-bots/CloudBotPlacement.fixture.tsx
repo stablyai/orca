@@ -30,9 +30,17 @@ const choice: BotCreateHostChoice = {
   reset: () => {}
 }
 
-function Picker({ selected }: { selected: boolean }): React.JSX.Element {
+function Picker({
+  selected,
+  signedOut = false
+}: {
+  selected: boolean
+  signedOut?: boolean
+}): React.JSX.Element {
   const [picked, setPicked] = useState(selected)
-  const cloud: CloudBotPlacement = { offered: true, selected: picked, setSelected: setPicked }
+  const cloud: CloudBotPlacement = signedOut
+    ? { offered: false, selected: false, setSelected: () => {}, signIn: () => {} }
+    : { offered: true, selected: picked, setSelected: setPicked }
   return (
     <div className="h-[260px] p-2">
       <BotComputerPicker hostChoice={choice} cloud={cloud} />
@@ -55,4 +63,11 @@ export const listOpen = defineFixture({
 export const cloudPicked = defineFixture({
   width: 360,
   render: () => <Picker selected />
+})
+
+/** Signed out: Run on's own Orca Cloud sign-in row. */
+export const signedOutListOpen = defineFixture({
+  width: 360,
+  render: () => <Picker selected={false} signedOut />,
+  interact: open
 })

@@ -10,7 +10,10 @@ import { useCloudBotsTeamAdmin } from './use-cloud-bots-access'
 import { useOrcaCloudSingleRepoReason } from '@/lib/orca-cloud/orca-cloud-project-support'
 
 export type CloudBotNewBot = {
-  /** Undefined where Orca Cloud isn't offered: a bot from a link, Hand to bot, a fixed computer list. */
+  /**
+   * Undefined where Orca Cloud isn't offered: a bot from a link, Hand to bot, a fixed computer list,
+   * or an account without `cloud.bots`. Signed out it is shown, to sign in (`placement.signIn`).
+   */
   placement: CloudBotPlacement | undefined
   /** Orca Cloud is picked: its fields replace the computer's. */
   active: boolean
@@ -44,11 +47,13 @@ export function useCloudBotNewBot(
   // Offered and picked together: if the account loses cloud.bots while picked, the computer comes back.
   const offered = eligible && placement.offered
   const active = offered && placement.selected && !unavailableReason
+  // Signed out, the row is still shown, to sign in, as Run on shows it.
+  const shown = offered || (eligible && placement.signIn !== undefined)
   const admin = useCloudBotsTeamAdmin()
   // A member's form never loads: the repos are admins' too.
   const form = useCloudBotNewBotForm(open && active && admin)
   return {
-    placement: offered ? { ...placement, unavailableReason } : undefined,
+    placement: shown ? { ...placement, unavailableReason } : undefined,
     active,
     admin,
     form,

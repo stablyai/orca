@@ -23,6 +23,14 @@ export function cloudBotsAccessFor(auth: OrcaProfileAuthStatus | null): CloudBot
   return flags[CLOUD_BOTS_READ_CAPABILITY] === true ? 'read' : 'off'
 }
 
+/**
+ * Nobody is signed in where Orca Cloud is shown and sign-in is set up: New bot still offers Orca Cloud,
+ * as Run on does (its `needs-sign-in`), with a row that signs in. `cloud.bots` is only known after.
+ */
+export function cloudBotsSignInNeededFor(auth: OrcaProfileAuthStatus | null): boolean {
+  return auth?.configured === true && auth.state !== 'connected' && orcaCloudEnabledFor(auth)
+}
+
 // Fixtures pin the answers; null follows the account. A pinned access reads as a team admin unless
 // the admin answer is pinned too.
 let pinned: CloudBotsAccess | null = null
@@ -72,4 +80,12 @@ export function useCloudBotsAccess(): CloudBotsAccess {
   // The web client has no main process to hold the bots token.
   const bridged = typeof window !== 'undefined' && Boolean(window.api?.cloudBots)
   return pin ?? (bridged ? fromAccount : 'off')
+}
+
+/** Whether New bot's Orca Cloud row should ask to sign in (`cloudBotsSignInNeededFor`). */
+export function useCloudBotsSignInNeeded(): boolean {
+  const fromAccount = useAppStore((s) => cloudBotsSignInNeededFor(s.orcaProfileAuthStatus))
+  const pinned = usePins().access !== null
+  const bridged = typeof window !== 'undefined' && Boolean(window.api?.cloudBots)
+  return !pinned && bridged && fromAccount
 }
