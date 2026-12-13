@@ -4,6 +4,7 @@ import type { PersistedUIState } from '../../../../../shared/orca-profiles/persi
 import type { BrowserDevToolsDockLayout } from '../../../../../shared/browser/devtools/browser-devtools-dock'
 import type {
   ActivityGroupBy,
+  ActivityInboxStatusFilter,
   ThreadReadFilter
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import type {
@@ -29,6 +30,7 @@ import type { CustomPet } from '../../../../../shared/pets/pet-types'
 import type { ReleaseChannel } from '../../../../../shared/updater/release-channel'
 import type { ChangelogData, UpdateStatus } from '../../../../../shared/updater/update-status-types'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+import type { UsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import type { PersistedUIWriteBaseline } from './persisted-ui-write-baseline'
 import type { UISliceCore } from './ui-slice-contract-core'
 import type { BotSidebarView } from '../../../../../shared/bots/bot-sidebar-view'
@@ -40,10 +42,8 @@ export type UISlicePreferences = {
   /** Which list the sidebar body shows. Navigator-only; does not change the active view. */
   sidebarBody: 'workspaces' | 'agents'
   setSidebarBody: (body: UISlicePreferences['sidebarBody']) => void
-  /** The saved Group by choice; read the shown one with resolveWorkspaceGroupBy. */
-  groupBy: PersistedUIState['groupBy']
-  groupByHost: boolean
-  setGroupBy: (g: PersistedUIState['groupBy']) => void
+  groupBy: 'none' | 'workspace-status' | 'repo' | 'pr-status'
+  setGroupBy: (g: UISlicePreferences['groupBy']) => void
   sortBy: 'name' | 'smart' | 'recent' | 'repo' | 'manual'
   setSortBy: (s: UISlicePreferences['sortBy']) => void
   projectOrderBy: ProjectOrderBy
@@ -91,6 +91,8 @@ export type UISlicePreferences = {
   setHideDetachedHeadWorkspaces: (v: boolean) => void
   hideWorkspacesFromOtherDevices: boolean
   setHideWorkspacesFromOtherDevices: (v: boolean) => void
+  hidePoppedOutWorkspaces: boolean
+  setHidePoppedOutWorkspaces: (v: boolean) => void
   alwaysShowDefaultBranchWorkspace: boolean
   setAlwaysShowDefaultBranchWorkspace: (v: boolean) => void
   explorerDisplayRootByWorktree: Record<string, string>
@@ -124,6 +126,9 @@ export type UISlicePreferences = {
   setAgentsReadFilter: (v: ThreadReadFilter) => void
   agentsGroupBy: ActivityGroupBy
   setAgentsGroupBy: (v: ActivityGroupBy) => void
+  /** Activity inbox status filter; kept while Activity is closed so reopening it shows the same filter. */
+  activityInboxStatusFilter: ActivityInboxStatusFilter
+  setActivityInboxStatusFilter: (v: ActivityInboxStatusFilter) => void
   collapsedGroups: Set<string>
   toggleCollapsedGroup: (key: string) => void
   setCollapsedGroups: (keys: Set<string>) => void
@@ -166,6 +171,8 @@ export type UISlicePreferences = {
   usageDetailsView: UsageDetailsView
   usageDetailsViewByAgent: UsageDetailsViewByAgent
   setUsageDetailsViewForAgent: (provider: string, view: UsageDetailsView) => void
+  usageMachine: UsageMachine
+  setUsageMachine: (machine: UsageMachine) => void
   statusBarUsageFormat: StatusBarUsageFormat
   setStatusBarUsageFormat: (format: StatusBarUsageFormat) => void
 }
@@ -236,6 +243,9 @@ export type UISlicePersistence = {
   setUIZoomLevel: (level: number) => void
   editorFontZoomLevel: number
   setEditorFontZoomLevel: (level: number) => void
+  /** Per-window native chat text size override in secondary windows; null in main. */
+  nativeChatFontSize: number | null
+  setNativeChatFontSize: (size: number | null) => void
   hydratePersistedUI: (
     ui: PersistedUIState,
     source?: 'startup' | 'startup-fallback' | 'sync'

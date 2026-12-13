@@ -81,6 +81,33 @@ describe('createProviderRecordReader with Codex delta merging', () => {
     expect(order).toEqual(['delta', 'rejected', 'request'])
   })
 
+  const unmergeable = `${delta('a', 'boom').slice(0, -2)},"extra":1}}`
+  it.each([
+    ['a line held behind a paused run', [delta('a', 'He'), unmergeable]],
+    ['a line the framer kept while paused', [delta('a', 'He'), '{"method":"boom"}']]
+  ])('ends the stream through onFatal when %s fails on resume', async (_case, lines) => {
+    const stdout = new PassThrough()
+    const fatal: Error[] = []
+    const reader = createProviderRecordReader({
+      stdout,
+      merging: CODEX_AGENT_MESSAGE_DELTA_MERGING,
+      onRecord: (record) => {
+        if (JSON.stringify(record).includes('boom')) {
+          throw new Error('handler failed')
+        }
+        reader.pause()
+      },
+      onRejected: () => {},
+      onFatal: (error) => void fatal.push(error)
+    })
+    stdout.write(`${lines.join('\n')}\n`)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(fatal).toEqual([])
+
+    expect(() => reader.resume()).not.toThrow()
+    expect(fatal.map((error) => error.message)).toEqual(['handler failed'])
+  })
+
   it.each([600, 6_000])(
     'hands a resumed backlog of %i deltas on in bounded runs with every line counted',
     async (lines) => {

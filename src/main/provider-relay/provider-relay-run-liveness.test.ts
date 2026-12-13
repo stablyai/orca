@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
@@ -11,6 +13,12 @@ import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent
 
 const AGENT = 'codex-liveness-test'
 const PROVIDER = 'codex'
+
+async function deadPid(): Promise<number> {
+  const child = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' })
+  await once(child, 'exit')
+  return child.pid!
+}
 
 function makeRelay(
   relayId: string,
@@ -422,5 +430,391 @@ describe('targeted provider relay liveness lookup', () => {
     expect(inventory.providerRelayListedIdleStopped(instanceC, 'r-idle-c')).toBe(true)
     releaseC.full!()
     await fullPendingC
+  })
+
+  it('settles a pooled run with an unanswered daemon only when the shared server is proven gone by pid/start time, never via spawn token or under requireTreeCloseProof', async () => {
+    const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
+    const absentPid = await deadPid()
+    const instance = 'daemon-pooled-unanswered'
+    const readSpawnToken = vi.fn(async () => 'other-chat-spawn-token')
+
+    vi.resetModules()
+    vi.doMock('../runtime/agent-session/ownership/agent-session-spawn-token-readback', () => ({
+      readEchoedAgentSessionSpawnToken: readSpawnToken
+    }))
+    try {
+      const relays = await import('./app-provider-relays')
+      const ownership = await import('./provider-relay-ownership')
+      relays.registerReattachableProviderRelayAgent(AGENT, { provider: PROVIDER })
+      const client = makeFakeClient({
+        instance,
+        startedAtMs,
+        onRelayList: () => {
+          throw new Error('daemon unanswered')
+        }
+      })
+      relays.installProviderRelayRoute({
+        current: async () => client,
+        all: async () => [client],
+        appVersion: '1.4.290',
+        idleStopMs: () => null
+      })
+
+      const pooledRecord = (
+        chatKey: string,
+        relayId: string,
+        agent: { pid: number; processStartTimeMs: number | null; spawnToken?: string }
+      ) => ({
+        sessionId: chatKey,
+        provider: PROVIDER,
+        location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
+        lastRunPlacement: {
+          fence: 1,
+          kind: 'relayed' as const,
+          daemon: { instance, pid: process.pid, startedAtMs },
+          relayId,
+          workload: `lease-${chatKey}`,
+          agent: {
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            pid: agent.pid,
+            processStartTimeMs: agent.processStartTimeMs,
+            spawnToken: agent.spawnToken ?? 'chat-own-spawn-token'
+          }
+        }
+      })
+
+      const stopTracking = ownership.trackManagedProviderRelayOwnership()
+      try {
+        // 1. Dead shared server pid -> gone, settling observation-only retention.
+        const deadServer = pooledRecord('chat-dead-server', 'r-dead', {
+          pid: absentPid,
+          processStartTimeMs: startedAtMs
+        })
+        expect(await relays.providerRelayRunLiveness(deadServer, { fresh: true })).toBe('gone')
+        expect(ownership.providerRelayStartsCovered(new Set())).toBe(true)
+
+        // 2. Chat delete (requireTreeCloseProof) still requires the live daemon proven gone.
+        expect(
+          await relays.providerRelayRunLiveness(deadServer, {
+            fresh: true,
+            requireTreeCloseProof: true
+          })
+        ).toBe('unknown')
+
+        // 3. Live shared server stays unknown even when spawn token would mismatch on Linux.
+        const liveServer = pooledRecord('chat-live-server', 'r-live', {
+          pid: process.pid,
+          processStartTimeMs: startedAtMs,
+          spawnToken: 'chat-own-spawn-token'
+        })
+        expect(await relays.providerRelayRunLiveness(liveServer, { fresh: true })).toBe('unknown')
+        expect(readSpawnToken).not.toHaveBeenCalled()
+
+        // 4. Live pid with no start time recorded stays indeterminate -> unknown.
+        const noStartTime = pooledRecord('chat-no-start', 'r-no-start', {
+          pid: process.pid,
+          processStartTimeMs: null
+        })
+        expect(await relays.providerRelayRunLiveness(noStartTime, { fresh: true })).toBe('unknown')
+
+        // 5. Reused pid (mismatched start time) proves the original shared server gone.
+        const reusedPid = pooledRecord('chat-reused-pid', 'r-reused', {
+          pid: process.pid,
+          processStartTimeMs: startedAtMs - 60_000
+        })
+        expect(await relays.providerRelayRunLiveness(reusedPid, { fresh: true })).toBe('gone')
+
+        // 6. Dead daemon + live shared server with mismatched Linux spawn token stays unknown
+        //    (both with and without requireTreeCloseProof) and never reads spawnToken.
+        const deadDaemonLiveServer = {
+          ...pooledRecord('chat-dead-daemon-live-server', 'r-dead-daemon-live-server', {
+            pid: process.pid,
+            processStartTimeMs: startedAtMs,
+            spawnToken: 'chat-own-spawn-token'
+          }),
+          lastRunPlacement: {
+            fence: 1,
+            kind: 'relayed' as const,
+            daemon: { instance: 'daemon-pooled-dead', pid: absentPid, startedAtMs },
+            relayId: 'r-dead-daemon-live-server',
+            workload: 'lease-chat-dead-daemon-live-server',
+            agent: {
+              hostId: LOCAL_EXECUTION_HOST_ID,
+              pid: process.pid,
+              processStartTimeMs: startedAtMs,
+              spawnToken: 'chat-own-spawn-token'
+            }
+          }
+        }
+        expect(await relays.providerRelayRunLiveness(deadDaemonLiveServer, { fresh: true })).toBe(
+          'unknown'
+        )
+        expect(
+          await relays.providerRelayRunLiveness(deadDaemonLiveServer, {
+            fresh: true,
+            requireTreeCloseProof: true
+          })
+        ).toBe('unknown')
+        expect(readSpawnToken).not.toHaveBeenCalled()
+      } finally {
+        stopTracking()
+      }
+    } finally {
+      vi.doUnmock('../runtime/agent-session/ownership/agent-session-spawn-token-readback')
+    }
+  })
+
+  it('re-asks the pooled gate on any reattach or cached rejected-ready failure and starts fresh once gone', async () => {
+    const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
+    const instance = 'daemon-pooled-reattach'
+    let verdict: 'kept' | 'gone' = 'kept'
+    let gateAsks = 0
+
+    const client = makeFakeClient({
+      instance,
+      startedAtMs,
+      onRelayList: () => ({
+        daemonInstance: instance,
+        relays: [makeRelay('r-pool', 'shared-server')],
+        listsChats: true,
+        closesFinishedRelays: true
+      })
+    })
+    const { relays, inventory } = await loadFreshModules(client)
+    const { PooledRelayServers } = await import('./provider-relay-pooled-servers')
+    const { providerRelayChannel } = await import('./provider-relay-channel')
+
+    const keptInfo = makeRelay('r-pool', 'shared-server')
+    relays.installProviderRelayRunGate(async (chatKey) => {
+      gateAsks += 1
+      if (verdict === 'kept') {
+        const ask = inventory.beginProviderRelayRunAsk(chatKey)
+        await inventory.placeKeptProviderRelay(
+          chatKey,
+          {
+            channel: providerRelayChannel(client),
+            info: keptInfo,
+            daemonInstance: instance,
+            reportsOutputEnded: true
+          },
+          ask
+        )
+      }
+      return verdict
+    })
+
+    const run = {
+      relayId: 'r-pool',
+      daemon: { instance, pid: process.pid, startedAtMs },
+      workload: 'lease-1'
+    }
+
+    // 1. Reattach failure (non-Ended error) re-asks the gate and returns null once gone.
+    const failingAttach = new PooledRelayServers({
+      reattach: async () => {
+        throw new Error('transport failed')
+      }
+    })
+    await expect(failingAttach.serverFor('chat-attach', run, {})).rejects.toBeInstanceOf(
+      relays.KeptProviderRelayUnreachableError
+    )
+    expect(gateAsks).toBe(2)
+
+    let attachAttempts = 0
+    const attachThenGone = new PooledRelayServers({
+      reattach: async () => {
+        attachAttempts += 1
+        verdict = 'gone'
+        throw new Error('transport failed after server exited')
+      }
+    })
+    verdict = 'kept'
+    expect(await attachThenGone.serverFor('chat-attach-gone', run, {})).toBeNull()
+    expect(attachAttempts).toBe(1)
+
+    // 2. Rejected ready evicts the failed entry from byRelay and re-asks the gate instead of wedging.
+    verdict = 'kept'
+    const rejectedReady = Promise.reject(new Error('handshake failed'))
+    rejectedReady.catch(() => {})
+    const cachedBadServer = { exited: false, ready: rejectedReady }
+    const servers = new PooledRelayServers({
+      reattach: () => cachedBadServer
+    })
+    await expect(servers.serverFor('chat-ready', run, {})).rejects.toBeInstanceOf(
+      relays.KeptProviderRelayUnreachableError
+    )
+    expect(servers.find(run.relayId)).toBeUndefined()
+    // Once the gate reports gone, the next send returns null.
+    verdict = 'gone'
+    expect(await servers.serverFor('chat-ready', run, {})).toBeNull()
+
+    // 3. Rejected ready when gate returns gone returns null and evicts the stale entry from byRelay
+    //    so a subsequent call does not hit the stale rejected promise.
+    const freshServer = { exited: false, ready: Promise.resolve() }
+    let reattachCalls = 0
+    const evictOnGone = new PooledRelayServers<
+      { exited: boolean; ready: Promise<unknown> },
+      unknown
+    >({
+      reattach: () => {
+        reattachCalls += 1
+        return freshServer
+      }
+    })
+    evictOnGone.noteAttached(run.relayId, cachedBadServer)
+    verdict = 'gone'
+    expect(await evictOnGone.serverFor('chat-ready-gone', run, {})).toBeNull()
+    expect(evictOnGone.find(run.relayId)).toBeUndefined()
+    verdict = 'kept'
+    expect(await evictOnGone.serverFor('chat-ready-gone', run, {})).toBe(freshServer)
+    expect(reattachCalls).toBe(1)
+  })
+
+  it('does not cache null-start-time pooled server probes across PID reuse within the 2 s window', async () => {
+    const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
+    const instance = 'daemon-null-start-reuse'
+    const reusedServerPid = 424_242
+    let serverProbeCalls = 0
+
+    vi.resetModules()
+    vi.doMock('../runtime/agent-session/ownership/agent-session-process-identity-probe', () => ({
+      probeAgentSessionProcessIdentity: vi.fn(
+        async ({ identity }: { identity: { pid: number } }) => {
+          if (identity.pid === reusedServerPid) {
+            serverProbeCalls += 1
+            return serverProbeCalls === 1
+              ? { outcome: 'pid-absent' }
+              : { outcome: 'indeterminate', reason: 'missing-start-time' }
+          }
+          return { outcome: 'identity-match' }
+        }
+      )
+    }))
+    try {
+      const relays = await import('./app-provider-relays')
+      relays.registerReattachableProviderRelayAgent(AGENT, { provider: PROVIDER })
+      const client = makeFakeClient({
+        instance,
+        startedAtMs,
+        onRelayList: () => {
+          throw new Error('daemon unanswered')
+        }
+      })
+      relays.installProviderRelayRoute({
+        current: async () => client,
+        all: async () => [client],
+        appVersion: '1.4.290',
+        idleStopMs: () => null
+      })
+
+      const record = {
+        sessionId: 'chat-null-start-reuse',
+        provider: PROVIDER,
+        location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
+        lastRunPlacement: {
+          fence: 1,
+          kind: 'relayed' as const,
+          daemon: { instance, pid: process.pid, startedAtMs },
+          relayId: 'r-null-start',
+          workload: 'lease-null-start',
+          agent: {
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            pid: reusedServerPid,
+            processStartTimeMs: null,
+            spawnToken: 'chat-own-spawn-token'
+          }
+        }
+      }
+
+      // First ask sees the absent PID -> gone.
+      expect(await relays.providerRelayRunLiveness(record, { fresh: true })).toBe('gone')
+      // Immediate second ask within 2 s must re-probe so a new live process reusing that PID stays unknown.
+      expect(await relays.providerRelayRunLiveness(record, { fresh: true })).toBe('unknown')
+      expect(serverProbeCalls).toBe(2)
+    } finally {
+      vi.doUnmock('../runtime/agent-session/ownership/agent-session-process-identity-probe')
+    }
+  })
+
+  it('retains a late positive start-time-qualified probe past the 2 s window so the next ask settles gone immediately', async () => {
+    const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
+    const instance = 'daemon-slow-positive-proof'
+    const slowServerPid = 424_243
+    let now = 10_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+
+    let serverProbeCalls = 0
+    let resolveServerProbe: ((result: { outcome: 'pid-absent' }) => void) | null = null
+
+    vi.resetModules()
+    vi.doMock('../runtime/agent-session/ownership/agent-session-process-identity-probe', () => ({
+      probeAgentSessionProcessIdentity: vi.fn(
+        async ({ identity }: { identity: { pid: number } }) => {
+          if (identity.pid === slowServerPid) {
+            serverProbeCalls += 1
+            return await new Promise<{ outcome: 'pid-absent' }>((resolve) => {
+              resolveServerProbe = resolve
+            })
+          }
+          return { outcome: 'identity-match' }
+        }
+      )
+    }))
+    try {
+      const relays = await import('./app-provider-relays')
+      relays.registerReattachableProviderRelayAgent(AGENT, { provider: PROVIDER })
+      const client = makeFakeClient({
+        instance,
+        startedAtMs,
+        onRelayList: () => {
+          throw new Error('daemon unanswered')
+        }
+      })
+      relays.installProviderRelayRoute({
+        current: async () => client,
+        all: async () => [client],
+        appVersion: '1.4.290',
+        idleStopMs: () => null
+      })
+
+      const record = {
+        sessionId: 'chat-slow-positive-proof',
+        provider: PROVIDER,
+        location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
+        lastRunPlacement: {
+          fence: 1,
+          kind: 'relayed' as const,
+          daemon: { instance, pid: process.pid, startedAtMs },
+          relayId: 'r-slow-positive',
+          workload: 'lease-slow-positive',
+          agent: {
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            pid: slowServerPid,
+            processStartTimeMs: startedAtMs,
+            spawnToken: 'chat-own-spawn-token'
+          }
+        }
+      }
+
+      // Call 1 exceeds deadlineMs and returns unknown while the probe is still running.
+      expect(await relays.providerRelayRunLiveness(record, { fresh: true, waitMs: 20 })).toBe(
+        'unknown'
+      )
+      expect(serverProbeCalls).toBe(1)
+
+      // Probe finishes >2 s later with a positive exit proof.
+      now += 2_500
+      resolveServerProbe!({ outcome: 'pid-absent' })
+      await new Promise((resolve) => setImmediate(resolve))
+
+      // Call 2 immediately settles as gone from the retained positive proof without re-probing.
+      now += 1_000
+      expect(await relays.providerRelayRunLiveness(record, { fresh: true, waitMs: 20 })).toBe(
+        'gone'
+      )
+      expect(serverProbeCalls).toBe(1)
+    } finally {
+      vi.doUnmock('../runtime/agent-session/ownership/agent-session-process-identity-probe')
+    }
   })
 })

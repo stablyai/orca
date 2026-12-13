@@ -90,12 +90,12 @@ export function decodeClaudeTurnLifecycle(
     }
     const strippedMessage = asRecord(stripped.message)
     const stopReason = strippedMessage?.stop_reason
-    // Legacy rows may omit stop_reason; only complete prose without tool_use can supply that fallback.
+    // A tool_use row never ends a turn, even with a terminal stop_reason (Code Mode's virtual
+    // REPL rows); legacy rows may omit stop_reason, so complete prose supplies that fallback.
     const isTerminal =
-      isClaudeTerminalStopReason(stopReason) ||
-      (stopReason == null &&
-        assistantHasRenderableContent(strippedMessage) &&
-        !assistantHasToolUse(strippedMessage))
+      !assistantHasToolUse(strippedMessage) &&
+      (isClaudeTerminalStopReason(stopReason) ||
+        (stopReason == null && assistantHasRenderableContent(strippedMessage)))
     if (isTerminal) {
       return {
         state: 'completed',

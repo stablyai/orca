@@ -151,6 +151,70 @@ export function mobileNativeChatRowAbove(
   return nearestRow(rows, below - 1, -1)?.id
 }
 
+export function mobileNativeChatRowBelow(
+  scroller: MobileNativeChatScrollNode,
+  distance: number
+): string | undefined {
+  const box = scroller.querySelector(`[${ROWS}]`)
+  if (!box) {
+    return undefined
+  }
+  const rows = Array.from(box.children)
+  const targetY = scroller.getBoundingClientRect().bottom + distance
+  let low = 0,
+    high = rows.length
+  while (low < high) {
+    const mid = (low + high) >> 1
+    if (rows[mid]!.getBoundingClientRect().top < targetY) {
+      low = mid + 1
+    } else {
+      high = mid
+    }
+  }
+  return nearestRow(rows, low, 1)?.id
+}
+
+export const mobileNativeChatRowBoxBounds = (scroller: MobileNativeChatScrollNode): Box | null =>
+  scroller.querySelector(`[${ROWS}]`)?.getBoundingClientRect() ?? null
+
+// Measure each row's vertical span (including gaps) from `fromKey` through the row box bottom before trimming.
+export function measureMobileNativeChatRowHeightsFrom(
+  scroller: MobileNativeChatScrollNode,
+  fromKey: string
+): Map<string, number> {
+  const heights = new Map<string, number>()
+  const box = scroller.querySelector(`[${ROWS}]`)
+  const children = box ? Array.from(box.children) : []
+  let start = children.length - 1
+  while (start >= 0 && rowIdOf(children[start]!) !== fromKey) {
+    start -= 1
+  }
+  if (!box || start < 0) {
+    return heights
+  }
+  // Use the immediately preceding sibling (not nearestRow) so untagged trailing siblings of retained rows are not double-counted.
+  const prevSibling = start > 0 ? children[start - 1] : undefined
+  let prevId: string | undefined
+  let prevTop = 0
+  for (let i = start; i < children.length; i += 1) {
+    const id = rowIdOf(children[i]!)
+    if (id !== undefined) {
+      const top = children[i]!.getBoundingClientRect().top
+      if (prevId !== undefined) {
+        heights.set(prevId, Math.max(0, top - prevTop))
+        prevTop = top
+      } else {
+        prevTop = prevSibling ? Math.min(prevSibling.getBoundingClientRect().bottom, top) : top
+      }
+      prevId = id
+    }
+  }
+  if (prevId !== undefined) {
+    heights.set(prevId, Math.max(0, box.getBoundingClientRect().bottom - prevTop))
+  }
+  return heights
+}
+
 export function mobileNativeChatReadingPlace(
   scroller: MobileNativeChatScrollNode,
   { placement }: Keys

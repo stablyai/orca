@@ -1,31 +1,9 @@
-import { EventEmitter } from 'node:events'
-import type { ChildProcess } from 'node:child_process'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AiVaultSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-types'
 import { unavailableSessionSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-unavailable-status'
 import { AiVaultScannerServiceClient } from './session-scanner-service-client'
 import { AI_VAULT_SERVICE_PROTOCOL_VERSION } from './session-scanner-service-protocol'
-
-class FakeChild extends EventEmitter {
-  readonly sent: unknown[] = []
-  readonly stderr = Object.assign(new EventEmitter(), { setEncoding: () => undefined })
-  killed = false
-
-  send(message: unknown, callback?: (error: Error | null) => void): boolean {
-    this.sent.push(message)
-    callback?.(null)
-    return true
-  }
-
-  kill(): boolean {
-    this.killed = true
-    return true
-  }
-
-  unref(): this {
-    return this
-  }
-}
+import { FakeChild, fakeProcess } from './session-scanner-service-fake-child.test-fixture'
 
 function settledStatus(): AiVaultSearchStatus {
   return {
@@ -41,11 +19,6 @@ function settledStatus(): AiVaultSearchStatus {
     sessionsByAgent: { claude: 12 },
     generation: 24
   }
-}
-
-function fakeProcess(child: FakeChild): ChildProcess {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stand-in implements the ChildProcess subset read by AiVaultScannerServiceClient.
-  return child as unknown as ChildProcess
 }
 
 function initEpoch(child: FakeChild): number {

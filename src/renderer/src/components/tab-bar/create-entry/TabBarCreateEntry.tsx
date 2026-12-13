@@ -30,6 +30,7 @@ import { activateOpenTabSearchResult } from './open-tab-selection-routing'
 import { useTabCreateEntrySearchResults } from './use-tab-create-entry-search-results'
 import { DEFAULT_SEARCH_ENGINE } from '../../../../../shared/browser/navigation/browser-url'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { isQuickOpenQueryTooLarge } from '../../../../../shared/quick-open/quick-open-path-search'
@@ -263,7 +264,7 @@ function TabBarCreateEntrySession({
       })
       .catch((caught) => {
         if (submissionIdRef.current === submissionId) {
-          setError(caught instanceof Error ? caught.message : String(caught))
+          setError(readIpcErrorDetail(caught) ?? String(caught))
         }
       })
       .finally(() => {

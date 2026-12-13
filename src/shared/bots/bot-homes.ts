@@ -108,7 +108,7 @@ export function createBotOwnerMatcher<T extends BotOwnerMatchTarget>(
   }
   return (row) => {
     const owner = row.botOwner
-    if (!owner) {
+    if (!owner || owner.released) {
       return undefined
     }
     const exact = byQualified.get(`${owner.installationId}\0${owner.botId}`)

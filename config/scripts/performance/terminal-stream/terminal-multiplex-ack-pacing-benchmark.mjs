@@ -10,7 +10,7 @@ const { TERMINAL_METHODS } = await jiti.import(
   `${SRC}main/runtime/rpc/methods/terminal/terminal.ts`
 )
 const { createSubscriptionRegistryDouble } = await jiti.import(
-  `${SRC}main/runtime/rpc/subscription-registry-test-double.ts`
+  `${SRC}main/runtime/rpc/testing/subscription-registry-test-double.ts`
 )
 const {
   TerminalStreamOpcode,

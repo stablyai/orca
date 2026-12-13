@@ -15,6 +15,7 @@ import {
   normalizeUsageDetailsViewByAgent
 } from '../../../shared/agent-usage/display/usage-details-view'
 import { normalizeStatusBarUsageMode } from '../../../shared/status-bar/status-bar-usage-mode'
+import { normalizeUsageMachine } from '../../../shared/agent-usage/display/usage-machine'
 import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
 import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
 import { normalizeSidebarBotsHeight } from '../../../shared/sidebar-bots-height'
@@ -48,7 +49,6 @@ export function getPersistedUI(
     ...getDefaultUIState(),
     ...uiState,
     groupBy: normalizeGroupBy(state.ui?.groupBy),
-    groupByHost: state.ui?.groupByHost === true,
     sortBy: normalizeSortBy(state.ui?.sortBy),
     projectOrderBy: normalizeProjectOrderBy(state.ui?.projectOrderBy),
     rightSidebarTab: normalizeRightSidebarTab(state.ui?.rightSidebarTab),
@@ -67,6 +67,7 @@ export function getPersistedUI(
     syncTaskStatusFromWorkspaceBoard: state.ui?.syncTaskStatusFromWorkspaceBoard === true,
     usagePercentageDisplay: normalizeUsagePercentageDisplay(state.ui?.usagePercentageDisplay),
     statusBarUsageMode: normalizeStatusBarUsageMode(state.ui?.statusBarUsageMode),
+    usageMachine: normalizeUsageMachine(state.ui?.usageMachine),
     statusBarUsageFormat: normalizeStatusBarUsageFormat(state.ui?.statusBarUsageFormat),
     usageDetailsView: normalizeUsageDetailsView(state.ui?.usageDetailsView),
     usageDetailsViewByAgent: normalizeUsageDetailsViewByAgent(state.ui?.usageDetailsViewByAgent),

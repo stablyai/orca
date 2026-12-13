@@ -1,6 +1,7 @@
 import { Editor, type EditorOptions } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState, Selection, TextSelection } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import {
   readNativeChatComposerDraft,
@@ -54,6 +55,11 @@ class EditorSelection {
 // Tiptap reports an unmounted editor as destroyed too; only these may never mount a view again.
 const disposedEditors = new WeakSet<Editor>()
 
+/** True once `editor.destroy()` has run (unlike `editor.isDestroyed`, which is also true while unmounted). */
+export function isNativeChatComposerEditorDisposed(editor: Editor | null | undefined): boolean {
+  return !editor || disposedEditors.has(editor) || !editor.schema
+}
+
 // Text offsets, not document positions: a swapped-in draft is rebuilt with side-chat pills as text.
 type SavedSelection = { anchor: number; head: number; selection: EditorSelection }
 // Keyed by the draft the caret was left in, so a draft changed while hidden (a quote, a hand-back)
@@ -100,11 +106,11 @@ class ComposerEditors {
       queueMicrotask(() => {
         if (generation === this.generation) {
           for (const entry of this.editors.values()) {
-            if (!disposedEditors.has(entry.editor)) {
-              saveSelection(entry)
-            }
             entry.release()
-            entry.editor.destroy()
+            if (!isNativeChatComposerEditorDisposed(entry.editor)) {
+              saveSelection(entry)
+              entry.editor.destroy()
+            }
           }
           this.editors.clear()
         }
@@ -115,7 +121,7 @@ class ComposerEditors {
   get(scope: string, options: Options): OwnedEditor {
     const slotKey = isNativeChatEditDraft(scope) ? scope : MAIN_COMPOSER_SLOT_KEY
     const existing = this.editors.get(slotKey)
-    if (existing && !disposedEditors.has(existing.editor)) {
+    if (existing && !isNativeChatComposerEditorDisposed(existing.editor)) {
       existing.options = options
       if (existing.scope !== scope) {
         saveSelection(existing)
@@ -191,7 +197,9 @@ class ComposerEditors {
         if (!ephemeralDrafts.has(scope)) {
           this.editors.delete(slotKey)
           entry.release()
-          entry.editor.destroy()
+          if (!isNativeChatComposerEditorDisposed(entry.editor)) {
+            entry.editor.destroy()
+          }
         }
       })
     }
@@ -206,11 +214,14 @@ const ComposerEditorOwner = createContext<ComposerEditors | null>(null)
 export function NativeChatComposerEditorView({ editor }: { editor: Editor }): null {
   useLayoutEffect(() => {
     // One view per editor: Tiptap would replace a live view without destroying it.
-    if (disposedEditors.has(editor) || !editor.isDestroyed) {
+    if (isNativeChatComposerEditorDisposed(editor) || !editor.isDestroyed) {
       return
     }
     editor.mount(document.createElement('div'))
     return () => {
+      if (isNativeChatComposerEditorDisposed(editor)) {
+        return
+      }
       // Without its stylesheet handle, unmount skips a whole-page `.tiptap` query and leaves the
       // shared stylesheet in place; removing and re-adding it would restyle the page each switch.
       Reflect.set(editor, 'css', null)
@@ -227,6 +238,38 @@ export function NativeChatComposerEditorOwner({ children }: { children: React.Re
   return <ComposerEditorOwner value={owner}>{children}</ComposerEditorOwner>
 }
 
+// An IME commit moves the caret, but ProseMirror reads it only on a later selectionchange; a props
+// update before then would write the stale selection back over the commit (#66451).
+function readCommittedSelection(view: EditorView): void {
+  const domSelection = view.dom.ownerDocument.getSelection()
+  const anchor = domSelection?.anchorNode
+  const focus = domSelection?.focusNode
+  if (
+    !domSelection ||
+    !anchor ||
+    !focus ||
+    !view.dom.contains(anchor) ||
+    !view.dom.contains(focus)
+  ) {
+    return
+  }
+  const { doc } = view.state
+  // Bias 1 matches ProseMirror's selectionFromDOM, so its later selectionchange read agrees.
+  const selection = TextSelection.between(
+    doc.resolve(view.posAtDOM(anchor, domSelection.anchorOffset, 1)),
+    doc.resolve(view.posAtDOM(focus, domSelection.focusOffset, 1))
+  )
+  if (!selection.eq(view.state.selection)) {
+    view.dispatch(view.state.tr.setSelection(selection))
+  }
+}
+
+export function syncEditorEditable(editor: Editor | null, editable: boolean): void {
+  if (editor && !isNativeChatComposerEditorDisposed(editor) && editor.isEditable !== editable) {
+    editor.setEditable(editable, false)
+  }
+}
+
 export function useNativeChatComposerEditor(
   scope: string,
   options: Options
@@ -236,7 +279,23 @@ export function useNativeChatComposerEditor(
   const entry = (owner ?? local.editors).get(scope, options)
   useEffect(() => (owner ? undefined : local.editors.retain()), [local, owner])
   useLayoutEffect(() => {
+    if (isNativeChatComposerEditorDisposed(entry.editor)) {
+      return undefined
+    }
+    const view = mountedEditorView(entry.editor)
+    if (view?.composing) {
+      // Defer TipTap's setOptions/updateState until composition ends so Linux IBus/Fcitx5 preedit is not cut (#63011).
+      const flush = (): void => {
+        if (!isNativeChatComposerEditorDisposed(entry.editor) && !entry.editor.isDestroyed) {
+          readCommittedSelection(view)
+          entry.editor.setOptions({ editorProps: entry.options.editorProps })
+        }
+      }
+      view.dom.addEventListener('compositionend', flush, { once: true })
+      return () => view.dom.removeEventListener('compositionend', flush)
+    }
     entry.editor.setOptions({ editorProps: entry.options.editorProps })
+    return undefined
   })
   return entry
 }

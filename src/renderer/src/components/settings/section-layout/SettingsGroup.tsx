@@ -5,7 +5,7 @@ import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 
 // The card's surface and border classes, shared so other grouped cards match Settings.
 export const SETTINGS_GROUP_CARD_CLASS =
-  'overflow-hidden rounded-xl border border-border bg-card/50 shadow-xs'
+  'overflow-hidden rounded-xl border border-border bg-card shadow-xs'
 // The card's side inset. Content that must span to the card edges cancels it with the bleed
 // class; a bleeding row restores the inset on its own content with the row bleed class.
 const SETTINGS_GROUP_INSET_CLASS = 'px-5'
@@ -97,14 +97,14 @@ export function SettingsGroupHeader({
   return (
     <div
       className={cn(
-        'flex items-end justify-between gap-3 px-1',
+        'flex items-end justify-between gap-3',
         wrapAction && 'flex-wrap gap-y-2',
         className
       )}
       onClick={onClick}
     >
       <div className={cn('min-w-0 space-y-1', wrapAction && 'min-w-[min(15rem,100%)] flex-1')}>
-        <h3 data-settings-group-heading="" className="text-base font-semibold leading-tight">
+        <h3 data-settings-group-heading="" className="text-settings-heading font-semibold">
           {title}
         </h3>
         {description ? (

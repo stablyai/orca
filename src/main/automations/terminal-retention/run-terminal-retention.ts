@@ -9,13 +9,15 @@ export const RUN_TERMINAL_GRACE_MS = 10 * 60_000
 export const RUN_TERMINALS_KEPT_PER_AUTOMATION = 3
 
 export type RunTerminalRetentionDeps = {
-  listRuns: () => readonly AutomationRun[]
+  listRuns: (automationId?: string) => readonly AutomationRun[]
   /** Used, viewed, or unknown-use terminals belong to the user and must stay open. */
   terminalClientUse: (run: AutomationRun) => 'used' | 'unused' | 'unknown'
   /** True only while the pane holds this run's PTY and it has not exited. */
   runTerminalAlive: (run: AutomationRun) => boolean
   /** True while the workspace layout still binds the run's pane to its PTY, as a sleep does to resume. */
   runPaneKept: (run: AutomationRun) => boolean
+  /** A run completes at its turn's end; shells it left, or the turn they wake, may still be working. */
+  runPaneHoldsLiveWork: (run: AutomationRun) => boolean
   /** Require fresh proof that only an idle shell remains in the PTY. */
   shellAloneAtPrompt: (run: AutomationRun) => Promise<boolean>
   /** Close only this run's pane and PTY; preserve user-created splits. */
@@ -56,7 +58,10 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
     if (deps.terminalClientUse(run) !== 'unused') {
       return false
     }
-    return run.status === 'completed' || (await deps.shellAloneAtPrompt(run))
+    return (
+      (run.status === 'completed' && !deps.runPaneHoldsLiveWork(run)) ||
+      (await deps.shellAloneAtPrompt(run))
+    )
   }
 
   const sweepAutomation = async (
@@ -67,7 +72,7 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
     let kept = 0
     const ownedPaneKeys = new Set<string>()
     const runs = deps
-      .listRuns()
+      .listRuns(automationId)
       .filter(
         (run): run is PanedRun =>
           run.automationId === automationId &&

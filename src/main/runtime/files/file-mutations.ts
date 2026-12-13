@@ -21,7 +21,7 @@ import type {
 
 type RuntimeFileMutationHost = Pick<
   RuntimeFileCommandHost,
-  'requireStore' | 'resolveRuntimeFileTarget'
+  'requireStore' | 'resolveRuntimeFileTarget' | 'beforeEditorSave'
 >
 
 export class RuntimeFileMutations {
@@ -56,7 +56,9 @@ export class RuntimeFileMutations {
     expectedSshConnectionGeneration?: number,
     expectedSshTargetId?: string,
     expectedExecutionHostId?: string,
-    diskPrecondition?: FileWriteDiskPrecondition
+    diskPrecondition?: FileWriteDiskPrecondition,
+    /** A teammate's save: never the owner's memory change, which only the owner makes. */
+    teammate = false
   ): Promise<FileWriteResult> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     assertRuntimeFileMutationExpectation(
@@ -65,11 +67,21 @@ export class RuntimeFileMutations {
       expectedSshTargetId,
       expectedSshConnectionGeneration
     )
-    return requireRuntimeFileProvider(target, this.host).writeFileWithDiskPrecondition(
+    const provider = requireRuntimeFileProvider(target, this.host)
+    let saved: ((saved: string) => void) | null | undefined
+    // Only an authorized path is looked at, as the desktop save does.
+    const result = await provider.writeFileWithDiskPrecondition(
       target.path,
       content,
-      diskPrecondition
+      diskPrecondition,
+      async (path) => {
+        saved = teammate ? null : await this.host.beforeEditorSave?.(path)
+      }
     )
+    if (result.ok) {
+      saved?.(content)
+    }
+    return result
   }
 
   async writeFileExplorerFileBase64(
