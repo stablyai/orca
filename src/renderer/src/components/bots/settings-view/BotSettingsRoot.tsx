@@ -47,6 +47,7 @@ import type { BotSettingsPage } from './bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
+import { appStoreActions } from '@/store/actions'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
@@ -162,7 +163,7 @@ function NotificationsGroup({ bot, update }: { bot: Bot; update: Update }): Reac
   const notificationsMuted = useAppStore(
     (s) => s.notificationsMutedByWorktree?.[workspaceId] === true
   )
-  const toggleWorktreeNotificationsMuted = useAppStore((s) => s.toggleWorktreeNotificationsMuted)
+  const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted
   const muteLabel = t('settings.bots.muteNotifications', 'Mute notifications')
   return (
     <SettingsInsetGroup title={t('settings.bots.notifications', 'Notifications')}>

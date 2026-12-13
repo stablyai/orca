@@ -5,6 +5,7 @@ import {
 } from '../../../shared/updater/release-channel'
 import { normalizeUpdateDelayDays, updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import type { DelayedUpdate, UpdateCheckOptions } from '../../../shared/updater/update-status-types'
+import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { REMOTE_SERVER_UPDATE_PINNED_CAPABILITY } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -54,7 +55,7 @@ export type RemoteServerReleaseResolution =
   | { kind: 'target'; targetTag: string; delayedUpdate: DelayedUpdate | null }
   | { kind: 'not-available'; delayedUpdate: DelayedUpdate | null }
   | { kind: 'not-ready' }
-  | { kind: 'unavailable' }
+  | { kind: 'unavailable'; codedFailure?: UpdaterCodedMessage }
 
 export type RemoteServerReleaseDeps = {
   fetchReleaseTags?: typeof fetchNewerReleaseTagsWithReadiness
@@ -242,11 +243,16 @@ export async function resolveRemoteServerReleaseTarget(
     ...(target.hostPlatform ? { platform: target.hostPlatform } : {}),
     ...(isLinuxHeadlessServerTarget(target) ? { requiredAsset: ORCA_SERVER_SHA256SUMS_ASSET } : {}),
     skipDaemonProtocolHold: true,
+    failOnHistoryError: true,
     signal: deps.signal
   })
+  const unavailable = (): RemoteServerReleaseResolution =>
+    result.state === 'unavailable' && result.codedFailure
+      ? { kind: 'unavailable', codedFailure: result.codedFailure }
+      : { kind: 'unavailable' }
   const delayedUpdate = toDelayedUpdate(result.releaseDelay?.heldRelease, selection.delayDays)
   if (selection.delayDays > 0 && !result.releaseDelay) {
-    return { kind: 'unavailable' }
+    return unavailable()
   }
   if (result.tags[0]) {
     return { kind: 'target', targetTag: result.tags[0], delayedUpdate }
@@ -262,12 +268,10 @@ export async function resolveRemoteServerReleaseTarget(
     result.unavailableReason === 'manifest' &&
     !selection.includePrerelease
   ) {
-    return { kind: 'unavailable' }
+    return unavailable()
   }
   if (selection.isPerfCheck || selection.minimumVersion) {
-    return result.state === 'no-newer'
-      ? { kind: 'not-available', delayedUpdate }
-      : { kind: 'unavailable' }
+    return result.state === 'no-newer' ? { kind: 'not-available', delayedUpdate } : unavailable()
   }
   if (
     result.releaseDelay?.heldRelease ||

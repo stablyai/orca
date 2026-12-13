@@ -240,6 +240,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           surface={sessionOptionsSurface}
           snapshot={sessionOptionsSnapshot}
           {...(agent ? { agent } : {})}
+          switchAgent={harnessSwitch?.pendingSwitch?.agent}
         />
       )
     },

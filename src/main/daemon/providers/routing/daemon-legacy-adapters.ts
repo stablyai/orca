@@ -58,13 +58,41 @@ function hasGenerationArtifact(names: ReadonlySet<string>, protocolVersion: numb
   return names.has(`${prefix}sock`) || names.has(`${prefix}pid`) || names.has(`${prefix}token`)
 }
 
+/** Discovers reachable daemon versions (current + legacy) and whether any unreachable generation may still run. */
+export async function discoverRelayDaemonVersions(
+  runtimeDir: string,
+  skipVersions: ReadonlySet<number>,
+  currentVersion: number,
+  probeCurrent: (socketPath: string) => Promise<boolean>
+): Promise<{ versions: number[]; unreachable: boolean }> {
+  const versions: number[] = []
+  let unreachable = false
+  if (!skipVersions.has(currentVersion)) {
+    if (await probeCurrent(getDaemonSocketPath(runtimeDir, currentVersion))) {
+      versions.push(currentVersion)
+    } else if (await legacyDaemonMayStillRun(runtimeDir, currentVersion)) {
+      unreachable = true
+    }
+  }
+  const legacy = await discoverLegacyDaemonEndpoints(runtimeDir, {
+    skipVersions,
+    onUnreachable: () => {
+      unreachable = true
+    }
+  })
+  return { versions: [...versions, ...legacy.map((e) => e.protocolVersion)], unreachable }
+}
+
 /**
  * Discovers live older-protocol daemon endpoints in `runtimeDir` without spawning.
  * Removes stale pid/token files only when the endpoint is unreachable and the process is proven gone.
  */
 export async function discoverLegacyDaemonEndpoints(
   runtimeDir: string,
-  options?: { skipVersions?: ReadonlySet<number> }
+  options?: {
+    skipVersions?: ReadonlySet<number>
+    onUnreachable?: (protocolVersion: number) => void
+  }
 ): Promise<DiscoveredLegacyDaemonEndpoint[]> {
   const presentNames = await readPresentArtifactNames(runtimeDir)
   if (presentNames === 'missing') {
@@ -84,7 +112,9 @@ export async function discoverLegacyDaemonEndpoints(
     if (!(await probeSocket(socketPath))) {
       // Keep records when the PID probe succeeds: a transient socket failure must not orphan live sessions.
       // Keep unreadable ones too: they are exit proof's only sign that this generation may still run.
-      if (!(await legacyDaemonMayStillRun(runtimeDir, protocolVersion))) {
+      if (await legacyDaemonMayStillRun(runtimeDir, protocolVersion)) {
+        options?.onUnreachable?.(protocolVersion)
+      } else {
         for (const stalePath of [pidPath, tokenPath]) {
           try {
             await unlink(stalePath)

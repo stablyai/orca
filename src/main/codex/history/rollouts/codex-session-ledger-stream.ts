@@ -1,4 +1,5 @@
 import { createReadStream } from 'node:fs'
+import type { LedgerRange } from './codex-session-ledger-cache'
 
 const LEDGER_READ_CHUNK_BYTES = 64 * 1024
 
@@ -37,6 +38,7 @@ export async function forEachCodexSessionLedgerRecord(
   filePath: string,
   onRecord: (record: Record<string, unknown>) => void,
   options: {
+    range?: LedgerRange
     throwOnReadFailure?: boolean
     shouldParseLine?: (raw: string) => boolean
     shouldParseBuffer?: (buf: Buffer, start: number, end: number) => boolean
@@ -44,10 +46,18 @@ export async function forEachCodexSessionLedgerRecord(
     onLineBuffer?: (buf: Buffer, start: number, end: number) => boolean
   } = {}
 ): Promise<void> {
-  const { shouldParseLine, shouldParseBuffer, onLineBuffer } = options
-  const stream = createReadStream(filePath, {
-    highWaterMark: LEDGER_READ_CHUNK_BYTES
-  })
+  const { shouldParseLine, shouldParseBuffer, onLineBuffer, range } = options
+  if (range && range.start === range.end) {
+    return
+  }
+  const stream = range
+    ? range.handle.createReadStream({
+        start: range.start,
+        end: range.end - 1,
+        autoClose: false,
+        highWaterMark: LEDGER_READ_CHUNK_BYTES
+      })
+    : createReadStream(filePath, { highWaterMark: LEDGER_READ_CHUNK_BYTES })
   const remainderChunks: Buffer[] = []
   try {
     for await (const rawChunk of stream) {
@@ -89,6 +99,9 @@ export async function forEachCodexSessionLedgerRecord(
         start = newlineIndex + 1
       }
     }
+    if (range && (stream.bytesRead !== range.end - range.start || remainderChunks.length)) {
+      throw new Error('Incomplete ledger range')
+    }
     if (remainderChunks.length > 0) {
       const lineBuf =
         remainderChunks.length === 1 ? remainderChunks[0] : Buffer.concat(remainderChunks)
@@ -103,7 +116,7 @@ export async function forEachCodexSessionLedgerRecord(
       )
     }
   } catch (error) {
-    if (options.throwOnReadFailure && !isNotFoundError(error)) {
+    if (range || (options.throwOnReadFailure && !isNotFoundError(error))) {
       // Unreadable healing queues cannot count as empty and certify sessions as complete.
       throw error
     }

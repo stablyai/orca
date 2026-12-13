@@ -1,3 +1,8 @@
+import {
+  createMarkdownFenceTracker,
+  findMarkdownLineEnd,
+  skipMarkdownLineBreak
+} from '../../markdown/markdown-fence-scanner'
 import { ownRetainedString } from '../../text/own-retained-string'
 import type { SkillFrontmatterSummary } from './skills'
 
@@ -119,28 +124,49 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
   return data
 }
 
-function firstHeading(body: string): string | null {
-  const match = /^#\s+(.+)$/m.exec(body)
-  return match?.[1].trim() || null
-}
+const HEADING_LINE = /^#\s+(.+)$/
 
-function firstParagraph(body: string): string | null {
-  const lines = body.replace(/\r\n/g, '\n').split('\n')
+type BodyFallbacks = { heading: string | null; paragraph: string | null }
+
+/** Reads the first heading and paragraph outside fenced code in one pass that stops once each
+ *  requested one is found. */
+function readBodyFallbacks(
+  body: string,
+  wantsHeading: boolean,
+  wantsParagraph: boolean
+): BodyFallbacks {
+  const fence = createMarkdownFenceTracker()
   const paragraph: string[] = []
-  for (const line of lines) {
-    const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('```')) {
-      if (paragraph.length > 0) {
-        break
-      }
-      continue
+  let heading: string | null = null
+  let paragraphDone = !wantsParagraph
+  let lineStart = 0
+  while (!paragraphDone || (wantsHeading && heading === null)) {
+    const lineEnd = findMarkdownLineEnd(body, lineStart)
+    const fenced = fence.consumeRange(body, lineStart, lineEnd) || fence.insideFence
+    if (wantsHeading && heading === null && !fenced && body[lineStart] === '#') {
+      heading = HEADING_LINE.exec(body.slice(lineStart, lineEnd))?.[1].trim() || null
     }
-    paragraph.push(trimmed)
-    if (paragraph.join(' ').length > 240) {
+    if (!paragraphDone) {
+      const trimmed = fenced ? '' : body.slice(lineStart, lineEnd).trim()
+      // Fence lines the tracker ignores (list-nested, 4+ spaces) still end the paragraph.
+      if (
+        !trimmed ||
+        trimmed.startsWith('#') ||
+        trimmed.startsWith('```') ||
+        trimmed.startsWith('~~~')
+      ) {
+        paragraphDone = paragraph.length > 0
+      } else {
+        paragraph.push(trimmed)
+        paragraphDone = paragraph.join(' ').length > 240
+      }
+    }
+    if (lineEnd >= body.length) {
       break
     }
+    lineStart = skipMarkdownLineBreak(body, lineEnd)
   }
-  return paragraph.length > 0 ? paragraph.join(' ') : null
+  return { heading, paragraph: paragraph.length > 0 ? paragraph.join(' ') : null }
 }
 
 export function summarizeSkillMarkdown(markdown: string): SkillFrontmatterSummary {
@@ -150,12 +176,12 @@ export function summarizeSkillMarkdown(markdown: string): SkillFrontmatterSummar
   const frontmatter = frontmatterMatch ? parseYamlFrontmatter(frontmatterMatch[1]) : {}
   const nameValue = frontmatter.name
   const descriptionValue = frontmatter.description
-  const name =
-    typeof nameValue === 'string' && nameValue.trim() ? nameValue.trim() : firstHeading(body)
-  const description =
-    typeof descriptionValue === 'string' && descriptionValue.trim()
-      ? descriptionValue.trim()
-      : firstParagraph(body)
+  const declaredName = typeof nameValue === 'string' && nameValue.trim() ? nameValue.trim() : null
+  const declaredDescription =
+    typeof descriptionValue === 'string' && descriptionValue.trim() ? descriptionValue.trim() : null
+  const fallback = readBodyFallbacks(body, !declaredName, !declaredDescription)
+  const name = declaredName ?? fallback.heading
+  const description = declaredDescription ?? fallback.paragraph
   // Cached summaries must not pin the decoded SKILL.md they were sliced from.
   return {
     name: name ? ownRetainedString(name) : null,

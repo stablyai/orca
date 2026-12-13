@@ -1,5 +1,6 @@
 import type { SubmissionRejectionFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalNotAnswered } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
@@ -19,7 +20,11 @@ export type AcpInFlightTurn = {
 }
 
 export type AcpTurnSettlementSink = {
-  accept: (clientMessageId: string, joined?: AgentJournalItemIdentity) => void
+  accept: (
+    clientMessageId: string,
+    joined?: AgentJournalItemIdentity,
+    notAnswered?: AgentJournalNotAnswered
+  ) => void
   reject: (clientMessageId: string, fact: SubmissionRejectionFact) => void
   unknown: (clientMessageId: string, reason: string) => void
 }
@@ -93,7 +98,8 @@ export async function runAcpCompactTurn(
   deps: Pick<AcpStructuredTurnsDeps, 'agentName' | 'compactCommand' | 'dialect' | 'lane' | 'now'>,
   command: StructuredAgentSessionCommandRun,
   isBusy: () => boolean,
-  begin: (send: AcpTurnSend, promptId: string) => void
+  begin: (send: AcpTurnSend, promptId: string) => void,
+  beforeSend?: () => void
 ): Promise<void> {
   if (isBusy()) {
     throw new Error(`${deps.agentName} is still working`)
@@ -107,6 +113,7 @@ export async function runAcpCompactTurn(
       throw new Error(`${deps.agentName} is still working`)
     }
   }
+  beforeSend?.()
   const send: AcpTurnSend = {
     clientMessageId: command.clientMessageId,
     prompt: acpCompactPrompt(

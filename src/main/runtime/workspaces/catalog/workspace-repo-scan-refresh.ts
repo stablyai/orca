@@ -26,7 +26,12 @@ import {
   readWorktreeCatalog
 } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import type { WorktreeCatalogObservation } from '../../../workspaces/catalog/repo-worktree-catalog-observation'
-import { isUnavailableWorktreeCatalogRoot } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
+import {
+  isUnavailableWorktreeCatalogRoot,
+  MAX_UNAVAILABLE_ROOT_BACKOFF_EXPONENT,
+  MAX_UNAVAILABLE_ROOT_BACKOFF_MS,
+  UNAVAILABLE_ROOT_BACKOFF_BASE_MS
+} from '../../../workspaces/catalog/worktree-catalog-scan-availability'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { withRepositoryGitCause } from '../../../git/repository-git-cause'
 import { runtimeResultForObservation } from './runtime-worktree-catalog-read'
@@ -37,11 +42,10 @@ import {
 import type { Store } from '../../../persistence/loading-store/store'
 import { SUPERSEDED_SCAN_RESCANS } from '../../../ipc/worktrees/listing/overtaken-scan-rerun'
 
-const UNAVAILABLE_ROOT_BACKOFF_BASE_MS = 60_000
 const TRANSIENT_FAILURE_BACKOFF_MIN_MS = 30_000
 const FAILURE_BACKOFF_DURATION_MULTIPLIER = 4
-const MAX_FAILURE_BACKOFF_MS = 15 * 60_000
-const MAX_FAILURE_BACKOFF_EXPONENT = 4
+const MAX_FAILURE_BACKOFF_MS = MAX_UNAVAILABLE_ROOT_BACKOFF_MS
+const MAX_FAILURE_BACKOFF_EXPONENT = MAX_UNAVAILABLE_ROOT_BACKOFF_EXPONENT
 
 type RepoScanFailureBackoff = {
   runtimeKey: string

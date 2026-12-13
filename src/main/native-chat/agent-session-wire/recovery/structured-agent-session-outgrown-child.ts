@@ -19,6 +19,7 @@ import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { childHasResetLaunchOptions } from '../options/structured-agent-session-launch-reset'
 
 type OutgrownChildReading = Pick<
   StructuredAgentSessionHostSession,
@@ -53,7 +54,6 @@ async function launchedWithOtherPermissionMode(
   )
 }
 
-/** Orca mail notices are not the user's turn: they keep the running process and its choices. */
 function picksNewLaunchModel(
   body: AgentJournalMessageItem | null,
   next: AgentJournalSubmission | undefined,
@@ -62,11 +62,7 @@ function picksNewLaunchModel(
   if (!next || !requiresModelTransitionRestart) {
     return false
   }
-  return (
-    body !== null &&
-    body.from?.orchestration?.message !== 'mail-notice' &&
-    requiresModelTransitionRestart(next)
-  )
+  return body !== null && requiresModelTransitionRestart(next)
 }
 
 /** Loop-free while a start launches under the account `current` reads; a read that throws is no
@@ -169,21 +165,23 @@ export async function retireOutgrownStructuredAgentSessionChild(
         ? 'usage-limit'
         : picksNewLaunchModel(facts.nextMessage, deps.next, deps.requiresModelTransitionRestart)
           ? 'model'
-          : (await launchedWithOtherPermissionMode(
-                session.child,
-                deps.launchPermission,
-                deps.permissionRequiresAcquisition
-              ))
-            ? 'permission-mode'
-            : (await launchedUnderOtherAccount(
+          : childHasResetLaunchOptions(child)
+            ? 'options-reset'
+            : (await launchedWithOtherPermissionMode(
                   session.child,
-                  deps.launchAccountHome,
-                  deps.launchAccountKey
+                  deps.launchPermission,
+                  deps.permissionRequiresAcquisition
                 ))
-              ? 'account'
-              : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
-                ? 'tools'
-                : null
+              ? 'permission-mode'
+              : (await launchedUnderOtherAccount(
+                    session.child,
+                    deps.launchAccountHome,
+                    deps.launchAccountKey
+                  ))
+                ? 'account'
+                : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
+                  ? 'tools'
+                  : null
   if (reason === null) {
     return
   }

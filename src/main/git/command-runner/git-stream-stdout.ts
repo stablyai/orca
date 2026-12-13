@@ -33,6 +33,7 @@ import {
   gitCommandTimeoutMs
 } from '../../../shared/git/commands/git-command-timeout'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
+import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
 
 export type { GitStreamResult, GitStreamOptions } from './git-exec-options'
@@ -124,6 +125,12 @@ function streamInSpan(
           stdio,
           wslDistro: options.wslDistro,
           windowsHide: true
+        }
+        try {
+          throwIfWslStopTripped()
+        } catch (error) {
+          reject(error)
+          return
         }
         const spawned = spawnGitStreamChild(command, args, spawnOptions)
         const { child } = spawned

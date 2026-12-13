@@ -1,9 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { subscribeWslDistroRunning } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
-import { hearWslDistroRunning, watchWslStatusRefusals } from './wsl-status-refusals'
+import { wslStatusRefusals, type WslReadRefusals } from './wsl-status-refusals'
 
 type StatusScheduler = { readonly current: { refreshNow: () => void } | null }
 
@@ -33,25 +33,39 @@ export function useWslStatusRecovery(
   scheduler: StatusScheduler,
   canFetch: { readonly current: boolean }
 ): void {
+  useWslRefusalRecovery(wslStatusRefusals, worktreeId, () => {
+    if (canFetch.current && isWindowVisible()) {
+      scheduler.current?.refreshNow()
+    }
+  })
+}
+
+/** Runs `reread` once the WSL distro that refused this worktree's read (of one kind) runs. */
+export function useWslRefusalRecovery(
+  refusals: WslReadRefusals,
+  worktreeId: string | null | undefined,
+  reread: () => void
+): void {
+  const rereadRef = useRef(reread)
+  // Kept current from an effect, not render; the subscription below outlives renders.
+  useEffect(() => {
+    rereadRef.current = reread
+  })
   useEffect(() => {
     if (!worktreeId) {
       return
     }
-    const refresh = (): void => {
-      if (canFetch.current && isWindowVisible()) {
-        scheduler.current?.refreshNow()
-      }
-    }
-    // Only the distro that refused this status re-reads it, never every observed worktree.
+    const refresh = (): void => rereadRef.current()
+    // Only the distro that refused this read re-reads it, never every observed worktree.
     const stopListening = subscribeWslDistroRunning((distro) => {
-      if (hearWslDistroRunning(worktreeId, distro)) {
+      if (refusals.hear(worktreeId, distro)) {
         refresh()
       }
     })
-    const stopWatching = watchWslStatusRefusals(worktreeId, refresh)
+    const stopWatching = refusals.watch(worktreeId, refresh)
     return () => {
       stopListening()
       stopWatching()
     }
-  }, [worktreeId, scheduler, canFetch])
+  }, [refusals, worktreeId])
 }

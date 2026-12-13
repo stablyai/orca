@@ -7,10 +7,19 @@ import { useRemoteBrowserPageNavigation } from './use-remote-browser-page-naviga
 import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 
+const { callRuntimeRpc } = vi.hoisted(() => ({
+  callRuntimeRpc: vi.fn<(...args: [unknown, string, { url?: string }]) => Promise<unknown>>()
+}))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc }))
+
 const INITIAL_HISTORY = useAppStore.getState().browserUrlHistory
 
 beforeEach(() => {
   useAppStore.setState({ browserUrlHistory: [] })
+  callRuntimeRpc.mockImplementation(async (_target, _method, params) => ({
+    url: params.url,
+    title: 'Inbox'
+  }))
 })
 
 afterEach(() => {
@@ -31,17 +40,21 @@ function mountNavigation() {
     loadError: null,
     createdAt: 1
   }
+  const harness = createHarness()
+  harness.identity.tabId = browserTab.id
+  harness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'host-page-1' })
+  const { tokens } = harness.lifecycle
   return renderHook(() =>
     useRemoteBrowserPageNavigation({
       browserTab,
       stagedPage: false,
       addressBarValue: '',
       setAddressBarValueFromPage: vi.fn(),
-      lifecycle: createHarness().lifecycle,
+      lifecycle: harness.lifecycle,
       runtimeWorktree: 'wt-1',
-      runtimeTarget: () => null,
-      createRemoteOperationToken: () => null,
-      isCurrentRemoteOperationToken: () => false,
+      runtimeTarget: () => ({ kind: 'environment', environmentId: 'env-1' }),
+      createRemoteOperationToken: () => tokens.createOperationToken(),
+      isCurrentRemoteOperationToken: (token) => tokens.isCurrent(token),
       closeMissingRemotePage: vi.fn(),
       onSetUrl: vi.fn(),
       onUpdatePageState: vi.fn(),
@@ -90,5 +103,52 @@ describe('remote page history visits', () => {
     applyRemoteTabInfo(tabInfo(INBOX, 'Inbox'))
     applyRemoteTabInfo(tabInfo(INBOX, 'Inbox (3)'))
     expect(useAppStore.getState().browserUrlHistory[0]?.title).toBe('Inbox (3)')
+  })
+
+  it('brings a removed row back when the same URL is submitted again', async () => {
+    const { applyRemoteTabInfo, runRemoteNavigation } = mountNavigation()
+    applyRemoteTabInfo(tabInfo(INBOX, 'Inbox'))
+    useAppStore.getState().removeBrowserHistoryEntry(INBOX)
+    applyRemoteTabInfo(tabInfo(INBOX, 'Inbox (3)'))
+    expect(visits(INBOX)).toBeUndefined()
+    await runRemoteNavigation('browser.goto', INBOX)
+    expect(visits(INBOX)).toBe(1)
+  })
+
+  it('counts a goto once when the new URL is applied before the goto returns', async () => {
+    const SENT = 'https://example.com/sent'
+    let finishGoto = (): void => {}
+    callRuntimeRpc.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishGoto = () => resolve({ url: SENT, title: 'Sent' })
+        })
+    )
+    const { applyRemoteTabInfo, runRemoteNavigation } = mountNavigation()
+    applyRemoteTabInfo(tabInfo(INBOX, 'Inbox'))
+    const goto = runRemoteNavigation('browser.goto', SENT)
+    await vi.waitFor(() => expect(callRuntimeRpc).toHaveBeenCalled())
+    applyRemoteTabInfo(tabInfo(SENT, 'Sent'))
+    finishGoto()
+    await goto
+    expect(visits(SENT)).toBe(1)
+  })
+
+  it('counts nothing when a goto leaves the previous page showing', async () => {
+    callRuntimeRpc.mockResolvedValue({ url: INBOX, title: 'Inbox' })
+    const { applyRemoteTabInfo, runRemoteNavigation } = mountNavigation()
+    applyRemoteTabInfo(tabInfo(INBOX, 'Inbox'))
+    useAppStore.getState().removeBrowserHistoryEntry(INBOX)
+    await runRemoteNavigation('browser.goto', 'https://example.com/report.zip')
+    expect(useAppStore.getState().browserUrlHistory).toEqual([])
+  })
+
+  it('counts nothing when a goto fails', async () => {
+    callRuntimeRpc.mockRejectedValue(new Error('net::ERR_FAILED'))
+    const { applyRemoteTabInfo, runRemoteNavigation } = mountNavigation()
+    applyRemoteTabInfo(tabInfo(INBOX, 'Inbox'))
+    useAppStore.getState().removeBrowserHistoryEntry(INBOX)
+    await runRemoteNavigation('browser.goto', INBOX)
+    expect(useAppStore.getState().browserUrlHistory).toEqual([])
   })
 })

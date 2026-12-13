@@ -6,6 +6,9 @@ import {
   type BotHomeChange,
   persistBotStore,
   requireBotStore,
+  type BotHomeFollowChanges,
+  type BotHomeSave,
+  saveHomePermissionFollowed,
   requireStoredBot,
   saveBotHomeChange
 } from './bot-controller-store'
@@ -284,7 +287,7 @@ export class BotController {
     )
   }
 
-  /** Not a user edit: the Chat module names which session is that person's Home Chat. Throws
+  /** Not a user edit: the Chat module names that person's Home Chat and its agent. Throws
    *  bot_not_shared, writing nothing, once a teammate's share is gone. */
   setHome(...change: BotHomeChange): Promise<Bot> {
     return this.serialize(async () => {
@@ -297,6 +300,11 @@ export class BotController {
       }
       return next
     })
+  }
+
+  /** Not a user edit: the mode each of Default bots' Home chats now follows, by bot. */
+  setHomePermissionFollowed(changes: ReadonlyMap<string, BotHomeFollowChanges>): Promise<void> {
+    return this.serialize(async () => saveHomePermissionFollowed(this.deps, changes))
   }
 
   /** Its owner's first turn in its Chat is handled, so first-run rules end; a no-op for a bot not in them. */

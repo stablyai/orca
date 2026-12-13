@@ -1,5 +1,6 @@
 // Prune unused fork remotes after removal; reconciliation reuses these ownership and usage predicates.
 
+import { isQuietGitControlFlowExit } from '../command-runner/host-routing/git-command-resolution'
 import type { Store } from '../../persistence/loading-store/store'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
@@ -76,8 +77,12 @@ export async function listBranchRemoteConfig(
       ['config', '--get-regexp', '^branch\\..*\\.(remote|pushRemote)$'],
       repoPath
     ))
-  } catch {
-    return []
+  } catch (error) {
+    // An empty match exits 1. Other failures cannot establish that a remote is unused.
+    if (isQuietGitControlFlowExit(error)) {
+      return []
+    }
+    throw error
   }
   const entries: BranchRemoteConfigEntry[] = []
   // Avoid line-array allocation for potentially large Git config output.
@@ -113,17 +118,13 @@ async function branchesExist(
   repoPath: string,
   branchNames: string[]
 ): Promise<boolean> {
-  try {
-    const { stdout } = await execGit(
-      // :short prints `heads/<b>` when a tag shares the name; lstrip keeps the bare branch name.
-      ['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/'],
-      repoPath
-    )
-    const existingBranches = new Set(iterateProcessOutputLines(stdout))
-    return branchNames.some((branchName) => existingBranches.has(branchName))
-  } catch {
-    return false
-  }
+  const { stdout } = await execGit(
+    // :short prints `heads/<b>` when a tag shares the name; lstrip keeps the bare branch name.
+    ['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/'],
+    repoPath
+  )
+  const existingBranches = new Set(iterateProcessOutputLines(stdout))
+  return branchNames.some((branchName) => existingBranches.has(branchName))
 }
 
 function parseBranchRemoteConfigLine(line: string): BranchRemoteConfigEntry | null {

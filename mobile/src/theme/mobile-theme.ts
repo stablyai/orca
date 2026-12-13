@@ -309,7 +309,9 @@ export const type = {
   meta: { fontSize: 12, lineHeight: 16, fontWeight: '400', fontVariant: ['tabular-nums'] },
   body: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
   chatBody: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
-  chatMeta: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
+  /** Update, mail, tool and working rows in a chat. */
+  chatRow: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
+  chatMeta: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
   /** Chat Markdown headings; `##` is detailTitle. */
   chatHeading1: { fontSize: 20, lineHeight: 26, fontWeight: '600', letterSpacing: -0.2 },
   chatHeading3: { fontSize: 16, lineHeight: 22, fontWeight: '600' },

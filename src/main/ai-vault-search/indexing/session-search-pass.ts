@@ -106,25 +106,26 @@ export async function runSessionSearchPass(
     const rows = new Map(store.files().map((row) => [row.path, row]))
     const overdue = args.readDeadline?.()
     let activeCandidateIndex = 0
-    const prefetchState = createAdmittedAntigravityPrefetchState()
-    const nextAdmittedPrefetchWindow = (
-      targetHistoryPath?: string
-    ): ReadonlyMap<string, ReadonlySet<string>> =>
-      collectAdmittedAntigravityWindow(
-        candidates,
-        rows,
-        store,
-        prefetchState,
-        activeCandidateIndex,
-        overdue,
-        targetHistoryPath
-      )
+    const createAdmittedPrefetchWindow = () => {
+      const prefetchState = createAdmittedAntigravityPrefetchState()
+      return (targetHistoryPath?: string): ReadonlyMap<string, ReadonlySet<string>> =>
+        collectAdmittedAntigravityWindow(
+          candidates,
+          rows,
+          store,
+          prefetchState,
+          activeCandidateIndex,
+          overdue,
+          targetHistoryPath
+        )
+    }
     try {
       await withAntigravityWorkspaceScan(
         {
           discoveries: swept.discoveries,
-          // Bound summary prefetch to admitted transcripts ahead of the active read and honor overdue().
-          candidateIds: nextAdmittedPrefetchWindow,
+          // Give workspace and title prefetches independent cursors so neither steals the other's batch window.
+          candidateIds: createAdmittedPrefetchWindow(),
+          titleCandidateIds: createAdmittedPrefetchWindow(),
           signal,
           onIssue: (issue) => recordSessionScanIssue(issues, issue),
           fingerprintMetadata: args.antigravityWorkspaceCache

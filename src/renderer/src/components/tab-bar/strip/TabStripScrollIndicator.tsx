@@ -34,10 +34,18 @@ export function TabStripScrollIndicator({
     if (!track || !thumb || !scrollContainer) {
       return
     }
+    let widthPx: number | undefined
+    let leftPx: number | undefined
     const syncThumb = (): void => {
       const layout = computeTabStripThumbLayout(track.clientWidth, scrollContainer)
-      thumb.style.width = `${layout.widthPx}px`
-      thumb.style.transform = `translateX(${layout.leftPx}px)`
+      if (widthPx !== layout.widthPx) {
+        widthPx = layout.widthPx
+        thumb.style.width = `${widthPx}px`
+      }
+      if (leftPx !== layout.leftPx) {
+        leftPx = layout.leftPx
+        thumb.style.transform = `translateX(${leftPx}px)`
+      }
     }
     syncThumb()
     scrollContainer.addEventListener('scroll', syncThumb, { passive: true })
@@ -57,11 +65,13 @@ export function TabStripScrollIndicator({
       return
     }
     const handleScroll = (): void => {
-      setIsScrolling(true)
       if (scrollTimeoutRef.current) {
         clearTimeout(scrollTimeoutRef.current)
+      } else {
+        setIsScrolling(true)
       }
       scrollTimeoutRef.current = setTimeout(() => {
+        scrollTimeoutRef.current = null
         setIsScrolling(false)
       }, 800)
     }
@@ -70,6 +80,7 @@ export function TabStripScrollIndicator({
       scrollContainer.removeEventListener('scroll', handleScroll)
       if (scrollTimeoutRef.current) {
         clearTimeout(scrollTimeoutRef.current)
+        scrollTimeoutRef.current = null
       }
     }
   }, [scrollContainerRef])

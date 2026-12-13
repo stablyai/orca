@@ -66,7 +66,6 @@ import {
   pageFaultSummary
 } from './diagnostics/shell-lifecycle-log'
 import { recordShellLifecycleLine } from './diagnostics/shell-lifecycle-line-recorder'
-import { leaveHostRoute } from '../host-route-exit'
 
 // Do not promise a retry: the shell schedules no second update attempt.
 const UPDATE_NOTICE_MESSAGE: Record<MobileWebShellUpdateNotice, string> = {
@@ -376,7 +375,10 @@ export function MobileWebShellScreen({
           retry()
         }}
         onDiagnostics={() => router.push({ pathname: '/connection-log', params: { hostId } })}
-        onBackToHosts={() => leaveHostRoute(router)}
+        // Pop one level when possible; fall back to Home on cold deep-link entry.
+        onBackToHosts={() =>
+          void (popShellStack() === 'nothing-to-pop' && openPageRoute('/', true))
+        }
         downloadProgress={downloadProgress}
         host={snapshot?.host ?? null}
       />

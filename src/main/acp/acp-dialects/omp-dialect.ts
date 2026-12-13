@@ -2,8 +2,9 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpAgentError } from '../transport/acp-errors'
-import type { AcpCompactionReply, AcpDialect, AcpModelCommandReply } from './acp-dialect'
-import { ompAsyncInputSchema, ompToolIdleWork } from './omp-idle-work'
+import type { AcpCompactionReply, AcpDialect } from './acp-dialect'
+import type { AcpModelCommandReply } from './acp-model-command-dialect'
+import { ompAsyncInputSchema, ompToolBackgroundState, ompToolIdleWork } from './omp-idle-work'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 // Read raw result text instead of the repeated command echo in content.
@@ -161,8 +162,10 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   clampsUnlistedEffort: true,
   // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.
   clientCapabilities: { elicitation: { form: {} } },
+  planEndsReply: true,
   normalizeToolUpdate,
   toolIdleWork: ompToolIdleWork,
+  toolBackgroundState: ompToolBackgroundState,
   promptBusy: (error) => error.code === -32003 && busyDataSchema.safeParse(error.data).success,
   compactionReply,
   compactionReplyTokens,

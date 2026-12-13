@@ -112,6 +112,8 @@ export type RuntimeApi = {
     list: () => Promise<PublicKnownRuntimeEnvironment[]>
     /** Paired machines' own WSL hosts this client reaches through them; absent where none are. */
     listRelayedWslHosts?: () => Promise<RelayedWslHostMachine[]>
+    /** A paired machine's relayed-host socket is ready again: read its WSL host list on it. */
+    onRelayedWslHostListStale?: (callback: () => void) => () => void
     addFromPairingCode: (args: {
       name: string
       pairingCode: string
@@ -170,6 +172,8 @@ export type RuntimeApi = {
       method: string
       params?: unknown
       timeoutMs?: number
+      /** Reply budget once the host is reachable; timeoutMs still bounds connect and handshake. */
+      responseTimeoutMs?: number
       expectedEnvironmentPairingRevision?: number
       expectedEnvironmentRuntimeId?: string
       /** A poll: no use of an idle WSL host, and never wakes one Orca stopped idle. */

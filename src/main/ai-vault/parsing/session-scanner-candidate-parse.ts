@@ -19,6 +19,7 @@ import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { ScannedSessionCollection } from './session-root-dedup'
 import type { AntigravityWorkspaceResolver } from '../scanners/antigravity/session-scanner-antigravity-history'
+import { activeAntigravityScanTitle } from '../scanners/antigravity/antigravity-workspace-scan'
 import {
   parseAgentSessionFileCached,
   parseListedSessionFile,
@@ -51,7 +52,7 @@ export async function parseSessionCandidates(args: {
   admitSession?: (session: AiVaultSession) => boolean
   listed?: boolean
   sessions?: ScannedSessionCollection
-  settled?: (candidate: SessionFileCandidate, parsed: boolean) => void
+  settled?: (choice: SessionFileChoice, parsed: boolean) => void
   onSessionFound?: (session: AiVaultSession) => void
 }): Promise<AiVaultSession[]> {
   const sessions = args.sessions ?? new ScannedSessionCollection()
@@ -130,6 +131,10 @@ export async function parseSessionCandidates(args: {
             break
           }
           if (args.admitSession && !args.admitSession(result.session)) {
+            // Antigravity aliases take one cwd from history, so the compact fallback would be rejected too.
+            if (candidate.agent === 'antigravity') {
+              break
+            }
             continue
           }
           const parsed = { candidate, session: result.session }
@@ -197,6 +202,13 @@ export async function parseSessionCandidate(
       : await parseAgentSessionFileCached(candidate, platform, parseStats, undefined, signal)
     if (session && candidate.antigravityHistoryPath && antigravityWorkspaceResolver) {
       session = await antigravityWorkspaceResolver.enrich(session, candidate.antigravityHistoryPath)
+      const title = await activeAntigravityScanTitle()?.(
+        session.sessionId,
+        candidate.antigravityHistoryPath
+      )
+      if (title) {
+        session = { ...session, title, titleKind: 'named' }
+      }
     }
     // Keep workspace-derived locations out of the transcript cache so rescans can correct them.
     if (session?.agent === 'cursor' && session.cwd === null) {

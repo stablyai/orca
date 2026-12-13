@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import {
   createdWorkspaceWarning,
@@ -88,8 +89,11 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         if (!targetRepo) {
           throw new Error(
             item.provider === 'linear'
-              ? 'Add a Git repository before creating a Linear workspace.'
-              : 'Repository not found.'
+              ? translate(
+                  'tasks.workspaceCreateDrawer.addRepository',
+                  'Add a Git repository before creating a Linear workspace.'
+                )
+              : translate('tasks.workspaceCreateDrawer.repositoryNotFound', 'Repository not found.')
           )
         }
         await ensureWorkspaceSshReady(targetRepo)
@@ -357,7 +361,11 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         })
       } catch (err) {
         triggerError()
-        setError(err instanceof Error ? err.message : 'Failed to create workspace')
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace')
+        )
       } finally {
         setCreatingKey(null)
       }

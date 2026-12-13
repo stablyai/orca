@@ -29,6 +29,8 @@ vi.mock('../connections/runtime-environment-relay-link', () => ({
   clearRelayDialHolds: (environmentId?: string) => holdsCleared.push(environmentId)
 }))
 vi.mock('./relayed-wsl-host-connection', () => ({
+  beginRelayedWslHostListRead: () => () => {},
+  relistRelayedWslHostsOnNextReady: () => {},
   relayedWslHostConnection: (environmentId: string, connection: unknown) => ({
     request: async (...args: unknown[]) => {
       sent.push([environmentId, connection, ...args])
@@ -57,12 +59,14 @@ vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store'
     { id: 'old-mac', name: 'Old Mac' }
   ]
 }))
-vi.mock('../../../../shared/remote-runtime/host-catalog/runtime-environments', () => ({
+vi.mock('../../../../shared/remote-runtime/host-catalog/runtime-environments', async (actual) => ({
+  ...(await actual<object>()),
   getPreferredPairedRuntimeConnection: (environment: { id: string }) => ({ via: environment.id })
 }))
 
 const { callRelayedWslHost, connectRelayedWslHost } = await import('./relayed-wsl-host-calls')
 const { listRelayedWslHosts, relayedWslHostsFrom } = await import('./relayed-wsl-host-list')
+const { relayedWslMachineOffline } = await import('./relayed-wsl-host-calls')
 const { clearRelayedWslHostRuntimeIdsForTests } = await import('./relayed-wsl-host-runtime-ids')
 
 const relaying = (capabilities: string[], verification = 'verified') => ({
@@ -153,6 +157,12 @@ describe('relayed WSL host calls', () => {
             label: 'Old',
             relay: 'ready',
             wsl: { distro: 'Debian', clientsNeedUpdate: true }
+          },
+          {
+            hostId: 'runtime:wsl-idle',
+            label: 'Idle',
+            relay: 'ready',
+            wsl: { distro: 'Alpine', idle: true }
           }
         ]
       }
@@ -177,6 +187,18 @@ describe('relayed WSL host calls', () => {
         distro: 'Debian',
         relay: 'ready',
         needsUpdate: true
+      },
+      {
+        environmentId: toRelayedWslHostEnvironmentId({
+          pairedEnvironmentId: 'windows',
+          hostEnvironmentId: 'wsl-idle'
+        }),
+        pairedEnvironmentId: 'windows',
+        pairedName: 'Windows',
+        label: 'Idle',
+        distro: 'Alpine',
+        relay: 'ready',
+        idle: true
       }
     ])
     expect(parseRelayedWslHostEnvironmentId(rows[0]!.environmentId)).toEqual(target)
@@ -271,4 +293,17 @@ describe('relayed WSL host calls', () => {
     expect(holdsCleared).toEqual(['windows'])
     expect(sent.map((args) => args[2])).toEqual(['status.get'])
   })
+})
+
+// Offline keeps what the machine last listed; a refusal or retirement withdraws it.
+it('counts a machine offline only while it is unreachable, never once it refused this client', () => {
+  expect(relayedWslMachineOffline('windows')).toBe(true)
+  snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY], 'unavailable'))
+  expect(relayedWslMachineOffline('windows')).toBe(true)
+  snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY], 'blocked'))
+  expect(relayedWslMachineOffline('windows')).toBe(false)
+  snapshots.set('windows', { ...relaying([], 'unavailable'), retired: true })
+  expect(relayedWslMachineOffline('windows')).toBe(false)
+  snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+  expect(relayedWslMachineOffline('windows')).toBe(false)
 })

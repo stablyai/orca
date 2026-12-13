@@ -1,11 +1,11 @@
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import { AccountUsagePublication } from './account-usage-publication'
-import { RateLimitServiceState } from './service-state'
+import { RateLimitServiceReadings } from './service-readings'
 
 export type AccountStreamUsage = { rateLimits: RateLimitState; usageRevision: number }
 
-export abstract class RateLimitServicePublication extends RateLimitServiceState {
+export abstract class RateLimitServicePublication extends RateLimitServiceReadings {
   protected stateListeners = new Set<(state: AccountStreamUsage) => void>()
   protected readonly usagePublication = new AccountUsagePublication()
   accountUsageDeltasEnabled = () => false

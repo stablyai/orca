@@ -38,3 +38,24 @@ it('keeps a saved header value when its name is changed and changed back', () =>
   expect(payload).toEqual([{ key: 'Authorization', keep: true }])
   expect(screen.getByLabelText('header value 1').getAttribute('aria-invalid')).toBe('false')
 })
+
+it('shows the saved-values note only when a row holds a saved value', () => {
+  const note = /Saved values stay private/
+  const { rerender } = render(
+    <BotToolSecretRows
+      rows={[{ id: 'new', key: 'Authorization', value: 'Bearer x' }]}
+      kind="header"
+      onChange={() => {}}
+    />
+  )
+  expect(screen.queryByText(note)).toBeNull()
+
+  rerender(
+    <BotToolSecretRows
+      rows={[{ id: 'saved', key: 'Authorization', value: '', savedKey: 'Authorization' }]}
+      kind="header"
+      onChange={() => {}}
+    />
+  )
+  expect(screen.queryByText(note)).not.toBeNull()
+})

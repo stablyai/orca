@@ -1,4 +1,3 @@
-import { botAutomationWhen } from '../../bots/bot-automation-when'
 import { AutomationWontFireNote } from './AutomationWontFireNote'
 import React from 'react'
 import { MessageSquare } from 'lucide-react'
@@ -7,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import { formatUiAutomationSchedule } from './automation-schedule-label'
+import { automationCadenceLabel } from './automation-when-label'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
 import {
   AUTOMATION_EDITOR_SECTION_LABEL_CLASS,
@@ -176,14 +175,14 @@ export function AutomationDetail({
   const latestRunError =
     latestRun?.status === 'dispatch_failed' ? automationRunErrorText(latestRun, agentLabel) : null
 
-  const scheduleLabel = formatUiAutomationSchedule(automation.rrule, t, intlLocale)
+  const whenLabel = automationCadenceLabel(automation, t, intlLocale)
   const statusLabel = !automation.enabled
     ? t('auto.components.automations.enablement.paused', 'Paused')
     : needsMigration
       ? t('auto.components.automations.AutomationDetail.needsMigration', 'Needs migration')
       : t('auto.components.automations.AutomationDetail.active', 'Active')
   const metaParts = [
-    { key: 'schedule', value: automation.bot ? botAutomationWhen(automation) : scheduleLabel },
+    { key: 'schedule', value: whenLabel },
     { key: 'project', value: projectName },
     { key: 'host', value: hostDisplay.label }
   ].filter((part) => Boolean(part.value))
@@ -192,7 +191,7 @@ export function AutomationDetail({
     {
       key: 'schedule',
       label: t('auto.components.automations.AutomationDetail.repeats', 'Repeats'),
-      value: automation.bot ? botAutomationWhen(automation) : scheduleLabel
+      value: whenLabel
     },
     {
       key: 'grace',

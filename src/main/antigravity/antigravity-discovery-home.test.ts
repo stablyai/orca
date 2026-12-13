@@ -18,6 +18,8 @@ import { AcpAtRestCommandCatalog } from '../acp/discovery/acp-at-rest-commands'
 import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-record-test-fixture'
 import { antigravityAgySignIn } from './antigravity-chat-route'
 import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from './agy-discovery-home'
+import { antigravityAgyOrcaAccountHome } from './antigravity-agy-orca-home'
+import type { AntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { AGY_HOME_SKILL_FOLDERS, linkAntigravityUserSkills } from './antigravity-chat-user-skills'
 import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
@@ -303,6 +305,75 @@ it('drops a settings.json model removed since the last listing from the configur
 
   writeFileSync(settings, '{}')
   expect((await list(configured)).configured?.modelId).toBe('google-model')
+  for (const child of children) {
+    child.exit()
+  }
+})
+
+it('reports and stamps the host settings.json model for Enterprise Orca-home listings, not API-key ones', async () => {
+  const host = fakeHost()
+  const settings = join(host.home, 'antigravity-cli', 'settings.json')
+  const children: CommandDiscoveryChild[] = []
+  let auth: AntigravityChatAuthConfig = {
+    method: 'oauth-business',
+    gcpProject: 'enterprise-proj',
+    gcpLocation: 'us-central1'
+  }
+  const probe = createAcpModelCatalogProbe(ANTIGRAVITY_LAUNCH_SPEC, {
+    dataDirectory: host.root,
+    homePath: host.root,
+    resolveEnvironment: async () => ({ ...host.env, GEMINI_API_KEY: 'test-key' }),
+    resolveCommandSettings: () => ({ antigravityChatAuth: auth }),
+    resolveCommand: () => process.execPath,
+    probeVersion: async () => ({ version: '1.5.17' }),
+    connectSession: (launch) => {
+      const child = connect(launch)
+      child.proveClose = async () => false
+      child.agent.on('session/new', (frame) => {
+        const currentModelId = auth.method === 'gemini-api-key' ? 'key-model' : 'google-model'
+        child.agent.reply(frame, {
+          sessionId: 'listing',
+          models: {
+            currentModelId,
+            availableModels: [
+              { modelId: currentModelId, name: currentModelId },
+              { modelId: 'pro-model', name: 'pro-model' }
+            ]
+          }
+        })
+      })
+      children.push(child)
+      return child
+    }
+  })
+  const identity = { agent: 'antigravity', fingerprint: 'agy-orca' }
+  const home = antigravityAgyOrcaAccountHome(host.root)
+
+  writeFileSync(settings, '{"model":"pro-model"}')
+  const stampBefore = (await probe.resolve!(home, '')).inputStamp
+  const enterprise = agentModelCatalogEntryWithSuccess(
+    undefined,
+    identity,
+    await probe(home),
+    'discovery',
+    1_800_000_000_000
+  )!
+  expect(enterprise.configured?.modelId).toBe('pro-model')
+
+  writeFileSync(settings, '{"model":"google-model"}')
+  const stampAfter = (await probe.resolve!(home, '')).inputStamp
+  expect(stampAfter).not.toBe(stampBefore)
+
+  writeFileSync(settings, '{"model":"pro-model"}')
+  auth = { method: 'gemini-api-key' }
+  const keyed = agentModelCatalogEntryWithSuccess(
+    enterprise,
+    identity,
+    await probe(home),
+    'discovery',
+    1_800_000_060_000
+  )!
+  expect(keyed.configured?.modelId).toBe('key-model')
   for (const child of children) {
     child.exit()
   }

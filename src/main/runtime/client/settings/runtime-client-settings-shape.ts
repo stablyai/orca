@@ -24,6 +24,7 @@ import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
   | 'defaultTuiAgent'
+  | 'defaultWorktreeHostId'
   | 'newWorkspaceSetupOnly'
   | 'disabledTuiAgents'
   | 'agentCmdOverrides'
@@ -32,6 +33,7 @@ export type RuntimeClientSettings = Pick<
   | 'agentStatusHooksEnabled'
   | 'claudeSubagentNavigationEnabled'
   | 'terminalCopyTrimsGutter'
+  | 'terminalScrollOnUserInput'
   | 'terminalScrollbackRows'
   | 'terminalWordSeparator'
   | 'defaultTaskSource'
@@ -90,10 +92,11 @@ const HOST_TERMINAL_THEME_SETTING_KEYS: readonly HostTerminalThemeSettingKey[] =
   'terminalUseSeparateLightTheme'
 ]
 
-/** Generic settings.update replies omit host terminal themes unless updated, so v1.4.284 paired web tabs keep browser-local themes. */
+/** Generic settings.update replies omit host terminal themes unless updated, so v1.4.284 paired web tabs keep browser-local themes.
+ *  Scroll to Bottom on Input is read-only for paired clients, so update replies never carry it and older web tabs keep their own. */
 export type RuntimeClientSettingsUpdateReply = Omit<
   RuntimeClientSettings,
-  HostTerminalThemeSettingKey
+  HostTerminalThemeSettingKey | 'terminalScrollOnUserInput'
 > &
   Partial<Pick<RuntimeClientSettings, HostTerminalThemeSettingKey>>
 
@@ -101,15 +104,16 @@ export function projectRuntimeClientSettingsUpdateReply(
   reply: RuntimeClientSettings,
   updates: RuntimeClientSettingsUpdate
 ): RuntimeClientSettingsUpdateReply {
+  const { terminalScrollOnUserInput: _terminalScrollOnUserInput, ...replyWithoutScroll } = reply
   if (HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)) {
-    return reply
+    return replyWithoutScroll
   }
   const {
     terminalThemeDark: _terminalThemeDark,
     terminalThemeLight: _terminalThemeLight,
     terminalUseSeparateLightTheme: _terminalUseSeparateLightTheme,
     ...replyWithoutTerminalThemes
-  } = reply
+  } = replyWithoutScroll
   return replyWithoutTerminalThemes
 }
 

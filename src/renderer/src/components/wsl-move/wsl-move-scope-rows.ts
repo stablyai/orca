@@ -142,6 +142,17 @@ export function wslMoveCatalogCandidates(
   }
 }
 
+/** The folder of every local project, in either catalog: what a move from Windows could take. */
+export function wslMoveLocalProjectPaths(catalog: {
+  repos: readonly Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>[]
+  folders: readonly Pick<FolderWorkspace, 'folderPath' | 'connectionId' | 'executionHostId'>[]
+}): string[] {
+  return [
+    ...catalog.repos.filter(isLocalRepo).map((repo) => repo.path),
+    ...catalog.folders.filter(isLocalFolder).map((folder) => folder.folderPath)
+  ]
+}
+
 /** The local project holding a workspace, and the distro whose host it could move to. */
 export function wslMoveProjectOfWorkspace(
   catalog: {

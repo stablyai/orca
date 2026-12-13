@@ -21,12 +21,19 @@ const WslHostsPolicySchema = lazyZodSchema(() =>
     movedProjects: z.enum(['keep', 'bring-back']).optional().catch(undefined),
     /**
      * Stage 2: whether the orchestrator moves bridge projects on its own, as on/off or the percent
-     * of installs. Absent, or a value this build can't read, is off.
+     * of installs. Absent, or a value this build can't read, is off. Not `autoMove`: builds up to
+     * v1.4.304 read that name but can boot a distro that is stopping, so it is never read again.
      */
-    autoMove: z
+    autoMoveStage2: z
       .union([z.boolean(), z.number().min(0).max(100)])
       .optional()
-      .catch(undefined)
+      .catch(undefined),
+    /**
+     * The bridge's end state: local `\\wsl.localhost` projects show offline (no terminals, agents,
+     * Git or file access through the bridge) with Move or Remove. Only `true` turns it on; absent,
+     * or a value this build can't read, is off. Older builds never read it.
+     */
+    bridgeOffline: z.boolean().optional().catch(undefined)
   })
 )
 
@@ -67,5 +74,14 @@ export function wslHostsPolicyMovedProjects(policy: WslHostsPolicy | null): WslH
 export type WslHostsAutoMove = boolean | number
 
 export function wslHostsPolicyAutoMove(policy: WslHostsPolicy | null): WslHostsAutoMove {
-  return policy?.wslHosts === 'allow' ? (policy.autoMove ?? false) : false
+  return policy?.wslHosts === 'allow' ? (policy.autoMoveStage2 ?? false) : false
+}
+
+/**
+ * Whether leftover bridge projects show offline. A block doesn't undo it: once the bridge is gone
+ * there is nothing to fall back to, so a block only stops new moves and host connects. Publishing
+ * `bridgeOffline: false` (or dropping it) turns it off at the next launch.
+ */
+export function wslHostsPolicyBridgeOffline(policy: WslHostsPolicy | null): boolean {
+  return policy?.bridgeOffline === true
 }

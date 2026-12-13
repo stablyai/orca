@@ -78,7 +78,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       // Only the authoritative window's accepted graph may publish its project catalog.
       if (
         graph.projectSectionCatalog &&
-        publishMobileProjectSections(graph.projectSectionCatalog)
+        publishMobileProjectSections(graph.projectSectionCatalog, window.id)
       ) {
         // Why: phones re-read on main's reposChanged before this publish landed (#37067); every client version handles reposChanged.
         runtime.notifyReposChangedForRemoteClients()

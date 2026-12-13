@@ -37,6 +37,8 @@ export type ClaudeStructuredLaunch = {
   cwd: string
   env?: Record<string, string>
   envToDelete?: readonly string[]
+  /** Runs with the final cwd and env just before a new agent spawns; never on reattach. */
+  beforeSpawn?: (cwd: string, env: Record<string, string>) => Promise<void>
   claudeConfigDir: string
   accountRecipe?: ClaudeAccountRecipe
   providerSessionId: string
