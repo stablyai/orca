@@ -28,18 +28,26 @@ export function lockLogin(profile: string, home?: string): DatabaseSync {
   }
 }
 
+const WAIT_FOR_ACCESS = 2
+
 export function workerCommands(state: DatabaseSync, path: string, send: Send, now = Date.now) {
   let reader: Reader | undefined
   return async (command: Command): Promise<Result> => {
     requireIMessageHost()
-    if (command.kind === 'open') {
-      if (command.setup) {
+    if (command.kind === 'open' || command.kind === 'resume') {
+      if (command.kind === 'resume') {
+        const current = reader
+        if (!current || current.connection.generation !== command.generation) {
+          throw new Error('IMESSAGE_CONNECTION_CHANGED')
+        }
+        retryRead(() => connect(state, path, current.target, now(), current.connection))
+      } else if (command.setup) {
         if (!command.setup.botId) {
           throw new Error('IMESSAGE_INVALID_TARGET')
         }
         retryRead(() => connect(state, path, command.setup!, now()))
       }
-      const binding = state.prepare('SELECT * FROM binding').get()
+      const binding = state.prepare('SELECT * FROM binding JOIN checkpoint USING(generation)').get()
       if (!binding) {
         return {}
       }
@@ -63,13 +71,29 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
       const connection = { source: 'imessage' as const, generation }
       connectionKey(state, connection, target)
       reader = { state, path, target, connection }
-      return { binding: { generation, botId: bot, owner, dedicated: dedicated !== null } }
+      return {
+        binding: {
+          generation,
+          botId: bot,
+          owner,
+          dedicated: dedicated !== null,
+          address: target.dedicatedAccount ?? owner,
+          accountId: account,
+          pause:
+            binding.paused === 0 ? null : binding.paused === WAIT_FOR_ACCESS ? 'access' : 'manual'
+        }
+      }
     }
     const current = reader
     if (!current || current.connection.generation !== command.generation) {
       throw new Error('IMESSAGE_CONNECTION_CHANGED')
     }
     switch (command.kind) {
+      case 'pause':
+        state
+          .prepare('UPDATE checkpoint SET paused=? WHERE generation=?')
+          .run(command.automatic ? WAIT_FOR_ACCESS : 1, command.generation)
+        return {}
       case 'scan': {
         retryRead(() => readSelfChat(current, now(), command.signature))
         return { rows: retryRead(() => recoverPending(current, now(), digest)) }

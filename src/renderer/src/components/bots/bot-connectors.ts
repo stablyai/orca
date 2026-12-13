@@ -128,7 +128,7 @@ export function useBotConnectorAvailable(
 export function connectorAdded(
   bot: Bot,
   id: BotConnector['id'],
-  linkedId = imessageState.read(bot.hostId)
+  linkedId = imessageState.read(bot.hostId)?.botId ?? null
 ): boolean {
   return (
     (id === 'imessage' && linkedId === bot.id) ||
@@ -164,14 +164,8 @@ export function useBotConnectorState(bot: Bot): {
   added: (connector: BotConnector) => boolean
 } {
   const t = useTranslate()
-  const local = useSyncExternalStore(
-    subscribeLocalRuntimeCapabilityObservation,
-    readLocalRuntimeCapabilitiesOrUnknown
-  )
-  const server = useBotHostHas(bot.hostId, IMESSAGE_HOST_CAPABILITY)
-  const supported =
-    bot.hostId === LOCAL_EXECUTION_HOST_ID ? local?.includes(IMESSAGE_HOST_CAPABILITY) : server
-  const linkedId = imessageState.useView(bot.hostId, Boolean(supported))
+  const supported = useIMessageSupported(bot.hostId)
+  const linkedId = imessageState.useView(bot.hostId, supported)?.botId ?? null
   const catalog: readonly BotConnector[] = supported
     ? [
         ...BOT_CONNECTORS,
@@ -224,4 +218,15 @@ export function connectorAddAccessLabel(id: 'slack' | 'linear' | 'github' | 'dis
     return translate('bots.connectors.addAnotherServer', 'Add another server')
   }
   return translate('bots.connectors.addAnotherWorkspace', 'Add another workspace')
+}
+
+export function useIMessageSupported(hostId: ExecutionHostId) {
+  const local = useSyncExternalStore(
+    subscribeLocalRuntimeCapabilityObservation,
+    readLocalRuntimeCapabilitiesOrUnknown
+  )
+  const server = useBotHostHas(hostId, IMESSAGE_HOST_CAPABILITY)
+  const supported =
+    hostId === LOCAL_EXECUTION_HOST_ID ? local?.includes(IMESSAGE_HOST_CAPABILITY) : server
+  return Boolean(supported)
 }

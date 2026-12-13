@@ -35,10 +35,16 @@ export function connect(
   state: DatabaseSync,
   path: string,
   target: SelfChat,
-  now: number
+  now: number,
+  replacing?: IMessageConnection
 ): IMessageConnection {
   return transaction(state, () =>
     snapshot(path, target, ({ high, file }) => {
+      if (replacing) {
+        connectionKey(state, replacing, target)
+        state.exec('DELETE FROM missing_join')
+        state.prepare('DELETE FROM connection WHERE generation=?').run(replacing.generation)
+      }
       const connection = createConnection(state, target)
       state
         .prepare('INSERT INTO checkpoint VALUES (?, ?, ?, ?, ?, 0)')

@@ -1,14 +1,15 @@
+import type { IMessageCard } from '../../../shared/connector-imessage-contract'
 import { connectorHostCall } from './bot-connector-host-calls'
 import { createConnectorHostState } from './connector-host-state'
 
-export const imessageState = createConnectorHostState<string | null>({
+export const imessageState = createConnectorHostState<IMessageCard | null>({
   loading: null,
   ask: async (hostId) => {
-    const result = await connectorHostCall<string | null>(hostId, 'bots.imessage.setup', {
+    const result = await connectorHostCall<IMessageCard | null>(hostId, 'bots.imessage.setup', {
       action: 'state'
     })
     return result.ok ? result.value : null
   },
-  shape: (id) => id,
+  shape: (card) => card?.generation ?? null,
   returnUrl: () => null
 })
