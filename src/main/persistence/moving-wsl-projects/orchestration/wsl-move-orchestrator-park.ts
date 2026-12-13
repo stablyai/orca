@@ -13,8 +13,9 @@ export function parkedMayStart(
   switch (state.reason) {
     // A new build may carry the host's update, or settle what kept an earlier move from settling.
     // An export refusal can be passing state too (a run in flight before builds that wait on it, a
-    // slept pane's history unreadable once). All refuse before any terminal sleeps: park them, but
-    // try once more on the next build while attempts are left.
+    // slept pane's history unreadable once). Park them, but try once more on the next build while
+    // attempts are left: an export refusal from the move itself comes after its pause, so it
+    // counts as one.
     case 'host-update-required':
     case 'stuck':
     case 'export-incomplete':

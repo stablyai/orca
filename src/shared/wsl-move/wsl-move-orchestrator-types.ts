@@ -74,8 +74,7 @@ export type WslMoveOrchestratorState =
    * `nextCheckAt` / `waits` while a newer preview waits on this move to finish settling:
    * new projects may be queued behind it, so the wait is re-checked and capped like a backoff.
    */
-  /** `auto`: Orca moved it on its own (Stage 2); the window tells the user until they dismiss it. */
-  | { kind: 'done'; migrationId: string; nextCheckAt?: number; waits?: number; auto?: true }
+  | { kind: 'done'; migrationId: string; nextCheckAt?: number; waits?: number }
   /** R38: a finished move's distro is registered under neither its name nor its recorded GUID. */
   | { kind: 'distro-gone' }
   /**
@@ -133,6 +132,12 @@ export type WslMoveOrchestratorRecord = {
    * waiting for it: they ran here before the move, so they are never left off unseen.
    */
   retakeAutomations?: string[]
+  /**
+   * Orca's own move (Stage 2) committed: the window says what moved until the user dismisses it,
+   * whatever state the distro reaches since. `pending`: the move may have reached the host, so
+   * the notice waits until its journal shows it committed.
+   */
+  autoMoveNotice?: { migrationId: string; pending?: true }
 }
 
 /** One moved project a replaced distro's host could not re-take. */

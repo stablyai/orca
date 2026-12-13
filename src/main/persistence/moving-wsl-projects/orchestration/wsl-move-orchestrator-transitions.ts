@@ -117,11 +117,20 @@ export function withWslMoveOrchestratorState(
   changes: Partial<
     Pick<
       WslMoveOrchestratorRecord,
-      'attempts' | 'appVersion' | 'answer' | 'userAsked' | 'userAskedAt'
+      'attempts' | 'appVersion' | 'answer' | 'userAsked' | 'userAskedAt' | 'autoMoveNotice'
     >
   > = {}
 ): WslMoveOrchestratorRecord {
   return withUserAskSettled({ ...record, ...changes, state, updatedAt: now })
+}
+
+/** Orca's own move tells the user what moved; the user's own move needs no notice. */
+function ownMoveNotice(
+  record: WslMoveOrchestratorRecord,
+  context: { trigger: WslMoveOrchestratorTrigger },
+  notice: NonNullable<WslMoveOrchestratorRecord['autoMoveNotice']>
+): Pick<WslMoveOrchestratorRecord, 'autoMoveNotice'> {
+  return context.trigger !== 'user' && !record.userAsked ? { autoMoveNotice: notice } : {}
 }
 
 /** A done distro whose wait (if any) is over; unchanged when it was not waiting. */
@@ -130,14 +139,7 @@ function settledDone(record: WslMoveOrchestratorRecord, now: number): WslMoveOrc
   if (state.kind !== 'done' || (state.nextCheckAt === undefined && state.waits === undefined)) {
     return record
   }
-  return withWslMoveOrchestratorState(record, doneState(state), now)
-}
-
-/** The done state without its wait; an unread notice of Orca's own move stays. */
-function doneState(
-  state: Extract<WslMoveOrchestratorState, { kind: 'done' }>
-): Extract<WslMoveOrchestratorState, { kind: 'done' }> {
-  return { kind: 'done', migrationId: state.migrationId, ...(state.auto ? { auto: true } : {}) }
+  return withWslMoveOrchestratorState(record, { kind: 'done', migrationId: state.migrationId }, now)
 }
 
 /** Waiting costs no attempt, but it is re-checked and capped, so a stuck move cannot hide. */
@@ -159,7 +161,7 @@ function uncountedWait(
   return withWslMoveOrchestratorState(
     record,
     state.kind === 'done'
-      ? { ...doneState(state), nextCheckAt: nextAt, waits }
+      ? { kind: 'done', migrationId: state.migrationId, nextCheckAt: nextAt, waits }
       : { kind: 'backoff', nextAttemptAt: nextAt, reason, waits },
     now
   )
@@ -217,7 +219,13 @@ export const applyWslMoveOutcome: typeof outcomeRecord = (record, outcome, conte
 function outcomeRecord(
   record: WslMoveOrchestratorRecord,
   outcome: WslMoveOutcome,
-  context: { now: number; appVersion: string; trigger: WslMoveOrchestratorTrigger }
+  context: {
+    now: number
+    appVersion: string
+    trigger: WslMoveOrchestratorTrigger
+    /** The move's own result, after its pause: an export refusal then slept terminals. */
+    fromStart?: boolean
+  }
 ): WslMoveOrchestratorRecord {
   const { now, appVersion } = context
   switch (outcome.next) {
@@ -263,27 +271,28 @@ function outcomeRecord(
               reason: outcome.reason,
               ...(outcome.conflictPath ? { conflictPath: outcome.conflictPath } : {})
             },
-            now
+            now,
+            // Refused after the move slept the user's terminals: an attempt, counted in total.
+            context.fromStart && outcome.reason === 'export-incomplete'
+              ? { attempts: record.attempts + 1, appVersion }
+              : {}
           )
     case 'waiting':
       return withWslMoveOrchestratorState(
         record,
         { kind: 'waiting-for-host', migrationId: outcome.migrationId },
-        now
+        now,
+        ownMoveNotice(record, context, { migrationId: outcome.migrationId, pending: true })
       )
     case 'done':
       return withWslMoveOrchestratorState(
         record,
-        {
-          kind: 'done',
-          migrationId: outcome.migrationId,
-          // Orca's own move: the window tells the user what moved until they dismiss it.
-          ...(context.trigger !== 'user' && !record.userAsked ? { auto: true as const } : {})
-        },
+        { kind: 'done', migrationId: outcome.migrationId },
         now,
         {
           attempts: 0,
-          appVersion
+          appVersion,
+          ...ownMoveNotice(record, context, { migrationId: outcome.migrationId })
         }
       )
   }

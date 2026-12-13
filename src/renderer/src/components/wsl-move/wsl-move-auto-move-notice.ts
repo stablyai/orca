@@ -1,7 +1,7 @@
 /**
  * Orca's own move (Stage 2) runs while the user is away and reloads the window when it commits, so
  * a passing toast would be missed. Its notice stays until the user dismisses it, across reloads and
- * restarts: main keeps the record's `auto` mark until the window reports it seen.
+ * restarts: main keeps the record's `autoMoveNotice` until the window reports it seen.
  */
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -10,7 +10,7 @@ import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-
 const NOTICE_ID = 'wsl-move-auto-moved:'
 
 export function isWslAutoMoveUnseen(record: WslMoveOrchestratorRecord): boolean {
-  return record.state.kind === 'done' && record.state.auto === true
+  return record.autoMoveNotice !== undefined && !record.autoMoveNotice.pending
 }
 
 function seen(distro: string): void {

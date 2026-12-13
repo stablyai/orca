@@ -47,11 +47,7 @@ describe('the Stage 2 flip', () => {
     // Connected without booting, and the move counts as Orca's own, not the user's.
     expect(h.connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true })
     expect(vi.mocked(h.ports.start).mock.calls.map((call) => call[3])).toEqual(['auto'])
-    expect(stateOf(h.orchestrator(), 'Ubuntu')).toEqual({
-      kind: 'done',
-      migrationId: 'm1',
-      auto: true
-    })
+    expect(stateOf(h.orchestrator(), 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1' })
   })
 
   it("never moves a distro the user said Don't ask again for", async () => {
@@ -161,11 +157,7 @@ describe('the Stage 2 flip', () => {
     await h.orchestrator().trigger('Ubuntu', 'connect')
     expect(stateOf(h.orchestrator(), 'Ubuntu')).toMatchObject({ kind: 'deferred' })
     await h.ports.advance(DAY)
-    expect(stateOf(h.orchestrator(), 'Ubuntu')).toEqual({
-      kind: 'done',
-      migrationId: 'm1',
-      auto: true
-    })
+    expect(stateOf(h.orchestrator(), 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1' })
   })
 
   it('asks again after a lapsed Not now, and never moves on its own', async () => {

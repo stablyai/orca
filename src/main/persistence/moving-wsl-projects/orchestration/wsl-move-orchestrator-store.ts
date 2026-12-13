@@ -79,8 +79,7 @@ const stateSchema = lazyZodSchema(() =>
       kind: z.literal('done'),
       migrationId: z.string(),
       nextCheckAt: z.number().optional(),
-      waits: z.number().int().nonnegative().optional(),
-      auto: z.literal(true).optional().catch(undefined)
+      waits: z.number().int().nonnegative().optional()
     }),
     z.object({ kind: z.literal('distro-gone') }),
     z.object({
@@ -123,6 +122,10 @@ const recordSchema = lazyZodSchema(() =>
       .optional()
       .catch(undefined),
     retakeAutomations: z.array(z.string()).max(1_000).optional().catch(undefined),
+    autoMoveNotice: z
+      .object({ migrationId: z.string(), pending: z.literal(true).optional() })
+      .optional()
+      .catch(undefined),
     newDistroProjects: z
       .object({
         projects: z

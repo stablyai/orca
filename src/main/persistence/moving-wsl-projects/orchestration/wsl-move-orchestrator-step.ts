@@ -15,7 +15,11 @@ import type {
   WslMoveOrchestratorTrigger
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-host-release'
-import { withWslMoveUserAskLapsed, withWslMoveUserListEdits } from './wsl-move-orchestrator-retake'
+import {
+  withWslMoveAutoMoveNoticeConfirmed,
+  withWslMoveUserAskLapsed,
+  withWslMoveUserListEdits
+} from './wsl-move-orchestrator-retake'
 import {
   applyWslMoveNewHostAccepted,
   applyWslMoveNewHostRefused,
@@ -30,7 +34,11 @@ import type {
   WslMoveHostReadiness,
   WslMoveOrchestratorPorts
 } from './wsl-move-orchestrator-ports'
-import { applyWslMoveOutcome, mayStartWslMove } from './wsl-move-orchestrator-transitions'
+import {
+  applyWslMoveOutcome,
+  mayStartWslMove,
+  withWslMoveOrchestratorState
+} from './wsl-move-orchestrator-transitions'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 
 export type WslMoveOrchestratorStepContext = {
@@ -109,16 +117,22 @@ export async function runWslMoveOrchestratorStep(
   const { ports, changedUnder } = context
   // The user's Remove and Add on host marks, made during this step, stay on what it stores.
   const commit: WslMoveOrchestratorStepContext['commit'] = (next, cause, retakeSettled) =>
-    context.commit(withWslMoveUserListEdits(context.current(), next), cause, retakeSettled)
+    context.commit(
+      withWslMoveUserListEdits(context.current(), next, context.record),
+      cause,
+      retakeSettled
+    )
   const now = (): number => ports.now()
   const apply = (
     record: WslMoveOrchestratorRecord,
-    cause: WslMovePreview | WslMoveResult
+    cause: WslMovePreview | WslMoveResult,
+    fromStart = false
   ): WslMoveOrchestratorRecord =>
     applyWslMoveOutcome(record, classifyWslMoveOutcome(cause), {
       now: now(),
       appVersion: ports.appVersion,
-      trigger
+      trigger,
+      fromStart
     })
   let record = context.record
   // Before anything that could connect, add or move: even the user's Retry waits for the Remove.
@@ -149,6 +163,12 @@ export async function runWslMoveOrchestratorStep(
   const finished = trigger === 'timer' ? null : readWslMoveFinishedMove(ports, distro)
   if (finished === 'unknown') {
     return
+  }
+  const confirmed = finished
+    ? withWslMoveAutoMoveNoticeConfirmed(record, finished.migrationId)
+    : record
+  if (confirmed !== record) {
+    record = commit(confirmed)
   }
   // The user's Move to a replaced distro's host already answered R38: it goes ahead.
   if (finished && !context.newHost) {
@@ -224,6 +244,7 @@ export async function runWslMoveOrchestratorStep(
   if (own && preview.outcome === 'ready' && !ports.userAway()) {
     return 'away'
   }
+  const waiting = record
   const previewed = apply(record, preview)
   // The answer goes only once a move really starts; mayStart allowed it only for the user's ask.
   record = commit(
@@ -249,17 +270,31 @@ export async function runWslMoveOrchestratorStep(
       }
     : undefined
   // The port asks this just before the driver claims the run: a kill switch that landed during
-  // the preview or the pane wait still stops Orca's own move there.
-  const stillWanted = (): boolean =>
-    !changedUnder(started) && (initiator === 'user' || ports.autoMovesBridgeProjects())
+  // the preview or the pane wait still stops Orca's own move there, and so does the user's return.
+  let cameBack = false
+  const stillWanted = (): boolean => {
+    if (changedUnder(started) || (initiator === 'auto' && !ports.autoMovesBridgeProjects())) {
+      return false
+    }
+    cameBack = initiator === 'auto' && !ports.userAway()
+    return !cameBack
+  }
   const result = await settle(() =>
     ports.start(distro, stillWanted, fromPreview, initiator, prepare)
   )
+  // Refused before anything started: not a cancel (that parks as Not now) nor an attempt.
+  if (cameBack && result.outcome === 'refused' && result.code === 'wsl_move_cancelled') {
+    const current = context.current()
+    if (current?.state.kind === 'moving') {
+      commit(withWslMoveOrchestratorState(current, waiting.state, now()))
+    }
+    return 'away'
+  }
   // A record changed by something that left the move running takes the result too: a step never
   // leaves `moving` behind. One the user moved on (Not now, a Remove) keeps their choice.
   const base = changedUnder(record) ? context.current() : record
   if (base?.state.kind === 'moving') {
-    const next = apply(base, result)
+    const next = apply(base, result, true)
     const { retakeAutomations: _turnedOn, ...settled } = next
     commit(prepared ? settled : next, result, prepared)
   }

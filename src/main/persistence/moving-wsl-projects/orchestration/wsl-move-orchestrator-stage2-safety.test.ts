@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
-import { fakePorts, ready, stateOf, type Fake } from './wsl-move-orchestrator.test-support'
+import { fakePorts, moved, ready, stateOf, type Fake } from './wsl-move-orchestrator.test-support'
 import { WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS } from './wsl-move-orchestrator-step'
 import { WSL_MOVE_ORCHESTRATOR_BACKOFF_MS } from './wsl-move-orchestrator-transitions'
 
@@ -56,7 +56,7 @@ describe("Stage 2's own moves", () => {
     away = true
     await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
     expect(ports.start).toHaveBeenCalledTimes(1)
-    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1', auto: true })
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1' })
   })
 
   it('drop a preview the user came back during, spending nothing', async () => {
@@ -116,18 +116,56 @@ describe("Stage 2's own moves", () => {
     expect(ports.start).toHaveBeenCalledTimes(2)
   })
 
-  it('keep their notice through later checks until the user has seen it', async () => {
+  it('sleep nothing when the user comes back while the window gathers its panes', async () => {
     away = true
+    // The port asks just before the driver claims the run, after its wait on the window.
+    vi.mocked(ports.start).mockImplementationOnce(async (_distro, stillWanted) => {
+      away = false
+      return stillWanted() ? moved : { outcome: 'refused', code: 'wsl_move_cancelled' }
+    })
     await orchestrator.trigger('Ubuntu', 'connect')
-    // Later wakes that wait on the move settling, then find nothing new, leave the notice up.
-    vi.mocked(ports.preview)
-      .mockResolvedValueOnce({ outcome: 'refused', code: 'wsl_move_already_in_flight' })
-      .mockResolvedValueOnce({ outcome: 'refused', code: 'wsl_move_nothing_new' })
-    await orchestrator.trigger('Ubuntu', 'startup')
-    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ kind: 'done', auto: true })
-    await orchestrator.trigger('Ubuntu', 'connect')
-    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ kind: 'done', auto: true })
-    await orchestrator.userAction('Ubuntu', 'notice-seen')
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'pending' })
+    expect(orchestrator.list()[0]?.attempts).toBe(0)
+    // Not parked as Not now: it checks again and moves once the user steps away.
+    away = true
+    await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
+    expect(ports.start).toHaveBeenCalledTimes(2)
     expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1' })
+  })
+
+  it('count an export refusal from the move itself, which came after its pause', async () => {
+    away = true
+    vi.mocked(ports.start).mockResolvedValue({
+      outcome: 'refused',
+      code: 'wsl_move_export_incomplete'
+    })
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]).toMatchObject({
+      state: { kind: 'parked', reason: 'export-incomplete' },
+      attempts: 1
+    })
+    // One try per build while attempts are left, then none.
+    for (const build of ['1.0.1', '1.0.2', '1.0.3', '1.0.4']) {
+      restartAs(build)
+      await orchestrator.trigger('Ubuntu', 'connect')
+    }
+    expect(ports.start).toHaveBeenCalledTimes(3)
+    expect(orchestrator.list()[0]?.attempts).toBe(3)
+  })
+
+  it('never retry a build-retried park once the attempts are spent', async () => {
+    away = true
+    for (const reason of ['export-incomplete', 'host-update-required', 'stuck'] as const) {
+      restartAs('2.0.0', {
+        distro: 'Ubuntu',
+        state: { kind: 'parked', reason },
+        attempts: 3,
+        appVersion: '1.0.0',
+        updatedAt: 0,
+        answer: null
+      })
+      await orchestrator.trigger('Ubuntu', 'connect')
+    }
+    expect(ports.preview).not.toHaveBeenCalled()
   })
 })
