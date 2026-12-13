@@ -68,6 +68,9 @@ it.each(['Claude', 'Codex', 'Antigravity'])(
       codexConfigSync: { status: async () => ({ state: 'idle' }) },
       runtime: {
         call: async ({ method }: { method: string }) => {
+          if (method === 'accounts.colab') {
+            return { ok: true, result: [] }
+          }
           if (method !== 'accounts.antigravityList') {
             throw new Error(`Unexpected runtime call: ${method}`)
           }
@@ -212,7 +215,7 @@ it.each([
           }
         }
       }
-      return { ok: true, result: {} }
+      return { ok: true, result: method === 'accounts.colab' ? [] : {} }
     }
     vi.stubGlobal('api', {
       claudeAccounts: { list: async () => ({ accounts: [], activeAccountId: null }) },
@@ -418,7 +421,7 @@ it('refreshes remote pausedAccounts with a single settings.get on stream ready o
         }
       }
     }
-    return { ok: true, result: {} }
+    return { ok: true, result: method === 'accounts.colab' ? [] : {} }
   }
   vi.stubGlobal('api', {
     claudeAccounts: { list: async () => ({ accounts: [], activeAccountId: null }) },
@@ -551,7 +554,7 @@ it('shows Sign in again on the card only when needed and in the row menu otherwi
                   agyInstalled: false
                 }
               }
-            : { ok: true, result: {} },
+            : { ok: true, result: method === 'accounts.colab' ? [] : {} },
         subscribe: async () => ({ unsubscribe: () => {} })
       }
     })

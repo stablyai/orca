@@ -666,6 +666,7 @@
     "accounts.antigravitySelect",
     "accounts.beginClaudeSignIn",
     "accounts.cancelClaudeSignIn",
+    "accounts.colab",
     "accounts.consumeCodexResetCredit",
     "accounts.deepseekClearApiKey",
     "accounts.deepseekCredentialsStatus",
