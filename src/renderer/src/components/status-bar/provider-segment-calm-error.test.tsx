@@ -47,7 +47,8 @@ describe('ProviderSegment calm error', () => {
       <ProviderSegment p={p} compact={false} display="used" mode="verbose" />
     )
     expect(html).toContain('--')
-    expect(html).toContain('Not configured on Orca Cloud')
-    expect(html).not.toContain('>Not configured on')
+    // The reason stays on hover (upstream words it "Not configured"); nothing shows inline.
+    expect(html).toContain('title="Codex: Not configured"')
+    expect(html).not.toContain('>Not configured')
   })
 })

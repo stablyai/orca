@@ -296,7 +296,8 @@ if [[ -n "$cloud_pkgs" ]] && { want typecheck || ((run_tests)); }; then
 fi
 if ((run_tests)); then
   for app in $cloud_apps; do
-    if [[ -d "$app" ]]; then (cd "$app" && npx vitest run); fi
+    # --passWithNoTests: an app with no suite of its own yet (relay-fence-broker) has nothing to fail.
+    if [[ -d "$app" ]]; then (cd "$app" && npx vitest run --passWithNoTests); fi
   done
 fi
 # The root `pnpm typecheck` above covers no cloud/ package, and vitest strips types, so cloud packages' own type errors

@@ -22,7 +22,8 @@ vi.mock('@/i18n/use-translate', () => ({
   useTranslate: () => (_key: string, fallback: string, params?: Record<string, unknown>) =>
     fallback.replace(/\{\{(\w+)\}\}/g, (_slot: string, name: string) =>
       String(params?.[name] ?? '')
-    )
+    ),
+  useIntlLocale: () => 'en-US'
 }))
 afterEach(() => cleanup())
 vi.stubGlobal(

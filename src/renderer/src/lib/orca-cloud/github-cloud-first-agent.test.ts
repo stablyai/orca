@@ -136,7 +136,8 @@ describe('launchFirstCloudAgent', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(mocks.launches).toEqual([])
     mocks.worktree = 'wt-late'
-    useAppStore.setState({})
+    // An empty patch no longer notifies (upstream's copy-on-write store); a real write does.
+    useAppStore.setState({ tabsByWorktree: {} })
     await started
     expect(mocks.launches).toEqual([
       { agent: 'claude', prompt: undefined, worktreeId: 'wt-late+ws' }
@@ -190,7 +191,8 @@ describe('launchFirstCloudAgent', () => {
     await vi.advanceTimersByTimeAsync(90_000)
     await started
     mocks.worktree = 'wt-late'
-    useAppStore.setState({})
+    // An empty patch no longer notifies (upstream's copy-on-write store); a real write does.
+    useAppStore.setState({ tabsByWorktree: {} })
     await vi.advanceTimersByTimeAsync(0)
     expect(mocks.dismissed).toContain('cloud-agent-not-started:runtime:env-1')
     info.mockRestore()

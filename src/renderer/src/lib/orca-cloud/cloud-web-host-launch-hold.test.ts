@@ -113,7 +113,10 @@ describe('createWithCloudAgentHold (the one hold for every Orca Cloud agent laun
         ]
       }
     })
-    const setActiveTab = vi.spyOn(useAppStore.getState(), 'setActiveTab')
+    // The store's state is a copy-on-write proxy that spyOn can't redefine: swap the action in.
+    const realSetActiveTab = useAppStore.getState().setActiveTab
+    const setActiveTab = vi.fn(realSetActiveTab)
+    useAppStore.setState({ setActiveTab })
     setOrcaCloudAgentAccountsStateForTest(accounts({ state: 'none' }))
     const result = createWithCloudAgentHold(CREATE_AGENT, hostCreate())
     await flush()
@@ -122,7 +125,7 @@ describe('createWithCloudAgentHold (the one hold for every Orca Cloud agent laun
     await result
     await flush()
     expect(setActiveTab).toHaveBeenCalledWith(agentTab)
-    setActiveTab.mockRestore()
+    useAppStore.setState({ setActiveTab: realSetActiveTab })
   })
 
   it('Start focuses the agent’s tab even when it reaches the store after the placeholder closes (create flow)', async () => {
@@ -131,7 +134,10 @@ describe('createWithCloudAgentHold (the one hold for every Orca Cloud agent laun
     const agentTab = toWebTerminalSurfaceTabId('h2')
     const plain = makeTerminalTab({ id: 'plain-terminal', worktreeId: 'w1' })
     useAppStore.setState({ tabsByWorktree: { w1: [plain] }, activeTabId: 'plain-terminal' })
-    const setActiveTab = vi.spyOn(useAppStore.getState(), 'setActiveTab')
+    // The store's state is a copy-on-write proxy that spyOn can't redefine: swap the action in.
+    const realSetActiveTab = useAppStore.getState().setActiveTab
+    const setActiveTab = vi.fn(realSetActiveTab)
+    useAppStore.setState({ setActiveTab })
     setOrcaCloudAgentAccountsStateForTest(accounts({ state: 'none' }))
     const result = createWithCloudAgentHold(CREATE_AGENT, hostCreate())
     await flush()
@@ -145,7 +151,7 @@ describe('createWithCloudAgentHold (the one hold for every Orca Cloud agent laun
       tabsByWorktree: { w1: [plain, makeTerminalTab({ id: agentTab, worktreeId: 'w1' })] }
     })
     expect(setActiveTab).toHaveBeenCalledExactlyOnceWith(agentTab)
-    setActiveTab.mockRestore()
+    useAppStore.setState({ setActiveTab: realSetActiveTab })
   })
 
   it('a late agent tab never takes focus from a tab the person picked meanwhile', async () => {
@@ -155,7 +161,10 @@ describe('createWithCloudAgentHold (the one hold for every Orca Cloud agent laun
     const plain = makeTerminalTab({ id: 'plain-terminal', worktreeId: 'w1' })
     const other = makeTerminalTab({ id: 'other', worktreeId: 'w1' })
     useAppStore.setState({ tabsByWorktree: { w1: [plain, other] }, activeTabId: 'plain-terminal' })
-    const setActiveTab = vi.spyOn(useAppStore.getState(), 'setActiveTab')
+    // The store's state is a copy-on-write proxy that spyOn can't redefine: swap the action in.
+    const realSetActiveTab = useAppStore.getState().setActiveTab
+    const setActiveTab = vi.fn(realSetActiveTab)
+    useAppStore.setState({ setActiveTab })
     setOrcaCloudAgentAccountsStateForTest(accounts({ state: 'none' }))
     const result = createWithCloudAgentHold(CREATE_AGENT, hostCreate())
     await flush()
@@ -168,7 +177,7 @@ describe('createWithCloudAgentHold (the one hold for every Orca Cloud agent laun
       tabsByWorktree: { w1: [plain, other, makeTerminalTab({ id: agentTab, worktreeId: 'w1' })] }
     })
     expect(setActiveTab).not.toHaveBeenCalled()
-    setActiveTab.mockRestore()
+    useAppStore.setState({ setActiveTab: realSetActiveTab })
   })
 
   it("a create's first Claude that isn't set up holds on a plain shell, then starts unchanged (prompt included) on Start", async () => {

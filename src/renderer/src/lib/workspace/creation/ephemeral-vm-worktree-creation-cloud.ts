@@ -59,7 +59,8 @@ export function notifyVmCreateFailed(creationId: string, failed: FailedTarget): 
     return
   }
   const entry = state.pendingWorktreeCreations[creationId]
-  if (entry) {
+  // A row that hasn't recorded its request yet has no build to explain: the plain error says it.
+  if (entry?.request) {
     showVmBuildFailureToast(entry, failed.error, state.repos)
   } else {
     toast.error(ephemeralVmErrorText(failed))
