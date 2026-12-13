@@ -26,7 +26,9 @@ const zhHant: Record<string, string> = {
   'hostCopy.transcriptUnavailable': '無法取得對話紀錄',
   'hostCopy.antigravityKeychainDenied': 'Orca 遭拒存取鑰匙圈中 agy 的登入資訊。',
   'hostCopy.skillSourceClaudePlugin': 'Claude 外掛 {{plugin}}',
-  'hostCopy.skillSourceClaudePlugins': 'Claude 外掛'
+  'hostCopy.skillSourceClaudePlugins': 'Claude 外掛',
+  'hostCopy.orcaAccountOrgPolicyInvalid': '此裝置的組織原則無效（{{error}}）。',
+  'hostCopy.orcaAccountOrgNotApproved': '此裝置由你的組織管理。'
 }
 const t: Translate = (key, fallback, options) =>
   (zhHant[key] ?? fallback).replace(/\{\{(\w+)\}\}/g, (_slot, name: string) =>
@@ -52,7 +54,9 @@ describe('host copy readers', () => {
     expect(englishHostCopy('mobile/src/i18n/locales/en.json')).toEqual({
       transcriptUnavailable: HOST_COPY.transcriptUnavailable,
       mcpServerRemoved: HOST_COPY.mcpServerRemoved,
-      ...ANTIGRAVITY_HOST_COPY
+      ...ANTIGRAVITY_HOST_COPY,
+      orcaAccountOrgPolicyInvalid: HOST_COPY.orcaAccountOrgPolicyInvalid,
+      orcaAccountOrgNotApproved: HOST_COPY.orcaAccountOrgNotApproved
     })
   })
 
@@ -78,6 +82,21 @@ describe('host copy readers', () => {
     expect(skillSourceLabelsByEnglish([coded, source({ label: 'Codex home' })], t)).toEqual(
       new Map([['Claude plugin docs', 'Claude 外掛 docs']])
     )
+  })
+})
+
+describe('Orca account refusals', () => {
+  it('translates both refusals by code, carrying the policy error as sent', () => {
+    const error = 'Invalid allowedOrgIds value in managed policy.'
+    expect(hostCopyCodeText('orcaAccountOrgPolicyInvalid', t, { error })).toBe(
+      `此裝置的組織原則無效（${error}）。`
+    )
+    expect(hostCopyCodeText('orcaAccountOrgNotApproved', t)).toBe('此裝置由你的組織管理。')
+  })
+
+  it("keeps the host's English when the policy error is missing", () => {
+    expect(hostCopyCodeText('orcaAccountOrgPolicyInvalid', t)).toBeNull()
+    expect(hostCopyCodeText('orcaAccountOrgPolicyInvalid', t, { other: 'x' })).toBeNull()
   })
 })
 

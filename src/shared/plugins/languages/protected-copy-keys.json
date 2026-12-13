@@ -1868,6 +1868,8 @@
     "hostCopy.antigravityKeychainUnanswered",
     "hostCopy.antigravityMultipleSignInRequests",
     "hostCopy.antigravitySigningInSelectLater",
+    "hostCopy.orcaAccountOrgNotApproved",
+    "hostCopy.orcaAccountOrgPolicyInvalid",
     "installDirAcl.cause",
     "installDirAcl.repairFailed",
     "installDirAcl.repaired",

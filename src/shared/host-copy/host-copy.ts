@@ -12,6 +12,10 @@ export const HOST_COPY = {
   skillSourceClaudePlugin: 'Claude plugin {{plugin}}',
   skillSourceAntigravityPlugin: 'Antigravity plugin {{plugin}}',
   skillSourceClaudePlugins: 'Claude plugins',
+  orcaAccountOrgPolicyInvalid:
+    'This device has an invalid organization policy ({{error}}). Contact your IT administrator.',
+  orcaAccountOrgNotApproved:
+    'This device is managed by your organization. Sign in with an account belonging to an approved organization.',
   ...ANTIGRAVITY_HOST_COPY
 } as const
 
