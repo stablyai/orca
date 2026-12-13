@@ -106,6 +106,8 @@ jobs:
         run: pnpm audit --json > security-dependencies.json
       - run: pnpm build
       - run: pnpm typecheck
+        env:
+          ORCA_CLOUD_TYPECHECK_COMPILER: bun
       - wait: cloud-audit
       - uses: actions/upload-artifact@v7
         if: always()

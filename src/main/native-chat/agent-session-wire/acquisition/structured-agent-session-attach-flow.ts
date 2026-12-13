@@ -3,13 +3,13 @@ import { refuse } from '../../../../shared/agent-session/failures/agent-session-
 import {
   settleAcquisitionFailure,
   settlePostAcquisitionAttachFailure,
-  settleUnsupportedReservation
+  settleUnsupportedReservation,
+  warnFailedProviderStart
 } from './structured-agent-session-attach-failure'
 import {
   failedAcquisitionRefusal,
   preSpawnFailureInWords
 } from './structured-agent-session-failed-create-refusal'
-import { keptProviderRelayUnreachableWithin } from '../../../provider-relay/provider-relay-kept-rebind'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 
 import type {
@@ -240,13 +240,13 @@ export async function performAttach(
       input.onAcquisitionFailed?.(error)
       const failed = failedAcquisitionRefusal(error, wording)
       const thrown = failed ? error : preSpawnFailureInWords(error, wording)
-      if (failed || thrown !== error || keptProviderRelayUnreachableWithin(error)) {
-        input.logger.warn('starting the provider failed', {
-          scope: 'provider-start',
-          sessionId,
-          error
-        })
-      }
+      warnFailedProviderStart(
+        input.logger,
+        sessionId,
+        wording.record,
+        error,
+        Boolean(failed || thrown !== error)
+      )
       return (
         failed ?? {
           ok: false,

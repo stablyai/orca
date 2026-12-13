@@ -12,7 +12,8 @@ import { AntigravityChatAuthConfigSchema } from '../../shared/agent-accounts/ant
 import { assertAntigravityChatAuthPublished } from './antigravity-chat-auth-publication'
 import { checkAntigravityHostAcp, forgetAntigravityHostAcpChecks } from './antigravity-host-acp'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
-import { agyCredentialPresence } from './agy-credential-presence'
+import { agyCredentialPresenceWithSlot } from './agy-credential-presence'
+import { agyKeychainUnifiedLogin } from './agy-unified-session'
 import {
   agyAuthEnvironmentFingerprint,
   agyAuthProbeConfigFingerprint,
@@ -74,6 +75,8 @@ type AntigravityAgyObservedLaunch = {
 } & Partial<Pick<ProviderProcessLaunch, 'env' | 'envToDelete'>>
 
 let lastAgySignIn: AntigravityAgySignIn | null = null
+// Whether agy's login is its unified keychain one; null until read for the current login.
+let lastAgyUnified: boolean | null = null
 let agyLoginGeneration = 0
 let provenSignedInUntil = 0
 let provenSignedInContext: AntigravityAgyAuthContext | null = null
@@ -147,6 +150,7 @@ export function noteAgyLoginChanged(): void {
   provenSignedInContext = null
   // The old login's answer no longer holds; the next check gives the new one.
   lastAgySignIn = null
+  lastAgyUnified = null
 }
 
 /** A Google-login session failed with `notSignedIn`, so an earlier live-session proof no longer stands. */
@@ -254,12 +258,13 @@ export async function antigravityAgySignIn(
   if (await hasLiveSignInProof(input.command, context, now)) {
     return 'signedIn'
   }
-  const answer = await readAgySignIn(input)
+  const { answer, unified } = await readAgySignIn(input)
   // A login or live-session proof since this check began supersedes this answer.
   if (generation !== agyLoginGeneration) {
     return (await hasLiveSignInProof(input.command, context, now)) ? 'signedIn' : 'unknown'
   }
   lastAgySignIn = answer
+  lastAgyUnified = unified
   // Every surface showing agy's sign-in reads it from here, and re-reads when it changes.
   const auth = answer === 'signedIn' || answer === 'signedOut' ? answer : null
   const shown = antigravityChatSignIn.get().value
@@ -269,14 +274,39 @@ export async function antigravityAgySignIn(
   return answer
 }
 
-async function readAgySignIn(input: AcpHostBackendInput): Promise<AntigravityAgySignIn> {
+/** Whether agy on its own home signs in from the unified keychain login Orca can't read: the
+ *  latest answer, read once per login where a live-session proof stood in for the sign-in check.
+ *  Null when the keychain didn't answer. */
+export async function antigravityAgyUnifiedLogin(
+  input: Pick<AcpHostBackendInput, 'env' | 'envToDelete'>
+): Promise<boolean | null> {
+  if (lastAgyUnified !== null) {
+    return lastAgyUnified
+  }
+  const generation = agyLoginGeneration
+  const childEnv = resolveProviderChildEnv(input, process.env)
+  const login = await agyKeychainUnifiedLogin(antigravityUserHome(childEnv), childEnv)
+  const unified = login === 'unknown' ? null : login === 'active'
+  if (generation === agyLoginGeneration) {
+    lastAgyUnified = unified
+  }
+  return unified
+}
+
+async function readAgySignIn(
+  input: AcpHostBackendInput
+): Promise<{ answer: AntigravityAgySignIn; unified: boolean | null }> {
   if (!isAbsolute(input.command)) {
-    return 'notInstalled'
+    return { answer: 'notInstalled', unified: null }
   }
   const childEnv = resolveProviderChildEnv(input, process.env)
   const homePath = antigravityUserHome(childEnv)
   const probe = { ...input, homePath }
-  const presence = await agyCredentialPresence(homePath, { env: childEnv })
+  const { presence, unified: unifiedLogin } = await agyCredentialPresenceWithSlot(homePath, {
+    env: childEnv
+  })
+  // A locked keychain says nothing about which login agy holds.
+  const unified = presence === 'locked' ? null : unifiedLogin
   const personal = savedChatAuthIsPersonal(input.settings.antigravityChatAuth)
   const canAuthWithoutGoogle =
     personal && (await agyHomeCanAuthWithoutGoogleLogin(homePath, childEnv))
@@ -285,11 +315,17 @@ async function readAgySignIn(input: AcpHostBackendInput): Promise<AntigravityAgy
       sessions: false,
       start: input.startsProgram
     })
-    return compatible === 'ready' && presence === 'absent' ? 'signedOut' : 'unknown'
+    return {
+      answer: compatible === 'ready' && presence === 'absent' ? 'signedOut' : 'unknown',
+      unified
+    }
   }
   const answer = await checkAntigravityHostAcp(probe, {
     sessions: true,
     includeUserGatewayConfig: personal
   })
-  return answer === 'ready' ? 'signedIn' : answer === 'signedOut' ? 'signedOut' : 'unknown'
+  return {
+    answer: answer === 'ready' ? 'signedIn' : answer === 'signedOut' ? 'signedOut' : 'unknown',
+    unified
+  }
 }

@@ -17,6 +17,9 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     WebFetch: ['url'],
     WebSearch: ['query'],
     FetchUrl: ['url'],
+    // Kimi Code; lookups are case-sensitive, so FetchURL needs its own entry beside Droid's FetchUrl.
+    FetchURL: ['url'],
+    ReadMediaFile: ['path'],
     read_file: ['file_path', 'path'],
     write_file: ['file_path', 'path'],
     read_many_files: ['file_path', 'paths', 'path'],
