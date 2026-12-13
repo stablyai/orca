@@ -26,7 +26,7 @@ import {
   isRecord,
   pageHostsCrossSiteFrame
 } from './cross-site-frame-hit-test'
-import { frameWheelScrollExpression } from './cross-site-frame-wheel'
+import { scrollFrameAt } from './cross-site-frame-wheel'
 
 // Why: Chromium can't hit-test out-of-process frames on offscreen pages, so page-level CDP mouse
 // input over a cross-site frame lands in its parent. Send it to the frame's own session instead.
@@ -241,14 +241,13 @@ async function sendToRoute(
   if (params.type === 'mouseWheel') {
     // Why: the frame's own wheel is not applied on an offscreen page, so scroll it directly; a
     // native wheel as well would scroll twice.
-    await sendFrameSessionInput(webContents, sendInput, sessionId, 'Runtime.evaluate', {
-      expression: frameWheelScrollExpression(
-        at,
-        typeof params.deltaX === 'number' ? params.deltaX : 0,
-        typeof params.deltaY === 'number' ? params.deltaY : 0
-      ),
-      returnByValue: true
-    })
+    await scrollFrameAt(
+      (method, evalParams) =>
+        sendFrameSessionInput(webContents, sendInput, sessionId, method, evalParams),
+      at,
+      typeof params.deltaX === 'number' ? params.deltaX : 0,
+      typeof params.deltaY === 'number' ? params.deltaY : 0
+    )
     return {}
   }
   return await sendFrameSessionInput(

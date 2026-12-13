@@ -8,7 +8,7 @@ import { sendOffscreenPagePointerInput } from './offscreen-frame-pointer-route'
 type Sent = { method: string; params: Record<string, unknown>; sessionId?: string }
 
 /** A page whose point (100, 200) is over a cross-site iframe at (10, 50) in the viewport. */
-function fakeBrowser() {
+function fakeBrowser(evaluateResponse: unknown = {}) {
   const sent: Sent[] = []
   const send = async (
     method: string,
@@ -35,6 +35,8 @@ function fakeBrowser() {
         const quad = [10, 50, 410, 50, 410, 450, 10, 450]
         return { model: { content: quad, border: quad, width: 400, height: 400 } }
       }
+      case 'Runtime.evaluate':
+        return evaluateResponse
       default:
         return {}
     }
@@ -84,5 +86,17 @@ describe('wheel over a cross-site frame', () => {
     } as unknown as WebContents
     await sendGuestCdpCommand(guest, 'Input.dispatchMouseEvent', wheel)
     expectFrameScroll(sent)
+  })
+
+  it('rejects when the scroll expression throws in the frame', async () => {
+    const { send } = fakeBrowser({
+      result: { type: 'object' },
+      exceptionDetails: { text: 'Uncaught', exception: { description: 'TypeError: blocked' } }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the route reads only `id` and keys WeakMaps by the guest.
+    const guest = { id: 9003 } as unknown as WebContents
+    await expect(sendOffscreenPagePointerInput(guest, send, wheel)).rejects.toThrow(
+      'TypeError: blocked'
+    )
   })
 })
