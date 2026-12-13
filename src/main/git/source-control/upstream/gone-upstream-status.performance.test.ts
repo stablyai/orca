@@ -10,6 +10,9 @@ import * as gitStream from '../../command-runner/git-stream-stdout'
 import { gitFetch } from '../../remotes/remote'
 import { getStatus } from '../status/status-read'
 import { clearEffectiveUpstreamStatusCaches } from './effective-upstream-status-cache'
+import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+
+installRealWorkerThreadChildProcesses()
 
 let root = ''
 let work = ''
