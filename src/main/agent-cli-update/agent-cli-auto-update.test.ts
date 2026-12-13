@@ -459,6 +459,72 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
     })
   }
 
+  it('retries initial receipt recovery after a read error without another install', async () => {
+    const first = setup().runner
+    await first.autoRun(base)
+    const snapshot = await first.receipts()
+    first.dispose()
+    const restarted = setup().runner
+    failNextReceiptRead()
+    await expect(restarted.receipts()).rejects.toThrow('receipt read failed')
+    expect(restarted.token()).toBeUndefined()
+    expect(await restarted.receipts()).toEqual(snapshot)
+    expect(run).toHaveBeenCalledOnce()
+  })
+
+  it.each(['ledger', 'receipt'])('retries only the unfinished terminal %s write', async (stage) => {
+    vi.useFakeTimers({ now: 1000 })
+    const { runner, changed } = setup()
+    const finished = vi.fn()
+    const stop = onAgentCliUpdateFinished(finished)
+    const failed = Promise.withResolvers<void>()
+    const write = durable.writeDurableSecureJsonFile
+    let blocked = false
+    const writes = vi
+      .spyOn(durable, 'writeDurableSecureJsonFile')
+      .mockImplementation(async (file, value) => {
+        const target =
+          stage === 'receipt' ? receipts() : join(root, 'agent-cli-auto-update-attempts.json')
+        if (!blocked && file === target && JSON.stringify(value).includes('"failed"')) {
+          blocked = true
+          failed.resolve()
+          if (stage === 'receipt') {
+            throw new Error('EIO')
+          }
+          return false
+        }
+        return write(file, value)
+      })
+    try {
+      const done = runner.evaluate()
+      await failed.promise
+      await vi.advanceTimersByTimeAsync(0)
+      expect(runner.installing()).toBe(true)
+      expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'running' }))
+      expect((await runner.receipts()).receipts[0].outcome).toBe('pending')
+      expect(finished).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1000)
+      await done
+      expect(run).toHaveBeenCalledOnce()
+      expect(runner.installing()).toBe(false)
+      expect(finished).toHaveBeenCalledExactlyOnceWith('claude')
+      expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'failed' }))
+      expect((await runner.receipts()).receipts[0]).toMatchObject({
+        outcome: 'failed',
+        retryable: true
+      })
+      expect(await readAgentCliAutoUpdateAttempt(install)).toMatchObject({ outcome: 'failed' })
+      expect(JSON.parse(await readFile(receipts(), 'utf8'))).toMatchObject([{ outcome: 'failed' }])
+      expect(writes.mock.calls.filter(([file]) => file.endsWith('attempts.json'))).toHaveLength(
+        stage === 'receipt' ? 2 : 3
+      )
+    } finally {
+      stop()
+      writes.mockRestore()
+      runner.dispose()
+    }
+  })
+
   it('preserves history and request bindings across transient lookup and save failures', async () => {
     const { runner } = setup()
     const failed = await runner.autoRun(base)
@@ -498,6 +564,8 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
     failNextReceiptRead()
     find.mockResolvedValueOnce({ ...cli, program: '/other/claude' })
     const first = setup().runner
+    await expect(first.receipts()).rejects.toThrow('receipt read failed')
+    expect((await readAgentCliAutoUpdateAttempt(install))?.outcome).toBe('pending')
     await first.evaluate()
     expect(run).toHaveBeenCalledOnce()
     expect(await first.autoResult(base.requestId)).toMatchObject({ outcome: 'interrupted' })

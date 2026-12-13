@@ -12,6 +12,7 @@ type Service = {
   activate: () => void
   loaded?: Runner
   get: () => Promise<Runner>
+  state: AgentCliAutoUpdateState
   changed?: (state: AgentCliAutoUpdateState) => void
 }
 const services = new WeakMap<OrcaRuntimeService, Service>()
@@ -41,9 +42,10 @@ export function agentCliAutoUpdate(this: OrcaRuntimeService): Service {
     if (disposed) {
       throw new Error('Agent CLI updater disposed')
     }
-    service.loaded = createAgentCliAutoUpdate(this.requireStore(), busy, (state) =>
+    service.loaded = createAgentCliAutoUpdate(this.requireStore(), busy, (state) => {
+      service.state = state
       service.changed?.(state)
-    )
+    })
     return service.loaded
   }
   let runner: Promise<Runner> | undefined
@@ -52,6 +54,7 @@ export function agentCliAutoUpdate(this: OrcaRuntimeService): Service {
       disposed = true
       service.loaded?.dispose()
     },
+    state: { agent: 'claude', status: 'idle' },
     ready,
     activate: () => {
       void ready

@@ -97,8 +97,7 @@ export function canRecordAgentCliAttempt(
     return false
   }
   return (
-    previous.outcome === 'pending' ||
-    (previous.outcome === next.outcome && !previous.noticeShown && next.noticeShown)
+    previous.outcome === 'pending' || (previous.outcome === next.outcome && !previous.noticeShown)
   )
 }
 
@@ -242,7 +241,7 @@ export async function readReceipt(id: string, recover = false, root?: string) {
 
 async function reconcileReceipts(ledger: Record<string, Attempt>, history?: ReceiptHistory) {
   const file = receiptFile(history?.root)
-  const rows = await readReceipts(file).catch(() => null)
+  const rows = await readReceipts(file)
   if (!rows) {
     return false
   }

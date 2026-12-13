@@ -1,11 +1,10 @@
 import { captureAgentCliPolicy } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { BrowserWindow, ipcMain } from 'electron'
-import type { AgentCliAutoUpdateState } from '../../../shared/updater/agent-cli-update-mode'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 
 export function registerAgentCliAutoUpdate(runtime: OrcaRuntimeService): void {
-  let state: AgentCliAutoUpdateState = { agent: 'claude', status: 'idle' }
   const service = runtime.agentCliAutoUpdate()
+  let state = service.state
   service.changed = (next) => {
     state = next
     for (const window of BrowserWindow.getAllWindows()) {

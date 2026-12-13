@@ -1,3 +1,4 @@
+import * as controller from '../../../../agent-cli-update/agent-cli-auto-update'
 import { receiptStatus } from './status'
 import { stripReceiptToken } from '../../../../ipc/runtime-environments/status/runtime-environment-status-owner'
 import {
@@ -321,5 +322,32 @@ it('activates only after scheduler commitment and headless continuation, keeping
     expect(status).not.toHaveProperty('agentCliReceiptToken')
   } finally {
     cleanup.forEach((fn) => fn())
+  }
+})
+
+it('replays pre-window installer state when desktop IPC attaches', async () => {
+  const { runtime } = setup()
+  const service = runtime.agentCliAutoUpdate()
+  const create = vi.spyOn(controller, 'createAgentCliAutoUpdate')
+  const handlers = new Map<string, () => unknown>()
+  vi.doMock('electron', () => ({
+    BrowserWindow: { getAllWindows: () => [] },
+    ipcMain: { handle: (name: string, handler: () => unknown) => handlers.set(name, handler) }
+  }))
+  try {
+    await service.get()
+    const publish = create.mock.calls[0][2]
+    const update = { agent: 'claude', targetVersion: '2.0.0' } as const
+    publish({ ...update, status: 'running' })
+    const { registerAgentCliAutoUpdate } =
+      await import('../../../../ipc/settings/agent-cli-auto-update')
+    registerAgentCliAutoUpdate(runtime)
+    const read = handlers.get('agentCliAutoUpdate:getState')
+    expect(read?.()).toEqual({ ...update, status: 'running' })
+    publish({ ...update, status: 'succeeded' })
+    expect(read?.()).toEqual({ ...update, status: 'succeeded' })
+  } finally {
+    service.dispose()
+    vi.doUnmock('electron')
   }
 })

@@ -19,8 +19,7 @@ export function createAgentCliSchedule(
 ) {
   let current = captureAgentCliPolicy()
   let timer: NodeJS.Timeout | undefined
-  let stop: (() => void) | undefined
-  let disposed = false
+  let stop: (() => void) | undefined | null
   function cancel() {
     clearTimeout(timer)
     timer = undefined
@@ -35,13 +34,12 @@ export function createAgentCliSchedule(
     schedule()
   })
   function schedule(hourly = false) {
-    if (!stop || disposed) {
+    if (!stop) {
       return
     }
     const pending = consentWrite(store)
     if (pending instanceof Promise) {
-      void pending.then(() => schedule(hourly))
-      return
+      return void pending.then(() => schedule(hourly))
     }
     if (!automatic(captureAgentCliPolicy())) {
       return cancel()
@@ -79,7 +77,7 @@ export function createAgentCliSchedule(
 
   return {
     activate() {
-      if (disposed || stop) {
+      if (stop !== undefined) {
         return
       }
       stop =
@@ -94,9 +92,9 @@ export function createAgentCliSchedule(
     schedule,
     cancel,
     dispose() {
-      disposed = true
       unsubscribe()
       stop?.()
+      stop = null
       cancel()
     }
   }

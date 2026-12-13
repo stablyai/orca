@@ -200,16 +200,17 @@ export function createAgentCliAutoUpdate(
       if (!valid()) {
         return
       }
-      if (!canRecordAgentCliAttempt(previous, attempt, retryAt)) {
+      if (canRecordAgentCliAttempt(previous, attempt, retryAt)) {
+        row ??= history.scheduled(targetVersion)
+        row.installKey = installKey(install)
+        row.attemptedAt = attempt.attemptedAt
+        row.outcome = 'pending'
+        const accepted = await saveReceipt(row, false, retryAt, history)
+        if (accepted.outcome !== 'pending') {
+          return accepted
+        }
+      } else {
         return row?.retryOfRequestId ? { ...row, outcome: 'manual' as const } : undefined
-      }
-      row ??= history.scheduled(targetVersion)
-      row.installKey = installKey(install)
-      row.attemptedAt = attempt.attemptedAt
-      row.outcome = 'pending'
-      const accepted = await saveReceipt(row, false, retryAt, history)
-      if (accepted.outcome !== 'pending') {
-        return accepted
       }
       if (!valid()) {
         return
@@ -248,20 +249,22 @@ export function createAgentCliAutoUpdate(
         const detail =
           !result.ok && result.output === "Couldn't verify update" ? result.output : 'Update failed'
         const update = { agent: 'claude' as const, targetVersion }
-        if (!(await recordAgentCliAutoUpdateAttempt(install, { ...attempt, outcome }))) {
-          throw new Error('CLI attempt write failed')
-        }
-        const settled = await saveReceipt({ ...row, outcome }, false, undefined, history, {
-          previousVersion: eligible.installedVersion,
-          failure: result.ok ? undefined : detail === 'Update failed' ? 'install' : 'verification'
-        })
+        const finalAttempt = { ...attempt, outcome } as const
+        await history.persist(() => recordAgentCliAutoUpdateAttempt(install, finalAttempt))
+        const terminal: Receipt = { ...row, outcome }
+        await history.persist(() =>
+          saveReceipt(terminal, false, undefined, history, {
+            previousVersion: eligible.installedVersion,
+            failure: result.ok ? undefined : detail === 'Update failed' ? 'install' : 'verification'
+          })
+        )
         notifyAgentCliUpdateFinished('claude')
         if (!disposed && allowed(fence)) {
           changed?.(
             result.ok ? { ...update, status: 'succeeded' } : { ...update, status: 'failed', detail }
           )
         }
-        return settled
+        return terminal
       }
     } catch (error) {
       if (!scheduled) {
@@ -289,12 +292,11 @@ export function createAgentCliAutoUpdate(
     ...schedule,
     installing: () => started,
     token: () => history.snapshot?.token,
-    receipts: () => recover().then(() => history.read()),
+    receipts: () => recover().then(history.read),
     autoPlan,
     autoRun,
     autoResult: async (id: string) =>
-      (await readReceipt(id, !flights.has(id) && !controller, history.root).catch(() => null)) ??
-      null,
+      (await readReceipt(id, !controller, history.root).catch(() => null)) ?? null,
     claimPrompt,
     evaluate: (fence = captureAgentCliPolicy()) => evaluate(fence),
     dispose: () => {

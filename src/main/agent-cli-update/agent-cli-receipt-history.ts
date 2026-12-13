@@ -1,3 +1,5 @@
+import { AgentCliAutoRunParams } from '../../shared/rpc-contract/host-management/agent-cli-update-params'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -6,13 +8,12 @@ import { writeDurableSecureJsonFile } from '../../shared/secure-storage/secure-f
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import type { Receipt } from './agent-cli-auto-update-attempts'
 
-const detail = z.strictObject({
-  previousVersion: z
-    .string()
-    .max(64)
-    .regex(/^\d+\.\d+\.\d+$/),
-  failure: z.enum(['verification', 'install']).optional()
-})
+const detail = lazyZodSchema(() =>
+  z.strictObject({
+    previousVersion: AgentCliAutoRunParams.shape.targetVersion,
+    failure: z.enum(['verification', 'install']).optional()
+  })
+)
 type Detail = z.infer<typeof detail>
 
 function project(rows: Receipt[], details: Map<string, Detail>) {
@@ -38,8 +39,15 @@ export class ReceiptHistory {
   private details = new Map<string, Detail>()
   snapshot?: ReturnType<typeof project>
 
-  current() {
-    return getProfileUserDataPath() === this.root
+  current = () => this.root === getProfileUserDataPath()
+
+  async persist(write: () => Promise<Receipt | boolean>) {
+    for (let delay = 1000; ; delay = Math.min(delay * 2, 60000)) {
+      if (await write().catch(() => false)) {
+        return
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, delay).unref())
+    }
   }
 
   scheduled(targetVersion: string): Receipt {
@@ -47,12 +55,7 @@ export class ReceiptHistory {
     return { agent: 'claude', requestId, targetVersion, retryUsed: false, outcome: 'pending' }
   }
 
-  read() {
-    if (!this.snapshot) {
-      throw new Error('CLI receipts unavailable')
-    }
-    return this.snapshot
-  }
+  read = () => this.snapshot ?? Promise.reject(new Error('CLI receipts unavailable'))
 
   async recover(rows: Receipt[]) {
     try {
