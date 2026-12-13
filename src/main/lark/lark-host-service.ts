@@ -4,7 +4,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { recheckLarkApproval } from './lark-approval-recheck'
 import { LarkBridge } from './lark-bridge'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
-import { replyLarkText } from './lark-bridge-delivery'
+import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
 import { completeLarkOwnerPairing, resolveLarkActorName } from './lark-identity-lookup'
 import {
   defaultLarkCredentialStorePath,
@@ -14,7 +14,7 @@ import {
 import { LarkRestClient } from './lark-rest-client'
 import { LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
-import { larkConnectorOn, onLarkConnectorSwitched } from './lark-switch'
+import { larkConnectorOn } from './lark-switch'
 import { LarkWsManager } from './lark-ws-manager'
 
 export type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
@@ -35,7 +35,6 @@ export class LarkHostService {
   private readonly connectRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly connectAttempts = new Map<string, number>()
   private readonly approvalRecheckAt = new Map<string, number>()
-  private unwatchSwitch: (() => void) | null = null
   private stateLoaded = false
   private started = false
   private closed = false
@@ -82,8 +81,10 @@ export class LarkHostService {
         })
         return this.bridge.dispatchInbound(routed)
       },
-      sendNotice: (app, event, text) =>
-        replyLarkText(this.clients.get(app.appId), event.messageId, text),
+      sendNotice: (app, event, text, kind) =>
+        kind === 'unsupported'
+          ? replyLarkNote(this.clients.get(app.appId), event.messageId, text)
+          : replyLarkText(this.clients.get(app.appId), event.messageId, text),
       onOwnerPaired: (app, ownerOpenId, chatId) =>
         completeLarkOwnerPairing(this, app, ownerOpenId, chatId, this.deps.onOwnerPaired),
       onPromptAnswer: (prompt, optionId, actorOpenId) =>
@@ -95,6 +96,7 @@ export class LarkHostService {
       stateStore: this.stateStore,
       isEnabled: this.isEnabled,
       now: deps.now,
+      failedRestartDelayMs: deps.failedRestartDelayMs,
       handlers: {
         onStateChange: (appId, state) => {
           if (state === 'connected') {
@@ -113,21 +115,12 @@ export class LarkHostService {
       return
     }
     this.started = true
-    this.unwatchSwitch = onLarkConnectorSwitched((on) => {
-      if (on) {
-        void this.syncSavedApps().catch((e: unknown) => console.warn('[lark] start failed', e))
-      } else {
-        this.pauseAll()
-      }
-    })
     if (this.isEnabled()) {
       await this.syncSavedApps()
     }
   }
 
   stop(): void {
-    this.unwatchSwitch?.()
-    this.unwatchSwitch = null
     this.started = false
     this.pauseAll()
     if (!this.closed) {
@@ -257,9 +250,13 @@ export class LarkHostService {
       : await this.credentialStore.listApps()
     return stored.map(({ appSecret: _s, updatedAt: _u, installationId: _i, ...meta }) => {
       const last = this.stateStore.getLastInboundMessageAt(meta.appId)
+      const wsState = this.wsManager.getConnectionState(meta.appId)
+      const wsFailureReason =
+        wsState === 'failed' ? this.wsManager.getFailureReason(meta.appId) : undefined
       return {
         ...meta,
-        wsState: this.wsManager.getConnectionState(meta.appId),
+        wsState,
+        ...(wsFailureReason ? { wsFailureReason } : {}),
         wsHistory: this.wsManager.getConnectionHistory(meta.appId),
         apiErrors: this.clients.get(meta.appId)?.lastErrors() ?? [],
         ...(!meta.ownerOpenId ? { pairingCode: this.router.ensurePairingCode(meta.appId) } : {}),

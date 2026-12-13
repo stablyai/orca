@@ -12,6 +12,7 @@ import type { MobileNativeChatMicProps } from './dictation/MobileNativeChatCompo
 import type { MobileNativeChatStructuredComposer } from './commands/mobile-native-chat-structured-composer'
 import type { MobileNativeChatSteerHead } from './menus/use-mobile-native-chat-composer-tray'
 import type { Translate } from '../../../i18n/mobile-i18n'
+import type { MobileNativeChatImageSource } from '../visual/mobile-native-chat-image-preview'
 
 export const NO_FILE_PATHS: string[] = []
 export const NO_ATTACHMENTS: PendingNativeChatImage[] = []
@@ -71,6 +72,8 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   /** Images pasted into the field attach like a Photos pick. */
   onPasteImages?: (paste: MobilePastedImages) => void
   attachments?: PendingNativeChatImage[]
+  /** Fallback host image source for composers mounted outside MobileNativeChatRowOverlaysHost. */
+  imageSource?: MobileNativeChatImageSource
   onRemoveAttachment?: (id: string) => void
   isAttaching?: boolean
   disabled?: boolean

@@ -182,9 +182,18 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     latest: () => npm('@augmentcode/auggie'),
     plan: () => ({ runnable: false, command: 'npm install -g @augmentcode/auggie@latest' })
   },
-  // Both upgrade the way they were installed, as OpenCode 1.x does.
+  // `kilo` upgrades the way it was installed, as OpenCode 1.x does.
   kilo: { latest: () => npm('@kilocode/cli'), plan: selfUpdate('upgrade') },
-  'mimo-code': { latest: () => npm('@mimo-ai/cli'), plan: selfUpdate('upgrade') },
+  // `mimo upgrade` doesn't recognize a Homebrew install and waits on an "Install anyways?" prompt
+  // without a terminal.
+  'mimo-code': {
+    latest: () => npm('@mimo-ai/cli'),
+    plan: (_installed, realPath) =>
+      packageManagerPlan(homebrewUpgradeCommand('mimo-code', realPath)) ?? {
+        runnable: true,
+        args: ['upgrade']
+      }
+  },
   // On an npm build `qwen update` prints the command to run, which the failed update shows.
   // The standalone launcher runs the newest copy in its own folder.
   'qwen-code': {

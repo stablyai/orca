@@ -201,6 +201,7 @@ export function registerExtraNavigationProviders(
               : buildNavigationTargetUri(
                   monaco,
                   hit.filePath,
+                  ctx.worktreePath,
                   ctx.worktreeId,
                   ctx.runtimeEnvironmentId
                 )

@@ -32,6 +32,15 @@ function pushUniqueCandidate(out: string[], seen: Set<string>, rawPath: string):
   }
 }
 
+export function isPythonSubmodulePath(relPath: string, name: string): boolean {
+  return (
+    relPath === `${name}.py` ||
+    relPath.endsWith(`/${name}.py`) ||
+    relPath === `${name}/__init__.py` ||
+    relPath.endsWith(`/${name}/__init__.py`)
+  )
+}
+
 export function stripPythonTripleQuotedStrings(sourceText: string): string {
   if (!sourceText.includes('"""') && !sourceText.includes("'''")) {
     return sourceText

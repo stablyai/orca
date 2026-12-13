@@ -11,7 +11,7 @@ import { CONTENT_RESIZE_MS } from '../../components/motion/sheet-motion-values'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { agentStateLabel } from '../../worktree/agent-lineage/agent-row-display'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { radii, spacing, type } from '../../theme/mobile-theme'
+import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
@@ -35,7 +35,8 @@ import {
   SidebarRowAsk,
   SidebarRowMark,
   SidebarLabel,
-  SidebarRowText
+  SidebarRowText,
+  sidebarRowStylesSheet
 } from './MobileSessionSidebarRow'
 import type { MobileSessionController } from '../use-mobile-session-controller'
 
@@ -68,6 +69,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const rowStyles = useThemedStyles(sidebarRowStylesSheet)
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   const rowPress = (pressed: boolean) =>
@@ -256,12 +258,12 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
         onPress={() => setOlderOpen(!olderOpen)}
       >
         {({ pressed }) => (
-          <MotionView style={[styles.foldRow, rowPress(pressed)]}>
-            <Text style={styles.quiet}>
+          <MotionView style={[rowStyles.quietAction, rowPress(pressed)]}>
+            <Text style={rowStyles.quietActionText}>
               {t('session.tabsSheet.olderCount', '{{count}} older', { count: older.length })}
             </Text>
             <DisclosureChevron expanded={olderOpen} collapsedDeg={0} expandedDeg={90}>
-              <ChevronRight size={15} color={colors.textMuted} />
+              <ChevronRight size={13} color={colors.textMuted} strokeWidth={2.2} />
             </DisclosureChevron>
           </MotionView>
         )}
@@ -296,8 +298,8 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
           }
         >
           {({ pressed }) => (
-            <MotionView style={[styles.quietRow, rowPress(pressed)]}>
-              <Text style={styles.quietRowText}>
+            <MotionView style={[rowStyles.quietAction, styles.finishedRow, rowPress(pressed)]}>
+              <Text style={rowStyles.quietActionText}>
                 {finished.length === 1
                   ? t('session.tabsSheet.closeFinished_one', 'Close {{count}} finished tab', {
                       count: finished.length
@@ -342,24 +344,7 @@ function FoldOutRow({ children }: { children: ReactNode }) {
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet(() => ({
   loneGroup: { height: spacing.lg },
-  // Indented to the tab-title rail: "3 older" followed by its disclosure chevron.
-  foldRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 44,
-    paddingLeft: spacing.md + SIDEBAR_MARK_SIZE + spacing.md,
-    borderRadius: radii.control
-  },
-  quiet: { ...type.rowTitle, color: colors.textSecondary },
-  quietRow: {
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingLeft: spacing.md,
-    marginTop: spacing.xs,
-    borderRadius: radii.control
-  },
-  quietRowText: { ...type.rowTitle, color: colors.textSecondary }
+  finishedRow: { marginTop: spacing.xs }
 }))

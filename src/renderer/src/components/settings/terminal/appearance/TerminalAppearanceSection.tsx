@@ -238,7 +238,7 @@ export function TerminalAppearanceSection({
               'Font family'
             )}
             description={terminalTypographyEntries[1]?.description}
-            keywords={terminalTypographyEntries[1]?.keywords ?? ['terminal', 'typography', 'font']}
+            keywords={terminalTypographyEntries[1]?.keywords}
             forceVisible={forceVisiblePrimary}
           >
             <SettingsRow
