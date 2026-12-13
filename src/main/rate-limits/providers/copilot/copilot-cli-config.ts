@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
+import { defaultAgentHomeDir } from '../../../../shared/app-profiles/app-profile-homes'
 import { isAbsolute, join } from 'node:path'
 import { parse as parseJsonc } from 'jsonc-parser'
 import * as z from 'zod'
@@ -72,7 +73,7 @@ export function resolveCopilotConfigPaths(
   if (fromEnv && isAbsolute(fromEnv)) {
     return [join(fromEnv, 'config.json')]
   }
-  const paths = [join(homedir(), '.copilot', 'config.json')]
+  const paths = [join(defaultAgentHomeDir('COPILOT_HOME', '.copilot'), 'config.json')]
   if (platform === 'linux') {
     const xdgConfig = env.XDG_CONFIG_HOME?.trim()
     if (xdgConfig && isAbsolute(xdgConfig)) {

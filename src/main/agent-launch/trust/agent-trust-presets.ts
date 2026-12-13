@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { agentHomeDirIn } from '../../../shared/app-profiles/app-profile-homes'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
@@ -44,7 +45,10 @@ export function markCopilotFolderTrusted(
 ): void {
   const absPath = canonicalize(workspacePath)
   const copilotHome = env?.COPILOT_HOME?.trim()
-  const configDir = copilotHome && isAbsolute(copilotHome) ? copilotHome : join(home, '.copilot')
+  const configDir =
+    copilotHome && isAbsolute(copilotHome)
+      ? copilotHome
+      : agentHomeDirIn(home, 'COPILOT_HOME', '.copilot')
   const configPath = join(configDir, 'config.json')
   let originalText: string | null = null
   let config: Record<string, unknown> = {}
