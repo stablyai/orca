@@ -19,6 +19,7 @@ function clearCallerEnv(): void {
   for (const key of [
     'ORCA_TERMINAL_HANDLE',
     'ORCA_PANE_KEY',
+    'ORCA_AGENT_PANE',
     'ORCA_AGENT_SESSION_ID',
     'ORCA_ENVIRONMENT',
     'ORCA_PAIRING_CODE',
@@ -233,6 +234,29 @@ describe('orca repo rm', () => {
       },
       'caller_session_in_target_repo'
     )
+
+    await runRefusalCase(
+      { ORCA_TERMINAL_HANDLE: 'term-runtime-self' },
+      (method) => {
+        if (method === 'terminal.show') {
+          return {
+            terminal: { worktreeId: 'repo-1::/srv/repo', executionHostId: 'runtime:env-1' }
+          }
+        }
+        if (method === 'repo.show') {
+          return {
+            repo: {
+              id: 'repo-1',
+              path: '/srv/repo',
+              connectionId: null,
+              executionHostId: 'runtime:env-1'
+            }
+          }
+        }
+        throw new Error(`unexpected ${method}`)
+      },
+      'caller_terminal_in_target_repo'
+    )
   })
 
   it('allows repo.rm for callers outside the target repo, in standalone folders, on other hosts, or via remote CLI', async () => {
@@ -277,6 +301,48 @@ describe('orca repo rm', () => {
           }
           if (method === 'repo.show') {
             return { repo: { id: 'repo-1', path: '/srv/repo', connectionId: null } }
+          }
+          return { removed: true }
+        },
+        expectRepoShow: true
+      },
+      {
+        env: { ORCA_TERMINAL_HANDLE: 'term-local-caller' },
+        responder: (method) => {
+          if (method === 'terminal.show') {
+            return { terminal: { worktreeId: 'repo-1::/srv/repo', executionHostId: 'local' } }
+          }
+          if (method === 'repo.show') {
+            return {
+              repo: {
+                id: 'repo-1',
+                path: '/srv/repo',
+                connectionId: null,
+                executionHostId: 'runtime:env-1'
+              }
+            }
+          }
+          return { removed: true }
+        },
+        expectRepoShow: true
+      },
+      {
+        env: { ORCA_TERMINAL_HANDLE: 'term-other-runtime' },
+        responder: (method) => {
+          if (method === 'terminal.show') {
+            return {
+              terminal: { worktreeId: 'repo-1::/srv/repo', executionHostId: 'runtime:env-2' }
+            }
+          }
+          if (method === 'repo.show') {
+            return {
+              repo: {
+                id: 'repo-1',
+                path: '/srv/repo',
+                connectionId: null,
+                executionHostId: 'runtime:env-1'
+              }
+            }
           }
           return { removed: true }
         },

@@ -1,6 +1,5 @@
 import {
-  getConnectionExecutionHostId,
-  getRepoSshConnectionId,
+  getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
@@ -162,7 +161,7 @@ export async function refuseRepoRemovalFromOwnSession(
   if (callerRepoId !== targetRepo.id) {
     return
   }
-  const targetHostId = getConnectionExecutionHostId(getRepoSshConnectionId(targetRepo))
+  const targetHostId = getRepoExecutionHostId(targetRepo)
   if (caller.executionHostId !== undefined && caller.executionHostId !== targetHostId) {
     return
   }
