@@ -24,6 +24,14 @@ import { LarkRegionSchema } from '../connector-bot-lark-contract'
 
 export { BOT_AGENTS, BOT_HELD_BACK_AGENTS } from './bot-agents'
 
+/** A bot home's folder name: letters and numbers in any script, the combining marks a decomposed
+ *  (NFD) spelling needs, single hyphens between runs, nothing that could read as a path.
+ *  `botFolderName` still writes ASCII slugs; this also accepts homes renamed on disk, e.g.
+ *  `沈聽晚-shen-tingwan`, which the old ASCII-only pattern dropped from the profile at load
+ *  (#67207). What keeps homes unique is `reserveFolder`, not this pattern, so the pattern stays
+ *  strict about separators rather than about scripts. */
+export const BOT_FOLDER_PATTERN = /^[\p{L}\p{N}\p{M}]+(?:-[\p{L}\p{N}\p{M}]+)*$/u
+
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */
 export const BOT_NEW_AGENT_PRIORITY: readonly BotAgent[] = BOT_AGENTS.flatMap((agent) =>
   agent === 'antigravity' ? [] : agent === 'pi' ? [agent, 'antigravity' as const] : [agent]
@@ -156,8 +164,12 @@ export const BotSchema = lazyZodSchema(() =>
     name: BotNameSchema,
     /** v1 bots live on this computer; SSH and WSL hosts come later. */
     hostId: z.literal(LOCAL_EXECUTION_HOST_ID),
-    /** The home's name in ~/.orca/bots, reserved at create; never a path, so it cannot point outside. */
-    folder: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+    /** The home's name in ~/.orca/bots, reserved at create; never a path, so it cannot point outside.
+     *  Folders are reserved at create and never re-derived from the name (so renames cannot break them),
+     *  and `reserveFolder` keeps names unique per filesystem, which ignores letter case on macOS and
+     *  Windows; that reservation is what makes the pattern safe to accept, so keep it anchored, free of
+     *  separators other than single hyphens, and pinned by `BOT_FOLDER_PATTERN`. */
+    folder: z.string().regex(BOT_FOLDER_PATTERN),
     /** The bot's home folder workspace, in the hidden Bots project group. */
     folderWorkspaceId: z.string().min(1),
     agent: z.enum(BOT_AGENTS),

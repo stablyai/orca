@@ -248,14 +248,19 @@ export function partitionPersistedBots(
         unreadable.push(candidate)
         continue
       }
-      const duplicate = seen.has(parsed.data.id)
+      // Saved back exactly what was on disk, except a non-NFC folder, which the next save NFC-folds
+      // into the one spelling macOS and Windows file systems read a directory by (#67207 follow-up).
+      // An untouched record never marks the profile dirty just for being loaded.
+      const folder = parsed.data.folder.normalize('NFC')
+      const normalized = folder === parsed.data.folder ? parsed.data : { ...parsed.data, folder }
+      const duplicate = seen.has(normalized.id)
       // Old previews merged shares from duplicate live records, but a recovered copy must not grant access.
       if (!duplicate || source === records) {
         shareRecords.push(candidate)
       }
       if (!duplicate) {
-        seen.add(parsed.data.id)
-        bots.push(withSlackMembersTagged(parsed.data))
+        seen.add(normalized.id)
+        bots.push(withSlackMembersTagged(normalized))
       }
     }
   }
