@@ -131,7 +131,7 @@ export function SettingsSection({
         ) : null}
       </div>
       {/* Panes are built from SettingsGroup cards; the body draws no card of its own. */}
-      <div className={cn('flex flex-col gap-8', bodyClassName)}>{children}</div>
+      <div className={cn('flex flex-col gap-10', bodyClassName)}>{children}</div>
     </section>
   )
 }
