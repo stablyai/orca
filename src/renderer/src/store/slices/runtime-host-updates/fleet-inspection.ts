@@ -33,17 +33,16 @@ function readRunningAppVersion(get: () => AppState, set: Set): Promise<string> {
   if (known !== null) {
     return Promise.resolve(known)
   }
-  let read = versionReads.get(get)
-  if (!read) {
-    read = window.api.updater
+  const read =
+    versionReads.get(get) ??
+    window.api.updater
       .getVersion()
       .then((version) => {
         set({ runningAppVersion: version })
         return version
       })
       .finally(() => versionReads.delete(get))
-    versionReads.set(get, read)
-  }
+  versionReads.set(get, read)
   return read
 }
 
@@ -53,11 +52,8 @@ export async function readFleetTarget(get: () => AppState, set: Set): Promise<st
   return deriveFleetTarget(get().updateStatus, get().fleetTargetLatch, running) ?? running
 }
 
-/**
- * After a fleet read: credit its coverage only if it completed at its own target and is still the
- * active read (an emptied host set drops it). A failed read is consumed, not re-queued; the next
- * edge retries it.
- */
+/** Credits a fleet read only if it completed at its target and is still active; a failed read is
+ *  consumed, not re-queued, and the next trigger retries it. */
 export function settleFleetInspection(
   state: AppState,
   active: FleetInspection | null,
