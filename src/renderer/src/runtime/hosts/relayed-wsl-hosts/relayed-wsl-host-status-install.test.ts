@@ -19,8 +19,18 @@ type State = {
 const store = vi.hoisted(() => {
   const listeners = new Set<(state: unknown, previous: unknown) => void>()
   let state: unknown
+  let reads = 0
   return {
-    getState: () => state,
+    /** How many times the state was read since the last count. */
+    takeReads: () => {
+      const taken = reads
+      reads = 0
+      return taken
+    },
+    getState: () => {
+      reads += 1
+      return state
+    },
     setState: (next: unknown) => {
       const previous = state
       state = next
@@ -32,7 +42,7 @@ const store = vi.hoisted(() => {
     }
   }
 })
-const catalog = vi.hoisted(() => ({ refreshFresh: vi.fn(async () => []) }))
+const catalog = vi.hoisted(() => ({ refreshFresh: vi.fn(async (_machineId?: string) => []) }))
 
 vi.mock('@/store/index', () => ({ useAppStore: store }))
 vi.mock('./relayed-wsl-host-catalog', () => ({
@@ -40,15 +50,16 @@ vi.mock('./relayed-wsl-host-catalog', () => ({
   setRelayedWslHostStatusStore: vi.fn()
 }))
 
+import { replaceMapEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { installRelayedWslHostStatuses } from './relayed-wsl-host-status-install'
 
-const staleListeners = new Set<() => void>()
+const staleListeners = new Set<(pairedEnvironmentId: string) => void>()
 beforeEach(() => {
   catalog.refreshFresh.mockClear()
   vi.stubGlobal('window', {
     api: {
       runtimeEnvironments: {
-        onRelayedWslHostListStale: (listener: () => void) => {
+        onRelayedWslHostListStale: (listener: (pairedEnvironmentId: string) => void) => {
           staleListeners.add(listener)
           return () => staleListeners.delete(listener)
         }
@@ -80,7 +91,7 @@ function contact(live: boolean): State {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  noteRelayedWslMachinesListed(['win'], relayedWslContactEpoch())
+  noteRelayedWslMachinesListed(['win', 'pc'], relayedWslContactEpoch())
   setRelayedWslHosts([])
 })
 
@@ -94,7 +105,8 @@ it('stops following a machine’s hosts when the store loses it, and re-lists wh
   expect(catalog.refreshFresh).not.toHaveBeenCalled()
 
   store.setState(contact(true))
-  expect(catalog.refreshFresh).toHaveBeenCalledTimes(1)
+  // Only the machine that came back is listed again, never every paired machine.
+  expect(catalog.refreshFresh.mock.calls).toEqual([['win']])
   uninstall()
 
   // Uninstalled, contact changes reach nothing.
@@ -103,11 +115,41 @@ it('stops following a machine’s hosts when the store loses it, and re-lists wh
   expect(catalog.refreshFresh).toHaveBeenCalledTimes(1)
 })
 
-it('reads the list again each time a machine’s relayed-host socket is ready again', () => {
+it('reads only that machine’s list each time its relayed-host socket is ready again', () => {
   store.setState(contact(true))
   const uninstall = installRelayedWslHostStatuses()
-  staleListeners.forEach((listener) => listener())
-  expect(catalog.refreshFresh).toHaveBeenCalledTimes(1)
+  staleListeners.forEach((listener) => listener('win'))
+  expect(catalog.refreshFresh.mock.calls).toEqual([['win']])
   uninstall()
   expect(staleListeners.size).toBe(0)
+})
+
+it('looks at machine contact for a machine’s own status, not for each relayed host’s answer', () => {
+  setRelayedWslHosts([awake])
+  let state = contact(true)
+  store.setState(state)
+  const uninstall = installRelayedWslHostStatuses()
+  const write = (id: string, runtimeId: string): number => {
+    state = {
+      ...state,
+      runtimeStatusByEnvironmentId: replaceMapEntries(state.runtimeStatusByEnvironmentId, [
+        [id, { status: { runtimeId } }]
+      ])
+    }
+    store.takeReads()
+    store.setState(state)
+    // The store is read once per machine whose contact is looked at.
+    return store.takeReads()
+  }
+
+  expect(write(awake.environmentId, 'wsl-1')).toBe(0)
+  expect(write('win', 'r2')).toBe(1)
+
+  // A machine listed since the last look is looked at on the next answer, then not again.
+  const other = { ...awake, environmentId: 'relayed-wsl:pc:Debian', pairedEnvironmentId: 'pc' }
+  setRelayedWslHosts([awake, other])
+  expect(write(awake.environmentId, 'wsl-2')).toBe(2)
+  expect(isFollowableRelayedWslHost(other)).toBe(false)
+  expect(write(awake.environmentId, 'wsl-3')).toBe(0)
+  uninstall()
 })

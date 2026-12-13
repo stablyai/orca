@@ -94,7 +94,11 @@ export async function prepareManagedRuntimeRequest(
   const host = classifyRuntimeEnvironmentHost(environment)
   switch (host.kind) {
     case 'wsl':
-      await prepareWslHostForCall(environment, preparation, phoneWakeFor(method))
+      await prepareWslHostForCall(
+        environment,
+        preparation,
+        phoneWakeFor(method, preparation?.background === true)
+      )
       break
     case 'network':
     case 'ssh':

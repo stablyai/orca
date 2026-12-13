@@ -29,11 +29,15 @@ import type { WorktreeItemRowContext } from './item-row'
 import type { FolderWorkspaceItemRow } from '../listing/renderable-rows'
 import type { LineageRowFrame } from '../listing/lineage-row-projection'
 import { forwardOptionPressToCardSurface, getWorktreeOptionId } from './option-dom'
+import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
+import { getSidebarWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
+import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 
 export type FolderWorkspaceRowContext = {
   groupBy: WorktreeGroupBy
   newCardStyle: boolean
   settings: AppState['settings']
+  ownershipIndex: WindowOwnershipLookup
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: AppState['activeWorkspaceExecutionHostId']
   currentWorktreeId: string | null
@@ -91,10 +95,21 @@ export function renderFolderWorkspaceOption(args: {
   const { ctx, row, vItem, lineage, frame } = args
   const folderWorktree = folderWorkspaceToWorktree(row.folderWorkspace)
   const folderWorktreeIdentity = getWorktreeHostIdentity(folderWorktree)
-  const isActiveWorktree = isActiveSidebarWorkspace(folderWorktree, {
-    worktreeId: ctx.activeWorktreeId,
-    hostId: ctx.activeWorkspaceExecutionHostId ?? null
-  })
+  const windowMarkerOwnerKey = getSidebarWorkspaceMarkerWindowKey(
+    folderWorktree.id,
+    folderWorktree.hostId,
+    ctx.ownershipIndex
+  )
+  const isWindowMarker = windowMarkerOwnerKey !== null
+  const windowMarkerLabel = windowMarkerOwnerKey
+    ? formatWindowLabel(windowMarkerOwnerKey, ctx.ownershipIndex.snapshot)
+    : null
+  const isActiveWorktree =
+    !isWindowMarker &&
+    isActiveSidebarWorkspace(folderWorktree, {
+      worktreeId: ctx.activeWorktreeId,
+      hostId: ctx.activeWorkspaceExecutionHostId ?? null
+    })
   const pathStatus = ctx.getCachedFolderWorkspacePathStatus({
     scope: 'folder-workspace',
     folderWorkspaceId: row.folderWorkspace.id
@@ -130,6 +145,7 @@ export function renderFolderWorkspaceOption(args: {
       data-worktree-id={folderWorktree.id}
       data-worktree-host-identity={folderWorktreeIdentity}
       data-worktree-row-key={folderWorktreeIdentity}
+      data-worktree-window-marker={isWindowMarker ? 'true' : undefined}
       data-worktree-lineage-drop-row=""
       {...(vItem
         ? {
@@ -153,8 +169,10 @@ export function renderFolderWorkspaceOption(args: {
           isActive={isActiveWorktree}
           isMultiSelected={ctx.selectedWorktreeIds.has(folderWorktreeIdentity)}
           // A child-active folder looks active without the active card's side effects.
-          isActiveSurface={lineage?.childIsActive === true || isActiveWorktree}
-          isCurrentWorktree={ctx.currentWorktreeId === folderWorktree.id}
+          isActiveSurface={!isWindowMarker && (lineage?.childIsActive === true || isActiveWorktree)}
+          isCurrentWorktree={!isWindowMarker && ctx.currentWorktreeId === folderWorktree.id}
+          windowMarkerLabel={windowMarkerLabel}
+          windowMarkerOwnerKey={windowMarkerOwnerKey}
           contentIndent={cardContentIndent}
           flushSurface
           nativeDragEnabled={false}

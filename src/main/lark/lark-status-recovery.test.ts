@@ -72,7 +72,6 @@ describe('Lark connector status recovery through real FakeLarkServer and RPC wir
   }
 
   beforeEach(async () => {
-    process.env.ORCA_TEST_LARK_CONNECTOR = '1'
     observedStates.length = 0
     tmpDir = mkdtempSync(join(tmpdir(), 'orca-lark-status-'))
     previousSecretStore = Object.getOwnPropertyDescriptor(globalThis, SECRET_STORE_SLOT)
@@ -139,7 +138,6 @@ describe('Lark connector status recovery through real FakeLarkServer and RPC wir
   })
 
   afterEach(async () => {
-    delete process.env.ORCA_TEST_LARK_CONNECTOR
     if (previousSecretStore) {
       Object.defineProperty(globalThis, SECRET_STORE_SLOT, previousSecretStore)
     } else {

@@ -39,7 +39,7 @@ function LarkCardCallout({
   children
 }: {
   title: string
-  action: React.ReactNode
+  action?: React.ReactNode
   spaced?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
@@ -237,7 +237,34 @@ export function BotLarkCard({
 
   const pairingCode = face.kind === 'pairing-needed' ? face.live?.pairingCode : undefined
   const lead =
-    face.kind === 'auth-error' ? (
+    face.kind === 'credentials-unreadable' ? (
+      <LarkCardCallout
+        title={t('bots.connector.credentialsUnreadable', 'Couldn’t read credentials')}
+        action={
+          <Button size="xs" variant="outline" onClick={() => setUpdatingCredentials(true)}>
+            {t('bots.lark.connection.updateCredentials', 'Update credentials')}
+          </Button>
+        }
+      >
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t(
+            'bots.lark.connection.credentialsUnreadableDetail',
+            'Couldn’t read the saved {{service}} credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved {{service}} apps for all agents here.',
+            { service, host: hostLabel }
+          )}
+        </p>
+      </LarkCardCallout>
+    ) : face.kind === 'host-start-failed' ? (
+      <LarkCardCallout title={t('bots.connector.failedToStart', 'Failed to start')}>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t(
+            'bots.lark.connection.hostStartFailedDetail',
+            'Couldn’t start {{service}} on {{host}}. Check file permissions or restart Orca.',
+            { service, host: hostLabel }
+          )}
+        </p>
+      </LarkCardCallout>
+    ) : face.kind === 'auth-error' ? (
       <LarkCardCallout
         title={t('bots.lark.connection.disconnected', 'Disconnected')}
         action={

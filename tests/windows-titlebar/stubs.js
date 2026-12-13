@@ -17,6 +17,7 @@ export {
   empty as PluginUpdateReviewHost,
   empty as AddToChatPointMenuHost,
   empty as ManagedSignInGate,
+  empty as TitleBarOverlaySync,
   empty as ActivityTitlebarControls,
   empty as isWebClientLocation,
   empty as isManagedAuthBlocked,

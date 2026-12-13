@@ -298,8 +298,8 @@ export function ProviderUsageRow({
         />
       </div>
       {provider.lastScanError ? (
-        <p className="mt-2 flex items-center gap-1 text-xs text-destructive">
-          <AlertCircle className="size-3" />
+        <p className="mt-2 flex items-start gap-1 text-xs text-destructive wrap-anywhere">
+          <AlertCircle className="mt-0.5 size-3 shrink-0" />
           {provider.lastScanError}
         </p>
       ) : null}

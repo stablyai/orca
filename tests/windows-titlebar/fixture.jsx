@@ -10,11 +10,13 @@ import { getTabRootStateClasses } from '@/components/tab-bar/strip/drop-indicato
 
 export function AppWorkspaceShell({ layout }) {
   return (
-    <div className="titlebar">
-      <div className="flex items-center shrink-0 mr-2">
-        <TitlebarLeftControls layout={layout} />
+    <div className="app-shell-frame" data-shell-card="">
+      <div className="titlebar">
+        <div className="flex items-center shrink-0 mr-2">
+          <TitlebarLeftControls layout={layout} />
+        </div>
+        <TitlebarMainStrip layout={layout} />
       </div>
-      <TitlebarMainStrip layout={layout} />
     </div>
   )
 }

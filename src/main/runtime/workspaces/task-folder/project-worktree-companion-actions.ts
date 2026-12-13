@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { literalPathspec } from '../../../git/source-control/git-pathspec'
+import { gitReportedPath, literalPathspec } from '../../../git/source-control/git-pathspec'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
@@ -267,7 +267,8 @@ export async function getCompanionFileDiff(args: {
   if (!member) {
     throw new Error('Repository not found in this workspace')
   }
-  const normalizedRel = args.filePath.replaceAll('\\', '/').replace(/^\.\//, '')
+  // Status paths are Git-reported; a POSIX backslash is part of the name, not a separator.
+  const normalizedRel = gitReportedPath(args.filePath, member.checkoutPath, {}).replace(/^\.\//, '')
   if (
     !normalizedRel ||
     normalizedRel.startsWith('/') ||

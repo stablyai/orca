@@ -44,6 +44,9 @@ export type MobileDesktopRelayCallOptions = {
   signal?: AbortSignal
   timeoutMs?: number
   expected?: Pick<MobileDesktopRelayHostListing, 'pairingRevision' | 'runtimeId'>
+  /** This desktop's own read (a cache refresh), not a client's: it never wakes a WSL host Orca
+   *  stopped idle, nor counts as use of it (E9). */
+  background?: boolean
 }
 
 export type MobileDesktopRelayHosts = {
@@ -59,7 +62,9 @@ export type MobileDesktopRelayHosts = {
   resolve: (
     environmentId: string,
     openingMethod?: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    /** Its client tagged the opening request a poll: it never wakes a WSL host Orca stopped idle. */
+    openingBackground?: boolean
   ) => Promise<MobileDesktopRelayHost | null>
   /** Where a recipe VM behind this server stands, for a request that opens a workspace. */
   serverStateForOpening?: (
