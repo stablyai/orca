@@ -1030,7 +1030,7 @@
       "description": "選擇聊天的外觀和行為方式。",
       "names": {
         "title": "聊天名稱",
-        "description": "使用各聊天的代理程式，根據第一則訊息為聊天命名。可在「進階」中選擇其他命名代理程式。產生名稱前，聊天會顯示第一則訊息。",
+        "description": "新聊天會使用第一則訊息作為標題。若要自動產生名稱，請為 Antigravity 聊天開啟「使用 Antigravity 產生聊天標題」，或在「進階」中設定自訂命名方案。",
         "enable": "自動為聊天命名",
         "recipe": "聊天名稱",
         "useChatAgent": "使用聊天的代理程式",
@@ -1985,7 +1985,10 @@
         "signedOut": "已登出 Orca",
         "signInChanged": "Orca 登入已變更",
         "updateNeeded": "請更新 {{host}} 上的 Orca，才能在此管理它的機器人",
-        "offline": "無法連線至 {{host}}"
+        "offline": "無法連線至 {{host}}",
+        "relayedWslUpdateNeeded": "請更新 {{machine}} 上此 WSL 主機中的 Orca，以便在此管理它的機器人",
+        "relayedWslStopped": "此 WSL 主機已停止。請在 {{machine}} 上的 Orca 中啟動它，以便在此管理它的機器人",
+        "relayedWslIdle": "此 WSL 主機在 {{machine}} 上處於休眠狀態。喚醒它，或開啟它的任一工作區，即可在此管理其 bots"
       },
       "connectorsOnHost": "大家可以透過哪些方式聯絡 {{host}} 上的機器人。",
       "enableOnHost": "在 {{host}} 上啟用機器人",
@@ -2605,6 +2608,12 @@
         "on": "已在此資料夾中開啟",
         "add": "為此資料夾新增伺服器",
         "files": "來自此資料夾的檔案"
+      },
+      "search": {
+        "mcp": "MCP",
+        "protocol": "模型上下文協定",
+        "tools": "工具",
+        "servers": "伺服器"
       }
     },
     "navigation": {
@@ -7164,10 +7173,10 @@
             "cd9d7b40ff": "重新啟動 {{value0}} 工作階段",
             "6cd6650b4c": "重新啟動工作階段",
             "25d8bbde69": "正在使用重設…",
-            "e159fc1fd7": "立即重設",
+            "e159fc1fd7": "使用一次重設",
             "972a1ff497": "重設 Codex 限額？",
-            "6d1042aa6f": "這會為目前帳戶使用一次 Codex 速率限制重設額度，並立即重設所有符合條件的用量週期。",
-            "confirmHostReset": "這會為 {{host}} 上的 {{account}} 使用一次 Codex 速率限制重設額度，並立即重設所有符合條件的用量週期。",
+            "6d1042aa6f": "這會為目前帳戶使用一次 Codex 速率限制重設額度，並立即重設該帳戶目前的用量限額。",
+            "confirmHostReset": "這會為 {{host}} 上的 {{account}} 使用一次 Codex 速率限制重設額度，並立即重設該帳戶目前的用量限額。",
             "f077f586db": "不再詢問",
             "c0e972d726": "取消",
             "3bbf140864": "MiniMax 用量",
@@ -11483,7 +11492,8 @@
             "error": "主機連線需要注意",
             "provisioning": "虛擬機器仍在佈建中",
             "suspended": "請恢復此虛擬機器再設定專案",
-            "waking": "虛擬機器正在喚醒"
+            "waking": "虛擬機器正在喚醒",
+            "asleepWsl": "此 WSL 主機處於休眠狀態。請先喚醒它再設定專案。"
           }
         },
         "RepositorySourceControlAiActionRows": {
@@ -14709,7 +14719,8 @@
           "description": "從此用戶端檢查和更新已配對的 Orca 伺服器。",
           "serverCountOne": "1 台已配對的伺服器",
           "fdd271abf0": "遠端 Orca 伺服器",
-          "newerCount": "{{value0}} 台伺服器的版本比此應用程式更新"
+          "newerCount": "{{value0}} 台伺服器的版本比此應用程式更新",
+          "olderCount": "{{value0}} 台伺服器的版本比此應用程式更舊"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "無法取得版本資訊",
@@ -14753,6 +14764,7 @@
           "devBuildHelp": "遠端更新已關閉：此伺服器執行的是開發版本。請從其原始碼目錄更新。",
           "legacyHelp": "此伺服器無法遠端更新。請在伺服器主機上更新 Orca。",
           "managedOverSshRowMenuHelp": "此桌面用戶端透過 SSH 更新此伺服器。請在「遠端 Orca 伺服器」中開啟此伺服器的 ⋯ 選單，並選擇「更新此主機上的 Orca」。",
+          "olderThanClient": "版本比此應用程式舊",
           "pinnedUpdateUnsupportedHelp": "遠端更新已關閉：此伺服器版本過舊，無法強制執行你團隊的更新原則。請在伺服器上手動更新 Orca 一次，以啟用自動更新。",
           "updatesDisabledByPolicyHelp": "遠端更新已關閉：你的團隊已停用 Orca 更新。"
         },
@@ -17558,6 +17570,7 @@
                   "blockedPushFirst": "請先推送",
                   "blockedForcePushFirst": "請先強制推送",
                   "blockedSyncFirst": "請先同步",
+                  "blockedPullFirst": "請先拉取",
                   "blockedUnsupportedProvider": "不支援的供應商",
                   "blockedExistingReview": "{{reviewLabel}} 已存在",
                   "blockedForkHeadUnsupported": "不支援 Fork 的來源分支",
@@ -21754,7 +21767,8 @@
         "projectCount_one": "{{count}} 個專案",
         "selectedProjectCount_one": "已選取 {{count}} 個專案",
         "sourceHostCount_one": "{{count}} 台來源主機",
-        "unavailableCount_one": "{{count}} 項無法使用"
+        "unavailableCount_one": "{{count}} 項無法使用",
+        "statusAsleep": "休眠中"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "連按兩下 {{value0}}"
@@ -24241,7 +24255,7 @@
         "account": "此聊天使用的帳戶",
         "retry": "重試",
         "resetFailed": "無法重設 Codex 上限。請再試一次。",
-        "confirmReset": "這會為 {{account}} 使用一個 Codex 速率限制重設額度，並立即重設所有符合條件的用量視窗。",
+        "confirmReset": "這會為 {{account}} 使用一次 Codex 速率限制重設額度，並立即重設該帳戶目前的用量限額。",
         "sharedAccount": "目前共用的帳戶",
         "outcome": {
           "reset": "Codex 上限已重設。",
@@ -26806,6 +26820,8 @@
       "noUpstream": "請先發布此分支，再建立 {{reviewLabel}}。",
       "needsPush": "請先推送此分支，再建立 {{reviewLabel}}。",
       "needsSync": "請先同步此分支，再建立 {{reviewLabel}}。",
+      "needsForcePush": "請先強制推送已變基的分支，再建立 {{reviewLabel}}。",
+      "needsPull": "請先拉取最新的提交，再建立 {{reviewLabel}}。",
       "refreshStatus": "請重新整理原始碼控制狀態後再試一次。",
       "namedBaseNotOnRemote": "基底分支「{{base}}」尚未推送至遠端。請選擇已推送的基底分支，或先推送此基底分支。",
       "baseNotOnRemote": "基底分支尚未推送至遠端。請選擇已推送的基底分支，或先推送此基底分支。",
@@ -29112,7 +29128,8 @@
       "setupFailed": "佈建失敗",
       "provisioning": "佈建中",
       "suspended": "已暫停",
-      "waking": "喚醒中"
+      "waking": "喚醒中",
+      "asleep": "已休眠"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "配對碼無效。需要 orca://pair?... URL 或原始配對資料。",
@@ -32161,7 +32178,8 @@
       "howToAsk": "如何提問",
       "titleSeparator": " · ",
       "removeFrom": "從 {{place}} 移除…",
-      "actions": "{{name}} 操作"
+      "actions": "{{name}} 操作",
+      "reconnecting": "正在重新連線…"
     },
     "webhooks": {
       "hookCount": "{{count}} 個 Hook",
@@ -33774,7 +33792,11 @@
         "connectBotTitle": "將 {{name}} 連線至 {{service}}",
         "scanLead": "使用 {{service}} 應用程式掃描，或在瀏覽器中開啟。",
         "waitingShort": "等待掃描中…",
-        "copyLink": "複製連結"
+        "copyLink": "複製連結",
+        "getNewCode": "取得新條碼",
+        "linkExpired": "連結已過期。",
+        "waitingCountdown": "等待掃描中 · 將於 {{time}} 後過期",
+        "updateCredentialsTitle": "更新 {{service}} 憑證"
       },
       "service": {
         "feishu": "Feishu",
@@ -33795,7 +33817,10 @@
         "connect": "連線",
         "copyPairingCode": "複製配對訊息",
         "appIdPlaceholder": "cli_…",
-        "pairingPrompt": "請在 {{service}} 中將此訊息私訊給 {{name}}，讓 Orca 確認你是此應用程式的擁有者。"
+        "pairingPrompt": "請在 {{service}} 中將此訊息私訊給 {{name}}，讓 Orca 確認你是此應用程式的擁有者。",
+        "updateStorageNote": "儲存在 {{host}} 上，絕不會傳送至 Orca Cloud。",
+        "saveAndReconnect": "儲存並重新連線",
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong>，然後將新的 <strong>App Secret</strong> 貼到下方。若要改用其他應用程式，請移除此連接器並重新設定。"
       },
       "manualFinish": {
         "title": "在 {{service}} 中完成設定",
@@ -33820,7 +33845,9 @@
       "error": {
         "generic": "無法連線至 {{service}}。請再試一次或改為手動設定。",
         "invalidCredentials": "{{service}} 未接受這些憑證。請檢查 App ID、App Secret 與區域。",
-        "denied": "已在 {{service}} 中取消登入。請重新掃描或改為手動設定。"
+        "denied": "已在 {{service}} 中取消登入。請重新掃描或改為手動設定。",
+        "qrDenied": "已在 {{service}} 中取消登入。",
+        "qrGeneric": "無法連線至 {{service}}。"
       },
       "whoCanAsk": {
         "searchIn": "搜尋 {{org}} 中的人員",
@@ -33849,7 +33876,10 @@
         "checkFailed": "無法檢查 {{service}} 核准狀態。",
         "diagnosticsFailed": "無法匯出 {{service}} 診斷資訊。",
         "diagnosticsCopyFailed": "無法將診斷資訊複製到剪貼簿",
-        "removeFailed": "無法移除 {{service}}。請再試一次。"
+        "removeFailed": "無法移除 {{service}}。請再試一次。",
+        "updateCredentials": "更新憑證",
+        "failedDetail": "{{service}} 拒絕了已儲存的憑證。該應用程式可能已被刪除，或其 App Secret 已變更。",
+        "disconnectedRetrying": "已中斷連線，正在重試"
       }
     },
     "toolOauth": {
@@ -34545,7 +34575,12 @@
   "hosts": {
     "relayedWsl": {
       "label": "{{machine}} 上的 {{distro}}",
-      "needsUpdate": "請先更新 {{distro}} 上的 Orca，才能在此開啟其專案"
+      "needsUpdate": "請先更新 {{distro}} 上的 Orca，才能在此開啟其專案",
+      "asleep": "在 {{machine}} 上休眠",
+      "asleepShort": "已休眠",
+      "wake": "喚醒",
+      "wakeFailed": "無法喚醒 {{machine}} 上的 {{distro}}。請在 {{machine}} 上的 Orca 中檢查。",
+      "stopped": "已停止。請在 {{machine}} 上的 Orca 中啟動"
     }
   },
   "shell": {
@@ -34622,5 +34657,13 @@
   "pullRequestTab": {
     "openAction": "開啟 PR",
     "title": "PR"
+  },
+  "installedBundleReplaced": {
+    "title": "磁碟上的 Orca 已更新",
+    "message": "Orca 在執行期間已於此電腦上更新。",
+    "detailWithVersions": "目前已安裝版本 {{installedVersion}}，但此視窗仍在執行 {{runningVersion}}。在重新啟動 Orca 之前，部分面板和檔案可能無法開啟。",
+    "detail": "已安裝的檔案與此視窗正在執行的組建不再相符。在重新啟動 Orca 之前，部分面板和檔案可能無法開啟。",
+    "restart": "重新啟動 Orca",
+    "later": "稍後"
   }
 }

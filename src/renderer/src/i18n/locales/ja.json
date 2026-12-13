@@ -58,7 +58,7 @@
       "description": "チャットの外観と動作を選びます。",
       "names": {
         "title": "チャット名",
-        "description": "各チャットの Agent で最初のメッセージから名前を生成します。「詳細設定」で別の Agent を選べます。名前が生成されるまでは最初のメッセージを表示します。",
+        "description": "新しいチャットでは最初のメッセージがタイトルになります。名前を自動で生成するには、Antigravity チャット用に「Antigravity でチャット名を生成」をオンにするか、「詳細設定」でカスタムの名前生成レシピを設定してください。",
         "enable": "チャットに自動で名前を付ける",
         "recipe": "チャット名",
         "useChatAgent": "チャットの Agent を使用",
@@ -1336,7 +1336,10 @@
         "signedOut": "Orca からサインアウトしました",
         "signInChanged": "Orca のサインインが変わりました",
         "updateNeeded": "{{host}} の Orca を更新すると、ここでそのボットを管理できます",
-        "offline": "{{host}} に接続できません"
+        "offline": "{{host}} に接続できません",
+        "relayedWslUpdateNeeded": "{{machine}} 上のこの WSL ホストの Orca を更新すると、ここでそのボットを管理できます",
+        "relayedWslStopped": "この WSL ホストは停止しています。{{machine}} の Orca で起動すると、ここでそのボットを管理できます",
+        "relayedWslIdle": "この WSL ホストは {{machine}} でスリープ中です。起動するか、ワークスペースのいずれかを開くと、ここでそのボットを管理できます"
       },
       "connectorsOnHost": "{{host}} のボットに連絡できる場所です。",
       "enableOnHost": "{{host}} でボットを有効にする",
@@ -1570,7 +1573,7 @@
       "browse": "設定を一覧表示",
       "skip": "設定内容に移動",
       "accounts": {
-        "description": "Claude、Codex、Antigravity、OpenCode Go、MiniMax、Grok のアカウント切り替えと使用量の設定（任意）。"
+        "description": "Claude、Codex、Gemini、Antigravity、OpenCode Go、MiniMax、Grok のアカウント切り替えと使用量の設定（任意）。"
       }
     },
     "mcpServers": {
@@ -1792,6 +1795,12 @@
         "on": "このフォルダーでオン",
         "add": "このフォルダーにサーバーを追加",
         "files": "このフォルダーのファイルから"
+      },
+      "search": {
+        "mcp": "mcp",
+        "protocol": "モデルコンテキストプロトコル",
+        "tools": "ツール",
+        "servers": "サーバー"
       }
     },
     "pairedServerAccess": {
@@ -6178,9 +6187,9 @@
             "cd9d7b40ff": "{{value0}} セッションを再起動します",
             "6cd6650b4c": "セッションを再開する",
             "25d8bbde69": "リセットを使用中…",
-            "e159fc1fd7": "今すぐリセット",
+            "e159fc1fd7": "リセットを使用",
             "972a1ff497": "Codex の制限をリセットしますか？",
-            "6d1042aa6f": "アクティブなアカウントの Codex レート制限リセット枠を 1 回使用し、対象の使用量ウィンドウを直ちにリセットします。",
+            "6d1042aa6f": "アクティブなアカウントの Codex レート制限リセット枠を 1 回使用し、現在の使用量制限を直ちにリセットします。",
             "f077f586db": "今後表示しない",
             "c0e972d726": "キャンセル",
             "3bbf140864": "MiniMax 使用量",
@@ -6202,7 +6211,7 @@
             "staleCodexSessions_other": "{{count}} 件の Codex セッションがまだ以前のアカウントを使用しています。",
             "windowWeeks": "{{value0}}週",
             "museUsageMenu": "Muse 使用量",
-            "confirmHostReset": "{{host}} の {{account}} の Codex レート制限リセット枠を 1 回使用し、対象の使用量ウィンドウを直ちにリセットします。",
+            "confirmHostReset": "{{host}} の {{account}} の Codex レート制限リセット枠を 1 回使用し、現在の使用量制限を直ちにリセットします。",
             "antigravityUsageMenu": "Antigravity 使用量",
             "deepseekUsageMenu": "DeepSeek の残高",
             "retryReset": "再試行",
@@ -10046,7 +10055,7 @@
           "b900cd6282": "MCP 構成が見つかりません。このリポジトリで独自の MCP サーバーを定義する場合は、空のワークスペース構成を追加します。",
           "f34c152dc0": "MCP 構成を更新する",
           "6bac9ddfc6": "SSH リポジトリは、リモートファイルシステムを通じて読み取られます。スターターの作成は、ワークスペースのルート構成に限定されます。",
-          "96f5609b04": "Agent がこのリポジトリでの作業中に使用できる MCP サーバー定義を検査します。",
+          "96f5609b04": "Agent がこのプロジェクトでの作業中に使用できる MCP サーバー定義を検査します。",
           "9ee215caf6": ".mcp.json",
           "1f3665e35a": "MCP 構成が作成されました",
           "82436439eb": "MCP 構成の追加",
@@ -10415,7 +10424,7 @@
           "lucideDescription": "リポジトリカラーの {{label}} アイコン",
           "defaultIcon": "デフォルト",
           "cc76342291": "GitHub アバターを使用する",
-          "43bf3709dd": "リポジトリアイコン",
+          "43bf3709dd": "プロジェクトアイコン",
           "autoColor": "自動の色（他のプロジェクトと区別できる色）",
           "lettersDescription": "文字「{{text}}」"
         },
@@ -10464,7 +10473,8 @@
             "error": "ホスト接続の確認が必要です",
             "provisioning": "VM をプロビジョニング中",
             "suspended": "プロジェクトを設定するにはこの VM を再開してください",
-            "waking": "VM を起動中"
+            "waking": "VM を起動中",
+            "asleepWsl": "この WSL ホストはスリープ中です。プロジェクトを設定するには起動してください。"
           }
         },
         "RepositorySourceControlAiActionRows": {
@@ -12647,7 +12657,7 @@
             "githubAccountKeyword": "GitHub アカウント",
             "ghAccount": "gh アカウント",
             "login": "ログイン",
-            "token": "token",
+            "token": "トークン",
             "externalWorktrees": "外部ワークツリー",
             "externalWorktreesDescription": "このプロジェクトで Orca 外のワークツリーを表示するかどうかを上書きします。",
             "copy": "コピー",
@@ -13728,7 +13738,8 @@
           "description": "ペアリング済みの Orca サーバーを、このクライアントから確認・更新します。",
           "serverCountOne": "ペアリング済みサーバー 1 台",
           "fdd271abf0": "リモート Orca サーバー",
-          "newerCount": "このアプリより新しいサーバー {{value0}} 台"
+          "newerCount": "このアプリより新しいサーバー {{value0}} 台",
+          "olderCount": "このアプリより古いサーバー {{value0}} 台"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "バージョンを取得できません",
@@ -13772,6 +13783,7 @@
           "devBuildHelp": "リモート更新はオフです：このサーバーは開発ビルドを実行しています。ソースチェックアウトから更新してください。",
           "legacyHelp": "このサーバーではリモート更新を利用できません。サーバー上で Orca を更新してください。",
           "managedOverSshRowMenuHelp": "このデスクトップクライアントは SSH 経由でこのサーバーを更新します。「リモート Orca サーバー」で、サーバーの ⋯ メニューから「このホストの Orca を更新」を選択してください。",
+          "olderThanClient": "このアプリより古い",
           "pinnedUpdateUnsupportedHelp": "リモート更新はオフです：このサーバーは古いため、チームの更新ポリシーを適用できません。自動更新を有効にするには、サーバー上で Orca を一度手動で更新してください。",
           "updatesDisabledByPolicyHelp": "リモート更新はオフです：チームにより Orca の更新が無効化されています。"
         },
@@ -15938,8 +15950,8 @@
             "5acbcedc1a": "{{value0}} を作成",
             "aaf1451654": "ドラフト {{value0}} を作成する",
             "26511c22b4": "作成中…",
-            "d7ae61269b": "コミット先のブランチ",
-            "48a003c1b1": "ステージ済みの変更",
+            "d7ae61269b": "コミット済み",
+            "48a003c1b1": "ステージ済み",
             "d4ef4bafc5": "変更点",
             "9339382454": "すべてのステージを解除する",
             "24d2598eff": "すべてのステージ",
@@ -16639,6 +16651,7 @@
                   "blockedPushFirst": "先にプッシュしてください",
                   "blockedForcePushFirst": "先に強制プッシュしてください",
                   "blockedSyncFirst": "先に同期してください",
+                  "blockedPullFirst": "先にプルしてください",
                   "blockedUnsupportedProvider": "サポートされていないプロバイダー",
                   "blockedExistingReview": "{{reviewLabel}} はすでに存在します",
                   "blockedForkHeadUnsupported": "フォークのヘッドはサポートされていません",
@@ -18364,7 +18377,7 @@
           "21783df79f": "ファイルツリーを折りたたむ",
           "481e63ca52": "ファイル",
           "resizeFileTree": "ファイルツリーのサイズを変更",
-          "39b6b9e4e4": "コミット先のブランチ"
+          "39b6b9e4e4": "コミット済み"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "ノートをクリア",
@@ -20756,7 +20769,8 @@
         "projectCount_one": "{{count}} 件のプロジェクト",
         "selectedProjectCount_one": "選択中のプロジェクト {{count}} 件",
         "sourceHostCount_one": "ソースホスト {{count}} 台",
-        "unavailableCount_one": "{{count}} 件利用不可"
+        "unavailableCount_one": "{{count}} 件利用不可",
+        "statusAsleep": "スリープ中"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} を 2 回押す"
@@ -21363,10 +21377,10 @@
         }
       },
       "agent-workspace-trust-decision": {
-        "trust-repository": "リポジトリを信頼",
+        "trust-repository": "プロジェクトを信頼",
         "let-agents-ask": "Agent に確認させる",
         "setting-title": "Agent のフォルダー信頼",
-        "setting-description": "このリポジトリのワークツリーで Orca が起動した Agent が「Do you trust this folder?」の確認を省略し、プロジェクトの Agent 設定とフックをすぐに読み込むかどうかを指定します。",
+        "setting-description": "このプロジェクトのワークスペースで Orca が起動した Agent が「Do you trust this folder?」の確認を省略し、プロジェクトの Agent 設定とフックをすぐに読み込むかどうかを指定します。",
         "setting-global-off": "Agent 設定でフォルダーの信頼がオフになっているため、Agent は常に確認します。",
         "keyword-trust": "信頼",
         "keyword-hooks": "フック"
@@ -26786,6 +26800,8 @@
       "noUpstream": "{{reviewLabel}} を作成する前に、このブランチを公開してください。",
       "needsPush": "{{reviewLabel}} を作成する前に、このブランチをプッシュしてください。",
       "needsSync": "{{reviewLabel}} を作成する前に、このブランチを同期してください。",
+      "needsForcePush": "先にリベースしたブランチをフォースプッシュしてから、{{reviewLabel}} を作成してください。",
+      "needsPull": "先に最新のコミットをプルしてから、{{reviewLabel}} を作成してください。",
       "refreshStatus": "ソース管理の状態を更新して、もう一度お試しください。",
       "namedBaseNotOnRemote": "ベースブランチ「{{base}}」がリモートにプッシュされていません。プッシュ済みのベースを選ぶか、先にプッシュしてください。",
       "baseNotOnRemote": "ベースブランチがリモートにプッシュされていません。プッシュ済みのベースを選ぶか、先にプッシュしてください。",
@@ -29073,7 +29089,8 @@
       "setupFailed": "セットアップに失敗しました",
       "provisioning": "プロビジョニング中",
       "suspended": "一時停止中",
-      "waking": "復帰中"
+      "waking": "復帰中",
+      "asleep": "スリープ中"
     },
     "compat": {
       "compatible": "ランタイムのクライアントとサーバーは互換性があります。",
@@ -32441,7 +32458,8 @@
       "howToAsk": "依頼方法",
       "titleSeparator": " · ",
       "removeFrom": "{{place}} との連携を解除…",
-      "actions": "{{name}} の操作"
+      "actions": "{{name}} の操作",
+      "reconnecting": "再接続中…"
     },
     "webhooks": {
       "hookCount": "フック {{count}} 件",
@@ -33949,7 +33967,11 @@
         "connectBotTitle": "{{name}} を {{service}} に接続",
         "scanLead": "{{service}} アプリでスキャンするか、ブラウザーで開いてください。",
         "waitingShort": "スキャンを待機中…",
-        "copyLink": "リンクをコピー"
+        "copyLink": "リンクをコピー",
+        "getNewCode": "新しいコードを取得",
+        "linkExpired": "リンクの有効期限が切れました。",
+        "waitingCountdown": "スキャンを待機中 · 残り {{time}}",
+        "updateCredentialsTitle": "{{service}} の認証情報を更新"
       },
       "service": {
         "feishu": "Feishu",
@@ -33970,7 +33992,10 @@
         "connect": "接続",
         "copyPairingCode": "ペアリングメッセージをコピー",
         "appIdPlaceholder": "cli_…",
-        "pairingPrompt": "アプリの所有者であることを確認するため、{{service}} で {{name}} にこのメッセージをダイレクトメッセージで送信してください。"
+        "pairingPrompt": "アプリの所有者であることを確認するため、{{service}} で {{name}} にこのメッセージをダイレクトメッセージで送信してください。",
+        "updateStorageNote": "{{host}} に保存され、Orca Cloud には送信されません。",
+        "saveAndReconnect": "保存して再接続",
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong> を開き、新しい <strong>App Secret</strong> を下に貼り付けてください。別のアプリを使う場合は、このコネクタを削除してもう一度設定してください。"
       },
       "manualFinish": {
         "title": "{{service}} で完了する",
@@ -33995,7 +34020,9 @@
       "error": {
         "generic": "{{service}} に接続できませんでした。もう一度お試しいただくか、手動で設定してください。",
         "invalidCredentials": "認証情報が {{service}} に拒否されました。App ID、App Secret、およびリージョンを確認してください。",
-        "denied": "{{service}} でサインインがキャンセルされました。再度スキャンするか、手動で設定してください。"
+        "denied": "{{service}} でサインインがキャンセルされました。再度スキャンするか、手動で設定してください。",
+        "qrDenied": "{{service}} でサインインがキャンセルされました。",
+        "qrGeneric": "{{service}} に接続できませんでした。"
       },
       "whoCanAsk": {
         "searchIn": "{{org}} のユーザーを検索",
@@ -34024,7 +34051,10 @@
         "checkFailed": "{{service}} の承認状態を確認できませんでした。",
         "diagnosticsFailed": "{{service}} の診断情報をエクスポートできませんでした。",
         "diagnosticsCopyFailed": "診断情報をクリップボードにコピーできませんでした",
-        "removeFailed": "{{service}} を削除できませんでした。もう一度お試しください。"
+        "removeFailed": "{{service}} を削除できませんでした。もう一度お試しください。",
+        "updateCredentials": "認証情報を更新",
+        "failedDetail": "保存された認証情報が {{service}} に拒否されました。アプリが削除されたか、App Secret が変更された可能性があります。",
+        "disconnectedRetrying": "切断されました・再試行中"
       }
     },
     "toolOauth": {
@@ -34536,7 +34566,12 @@
   "hosts": {
     "relayedWsl": {
       "label": "{{machine}} の {{distro}}",
-      "needsUpdate": "ここでプロジェクトを開くには {{distro}} の Orca を更新してください"
+      "needsUpdate": "ここでプロジェクトを開くには {{distro}} の Orca を更新してください",
+      "asleep": "{{machine}} でスリープ中",
+      "asleepShort": "スリープ中",
+      "wake": "起動",
+      "wakeFailed": "{{machine}} の {{distro}} を起動できませんでした。{{machine}} の Orca で確認してください。",
+      "stopped": "停止中。{{machine}} の Orca で起動してください"
     }
   },
   "shell": {
@@ -34622,5 +34657,13 @@
       "updateFromHostComputer": "この WSL ホストは、実行元のコンピュータ上の Orca から更新してください。",
       "machineCantReach": "{{machine}} は現在この WSL ホストに接続できません。停止している場合は {{machine}} 上の Orca で起動してから再試行してください。"
     }
+  },
+  "installedBundleReplaced": {
+    "title": "ディスク上の Orca が更新されました",
+    "message": "実行中にこのコンピューター上の Orca が更新されました。",
+    "detailWithVersions": "バージョン {{installedVersion}} がインストールされていますが、このウィンドウは引き続き {{runningVersion}} を実行しています。Orca を再起動するまで、一部のパネルやファイルを開けない場合があります。",
+    "detail": "インストール済みのファイルが、このウィンドウで実行中のビルドと一致しなくなりました。Orca を再起動するまで、一部のパネルやファイルを開けない場合があります。",
+    "restart": "Orca を再起動",
+    "later": "後で"
   }
 }

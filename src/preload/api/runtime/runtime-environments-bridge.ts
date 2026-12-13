@@ -18,6 +18,7 @@ import {
 } from '../../../shared/browser/client-hosting/browser-client-host-placement'
 import { RUNTIME_ENVIRONMENT_DIAGNOSTICS_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-diagnostics'
 import { RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-catalog-channel'
+import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '../../../shared/remote-runtime/relay/relayed-wsl-host-list-channel'
 import {
   WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL,
   type WslOrcadAccountNotAppliedEvent
@@ -46,6 +47,11 @@ export const runtimeEnvironmentsApi = {
     ): void => callback(snapshot)
     ipcRenderer.on(RUNTIME_HOST_STATUS_CHANNEL, listener)
     return () => ipcRenderer.removeListener(RUNTIME_HOST_STATUS_CHANNEL, listener)
+  },
+  onRelayedWslHostListStale: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on(RELAYED_WSL_HOST_LIST_STALE_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(RELAYED_WSL_HOST_LIST_STALE_CHANNEL, listener)
   },
   onCatalogChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()

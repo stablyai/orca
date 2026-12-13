@@ -2982,8 +2982,8 @@
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "\"{{name}}\" ({{branch}})을(를) 삭제하시겠습니까?",
-      "deleteDestroysEnvironment": "Orca가 이 작업 트리용으로 만든 환경 \"{{environment}}\"도 커밋되지 않은 작업과 실행 중인 터미널과 함께 삭제됩니다.",
-      "deleteKeepsEnvironment": "Orca가 이 작업 트리용으로 만든 환경 \"{{environment}}\"은(는) 계속 실행됩니다. 레시피에 삭제 단계가 없습니다.",
+      "deleteDestroysEnvironment": "Orca가 이 워크스페이스용으로 만든 환경 \"{{environment}}\"도 커밋되지 않은 작업과 실행 중인 터미널과 함께 삭제됩니다.",
+      "deleteKeepsEnvironment": "Orca가 이 워크스페이스용으로 만든 환경 \"{{environment}}\"은(는) 계속 실행됩니다. 레시피에 삭제 단계가 없습니다.",
       "pin": "고정",
       "removeHost": "호스트 제거",
       "removeHostMessage": "\"{{name}}\"을(를) 제거하시겠습니까? 나중에 다시 페어링할 수 있습니다.",
@@ -3112,7 +3112,7 @@
       "removeHostFailed": "호스트를 제거할 수 없습니다. 다시 시도하세요."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "보관 스크립트를 신뢰하도록 설정하지 못했습니다."
+      "trustArchiveScriptFailed": "아카이브 스크립트를 신뢰하도록 설정하지 못했습니다."
     }
   },
   "navigation": {
@@ -9256,7 +9256,9 @@
         "off": "꺼짐",
         "suggested": "추천 · {{when}}",
         "memoryIndex": "공유된 메모와 함께 포함되는 메모리 색인",
-        "flagIn": "{{where}}에 {{flag}}"
+        "flagIn": "{{where}}에 {{flag}}",
+        "files_one": "파일 {{count}}개",
+        "files_other": "파일 {{count}}개"
       },
       "lines": "{{count}}줄",
       "backToSharing": "공유로 돌아가기",

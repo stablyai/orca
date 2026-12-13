@@ -9121,7 +9121,9 @@
         "off": "Kapalı",
         "suggested": "Önerildi · {{when}}",
         "memoryIndex": "Paylaşılan notlarla birlikte botun bellek indeksi",
-        "flagIn": "{{where}} içinde {{flag}}"
+        "flagIn": "{{where}} içinde {{flag}}",
+        "files_one": "{{count}} dosya",
+        "files_other": "{{count}} dosya"
       },
       "lines": "{{count}} satır",
       "backToSharing": "Paylaşım ayarlarına dön",

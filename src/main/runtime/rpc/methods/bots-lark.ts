@@ -43,10 +43,13 @@ async function withHost<T>(
   context: RpcContext,
   run: (host: LarkHostService) => Promise<ConnectorLarkResult<T>>
 ): Promise<ConnectorLarkResult<T>> {
-  if (!larkConnectorOn() || !context.runtime.larkHost) {
+  const host = larkConnectorOn()
+    ? (context.runtime.larkHost ?? (await context.runtime.ensureLarkHost?.()) ?? null)
+    : null
+  if (!host) {
     return fail(BOT_LARK_OFF)
   }
-  return run(context.runtime.larkHost)
+  return run(host)
 }
 
 export const BOT_LARK_METHODS = [
@@ -55,8 +58,23 @@ export const BOT_LARK_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     params: null,
-    handler: (_params, ctx): Promise<ConnectorLarkResult<ConnectorLarkState>> =>
-      withHost(ctx, async (host) => ok({ apps: (await host.listAppStates()).map(toLarkAppStatus) }))
+    handler: async (_params, ctx): Promise<ConnectorLarkResult<ConnectorLarkState>> => {
+      if (!larkConnectorOn()) {
+        return fail(BOT_LARK_OFF)
+      }
+      const host =
+        ctx.runtime.larkHost ??
+        (ctx.runtime.ensureLarkHost
+          ? await ctx.runtime.ensureLarkHost({ ifConfigured: true })
+          : undefined)
+      if (host === undefined) {
+        return fail(BOT_LARK_OFF)
+      }
+      if (!host) {
+        return larkConnectorOn() ? ok({ apps: [] }) : fail(BOT_LARK_OFF)
+      }
+      return ok({ apps: (await host.listAppStates()).map(toLarkAppStatus) })
+    }
   }),
   defineMethod({
     name: 'bots.lark.startQr',
@@ -100,8 +118,23 @@ export const BOT_LARK_METHODS = [
         // Checked before the secret is saved: a failed record update would orphan it, and saving
         // an App ID another agent holds would silently re-point it.
         const bots = ctx.runtime.bots.list()
-        if (!bots.some((bot) => bot.id === params.botId)) {
+        const targetBot = bots.find((bot) => bot.id === params.botId)
+        if (!targetBot) {
           return fail('bot_not_found')
+        }
+        if (params.replaceAppId) {
+          if (params.replaceAppId !== params.appId) {
+            return fail('app_id_mismatch')
+          }
+          const existingApp = botLarkApps(targetBot).find(
+            (app) => app.appId === params.replaceAppId
+          )
+          if (!existingApp) {
+            return fail('app_not_found')
+          }
+          if (existingApp.region !== params.region) {
+            return fail('region_mismatch')
+          }
         }
         if (
           bots.some(

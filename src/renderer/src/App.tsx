@@ -19,6 +19,7 @@ import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
 import { AppWorkspaceShell } from './app-shell/AppWorkspaceShell'
 import { WindowControls } from './app-shell/chrome/WindowControls'
+import { TitleBarOverlaySync } from './app-shell/chrome/TitleBarOverlaySync'
 import {
   MAC_TRAFFIC_LIGHTS_WIDTH,
   WINDOW_CONTROLS_HEIGHT,
@@ -162,6 +163,9 @@ function App(): React.JSX.Element {
                 )}
                 {desktop && <SpaceWindowStatePublisher />}
                 <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                {nativeControls.active && (
+                  <TitleBarOverlaySync layout={layout} nativeControls={nativeControls} />
+                )}
                 <AppRootSurfaces
                   floatingWorkspace={floatingWorkspace}
                   onboardingGate={onboardingGate}

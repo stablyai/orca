@@ -8915,7 +8915,10 @@
         "off": "Désactivé",
         "suggested": "Suggéré · {{when}}",
         "memoryIndex": "Son index de mémoire, avec les notes partagées",
-        "flagIn": "{{flag}} dans {{where}}"
+        "flagIn": "{{flag}} dans {{where}}",
+        "files_one": "{{count}} fichier",
+        "files_many": "{{count}} fichiers",
+        "files_other": "{{count}} fichiers"
       },
       "lines": "{{count}} lignes",
       "backToSharing": "Retour au partage",

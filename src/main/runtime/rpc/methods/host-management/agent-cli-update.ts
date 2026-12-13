@@ -1,6 +1,9 @@
 // Updates for the user's own agent CLIs, checked and run on the host they are installed on.
 
 import {
+  AgentCliAutoPlanParams,
+  AgentCliAutoRunParams,
+  AgentCliAutoResultParams,
   AgentCliUpdateCheckParams,
   AgentCliUpdateRunParams
 } from '../../../../../shared/rpc-contract/host-management/agent-cli-update-params'
@@ -13,6 +16,29 @@ import { defineMethod, defineStreamingMethod } from '../../core'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 
 export const AGENT_CLI_UPDATE_METHODS = [
+  defineMethod({
+    name: 'agentCliUpdate.autoPlan',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: AgentCliAutoPlanParams,
+    handler: async (_params, { runtime }) => (await runtime.agentCliAutoUpdate().get()).autoPlan()
+  }),
+  defineMethod({
+    name: 'agentCliUpdate.autoRun',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: AgentCliAutoRunParams,
+    handler: async (params, { runtime }) =>
+      (await runtime.agentCliAutoUpdate().get()).autoRun(params)
+  }),
+  defineMethod({
+    name: 'agentCliUpdate.autoResult',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: AgentCliAutoResultParams,
+    handler: async (params, { runtime }) =>
+      (await runtime.agentCliAutoUpdate().get()).autoResult(params.requestId)
+  }),
   defineMethod({
     name: 'agentCliUpdate.check',
     permission: 'workspace',

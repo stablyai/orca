@@ -230,7 +230,7 @@ export default function PendingNativeChatCreation({
                 : appearanceStyle.colorScheme === 'light'
                   ? 'nc-l'
                   : undefined,
-              'flex min-h-0 w-full flex-1 flex-col'
+              'flex min-h-0 w-full flex-1 flex-col [container-type:size]'
             )}
             style={appearanceStyle}
             data-native-chat-scheme={appearanceStyle.colorScheme}

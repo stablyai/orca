@@ -6,7 +6,6 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import { hasRelocatingGitEnv } from '../../source-control/resolve-git-dir'
 import {
-  isUnsetGitConfigError,
   markPendingPromisorMidxRepair,
   recordRepoPackDirectoryIndexed
 } from './repo-pack-index-maintenance'
@@ -16,17 +15,13 @@ import {
   readRepoPackDirectoryStamp
 } from './repo-pack-index-state'
 import {
-  REPACK_CONFIG_PROBE_REGEXP,
   hasActiveGcPid,
   hasActiveMaintenanceLock,
   hasCustomGitExecPath,
   hasRepoAlternates,
   isDefaultObjectsPath,
-  parseRepackConfigGuards,
-  parseRepackConfigWithOrigins,
   resolveCommonDirPath,
-  supportsGeometricMaintenance,
-  withoutLegacyGitConfigEnv
+  supportsGeometricMaintenance
 } from './repo-pack-repack-guards'
 import {
   hasShallowFile,
@@ -36,12 +31,15 @@ import {
   readRepackStoreSnapshot
 } from './repo-pack-repack-store'
 import {
+  probeRepackConfigAndOrigins,
   refreshPromisorMultiPackIndex,
   runAdmittedGeometricRepack
 } from './repo-pack-repack-promisor-midx'
 
 // Consolidate fragmented packfiles once MIDX alone leaves directory scans growing unboundedly.
 export const PACK_REPACK_THRESHOLD = 128
+// Allow consolidation under pack-index admission when severe fragmentation degrades Git latency during continuous agent work.
+export const PACK_REPACK_SEVERE_THRESHOLD = 512
 
 type PackRepackMaintenanceArgs = {
   repoPath: string
@@ -49,6 +47,8 @@ type PackRepackMaintenanceArgs = {
   signal: AbortSignal
   span: RefMaintenanceSpan
   canWrite: () => boolean
+  /** When true (agent active on this repo), only repack at >= PACK_REPACK_SEVERE_THRESHOLD and defer 128..511. */
+  severeOnly?: boolean
   /** Reports the admitted writer's termination promise so shutdown can await exit. */
   onActiveWriter?: (termination: Promise<void>) => void
 }
@@ -62,11 +62,8 @@ export async function repackRepoPacks(
     return value
   }
   const deferred = (): boolean => signal.aborted || !args.canWrite()
-  if (deferred()) {
-    return outcome('deferred')
-  }
-  // Require a fresh, successful drive classification without opening the drive before classifying WSL boundaries.
-  if (!(await isMappedDriveClassificationVerified(args.repoPath)) || deferred()) {
+  // Require a fresh drive classification without opening the drive before classifying WSL boundaries.
+  if (deferred() || !(await isMappedDriveClassificationVerified(args.repoPath)) || deferred()) {
     return outcome('deferred')
   }
   // Never run deleting geometric repacks across WSL login-shell/9p/mapped-drive boundaries or redirected host environments.
@@ -80,7 +77,6 @@ export async function repackRepoPacks(
     return outcome('protected')
   }
   const offlineEnv = offlineGitEnv()
-  const configProbeEnv = withoutLegacyGitConfigEnv(offlineEnv)
   // Pin native host Git across every probe and writer so the binary and environment cannot change mid-attempt.
   const gitOptions = {
     cwd: args.repoPath,
@@ -125,9 +121,6 @@ export async function repackRepoPacks(
     const pinnedGitDir = rawGitDir.trim()
     const commonDir = resolveCommonDirPath(args.repoPath, rawCommonDir.trim(), undefined)
     const hostGitDir = resolveCommonDirPath(args.repoPath, pinnedGitDir, undefined)
-    if (deferred()) {
-      return outcome('deferred')
-    }
     // Reject native checkouts whose `.git` file points into a WSL UNC share or mapped WSL drive before reading store state.
     if (
       isWslUncPath(pinnedGitDir) ||
@@ -139,6 +132,7 @@ export async function repackRepoPacks(
       return outcome('protected')
     }
     if (
+      deferred() ||
       !(await isMappedDriveClassificationVerified(commonDir)) ||
       isRepoPackRepackActive(commonDir) ||
       deferred()
@@ -148,34 +142,16 @@ export async function repackRepoPacks(
     if ((await hasRepoAlternates(commonDir)) || (await hasShallowFile(commonDir))) {
       return outcome('protected')
     }
-    let configOutput = ''
-    let originConfigPaths: string[] = []
-    try {
-      const { stdout } = await gitExecFileAsync(
-        [
-          '--git-dir',
-          pinnedGitDir,
-          'config',
-          '--show-origin',
-          '--get-regexp',
-          '-z',
-          REPACK_CONFIG_PROBE_REGEXP
-        ],
-        { ...gitOptions, env: configProbeEnv }
-      )
-      const parsed = parseRepackConfigWithOrigins(stdout, args.repoPath)
-      configOutput = parsed.configOutput
-      originConfigPaths = parsed.originConfigPaths
-    } catch (error) {
-      if (!isUnsetGitConfigError(error)) {
-        throw error
-      }
-    }
+    const { guards, originConfigPaths } = await probeRepackConfigAndOrigins({
+      repoPath: args.repoPath,
+      pinnedGitDir,
+      env: offlineEnv,
+      signal
+    })
     const store = await readRepackStoreSnapshot(commonDir, hostGitDir, originConfigPaths)
     if (!store) {
       return outcome('deferred')
     }
-    const guards = parseRepackConfigGuards(configOutput)
     if (guards.optedOut) {
       return outcome('opted_out')
     }
@@ -219,6 +195,12 @@ export async function repackRepoPacks(
     }
     if (probe.eligiblePackCountFloor < PACK_REPACK_THRESHOLD) {
       return outcome('below_threshold')
+    }
+    if (args.severeOnly) {
+      if (probe.eligiblePackCountExact < PACK_REPACK_SEVERE_THRESHOLD) {
+        return outcome('deferred')
+      }
+      span.setAttribute('git.pack_repack_severe_fallback', true)
     }
     const startedAt = Date.now()
     const runResult = await runAdmittedGeometricRepack({

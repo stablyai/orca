@@ -1044,7 +1044,7 @@
       "description": "Choose how chats look and behave.",
       "names": {
         "title": "Chat names",
-        "description": "New chats use their first message as a title. Set a custom naming recipe in Advanced to generate names automatically.",
+        "description": "New chats use their first message as a title. To generate names automatically, turn on “Generate chat titles with Antigravity” for Antigravity chats, or set a custom naming recipe in Advanced.",
         "enable": "Name chats automatically",
         "recipe": "Chat name",
         "useChatAgent": "Use chat agent",
@@ -2258,7 +2258,10 @@
         "signedOut": "Signed out of Orca",
         "signInChanged": "Orca sign-in changed",
         "updateNeeded": "Update Orca on {{host}} to manage its bots here",
-        "offline": "Can’t reach {{host}}"
+        "offline": "Can’t reach {{host}}",
+        "relayedWslUpdateNeeded": "Update Orca in this WSL host on {{machine}} to manage its bots here",
+        "relayedWslStopped": "This WSL host is stopped. Start it in Orca on {{machine}} to manage its bots here",
+        "relayedWslIdle": "This WSL host is asleep on {{machine}}. Wake it, or open one of its workspaces, to manage its bots here"
       },
       "connectorsOnHost": "Where people can reach the bots on {{host}}.",
       "enableOnHost": "Enable bots on {{host}}",
@@ -2793,6 +2796,12 @@
         "on": "On in this folder",
         "add": "Add a server for this folder",
         "files": "From this folder’s files"
+      },
+      "search": {
+        "mcp": "mcp",
+        "protocol": "model context protocol",
+        "tools": "tools",
+        "servers": "servers"
       }
     },
     "pairedServerAccess": {
@@ -11497,7 +11506,8 @@
             "error": "Host connection needs attention",
             "provisioning": "VM is still provisioning",
             "suspended": "Resume this VM to set up projects",
-            "waking": "VM is waking"
+            "waking": "VM is waking",
+            "asleepWsl": "This WSL host is asleep. Wake it to set up projects."
           }
         },
         "RepositorySourceControlAiActionRows": {
@@ -14723,7 +14733,8 @@
           "description": "Check and update paired Orca servers from this client.",
           "serverCountOne": "1 paired server",
           "fdd271abf0": "Remote Orca servers",
-          "newerCount": "{{value0}} newer than this app"
+          "newerCount": "{{value0}} newer than this app",
+          "olderCount": "{{value0}} older than this app"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Version unavailable",
@@ -14768,7 +14779,8 @@
           "disabledByHostPolicyHelp": "Remote updates are off: this server’s administrator turned off Orca updates.",
           "devBuildHelp": "Remote updates are off: this server runs a development build. Update it from its source checkout.",
           "legacyHelp": "Remote updates are unavailable for this server. Update Orca on the server host.",
-          "managedOverSshRowMenuHelp": "This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu."
+          "managedOverSshRowMenuHelp": "This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu.",
+          "olderThanClient": "Older than this app"
         },
         "BrowserLinkRoutingSetting": {
           "description": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages and {{shortcut}} always use your system browser.",
@@ -17572,6 +17584,7 @@
                   "blockedPushFirst": "Push first",
                   "blockedForcePushFirst": "Force Push first",
                   "blockedSyncFirst": "Sync first",
+                  "blockedPullFirst": "Pull first",
                   "blockedUnsupportedProvider": "Unsupported provider",
                   "blockedExistingReview": "A {{reviewLabel}} already exists",
                   "blockedForkHeadUnsupported": "Fork head unsupported",
@@ -21768,7 +21781,8 @@
         "unavailableCount_one": "{{count}} unavailable",
         "statusProvisioning": "provisioning",
         "statusSuspended": "suspended",
-        "statusWaking": "waking"
+        "statusWaking": "waking",
+        "statusAsleep": "asleep"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "Double-tap {{value0}}"
@@ -26796,6 +26810,8 @@
       "noUpstream": "publish this branch before creating a {{reviewLabel}}.",
       "needsPush": "push this branch before creating a {{reviewLabel}}.",
       "needsSync": "sync this branch before creating a {{reviewLabel}}.",
+      "needsForcePush": "force push your rebased branch first, then create the {{reviewLabel}}.",
+      "needsPull": "pull the latest commits first, then create the {{reviewLabel}}.",
       "refreshStatus": "refresh source control status and try again.",
       "namedBaseNotOnRemote": "the base branch \"{{base}}\" hasn't been pushed to the remote. Choose a pushed base or push it first.",
       "baseNotOnRemote": "the base branch hasn't been pushed to the remote. Choose a pushed base or push it first.",
@@ -29341,7 +29357,8 @@
       "setupFailed": "Setup failed",
       "provisioning": "Provisioning",
       "suspended": "Suspended",
-      "waking": "Waking"
+      "waking": "Waking",
+      "asleep": "Asleep"
     },
     "compat": {
       "compatible": "Runtime client and server are compatible.",
@@ -31059,7 +31076,8 @@
       "howToAsk": "How to ask",
       "titleSeparator": " · ",
       "removeFrom": "Remove from {{place}}…",
-      "actions": "{{name}} actions"
+      "actions": "{{name}} actions",
+      "reconnecting": "Reconnecting…"
     },
     "webhooks": {
       "hookCount": "{{count}} hooks",
@@ -33848,7 +33866,8 @@
         "copyLink": "Copy link",
         "getNewCode": "Get a new code",
         "linkExpired": "Link expired.",
-        "waitingCountdown": "Waiting for scan · expires in {{time}}"
+        "waitingCountdown": "Waiting for scan · expires in {{time}}",
+        "updateCredentialsTitle": "Update {{service}} credentials"
       },
       "service": {
         "feishu": "Feishu",
@@ -33869,7 +33888,10 @@
         "connect": "Connect",
         "copyPairingCode": "Copy pairing message",
         "appIdPlaceholder": "cli_…",
-        "pairingPrompt": "Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app."
+        "pairingPrompt": "Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.",
+        "updateStorageNote": "Stored on {{host}}. Never sent to Orca Cloud.",
+        "saveAndReconnect": "Save & reconnect",
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong>, then paste the new <strong>App Secret</strong> below. To use a different app, remove this connector and set it up again."
       },
       "manualFinish": {
         "title": "Finish in {{service}}",
@@ -33925,7 +33947,10 @@
         "checkFailed": "Could not check {{service}} approval status.",
         "diagnosticsFailed": "Could not export {{service}} diagnostics.",
         "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard",
-        "removeFailed": "Could not remove {{service}}. Try again."
+        "removeFailed": "Could not remove {{service}}. Try again.",
+        "updateCredentials": "Update credentials",
+        "failedDetail": "{{service}} rejected the saved credentials. The app may have been deleted or its App Secret changed.",
+        "disconnectedRetrying": "Disconnected, retrying"
       }
     },
     "toolOauth": {
@@ -34559,7 +34584,12 @@
   "hosts": {
     "relayedWsl": {
       "label": "{{distro}} on {{machine}}",
-      "needsUpdate": "Update Orca on {{distro}} to open its projects here"
+      "needsUpdate": "Update Orca on {{distro}} to open its projects here",
+      "asleep": "Asleep on {{machine}}",
+      "asleepShort": "Asleep",
+      "wake": "Wake",
+      "wakeFailed": "Couldn’t wake {{distro}} on {{machine}}. Check it in Orca on {{machine}}.",
+      "stopped": "Stopped. Start it in Orca on {{machine}}"
     }
   },
   "shell": {

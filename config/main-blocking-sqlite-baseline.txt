@@ -24,7 +24,7 @@
 12 src/main/native-chat/agent-session-journal/durable-rows/journal-row-table.ts
 18 src/main/native-chat/agent-session-journal/history-import/journal-pi-active-branch.ts
 6 src/main/native-chat/agent-session-journal/journal-domain-import-discard.ts
-12 src/main/native-chat/agent-session-journal/journal-domain-maintenance.ts
+10 src/main/native-chat/agent-session-journal/journal-domain-maintenance.ts
 20 src/main/native-chat/agent-session-journal/journal-forgotten-chats.ts
 15 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format.ts
 5 src/main/native-chat/agent-session-journal/queued-messages/queued-message-schema.ts

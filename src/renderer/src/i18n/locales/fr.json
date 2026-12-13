@@ -666,7 +666,7 @@
       "description": "Choisissez l’apparence et le comportement des chats.",
       "names": {
         "title": "Noms des chats",
-        "description": "Utilisez l’agent de chaque chat pour le nommer à partir de son premier message. Choisissez un autre agent dans Avancé. En attendant un nom, le chat affiche son premier message.",
+        "description": "Les nouveaux chats utilisent leur premier message comme titre. Pour générer des noms automatiquement, activez « Générer les titres des chats avec Antigravity » pour les chats Antigravity ou définissez une recette de nommage personnalisée dans Avancé.",
         "enable": "Nommer automatiquement les chats",
         "recipe": "Nom du chat",
         "useChatAgent": "Utiliser l’agent du chat",
@@ -1754,7 +1754,10 @@
         "signedOut": "Déconnecté d’Orca",
         "signInChanged": "La connexion Orca a changé",
         "updateNeeded": "Mettez à jour Orca sur {{host}} pour gérer ses bots ici",
-        "offline": "Impossible de joindre {{host}}"
+        "offline": "Impossible de joindre {{host}}",
+        "relayedWslUpdateNeeded": "Mettez à jour Orca dans cet hôte WSL sur {{machine}} pour gérer ses bots ici",
+        "relayedWslStopped": "Cet hôte WSL est arrêté. Démarrez-le dans Orca sur {{machine}} pour gérer ses bots ici",
+        "relayedWslIdle": "Cet hôte WSL est en veille sur {{machine}}. Réveillez-le, ou ouvrez l’un de ses espaces de travail, pour gérer ses bots ici"
       },
       "connectorsOnHost": "Où l’on peut joindre les bots sur {{host}}.",
       "enableOnHost": "Activer les bots sur {{host}}",
@@ -2051,7 +2054,7 @@
       "browse": "Parcourir les paramètres",
       "skip": "Aller au contenu des paramètres",
       "accounts": {
-        "description": "Changement de compte et suivi de l'utilisation facultatifs pour Claude, Codex, Antigravity, OpenCode Go, MiniMax et Grok."
+        "description": "Changement de compte et suivi de l'utilisation facultatifs pour Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax et Grok."
       }
     },
     "general": {
@@ -2459,6 +2462,12 @@
         "on": "Activés dans ce dossier",
         "add": "Ajouter un serveur pour ce dossier",
         "files": "Issus des fichiers de ce dossier"
+      },
+      "search": {
+        "mcp": "mcp",
+        "protocol": "protocole de contexte de modèle",
+        "tools": "outils",
+        "servers": "serveurs"
       }
     },
     "pairedServerAccess": {
@@ -6888,10 +6897,10 @@
             "cd9d7b40ff": "Redémarrer {{value0}} sessions",
             "6cd6650b4c": "Redémarrer la session",
             "25d8bbde69": "Utilisation de la réinitialisation…",
-            "e159fc1fd7": "Réinitialiser maintenant",
-            "972a1ff497": "Réinitialiser les limites Codex ?",
-            "6d1042aa6f": "Cela consomme un crédit de réinitialisation de limite de débit Codex pour le compte actif et réinitialise immédiatement toute fenêtre d'utilisation éligible.",
-            "confirmHostReset": "Cette action utilise un crédit de réinitialisation des limites Codex pour {{account}} sur {{host}} et réinitialise immédiatement toutes les fenêtres d'utilisation éligibles.",
+            "e159fc1fd7": "Utiliser une réinitialisation",
+            "972a1ff497": "Réinitialiser la limite de Codex ?",
+            "6d1042aa6f": "Cette action utilise un crédit de réinitialisation de la limite de débit de Codex pour le compte actif et réinitialise immédiatement sa limite d’utilisation actuelle.",
+            "confirmHostReset": "Cette action utilise un crédit de réinitialisation de la limite de débit de Codex pour {{account}} sur {{host}} et réinitialise immédiatement sa limite d’utilisation actuelle.",
             "f077f586db": "Ne plus demander",
             "c0e972d726": "Annuler",
             "3bbf140864": "Utilisation MiniMax",
@@ -10887,7 +10896,7 @@
           "b900cd6282": "Aucune configuration MCP trouvée. Ajoutez une configuration d'espace de travail vide si vous voulez que ce dépôt définisse ses propres serveurs MCP.",
           "f34c152dc0": "Actualiser les configurations MCP",
           "6bac9ddfc6": "Les dépôts SSH sont lus via le système de fichiers distant. La création de starters est limitée à la configuration racine de l'espace de travail.",
-          "96f5609b04": "Inspectez les définitions de serveurs MCP utilisables par les agents travaillant dans ce dépôt.",
+          "96f5609b04": "Inspectez les définitions de serveurs MCP utilisables par les agents travaillant dans ce projet.",
           "9ee215caf6": ".mcp.json",
           "1f3665e35a": "Configuration MCP créée",
           "82436439eb": "Ajouter une configuration MCP",
@@ -11264,7 +11273,7 @@
           "lucideDescription": "Icône {{label}} avec la couleur du dépôt",
           "defaultIcon": "Par défaut",
           "cc76342291": "Utiliser l'avatar GitHub",
-          "43bf3709dd": "Icône du dépôt",
+          "43bf3709dd": "Icône du projet",
           "autoColor": "Couleur automatique (distincte des autres projets)",
           "lettersDescription": "Lettres « {{text}} »"
         },
@@ -11313,7 +11322,8 @@
             "error": "La connexion à l'hôte requiert votre attention",
             "provisioning": "La VM est encore en cours de provisionnement",
             "suspended": "Reprenez cette VM pour configurer des projets",
-            "waking": "Réveil de la VM"
+            "waking": "Réveil de la VM",
+            "asleepWsl": "Cet hôte WSL est en veille. Réveillez-le pour configurer des projets."
           }
         },
         "RepositorySourceControlAiActionRows": {
@@ -13505,7 +13515,7 @@
             "githubAccountKeyword": "compte github",
             "ghAccount": "compte gh",
             "login": "se connecter",
-            "token": "token",
+            "token": "jeton",
             "waitForSetupBeforeAgent": "attendez la configuration avant de démarrer l'agent",
             "external": "externe",
             "visibility": "visibilité",
@@ -14540,7 +14550,8 @@
           "description": "Vérifiez et mettez à jour les serveurs Orca jumelés depuis ce client.",
           "serverCountOne": "1 serveur jumelé",
           "fdd271abf0": "Serveurs Orca distants",
-          "newerCount": "Serveurs plus récents que cette application : {{value0}}"
+          "newerCount": "Serveurs plus récents que cette application : {{value0}}",
+          "olderCount": "Serveurs plus anciens que cette application : {{value0}}"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Version indisponible",
@@ -14584,6 +14595,7 @@
           "devBuildHelp": "Les mises à jour à distance sont désactivées : ce serveur exécute une version de développement. Mettez-la à jour depuis son dépôt source.",
           "legacyHelp": "Les mises à jour à distance ne sont pas disponibles pour ce serveur. Mettez Orca à jour sur le serveur.",
           "managedOverSshRowMenuHelp": "Ce client de bureau met à jour ce serveur via SSH. Dans « Serveurs Orca distants », choisissez « Mettre à jour Orca sur cet hôte » dans le menu ⋯ du serveur.",
+          "olderThanClient": "Plus ancien que cette application",
           "pinnedUpdateUnsupportedHelp": "Les mises à jour à distance sont désactivées : ce serveur est trop ancien pour appliquer la politique de mise à jour de votre équipe. Mettez Orca à jour manuellement sur le serveur une seule fois pour activer les mises à jour automatiques.",
           "updatesDisabledByPolicyHelp": "Les mises à jour à distance sont désactivées : votre équipe a désactivé les mises à jour d’Orca."
         },
@@ -16802,8 +16814,8 @@
             "5acbcedc1a": "Créer {{value0}}",
             "aaf1451654": "Créer un brouillon de {{value0}}",
             "26511c22b4": "Création...",
-            "d7ae61269b": "Committé sur la branche",
-            "48a003c1b1": "Modifications stagées",
+            "d7ae61269b": "Committées",
+            "48a003c1b1": "Stagées",
             "d4ef4bafc5": "Modifications",
             "9339382454": "Déstager tout",
             "24d2598eff": "Stager tout",
@@ -17532,6 +17544,7 @@
                   "blockedPushFirst": "Poussez d'abord",
                   "blockedForcePushFirst": "Faites d'abord un force push",
                   "blockedSyncFirst": "Synchronisez d'abord",
+                  "blockedPullFirst": "Faites d'abord un pull",
                   "blockedUnsupportedProvider": "Fournisseur non pris en charge",
                   "blockedExistingReview": "Une {{reviewLabel}} existe déjà",
                   "blockedForkHeadUnsupported": "Head de fork non pris en charge",
@@ -19262,7 +19275,7 @@
           "21783df79f": "Réduire l'arborescence des fichiers",
           "481e63ca52": "Fichiers",
           "resizeFileTree": "Redimensionner l'arborescence des fichiers",
-          "39b6b9e4e4": "Committé sur la branche"
+          "39b6b9e4e4": "Committées"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "Effacer les notes",
@@ -21700,7 +21713,8 @@
         "statusConnectionIssue": "problème de connexion",
         "statusDisconnected": "déconnecté",
         "hostStatus": "{{host}} {{status}}",
-        "availabilityTitle": "Disponibilité : {{hosts}}"
+        "availabilityTitle": "Disponibilité : {{hosts}}",
+        "statusAsleep": "en veille"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "Appuyez deux fois sur {{value0}}"
@@ -22302,10 +22316,10 @@
         }
       },
       "agent-workspace-trust-decision": {
-        "trust-repository": "Faire confiance au dépôt",
+        "trust-repository": "Faire confiance au projet",
         "let-agents-ask": "Laisser les agents demander",
         "setting-title": "Confiance des dossiers pour les agents",
-        "setting-description": "Indique si les agents lancés par Orca dans les worktrees de ce dépôt ignorent leur question « Do you trust this folder? » et chargent tout de suite les paramètres et hooks d'agent du projet.",
+        "setting-description": "Indique si les agents lancés par Orca dans les espaces de travail de ce projet ignorent leur question « Do you trust this folder? » et chargent tout de suite les paramètres et hooks d'agent du projet.",
         "setting-global-off": "La confiance des dossiers est désactivée dans les paramètres Agents : les agents posent donc toujours la question.",
         "keyword-trust": "confiance",
         "keyword-hooks": "hooks"
@@ -24191,7 +24205,7 @@
         "account": "Compte utilisé par ce chat",
         "retry": "Réessayer",
         "resetFailed": "Impossible de réinitialiser les limites de Codex. Réessayez.",
-        "confirmReset": "Cela utilise un crédit de réinitialisation des limites de débit Codex pour {{account}} et réinitialise immédiatement toutes les fenêtres d’utilisation éligibles.",
+        "confirmReset": "Cette action utilise un crédit de réinitialisation de la limite de débit de Codex pour {{account}} et réinitialise immédiatement sa limite d’utilisation actuelle.",
         "sharedAccount": "Compte partagé actuel",
         "outcome": {
           "reset": "Les limites de Codex ont été réinitialisées.",
@@ -27260,6 +27274,8 @@
       "noUpstream": "publiez cette branche avant de créer une {{reviewLabel}}.",
       "needsPush": "poussez cette branche avant de créer une {{reviewLabel}}.",
       "needsSync": "synchronisez cette branche avant de créer une {{reviewLabel}}.",
+      "needsForcePush": "faites d'abord un force push de votre branche rebasée, puis créez la {{reviewLabel}}.",
+      "needsPull": "faites d'abord un pull des derniers commits, puis créez la {{reviewLabel}}.",
       "refreshStatus": "actualisez l'état du contrôle de code source et réessayez.",
       "namedBaseNotOnRemote": "la branche de base « {{base}} » n'a pas été poussée vers le dépôt distant. Choisissez une base déjà poussée ou poussez-la d'abord.",
       "baseNotOnRemote": "la branche de base n'a pas été poussée vers le dépôt distant. Choisissez une base déjà poussée ou poussez-la d'abord.",
@@ -29600,7 +29616,8 @@
       "setupFailed": "Échec de la configuration",
       "provisioning": "Provisionnement",
       "suspended": "Suspendu",
-      "waking": "Réveil"
+      "waking": "Réveil",
+      "asleep": "En veille"
     },
     "compat": {
       "compatible": "Le client et le serveur d’exécution sont compatibles.",
@@ -32521,7 +32538,8 @@
       "howToAsk": "Comment demander",
       "titleSeparator": " · ",
       "removeFrom": "Retirer de {{place}}…",
-      "actions": "Actions pour {{name}}"
+      "actions": "Actions pour {{name}}",
+      "reconnecting": "Reconnexion…"
     },
     "webhooks": {
       "hookCount": "{{count}} hooks",
@@ -34476,7 +34494,11 @@
         "connectBotTitle": "Connecter {{name}} à {{service}}",
         "scanLead": "Scannez avec l’application {{service}} ou ouvrez dans votre navigateur.",
         "waitingShort": "En attente du scan…",
-        "copyLink": "Copier le lien"
+        "copyLink": "Copier le lien",
+        "getNewCode": "Obtenir un nouveau code",
+        "linkExpired": "Lien expiré.",
+        "waitingCountdown": "En attente du scan · expire dans {{time}}",
+        "updateCredentialsTitle": "Mettre à jour les identifiants {{service}}"
       },
       "service": {
         "feishu": "Feishu",
@@ -34497,7 +34519,10 @@
         "connect": "Connecter",
         "copyPairingCode": "Copier le message d’appairage",
         "appIdPlaceholder": "cli_…",
-        "pairingPrompt": "Envoyez ce message en message privé à {{name}} dans {{service}} afin qu’Orca sache que vous êtes propriétaire de l’application."
+        "pairingPrompt": "Envoyez ce message en message privé à {{name}} dans {{service}} afin qu’Orca sache que vous êtes propriétaire de l’application.",
+        "updateStorageNote": "Stocké sur {{host}}. Jamais envoyé à Orca Cloud.",
+        "saveAndReconnect": "Enregistrer et reconnecter",
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong>, puis collez le nouvel <strong>App Secret</strong> ci-dessous. Pour utiliser une autre application, supprimez ce connecteur et configurez-le à nouveau."
       },
       "manualFinish": {
         "title": "Terminer dans {{service}}",
@@ -34522,7 +34547,9 @@
       "error": {
         "generic": "Impossible de se connecter à {{service}}. Réessayez ou configurez manuellement.",
         "invalidCredentials": "Ces identifiants n’ont pas été acceptés par {{service}}. Vérifiez l’App ID, l’App Secret et la région.",
-        "denied": "La connexion a été annulée dans {{service}}. Scannez à nouveau ou configurez manuellement."
+        "denied": "La connexion a été annulée dans {{service}}. Scannez à nouveau ou configurez manuellement.",
+        "qrDenied": "La connexion a été annulée dans {{service}}.",
+        "qrGeneric": "Impossible de se connecter à {{service}}."
       },
       "whoCanAsk": {
         "searchIn": "Rechercher des personnes dans {{org}}",
@@ -34551,7 +34578,10 @@
         "checkFailed": "Impossible de vérifier l’état d’approbation de {{service}}.",
         "diagnosticsFailed": "Impossible d’exporter les diagnostics {{service}}.",
         "diagnosticsCopyFailed": "Impossible de copier les diagnostics dans le presse-papiers",
-        "removeFailed": "Impossible de retirer {{service}}. Réessayez."
+        "removeFailed": "Impossible de retirer {{service}}. Réessayez.",
+        "updateCredentials": "Mettre à jour les identifiants",
+        "failedDetail": "{{service}} a refusé les identifiants enregistrés. L’application a peut-être été supprimée ou son App Secret a changé.",
+        "disconnectedRetrying": "Déconnecté, nouvelle tentative"
       }
     },
     "toolOauth": {
@@ -35138,7 +35168,12 @@
   "hosts": {
     "relayedWsl": {
       "label": "{{distro}} sur {{machine}}",
-      "needsUpdate": "Mettez Orca à jour sur {{distro}} pour ouvrir ses projets ici"
+      "needsUpdate": "Mettez Orca à jour sur {{distro}} pour ouvrir ses projets ici",
+      "asleep": "En veille sur {{machine}}",
+      "asleepShort": "En veille",
+      "wake": "Réveiller",
+      "wakeFailed": "Impossible de réveiller {{distro}} sur {{machine}}. Vérifiez-le dans Orca sur {{machine}}.",
+      "stopped": "Arrêté. Démarrez-le dans Orca sur {{machine}}"
     }
   },
   "shell": {
@@ -35224,5 +35259,13 @@
       "updateFromHostComputer": "Mettez à jour cet hôte WSL depuis Orca sur l'ordinateur où il s'exécute.",
       "machineCantReach": "{{machine}} ne peut pas joindre cet hôte WSL pour le moment. S'il est arrêté, démarrez-le dans Orca sur {{machine}}, puis réessayez."
     }
+  },
+  "installedBundleReplaced": {
+    "title": "Orca a été mis à jour sur le disque",
+    "message": "Orca a été mis à jour sur cet ordinateur pendant son exécution.",
+    "detailWithVersions": "La version {{installedVersion}} est désormais installée, mais cette fenêtre exécute encore {{runningVersion}}. Tant qu’Orca ne redémarre pas, certains panneaux et fichiers peuvent ne pas s’ouvrir.",
+    "detail": "Les fichiers installés ne correspondent plus à la version exécutée par cette fenêtre. Tant qu’Orca ne redémarre pas, certains panneaux et fichiers peuvent ne pas s’ouvrir.",
+    "restart": "Redémarrer Orca",
+    "later": "Plus tard"
   }
 }

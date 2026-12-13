@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { withoutTerminalEscapePrefix } from './terminal-escape-prefix'
+import {
+  withoutLeadingTerminalEscapes,
+  withoutTerminalEscapePrefix
+} from './terminal-escape-prefix'
 
 const RECORD = '{"id":1}'
 
@@ -32,5 +35,18 @@ describe('withoutTerminalEscapePrefix', () => {
 
     expect(withoutTerminalEscapePrefix(titles + colors + RECORD)).toBe(RECORD)
     expect(withoutTerminalEscapePrefix(megabyte)).toBe(megabyte)
+  })
+})
+
+describe('withoutLeadingTerminalEscapes', () => {
+  it('cuts complete leading escapes before a plain-text listing', () => {
+    expect(withoutLeadingTerminalEscapes('\u001b]0;agent\u0007\u001b[0mgpt-5\n')).toBe('gpt-5\n')
+  })
+
+  it.each([
+    ['an unterminated OSC', '\u001b]0;title gpt-5\n'],
+    ['a CSI cut off at the end', '\u001b[0;']
+  ])('returns the text unchanged with %s', (_name, text) => {
+    expect(withoutLeadingTerminalEscapes(text)).toBe(text)
   })
 })

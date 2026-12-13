@@ -1,13 +1,9 @@
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '../../clipboard/clipboard-text'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
-import type {
-  GitHubProjectSettings,
-  GitHubProjectSummary
-} from '../../../../../shared/github/projects/project-types'
-import { githubProjectIdentityKey } from '../../../../../shared/github/projects/project-identity'
+} from '../../quick-open/quick-open-path-search'
+import { githubProjectIdentityKey, type GitHubProjectIdentity } from './project-identity'
 
 export const GITHUB_PROJECT_PICKER_QUERY_MAX_BYTES = 2 * 1024
 
@@ -18,34 +14,30 @@ export function isGitHubProjectPickerQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-function getProjectKey(
-  project: Pick<GitHubProjectSummary, 'ownerType' | 'owner' | 'number' | 'host'>
-): string {
-  return githubProjectIdentityKey(project)
-}
-
-export function filterGitHubProjectPickerProjects({
+export function filterGitHubProjectPickerProjects<
+  TProject extends GitHubProjectIdentity & { title: string }
+>({
   projects,
   pinned,
   recent,
   query
 }: {
-  projects: readonly GitHubProjectSummary[]
-  pinned: readonly GitHubProjectSettings['pinned'][number][]
-  recent: readonly GitHubProjectSettings['recent'][number][]
+  projects: readonly TProject[]
+  pinned: readonly GitHubProjectIdentity[]
+  recent: readonly GitHubProjectIdentity[]
   query: string
-}): GitHubProjectSummary[] {
+}): TProject[] {
   if (isGitHubProjectPickerQueryTooLarge(query)) {
     return []
   }
   const trimmedQuery = query.trim()
 
-  const pinnedKeys = new Set(pinned.map(getProjectKey))
-  const recentKeys = new Set(recent.map(getProjectKey))
+  const pinnedKeys = new Set(pinned.map(githubProjectIdentityKey))
+  const recentKeys = new Set(recent.map(githubProjectIdentityKey))
   const composedQuery = toComposedSearchQuery(trimmedQuery)
 
   return projects.filter((project) => {
-    const key = getProjectKey(project)
+    const key = githubProjectIdentityKey(project)
     if (pinnedKeys.has(key) || recentKeys.has(key)) {
       return false
     }

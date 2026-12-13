@@ -8850,7 +8850,11 @@
         "flagLine": "{{flag}}, строка {{line}}",
         "suggested": "Предложено · {{when}}",
         "memoryIndex": "Его индекс памяти с общими заметками",
-        "flagIn": "{{flag}} в {{where}}"
+        "flagIn": "{{flag}} в {{where}}",
+        "files_one": "{{count}} файл",
+        "files_few": "{{count}} файла",
+        "files_many": "{{count}} файлов",
+        "files_other": "{{count}} файла"
       },
       "notShared": "Нет общего доступа",
       "loadingLinks": "Загрузка общих ссылок…",
