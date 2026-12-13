@@ -1,3 +1,4 @@
+import { VibeTerminalStartupRefusal } from '../mistral-vibe/vibe-worktree-startup'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
 import { getManagedDataAccountService, type ManagedDataAccountService } from './service'
@@ -29,22 +30,42 @@ export function applyManagedDataAccountEnvironment(
   }
   const agent = options.launchAgent ?? getAgentLaunchExecutableName(options.launchCommand)
   const provider =
-    agent === 'opencode' || agent === 'opencode2' ? 'opencode' : agent === 'devin' ? 'devin' : null
+    agent === 'opencode' || agent === 'opencode2'
+      ? 'opencode'
+      : agent === 'devin'
+        ? 'devin'
+        : agent === 'mistral-vibe' ||
+            agent === 'vibe' ||
+            agent === 'vibe-acp' ||
+            agent === 'vibe-app-server'
+          ? 'mistral-vibe'
+          : null
   if (!provider) {
     return
   }
   const selected = managedAccountLaunchEnvironment(service, provider, requestedAccountId)
-  if (!selected.XDG_DATA_HOME) {
+  if (!selected.XDG_DATA_HOME && !selected.VIBE_HOME) {
     if (provider === 'opencode' && requestedAccountId === SYSTEM_DATA_ACCOUNT_RESUME_ID) {
       // Later launch checks can't see the consumed request; a bare marker means the System store.
       environment.ORCA_DATA_ACCOUNT_PROVIDER = provider
     }
     return
   }
+  overlayManagedDataAccountEnvironment(service, environment, provider, selected)
+}
+
+export function overlayManagedDataAccountEnvironment(
+  service: ManagedDataAccountService,
+  environment: Record<string, string>,
+  provider: ManagedDataAccountProvider,
+  selected: Record<string, string>
+): void {
   service.captureOriginalEnvironment(environment, selected)
   Object.assign(environment, selected)
-  environment.ORCA_DATA_ACCOUNT_DATA_HOME = selected.XDG_DATA_HOME
-  environment.ORCA_DATA_ACCOUNT_STATE_HOME = selected.XDG_STATE_HOME
+  environment.ORCA_DATA_ACCOUNT_DATA_HOME = selected.VIBE_HOME ?? selected.XDG_DATA_HOME
+  if (selected.XDG_STATE_HOME) {
+    environment.ORCA_DATA_ACCOUNT_STATE_HOME = selected.XDG_STATE_HOME
+  }
   environment.ORCA_DATA_ACCOUNT_PROVIDER = provider
   if (provider === 'opencode') {
     // Clear overrides that could bypass the selected profile's credentials.
@@ -53,7 +74,7 @@ export function applyManagedDataAccountEnvironment(
   }
 }
 
-/** A resumed session's owning store wins; a removed owner falls back to the active account. */
+/** Legacy resumes can fall back to the active account after their saved account was removed. */
 export function managedAccountLaunchEnvironment(
   service: Pick<ManagedDataAccountService, 'environmentForAccount' | 'launchEnvironment'>,
   provider: ManagedDataAccountProvider,
@@ -61,6 +82,14 @@ export function managedAccountLaunchEnvironment(
 ): Record<string, string> {
   if (requestedAccountId === SYSTEM_DATA_ACCOUNT_RESUME_ID) {
     return {}
+  }
+  // A verified Vibe terminal launch must still use the account whose catalog admitted its model.
+  if (provider === 'mistral-vibe' && requestedAccountId) {
+    try {
+      return service.environmentForAccount(provider, requestedAccountId)
+    } catch (error) {
+      throw new VibeTerminalStartupRefusal(error instanceof Error ? error.message : String(error))
+    }
   }
   if (requestedAccountId) {
     try {

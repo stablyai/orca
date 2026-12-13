@@ -1,9 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
-import {
-  bindRateLimitWindowListeners,
-  readPersistedCredentialFlags
-} from './service-window-lifecycle'
+import * as windowLifecycle from './service-window-lifecycle'
 import {
   type CodexAccountSelectionTarget,
   normalizeCodexAccountSelectionTarget
@@ -199,7 +196,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       this.syncPollTimer()
       void this.refreshIfWatched({ allowVisibleBootstrap })
     }
-    const detach = bindRateLimitWindowListeners(mainWindow, {
+    const detach = windowLifecycle.bindRateLimitWindowListeners(mainWindow, {
       onFocus: () => onResume(false),
       onVisible: () => onResume(true),
       onPause: () => this.syncPollTimer(),
@@ -294,7 +291,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   async getStateForAccountStream(): Promise<AccountStreamUsage> {
-    const persisted = await readPersistedCredentialFlags()
+    const persisted = await windowLifecycle.readPersistedCredentialFlags()
     this.pruneInactiveClaudeState()
     this.pruneInactiveCodexState()
     return {
@@ -303,6 +300,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         ...this.state,
         antigravity: this.publishedAntigravity(),
         ...persisted,
+        ...this.mistralVibeSnapshot(),
         opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
         grokAuthConfigured: this.grokAuthConfigured,
         cursorAuthConfigured: this.cursorAuthConfigured,

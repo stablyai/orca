@@ -3,6 +3,10 @@ type OriginalManagedDataAccountEnv = {
   XDG_STATE_HOME: string | null
   OPENCODE_AUTH_CONTENT: string | null
   OPENCODE_DB: string | null
+  VIBE_HOME?: string | null
+  VIBE_TOKEN_STORE?: string | null
+  VIBE_TEST_DISABLE_KEYRING?: string | null
+  MISTRAL_API_KEY?: '' | null
   inlineAuthReference?: string
 }
 
@@ -35,11 +39,28 @@ function parseOriginalEnvironment(value: unknown): OriginalManagedDataAccountEnv
   if (ref !== undefined && (typeof ref !== 'string' || !UUID_RE.test(ref))) {
     return undefined
   }
+  if (
+    (record.VIBE_HOME !== undefined && !isNullableString(record.VIBE_HOME)) ||
+    (record.VIBE_TOKEN_STORE !== undefined && !isNullableString(record.VIBE_TOKEN_STORE)) ||
+    (record.VIBE_TEST_DISABLE_KEYRING !== undefined &&
+      !isNullableString(record.VIBE_TEST_DISABLE_KEYRING)) ||
+    (record.MISTRAL_API_KEY !== undefined &&
+      record.MISTRAL_API_KEY !== null &&
+      record.MISTRAL_API_KEY !== '')
+  ) {
+    return undefined
+  }
   return {
     XDG_DATA_HOME: record.XDG_DATA_HOME,
     XDG_STATE_HOME: record.XDG_STATE_HOME,
     OPENCODE_AUTH_CONTENT: record.OPENCODE_AUTH_CONTENT,
     OPENCODE_DB: record.OPENCODE_DB,
+    ...(record.VIBE_HOME !== undefined ? { VIBE_HOME: record.VIBE_HOME } : {}),
+    ...(record.VIBE_TOKEN_STORE !== undefined ? { VIBE_TOKEN_STORE: record.VIBE_TOKEN_STORE } : {}),
+    ...(record.VIBE_TEST_DISABLE_KEYRING !== undefined
+      ? { VIBE_TEST_DISABLE_KEYRING: record.VIBE_TEST_DISABLE_KEYRING }
+      : {}),
+    ...(record.MISTRAL_API_KEY !== undefined ? { MISTRAL_API_KEY: record.MISTRAL_API_KEY } : {}),
     ...(ref !== undefined ? { inlineAuthReference: ref } : {})
   }
 }
@@ -48,7 +69,11 @@ export const MANAGED_DATA_ACCOUNT_BASELINE_ENV_KEYS = [
   'XDG_DATA_HOME',
   'XDG_STATE_HOME',
   'OPENCODE_AUTH_CONTENT',
-  'OPENCODE_DB'
+  'OPENCODE_DB',
+  'VIBE_HOME',
+  'VIBE_TOKEN_STORE',
+  'VIBE_TEST_DISABLE_KEYRING',
+  'MISTRAL_API_KEY'
 ] as const
 
 export function captureManagedDataAccountOriginalEnvironment(
@@ -60,6 +85,7 @@ export function captureManagedDataAccountOriginalEnvironment(
       MANAGED_DATA_ACCOUNT_BASELINE_ENV_KEYS.map((key) => [key, environment[key] ?? null])
     ),
     OPENCODE_AUTH_CONTENT: environment.OPENCODE_AUTH_CONTENT === '' ? '' : null,
+    MISTRAL_API_KEY: environment.MISTRAL_API_KEY === '' ? '' : null,
     ...(inlineAuthReference ? { inlineAuthReference } : {})
   })
 }
@@ -78,7 +104,12 @@ export function restoreManagedDataAccountEnvironment(
     }
     return
   }
-  if (provider !== undefined && provider !== 'opencode' && provider !== 'devin') {
+  if (
+    provider !== undefined &&
+    provider !== 'opencode' &&
+    provider !== 'devin' &&
+    provider !== 'mistral-vibe'
+  ) {
     return
   }
   let original: OriginalManagedDataAccountEnv | undefined
@@ -94,6 +125,7 @@ export function restoreManagedDataAccountEnvironment(
     environment.XDG_DATA_HOME === dataHome &&
     environment.ORCA_DATA_ACCOUNT_STATE_HOME !== undefined &&
     environment.XDG_STATE_HOME === environment.ORCA_DATA_ACCOUNT_STATE_HOME
+  const ownsVibe = provider === 'mistral-vibe' && environment.VIBE_HOME === dataHome
   const inlineAuth =
     ownsOpenCode && environment.OPENCODE_AUTH_CONTENT === '' && original?.inlineAuthReference
       ? resolveInlineAuth?.(original.inlineAuthReference)
@@ -105,15 +137,28 @@ export function restoreManagedDataAccountEnvironment(
     if (ownedValue === undefined || environment[key] !== ownedValue) {
       return
     }
-    const value = key === 'OPENCODE_AUTH_CONTENT' ? inlineAuth : original?.[key]
+    const value =
+      key === 'OPENCODE_AUTH_CONTENT'
+        ? inlineAuth
+        : key === 'MISTRAL_API_KEY' && ownsVibe && original?.inlineAuthReference
+          ? resolveInlineAuth?.(original.inlineAuthReference)
+          : original?.[key]
     if (typeof value === 'string') {
       environment[key] = value
     } else {
       delete environment[key]
     }
   }
-  restore('XDG_DATA_HOME', dataHome)
-  restore('XDG_STATE_HOME', environment.ORCA_DATA_ACCOUNT_STATE_HOME)
+  if (ownsVibe) {
+    restore('VIBE_HOME', dataHome)
+    restore('VIBE_TOKEN_STORE', 'file')
+    restore('VIBE_TEST_DISABLE_KEYRING', '1')
+    restore('MISTRAL_API_KEY', '')
+  }
+  if (provider !== 'mistral-vibe') {
+    restore('XDG_DATA_HOME', dataHome)
+    restore('XDG_STATE_HOME', environment.ORCA_DATA_ACCOUNT_STATE_HOME)
+  }
   if (ownsOpenCode) {
     restore('OPENCODE_AUTH_CONTENT', '')
     restore('OPENCODE_DB', 'opencode.db')

@@ -16,6 +16,7 @@ import type { AcpToolTimeline } from './acp-tool-timeline'
 import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
 import { hasStructuredPlanSteps, translateStructuredAcpPlanUpdate } from './acp-plan-update'
 import { ACP_ANONYMOUS_TEXT_STREAM, acpNamedTextKey } from './acp-turn-messages'
+import { acpMessageSnapshot } from './acp-message-snapshot'
 
 /** Updates that prove the planner advanced past a still-running execute call in the same turn. */
 function advancesPastRunningExecute(update: SessionUpdate, dialect: AcpDialect): boolean {
@@ -180,6 +181,10 @@ export function acpSessionUpdate(
     case 'agent_message_chunk':
     case 'agent_thought_chunk': {
       const channel = update.sessionUpdate === 'agent_thought_chunk' ? 'reasoning' : 'assistant'
+      const snapshot = context.dialect.messageSnapshots && acpMessageSnapshot(update)
+      if (snapshot) {
+        return [...prefix, { ...snapshot, ...join }]
+      }
       const body: ProviderTimelineEvent =
         update.content.type === 'text'
           ? {

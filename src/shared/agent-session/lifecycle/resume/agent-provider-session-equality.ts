@@ -2,11 +2,11 @@ import type { AgentProviderSessionMetadata } from '../agent-session-resume'
 
 /** Agents whose transcript file, not only the session id, names the conversation they resume. */
 export function providerSessionLocatorIdentifies(agent: string | undefined): boolean {
-  return agent === 'pi' || agent === 'prime-agent'
+  return agent === 'pi' || agent === 'prime-agent' || agent === 'mistral-vibe'
 }
 
 /** Compare the provider-owned values that identify the CLI resume target.
- *  Pi-family transcript resumes use file identity; other agents use provider ids. */
+ *  Vibe can have copies of one session in different account stores. */
 export function agentProviderSessionsEqual(
   agent: string | undefined,
   left: AgentProviderSessionMetadata | undefined,

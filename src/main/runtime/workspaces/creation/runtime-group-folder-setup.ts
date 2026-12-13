@@ -23,6 +23,8 @@ import {
 import { resolveManagedWorktreeCreateStartup } from '../startup/managed-worktree-create-startup'
 import { waitForStructuredSetup } from '../../rpc/methods/agent-launch/agent-launch-worktree-creation'
 
+import { throwCreatedModelRefusal } from '../startup/worktree-model-startup-refusal'
+
 export type RuntimeGroupFolderCreateInput = FolderWorkspaceCreateInput &
   Pick<
     RuntimeManagedWorktreeCreateArgs,
@@ -55,7 +57,7 @@ export async function prepareGroupFolderCreation(args: {
   workspace: FolderWorkspace
   settings: ReturnType<RuntimeStore['getSettings']>
   ports: RuntimeLocalWorktreeTerminalPorts
-  startupBuilders: Parameters<typeof resolveManagedWorktreeCreateStartup>[2]
+  startupEnvironment: Parameters<typeof resolveManagedWorktreeCreateStartup>[1]
   wait: (handle: string, signal: AbortSignal) => Promise<{ exitCode: number | null }>
 }): Promise<FolderWorkspaceCreateResult> {
   const { input, workspace, group } = args
@@ -116,16 +118,22 @@ export async function prepareGroupFolderCreation(args: {
     observeSetupCompletion: input.agentLaunchMode === 'structured',
     setupOnly: input.agentLaunchMode === 'structured'
   }
-  const built = await resolveManagedWorktreeCreateStartup(
-    request,
-    args.settings.disabledTuiAgents,
-    args.startupBuilders
+  const built = await resolveManagedWorktreeCreateStartup(request, args.startupEnvironment).catch(
+    (error: unknown) => {
+      throwCreatedModelRefusal(
+        folderWorkspaceToWorktree(workspace),
+        error,
+        result.setupTrustMismatch
+      )
+      throw error
+    }
   )
   const started = await startRuntimeLocalWorktreeTerminals({
     request,
     repo: { id: group.id },
     worktree: folderWorkspaceToWorktree(workspace),
     setup: prepared?.setup,
+    setupTrustMismatch: result.setupTrustMismatch,
     startup: built.effectiveStartup,
     startupFollowup: built.effectiveStartupFollowup,
     draftPaste: built.effectiveDraftPaste,

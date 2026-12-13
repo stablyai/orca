@@ -1,4 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { CLAUDE_STRUCTURED_AGENT } from '../../../../claude/structured/claude-structured-agent-definition'
+import { MISTRAL_VIBE_LAUNCH_SPEC } from '../../../../mistral-vibe/mistral-vibe-acp-launch-spec'
+import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
+import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { agentSessionRefusalNotice } from '../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import {
   createQueuedMessageTestRig,
@@ -59,6 +63,44 @@ it.each(['full-access', 'own'])(
     expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
   }
 )
+
+it('keeps the queued Vibe switch on Ask if the outgoing chat widens before dispatch', async () => {
+  rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    hostDeps: {
+      agents: structuredAgentsDeclaringNothing([
+        CLAUDE_STRUCTURED_AGENT,
+        acpStructuredAgentDefinition(MISTRAL_VIBE_LAUNCH_SPEC)
+      ]),
+      isProviderSwitchReleased: () => true,
+      resolveSwitchAccountHome: () =>
+        Promise.resolve({ variable: 'VIBE_HOME', path: '/private-fixture/vibe' })
+    }
+  })
+  const current = rig
+  const setPermission = (permissionMode: string) =>
+    current.store.replaceSessionOptions({
+      sessionId: SESSION,
+      fence: current.store.getConversation(SESSION)!.currentFence,
+      permissionMode,
+      now: 1_700_000_000_000
+    })
+  await setPermission('auto')
+  const working = await current.workingSend()
+  const queued = current.send('Continue on Vibe', 'queue-if-active', {
+    targetSelection: { agent: 'mistral-vibe' }
+  })
+  expect(await queued.result).toMatchObject({ ok: true })
+  await setPermission('full-access')
+  await current.settleAccepted(working, 'running')
+  await eventually(() =>
+    expect(current.store.getRecord(SESSION)).toMatchObject({
+      provider: 'mistral-vibe',
+      permissionMode: 'ask'
+    })
+  )
+})
 
 it("runs each picked card with its own pick's model, never the outgoing agent's", async () => {
   const current = await switchingRig()

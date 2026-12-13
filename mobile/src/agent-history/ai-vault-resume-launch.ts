@@ -70,7 +70,8 @@ export function buildMobileAiVaultResumeLaunch(args: {
   const { providerSession, ...launch } = startup
   return {
     ...launch,
-    ...(startup.launchConfig && isTuiAgent(args.session.agent)
+    ...((startup.launchConfig || args.session.agent === 'mistral-vibe') &&
+    isTuiAgent(args.session.agent)
       ? { launchAgent: args.session.agent }
       : {}),
     ...(providerSession ? { resumeProviderSession: providerSession } : {})

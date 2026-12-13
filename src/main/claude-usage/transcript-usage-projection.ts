@@ -12,7 +12,7 @@ import {
   mergeClaudeDailyAggregates,
   mergeClaudeSessions
 } from './usage-aggregation'
-import { attributeClaudeUsageTurns, type ClaudeUsageWorktreeRef } from './worktree-attribution'
+import { attributeClaudeUsageTurns, type ClaudeUsageWorktreeLookup } from './worktree-attribution'
 import {
   applyTokenCorrection,
   createClaudeUsageTokenCheckpoint,
@@ -21,8 +21,8 @@ import {
 import { buildClaudeUsageProjectionIntegrity } from './transcript-projection-integrity'
 import { isValidDeferredTokenMax, serializeDeferredTokenMaxima } from './deferred-token-maxima'
 
-/** Bump when a change to projected rows needs saved files reparsed (v3: cross-file duplicate maxima). */
-export const CLAUDE_USAGE_PROJECTION_VERSION = 3
+/** Bump when a change to projected rows needs saved files reparsed (v4: unavailable worktree aliases). */
+export const CLAUDE_USAGE_PROJECTION_VERSION = 4
 
 function retainEncounterOrder(
   order: Map<string, string[]>,
@@ -89,7 +89,7 @@ function maxTurnTokens(
 
 export async function projectClaudeUsageScanFile(
   read: ClaudeUsageScanFile,
-  worktreeLookup: Map<string, ClaudeUsageWorktreeRef>,
+  worktreeLookup: ClaudeUsageWorktreeLookup,
   claimKey: (key: string) => boolean,
   previous?: ClaudeUsagePersistedFile,
   deferredMaxima?: ReadonlyMap<string, ClaudeUsageTokenTotals>

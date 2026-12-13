@@ -1,3 +1,4 @@
+import { remapVibeTurnBody } from '../../mistral-vibe/vibe-fork-mapping'
 import { journalForkRowBytes } from './journal-fork-workspace'
 import type Database from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
@@ -193,7 +194,13 @@ export class JournalForkPresentation {
                 rewritten ||= mapped !== id
                 return mapped
               }
-              const body = mapBodyLinks(item.body, rewrite)
+              let body = mapBodyLinks(item.body, rewrite)
+              const mapped =
+                this.input.vibeMapping && remapVibeTurnBody(this.input.vibeMapping, body)
+              if (mapped) {
+                body = mapped
+                rewritten = true
+              }
               const bodyUnchanged = !rewritten
               const identity = parseAgentJournalItemKey(source.mapped)!
               const output: JournalReplacementItem = {

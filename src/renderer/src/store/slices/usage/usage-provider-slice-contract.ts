@@ -18,6 +18,11 @@ import type {
   OpenCodeUsageSnapshot
 } from '../../../../../shared/agent-usage/analytics/opencode-usage-types'
 import type {
+  MistralVibeUsageRange,
+  MistralVibeUsageScope,
+  MistralVibeUsageSnapshot
+} from '../../../../../shared/agent-usage/analytics/mistral-vibe-usage-types'
+import type {
   MuseUsageRange,
   MuseUsageScope,
   MuseUsageSnapshot
@@ -100,3 +105,14 @@ export type ClaudeUsageSlice = ProviderUsageSlice<'claude', 'Claude', ClaudeUsag
 export type CodexUsageSlice = ProviderUsageSlice<'codex', 'Codex', CodexUsageTypes>
 export type OpenCodeUsageSlice = ProviderUsageSlice<'openCode', 'OpenCode', OpenCodeUsageTypes>
 export type MuseUsageSlice = ProviderUsageSlice<'muse', 'Muse', MuseUsageTypes>
+
+export type MistralVibeUsageTypes = UsageProviderTypes<
+  MistralVibeUsageScope,
+  MistralVibeUsageRange,
+  MistralVibeUsageSnapshot
+>
+export type MistralVibeUsageSlice = ProviderUsageSlice<
+  'mistralVibe',
+  'MistralVibe',
+  MistralVibeUsageTypes
+>

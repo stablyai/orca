@@ -5,6 +5,8 @@ import type {
 import { removeStaleDurableWriteTempFiles } from '../../filesystem/durable-file-write'
 import type { UsageScanWorkerRequest } from './usage-scan-worker-protocol'
 import { usageSourceCachePath } from '../cache/usage-source-cache-file'
+import { EventEmitter } from 'node:events'
+import { createVibeHistoryWorkerOwner } from '../../mistral-vibe/vibe-history-worker-owner'
 
 export function createUsageScanWorkerTransport(
   factory: WorkerThreadFactory
@@ -15,27 +17,67 @@ export function createUsageScanWorkerTransport(
   }
   const owner = String(worker.threadId)
   const cachePaths = new Set<string>()
+  const history = createVibeHistoryWorkerOwner()
+  const events = new EventEmitter()
+  let cleanup: Promise<void> | undefined
+  let cleanupFailed = false
+  const afterExit = () =>
+    (cleanup ??= Promise.all([
+      history.retired(),
+      ...[...cachePaths].map((path) =>
+        removeStaleDurableWriteTempFiles(path, { retiredOwner: owner })
+      )
+    ]).then(
+      () => undefined,
+      (error: unknown) => {
+        cleanupFailed = true
+        throw error
+      }
+    ))
+  worker.on('message', (message) => {
+    if (message?.type === 'vibe-history-lease') {
+      history.accept(message)
+    } else {
+      events.emit('message', message)
+    }
+  })
+  const reportError = (error: unknown) => {
+    if (events.listenerCount('error')) {
+      events.emit('error', error instanceof Error ? error : new Error(String(error)))
+    }
+  }
+  worker.on('error', reportError)
+  worker.on('exit', (code) => {
+    void afterExit().then(
+      () => events.emit('exit', code),
+      (error: unknown) => {
+        console.warn('[usage-scan] Worker cleanup failed', error)
+        reportError(error)
+      }
+    )
+  })
   return {
-    on: (...args) => worker.on(...args),
-    off: (...args) => worker.off(...args),
-    removeAllListeners: () => worker.removeAllListeners(),
+    on: (...args) => events.on(...args),
+    off: (...args) => events.off(...args),
+    removeAllListeners: () => events.removeAllListeners(),
     unref: () => worker.unref(),
     postMessage: (request: UsageScanWorkerRequest, transferList) => {
-      cachePaths.add(
-        request.operation === 'scan'
-          ? request.sourceCache.path
-          : usageSourceCachePath(request.cacheFile)
-      )
+      if (request.operation !== 'appendVibeUsage') {
+        cachePaths.add(
+          request.operation === 'scan'
+            ? request.sourceCache.path
+            : usageSourceCachePath(request.cacheFile)
+        )
+      }
       worker.postMessage(request, transferList)
     },
     terminate: async () => {
+      if (cleanupFailed) {
+        cleanup = undefined
+        cleanupFailed = false
+      }
       const code = await worker.terminate()
-      // Only this exited worker's files are safe to reclaim while its replacement is running.
-      await Promise.all(
-        [...cachePaths].map((path) =>
-          removeStaleDurableWriteTempFiles(path, { retiredOwner: owner })
-        )
-      )
+      await afterExit()
       return code
     }
   }

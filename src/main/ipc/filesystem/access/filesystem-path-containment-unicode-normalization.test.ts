@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import type { Store } from '../../../persistence/loading-store/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { isDescendantOrEqualAsync } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { PATH_ACCESS_DENIED_MESSAGE, resolveAuthorizedPath } from './filesystem-auth'
 
 /** NFC/NFD spellings must authorize only when they reach one filesystem object; model APFS folding with a symlink on byte-exact hosts (#21172). */
@@ -93,6 +94,7 @@ describe('fs:readFile authorization for a Korean-named workspace', () => {
     const store = makeStore(registered)
     // Await realpath first so assertion rejections stay handled.
     const expected = await realpath(file)
+    await expect(isDescendantOrEqualAsync(file, registered)).resolves.toBe(true)
 
     await expect(
       resolveAuthorizedPath(file, store),
@@ -111,6 +113,7 @@ describe('fs:readFile authorization for a Korean-named workspace', () => {
 
     const store = makeStore(siblings.registered)
 
+    await expect(isDescendantOrEqualAsync(file, siblings.registered)).resolves.toBe(false)
     await expect(resolveAuthorizedPath(file, store)).rejects.toThrow(PATH_ACCESS_DENIED_MESSAGE)
   })
 
@@ -122,6 +125,7 @@ describe('fs:readFile authorization for a Korean-named workspace', () => {
 
     const store = makeStore(join(scratch, NFC_FOLDER))
 
+    await expect(isDescendantOrEqualAsync(outside, join(scratch, NFC_FOLDER))).resolves.toBe(false)
     await expect(resolveAuthorizedPath(outside, store)).rejects.toThrow(PATH_ACCESS_DENIED_MESSAGE)
   })
 })

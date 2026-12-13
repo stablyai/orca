@@ -13,7 +13,7 @@ import {
   type TranscriptReadStart
 } from '../../ai-vault/transcripts/session-transcript-consumers'
 import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
-import { fileIdentity } from '../storage/session-search-file-cursor'
+import { failedReadStamp, fileIdentity } from '../storage/session-search-file-cursor'
 import type { SessionSearchFileWrite } from '../storage/session-search-index-writer'
 import type {
   SessionSearchResumableCursor,
@@ -33,6 +33,7 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
   opencode2: false,
   zcode: false,
   grok: false, // chat_history.jsonl supplies messages.
+  'mistral-vibe': false,
   hermes: false, // state.db supplies messages.
   rovo: false, // session_context.json supplies messages.
   openclaw: true,
@@ -202,7 +203,12 @@ class SessionSearchReadConsumer implements TranscriptReadConsumer {
       return
     }
     // Stamp and count repeated read failures so unchanged unreadable files can be held out.
-    this.store.setFileState(candidate.file.path, 'failed', candidate.file.mtimeMs)
+    this.store.setFileState(
+      candidate.file.path,
+      'failed',
+      candidate.file.mtimeMs,
+      failedReadStamp(candidate.file)
+    )
   }
 }
 

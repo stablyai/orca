@@ -37,6 +37,7 @@ import {
 import { resolveQoderTerminalCommand } from './qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
+import { isWslTerminalSpawn } from '../../../ipc/pty/host-env/wsl-terminal-spawn'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
 
@@ -177,6 +178,7 @@ async function buildRuntimeAgentTerminalStartupOptions(
   if (opts.startupPrompt && !forceLine && !agentPromptRidesLaunchCommand(agent)) {
     throw new Error(`Agent ${agent} does not take a startup prompt on its launch command.`)
   }
+  const cwd = resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path
   const scope = {
     inputs: resolveWslHostAgentLaunchInputs(
       resolveAgentStartupPlanInputs({
@@ -193,8 +195,10 @@ async function buildRuntimeAgentTerminalStartupOptions(
       opts.env?.PATH
     ),
     prompt: opts.startupPrompt ?? '',
-    cwd: resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path,
+    cwd,
     hostIdentity: host.hostIdentity,
+    isWsl: isWslTerminalSpawn(runtime.pty.shellOverride, cwd),
+    accountEnv: opts.accountEnv,
     signal: opts.signal
   }
   // TEMPORARY (createAgentSession parity, removed with force-line): a draft skips the carry rule.

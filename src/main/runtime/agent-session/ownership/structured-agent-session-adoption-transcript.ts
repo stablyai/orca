@@ -50,7 +50,11 @@ export async function findStructuredAgentSessionAdoptionTranscript(
     for (const accountHome of candidates) {
       const store = storeOf(accountHome)
       const path = store
-        ? await input.transcriptImport.admitTranscriptPath({ store, transcriptPath })
+        ? await input.transcriptImport.admitTranscriptPath({
+            store,
+            transcriptPath,
+            workspaceCwd: input.workspaceCwd
+          })
         : null
       if (path) {
         admitted = { accountHome, path }
@@ -109,7 +113,8 @@ export async function findStructuredAgentSessionAdoptionTranscript(
       }
       const path = await input.transcriptImport.admitTranscriptPath({
         store,
-        transcriptPath: found
+        transcriptPath: found,
+        workspaceCwd: args.workspaceCwd
       })
       if (!path) {
         throw new Error('The conversation path is outside its account storage.')

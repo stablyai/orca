@@ -60,7 +60,7 @@ If an agent's CLI is installed outside `PATH`, expand its row in **Settings → 
 | Devin              | Auto-setup, account profiles                                                                                                                                                                                                                            | [Devin](https://devin.ai/cli)                                                                     |
 | Droid (Factory)    | Auto-setup, hooks, status, structured chat                                                                                                                                                                                                              | [Factory](https://docs.factory.ai/cli/getting-started/quickstart)                                 |
 | Kimi               | Auto-setup, structured chat, usage                                                                                                                                                                                                                      | [Moonshot](https://www.kimi.com/code/docs/en/kimi-code-cli/getting-started.html)                  |
-| Mistral Vibe       | Auto-setup                                                                                                                                                                                                                                              | [Mistral](https://github.com/mistralai/mistral-vibe)                                              |
+| Mistral Vibe       | Native Chat UI and Bots via `vibe-app-server` 3.2.1+: models, thinking levels, permissions, MCP tools, steering, native fork/rewind, subagents, persistent goals, saved conversations and compaction; terminal mode via `vibe`                          | [Mistral](https://github.com/mistralai/mistral-vibe)                                              |
 | MiniMax            | Auto-setup, usage tracking, rate-limit tracking                                                                                                                                                                                                         | [MiniMax](https://agent.minimax.io/download)                                                      |
 | Qoder CLI          | Auto-setup, hooks, status, workspace trust, session resume, supervised workers; includes Qoder CLI CN                                                                                                                                                   | [Qoder](https://docs.qoder.com/cli/overview)                                                      |
 | Qwen Code          | Auto-setup via the installed `qwen` executable; structured chat, bots, supervised workers                                                                                                                                                               | [Qwen](https://github.com/QwenLM/qwen-code)                                                       |
@@ -88,3 +88,53 @@ packages the runtime together with the TUI.
 
 Check what you have with `zcode --version`, and confirm `zcode` opens a session outside Orca before
 reporting a harness problem.
+
+## Mistral Vibe
+
+In native Chat on desktop and mobile, **Approve for me** selects Vibe’s Smart approval policy when the account offers it. Orca checks that Vibe applied the policy and kept permission bypass off before starting work. If the account does not offer Smart approval, a new chat can fall back to **Ask** with a warning. Existing chats that previously treated Auto as Ask keep that setting. For terminal launches, **Auto** passes `--approval-policy smart-approve`.
+
+On macOS, a Vibe 3.2 terminal launched through Orca can report its session ID, turns, tool activity and requests for input when agent status hooks are enabled. Reopening a captured terminal uses the original account and working directory. History also resolves the owning account when opening a saved conversation. Generic terminal reopen requires a direct Vibe command. An explicit full session ID can also be reopened when exactly one account on the execution host holds it. SSH, WSL and other native hosts have no verified generic reopen or terminal hook integration.
+
+Direct children appear under their parent when Vibe reports a turn or tool call. Orca shows the profile and prompt Vibe reports for the child and marks it idle after a response. Vibe can request more work during response review and its hooks do not establish that an idle child has exited. A cancelled turn or lost process can leave its last reported activity visible until Orca receives further evidence. Vibe loads Orca's status plugin alongside the account's own hooks. A conflicting user plugin named `orca-terminal-status` takes precedence.
+
+Stats & usage and the status bar show the selected Mistral Vibe account’s monthly allowance and reset date, when reported by Vibe. API billing accounts display that subscription usage is unavailable.
+
+Orca records input, output and cache-read counts for native Vibe chats in the host’s Orca profile, even when analytics is off. Enable Mistral Vibe usage analytics in Stats & usage to scan those records and the saved sessions in the host’s Vibe home and Orca-managed accounts. Removing a saved account also removes its usage records. Daily usage, model/project breakdowns and recent sessions combine these records with older saved session totals without double counting. For older sessions that report only cumulative totals, Orca uses the last activity date and latest model and project. Those totals cannot recover the original daily distribution or cache-write counts.
+
+Stats estimates API-equivalent cost in USD from each Vibe home’s model rates in `config.toml`, with saved rates from older session logs when available. It prices cached input separately and counts each input token once. An explicit zero rate counts as priced. Missing rates leave usage unpriced, and a partial amount includes only the priced tokens in the selected scope and range. Current configuration can change an estimate for past usage. Actual charges and subscription allowances are separate.
+
+The first scan imports usage files written by older Orca versions. Later refreshes detect added and removed filenames and import up to 256 new files per refresh. Replacing a file under the same name or editing it in place can take longer to appear. Orca checks up to 256 existing files per refresh during a verification pass. A pass starts when the directory changes but its filenames stay the same, or when an enabled refresh runs at least 24 hours after the last pass.
+
+Messages sent while Vibe is working steer its active turn. Native branching verifies the copied transcript through the selected turn. Vibe 3.2.1 can omit tool calls or change subagent and goal history when forking. If Orca cannot verify the copied history, it discards the copy. You can try a response before the affected turn. In a copied chat, choose **Fork from this response** on an inherited reply to copy through that turn. Rewind is available for user messages sent after the fork divider. It removes the selected turn and later history, without asking Vibe to modify workspace files. Child-agent activity and individual interruption use the native session events. Goals persist in Vibe and connect to Orca’s goal controls. History discovers Vibe’s unified conversation stores, including absolute `session_logging.save_dir` settings, and imports messages through Vibe’s read-only history API. History also lists conversations saved in Vibe’s earlier `session_*` folders, for each account, and reads them directly without changing them. You can open their transcript and resume them in a terminal; Vibe then copies the conversation into a new one in its current format and History shows that copy instead. Chat cannot continue an earlier-format conversation, because the copy gets a new ID. Subagent sessions, superseded duplicates, unreadable folders and folders named with a different `session_logging.session_prefix` than the account uses now are not listed, because Vibe cannot resume them.
+
+Vibe’s native app-server process currently closes with Orca; saved chats and goals resume when reopened. The native conversation integration runs on the owning host, so remote hosts need Vibe installed there too.
+
+Install Vibe on the host where the chat runs, then sign in with `vibe-acp --setup`.
+Orca uses `vibe-app-server` for native chats and `vibe` for terminal sessions. Native chat requires
+version 3.2.1 or later. The terminal Command and Arguments settings apply to terminal sessions;
+native chat resolves `vibe-app-server` from the host's PATH or the default uv tool directory.
+
+On macOS and Linux, use the [official installer](https://docs.mistral.ai/vibe/code/cli/).
+On Windows, install uv first, then run `uv tool install --python 3.14 mistral-vibe`.
+
+Native chats offer Ask, Accept edits, and Full access, with model and thinking choices read from
+Vibe. System default uses the host's Vibe configuration and sign-in (`VIBE_HOME`, or `~/.vibe`).
+To save another account, run `orca account add --agent mistral --label Personal` on the
+Orca host, then select it in Settings → AI Provider Accounts. In account commands, `mistral` is
+an alias for `mistral-vibe`; both names use the same saved accounts and selection. Agent launches
+continue to use `mistral-vibe`. Saved accounts use private Vibe folders
+and credential files; selection applies to new chats and terminal launches. Existing native
+chats retain their original account. Direct SSH relay and Windows-hosted WSL launches use
+their own credentials. Orca
+passes bot instructions in a private additional folder, preserving the workspace's `AGENTS.md`.
+Existing terminal transcripts are not imported into native chat history.
+
+When you save an account, Orca copies only the sign-in and any proxy settings Vibe's setup saved
+(`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`, `SSL_CERT_FILE`, `SSL_CERT_DIR`). It does
+not copy other values from Vibe's `.env`. A proxy URL must start with `http://` or `https://`.
+Orca stops the save if a proxy value contains a line break or a `${...}` reference. Orca never
+replaces credential files that already exist, so the Orca profile must be on a file system that
+supports hard links, such as APFS, ext4 or NTFS. Saved accounts turn off Vibe's OS keyring with
+`VIBE_TEST_DISABLE_KEYRING=1`, so a key in the system keyring is never used for another account.
+Orca has verified this setting with Vibe 3.2.1 and 3.2.2. Vibe defines it as a testing option, so
+a later Vibe release could change it.

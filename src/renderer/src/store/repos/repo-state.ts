@@ -48,6 +48,17 @@ export type FolderWorkspaceDeleteOptions = {
 }
 export const ERROR_TOAST_DURATION = 60_000
 
+export type FolderWorkspaceStartupRefusal = {
+  createdFolderWorkspaceId: string
+  setupTrustMismatch?: FolderWorkspaceCreateResult['setupTrustMismatch']
+  executionHostId: ExecutionHostId
+  warning: string
+}
+
+export type FolderWorkspaceCreationOutcome =
+  | FolderWorkspaceCreateResult
+  | FolderWorkspaceStartupRefusal
+
 export type RepoUpdate = Partial<
   Pick<
     Repo,
@@ -250,7 +261,7 @@ export type RepoSlice = {
   createFolderWorkspace: (
     args: FolderWorkspaceCreateInput,
     options: FolderWorkspacePathStatusRouteOptions & { signal?: AbortSignal }
-  ) => Promise<FolderWorkspaceCreateResult | null>
+  ) => Promise<FolderWorkspaceCreationOutcome | null>
   getFolderWorkspacePathStatusCacheKey: (
     request: FolderWorkspacePathStatusRequest,
     options: FolderWorkspacePathStatusRouteOptions

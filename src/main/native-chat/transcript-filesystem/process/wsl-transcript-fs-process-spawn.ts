@@ -1,5 +1,5 @@
 import { fork, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   pickAllowedEnv,
@@ -18,35 +18,28 @@ export function wslTranscriptFsProcessForkEnv(
   return env
 }
 
-export function resolveWslTranscriptFsProcessEntryPath(
-  moduleDir: string,
-  resourcesPath: string | undefined = process.resourcesPath,
-  pathExists: (path: string) => boolean = existsSync
-): string {
-  // Probe out/main and chunks; scanner Node children lack resourcesPath and need unpacked __dirname paths.
-  const toUnpackedDir = (dir: string): string =>
-    dir.replace(/([\\/])app\.asar(?=([\\/]|$))/, '$1app.asar.unpacked')
-  for (const baseDir of [moduleDir, join(moduleDir, '..')].map(toUnpackedDir)) {
-    const candidate = join(baseDir, PROCESS_ENTRY_FILENAME)
-    if (pathExists(candidate)) {
+export async function resolveWslTranscriptFsProcessEntryPath(
+  moduleDir = __dirname,
+  resourcesPath: string | undefined = process.resourcesPath
+): Promise<string> {
+  const unpacked = moduleDir.replace(/([\\/])app\.asar(?=([\\/]|$))/, '$1app.asar.unpacked')
+  // Only probe the application bundle and its unpacked copy; cwd may belong to a cloned repository.
+  const candidates = [
+    join(unpacked, PROCESS_ENTRY_FILENAME),
+    join(unpacked, '..', PROCESS_ENTRY_FILENAME)
+  ]
+  if (resourcesPath) {
+    candidates.push(join(resourcesPath, 'app.asar.unpacked', 'out', 'main', PROCESS_ENTRY_FILENAME))
+  }
+  for (const candidate of candidates) {
+    if ((await stat(candidate).catch(() => undefined))?.isFile()) {
       return candidate
     }
   }
-  if (resourcesPath) {
-    const packaged = join(resourcesPath, 'app.asar.unpacked', 'out', 'main', PROCESS_ENTRY_FILENAME)
-    if (pathExists(packaged)) {
-      return packaged
-    }
-  }
-  // Fail closed beside this bundle. Never fork from process.cwd(): a cloned repo could plant out/main/<entry>.js.
-  return join(toUnpackedDir(moduleDir), PROCESS_ENTRY_FILENAME)
+  throw new Error(`WSL transcript filesystem process entry not found: ${candidates[0]}`)
 }
 
-export function forkWslTranscriptFsProcess(): ChildProcess {
-  const entryPath = resolveWslTranscriptFsProcessEntryPath(__dirname)
-  if (!existsSync(entryPath)) {
-    throw new Error(`WSL transcript filesystem process entry not found: ${entryPath}`)
-  }
+export function forkWslTranscriptFsProcess(entryPath: string): ChildProcess {
   return fork(entryPath, [], {
     env: wslTranscriptFsProcessForkEnv(),
     execArgv: [],

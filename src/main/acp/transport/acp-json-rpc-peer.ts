@@ -20,7 +20,7 @@ import { detachProviderStreamErrorHandler } from '../../provider-process/provide
 import { ProviderOutputEnd } from '../../provider-process/provider-output-end'
 import { acpRpcEnvelopeSchema, type AcpJsonRpcMessage } from './acp-rpc-envelope'
 import { rejectUnreadableAcpReply, settleAcpReply } from './acp-peer-reply'
-import { AcpPendingCalls } from './acp-pending-calls'
+import { AcpPendingCalls, AcpPendingRequestCapacityError } from './acp-pending-calls'
 
 export type AcpRequestContext = { id: string | number | null; signal: AbortSignal }
 export type AcpPeerHandlers = {
@@ -121,7 +121,7 @@ export class AcpJsonRpcPeer {
       return Promise.reject(this.terminalError ?? this.outputEnd.error)
     }
     if (this.pending.size >= this.limits.maxPendingRequests) {
-      return Promise.reject(new Error('ACP pending request capacity exceeded'))
+      return Promise.reject(new AcpPendingRequestCapacityError())
     }
     let timeoutMs: number | null
     let id: number

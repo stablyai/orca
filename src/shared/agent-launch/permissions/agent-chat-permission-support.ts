@@ -56,7 +56,8 @@ export const NATIVE_CHAT_AGENTS = [
   'devin',
   'codebuddy',
   'dsh',
-  'qoder-cn'
+  'qoder-cn',
+  'mistral-vibe'
 ] as const
 
 export type NativeChatAgent = (typeof NATIVE_CHAT_AGENTS)[number]
@@ -96,7 +97,8 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   // CodeBuddy's own modes, as Claude Code's: Accept Edits, and Auto has a model review each action.
   codebuddy: CLAUDE_CHAT_PERMISSION_MODES,
   dsh: ACP_CHAT_PERMISSION_MODES,
-  'qoder-cn': ACP_CHAT_PERMISSION_MODES
+  'qoder-cn': ACP_CHAT_PERMISSION_MODES,
+  'mistral-vibe': CLAUDE_CHAT_PERMISSION_MODES
 }
 
 export function isNativeChatAgent(agent: string): agent is NativeChatAgent {
@@ -111,6 +113,24 @@ export function chatAsksNoApprovals(agent: string): boolean {
 /** The one table of which agents' chats offer which modes; null keeps following Agent Permissions. */
 export function agentChatPermissionModes(agent: string): AgentChatPermissionModeSupport | null {
   return isNativeChatAgent(agent) ? AGENT_CHAT_PERMISSION_MODES_BY_AGENT[agent] : null
+}
+
+/** A pending switch has no running Vibe account to confirm Smart approval. */
+export function permissionModeOfferedOnSwitch(
+  agent: string | undefined,
+  mode: string | undefined
+): boolean {
+  return agent !== 'mistral-vibe' || mode !== 'auto'
+}
+
+export function vibeAutoPermissionOffered(
+  smartListed: boolean | undefined,
+  reportedMode: string | null | undefined
+): boolean {
+  return (
+    smartListed === true &&
+    (reportedMode === 'ask' || reportedMode === 'accept-edits' || reportedMode === 'auto')
+  )
 }
 
 /** The saved choice if this agent offers it; anything else asks, never grants more access. */

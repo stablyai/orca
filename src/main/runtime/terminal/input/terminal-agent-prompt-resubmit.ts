@@ -1,4 +1,6 @@
 import { OrcaRuntimeWithTitlelessPaneAgentIdentity } from '../wait/titleless-pane-agent-identity'
+import { retryHeldVibePaste } from './vibe-held-paste'
+import { recognizeAgentProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import {
   AGENT_PROMPT_SUBMIT,
@@ -6,10 +8,7 @@ import {
   openCodeCollapsesPaste
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'
-import {
-  isAgentPromptStalledError,
-  verifyAgentPromptSubmission
-} from './agent-prompt-submission-verification'
+import { agentPromptSettledWithin } from './agent-prompt-submission-verification'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import {
@@ -32,6 +31,7 @@ type HeldAgentPrompt = {
   /** Synchronous writability recheck run after the last await, immediately before retry Enter. */
   assertWritable?: () => void
   prompt: string | undefined
+  inputStillCurrent?: () => boolean
   heldBudgetMs: number
 }
 
@@ -59,6 +59,38 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     held: HeldAgentPrompt
   ): Promise<number> {
     const agent = this.getPtyAgent(ptyId)
+    if (agent === 'mistral-vibe' && this.getPtyWriteHostPlatform(ptyId) === 'win32') {
+      if (
+        !held.prompt ||
+        !held.inputStillCurrent ||
+        held.baseline.status === 'working' ||
+        held.baseline.status === 'permission'
+      ) {
+        return Promise.resolve(0)
+      }
+      const inputStillCurrent = held.inputStillCurrent
+      return retryHeldVibePaste(held.prompt, {
+        settled: (ms) => agentPromptSettledWithin(held, ms, options.signal),
+        refresh: () => this.readCurrentTerminalWaitScreen(ptyId),
+        lines: () => this.readCaughtUpRuledScreen(ptyId)?.lines,
+        cursor: () =>
+          this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext()?.rows.at(-1),
+        mayWrite: () => {
+          this.assertAgentPromptGeneration(ptyId, generation)
+          held.assertWritable?.()
+          return inputStillCurrent()
+        },
+        confirmForeground: async () => {
+          await options.beforeWrite?.(ptyId)
+          return (
+            recognizeAgentProcess(await this.ptyController?.getForegroundProcess(ptyId))?.agent ===
+            agent
+          )
+        },
+        submit: () =>
+          Boolean(this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind))
+      }).catch(() => 0)
+    }
     const retriesAfterSend = agent === 'opencode' || agent === 'opencode2' || agent === 'omp'
     // Why: a busy Pi, OMP or OpenCode steers or queues the send, with no new turn edge to end the wait on.
     if ((retriesAfterSend || agent === 'pi') && held.baseline.status === 'working') {
@@ -307,27 +339,5 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       agent,
       agent === 'antigravity' || this.isAntigravityMailGuardTarget(ptyId)
     )
-  }
-}
-
-/** True once a turn started, or a permission prompt or new process makes another Enter unsafe. */
-async function agentPromptSettledWithin(
-  held: HeldAgentPrompt,
-  timeoutMs: number,
-  signal: AbortSignal | undefined,
-  pollMs?: number
-): Promise<boolean> {
-  try {
-    await verifyAgentPromptSubmission({
-      baseline: held.baseline,
-      readActivity: held.readActivity,
-      allowOutputEvidence: false,
-      timeoutMs,
-      pollMs,
-      signal
-    })
-    return true
-  } catch (error) {
-    return !isAgentPromptStalledError(error)
   }
 }

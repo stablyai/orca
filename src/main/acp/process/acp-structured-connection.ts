@@ -1,3 +1,4 @@
+import type { VibeForkMapping } from '../../mistral-vibe/vibe-fork-mapping'
 import type { AcpAgentConnection, AcpAgentConnectionOptions } from './acp-agent-connection'
 import type { AcpKeptSession } from './acp-kept-session'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
@@ -59,6 +60,17 @@ export type AcpStructuredConnection = Pick<
   | 'close'
   | 'processTreeUnproven'
 > & {
+  /** Why the current operation can only be stopped by ending the session. */
+  readonly turnCancelRefusal?: string
+  forkWithMapping?(
+    sessionId: string,
+    cwd: string,
+    throughTurnId?: string,
+    signal?: AbortSignal
+  ): Promise<{
+    sessionId: string
+    mapping: VibeForkMapping
+  }>
   readonly lastCloseResult?: AcpAgentConnection['lastCloseResult']
   readonly lostBeforeExit?: AcpAgentConnection['lostBeforeExit']
   readonly kept?: AcpKeptSessionLike | null

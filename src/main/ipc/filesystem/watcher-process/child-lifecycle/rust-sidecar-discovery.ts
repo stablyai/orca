@@ -66,7 +66,7 @@ export function rustSidecarCandidates(
   ]
 }
 
-function startRustSidecarProbe(): Promise<string | null> {
+export function startRustSidecarProbe(): Promise<string | null> {
   if (rustSidecarProbePromise) {
     return rustSidecarProbePromise
   }

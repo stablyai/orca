@@ -32,9 +32,9 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
   const destination = journalDomainDatabasePath(stateDirectory)
   mkdirSync(stateDirectory, { recursive: true })
   try {
-    removeAbandonedInitializers(stateDirectory)
+    inspectJournalRecoveryDirectories(stateDirectory)
   } catch (error) {
-    console.warn('[agent-session-journal] removing an abandoned initializer failed', error)
+    console.warn('[agent-session-journal] checking recovery directories failed', error)
   }
   if (existsSync(destination)) {
     absorbOlderOrcaWrites(stateDirectory, destination)
@@ -108,10 +108,20 @@ function absorbOlderOrcaWrites(stateDirectory: string, destination: string): voi
 }
 
 /** Only recognized dead-PID initializers are ours to discard; live and unknown owners stay. */
-function removeAbandonedInitializers(directory: string): void {
+function inspectJournalRecoveryDirectories(directory: string): void {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (!entry.isDirectory()) {
+      continue
+    }
+    if (/^folder-rewind-backup-[A-Za-z0-9]{6}$/.test(entry.name)) {
+      console.warn(
+        '[agent-session-journal] preserved folder rewind backup for manual recovery:',
+        join(directory, entry.name)
+      )
+      continue
+    }
     const match = /^\.journal-domain-import-([1-9][0-9]*)-[A-Za-z0-9]{6}$/.exec(entry.name)
-    if (!entry.isDirectory() || !match) {
+    if (!match) {
       continue
     }
     const pid = Number(match[1])

@@ -12,6 +12,7 @@ import { dropInferredParentsOverFolderParents } from '../workspace-lineage/folde
 import { normalizeCrossStoreLineageByChildKey } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
 import { partitionPersistedBots } from '../../../../shared/bot-types'
 import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
+import { migrateLegacyVibeBotPermissions } from '../../../../shared/bots/bot-vibe-permission-migration'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
 import {
   moveRecordSharesToStore,
@@ -126,6 +127,10 @@ export function normalizeLoadedProfileState(
     })
     markNeedsSave()
   }
+  migrateLegacyVibeBotPermissions(
+    [...(allBots ?? []), ...Object.values(parsed.botOfferDrafts ?? {})],
+    markNeedsSave
+  )
   const workspaceLineageByChildKey = normalizeWorkspaceLineageByChildKey(
     parsed.workspaceLineageByChildKey
   )

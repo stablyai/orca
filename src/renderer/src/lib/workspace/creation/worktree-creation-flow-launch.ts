@@ -176,7 +176,7 @@ export async function launchCreatedWorktreeInWindow(args: {
     startupTerminalTabId: result.startupTerminal?.tabId,
     startupAgent: result.worktree.createdWithAgent ?? undefined,
     backendSpawned,
-    hostPlannedStartup: result.hostPlannedStartup === true,
+    hostPlannedStartup: result.hostPlannedStartup === true || result.startupRefused === true,
     focusOnCompletion: shouldActivateOnCompletion
   })
   return { ok: true }

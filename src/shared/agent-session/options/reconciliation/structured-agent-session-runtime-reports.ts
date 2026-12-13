@@ -4,17 +4,19 @@ import type { StructuredAgentSessionOptionState } from '../structured-agent-sess
 export function structuredAgentSessionReportsAtFence<
   T extends Pick<
     StructuredAgentSessionOptionState,
-    'reportedPermissionMode' | 'reportedEffort' | 'fallbackModel'
+    'reportedPermissionMode' | 'autoPermissionOffered' | 'reportedEffort' | 'fallbackModel'
   >
 >(state: T, answeredFence: number | null | undefined, fence: number | null): T {
   return answeredFence === fence ||
-    (state.reportedPermissionMode === undefined &&
+    (state.autoPermissionOffered === undefined &&
+      state.reportedPermissionMode === undefined &&
       state.reportedEffort === undefined &&
       state.fallbackModel === undefined)
     ? state
     : {
         ...state,
         reportedPermissionMode: undefined,
+        autoPermissionOffered: undefined,
         reportedEffort: undefined,
         fallbackModel: undefined
       }

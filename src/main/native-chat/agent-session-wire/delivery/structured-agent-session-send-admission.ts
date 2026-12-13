@@ -24,6 +24,7 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import { permissionModeOfferedOnSwitch } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -172,8 +173,15 @@ export async function admitStructuredAgentSessionSend(
   // The card keeps the options it was composed with, as before picks, so turning switching off
   // runs it unchanged. A pick carries its own, kept for its agent; empty means none of the outgoing.
   if (targetSelection && (targetSelection.options || targetSelection.agent !== record?.provider)) {
+    const asksOnSwitch =
+      switchesAgent &&
+      !permissionModeOfferedOnSwitch(
+        targetSelection.agent,
+        targetSelection.permissionMode ?? record?.permissionMode
+      )
     targetSelection = {
       ...targetSelection,
+      ...(asksOnSwitch ? { permissionMode: 'ask' } : {}),
       options:
         filterSupportedSwitchOptions(ctx.agents, targetSelection.agent, targetSelection.options) ??
         {}

@@ -1,3 +1,5 @@
+import { decodePersistedAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { isReadableAgentSessionStoreRecord } from '../../runtime/agent-session/records/agent-session-store-row-rules'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
@@ -35,10 +37,11 @@ export type JournalAcpTurnCursor = [
 export type JournalAcpHistory = {
   /** The chat's own lifecycle rows in the provider session's turn namespace. */
   turns: { itemId: string; userItemId: string | null }[]
+  copiedVibeTurns?: string[]
   natives: (AcpNativeTurn & { ordinal: number })[]
   /** The latest visible turn or context-clear marker in the epoch (populated on the first page). */
   latestTurnItemId: string | null
-  /** Whether any row was adopted from the provider session. */
+  /** Whether any provider-adopted row lacks proof from the journal fork boundary. */
   adopted: boolean
   next: JournalAcpTurnCursor | null
 }
@@ -70,16 +73,18 @@ const TURNS_PAGE = 1_024
 function* turnPage(
   { db, prefix }: JournalSqlScope,
   namespace: string,
-  after: JournalAcpTurnCursor | null | undefined
+  after: JournalAcpTurnCursor | null | undefined,
+  forkEnd: number[] | undefined
 ) {
-  const select = `SELECT item_id,sequence,sequence_index,turn_id,opener_item_id,ordinal FROM journal_items
+  const inherited = forkEnd ? '(sequence,sequence_index,ordinal)<=(?,?,?)' : '0'
+  const select = `SELECT item_id,sequence,sequence_index,turn_id,opener_item_id,ordinal,${inherited} AS inherited FROM journal_items
     INDEXED BY journal_items_named_turn WHERE session_id=? AND epoch=? AND hidden=0 AND turn_id IS NOT NULL`
   let left = TURNS_PAGE
   if (after) {
     for (const row of db
       .prepare(`${select} AND turn_id=? AND (sequence,sequence_index,ordinal)>(?,?,?)
         ORDER BY sequence,sequence_index,ordinal LIMIT ?`)
-      .iterate(...prefix, ...after, left)) {
+      .iterate(...(forkEnd ?? []), ...prefix, ...after, left)) {
       left--
       yield row
     }
@@ -88,8 +93,51 @@ function* turnPage(
     yield* db
       .prepare(`${select} AND turn_id${after ? '>' : '>='}? AND turn_id<?
         ORDER BY turn_id,sequence,sequence_index,ordinal LIMIT ?`)
-      .iterate(...prefix, after?.[0] ?? namespace, `${namespace.slice(0, -1)};`, left)
+      .iterate(
+        ...(forkEnd ?? []),
+        ...prefix,
+        after?.[0] ?? namespace,
+        `${namespace.slice(0, -1)};`,
+        left
+      )
   }
+}
+
+function vibeForkBoundary(scope: JournalSqlScope, nativeId: string) {
+  const raw = scope.db
+    .prepare('SELECT record_json FROM agent_session_records WHERE session_id=?')
+    .get(scope.sessionId)
+  const stored = raw && scope.parse(String(scope.examined(raw).record_json))
+  if (!isReadableAgentSessionStoreRecord(scope.sessionId, stored)) {
+    return undefined
+  }
+  const record = decodePersistedAgentSessionRecord(stored).record
+  const fork = record.forkedFrom
+  const current = record.providerHandleChain.at(-1)?.handle
+  if (
+    record.provider !== 'mistral-vibe' ||
+    current?.nativeId !== nativeId ||
+    !fork ||
+    fork.portable ||
+    fork.childBoundary?.kind !== 'item' ||
+    typeof fork.childBoundary.itemId !== 'string'
+  ) {
+    return undefined
+  }
+  const anchor = parseAgentJournalItemKey(fork.childBoundary.itemId)
+  if (
+    anchor?.provider !== 'legacy' ||
+    anchor.agent !== 'mistral-vibe' ||
+    anchor.sessionId !== nativeId
+  ) {
+    return undefined
+  }
+  const row = scope.db
+    .prepare(
+      'SELECT sequence,sequence_index,ordinal FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0'
+    )
+    .get(...scope.prefix, fork.childBoundary.itemId)
+  return row ? [Number(row.sequence), Number(row.sequence_index), Number(row.ordinal)] : undefined
 }
 
 /** Turn facts only; no saved output leaves the reader. */
@@ -101,12 +149,15 @@ export function readJournalDomainAcpHistory(
   const namespace = `p:${providerTimelineKeyPart(read.providerSessionId)}:`
   const turns: JournalAcpHistory['turns'] = []
   const natives: JournalAcpHistory['natives'] = []
+  const boundary =
+    read.agent === 'mistral-vibe' ? vibeForkBoundary(scope, read.providerSessionId) : undefined
+  const copiedVibeTurns: string[] = []
   let scanned = 0
   let last: JournalAcpTurnCursor | null = null
   const scoped =
     db.prepare(`SELECT item_id,kind FROM journal_items INDEXED BY journal_items_stop_turn
     WHERE session_id=? AND epoch=? AND hidden=0 AND turn_item_id=? AND kind IN ${KINDS}`)
-  for (const row of turnPage(scope, namespace, read.after)) {
+  for (const row of turnPage(scope, namespace, read.after, boundary)) {
     scanned++
     last = [
       String(row.turn_id),
@@ -116,6 +167,14 @@ export function readJournalDomainAcpHistory(
     ]
     const itemId = String(row.item_id)
     const identity = parseAgentJournalItemKey(itemId)
+    if (
+      row.inherited &&
+      identity?.provider === 'legacy' &&
+      identity.agent === read.agent &&
+      identity.sessionId === read.providerSessionId
+    ) {
+      copiedVibeTurns.push(String(row.turn_id))
+    }
     if (
       identity?.provider !== 'legacy' ||
       identity.agent !== read.agent ||
@@ -158,18 +217,21 @@ export function readJournalDomainAcpHistory(
     recordId: ''
   })
   let adopted = false
-  for (const row of db
-    .prepare(`SELECT item_id FROM journal_items
-    WHERE session_id=? AND epoch=? AND item_id>=? AND item_id<? AND hidden=0 AND kind IN ${KINDS}`)
-    .iterate(...prefix, adoptedPrefix, `${adoptedPrefix.slice(0, -1)};`)) {
-    const identity = parseAgentJournalItemKey(String(row.item_id))
-    if (
-      identity?.provider === 'legacy' &&
-      identity.agent === read.agent &&
-      identity.sessionId === read.providerSessionId
-    ) {
-      adopted = true
-      break
+  if (!read.after) {
+    for (const row of db
+      .prepare(`SELECT item_id FROM journal_items
+    WHERE session_id=? AND epoch=? AND item_id>=? AND item_id<? AND hidden=0 AND kind IN ${KINDS}
+      ${boundary ? 'AND (sequence,sequence_index,ordinal)>(?,?,?)' : ''}`)
+      .iterate(...prefix, adoptedPrefix, `${adoptedPrefix.slice(0, -1)};`, ...(boundary ?? []))) {
+      const identity = parseAgentJournalItemKey(String(row.item_id))
+      if (
+        identity?.provider === 'legacy' &&
+        identity.agent === read.agent &&
+        identity.sessionId === read.providerSessionId
+      ) {
+        adopted = true
+        break
+      }
     }
   }
   const latestTurn = read.after
@@ -186,6 +248,7 @@ export function readJournalDomainAcpHistory(
     natives,
     latestTurnItemId: latestTurn ? String(latestTurn.item_id) : null,
     adopted,
+    ...(copiedVibeTurns.length ? { copiedVibeTurns } : {}),
     next: scanned === TURNS_PAGE ? last : null
   }
 }

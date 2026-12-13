@@ -11,6 +11,7 @@ import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 import type { AntigravityDeliveryScreenHold } from './antigravity-mail-screen-guard'
 import { USER_INPUT_HOLD_CAP_MS } from './claude-open-dialog-hold'
+import { vibeComposerHasDraft } from '../input/vibe-held-paste'
 
 // Hold briefly after a live keystroke so notices never flush mid-word before the echo renders.
 const ACTIVE_TYPING_HOLD_MS = 1500
@@ -35,6 +36,13 @@ function hasComposerDraft(
   }
   if (context && agent === 'antigravity') {
     return antigravityComposerHoldsDraft(context)
+  }
+  if (
+    context &&
+    agent === 'mistral-vibe' &&
+    vibeComposerHasDraft([...context.rows, ...context.rowsBelow])
+  ) {
+    return true
   }
   if (agent === 'omp') {
     return !!(readOmpComposerDraft(context) ?? readTerminalComposerTypedText(context))

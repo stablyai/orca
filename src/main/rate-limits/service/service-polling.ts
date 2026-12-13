@@ -89,7 +89,9 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
   protected getActiveProviderState(): ActiveProviderState[] {
     return collectActiveProviderStates(
       this.state,
-      (provider) => this.isProviderActiveForPolling(provider),
+      (provider) =>
+        this.isProviderActiveForPolling(provider) &&
+        (provider !== 'mistral-vibe' || this.hasMistralVibeUsageSource()),
       this.isClaudeOAuthUsageEnabled()
     )
   }

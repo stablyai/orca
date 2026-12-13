@@ -35,7 +35,10 @@ export type ProviderTimelineDropRule =
   | 'stream-mismatch'
 
 export type ProviderTimelineDecidedEvent =
-  | Exclude<ProviderTimelineEvent, { type: 'text.delta' | 'text.close' | 'activity' }>
+  | Exclude<
+      ProviderTimelineEvent,
+      { type: 'text.delta' | 'text.snapshot' | 'text.close' | 'activity' }
+    >
   /** Another writer settled the turn; cancel text/prompts but leave calls for the provider’s end. */
   | { type: 'turn.settled'; turn: ProviderTimelineTurnRef }
 

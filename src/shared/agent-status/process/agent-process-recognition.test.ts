@@ -1,5 +1,13 @@
 import { expect, it } from 'vitest'
-import { recognizeAgentProcessFromCommandLine } from './agent-process-recognition'
+import {
+  recognizeAgentProcess,
+  recognizeAgentProcessFromCommandLine
+} from './agent-process-recognition'
+
+it('distinguishes the native interactive Vibe executable from its background app server', () => {
+  expect(recognizeAgentProcess('vibe-rs.exe')?.agent).toBe('mistral-vibe')
+  expect(recognizeAgentProcess('vibe-app-server.exe')).toBeNull()
+})
 
 // Process tables flatten argv, so inline source and script arguments appear as bare tokens.
 it.each([

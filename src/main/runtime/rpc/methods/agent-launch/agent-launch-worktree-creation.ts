@@ -58,6 +58,7 @@ export function agentLaunchWorkspaceFactory(
       const startupLaunchPreferences =
         startupAgent && toAgentLaunchPreferences(options, startupAgent)
       let promptRodeLaunchCommand = false
+      let startupModelEnv: Readonly<Record<string, string>> | undefined
       let startupTerminalCreation: RuntimeTerminalCreate | undefined
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: already validated by `AgentLaunch`; the executor only removed the reserved agent fields, so the rest of the payload is the parsed shape.
       const params = create as WorktreeCreateParams
@@ -78,6 +79,9 @@ export function agentLaunchWorkspaceFactory(
       // Reserved before creation so a retry can recover; a failed attempt has to release it.
       try {
         const result = await runtime.createManagedWorktree({
+          onStartupModelEnv: (env) => {
+            startupModelEnv = env
+          },
           onStartupTerminalCreated: (terminal) => {
             startupTerminalCreation = terminal
           },
@@ -138,6 +142,7 @@ export function agentLaunchWorkspaceFactory(
           connectionId: repo.connectionId ?? null,
           startupTerminalHandle: result.startupTerminal?.handle,
           startupTerminalCreation,
+          ...(startupModelEnv ? { startupModelEnv } : {}),
           ...(promptRodeLaunchCommand ? { promptRodeLaunchCommand } : {}),
           ...(result.startupTerminal?.paneKey
             ? { startupTerminalPaneKey: result.startupTerminal.paneKey }

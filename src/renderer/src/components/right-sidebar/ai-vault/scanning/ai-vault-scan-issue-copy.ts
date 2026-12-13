@@ -8,6 +8,8 @@ import {
 import { classifyAiVaultScanError } from '../../../../../../shared/ai-vault/scanning/ai-vault-scan-error-message'
 
 type Values = {
+  command: string | null
+  version: string | null
   distro: string | null
   label: string | null
   name: string | null
@@ -20,6 +22,13 @@ type Values = {
 // null = required values missing; caller shows the host's English `message`.
 const COPY: Record<AiVaultScanIssueCode, (values: Values) => string | null> = {
   issuesOmitted: () => translate('aiVault.scanIssues.issuesOmitted', EN.issuesOmitted),
+  vibeHistoryReaderMissing: ({ command, version }) =>
+    command === null || version === null
+      ? null
+      : translate('aiVault.scanIssues.vibeHistoryReaderMissing', EN.vibeHistoryReaderMissing, {
+          command,
+          version
+        }),
   sessionMetadataUnreadable: () =>
     translate('aiVault.scanIssues.sessionMetadataUnreadable', EN.sessionMetadataUnreadable),
   transcriptTooLarge: ({ label }) =>
@@ -156,6 +165,8 @@ export function aiVaultScanIssueDisplayText(text: AiVaultScanIssueText): string 
     typeof text.messageParams === 'object' && text.messageParams !== null ? text.messageParams : {}
   return (
     COPY[text.messageCode]({
+      command: stringParam(params, 'command'),
+      version: stringParam(params, 'version'),
       distro: stringParam(params, 'distro'),
       label: stringParam(params, 'label'),
       name: stringParam(params, 'name'),

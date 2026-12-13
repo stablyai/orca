@@ -10,6 +10,7 @@ export type UsageBreakdownRow = {
   eventsOrTurns: number
   hasInferredPricing?: boolean
   estimatedCostUsd?: number | null
+  costLabel?: string
 }
 
 type UsageBreakdownSectionProps = {
@@ -80,6 +81,7 @@ export function UsageBreakdownSection({
               {row.hasInferredPricing
                 ? ` ${t('auto.components.stats.UsageBreakdownSection.247c93ca92', '• inferred pricing')}`
                 : ''}
+              {row.costLabel && ` • ${row.costLabel}`}
               {row.estimatedCostUsd !== null && row.estimatedCostUsd !== undefined
                 ? ` • ${formatCost(row.estimatedCostUsd)}`
                 : ''}

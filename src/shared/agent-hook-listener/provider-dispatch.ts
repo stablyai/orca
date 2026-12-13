@@ -30,6 +30,7 @@ import { normalizeGrokEvent } from './providers/grok/grok-events'
 import { normalizeCopilotEvent } from './providers/copilot/copilot-events'
 import { normalizeHermesEvent } from './providers/hermes/hermes-events'
 import { normalizeDevinEvent } from './providers/devin/devin-events'
+import { normalizeVibeTerminalEvent } from './providers/mistral-vibe/vibe-terminal-events'
 import { normalizeKimiEvent } from './providers/kimi/kimi-events'
 import { normalizeMuseEvent } from './providers/muse/muse-events'
 import { normalizeDshEvent } from './providers/dsh/dsh-events'
@@ -231,6 +232,15 @@ export function normalizeProviderEvent(input: {
         eventName,
         promptText,
         paneKey,
+        hookPayload
+      )
+      break
+    case 'mistral-vibe':
+      payload = normalizeVibeTerminalEvent(
+        state,
+        paneKey,
+        eventName,
+        envelope.launchToken,
         hookPayload
       )
       break

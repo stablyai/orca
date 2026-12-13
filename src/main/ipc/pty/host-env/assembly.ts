@@ -1,3 +1,4 @@
+import { enableVibeTerminalHooks } from '../../../mistral-vibe/vibe-terminal-hook-plugin'
 import { applyClaudeAgentViewEnv, stripInheritedClaudePluginDir } from './claude-agent-view'
 import { resolveSetupAgentSequenceLaunchCommand } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
@@ -40,11 +41,11 @@ import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './ope
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 
 /** Mutate host-local PTY environment only for local execution; SSH cannot use these loopback endpoints or filesystem paths. */
-export function buildPtyHostEnv(
+export async function buildPtyHostEnv(
   id: string,
   baseEnv: Record<string, string>,
   opts: BuildPtyHostEnvOptions
-): Record<string, string> {
+): Promise<Record<string, string>> {
   mergePersistedWindowsPath(baseEnv)
   Object.assign(baseEnv, buildConfiguredProxyEnv(opts.networkProxySettings))
 
@@ -125,6 +126,8 @@ export function buildPtyHostEnv(
   }
   if (opts.agentStatusHooksEnabled) {
     Object.assign(baseEnv, agentHookServer.buildPtyEnv())
+    await enableVibeTerminalHooks(baseEnv, opts)
+    agentHookServer.recordPaneLaunchToken(baseEnv.ORCA_PANE_KEY, baseEnv.ORCA_AGENT_LAUNCH_TOKEN)
     if (opts.isWsl !== true && isTuiAgentEnabled('claude', opts.disabledTuiAgents)) {
       baseEnv[CLAUDE_HOOK_PLUGIN_DIR_ENV] = getClaudeHookPluginDir(opts.userDataPath)
     }

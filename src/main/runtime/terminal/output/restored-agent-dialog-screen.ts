@@ -14,6 +14,7 @@ import {
   type AntigravityDeliveryScreenHold
 } from '../wait/antigravity-mail-screen-guard'
 import { providerVisibleScreenHasComposerDraft } from '../input/agent-composer-draft-reader'
+import { vibeComposerHasDraft } from '../input/vibe-held-paste'
 
 export type TrustedTerminalScreen = {
   lines: readonly string[]
@@ -192,9 +193,13 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     if (!this.providerSnapshotPreferredPtys.has(ptyId)) {
       return false
     }
+    const snapshot = this.readCurrentProviderVisibleState(ptyId)
+    if (this.getPtyAgent(ptyId) === 'mistral-vibe' && vibeComposerHasDraft(snapshot?.lines ?? [])) {
+      return true
+    }
     const isAntigravity = this.isAntigravityMailGuardTarget(ptyId)
     return providerVisibleScreenHasComposerDraft(
-      this.readCurrentProviderVisibleState(ptyId),
+      snapshot,
       isAntigravity,
       isAntigravity || this.terminalRunFacts.readLastDrivingInputAt(ptyId) !== null
     )

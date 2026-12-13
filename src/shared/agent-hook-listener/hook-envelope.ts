@@ -1,3 +1,5 @@
+import { vibeTerminalEventName } from './providers/mistral-vibe/vibe-terminal-events'
+import { readVibeHostLaunchToken } from './providers/mistral-vibe/vibe-host-launch-tokens'
 import { Buffer } from 'node:buffer'
 import type { IncomingHttpHeaders } from 'node:http'
 
@@ -230,6 +232,20 @@ export function parseHookEnvelope(
     ('hookEventName' in hookPayload ? hookPayload.hookEventName : undefined) ??
     // Only jcode uses event for lifecycle; other providers may use it for unrelated data.
     (source === 'jcode' && 'event' in hookPayload ? hookPayload.event : undefined)
+  const launchToken = readEnvelopeString(record, 'launchToken')
+  const admittedEvent =
+    source === 'mistral-vibe'
+      ? vibeTerminalEventName(
+          hookPayload as Record<string, unknown>,
+          state.lastStatusByPaneKey.get(paneKey),
+          launchToken,
+          isReplay,
+          readVibeHostLaunchToken(state, paneKey)
+        )
+      : eventName
+  if (source === 'mistral-vibe' && !admittedEvent) {
+    return null
+  }
   // A replayed TUI callback carries stale active-conversation state and must never displace live state.
   if (source === 'antigravity' && eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT && isReplay) {
     return null
@@ -237,10 +253,10 @@ export function parseHookEnvelope(
   return {
     record,
     paneKey,
-    eventName,
+    eventName: admittedEvent,
     hookPayloadRecord: hookPayload as Record<string, unknown>,
     tabId,
     worktreeId: readEnvelopeString(record, 'worktreeId'),
-    launchToken: readEnvelopeString(record, 'launchToken')
+    launchToken
   }
 }

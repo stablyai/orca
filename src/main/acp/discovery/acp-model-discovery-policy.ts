@@ -11,7 +11,7 @@ export type AcpModelConfigInput = {
   /** Bytes already read while stamping inputs; absent keys did not exist or exceeded the cap. */
   configFiles?: ReadonlyMap<string, Buffer>
 }
-export type AcpModelConfigFiles = (input: AcpModelConfigInput) => string[]
+export type AcpModelConfigFiles = (input: AcpModelConfigInput) => string[] | Promise<string[]>
 export type AcpModelConfigEfforts = (
   input: AcpModelConfigInput
 ) => Promise<ReadonlyMap<string, AgentSessionOptionChoice[]>>
@@ -108,9 +108,11 @@ export type AcpModelDiscovery =
         initialized: InitializeResponse,
         connection: {
           requestSessionFreeExtension(method: string, params: unknown): Promise<unknown>
-        }
+        },
+        workspacePath?: string
       ): Promise<AgentSessionModelOption[]>
       listingNamesConfiguredModel: boolean
+      listsInChatFolder?: true
     }
   | {
       kind: 'command'
@@ -159,6 +161,7 @@ export type AcpListingSession = {
 
 export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean {
   return (
+    (discovery.kind === 'initialize' && discovery.listsInChatFolder === true) ||
     (discovery.kind === 'session' && !discovery.inPrivateFolder) ||
     (discovery.kind === 'command' && discovery.otherReleasesListInSession === true)
   )
@@ -168,7 +171,7 @@ export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean
  *  its folder. */
 export function acpListsCommandsAtRest(discovery: AcpModelDiscovery): boolean {
   return (
-    acpListingNeedsChatFolder(discovery) ||
+    (discovery.kind !== 'initialize' && acpListingNeedsChatFolder(discovery)) ||
     (discovery.kind === 'session' && discovery.listsCommandsInChatFolder === true)
   )
 }

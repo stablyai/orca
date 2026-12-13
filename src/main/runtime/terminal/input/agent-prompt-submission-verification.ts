@@ -287,3 +287,25 @@ export async function settleAcceptedAgentPromptDelivery(args: {
     throw error
   }
 }
+
+/** True once a turn started, or a permission prompt or new process makes another Enter unsafe. */
+export async function agentPromptSettledWithin(
+  held: { baseline: AgentPromptActivity; readActivity: () => AgentPromptActivity },
+  timeoutMs: number,
+  signal: AbortSignal | undefined,
+  pollMs?: number
+): Promise<boolean> {
+  try {
+    await verifyAgentPromptSubmission({
+      baseline: held.baseline,
+      readActivity: held.readActivity,
+      allowOutputEvidence: false,
+      timeoutMs,
+      pollMs,
+      signal
+    })
+    return true
+  } catch (error) {
+    return !isAgentPromptStalledError(error)
+  }
+}

@@ -1,4 +1,5 @@
 import { readOpenCodeNativeChatTranscriptFull } from './transcript-history/opencode/transcript-opencode'
+import { readVibeTranscript } from '../mistral-vibe/vibe-transcript-reader'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
 import type {
@@ -9,7 +10,7 @@ import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat/nativ
 import { errorMessage } from '../../shared/errors/error-message'
 import { resolveSessionFilePath, type ResolveSessionFileOptions } from './session-file-resolver'
 import { openTranscriptReadStream } from './transcript-filesystem/wsl-transcript-fs-access'
-import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
+import { transcriptResolutionRefusal } from './transcript-discovery/readable-transcript-candidate'
 import { nativeChatLineDecoderForAgent } from './transcript-decoding/transcript-line-decoder-for-agent'
 import { decodeTranscriptStream } from './transcript-streaming/transcript-stream-lines'
 import {
@@ -54,12 +55,15 @@ export async function readNativeChatTranscript(
     filePath = options.filePath ?? (await resolveSessionFilePath(agent, sessionId, opts))
   } catch (err) {
     // Gate refusal is unavailable, never evidence that the transcript is missing.
-    return { error: wslTranscriptFsRefusal(err).message }
+    return { error: transcriptResolutionRefusal(err).message }
   }
   if (!filePath) {
     return { error: `No transcript found for ${agent} session ${sessionId}`, notFound: true }
   }
   try {
+    if (agent === 'mistral-vibe') {
+      return { messages: await readVibeTranscript(filePath, sessionId) }
+    }
     const decode = nativeChatLineDecoderForAgent(agent)
     if (decode) {
       return {

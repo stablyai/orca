@@ -1,3 +1,4 @@
+import { readVibeTerminalSession } from './resume/vibe-resume-locator'
 import type { SleepingAgentLaunchConfig } from './resume/sleeping-agent-launch-config'
 import { readAgentEffortLevel } from '../../agent-launch/choices/agent-effort-level'
 import { readClaudePermissionMode } from './resume/provider-session-live-settings'
@@ -31,6 +32,7 @@ export const RESUMABLE_TUI_AGENTS = [
   'copilot',
   'cursor',
   'kimi',
+  'mistral-vibe',
   'muse',
   'zcode',
   'dsh',
@@ -220,6 +222,8 @@ export function extractAgentProviderSession(
       const id = readSessionId(payload, ['session_id'])
       return id ? { key: 'session_id', id } : null
     }
+    case 'mistral-vibe':
+      return readVibeTerminalSession(payload)
     case 'muse': {
       const id = readSessionId(payload, ['session_id'])
       return id ? withTranscriptPath({ key: 'session_id', id }, payload) : null

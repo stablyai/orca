@@ -36,7 +36,9 @@ export type OwnerUsageState =
 export type OwnerUsageFailureReason = OwnerAccountsFailure | 'unsupported-owner'
 
 type UsageProviderKey = {
-  [K in keyof RateLimitState]-?: RateLimitState[K] extends ProviderRateLimits | null ? K : never
+  [K in keyof RateLimitState]-?: RateLimitState[K] extends ProviderRateLimits | null | undefined
+    ? K
+    : never
 }[keyof RateLimitState]
 
 // Why a Record: a new provider is a compile error here, not a silent leak of local numbers.
@@ -53,6 +55,7 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   copilot: 'copilot',
   zcode: 'zcode',
   muse: 'muse',
+  mistralVibe: 'mistral-vibe',
   deepseek: 'deepseek'
 }
 
@@ -106,7 +109,17 @@ function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
   const partial: Partial<RateLimitState> = remote
   return {
     ...remote,
-    ...mapProviders((key) => partial[key] ?? null),
+    ...mapProviders((key) => {
+      if (key === 'mistralVibe' && partial[key] === undefined) {
+        // Older hosts cannot produce a reading; an explicit null still means pending.
+        return {
+          ...createPendingProviderSnapshot('mistral-vibe'),
+          status: 'unavailable',
+          usageMetadata: { failureKind: 'usage-unavailable' }
+        }
+      }
+      return partial[key] ?? null
+    }),
     minimaxCookieConfigured: partial.minimaxCookieConfigured === true,
     minimaxApiKeyConfigured: partial.minimaxApiKeyConfigured === true,
     opencodeGoApiKeyConfigured: partial.opencodeGoApiKeyConfigured === true,
@@ -247,7 +260,7 @@ function addNotSetUpPlaceholders(
     ...mapProviders((key) => {
       const ownerNotSetUp = describePlaceholder(local, remote, key, ownerLabel)
       if (!ownerNotSetUp) {
-        return remote[key]
+        return remote[key] ?? null
       }
       return ownerPlaceholderSnapshot(key, describeOwnerNotSetUp(ownerNotSetUp, translate), {
         ownerNotSetUp
@@ -296,7 +309,7 @@ export function resolveOwnerUsageRateLimits(
           !isProviderConfigured(provider) &&
           !hasUsageData(provider))
       ) {
-        return provider
+        return provider ?? null
       }
       return stamp(key)
     })

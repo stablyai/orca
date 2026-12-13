@@ -1,8 +1,13 @@
-import { agentConversationCopyRefusal } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
-import type { StructuredAgentSessionConversationCopyInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-conversation-copy-input'
+import {
+  AgentConversationCopyError,
+  agentConversationCopyRefusal
+} from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
+import type {
+  StructuredAgentSessionConversationCopyInput,
+  StructuredConversationCopyResult
+} from '../../native-chat/agent-session-wire/providers/structured-agent-session-conversation-copy-input'
 import { readOpenCodeForkCoverageViaWorker } from '../../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
-import type { NativeCopyCoverage } from '../../native-chat/agent-session-journal/context-epochs/journal-history-origin'
-import { observeAcpForkSupport } from '../capabilities/acp-fork-support'
+import { forkAdvertised } from './acp-fork-advertised'
 import { normalizeAgentProviderSession } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import { OpenCodeCopyServerRouteError } from '../../../shared/agent-launch/startup/opencode-launch-command'
 import {
@@ -10,7 +15,6 @@ import {
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import type { AiVaultConversationCopy } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { resolveOmpSessionsDir } from '../../ai-vault/scanners/omp/omp-session-root'
 import { AcpRpcError } from '../transport/acp-errors'
@@ -47,7 +51,7 @@ export async function copyAcpConversation(
     signal?: AbortSignal
     track: (connection: AcpStructuredConnection) => void
   }
-): Promise<AiVaultConversationCopy & { coverage?: NativeCopyCoverage }> {
+): Promise<StructuredConversationCopyResult> {
   const name = acpAgentName(deps.spec.agent)
   const timeout = AbortSignal.timeout(options.timeoutMs ?? ACP_CONVERSATION_COPY_TIMEOUT_MS)
   const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout
@@ -55,7 +59,7 @@ export async function copyAcpConversation(
   let copySlot:
     | Awaited<ReturnType<NonNullable<AcpStructuredSessionAdapterDeps['spec']['prepareCopyStore']>>>
     | undefined
-  let result: AiVaultConversationCopy
+  let result: StructuredConversationCopyResult
   let launchEnv: Record<string, string>
   let release: (() => Promise<void>) | undefined
   let releaseSpawnWindow: (() => void) | undefined
@@ -137,10 +141,11 @@ export async function copyAcpConversation(
         }
       })
       options.track(connection)
-      const sessionId = await waitForPromiseWithSignal(
-        forkAdvertised(connection, input.providerSessionId, launch.cwd, deps.spec.agent),
+      const fork = await waitForPromiseWithSignal(
+        forkAdvertised(connection, input, launch.cwd, deps.spec, signal),
         signal
       )
+      const { sessionId } = fork
       await assertCopyAccountSelected(deps, input.accountHome, launch.env, signal)
       const providerSession = normalizeAgentProviderSession({ key: 'session_id', id: sessionId })
       if (!providerSession || providerSession.id !== sessionId) {
@@ -177,11 +182,12 @@ export async function copyAcpConversation(
         throw new Error('OMP did not save the copied conversation in its pinned session directory.')
       }
       result = {
-        sessionId,
+        ...fork,
         ...(filePath ? { filePath } : {})
       }
     } catch (error) {
       if (
+        error instanceof AgentConversationCopyError ||
         error instanceof AcpCopyAccountMismatchError ||
         error instanceof OpenCodeCopyServerRouteError ||
         error instanceof AgentCliInstallationError
@@ -255,21 +261,6 @@ export async function copyAcpConversation(
       releaseWindow()
     }
   }
-}
-
-async function forkAdvertised(
-  connection: AcpStructuredConnection,
-  sessionId: string,
-  cwd: string,
-  agent: string
-): Promise<string> {
-  const initialized = await connection.initialize()
-  observeAcpForkSupport(agent, initialized)
-  const { agentCapabilities } = initialized
-  if (agentCapabilities?.sessionCapabilities?.fork == null) {
-    throw new AcpRpcError(-32601, 'session/fork is not advertised')
-  }
-  return connection.forkSession(sessionId, cwd)
 }
 
 /** Recheck the selected account at fork boundaries. */

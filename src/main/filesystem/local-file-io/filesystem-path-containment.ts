@@ -66,8 +66,11 @@ function isSameFilesystemObject(pathA: string, pathB: string): boolean {
 
 async function isSameFilesystemObjectAsync(pathA: string, pathB: string): Promise<boolean> {
   try {
-    const [statA, statB] = await Promise.all([stat(pathA), stat(pathB)])
-    return isSameIdentity(statA, statB)
+    const [statA, statB] = await Promise.all([
+      stat(pathA, { bigint: true }),
+      stat(pathB, { bigint: true })
+    ])
+    return statA.ino !== 0n && statA.dev === statB.dev && statA.ino === statB.ino
   } catch {
     return false
   }

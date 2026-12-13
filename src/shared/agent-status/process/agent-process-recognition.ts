@@ -46,6 +46,8 @@ const FOREGROUND_AGENT_WRAPPER_PROCESS_NAMES = new Set(['node', 'python', 'pytho
 const PYTHON_SCRIPT_ENTRYPOINT_DIRECTORIES = ['/bin/', '/scripts/', '/site-packages/']
 
 const PROCESS_TO_AGENT = new Map<string, TerminalAgent>([
+  // The Windows Vibe launcher waits for this foreground Rust TUI in its console.
+  ['vibe-rs', 'mistral-vibe'],
   ['dsb', 'dsb'],
   ['deepseek-build', 'dsb'],
   ['deepseek-build-agent', 'dsb']
@@ -183,6 +185,7 @@ export function isExpectedAgentProcess(
   return (
     normalizedProcess === normalizedExpected ||
     normalizedProcess.startsWith(`${normalizedExpected}.`) ||
+    (normalizedExpected === 'vibe' && normalizedProcess === 'vibe-rs') ||
     (['qoderclicn', 'qodercn'].includes(normalizedExpected) &&
       /^(?:qoderclicn|qodercn)(?:-\d.*)?$/.test(normalizedProcess)) ||
     (['qoder', 'qodercli'].includes(normalizedExpected) &&

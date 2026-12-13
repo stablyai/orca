@@ -262,7 +262,15 @@ function pumpTasks(): void {
 
 export function runWslTranscriptFsTask<T>(
   options: {
-    operation: 'access' | 'readdir' | 'stat' | 'lstat' | 'open' | 'read' | 'readfile'
+    operation:
+      | 'access'
+      | 'readdir'
+      | 'bounded-directory-names'
+      | 'stat'
+      | 'lstat'
+      | 'open'
+      | 'read'
+      | 'readfile'
     path: string
     priority: WslTranscriptFsTaskPriority
     signal?: AbortSignal

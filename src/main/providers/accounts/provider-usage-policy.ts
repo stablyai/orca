@@ -48,6 +48,8 @@ export function resolveProviderUsagePolicy(
         (usageSurfaceShown && settings.codexManagedAccounts.length > 0)
         ? 'enabled'
         : 'disabled'
+    case 'mistral-vibe':
+      return isTuiAgentEnabled('mistral-vibe', disabled) ? 'enabled' : 'disabled'
     case 'grok':
       return isTuiAgentEnabled('grok', disabled) ? 'enabled' : 'disabled'
     case 'kimi':

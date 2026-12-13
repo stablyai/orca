@@ -81,7 +81,7 @@ export const PLUGIN_AGENT_RESUME_HANDLERS = {
           agent,
           providerSession: {
             // The params schema admits only agents that resume by session id.
-            key: pluginResumeKey(agent) ?? 'session_id',
+            key: pluginResumeKey(agent, sessionId) ?? 'session_id',
             id: sessionId,
             ...(transcriptPath ? { transcriptPath } : {})
           },

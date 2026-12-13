@@ -27,8 +27,9 @@ export function applyAgentSessionPermissionBackfill(
       continue
     }
     const { permissionMode: saved, ...options } = record.options ?? {}
+    const legacyMode = record.provider === 'mistral-vibe' && saved === 'auto' ? 'ask' : saved
     const permissionMode =
-      saved ??
+      legacyMode ??
       newChatPermissionMode(
         record.provider,
         fullAccess.get(record.provider) ? 'full-access' : 'ask'

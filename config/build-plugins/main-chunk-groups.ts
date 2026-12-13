@@ -211,7 +211,8 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-shared`)
         } else if (sessionScannerIds.has(id) && daemonIds.has(id)) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`)
-        } else if (sessionScannerIds.has(id) && zodFreeWorkerIds.has(id)) {
+        } else if (sessionScannerIds.has(id) && (zodFreeWorkerIds.has(id) || cliIds.has(id))) {
+          // CLI hook helpers must not pull the scanner-only chunk into account setup workers.
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`)
         } else if (sessionScannerIds.has(id)) {
           chunkNameByModuleId.set(

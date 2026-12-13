@@ -95,6 +95,7 @@ export async function startRuntimeFolderWorktreeSetupTerminals(args: {
     repo: args.repo,
     worktree: args.worktree,
     setup: prepared.setup,
+    setupTrustMismatch: prepared.setupTrustMismatch,
     startup: args.startup,
     startupFollowup: args.startupFollowup,
     startupLaunchRuntime: args.startupLaunchRuntime,

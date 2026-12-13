@@ -52,7 +52,8 @@ export type AcpHistoryTurn = {
   /** The agent's id for the turn; null when its replay names none. */
   turn: string | null
   /** The execution's root message, in the order its chunks came. */
-  user: AcpHistoryUser
+  vibeTurnId?: string
+  user?: AcpHistoryUser
   textOnly: boolean
   /** Later messages and output in source order, no longer marked as replay. */
   observations: (AcpHistoryUser | AcpLoadHistoryFrame)[]
@@ -96,7 +97,8 @@ const contentSchema = lazyZodSchema(() =>
     z.looseObject({
       type: z.literal('resource_link'),
       uri: z.string(),
-      name: z.string().optional()
+      name: z.string().optional(),
+      _meta: z.looseObject({ vibeFileImage: z.unknown().optional() }).nullish()
     }),
     z.looseObject({
       type: z.literal('resource'),
@@ -108,7 +110,7 @@ const contentSchema = lazyZodSchema(() =>
 /** OpenCode names reasoning `<message id>:reasoning:<n>`; the message is what its store keys. */
 const REASONING_SUFFIX = /:reasoning:\d+$/
 
-function userBlock(block: z.infer<typeof contentSchema>): NativeChatBlock {
+function userBlock(block: z.infer<typeof contentSchema>, vibe: boolean): NativeChatBlock {
   switch (block.type) {
     case 'text':
       return {
@@ -118,9 +120,13 @@ function userBlock(block: z.infer<typeof contentSchema>): NativeChatBlock {
     case 'image':
       return { type: 'image-ref', url: `data:${block.mimeType};base64,${block.data}` }
     case 'resource_link':
-      return { type: 'text', text: block.name ?? block.uri }
+      if (vibe && block._meta?.vibeFileImage === true) {
+        return { type: 'image-ref', path: block.uri }
+      }
+      return { type: 'text', text: vibe ? block.uri : (block.name ?? block.uri) }
     case 'resource':
-      return { type: 'text', text: block.resource.text ?? block.resource.uri }
+      const { uri, text } = block.resource
+      return { type: 'text', text: vibe && text !== undefined ? `${uri}\n${text}` : (text ?? uri) }
   }
 }
 
@@ -139,7 +145,8 @@ function unmarked(frame: AcpLoadHistoryFrame): AcpLoadHistoryFrame {
 export function acpHistoryTurns(
   frames: readonly AcpLoadHistoryFrame[],
   identity: AcpHistoryTurnIdentity,
-  check: () => void = () => {}
+  check: () => void = () => {},
+  vibe = false
 ): AcpHistoryTurn[] {
   const turns: AcpHistoryTurn[] = []
   const messageIds = new Set<string>()
@@ -165,6 +172,25 @@ export function acpHistoryTurns(
       throw new Error('unrecognised-history-frame')
     }
     const { update, _meta: meta } = parsed.data
+    if (
+      vibe &&
+      update._meta?.vibeGoalContinuation === true &&
+      identity === 'prompt-id' &&
+      meta?.promptId
+    ) {
+      current = {
+        turn: meta.promptId,
+        vibeTurnId: meta.promptId,
+        observations: [],
+        textOnly: false,
+        messageIds: [],
+        startedAt: meta.agentTimestampMs ?? null
+      }
+      turns.push(current)
+      lastUser = undefined
+      inUser = false
+      ended = false
+    }
     if (update.sessionUpdate === 'user_message_chunk') {
       const key = identity === 'user-message-id' ? update.messageId : update._meta?.promptIndex
       marked ||= update._meta?.promptIndex !== undefined
@@ -193,6 +219,9 @@ export function acpHistoryTurns(
         ended = false
         if (identity === 'user-message-id') {
           nameTurn(current, update.messageId)
+        } else if (typeof update._meta?.vibeTurnId === 'string') {
+          nameTurn(current, meta?.promptId)
+          current.vibeTurnId = update._meta.vibeTurnId
         }
       } else if (!current || ended) {
         throw new Error('unattributed-history-user')
@@ -224,7 +253,7 @@ export function acpHistoryTurns(
         current.textOnly = false
       }
       if (!hidden) {
-        lastUser.blocks.push(userBlock(raw.data))
+        lastUser.blocks.push(userBlock(raw.data, vibe))
       }
     } else if (current) {
       inUser = false
@@ -251,6 +280,13 @@ export function acpHistoryTurns(
     throw new Error('unattributed-history-turn')
   }
   return turns
+}
+
+export function isMarkedAcpReplayFrame(frame: AcpLoadHistoryFrame): boolean {
+  return (
+    frame.method === 'session/update' &&
+    frameSchema.safeParse(frame.params).data?._meta?.isReplay === true
+  )
 }
 
 export function acpHistoryFrameTime(frame: AcpLoadHistoryFrame): number | null {

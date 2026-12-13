@@ -18,9 +18,45 @@ import type { AgentSessionMutationEnvelope } from '../../agent-session-wire'
 
 import type { AgentSessionRewindReason } from './agent-session-rewind-reasons'
 
+export type VibeRewindScope = { sessionId: string; nativeId: string }
+
+export function isVibeRewindItem(scope: VibeRewindScope, itemId: string, allowSubmission = false) {
+  const identity = parseAgentJournalItemKey(itemId)
+  return (
+    (allowSubmission && identity?.provider === 'orca') ||
+    (identity?.provider === 'legacy' &&
+      identity.agent === 'mistral-vibe' &&
+      (identity.sessionId === scope.sessionId || identity.sessionId === scope.nativeId))
+  )
+}
+
+export function isVibeRewindTurn(scope: VibeRewindScope, itemId: string, turnId: string) {
+  const [source, namespace, key, ...extra] = turnId.split(':')
+  if (
+    source !== 'p' ||
+    !namespace ||
+    !key ||
+    key.includes('#') ||
+    extra.length ||
+    !isVibeRewindItem(scope, itemId)
+  ) {
+    return false
+  }
+  try {
+    return (
+      decodeURIComponent(namespace) === scope.nativeId &&
+      encodeURIComponent(decodeURIComponent(key)) === key &&
+      encodeURIComponent(scope.nativeId) === namespace
+    )
+  } catch {
+    return false
+  }
+}
+
 export type AgentSessionRewindSupport =
   /** `portable`: the chat continues in a fresh agent session, so any of its own messages is a target. */
-  { supported: true; portable?: true } | { supported: false; reason: AgentSessionRewindReason }
+  | { supported: true; portable?: true; vibe?: VibeRewindScope }
+  | { supported: false; reason: AgentSessionRewindReason }
 export type AgentSessionRewindCheckpointUnavailableReason =
   | 'no-checkpoint'
   | 'non-git'
@@ -86,7 +122,9 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
       .object({
         threadId: Key,
         beforeTurnId: Key,
-        keptTurnId: Key.nullable()
+        keptTurnId: Key.nullable(),
+        historyDigest: z.string().length(64).optional(),
+        keptHistoryDigest: z.string().length(64).optional()
       })
       .optional(),
     reason: z.string().min(1).max(512).optional(),
@@ -124,9 +162,13 @@ export const portableRewindOfContext = (contextId: string | undefined) =>
 export function savedRewindKeys(submissions: readonly AgentJournalSubmission[]) {
   const providerKeys = new Map<string, string>()
   const omitted = new Set<string>()
+  const unaccepted = new Set<string>()
   for (const submission of submissions) {
     const key = agentJournalSubmissionKey(submission.clientMessageId)
     providerKeys.set(key, key)
+    if (submission.dispatchState !== 'accepted') {
+      unaccepted.add(key)
+    }
     if (isQueuedAgentJournalSubmission(submission) || submission.dispatchState === 'rejected') {
       omitted.add(key)
     } else if (submission.dispatchState === 'accepted' && submission.providerItemId) {
@@ -137,6 +179,7 @@ export function savedRewindKeys(submissions: readonly AgentJournalSubmission[]) 
   return {
     providerKey,
     omitted,
+    unaccepted,
     hasSubmission: (itemId: string) => providerKeys.has(itemId),
     nativeIdentity: (itemId: string) => {
       const key = parseAgentJournalItemKey(providerKey(itemId))

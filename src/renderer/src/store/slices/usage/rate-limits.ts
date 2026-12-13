@@ -1,3 +1,5 @@
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import type { StateCreator } from 'zustand'
 import type {
   ClaudeRateLimitResetOutcome,
@@ -78,6 +80,17 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
           console.error('Failed to refresh Antigravity usage:', error)
         }
         await state.fetchInactiveAntigravityAccountUsage(true)
+      },
+      'mistral-vibe': async () => {
+        const snapshot = await callRuntimeRpc<ProviderAccountsSnapshot>(
+          { kind: 'local' },
+          'accounts.list',
+          { refreshUsage: true, refreshProvider: 'mistral-vibe' },
+          { timeoutMs: 35_000 }
+        )
+        if (snapshot.rateLimits) {
+          set({ rateLimits: snapshot.rateLimits })
+        }
       },
       grok: state.refreshGrokRateLimits,
       kimi: state.refreshKimiRateLimits,

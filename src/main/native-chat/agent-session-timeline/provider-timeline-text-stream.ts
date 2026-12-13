@@ -4,8 +4,18 @@ import type {
   AgentJournalProducerLinkage
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import type { ProviderTimelineTextChannel } from './provider-timeline-event'
-import type { ProviderTimelineRowId } from './provider-timeline-rows'
+import type {
+  ProviderTimelineTextChannel,
+  ProviderTimelineTextItem,
+  ProviderTimelineJoin
+} from './provider-timeline-event'
+import type { ProviderTimelineState } from './provider-timeline-state'
+import {
+  providerTimelinePlacement,
+  providerTimelineScopeItemIds,
+  type ProviderTimelineContext
+} from './provider-timeline-context'
+import { providerKey, type ProviderTimelineRowId } from './provider-timeline-rows'
 import { JOURNAL_TEXT_TAIL_WRITES } from '../agent-session-journal/journal-text-tail-writes'
 import { noteReplyTextGrowth } from '../../../shared/agent-session/view/live-read/agent-session-text-append'
 
@@ -22,6 +32,8 @@ export type ProviderTimelineStream = {
   producer: AgentJournalProducerLinkage | undefined
   /** Only the committed envelope is retained alongside the coalescer's one text buffer. */
   committed: { epoch: string; placement: Omit<AgentJournalRenderItem, 'body'> } | null
+  /** The provider's authoritative text, including any content beyond the delta buffer limit. */
+  snapshot?: string
   queuedLength: number
   /** True once a non-final save ran while tail writes were enabled and may need a closing fold. */
   mayHaveTail: boolean
@@ -39,7 +51,10 @@ export function providerTimelineTextIsLive(
   buffered: boolean
 ): boolean {
   return (
-    stream.committed?.epoch === epoch && buffered && !stream.closing && stream.stoppedIn === null
+    stream.committed?.epoch === epoch &&
+    (buffered || stream.snapshot !== undefined) &&
+    !stream.closing &&
+    stream.stoppedIn === null
   )
 }
 
@@ -100,7 +115,8 @@ export function providerTimelineTextBody(
   return {
     kind: 'message',
     role: stream.channel === 'assistant' ? 'assistant' : 'reasoning',
-    blocks: [{ type: 'text', text }]
+    blocks: [{ type: 'text', text }],
+    ...(stream.snapshot === undefined ? {} : { state: 'running' as const })
   }
 }
 
@@ -151,14 +167,33 @@ export function noteProviderTimelineQueued(
   stream.pending += 1
 }
 
+export type ProviderTimelineStreamStart = {
+  item: ProviderTimelineTextItem
+  join: ProviderTimelineJoin | undefined
+  channel: ProviderTimelineTextChannel
+  producer: AgentJournalProducerLinkage | undefined
+  state: ProviderTimelineState
+  serial: number
+}
+
 export function createProviderTimelineStream(
-  init: Pick<
-    ProviderTimelineStream,
-    'id' | 'key' | 'row' | 'scope' | 'scopeItemIds' | 'named' | 'channel' | 'producer'
-  >
+  context: ProviderTimelineContext,
+  streamKey: string,
+  input: ProviderTimelineStreamStart
 ): ProviderTimelineStream {
+  const { rows } = context
+  const thread = input.join?.thread ?? null
+  const named = 'id' in input.item
+  const key = 'id' in input.item ? providerKey(input.item.id) : rows.minted('s', input.serial)
   return {
-    ...init,
+    id: `s${input.serial}`,
+    key: streamKey,
+    row: rows.item('item', key, thread),
+    scope: providerTimelinePlacement(context, input.state, input.join),
+    scopeItemIds: providerTimelineScopeItemIds(context, input.join),
+    named,
+    channel: input.channel,
+    producer: input.producer,
     committed: null,
     queuedLength: 0,
     mayHaveTail: false,
