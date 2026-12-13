@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { RailPagePrimaryButton, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { RailPageFilterButton, RailPageViews } from '@/components/rail-page/RailPageToolbar'
@@ -20,7 +20,7 @@ export function TaskPageGiteaFilters({
   model: TaskPageComposerActionsModel
 }): React.JSX.Element {
   const t = useTranslate()
-  const createGiteaIssue = useAppStore((s) => s.createGiteaIssue)
+  const createGiteaIssue = appStoreActions.createGiteaIssue
   const [newIssueOpen, setNewIssueOpen] = useState(false)
   const {
     primaryRepo,
