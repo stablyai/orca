@@ -216,6 +216,71 @@ describe('local connector host lifecycle & recovery edge cases', () => {
     }
   })
 
+  it('does not cache host_start_failed when switch-off cancels a failing credential inspection', async () => {
+    const dir = makeTempDir('local-connectors-inspect-cancel-')
+    const credPath = join(dir, 'apps.enc')
+    const invalidPath = join(dir, 'invalid\0apps.enc')
+    writeFileSync(credPath, Buffer.from([0x00, 0x01, 0x02]))
+
+    let enabled = false
+    let pathBroken = true
+    const watch: { fn: ((on: boolean) => void) | null } = { fn: null }
+    let candidateCount = 0
+
+    const installed = installLocalConnectorHost({
+      tag: 'test',
+      isEnabled: () => enabled,
+      hasConfiguredRecords: () => true,
+      credentialFilePath: () => (pathBroken ? invalidPath : credPath),
+      createService: async () => ({
+        id: ++candidateCount,
+        stop: vi.fn(),
+        start: vi.fn(async () => undefined)
+      }),
+      onInstance: () => undefined,
+      watchEnabled: (fn) => {
+        watch.fn = fn
+        return () => {
+          watch.fn = null
+        }
+      }
+    })
+
+    try {
+      // 1. Switch turns off while ensureStarted() awaits a failing stat.
+      enabled = true
+      const whileTurningOff = installed.ensureStarted({ ifConfigured: true })
+      enabled = false
+      watch.fn?.(false)
+      expect(await whileTurningOff).toEqual({ status: 'off' })
+
+      // Switching back on after fixing the path must start cleanly, not return a stale failure.
+      pathBroken = false
+      enabled = true
+      watch.fn?.(true)
+      const afterReenable = await installed.ensureStarted({ ifConfigured: true })
+      expect(afterReenable.status).toBe('ready')
+      expect(candidateCount).toBe(1)
+
+      // 2. Switch toggles off and immediately back on while a failing stat is pending.
+      enabled = false
+      watch.fn?.(false)
+      pathBroken = true
+      enabled = true
+      const whileToggling = installed.ensureStarted({ ifConfigured: true })
+      pathBroken = false
+      enabled = false
+      watch.fn?.(false)
+      enabled = true
+      watch.fn?.(true)
+      const afterToggle = await whileToggling
+      expect(afterToggle.status).toBe('ready')
+      expect(candidateCount).toBe(2)
+    } finally {
+      installed.stop()
+    }
+  })
+
   it('saves this request credential when concurrent Lark recovery already booted the host for the same App ID', async () => {
     const dir = makeTempDir('lark-concurrent-recovery-')
     const credPath = defaultLarkCredentialStorePath(dir)
