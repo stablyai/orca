@@ -91,12 +91,21 @@ export function wslBridgeDistros(catalog: WslBridgeCatalog): Map<string, string>
   return distros
 }
 
+/** The distro's bridge projects, each row counted, whether or not a move could take it. */
+export function wslBridgeProjectCount(catalog: WslBridgeCatalog, distro: string): number {
+  const candidates = wslMoveCatalogCandidates(catalog, distro)
+  return (
+    candidates.repoIds.filter((id) => !isWslDriveLegacyGitRepo(catalog.settings, id)).length +
+    candidates.folderWorkspaceIds.length
+  )
+}
+
 /**
  * The distro's bridge projects a move would take. Like the planner, it leaves out a repo whose
  * folder is already a different project on the distro's host (`hostIds`, as this window lists that
  * host's rows) or that another project of the move names first: the move never takes those.
  */
-export function wslBridgeProjectCount(
+export function wslBridgeMovableProjectCount(
   catalog: WslBridgeCatalog,
   distro: string,
   hostIds: ReadonlySet<string>
@@ -151,7 +160,7 @@ export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridge
         .filter((status) => wslMoveOrchestratorDistroKey(status.distro) === key)
         .map((status) => toRuntimeExecutionHostId(status.environmentId))
     )
-    const projects = wslBridgeProjectCount(input, distro, hostIds)
+    const projects = wslBridgeMovableProjectCount(input, distro, hostIds)
     if (projects > 0) {
       prompts.push({ distro, projects })
     }

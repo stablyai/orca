@@ -193,8 +193,14 @@ describe('wslBridgeMovePrompts', () => {
     it("still counts it when that folder belongs to another distro's host or a nested SSH row", () => {
       const elsewhere = onHost('debian-row', '/home/u/dup', 'wsl:debian')
       const overSsh = { ...onHost('ssh-row', '/home/u/dup'), connectionId: 'ssh-1' }
+      const hostStatuses = [
+        { environmentId: 'wsl:ubuntu', distro: 'Ubuntu', state: 'ready' as const },
+        { environmentId: 'wsl:debian', distro: 'Debian', state: 'ready' as const }
+      ]
       expect(
-        wslBridgeMovePrompts(input({ repos: [conflicted, elsewhere, overSsh], folders: [] }))
+        wslBridgeMovePrompts(
+          input({ repos: [conflicted, elsewhere, overSsh], folders: [], hostStatuses })
+        )
       ).toEqual([{ distro: 'Ubuntu', projects: 1 }])
     })
 
