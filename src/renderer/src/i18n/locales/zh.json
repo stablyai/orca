@@ -3208,7 +3208,8 @@
         "chatOpenDismiss": "忽略",
         "chatOpenRetry": "重试",
         "chatOpenShowDetails": "显示详情",
-        "chatOpenHideDetails": "隐藏详情"
+        "chatOpenHideDetails": "隐藏详情",
+        "permissionDenied": "权限被拒绝。"
       },
       "ephemeralVmWorktreeCreation": {
         "sparseCheckoutUnsupported": "Provisioned-root 配方不支持稀疏检出",
@@ -19742,7 +19743,7 @@
             "429ef481f9": "取消",
             "64f448fb6e": "个人资料名称",
             "67e9b9fcd6": "新的浏览器配置文件",
-            "58f2c81542": "转变",
+            "58f2c81542": "切换",
             "a38f217b46": "切换配置文件将重新加载此页面，任何未保存的表单数据都将丢失",
             "fe683eb3b4": "开关配置文件",
             "a771c2b6c8": "浏览器设置...",
@@ -24529,7 +24530,12 @@
         "composerMarkdownTitle": "输入时格式化 Markdown",
         "composerMarkdownCopy": "在消息框中以样式显示粗体、列表、标题和代码块。智能体收到的仍是你输入的原始 Markdown。",
         "composerMarkdownSearchMarkdown": "markdown",
-        "composerMarkdownSearchRichText": "富文本"
+        "composerMarkdownSearchRichText": "富文本",
+        "claudeArtifactToolCopy": "允许 Claude 从聊天中将页面发布到 claude.ai。该工具会为每次请求增加上下文，并计入你的 Claude 用量。将在下次启动聊天代理时生效。",
+        "claudeArtifactToolSearchArtifacts": "制品",
+        "claudeArtifactToolSearchPublish": "发布",
+        "claudeArtifactToolSearchTokens": "令牌",
+        "claudeArtifactToolTitle": "Claude 的 Artifact 工具"
       },
       "voice": {
         "dictationLanguage": {
@@ -27582,7 +27588,13 @@
         "accountsLoadFailed": "无法加载 Antigravity 账户。",
         "incompleteAuthConfig": "Antigravity 账户设置不完整。请选择账户类型，并为 Gemini Enterprise 输入 Google Cloud 项目和区域。",
         "missingGcpFields": "请输入 Google Cloud 项目和区域。"
-      }
+      },
+      "addAdc": "此主机使用 gcloud。取消设置 AGY_ADC_AUTH 以添加 Google 账户。",
+      "addCheck": "正在检查 Antigravity 登录可用性…",
+      "addExpired": "请先重新登录已过期的账户。",
+      "addInstall": "请在此主机上安装 agy CLI 以添加账户。",
+      "addPlatform": "请在终端中使用 agy 在此主机上登录。",
+      "addWsl": "请在 WSL 终端中使用 agy 登录以添加账户。"
     },
     "claude": {
       "added": "已添加账户，选择它即可将其用于你下次启动的 Claude",
@@ -27750,7 +27762,41 @@
       "oldAgy": "请更新 agy 以读取此账号的用量",
       "notReadInactive": "此账号处于活跃状态时更新"
     },
-    "remoteScopeAccountsAddHere": "当前显示由 {{value0}} 管理的账户。新账户将在那里登录，你需要在此设备的浏览器中完成操作"
+    "remoteScopeAccountsAddHere": "当前显示由 {{value0}} 管理的账户。新账户将在那里登录，你需要在此设备的浏览器中完成操作",
+    "directory": {
+      "active": "当前使用",
+      "addProvider": "添加 {{provider}} 账户",
+      "auto": "达到用量上限时尝试下一个可用账户。",
+      "autoShort": "自动切换",
+      "busy": "请等待账户更新完成。",
+      "checkWsl": "正在检查 WSL 可用性…",
+      "codexSessions": "新的 Codex 会话将使用所选账户。正在运行的会话保留其原有登录。",
+      "copyClaude": "复制 Claude 登录链接",
+      "details": "详情",
+      "done": "完成",
+      "include": "纳入自动切换",
+      "keep": "正在运行的会话保留在原账户上。",
+      "loadError": "无法加载账户",
+      "loading": "正在加载账户…",
+      "more": "更多提供商",
+      "multiple": "{{value0}} 个活跃",
+      "noWsl": "此主机上无法使用 WSL。",
+      "order": "拖动已保存的账户调整优先级顺序。已暂停的账户仍可手动切换。",
+      "pending": "请先完成或取消当前登录。",
+      "reapply": "重新应用账户",
+      "refresh": "刷新 Claude 和 Codex 用量",
+      "restart": "符合条件的会话将在新账户上重启，正在进行的工作将被中断。",
+      "restartAgy": "忙碌的会话将停止当前工作并重启。没有已保存聊天的会话将开始新聊天。",
+      "retry": "重试",
+      "search": "搜索所有提供商和账户",
+      "searchShort": "搜索账户",
+      "selected": "当前账户",
+      "settings": "{{provider}} 设置",
+      "signInClaude": "使用 Claude 登录",
+      "signInCodex": "使用 Codex 登录",
+      "switch": "切换",
+      "usageOnly": "仅用量"
+    }
   },
   "osDocumentOpen": {
     "failed": "无法打开文件"
@@ -28670,7 +28716,18 @@
     "endTerminalsWithNoTab_other": "结束 {{count}} 个无标签页的终端",
     "killAllSessionsMenu": "终止所有会话…",
     "endTerminalsWithNoTab_one": "结束 {{count}} 个无标签页的终端",
-    "terminalsNotMeasured_one": "{{count}} 个未测量的终端"
+    "terminalsNotMeasured_one": "{{count}} 个未测量的终端",
+    "cleanup": {
+      "cleanUpAction": "清理",
+      "orphanActiveSub": "正在运行但无打开的标签页",
+      "orphanCount_one": "{{count}} 个孤立终端",
+      "orphanCount_other": "{{count}} 个孤立终端",
+      "orphanEmptySub": "没有孤立终端",
+      "orphanTitle": "孤立终端",
+      "tab": "清理",
+      "workspacesSub": "移除已合并或过时的工作树",
+      "workspacesTitle": "工作区"
+    }
   },
   "browserExtensions": {
     "permission": {
@@ -29503,7 +29560,9 @@
       "windowsGitWorktrees": "Git for Windows 记录了此项目的部分工作树，WSL 主机上的 Git 无法使用这些记录。选择“Repair”可将工作树改为指向 Linux 路径。无法修复的工作树会按名称列出",
       "windowsGitDir": "Git 文件夹通过 Windows 路径链接，WSL 主机上的 Git 无法解析该路径。这是 Git for Windows 为工作树或独立 Git 文件夹设置的链接。如果是工作树，请在 WSL 中从其主项目运行 git worktree repair，并将工作树文件夹作为参数。如果是独立 Git 文件夹，请将 .git 文件中的路径改为 Linux 路径。然后重新检查",
       "gitUnreadable": "Orca 未能及时读取其 Git 详细信息以进行检查，因此它会保留在此电脑上。请稍后重新检查",
-      "mappedDriveUnverifiable": "Orca 刚才无法确认该项目的驱动器号指向何处。请在 File Explorer 中打开该驱动器，让 Windows 重新连接，然后选择“重新检查”"
+      "mappedDriveUnverifiable": "Orca 刚才无法确认该项目的驱动器号指向何处。请在 File Explorer 中打开该驱动器，让 Windows 重新连接，然后选择“重新检查”",
+      "hostPathConflict": "其文件夹已在 WSL 主机上对应另一个项目，因此保留在此电脑上。请移除其中一个，然后点击“重新检查”。",
+      "movePathDuplicate": "此次移动中的另一个项目使用了相同的文件夹，因此保留在此电脑上。请移除其中一个，然后点击“重新检查”。"
     },
     "reloadToast": {
       "title": "重新加载以完成移动"
@@ -31575,7 +31634,9 @@
         "skipQuestion": "跳过此问题",
         "answered": "已回答",
         "answeredCount": "已回答 {{count}}/{{total}}",
-        "change": "更改"
+        "change": "更改",
+        "gotIt": "知道了",
+        "navigateTip": "导航"
       },
       "readMoreClosedFailed": "无法读取更多已关闭的条目",
       "wait": {

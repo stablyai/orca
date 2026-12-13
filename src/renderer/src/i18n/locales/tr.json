@@ -4198,7 +4198,8 @@
         "chatOpenDismiss": "Kaldır",
         "chatOpenRetry": "Tekrar dene",
         "chatOpenShowDetails": "Ayrıntıları göster",
-        "chatOpenHideDetails": "Ayrıntıları gizle"
+        "chatOpenHideDetails": "Ayrıntıları gizle",
+        "permissionDenied": "İzin reddedildi."
       },
       "ephemeralVmWorktreeCreation": {
         "sparseCheckoutUnsupported": "Sağlanmış kök tarifleri sparse checkout'u desteklemez.",
@@ -25517,7 +25518,12 @@
         "composerMarkdownTitle": "Yazarken Markdown'ı biçimlendir",
         "composerMarkdownCopy": "Mesaj kutusunda kalın metinleri, listeleri, başlıkları ve kod bloklarını biçimlendirilmiş olarak gösterir. Ajan yine de tam olarak yazdığınız Markdown'ı alır.",
         "composerMarkdownSearchMarkdown": "markdown",
-        "composerMarkdownSearchRichText": "zengin metin"
+        "composerMarkdownSearchRichText": "zengin metin",
+        "claudeArtifactToolCopy": "Claude'un bir sohbetten claude.ai üzerinde sayfalar yayımlamasını sağlar. Araç her isteğe bağlam ekler ve bu da Claude kullanımınıza sayılır. Sohbetin ajanı bir sonraki kez başladığında geçerli olur.",
+        "claudeArtifactToolSearchArtifacts": "artifaktlar",
+        "claudeArtifactToolSearchPublish": "yayımla",
+        "claudeArtifactToolSearchTokens": "tokenlar",
+        "claudeArtifactToolTitle": "Claude Artifact aracı"
       },
       "voice": {
         "dictationLanguage": {
@@ -27772,7 +27778,13 @@
         "accountsLoadFailed": "Antigravity hesapları yüklenemedi.",
         "incompleteAuthConfig": "Antigravity hesap ayarları eksik. Bir hesap türü seçin ve Gemini Enterprise için bir Google Cloud projesi ile konum girin.",
         "missingGcpFields": "Bir Google Cloud projesi ve konum girin."
-      }
+      },
+      "addAdc": "Bu ana bilgisayar gcloud kullanıyor. Google hesabı eklemek için AGY_ADC_AUTH değişkenini kaldırın.",
+      "addCheck": "Antigravity oturum açma kullanılabilirliği denetleniyor…",
+      "addExpired": "Önce süresi dolan hesaba yeniden oturum açın.",
+      "addInstall": "Hesap eklemek için bu ana bilgisayara agy CLI kurun.",
+      "addPlatform": "Bu ana bilgisayarda oturum açmak için bir terminalde agy kullanın.",
+      "addWsl": "Hesap eklemek için WSL terminalinizde agy ile oturum açın."
     },
     "claude": {
       "added": "Hesap eklendi. Başlatacağınız bir sonraki Claude'da kullanmak için bu hesabı seçin.",
@@ -27952,7 +27964,41 @@
       "oldAgy": "Bu hesabın kullanımını okumak için agy'yi güncelleyin",
       "notReadInactive": "Bu hesap etkinken güncellenir"
     },
-    "remoteScopeAccountsAddHere": "{{value0}} tarafından yönetilen hesaplar gösteriliyor. Yeni hesaplar için oturum orada açılır; işlemi bu cihazın tarayıcısında tamamlarsınız."
+    "remoteScopeAccountsAddHere": "{{value0}} tarafından yönetilen hesaplar gösteriliyor. Yeni hesaplar için oturum orada açılır; işlemi bu cihazın tarayıcısında tamamlarsınız.",
+    "directory": {
+      "active": "Etkin",
+      "addProvider": "{{provider}} hesabı ekle",
+      "auto": "Kullanım sınırına ulaşıldığında sonraki uygun hesabı dene.",
+      "autoShort": "Otomatik geçiş",
+      "busy": "Hesap güncellemesinin tamamlanmasını bekleyin.",
+      "checkWsl": "WSL kullanılabilirliği denetleniyor…",
+      "codexSessions": "Yeni Codex oturumları seçili hesabı kullanır. Çalışan oturumlar özgün oturumlarını korur.",
+      "copyClaude": "Claude oturum açma bağlantısını kopyala",
+      "details": "Ayrıntılar",
+      "done": "Bitti",
+      "include": "Otomatik geçişe dahil et",
+      "keep": "Çalışan oturumlar önceki hesapta kalır.",
+      "loadError": "Hesaplar yüklenemedi",
+      "loading": "Hesaplar yükleniyor…",
+      "more": "Diğer sağlayıcılar",
+      "multiple": "{{value0}} etkin",
+      "noWsl": "Bu ana bilgisayarda WSL kullanılamıyor.",
+      "order": "Kayıtlı hesapları öncelik sırasına göre sürükleyin. Duraklatılan hesaplar manuel geçiş için kullanılabilir kalır.",
+      "pending": "Önce geçerli oturum açma işlemini tamamlayın veya iptal edin.",
+      "reapply": "Hesabı yeniden uygula",
+      "refresh": "Claude ve Codex kullanımını yenile",
+      "restart": "Uygun oturumlar yeni hesapla yeniden başlatılır ve devam eden işler kesintiye uğrar.",
+      "restartAgy": "Meşgul oturumlar işlerini durdurup yeniden başlar. Kayıtlı sohbeti olmayan oturumlar yeni bir sohbet başlatır.",
+      "retry": "Yeniden dene",
+      "search": "Tüm sağlayıcılarda ve hesaplarda ara",
+      "searchShort": "Hesaplarda ara",
+      "selected": "Geçerli hesaplar",
+      "settings": "{{provider}} ayarları",
+      "signInClaude": "Claude ile oturum aç",
+      "signInCodex": "Codex ile oturum aç",
+      "switch": "Değiştir",
+      "usageOnly": "Yalnızca kullanım"
+    }
   },
   "fileSearch": {
     "failed": "Arama başarısız oldu. Tekrar deneyin.",
@@ -28733,7 +28779,18 @@
     "noWorkspacesRunning": "Hiçbir çalışma alanı veya ajan çalışmıyor",
     "endTerminalsWithNoTab_one": "Sekmesi olmayan {{count}} terminali sonlandır",
     "endTerminalsWithNoTab_other": "Sekmesi olmayan {{count}} terminali sonlandır",
-    "killAllSessionsMenu": "Tüm oturumları sonlandır…"
+    "killAllSessionsMenu": "Tüm oturumları sonlandır…",
+    "cleanup": {
+      "cleanUpAction": "Temizle",
+      "orphanActiveSub": "Açık sekme olmadan çalışıyor",
+      "orphanCount_one": "{{count}} sahipsiz terminal",
+      "orphanCount_other": "{{count}} sahipsiz terminal",
+      "orphanEmptySub": "Sahipsiz terminal yok",
+      "orphanTitle": "Sahipsiz terminaller",
+      "tab": "Temizlik",
+      "workspacesSub": "Birleştirilmiş veya eski worktree'leri kaldır",
+      "workspacesTitle": "Çalışma alanları"
+    }
   },
   "browserExtensions": {
     "permission": {
@@ -29454,7 +29511,9 @@
       "windowsGitWorktrees": "Git for Windows bu projenin bazı worktree'lerini kaydetmiş ve WSL ana bilgisayarındaki Git bu kayıtları kullanamıyor. Worktree'lerin Linux yollarını kullanması için “Repair” düğmesini seçin. Onarılamayan worktree'lerin adları gösterilir.",
       "windowsGitDir": "Git klasörü, WSL ana bilgisayarındaki Git’in çözümleyemediği bir Windows yoluyla bağlı. Git for Windows bu bağlantıyı bir worktree veya ayrı bir Git klasörü için kurmuş. Bu bir worktree ise WSL’de ana projeden git worktree repair komutunu çalıştırın ve komuta worktree klasörünü argüman olarak verin. Ayrı bir Git klasörü ise .git dosyasındaki yolu bir Linux yoluyla değiştirin. Ardından yeniden kontrol edin.",
       "gitUnreadable": "Orca, Git bilgilerini denetlemek için zamanında okuyamadı. Proje bu bilgisayarda kaldı. Biraz sonra yeniden kontrol edin.",
-      "mappedDriveUnverifiable": "Orca sürücü harfinin hangi konuma karşılık geldiğini denetleyemedi. Windows’un sürücüye yeniden bağlanması için sürücüyü File Explorer’da açın ve ardından “Yeniden kontrol et” düğmesini seçin."
+      "mappedDriveUnverifiable": "Orca sürücü harfinin hangi konuma karşılık geldiğini denetleyemedi. Windows’un sürücüye yeniden bağlanması için sürücüyü File Explorer’da açın ve ardından “Yeniden kontrol et” düğmesini seçin.",
+      "hostPathConflict": "Klasörü WSL ana bilgisayarında zaten başka bir projeye ait olduğu için bu bilgisayarda kalır. Birini kaldırıp Yeniden kontrol et seçeneğini kullanın.",
+      "movePathDuplicate": "Bu taşımadaki başka bir proje aynı klasörü kullandığı için bu bilgisayarda kalır. Birini kaldırıp Yeniden kontrol et seçeneğini kullanın."
     },
     "reloadToast": {
       "title": "Taşımayı tamamlamak için yeniden yükleyin"
@@ -31004,7 +31063,9 @@
         "heldTextLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} karakter alır. Bir yanıtı kısaltıp yeniden dene.",
         "answeredSkippedCount": "{{count}} yanıtlandı, {{skipped}} atlandı",
         "skip": "Atla",
-        "skipQuestion": "Bu soruyu atla"
+        "skipQuestion": "Bu soruyu atla",
+        "gotIt": "Anladım",
+        "navigateTip": "Gezin"
       },
       "chat": {
         "moreItems": "+{{count}} tane daha",

@@ -4198,7 +4198,8 @@
         "chatOpenDismiss": "忽略",
         "chatOpenRetry": "重試",
         "chatOpenShowDetails": "顯示詳細資料",
-        "chatOpenHideDetails": "隱藏詳細資料"
+        "chatOpenHideDetails": "隱藏詳細資料",
+        "permissionDenied": "權限遭拒。"
       },
       "ephemeralVmWorktreeCreation": {
         "sparseCheckoutUnsupported": "使用已佈建根目錄的環境範本不支援稀疏檢出。",
@@ -15248,7 +15249,7 @@
           "keywordPublish": "發布",
           "keywordPublic": "公開",
           "keywordPermission": "權限",
-          "keywordHtml": "超文字標記語言",
+          "keywordHtml": "HTML",
           "keywordMarkdown": "Markdown",
           "keywordUpload": "上傳",
           "09f41ce46c": "顯示成品按鈕",
@@ -20811,7 +20812,7 @@
             "26fd87f4df": "複製",
             "87d97bdd6d": "取消",
             "effd75e330": "周邊上下文",
-            "7d1480fbf1": "超文字標記語言",
+            "7d1480fbf1": "HTML",
             "9098b118ab": "頁",
             "accessibleNameOpenQuote": "「",
             "eb98a0971a": "」",
@@ -25568,7 +25569,12 @@
         "composerMarkdownTitle": "輸入時即時套用 Markdown 格式",
         "composerMarkdownCopy": "在訊息框中以樣式顯示粗體、清單、標題與程式碼區塊。代理程式收到的仍是原本輸入的 Markdown 文字。",
         "composerMarkdownSearchMarkdown": "Markdown",
-        "composerMarkdownSearchRichText": "格式化文字"
+        "composerMarkdownSearchRichText": "格式化文字",
+        "claudeArtifactToolCopy": "讓 Claude 從聊天中將頁面發佈至 claude.ai。此工具會在每次請求加入內容，並計入你的 Claude 用量。將於下次啟動聊天代理時生效。",
+        "claudeArtifactToolSearchArtifacts": "成品",
+        "claudeArtifactToolSearchPublish": "發佈",
+        "claudeArtifactToolSearchTokens": "權杖",
+        "claudeArtifactToolTitle": "Claude 的 Artifact 工具"
       },
       "voice": {
         "dictationLanguage": {
@@ -27827,7 +27833,13 @@
         "accountsLoadFailed": "無法載入 Antigravity 帳戶。",
         "incompleteAuthConfig": "Antigravity 帳戶設定不完整。請選擇帳戶類型，並為 Gemini Enterprise 輸入 Google Cloud 專案與位置。",
         "missingGcpFields": "請輸入 Google Cloud 專案與位置。"
-      }
+      },
+      "addAdc": "此主機使用 gcloud。取消設定 AGY_ADC_AUTH 即可新增 Google 帳戶。",
+      "addCheck": "正在檢查 Antigravity 登入可用性…",
+      "addExpired": "請先重新登入已過期的帳戶。",
+      "addInstall": "請在此主機上安裝 agy CLI 以新增帳戶。",
+      "addPlatform": "請在終端機中使用 agy 在此主機上登入。",
+      "addWsl": "請在 WSL 終端機中使用 agy 登入以新增帳戶。"
     },
     "claude": {
       "added": "已新增帳戶。選擇它即可將其用於你下次啟動的 Claude。",
@@ -28007,7 +28019,41 @@
       "oldAgy": "請更新 agy 以讀取此帳號的用量",
       "notReadInactive": "此帳號處於使用中狀態時更新"
     },
-    "remoteScopeAccountsAddHere": "目前顯示由 {{value0}} 管理的帳戶。新帳戶會在該處登入；請在此裝置的瀏覽器中完成登入。"
+    "remoteScopeAccountsAddHere": "目前顯示由 {{value0}} 管理的帳戶。新帳戶會在該處登入；請在此裝置的瀏覽器中完成登入。",
+    "directory": {
+      "active": "使用中",
+      "addProvider": "新增 {{provider}} 帳戶",
+      "auto": "達到用量上限時嘗試下一個符合條件的帳戶。",
+      "autoShort": "自動切換",
+      "busy": "請等待帳戶更新完成。",
+      "checkWsl": "正在檢查 WSL 可用性…",
+      "codexSessions": "新的 Codex 工作階段將使用所選帳戶。執行中的工作階段會保留原本的登入。",
+      "copyClaude": "複製 Claude 登入連結",
+      "details": "詳細資訊",
+      "done": "完成",
+      "include": "納入自動切換",
+      "keep": "執行中的工作階段會留在原本的帳戶上。",
+      "loadError": "無法載入帳戶",
+      "loading": "正在載入帳戶…",
+      "more": "更多提供者",
+      "multiple": "{{value0}} 個使用中",
+      "noWsl": "此主機上無法使用 WSL。",
+      "order": "拖曳已儲存的帳戶以調整優先順序。已暫停的帳戶仍可供手動切換。",
+      "pending": "請先完成或取消目前的登入。",
+      "reapply": "重新套用帳戶",
+      "refresh": "重新整理 Claude 與 Codex 用量",
+      "restart": "符合條件的工作階段會以新帳戶重新啟動，並中斷進行中的工作。",
+      "restartAgy": "忙碌中的工作階段會停止工作並重新啟動。沒有已儲存聊天的工作階段會開始新聊天。",
+      "retry": "重試",
+      "search": "搜尋所有提供者與帳戶",
+      "searchShort": "搜尋帳戶",
+      "selected": "目前帳戶",
+      "settings": "{{provider}} 設定",
+      "signInClaude": "使用 Claude 登入",
+      "signInCodex": "使用 Codex 登入",
+      "switch": "切換",
+      "usageOnly": "僅用量"
+    }
   },
   "fileSearch": {
     "failed": "搜尋失敗。再試一次。",
@@ -28795,7 +28841,18 @@
     "endTerminalsWithNoTab_other": "結束 {{count}} 個沒有分頁的終端機",
     "killAllSessionsMenu": "強制結束所有工作階段…",
     "endTerminalsWithNoTab_one": "結束 {{count}} 個沒有分頁的終端機",
-    "terminalsNotMeasured_one": "{{count}} 個終端機未測量"
+    "terminalsNotMeasured_one": "{{count}} 個終端機未測量",
+    "cleanup": {
+      "cleanUpAction": "清理",
+      "orphanActiveSub": "執行中但沒有開啟的分頁",
+      "orphanCount_one": "{{count}} 個孤立終端機",
+      "orphanCount_other": "{{count}} 個孤立終端機",
+      "orphanEmptySub": "沒有孤立終端機",
+      "orphanTitle": "孤立終端機",
+      "tab": "清理",
+      "workspacesSub": "移除已合併或過時的工作樹",
+      "workspacesTitle": "工作區"
+    }
   },
   "browserExtensions": {
     "permission": {
@@ -29595,7 +29652,9 @@
       "windowsGitWorktrees": "Git for Windows 留有此專案部分工作樹的記錄，WSL 主機上的 Git 無法使用這些記錄。選擇「Repair」可讓工作樹改為指向 Linux 路徑。畫面會列出無法修復的工作樹名稱。",
       "windowsGitDir": "Git 資料夾是以 Windows 路徑連結，WSL 主機上的 Git 無法沿著這個路徑找到資料夾。這是 Git for Windows 為工作樹或獨立 Git 資料夾設定的連結。如果是工作樹，請在 WSL 中從其主專案執行 git worktree repair，並將工作樹的資料夾指定為引數。如果是獨立 Git 資料夾，請將 .git 檔案內的路徑改為 Linux 路徑。接著重新檢查。",
       "gitUnreadable": "Orca 無法及時讀取其 Git 詳細資訊以進行檢查，因此它會留在這台電腦上。請稍後再檢查一次。",
-      "mappedDriveUnverifiable": "Orca 剛才無法確認此專案的磁碟機代號指向何處。請在 File Explorer 中開啟該磁碟機，讓 Windows 重新連線，再選擇「重新檢查」。"
+      "mappedDriveUnverifiable": "Orca 剛才無法確認此專案的磁碟機代號指向何處。請在 File Explorer 中開啟該磁碟機，讓 Windows 重新連線，再選擇「重新檢查」。",
+      "hostPathConflict": "其資料夾在 WSL 主機上已是另一個專案，因此會留在這台電腦上。請移除其中一個，再選擇「重新檢查」。",
+      "movePathDuplicate": "此移動中的另一個專案使用了同一個資料夾，因此會留在這台電腦上。請移除其中一個，再選擇「重新檢查」。"
     },
     "reloadToast": {
       "title": "重新載入以完成移動"
@@ -31786,7 +31845,9 @@
         "change": "變更",
         "answeredSkippedCount": "已回答 {{count}} 題，已跳過 {{skipped}} 題",
         "skip": "跳過",
-        "skipQuestion": "跳過此問題"
+        "skipQuestion": "跳過此問題",
+        "gotIt": "知道了",
+        "navigateTip": "導覽"
       },
       "readMoreClosedFailed": "無法讀取更多已關閉的項目",
       "wait": {
