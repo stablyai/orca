@@ -2447,7 +2447,8 @@
         "all": "Tous les espaces de travail",
         "none": "Aucun espace de travail",
         "allBut": "Tous sauf {{names}}",
-        "only": "Uniquement {{names}}"
+        "only": "Uniquement {{names}}",
+        "botsHint": "Pour les bots, activez aussi « {{setting}} » dans les réglages Outils de chaque bot."
       },
       "catalog": {
         "noMatch": "Aucun serveur ne correspond à « {{query}} ».",

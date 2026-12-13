@@ -3842,7 +3842,8 @@
         "all": "Todos os espaços de trabalho",
         "none": "Nenhum espaço de trabalho",
         "allBut": "Todos, exceto {{names}}",
-        "only": "Somente {{names}}"
+        "only": "Somente {{names}}",
+        "botsHint": "Para bots, ative também “{{setting}}” nas configurações de Ferramentas de cada bot."
       },
       "catalog": {
         "noMatch": "Nenhum servidor corresponde a “{{query}}”.",

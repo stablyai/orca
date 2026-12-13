@@ -2631,7 +2631,8 @@
         "all": "所有工作區",
         "none": "未在任何工作區啟用",
         "allBut": "{{names}} 以外的所有工作區",
-        "only": "僅限 {{names}}"
+        "only": "僅限 {{names}}",
+        "botsHint": "機器人還需在各自的工具設定中開啟「{{setting}}」。"
       },
       "catalog": {
         "noMatch": "沒有符合「{{query}}」的伺服器。",

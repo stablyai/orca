@@ -9729,6 +9729,7 @@
     "allWorkspaces": "Tüm çalışma alanları",
     "includingLater": "Sonradan eklenenler dahil",
     "appliesToNewNote": "Değişiklikler yeni oturumlarda geçerli olur.",
+    "workspacesBotsHint": "Botlar için ayrıca her botun Araçlar ayarlarında “{{setting}}” açık olmalıdır.",
     "allAgents": "Tüm ajanlar",
     "agentsOf": "{{on}}/{{total}}",
     "workspacesAll": "Tümü",
