@@ -2566,8 +2566,16 @@
         "searchDescriptionSaved": "Repositories and install script built into a saved environment, and waking cloud workspaces before you open them."
       },
       "signedOut": {
-        "reconnectTitle": "Sign in again",
-        "body": "Orca Cloud settings belong to your Orca account. Sign in to manage them."
+        "sessionExpired": "Your Orca session expired.",
+        "scope": {
+          "workspaces": "Every cloud workspace on your team shows here once you’re signed in.",
+          "secrets": "Your team’s and your own secrets for cloud work show here once you’re signed in.",
+          "skills": "Skill sync to your cloud workspaces turns on here once you’re signed in.",
+          "environments": "Your team’s install scripts and builds show here once you’re signed in.",
+          "localCommands": "Commands your cloud workspaces ask to run show here once you’re signed in.",
+          "agentSignIns": "Claude and Codex logins for every cloud workspace show here once you’re signed in.",
+          "default": "Orca Cloud settings belong to your Orca account."
+        }
       },
       "billing": {
         "searchDescription": "Your Orca Cloud plan, sandbox hours, overage and payment.",
@@ -17219,11 +17227,6 @@
           "group": "Orca Cloud",
           "description_one": "Starts waking a workspace when you hover it or return to Orca, so it opens faster. Unopened, it sleeps again after {{count}} minute. Early wakes add to your usage.",
           "description_other": "Starts waking a workspace when you hover it or return to Orca, so it opens faster. Unopened, it sleeps again after {{count}} minutes. Early wakes add to your usage."
-        },
-        "cloudApi": {
-          "signedOut": {
-            "title": "Sign in to Orca"
-          }
         },
         "DeepSeekAccountsSection": {
           "title": "DeepSeek API",
