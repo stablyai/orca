@@ -174,7 +174,15 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   hermes: {
     updatesOutsideLauncher: true,
     latest: () => ({ kind: 'github', repo: 'NousResearch/hermes-agent', tagPrefix: 'v' }),
-    plan: () => ({ runnable: false, command: 'hermes update' })
+    // Hermes dropped Homebrew and its formula no longer updates, so a keg moves to Hermes' installer.
+    plan: (_installed, realPath) => ({
+      runnable: false,
+      command:
+        homebrewOwner(realPath)?.keg === 'hermes-agent'
+          ? (agentSessionInstallCommand('hermes', process.platform) ??
+            'https://hermes-agent.nousresearch.com/docs/getting-started/installation')
+          : 'hermes update'
+    })
   },
   // `goose update` replaces its own binary with the stable release's.
   goose: {
