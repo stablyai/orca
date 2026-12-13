@@ -3,16 +3,33 @@ import type { ProjectHostSetup } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { projectHostSetupProjectionFromRepos } from '../../../shared/project/host-setup/project-host-setup-projection'
-import { carryProjectStateThroughIdentityChange } from '../../../shared/project/catalog/project-identity-succession'
+import {
+  carryProjectStateThroughIdentityChange,
+  followProjectIdentitySuccession,
+  PROJECT_ID_BINDING_DOMAINS,
+  type ProjectIdBindingDomain,
+  type ProjectIdBindings
+} from '../../../shared/project/catalog/project-identity-succession'
 import { markWorktreeRouteInputsChanged } from '../../workspaces/catalog/local-worktree-scan-generation'
+import { moveHostLocalProjectSecrets } from '../../credentials/project-secrets/move-host-local-project-secrets'
 
+export type ProjectCatalogState = Pick<PersistedState, 'projects' | 'projectHostSetups'>
+
+type ProjectHostSetupCompatibilityMerge = {
+  state: ProjectCatalogState & ProjectIdBindings
+  remappedProjectIds: ReadonlyMap<string, string>
+}
+
+/** True when the merge changed neither the catalog nor any Project ID binding. */
 export function projectHostSetupCompatibilityStateEqual(
-  state: Pick<PersistedState, 'projects' | 'projectHostSetups'>,
-  nextState: Pick<PersistedState, 'projects' | 'projectHostSetups'>
+  state: ProjectCatalogState,
+  merged: ProjectCatalogState & ProjectIdBindings
 ): boolean {
+  const { projects, projectHostSetups, ...movedBindings } = merged
   return (
-    arraysEqualByJson(state.projects ?? [], nextState.projects ?? []) &&
-    arraysEqualByJson(state.projectHostSetups ?? [], nextState.projectHostSetups ?? [])
+    Object.keys(movedBindings).length === 0 &&
+    arraysEqualByJson(state.projects ?? [], projects ?? []) &&
+    arraysEqualByJson(state.projectHostSetups ?? [], projectHostSetups ?? [])
   )
 }
 
@@ -50,9 +67,9 @@ function projectHostKey(
 }
 
 export function mergeProjectHostSetupCompatibilityState(
-  state: Pick<PersistedState, 'projects' | 'projectHostSetups'>,
+  state: ProjectCatalogState & ProjectIdBindings,
   repos: readonly Repo[]
-): Pick<PersistedState, 'projects' | 'projectHostSetups'> {
+): ProjectHostSetupCompatibilityMerge {
   const projection = projectHostSetupProjectionFromRepos(repos)
   const succession = carryProjectStateThroughIdentityChange(
     projection.projects,
@@ -88,9 +105,15 @@ export function mergeProjectHostSetupCompatibilityState(
       ...project,
       sourceRepoIds: project.sourceRepoIds.filter((repoId) => currentRepoIds.has(repoId))
     }))
+  const projects = [...succession.projects, ...independentProjects]
+  const followed = followProjectIdentitySuccession(state, succession, projects)
   return {
-    projects: [...succession.projects, ...independentProjects],
-    projectHostSetups: [...projection.setups, ...independentSetups]
+    state: {
+      projects,
+      projectHostSetups: [...projection.setups, ...independentSetups],
+      ...followed.bindings
+    },
+    remappedProjectIds: followed.remappedProjectIds
   }
 }
 
@@ -113,13 +136,19 @@ export function makeProjectHostSetupId(
   return candidate
 }
 
-/** Project membership decides each repo's Git runtime, so applying it changes catalog routes. */
+/** Project membership decides each repo's Git runtime, so applying it changes catalog routes.
+ * Returns the binding domains the apply moved, to save with the catalog. */
 export function applyProjectHostSetupCompatibilityState(
-  state: Pick<PersistedState, 'projects' | 'projectHostSetups'>,
+  state: ProjectCatalogState & ProjectIdBindings,
   repos: readonly Repo[]
-): void {
+): ProjectIdBindingDomain[] {
+  const previousProjectIds = new Set((state.projects ?? []).map((project) => project.id))
   const merged = mergeProjectHostSetupCompatibilityState(state, repos)
-  state.projects = merged.projects
-  state.projectHostSetups = merged.projectHostSetups
+  Object.assign(state, merged.state)
   markWorktreeRouteInputsChanged()
+  // Why: startup already moved secrets older builds stranded; only Projects renamed now touch the file.
+  moveHostLocalProjectSecrets(
+    new Map([...merged.remappedProjectIds].filter(([id]) => previousProjectIds.has(id)))
+  )
+  return PROJECT_ID_BINDING_DOMAINS.filter((domain) => merged.state[domain] !== undefined)
 }

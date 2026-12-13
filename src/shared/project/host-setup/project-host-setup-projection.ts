@@ -118,7 +118,11 @@ export function getProjectIdentityKey(
   if (gitRemoteIdentity) {
     return `${GIT_REMOTE_PROJECT_ID_PREFIX}${gitRemoteIdentity.canonicalKey}`
   }
-  return `${HOST_LOCAL_PROJECT_ID_PREFIX}${repo.id}`
+  return getHostLocalProjectId(repo.id)
+}
+
+export function getHostLocalProjectId(repoId: string): string {
+  return `${HOST_LOCAL_PROJECT_ID_PREFIX}${repoId}`
 }
 
 /** repo:<id> fallback is host-local (folders/remote-less repos); identical projects elsewhere derive different IDs. */

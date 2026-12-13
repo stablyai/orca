@@ -71,6 +71,7 @@ export type RuntimeStore = {
   onWorkspaceSessionWritten?: Store['onWorkspaceSessionWritten']
   onWorkspaceSessionOperationEnded?: Store['onWorkspaceSessionOperationEnded']
   onStateWritten?: Store['onStateWritten']
+  onProjectIdBindingsMoved?: Store['onProjectIdBindingsMoved']
   setWorkspaceSession?: Store['setWorkspaceSession']
   retireSleepingAgentSession?: Store['retireSleepingAgentSession']
   getRemoteLayoutSnapshots?: Store['getRemoteLayoutSnapshots']

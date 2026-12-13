@@ -36,7 +36,7 @@ describe('Project persistence invariants', () => {
     const merged = mergeProjectHostSetupCompatibilityState(
       { projects: [standalone], projectHostSetups: [] },
       [makeRepo()]
-    )
+    ).state
 
     expect(merged.projects.find((p) => p.id === 'proj_repoless')).toEqual(standalone)
     expect(merged.projects.some((p) => p.id === 'repo:repo-1')).toBe(true)
@@ -64,7 +64,7 @@ describe('Project persistence invariants', () => {
     const merged = mergeProjectHostSetupCompatibilityState(
       { projects: [prior], projectHostSetups: [] },
       [promotedRepo]
-    )
+    ).state
 
     const promoted = merged.projects.find((p) => p.id === 'github:acme/api')
     expect(promoted).toBeDefined()
@@ -119,7 +119,7 @@ describe('Project persistence invariants', () => {
     expect(setup2?.setup.memberId).toBe('mem-web')
     expect(state.projectHostSetups).toHaveLength(2)
 
-    const synced = mergeProjectHostSetupCompatibilityState(state, state.repos)
+    const synced = mergeProjectHostSetupCompatibilityState(state, state.repos).state
     const multiSetups = synced.projectHostSetups.filter((s) => s.projectId === 'proj_multi')
     expect(multiSetups.map((s) => s.memberId)).toEqual(['mem-api', 'mem-web'])
   })

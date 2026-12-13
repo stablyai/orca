@@ -13,6 +13,7 @@ import type {
   ProfileStateStoreFactoryResult
 } from './profile-state-store-factory'
 import { createLiveProfileStateStore } from './profile-state-live-store-factory'
+import { moveStrandedHostLocalProjectSecrets } from '../../../credentials/project-secrets/move-host-local-project-secrets'
 
 /** Reclaims the ~15-20 MB writer isolate inside desktop Main's V8 cage after idle periods (~22 ms reopen). */
 export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MS = 120_000
@@ -80,6 +81,7 @@ export async function createProfileStateStoreForStartup(
           console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error))
     }
   )
+  moveStrandedHostLocalProjectSecrets(result.store)
   // Before any window or client hydrates sessions, or a fresh tab under `C:/` strands the old ones
   // (#57602). Only the authoritative desktop store writes, and a failure never blocks launch.
   if (process.platform === 'win32') {

@@ -1,4 +1,4 @@
-import type { StoreRuntimeState } from '../store-runtime-state'
+import type { ProjectIdBindingMoveListener, StoreRuntimeState } from '../store-runtime-state'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { PrimaryStateWriteOperations } from './primary-state-writes'
 import { enqueueWrite } from './primary-state-writes'
@@ -94,6 +94,7 @@ type WriteSchedulingOperationsRuntime = Pick<
   | 'workspaceSessionWriteListeners'
   | 'workspaceSessionOperationListeners'
   | 'stateWriteListeners'
+  | 'projectIdBindingMoveListeners'
   | 'worktreeMetaWriteListeners'
   | 'workspaceMetadataCursor'
   | 'ptyBindingGenerations'
@@ -155,6 +156,15 @@ export class WriteSchedulingOperations {
     runtime.stateWriteListeners.add(listener)
     return () => {
       runtime.stateWriteListeners.delete(listener)
+    }
+  }
+
+  /** Observe a Project ID succession moving bindings outside their own domain's writer. */
+  onProjectIdBindingsMoved(listener: ProjectIdBindingMoveListener): () => void {
+    const { runtime } = this[writeSchedulingOperationsContext]
+    runtime.projectIdBindingMoveListeners.add(listener)
+    return () => {
+      runtime.projectIdBindingMoveListeners.delete(listener)
     }
   }
 

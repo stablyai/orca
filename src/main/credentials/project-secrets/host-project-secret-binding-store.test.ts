@@ -78,3 +78,38 @@ describe('HostProjectSecretBindingStore Bitbucket SSH re-key', () => {
     expect((await store.listSummaries(ID)).map((entry) => entry.name)).toEqual(['ONLY_SSH'])
   })
 })
+
+describe('HostProjectSecretBindingStore Project ID succession', () => {
+  let dir: string
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true })
+  })
+
+  it('moves bindings to the renamed Project without overwriting one saved there', async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-secret-bindings-'))
+    const filePath = path.join(dir, 'project-secret-bindings.json')
+    const bindings = [
+      hostEnv('repo:r1', 'ONLY_OLD', 'MOVED'),
+      hostEnv('repo:r1', 'BOTH', 'OLD'),
+      hostEnv('github:acme/api', 'BOTH', 'KEPT')
+    ]
+    await fs.writeFile(filePath, JSON.stringify({ version: 1, bindings, sealedBlobs: {} }))
+    const store = new HostProjectSecretBindingStore(filePath)
+
+    void store.followRenamedProjects(new Map([['repo:r1', 'github:acme/api']]))
+
+    const summaries = await store.listSummaries('github:acme/api')
+    expect(summaries.map((entry) => [entry.name, entry.referenceDisplay])).toEqual([
+      ['ONLY_OLD', '$MOVED'],
+      ['BOTH', '$KEPT']
+    ])
+    expect((await store.listSummaries('repo:r1')).map((entry) => entry.name)).toEqual(['BOTH'])
+
+    // The kept collision must not rewrite the file on every later pass (each launch).
+    const compact = JSON.stringify(JSON.parse(await fs.readFile(filePath, 'utf8')))
+    await fs.writeFile(filePath, compact)
+    await store.followRenamedProjects(new Map([['repo:r1', 'github:acme/api']]))
+    expect(await fs.readFile(filePath, 'utf8')).toBe(compact)
+  })
+})
