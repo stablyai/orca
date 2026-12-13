@@ -30,9 +30,17 @@ function enoent(path: string): Error {
   return Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' })
 }
 
+// Windows answers EPERM to any fs call over UNC into a WSL drive mount.
+function refuseUncDriveMount(path: string): void {
+  if (/^\\\\wsl\.localhost\\[^\\]+\\mnt\\/i.test(path)) {
+    throw Object.assign(new Error(`EPERM: ${path}`), { code: 'EPERM' })
+  }
+}
+
 vi.mock('node:fs/promises', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   mkdir: vi.fn(async (path: string) => {
+    refuseUncDriveMount(path)
     createdPaths.push(path)
     destEntries.add(path)
   })
@@ -40,6 +48,7 @@ vi.mock('node:fs/promises', async (importOriginal) => ({
 
 vi.mock('../../../filesystem/asar-transparent-fs', () => ({
   lstat: vi.fn(async (path: string) => {
+    refuseUncDriveMount(path)
     const source = sourceTree.get(path)
     if (source) {
       return fakeStat(source !== 'file')
@@ -50,6 +59,7 @@ vi.mock('../../../filesystem/asar-transparent-fs', () => ({
     throw enoent(path)
   }),
   readdirWithFileTypes: vi.fn(async (path: string) => {
+    refuseUncDriveMount(path)
     const children = sourceTree.get(path)
     if (!Array.isArray(children)) {
       throw enoent(path)
@@ -60,6 +70,7 @@ vi.mock('../../../filesystem/asar-transparent-fs', () => ({
     }))
   }),
   open: vi.fn(async (path: string, flags: unknown) => {
+    refuseUncDriveMount(path)
     if (flags === 'wx') {
       createdPaths.push(path)
       destEntries.add(path)
@@ -155,5 +166,45 @@ describe('importOneSource on Windows', () => {
       'C:\\repo\\project\\readme.md',
       'C:\\repo\\project\\src'
     ])
+  })
+})
+
+describe('importOneSource across a WSL drive mount opened by UNC path', () => {
+  const realPlatform = process.platform
+  beforeEach(() => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    return () => Object.defineProperty(process, 'platform', { value: realPlatform })
+  })
+
+  it('copies into the drive path and reports the destination in UNC spelling', async () => {
+    destEntries.add('C:\\work\\app')
+    destEntries.add('C:\\work\\app\\notes.md')
+    sourceTree.set('D:\\drop\\notes.md', 'file')
+
+    const result = await importOneSource(
+      'D:\\drop\\notes.md',
+      '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\work\\app',
+      new Set()
+    )
+
+    expect(result).toMatchObject({
+      status: 'imported',
+      destPath: '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\work\\app\\notes copy.md',
+      renamed: true
+    })
+    expect(createdPaths).toEqual(['C:\\work\\app\\notes copy.md'])
+  })
+
+  it('reads a source dragged from a drive-mount folder through its drive path', async () => {
+    addSourceFolder('D:\\drop\\project', { 'readme.md': 'file' })
+
+    const result = await importOneSource(
+      '\\\\wsl.localhost\\Ubuntu\\mnt\\d\\drop\\project',
+      'C:\\repo',
+      new Set()
+    )
+
+    expect(result).toMatchObject({ status: 'imported', destPath: 'C:\\repo\\project' })
+    expect(createdPaths).toEqual(['C:\\repo\\project', 'C:\\repo\\project\\readme.md'])
   })
 })
