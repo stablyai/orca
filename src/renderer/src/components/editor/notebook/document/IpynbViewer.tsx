@@ -21,6 +21,7 @@ import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-run
 import { IpynbCellToolbar, IpynbToolbarButton } from '../cells/IpynbCellToolbar'
 import { IpynbCellSource } from '../cells/IpynbCellEditor'
 import { IpynbCellRunOutputs, IpynbCellRunPrompt } from '../outputs/IpynbCellRun'
+import { cellsPastOutputDrawBudget } from '../outputs/ipynb-output-draw-budget'
 import { IpynbKernelToolbar } from '../kernel/IpynbKernelToolbar'
 import { parseIpynb } from './ipynb-parse'
 import { hasIpynbSourceDraft, useIpynbDocumentEditing } from './useIpynbDocumentEditing'
@@ -86,10 +87,13 @@ export default function IpynbViewer({
   const [editingCellKey, setEditingCellKey] = useState<string | null>(null)
   const parsed = useMemo(() => {
     try {
-      return { notebook: parseIpynb(content), error: null as string | null }
+      const notebook = parseIpynb(content)
+      const hiddenOutputs = cellsPastOutputDrawBudget(content.length, notebook.cells)
+      return { notebook, hiddenOutputs, error: null as string | null }
     } catch (error) {
       return {
         notebook: null,
+        hiddenOutputs: null,
         // Translated at render so the fallback follows the UI language without reparsing.
         error: error instanceof Error ? error.message : null
       }
@@ -271,7 +275,12 @@ export default function IpynbViewer({
                       }
                       onChange={(nextSource) => updateCellSource(index, nextSource)}
                     />
-                    <IpynbCellRunOutputs filePath={filePath} cellKey={cellKey} cell={cell} />
+                    <IpynbCellRunOutputs
+                      filePath={filePath}
+                      cellKey={cellKey}
+                      cell={cell}
+                      outputsHidden={parsed.hiddenOutputs?.has(cell) === true}
+                    />
                   </div>
                   <IpynbCellToolbar
                     kind={cell.kind}

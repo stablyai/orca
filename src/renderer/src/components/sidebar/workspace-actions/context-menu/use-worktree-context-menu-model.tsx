@@ -39,6 +39,7 @@ import { useWorktreeContextMenuSecondaryActions } from './use-worktree-context-m
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { getWorktreeContextMenuBatchLabels } from './workspace-batch-action-labels'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export type WorktreeContextMenuProps = {
   worktree: Worktree
@@ -64,13 +65,13 @@ export function useWorktreeContextMenuModel({
   const t = useTranslate()
   const defaultSelectedWorktrees = useMemo(() => [worktree], [worktree])
   const effectiveSelectedWorktrees = selectedWorktrees ?? defaultSelectedWorktrees
-  const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
-  const setWorkspaceUnreadByUser = useAppStore((s) => s.setWorkspaceUnreadByUser)
-  const setWorktreesPinnedAndReveal = useAppStore((s) => s.setWorktreesPinnedAndReveal)
-  const openModal = useAppStore((s) => s.openModal)
+  const updateWorktreeMeta = appStoreActions.updateWorktreeMeta
+  const setWorkspaceUnreadByUser = appStoreActions.setWorkspaceUnreadByUser
+  const setWorktreesPinnedAndReveal = appStoreActions.setWorktreesPinnedAndReveal
+  const openModal = appStoreActions.openModal
   const projectGroups = useAppStore((s) => s.projectGroups)
-  const createProjectGroup = useAppStore((s) => s.createProjectGroup)
-  const moveProjectToGroup = useAppStore((s) => s.moveProjectToGroup)
+  const createProjectGroup = appStoreActions.createProjectGroup
+  const moveProjectToGroup = appStoreActions.moveProjectToGroup
   const repo = useRepoById(worktree.repoId)
   const deleteState = useAppStore((s) =>
     getDeleteStateForWorktreeHost(worktree, s.deleteStateByWorktreeId)
@@ -107,7 +108,7 @@ export function useWorktreeContextMenuModel({
       EMPTY_WORKSPACE_LINEAGE_BY_CHILD_KEY
     )
   )
-  const updateWorktreeLineage = useAppStore((s) => s.updateWorktreeLineage)
+  const updateWorktreeLineage = appStoreActions.updateWorktreeLineage
   const tabsByWorktree = useAppStore((s) =>
     selectMenuScopedMap(menuOpen, s.tabsByWorktree, EMPTY_TABS_BY_WORKTREE)
   )
@@ -277,19 +278,18 @@ export function useWorktreeContextMenuModel({
   }, [createGroupDialogOpen, menuOpen, onLifecycleComplete, parentPicker])
 
   useEffect(() => {
+    if (!menuOpen) {
+      return
+    }
     const closeMenu = (): void => setMenuOpenState(false)
     window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
     return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [setMenuOpenState])
+  }, [menuOpen, setMenuOpenState])
 
   useEffect(
     () => () => {
-      if (parentPickerFallbackTimerRef.current != null) {
-        window.clearTimeout(parentPickerFallbackTimerRef.current)
-      }
-      if (parentPickerUnmountTimerRef.current != null) {
-        window.clearTimeout(parentPickerUnmountTimerRef.current)
-      }
+      window.clearTimeout(parentPickerFallbackTimerRef.current ?? undefined)
+      window.clearTimeout(parentPickerUnmountTimerRef.current ?? undefined)
     },
     []
   )

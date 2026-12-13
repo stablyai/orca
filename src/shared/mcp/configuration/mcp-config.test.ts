@@ -53,4 +53,29 @@ describe('inspectMcpConfigContent', () => {
     })
     expect(inspection.servers[0]?.url).toBeUndefined()
   })
+
+  it('attaches inspection error codes for invalid JSON and server issues', () => {
+    const invalidJson = inspectMcpConfigContent(workspaceMcpConfig, '{bad json')
+    expect(invalidJson.errorCode).toBe('invalid-json')
+    expect(invalidJson.errorDetail).toBeTruthy()
+    expect(invalidJson.error).toBe(invalidJson.errorDetail)
+
+    const invalidServers = inspectMcpConfigContent(
+      workspaceMcpConfig,
+      JSON.stringify({
+        mcpServers: {
+          notObj: 'invalid',
+          noTransport: {},
+          noUrl: { type: 'http' },
+          noCmd: { type: 'stdio' }
+        }
+      })
+    )
+    expect(invalidServers.servers.map((server) => server.issueCode)).toEqual([
+      'entry-not-object',
+      'missing-command-or-url',
+      'missing-url',
+      'missing-command'
+    ])
+  })
 })

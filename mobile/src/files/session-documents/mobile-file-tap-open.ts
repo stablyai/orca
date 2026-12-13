@@ -2,6 +2,7 @@ import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/f
 import type { RuntimeNativeChatFileContext } from '../../../../src/shared/native-chat/file-access/native-chat-file-context'
 import type { RuntimeTerminalPathResolution } from '../../../../src/shared/terminal/runtime-terminal-file-path'
 import { filesystemPathToFileUri } from '../../../../src/shared/file-links/file-uri-path'
+import { translate as t } from '../../i18n/mobile-i18n'
 import { createMobileFilePreviewHref } from '../preview/mobile-file-preview-route'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
 import { fileTapOpenRun } from './mobile-file-tap-operations'
@@ -109,7 +110,9 @@ function fileTapTransportErrorMessage(error: unknown, pathText: string): string 
     error instanceof Error ? error.message : typeof error === 'string' ? error : ''
   ).trim()
   if (FILE_TAP_TIMEOUT_PATTERN.test(raw)) {
-    return pathText ? `Timed out opening ${pathText}` : 'Timed out waiting for the host'
+    return pathText
+      ? t('files.markdownFileLink.timedOut', 'Timed out opening {{path}}', { path: pathText })
+      : t('files.markdownFileLink.timedOutHost', 'Timed out waiting for the host')
   }
   return !raw || RAW_TRANSPORT_DETAIL_PATTERN.test(raw) || raw.length > 160 ? undefined : raw
 }

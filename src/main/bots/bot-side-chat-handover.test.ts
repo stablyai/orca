@@ -482,7 +482,9 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       .mockRejectedValueOnce(new Error('disk full'))
       .mockResolvedValueOnce(undefined)
     flushImpl = failFlush
-    await expect(bots.setHome(bot.id, 'owner', OTHER_CHAT)).rejects.toThrow('disk full')
+    await expect(
+      bots.setHome(bot.id, 'owner', { sessionId: OTHER_CHAT, agent: bot.agent })
+    ).rejects.toThrow('disk full')
     expect([currentBot.chatSessionId, failFlush.mock.calls.length]).toEqual([nextHome, 2])
     const { run: suppressedRun } = addDispatchedRun(db, 'deleting bot', IDLE_SIDE, 'term_sup')
     const opts = {

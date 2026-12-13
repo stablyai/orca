@@ -47,5 +47,6 @@ export const watcherLifecycleState = {
   inFlightLocalInstalls: new Map<string, LocalWatcherInstallToken>(),
   pendingLocalInstallPromises: new Map<string, Promise<LocalWatcherInstallResult>>(),
   pendingLocalCapacityRetries: new Map<string, LocalWatcherCapacityRetry>(),
+  localSubscribeTimeoutAttempts: new Map<string, number>(),
   cancelledLocalInstallWaiters: new Map<string, Map<number, CancelledInstallWaiter>>()
 }
