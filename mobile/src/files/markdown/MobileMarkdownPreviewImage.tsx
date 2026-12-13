@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native'
-import { colors, spacing, typography, pressedStyle } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { Image, Pressable, Text, View } from 'react-native'
+import { ImageFadeIn } from '../../components/motion/ImageFadeIn'
+import { spacing, typography, pressedStyle } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileLoadErrorState } from '../../components/feedback/MobileStateView'
 import { MobileImageViewer } from '../media/presentation/MobileImageViewer'
 import { MobileImageViewerActions } from '../../session/native-chat/visual/MobileImageViewerActions'
@@ -20,7 +20,7 @@ type Props = {
 }
 
 export function MobileMarkdownPreviewImage({ client, worktreeId, documentPath, href, alt }: Props) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [load, setLoad] = useState<{ uri?: string; error?: string }>({})
   const [attempt, setAttempt] = useState(0)
@@ -69,9 +69,10 @@ export function MobileMarkdownPreviewImage({ client, worktreeId, documentPath, h
             setAttempt((value) => value + 1)
           }}
         />
-      ) : load.uri ? (
+      ) : (
         <Pressable
           style={({ pressed }) => pressed && pressedStyle}
+          disabled={!load.uri}
           onPress={() => setExpanded(true)}
           accessibilityRole="button"
           accessibilityLabel={
@@ -80,11 +81,10 @@ export function MobileMarkdownPreviewImage({ client, worktreeId, documentPath, h
               : t('files.markdownPreviewImage.expandFallback', 'Expand image')
           }
         >
-          <Image
-            source={{ uri: load.uri }}
+          <ImageFadeIn
+            uri={load.uri}
+            aspectRatio={aspectRatio}
             accessibilityLabel={alt || t('files.markdownPreviewImage.imageLabel', 'Markdown image')}
-            resizeMode="contain"
-            style={{ width: '100%', aspectRatio }}
             onError={() =>
               setLoad({
                 error: translate('files.markdownPreviewImage.loadFailed', 'Unable to load image')
@@ -92,8 +92,6 @@ export function MobileMarkdownPreviewImage({ client, worktreeId, documentPath, h
             }
           />
         </Pressable>
-      ) : (
-        <ActivityIndicator color={colors.textSecondary} />
       )}
       {alt ? <Text style={styles.caption}>{alt}</Text> : null}
       {expanded && load.uri ? (
@@ -108,7 +106,7 @@ export function MobileMarkdownPreviewImage({ client, worktreeId, documentPath, h
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   frame: { gap: spacing.xs },
   caption: { color: colors.textSecondary, fontSize: typography.metaSize }
 }))

@@ -1,12 +1,24 @@
-import { Menu, Tray, nativeImage, nativeTheme, type NativeImage } from 'electron'
-import menuBarIconPath from '../../../resources/tray/orca-menu-barTemplate.png?asset&asarUnpack'
-import menuBarIconRetinaPath from '../../../resources/tray/orca-menu-barTemplate@2x.png?asset&asarUnpack'
+import { Menu, Tray, nativeTheme, type NativeImage } from 'electron'
+import { isLinuxTrayHostRegistered } from './linux-tray-host'
 import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-scene-mutation'
 import { createAppIconImage } from '../window/desktop-integration/app-icon'
 import { translateMain } from '../i18n/main-i18n'
-import { quitAndStopAllSessionsMenuText } from '../menu/app-menu-quit-item'
+import { buildTrayMenu, safeMenuAction } from './system-tray-menu'
 import { composeTrayAttentionIcon, tintTrayTemplateForAttention } from './tray-attention-icon'
-import { stampTrayDevBadge } from './tray-dev-badge'
+import { createMacMenuBarImage, stampMacDevBadge } from './mac-menu-bar-image'
+import { MacMenuBarTray, waitForMacMenuBarRetirement } from './mac-menu-bar-tray'
+
+import type { MenuBarQACommand } from './mac-menu-bar-protocol'
+import {
+  awaitMacIconShown,
+  inProcessMenuBarHost,
+  launchMacMenuBarHost,
+  markMacIconShown,
+  markMacMenuBarHelperUnavailable,
+  reportMenuBarHost
+} from './mac-menu-bar-host'
+
+export type SystemTray = Tray | MacMenuBarTray
 
 export type SystemTrayOptions = {
   /** App icon id from settings; the tray reuses the app icon image. */
@@ -25,10 +37,13 @@ export type SystemTrayOptions = {
   onQuit: () => void
   /** Confirm, then quit with every terminal session stopped; omitted where the item must not show (serve mode). */
   onQuitAndStopAllSessions?: () => void
+  /** Buckets the macOS menu-bar helper rollout. */
+  installId: string | null
+  onCreated?: () => void
 }
 
 // Keep a live reference or Electron GC removes the tray icon.
-let tray: Tray | null = null
+let tray: SystemTray | null = null
 let trayOptions: SystemTrayOptions | null = null
 
 // Cache the plain icon so attention changes do not reload the app PNG.
@@ -114,56 +129,6 @@ function scheduleTrayImage(): void {
   })
 }
 
-function createMacMenuBarImage(): NativeImage | null {
-  const image = nativeImage.createFromPath(menuBarIconPath)
-  const { width, height } = image.getSize()
-  if (width <= 0 || height <= 0) {
-    console.warn('[system-tray] macOS menu bar icon could not be loaded')
-    return null
-  }
-
-  const retinaImage = nativeImage.createFromPath(menuBarIconRetinaPath)
-  const retinaSize = retinaImage.getSize()
-  if (retinaSize.width > 0 && retinaSize.height > 0) {
-    try {
-      // Import/package the 2x asset explicitly instead of relying on bundler-renamed siblings.
-      image.addRepresentation({
-        scaleFactor: 2,
-        dataURL: retinaImage.toDataURL()
-      })
-    } catch (error) {
-      // Bad 2x data may blur Retina but must not abort tray creation.
-      console.warn('[system-tray] macOS retina menu bar icon could not be added', error)
-    }
-  } else {
-    // Report degraded Retina rendering so blurry status icons remain diagnosable.
-    console.warn('[system-tray] macOS retina menu bar icon could not be loaded')
-  }
-  image.setTemplateImage(true)
-  return image
-}
-
-// Badge dev pixels inside the production-width template; attention tint inherits them, unlike a separate tray title.
-function stampMacDevBadge(base: NativeImage): NativeImage {
-  try {
-    const stamped = stampTrayDevBadge(base)
-    if (base.getScaleFactors().includes(2)) {
-      // Bitmap creation drops 2x data; rebuild it so the dev badge stays sharp on Retina.
-      const retinaStamped = stampTrayDevBadge(base, 2)
-      stamped.addRepresentation({
-        scaleFactor: 2,
-        dataURL: retinaStamped.toDataURL()
-      })
-    }
-    stamped.setTemplateImage(true)
-    return stamped
-  } catch (error) {
-    // Diagnostic dev badges must degrade to the plain icon rather than abort creation.
-    console.warn('[system-tray] dev badge could not be stamped; showing plain icon', error)
-    return base
-  }
-}
-
 function watchMacAppearance(): void {
   if (nativeThemeUpdatedListener) {
     return
@@ -185,24 +150,32 @@ function stopWatchingMacAppearance(): void {
   nativeThemeUpdatedListener = null
 }
 
-// Tray/menu listeners lack IPC promise guards; contain action failures rather than throw fatally into main.
-function safeMenuAction(action: () => void): () => void {
-  return () => {
-    try {
-      action()
-    } catch (error) {
-      console.error('[system-tray] menu action failed', error)
+/** Create at most one tray per desktop process. */
+export function createSystemTray(opts: SystemTrayOptions): SystemTray | null {
+  try {
+    return createSystemTrayForPlatform(opts)
+  } catch (error) {
+    if (process.platform !== 'linux') {
+      throw error
     }
+    console.warn('[system-tray] Linux tray creation failed', error)
+    void destroySystemTray()
+    return null
   }
 }
 
-/** Create at most one Windows/macOS tray; Linux has none. */
-export function createSystemTray(opts: SystemTrayOptions): Tray | null {
-  if (process.platform !== 'win32' && process.platform !== 'darwin') {
+function createSystemTrayForPlatform(opts: SystemTrayOptions): SystemTray | null {
+  if (!['win32', 'darwin', 'linux'].includes(process.platform)) {
     return null
+  }
+  if (process.platform === 'darwin') {
+    awaitMacIconShown(opts.onCreated)
   }
   if (tray && !tray.isDestroyed()) {
     return tray
+  }
+  if (process.platform === 'darwin' && launchMacMenuBarHost(opts.installId) === 'off') {
+    return null
   }
 
   devIndicator = opts.isDevInstance ? { label: opts.devInstanceLabel } : null
@@ -217,67 +190,79 @@ export function createSystemTray(opts: SystemTrayOptions): Tray | null {
     }
   } else {
     baseTrayImage = createAppIconImage(opts.appIcon).resize({
-      width: TRAY_ICON_SIZE,
-      height: TRAY_ICON_SIZE
+      width: process.platform === 'linux' ? 32 : TRAY_ICON_SIZE,
+      height: process.platform === 'linux' ? 32 : TRAY_ICON_SIZE
     })
   }
 
-  tray = new Tray(baseTrayImage)
+  // The helper owns NSStatusItem so AppKit scene deadlocks cannot freeze main.
+  if (process.platform === 'darwin' && launchMacMenuBarHost(opts.installId) === 'helper') {
+    const helperTray: MacMenuBarTray = new MacMenuBarTray(baseTrayImage, {
+      onCreated: () => markMacIconShown(true),
+      onOwnerChange: (owned) => reportMenuBarHost(owned ? 'helper' : null),
+      onUnavailable: (reason) => {
+        // Recorded now so a toggle before the deferred swap can't relaunch the helper with fresh strikes.
+        markMacMenuBarHelperUnavailable(reason === 'fallback' ? 'in-process' : 'off')
+        deferAppKitSceneMutation(() => replaceFailedHelperTray(helperTray, reason))
+      }
+    })
+    tray = helperTray
+  } else {
+    tray = createNativeTray(baseTrayImage, opts)
+  }
   applyTrayImage()
-
   trayOptions = opts
-  tray.setContextMenu(buildTrayMenu(opts))
-  if (process.platform === 'win32') {
+  setTrayMenu(opts)
+  if (process.platform !== 'darwin') {
     tray.setToolTip(baseTooltip())
-    // Windows left-click restores the app; macOS uses its attached menu.
-    tray.on(
-      'click',
-      safeMenuAction(() => opts.onOpen())
-    )
   } else {
     watchMacAppearance()
   }
   return tray
 }
 
-function buildTrayMenu(opts: SystemTrayOptions): Menu {
-  return Menu.buildFromTemplate([
-    ...(devIndicator
-      ? ([
-          // Label dev trays by worktree/branch to distinguish concurrent instances.
-          { label: baseTooltip(), enabled: false },
-          { type: 'separator' }
-        ] satisfies Electron.MenuItemConstructorOptions[])
-      : []),
-    {
-      label: translateMain('tray.openOrca', 'Open Orca'),
-      click: safeMenuAction(() => opts.onOpen())
-    },
-    { type: 'separator' },
-    // Share app-menu translation keys so tray labels cannot drift.
-    ...(process.platform === 'darwin'
-      ? ([
-          {
-            label: translateMain('menu.settings', 'Settings'),
-            click: safeMenuAction(() => opts.onOpenSettings())
-          },
-          {
-            label: translateMain('menu.checkForUpdates', 'Check for Updates...'),
-            click: safeMenuAction(() => opts.onCheckForUpdates())
-          },
-          { type: 'separator' }
-        ] satisfies Electron.MenuItemConstructorOptions[])
-      : []),
-    ...(opts.onQuitAndStopAllSessions
-      ? ([
-          {
-            ...quitAndStopAllSessionsMenuText(),
-            click: safeMenuAction(opts.onQuitAndStopAllSessions)
-          }
-        ] satisfies Electron.MenuItemConstructorOptions[])
-      : []),
-    { label: translateMain('tray.quit', 'Quit'), click: safeMenuAction(() => opts.onQuit()) }
-  ])
+function createNativeTray(image: NativeImage, opts: SystemTrayOptions): Tray {
+  if (process.platform === 'darwin') {
+    // Tagged before creation, which can itself hit the AppKit deadlock.
+    reportMenuBarHost(inProcessMenuBarHost())
+  }
+  const nativeTray = new Tray(image)
+  if (process.platform !== 'darwin') {
+    // Left-click restores on Windows; on Linux, activation depends on the desktop environment.
+    nativeTray.on(
+      'click',
+      safeMenuAction(() => opts.onOpen())
+    )
+  } else {
+    markMacIconShown(true)
+  }
+  return nativeTray
+}
+
+// A helper that can't start falls back to the in-process icon; one that starts and keeps hanging
+// would hang main the same way in-process, so the icon stays off for this launch instead.
+function replaceFailedHelperTray(failed: MacMenuBarTray, reason: 'fallback' | 'off'): void {
+  if (tray !== failed || !trayOptions || !baseTrayImage) {
+    return
+  }
+  void failed.destroy()
+  if (reason === 'off') {
+    // Nothing shows an icon for the rest of this launch; also stops the appearance watch that fed it.
+    void destroySystemTray()
+    return
+  }
+  tray = createNativeTray(baseTrayImage, trayOptions)
+  setTrayMenu(trayOptions)
+  applyTrayImage()
+}
+
+function setTrayMenu(opts: SystemTrayOptions): void {
+  const menu = buildTrayMenu(opts, devIndicator ? baseTooltip() : null)
+  if (tray instanceof MacMenuBarTray) {
+    tray.setMenu(menu)
+  } else {
+    tray?.setContextMenu(Menu.buildFromTemplate(menu))
+  }
 }
 
 /** Refreshes translated labels without recreating the tray or its actions. */
@@ -287,18 +272,21 @@ export function rebuildSystemTrayMenu(): void {
     if (!tray || tray.isDestroyed() || !trayOptions) {
       return
     }
-    tray.setContextMenu(buildTrayMenu(trayOptions))
+    setTrayMenu(trayOptions)
     applyTrayImage()
   })
 }
 
 /** Applies the persisted macOS visibility preference without affecting Windows. */
-export function setMacMenuBarIconVisible(visible: boolean, opts: SystemTrayOptions): Tray | null {
+export function setMacMenuBarIconVisible(
+  visible: boolean,
+  opts: SystemTrayOptions
+): SystemTray | null {
   if (process.platform !== 'darwin') {
     return null
   }
   if (!visible) {
-    destroySystemTray()
+    void destroySystemTray()
     return null
   }
   return createSystemTray(opts)
@@ -314,13 +302,33 @@ export function setTrayAttention(active: boolean): void {
   scheduleTrayImage()
 }
 
-export function destroySystemTray(): void {
+export function destroySystemTray(): Promise<void> {
   stopWatchingMacAppearance()
+  if (tray && process.platform === 'darwin') {
+    reportMenuBarHost(null)
+    markMacIconShown(false)
+  }
   if (tray && !tray.isDestroyed()) {
-    tray.destroy()
+    void tray.destroy()
   }
   tray = null
   trayOptions = null
   baseTrayImage = null
   // Notification/visibility flow owns attention; preserve its dot across menu-bar icon hide/show.
+  return process.platform === 'darwin' ? waitForMacMenuBarRetirement() : Promise.resolve()
+}
+
+export function inspectSystemTrayForQA(command: MenuBarQACommand): Promise<unknown> {
+  return tray instanceof MacMenuBarTray
+    ? tray.inspectForQA(command)
+    : Promise.reject(new Error('Native menu bar helper unavailable'))
+}
+
+export async function canHideToSystemTray(): Promise<boolean> {
+  const currentTray = tray
+  if (!currentTray || currentTray.isDestroyed()) {
+    return false
+  }
+  const available = process.platform !== 'linux' || (await isLinuxTrayHostRegistered())
+  return available && tray === currentTray && !currentTray.isDestroyed()
 }

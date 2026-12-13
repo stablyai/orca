@@ -9,7 +9,7 @@ type TerminalProjectionEmulator = Pick<
   'getBufferTailRows' | 'getVisibleRows' | 'getVisibleBufferRange' | 'getCursorLineContext'
 >
 
-function projectTerminalRows(
+export function projectTerminalRows(
   rows: HeadlessTerminalRow[],
   limit = rows.length
 ): {

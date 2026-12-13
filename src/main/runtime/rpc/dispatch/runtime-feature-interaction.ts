@@ -7,10 +7,14 @@ export function getRuntimeFeatureInteractionId(
   result: unknown,
   rawParams?: unknown
 ): FeatureInteractionId | null {
-  if (method === 'browser.profileImportFromBrowser') {
+  if (
+    method === 'browser.profileImportFromBrowser' ||
+    method === 'browser.profileImportSitesFromBrowser' ||
+    method === 'browser.profileRefreshCookies'
+  ) {
     return hasBooleanResult(result, 'ok') ? 'cookie-import' : null
   }
-  if (method === 'browser.profileClearDefaultCookies') {
+  if (method === 'browser.profileClearDefaultCookies' || method === 'browser.profileClearCookies') {
     return hasBooleanResult(result, 'cleared') ? 'cookie-import' : null
   }
   // Stream control (unsubscribe, frame acks) is not a browser-use interaction.

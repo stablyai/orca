@@ -1,4 +1,5 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
+import { getGeneralEditorSettingKeywords } from './general-editor-search'
 import type React from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
@@ -28,7 +29,7 @@ export function EditorFontFamilySetting({
         'auto.components.settings.EditorFontFamilySetting.description',
         'Font used by file editors and diff views, and by Markdown code when set. Leave empty to follow the terminal font.'
       )}
-      keywords={['editor', 'font', 'typography', 'family', 'code', 'cjk']}
+      keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.fontFamily)}
     >
       <SettingsRow
         label={t(

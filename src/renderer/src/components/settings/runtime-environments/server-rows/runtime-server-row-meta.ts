@@ -7,7 +7,7 @@ import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
-import type { RemoteServerUpdateEntry } from '@/runtime/hosts/updates/remote-server-update-coordinator'
+import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { RuntimeServerRowState } from './runtime-server-row-state'
 
 export type RuntimeServerProblemLine = { text: string; destructive: boolean }
@@ -43,6 +43,7 @@ export function getRuntimeServerProblemLine(
     remoteUpdate,
     managedStatusError,
     managedSummary,
+    managedUpdateAvailable = false,
     address,
     duplicateOfNames = [],
     now = Date.now()
@@ -55,6 +56,8 @@ export function getRuntimeServerProblemLine(
     remoteUpdate: RemoteServerUpdateEntry | undefined
     managedStatusError: string | null
     managedSummary: string | null
+    /** The managed host reports an update the row menu can install; the row shows it instead of the hint. */
+    managedUpdateAvailable?: boolean
     address: string | null
     /** Other saved servers with this one's host key: the same machine paired twice. */
     duplicateOfNames?: readonly string[]
@@ -102,7 +105,12 @@ export function getRuntimeServerProblemLine(
   if (row.problem) {
     return { text: row.problem, destructive: row.compatibilityBlocked }
   }
-  if (remoteUpdate?.phase === 'manual') {
+  // Orca updates an SSH-managed host from its row menu; that row shows the host's available update instead.
+  // Until the host reports one, the hint stays so an outdated row keeps a cue.
+  if (
+    remoteUpdate?.phase === 'manual' &&
+    !(remoteUpdate.managedOverSsh && managedUpdateAvailable)
+  ) {
     return {
       text: t('auto.components.settings.serverList.manualUpdate', 'Update Orca on the server host'),
       destructive: false

@@ -12,6 +12,8 @@ import {
   resetPendingSubscribeAttempt
 } from './parcel-watcher-pending-subscribe'
 import { WatcherProcessFailure } from '../parcel-watcher-process-failure'
+import { isFilesystemDriveRoot } from '../../../../../shared/file-watch/filesystem-drive-root'
+import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '../../../../../shared/file-watch/runtime-file-watch-limits'
 import {
   rewriteWatcherEvents,
   resolveWatcherRootPaths
@@ -103,13 +105,49 @@ export function subscribeThroughWatcherSupervisor({
       )
     )
   }
+  if (!dir.isWellFormed()) {
+    return Promise.reject(
+      new WatcherProcessFailure(
+        'watch directory path contains unpaired UTF-16 surrogates',
+        'subscription',
+        'subscribe_failed'
+      )
+    )
+  }
+  const maxEventsPerBatch = hooks.delivery?.maxEventsPerBatch
+  if (
+    maxEventsPerBatch !== undefined &&
+    (!Number.isSafeInteger(maxEventsPerBatch) || maxEventsPerBatch < 0)
+  ) {
+    return Promise.reject(
+      new WatcherProcessFailure(
+        `invalid maxEventsPerBatch: ${String(maxEventsPerBatch)}`,
+        'subscription',
+        'subscribe_failed'
+      )
+    )
+  }
   // Watch the resolved directory, then restore caller spelling for desktop/runtime/relay paths; native backends reject or canonicalize aliases.
   const { watchRoot, rewriteEventPath } = resolveWatcherRootPaths(dir)
+  if (opts.mode !== 'shallow' && isFilesystemDriveRoot(watchRoot)) {
+    return Promise.reject(
+      new WatcherProcessFailure(
+        `refusing recursive watch on filesystem root: ${watchRoot}`,
+        'subscription',
+        'subscribe_failed'
+      )
+    )
+  }
+  // Bound every recursive crawl so no subscriber can evade the crash fuse via repeated canary restarts.
+  const effectiveHooks: WatcherProcessHooks =
+    opts.mode !== 'shallow' && hooks.subscribeTimeoutMs === undefined
+      ? { ...hooks, subscribeTimeoutMs: RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS }
+      : hooks
   const callback: WatcherProcessCallback = (error, events) =>
     rawCallback(error, rewriteWatcherEvents(events, rewriteEventPath))
   // Vitest mocks Parcel in-process instead of forking a watcher child.
   if (process.env.VITEST && useInProcessVitestFallback) {
-    return subscribeWithInProcessWatcher(watchRoot, callback, opts, hooks)
+    return subscribeWithInProcessWatcher(watchRoot, callback, opts, effectiveHooks)
   }
   if (!existsSync(entryPath)) {
     return Promise.reject(
@@ -125,7 +163,7 @@ export function subscribeThroughWatcherSupervisor({
     dir: watchRoot,
     opts,
     callback,
-    hooks,
+    hooks: effectiveHooks,
     interrupted: false,
     crawlStarted: false
   }

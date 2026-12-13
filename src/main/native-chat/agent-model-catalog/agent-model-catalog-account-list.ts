@@ -34,6 +34,9 @@ export function seedAccountList(
   )
   const discovered = { ...listing, models }
   const previous = deps.store.observation(scope.base)
+  if (previous && deps.store.hasActiveFailure(scope.fingerprint)) {
+    return
+  }
   if (
     !previous ||
     agentModelCatalogListingKey(previous) !==
@@ -73,7 +76,10 @@ export function readAccountList(
     ? {
         ...agentModelCatalogResultFromEntry(entry, false, false, false),
         modelsDifferByWorkspace: true,
-        ...(result.listingInProgress ? { listingInProgress: true as const } : {})
+        ...(result.listingInProgress ? { listingInProgress: true as const } : {}),
+        ...(result.unavailable?.reason === 'agentCommandNotRunnable'
+          ? { unavailable: result.unavailable }
+          : {})
       }
     : result
 }

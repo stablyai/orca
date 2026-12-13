@@ -1,4 +1,4 @@
-import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
+import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type { SessionSearchFileIdentity } from '../storage/session-search-file-cursor'
 import type { SessionSearchSnapshotRow } from './session-search-worker-protocol'
 
@@ -37,15 +37,16 @@ export abstract class SessionSearchCursorSnapshot {
   }
   coversTranscript(candidate: SessionFileCandidate): boolean {
     const { file } = candidate
+    const stamp = fileVersionStamp(file)
     const row = this.committed.get(file.path)
     return (
       this.acceptingReads &&
       !!row &&
       row.state === 'current' &&
       row.mtimeMs === file.mtimeMs &&
-      typeof file.sizeBytes === 'number' &&
-      row.sizeBytes === file.sizeBytes &&
-      row.byteOffset === file.sizeBytes &&
+      typeof stamp === 'number' &&
+      row.sizeBytes === stamp &&
+      row.byteOffset === stamp &&
       (typeof file.dev !== 'number' ||
         typeof file.ino !== 'number' ||
         (row.identity?.dev === file.dev && row.identity.ino === file.ino))
@@ -53,6 +54,7 @@ export abstract class SessionSearchCursorSnapshot {
   }
   resumableCursor(candidate: SessionFileCandidate) {
     const { file } = candidate
+    const stamp = fileVersionStamp(file)
     const row = this.row(
       file.path,
       typeof file.dev === 'number' && typeof file.ino === 'number'
@@ -64,8 +66,8 @@ export abstract class SessionSearchCursorSnapshot {
       row.prefixHash &&
       row.byteOffset !== null &&
       row.byteOffset > 0 &&
-      typeof file.sizeBytes === 'number' &&
-      row.byteOffset < file.sizeBytes
+      typeof stamp === 'number' &&
+      row.byteOffset <= stamp
       ? { byteOffset: row.byteOffset, prefixHash: row.prefixHash }
       : null
   }

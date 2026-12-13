@@ -1,11 +1,11 @@
-// A rule's `from` as each source's user ids. What a person or bot wrote (@name, a name, or an id) is
-// looked up among the people the bot's connector sees, through Orca Cloud.
+// A rule's `from` and `exceptFrom` as each source's user ids. What a person or bot wrote (@name, a
+// name, or an id) is looked up among the people the bot's connector sees, through Orca Cloud.
 import {
   isConnectorTrigger,
-  withTriggerNames,
   type AutomationConnectorEventTrigger,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
+import { rulePeople, withTriggerNames } from '../../shared/automation-trigger-filters'
 import {
   needsCiFinished,
   needsGitHub2,
@@ -74,14 +74,39 @@ export const WORKFLOW_TRIGGERS_UNSUPPORTED =
 export const CI_FINISHED_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't send github.ci_finished yet: wait on github.ci_passed and github.ci_failed instead, or try again after it updates."
 
+export const PROJECT_TRIGGERS_UNSUPPORTED =
+  "This computer's Orca Cloud doesn't take project= yet: narrow by team with in=, or try again after it updates."
+
+const needsProject = (rule: AutomationEventTrigger) =>
+  isConnectorTrigger(rule) && (rule.project?.length ?? 0) > 0
+
+export const EXCEPT_TRIGGERS_UNSUPPORTED =
+  "This computer's Orca Cloud doesn't take except= yet: leave it out, or try again after it updates."
+
+const needsExcept = (rule: AutomationEventTrigger) =>
+  isConnectorTrigger(rule) && (rule.exceptFrom?.length ?? 0) > 0
+
 /** What this host's Orca Cloud takes: rules on your own pull requests (`triggers.own`), GitHub's
- *  newer events and label= (`triggers.github2`), finished workflow runs (`triggers.workflows`) and
- *  finished CI (`triggers.ci_finished`). */
+ *  newer events and label= (`triggers.github2`), finished workflow runs (`triggers.workflows`),
+ *  finished CI (`triggers.ci_finished`), except= (`triggers.except`) and Linear's project=
+ *  (`triggers.project`). */
 export type CloudTriggers = {
   own: boolean
   github2: boolean
   workflows: boolean
   ciFinished: boolean
+  except: boolean
+  project: boolean
+}
+
+/** Before Orca Cloud says what it takes: no rule that needs it. */
+export const NO_CLOUD_TRIGGERS: CloudTriggers = {
+  own: false,
+  github2: false,
+  workflows: false,
+  ciFinished: false,
+  except: false,
+  project: false
 }
 
 /** The refusals above, for the rules this host's Orca Cloud takes as `takes` says. */
@@ -94,15 +119,18 @@ export function assertCloudTakesTriggers(
   refuseNewRules(takes.github2, needsGitHub2, GITHUB2_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(takes.workflows, needsWorkflows, WORKFLOW_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(takes.ciFinished, needsCiFinished, CI_FINISHED_TRIGGERS_UNSUPPORTED, on, saved)
+  refuseNewRules(takes.except, needsExcept, EXCEPT_TRIGGERS_UNSUPPORTED, on, saved)
+  refuseNewRules(takes.project, needsProject, PROJECT_TRIGGERS_UNSUPPORTED, on, saved)
 }
 
 export const TRIGGER_PEOPLE_UNSUPPORTED =
   "This computer's Orca Cloud doesn't take from= or on=mine yet: leave them out, or try again after it updates."
 
 /**
- * Each rule's `from` as ids, with the names they were found by, keeping what was saved; a name that matches no one person exactly is
- * refused with who it could be. Null search: Orca Cloud doesn't take these filters yet, so a new one
- * is refused rather than saved for a cloud that would ignore it.
+ * Each rule's `from` and `exceptFrom` as ids, with the names they were found by, keeping what was
+ * saved; a name that matches no one person exactly is refused with who it could be. Null search:
+ * Orca Cloud doesn't take these filters yet, so a new one is refused rather than saved for a cloud
+ * that would ignore it.
  */
 export async function withTriggerPeople(
   search: TriggerPeopleSearch | null,
@@ -112,10 +140,21 @@ export async function withTriggerPeople(
   if (!on) {
     return on
   }
-  const kept = new Set(saved.flatMap((rule) => (isConnectorTrigger(rule) ? (rule.from ?? []) : [])))
-  const savedNames: Record<string, string> = Object.assign(
-    {},
-    ...saved.map((rule) => (isConnectorTrigger(rule) ? rule.names : {}))
+  const personKey = (source: AutomationConnectorEventTrigger['source'], id: string) =>
+    `${source}\0${id}`
+  const kept = new Set(
+    saved.flatMap((rule) =>
+      isConnectorTrigger(rule) ? rulePeople(rule).map((id) => personKey(rule.source, id)) : []
+    )
+  )
+  const savedNames = new Map<string, string>(
+    saved.flatMap((rule) =>
+      isConnectorTrigger(rule) && rule.names
+        ? Object.entries(rule.names).map(
+            ([id, name]) => [personKey(rule.source, id), name] as const
+          )
+        : []
+    )
   )
   const keptMine = new Set(
     saved.flatMap((rule) => (!isConnectorTrigger(rule) || !rule.onOwnerMessage ? [] : [rule.id]))
@@ -128,19 +167,34 @@ export async function withTriggerPeople(
       if (rule.onOwnerMessage && !search && !keptMine.has(rule.id)) {
         throw new Error(TRIGGER_PEOPLE_UNSUPPORTED)
       }
-      if (!rule.from?.length) {
+      if (!rule.from?.length && !rule.exceptFrom?.length) {
         return rule
       }
-      const people = await Promise.all(
-        rule.from.map(async (who) =>
-          kept.has(who)
-            ? { id: who, name: savedNames[who] }
-            : await person(search, rule.source, who)
+      const found: Record<string, string> = {}
+      const idsOf = async (written: readonly string[] | undefined) => {
+        if (!written?.length) {
+          return undefined
+        }
+        const people = await Promise.all(
+          written.map(async (who) => {
+            const key = personKey(rule.source, who)
+            return kept.has(key)
+              ? { id: who, name: savedNames.get(key) }
+              : await person(search, rule.source, who)
+          })
         )
+        for (const each of people) {
+          if (each.name) {
+            found[each.id] = each.name
+          }
+        }
+        return [...new Set(people.map((each) => each.id))].sort()
+      }
+      const [from, exceptFrom] = await Promise.all([idsOf(rule.from), idsOf(rule.exceptFrom)])
+      return withTriggerNames(
+        { ...rule, ...(from ? { from } : {}), ...(exceptFrom ? { exceptFrom } : {}) },
+        { ...rule.names, ...found }
       )
-      const from = [...new Set(people.map((each) => each.id))].sort()
-      const found = people.flatMap((each) => (each.name ? [[each.id, each.name] as const] : []))
-      return withTriggerNames({ ...rule, from }, { ...rule.names, ...Object.fromEntries(found) })
     })
   )
 }
@@ -162,12 +216,15 @@ async function person(
   if (found === null) {
     throw new Error(`Orca Cloud couldn't look up "${written}" right now. Try again in a moment.`)
   }
+  // One id is one person, however many of the bot's workspaces list them (a Slack Enterprise Grid user).
   const exact = found.filter((person) => person.name.toLowerCase() === query.toLowerCase())
   const [only] = exact
-  if (only && exact.length === 1) {
+  if (only && exact.every((person) => person.id === only.id)) {
     return only
   }
-  const listed = (exact.length > 0 ? exact : found)
+  const listed = [
+    ...new Map((exact.length > 0 ? exact : found).map((person) => [person.id, person])).values()
+  ]
     .slice(0, 10)
     .map((person) => `${person.id} (${person.name})`)
   throw new Error(
@@ -179,7 +236,7 @@ async function person(
 
 /**
  * The people each of the bot's connectors lists, through Orca Cloud, in every workspace it is in; one
- * name in two workspaces is two people. Null only when no workspace could say.
+ * name under two ids is two people. Null only when no workspace could say.
  */
 export function cloudTriggerPeopleSearch(
   client: BotsCloudClient,

@@ -12,6 +12,12 @@ export type SetupScriptPromptState = SetupScriptPromptInspection & {
   repoHostIdentity: string
 }
 
+/** The user's edit of a detected setup command, kept apart so re-inspection cannot overwrite it. */
+export type SetupScriptDraftEdit = {
+  repoHostIdentity: string
+  draft: string
+}
+
 export type LastVisibleSetupScriptPrompt = {
   state: SetupScriptPromptState
 }

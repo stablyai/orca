@@ -30,6 +30,7 @@ import type { ProjectLaunchContext } from '../../../../../../shared/rpc-contract
 import type { AppState } from '@/store/types'
 import {
   readRuntimeStatuses,
+  runtimeHostStatusEntry,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -203,7 +204,8 @@ export function hostCapabilitiesFrom(
 ): readonly string[] | null {
   const host = parseExecutionHostId(executionHostId)
   return host?.kind === 'runtime'
-    ? (lastVerifiedRuntimeStatus(statuses.get(host.environmentId))?.capabilities ?? null)
+    ? (lastVerifiedRuntimeStatus(runtimeHostStatusEntry(statuses, host.environmentId))
+        ?.capabilities ?? null)
     : readLocalRuntimeCapabilitiesOrUnknown()
 }
 

@@ -1,4 +1,4 @@
-import type React from 'react'
+import { useContext, useRef } from 'react'
 import { FileDown, MoreHorizontal } from 'lucide-react'
 import {
   DropdownMenu,
@@ -11,9 +11,14 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useAppStore } from '@/store/index'
+import { EditableMonacoContext } from '../../monaco/editable-monaco-context'
+import { appStoreActions } from '@/store/actions'
 
 type EditorPanelActionsMenuProps = {
   fileLocationActions?: React.ReactNode
+  /** Reload from Disk, in its own group after the file-location items. */
+  reloadAction?: React.ReactNode
   isDiffSurface: boolean
   /** Diff-only wrap preference; ignored for normal file tabs. */
   diffWordWrap: boolean
@@ -33,6 +38,7 @@ type EditorPanelActionsMenuProps = {
 
 export function EditorPanelActionsMenu({
   fileLocationActions,
+  reloadAction,
   isDiffSurface,
   diffWordWrap,
   diffShowWhitespace,
@@ -48,6 +54,10 @@ export function EditorPanelActionsMenu({
   onExportMarkdownToPdf
 }: EditorPanelActionsMenuProps): React.JSX.Element {
   const t = useTranslate()
+  const editor = useContext(EditableMonacoContext)?.editor
+  const restoreEditorFocus = useRef(false)
+  const vimEnabled = useAppStore((s) => s.settings?.editorKeybindings === 'vim')
+  const updateSettings = appStoreActions.updateSettings
   const wordWrapChecked = isDiffSurface ? diffWordWrap : editorWordWrap
   const onToggleWordWrap = isDiffSurface ? onToggleDiffWordWrap : onToggleEditorWordWrap
   const menuLabel = fileLocationActions
@@ -59,7 +69,12 @@ export function EditorPanelActionsMenu({
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-xs" aria-label={menuLabel}>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={menuLabel}
+              data-editor-actions-trigger
+            >
               <MoreHorizontal />
             </Button>
           </DropdownMenuTrigger>
@@ -68,16 +83,43 @@ export function EditorPanelActionsMenu({
           {menuLabel}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" sideOffset={4}>
+      <DropdownMenuContent
+        align="end"
+        sideOffset={4}
+        onCloseAutoFocus={(event) => {
+          if (restoreEditorFocus.current && editor) {
+            event.preventDefault()
+            editor.focus()
+          }
+          restoreEditorFocus.current = false
+        }}
+      >
         {fileLocationActions ? (
           <>
             {fileLocationActions}
             <DropdownMenuSeparator />
           </>
         ) : null}
+        {reloadAction ? (
+          <>
+            {reloadAction}
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         <DropdownMenuCheckboxItem checked={wordWrapChecked} onCheckedChange={onToggleWordWrap}>
           {t('auto.components.editor.EditorPanelMarkdownActionsMenu.1eef809708', 'Word Wrap')}
         </DropdownMenuCheckboxItem>
+        {editor && (
+          <DropdownMenuCheckboxItem
+            checked={vimEnabled}
+            onCheckedChange={(checked) => {
+              restoreEditorFocus.current = true
+              void updateSettings({ editorKeybindings: checked ? 'vim' : 'default' })
+            }}
+          >
+            {t('settings.editorKeybindings.vimMode', 'Vim mode')}
+          </DropdownMenuCheckboxItem>
+        )}
         {isDiffSurface ? (
           <DropdownMenuCheckboxItem
             checked={diffShowWhitespace}

@@ -3,24 +3,16 @@ import {
   getActiveTeamProfileScope,
   onTeamCapabilitiesInvalidated
 } from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import type { PluginMarketplaceService } from '../../plugins/catalog/plugin-marketplace-service'
-import type { PluginMarketplaceInstaller } from '../../plugins/catalog/plugin-marketplace-installer'
 import type { PluginService } from '../../plugins/plugin-service'
-import { installRequiredTeamPlugins } from '../../plugins/catalog/required-team-plugin-installation'
 import { BrowserWindow } from 'electron'
 import { recordRequiredPluginFailures } from '../../plugins/catalog/required-plugin-failures'
-import { applyPluginConsent } from '../../plugins/activation/plugin-enablement'
 import type { Store } from '../../persistence/loading-store/store'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS as flags } from '../../../shared/orca-profiles/orca-cloud-team-policy'
-import {
-  createStaleMarketplaceRefresh,
-  MISSING_SNAPSHOT_RETRY_MS
-} from '../../plugins/catalog/plugin-marketplace-stale-refresh'
+import type { PluginMarketplaceServicesPair } from './lazy-plugin-marketplace-services'
 
 export function watchTeamPluginPolicy(
   plugins: PluginService,
-  marketplace: PluginMarketplaceService,
-  installer: PluginMarketplaceInstaller,
+  getMarketplaceServices: () => Promise<PluginMarketplaceServicesPair>,
   scheduleDelayMs: number,
   store: Store
 ): () => void {
@@ -28,10 +20,7 @@ export function watchTeamPluginPolicy(
   let disposed = false
   let lastAttemptAt = 0
   let pending = Promise.resolve()
-  const refreshStaleCatalogs = createStaleMarketplaceRefresh({
-    listSources: () => marketplace.listSources(),
-    refreshSource: marketplace.refreshSourceShared
-  })
+  let refreshStaleCatalogs: ((staleAfterMs: number) => Promise<void>) | null = null
 
   const publish = (
     scope: ReturnType<typeof getActiveTeamProfileScope>,
@@ -88,11 +77,30 @@ export function watchTeamPluginPolicy(
         if (refresh.status === 'rejected') {
           throw refresh.reason
         }
+        const [
+          { marketplace, installer },
+          { installRequiredTeamPlugins },
+          { createStaleMarketplaceRefresh, MISSING_SNAPSHOT_RETRY_MS },
+          { applyPluginConsent }
+        ] = await Promise.all([
+          getMarketplaceServices(),
+          import('../../plugins/catalog/required-team-plugin-installation'),
+          import('../../plugins/catalog/plugin-marketplace-stale-refresh'),
+          import('../../plugins/activation/plugin-enablement')
+        ])
+        if (disposed || lastSnapshot !== snapshot) {
+          return
+        }
+        refreshStaleCatalogs ??= createStaleMarketplaceRefresh({
+          listSources: () => marketplace.listSources(),
+          refreshSource: marketplace.refreshSourceShared
+        })
+        const refreshStale = refreshStaleCatalogs
         const failures = await installRequiredTeamPlugins(
           marketplace,
           installer,
           plugins,
-          () => refreshStaleCatalogs(MISSING_SNAPSHOT_RETRY_MS),
+          () => refreshStale(MISSING_SNAPSHOT_RETRY_MS),
           (pluginKey, reviewedFingerprint, teamRequirementStillApplies) =>
             applyPluginConsent({
               store,

@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { View } from 'react-native'
 import { getRepoExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -7,11 +8,12 @@ import type { useMobileComposerSource } from '../../source-selection/use-mobile-
 import { HostKindIcon } from '../../../components/icons/HostKindIcon'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import type { NewWorktreeAgentOption } from '../runtime/new-worktree-agent-selection'
-import { newWorktreeFormStyles as styles } from '../forms/new-worktree-form-styles'
+import { newWorktreeFormStylesSheet } from '../forms/new-worktree-form-styles'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
-import type {
-  NewWorkspaceProjectOption,
-  NewWorkspaceRunTargetOption
+import {
+  buildNewWorkspaceProjectSections,
+  type NewWorkspaceProjectOption,
+  type NewWorkspaceRunTargetOption
 } from '../../source-selection/presentation/new-workspace-project-targets'
 import { getMobileWorkspaceRepoBadgeColor } from '../forms/new-worktree-modal-types'
 import { PickerListDrawer } from '../../../components/sheets/PickerListDrawer'
@@ -22,6 +24,10 @@ import {
 import { SmartWorkspaceSourceDrawer } from '../../source-selection/presentation/SmartWorkspaceSourceDrawer'
 import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
 import type { NewWorktreeDrawerView } from './use-new-worktree-drawer-navigation'
+import { useThemedStyles } from '../../../theme/themed-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Folders } from 'lucide-react-native'
+import type { NewWorkspaceGroupOption } from './use-new-workspace-group-target'
 
 type Composer = ReturnType<typeof useMobileComposerSource>
 
@@ -39,6 +45,9 @@ export function NewWorktreeModalDrawers(props: {
   jiraSites: readonly JiraSite[]
   sshReady: boolean
   projectPickerItems: NewWorkspaceProjectOption<MobileWorkspaceRepo>[]
+  recentProjectIds: readonly string[]
+  /** Folder-backed groups, after the projects: picking one makes a folder workspace over the group. */
+  groupPickerItems: NewWorkspaceGroupOption[]
   selectedProjectId: string | null
   runTargetPickerItems: NewWorkspaceRunTargetOption<MobileWorkspaceRepo>[]
   pickerAgentOptions: NewWorktreeAgentOption[]
@@ -47,13 +56,37 @@ export function NewWorktreeModalDrawers(props: {
   creating: boolean
   onSourceRepoChange: (repo: MobileWorkspaceRepo) => void
   onRepoChange: (repo: MobileWorkspaceRepo) => void
+  onRunTargetChange?: (repo: MobileWorkspaceRepo) => void
+  onGroupChange: (group: NewWorkspaceGroupOption['group']) => void
   onAgentChange: (agent: NewWorktreeAgentOption) => void
   onTransitionToForm: () => void
   onApproveSetupTrust: (alwaysTrust: boolean) => void
   onSkipSetupTrust: () => void
   onCloseSetupTrust: () => void
+  /** Set when this computer takes new projects from the phone: the project picker's "Add project…". */
+  onAddProject: (() => void) | null
 }) {
+  const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const projectListItems = useMemo(
+    () => [...props.projectPickerItems, ...props.groupPickerItems],
+    [props.groupPickerItems, props.projectPickerItems]
+  )
+  const projectSections = useMemo(
+    () =>
+      buildNewWorkspaceProjectSections({
+        projectItems: props.projectPickerItems,
+        groupItems: props.groupPickerItems,
+        recentProjectIds: props.recentProjectIds,
+        labels: {
+          recent: t('components.newWorktreeModalDrawers.recentProjects', 'Recent'),
+          projects: t('components.newWorktreeModalDrawers.allProjects', 'Projects'),
+          folders: t('components.newWorktreeModalDrawers.folderProjects', 'Folders')
+        }
+      }),
+    [props.groupPickerItems, props.projectPickerItems, props.recentProjectIds, t]
+  )
   return (
     <>
       <SmartWorkspaceSourceDrawer
@@ -78,18 +111,37 @@ export function NewWorktreeModalDrawers(props: {
       <PickerListDrawer
         visible={props.visible && props.drawerView === 'project'}
         title={t('components.newWorktreeModalDrawers.project', 'Project')}
-        items={props.projectPickerItems}
+        items={projectListItems}
+        sections={projectSections}
         selectedId={props.selectedProjectId ?? ''}
-        onSelect={(item) => props.onRepoChange(item.repo)}
+        onSelect={(item) => {
+          if ('group' in item) {
+            props.onGroupChange(item.group)
+          } else if (item.id !== props.selectedProjectId) {
+            props.onRepoChange(item.repo)
+          }
+        }}
         onClose={props.onTransitionToForm}
-        renderIcon={(item) => (
-          <View
-            style={[
-              styles.repoDot,
-              { backgroundColor: getMobileWorkspaceRepoBadgeColor(item.repo) }
-            ]}
-          />
-        )}
+        {...(props.onAddProject
+          ? {
+              action: {
+                label: t('components.newWorktreeModalDrawers.addProject', 'Add project…'),
+                onPress: props.onAddProject
+              }
+            }
+          : {})}
+        renderIcon={(item) =>
+          'group' in item ? (
+            <Folders size={18} color={colors.textSecondary} />
+          ) : (
+            <View
+              style={[
+                styles.repoDot,
+                { backgroundColor: getMobileWorkspaceRepoBadgeColor(item.repo) }
+              ]}
+            />
+          )
+        }
       />
 
       <PickerListDrawer
@@ -97,7 +149,7 @@ export function NewWorktreeModalDrawers(props: {
         title={t('components.newWorktreeModalDrawers.runOn', 'Run on')}
         items={props.runTargetPickerItems}
         selectedId={props.selectedRepo ? getRepoExecutionHostId(props.selectedRepo) : ''}
-        onSelect={(item) => props.onRepoChange(item.repo)}
+        onSelect={(item) => (props.onRunTargetChange ?? props.onRepoChange)(item.repo)}
         onClose={props.onTransitionToForm}
         renderIcon={(item) => <HostKindIcon hostId={item.hostId} size={18} />}
       />

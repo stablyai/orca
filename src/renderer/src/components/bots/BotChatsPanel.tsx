@@ -1,13 +1,10 @@
-// A bot page's Chats tab: search and New chat on top, then every chat as one folded row, its workers behind a chevron.
+// A bot page's Chats tab: search (with a person filter on a shared bot) on top, then every chat as one folded row, its workers behind a chevron.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { toast } from 'sonner'
-import { Plus, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
-import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
-import { startBotSession } from '@/lib/bot-catalog'
-import { useBotHostOffline } from '@/lib/bot-host-views'
+import { useBotHostDown, useBotHostOffline } from '@/lib/bot-host-views'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
@@ -31,7 +28,6 @@ import {
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { BotChatPaging } from './BotChatRowControls'
-import { botErrorMessage } from './bot-presentation'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { useBotForWorkspace } from './bot-workspace'
 import { BotPanelHeader } from './BotPanelHeader'
@@ -39,6 +35,14 @@ import { useBotNeedsYouCount, useBotNow } from './use-bot-now'
 import { updateBotReporting } from './bot-update-reporting'
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { BotChatsSkeleton } from './BotChatsSkeleton'
+import { BotChatsPersonFilter } from './BotChatsPersonFilter'
+import { botPersonPickName, useBotPeoplePick } from './BotPersonPickItems'
+import {
+  botChatPickParam,
+  botPersonPick,
+  sameBotPersonPick,
+  type BotChatPersonPick
+} from '../../../../shared/bots/bot-chat-people'
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
 
@@ -71,14 +75,28 @@ function ChatsReadNote({ retry }: { retry: () => void }): React.JSX.Element {
 export default function BotChatsPanel(): React.JSX.Element | null {
   const workspaceId = useAppStore((s) => s.activeWorktreeId)
   const bot = useBotForWorkspace(workspaceId)
-  return bot ? <BotChatsTab key={bot.id} bot={bot} /> : null
+  return bot ? <BotChatsTab key={bot.id} bot={bot} workspaceId={workspaceId ?? undefined} /> : null
 }
 
-function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
+export function BotChatsTab({
+  bot,
+  workspaceId
+}: {
+  bot: Bot
+  workspaceId?: string
+}): React.JSX.Element {
   const t = useTranslate()
   const tree = useBotOwnChatTree(bot)
   // Its server is down: the last read shows with its actions off until it's back.
   const offline = useBotHostOffline(bot.hostId)
+  const connecting = useBotHostDown(bot.hostId) === 'connecting'
+  // The people the filter offers as this viewer sees them, the viewer first; null when unshared.
+  const entries = useBotPeoplePick(bot)
+  const [picked, setPick] = useState<BotChatPersonPick | null>(null)
+  // The viewer's own chats until another pick; a person no longer shared with falls back to it.
+  const pick = botPersonPick(entries, picked)
+  const own = entries?.[0] !== undefined && sameBotPersonPick(pick, entries[0].pick)
+  const pickName = entries && !own ? botPersonPickName(pick, entries) : null
   const chats = useMemo(() => orderChatsTab(tree.chats), [tree.chats])
   // Its home's chats and runs, and each listed worker's own workspace.
   const stopWorkspaces = useMemo(
@@ -111,23 +129,30 @@ function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
       return next
     })
   const { hostId, id: botId } = bot
+  // The host narrows to the pick before its limit, so a person's matches aren't crowded out. Its own
+  // pick object: `pick` is handed on below, which keeps the compiler from memoizing `ask`.
+  const person = botChatPickParam(botPersonPick(entries, picked))
   const ask = useCallback<BotChatSearchAsk>(
     (text) =>
       callBotRpc<BotChatSearchResult>({ hostId }, 'bots.chats.search', {
         botId,
-        query: text
+        query: text,
+        ...(person === undefined ? {} : { person })
       }).catch((error: unknown) => {
         console.error('Failed to search bot chats:', error)
         throw error
       }),
-    [hostId, botId]
+    [hostId, botId, person]
   )
   const search = useBotChatSearch(ask, chats, query)
-  const { found, older, onlyHome, noMatch, searchFailed, moreMatches } = botChatListView(chats, {
-    steps,
-    query,
-    search
-  })
+  const { found, older, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
+    botChatListView(chats, { steps, query, search, pick })
+  const searchLabel = own
+    ? t('bots.chats.searchOwn', 'Search your chats')
+    : pickName
+      ? t('bots.chats.searchPerson', "Search {{name}}'s chats", { name: pickName })
+      : t('bots.chats.search', 'Search chats and workers')
+
   const searching = query.trim() !== ''
   // A search lists the chats it found by their own words, then the workers it found by title.
   const chatHits = found.filter((hit) => hit.matches === null)
@@ -138,16 +163,6 @@ function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
           .map((worker) => ({ chat, worker }))
       : []
   )
-  const newChat = (): void => {
-    void startBotSession(bot, { agent: bot.agent })
-      .then((sessionId) =>
-        activateAiVaultStructuredSession({
-          structuredSession: { workspaceId: folderWorkspaceKey(bot.folderWorkspaceId), sessionId }
-        })
-      )
-      .catch((error: unknown) => toast.error(botErrorMessage(error)))
-  }
-  const newChatLabel = t('bots.chats.new', 'New chat')
   return (
     <BotUsageLimitStopsContext.Provider value={stopIndex}>
       <div
@@ -156,32 +171,35 @@ function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
       >
         {/* Outside the fieldset, so its settings open offline too and say what's unavailable. */}
         {offline ? <OfflineHeader bot={bot} /> : null}
-        <fieldset disabled={offline} className="contents">
-          <div className="flex items-center gap-1.5 px-0.5 pb-2">
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t('bots.chats.search', 'Search chats and workers')}
-                aria-label={t('bots.chats.search', 'Search chats and workers')}
-                density="compact"
-                inset="leadingIcon"
+        <div className="relative px-0.5 pb-2">
+          <div className="relative min-w-0">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={searchLabel}
+              aria-label={searchLabel}
+              density="compact"
+              inset="leadingIcon"
+              adornment={entries ? 'trailing' : 'none'}
+              disabled={offline}
+            />
+            {entries ? (
+              <BotChatsPersonFilter
+                entries={entries}
+                pick={pick}
+                onPick={(next) => {
+                  setPick(next)
+                  setSteps(0)
+                }}
               />
-            </div>
-            <Button
-              variant="outline"
-              size="xs"
-              className="h-7"
-              aria-label={newChatLabel}
-              onClick={newChat}
-            >
-              <Plus />
-              <span className="@max-[240px]:hidden">{newChatLabel}</span>
-            </Button>
+            ) : null}
           </div>
+        </div>
+        <fieldset disabled={offline} className="contents">
           {chats.length === 0 && tree.state !== 'ready' ? (
-            tree.state === 'loading' ? (
+            // A host still connecting has nothing to say yet: its chats are loading, not unreadable.
+            tree.state === 'loading' || connecting ? (
               <BotChatsSkeleton />
             ) : (
               <ChatsReadNote retry={tree.retry} />
@@ -190,11 +208,20 @@ function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
           {searching && chatHits.length > 0 ? (
             <div className={HEADING}>{t('bots.chats.title', 'Chats')}</div>
           ) : null}
+          {noneFromPick && tree.state === 'ready' ? (
+            <p className={NOTE}>
+              {pickName
+                ? t('bots.chats.noneFromPerson', 'No chats from {{name}}.', { name: pickName })
+                : t('bots.chats.noneFromYou', 'No chats from you.')}
+            </p>
+          ) : null}
           {chatHits.map(({ chat }) => (
             <BotChatTreeGroup
               key={chat.chatId}
               bot={bot}
+              workspaceId={workspaceId}
               chat={chat}
+              hidePerson={!entries || pick.kind !== 'everyone'}
               unfolded={searching ? null : unfolded.has(chat.chatId)}
               onFold={(open) => fold(chat.chatId, open)}
               loadMore={tree.loadMore}

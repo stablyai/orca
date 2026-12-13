@@ -7,7 +7,6 @@ import {
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
-import '@/lib/workspace/creation/new-workspace-composer-repo'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../../shared/new-workspace/new-workspace-dialog-repo'
 import type {
   WorkspaceStatus,
@@ -15,7 +14,6 @@ import type {
   Worktree
 } from '../../../../../../shared/worktree/types'
 import { getProjectedWorktreeLineage } from '../../../../../../shared/worktree/lineage/workspace-lineage-graph'
-import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { translate } from '@/i18n/i18n'
 import {
@@ -69,7 +67,8 @@ export function hasWorktreeParentLink(
   worktree: Worktree,
   lineageById: AppState['worktreeLineageById'],
   workspaceLineageByChildKey: AppState['workspaceLineageByChildKey'],
-  crossStoreLineageByStoreKey?: AppState['crossStoreLineageByStoreKey']
+  crossStoreLineageByStoreKey?: AppState['crossStoreLineageByStoreKey'],
+  matchBotOwner?: (row: Pick<Worktree, 'botOwner' | 'hostId'>) => unknown
 ): boolean {
   const storeKey = lineageStoreKeyOfRow(worktree)
   return Boolean(
@@ -77,7 +76,9 @@ export function hasWorktreeParentLink(
     workspaceLineageByChildKey[workspaceKeyOfRow(worktree.id)] ||
     // A saved parent on another machine is removable even while it can't be found.
     (storeKey !== undefined &&
-      crossStoreLineageByStoreKey?.[storeKey]?.[worktreeWorkspaceKey(worktree.id)])
+      crossStoreLineageByStoreKey?.[storeKey]?.[worktreeWorkspaceKey(worktree.id)]) ||
+    // A workspace listed under an agent by durable botOwner alone still offers Move to Project.
+    matchBotOwner?.(worktree)
   )
 }
 

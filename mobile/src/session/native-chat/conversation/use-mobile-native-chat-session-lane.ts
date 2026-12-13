@@ -4,6 +4,7 @@ import type { MobileComposerWriter } from '../composer/drafts/mobile-native-chat
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useMobileWorkerApprovals } from '../input/prompts/use-mobile-worker-approvals'
 import { useMobilePairedServerAsks } from '../input/prompts/use-mobile-paired-server-asks'
+import { useMobileWorkerDock } from '../input/tasks/use-mobile-worker-dock'
 import type { MobileNativeChatController } from '../mobile-native-chat-controller-contract'
 import type { StructuredAgentSessionHostSupport } from '../agent-session/mobile-structured-agent-session-host-support'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
@@ -54,7 +55,11 @@ export function useMobileNativeChatSessionLane({
   /** What the chat's controller shows from this lane as is. */
   controllerFields: Pick<
     MobileNativeChatController,
-    'nativeChatSessionCommands' | 'nativeChatWorkerApprovals'
+    | 'nativeChatSessionCommands'
+    | 'nativeChatWorkerApprovals'
+    | 'nativeChatWorkerDock'
+    | 'nativeChatPromptSuggestion'
+    | 'nativeChatRewindUnavailable'
   >
 } {
   const appendComposerText: MobileComposerWriter = Object.assign(
@@ -73,6 +78,7 @@ export function useMobileNativeChatSessionLane({
   })
   const bridgeSession = useMobileNativeChatSession({
     client,
+    connected: connState === 'connected',
     sourceIdentity,
     agent: structured ? null : agent,
     sessionId: structured ? null : sessionId,
@@ -97,6 +103,7 @@ export function useMobileNativeChatSessionLane({
     onCommandsChanged: sessionCommands.invalidate,
     onSendError,
     onQueuedEditNotice,
+    showsPromptSuggestions: true,
     ...(onActionResolved ? { onActionResolved } : {})
   })
   // A coordinator's workers report to its session, on the host that runs them.
@@ -107,6 +114,12 @@ export function useMobileNativeChatSessionLane({
     sessionId: structured ? sessionId : null,
     onAnswered: onActionResolved,
     onAnswerError: onSendError
+  })
+  const workerDock = useMobileWorkerDock({
+    client,
+    connState,
+    sessionId: structured ? sessionId : null,
+    presence: structured ? structuredSession.backgroundTasks.view.workerDock : undefined
   })
   // Asks from paired servers' agents wait in this agent's Home chat on its host.
   const pairedServerAsks = useMobilePairedServerAsks({
@@ -121,7 +134,10 @@ export function useMobileNativeChatSessionLane({
     sessionCommands,
     controllerFields: {
       nativeChatSessionCommands: sessionCommands,
-      nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks }
+      nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks },
+      nativeChatWorkerDock: workerDock,
+      nativeChatPromptSuggestion: structured ? structuredSession.promptSuggestion : null,
+      nativeChatRewindUnavailable: structured ? structuredSession.rewindUnavailable : null
     }
   }
 }

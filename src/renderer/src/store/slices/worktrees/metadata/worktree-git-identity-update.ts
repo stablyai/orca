@@ -4,6 +4,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { deriveGitIdentityDisplayName } from './detached-head-display-name'
 import {
   hostedReviewClearUpdates,
@@ -209,7 +210,7 @@ export function createUpdateWorktreeGitIdentity(
       }
 
       return {
-        worktreesByRepo: { ...s.worktreesByRepo, [repoId]: next },
+        worktreesByRepo: replaceRecordEntries(s.worktreesByRepo, [[repoId, next]]),
         sortEpoch: s.sortEpoch + 1
       }
     })

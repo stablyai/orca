@@ -1,10 +1,14 @@
 // .orca/issue-command is local; orca.yaml supplies the tracked project default.
 import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { loadHooks } from './hooks'
-import type { GitRuntimeOptions } from '../git/command-runner/git-runtime-options'
+import { lstat, readFile, realpath } from 'node:fs/promises'
+import { isAbsolute, join, relative, sep } from 'node:path'
+import { loadHooks, loadHooksAsync } from './hooks'
+import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
+import {
+  gitOptionsForWorktree,
+  type GitRuntimeOptions
+} from '../git/command-runner/git-runtime-options'
 import { checkIgnoredPaths } from '../git/source-control/ignores/check-ignored-paths'
-import { listTrackedPathSpecs } from '../git/source-control/mutations/discard-changes'
 import {
   guardWslUncPathAccess,
   WslDistroStoppedError,
@@ -34,6 +38,41 @@ export type ResolvedIssueCommand = {
   localUntracked?: true
 }
 
+async function isContainedWithinRepo(repoPath: string, targetPath: string): Promise<boolean> {
+  try {
+    const [canonicalRepo, canonicalTarget] = await Promise.all([
+      realpath(repoPath),
+      realpath(targetPath)
+    ])
+    const rel = relative(canonicalRepo, canonicalTarget)
+    return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+  } catch {
+    return false
+  }
+}
+
+async function hasIssueCommandSymlink(repoPath: string): Promise<boolean> {
+  try {
+    const [dirStat, fileStat] = await Promise.all([
+      lstat(join(repoPath, ORCA_DIR)),
+      lstat(getIssueCommandFilePath(repoPath))
+    ])
+    return dirStat.isSymbolicLink() || fileStat.isSymbolicLink()
+  } catch {
+    return true
+  }
+}
+
+/** A submodule or nested repo at .orca commits the file in an index the outer ls-files never lists. */
+async function isOrcaDirNestedRepo(repoPath: string): Promise<boolean> {
+  try {
+    await lstat(join(repoPath, ORCA_DIR, '.git'))
+    return true
+  } catch (error) {
+    return !(error instanceof Error && 'code' in error && error.code === 'ENOENT')
+  }
+}
+
 export function readIssueCommand(repoPath: string): ResolvedIssueCommand {
   const filePath = getIssueCommandFilePath(repoPath)
   let localContent: string | null = null
@@ -59,6 +98,27 @@ export function readIssueCommand(repoPath: string): ResolvedIssueCommand {
   }
 }
 
+async function readIssueCommandAsync(repoPath: string): Promise<ResolvedIssueCommand> {
+  const filePath = getIssueCommandFilePath(repoPath)
+  const [localContent, sharedHooks] = await Promise.all([
+    readFile(filePath, 'utf-8').then(
+      (content) => content.trim() || null,
+      () => null
+    ),
+    loadHooksAsync(repoPath)
+  ])
+  const sharedContent = sharedHooks?.issueCommand?.trim() || null
+  const effectiveContent = localContent ?? sharedContent
+
+  return {
+    localContent,
+    sharedContent,
+    effectiveContent,
+    localFilePath: filePath,
+    source: localContent ? 'local' : sharedContent ? 'shared' : 'none'
+  }
+}
+
 /**
  * `readIssueCommand` that never starts a stopped WSL distro for a background read (E9): its
  * `\\wsl.localhost` touch is refused with the unreachable result. `wakeWslDistro` is a launch, a
@@ -72,7 +132,7 @@ export async function readIssueCommandUnlessWslStopped(
     return await guardWslUncPathAccess(
       repoPath,
       async () => {
-        const result = readIssueCommand(repoPath)
+        const result = await readIssueCommandAsync(repoPath)
         // Only launches gate on trust, so Settings renders skip the Git spawn.
         if (
           result.source === 'local' &&
@@ -162,13 +222,21 @@ async function isIssueCommandUntracked(
   repoPath: string,
   options: IssueCommandGitOptions = {}
 ): Promise<boolean> {
+  // Never auto-trust a symlinked .orca dir or issue-command file: a tracked symlink fools git ls-files.
+  if (
+    (await hasIssueCommandSymlink(repoPath)) ||
+    (await isOrcaDirNestedRepo(repoPath)) ||
+    !(await isContainedWithinRepo(repoPath, getIssueCommandFilePath(repoPath)))
+  ) {
+    return false
+  }
   try {
-    const tracked = await listTrackedPathSpecs(
-      repoPath,
-      [`${ORCA_DIR}/${ISSUE_COMMAND_FILENAME}`],
-      typeof options === 'function' ? options() : options
+    // icase: macOS/Windows check a committed `.Orca/issue-command` out as this very file.
+    const { stdout } = await gitExecFileAsync(
+      ['ls-files', '-z', '--', `:(icase,literal)${ORCA_DIR}/${ISSUE_COMMAND_FILENAME}`],
+      gitOptionsForWorktree(repoPath, typeof options === 'function' ? options() : options)
     )
-    return tracked.length === 0
+    return stdout.split('\0').every((trackedPath) => !trackedPath)
   } catch (error) {
     // Folder workspaces have no Git, so nothing can be committed; any other failure still asks.
     return error instanceof Error && /not a git repository/i.test(error.message)

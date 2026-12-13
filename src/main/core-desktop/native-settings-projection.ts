@@ -1,5 +1,6 @@
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
+import { getDefaultSettings, getDefaultUIState } from '../../shared/orca-profiles/constants'
 import type { Store } from '../persistence/loading-store/store'
 
 /** Writes main's native code asks the core to make. */
@@ -12,6 +13,7 @@ export type CoreWriteRequest =
 export type NativeSettingsProjection = {
   getSettings(): Readonly<GlobalSettings>
   getUI(): Readonly<PersistedUIState>
+  getReleaseChannelOverride?(): PersistedUIState['releaseChannelOverride']
   onSettingsChanged(
     listener: (
       updates: Readonly<Partial<GlobalSettings>>,
@@ -28,6 +30,7 @@ export function createStoreNativeSettingsProjection(store: Store): NativeSetting
   return {
     getSettings: () => store.getSettings(),
     getUI: () => store.getUI(),
+    getReleaseChannelOverride: () => store.getReleaseChannelOverride(),
     onSettingsChanged: (listener) => store.onSettingsChanged(listener),
     onUIChanged: (listener) => store.onUIChanged(listener),
     requestCoreWrite: (request) => {
@@ -38,6 +41,38 @@ export function createStoreNativeSettingsProjection(store: Store): NativeSetting
         case 'flush-pending':
           return store.flushPendingAsync()
       }
+    }
+  }
+}
+
+/** Store-free shell defaults used by main when the backend utility process owns the Store. */
+export function createDetachedNativeSettingsProjection(homeDir: string): NativeSettingsProjection {
+  const settings = getDefaultSettings(homeDir)
+  let ui = getDefaultUIState()
+  const settingsListeners = new Set<
+    (updates: Readonly<Partial<GlobalSettings>>, current: Readonly<GlobalSettings>) => void
+  >()
+  const uiListeners = new Set<(current: Readonly<PersistedUIState>) => void>()
+  return {
+    getSettings: () => settings,
+    getUI: () => ui,
+    getReleaseChannelOverride: () => ui.releaseChannelOverride,
+    onSettingsChanged: (listener) => {
+      settingsListeners.add(listener)
+      return () => settingsListeners.delete(listener)
+    },
+    onUIChanged: (listener) => {
+      uiListeners.add(listener)
+      return () => uiListeners.delete(listener)
+    },
+    requestCoreWrite: (request) => {
+      if (request.kind === 'ui') {
+        ui = { ...ui, ...request.updates }
+        for (const listener of uiListeners) {
+          listener(ui)
+        }
+      }
+      return Promise.resolve()
     }
   }
 }

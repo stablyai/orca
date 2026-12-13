@@ -4,7 +4,11 @@ import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-ses
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { AgentJournalApprovalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { mintAgentSessionOperationId } from '../../mailbox/structured-pointer/structured-pointer-operation-id'
-import { workerApprovalDecisionOf, workerApprovalOption } from './worker-approval'
+import {
+  chatApprovalRedactedAcrossLines,
+  workerApprovalDecisionOf,
+  workerApprovalOption
+} from './worker-approval'
 import {
   ORCHESTRATION_APPROVAL_CALLER_PREFIX,
   ORCHESTRATION_COORDINATOR_APPROVAL_CALLER_PREFIX,
@@ -99,7 +103,11 @@ export async function answerChatWorkerApproval(input: {
   }
   // A prompt answered meanwhile is not open, whoever may answer it.
   const open = prompt.body.resolution.state === 'pending'
-  if (open && decision === 'allow' && input.byAgent && prompt.body.personOnly) {
+  if (
+    open &&
+    decision === 'allow' &&
+    (chatApprovalRedactedAcrossLines(prompt.body) || (input.byAgent && prompt.body.personOnly))
+  ) {
     return { ok: false, code: 'approval_requires_person', message: personOnlyMessage(approvalId) }
   }
   const option = workerApprovalOption(prompt.body.options, decision)

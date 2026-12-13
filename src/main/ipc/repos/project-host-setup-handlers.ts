@@ -34,6 +34,7 @@ import {
   parseProjectGroupIpcArgs
 } from './repo-ipc-arg-schemas'
 import { addLocalRepoFromPath } from './local-repo-registration'
+import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
 import { sshHostWithoutServerMessage } from '../../../shared/project/host-setup/project-host-setup-target'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import {
@@ -53,9 +54,10 @@ function buildProjectHostSetupResult(store: Store, repo: Repo): ProjectHostSetup
 export function registerProjectHostSetupHandlers(
   mainWindow: BrowserWindow,
   store: Store,
-  metadata: RepositoryMetadataOwner
+  metadata: RepositoryMetadataOwner,
+  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
 ): void {
-  ipcMain.handle(
+  ipc.handle(
     'projectHostSetups:create',
     (_event, rawArgs: ProjectHostSetupCreateArgs): ProjectHostSetupCreateResult => {
       const args = parseProjectGroupIpcArgs(
@@ -73,7 +75,7 @@ export function registerProjectHostSetupHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'projectHostSetups:update',
     async (_event, rawArgs: ProjectHostSetupUpdateArgs): Promise<ProjectHostSetupUpdateResult> => {
       const args = parseProjectGroupIpcArgs(
@@ -102,7 +104,7 @@ export function registerProjectHostSetupHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'projectHostSetups:delete',
     (_event, rawArgs: ProjectHostSetupDeleteArgs): ProjectHostSetupDeleteResult => {
       const args = parseProjectGroupIpcArgs(
@@ -120,7 +122,7 @@ export function registerProjectHostSetupHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'projectHostSetups:setupExistingFolder',
     async (
       _event,
@@ -137,7 +139,9 @@ export function registerProjectHostSetupHandlers(
       }
       const result =
         parsedHost.kind === 'local'
-          ? await addLocalRepoFromPath(store, args.path, args.kind)
+          ? await addLocalRepoFromPath(store, args.path, args.kind, undefined, {
+              preserveExistingKind: true
+            })
           : parsedHost.kind === 'ssh'
             ? {
                 error: sshHostWithoutServerMessage(
@@ -181,6 +185,9 @@ export function registerProjectHostSetupHandlers(
       emitRepoAdded('folder_picker', result.alreadyExisted)
       if (result.alreadyExisted) {
         await prepareLocalWorktreeRootForRepo(store, aligned.repo)
+      } else {
+        // Only now: a failed link above deletes the new row without a removal tombstone.
+        void restoreOrphanedChats(store, aligned.repo)
       }
       return aligned
     }

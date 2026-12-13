@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { chmod, lstat, mkdir, rename, rm, statfs } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 import {
   excerptAgentFailureOutput,
   sanitizeAgentFailureDetail,
@@ -12,6 +13,7 @@ import {
 import type { ManagedRuntimeOperation } from '../../shared/agent-launch/installation/managed-runtime-install'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
 import { redactString } from '../../shared/observability/redactor'
+import { formatFileSize } from '../../shared/text/format-bytes'
 import {
   resolveInstalledRuntimeRelease,
   ManagedRuntimeStartError,
@@ -36,6 +38,10 @@ const PROGRESS_INTERVAL_MS = 250
 // Unpacked files aren't listed up front; packages unpack to about three times their download.
 const UNPACKED_RATIO = 3
 const EXTRACT_TIMEOUT_MS = 10 * 60_000
+// Endpoint security can hold a release it just watched run for seconds; back off ~15s on Windows.
+async function publishRename(from: string, to: string, signal: AbortSignal): Promise<void> {
+  await renameFileWithWindowsRetryAsync(from, to, undefined, { attempts: 25, signal })
+}
 
 export type RuntimeReleaseInstall = {
   agent: string
@@ -150,11 +156,10 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
     await verifyMembers(release, pin, label, signal)
     await validate(input, release)
     await writeRuntimeReleaseReceipt(release, pin)
-    signal.throwIfAborted()
     if (existsSync(folder)) {
-      await rename(folder, join(staging, 'damaged'))
+      await publishRename(folder, join(staging, 'damaged'), signal)
     }
-    await rename(release, folder)
+    await publishRename(release, folder, signal)
     input.commit()
   } finally {
     await rm(staging, { recursive: true, force: true })
@@ -198,8 +203,6 @@ async function extractWholeArchive(
   await rm(archive, { force: true })
 }
 
-const megabytes = (bytes: number): number => Math.ceil(bytes / 1024 ** 2)
-
 function assertFreeSpace(
   label: string,
   available: number | null,
@@ -209,7 +212,9 @@ function assertFreeSpace(
   const manual = needed + FREE_SPACE_MARGIN_BYTES
   if (automaticMargin === undefined) {
     if (available !== null && available < manual) {
-      throw new Error(`${label} needs ${megabytes(manual)} MB of free disk space to install.`)
+      throw new Error(
+        `${label} needs ${formatFileSize(manual, 'up')} of free disk space to install.`
+      )
     }
     return
   }
@@ -221,7 +226,7 @@ function assertFreeSpace(
   const automatic = needed + automaticMargin
   if (available < automatic) {
     throw new Error(
-      `Orca updates ${label} by itself only with ${megabytes(automatic)} MB free, and this host has ${megabytes(available)} MB. Update needs ${megabytes(manual)} MB.`
+      `Orca updates ${label} by itself only with ${formatFileSize(automatic, 'up')} free, and this host has ${formatFileSize(available, 'down')}. Update needs ${formatFileSize(manual, 'up')}.`
     )
   }
 }

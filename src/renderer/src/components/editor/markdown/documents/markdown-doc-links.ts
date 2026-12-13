@@ -1,5 +1,6 @@
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { slug as slugMarkdownHeading } from 'github-slugger'
+import { composeQuickOpenText } from '../../../../../../shared/quick-open/quick-open-path-search'
 
 export const MARKDOWN_DOC_LINK_PREFIX = '#orca-doc-link='
 
@@ -31,14 +32,20 @@ export type ParsedMarkdownDocLink = {
   alias: string | null
 }
 
-export type MarkdownDocumentIndex = {
+type MarkdownDocumentKeyMaps = {
   byName: Map<string, MarkdownDocument[]>
   byRelativePath: Map<string, MarkdownDocument[]>
   byRelativePathWithoutExtension: Map<string, MarkdownDocument[]>
 }
 
+export type MarkdownDocumentIndex = MarkdownDocumentKeyMaps & {
+  // Why: macOS lists note names as stored, often decomposed (NFD), while link targets are typed
+  // composed (NFC). A key that changes when composed is indexed here again under the composed key.
+  composed: MarkdownDocumentKeyMaps
+}
+
 export type MarkdownDocLinkResolution =
-  | { status: 'resolved'; document: MarkdownDocument }
+  | { status: 'resolved'; document: MarkdownDocument; heading: string | null }
   | { status: 'missing' }
   | { status: 'ambiguous'; matches: MarkdownDocument[] }
 
@@ -52,30 +59,28 @@ export function stripMarkdownExtension(value: string): string {
   return value
 }
 
-function getMarkdownDocLinkDocumentTarget(target: string): string {
-  const hashIndex = target.indexOf('#')
-  if (hashIndex <= 0) {
-    return target
-  }
-  // Resolve the document before applying Obsidian heading fragments.
-  return target.slice(0, hashIndex)
+export function getMarkdownDocCompletionTarget(
+  { relativePath }: MarkdownDocument,
+  defaultTarget: string
+): string {
+  // The parser treats the first pipe as the alias separator and rejects brackets.
+  return defaultTarget.includes('#') && !/[[\]|]/.test(relativePath) ? relativePath : defaultTarget
 }
 
-export function getMarkdownDocLinkAnchor(target: string): string | null {
-  const hashIndex = target.indexOf('#')
-  if (hashIndex === -1 || hashIndex === target.length - 1) {
-    return null
-  }
-  const anchor = target.slice(hashIndex + 1).trim()
-  return anchor ? slugMarkdownHeading(anchor) : null
+export function getMarkdownDocLinkAnchor(heading: string | null): string | null {
+  return heading ? slugMarkdownHeading(heading) : null
 }
 
 function normalizeDocLinkKey(value: string): string {
-  let normalized = value.trim().replaceAll('\\', '/')
-  while (normalized.startsWith('./')) {
-    normalized = normalized.slice(2)
-  }
-  return normalized.toLowerCase()
+  const normalized = value.trim().toLowerCase()
+  return normalized.replace(/^(?:\.\/)+/, '')
+}
+
+// Why: a POSIX name may contain a literal backslash, so try it exactly first. A typed backslash
+// can also be a Windows separator; normalize the folded key again to strip a '.\' prefix.
+function getDocLinkKeyCandidates(target: string): string[] {
+  const key = normalizeDocLinkKey(target)
+  return key.includes('\\') ? [key, normalizeDocLinkKey(key.replaceAll('\\', '/'))] : [key]
 }
 
 function addIndexedDocument(
@@ -96,56 +101,140 @@ function resolveMatches(matches: MarkdownDocument[] | undefined): MarkdownDocLin
     return null
   }
   return matches.length === 1
-    ? { status: 'resolved', document: matches[0] }
+    ? { status: 'resolved', document: matches[0], heading: null }
     : { status: 'ambiguous', matches }
 }
 
-export function createMarkdownDocumentIndex(documents: MarkdownDocument[]): MarkdownDocumentIndex {
-  const byName = new Map<string, MarkdownDocument[]>()
-  const byRelativePath = new Map<string, MarkdownDocument[]>()
-  const byRelativePathWithoutExtension = new Map<string, MarkdownDocument[]>()
+function createMarkdownDocumentKeyMaps(): MarkdownDocumentKeyMaps {
+  return {
+    byName: new Map<string, MarkdownDocument[]>(),
+    byRelativePath: new Map<string, MarkdownDocument[]>(),
+    byRelativePathWithoutExtension: new Map<string, MarkdownDocument[]>()
+  }
+}
+
+function addComposedDocument(
+  map: Map<string, MarkdownDocument[]>,
+  key: string,
+  document: MarkdownDocument
+): void {
+  const composedKey = composeQuickOpenText(key)
+  if (composedKey !== key) {
+    addIndexedDocument(map, composedKey, document)
+  }
+}
+
+// Why: the editor, the preview and the rich doc-link decorations each need the index of the same
+// listing; building it once per listing offsets the composed keys added for decomposed names.
+const indexByDocuments = new WeakMap<readonly MarkdownDocument[], MarkdownDocumentIndex>()
+
+export function getMarkdownDocumentIndex(
+  documents: readonly MarkdownDocument[]
+): MarkdownDocumentIndex {
+  let index = indexByDocuments.get(documents)
+  if (!index) {
+    index = createMarkdownDocumentIndex(documents)
+    indexByDocuments.set(documents, index)
+  }
+  return index
+}
+
+function createMarkdownDocumentIndex(
+  documents: readonly MarkdownDocument[]
+): MarkdownDocumentIndex {
+  const { byName, byRelativePath, byRelativePathWithoutExtension } = createMarkdownDocumentKeyMaps()
+  const composed = createMarkdownDocumentKeyMaps()
 
   for (const document of documents) {
-    addIndexedDocument(byName, normalizeDocLinkKey(document.name), document)
-    addIndexedDocument(byRelativePath, normalizeDocLinkKey(document.relativePath), document)
-    addIndexedDocument(
-      byRelativePathWithoutExtension,
-      normalizeDocLinkKey(stripMarkdownExtension(document.relativePath)),
-      document
-    )
+    const nameKey = normalizeDocLinkKey(document.name)
+    const relativePathKey = normalizeDocLinkKey(document.relativePath)
+    const extensionlessKey = normalizeDocLinkKey(stripMarkdownExtension(document.relativePath))
+    addIndexedDocument(byName, nameKey, document)
+    addIndexedDocument(byRelativePath, relativePathKey, document)
+    addIndexedDocument(byRelativePathWithoutExtension, extensionlessKey, document)
+    addComposedDocument(composed.byName, nameKey, document)
+    addComposedDocument(composed.byRelativePath, relativePathKey, document)
+    addComposedDocument(composed.byRelativePathWithoutExtension, extensionlessKey, document)
   }
 
-  return { byName, byRelativePath, byRelativePathWithoutExtension }
+  return { byName, byRelativePath, byRelativePathWithoutExtension, composed }
+}
+
+function resolveDocLinkKey(
+  normalizedTarget: string,
+  getMatches: (map: keyof MarkdownDocumentKeyMaps, key: string) => MarkdownDocument[] | undefined
+): MarkdownDocLinkResolution | null {
+  const extensionlessTarget = stripMarkdownExtension(normalizedTarget)
+
+  // Prefer exact paths so guide.md remains unambiguous when guide.mdx shares its extensionless key.
+  const relativeWithExtension = resolveMatches(getMatches('byRelativePath', normalizedTarget))
+  if (relativeWithExtension) {
+    return relativeWithExtension
+  }
+
+  const relativeWithoutExtension = resolveMatches(
+    getMatches('byRelativePathWithoutExtension', extensionlessTarget)
+  )
+  if (relativeWithoutExtension) {
+    return relativeWithoutExtension
+  }
+
+  return normalizedTarget.includes('/')
+    ? null
+    : resolveMatches(getMatches('byName', extensionlessTarget))
+}
+
+function getComposedDocLinkMatches(
+  index: MarkdownDocumentIndex,
+  map: keyof MarkdownDocumentKeyMaps,
+  key: string
+): MarkdownDocument[] | undefined {
+  const matches = index[map].get(key)
+  const composed = index.composed[map].get(key)
+  return matches && composed ? [...matches, ...composed] : (matches ?? composed)
+}
+
+function resolveDocLinkDocument(
+  target: string,
+  index: MarkdownDocumentIndex
+): MarkdownDocLinkResolution {
+  for (const candidate of getDocLinkKeyCandidates(target)) {
+    // Why: compose only after an exact miss so coexisting NFC and NFD files keep their typed spelling.
+    const resolution =
+      resolveDocLinkKey(candidate, (map, key) => index[map].get(key)) ??
+      resolveDocLinkKey(composeQuickOpenText(candidate), (map, key) =>
+        getComposedDocLinkMatches(index, map, key)
+      )
+    if (resolution) {
+      return resolution
+    }
+  }
+  return { status: 'missing' }
 }
 
 export function resolveMarkdownDocLink(
   target: string,
   index: MarkdownDocumentIndex
 ): MarkdownDocLinkResolution {
-  const normalizedTarget = normalizeDocLinkKey(getMarkdownDocLinkDocumentTarget(target))
-  const extensionlessTarget = stripMarkdownExtension(normalizedTarget)
-
-  // Prefer exact paths so guide.md remains unambiguous when guide.mdx shares its extensionless key.
-  const relativeWithExtension = resolveMatches(index.byRelativePath.get(normalizedTarget))
-  if (relativeWithExtension) {
-    return relativeWithExtension
-  }
-
-  const relativeWithoutExtension = resolveMatches(
-    index.byRelativePathWithoutExtension.get(extensionlessTarget)
-  )
-  if (relativeWithoutExtension) {
-    return relativeWithoutExtension
-  }
-
-  if (!normalizedTarget.includes('/')) {
-    const byName = resolveMatches(index.byName.get(extensionlessTarget))
-    if (byName) {
-      return byName
+  const hashIndex = target.indexOf('#')
+  // Why: an extension-qualified path can name a literal hash without changing bare heading links.
+  // Completion inserts the full relative path for hash filenames, so only that key is read literally.
+  if (hashIndex !== -1 && stripMarkdownExtension(target) !== target) {
+    for (const candidate of getDocLinkKeyCandidates(target)) {
+      const literal = resolveMatches(
+        index.byRelativePath.get(candidate) ??
+          getComposedDocLinkMatches(index, 'byRelativePath', composeQuickOpenText(candidate))
+      )
+      if (literal) {
+        return literal
+      }
     }
   }
 
-  return { status: 'missing' }
+  const documentTarget = hashIndex > 0 ? target.slice(0, hashIndex) : target
+  const resolution = resolveDocLinkDocument(documentTarget, index)
+  const heading = hashIndex === -1 ? '' : target.slice(hashIndex + 1).trim()
+  return resolution.status === 'resolved' && heading ? { ...resolution, heading } : resolution
 }
 
 export function parseMarkdownDocLink(rawTarget: string): ParsedMarkdownDocLink | null {

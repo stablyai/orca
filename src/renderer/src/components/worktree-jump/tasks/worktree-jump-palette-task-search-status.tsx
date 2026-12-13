@@ -1,5 +1,5 @@
-import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function WorktreeJumpPaletteTaskSearchStatus({
@@ -19,10 +19,7 @@ export function WorktreeJumpPaletteTaskSearchStatus({
     <div className="mx-3 my-2 flex items-center gap-2 text-xs text-muted-foreground" role="status">
       {loading ? (
         <>
-          <Loader2
-            className="size-3.5 animate-spin motion-reduce:animate-none"
-            aria-hidden="true"
-          />
+          <LoadingSpinner className="size-3.5" />
           <span>{t('worktreeJumpPalette.taskSearchLoading', 'Searching tasks…')}</span>
         </>
       ) : (

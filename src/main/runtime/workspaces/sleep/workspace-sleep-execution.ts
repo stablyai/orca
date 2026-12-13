@@ -12,7 +12,6 @@ import type {
   WorkspaceSleepHost,
   WorkspaceSleepNotice,
   WorkspaceSleepOutcome,
-  WorkspaceSleepRequest,
   WorkspaceSleepTarget
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import {
@@ -21,6 +20,7 @@ import {
 } from './remote-workspace-terminal-sleep'
 import type { LifecycleCommand } from '../lifecycle/workspace-lifecycle-command'
 import { teardownStops } from '../removal/owned-session-teardown-policy'
+import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 
 export type WorkspaceSleepDeps = {
   /** The window follows: it hides the workspace's browsers and panes before any terminal stops. */
@@ -29,7 +29,8 @@ export type WorkspaceSleepDeps = {
   callEnvironment: (environmentId: string) => RemoteWorkspaceCall
   stopOwnChats: (
     worktreeId: string,
-    markAsleep: boolean
+    markAsleep: boolean,
+    admit?: WorkspaceChatStopAdmission
   ) => Promise<AgentSessionWorkspaceSleepResult>
   /** Settles once a wake of the workspace's VM that is under way has finished (whatever its
    *  outcome): a sleep stops what the woken server runs. */
@@ -139,7 +140,8 @@ type ChatStops = { receipts: WorkspaceChatStopReceipt[]; failed: boolean; lostCo
 async function stopChats(
   deps: WorkspaceSleepDeps,
   target: WorkspaceSleepTarget,
-  markAsleep: boolean
+  markAsleep: boolean,
+  admit?: WorkspaceChatStopAdmission
 ): Promise<ChatStops> {
   const stops: ChatStops = { receipts: [], failed: false, lostContact: false }
   await Promise.all(
@@ -148,7 +150,7 @@ async function stopChats(
       try {
         result =
           host.kind === 'self'
-            ? await deps.stopOwnChats(target.worktreeId, markAsleep)
+            ? await deps.stopOwnChats(target.worktreeId, markAsleep, admit)
             : await stopEnvironmentChats(
                 deps.callEnvironment(host.environmentId),
                 target.worktreeId,
@@ -179,13 +181,14 @@ async function stopChats(
 }
 
 /** Hide panes/browsers, stop host-owned terminals and chats, then await all batch chats before suspending VMs; reopening keeps the VM alive. */
-async function sleepWorkspace(
+export async function sleepWorkspace(
   deps: WorkspaceSleepDeps,
   target: WorkspaceSleepTarget,
   markAsleep: boolean,
   batch: { chatsSettled: () => void; batchChatsSettled: Promise<unknown> },
   reopened: () => boolean,
-  projectMovePauseId?: string
+  projectMovePauseId?: string,
+  admit?: WorkspaceChatStopAdmission
 ): Promise<WorkspaceSleepAttempt> {
   const { worktreeId } = target
   const move = projectMovePauseId ? { projectMovePauseId } : {}
@@ -196,6 +199,10 @@ async function sleepWorkspace(
   let unverifiable = false
   let stoppedPtyIds: string[] | null = null
   let chats: ChatStops = { receipts: [], failed: false, lostContact: false }
+  // A refused chat stays awake, so the workspace is not asleep and the window keeps it open.
+  let refused = false
+  const gate: WorkspaceChatStopAdmission | undefined =
+    admit && ((sessionId, work) => admit(sessionId, work) || ((refused = true), false))
   try {
     try {
       stoppedPtyIds = await sleepTerminals(deps, target)
@@ -208,13 +215,13 @@ async function sleepWorkspace(
           : null
     }
     if (teardownStops('sleep', 'structured-chat')) {
-      chats = await stopChats(deps, target, markAsleep)
+      chats = await stopChats(deps, target, markAsleep, gate)
     }
   } finally {
     batch.chatsSettled()
   }
   // A VM may carry another workspace's host: the whole batch's chats settle before any suspends.
-  if (!failure && deps.suspendVm) {
+  if (!failure && !refused && deps.suspendVm) {
     await batch.batchChatsSettled
     try {
       // Reopened mid-sleep, even while the suspend waits its turn: it is the user's again, so
@@ -226,7 +233,14 @@ async function sleepWorkspace(
     }
   }
   const records = target.terminalHost.kind === 'self' ? deps.ownRecords(worktreeId) : null
-  deps.notify({ worktreeId, phase: 'ended', slept: !failure, stoppedPtyIds, records, ...move })
+  deps.notify({
+    worktreeId,
+    phase: 'ended',
+    slept: !failure && !refused,
+    stoppedPtyIds,
+    records,
+    ...move
+  })
   return {
     worktreeId,
     ...(failure ? { failure } : {}),
@@ -235,56 +249,4 @@ async function sleepWorkspace(
     receipts: chats.receipts,
     unverifiable: unverifiable || chats.lostContact
   }
-}
-
-/** Queue each workspace separately; cancelled/refused/paused targets must release the batch VM wait. */
-export async function sleepWorkspaces(
-  deps: WorkspaceSleepDeps,
-  queue: WorkspaceSleepQueue,
-  request: WorkspaceSleepRequest
-): Promise<WorkspaceSleepOutcome[]> {
-  // Why unique: both copies of a twin share one id, and sleeping it sleeps the whole workspace.
-  const targets = [
-    ...new Map(request.targets.map((target) => [target.worktreeId, target])).values()
-  ]
-  const releases: (() => void)[] = []
-  const settled = targets.map(() => new Promise<void>((resolve) => releases.push(resolve)))
-  const batchChatsSettled = Promise.all(settled)
-  return Promise.all(
-    targets.map(async (target, index) => {
-      const chatsSettled = releases[index]
-      // From the request, not the run: an open while this sleep waits its turn still keeps the VM up.
-      const reopened = deps.watchReopen(target.worktreeId)
-      if (queue.paused(target)) {
-        chatsSettled()
-      }
-      try {
-        const { unverifiable: _unverifiable, ...outcome } = await queue.submit(target, {
-          kind: 'sleep',
-          run: () =>
-            sleepWorkspace(
-              deps,
-              target,
-              request.markChatsAsleep === true,
-              {
-                chatsSettled,
-                batchChatsSettled
-              },
-              reopened,
-              request.projectMovePauseId
-            ),
-          outcome: (attempt) => (attempt.unverifiable ? 'unverifiable' : 'settled')
-        })
-        return outcome
-      } catch (error) {
-        chatsSettled()
-        return {
-          worktreeId: target.worktreeId,
-          failure: messageOf(error),
-          chatFailed: false,
-          receipts: []
-        }
-      }
-    })
-  )
 }

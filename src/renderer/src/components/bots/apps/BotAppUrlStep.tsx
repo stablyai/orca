@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Link2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotOwnTool } from '../../../../../shared/bot-tools'
 import {
@@ -96,11 +97,11 @@ export function CustomAppStep({
   const attempts = useRef(0)
   const { hostId, id: botId } = bot
   const signIn = useCallback(
-    (name: string, owned: boolean) => {
+    (name: string, owned: boolean, destination?: ConnectorBrowser) => {
       const attempt = (attempts.current += 1)
       setPhase({ kind: 'signing', name, owned, url: null, attempt, paste: false })
       // Null: the agent's CLI opened the browser itself; the wait still ends on the host's word.
-      void connectBotTool({ hostId, id: botId }, name, owned).then(
+      void connectBotTool({ hostId, id: botId }, name, owned, destination).then(
         (url) =>
           setPhase((current) =>
             current.kind === 'signing' && current.attempt === attempt
@@ -108,7 +109,11 @@ export function CustomAppStep({
               : current
           ),
         (error: unknown) =>
-          setPhase({ kind: 'failed', name, owned, error: botToolErrorMessage(error) })
+          setPhase((current) =>
+            current.kind === 'signing' && current.attempt === attempt
+              ? { kind: 'failed', name, owned, error: botToolErrorMessage(error) }
+              : current
+          )
       )
     },
     [hostId, botId]
@@ -250,7 +255,9 @@ export function CustomAppStep({
         logo={appLogo}
         title={appTitle(phase.name)}
         onPaste={(paste) => setPhase({ ...phase, paste })}
-        onOpenAgain={phase.owned ? () => signIn(phase.name, true) : undefined}
+        onOpenAgain={
+          phase.owned ? (destination) => signIn(phase.name, true, destination) : undefined
+        }
         onEnded={(outcome) =>
           setPhase(
             outcome === 'done'

@@ -77,4 +77,51 @@ describe('bots.items.link from another agent', () => {
     expect(store.links(uid).map((entry) => entry.ref)).toEqual(['ctx_owner'])
     store.dispose()
   })
+
+  it('refuses with check set on a full item, as the write would, unless the link is already there', async () => {
+    const { store, uid, call } = setup()
+    const urls = Array.from(
+      { length: 999 },
+      (_, i) => ({ kind: 'url', ref: `https://e.test/${i}` }) as const
+    )
+    store.link(uid, urls, OWNER)
+    await expect(call(['automation:new'], true)).rejects.toThrow('An item takes up to 1000 links.')
+    await expect(call(['https://e.test/0'], true)).resolves.toBeNull()
+    store.dispose()
+  })
+
+  it('refuses terminal handles and agent session ids with the worker-start pointer and saves nothing', async () => {
+    const { store, uid, call } = setup()
+    const sessionRef = 'orca_session_id:550e8400-e29b-41d4-a716-446655440000'
+
+    await expect(call(['term_9f3c'])).rejects.toThrow(
+      /orca orchestration worker-start --terminal term_9f3c --item 1 --spec/
+    )
+    await expect(call(['terminal:term_9f3c'])).rejects.toThrow(
+      /orca orchestration worker-start --terminal term_9f3c --item 1 --spec/
+    )
+    await expect(call([sessionRef])).rejects.toThrow(
+      new RegExp(`orca orchestration worker-start --terminal ${sessionRef} --item 1 --spec`)
+    )
+    await expect(call(['https://example.com/run', 'term_9f3c'])).rejects.toThrow(
+      /orca orchestration worker-start --terminal term_9f3c --item 1 --spec/
+    )
+
+    expect(store.links(uid).map((entry) => entry.ref)).toEqual(['ctx_owner'])
+    store.dispose()
+  })
+
+  it('keeps linking real file paths, including explicit file: refs whose name starts with term_', async () => {
+    const { store, uid, call } = setup()
+    await expect(
+      call(['/tmp/report.md', 'term_notes.md', 'file:term_notes'])
+    ).resolves.toMatchObject({ uid })
+    expect(store.links(uid).map(({ kind, ref }) => ({ kind, ref }))).toEqual([
+      { kind: 'dispatch', ref: 'ctx_owner' },
+      { kind: 'file', ref: '/tmp/report.md' },
+      { kind: 'file', ref: 'term_notes' },
+      { kind: 'file', ref: 'term_notes.md' }
+    ])
+    store.dispose()
+  })
 })

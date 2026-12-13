@@ -1,6 +1,15 @@
 import type { AppState } from '../../../types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { splitWorktreeId, worktreeIdsEqual } from '../../../../../../shared/worktree/id'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import {
+  repoCatalogCoversWorktree,
+  splitWorktreeId,
+  worktreeIdsEqual
+} from '../../../../../../shared/worktree/id'
+import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
+import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
 import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
 import {
   selectDetectedWorktreesByRepo,
@@ -22,6 +31,18 @@ type CatalogAuthorityState = Pick<
   AppState,
   'runtimeEnvironments' | 'worktreeCatalogAuthorityByRepoHost'
 >
+
+export function usesCachedWorktreeIdentity(
+  result: DetectedWorktreeListResult,
+  hostId: ExecutionHostId
+): boolean {
+  return (
+    !result.authoritative &&
+    (!!result.wslDistroStopped ||
+      ((hostId === LOCAL_EXECUTION_HOST_ID || hostId.startsWith('runtime:')) &&
+        result.source === 'metadata-fallback'))
+  )
+}
 
 function runtimePairingRevision(state: CatalogAuthorityState, environmentId?: string) {
   const runtime = state.runtimeEnvironments.find((environment) => environment.id === environmentId)
@@ -78,6 +99,10 @@ export function worktreeCatalogConfirmsAbsence(
     authority.pairingRevision !==
       runtimePairingRevision(state, authority.runtimeAuthority.environmentId)
   ) {
+    return false
+  }
+  const repo = findIndexedRepoOwnerForHost(state.repos, repoId, hostId)
+  if (!repo || !repoCatalogCoversWorktree(repo, worktreeId)) {
     return false
   }
   const options = worktreeHostMatchOptions(state, repoId, hostId)

@@ -1,24 +1,23 @@
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
-import { Shuffle } from 'lucide-react-native'
+import { View } from 'react-native'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
+import { MessageBox } from '../components/composer-input/MessageBox'
 import { TextField } from '../components/composer-input/TextField'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { triggerError } from '../platform/haptics/haptics'
-import { colors, radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { triggerError, triggerSuccess } from '../platform/haptics/haptics'
+import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
+import { spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '../../../src/shared/bot-avatar'
 import {
-  isBotMascotId,
-  mascotAvatar,
-  parseBotAvatar,
-  randomMascotAvatar
-} from '../../../src/shared/bot-avatar'
-import { proposalCreateParams, type BotProposal } from '../../../src/shared/bots/bot-proposal'
+  BOT_PURPOSE_MAX_LENGTH,
+  proposalCreateParams,
+  type BotProposal
+} from '../../../src/shared/bots/bot-proposal'
 import { botTemplate } from '../../../src/shared/bots/bot-templates'
 import { botTemplateWord } from '../../../src/shared/bots/bot-template-text'
 import { MobileBotTemplatesSheet } from './MobileBotTemplatesSheet'
@@ -29,13 +28,22 @@ import { botImportNudge } from '../../../src/shared/bots/bot-import'
 import { BOT_NAME_MAX_LENGTH, type BotAgent } from '../../../src/shared/bot-types'
 import { botCreate } from './bot-sheet-operations'
 import type { ListedBot, PhoneBot } from './host-bots-operations'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { mobileBotAvatarSource } from './host-bot-row-facts'
 import type { NewBotComputer } from './new-bot-computers'
+import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
 import {
+  newBotComputerNote,
   NewBotAgentRow,
+  NewBotAskedAgentNote,
+  keptAgent,
+  type NewBotSeed,
   NewBotAgentSheet,
   NewBotComputerSheet,
-  NewBotRunsOn,
+  NewBotPicture,
+  NewBotImportUpdateNotice,
+  NewBotPurposeUpdateNotice,
+  isOlderHostPurposeRefusal,
+  NewBotRunsOnRow,
   useNewBotAgentChoices,
   useOtherOrcaAccount
 } from './MobileNewBotPickers'
@@ -63,16 +71,7 @@ type NewBotSheetProps = {
   onCreated: (bot: PhoneBot, computer: NewBotComputer) => void
   /** A filled-in form, on a computer it pins: an offer card's proposal, whose bot answers that card,
    *  or Hand to bot's, whose bot takes the workspace over. */
-  seed?: {
-    proposal: BotProposal
-    /** The proposer's agent; absent when this build doesn't know it, so the owner picks one. */
-    agent?: BotAgent
-    fromOffer?: { botId: string; offerId: string }
-    /** Its first turn is the hand-over, sent once the workspace moved. */
-    takingOver?: true
-    /** "Proposed by …" under the title. */
-    origin: string
-  }
+  seed?: NewBotSeed
 }
 
 /** New bot from the Bots list: the desktop dialog's picture, name, agent and computer. Each opening
@@ -87,12 +86,15 @@ export function MobileNewBotSheet(props: NewBotSheetProps) {
 }
 
 function NewBotForm(props: NewBotSheetProps) {
-  useMobileColorScheme()
+  const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { seed } = props
   const [name, setName] = useState(seed?.proposal.name ?? '')
+  const [purpose, setPurpose] = useState('')
   const [computerId, setComputerId] = useState(props.computerId)
-  const [picked, setPicked] = useState<BotAgent>(seed?.agent ?? 'claude')
+  // The owner's own pick; until then the seed's agent (`keptAgent`).
+  const [picked, setPicked] = useState<BotAgent | undefined>()
   const [avatar, setAvatar] = useState(() =>
     seed?.proposal.mascot && isBotMascotId(seed.proposal.mascot)
       ? mascotAvatar(seed.proposal.mascot)
@@ -100,6 +102,8 @@ function NewBotForm(props: NewBotSheetProps) {
   )
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The computer refused a longer purpose because its Orca is older: the update notice, not an error.
+  const [purposeRefusedBy, setPurposeRefusedBy] = useState<string | null>(null)
   // From a template: its purpose seeds the bot's SOUL.md.
   const [proposal, setProposal] = useState<{ value: BotProposal; origin: string } | null>(
     seed ? { value: seed.proposal, origin: seed.origin } : null
@@ -123,18 +127,20 @@ function NewBotForm(props: NewBotSheetProps) {
   }
   const computer = listed ?? (computerId === lastChosen?.id ? lastChosen : undefined)
   const client = listed && listed.refusal === undefined ? props.clientFor(listed.id) : null
-  const choices = useNewBotAgentChoices(client)
+  const answer = useNewBotAgentChoices(client)
+  const choices = answer?.agents ?? null
   const importRead = useBotImportSources(seed ? null : client)
   const nudge = importRead.status === 'ready' ? botImportNudge(importRead.sources) : null
-  // The kept agent moves to the computer's first when it lacks it; until it answers, the kept one shows.
-  const agent = choices?.length && !choices.includes(picked) ? choices[0] : picked
+  // The kept agent moves to the computer's default (else by rank) when it lacks it, as does none
+  // kept; until it answers, the kept one shows.
+  const kept = keptAgent(picked, seed, answer)
+  const agent = kept ?? answer?.defaultAgent ?? choices?.[0] ?? 'claude'
   const otherAccount = useOtherOrcaAccount(
     computer?.hostId.startsWith('runtime:') ? client : null,
     computer ? props.pairedClientFor(computer.id) : null
   )
   // Runs on shows when there is another computer to pick, and, locked, for a seed's pinned one.
   const choosesComputer = props.computers.length > 1 || seed !== undefined || !listed
-  const picture = parseBotAvatar(avatar)
   const trimmed = name.trim()
   const template = botTemplate(proposal?.value.templateId)
   // Until the computer says which agents it has, or when it has none, it makes no bot, as the desktop's New bot.
@@ -148,6 +154,9 @@ function NewBotForm(props: NewBotSheetProps) {
     }
     setCreating(true)
     setError(null)
+    setPurposeRefusedBy(null)
+    // A typed purpose seeds SOUL.md as a template's does.
+    const made = proposal?.value ?? { name: trimmed, purpose: purpose.trim() }
     try {
       const { bot } = botCreate.interpret(
         await botCreate.request(
@@ -156,8 +165,8 @@ function NewBotForm(props: NewBotSheetProps) {
             ? { name: imported.name, agent, avatar, importFrom: imported.importFrom }
             : {
                 // A workspace with no note or branch words seeds no purpose: a plain bot, as on the desktop.
-                ...(proposal?.value.purpose.trim()
-                  ? proposalCreateParams({ ...proposal.value, name: trimmed }, agent, {
+                ...(made.purpose.trim()
+                  ? proposalCreateParams({ ...made, name: trimmed }, agent, {
                       templatePackages: computer?.templatePackages === true,
                       templateNameShown: template
                         ? botTemplateWord(template, 'name', t)
@@ -171,11 +180,17 @@ function NewBotForm(props: NewBotSheetProps) {
         )
       )
       setName('')
+      setPurpose('')
       setProposal(null)
       setAvatar(randomMascotAvatar(null))
+      triggerSuccess()
       props.onCreated(bot, computer)
     } catch (error) {
       triggerError()
+      if (isOlderHostPurposeRefusal(error, made.purpose)) {
+        setPurposeRefusedBy(computer.id)
+        return
+      }
       setError(
         error instanceof Error ? error.message : t('bots.new.failed', 'Couldn’t create the bot')
       )
@@ -189,38 +204,36 @@ function NewBotForm(props: NewBotSheetProps) {
     setImporting(false)
   }
   const pictureView = (
-    <View>
-      {picture?.kind === 'mascot' ? (
-        <MobileBotAvatar avatar={{ kind: 'mascot', id: picture.id }} size={72} />
-      ) : null}
-      <Pressable
-        style={({ pressed }) => [styles.shuffle, pressed && styles.pressed]}
-        onPress={() => setAvatar(randomMascotAvatar(avatar))}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel={t('bots.new.shuffle', 'Another picture')}
-      >
-        <Shuffle size={14} color={colors.textSecondary} />
-      </Pressable>
-    </View>
-  )
-  const runsOn = choosesComputer ? (
-    <NewBotRunsOn
-      computer={computer}
-      locked={seed !== undefined || Boolean(proposal?.value.worktrees?.length)}
-      reachable={client !== null}
-      otherAccount={otherAccount}
-      onPick={() => pick('computer')}
+    <NewBotPicture
+      avatar={mobileBotAvatarSource({ name, avatar })}
+      onShuffle={() => setAvatar(randomMascotAvatar(avatar))}
     />
-  ) : null
-  const agentRow = (
+  )
+  const pickerRows = [
+    ...(choosesComputer
+      ? [
+          <NewBotRunsOnRow
+            key="runs-on"
+            computer={computer}
+            locked={seed !== undefined || Boolean(proposal?.value.worktrees?.length)}
+            onPick={() => pick('computer')}
+          />
+        ]
+      : []),
     <NewBotAgentRow
+      key="agent"
       agent={choices?.length === 0 ? null : agent}
-      hostLabel={computer?.label ?? ''}
       loading={client !== null && choices === null}
       onPick={() => pick('agent')}
     />
-  )
+  ]
+  const note = newBotComputerNote(t, {
+    host: computer?.label ?? '',
+    reachable: client !== null,
+    otherAccount,
+    noAgents: choices?.length === 0
+  })
+  const pickerNote = note ? <SettingsNote>{note}</SettingsNote> : null
 
   return (
     // iOS cannot present over a closing sibling Modal; the form and its pickers share one.
@@ -264,15 +277,12 @@ function NewBotForm(props: NewBotSheetProps) {
         key={computerId ?? ''}
         visible={props.visible && importing && picking === null}
         hostLabel={computer?.label ?? ''}
+        updateNotice={<NewBotImportUpdateNotice computer={computer} />}
         client={client}
         read={importRead}
         picture={pictureView}
-        runsOn={
-          <>
-            {runsOn}
-            {agentRow}
-          </>
-        }
+        pickerRows={pickerRows}
+        pickerNote={pickerNote}
         ready={agentsReady}
         bots={computer ? props.botsOn(computer.id) : []}
         onUpdate={
@@ -293,12 +303,8 @@ function NewBotForm(props: NewBotSheetProps) {
           client={client}
           bots={computer ? props.botsOn(computer.id) : []}
           agent={agent}
-          runsOn={
-            <>
-              {runsOn}
-              {agentRow}
-            </>
-          }
+          pickerRows={pickerRows}
+          pickerNote={pickerNote}
           ready={agentsReady}
           onBack={() => setReceiving(false)}
           onClose={props.onClose}
@@ -314,13 +320,12 @@ function NewBotForm(props: NewBotSheetProps) {
         onAfterClose={props.onAfterClose}
       >
         <SheetHeader
-          titleAboveActions
           title={t('bots.new.title', 'New bot')}
           {...(proposal || !choosesComputer
             ? {
                 subtitle: proposal
                   ? proposal.origin
-                  : t('bots.new.runsOnHost', 'Runs on {{host}}.', { host: computer?.label ?? '' })
+                  : t('bots.new.runsOnHost', 'Runs on {{host}}', { host: computer?.label ?? '' })
               }
             : {})}
           leading={{
@@ -335,8 +340,46 @@ function NewBotForm(props: NewBotSheetProps) {
             busy: creating
           }}
         />
+        <View style={styles.picture}>{pictureView}</View>
+        <ListGroup>
+          <TextField
+            key="name"
+            value={name}
+            onChangeText={setName}
+            placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
+            maxLength={BOT_NAME_MAX_LENGTH}
+            autoFocus
+            autoCorrect={false}
+            returnKeyType="done"
+            onSubmitEditing={() => void create()}
+            style={groupFieldStyles.line}
+          />
+          {proposal ? null : (
+            <MessageBox
+              key="purpose"
+              value={purpose}
+              onChangeText={setPurpose}
+              maxLength={BOT_PURPOSE_MAX_LENGTH}
+              placeholder={t('bots.new.purposePlaceholder', 'Who it is and what it does')}
+              accessibilityLabel={t('bots.new.purposeLabel', 'Identity')}
+              style={groupFieldStyles.lines}
+            />
+          )}
+          {pickerRows}
+        </ListGroup>
+        {pickerNote}
+        <NewBotAskedAgentNote seed={seed} picked={picked} answer={answer} on={computer?.label} />
+        {proposal?.value.worktrees?.length ? (
+          <SettingsNote>
+            {t('bots.new.takesOverList', 'Takes over {{names}}. Their agents keep running.', {
+              names: proposal.value.worktrees.map((entry) => entry.name).join(', ')
+            })}
+          </SettingsNote>
+        ) : null}
+        <NewBotPurposeUpdateNotice computer={computer} refusedBy={purposeRefusedBy} />
+        {error ? <SettingsNote error>{error}</SettingsNote> : null}
         {proposal ? null : (
-          <ListGroup style={styles.templateGroup}>
+          <SettingsSection>
             <ListRow
               key="template"
               title={t('bots.new.fromTemplate', 'Use template')}
@@ -374,60 +417,18 @@ function NewBotForm(props: NewBotSheetProps) {
               <ListRow
                 key="link"
                 title={t('bots.share.receive.fromLink', 'From a link')}
-                subtitle={t('bots.share.receive.pasteDescription', 'Paste a link someone shared.')}
                 navigates
-                onPress={() => {
-                  if (!creating) {
-                    setReceiving(true)
-                  }
-                }}
+                busy={creating}
+                onPress={() => setReceiving(true)}
               />
             ) : null}
-          </ListGroup>
+          </SettingsSection>
         )}
-        {runsOn}
-        <View style={styles.picture}>{pictureView}</View>
-        <TextField
-          value={name}
-          onChangeText={setName}
-          placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
-          maxLength={BOT_NAME_MAX_LENGTH}
-          autoFocus
-          autoCorrect={false}
-          returnKeyType="done"
-          onSubmitEditing={() => void create()}
-        />
-        {proposal?.value.worktrees?.length ? (
-          <Text style={styles.takesOver}>
-            {t('bots.new.takesOverList', 'Takes over {{names}}. Their agents keep running.', {
-              names: proposal.value.worktrees.map((entry) => entry.name).join(', ')
-            })}
-          </Text>
-        ) : null}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {agentRow}
       </BottomDrawer>
     </BottomDrawerModalHost>
   )
 }
 
-const styles = themedStyleSheet(() => ({
-  picture: {
-    alignSelf: 'center',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md
-  },
-  shuffle: {
-    position: 'absolute',
-    right: -spacing.sm,
-    bottom: -spacing.sm,
-    padding: spacing.xs,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgRaised
-  },
-  templateGroup: { marginBottom: spacing.md },
-  takesOver: { fontSize: 13, color: colors.textMuted, marginTop: spacing.sm },
-  error: { fontSize: 13, color: colors.statusRed, marginTop: spacing.sm },
-  pressed: { opacity: 0.7 }
+const stylesSheet = themedStyleSheet(() => ({
+  picture: { alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.lg }
 }))

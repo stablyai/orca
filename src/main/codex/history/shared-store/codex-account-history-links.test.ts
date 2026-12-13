@@ -192,11 +192,13 @@ describe('shareCodexAccountHistory', () => {
   it('renames the ownership marker before a Windows home gets junctions', async () => {
     const f = fixture('win32')
     writeFileSync(join(f.account, '.orca-managed-home'), 'account-1\n')
+    writeFileSync(join(f.account, 'history.jsonl'), '{"id":"legacy"}\n')
 
     expect(await f.share()).toBe('shared')
 
     expect(existsSync(join(f.account, '.orca-managed-home'))).toBe(false)
     expect(readFileSync(join(f.account, '.orca-managed-home-linked'), 'utf8')).toBe('account-1\n')
+    expect(readFileSync(join(f.account, 'history.jsonl'), 'utf8')).toBe('{"id":"legacy"}\n')
   })
 
   it('links nothing into a Windows home without an ownership marker', async () => {
@@ -285,4 +287,19 @@ describe('unshareCodexAccountHistory', () => {
       readFileSync(join(f.account, '.orca-pre-share-db', held, 'state_5.sqlite'), 'utf8')
     ).toBe('pre-share index')
   })
+
+  // Windows only grants file-symlink creation to privileged users.
+  it.skipIf(process.platform === 'win32')(
+    'keeps a user-made file symlink that resolves beside the store copy',
+    async () => {
+      const f = fixture()
+      writeFileSync(join(f.store, 'AGENTS.md'), 'shared instructions\n')
+      symlinkSync(join(f.store, 'AGENTS.md'), join(f.account, 'AGENTS.md'))
+
+      await f.unshare()
+
+      expect(lstatSync(join(f.account, 'AGENTS.md')).isSymbolicLink()).toBe(true)
+      expect(readFileSync(join(f.account, 'AGENTS.md'), 'utf8')).toBe('shared instructions\n')
+    }
+  )
 })

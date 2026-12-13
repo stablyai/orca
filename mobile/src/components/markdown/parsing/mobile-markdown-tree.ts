@@ -233,6 +233,11 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
         }
     }
   }
+  // GitHub's `> [!NOTE]` alerts, read by desktop's rule while an inline `<br>` is still HTML,
+  // not yet a break that would pass for a hard break after the marker.
+  forEachGitHubCallout(root, (quote, kind) => {
+    quote.data = { ...quote.data, callout: kind }
+  })
   return root
 }
 
@@ -309,10 +314,6 @@ export function parseMobileMarkdownTree(
   }
   const root = toTree(tokens, text, env)
   withoutHtml(root, false, env)
-  // GitHub's `> [!NOTE]` alerts, read by desktop's rule.
-  forEachGitHubCallout(root, (quote, kind) => {
-    quote.data = { ...quote.data, callout: kind }
-  })
   return root
 }
 

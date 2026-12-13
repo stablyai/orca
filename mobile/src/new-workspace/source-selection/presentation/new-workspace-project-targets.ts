@@ -9,8 +9,17 @@ import {
   getProjectIdentityKey,
   getProjectProviderIdentity
 } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
-import { getHostContextLabel } from '../../../../../src/shared/worktree/row-display/host-context-labels'
 import { compareRecentRank } from '../../../../../src/shared/sidebar-list/sections/project-section-order'
+import type {
+  PickerListItem,
+  PickerListSection
+} from '../../../components/sheets/picker-list-entries'
+import { translate, type Translate } from '../../../i18n/mobile-i18n'
+import { getTranslatedHostContextLabel } from '../../../worktree/row-presentation/worktree-host-context-labels'
+
+/** Below this count a project list is scannable without section headers; matches desktop ProjectCombobox. */
+export const PROJECT_PICKER_SECTION_THRESHOLD = 6
+export const PROJECT_PICKER_RECENT_LIMIT = 3
 
 type WorkspaceRepo = Pick<Repo, 'id' | 'displayName' | 'path'> &
   Partial<
@@ -33,16 +42,26 @@ export type NewWorkspaceRunTargetOption<TRepo extends WorkspaceRepo> = {
 }
 
 export function buildNewWorkspaceProjectOptions<TRepo extends WorkspaceRepo>(
-  repos: readonly TRepo[]
+  repos: readonly TRepo[],
+  preferredHostId?: ExecutionHostId | null,
+  t: Translate = translate
 ): NewWorkspaceProjectOption<TRepo>[] {
+  const canonicalPreferredHost = preferredHostId ? canonicalExecutionHostId(preferredHostId) : null
   const options = new Map<string, NewWorkspaceProjectOption<TRepo>>()
   const hostIdsByProject = new Map<string, Set<string>>()
   for (const repo of repos) {
     const id = getProjectIdentityKey(repo)
+    const hostId = getRepoExecutionHostId(repo)
     const hostIds = hostIdsByProject.get(id) ?? new Set<string>()
-    hostIds.add(getRepoExecutionHostId(repo))
+    hostIds.add(hostId)
     hostIdsByProject.set(id, hostIds)
-    if (!options.has(id)) {
+    const existing = options.get(id)
+    if (
+      !existing ||
+      (canonicalPreferredHost &&
+        canonicalExecutionHostId(hostId) === canonicalPreferredHost &&
+        canonicalExecutionHostId(getRepoExecutionHostId(existing.repo)) !== canonicalPreferredHost)
+    ) {
       options.set(id, {
         id,
         label: repo.displayName,
@@ -56,7 +75,13 @@ export function buildNewWorkspaceProjectOptions<TRepo extends WorkspaceRepo>(
       ? `${providerIdentity.owner}/${providerIdentity.repo}`
       : ''
     const hostCount = hostIdsByProject.get(option.id)?.size ?? 0
-    const detail = providerDetail || (hostCount > 1 ? `${hostCount} hosts configured` : '')
+    const detail =
+      providerDetail ||
+      (hostCount > 1
+        ? t('newWorkspace.projectTargets.hostsConfigured', '{{count}} hosts configured', {
+            count: hostCount
+          })
+        : '')
     return detail ? { ...option, detail } : option
   })
 }
@@ -68,7 +93,7 @@ export type NewWorkspaceProjectActivity = {
   isArchived?: boolean
 }
 
-// A repo id names one repo per host, so a row counts for a repo only on the host that listed it.
+// A repo id names one repo per host, so a row counts only for the repo on the host that listed it.
 function isActivityOfRepo(row: NewWorkspaceProjectActivity, repo: WorkspaceRepo): boolean {
   if (row.repoId !== repo.id) {
     return false
@@ -77,22 +102,21 @@ function isActivityOfRepo(row: NewWorkspaceProjectActivity, repo: WorkspaceRepo)
   if (row.hostId) {
     return canonicalExecutionHostId(row.hostId) === canonicalExecutionHostId(repoHostId)
   }
-  // The desktop's own catalog rows carry no host; a server's rows always do.
+  // Desktop catalog rows omit hostId; relayed server rows always carry one.
   return parseExecutionHostId(repoHostId)?.kind !== 'runtime'
 }
 
-/** Projects with the newest workspace activity first, as the sidebar's Recent order; the rest keep their order. */
-export function orderNewWorkspaceProjectsByRecentActivity<
+/** Project IDs with active workspace activity ordered newest-first, matching sidebar Recent order. */
+export function getRecentNewWorkspaceProjectIds<
   TOption extends { id: string },
   TRepo extends WorkspaceRepo
 >(
   options: readonly TOption[],
   repos: readonly TRepo[],
   worktrees: readonly NewWorkspaceProjectActivity[]
-): TOption[] {
+): string[] {
   const rowsByRepoId = new Map<string, NewWorkspaceProjectActivity[]>()
   for (const row of worktrees) {
-    // Archived rows are out of sight on the host list, so they do not make a project recent.
     if (!row.isArchived && (row.lastActivityAt ?? 0) > 0) {
       const rows = rowsByRepoId.get(row.repoId)
       if (rows) {
@@ -112,26 +136,68 @@ export function orderNewWorkspaceProjectsByRecentActivity<
       }
     }
   }
-  const rankOf = (option: TOption) => {
-    const ts = latestByProjectId.get(option.id) ?? 0
-    return { hasActivity: ts > 0, ts }
-  }
-  return [...options].sort((a, b) => compareRecentRank(rankOf(a), rankOf(b)))
+  const active = options.filter((option) => (latestByProjectId.get(option.id) ?? 0) > 0)
+  active.sort((a, b) =>
+    compareRecentRank(
+      { hasActivity: true, ts: latestByProjectId.get(a.id) ?? 0 },
+      { hasActivity: true, ts: latestByProjectId.get(b.id) ?? 0 }
+    )
+  )
+  return active.map((option) => option.id)
 }
 
-/** Lists options in a given id order; options it does not name follow in their own order. */
+/** Places options named in orderedIds first; remaining options follow in their original order. */
 export function orderNewWorkspaceProjectsByIds<TOption extends { id: string }>(
   options: readonly TOption[],
   orderedIds: readonly string[]
 ): TOption[] {
+  if (orderedIds.length === 0) {
+    return [...options]
+  }
   const position = new Map(orderedIds.map((id, index) => [id, index]))
   const positionOf = (option: TOption) => position.get(option.id) ?? orderedIds.length
   return [...options].sort((a, b) => positionOf(a) - positionOf(b))
 }
 
-/** Named like the host list's badge; the desktop's picker shows the bare host label too. */
+/** Splits long project lists into Recent (up to 3), Projects, and Folders; below threshold stays flat. */
+export function buildNewWorkspaceProjectSections<
+  TProject extends PickerListItem,
+  TGroup extends PickerListItem
+>(input: {
+  projectItems: readonly TProject[]
+  groupItems: readonly TGroup[]
+  recentProjectIds: readonly string[]
+  labels: { recent: string; projects: string; folders: string }
+}): PickerListSection<TProject | TGroup>[] | undefined {
+  if (input.projectItems.length + input.groupItems.length < PROJECT_PICKER_SECTION_THRESHOLD) {
+    return undefined
+  }
+  const projectById = new Map(input.projectItems.map((item) => [item.id, item]))
+  const recent: TProject[] = []
+  const recentIds = new Set<string>()
+  for (const id of input.recentProjectIds) {
+    if (recent.length >= PROJECT_PICKER_RECENT_LIMIT) {
+      break
+    }
+    const item = projectById.get(id)
+    if (item && !recentIds.has(id)) {
+      recent.push(item)
+      recentIds.add(id)
+    }
+  }
+  const remainingProjects = input.projectItems.filter((item) => !recentIds.has(item.id))
+  const sections: PickerListSection<TProject | TGroup>[] = [
+    { id: 'recent', title: input.labels.recent, items: recent },
+    { id: 'projects', title: input.labels.projects, items: remainingProjects },
+    { id: 'folders', title: input.labels.folders, items: input.groupItems }
+  ]
+  return sections.filter((section) => section.items.length > 0)
+}
+
+/** The bare host label, as the desktop's picker shows; this computer's built-in name is translated. */
 export function getNewWorkspaceRunTarget(
   repo: WorkspaceRepo,
+  t: Translate,
   localPlatform: NodeJS.Platform | null = null,
   hostLabelById?: ReadonlyMap<ExecutionHostId, string>
 ): {
@@ -142,10 +208,7 @@ export function getNewWorkspaceRunTarget(
   const hostId = getRepoExecutionHostId(repo)
   return {
     hostId,
-    label: getHostContextLabel(hostId, {
-      hostLabelById,
-      hostPlatform: localPlatform
-    }),
+    label: getTranslatedHostContextLabel(hostId, { hostLabelById, hostPlatform: localPlatform }, t),
     detail: repo.path
   }
 }
@@ -153,6 +216,7 @@ export function getNewWorkspaceRunTarget(
 export function buildNewWorkspaceRunTargetOptions<TRepo extends WorkspaceRepo>(
   repos: readonly TRepo[],
   projectId: string | null,
+  t: Translate,
   localPlatform: NodeJS.Platform | null = null,
   hostLabelById?: ReadonlyMap<ExecutionHostId, string>
 ): NewWorkspaceRunTargetOption<TRepo>[] {
@@ -169,7 +233,7 @@ export function buildNewWorkspaceRunTargetOptions<TRepo extends WorkspaceRepo>(
       // Keyed by host: a repo id names one repo per host, so two hosts can share one.
       options.set(hostId, {
         id: hostId,
-        ...getNewWorkspaceRunTarget(repo, localPlatform, hostLabelById),
+        ...getNewWorkspaceRunTarget(repo, t, localPlatform, hostLabelById),
         repo
       })
     }

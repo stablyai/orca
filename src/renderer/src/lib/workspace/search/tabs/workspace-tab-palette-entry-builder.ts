@@ -1,7 +1,6 @@
-import {
-  resolveTerminalTabTitle,
-  resolveUnifiedTabLabel
-} from '../../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import { disambiguatePlainShellTabTitles } from '../../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import { resolveTerminalDisplayLabel } from '../../../../../../shared/workspace-layout/tab-groups/terminal-display-label'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-labels'
 import {
   getPaletteWorktreeIdentity,
@@ -38,6 +37,10 @@ import {
 } from './workspace-tab-palette-build-scope'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import {
+  readLiveTabLabel,
+  readLiveTerminalTabTitle
+} from '@/store/keyed-subscriptions/live-tab-title-store'
 
 /** One workspace's entries in tab order; `seenTabIdentities` drops a tab an earlier entry already listed. */
 export function buildWorktreeTabEntries(
@@ -63,7 +66,8 @@ export function buildWorktreeTabEntries(
     generatedTitlesEnabled,
     chatNames,
     terminalLayoutsByTabId,
-    paneForegroundAgentByPaneKey
+    paneForegroundAgentByPaneKey,
+    t
   }: BuildSearchableWorkspaceTabsOptions,
   { openFilesById, agentIndex, documentFor, ambiguousWorktreeIds }: WorkspaceTabBuildScope,
   seenTabIdentities: Set<string>,
@@ -95,10 +99,15 @@ export function buildWorktreeTabEntries(
   for (const group of groups) {
     group.tabOrder.forEach((tabId, index) => tabOrder.set(tabId, index))
   }
+  const worktreeTerminalTabs = tabsByWorktree[worktree.id] ?? []
   const terminalTabs = new Map<string, TerminalTab | null>()
-  for (const terminalTab of tabsByWorktree[worktree.id] ?? []) {
+  for (const terminalTab of worktreeTerminalTabs) {
     terminalTabs.set(terminalTab.id, terminalTabs.has(terminalTab.id) ? null : terminalTab)
   }
+  const disambiguatedTerminals = disambiguatePlainShellTabTitles(
+    worktreeTerminalTabs,
+    generatedTitlesEnabled
+  )
 
   const unifiedTabs = unifiedTabsByWorktree[worktree.id] ?? []
   const duplicateTabIds = findDuplicateIds(unifiedTabs)
@@ -143,31 +152,33 @@ export function buildWorktreeTabEntries(
       if (terminalTab === null) {
         continue
       }
-      const terminalTitle = terminalTab
-        ? resolveTerminalTabTitle(terminalTab, generatedTitlesEnabled, 'Terminal')
-        : 'Terminal'
-      const title = resolveUnifiedTabLabel(
-        {
-          ...tab,
-          customLabel: tab.customLabel ?? terminalTab?.customTitle ?? null,
-          quickCommandLabel: tab.quickCommandLabel ?? terminalTab?.quickCommandLabel,
-          generatedLabel: tab.generatedLabel ?? terminalTab?.generatedTitle
-        },
+      const liveTerminalTitle = terminalTab
+        ? readLiveTerminalTabTitle(terminalTab.id, terminalTab.title)
+        : undefined
+      const liveLabel = readLiveTabLabel(tab.id, tab.label)
+      const title = resolveTerminalDisplayLabel({
+        tab: { ...tab, label: liveLabel },
+        terminalTab: terminalTab ?? null,
         generatedTitlesEnabled,
-        terminalTitle
-      )
+        disambiguatedTitles: disambiguatedTerminals,
+        liveTitle: liveTerminalTitle ?? liveLabel,
+        fallback: 'Terminal'
+      })
+      const defaultTitle = terminalTab?.defaultTitle?.trim()
+      const defaultTitleAlias =
+        defaultTitle && defaultTitle.toLowerCase() !== title.toLowerCase() ? [defaultTitle] : []
       seenTabIdentities.add(tabIdentity)
       entries.push({
         ...baseEntry,
         title,
         secondaryText: '',
-        titleSearchText: title,
-        secondarySearchTexts: [],
+        titleSearchText: defaultTitleAlias.length > 0 ? `${title} ${defaultTitleAlias[0]}` : title,
+        secondarySearchTexts: defaultTitleAlias,
         typeSearchAliases: ['terminal tab', 'terminal'],
         document: documentFor(tabIdentity, {
           id: tab.id,
           title,
-          secondaryTexts: [],
+          secondaryTexts: defaultTitleAlias,
           worktreeName,
           branch,
           repoName,
@@ -181,7 +192,7 @@ export function buildWorktreeTabEntries(
         ),
         occupantAgent: resolveOpenTabOccupantAgent({
           tabId: tab.entityId,
-          title,
+          title: liveTerminalTitle ?? liveLabel,
           defaultTitle: terminalTab?.defaultTitle,
           launchAgent: terminalTab?.launchAgent,
           layout: terminalLayoutsByTabId?.[tab.entityId],
@@ -230,18 +241,21 @@ export function buildWorktreeTabEntries(
     if (!file) {
       continue
     }
-    const title = getEditorDisplayLabel(file)
+    const title = getEditorDisplayLabel(file, 'fileName', t)
+    const hasFilePath = hasWorkspaceFilePath(file)
     seenTabIdentities.add(tabIdentity)
     entries.push({
       ...baseEntry,
       title,
-      secondaryText: file.relativePath,
+      secondaryText: hasFilePath ? file.relativePath : '',
       titleSearchText: title,
-      secondarySearchTexts: [file.relativePath, file.filePath],
+      secondarySearchTexts: hasFilePath ? [file.relativePath, file.filePath] : [],
       document: documentFor(tabIdentity, {
         id: tab.id,
         title,
-        secondaryTexts: [file.relativePath, file.filePath],
+        secondaryTexts: hasFilePath ? [file.relativePath] : [],
+        // The absolute path repeats the workspace folder, so it only proves location.
+        ...(hasFilePath ? { containerSecondaryTexts: [file.filePath] } : {}),
         worktreeName,
         branch,
         repoName
@@ -250,6 +264,20 @@ export function buildWorktreeTabEntries(
       occupantAgent: null
     })
   }
+}
+
+// Combined diffs and virtual views store display titles in `relativePath`, not workspace file paths.
+function hasWorkspaceFilePath(file: Pick<OpenFile, 'mode' | 'diffSource'>): boolean {
+  if (file.mode !== 'edit' && file.mode !== 'diff' && file.mode !== 'markdown-preview') {
+    return false
+  }
+  return !(
+    file.mode === 'diff' &&
+    (file.diffSource === 'combined-all' ||
+      file.diffSource === 'combined-uncommitted' ||
+      file.diffSource === 'combined-branch' ||
+      file.diffSource === 'combined-commit')
+  )
 }
 
 export function buildSearchableWorkspaceTabEntries(

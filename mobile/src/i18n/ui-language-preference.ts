@@ -36,19 +36,23 @@ function adoptPreference(next: MobileUiLanguagePreference): Promise<void> {
 }
 
 // Resolves once the saved choice is active (English on any failure), so the splash covers the switch.
+// Read stored preference first so we never gunzip + parse an unused device locale catalog under the splash screen.
 export function startMobileUiLanguage(): Promise<void> {
   if (started !== null) {
     return started
   }
-  const deviceLocale = activateMobileUiLocale(resolveMobileUiLocale(UI_LANGUAGE_SYSTEM))
-  const stored = AsyncStorage.getItem(UI_LANGUAGE_KEY)
-    .then((value) =>
-      !chosenThisLaunch && isMobileUiLanguagePreference(value) && value !== preference
-        ? adoptPreference(value)
-        : undefined
-    )
-    .catch(() => undefined)
-  started = Promise.all([deviceLocale, stored]).then(() => undefined)
+  started = AsyncStorage.getItem(UI_LANGUAGE_KEY)
+    .catch(() => null)
+    .then((value) => {
+      if (chosenThisLaunch) {
+        return undefined
+      }
+      if (isMobileUiLanguagePreference(value) && value !== preference) {
+        return adoptPreference(value)
+      }
+      return activateMobileUiLocale(resolveMobileUiLocale(preference))
+    })
+    .then(() => undefined)
   return started
 }
 

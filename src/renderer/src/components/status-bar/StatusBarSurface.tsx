@@ -1,3 +1,4 @@
+import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
 import { PanelsTopLeft } from 'lucide-react'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -5,20 +6,16 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { shouldOpenStatusBarContextMenu } from './composition/status-bar-context-menu-policy'
-import { UpdateStatusSegment } from './updates/UpdateStatusSegment'
-import { SkillUpdateStatusSegment } from './updates/SkillUpdateStatusSegment'
-import { AgentCliUpdateStatusSegment } from './updates/AgentCliUpdateStatusSegment'
-import { NativeChatResumeStatusSegment } from './NativeChatResumeStatusSegment'
 import { CaffeinateStatusSegment } from './CaffeinateStatusSegment'
-import { PluginsStatusSegment } from './plugins/PluginsStatusSegment'
 import { PluginStatusBarItems } from './plugins/PluginStatusBarItems'
-import { RemoteServerUpdateStatusSegment } from './updates/RemoteServerUpdateStatusSegment'
+import { StatusBarAttentionPill } from './attention/StatusBarAttentionPill'
+import { WorkspaceCleanupStatusChip } from '../workspace-cleanup/removal/run/WorkspaceCleanupStatusChip'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
 import { FloatingTerminalIconContextMenu } from '@/components/floating-terminal/trigger/FloatingTerminalIconContextMenu'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { useStatusBarController } from './composition/use-status-bar-controller'
 import { StatusBarUsageArea } from './StatusBarUsageArea'
-import { scrollStripSidewaysOnWheel } from '../tab-bar/strip/tab-strip-scroll-metrics'
+import { attachSidewaysWheel } from '../tab-bar/strip/tab-strip-scroll-metrics'
 import { StatusBarVisibilityMenu } from './composition/StatusBarVisibilityMenu'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { GitBlameStatusSegment } from './GitBlameStatusSegment'
@@ -41,18 +38,6 @@ const SshStatusSegment = lazyWithRetry(() =>
     default: module.SshStatusSegment
   }))
 )
-
-/** Vertical wheel scrolls the segments sideways, as the tab strip does; React's onWheel is passive. */
-function attachSidewaysWheel(el: HTMLDivElement | null): (() => void) | undefined {
-  if (!el) {
-    return undefined
-  }
-  const onWheel = (event: WheelEvent): void => {
-    scrollStripSidewaysOnWheel(el, event)
-  }
-  el.addEventListener('wheel', onWheel, { passive: false })
-  return () => el.removeEventListener('wheel', onWheel)
-}
 
 export type StatusBarProps = {
   floatingTerminalOpen: boolean
@@ -85,7 +70,8 @@ export function StatusBarSurface({
     <div
       data-orca-status-bar=""
       // Why: one line at any width. overflow-clip (not hidden) so focus can't scroll the bar; the clip margin spares focus rings and badge dots.
-      className="flex items-center h-6 min-h-[24px] px-3 gap-4 overflow-clip [overflow-clip-margin:3px] whitespace-nowrap border-t border-border bg-[var(--bg-titlebar,var(--card))] text-xs select-none shrink-0 relative"
+      // bg-shell-frame: the bar continues the shell frame below the pane card, with or without the rail (AppWorkspaceShell).
+      className="flex items-center h-6 min-h-[24px] px-3.5 gap-4 overflow-clip [overflow-clip-margin:3px] whitespace-nowrap bg-shell-frame text-xs select-none shrink-0 relative"
       onContextMenuCapture={(event) => {
         if (!shouldOpenStatusBarContextMenu(event.target)) {
           return
@@ -98,6 +84,7 @@ export function StatusBarSurface({
         setMenuOpen(true)
       }}
     >
+      {!isPairedWebClientWindow() ? <PluginStatusBarItems alignment="left" /> : null}
       <StatusBarUsageArea controller={controller} />
 
       {/* Why: attention segments shrink only after usage reaches its minimum, then scroll instead of
@@ -109,16 +96,10 @@ export function StatusBarSurface({
         <div className="flex w-max items-center gap-3 px-1">
           {!isPairedWebClientWindow() ? (
             <>
-              <PluginsStatusSegment />
-              <PluginStatusBarItems />
+              <PluginStatusBarItems alignment="right" />
               <CaffeinateStatusSegment />
             </>
           ) : null}
-          <RemoteServerUpdateStatusSegment />
-          <SkillUpdateStatusSegment />
-          <AgentCliUpdateStatusSegment />
-          <NativeChatResumeStatusSegment />
-          <UpdateStatusSegment />
           {showGitBlame ? <GitBlameStatusSegment /> : null}
           <React.Suspense fallback={null}>
             {petEnabled ? <PetStatusSegment /> : null}
@@ -158,13 +139,17 @@ export function StatusBarSurface({
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="top" sideOffset={6}>
-                  {floatingTerminalActionLabel} ({floatingTerminalShortcut})
+                  {withShortcutHint(floatingTerminalActionLabel, floatingTerminalShortcut)}
                 </TooltipContent>
               </Tooltip>
             </FloatingTerminalIconContextMenu>
           )}
         </div>
       </div>
+
+      {/* Why outside the scrolling strip: cleanup progress, resume and updates must stay in view at any width. */}
+      <WorkspaceCleanupStatusChip />
+      <StatusBarAttentionPill />
 
       <StatusBarVisibilityMenu controller={controller} />
     </div>

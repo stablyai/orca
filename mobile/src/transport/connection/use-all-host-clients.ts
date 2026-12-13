@@ -5,6 +5,7 @@ import type { MobileConnectionPath } from './stable-logical-rpc-client'
 import type { ConnectionState } from './connection-state'
 import { useRpcClientContext } from './client-context'
 import type { HostClientAcquisition } from './host-client-acquisition-registry'
+import { recomputeOn } from '../../hooks/recompute-on'
 
 type UseAllHostClientsOptions = {
   autoConnectHostIds?: readonly string[]
@@ -116,45 +117,45 @@ export function useAllHostClients(hostIds: string[], options?: UseAllHostClients
       }
     }
     if (closeUnusedOnRelease) {
+      // Only close removed hosts here; closing arbitrary non-auto-connect hosts would abort manual forceReconnect opens.
       for (const id of removedTrackedHostIds) {
         ctx.closeIfUnused(id)
-      }
-      for (const id of trackedHostIds) {
-        if (!nextAcquiredHostIds.has(id)) {
-          ctx.closeIfUnused(id)
-        }
       }
     }
     acquiredHostIdsRef.current = nextAcquiredHostIds
   }, [ctx, key])
 
-  return useMemo(() => {
-    const clientsByHostId = new Map(
-      ctx.getAllClients().map((entry) => [entry.hostId, entry.client])
-    )
-    return hostIds.flatMap<{
-      hostId: string
-      client: RpcClient
-      state: ConnectionState
-      path: MobileConnectionPath
-      pendingPath: MobileConnectionPath | null
-      pairingRejected: boolean
-      relayHostReachability: RelayHostReachability
-    }>((hostId) => {
-      const client = clientsByHostId.get(hostId)
-      return client
-        ? [
-            {
-              hostId,
-              client,
-              state: ctx.getState(hostId),
-              path: ctx.getActivePath(hostId),
-              pendingPath: ctx.getPendingPath(hostId),
-              pairingRejected: ctx.isPairingRejected(hostId),
-              relayHostReachability: ctx.getRelayHostReachability(hostId)
-            }
-          ]
-        : []
-    })
-  }, [ctx, hostIds, tick])
+  return useMemo(
+    () =>
+      recomputeOn([tick], () => {
+        const clientsByHostId = new Map(
+          ctx.getAllClients().map((entry) => [entry.hostId, entry.client])
+        )
+        return hostIds.flatMap<{
+          hostId: string
+          client: RpcClient
+          state: ConnectionState
+          path: MobileConnectionPath
+          pendingPath: MobileConnectionPath | null
+          pairingRejected: boolean
+          relayHostReachability: RelayHostReachability
+        }>((hostId) => {
+          const client = clientsByHostId.get(hostId)
+          return client
+            ? [
+                {
+                  hostId,
+                  client,
+                  state: ctx.getState(hostId),
+                  path: ctx.getActivePath(hostId),
+                  pendingPath: ctx.getPendingPath(hostId),
+                  pairingRejected: ctx.isPairingRejected(hostId),
+                  relayHostReachability: ctx.getRelayHostReachability(hostId)
+                }
+              ]
+            : []
+        })
+      }),
+    [ctx, hostIds, tick]
+  )
 }

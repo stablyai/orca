@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { noteEnvironmentStoreWrite } from './runtime-environment-store-write-generation'
 import {
   JsonStringifyByteLimitError,
@@ -24,6 +25,7 @@ import {
   parseEnvironmentStoreRecordsText,
   readEnvironmentStoreRecords,
   backUpBlankEnvironmentStore,
+  EnvironmentStoreConflictError,
   remoteServerPairingStoreError,
   RuntimeEnvironmentStoreError,
   type EnvironmentStoreRecords,
@@ -206,7 +208,7 @@ export function writeEnvironmentStore(userDataPath: string, store: RuntimeEnviro
   const path = getEnvironmentStorePath(userDataPath)
   const environments = RuntimeEnvironmentStoreSchema.parse(store).environments
   // The new registry replaces a blank file in one atomic write, so no reader sees it emptied early.
-  invalidateEnvironmentStoreObservation(path)
+  // Inside a command this is its own observation: the records the change was computed from.
   const onDisk = readEnvironmentStoreRecords(userDataPath, { recoverBlankStore: true })
   const readableIds = new Set(onDisk.environments.map((environment) => environment.id))
   const unreadableIds = new Set(onDisk.unreadable.map((record) => record.id))
@@ -236,9 +238,22 @@ export function writeEnvironmentStore(userDataPath: string, store: RuntimeEnviro
   if (onDisk.blankFile) {
     backUpBlankEnvironmentStore(userDataPath)
   }
+  let unchanged = false
   // Without fsync before the rename, a crash can publish the name over NUL-filled data (#18766).
+  writeSecureFile(path, serialized, {
+    durable: true,
+    shouldPublish: () => {
+      invalidateEnvironmentStoreObservation(path)
+      const current = readEnvironmentStoreRecords(userDataPath, { recoverBlankStore: true })
+      unchanged = isDeepStrictEqual(current, onDisk)
+      return unchanged
+    },
+    onPublished: noteEnvironmentStoreWrite
+  })
   invalidateEnvironmentStoreObservation(path)
-  writeSecureFile(path, serialized, { durable: true, onPublished: noteEnvironmentStoreWrite })
+  if (!unchanged) {
+    throw new EnvironmentStoreConflictError()
+  }
 }
 
 export { environmentStoreWriteCount } from './runtime-environment-store-write-generation'
