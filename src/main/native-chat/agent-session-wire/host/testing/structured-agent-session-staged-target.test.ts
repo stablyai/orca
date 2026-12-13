@@ -27,10 +27,8 @@ vi.mock(
 
 const claudeHome = { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude' } as const
 const codexHome = { variable: 'CODEX_HOME', path: '/private-fixture/codex' } as const
-const antigravityHome = {
-  variable: 'CODEX_HOME',
-  path: '/private-fixture/antigravity'
-} as const
+const antigravityHome = { variable: 'CODEX_HOME', path: '/private-fixture/antigravity' } as const
+const AGY_PICK = { agent: 'antigravity', options: { model: 'gemini-4-neon-medium' } } as const
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
@@ -81,6 +79,13 @@ async function createRig(
     }
   })
   return rig
+}
+
+async function createIdleRig(overrides: Parameters<typeof createQueuedMessageTestRig>[0] = {}) {
+  const current = await createRig(overrides)
+  const first = await current.workingSend()
+  await current.settleAccepted(first, 'first')
+  return current
 }
 
 async function stageTarget(
@@ -144,19 +149,8 @@ describe('staged target selection for non-composer wakes', () => {
     await current.settleAccepted(first, 'first')
     const before = current.dispatch.mock.calls.length
 
-    const staged = await stageTarget(current, {
-      agent: 'antigravity',
-      options: { model: 'gemini-4-neon-medium' }
-    })
-    expect(staged).toMatchObject({
-      ok: true,
-      value: {
-        stagedTargetSelection: {
-          agent: 'antigravity',
-          options: { model: 'gemini-4-neon-medium' }
-        }
-      }
-    })
+    const staged = await stageTarget(current, AGY_PICK)
+    expect(staged).toMatchObject({ ok: true, value: { stagedTargetSelection: AGY_PICK } })
     // Staging alone must not switch or write a divider.
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
     expect(await listDividers(current)).toHaveLength(0)
@@ -189,9 +183,7 @@ describe('staged target selection for non-composer wakes', () => {
   })
 
   it('2. staging back to claude (null) before wake stays on claude with zero dividers', async () => {
-    const current = await createRig()
-    const first = await current.workingSend()
-    await current.settleAccepted(first, 'first')
+    const current = await createIdleRig()
     const before = current.dispatch.mock.calls.length
 
     expect(await stageTarget(current, { agent: 'antigravity' })).toMatchObject({ ok: true })
@@ -214,12 +206,7 @@ describe('staged target selection for non-composer wakes', () => {
     const running = await current.workingSend()
     const before = current.dispatch.mock.calls.length
 
-    expect(
-      await stageTarget(current, {
-        agent: 'antigravity',
-        options: { model: 'gemini-4-neon-medium' }
-      })
-    ).toMatchObject({ ok: true })
+    expect(await stageTarget(current, AGY_PICK)).toMatchObject({ ok: true })
     // Claude is still running; wake must queue instead of steering into Claude.
     const wake = await current.send('Sidebar reply while busy', undefined, { internal: true })
       .result
@@ -281,17 +268,11 @@ describe('staged target selection for non-composer wakes', () => {
   })
 
   it('5. provider-specific continuation retry does not inherit stagedTargetSelection', async () => {
-    const current = await createRig()
-    const first = await current.workingSend()
-    await current.settleAccepted(first, 'first')
+    const current = await createIdleRig()
     const before = current.dispatch.mock.calls.length
-
     expect(await stageTarget(current, { agent: 'antigravity' })).toMatchObject({ ok: true })
-
-    const body = hostTestMessage('Continue after usage limit')
-    const clientOperationId = hostTestOperationId()
     const fields = {
-      body,
+      body: hostTestMessage('Continue after usage limit'),
       usageLimitContinuation: {
         turnItemId: 'turn-1',
         resetsAt: 1_800_000_000_000,
@@ -300,7 +281,7 @@ describe('staged target selection for non-composer wakes', () => {
     }
     const cont = await current.host.send(QUEUED_RIG_CALLER, {
       envelope: {
-        ...current.envelope(fields, 'agentSession.send', clientOperationId),
+        ...current.envelope(fields, 'agentSession.send', hostTestOperationId()),
         expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence
       },
       ...fields
@@ -315,30 +296,13 @@ describe('staged target selection for non-composer wakes', () => {
   })
 
   it('6. stagedTargetSelection persists across restart, publishes on statusSummary, and is consumed by next wake', async () => {
-    const current = await createRig({
-      probeOwner: async () => ({ outcome: 'pid-absent' })
-    })
-    const first = await current.workingSend()
-    await current.settleAccepted(first, 'first')
-
-    expect(
-      await stageTarget(current, {
-        agent: 'antigravity',
-        options: { model: 'gemini-4-neon-medium' }
-      })
-    ).toMatchObject({ ok: true })
+    const current = await createIdleRig({ probeOwner: async () => ({ outcome: 'pid-absent' }) })
+    expect(await stageTarget(current, AGY_PICK)).toMatchObject({ ok: true })
 
     await current.crashRestartHostFromDisk()
-    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual({
-      agent: 'antigravity',
-      options: { model: 'gemini-4-neon-medium' }
-    })
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual(AGY_PICK)
     await current.host.history({ sessionId: SESSION, direction: 'tail' })
-    const status = current.host.readStatusSummary(SESSION)
-    expect(status?.stagedTargetSelection).toEqual({
-      agent: 'antigravity',
-      options: { model: 'gemini-4-neon-medium' }
-    })
+    expect(current.host.readStatusSummary(SESSION)?.stagedTargetSelection).toEqual(AGY_PICK)
 
     const before = current.dispatch.mock.calls.length
     const wake = await current.send('Wake after restart', undefined, {
@@ -353,9 +317,7 @@ describe('staged target selection for non-composer wakes', () => {
   })
 
   it('7. no-op clear/stage does 0 store writes, 0 status frames, and 0 operational bumps; real stage emits 1 status frame and 0 operational bumps', async () => {
-    const current = await createRig()
-    const first = await current.workingSend()
-    await current.settleAccepted(first, 'first')
+    const current = await createIdleRig()
     await eventually(() => expect(current.host.readStatusSummary(SESSION)?.status).toBe('idle'))
     await current.host.drainStatusWrites()
 
@@ -381,7 +343,6 @@ describe('staged target selection for non-composer wakes', () => {
     const stagedWrites = () =>
       updateSpy.mock.calls.filter(([, command]) => command.kind === 'staged-target-selection')
     try {
-      // No-op clear when nothing is staged.
       expect(await stageTarget(current, null)).toMatchObject({
         ok: true,
         value: { stagedTargetSelection: null }
@@ -390,22 +351,19 @@ describe('staged target selection for non-composer wakes', () => {
       expect(statusFrames).toHaveLength(0)
       expect(operationalEvents).toHaveLength(0)
 
-      // Real change emits 1 status update and 0 operational generation-end bumps.
-      const pick = { agent: 'antigravity', options: { model: 'gemini-4-neon-medium' } } as const
-      expect(await stageTarget(current, pick)).toMatchObject({
+      expect(await stageTarget(current, AGY_PICK)).toMatchObject({
         ok: true,
-        value: { stagedTargetSelection: pick }
+        value: { stagedTargetSelection: AGY_PICK }
       })
       expect(stagedWrites()).toHaveLength(1)
       await eventually(() => expect(statusFrames).toHaveLength(1))
       expect(operationalEvents).toHaveLength(0)
 
-      // No-op re-stage of identical pick does 0 store writes, 0 status frames, and 0 operational bumps.
       updateSpy.mockClear()
       statusFrames.length = 0
-      expect(await stageTarget(current, pick)).toMatchObject({
+      expect(await stageTarget(current, AGY_PICK)).toMatchObject({
         ok: true,
-        value: { stagedTargetSelection: pick }
+        value: { stagedTargetSelection: AGY_PICK }
       })
       expect(stagedWrites()).toHaveLength(0)
       expect(statusFrames).toHaveLength(0)
@@ -417,19 +375,13 @@ describe('staged target selection for non-composer wakes', () => {
   })
 
   it('8. internal continuation: true sends do not inherit stagedTargetSelection and preserve it for the next real wake', async () => {
-    const current = await createRig()
-    const first = await current.workingSend()
-    await current.settleAccepted(first, 'first')
+    const current = await createIdleRig()
     const before = current.dispatch.mock.calls.length
-
     expect(await stageTarget(current, { agent: 'antigravity' })).toMatchObject({ ok: true })
-
-    const body = hostTestMessage('Write the answer now from what you already have.')
-    const clientOperationId = hostTestOperationId()
-    const fields = { body }
+    const fields = { body: hostTestMessage('Write the answer now from what you already have.') }
     const cont = await current.host.send(QUEUED_RIG_CALLER, {
       envelope: {
-        ...current.envelope(fields, 'agentSession.send', clientOperationId),
+        ...current.envelope(fields, 'agentSession.send', hostTestOperationId()),
         expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence
       },
       ...fields,
@@ -446,9 +398,10 @@ describe('staged target selection for non-composer wakes', () => {
 
   it('9. savedStructuredAgentSessionStatus preserves stagedTargetSelection for cold-boot seeded status summaries', async () => {
     const current = await createRig()
-    const pick = { agent: 'antigravity', options: { model: 'gemini-4-neon-medium' } } as const
-    expect(await stageTarget(current, pick)).toMatchObject({ ok: true })
-    const conversation = current.store.getConversation(SESSION)!
-    expect(savedStructuredAgentSessionStatus(conversation).stagedTargetSelection).toEqual(pick)
+    expect(await stageTarget(current, AGY_PICK)).toMatchObject({ ok: true })
+    expect(
+      savedStructuredAgentSessionStatus(current.store.getConversation(SESSION)!)
+        .stagedTargetSelection
+    ).toEqual(AGY_PICK)
   })
 })
