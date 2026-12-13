@@ -15,6 +15,7 @@ import { agentSessionOwners } from '../pane/agent-session-owners'
 import { paneKeyPtyId, paneKeyTeardownListeners, ptyPaneKey } from '../pane/key-state'
 import { getPtyIdsForConnection, ptyIncarnationById, ptyOwnership } from './ownership-state'
 import { clearBackgroundedDeliverySyncForPty } from './listener-lifecycle'
+import { clearPtyWindowHolder } from '../delivery/pty-window-holder'
 import {
   activeRendererPtys,
   interactiveOutputCharsByPty,
@@ -74,6 +75,10 @@ export function clearProviderPtyState(
     invalidatePendingPtyDrainPolicy(id, false)
   }
   clearBackgroundedDeliverySyncForPty(id)
+  if (!opts.exitProven && !opts.preserveAgentSessionOwners) {
+    // Non-exit cleanup (e.g. failed spawn) never reaches finalizePtyExitForRenderer; drop holder here.
+    clearPtyWindowHolder(id)
+  }
   providerSnapshotRequiredPtys.delete(id)
   // Reused IDs must not inherit ConPTY startup-query state.
   clearNativeWindowsConptyPty(id)

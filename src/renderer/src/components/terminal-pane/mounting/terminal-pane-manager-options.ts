@@ -35,14 +35,16 @@ import {
   reportActiveRendererPtyForPane,
   syncPaneOutputCadences
 } from '../pty-transport/renderer-active-pty'
-import { resolveTerminalLayoutActiveLeafId } from '../layout/ownership/terminal-layout-active-leaf'
+import {
+  hasPendingPaneStart,
+  resolveTerminalLayoutActiveLeafId
+} from '../layout/ownership/terminal-layout-active-leaf'
 import {
   redirectsPtylessPaneActivation,
   refusedClaudeLaunchStartupsFor
 } from '../refused-claude-launch-recovery'
 import type { TerminalPaneManagerOptionsContext } from './terminal-pane-mount-context'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { layoutOwnerPaneGestures } from '../layout/ownership/terminal-pane-layout-owner-gestures'
 
 export function createTerminalPaneManagerOptions(
@@ -68,7 +70,8 @@ export function createTerminalPaneManagerOptions(
     onPaneActivation: (leafId, interaction, changed) =>
       noteBotThreadPaneActivation(tabId, leafId, interaction, changed),
     onActivePaneChange: (pane, interaction) => {
-      const layout = useAppStore.getState().terminalLayoutsByTabId[tabId]
+      const state = useAppStore.getState()
+      const layout = state.terminalLayoutsByTabId[tabId]
       const ptyIdsByLeafId = layout?.ptyIdsByLeafId ?? {}
       if (
         redirectsPtylessPaneActivation({
@@ -76,7 +79,8 @@ export function createTerminalPaneManagerOptions(
           leafId: pane.leafId,
           paneId: pane.id,
           refusedStartups: refusedClaudeLaunchStartupsFor(paneTransportsRef)
-        })
+        }) &&
+        !hasPendingPaneStart(state.terminalPaneStartsByPaneKey, tabId, pane.leafId)
       ) {
         const fallbackLeafId = resolveTerminalLayoutActiveLeafId({
           root: layout?.root,
@@ -134,14 +138,12 @@ export function createTerminalPaneManagerOptions(
     },
     resolveExternalPaneDropTarget,
     onExternalPaneDrop,
-    ...(ORCA_LAYOUT_OWNER_IS_MAIN
-      ? layoutOwnerPaneGestures({
-          worktreeId,
-          tabId,
-          managerRef,
-          shouldPersistLayout: context.shouldPersistLayout
-        })
-      : {}),
+    ...layoutOwnerPaneGestures({
+      worktreeId,
+      tabId,
+      managerRef,
+      shouldPersistLayout: context.shouldPersistLayout
+    }),
     terminalLigaturesEnabled: () =>
       resolveTerminalLigaturesEnabled(
         settingsRef.current?.terminalLigatures,

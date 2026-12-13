@@ -216,4 +216,45 @@ describe('terminal file-link line suffix', () => {
       expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
     }
   )
+
+  it.each([
+    ["At line 5 of file app/main.f90 (unit = 5, file = 'stdin')", 18, 'app/main.f90', 5, null],
+    ['At line 17 of file period.f95', 19, 'period.f95', 17, null],
+    ['At line 0 of file period.f95', 19, 'period.f95', null, null]
+  ])(
+    'reads the line gfortran reports at runtime before the path in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['  "adder.v", 4: token is \'[\'', 5, 'adder.v', 4, null],
+    ['"adder.v", 0: token is \'[\'', 5, 'adder.v', null, null],
+    ['see "adder.v", 4 later', 6, 'adder.v', null, null],
+    ["df.loc['data.csv', 12:30]", 9, 'data.csv', null, null],
+    ["d['a.py', 3:]", 4, 'a.py', null, null]
+  ])(
+    'reads the line Synopsys VCS prints after the quoted path in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    [
+      'xmvlog: *E,NOTSTT (design.sv,132|7): expecting a statement [9(IEEE)].',
+      21,
+      'design.sv',
+      132,
+      7
+    ],
+    ['xmelab: *E,FOO (/home/u/pkg.sv,1|6): msg', 25, '/home/u/pkg.sv', 1, 6],
+    ['a pair (design.sv,132|7) here', 8, 'design.sv', null, null]
+  ])(
+    'reads the line and column Cadence Xcelium prints in its paren wrapper in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
 })

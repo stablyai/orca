@@ -1188,6 +1188,13 @@ import {
   WebhooksList
 } from './webhooks-params'
 import {
+  WindowClaimParams,
+  WindowDestinationsParams,
+  WindowFocusParams,
+  WindowMoveTabsParams,
+  WindowReleaseParams
+} from './window-ownership/window-ownership-params'
+import {
   WorkspaceCleanupApplyRulesParams,
   WorkspaceCleanupCodexHistoryDiskUsageParams,
   WorkspaceCleanupDeleteOldOrcaChatsParams,
@@ -2566,6 +2573,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'webhooks.rotate': WebhookRotate,
   'webhooks.sample': WebhookSample,
   'webhooks.secret': WebhookSecret,
+  'window.claim': WindowClaimParams,
+  'window.destinations': WindowDestinationsParams,
+  'window.focus': WindowFocusParams,
+  'window.list': null,
+  'window.moveTabs': WindowMoveTabsParams,
+  'window.release': WindowReleaseParams,
   'workspaceCleanup.applyRules': WorkspaceCleanupApplyRulesParams,
   'workspaceCleanup.codexHistoryDiskUsage': WorkspaceCleanupCodexHistoryDiskUsageParams,
   'workspaceCleanup.deleteOldOrcaChats': WorkspaceCleanupDeleteOldOrcaChatsParams,

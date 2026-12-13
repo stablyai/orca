@@ -199,9 +199,8 @@ const FILE = {
   lastKnownDiskSignature: own('editorDraft', 'lastKnownDiskSignature'),
   readOnly: own('file', 'readOnly'),
   liveTail: own('file', 'liveTail'),
-  // Keep-name sends no layout command, so main's record would keep a stale flag.
-  isUntitled: 'unwritten',
-  deleteUntouchedOnClose: 'unwritten'
+  isUntitled: own('file', 'isUntitled'),
+  deleteUntouchedOnClose: own('file', 'deleteUntouchedOnClose')
 } as const satisfies Record<keyof PersistedOpenFile, DiskFieldWritten>
 
 const BROWSER = {
