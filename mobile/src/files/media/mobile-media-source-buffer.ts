@@ -1,32 +1,15 @@
 // SourceBuffer update waiting, buffered range queries, and keyframe-aligned proactive/quota eviction.
 
-import type { Mp4Segment } from '../../../../src/shared/file-preview/mp4/mp4-movie-parser'
+import type { Mp4Segment, Mp4Track } from '../../../../src/shared/file-preview/mp4/mp4-movie-parser'
+export {
+  resolveMediaSourceCtor,
+  type ManagedMediaSourceLike,
+  type MediaSourceConstructor
+} from './mobile-media-segment-probe'
 
 const BEHIND_EVICT_SEC = 10
 const EVICT_HYSTERESIS_SEC = 2
 const FUTURE_EVICT_MARGIN_SEC = 11
-
-export type ManagedMediaSourceLike = MediaSource & { streaming?: boolean }
-export type MediaSourceConstructor = {
-  new (): ManagedMediaSourceLike
-  isTypeSupported(mimeType: string): boolean
-}
-
-function isMediaSourceCtor(value: unknown): value is MediaSourceConstructor {
-  return typeof value === 'function' && typeof Reflect.get(value, 'isTypeSupported') === 'function'
-}
-
-export function resolveMediaSourceCtor(): MediaSourceConstructor | null {
-  if (typeof window === 'undefined') {
-    return null
-  }
-  const managed: unknown = Reflect.get(window, 'ManagedMediaSource')
-  if (isMediaSourceCtor(managed)) {
-    return managed
-  }
-  const standard: unknown = Reflect.get(window, 'MediaSource')
-  return isMediaSourceCtor(standard) ? standard : null
-}
 
 type BufferedLike = { readonly buffered: Pick<TimeRanges, 'length' | 'start' | 'end'> }
 type UpdatingSourceBufferLike = Pick<
@@ -97,7 +80,7 @@ export function endMediaSourceIfOpen(mediaSource: MediaSource, sb: SourceBuffer)
 export function bindMediaStreamListeners(
   mediaSource: MediaSource,
   media: HTMLMediaElement,
-  handlers: {
+  h: {
     onSourceOpen: () => void
     onStartStreaming: () => void
     onEndStreaming: () => void
@@ -106,49 +89,63 @@ export function bindMediaStreamListeners(
     onVisibility: () => void
   }
 ): () => void {
-  mediaSource.addEventListener('sourceopen', handlers.onSourceOpen)
-  mediaSource.addEventListener('startstreaming', handlers.onStartStreaming)
-  mediaSource.addEventListener('endstreaming', handlers.onEndStreaming)
-  media.addEventListener('play', handlers.onActivity)
-  media.addEventListener('timeupdate', handlers.onActivity)
-  media.addEventListener('seeking', handlers.onSeeking)
+  const bindings: [EventTarget, string, () => void][] = [
+    [mediaSource, 'sourceopen', h.onSourceOpen],
+    [mediaSource, 'startstreaming', h.onStartStreaming],
+    [mediaSource, 'endstreaming', h.onEndStreaming],
+    [media, 'play', h.onActivity],
+    [media, 'timeupdate', h.onActivity],
+    [media, 'seeking', h.onSeeking]
+  ]
   if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', handlers.onVisibility)
+    bindings.push([document, 'visibilitychange', h.onVisibility])
+  }
+  for (const [target, event, fn] of bindings) {
+    target.addEventListener(event, fn)
   }
   return () => {
-    mediaSource.removeEventListener('sourceopen', handlers.onSourceOpen)
-    mediaSource.removeEventListener('startstreaming', handlers.onStartStreaming)
-    mediaSource.removeEventListener('endstreaming', handlers.onEndStreaming)
-    media.removeEventListener('play', handlers.onActivity)
-    media.removeEventListener('timeupdate', handlers.onActivity)
-    media.removeEventListener('seeking', handlers.onSeeking)
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', handlers.onVisibility)
+    for (const [target, event, fn] of bindings) {
+      target.removeEventListener(event, fn)
     }
   }
 }
 
-/** Returns a keyframe-aligned behind-eviction cutoff that never removes the playhead's active GOP. */
+type KeyframePtsTrack = Pick<Mp4Track, 'timescale' | 'sampleDts' | 'sampleCtts'>
+
+function segmentPtsSec(seg: Mp4Segment, video?: KeyframePtsTrack | null): number {
+  if (!video || seg.videoEnd <= seg.videoStart) {
+    return seg.startSec
+  }
+  const ctts = video.sampleCtts ? video.sampleCtts[seg.videoStart]! : 0
+  return (video.sampleDts[seg.videoStart]! + ctts) / video.timescale
+}
+
+/** Returns a presentation-time keyframe-aligned behind-eviction cutoff protecting the active GOP. */
 export function keyframeAlignedEvictEnd(
   segments: readonly Mp4Segment[],
   currentTime: number,
-  behindMargin: number
+  behindMargin: number,
+  video?: KeyframePtsTrack | null
 ): number {
   const playheadSeg =
     segments.find((s, i) => currentTime < s.endSec || i === segments.length - 1) ?? segments[0]
   if (!playheadSeg) {
     return 0
   }
-  const playheadGopStart = segments[playheadSeg.keyframeSegmentIndex]!.startSec
-  const cap = Math.min(Math.max(0, currentTime - behindMargin), playheadGopStart)
+  const playheadGopPts = segmentPtsSec(segments[playheadSeg.keyframeSegmentIndex]!, video)
+  const cap = Math.min(Math.max(0, currentTime - behindMargin), playheadGopPts)
   if (cap <= 0.01) {
     return 0
   }
   let best = 0
   for (const seg of segments) {
-    if (seg.startsWithKeyframe && seg.startSec <= cap + 0.001) {
-      best = seg.startSec
-    } else if (seg.startSec > cap + 0.001) {
+    if (!seg.startsWithKeyframe) {
+      continue
+    }
+    const pts = segmentPtsSec(seg, video)
+    if (pts <= cap + 0.001) {
+      best = pts
+    } else {
       break
     }
   }
@@ -157,11 +154,15 @@ export function keyframeAlignedEvictEnd(
 
 function keyframeAlignedFutureStart(
   segments: readonly Mp4Segment[],
-  minTime: number
+  minTime: number,
+  video?: KeyframePtsTrack | null
 ): number | null {
   for (const seg of segments) {
-    if (seg.startsWithKeyframe && seg.startSec >= minTime) {
-      return seg.startSec
+    if (seg.startsWithKeyframe) {
+      const pts = segmentPtsSec(seg, video)
+      if (pts >= minTime) {
+        return pts
+      }
     }
   }
   return null
@@ -178,23 +179,19 @@ export function waitSourceBufferUpdate(
     return Promise.resolve()
   }
   return new Promise((resolve, reject) => {
-    const cleanup = (): void => {
+    const finish = (err?: Error): void => {
       sb.removeEventListener('updateend', onEnd)
       sb.removeEventListener('error', onErr)
       signal.removeEventListener('abort', onAbort)
+      if (err) {
+        reject(err)
+      } else {
+        resolve()
+      }
     }
-    const onEnd = (): void => {
-      cleanup()
-      resolve()
-    }
-    const onErr = (): void => {
-      cleanup()
-      reject(new Error('SourceBuffer update failed.'))
-    }
-    const onAbort = (): void => {
-      cleanup()
-      reject(new Error('Media stream aborted.'))
-    }
+    const onEnd = (): void => finish()
+    const onErr = (): void => finish(new Error('SourceBuffer update failed.'))
+    const onAbort = (): void => finish(new Error('Media stream aborted.'))
     sb.addEventListener('updateend', onEnd)
     sb.addEventListener('error', onErr)
     signal.addEventListener('abort', onAbort)
@@ -220,27 +217,37 @@ export function bufferedAheadOf(sb: BufferedLike | null, time: number): number {
 async function evictBufferedMemory(
   sb: SourceBuffer,
   segments: readonly Mp4Segment[],
-  currentTime: number,
+  media: HTMLMediaElement,
   aggressive: boolean,
   signal: AbortSignal,
-  isClosed: () => boolean
+  isClosed: () => boolean,
+  fetchSignal?: AbortSignal,
+  video?: KeyframePtsTrack | null
 ): Promise<boolean> {
-  if (isClosed() || sb.buffered.length === 0) {
+  if (isClosed() || fetchSignal?.aborted || sb.buffered.length === 0) {
     return false
   }
   let evicted = false
-  const behindMargin = aggressive ? 2 : BEHIND_EVICT_SEC
-  const behindTarget = keyframeAlignedEvictEnd(segments, currentTime, behindMargin)
+  const behindTarget = keyframeAlignedEvictEnd(
+    segments,
+    media.currentTime,
+    aggressive ? 2 : BEHIND_EVICT_SEC,
+    video
+  )
   const triggerAt = aggressive ? behindTarget : Math.max(0, behindTarget - EVICT_HYSTERESIS_SEC)
   if (behindTarget > 0 && sb.buffered.start(0) < triggerAt) {
     sb.remove(0, behindTarget)
     await waitSourceBufferUpdate(sb, signal)
     evicted = true
   }
-  if (aggressive && !isClosed() && sb.buffered.length > 0) {
-    // Also reclaim disjoint future ranges left behind after a backward seek, aligned to a keyframe.
+  if (aggressive && !isClosed() && !fetchSignal?.aborted && sb.buffered.length > 0) {
+    // Re-read live playhead after awaiting behind removal so a mid-wait seek's range is never deleted.
     const lastEnd = sb.buffered.end(sb.buffered.length - 1)
-    const futureCutoff = keyframeAlignedFutureStart(segments, currentTime + FUTURE_EVICT_MARGIN_SEC)
+    const futureCutoff = keyframeAlignedFutureStart(
+      segments,
+      media.currentTime + FUTURE_EVICT_MARGIN_SEC,
+      video
+    )
     if (futureCutoff !== null && lastEnd > futureCutoff) {
       sb.remove(futureCutoff, lastEnd)
       await waitSourceBufferUpdate(sb, signal)
@@ -253,6 +260,7 @@ async function evictBufferedMemory(
 export async function appendWithQuotaEviction(args: {
   sb: SourceBuffer
   segments: readonly Mp4Segment[]
+  video?: KeyframePtsTrack | null
   bytes: Uint8Array<ArrayBuffer>
   media: HTMLMediaElement
   signal: AbortSignal
@@ -260,22 +268,20 @@ export async function appendWithQuotaEviction(args: {
   isClosed: () => boolean
   allowProactiveEvict?: boolean
 }): Promise<boolean> {
-  const {
-    sb,
-    segments,
-    bytes,
-    media,
-    signal,
-    fetchSignal,
-    isClosed,
-    allowProactiveEvict = false
-  } = args
+  const { sb, segments, video, bytes, media, signal, fetchSignal, isClosed } = args
   let evicted = false
-  if (allowProactiveEvict && !isClosed() && !fetchSignal?.aborted) {
+  if (args.allowProactiveEvict && !isClosed() && !fetchSignal?.aborted) {
     await waitSourceBufferUpdate(sb, signal)
-    if (!isClosed() && !fetchSignal?.aborted) {
-      evicted = await evictBufferedMemory(sb, segments, media.currentTime, false, signal, isClosed)
-    }
+    evicted = await evictBufferedMemory(
+      sb,
+      segments,
+      media,
+      false,
+      signal,
+      isClosed,
+      fetchSignal,
+      video
+    )
   }
   for (let attempt = 0; attempt < 2; attempt += 1) {
     if (isClosed() || fetchSignal?.aborted) {
@@ -297,10 +303,12 @@ export async function appendWithQuotaEviction(args: {
       const freed = await evictBufferedMemory(
         sb,
         segments,
-        media.currentTime,
+        media,
         true,
         signal,
-        isClosed
+        isClosed,
+        fetchSignal,
+        video
       )
       evicted = evicted || freed
       if (!freed) {

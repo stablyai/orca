@@ -17,6 +17,28 @@ import {
 } from '../../../../src/shared/file-preview/mp4/mp4-fmp4-muxer'
 import { createCachedRangeReader, type ProgressiveChunkRead } from './mobile-media-range-cache'
 
+export type ManagedMediaSourceLike = MediaSource & { streaming?: boolean }
+export type MediaSourceConstructor = {
+  new (): ManagedMediaSourceLike
+  isTypeSupported(mimeType: string): boolean
+}
+
+function isMediaSourceCtor(value: unknown): value is MediaSourceConstructor {
+  return typeof value === 'function' && typeof Reflect.get(value, 'isTypeSupported') === 'function'
+}
+
+export function resolveMediaSourceCtor(): MediaSourceConstructor | null {
+  if (typeof window === 'undefined') {
+    return null
+  }
+  const managed: unknown = Reflect.get(window, 'ManagedMediaSource')
+  if (isMediaSourceCtor(managed)) {
+    return managed
+  }
+  const standard: unknown = Reflect.get(window, 'MediaSource')
+  return isMediaSourceCtor(standard) ? standard : null
+}
+
 const SEGMENT_RETRY_DELAYS_MS = [400, 1200, 2500] as const
 
 function findEntryForOffset(

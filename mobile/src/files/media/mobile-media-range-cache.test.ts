@@ -190,5 +190,17 @@ describe('mobile-media-source-buffer invariants', () => {
     expect(keyframeAlignedEvictEnd(longGop, 13, 2)).toBe(0)
     // At t=28s (inside GOP 1 [16.7..]), evict cleanly stops right before the 16.7s keyframe.
     expect(keyframeAlignedEvictEnd(longGop, 28, 10)).toBeCloseTo(16.699, 3)
+    // Negative ctts (-0.1s) shifts the 16.7s keyframe's presentation time to 16.6s; cutoff must stay below 16.6s.
+    const dts = new Float64Array(350)
+    dts[250] = 16700
+    const ctts = new Int32Array(350)
+    ctts[250] = -100
+    expect(
+      keyframeAlignedEvictEnd(longGop, 28, 10, {
+        timescale: 1000,
+        sampleDts: dts,
+        sampleCtts: ctts
+      })
+    ).toBeCloseTo(16.599, 3)
   })
 })

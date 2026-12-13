@@ -63,15 +63,23 @@ export function createCachedRangeReader(
     activeReads -= 1
     waiters.shift()?.()
   }
+  const invokeWithSlot = (fn: () => Promise<Uint8Array>): Promise<Uint8Array> => {
+    try {
+      return fn().finally(releaseSlot)
+    } catch (error: unknown) {
+      releaseSlot()
+      return Promise.reject(error)
+    }
+  }
   const runLimited = (signal: AbortSignal, fn: () => Promise<Uint8Array>): Promise<Uint8Array> => {
     if (signal.aborted) {
       return Promise.reject(new Error('Media stream aborted.'))
     }
     if (activeReads < MAX_CONCURRENT_CHUNKS) {
       activeReads += 1
-      return fn().finally(releaseSlot)
+      return invokeWithSlot(fn)
     }
-    return acquireQueuedSlot(signal).then(() => fn().finally(releaseSlot))
+    return acquireQueuedSlot(signal).then(() => invokeWithSlot(fn))
   }
   const expectedChunk0Bytes = Math.min(chunkSize, fileSize)
   if (
@@ -95,47 +103,50 @@ export function createCachedRangeReader(
   }
 
   const getChunk = async (index: number, signal: AbortSignal): Promise<Uint8Array> => {
-    signal.throwIfAborted()
-    const hit = cache.get(index)
-    if (hit) {
-      return touch(index, hit)
-    }
-    const existing = inflight.get(index)
-    if (existing && !existing.signal.aborted) {
-      if (existing.signal === signal) {
-        return existing.promise
+    while (true) {
+      signal.throwIfAborted()
+      const hit = cache.get(index)
+      if (hit) {
+        return touch(index, hit)
       }
-      try {
-        return await raceWithAbort(existing.promise, signal)
-      } catch (error: unknown) {
-        if (!existing.signal.aborted || signal.aborted) {
-          throw error
+      const existing = inflight.get(index)
+      if (existing && !existing.signal.aborted) {
+        if (existing.signal === signal) {
+          return existing.promise
         }
-        // Previous caller's seek-abort killed its shared fetch; fall through to re-fetch with ours.
-      }
-    }
-    const offset = index * chunkSize
-    const length = Math.min(chunkSize, fileSize - offset)
-    const callGeneration = generation
-    const fetchOwned = (): Promise<Uint8Array> =>
-      runLimited(signal, () =>
-        readChunk(offset, length, signal).then((bytes) => {
-          if (bytes.byteLength !== length) {
-            throw new Error('Incomplete media chunk received.')
+        try {
+          return await raceWithAbort(existing.promise, signal)
+        } catch (error: unknown) {
+          if (!existing.signal.aborted || signal.aborted) {
+            throw error
           }
-          return callGeneration === generation ? touch(index, bytes) : bytes
-        })
-      )
-    const entry: { promise: Promise<Uint8Array>; signal: AbortSignal } = {
-      signal,
-      promise: fetchOwned().finally(() => {
-        if (inflight.get(index) === entry) {
-          inflight.delete(index)
+          // Re-enter lookup so multiple surviving joiners share one replacement fetch.
+          continue
         }
-      })
+      }
+      const offset = index * chunkSize
+      const length = Math.min(chunkSize, fileSize - offset)
+      const callGeneration = generation
+      const fetchOwned = (): Promise<Uint8Array> =>
+        runLimited(signal, () =>
+          readChunk(offset, length, signal).then((bytes) => {
+            if (bytes.byteLength !== length) {
+              throw new Error('Incomplete media chunk received.')
+            }
+            return callGeneration === generation ? touch(index, bytes) : bytes
+          })
+        )
+      const entry: { promise: Promise<Uint8Array>; signal: AbortSignal } = {
+        signal,
+        promise: fetchOwned().finally(() => {
+          if (inflight.get(index) === entry) {
+            inflight.delete(index)
+          }
+        })
+      }
+      inflight.set(index, entry)
+      return entry.promise
     }
-    inflight.set(index, entry)
-    return entry.promise
   }
 
   const readRange: Mp4RangeReader = async (offset, length, signal) => {
