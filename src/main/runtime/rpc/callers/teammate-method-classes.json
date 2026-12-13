@@ -1299,6 +1299,7 @@
     "terminal.getAutoRestoreFit",
     "terminal.setAutoRestoreFit",
     "terminal.subscribeClaudeAgentViews",
+    "terminal.syncAgentSessionName",
     "terminalDaemon.limit",
     "terminalDaemon.restartSevered",
     "terminalDaemon.setLimit",

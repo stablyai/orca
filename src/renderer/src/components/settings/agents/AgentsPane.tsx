@@ -31,6 +31,10 @@ import {
   getAgentGeneratedTabTitlesTitle
 } from './behavior/agent-generated-tab-title-copy'
 import {
+  getClaudeSessionNameSyncDescription,
+  getClaudeSessionNameSyncTitle
+} from './behavior/claude-session-name-sync-copy'
+import {
   getAgentStatusHooksDescription,
   getAgentStatusHooksTitle
 } from './behavior/agent-status-hooks-copy'
@@ -137,6 +141,7 @@ export function AgentsPane({
           </>
         ) : null}
         <AgentGeneratedTabTitlesSetting settings={settings} updateSettings={updateSettings} />
+        <ClaudeSessionNameSyncSetting settings={settings} updateSettings={updateSettings} />
         {!isPairedWebClientWindow() ? (
           <AgentAwakeSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
@@ -250,6 +255,20 @@ function AgentGeneratedTabTitlesSetting({ settings, updateSettings }: AgentSetti
       checked={enabled}
       onChange={() => updateSettings({ tabAutoGenerateTitle: !enabled })}
       ariaLabel={getAgentGeneratedTabTitlesTitle(t)}
+    />
+  )
+}
+
+function ClaudeSessionNameSyncSetting({ settings, updateSettings }: AgentSettingProps) {
+  const t = useTranslate()
+  const enabled = settings.claudeSessionNameSync !== false
+  return (
+    <SettingsSwitchRow
+      label={getClaudeSessionNameSyncTitle(t)}
+      description={getClaudeSessionNameSyncDescription(t)}
+      checked={enabled}
+      onChange={() => updateSettings({ claudeSessionNameSync: !enabled })}
+      ariaLabel={getClaudeSessionNameSyncTitle(t)}
     />
   )
 }

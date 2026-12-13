@@ -4,9 +4,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  boundSnapshot,
   buildDurableCheckpointSnapshot,
   foldDurableHistorySnapshot
 } from './daemon-durable-history-snapshot'
+import { HeadlessEmulator } from '../../emulation/headless-emulator'
 import {
   FOLD_LOG_SEQ,
   numberedLines,
@@ -170,5 +172,47 @@ describe('foldDurableHistorySnapshot', () => {
     })
 
     expect(folded).toBe(liveSnapshot)
+  })
+
+  it('preserves source synchronizedOutput (true, false, or omitted) when bounding or reusing a disk checkpoint', async () => {
+    const emulator = new HeadlessEmulator({ cols: 80, rows: 5, scrollback: 50 })
+    try {
+      await emulator.write(numberedLines(1, 20))
+      const base = { ...emulator.getSnapshot(), outputSequence: 42 }
+      const { synchronizedOutput: _omitted, ...unknownModes } = base.modes
+
+      const openBounded = await boundSnapshot(
+        { ...base, modes: { ...base.modes, synchronizedOutput: true } },
+        2
+      )
+      expect(openBounded.modes.synchronizedOutput).toBe(true)
+      expect(openBounded.outputSequence).toBe(42)
+
+      const unknownBounded = await boundSnapshot({ ...base, modes: unknownModes }, 2)
+      expect('synchronizedOutput' in unknownBounded.modes).toBe(false)
+
+      const closedBounded = await boundSnapshot(
+        { ...base, modes: { ...base.modes, synchronizedOutput: false } },
+        2
+      )
+      expect(closedBounded.modes.synchronizedOutput).toBe(false)
+
+      const reused = await buildDurableCheckpointSnapshot({
+        sessionId: 'sync-mode-reuse',
+        liveSnapshot: { ...base, modes: { ...base.modes, synchronizedOutput: true } },
+        restoreInfo: {
+          ...base,
+          cwd: '/tmp',
+          modes: unknownModes,
+          pendingOutputSeq: 41
+        },
+        pendingRecords: [],
+        isFirstTake: false
+      })
+      expect(reused.modes.synchronizedOutput).toBe(true)
+      expect(reused.outputSequence).toBe(42)
+    } finally {
+      emulator.dispose()
+    }
   })
 })

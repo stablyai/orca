@@ -10,4 +10,6 @@ export type TerminalModes = {
   kittyKeyboardFlags?: number
   /** XTMODKEYS level; absent until first set, including an explicit disable. */
   modifyOtherKeys?: number
+  /** Whether DEC 2026 synchronized output was open at snapshot time; never reasserted by rehydrateSequences. */
+  synchronizedOutput?: boolean
 }

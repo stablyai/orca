@@ -15,6 +15,7 @@ import {
   getAgentGeneratedTabTitlesSearchKeywords,
   getAgentGeneratedTabTitlesTitle
 } from './behavior/agent-generated-tab-title-copy'
+import * as claudeNameSyncCopy from './behavior/claude-session-name-sync-copy'
 import {
   getAgentStatusHooksDescription,
   getAgentStatusHooksSearchKeywords,
@@ -238,6 +239,11 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     title: getAgentGeneratedTabTitlesTitle(),
     description: getAgentGeneratedTabTitlesDescription(),
     keywords: getAgentGeneratedTabTitlesSearchKeywords()
+  },
+  {
+    title: claudeNameSyncCopy.getClaudeSessionNameSyncTitle(),
+    description: claudeNameSyncCopy.getClaudeSessionNameSyncDescription(),
+    keywords: claudeNameSyncCopy.getClaudeSessionNameSyncSearchKeywords()
   },
   {
     title: getAgentAwakeTitle(),
