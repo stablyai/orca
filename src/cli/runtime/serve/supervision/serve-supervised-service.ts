@@ -107,10 +107,12 @@ function defaultSetRepeating(callback: () => void, ms: number): () => void {
 }
 
 const settle = (run: () => Promise<number>): Promise<PromiseSettledResult<number>> =>
-  run().then(
-    (value) => ({ status: 'fulfilled' as const, value }),
-    (reason) => ({ status: 'rejected' as const, reason })
-  )
+  Promise.resolve()
+    .then(run)
+    .then(
+      (value) => ({ status: 'fulfilled' as const, value }),
+      (reason) => ({ status: 'rejected' as const, reason })
+    )
 
 /** Own server restarts; exit 0 after giving up so the service manager stops retrying. */
 export async function superviseServeService(options: SupervisedServeOptions): Promise<number> {
