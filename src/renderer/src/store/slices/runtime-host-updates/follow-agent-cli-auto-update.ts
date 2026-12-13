@@ -23,7 +23,10 @@ export function createAgentCliAutoUpdateFollower(
     running = status === 'running'
     if (running) {
       write('', agent, { phase: 'running' })
-    } else if (status === 'idle') {
+    } else if (
+      status === 'idle' ||
+      (status === 'failed' && window.api.agentCliAutoUpdate.receipts)
+    ) {
       if (wasRunning) {
         settle('', agent, null)
       }

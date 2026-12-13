@@ -271,7 +271,8 @@ export class DesktopReceiptInbox {
       const disabled = m.rows.some((x) => x.requestId === r.requestId)
         ? this.disabled(m, r)
         : 'stale'
-      return { ...r, key, id: m.id, aliases: m.aliases, disabled }
+      const pendingRetry = r.pendingRetry || m.retry?.retryOfRequestId === r.requestId
+      return { ...r, key, id: m.id, aliases: m.aliases, disabled, pendingRetry }
     }
     const rows = this.state.machines.flatMap((m) => m.rows.map((r) => display(m, r)))
     const announcements =

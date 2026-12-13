@@ -140,7 +140,7 @@ it('persists one retry before dispatch and reconciles the same ID after a lost r
     targetVersion: '2.1.0',
     retryOfRequestId: 'failed'
   })
-  expect((await inbox.read()).rows[0].disabled).toBe('pending')
+  expect((await inbox.read()).rows[0]).toMatchObject({ disabled: 'pending', pendingRetry: true })
   await inbox.connect('one')
   inbox = create()
   const done = { ...row(request.requestId), retryOfRequestId: 'failed' }

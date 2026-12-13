@@ -1,3 +1,4 @@
+import { useCliInbox } from '@/components/agent-cli-update/cli-inbox'
 import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
 import { PanelsTopLeft } from 'lucide-react'
 import React from 'react'
@@ -150,8 +151,20 @@ export function StatusBarSurface({
       {/* Why outside the scrolling strip: cleanup progress, resume and updates must stay in view at any width. */}
       <WorkspaceCleanupStatusChip />
       <StatusBarAttentionPill />
+      <ReceiptSlot />
 
       <StatusBarVisibilityMenu controller={controller} />
     </div>
   )
+}
+
+const CliPill = lazyWithRetry(() =>
+  import('@/components/agent-cli-update/CliReceipts').then((m) => ({ default: m.CliPill }))
+)
+function ReceiptSlot() {
+  return useCliInbox((s) => s.rows.length > 0) ? (
+    <React.Suspense fallback={null}>
+      <CliPill />
+    </React.Suspense>
+  ) : null
 }

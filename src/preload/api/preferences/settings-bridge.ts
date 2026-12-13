@@ -1,3 +1,4 @@
+import type { CliInbox } from '../../../shared/updater/cli-receipts'
 import type { AgentCliAutoUpdateState } from '../../../shared/updater/agent-cli-update-mode'
 import { ipcRenderer } from 'electron'
 import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
@@ -48,7 +49,20 @@ export const settingsApi = {
   }
 } satisfies PreloadApi['settings']
 
+const receipts = 'agentCliAutoUpdate:receipts'
 export const agentCliAutoUpdateApi = {
+  receipts: {
+    read: (): Promise<CliInbox> => ipcRenderer.invoke(receipts, 'read'),
+    retry: (id: string, parent: string): Promise<void> =>
+      ipcRenderer.invoke(receipts, 'retry', id, parent),
+    setMuted: (muted: boolean): Promise<void> => ipcRenderer.invoke(receipts, 'mute', muted),
+    onUpdated(callback: () => void): () => void {
+      const channel = 'agentCliAutoUpdate:receiptsChanged'
+      const listener = () => callback()
+      ipcRenderer.on(channel, listener)
+      return () => ipcRenderer.removeListener(channel, listener)
+    }
+  },
   getState: (): Promise<AgentCliAutoUpdateState> =>
     ipcRenderer.invoke('agentCliAutoUpdate:getState'),
   evaluate: (): Promise<void> => ipcRenderer.invoke('agentCliAutoUpdate:evaluate'),
