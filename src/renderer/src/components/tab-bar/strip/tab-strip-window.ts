@@ -9,6 +9,7 @@ import {
   TAB_STRIP_WINDOW_SLOT_PX,
   unmountedSlotWidth,
   unmountedSpanStride,
+  type LiveSlotWidth,
   type TabStripRange,
   type TabStripSegment,
   type TabWidthsMap
@@ -21,7 +22,7 @@ export {
   TAB_STRIP_WINDOW_MIN_TABS,
   TAB_STRIP_WINDOW_SLOT_PX
 }
-export type { TabStripRange, TabStripSegment }
+export type { LiveSlotWidth, TabStripRange, TabStripSegment }
 
 function sameRange(a: TabStripRange | null, b: TabStripRange | null): boolean {
   return a === b || (a !== null && b !== null && a.start === b.start && a.end === b.end)
@@ -31,6 +32,25 @@ function slotIdOf(strip: HTMLElement, target: EventTarget | null): string | null
   const slot =
     target instanceof Element ? target.closest<HTMLElement>('[data-tab-strip-slot]') : null
   return slot && strip.contains(slot) ? (slot.dataset.tabStripSlot ?? null) : null
+}
+
+/** Reads the resizing slot's id and live DOM width during a drag without persisting pointer moves. */
+export function readResizingTabStripSlot(
+  strip: HTMLElement
+): { id: string; width: number | null } | null {
+  const slot = strip.querySelector<HTMLElement>(':scope > [data-tab-strip-slot][data-tab-resizing]')
+  const id = slot?.dataset.tabStripSlot
+  if (!slot || !id) {
+    return null
+  }
+  const inlineWidth = slot.style.width.endsWith('px')
+    ? Number.parseFloat(slot.style.width)
+    : Number.NaN
+  const width =
+    Number.isFinite(inlineWidth) && inlineWidth > 0
+      ? inlineWidth
+      : slot.getBoundingClientRect().width
+  return { id, width: Number.isFinite(width) && width > 0 ? width : null }
 }
 
 export type TabStripWindowState = {
@@ -62,18 +82,22 @@ export function useTabStripWindowState(
       return
     }
     const update = (focusTarget: EventTarget | null = document.activeElement): void => {
+      const resizingSlot = readResizingTabStripSlot(el)
+      const resizingSlotId = resizingSlot?.id ?? null
+      const liveSlotWidth =
+        resizingSlot && resizingSlot.width !== null
+          ? { id: resizingSlot.id, width: resizingSlot.width }
+          : null
       const range = computeTabStripRange(
         count,
         el.scrollLeft,
         el.clientWidth,
         slotIds,
-        tabWidthsById
+        tabWidthsById,
+        liveSlotWidth
       )
       // Why read focus with the range: the first windowed render must already keep a focused tab (a rename) mounted.
       const focusedSlotId = slotIdOf(el, focusTarget)
-      const resizingSlotId =
-        el.querySelector<HTMLElement>(':scope > [data-tab-strip-slot][data-tab-resizing]')?.dataset
-          .tabStripSlot ?? null
       setState((previous) =>
         sameRange(previous.range, range) &&
         previous.focusedSlotId === focusedSlotId &&

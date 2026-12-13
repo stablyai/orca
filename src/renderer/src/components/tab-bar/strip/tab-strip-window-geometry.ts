@@ -11,6 +11,7 @@ const WINDOW_BLOCK = 16
 
 export type TabStripRange = { start: number; end: number }
 export type TabWidthsMap = Readonly<Record<string, number>>
+export type LiveSlotWidth = { id: string; width: number }
 
 export type TabStripSegment =
   | { kind: 'tabs'; start: number; end: number }
@@ -24,11 +25,18 @@ export function computeTabStripGapWidthPx(slotCount: number): number {
   return slotCount * TAB_STRIP_WINDOW_SLOT_PX + (slotCount - 1) * TAB_STRIP_GAP_PX
 }
 
-function hasCustomTabWidths(widths?: TabWidthsMap): widths is TabWidthsMap {
-  return Boolean(widths && Object.keys(widths).length > 0)
+function hasCustomTabWidths(widths?: TabWidthsMap, liveSlotWidth?: LiveSlotWidth | null): boolean {
+  return Boolean(liveSlotWidth || (widths && Object.keys(widths).length > 0))
 }
 
-export function unmountedSlotWidth(slotId: string | undefined, widths?: TabWidthsMap): number {
+export function unmountedSlotWidth(
+  slotId: string | undefined,
+  widths?: TabWidthsMap,
+  liveSlotWidth?: LiveSlotWidth | null
+): number {
+  if (slotId !== undefined && liveSlotWidth?.id === slotId) {
+    return liveSlotWidth.width
+  }
   return (slotId !== undefined ? widths?.[slotId] : undefined) ?? TAB_STRIP_WINDOW_SLOT_PX
 }
 
@@ -86,12 +94,13 @@ export function computeTabStripRange(
   scrollLeft: number,
   viewportWidth: number,
   slotIds?: readonly string[],
-  tabWidthsById?: TabWidthsMap
+  tabWidthsById?: TabWidthsMap,
+  liveSlotWidth?: LiveSlotWidth | null
 ): TabStripRange | null {
   if (count < TAB_STRIP_WINDOW_MIN_TABS) {
     return null
   }
-  if (!slotIds || !hasCustomTabWidths(tabWidthsById)) {
+  if (!slotIds || !hasCustomTabWidths(tabWidthsById, liveSlotWidth)) {
     const perView = Math.max(1, Math.ceil(viewportWidth / TAB_STRIP_WINDOW_STRIDE_PX))
     const first = Math.floor(
       Math.max(0, scrollLeft - TAB_STRIP_INSET_PX) / TAB_STRIP_WINDOW_STRIDE_PX
@@ -107,7 +116,7 @@ export function computeTabStripRange(
   let foundFirst = false
   let lastExclusive = count
   for (let index = 0; index < count; index++) {
-    const width = unmountedSlotWidth(slotIds[index], tabWidthsById)
+    const width = unmountedSlotWidth(slotIds[index], tabWidthsById, liveSlotWidth)
     if (!foundFirst && cursor + width > windowLeft) {
       firstIndex = index
       foundFirst = true

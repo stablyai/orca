@@ -8,6 +8,7 @@ import {
   buildTabStripSegments,
   computeTabStripGapWidthPx,
   computeTabStripRange,
+  readResizingTabStripSlot,
   revealFirstUnmountedTabStripSlot
 } from './tab-strip-window'
 
@@ -97,5 +98,43 @@ describe('tab-strip-window stride and reveal math', () => {
       TAB_STRIP_INSET_PX + (300 + 200 + 150 + 47 * TAB_PILL_MIN_WIDTH_PX) + 50 * TAB_STRIP_GAP_PX
     expect(strip.scrollLeft).toBe(expectedLeft - TAB_STRIP_INSET_PX)
     strip.remove()
+  })
+
+  it('overlays a live resizing draft width when computing the mounted range', () => {
+    const count = 120
+    const slotIds = Array.from({ length: count }, (_, index) => `tab-${index}`)
+    // Shrinking a persisted wide tab pulls following tabs into the mounted range before mouseup.
+    const wideRange = computeTabStripRange(count, 2200, 600, slotIds, { 'tab-20': 640 })
+    const shrunkRange = computeTabStripRange(
+      count,
+      2200,
+      600,
+      slotIds,
+      { 'tab-20': 640 },
+      { id: 'tab-20', width: 88 }
+    )
+    expect(wideRange).toEqual({ start: 16, end: 32 })
+    expect(shrunkRange).toEqual({ start: 16, end: 48 })
+
+    // Growing an unpersisted tab when tabWidthsById is empty bypasses the uniform-stride fast path.
+    expect(computeTabStripRange(count, 2200, 600, slotIds, {})).toEqual({ start: 16, end: 48 })
+    expect(
+      computeTabStripRange(count, 2200, 600, slotIds, {}, { id: 'tab-5', width: 640 })
+    ).toEqual({ start: 0, end: 32 })
+
+    const strip = document.createElement('div')
+    const slot = document.createElement('div')
+    slot.dataset.tabStripSlot = 'tab-20'
+    slot.dataset.tabResizing = ''
+    slot.style.width = '360px'
+    strip.appendChild(slot)
+    expect(readResizingTabStripSlot(strip)).toEqual({ id: 'tab-20', width: 360 })
+
+    slot.style.width = ''
+    slot.getBoundingClientRect = () => rect(0, 240)
+    expect(readResizingTabStripSlot(strip)).toEqual({ id: 'tab-20', width: 240 })
+
+    delete slot.dataset.tabResizing
+    expect(readResizingTabStripSlot(strip)).toBeNull()
   })
 })
