@@ -2941,6 +2941,7 @@
       "failedPolicy": "Dieses Update ist durch deine Update-Richtlinie nicht erlaubt.",
       "failedServerPolicy": "Die Richtlinie des Administrators dieses Servers lässt dieses Update nicht zu.",
       "failedVersionMismatch": "Das heruntergeladene Update hat sich vor der Installation geändert. Prüfe erneut, bevor du es noch einmal versuchst.",
+      "failedRuntimeChanged": "Orca wurde seit der letzten Prüfung neu gestartet. Prüfe erneut, bevor du es noch einmal versuchst.",
       "failedGone": "Der Computer bietet dieses Update nicht mehr an.",
       "failedDownload": "Der Download wurde unterbrochen.",
       "failedTimeout": "Der Computer antwortet nicht mehr auf Anfragen zum Update.",
@@ -4049,6 +4050,7 @@
       "showMoreHint": "Zeigt die ganze Nachricht an"
     },
     "queuedMessageCardRow": {
+      "automation": "Automatisierung",
       "images_one": "{{count}} Bild",
       "images_other": "{{count}} Bilder",
       "moreActions": "Weitere Aktionen",
@@ -6627,7 +6629,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Keine Nutzungsdaten von {{server}}",
-            "remoteOwnerNotConfigured": "Auf {{server}} nicht konfiguriert",
+            "remoteOwnerNotConfigured": "Nicht konfiguriert",
             "claudeUnknownOnHost": "Die Claude-Nutzung ist von {{server}} nicht verfügbar. Claude ist dort möglicherweise nicht angemeldet oder verwendet die Abrechnung per API-Schlüssel.",
             "remoteOwnerSignInSavedHere": "Die Anmeldung ist nur auf diesem Computer gespeichert.",
             "f8b8dbed85": "Nutzung nicht verfügbar",
@@ -6939,8 +6941,6 @@
       "folder": "Ordner",
       "copyPath": "Pfad kopieren",
       "pathCopied": "Pfad kopiert",
-      "tidyNightLine": "Jede Nacht nach 3 Uhr",
-      "tidyWeekLine": "Einmal pro Woche, nach 3 Uhr",
       "withAccess": "{{service}}: {{people}} mit Zugriff",
       "requests_one": "{{count}} Anfrage",
       "requests_other": "{{count}} Anfragen",
@@ -7549,12 +7549,8 @@
       "nowFailed": "Das Aufräumen konnte nicht gestartet werden. Versuche es erneut.",
       "undoSuperseded": "Das Gedächtnis hat sich seit diesem Aufräumen geändert und blieb deshalb unverändert.",
       "undoFailed": "Das Aufräumen konnte nicht rückgängig gemacht werden.",
-      "everyNight": "Jede Nacht",
-      "everyWeek": "Einmal pro Woche",
       "title": "Gedächtnispflege",
-      "on": "Gedächtnis nachts aufräumen",
       "turnedOff": "Ausgeschaltet, nachdem 10 Aufräumvorgänge in Folge fehlgeschlagen sind.",
-      "every": "Wie oft",
       "lastTidied": "Zuletzt aufgeräumt",
       "never": "Noch nicht",
       "tidying": "Wird aufgeräumt…",
@@ -7576,7 +7572,6 @@
       "summaryTitle": "Letztes Aufräumen",
       "undoStale": "Seitdem wurde erneut aufgeräumt. Prüfe den neueren Vorgang, bevor du das Aufräumen rückgängig machst.",
       "backToTidyUp": "Zurück zur Gedächtnispflege",
-      "footerShort": "Ändert nur Gedächtnisdateien. Nutzt den Tarif deines Agenten.",
       "undoNoteShort": "Setzt MEMORY.md auf den Stand vor diesem Aufräumen zurück."
     },
     "items": {
@@ -8765,7 +8760,9 @@
         "off": "Aus",
         "suggested": "Vorgeschlagen · {{when}}",
         "memoryIndex": "Sein Gedächtnisindex, mit den geteilten Notizen",
-        "flagIn": "{{flag}} in {{where}}"
+        "flagIn": "{{flag}} in {{where}}",
+        "files_one": "{{count}} Datei",
+        "files_other": "{{count}} Dateien"
       },
       "lines": "{{count}} Zeilen",
       "backToSharing": "Zurück zu „Teilen“",

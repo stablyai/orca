@@ -27,7 +27,9 @@ export function SkillSetupRow({
         </div>
         {actions}
       </div>
-      {error ? <p className="mt-1 text-settings-detail text-destructive">{error}</p> : null}
+      {error ? (
+        <p className="mt-1 text-settings-detail text-destructive wrap-anywhere">{error}</p>
+      ) : null}
       {children}
     </div>
   )

@@ -11,6 +11,7 @@ import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { editorRowHost } from '../../../../shared/workspace-session/session-tab-file-host'
+import { editorTabFileName } from '../../../../shared/workspace-layout/editor-tabs/editor-tab-file-name'
 import {
   editorTabNamesFile,
   sameEditorFile
@@ -54,7 +55,7 @@ function editorTab(
   const activeFileId = session.activeFileIdByWorktree?.[worktreeId]
   const common = {
     id: listedTabId(unifiedTab, file),
-    title: file.relativePath.split(/[\\/]/).pop() || file.relativePath || 'File',
+    title: editorTabFileName(file.relativePath, file.filePath) || 'File',
     filePath: file.filePath,
     relativePath: file.relativePath,
     isDirty: file.dirtyDraftContent !== undefined,

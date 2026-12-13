@@ -287,6 +287,8 @@ export function useSourceControlActionModel({
     ]
   )
   return {
+    // The eligibility the dropdown's Create item reflects, so its click follows the same blocker.
+    createReviewEligibility,
     hasPartiallyStagedChanges,
     primaryAction,
     createPrHeaderAction,

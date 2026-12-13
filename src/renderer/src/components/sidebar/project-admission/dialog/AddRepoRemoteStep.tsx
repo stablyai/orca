@@ -188,7 +188,9 @@ export function RemoteStep({
           </div>
         </div>
 
-        {remoteError ? <p className="text-[11px] text-destructive">{remoteError}</p> : null}
+        {remoteError ? (
+          <p className="text-[11px] text-destructive [overflow-wrap:anywhere]">{remoteError}</p>
+        ) : null}
 
         <Button
           onClick={onAdd}

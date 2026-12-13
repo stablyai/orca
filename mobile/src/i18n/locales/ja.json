@@ -2937,6 +2937,7 @@
       "failedPolicy": "この更新は更新ポリシーで許可されていません。",
       "failedServerPolicy": "このサーバーの管理者が設定したポリシーにより、この更新は許可されていません。",
       "failedVersionMismatch": "ダウンロードした更新がインストール前に変更されました。再試行する前にもう一度確認してください。",
+      "failedRuntimeChanged": "確認後に Orca が再起動しました。再試行する前にもう一度確認してください。",
       "failedGone": "コンピュータはこのアップデートを提供しなくなりました。",
       "failedDownload": "ダウンロードが中断されました。",
       "failedTimeout": "更新について、コンピュータからの応答がなくなりました。",
@@ -4045,6 +4046,7 @@
       "showMoreHint": "メッセージ全体を表示します。"
     },
     "queuedMessageCardRow": {
+      "automation": "オートメーション",
       "images_one": "画像 {{count}} 枚",
       "images_other": "画像 {{count}} 枚",
       "moreActions": "その他の操作",
@@ -6623,7 +6625,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "{{server}} から使用状況なし",
-            "remoteOwnerNotConfigured": "{{server}} では未構成",
+            "remoteOwnerNotConfigured": "未設定",
             "claudeUnknownOnHost": "{{server}} から Claude の使用状況を取得できません。そこでサインインしていないか、API キー課金を使用している可能性があります。",
             "remoteOwnerSignInSavedHere": "サインイン情報はこのコンピュータにのみ保存されています。",
             "f8b8dbed85": "使用量を取得できません",
@@ -6935,8 +6937,6 @@
       "folder": "フォルダー",
       "copyPath": "パスをコピー",
       "pathCopied": "パスをコピーしました",
-      "tidyNightLine": "毎晩 3 時以降",
-      "tidyWeekLine": "週 1 回、3 時以降",
       "withAccess": "{{service}}: アクセスできる人 {{people}}",
       "requests_one": "リクエスト {{count}} 件",
       "requests_other": "リクエスト {{count}} 件",
@@ -7545,12 +7545,8 @@
       "nowFailed": "整理を開始できませんでした。もう一度お試しください。",
       "undoSuperseded": "この整理の後にメモリーが変更されたため、そのままにしました。",
       "undoFailed": "整理を元に戻せませんでした。",
-      "everyNight": "毎晩",
-      "everyWeek": "週 1 回",
       "title": "メモリーのメンテナンス",
-      "on": "夜間にメモリーを整理",
       "turnedOff": "整理が 10 回連続で失敗したため、オフにしました。",
-      "every": "頻度",
       "lastTidied": "前回の整理",
       "never": "まだ",
       "tidying": "整理中…",
@@ -7568,7 +7564,6 @@
       "summaryTitle": "前回の整理",
       "undoStale": "この整理の後に別の整理が実行されました。元に戻す前に、そちらを確認してください。",
       "backToTidyUp": "メモリーのメンテナンスに戻る",
-      "footerShort": "メモリーファイルのみを変更します。Agent のプランを使います。",
       "undoNoteShort": "MEMORY.md をこの整理の前の状態に戻します。",
       "merged_one": "重複する {{count}} 行を統合しました",
       "filed_one": "{{count}} 行を memory/{{topic}}.md に整理しました",
@@ -8761,7 +8756,9 @@
         "off": "オフ",
         "suggested": "提案 · {{when}}",
         "memoryIndex": "メモリーのインデックス（共有メモを含む）",
-        "flagIn": "{{flag}}: {{where}}"
+        "flagIn": "{{flag}}: {{where}}",
+        "files_one": "{{count}} 個のファイル",
+        "files_other": "{{count}} 個のファイル"
       },
       "lines": "{{count}} 行",
       "backToSharing": "共有に戻る",

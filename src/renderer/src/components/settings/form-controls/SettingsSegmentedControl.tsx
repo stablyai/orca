@@ -138,6 +138,7 @@ export function SettingsSegmentedControl<T extends string | number>({
                   ? 'px-2.5 py-0.5 text-xs'
                   : 'px-3 py-1 text-sm',
               equalWidth && 'flex-1',
+              active && opt.disabled && 'cursor-not-allowed',
               active
                 ? 'bg-accent font-medium text-accent-foreground'
                 : opt.disabled
