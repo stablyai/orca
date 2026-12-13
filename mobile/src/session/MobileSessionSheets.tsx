@@ -101,6 +101,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
             : getRepoIdFromWorktreeId(worktreeId) || null
         }
         repoName={worktreeName || null}
+        executionHostId={controller.worktreeHostId}
         agentPromptMaxLength={controller.quickCommandAgentPromptMaxLength}
         onLaunch={launchQuickCommand}
       />
@@ -118,8 +119,12 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         // Why: files.createFile resolves a real worktree on the host; the floating sentinel has none.
         canCreateMarkdownNote={!isFloatingWorkspaceRoute && onPairedHost}
         onClose={() => setShowCreateTabDrawer(false)}
-        onCreateAgent={(agent, nativeChatDefault) =>
-          void handleCreateTerminal(agent, undefined, nativeChatDefault)
+        onCreateAgent={(option) =>
+          void handleCreateTerminal(
+            option.agent,
+            option.terminalView ? { terminalView: true } : undefined,
+            option.nativeChatDefault
+          )
         }
         terminalShells={terminalShells}
         onCreateTerminal={(shell) =>

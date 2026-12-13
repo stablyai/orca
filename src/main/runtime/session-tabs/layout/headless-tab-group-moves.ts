@@ -12,6 +12,8 @@ import {
 } from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
 import { randomUUID } from 'node:crypto'
 import { withSelectedTabs } from './headless-tab-group-selection'
+import { clearAppendToGroup } from '../../session-lifecycle/projection/mobile-session-tab-merge'
+import { savedTabGroupsFromLive } from './headless-chat-tab-group-ids'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { RuntimeMobileSessionTabOrder } from './mobile-session-tab-order'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
@@ -71,7 +73,7 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
       publicationEpoch: `headless:${Date.now().toString(36)}`,
       snapshotVersion: snapshot.snapshotVersion + 1,
       tabGroups: nextGroups,
-      tabs: nextTabs
+      tabs: clearAppendToGroup(nextTabs, () => new Set(tabOrder))
     })
     this.persistHeadlessTabGroups(worktreeId, nextGroups, snapshot.tabGroupLayout)
     // Storing can place a bot's Home; publish what was stored.
@@ -111,7 +113,8 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
       snapshotVersion: snapshot.snapshotVersion + 1,
       activeGroupId: split.newGroupId,
       tabGroups: groups,
-      tabGroupLayout: split.layout
+      tabGroupLayout: split.layout,
+      tabs: clearAppendToGroup(snapshot.tabs, () => new Set([hostTabId]))
     })
     this.persistHeadlessTabGroups(worktreeId, groups, split.layout)
     this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
@@ -148,7 +151,8 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
       snapshotVersion: snapshot.snapshotVersion + 1,
       activeGroupId: move.targetGroupId,
       tabGroups: groups,
-      tabGroupLayout: layout
+      tabGroupLayout: layout,
+      tabs: clearAppendToGroup(snapshot.tabs, () => new Set([hostTabId]))
     })
     this.persistHeadlessTabGroups(worktreeId, groups, layout)
     this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
@@ -179,10 +183,11 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
     if (!session || !this.store?.setWorkspaceSession) {
       return
     }
-    const groupIdByTabId = new Map(
-      groups.flatMap((group) => group.tabOrder.map((tabId) => [tabId, group.id] as const))
-    )
     const entries = session.unifiedTabs?.[worktreeId]
+    const savedGroups = savedTabGroupsFromLive(worktreeId, groups, entries)
+    const groupIdByTabId = new Map(
+      savedGroups.flatMap((group) => group.tabOrder.map((tabId) => [tabId, group.id] as const))
+    )
     // The Store orders the rows by these groups on write.
     this.setWorkspaceSessionForWorktree(worktreeId, {
       ...session,
@@ -199,13 +204,7 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
         : {}),
       tabGroups: {
         ...session.tabGroups,
-        [worktreeId]: groups.map((group) => ({
-          id: group.id,
-          worktreeId,
-          activeTabId: group.activeTabId,
-          tabOrder: [...group.tabOrder],
-          ...(group.recentTabIds ? { recentTabIds: [...group.recentTabIds] } : {})
-        }))
+        [worktreeId]: savedGroups
       },
       ...(layout ? { tabGroupLayouts: { ...session.tabGroupLayouts, [worktreeId]: layout } } : {})
     })

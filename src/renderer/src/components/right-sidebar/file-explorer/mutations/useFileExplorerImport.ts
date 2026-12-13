@@ -1,3 +1,4 @@
+import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -19,6 +20,7 @@ import {
   type FileExplorerOperationGuard
 } from '../navigation/file-explorer-operation-owner'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { dropFileExplorerHistoryThrough, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
 
 export const FILE_EXPLORER_DROP_DIR_ATTRIBUTE = 'data-file-explorer-drop-dir'
 
@@ -38,6 +40,7 @@ type FileExplorerDropDestination =
       worktreePath: string
       destinationDir: string
       guard: FileExplorerOperationGuard
+      historyMark: number
     }
   | { error: unknown }
 
@@ -65,8 +68,13 @@ export function useFileExplorerImport({
     shownRef.current = { worktreeId, displayRootPath }
   }, [worktreeId, displayRootPath])
   const resolveDropDir = (event: DragEvent): string | null => {
-    // Hidden/search files views have no worktreePath.
-    if (!worktreeId || !worktreePath || !displayRootPath) {
+    // Hidden/search files views have no worktreePath; a read-only folder takes no files.
+    if (
+      !worktreeId ||
+      !worktreePath ||
+      !displayRootPath ||
+      fileExplorerOwnerReadOnly(operationOwner)
+    ) {
       return null
     }
     const dir = readDropDir(rootRef.current, event.target) ?? displayRootPath
@@ -84,7 +92,8 @@ export function useFileExplorerImport({
       }
       try {
         const guard = captureFileExplorerOperationGuard(worktreeId, operationOwner)
-        return { worktreeId, worktreePath, destinationDir, guard }
+        const historyMark = getFileExplorerHistoryMark()
+        return { worktreeId, worktreePath, destinationDir, guard, historyMark }
       } catch (error) {
         return { error }
       }
@@ -133,10 +142,14 @@ export function useFileExplorerImport({
               { assertCurrent: guard.assertCurrent }
             )
 
+            const imported = results.filter((r) => r.status === 'imported')
+            if (imported.length > 0) {
+              dropFileExplorerHistoryThrough(destination.historyMark)
+            }
+
             await refreshDir(destinationDir)
 
             // Select the first import without full reveal; watcher refreshes could otherwise move the viewport away from the drop.
-            const imported = results.filter((r) => r.status === 'imported')
             const skipped = results.filter((r) => r.status === 'skipped')
             const failed = results.filter((r) => r.status === 'failed')
 

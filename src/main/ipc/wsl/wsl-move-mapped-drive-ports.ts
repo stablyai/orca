@@ -9,12 +9,13 @@ import {
   readWslMappedDriveShareNow,
   wslMappedDriveMatches
 } from '../../wsl/filesystem/wsl-mapped-drive-share'
+import { isWslDistroRunning } from '../../wsl/discovery/wsl-background-distro-gate'
 import { wslMappedDriveLastKnownShare } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import type { WslMoveInUseCheck } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 
 export function wslMoveMappedDrivePorts(): Pick<
   WslMoveDriverDeps,
-  'driveShares' | 'windowsGitVerdict'
+  'driveShares' | 'windowsGitVerdict' | 'isDistroRunning'
 > {
   return process.platform === 'win32'
     ? {
@@ -22,7 +23,8 @@ export function wslMoveMappedDrivePorts(): Pick<
           classify: (letter) => classifyWslMappedDrive(letter),
           readNow: (letter) => readWslMappedDriveShareNow(letter)
         },
-        windowsGitVerdict: windowsGitWorktreeVerdict
+        windowsGitVerdict: windowsGitWorktreeVerdict,
+        isDistroRunning: (distro) => isWslDistroRunning(distro)
       }
     : {}
 }

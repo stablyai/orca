@@ -86,7 +86,8 @@ export function antigravityDiscoveries(
           limit,
           keepScopeFiles,
           issues,
-          options.signal
+          options.signal,
+          options.statCache
         )
       )
       .then((discovery) => completeAntigravityTranscriptPairs(discovery, issues))

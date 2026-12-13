@@ -7,12 +7,16 @@ import type { AiVaultScope } from '../contracts/ai-vault-types'
 import type { Worktree } from '../../worktree/types'
 import { splitWorktreeIdForFilesystem } from '../../worktree/id'
 import { toAiVaultProjectKey } from './ai-vault-project-key'
+import { aiVaultWorkspaceScopeRoot } from './ai-vault-workspace-scope-root'
 
 /** The setup facts a project scope reads; clients without the full projection pass just these. */
 type ScopeProjectSetup = Pick<ProjectHostSetup, 'projectId' | 'repoId' | 'path'>
 
 export function deriveAiVaultWorkspaceScopePaths(
-  activeWorktree: Pick<Worktree, 'id' | 'path' | 'priorWorktreeIds' | 'repoId'> | null,
+  activeWorktree: Pick<
+    Worktree,
+    'id' | 'path' | 'priorWorktreeIds' | 'repoId' | 'taskFolderRoot'
+  > | null,
   liveWorktrees: readonly Pick<Worktree, 'id' | 'path' | 'repoId'>[] = []
 ): string[] {
   if (!activeWorktree) {
@@ -23,11 +27,11 @@ export function deriveAiVaultWorkspaceScopePaths(
 }
 
 function collectWorkspaceScopePaths(
-  activeWorktree: Pick<Worktree, 'id' | 'path' | 'priorWorktreeIds' | 'repoId'>,
+  activeWorktree: Pick<Worktree, 'id' | 'path' | 'priorWorktreeIds' | 'repoId' | 'taskFolderRoot'>,
   liveWorktrees: readonly Pick<Worktree, 'id' | 'path' | 'repoId'>[]
 ): ScopePathAccumulator {
   const accumulator = createScopePathAccumulator()
-  addAiVaultWorkspaceScopePath(accumulator, activeWorktree.path)
+  addAiVaultWorkspaceScopePath(accumulator, aiVaultWorkspaceScopeRoot(activeWorktree))
 
   const priorWorktreeIds = activeWorktree.priorWorktreeIds ?? []
   // Built once instead of rescanning every live worktree per prior id.
@@ -52,9 +56,12 @@ function collectWorkspaceScopePaths(
 export function deriveAiVaultScopeSessionPaths(
   activeWorktree: Pick<
     Worktree,
-    'id' | 'path' | 'priorWorktreeIds' | 'projectId' | 'repoId'
+    'id' | 'path' | 'priorWorktreeIds' | 'projectId' | 'repoId' | 'taskFolderRoot'
   > | null,
-  liveWorktrees: readonly Pick<Worktree, 'id' | 'path' | 'projectId' | 'repoId'>[] = [],
+  liveWorktrees: readonly Pick<
+    Worktree,
+    'id' | 'path' | 'projectId' | 'repoId' | 'taskFolderRoot'
+  >[] = [],
   options: {
     scope?: AiVaultScope
     activeProjectKey?: string | null
@@ -78,7 +85,7 @@ export function deriveAiVaultScopeSessionPaths(
         (setup) => worktreeProjectKey(setup, setup) === options.activeProjectKey
       )
     ) {
-      addAiVaultWorkspaceScopePath(accumulator, worktree.path)
+      addAiVaultWorkspaceScopePath(accumulator, aiVaultWorkspaceScopeRoot(worktree))
     }
   }
   for (const setup of options.projectHostSetupProjection?.setups ?? []) {

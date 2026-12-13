@@ -16,7 +16,10 @@ import {
 } from './browser-cookie-clear-store'
 import { withCookieMutationLock } from './mutation/cookie-mutation-lock'
 import type { CookieClearIdentity } from './storage/cookie-store-contracts'
-import { isNonTransplantableCookieDomain } from './policy/cookie-import-exclusions'
+import {
+  isGoogleSourceBoundCookie,
+  isNonTransplantableCookieDomain
+} from './policy/cookie-import-exclusions'
 import { normalizeCookieDomain } from './policy/cookie-domain-normalization'
 import { readJsonCookiePartition } from './sources/browser-cookie-source-partition'
 
@@ -51,7 +54,10 @@ export function planBrowserPartitionCookieCopy(
       counts.rejected += 1
       continue
     }
-    if (!options.sameJar && isNonTransplantableCookieDomain(host)) {
+    if (
+      !options.sameJar &&
+      (isGoogleSourceBoundCookie(cookie.name, host) || isNonTransplantableCookieDomain(host))
+    ) {
       counts.skippedSourceBound += 1
       continue
     }

@@ -208,15 +208,17 @@ export function codexStructuredLaunchPart(
         : null
     // Codex saves a thread at its first turn; one that exchanged a turn lost its history, not nothing.
     // Turns written since this thread's creation fence ran on it, even before Codex echoed the send.
+    // Tool-free ephemeral threads are never saved to disk, so a cold retry always replaces them.
     const supersedeIfUnsaved =
       resumeThreadId !== null &&
       head?.origin === 'created' &&
-      (await nothingExchangedOn(
-        deps.savedSession,
-        record.sessionId,
-        resumeThreadId,
-        head.mintedAtFence
-      ))
+      (basis.toolFree ||
+        (await nothingExchangedOn(
+          deps.savedSession,
+          record.sessionId,
+          resumeThreadId,
+          head.mintedAtFence
+        )))
     return {
       launch: {
         command,
@@ -248,7 +250,8 @@ export function codexStructuredLaunchPart(
             }
           : {}),
         ...(threadConfig ? { threadConfig } : {}),
-        ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {})
+        ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {}),
+        ...(basis.toolFree ? { ephemeral: true as const } : {})
       },
       env: withNativeChatVisualsEnv(
         withSessionMcpToolsEnv(

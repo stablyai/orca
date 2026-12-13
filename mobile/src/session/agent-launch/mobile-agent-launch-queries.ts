@@ -1,5 +1,10 @@
 import { useMemo } from 'react'
 import { useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
+import {
+  hostRepoCatalogQuery,
+  NO_HOST_LIST_INPUT,
+  type HostRepoCatalog
+} from '../../host-screen/catalog/host-list-queries'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
@@ -8,9 +13,11 @@ import {
   type HostQueryParams,
   type HostQueryTarget
 } from '../../query/host-query-key'
-import { hostReadClient } from '../../query/host-read-client'
+import { findFreshHostQuery, hostReadClient } from '../../query/host-read-client'
+import { invalidateHostSettingsCache, readHostSettingsReply } from '../../query/host-settings-query'
 import { useHostSettingsChangeSignal } from '../../query/settings-change-signal'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { isSyntheticWorkspaceRoute } from '../synthetic-workspace-route'
 import {
   newTabSettingsRead,
   requestServerAgentPolicy,
@@ -35,14 +42,16 @@ async function detectAgents(
   client: RpcClient,
   target: HostQueryTarget,
   input: DetectionInput,
-  refresh?: MobileAgentRefresh
+  refresh?: MobileAgentRefresh,
+  cachedRepos?: HostRepoCatalog['catalog']
 ): Promise<MobileDetectedAgents> {
   try {
     const detected = await loadMobileDetectedAgents({
       client,
       worktreeId: target.worktree ?? '',
       hostRefusesOtherRuntime: input.refusesOtherRuntime,
-      refresh
+      refresh,
+      cachedRepos
     })
     return { kind: 'detected', ...detected }
   } catch (error) {
@@ -88,7 +97,7 @@ const newTabSettingsQuery = defineHostQuery({
   signal: { events: ['settingsChanged'] },
   fetch: async (client, _target, _input: typeof NO_INPUT) => {
     const [response, readServerPolicy] = await Promise.all([
-      newTabSettingsRead.request(client),
+      readHostSettingsReply(client),
       requestServerAgentPolicy(client)
     ])
     const readSettings = newTabSettingsRead.interpret(response)
@@ -100,8 +109,10 @@ const newTabSettingsQuery = defineHostQuery({
 export function reloadNewTabSettings(
   queryClient: QueryClient,
   hostId: string,
-  exec: HostQueryTarget['exec']
+  exec: HostQueryTarget['exec'],
+  client?: RpcClient | null
 ): void {
+  invalidateHostSettingsCache(client)
   void queryClient.invalidateQueries(
     { queryKey: hostQueryKey(hostId, newTabSettingsQuery.family, { exec }, NO_INPUT), exact: true },
     { cancelRefetch: false }
@@ -140,7 +151,32 @@ export function useMobileAgentLaunchQueries(args: {
   const observed = (family: string, queryTarget: HostQueryTarget, params: HostQueryParams) =>
     observeLoaded ||
     queryClient.getQueryData(hostQueryKey(hostId, family, queryTarget, params)) === undefined
-  const detection = useHostQuery(detectedAgentsQuery, { hostId, client }, target, input, {
+  const detectionQuery = useMemo(
+    () => ({
+      ...detectedAgentsQuery,
+      fetch: async (rc: RpcClient, qt: HostQueryTarget, qi: DetectionInput) => {
+        // Folder and floating detection never uses the cached repo rows.
+        if (!qt.worktree || isSyntheticWorkspaceRoute(qt.worktree)) {
+          return detectAgents(rc, qt, qi)
+        }
+        const { entry, freshData } = findFreshHostQuery<HostRepoCatalog>(
+          queryClient,
+          hostQueryKey(hostId, hostRepoCatalogQuery.family, { exec: qt.exec }, NO_HOST_LIST_INPUT)
+        )
+        const repos =
+          freshData?.catalog ??
+          (entry?.state.fetchStatus === 'fetching'
+            ? await entry.promise?.then(
+                (r) => r?.catalog,
+                () => undefined
+              )
+            : undefined)
+        return detectAgents(rc, qt, qi, undefined, repos)
+      }
+    }),
+    [queryClient, hostId]
+  )
+  const detection = useHostQuery(detectionQuery, { hostId, client }, target, input, {
     enabled,
     subscribed: observed(detectedAgentsQuery.family, target, input)
   })

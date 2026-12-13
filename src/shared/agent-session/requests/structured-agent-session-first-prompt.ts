@@ -1,6 +1,7 @@
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { connectorMessageShownBlocks } from '../../connector-asker-prompt'
+import { antigravityUserDisplayText } from '../view/messages/antigravity-orca-context-prefix'
 import { isStructuredAgentSessionCommandEntry } from './structured-agent-session-command-entry'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { splitBotMentions } from '../../bots/bot-mention-context'
@@ -28,7 +29,14 @@ export function firstStructuredAgentSessionPrompt(
       continue
     }
     let prompt = ''
-    const blocks = connectorMessageShownBlocks(body)
+    const agyUser = antigravityUserDisplayText(item)
+    if (agyUser === null) {
+      continue
+    }
+    const blocks =
+      agyUser !== undefined
+        ? [{ type: 'text' as const, text: agyUser }]
+        : connectorMessageShownBlocks(body)
     const imageCount = blocks.filter((block) => block.type === 'image-ref').length
     for (const block of blocks) {
       if (block.type === 'text') {

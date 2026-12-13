@@ -30,7 +30,7 @@ type CloseForceArgs = { to: 'done' | 'canceled'; note?: string; reason?: string;
 
 export function assertBotItemCloseForceArgs({ to, note, reason, force }: CloseForceArgs): void {
   if (to === 'canceled' && !reason?.trim()) {
-    throw new BotItemError('invalid_argument', 'Canceling needs a reason: --reason "..."')
+    throw new BotItemError('invalid_argument', "Canceling needs a reason: --reason '...'")
   }
   if (to === 'done' && reason !== undefined && !force) {
     throw new BotItemError('invalid_argument', '--reason goes with --force; otherwise use --note.')
@@ -38,7 +38,7 @@ export function assertBotItemCloseForceArgs({ to, note, reason, force }: CloseFo
   if (to === 'done' && force && !reason?.trim() && !note?.trim()) {
     throw new BotItemError(
       'invalid_argument',
-      'Closing with --force needs a reason: --force --reason "..."'
+      "Closing with --force needs a reason: --force --reason '...'"
     )
   }
 }
@@ -98,6 +98,8 @@ export type BotItemAddInput = {
   uid?: string
   /** Made by another bot, or another chat of this one, through a bot request. */
   madeBy?: BotItemMadeBy
+  /** The teammates it is for, by Orca account (`botItemPeopleOfChat`); null or absent: the owner's. */
+  actsForAccounts?: readonly string[] | null
   title: string
   description?: string
   doneMeans?: string
@@ -107,6 +109,20 @@ export type BotItemAddInput = {
   startedIn?: string
   /** Whom the adding turn acted for, when its read was firm; a close keeps it (see `madeActsFor`). */
   actsFor?: readonly BotRequestAsker[]
+}
+
+/** A chat's async question (its journal row) that a bot's item ask carries. */
+export type BotItemChatQuestion = { sessionId: string; itemId: string }
+
+export function isBotItemChatQuestion(value: unknown): value is BotItemChatQuestion {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'sessionId' in value &&
+    typeof value.sessionId === 'string' &&
+    'itemId' in value &&
+    typeof value.itemId === 'string'
+  )
 }
 
 export type BotItemSetInput = {
@@ -130,6 +146,9 @@ export type BotItemSetInput = {
   /** Set by the host, never a client: the chat whose conversation's turn asked `ask`, so the
    *  owner's answer goes back to that conversation. */
   askedInConversation?: string
+  /** Set by the host, never a client: the asking chat's open async question, which the owner's
+   *  answer to this ask (or to a later ask replacing it) settles in that chat. */
+  chatQuestion?: BotItemChatQuestion
   /** Set by the host, never a client: whom the chat that closes the item acts for, kept on the
    *  close so the journal says whose work it was. */
   closedFor?: readonly BotRequestAsker[]

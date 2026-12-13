@@ -3,19 +3,27 @@ import { Text, View } from 'react-native'
 import { MessageSquareMore } from 'lucide-react-native'
 import type { NativeChatAskRowSubject } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-row'
 import { nativeChatAskRowCopy } from './native-chat-ask-row-copy'
-import { MobileNativeChatPromptCardStateContext } from './mobile-native-chat-prompt-card-state'
+import {
+  matchesMobileNativeChatPromptCard,
+  MobileNativeChatPromptCardStateContext,
+  type MobileNativeChatPromptRowTarget
+} from './mobile-native-chat-prompt-card-state'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { scaledType } from './mobile-native-chat-message-styles'
 import { MobileNativeChatQuestionText } from '../message-content/MobileNativeChatQuestionText'
-import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
+import {
+  EVENT_GLYPH_SIZE,
+  MobileNativeChatEventName,
+  MobileNativeChatEventRow
+} from './MobileNativeChatEventRow'
 
 /** The chat's ask mark, shared by its asked and answered lines. */
 export function MobileNativeChatAskMark(): React.JSX.Element {
   const colors = useMobileColors()
-  return <MessageSquareMore size={14} color={colors.textMuted} strokeWidth={2} />
+  return <MessageSquareMore size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />
 }
 
 type AwaitingInputRowProps = {
@@ -28,6 +36,8 @@ type AwaitingInputRowProps = {
   /** False when the open answer card shows the question; the line still opens to it. */
   headline?: boolean
   disclosureKey?: string
+  /** Which prompt card owns this pending row; unmatched rows stay disclosed in the transcript. */
+  promptTarget?: MobileNativeChatPromptRowTarget
 }
 
 /** An ask as one status line, as the desktop's: "Asked:" or "Awaiting user input:" and the question,
@@ -42,12 +52,13 @@ export function MobileNativeChatAwaitingInputRow(
 // The card says it all while it shows; folded, the line is what tells you it still waits.
 function PendingAskRow(props: AwaitingInputRowProps): React.JSX.Element | null {
   const cardState = useContext(MobileNativeChatPromptCardStateContext)
+  const matchedPhase = matchesMobileNativeChatPromptCard(cardState, props.promptTarget)
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  if (cardState === 'shown') {
+  if (matchedPhase === 'shown') {
     return null
   }
-  if (cardState === 'folded') {
+  if (matchedPhase === 'folded') {
     const waiting = nativeChatAskRowCopy(t).waitingForYou
     return (
       <View accessibilityLiveRegion="polite">

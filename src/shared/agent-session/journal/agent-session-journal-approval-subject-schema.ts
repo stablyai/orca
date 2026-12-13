@@ -16,3 +16,11 @@ export const AGENT_JOURNAL_APPROVAL_SUBJECT_KINDS = knownTags(KnownApprovalSubje
 /** Open like blocks; a subject this build cannot draw is never approvable here
  *  (agent-session-approval-subject.ts). */
 export const AgentJournalApprovalSubjectSchema = openDiscriminatedUnion(KnownApprovalSubject)
+
+export const AgentJournalApprovalMatchedAskRuleSchema = lazyZodSchema(() =>
+  z.object({
+    source: z.string(),
+    toolName: z.string(),
+    ruleContent: z.string().optional()
+  })
+)

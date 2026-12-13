@@ -1,5 +1,19 @@
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { describeRemovalFailure } from './host-tree-removal-failure'
+import { CheckoutIdentityRefusal } from '../../shared/worktree/removal/removal'
+import {
+  formatBlockingDirectoryProcesses,
+  parseLsofCwdOutput
+} from './blocking-directory-processes'
+import { removeUnregisteredHostCheckout } from './host-tree-removal'
+import {
+  describeRemovalFailure,
+  describeRemovalFailureWithProcesses
+} from './host-tree-removal-failure'
 
 const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
 const onPlatform = (value: NodeJS.Platform) => Object.defineProperty(process, 'platform', { value })
@@ -36,4 +50,68 @@ describe('describeRemovalFailure', () => {
       'C:\\w\\sub\\x.pyc could not be deleted; it may be read-only or open in another program. Close any program using it and delete again.'
     )
   })
+})
+
+describe('blocking-directory-processes and markerless ENOTEMPTY reporting', () => {
+  it('parses macOS lsof cwd output while filtering sibling prefixes and self PID', () => {
+    const sample =
+      'p100\ncnode\nn/ws/wt\np101\ncvite\nn/ws/wt/packages/app\np102\ncnode\nn/ws/wt-other\np999\ncorca\nn/ws/wt\np103\ncesbuild\nn/ws/wt/dist\np104\nctsc\nn/ws/wt'
+    const parsed = parseLsofCwdOutput(sample, ['/ws/wt/'], 999)
+    expect(parsed).toEqual([
+      { pid: 100, name: 'node' },
+      { pid: 101, name: 'vite' },
+      { pid: 103, name: 'esbuild' },
+      { pid: 104, name: 'tsc' }
+    ])
+    expect(formatBlockingDirectoryProcesses(parsed)).toBe(
+      'node (pid 100), vite (pid 101), esbuild (pid 103), and 1 more'
+    )
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'reports markerless ENOTEMPTY honestly, preserves generic ENOTEMPTY, and names live Linux cwd holders',
+    async () => {
+      const generic = await describeRemovalFailureWithProcesses(
+        Object.assign(new Error('ENOTEMPTY'), { code: 'ENOTEMPTY', path: '/non-wt/profile' }),
+        '/non-wt/profile'
+      )
+      expect(generic).toMatchObject({ code: 'ENOTEMPTY', path: '/non-wt/profile' })
+      expect(generic instanceof Error ? generic.message : '').not.toContain('Git worktree')
+
+      const scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-enotempty-')))
+      const leftover = join(scratch, 'wt')
+      await mkdir(join(leftover, 'sub'), { recursive: true })
+      await writeFile(join(leftover, 'sub', 'vite.tmp'), 'busy\n')
+      const holder =
+        process.platform === 'linux'
+          ? spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], {
+              cwd: join(leftover, 'sub'),
+              stdio: 'ignore'
+            })
+          : null
+      try {
+        const opts = { forbidAnyMarker: true, requireMarker: true }
+        const error = await removeUnregisteredHostCheckout(leftover, undefined, opts).catch(
+          (err: unknown) => err
+        )
+        expect(error).toBeInstanceOf(Error)
+        expect(error).not.toBeInstanceOf(CheckoutIdentityRefusal)
+        const message = error instanceof Error ? error.message : ''
+        expect(message).not.toContain('A different checkout is now at')
+        expect(message).toContain(`${leftover} is no longer a Git worktree and files remain`)
+        if (holder?.pid) {
+          expect(message).toContain('Processes still running in this folder:')
+          expect(message).toContain(`(pid ${holder.pid})`)
+          expect(message).not.toContain(`MainThread (pid ${holder.pid})`)
+        }
+        expect(existsSync(join(leftover, 'sub', 'vite.tmp'))).toBe(true)
+        await expect(
+          removeUnregisteredHostCheckout(leftover, undefined, { ...opts, expectedRoot: '0:0' })
+        ).rejects.toBeInstanceOf(CheckoutIdentityRefusal)
+      } finally {
+        holder?.kill('SIGKILL')
+        await rm(scratch, { recursive: true, force: true })
+      }
+    }
+  )
 })

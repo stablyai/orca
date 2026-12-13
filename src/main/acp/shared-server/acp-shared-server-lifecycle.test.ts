@@ -9,6 +9,7 @@ import type { ProviderProcessLaunch } from '../../provider-process/provider-proc
 import { ACP_PROTOCOL_VERSION } from '../generated/acp-protocol.generated'
 import { deliverAntigravityInstructions } from '../launch/acp-instructions'
 import { AcpScriptedAgent, deferred } from '../process/testing/acp-scripted-agent.test-support'
+import { MAX_PAUSED_QUEUE_BYTES } from './acp-shared-server-lease-state'
 import { AcpSharedServerPool, closeAdapterWithSharedServers } from './acp-shared-server-pool'
 import type { AcpSharedServerProcess } from './acp-shared-server-types'
 
@@ -243,7 +244,7 @@ describe('AcpSharedServerPool wire ordering and retirement lifecycle', () => {
     expect(closedFreshCount).toBe(1)
     expect(closedIds.filter((id) => id === 'stale-refused')).toHaveLength(2)
 
-    // 4. UTF-8 multi-byte accounting enforces 4 MiB byte cap even when UTF-16 .length is < 4M.
+    // 4. UTF-8 multi-byte accounting enforces paused byte cap even when UTF-16 .length is below it.
     let utf8Overflow: Error | undefined
     const utf8Lease = await open({
       onClose: (err) => {
@@ -252,8 +253,9 @@ describe('AcpSharedServerPool wire ordering and retirement lifecycle', () => {
     })
     const utf8Session = await utf8Lease.start({ cwd: home, mcpServers: [] })
     utf8Lease.pauseReading()
-    const emojiChunk = '😀'.repeat(400_000) // 800k UTF-16 code units, 1.6 MB UTF-8 bytes
-    for (let i = 0; i < 3; i += 1) {
+    // 4 UTF-8 bytes vs 2 UTF-16 code units per emoji: 4 chunks exceed cap in UTF-8 while staying below cap in UTF-16.
+    const emojiChunk = '😀'.repeat(Math.ceil((MAX_PAUSED_QUEUE_BYTES * 0.28) / 4))
+    for (let i = 0; i < 4; i += 1) {
       spawned[0]!.agent.notify('session/update', {
         sessionId: utf8Session.sessionId,
         update: {
@@ -494,7 +496,7 @@ describe('AcpSharedServerPool wire ordering and retirement lifecycle', () => {
     expect(spawned).toHaveLength(2)
     expect(s2Lease1.pid).toBe(s2Lease2.pid)
 
-    // 2. Error.data on rejected settlements is charged against the 4 MiB pause buffer budget.
+    // 2. Error.data on rejected settlements is charged against the 64 MiB pause buffer budget.
     let errDataOverflow: Error | undefined
     const errLease = await open({
       options: {
@@ -503,11 +505,22 @@ describe('AcpSharedServerPool wire ordering and retirement lifecycle', () => {
         }
       }
     })
-    await errLease.start({ cwd: home, mcpServers: [] })
+    const errSession = await errLease.start({ cwd: home, mcpServers: [] })
     errLease.pauseReading()
+    // Pre-fill just below MAX_PAUSED_QUEUE_BYTES so the Error.data payload tips the paused buffer over budget.
+    const prefill = 'y'.repeat(Math.floor((MAX_PAUSED_QUEUE_BYTES - 4 * 1024 * 1024) / 3))
+    for (let i = 0; i < 3; i += 1) {
+      spawned[1]!.agent.notify('session/update', {
+        sessionId: errSession.sessionId,
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: prefill }
+        }
+      })
+    }
     const listCall = errLease.listSessions({}).catch(() => undefined)
     await vi.waitFor(() => expect(bigErrReq).not.toBeNull())
-    spawned[1]!.agent.fail(bigErrReq!, -32603, 'huge-data', { dump: 'z'.repeat(4_500_000) })
+    spawned[1]!.agent.fail(bigErrReq!, -32603, 'huge-data', { dump: 'z'.repeat(6 * 1024 * 1024) })
     await listCall
     await vi.waitFor(() => expect(errDataOverflow?.message).toMatch(/paused notification buffer/))
     expect(await errLease.close()).toBe(true)

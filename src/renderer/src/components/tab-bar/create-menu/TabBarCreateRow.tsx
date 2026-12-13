@@ -35,6 +35,7 @@ const LazyTabBarCreateRowCustomizer = lazyWithRetry(
 import { useCreateRowScroller } from './use-create-row-scroller'
 import { isPressedPointer, useCreateRowHoverTooltip } from './use-create-row-hover-tooltip'
 import type { IntroArrowAnchor } from '../../emulator-pane/tab-intro/use-intro-arrow'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_LAYOUT: NewTabMenuLayout = { order: [], hidden: [] }
 
@@ -59,7 +60,7 @@ export function TabBarCreateRow({
   const closeMenu = useDropdownMenuClose()
   const keybindings = useAppStore((state) => state.keybindings)
   const savedLayout = useAppStore((state) => state.settings?.[layoutSetting])
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   // Why: settings persist asynchronously; show a drop where it landed instead of snapping back.
   const [pendingLayout, setPendingLayout] = useState<NewTabMenuLayout | null>(null)
   const layout = pendingLayout ?? savedLayout
@@ -200,11 +201,7 @@ export function TabBarCreateRow({
           />
           <Tooltip open={keyboardActive && active === customizeIndex}>
             <TooltipTrigger asChild>
-              <span
-                className="flex h-7 shrink-0 items-center gap-1 self-start pl-1"
-                aria-hidden="true"
-              >
-                <span className="h-4 w-px bg-border" />
+              <span className="flex h-7 shrink-0 items-center self-start pl-1" aria-hidden="true">
                 <span
                   className={cn(
                     'flex size-7 items-center justify-center rounded-[7px] text-muted-foreground/70 hover:bg-black/8 hover:text-foreground dark:hover:bg-white/14',

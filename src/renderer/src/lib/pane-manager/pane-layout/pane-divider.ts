@@ -1,27 +1,11 @@
 import type { PaneStyleOptions, ManagedPaneInternal } from '../pane-manager-types'
 import { attachDividerDrag, disposeDividerDrag, type DividerCallbacks } from './pane-divider-drag'
 
-function getDividerThickness(styleOptions: PaneStyleOptions): number {
-  return styleOptions.dividerThicknessPx ?? 4
-}
-
-export function createDivider(
-  isVertical: boolean,
-  styleOptions: PaneStyleOptions,
-  callbacks: DividerCallbacks
-): HTMLElement {
+export function createDivider(isVertical: boolean, callbacks: DividerCallbacks): HTMLElement {
   const divider = document.createElement('div')
   divider.className = `pane-divider ${isVertical ? 'is-vertical' : 'is-horizontal'}`
-
-  // The element is only as wide as the visible line; CSS ::before widens the grab area over a neighbor.
-  const thickness = getDividerThickness(styleOptions)
-  if (isVertical) {
-    divider.style.width = `${thickness}px`
-    divider.style.cursor = 'col-resize'
-  } else {
-    divider.style.height = `${thickness}px`
-    divider.style.cursor = 'row-resize'
-  }
+  // CSS sizes the line (the divider thickness setting) and widens the grab area over a neighbor.
+  divider.style.cursor = isVertical ? 'col-resize' : 'row-resize'
   divider.style.flex = 'none'
   divider.style.position = 'relative'
 
@@ -40,25 +24,7 @@ export function disposeDividersIn(root: HTMLElement): void {
   }
 }
 
-export function applyDividerStyles(root: HTMLElement, styleOptions: PaneStyleOptions): void {
-  const thickness = getDividerThickness(styleOptions)
-
-  const dividers = root.querySelectorAll('.pane-divider')
-  for (const div of dividers) {
-    const el = div as HTMLElement
-    const isVertical = el.classList.contains('is-vertical')
-    if (isVertical) {
-      el.style.width = `${thickness}px`
-    } else {
-      el.style.height = `${thickness}px`
-    }
-    el.style.setProperty('--divider-thickness', `${thickness}px`)
-    // Extend ::after to perpendicular divider centers so split intersections connect.
-    el.style.setProperty('--divider-extension', `${thickness / 2}px`)
-  }
-}
-
-export function applyPaneOpacity(
+export function applyActivePaneStyles(
   panes: Iterable<ManagedPaneInternal>,
   activePaneId: number | null,
   styleOptions: PaneStyleOptions
@@ -71,17 +37,27 @@ export function applyPaneOpacity(
     const isActive = pane.id === activePaneId
     pane.container.style.opacity = String(isActive ? activePaneOpacity : inactivePaneOpacity)
     pane.container.style.transition = transition
+    pane.container.toggleAttribute('data-active-pane', isActive)
   }
 }
 
 export function applyRootBackground(root: HTMLElement, styleOptions: PaneStyleOptions): void {
   if (styleOptions.splitBackground) {
-    root.style.background = styleOptions.splitBackground
+    root.style.setProperty('--orca-pane-surface', styleOptions.splitBackground)
   }
   if (styleOptions.paddingX !== undefined) {
     root.style.setProperty('--pane-padding-x', `${styleOptions.paddingX}px`)
   }
   if (styleOptions.paddingY !== undefined) {
     root.style.setProperty('--pane-padding-y', `${styleOptions.paddingY}px`)
+  }
+  // Divider thickness setting; terminal.css sizes every .pane-divider (and its crossing joins) from this.
+  if (styleOptions.dividerThicknessPx !== undefined) {
+    root.style.setProperty(
+      '--orca-terminal-divider-thickness',
+      `${styleOptions.dividerThicknessPx}px`
+    )
+  } else {
+    root.style.removeProperty('--orca-terminal-divider-thickness')
   }
 }

@@ -10,7 +10,7 @@ import {
   wrapShellSpawnForMacosTccAttribution
 } from '../../providers/shell-launch/macos/tcc-login-shell'
 import type { WindowsShellSpawnAttempt } from '../../providers/shell-launch/windows/shell-fallback-chain'
-import { spawnUnifiedPty } from '../../pty/rust-pty-host/pty-backend'
+import { prepareUnifiedPtyHost, spawnUnifiedPty } from '../../pty/rust-pty-host/pty-backend'
 import { takePtySpawnRetirement } from '../../pty/rust-pty-host/rust-pty-spawn-retirement'
 import { assignHostProcessToKillOnCloseJob } from '../../windows/windows-pty-job'
 import { wrapPtySpawnInTerminalScope } from '../process-scopes/terminal-scopes-runtime'
@@ -19,6 +19,7 @@ import { spawnConptyWithInputReader, type ConptyStartupEvents } from './conpty-s
 export type DisposableNativePty = pty.IPty & {
   destroy?: () => void
   signalProcess?: (signal: string) => void
+  fencedWrite?: (expectedFgPgid: number, data: string) => void
   // node-pty emits these when its master stream retires; writes then become silent no-ops.
   on?: (event: 'close' | 'error', listener: (error?: unknown) => void) => void
   // False once node-pty's _close() retired the master; Windows never emits 'close' for that.
@@ -66,13 +67,16 @@ export async function spawnNativeDaemonPty(args: {
     cwd: string
   ): Promise<{ proc: pty.IPty; physicalOwner: DaemonPtyPhysicalOwner }> => {
     args.signal?.throwIfAborted()
+    args.assertCreateAllowed?.()
     assertWslDistroAllowed(shellPath, shellArgs)
     const tcc = wrapShellSpawnForMacosTccAttribution(shellPath, shellArgs, args.env)
-    const wrapped = wrapPtySpawnInTerminalScope(tcc.file, tcc.args, args.env)
-    // Establish the host job before spawning so Windows PTYs inherit membership.
+    // Establish the host job before any host launch so Windows hosts inherit kill-on-close membership.
     if (process.platform === 'win32') {
       assignHostProcessToKillOnCloseJob()
     }
+    // Connect/launch the terminal host before wrapping so Linux terminal scopes bind to its slice.
+    const preparedRustHost = await prepareUnifiedPtyHost(args.signal)
+    const wrapped = wrapPtySpawnInTerminalScope(tcc.file, tcc.args, args.env)
     args.signal?.throwIfAborted()
     args.assertCreateAllowed?.()
     const attempt = Promise.withResolvers<PtyCreationDisposition>()
@@ -85,6 +89,7 @@ export async function spawnNativeDaemonPty(args: {
         rows: args.rows,
         cwd,
         env: wrapped.env,
+        preparedRustHost,
         ...(args.signal ? { signal: args.signal } : {})
       })
       // Linux-only, and an older process-host left by a partial update lacks it (#51055).

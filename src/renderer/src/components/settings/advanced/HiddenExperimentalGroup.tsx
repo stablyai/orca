@@ -45,7 +45,7 @@ export function HiddenExperimentalGroup(): React.JSX.Element {
               'Arms the bold-glitch capture gestures on this machine: {{samplingShortcut}} starts a sampling burst; {{captureShortcut}} captures pane evidence to disk.',
               {
                 samplingShortcut: isMac ? '⌘-click' : 'Ctrl+click',
-                captureShortcut: isMac ? '⇧⌘-click' : 'Shift+Ctrl+click'
+                captureShortcut: isMac ? '⇧⌘-click' : '⇧+Ctrl+click'
               }
             )}
           </p>

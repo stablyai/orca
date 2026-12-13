@@ -6,6 +6,7 @@ import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fall
 import { BrowserError } from '../../browser-error'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import { SNAPSHOT_DOM_FALLBACK_PROBE_SCRIPT } from './agent-browser-snapshot-dom-fallback-script'
+import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
 
 // Clear of Electron's 999, extension worlds, and 1207/1208/1998/1999 already used in Orca.
 const SNAPSHOT_DOM_FALLBACK_WORLD_ID = 1_209
@@ -211,7 +212,7 @@ function stripControlChars(value: string): string {
 
 function sanitizeLabel(label: string): string {
   const collapsed = stripControlChars(label).replace(/\s+/g, ' ').trim()
-  return collapsed.length > MAX_LABEL_CHARS ? `${collapsed.slice(0, MAX_LABEL_CHARS)}…` : collapsed
+  return ellipsizeCodeUnits(collapsed, MAX_LABEL_CHARS)
 }
 
 export function isSafeSuggestedSelector(selector: string): boolean {

@@ -29,6 +29,7 @@ import { BrowserLoadProgress } from './browser-load-progress'
 import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import BrowserHistoryDialog from '../../history/BrowserHistoryDialog'
 import { clearTimerRef, useClearTimersOnFormUnmount } from './use-browser-address-bar-close-timers'
+import { splitUnfocusedBrowserAddress } from './browser-address-display'
 
 type BrowserAddressBarProps = {
   /** The page this bar edits; its worktree's other open pages are offered as "Switch to tab". */
@@ -73,6 +74,7 @@ export default function BrowserAddressBar({
   loadFailed = false
 }: BrowserAddressBarProps): React.ReactElement {
   const t = useTranslate()
+  const [focused, setFocused] = useState(false)
   const [open, setOpen] = useState(false)
   const [selectedValueOverride, setSelectedValueOverride] = useState<string | null>(null)
   const prePreviewValueRef = useRef<string | null>(null)
@@ -121,8 +123,8 @@ export default function BrowserAddressBar({
     live: { value, open, inlineShown: inlineText !== null && value === inlineText }
   })
   const suggestions = useMemo(
-    () => buildSuggestions(autocompleteQuery, inlineText),
-    [buildSuggestions, autocompleteQuery, inlineText]
+    () => (open ? buildSuggestions(autocompleteQuery, inlineText) : []),
+    [open, buildSuggestions, autocompleteQuery, inlineText]
   )
 
   const { clearSuggestionPreview, selectSuggestionAtIndex, restoreTypedQuery } =
@@ -181,6 +183,7 @@ export default function BrowserAddressBar({
   const switchFocused = switchToTab.focusedUrl === selectedValue
 
   const handleFocus = useCallback(() => {
+    setFocused(true)
     if (closingRef.current) {
       return
     }
@@ -194,6 +197,7 @@ export default function BrowserAddressBar({
   }, [inputRef, value])
 
   const handleBlur = useCallback(() => {
+    setFocused(false)
     // Delay close for suggestion clicks and allow focus retries to settle; their transient blurs must not dismiss the list.
     const elapsed = Date.now() - openedAtRef.current
     const grace = elapsed < 400
@@ -275,6 +279,7 @@ export default function BrowserAddressBar({
     'auto.components.browser.pane.browser.address.bar.placeholder',
     'Search or enter URL'
   )
+  const unfocusedAddress = !focused && !open ? splitUnfocusedBrowserAddress(value) : null
 
   return (
     // Keep the globe clickable when squeezed and stretch to the toolbar’s fixed slot height.
@@ -299,11 +304,11 @@ export default function BrowserAddressBar({
             ref={setAddressBarFormRef}
             data-orca-browser-address-bar-overlay={overlay ? 'true' : undefined}
             className={cn(
-              'flex items-center gap-2 rounded-lg border border-transparent bg-muted px-2.5 transition-colors focus-within:border-border',
+              'flex items-center gap-1.5 rounded-lg border border-transparent px-2 transition-colors focus-within:border-border',
               // Position against the toolbar row so the overlay spans it, not the squeezed slot.
               overlay
                 ? 'absolute inset-x-2 top-1/2 z-30 h-8 -translate-y-1/2 bg-background shadow-[0_10px_24px_rgba(0,0,0,0.18)]'
-                : 'relative min-w-0 flex-1'
+                : 'relative min-w-0 flex-1 bg-toolbar-field'
             )}
             // Focus on press when clicking padding or the leading icon so a focused guest yields immediately.
             onMouseDown={(event) => {
@@ -321,42 +326,62 @@ export default function BrowserAddressBar({
             }}
           >
             {leadingIcon ?? <Globe className="size-3.5 shrink-0 text-muted-foreground" />}
-            <Input
-              ref={inputRef}
-              value={value}
-              placeholder={addressBarLabel}
-              aria-label={addressBarLabel}
-              onFocus={handleFocus}
-              onMouseDown={addressBarClickSelect.onMouseDown}
-              onClick={addressBarClickSelect.onClick}
-              onBlur={handleBlur}
-              onKeyDown={handleKeyDown}
-              onSelect={acceptOnCaretMove}
-              data-orca-browser-address-bar="true"
-              surface="embedded"
-              spellCheck={false}
-              autoCapitalize="none"
-              autoCorrect="off"
-              onChange={(event) => {
-                const nextValue = event.target.value
-                // Typing resets previews and stale row focus so changed queries or Cmd+A/Delete cannot restore an old suggestion.
-                prePreviewValueRef.current = null
-                setSelectedValueOverride(null)
-                switchToTab.clearFocus()
-                // Why: like Chrome, typing after Escape brings the suggestions back.
-                setOpen(true)
-                const completed = completeTyping(event, nextValue)
-                if (completed !== null) {
-                  prePreviewValueRef.current = nextValue
-                }
-                noteTyped(nextValue)
-                onChange(completed ?? nextValue)
-              }}
-              role="combobox"
-              aria-expanded={open}
-              aria-controls="browser-history-listbox"
-              aria-autocomplete="list"
-            />
+            <div className="relative flex min-w-0 flex-1 items-center">
+              <div
+                className={cn('flex min-w-0 flex-1 items-center', unfocusedAddress && 'opacity-0')}
+              >
+                <Input
+                  ref={inputRef}
+                  value={value}
+                  placeholder={addressBarLabel}
+                  aria-label={addressBarLabel}
+                  onFocus={handleFocus}
+                  onMouseDown={addressBarClickSelect.onMouseDown}
+                  onClick={addressBarClickSelect.onClick}
+                  onBlur={handleBlur}
+                  onKeyDown={handleKeyDown}
+                  onSelect={acceptOnCaretMove}
+                  data-orca-browser-address-bar="true"
+                  surface="embedded"
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  onChange={(event) => {
+                    const nextValue = event.target.value
+                    // Typing resets previews and stale row focus so changed queries or Cmd+A/Delete cannot restore an old suggestion.
+                    prePreviewValueRef.current = null
+                    setSelectedValueOverride(null)
+                    switchToTab.clearFocus()
+                    // Why: like Chrome, typing after Escape brings the suggestions back.
+                    setOpen(true)
+                    const completed = completeTyping(event, nextValue)
+                    if (completed !== null) {
+                      prePreviewValueRef.current = nextValue
+                    }
+                    noteTyped(nextValue)
+                    onChange(completed ?? nextValue)
+                  }}
+                  role="combobox"
+                  aria-expanded={open}
+                  aria-controls="browser-history-listbox"
+                  aria-autocomplete="list"
+                />
+              </div>
+              {unfocusedAddress ? (
+                <span
+                  aria-hidden
+                  data-orca-browser-address-display="true"
+                  className="pointer-events-none absolute inset-0 flex items-center text-sm"
+                >
+                  <span className="truncate">
+                    <span className="text-foreground">{unfocusedAddress.host}</span>
+                    {unfocusedAddress.rest ? (
+                      <span className="text-muted-foreground">{unfocusedAddress.rest}</span>
+                    ) : null}
+                  </span>
+                </span>
+              ) : null}
+            </div>
             {trailing && !open ? (
               // Why: the form focuses its input on any press/click inside it.
               <span

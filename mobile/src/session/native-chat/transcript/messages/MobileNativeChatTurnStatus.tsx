@@ -1,7 +1,7 @@
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { useContext, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { nativeChatElapsedSeconds } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
@@ -9,12 +9,21 @@ import {
   nativeChatTurnStatusCopy
 } from './native-chat-turn-status-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
 import type { AgentTurnOutcome } from '../../../../../../src/shared/agent-status/lifecycle/agent-turn-outcome'
 import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useNow } from '../../../../hooks/use-now'
-import { turnLineHit } from './mobile-native-chat-message-styles'
+import {
+  chatMetaType,
+  chatRowType,
+  scaledTranscriptGlyphSize,
+  scaledType,
+  TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT,
+  turnLineHit
+} from './mobile-native-chat-message-styles'
 
 // Stop ticking settled turns so old transcripts retain no timers.
 function useElapsedSeconds(startedAt: number | null, counting: boolean): number {
@@ -30,17 +39,22 @@ export function MobileNativeChatTurnStatus({
   workedSeconds,
   verdict,
   expanded = false,
+  fontScale = 1,
   onToggleExpanded,
-  trailing
+  trailing,
+  live = false
 }: {
   pendingLabel?: string
   startedAt: number | null
   workedSeconds?: number | null
   verdict?: AgentTurnOutcome
   expanded?: boolean
+  fontScale?: number
   onToggleExpanded?: () => void
   /** At the row's end, inside its hairline, while the turn is unsettled: a group turn's Stop. */
   trailing?: React.ReactNode
+  /** The live line under it would only say "Working…" or "Waiting for <agent>…", so it is not drawn: the row spins in its place. */
+  live?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -51,17 +65,37 @@ export function MobileNativeChatTurnStatus({
   const label =
     pendingLabel ??
     formatMobileNativeChatTurnStatusLabel({ workedSeconds, elapsedSeconds, verdict }, t)
+  const nameScale =
+    fontScale !== 1
+      ? scaledType(
+          type.chatAuthor.fontSize,
+          fontScale,
+          type.chatAuthor.lineHeight - type.chatAuthor.fontSize
+        )
+      : null
+  const labelScale = bot?.showName ? chatMetaType(fontScale) : chatRowType(fontScale)
+  const spinner =
+    live && !settled ? (
+      <LoadingSpinner size={scaledTranscriptGlyphSize(fontScale, 14)} color={colors.textMuted} />
+    ) : null
 
   const identity = bot ? (
     <View style={styles.identity} accessibilityRole="image" accessibilityLabel={bot.name}>
-      <MobileBotAvatar avatar={bot.avatar} size={24} />
+      <MobileBotAvatar avatar={bot.avatar} size={TRANSCRIPT_GLYPH_SLOT} />
     </View>
-  ) : null
+  ) : (
+    <View style={styles.identity}>{spinner}</View>
+  )
 
   if (settled && onToggleExpanded) {
     return (
       <Pressable
-        style={({ pressed }) => [styles.row, styles.hit, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.row,
+          styles.hit,
+          workedSeconds != null && styles.worked,
+          pressed && styles.pressed
+        ]}
         onPress={onToggleExpanded}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
@@ -73,30 +107,36 @@ export function MobileNativeChatTurnStatus({
       >
         {identity}
         {bot?.showName ? (
-          <Text style={styles.name} numberOfLines={1}>
+          <Text style={[styles.name, nameScale]} numberOfLines={1}>
             {bot.name}
           </Text>
         ) : null}
-        <Text style={[styles.label, bot?.showName && styles.labelBesideName]} numberOfLines={1}>
+        <Text
+          style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
+          numberOfLines={1}
+        >
           {label}
         </Text>
         <View style={expanded ? styles.caretOpen : undefined}>
-          <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
+          <ChevronRight size={16 * fontScale} color={colors.textMuted} strokeWidth={2} />
         </View>
-        <View style={styles.hitRule} />
       </Pressable>
     )
   }
 
   return (
-    <View style={[styles.row, styles.bar]}>
+    <View style={[styles.row, workedSeconds != null && styles.worked]}>
       {identity}
+      {bot ? spinner : null}
       {bot?.showName ? (
-        <Text style={styles.name} numberOfLines={1}>
+        <Text style={[styles.name, nameScale]} numberOfLines={1}>
           {bot.name}
         </Text>
       ) : null}
-      <Text style={[styles.label, bot?.showName && styles.labelBesideName]} numberOfLines={1}>
+      <Text
+        style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
+        numberOfLines={1}
+      >
         {label}
       </Text>
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
@@ -104,7 +144,7 @@ export function MobileNativeChatTurnStatus({
   )
 }
 
-// One 32 pt turn line on the prose edge. In a room the 24 pt face fills the glyph slot, so the name sits
+// One 32 pt turn line on the prose edge. A bot's 20 pt face fills the glyph slot, so the name sits
 // on the same text column as the event lines under it.
 const stylesSheet = themedStyleSheet((colors) => ({
   row: {
@@ -114,22 +154,14 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: spacing.xxl,
     paddingHorizontal: layout.screenInset
   },
-  bar: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
-  // The hairline stays on the 32 pt line inside the 44 pt target.
+  // The 32 pt line inside a 44 pt target; the rows around it pad their own 8 pt part gap.
   hit: turnLineHit,
-  hitRule: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: spacing.xsm,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle
-  },
+  worked: { paddingVertical: spacing.lg, marginVertical: 0 },
+  // With the row's 6 pt gap, words start on the transcript's text column.
   identity: {
-    marginRight: spacing.sm - spacing.xsm
+    width: TRANSCRIPT_GLYPH_SLOT,
+    alignItems: 'center',
+    marginRight: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT - spacing.xsm
   },
   pressed: {
     opacity: feedback.pressedOpacity
@@ -141,7 +173,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 1
   },
   label: {
-    ...type.footnote,
     color: colors.textMuted,
     fontVariant: ['tabular-nums'],
     flexShrink: 1

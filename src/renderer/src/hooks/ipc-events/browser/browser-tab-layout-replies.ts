@@ -1,5 +1,6 @@
 // A windowed server's answers to a paired desktop's browser create or close: each waits for main's layout, so the frame main's reply names shows it.
 
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
@@ -64,7 +65,7 @@ export function closeAndReply(
     window.api.ui.replyTabClose({ requestId })
     return
   }
-  const tabBarId = Object.values(state.unifiedTabsByWorktree)
+  const tabBarId = ownWorkspaceValues(state.unifiedTabsByWorktree)
     .flat()
     .find((tab) => tab.contentType === 'browser' && tab.entityId === workspaceId)?.id
   if (pageId) {

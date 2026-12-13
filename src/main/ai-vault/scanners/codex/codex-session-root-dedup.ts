@@ -28,21 +28,60 @@ function codexLiveAliasBeats(filePath: string, bestPath: string): boolean | null
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 const CANONICAL_ROLLOUT = new RegExp(
-  `^rollout-(\\d{4}-\\d{2}-\\d{2})T(\\d{2})-(\\d{2})-(\\d{2})-${UUID}(?:_${UUID})?\\.jsonl$`
+  `^rollout-(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2})-(\\d{2})-(\\d{2})-${UUID}(_${UUID})?\\.jsonl$`
 )
 
-export function canonicalCodexRolloutKey(filePath: string): string | null {
+function isValidCalendarTimestamp(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second: number
+): boolean {
+  if (month < 1 || month > 12 || day < 1 || hour > 23 || minute > 59 || second > 59) {
+    return false
+  }
+  const maxDay =
+    month === 2
+      ? year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+        ? 29
+        : 28
+      : month === 4 || month === 6 || month === 9 || month === 11
+        ? 30
+        : 31
+  return day <= maxDay
+}
+
+/** Validates a canonical rollout filename once and reports its execution namespace and root status. */
+export function parseCanonicalCodexRollout(
+  filePath: string
+): { namespace: string; name: string; isRoot: boolean } | null {
   const name = codexRolloutAliasName(lastPathSegment(filePath))
   const match = CANONICAL_ROLLOUT.exec(name)
-  if (!match) {
+  if (
+    !match ||
+    !isValidCalendarTimestamp(
+      Number(match[1]),
+      Number(match[2]),
+      Number(match[3]),
+      Number(match[4]),
+      Number(match[5]),
+      Number(match[6])
+    )
+  ) {
     return null
   }
-  const iso = `${match[1]}T${match[2]}:${match[3]}:${match[4]}.000Z`
-  const time = Date.parse(iso)
-  if (!Number.isFinite(time) || new Date(time).toISOString() !== iso) {
-    return null
+  return {
+    namespace: sessionFileExecutionNamespace(filePath),
+    name,
+    isRoot: match[7] === undefined
   }
-  return `${sessionFileExecutionNamespace(filePath)}\0${name}`
+}
+
+export function canonicalCodexRolloutKey(filePath: string): string | null {
+  const parsed = parseCanonicalCodexRollout(filePath)
+  return parsed ? `${parsed.namespace}\0${parsed.name}` : null
 }
 
 export function codexRolloutHardlinkIdentity(file: {

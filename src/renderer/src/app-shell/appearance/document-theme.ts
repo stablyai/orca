@@ -11,6 +11,8 @@ import {
   type ColorProbe
 } from './plugin-theme-tokens'
 import { CHAT_SELECTION_MIX_TOKEN, chatSelectionMix } from './chat-selection-mix'
+import { chromeSeamBorderTokens } from './chrome-seam-borders'
+import { CHAT_HINT_MIX_TOKEN, chatHintMix } from './chat-hint-mix'
 import { noticeSurfaceTokens } from './notice-surface-tokens'
 import { tabContrastTokens } from './tab-contrast-mix'
 import { themeAccentButtonTokens } from './theme-accent-button-tokens'
@@ -114,6 +116,7 @@ export function applyDocumentTheme(
 
 type PluginThemeRoot = {
   style: Pick<CSSStyleDeclaration, 'setProperty' | 'removeProperty'>
+  toggleAttribute?: (name: string, force?: boolean) => boolean
 }
 
 export type CachedPluginAppTheme = {
@@ -152,6 +155,8 @@ function setPluginTokens(root: PluginThemeRoot, tokens: Record<string, string>):
     root.style.setProperty(token, value)
   }
   appliedPluginTokens.set(root, Object.keys(tokens))
+  // Why: main.css keeps pane-matched tab strips off plugin themes, whose tab contrast is checked over --tab-bar/--card.
+  root.toggleAttribute?.('data-plugin-app-theme', Object.keys(tokens).length > 0)
 }
 
 function documentBuiltIns(): Record<string, string> {
@@ -164,9 +169,13 @@ function documentBuiltIns(): Record<string, string> {
   }
 }
 
-// Why: menus and dialogs paint a fixed glass tint, which would ignore the theme's --popover
-// (a true-black theme got grey dialogs).
-const FLOATING_SURFACE_TOKENS = ['--floating-surface', '--dialog-surface'] as const
+// Why: menus, dialogs and panel popovers paint a fixed tint, which would ignore the theme's --popover
+// (a true-black theme got grey dialogs, and panel text lost contrast on the fixed fill).
+const FLOATING_SURFACE_TOKENS = [
+  '--floating-surface',
+  '--dialog-surface',
+  '--panel-surface'
+] as const
 
 function withFloatingSurfaces(tokens: Record<string, string>): Record<string, string> {
   const popover = tokens['--popover']
@@ -213,12 +222,18 @@ function paintPluginTokens(
     warnUnpaintableTokens(id, tokens)
   }
   setPluginTokens(root, {
+    // Why: plugin themes keep the strip canvas on --card, the surface the tab contrast check judges.
+    '--app-canvas': 'var(--tab-bar, var(--card))',
+    // Why: the theme contrast check judges tab text over --card, so the pill keeps mixing into it, not the frame.
+    '--tab-active-base': 'var(--tab-bar, var(--card))',
     ...withFloatingSurfaces(safe),
     [HOST_PILL_OUTLINE_MIX_TOKEN]: `${hostPillOutlineMix(safe, base, builtIns, probe)}%`,
     [CHAT_SELECTION_MIX_TOKEN]: `${chatSelectionMix(safe, base, builtIns, probe)}%`,
+    [CHAT_HINT_MIX_TOKEN]: `${chatHintMix(safe, base, builtIns, probe)}%`,
     ...tabContrastTokens(safe, base, builtIns, probe),
     ...noticeSurfaceTokens(safe, base, builtIns, probe),
-    ...themeAccentButtonTokens(safe, builtIns, probe)
+    ...themeAccentButtonTokens(safe, builtIns, probe),
+    ...chromeSeamBorderTokens(safe, base, builtIns, probe)
   })
   return safe
 }

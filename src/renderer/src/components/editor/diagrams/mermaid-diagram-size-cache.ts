@@ -1,19 +1,17 @@
-// Rendered diagram sizes by source and theme, so a remounted diagram holds its final height while Mermaid re-renders.
+// Drawn diagram sizes by source, so after a restart a diagram holds its final height while the renderer loads.
 import { hashMarkdownContent } from '../../../../../shared/editor/markdown/mobile-markdown-document'
 import { setWithLRU } from '../model-lifetime/retention/editor-view-state-cache'
 
 export type MermaidDiagramSize = { width: number; height: number }
 
-const STORAGE_KEY = 'orca.mermaid.diagramSizes'
+const STORAGE_KEY = 'orca.mermaid.peleDiagramSizes'
+// Sizes the previous renderer drew; they no longer match.
+const RETIRED_STORAGE_KEY = 'orca.mermaid.diagramSizes'
 const MAX_ENTRIES = 2000
 const PERSIST_DELAY_MS = 1000
 
 let sizes: Map<string, MermaidDiagramSize> | null = null
 let persistTimer: ReturnType<typeof setTimeout> | null = null
-
-function diagramKey(content: string, isDark: boolean): string {
-  return `${isDark ? 'dark' : 'light'}:${hashMarkdownContent(content)}`
-}
 
 function isPositiveFinite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
@@ -25,6 +23,7 @@ function loadSizes(): Map<string, MermaidDiagramSize> {
   }
   sizes = new Map()
   try {
+    window.localStorage.removeItem(RETIRED_STORAGE_KEY)
     const stored: unknown = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '[]')
     if (Array.isArray(stored)) {
       for (const entry of stored) {
@@ -53,32 +52,18 @@ function schedulePersist(): void {
   }, PERSIST_DELAY_MS)
 }
 
-/** Mermaid sizes its root SVG from the viewBox, so its width and height fix the diagram's height at any column width. */
-function parseMermaidSvgSize(svg: string): MermaidDiagramSize | null {
-  const viewBox = /<svg\b[^>]*?\sviewBox="([^"]+)"/i.exec(svg)?.[1]
-  const [, , width, height] = (viewBox ?? '')
-    .trim()
-    .split(/[\s,]+/)
-    .map(Number)
-  return isPositiveFinite(width) && isPositiveFinite(height) ? { width, height } : null
+export function readMermaidDiagramSize(content: string): MermaidDiagramSize | null {
+  return loadSizes().get(hashMarkdownContent(content)) ?? null
 }
 
-export function readMermaidDiagramSize(
-  content: string,
-  isDark: boolean
-): MermaidDiagramSize | null {
-  return loadSizes().get(diagramKey(content, isDark)) ?? null
-}
-
-export function rememberMermaidDiagramSize(content: string, isDark: boolean, svg: string): void {
-  const size = parseMermaidSvgSize(svg)
-  if (!size) {
+export function rememberMermaidDiagramSize(content: string, size: MermaidDiagramSize): void {
+  if (!isPositiveFinite(size.width) || !isPositiveFinite(size.height)) {
     return
   }
   const cache = loadSizes()
-  const key = diagramKey(content, isDark)
+  const key = hashMarkdownContent(content)
   const previous = cache.get(key)
-  setWithLRU(cache, key, size, MAX_ENTRIES)
+  setWithLRU(cache, key, { width: size.width, height: size.height }, MAX_ENTRIES)
   if (previous?.width !== size.width || previous?.height !== size.height) {
     schedulePersist()
   }

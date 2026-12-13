@@ -11,6 +11,8 @@ export type LocalDispatchRow = {
   dispatch_id: string
   worktree_id: string
   state: WorkerDispatchState
+  stage: string
+  created_at: string
   effects: string
   terminal_handle: string | null
 }
@@ -19,6 +21,8 @@ export type RemoteAttachmentRow = {
   dispatch_id: string
   worktree_id: string
   state: WorkerDispatchState
+  stage: string
+  created_at: string
   effects: string
   terminal_handle: string | null
 }
@@ -41,6 +45,9 @@ export type DispatchMetaRow = {
   assignee_orca_session_id: string | null
   creator_orca_session_id: string | null
   origin_ref: string | null
+  host_scope: string | null
+  created_at: string | null
+  completed_at: string | null
   coordinator_orca_session_id: string | null
 }
 
@@ -67,17 +74,19 @@ export function queryBotOrchestrationRows(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query selects these exact columns.
   const localDispatches = db.db
     .prepare(
-      `SELECT w.dispatch_id, w.state, w.effects, w.agent_terminal_handle AS terminal_handle,
+      `SELECT w.dispatch_id, w.state, w.stage, w.created_at, w.effects,
+              w.agent_terminal_handle AS terminal_handle,
               (${WORKER_DISPATCH_WORKTREE_EXPR}) AS worktree_id
          FROM json_each(?) AS target
          CROSS JOIN worker_dispatches AS w
-           ON (${WORKER_DISPATCH_WORKTREE_EXPR}) = target.value`
+           ON (${WORKER_DISPATCH_WORKTREE_EXPR}) = target.value
+        WHERE NOT EXISTS (SELECT 1 FROM federated_dispatches fd WHERE fd.dispatch_id = w.dispatch_id)`
     )
     .all(worktreeJson) as LocalDispatchRow[]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query selects these exact columns.
   const remoteAttachments = db.db
     .prepare(
-      `SELECT r.dispatch_id, r.state, r.effects, r.terminal_handle, r.worktree_id
+      `SELECT r.dispatch_id, r.state, r.stage, r.created_at, r.effects, r.terminal_handle, r.worktree_id
          FROM json_each(?) AS target
          CROSS JOIN remote_dispatch_attachments AS r
            ON r.worktree_id = target.value`
@@ -156,7 +165,8 @@ export function queryBotOrchestrationRows(
     const metaRows = db.db
       .prepare(
         `SELECT d.id, d.run_id, d.status, d.assignee_handle, d.assignee_orca_session_id,
-                d.creator_orca_session_id, d.origin_ref, r.coordinator_orca_session_id
+                d.creator_orca_session_id, d.origin_ref, d.host_scope, d.created_at, d.completed_at,
+                r.coordinator_orca_session_id
            FROM json_each(?) AS target
            CROSS JOIN dispatch_contexts AS d ON d.id = target.value
            LEFT JOIN runs AS r ON r.id = d.run_id`

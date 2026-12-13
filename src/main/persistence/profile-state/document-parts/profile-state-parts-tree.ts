@@ -1,16 +1,24 @@
 import { hashProfileStatePayload, isRecord } from '../documents/profile-state-document-validation'
 import type { PreparedProfileStateDomainPatch } from '../documents/profile-state-domain-patches'
 import type { ProfileStateDocumentPathPart } from './profile-state-document-parts'
+import {
+  resolveNestedAppendAnchor,
+  type PartsTreeNestedAppend
+} from './profile-state-parts-tree-nested-append'
+import {
+  isPartsNode,
+  partsNodeKeys,
+  type PartsLeaf,
+  type PartsNode
+} from './profile-state-parts-tree-node'
 
-/** One stored part: its canonical JSON text and that text's hash. */
-export type PartsLeaf = { readonly payload: string; readonly hash: string }
-
-/** An object above the split depth; children keep native JSON key order. */
-export type PartsNode = {
-  children: Record<string, PartsNode | PartsLeaf>
-  /** Cached `Object.keys(children)` for indexed checkpoint resume; cleared on structural key edits. */
-  keys?: string[]
-}
+export type { PartsTreeNestedAppend } from './profile-state-parts-tree-nested-append'
+export {
+  isPartsNode,
+  partsNodeKeys,
+  type PartsLeaf,
+  type PartsNode
+} from './profile-state-parts-tree-node'
 
 /** Simple leaf-only mutations that can update SQLite rows and hash checkpoints without a full tree walk. */
 export type PartsTreeLeafDelta = {
@@ -18,6 +26,8 @@ export type PartsTreeLeafDelta = {
   readonly updated: Map<string, PartsLeaf>
   /** New depth-1 non-array-index leaves appended at the end of root. */
   readonly appended: Map<string, PartsLeaf>
+  /** New nested non-array-index leaves appended at the end of an existing parent. */
+  readonly nestedAppends: readonly PartsTreeNestedAppend[]
   /** Existing leaves removed without emptying their parent (other ordinals unchanged). */
   readonly removed: Set<string>
 }
@@ -30,14 +40,6 @@ export type PartsTreePatchResult = {
 
 const EMPTY_OBJECT = '{}'
 const EMPTY_OBJECT_HASH = hashProfileStatePayload(EMPTY_OBJECT)
-
-export function isPartsNode(entry: PartsNode | PartsLeaf): entry is PartsNode {
-  return 'children' in entry
-}
-
-export function partsNodeKeys(node: PartsNode): readonly string[] {
-  return (node.keys ??= Object.keys(node.children))
-}
 
 function isArrayIndexKey(key: string): boolean {
   const parsed = Number(key)
@@ -151,6 +153,8 @@ export function applyPatchToPartsTree(
   let simple = hasAnyOwnKey(root.children)
   const updated = new Map<string, PartsLeaf>()
   const appended = new Map<string, PartsLeaf>()
+  const nestedAppends: PartsTreeNestedAppend[] = []
+  const nestedAppendByKey = new Map<string, PartsTreeNestedAppend>()
   const removed = new Set<string>()
   for (const operation of patch.operations) {
     if (operation.kind === 'order') {
@@ -182,7 +186,8 @@ export function applyPatchToPartsTree(
       node.keys = [...operation.keys]
       continue
     }
-    const parentTarget = nodeAt(root, operation.path.slice(0, -1))
+    const parentPath = operation.path.slice(0, -1)
+    const parentTarget = nodeAt(root, parentPath)
     if (parentTarget.expandedEmpty) {
       simple = false
     }
@@ -200,7 +205,9 @@ export function applyPatchToPartsTree(
         simple = false
       } else if (simple) {
         const partKey = JSON.stringify(operation.path)
-        if (appended.has(partKey)) {
+        if (nestedAppendByKey.has(partKey)) {
+          simple = false
+        } else if (appended.has(partKey)) {
           appended.delete(partKey)
         } else {
           updated.delete(partKey)
@@ -219,6 +226,16 @@ export function applyPatchToPartsTree(
     ) {
       continue
     }
+    const partKey = simple ? JSON.stringify(operation.path) : undefined
+    const nestedAnchor =
+      simple &&
+      previous === undefined &&
+      !isPartsNode(next) &&
+      operation.path.length > 1 &&
+      !isArrayIndexKey(key) &&
+      !removed.has(partKey!)
+        ? resolveNestedAppendAnchor(root, parent, parentPath)
+        : undefined
     defineOwn(parent.children, key, next)
     changed = true
     if (previous === undefined) {
@@ -231,15 +248,25 @@ export function applyPatchToPartsTree(
     if (isPartsNode(next) || (previous !== undefined && isPartsNode(previous))) {
       simple = false
     } else if (simple) {
-      const partKey = JSON.stringify(operation.path)
       if (previous !== undefined) {
-        if (appended.has(partKey)) {
-          appended.set(partKey, next)
+        if (appended.has(partKey!)) {
+          appended.set(partKey!, next)
+        } else if (nestedAppendByKey.has(partKey!)) {
+          nestedAppendByKey.get(partKey!)!.leaf = next
         } else {
-          updated.set(partKey, next)
+          updated.set(partKey!, next)
         }
-      } else if (operation.path.length === 1 && !isArrayIndexKey(key) && !removed.has(partKey)) {
-        appended.set(partKey, next)
+      } else if (operation.path.length === 1 && !isArrayIndexKey(key) && !removed.has(partKey!)) {
+        appended.set(partKey!, next)
+      } else if (nestedAnchor) {
+        const entry: PartsTreeNestedAppend = {
+          key: partKey!,
+          leaf: next,
+          afterKey: nestedAnchor.afterKey,
+          beforeKey: nestedAnchor.beforeKey
+        }
+        nestedAppends.push(entry)
+        nestedAppendByKey.set(partKey!, entry)
       } else {
         simple = false
       }
@@ -247,7 +274,7 @@ export function applyPatchToPartsTree(
   }
   return {
     changed,
-    ...(simple ? { leafDelta: { updated, appended, removed } } : {})
+    ...(simple ? { leafDelta: { updated, appended, nestedAppends, removed } } : {})
   }
 }
 

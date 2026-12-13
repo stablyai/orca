@@ -61,6 +61,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -87,4 +88,17 @@ it('reports a list with a re-read due as not current', () => {
   items.state = { refreshFailed: false, landed: true, pending: true }
   render(<ActivityInboxBotItemsReader bot={bot} onItems={onItems} />)
   expect(lastReport(onItems)).toMatchObject({ current: false })
+})
+
+it('keeps the aged item in Activity and adds the snoozed item when its snooze ends', () => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 })
+  const old = item('i1', 7)
+  const snoozed = { ...item('i2', 8), snoozedUntil: Date.now() + 1000 }
+  items.read = { items: [old, snoozed], counts: {}, seenEventId: 'e3' }
+  const onItems = vi.fn()
+  render(<ActivityInboxBotItemsReader bot={{ ...bot, itemsStale: 5 }} onItems={onItems} />)
+  expect(lastReport(onItems)?.items).toEqual([old])
+
+  act(() => vi.advanceTimersByTime(1000))
+  expect(lastReport(onItems)?.items).toEqual([old, snoozed])
 })

@@ -45,6 +45,8 @@ export const SESSION_FIELD_OWNERS = {
   desktopRelayOwnerByTabId: 'carried',
   desktopRelayAdoptionVersion: 'carried',
   lastVisitedAtByWorktreeId: 'view',
+  // Stamped by the host on its teammates' partition; no window writes it.
+  tabListChangedAtByWorktree: 'carried',
   defaultTerminalTabsAppliedByWorktreeId: 'layout',
   sleepingAgentSessionsByPaneKey: 'layout',
   terminalPtyIncarnationsByPaneKey: 'layout',

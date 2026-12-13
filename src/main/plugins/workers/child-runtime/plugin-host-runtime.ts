@@ -7,25 +7,22 @@ import {
   pluginWorkerInvokeParamsSchema,
   pluginWorkerFatal,
   pluginWorkerLog,
+  PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
   WORKER_EVENTS,
   WORKER_METHODS,
   type PluginWorkerInit
 } from '../../../../shared/plugins/workers/plugin-host-protocol'
 import {
-  pluginCancel,
   pluginError,
   pluginEvent,
   pluginFailure,
-  pluginRequest,
   pluginResult,
   readPluginEnvelope,
   type PluginEnvelope,
-  type PluginRequest,
-  type PluginResponse
+  type PluginError,
+  type PluginRequest
 } from '../../../../shared/plugins/frames/plugin-protocol'
 import {
-  CANCELLED_PLUGIN_ERROR,
-  createHostCallError,
   createPanelHandlerFailure,
   toWorkerErrorMessage,
   type PluginHostCallError
@@ -45,6 +42,8 @@ import {
   createPluginWorkerOrcaApi,
   type PluginWorkerOrcaApi
 } from '../../../../shared/plugins/workers/plugin-worker-orca-api'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { createPluginWorkerPendingHostCalls } from './plugin-worker-pending-host-calls'
 
 export type PluginWorkerRuntimeOptions = {
   send: (message: PluginEnvelope) => void
@@ -56,6 +55,10 @@ export type PluginWorkerRuntimeOptions = {
 
 export type PluginWorkerRuntime = {
   handleMessage(raw: unknown): Promise<void>
+  /** Awaits deactivate within PLUGIN_WORKER_SHUTDOWN_GRACE_MS, then exits; later calls are no-ops. */
+  shutdown(): Promise<void>
+  /** Rejects every `orca.*` call still waiting for the parent, e.g. once the parent is gone. */
+  failPendingHostCalls(error: PluginError): void
 }
 
 export function createPluginWorkerRuntime(
@@ -67,10 +70,9 @@ export function createPluginWorkerRuntime(
   const tables = createPluginWorkerApiTables()
   const commandHandlers = tables.commands
   const eventHandlers = tables.events
-  const pendingHostCalls = new Map<number, (response: PluginResponse) => void>()
+  const pendingHostCalls = createPluginWorkerPendingHostCalls(send)
   const runningCommands = new Map<number, AbortController>()
   const activeHookSignal = new AsyncLocalStorage<AbortSignal>()
-  let nextHostCallId = 0
   let initialized = false
   let shuttingDown = false
   let deactivate: (() => unknown) | null = null
@@ -94,27 +96,7 @@ export function createPluginWorkerRuntime(
     const hookSignal = activeHookSignal.getStore()
     const effective =
       signal && hookSignal ? AbortSignal.any([signal, hookSignal]) : (signal ?? hookSignal)
-    if (effective?.aborted) {
-      return Promise.reject(createHostCallError(CANCELLED_PLUGIN_ERROR))
-    }
-    const id = nextHostCallId++
-    return new Promise<unknown>((resolve, reject) => {
-      const abort = (): void => {
-        pendingHostCalls.delete(id)
-        send(pluginCancel(id))
-        reject(createHostCallError(CANCELLED_PLUGIN_ERROR))
-      }
-      effective?.addEventListener('abort', abort, { once: true })
-      pendingHostCalls.set(id, (response) => {
-        effective?.removeEventListener('abort', abort)
-        if (response.error) {
-          reject(createHostCallError(response.error))
-        } else {
-          resolve(response.result)
-        }
-      })
-      send(pluginRequest(id, method, params))
-    })
+    return pendingHostCalls.call(method, params, effective)
   }
 
   async function handleInit(input: PluginWorkerInit): Promise<void> {
@@ -140,7 +122,6 @@ export function createPluginWorkerRuntime(
     if (deactivateExport !== undefined && typeof deactivateExport !== 'function') {
       throw new Error(`plugin entry ${input.mainEntry} has a non-function deactivate export`)
     }
-    deactivate = deactivateExport === undefined ? null : () => deactivateExport()
     const orca: PluginWorkerOrcaApi = createPluginWorkerOrcaApi({
       tables,
       hostCall: (method, params, callOptions) => hostCall(method, params, callOptions?.signal),
@@ -150,6 +131,8 @@ export function createPluginWorkerRuntime(
       allowProposed: input.allowProposed === true
     })
     await activate(orca)
+    // Only after activation: a parent lost mid-activation must not run deactivate alongside it.
+    deactivate = deactivateExport === undefined ? null : () => deactivateExport()
     send(pluginEvent(WORKER_EVENTS.ready, { commands: [...commandHandlers.keys()] }))
   }
 
@@ -250,15 +233,20 @@ export function createPluginWorkerRuntime(
       return
     }
     shuttingDown = true
-    try {
-      await deactivate?.()
-    } catch (error) {
-      send(pluginWorkerLog('error', toWorkerErrorMessage(error)))
-    }
+    // Bounded because an orphaned worker has no parent left to SIGKILL it.
+    await withTimeout(
+      Promise.resolve()
+        .then(deactivate)
+        .catch((error: unknown) => send(pluginWorkerLog('error', toWorkerErrorMessage(error)))),
+      PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
+      undefined
+    )
     exit(0)
   }
 
   return {
+    shutdown,
+    failPendingHostCalls: pendingHostCalls.failAll,
     async handleMessage(raw) {
       const message = readPluginEnvelope(raw)
       if (!message) {
@@ -290,12 +278,9 @@ export function createPluginWorkerRuntime(
           case 'req':
             await handleRequest(message)
             return
-          case 'res': {
-            const settle = pendingHostCalls.get(message.id)
-            pendingHostCalls.delete(message.id)
-            settle?.(message)
+          case 'res':
+            pendingHostCalls.settle(message)
             return
-          }
           case 'cancel': {
             const controller = runningCommands.get(message.id)
             runningCommands.delete(message.id)

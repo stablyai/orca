@@ -15,11 +15,13 @@ import { useMarkdownPreviewDomSearch } from '../search/use-markdown-preview-dom-
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import { useMarkdownPreviewScrollViewport } from './use-markdown-preview-scroll-viewport'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 export function useMarkdownPreviewViewport({
   foundation,
   scrollCacheKey,
   initialAnchor,
+  onInitialAnchorSettled,
   content,
   markdownAnnotationsEnabled,
   largePreview = false,
@@ -29,6 +31,7 @@ export function useMarkdownPreviewViewport({
   foundation: MarkdownPreviewFoundation
   scrollCacheKey: string
   initialAnchor: string | null
+  onInitialAnchorSettled?: () => void
   content: string
   largePreview?: boolean
   largeDocument?: MarkdownPreviewDocument | null
@@ -48,6 +51,7 @@ export function useMarkdownPreviewViewport({
     setActiveMatchIndex,
     keybindings,
     activeAnnotationBlockKeyRef,
+    annotationSelectionRef,
     setActiveAnnotationBlockKey,
     reviewNotesCopiedResetTimerRef,
     copiedReviewNoteResetTimerRef,
@@ -180,7 +184,12 @@ export function useMarkdownPreviewViewport({
   useMarkdownPreviewDomSearch(foundation, largePreview)
 
   useLayoutEffect(() => {
-    if (!initialAnchor || initialAnchor === lastAppliedInitialAnchorRef.current) {
+    if (!initialAnchor) {
+      // Why: a cleared anchor ends that request, so asking for the same heading again reveals it again.
+      lastAppliedInitialAnchorRef.current = null
+      return
+    }
+    if (initialAnchor === lastAppliedInitialAnchorRef.current) {
       return
     }
 
@@ -190,18 +199,28 @@ export function useMarkdownPreviewViewport({
     const tryRevealAnchor = (): void => {
       if (scrollToAnchor(initialAnchor)) {
         lastAppliedInitialAnchorRef.current = initialAnchor
+        onInitialAnchorSettled?.()
         return
       }
 
       attempts += 1
       if (attempts < 30) {
         frameId = window.requestAnimationFrame(tryRevealAnchor)
+      } else {
+        onInitialAnchorSettled?.()
       }
     }
 
     tryRevealAnchor()
     return () => window.cancelAnimationFrame(frameId)
-  }, [content, initialAnchor, largeDocument, lastAppliedInitialAnchorRef, scrollToAnchor])
+  }, [
+    content,
+    initialAnchor,
+    largeDocument,
+    lastAppliedInitialAnchorRef,
+    onInitialAnchorSettled,
+    scrollToAnchor
+  ])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
@@ -247,6 +266,9 @@ export function useMarkdownPreviewViewport({
         event.preventDefault()
         event.stopPropagation()
         activeAnnotationBlockKeyRef.current = reviewNoteKey.blockKey
+        annotationSelectionRef.current = reviewNoteKey.selectedText
+          ? { blockKey: reviewNoteKey.blockKey, selectedText: reviewNoteKey.selectedText }
+          : null
         setActiveAnnotationBlockKey(reviewNoteKey.blockKey)
         return
       }
@@ -255,7 +277,11 @@ export function useMarkdownPreviewViewport({
         return
       }
 
-      if (event.key === 'Escape' && (targetInsidePreview || target === inputRef.current)) {
+      if (
+        event.key === 'Escape' &&
+        !isImeOwnedKeyboardEvent(event) &&
+        (targetInsidePreview || target === inputRef.current)
+      ) {
         event.preventDefault()
         event.stopPropagation()
         closeSearch()
@@ -267,6 +293,7 @@ export function useMarkdownPreviewViewport({
     return () => removeAppKeyListener('keydown', handleKeyDown)
   }, [
     activeAnnotationBlockKeyRef,
+    annotationSelectionRef,
     closeSearch,
     inputRef,
     isSearchOpen,

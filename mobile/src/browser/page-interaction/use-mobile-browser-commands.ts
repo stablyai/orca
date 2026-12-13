@@ -59,14 +59,15 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
   } = args
 
   const dialogAnswerTokenRef = useRef(0)
-  const { commandGenerationRef, commandsMountedRef, sendWheel } = useMobileBrowserWheelQueue({
-    client,
-    frameMetadataRef,
-    layoutRef,
-    pageParams,
-    setError,
-    zoomRef
-  })
+  const { commandGenerationRef, commandsMountedRef, sendWheel, retireWheels } =
+    useMobileBrowserWheelQueue({
+      client,
+      frameMetadataRef,
+      layoutRef,
+      pageParams,
+      setError,
+      zoomRef
+    })
   const mountedRef = useRef(true)
   useEffect(() => {
     mountedRef.current = true
@@ -81,6 +82,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
       if (!commandsMountedRef.current || !client || !base) {
         return
       }
+      retireWheels()
       const generation = commandGenerationRef.current
       try {
         browserPointerClick.interpret(
@@ -123,6 +125,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
         }
       }
       try {
+        retireWheels()
         const moveReply = await browserPointerMove.request(client, {
           ...base,
           x: point.x,
@@ -147,18 +150,26 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
         // Other pointer failures race navigation; keep stream and surface actionable failures through navigation/stream paths.
       }
     },
-    [client, onToast, pageParams]
+    [client, onToast, pageParams, retireWheels]
   )
 
-  const mapTouchPoint = useCallback((locationX: number, locationY: number): BrowserPoint | null => {
-    return mapScreenToBrowserPoint(
-      locationX,
-      locationY,
-      layoutRef.current,
-      frameMetadataRef.current,
-      zoomRef.current
-    )
-  }, [])
+  const mapTouchPoint = useCallback(
+    (
+      locationX: number,
+      locationY: number,
+      options?: { clampToFrame?: boolean }
+    ): BrowserPoint | null => {
+      return mapScreenToBrowserPoint(
+        locationX,
+        locationY,
+        layoutRef.current,
+        frameMetadataRef.current,
+        zoomRef.current,
+        options
+      )
+    },
+    []
+  )
 
   // Typing is live, so a failure says so once and the caller stops typing out of place.
   const reportTypingFailure = useCallback(
@@ -238,9 +249,12 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
   const pageInput = useMobileBrowserPageInputQueue({ sendText, sendKeypress, mountedRef })
 
   const sendPointerClick = useCallback(
-    (point: BrowserPoint, button: 'left' | 'right') =>
-      pageInput.queue([{ run: () => clickPage(point, button) }]),
-    [clickPage, pageInput]
+    (point: BrowserPoint, button: 'left' | 'right') => {
+      // Typing can hold the tap in the queue while earlier wheels finish.
+      retireWheels()
+      return pageInput.queue([{ run: () => clickPage(point, button) }])
+    },
+    [clickPage, pageInput, retireWheels]
   )
 
   // Card represents page’s actual block; only host dialogClosed proves answer applied, not button press.
@@ -288,7 +302,8 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     pageInput,
     sendDialogCommand,
     sendPointerClick,
-    sendWheel
+    sendWheel,
+    retireWheels
   }
 }
 

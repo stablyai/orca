@@ -1,6 +1,6 @@
 // Compares partial partition reloads and incremental layout stream frames against full recomputes.
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { getDecorativeTitleGateKey } from '../../../../shared/agent-status/title/agent-decorative-title-signature'
 import {
   diffJsonValues,
@@ -36,7 +36,7 @@ function partitionFacts(loaded: LoadedWorkspaceLayoutRead) {
 
 /** Verify a partial partition reload matches a full-partition load and full workspace publication. */
 export function verifyPartialPartitionReload(args: {
-  hostId: ExecutionHostId
+  hostId: WorkspaceSessionPartitionId
   session: WorkspaceSessionState
   context: WorkspaceLayoutLoadContext
   reloaded: LoadedWorkspaceLayoutRead

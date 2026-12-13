@@ -44,6 +44,10 @@ export function mobileNativeChatSessionOptionSay(t: Translate): NativeChatSessio
         return t('chat.sessionOptionCopy.xhighShort', 'XHigh')
       case 'fast':
         return t('chat.sessionOptionCopy.fast', 'Fast')
+      case 'noEffortLevels':
+        return t('chat.sessionOptionCopy.noEffortLevels', 'No effort levels')
+      case 'notSet':
+        return t('chat.sessionOptionCopy.notSet', 'Not set')
       case 'toggleOption':
         return t('chat.sessionOptionCopy.toggleOption', 'Toggle {{value0}}', values)
       case 'chooseInAgentPicker':

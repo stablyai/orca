@@ -38,6 +38,7 @@ import {
 } from '../presentation/plugin-install-count'
 import { PluginAuthorByline, PluginMoreFromAuthor } from './PluginAuthor'
 import { PluginPageIcon } from './PluginPageIcon'
+import { PluginAccessBadge } from './PluginAccessBadge'
 
 type PluginDetailPageProps = {
   entry: PluginListEntry
@@ -49,6 +50,8 @@ type PluginDetailPageProps = {
   install: ReturnType<typeof usePluginInstallAction>
   /** A catalog refresh is in flight. */
   refreshing: boolean
+  /** Rereads the host's catalog; Show newer uses it when only the preview saw the newer release. */
+  reloadCatalog: () => Promise<readonly NonNullable<PluginListEntry['listing']>[] | null>
   onConsent: (
     pluginKey: string,
     reviewedFingerprint: string,
@@ -87,6 +90,7 @@ export function PluginDetailPage({
   fetchPreview,
   install,
   refreshing,
+  reloadCatalog,
   onConsent,
   onBack,
   hasPreviousPage = false,
@@ -96,7 +100,12 @@ export function PluginDetailPage({
 }: PluginDetailPageProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const model = usePluginPageModel({ entry: currentEntry, fetchPreview, refreshing })
+  const model = usePluginPageModel({
+    entry: currentEntry,
+    fetchPreview,
+    refreshing,
+    reloadCatalog
+  })
   const { entry, plugin, listing, preview, stale } = model
   const palettes = usePluginArtPalettes(entry.pluginKey, listing?.release?.themePreview)
   const tooNew = needsNewerOrca(entry.minimumOrca, orcaVersion) !== null
@@ -104,6 +113,14 @@ export function PluginDetailPage({
   const name = entry.nameShowsPublisher
     ? entry.name
     : pluginDisplayText(plugin?.name ?? preview?.manifest.name ?? entry.name, entry.official, t)
+  const publisherNotice = pluginPublisherNotice({
+    official: entry.official,
+    managedByTeams: pluginEntryManagingTeams(entry),
+    execution: model.execution,
+    manifest: model.manifest,
+    // Why null without a release or host types: an empty list would read as "no translations".
+    types: plugin ? (plugin.types ?? null) : listing?.release ? entry.types : null
+  })
   const action = usePluginPageAction({
     entry,
     name,
@@ -141,15 +158,6 @@ export function PluginDetailPage({
     entry.official,
     t
   )
-
-  const publisherNotice = pluginPublisherNotice({
-    official: entry.official,
-    managedByTeams: pluginEntryManagingTeams(entry),
-    execution: model.execution,
-    manifest: model.manifest,
-    // Why null without a release or host types: an empty list would read as "no translations".
-    types: plugin ? (plugin.types ?? null) : listing?.release ? entry.types : null
-  })
 
   let alert: React.ReactNode = null
   if (plugin?.blockedByKillList) {
@@ -206,12 +214,19 @@ export function PluginDetailPage({
       <Alert
         tone="info"
         title={t('auto.components.settings.PluginDetailPage.newerTitle', 'Newer version available')}
-        body={t(
-          'auto.components.settings.PluginDetailPage.newerBody',
-          'The catalog changed while you were here.'
-        )}
+        body={
+          model.rereadFailed
+            ? t(
+                'auto.components.settings.PluginMarketplaceBrowser.refreshFailed',
+                "Couldn't refresh catalogs. Try again."
+              )
+            : t(
+                'auto.components.settings.PluginDetailPage.newerBody',
+                'The catalog changed while you were here.'
+              )
+        }
         action={
-          <Button variant="outline" size="xs" onClick={model.showNewer}>
+          <Button variant="outline" size="xs" disabled={model.rereading} onClick={model.showNewer}>
             {t('auto.components.settings.PluginDetailPage.showNewer', 'Show newer')}
           </Button>
         }
@@ -239,8 +254,12 @@ export function PluginDetailPage({
     )
   }
 
+  // Why a max width: the 16:10 hero scales with the column, so on wide windows it filled the screen.
   return (
-    <article aria-labelledby="plugin-detail-heading" className="@container/plugin-detail">
+    <article
+      aria-labelledby="plugin-detail-heading"
+      className="@container/plugin-detail mx-auto w-full max-w-5xl"
+    >
       <Button variant="ghost" size="xs" className="-ml-2" onClick={onBack}>
         <ChevronLeft />
         {hasPreviousPage
@@ -284,6 +303,7 @@ export function PluginDetailPage({
           </div>
           {/* Why always there: installing fills this line instead of pushing the page down. */}
           <div className="mt-2 flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1.5">
+            {action.consentTrust ? <PluginAccessBadge trust={action.consentTrust} /> : null}
             <PluginChips entry={entry} />
             {controls && controls.kind !== 'review' ? controls.status : null}
             {action.status}
@@ -314,7 +334,7 @@ export function PluginDetailPage({
           {controls ? controls.more : null}
         </div>
       </div>
-      {publisherNotice !== 'none' ? (
+      {publisherNotice !== 'none' && !(action.consent && publisherNotice === 'code') ? (
         // Why above the consent: it is part of the install decision, read before the access list.
         <div className="mt-4">
           <PluginNotOfficialWarning
@@ -339,6 +359,7 @@ export function PluginDetailPage({
             types={entry.types}
             onOpenShortcuts={onOpenShortcuts}
           />
+          {action.consent}
           {/* Why installed only: before install, and while it waits for review, the consent above says this. */}
           {plugin && controls?.kind !== 'review' ? (
             <PluginAccessSection capabilities={plugin.capabilities} trust={model.trust} />

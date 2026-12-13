@@ -4,21 +4,24 @@ import {
   type PairedE2EEFraming
 } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from '../encryption/mobile-paired-e2ee-primitives'
-import { MobileE2EEV2ClientSession } from '../encryption/mobile-e2ee-v2-client-session'
 import {
-  MobileE2EEAuthenticationError,
-  MobileE2EEV2PhysicalChannel,
-  type MobileE2EEV2AuthCredential
-} from '../encryption/mobile-e2ee-v2-physical-channel'
+  PairedE2EEAuthenticationError,
+  PairedE2EEV2PhysicalChannel,
+  type PairedE2EEClientCredential
+} from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
+import { inflateMobileCompressedFrame } from '../encryption/compressed-frame-inflate'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
-import { websocketPayloadToUint8 } from '../encryption/websocket-payload-bytes'
+import {
+  websocketPayloadToUint8,
+  websocketPayloadToUint8SyncOrAsync
+} from '../encryption/websocket-payload-bytes'
 
 export type DirectSocketFramingEvents = {
   onReadyAccepted: () => void
   onAuthenticated: () => void
   onText: (plaintext: string) => void
   onBinary: (plaintext: Uint8Array) => void
-  onAuthRejected: (error?: MobileE2EEAuthenticationError) => void
+  onAuthRejected: (error?: PairedE2EEAuthenticationError) => void
   onProtocolError: (error: Error) => void
 }
 
@@ -39,7 +42,7 @@ export function createDirectSocketFraming(args: {
   socket: WebSocket
   serverPublicKeyB64: string
   deviceToken: string
-  authCredential?: MobileE2EEV2AuthCredential
+  authCredential?: PairedE2EEClientCredential
   emitLog: ConnectionLogEmitter
   events: DirectSocketFramingEvents
 }): DirectSocketFraming {
@@ -49,19 +52,21 @@ export function createDirectSocketFraming(args: {
 function createV2Framing(args: Parameters<typeof createDirectSocketFraming>[0]) {
   const { events } = args
   let readyAccepted = false
-  const authCredential: MobileE2EEV2AuthCredential = args.authCredential ?? {
+  const authCredential: PairedE2EEClientCredential = args.authCredential ?? {
     kind: 'token',
     deviceToken: args.deviceToken
   }
-  const channel = new MobileE2EEV2PhysicalChannel({
-    session: MobileE2EEV2ClientSession.create({
-      desktopPublicKeyB64: args.serverPublicKeyB64,
+  const channel = new PairedE2EEV2PhysicalChannel({
+    handshake: createPairedE2EEClientHandshake({
+      primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
+      hostPublicKeyB64: args.serverPublicKeyB64,
+      framing: 'v2',
       transport: 'direct'
     }),
     socket: args.socket,
-    deviceToken: args.deviceToken,
-    authCredential,
-    decodeBinary: websocketPayloadToUint8,
+    credential: authCredential,
+    decodeBinary: websocketPayloadToUint8SyncOrAsync,
+    inflateFrame: inflateMobileCompressedFrame,
     onReadyAccepted: () => {
       readyAccepted = true
       args.emitLog(
@@ -76,7 +81,7 @@ function createV2Framing(args: Parameters<typeof createDirectSocketFraming>[0]) 
     onBinary: events.onBinary,
     // Pre-ready errors (re-keyed host, legacy ready) count against auth retries; post-ready decrypt/framing errors reconnect.
     onError: (error) => {
-      if (error instanceof MobileE2EEAuthenticationError) {
+      if (error instanceof PairedE2EEAuthenticationError) {
         events.onAuthRejected(error)
       } else if (!readyAccepted) {
         events.onAuthRejected()

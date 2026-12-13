@@ -1,8 +1,11 @@
 import type { BrowserGrabPayload } from '../element-grab/browser-grab-types'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 function compactInlineText(content: string, maxLength = 160): string {
   const normalized = content.replace(/\s+/g, ' ').trim()
-  return normalized.length > maxLength ? `${normalized.slice(0, maxLength - 3)}...` : normalized
+  return normalized.length > maxLength
+    ? `${sliceAtCodeUnitLimit(normalized, maxLength - 3)}...`
+    : normalized
 }
 
 export function formatSingleGrabPayloadAsText(payload: BrowserGrabPayload): string {

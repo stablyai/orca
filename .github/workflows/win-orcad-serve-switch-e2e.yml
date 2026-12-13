@@ -40,6 +40,12 @@ jobs:
       ORCA_BACKGROUND_LAUNCH: '1'
 
     steps:
+      - name: Parallelize Windows checkout and MSBuild
+        shell: bash
+        run: |
+          git config --global checkout.workers 0
+          echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+
       - name: Checkout
         uses: actions/checkout@v6
         with:
@@ -64,9 +70,14 @@ jobs:
         shell: bash
         env:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_CI_MAIN_SOURCEMAPS: '0'
         run: |
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
-          pnpm run build:desktop:ci
+          pnpm run build:cli
+          pnpm run prepare:cli-output
+          pnpm run build:electron-vite:parallel
+          pnpm run build:web-from-renderer
+          pnpm run build:mobile-web
           pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
 
       # The win32-x64 template the harness drops into the install, which is where serve looks.
@@ -77,7 +88,6 @@ jobs:
       - uses: ./.github/actions/prepare-windows-cli-launcher
         with:
           arches: x64
-      - uses: ./.github/actions/build-mobile-web-bundle
       - name: Build the win32-x64 orcad template
         shell: bash
         env:

@@ -1,6 +1,6 @@
 // A calm one-line row of a bot's right panel: its state as the leading icon, then its name. Details sit in
 // a hover card beside the panel, which keyboard focus opens too, and in the row's accessible description.
-import { Fragment, useId, useRef } from 'react'
+import { createContext, Fragment, useContext, useId, useRef } from 'react'
 import { CircleAlert, CircleX, MoreHorizontal, Pause } from 'lucide-react'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { Button } from '@/components/ui/button'
@@ -96,6 +96,9 @@ function botRowCardText({ state, facts }: BotRowCard): string {
   ]
   return lines.filter(Boolean).join('. ')
 }
+
+/** The title of the row whose actions render inside it; null outside a row. */
+const BotRowTitle = createContext<string | null>(null)
 
 export function BotPanelRow({
   rowKey,
@@ -240,11 +243,11 @@ export function BotPanelRow({
         <span
           className={cn(
             BOT_ITEM_ROW_HOVER_ACTIONS,
-            'gap-0.5 has-[[data-state=open]]:flex',
-            actionsShown && 'flex'
+            'gap-0.5 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100',
+            actionsShown && 'pointer-events-auto opacity-100'
           )}
         >
-          {actions}
+          <BotRowTitle.Provider value={title}>{actions}</BotRowTitle.Provider>
         </span>
       ) : null}
     </div>
@@ -320,16 +323,26 @@ export function BotRowStateIcon({
     case 'alert':
       return <CircleAlert aria-hidden className={cn(GLYPH, 'text-agent-question')} />
     case 'running':
-      return <AgentWorkingSpinner className="size-3 shrink-0" />
+      return <AgentWorkingSpinner size={12} />
     case 'paused':
       return <Pause aria-hidden className={cn(GLYPH, 'text-muted-foreground')} />
     case 'deleting':
       return (
         <span aria-hidden className="flex">
-          <AgentWorkingSpinner className="size-3 shrink-0" />
+          <AgentWorkingSpinner size={12} />
         </span>
       )
   }
+}
+
+/** An action's accessible name with its row's title ("Pause: Morning digest"): hidden actions stay in the
+ *  accessibility tree, so a list of rows' Pause buttons must read apart. */
+function useRowActionLabel(label: string): string {
+  const t = useTranslate()
+  const title = useContext(BotRowTitle)
+  return title
+    ? t('bots.needs.actionFor', '{{action}}: {{title}}', { action: label, title })
+    : label
 }
 
 /** An icon-only row action, named by its tooltip. */
@@ -344,13 +357,14 @@ export function BotRowIconButton({
   onClick: () => void
   children: React.ReactNode
 }): React.JSX.Element {
+  const name = useRowActionLabel(label)
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={label}
+          aria-label={name}
           disabled={disabled}
           onClick={onClick}
         >
@@ -379,10 +393,11 @@ export function BotRowMoreMenu({
   groups: readonly (readonly BotRowMenuItem[])[]
 }): React.JSX.Element {
   const t = useTranslate()
+  const name = useRowActionLabel(t('bots.items.row.more', 'More'))
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label={t('bots.items.row.more', 'More')}>
+        <Button variant="ghost" size="icon-xs" aria-label={name}>
           <MoreHorizontal className="size-3.5" />
         </Button>
       </DropdownMenuTrigger>

@@ -33,12 +33,12 @@ export function findBrowserWorkspaceForRemotePage(
   state: WebSessionTabsSyncState,
   worktreeId: string,
   environmentId: string,
-  remotePageId: string
+  remotePageId: string,
+  preferredWorkspaceId?: string
 ): { workspace: BrowserWorkspace; page: BrowserPage; unifiedTab: Tab | null } | null {
-  const workspaces = state.browserTabsByWorktree[worktreeId] ?? []
-  for (const workspace of workspaces) {
-    const pages = state.browserPagesByWorkspace[workspace.id] ?? []
-    for (const page of pages) {
+  let match: { workspace: BrowserWorkspace; page: BrowserPage } | null = null
+  for (const workspace of state.browserTabsByWorktree[worktreeId] ?? []) {
+    for (const page of state.browserPagesByWorkspace[workspace.id] ?? []) {
       const handle = state.remoteBrowserPageHandlesByPageId[page.id]
       // A relaunch restores streamed pages without a handle; their saved server page id still names this row.
       const identity = handle ?? {
@@ -46,18 +46,30 @@ export function findBrowserWorkspaceForRemotePage(
         remotePageId: page.remoteBrowserPageId
       }
       if (identity.environmentId === environmentId && identity.remotePageId === remotePageId) {
-        return {
-          workspace,
-          page,
-          unifiedTab:
-            (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
-              (tab) => tab.contentType === 'browser' && tab.entityId === workspace.id
-            ) ?? null
+        if (preferredWorkspaceId !== undefined && workspace.id === preferredWorkspaceId) {
+          match = { workspace, page }
+          break
         }
+        match ??= { workspace, page }
       }
     }
+    if (
+      match &&
+      preferredWorkspaceId !== undefined &&
+      match.workspace.id === preferredWorkspaceId
+    ) {
+      break
+    }
   }
-  return null
+  return match
+    ? {
+        ...match,
+        unifiedTab:
+          (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
+            (tab) => tab.contentType === 'browser' && tab.entityId === match.workspace.id
+          ) ?? null
+      }
+    : null
 }
 
 export function browserWorkspaceHasRemoteEnvironmentPage(
@@ -183,7 +195,8 @@ export function buildMirroredBrowserTabs(
       state,
       snapshot.worktree,
       environmentId,
-      tab.browserPageId
+      tab.browserPageId,
+      tab.browserWorkspaceId
     )
     if (!existing) {
       namesTabOfAnotherHost ??= createAnotherHostBrowserTabMatcher(

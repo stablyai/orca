@@ -158,7 +158,7 @@ describe('unpairing a desktop', () => {
       await runtime.serveBrowserTabs.closesSettled()
       expect(
         getRuntimeBrowserPageRegistry(runtime)
-          .listPages()
+          .everyPage()
           .map((page) => page.browserPageId)
       ).toEqual(['page-b'])
       expect(savedTabs(await reopenTopologyStore(store, directory))).toEqual(kept)
@@ -179,6 +179,7 @@ describe('a desktop-hosted page whose tab closes while it starts', () => {
       retireRuntimeOwnedBrowserSessionTab: (worktreeId: string, pageId: string) =>
         runtime.retireRuntimeOwnedBrowserSessionTab(worktreeId, pageId),
       notifyHeadlessBrowserSessionTabsChanged: () => {},
+      notifyBrowserPageList: () => {},
       resolveBrowserWorkspace: async () => {
         throw new Error('not resolved here')
       }
@@ -218,7 +219,7 @@ describe('a desktop-hosted page whose tab closes while it starts', () => {
     )
     await expect(opening).rejects.toMatchObject({ code: 'browser_tab_not_found' })
     await runtime.serveBrowserTabs.closesSettled()
-    expect(registry.listPages()).toEqual([])
+    expect(registry.everyPage()).toEqual([])
     expect(savedTabs(store)).toEqual([])
   })
 })

@@ -58,6 +58,7 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
 
   session.onResizeDisposable = session.pane.terminal.onResize(({ cols, rows }) => {
     session.foregroundGridDriftProbeSettled = false
+    session.predictiveEcho?.onResize()
     if (session.suppressStructuralReplayPtyResize || session.suppressViewportClaimTerminalResize) {
       return
     }
@@ -88,8 +89,10 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
   // Capture only generation and PTY ID here; a deferred reveal closure inside reattach would retain its entire multi-MB payload while hidden.
   session.createReattachGridPush = (
     attemptGeneration: number,
-    reattachPtyId: string
+    reattachPtyId: string,
+    options?: { paintedSnapshotDimensions?: { cols: number; rows: number } | null }
   ): { shouldContinue: () => boolean; continuation: () => void } => {
+    const paintedSnapshotDimensions = options?.paintedSnapshotDimensions ?? null
     const isCurrent = (): boolean =>
       !session.disposed &&
       attemptGeneration === session.transportStreamGeneration &&
@@ -106,11 +109,18 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
         }
         const reattachCols = session.pane.terminal.cols
         const reattachRows = session.pane.terminal.rows
-        if (reattachCols > 0 && reattachRows > 0) {
-          session.transport.resize(reattachCols, reattachRows)
-        }
-        if (!isRemoteRuntimePtyId(reattachPtyId)) {
-          window.api.pty.signal(reattachPtyId, 'SIGWINCH')
+        // Skip redundant same-size resize/SIGWINCH when a full host snapshot already painted this exact grid.
+        const snapshotMatchesReattachGrid =
+          paintedSnapshotDimensions !== null &&
+          paintedSnapshotDimensions.cols === reattachCols &&
+          paintedSnapshotDimensions.rows === reattachRows
+        if (!snapshotMatchesReattachGrid) {
+          if (reattachCols > 0 && reattachRows > 0) {
+            session.transport.resize(reattachCols, reattachRows)
+          }
+          if (!isRemoteRuntimePtyId(reattachPtyId)) {
+            window.api.pty.signal(reattachPtyId, 'SIGWINCH')
+          }
         }
         if (session.deps.isVisibleRef.current) {
           session.ptySizeReassertion.request({ fit: false })

@@ -244,7 +244,9 @@ export function UntitledFileRenameDialog({
             </div>
           </div>
         </div>
-        {displayError && <p className="text-xs text-destructive mt-1">{displayError}</p>}
+        {displayError && (
+          <p className="text-xs text-destructive mt-1 [overflow-wrap:anywhere]">{displayError}</p>
+        )}
         <DialogFooter className="mt-1">
           <Button variant="outline" size="sm" onClick={onClose}>
             {t('auto.components.editor.UntitledFileRenameDialog.949711deb4', 'Cancel')}

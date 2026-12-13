@@ -115,6 +115,22 @@ export function piToolLimit(
   return tools
 }
 
+function piToolSelectionFlag(args: readonly string[]): string | undefined {
+  return args.map((arg) => arg.split('=')[0]).find((flag) => PI_TOOL_SELECTION_FLAGS.includes(flag))
+}
+
+// A sessionless probe starts no tools or MCP servers when Pi can skip them and the Command picks none.
+export function piSessionlessToolLimit(
+  release: AgentCliVersionCheck,
+  prefixArgs: readonly string[]
+): 'none' | undefined {
+  return release.status === 'ready' &&
+    compareAppVersions(release.version, PI_LIMITED_TOOLS_MINIMUM_VERSION) >= 0 &&
+    !piToolSelectionFlag(prefixArgs)
+    ? 'none'
+    : undefined
+}
+
 /** Pi stores its own sessions; an explicit session file is shared with terminal resumes. */
 export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLaunch {
   if (!options.fullAccess) {
@@ -130,13 +146,9 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
     throw new Error('Pi fork requires one source session file')
   }
   const args = [...(options.extraArgs ?? [])]
-  const selection =
-    options.tools &&
-    [...(options.prefixArgs ?? []), ...args].find((arg) =>
-      PI_TOOL_SELECTION_FLAGS.includes(arg.split('=')[0])
-    )
+  const selection = options.tools && piToolSelectionFlag([...(options.prefixArgs ?? []), ...args])
   if (selection) {
-    throw new Error(`Pi ${selection.split('=')[0]} conflicts with a limited tool launch`)
+    throw new Error(`Pi ${selection} conflicts with a limited tool launch`)
   }
   let provider = false
   let model = false

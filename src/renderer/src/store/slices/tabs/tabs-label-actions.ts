@@ -1,3 +1,4 @@
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { emitNativeChatToggled } from '@/components/native-chat/telemetry/native-chat-telemetry'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '../../types'
@@ -160,7 +161,7 @@ export function createTabsLabelActions(
       const reorderHere = (): void => {
         let reordered = false
         set((state) => {
-          for (const [worktreeId, groups] of Object.entries(state.groupsByWorktree)) {
+          for (const [worktreeId, groups] of ownWorkspaceEntries(state.groupsByWorktree)) {
             const group = groups.find((candidate) => candidate.id === groupId)
             if (!group) {
               continue
@@ -198,7 +199,7 @@ export function createTabsLabelActions(
       // Switch point: main reorders the group first and its frame draws the new order.
       if (ORCA_LAYOUT_OWNER_IS_MAIN && !opts?.layoutOwnerHandled) {
         const state = get()
-        for (const [worktreeId, groups] of Object.entries(state.groupsByWorktree)) {
+        for (const [worktreeId, groups] of ownWorkspaceEntries(state.groupsByWorktree)) {
           const group = groups.find((candidate) => candidate.id === groupId)
           if (!group) {
             continue

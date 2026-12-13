@@ -5,6 +5,7 @@ import type {
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { structuredAgentSessionStartFailure } from '../startup/structured-agent-session-failure-text'
+import { isBoundProviderChildExitedError } from '../startup/structured-agent-session-acquire-aborts'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -84,16 +85,23 @@ export async function assertStructuredAgentSessionInputReady(input: {
     })
   ) {
     const ended = session.lastEndedChild
+    const endedCause =
+      ended && sameProviderChild(ended, binding)
+        ? structuredAgentSessionEndedChildFailure(ended)
+        : null
+    const cause =
+      endedCause ??
+      (isBoundProviderChildExitedError(signal?.reason)
+        ? { failure: signal.reason.failure ?? agentSessionFailureFact('providerExited') }
+        : { failure: agentSessionFailureFact('cancelled') })
+    const words = structuredAgentSessionStartFailure(
+      cause,
+      await deps.failureTextContext(sessionId)
+    )
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',
-      ...structuredAgentSessionStartFailure(
-        (ended && sameProviderChild(ended, binding)
-          ? structuredAgentSessionEndedChildFailure(ended)
-          : null) ?? {
-          failure: agentSessionFailureFact('cancelled', { neverReachedAgent: true })
-        },
-        await deps.failureTextContext(sessionId)
-      )
+      ...words,
+      rejection: { ...words.rejection, neverReachedAgent: true }
     })
   }
   if (waits) {

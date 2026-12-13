@@ -4,6 +4,15 @@ import { installSiblingRequire } from '../../shared/runtime/install-sibling-requ
 import { recordSelfInitiatedTreeKill } from '../crash-reporting/process-exits/self-initiated-tree-kill-log'
 import { hasActiveRustPtyHostClient } from '../pty/rust-pty-host/pty-backend'
 import {
+  assignHostProcessToKillOnCloseJobWithNative,
+  assignHostProcessToStrictKillOnCloseJobWithNative,
+  assignProcessToHostKillOnCloseJobWithNative,
+  canReleaseHostProcessKillOnCloseJob,
+  releaseHostProcessKillOnCloseJob
+} from './windows-host-job'
+
+export { canReleaseHostProcessKillOnCloseJob, releaseHostProcessKillOnCloseJob }
+import {
   getPtyActiveProcessLimit,
   setConfiguredPtyActiveProcessLimit
 } from './windows-pty-process-limit'
@@ -26,7 +35,7 @@ type ConptyNative = {
 type SelfOwnedPty = IPty & {
   jobRootProcessIsWrapper?: true
   shellProcessId?: number
-  terminateOwnedTree?: () => JobTerminationOutcome
+  terminateOwnedTree?: () => JobTerminationOutcome | Promise<JobTerminationOutcome>
   listOwnedProcessIds?: () => readonly number[] | null
   listOwnedProcessIdsAsync?: () => Promise<readonly number[] | null>
 }
@@ -77,23 +86,31 @@ function ptyJobTarget(proc: IPty): { id: number; shellPid: number } | null {
 export type JobTerminationOutcome = 'terminated' | 'unavailable'
 
 /** Unavailable job ownership is never successful termination; callers must use their fallback. */
-export function terminatePtyJob(proc: IPty): JobTerminationOutcome {
+export function terminatePtyJob(
+  proc: IPty
+): JobTerminationOutcome | Promise<JobTerminationOutcome> {
   const owned: SelfOwnedPty = proc
   if (typeof owned.terminateOwnedTree === 'function') {
-    let outcome: JobTerminationOutcome
+    let outcomeOrPromise: JobTerminationOutcome | Promise<JobTerminationOutcome>
     try {
-      outcome = owned.terminateOwnedTree()
+      outcomeOrPromise = owned.terminateOwnedTree()
     } catch {
       return 'unavailable'
     }
-    if (outcome === 'terminated') {
-      recordSelfInitiatedTreeKill({
-        pid: proc.pid,
-        site: 'windows-pty-job-teardown',
-        scope: 'win-pty-job'
-      })
+    const recordIfTerminated = (outcome: JobTerminationOutcome): JobTerminationOutcome => {
+      if (outcome === 'terminated') {
+        recordSelfInitiatedTreeKill({
+          pid: proc.pid,
+          site: 'windows-pty-job-teardown',
+          scope: 'win-pty-job'
+        })
+      }
+      return outcome
     }
-    return outcome
+    if (outcomeOrPromise instanceof Promise) {
+      return outcomeOrPromise.then(recordIfTerminated, () => 'unavailable' as const)
+    }
+    return recordIfTerminated(outcomeOrPromise)
   }
   const target = ptyJobTarget(proc)
   const native = nativeLoader()
@@ -154,39 +171,18 @@ export async function listPtyJobProcessIdsAsync(proc: IPty): Promise<readonly nu
 }
 
 /** Assign the terminal daemon to a separate kill-on-close job before its first PTY; existing children cannot join retroactively. Do this in the spawn path after readiness to avoid loading ConPTY during startup. Never assign app-main: sessions must survive its crashes. Per-PTY jobs stay non-kill-on-close to preserve clean-exit background children. Refused nesting returns false (#9195/#10415). */
-let hostJobAssigned: boolean | null = null
-
 export function assignHostProcessToKillOnCloseJob(): boolean {
-  if (hostJobAssigned !== null) {
-    return hostJobAssigned
-  }
-  hostJobAssigned = assignHostProcessOnce()
-  return hostJobAssigned
+  return assignHostProcessToKillOnCloseJobWithNative(nativeLoader)
+}
+
+/** Enroll an adopted detached Rust PTY host into this daemon's kill-on-close job (Windows 8+ nested jobs). */
+export function assignProcessToHostKillOnCloseJob(pid: number): boolean {
+  return assignProcessToHostKillOnCloseJobWithNative(pid)
 }
 
 /** Native messaging helpers must inherit ownership even when they request breakaway. */
 export function assignHostProcessToStrictKillOnCloseJob(): boolean {
-  const native = nativeLoader()
-  if (typeof native?.assignCurrentProcessToStrictJob !== 'function') {
-    return false
-  }
-  try {
-    return native.assignCurrentProcessToStrictJob()
-  } catch {
-    return false
-  }
-}
-
-function assignHostProcessOnce(): boolean {
-  const native = nativeLoader()
-  if (!native) {
-    return false
-  }
-  try {
-    return native.assignCurrentProcessToJob()
-  } catch {
-    return false
-  }
+  return assignHostProcessToStrictKillOnCloseJobWithNative(nativeLoader)
 }
 
 /** An ActiveProcessLimit for every later ConPTY's job; false when this build cannot set one. */

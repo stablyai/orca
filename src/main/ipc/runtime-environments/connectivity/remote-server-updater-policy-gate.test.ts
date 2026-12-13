@@ -26,6 +26,10 @@ vi.mock('electron', () => ({
 vi.mock('../../../updater/linux-package/linux-update-package-type', () => ({
   getLinuxPackageType: () => 'non-root'
 }))
+// The host under test self-updates; a Linux runner has no $APPIMAGE of its own.
+vi.mock('../../../updater/linux-package/appimage-runtime-identity', () => ({
+  hasAppImagePathEnvironment: () => true
+}))
 
 function hostStatus(overrides: Partial<RuntimeStatus> = {}): RuntimeStatus {
   return {
@@ -518,7 +522,7 @@ it('refuses an unpinned relayed install and skips work for stale updater request
     pairing: { v: 2, endpoint: 'ws://127.0.0.1:6769', deviceToken: 'tok_1', publicKeyB64: 'pub_1' }
   }
   const reply = vi.fn<(frame: string) => void>()
-  const socket = { send: vi.fn(() => true), close: () => {} }
+  const socket = { send: vi.fn(() => true), sendBinary: () => false, close: () => {} }
   const link = new RelayLink(
     host.environmentId,
     {
@@ -613,7 +617,7 @@ describe('enforceRelayedUpdaterFrame', () => {
     const replies: string[] = []
     const link = {
       abortController: new AbortController(),
-      replies: { text: (raw: string) => raw }
+      replies: { text: (raw: string) => ({ frame: raw }) }
     }
     const phone = { reply: (frame: string) => replies.push(frame) }
     const host: MobileDesktopRelayHost = {
@@ -719,7 +723,7 @@ describe('enforceRelayedUpdaterFrame', () => {
         result: olderHost
       })
     )
-    expect(JSON.parse(rewritten!).result.remoteUpdateSupport).toEqual({
+    expect(JSON.parse(rewritten!.frame).result.remoteUpdateSupport).toEqual({
       installMode: 'interactive',
       automatic: false,
       reason: 'pinned-update-unsupported'

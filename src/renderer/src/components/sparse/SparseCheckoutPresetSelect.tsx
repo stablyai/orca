@@ -5,6 +5,7 @@ import { SparsePresetChooser } from './SparsePresetChooser'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAppStore } from '@/store'
 import {
+  focusSparseNameIfOwned,
   focusSparseSearchIfOwned,
   parseSparsePresetDirectories,
   resolveSparsePresetDraftState,
@@ -17,6 +18,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SparsePresetDraft } from './SparseCheckoutPresetDraftForm'
 import { SparsePresetInlineEditor } from './SparsePresetInlineEditor'
+import { appStoreActions } from '@/store/actions'
 
 export type { SparsePresetDraftState }
 
@@ -47,8 +49,8 @@ export default function SparseCheckoutPresetSelect({
 }: SparseCheckoutPresetSelectProps): React.JSX.Element {
   const t = useTranslate()
   const repo = useAppStore((s) => s.repos.find((entry) => entry.id === repoId))
-  const fetchSparsePresets = useAppStore((s) => s.fetchSparsePresets)
-  const saveSparsePreset = useAppStore((s) => s.saveSparsePreset)
+  const fetchSparsePresets = appStoreActions.fetchSparsePresets
+  const saveSparsePreset = appStoreActions.saveSparsePreset
   const presetsForRepo = useAppStore((s) => s.sparsePresetsByRepo[repoId])
   const presetsLoadStatus = useAppStore((s) => s.sparsePresetsLoadStatusByRepo[repoId] ?? 'idle')
   const presetsLoading = presetsLoadStatus === 'loading'
@@ -160,11 +162,7 @@ export default function SparseCheckoutPresetSelect({
       cancelNameInputFocusFrame()
       nameInputFocusFrameRef.current = requestAnimationFrame(() => {
         nameInputFocusFrameRef.current = null
-        nameInputRef.current?.focus()
-        nameInputRef.current?.select()
-        nameInputRef.current
-          ?.closest('[data-sparse-preset-editor]')
-          ?.scrollIntoView({ block: 'start' })
+        focusSparseNameIfOwned(nameInputRef.current, triggerRef.current)
       })
     },
     [cancelNameInputFocusFrame, disabled, presetsLoaded]

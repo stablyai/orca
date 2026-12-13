@@ -89,6 +89,7 @@ export function buildRetiredTerminalTabStateSweepPatch(
     if (!opts?.paneKeys) {
       forgetAgentHibernationTabOutput(tabId)
       forgetNativeChatPromptDismissalsForTab(tabId)
+      forgetPaneStartOwnersForTab(tabId)
     }
   }
   if (!opts?.paneKeys) {

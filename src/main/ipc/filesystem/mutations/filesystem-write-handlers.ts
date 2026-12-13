@@ -1,6 +1,7 @@
 import { ipcMain, shell } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import { lstat, rm, writeFile } from 'node:fs/promises'
+import { lstat, writeFile } from 'node:fs/promises'
+import { rm } from '../../../filesystem/asar-transparent-fs'
 import type { SshMutationExpectation } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { assertSshMutationExpectation } from '../../../ssh/connection/authority/ssh-connection-generation'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
@@ -62,7 +63,19 @@ export function registerFilesystemWriteHandlers(
           throw error
         }
       }
-      return writeLocalTextFileWithDiskPrecondition(filePath, args.content, args.diskPrecondition)
+      let saved: ((saved: string) => void) | null | undefined
+      const result = await writeLocalTextFileWithDiskPrecondition(
+        filePath,
+        args.content,
+        args.diskPrecondition,
+        async (path) => {
+          saved = await context.beforeEditorSave?.(path)
+        }
+      )
+      if (result.ok) {
+        saved?.(args.content)
+      }
+      return result
     }
   )
 

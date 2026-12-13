@@ -20,6 +20,18 @@ export function scrollStripSidewaysOnWheel(el: HTMLElement, event: WheelEvent): 
   return true
 }
 
+/** Vertical wheel scrolls the segments sideways, as the tab strip does; React's onWheel is passive. */
+export function attachSidewaysWheel(el: HTMLDivElement | null): (() => void) | undefined {
+  if (!el) {
+    return undefined
+  }
+  const onWheel = (event: WheelEvent): void => {
+    scrollStripSidewaysOnWheel(el, event)
+  }
+  el.addEventListener('wheel', onWheel, { passive: false })
+  return () => el.removeEventListener('wheel', onWheel)
+}
+
 export type TabStripThumbLayout = {
   widthPx: number
   leftPx: number

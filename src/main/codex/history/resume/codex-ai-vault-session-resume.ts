@@ -82,7 +82,7 @@ async function readyForkLaunchHome(
     return
   }
   // Only a home this host lists that holds this rollout: the proof a resume needs before it pins one.
-  const home = resolveTrustedCodexSessionResumeHome({
+  const home = await resolveTrustedCodexSessionResumeHome({
     transcriptPath: args.filePath,
     trustedCodexHomes: trustedCodexResumeHomes(options.runtimeHome, getSystemCodexHomePath())
   })
