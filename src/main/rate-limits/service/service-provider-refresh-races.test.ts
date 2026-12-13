@@ -22,6 +22,7 @@ import { fetchMuseRateLimits } from '../providers/muse/muse-usage-fetcher'
 import { fetchOpenCodeGoUsage } from '../providers/opencode-go/opencode-go-usage-source-selection'
 import { fetchZcodeRateLimits } from '../providers/zcode/zcode-usage-fetcher'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
+import { refreshDesktopUsage } from '../../ipc/rate-limits'
 import { RateLimitService } from './rate-limit-service'
 import { CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE } from '../providers/claude/claude-usage-result'
 
@@ -352,6 +353,39 @@ describe('RateLimitService provider refresh races', () => {
     expect(fetchGrokRateLimits).toHaveBeenCalledTimes(1)
     expect(fetchOpenCodeGoUsage).toHaveBeenCalledTimes(1)
     expect(fetchZcodeRateLimits).toHaveBeenCalledTimes(1)
+  })
+
+  it('updates a stale saved account alongside the selected one on desktop Usage refresh', async () => {
+    const service = new RateLimitService()
+    service.setInactiveClaudeAccountsResolver(() => [{ id: 'saved' }])
+    await service.fetchInactiveClaudeAccountsOnOpen()
+    vi.setSystemTime(START_MS + 61_000)
+    vi.mocked(fetchInactiveClaudeAccountUsage).mockResolvedValue(okReading('claude', 47))
+
+    let savedUsage: number | undefined
+    const unsubscribe = service.onStateChange(({ rateLimits }) => {
+      savedUsage =
+        rateLimits.inactiveClaudeAccounts[0]?.rateLimits?.session?.usedPercent ?? undefined
+    })
+    const state = await refreshDesktopUsage(service, ['claude'])
+    expect(state.claude?.session?.usedPercent).toBe(11)
+    await vi.waitFor(() => expect(savedUsage).toBe(47))
+    unsubscribe()
+  })
+
+  it('refreshes saved Antigravity readings after a successful read clears its status', async () => {
+    const service = new RateLimitService()
+    vi.spyOn(service, 'refresh').mockResolvedValue({
+      ...(await service.getState()),
+      antigravityAccounts: [
+        { accountId: 'saved', active: false, email: null, rateLimits: okReading('antigravity') }
+      ],
+      inactiveAntigravityReads: []
+    })
+    const read = vi.spyOn(service, 'fetchInactiveAntigravityAccountsOnOpen').mockResolvedValue()
+
+    await refreshDesktopUsage(service, [])
+    expect(read).toHaveBeenCalledExactlyOnceWith()
   })
 
   it('does not probe hidden native-chat previews with the Claude TUI and paired stream enabled', async () => {

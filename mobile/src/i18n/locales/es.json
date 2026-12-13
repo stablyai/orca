@@ -6841,7 +6841,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Sin uso desde {{server}}",
-            "remoteOwnerNotConfigured": "No configurado en {{server}}",
+            "remoteOwnerNotConfigured": "No configurado",
             "claudeUnknownOnHost": "El uso de Claude no está disponible desde {{server}}. Puede que no haya una sesión iniciada allí o que use facturación por clave de API.",
             "remoteOwnerSignInSavedHere": "Su inicio de sesión solo está guardado en este equipo.",
             "f8b8dbed85": "Uso no disponible",
@@ -9003,7 +9003,10 @@
         "off": "Desactivada",
         "suggested": "Sugerida · {{when}}",
         "memoryIndex": "Su índice de memoria, con las notas compartidas",
-        "flagIn": "{{flag}} en {{where}}"
+        "flagIn": "{{flag}} en {{where}}",
+        "files_one": "{{count}} archivo",
+        "files_many": "{{count}} archivos",
+        "files_other": "{{count}} archivos"
       },
       "lines": "{{count}} líneas",
       "backToSharing": "Volver a Uso compartido",

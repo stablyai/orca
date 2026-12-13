@@ -6672,7 +6672,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "{{server}} から使用状況なし",
-            "remoteOwnerNotConfigured": "{{server}} では未構成",
+            "remoteOwnerNotConfigured": "未設定",
             "claudeUnknownOnHost": "{{server}} から Claude の使用状況を取得できません。そこでサインインしていないか、API キー課金を使用している可能性があります。",
             "remoteOwnerSignInSavedHere": "サインイン情報はこのコンピュータにのみ保存されています。",
             "f8b8dbed85": "使用量を取得できません",
@@ -8810,7 +8810,9 @@
         "off": "オフ",
         "suggested": "提案 · {{when}}",
         "memoryIndex": "メモリーのインデックス（共有メモを含む）",
-        "flagIn": "{{flag}}: {{where}}"
+        "flagIn": "{{flag}}: {{where}}",
+        "files_one": "{{count}} 個のファイル",
+        "files_other": "{{count}} 個のファイル"
       },
       "lines": "{{count}} 行",
       "backToSharing": "共有に戻る",

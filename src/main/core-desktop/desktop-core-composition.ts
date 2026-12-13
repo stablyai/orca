@@ -5,11 +5,8 @@ import { join } from 'node:path'
 import { getOwnedAgentBrowserSocketDirectory } from '../browser/agent-browser/helper-process/agent-browser-process-environment'
 import type { DesktopCore } from './desktop-core'
 import type { Store } from '../persistence/loading-store/store'
-import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
-import type { RuntimeDesktopHostPorts } from '../backend/runtime-desktop-host-ports'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
-import type { BrowserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import {
   DESKTOP_RPC_CALLER,
@@ -55,51 +52,20 @@ import { feedAgentSessionStats } from '../stats/agent-session-stats-feed'
 import { feedPRRefreshStats } from '../stats/pr-refresh-stats-feed'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 
-export type DesktopCorePaths = {
-  userData: string
-  home: string
-  isPackaged: boolean
-}
-
-/** What the composing process supplies: native effects and facts the core cannot own. */
-export type DesktopCoreNative = {
-  isQuitting(): boolean
-  isNativeUpdateInstallUnderWay(): boolean
-  isServeMode(): boolean
-  servedOrcaProfileId(): string | undefined
-  openExternal(url: string): Promise<void>
-  /** Power, presence, awake, telemetry and hang observers, started right after removal records load. */
-  startObservers(): void
-  getWorkingAgentCount(): number
-  startUsageBackend(history: UsageWorktreeHistory): {
-    claudeUsage: AutomationUsageClient
-    codexUsage: AutomationUsageClient
-  }
-  desktopHost: RuntimeDesktopHostPorts
-  createAgentBrowserBridge(
-    onTabsChanged: (worktreeId?: string) => void
-  ): Promise<AgentBrowserBridge>
-  configureBrowserAutomation(executeRpc: BrowserClientPageAutomationRpc): void
-  afterFirstWindowShown(task: () => void, fallbackMs: number): void
-  /** Speech warmup, theme sync and theme source, at their place after core's deferred maintenance. */
-  startThemeAndSpeech(fallbackMs: number): void
-  /** Child-process crash sampling, registered before the duplicate-pane repair await. */
-  startCrashObservers(): void
-}
-
-export type DesktopCoreComposition = {
-  store: Store
-  paths: DesktopCorePaths
-  native: DesktopCoreNative
-  /** Runs at process quit; the composing process decides when that is. */
-  registerCleanup: (cleanup: () => void) => void
-}
+import type {
+  DesktopCoreComposition,
+  DesktopCoreNative,
+  DesktopCorePaths
+} from './desktop-core-composition-types'
+export type { DesktopCoreComposition, DesktopCoreNative, DesktopCorePaths }
 
 function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreComposition): void {
   const { native, paths } = deps
   core.uninstallRepoMaintenanceIdleGate = installRepoMaintenanceIdleGate({
     isQuitting: native.isQuitting,
-    getWorkingAgentCount: native.getWorkingAgentCount
+    getWorkingAgentCount: native.getWorkingAgentCount,
+    getActiveAgentWorktreeIds: native.getMaintenanceActiveWorktreeIds,
+    getRepoPathById: (repoId) => store.getRepo(repoId)?.path
   })
   core.uninstallHookStatusRepublish = installHookStatusSessionTabsRepublish(
     agentHookServer,
@@ -110,18 +76,18 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   )
   void core.skillTransactionRecovery
     .then((report) => {
-      const result = report as {
+      const { scanned, recovered, failures, truncated } = report as {
         scanned: number
         recovered: number
         failures: { code: string }[]
         truncated: boolean
       }
-      if (result.scanned || result.failures.length || result.truncated) {
+      if (scanned || failures.length || truncated) {
         console.info('[skills] startup transaction recovery:', {
-          scanned: result.scanned,
-          recovered: result.recovered,
-          failures: result.failures.map((failure) => failure.code),
-          truncated: result.truncated
+          scanned,
+          recovered,
+          failures: failures.map((failure) => failure.code),
+          truncated
         })
       }
     })

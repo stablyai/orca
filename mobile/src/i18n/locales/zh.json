@@ -6672,7 +6672,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "{{server}} 无用量数据",
-            "remoteOwnerNotConfigured": "未在 {{server}} 上配置",
+            "remoteOwnerNotConfigured": "未配置",
             "claudeUnknownOnHost": "无法从 {{server}} 获取 Claude 用量，可能未在那里登录，或使用的是 API 密钥计费",
             "remoteOwnerSignInSavedHere": "其登录信息仅保存在此电脑上",
             "f8b8dbed85": "用量不可用",
@@ -8874,7 +8874,9 @@
         "off": "关闭",
         "suggested": "建议 · {{when}}",
         "memoryIndex": "它的记忆索引，包含分享的笔记",
-        "flagIn": "{{where}} 中：{{flag}}"
+        "flagIn": "{{where}} 中：{{flag}}",
+        "files_one": "{{count}} 个文件",
+        "files_other": "{{count}} 个文件"
       },
       "lines": "{{count}} 行",
       "backToSharing": "返回分享",

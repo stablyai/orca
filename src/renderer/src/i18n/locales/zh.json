@@ -202,7 +202,7 @@
       "description": "选择聊天的外观和行为方式",
       "names": {
         "title": "聊天名称",
-        "description": "使用各聊天的智能体根据首条消息命名。可在高级设置中选择其他命名智能体。名称生成前，聊天会显示首条消息",
+        "description": "新聊天会使用首条消息作为标题。如需自动生成名称，请为 Antigravity 聊天开启“用 Antigravity 生成聊天标题”，或在“高级”中设置自定义命名方案。",
         "enable": "自动为聊天命名",
         "recipe": "聊天名称",
         "useChatAgent": "使用聊天智能体",
@@ -1261,6 +1261,7 @@
         "description": "工作区“打开方式”菜单中的应用"
       },
       "tabs": {
+        "orderHelp": "按最近使用顺序或位置切换标签页。",
         "title": "标签页"
       },
       "about": {
@@ -1328,6 +1329,7 @@
       "teamManaged": "由你的团队设置"
     },
     "breadcrumb": {
+      "back": "返回{{label}}",
       "settings": "设置",
       "label": "设置导航路径",
       "close": "关闭设置",
@@ -1355,14 +1357,6 @@
         "replaced": "标记为已替换：{{fact}}",
         "filed_other": "已将 {{count}} 行归入 memory/{{topic}}.md",
         "moved_other": "已将 {{count}} 行旧内容移至 memory/archive.md",
-        "reviewTitleNight": "昨晚的整理",
-        "reviewTitle": "上次整理",
-        "learned": "从聊天中学到的",
-        "tidied": "已整理",
-        "undone": "已撤销：MEMORY.md 已恢复到此次整理之前的状态",
-        "undoNote": "撤销会一次性将 MEMORY.md 恢复到此次整理之前的状态。主题文件和归档中的副本会保留",
-        "undoAll": "撤销整理",
-        "openHistory": "打开历史记录",
         "done": "完成",
         "nowRunning": "已在整理中",
         "nowBusy": "仍有聊天在进行中。请在其完成后重试",
@@ -1388,7 +1382,19 @@
         "merged_one": "合并了 {{count}} 行重复内容",
         "filed_one": "已将 {{count}} 行归入 memory/{{topic}}.md",
         "moved_one": "已将 {{count}} 行旧内容移至 memory/archive.md",
-        "changes_one": "{{count}} 项更改"
+        "changes_one": "{{count}} 项更改",
+        "learnedCount_one": "学到了 {{count}} 条内容",
+        "learnedCount_other": "学到了 {{count}} 条内容",
+        "nothingLearned": "没有学到新内容",
+        "undoneMeta": "已撤销 · MEMORY.md 已恢复原状",
+        "fromChatsAt_one": "来自 {{count}} 个聊天 · {{at}}",
+        "fromChatsAt_other": "来自 {{count}} 个聊天 · {{at}}",
+        "alsoTidied_one": "另整理了 {{count}} 行",
+        "alsoTidied_other": "另整理了 {{count}} 行",
+        "undoConfirmLead": "MEMORY.md 将恢复原状",
+        "undoTip": "将 MEMORY.md 恢复到此次整理之前的状态。主题文件和归档中的副本会保留",
+        "undoAction": "撤销",
+        "showAll": "显示全部（{{count}} 项）"
       },
       "fileChangedOnDisk": "{{file}} 已在磁盘上更改",
       "pictureCurrent": "当前头像",
@@ -1619,7 +1625,10 @@
         "signedOut": "已从 Orca 退出登录",
         "signInChanged": "Orca 登录已变更",
         "updateNeeded": "请更新 {{host}} 上的 Orca，以便在此管理其 bots",
-        "offline": "无法连接到 {{host}}"
+        "offline": "无法连接到 {{host}}",
+        "relayedWslUpdateNeeded": "请更新 {{machine}} 上此 WSL 主机中的 Orca，以便在此管理其 bots",
+        "relayedWslStopped": "此 WSL 主机已停止。请在 {{machine}} 上的 Orca 中启动它，以便在此管理其 bots",
+        "relayedWslIdle": "此 WSL 主机在 {{machine}} 上处于休眠状态。唤醒它，或打开它的任一工作区，即可在此管理其 bots"
       },
       "connectorsOnHost": "人们可以通过这些渠道联系 {{host}} 上的 bots",
       "enableOnHost": "在 {{host}} 上启用 bots",
@@ -1930,9 +1939,18 @@
         "on": "在此文件夹中已开启",
         "add": "为此文件夹添加服务器",
         "files": "来自此文件夹的文件"
+      },
+      "search": {
+        "mcp": "MCP",
+        "protocol": "模型上下文协议",
+        "tools": "工具",
+        "servers": "服务器"
       }
     },
     "navigation": {
+      "preferences": "偏好设置",
+      "browse": "浏览设置",
+      "skip": "跳到设置内容",
       "accounts": {
         "description": "可以选择为 Claude、Codex、Antigravity、OpenCode Go、MiniMax 和 Grok 配置账户切换和用量"
       }
@@ -3727,7 +3745,6 @@
         "b35e92364b": "计算机控制",
         "cd50cec5d7": "通过 Orca 协调多个编码智能体",
         "58a868e8e4": "编排",
-        "7c79d3b7bf": "可选",
         "f70ac54d38": "AI 提供商账户",
         "4121f7a0a2": "管理智能体、默认项与命令",
         "b49abbd2f7": "智能体",
@@ -6325,10 +6342,10 @@
             "cd9d7b40ff": "重新启动 {{value0}} 会话",
             "6cd6650b4c": "重新启动会话",
             "25d8bbde69": "正在使用重置…",
-            "e159fc1fd7": "立即重置",
+            "e159fc1fd7": "使用一次重置",
             "972a1ff497": "重置 Codex 限额？",
-            "6d1042aa6f": "这会为当前账户使用一次 Codex 速率限制重置额度，并立即重置所有符合条件的用量窗口",
-            "confirmHostReset": "这会为 {{host}} 上的 {{account}} 使用一次 Codex 速率限制重置额度，并立即重置所有符合条件的用量窗口",
+            "6d1042aa6f": "这会为当前账户使用一次 Codex 速率限制重置额度，并立即重置该账户当前的用量限额。",
+            "confirmHostReset": "这会为 {{host}} 上的 {{account}} 使用一次 Codex 速率限制重置额度，并立即重置该账户当前的用量限额。",
             "f077f586db": "不再询问",
             "c0e972d726": "取消",
             "3bbf140864": "MiniMax 使用情况",
@@ -6583,7 +6600,7 @@
                 "message": "Codex 用量将在下次运行 Codex 时更新"
               }
             },
-            "remoteOwnerNotConfigured": "未在 {{server}} 上配置",
+            "remoteOwnerNotConfigured": "未配置",
             "remoteOwnerSignInSavedHere": "其登录信息仅保存在此电脑上",
             "claudeNoUsageFromHost": "{{server}} 无用量数据",
             "claudeUnknownOnHost": "无法从 {{server}} 获取 Claude 用量，可能未在那里登录，或使用的是 API 密钥计费",
@@ -7716,7 +7733,6 @@
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "扫描存储库，单击停止",
-          "a32bef9516": "停止扫描",
           "2f8298f3c3": "停止扫描",
           "8db50afe1a": "从文件夹导入存储库",
           "aa0247680d": "单独导入",
@@ -7768,9 +7784,6 @@
         "AddRepoStartSteps": {
           "acf895cb42": "添加一个项目以开始使用 Orca",
           "d13757911c": "添加项目",
-          "d301db1c9a": "扫描存储库，单击停止",
-          "69ea7f8dc4": "停止扫描",
-          "9906cae183": "停止扫描",
           "87596c1446": "其他添加方式"
         },
         "AddRepoStepIndicator": {
@@ -10415,7 +10428,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "标签条顺序",
           "6e6a3fcc61": "最近使用",
-          "a867a0889f": "最近或标签栏",
           "b5cfdc0198": "标签页顺序"
         },
         "RepositoryHooksSection": {
@@ -10577,7 +10589,8 @@
             "error": "主机连接需要关注",
             "provisioning": "虚拟机仍在预配中",
             "suspended": "恢复此虚拟机以设置项目",
-            "waking": "虚拟机正在唤醒"
+            "waking": "虚拟机正在唤醒",
+            "asleepWsl": "此 WSL 主机处于休眠状态。请先唤醒它以设置项目。"
           }
         },
         "RepositorySourceControlAiActionRows": {
@@ -10772,7 +10785,6 @@
           "cfa34f4465": "分支命名、基础引用和 Git AI Author",
           "b07041697f": "连接 GitHub、GitLab、Linear 和代码托管服务",
           "c9ca101a3b": "集成",
-          "f9b77539fd": "工作区默认值、应用设置与维护",
           "7807c11c4d": "通用",
           "6855b0f77d": "完成 Orca 并行智能体工作流所需的核心步骤",
           "6d119427ef": "入门清单",
@@ -10789,7 +10801,6 @@
           "17bdee4ff1": "放弃未保存的 AI 设置？",
           "084d8fac5b": "隐私与安全",
           "23931df7e8": "远程主机",
-          "8bd117d669": "界面",
           "e1578cd4bc": "工作流程",
           "9abb9be3bc": "初始设置",
           "23c6874fdf": "AI 能力",
@@ -11821,6 +11832,10 @@
               "background": "后台",
               "focus": "焦点",
               "tab": "标签页"
+            },
+            "linkPlacement": {
+              "split": "拆分",
+              "group": "组"
             },
             "72c58f7792": "网页视图",
             "82ba1c80ea": "本地主机",
@@ -13878,7 +13893,8 @@
           "description": "从此客户端检查和更新已配对的 Orca 服务器",
           "serverCountOne": "1 台已配对服务器",
           "fdd271abf0": "远程 Orca 服务器",
-          "newerCount": "{{value0}} 台服务器的版本比此应用更新"
+          "newerCount": "{{value0}} 台服务器的版本比此应用更新",
+          "olderCount": "{{value0}} 台服务器的版本比此应用更旧"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "版本不可用",
@@ -13922,6 +13938,7 @@
           "devBuildHelp": "远程更新已关闭：此服务器运行的是开发版本。请从其源码目录更新。",
           "legacyHelp": "此服务器无法远程更新，请在服务器主机上更新 Orca",
           "managedOverSshRowMenuHelp": "此桌面客户端通过 SSH 更新此服务器。请在“远程 Orca 服务器”中打开此服务器的 ⋯ 菜单，并选择“更新此主机上的 Orca”。",
+          "olderThanClient": "版本低于此应用",
           "pinnedUpdateUnsupportedHelp": "远程更新已关闭：此服务器版本过旧，无法执行你团队的更新策略。请在服务器上手动更新一次 Orca，以启用自动更新。",
           "updatesDisabledByPolicyHelp": "远程更新已关闭：你的团队已禁用 Orca 更新。"
         },
@@ -13940,6 +13957,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "在后台打开链接",
           "description": "终端、聊天和 Markdown 中的链接会在浏览器中打开，焦点仍停留在你点击的位置"
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "链接打开方式",
+          "description": "“拆分”会在你点击的窗格旁边打开链接。“标签页”会在该窗格中以标签页打开。",
+          "split": "拆分",
+          "tab": "标签页"
         },
         "PluginConsentDialog": {
           "reconsent": "自你批准后已更改",
@@ -16704,6 +16727,7 @@
                   "blockedPushFirst": "请先推送",
                   "blockedForcePushFirst": "请先强制推送",
                   "blockedSyncFirst": "请先同步",
+                  "blockedPullFirst": "请先拉取",
                   "blockedUnsupportedProvider": "不受支持的提供商",
                   "blockedExistingReview": "{{reviewLabel}} 已存在",
                   "blockedForkHeadUnsupported": "不支持 Fork 中的源分支",
@@ -23442,7 +23466,7 @@
         "account": "此聊天使用的账户",
         "retry": "重试",
         "resetFailed": "无法重置 Codex 限额，请重试",
-        "confirmReset": "这会为 {{account}} 使用一次 Codex 速率限制重置额度，并立即重置所有符合条件的用量窗口",
+        "confirmReset": "这会为 {{account}} 使用一次 Codex 速率限制重置额度，并立即重置该账户当前的用量限额。",
         "sharedAccount": "当前共享账户",
         "outcome": {
           "reset": "Codex 限额已重置",
@@ -26930,6 +26954,8 @@
       "noUpstream": "请在创建 {{reviewLabel}} 之前发布此分支",
       "needsPush": "请在创建 {{reviewLabel}} 之前推送此分支",
       "needsSync": "请在创建 {{reviewLabel}} 之前同步此分支",
+      "needsForcePush": "请先强制推送已变基的分支，再创建 {{reviewLabel}}",
+      "needsPull": "请先拉取最新的提交，再创建 {{reviewLabel}}",
       "refreshStatus": "请刷新源代码控制状态后重试",
       "namedBaseNotOnRemote": "基础分支“{{base}}”尚未推送到远程。请选择已推送的基础分支，或先推送它",
       "baseNotOnRemote": "基础分支尚未推送到远程。请选择已推送的基础分支，或先推送它",
@@ -29138,7 +29164,8 @@
       "setupFailed": "配置失败",
       "provisioning": "预配中",
       "suspended": "已挂起",
-      "waking": "唤醒中"
+      "waking": "唤醒中",
+      "asleep": "已休眠"
     },
     "compat": {
       "compatible": "运行时客户端与服务器兼容",
@@ -33336,7 +33363,8 @@
       "howToAsk": "提问方式",
       "titleSeparator": " · ",
       "removeFrom": "从 {{place}} 移除…",
-      "actions": "{{name}} 操作"
+      "actions": "{{name}} 操作",
+      "reconnecting": "正在重新连接…"
     },
     "errors": {
       "nameTaken": "已有其他 bot 使用此名称",
@@ -33963,10 +33991,12 @@
         "tryItGroupExample": "@{{name}} 检查预发环境日志",
         "connectBotTitle": "将 {{name}} 连接到 {{service}}",
         "scanLead": "使用 {{service}} 应用扫码，或在浏览器中打开。",
-        "linkExpiredLead": "链接已过期，",
-        "getNewLink": "获取新链接",
         "waitingShort": "正在等待扫码…",
-        "copyLink": "复制链接"
+        "copyLink": "复制链接",
+        "getNewCode": "获取新二维码",
+        "linkExpired": "链接已过期。",
+        "waitingCountdown": "正在等待扫码 · {{time}} 后过期",
+        "updateCredentialsTitle": "更新 {{service}} 凭据"
       },
       "service": {
         "feishu": "飞书",
@@ -33987,7 +34017,10 @@
         "connect": "连接",
         "copyPairingCode": "复制配对消息",
         "appIdPlaceholder": "cli_…",
-        "pairingPrompt": "在 {{service}} 中私信将此消息发送给 {{name}}，以便 Orca 确认你拥有该应用。"
+        "pairingPrompt": "在 {{service}} 中私信将此消息发送给 {{name}}，以便 Orca 确认你拥有该应用。",
+        "updateStorageNote": "保存在 {{host}} 上，绝不会发送到 Orca Cloud。",
+        "saveAndReconnect": "保存并重新连接",
+        "updateSecretTail": "→ <strong>凭证与基础信息</strong>，然后将新的 <strong>App Secret</strong> 粘贴到下方。如需改用其他应用，请移除此连接器后重新设置。"
       },
       "manualFinish": {
         "title": "在 {{service}} 中完成设置",
@@ -34012,7 +34045,9 @@
       "error": {
         "generic": "无法连接到 {{service}}。请重试或手动设置。",
         "invalidCredentials": "{{service}} 未接受这些凭据。请检查 App ID、App Secret 和地区。",
-        "denied": "已在 {{service}} 中取消登录。请重新扫码或手动设置。"
+        "denied": "已在 {{service}} 中取消登录。请重新扫码或手动设置。",
+        "qrDenied": "已在 {{service}} 中取消登录。",
+        "qrGeneric": "无法连接到 {{service}}。"
       },
       "whoCanAsk": {
         "searchIn": "搜索 {{org}} 中的用户",
@@ -34041,7 +34076,10 @@
         "checkFailed": "无法检查 {{service}} 审批状态。",
         "diagnosticsFailed": "无法导出 {{service}} 诊断信息。",
         "diagnosticsCopyFailed": "无法将诊断信息复制到剪贴板",
-        "removeFailed": "无法移除 {{service}}。请重试。"
+        "removeFailed": "无法移除 {{service}}。请重试。",
+        "updateCredentials": "更新凭据",
+        "failedDetail": "{{service}} 拒绝了已保存的凭据。应用可能已被删除，或其 App Secret 已更改。",
+        "disconnectedRetrying": "已断开，正在重试"
       }
     },
     "toolOauth": {
@@ -34376,7 +34414,6 @@
     "failedDescription": "Orca 在 <strong>{{host}}</strong> 上运行了 <code>{{command}}</code>，以将你的 {{product}} 从 <strong>{{installedVersion}}</strong> 更新到 <strong>{{latestVersion}}</strong>，但运行失败",
     "failedDescriptionNoCommand": "Orca 无法更新你在 <strong>{{host}}</strong> 上的 {{product}}",
     "cardLabel": "智能体 CLI 更新",
-    "cardLater": "稍后",
     "copied": "已复制",
     "hideList": "收起列表",
     "manualSection": "需手动更新",
@@ -34683,7 +34720,12 @@
   "hosts": {
     "relayedWsl": {
       "label": "{{machine}} 上的 {{distro}}",
-      "needsUpdate": "更新 {{distro}} 上的 Orca 才能在此打开其项目"
+      "needsUpdate": "更新 {{distro}} 上的 Orca 才能在此打开其项目",
+      "asleep": "在 {{machine}} 上休眠",
+      "asleepShort": "已休眠",
+      "wake": "唤醒",
+      "wakeFailed": "无法唤醒 {{machine}} 上的 {{distro}}。请在 {{machine}} 上的 Orca 中检查。",
+      "stopped": "已停止。请在 {{machine}} 上的 Orca 中启动"
     }
   },
   "shell": {
@@ -34769,5 +34811,13 @@
       "updateFromHostComputer": "请在运行此 WSL 主机的电脑上通过 Orca 更新它。",
       "machineCantReach": "{{machine}} 目前无法访问此 WSL 主机。如果它已停止，请在 {{machine}} 的 Orca 中启动它，然后重试。"
     }
+  },
+  "installedBundleReplaced": {
+    "title": "磁盘上的 Orca 已更新",
+    "message": "Orca 在运行期间已在此电脑上更新。",
+    "detailWithVersions": "当前已安装版本 {{installedVersion}}，但此窗口仍在运行 {{runningVersion}}。在重启 Orca 之前，部分面板和文件可能无法打开。",
+    "detail": "已安装的文件与此窗口正在运行的构建不再匹配。在重启 Orca 之前，部分面板和文件可能无法打开。",
+    "restart": "重启 Orca",
+    "later": "稍后"
   }
 }

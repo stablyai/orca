@@ -99,6 +99,12 @@ describe('workspace cleanup presets', () => {
     }
   })
 
+  it('finds a worktree whose macOS-stored (NFD) name is typed composed', () => {
+    const built = buildWorkspaceCleanupPickRows([make('café-service'.normalize('NFD'))], FACET_NOW)
+    expect(queryWorkspaceCleanupPickRows(built, 'café-service', 'all', false).shown).toHaveLength(1)
+    expect(queryWorkspaceCleanupPickRows(built, 'cafe', 'all', false).shown).toHaveLength(1)
+  })
+
   it('reverses the same rows for newest first', () => {
     const oldest = queryWorkspaceCleanupPickRows(rows, '', 'all', false).shown
     const newest = queryWorkspaceCleanupPickRows(rows, '', 'all', true).shown

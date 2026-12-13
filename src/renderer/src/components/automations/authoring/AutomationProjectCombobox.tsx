@@ -15,6 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { projectHostCountLabel } from '@/components/host-picker/project-host-count-label'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Bot } from '../../../../../shared/bot-types'
+import { filterAutomationProjectBots } from './automation-picker-search'
 import {
   getAutomationProjectGroupForRepo,
   getAutomationProjectGroups,
@@ -111,10 +112,7 @@ export default function AutomationProjectCombobox({
     }
     return groups.filter((group) => searchRepos(group.sources, trimmed).length > 0)
   }, [groups, query])
-  const filteredBots = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    return needle ? bots.filter((bot) => bot.name.toLowerCase().includes(needle)) : bots
-  }, [bots, query])
+  const filteredBots = useMemo(() => filterAutomationProjectBots(bots, query), [bots, query])
 
   const cancelFocusFrame = useCallback((): void => {
     if (focusFrameRef.current !== null) {

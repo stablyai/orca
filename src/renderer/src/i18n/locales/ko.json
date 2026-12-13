@@ -202,7 +202,7 @@
       "description": "채팅의 모양과 동작 방식을 선택하세요.",
       "names": {
         "title": "채팅 이름",
-        "description": "각 채팅의 에이전트가 첫 메시지로 이름을 만듭니다. 고급에서 다른 에이전트를 선택할 수 있습니다. 이름이 생성되기 전에는 첫 메시지가 표시됩니다.",
+        "description": "새 채팅은 첫 메시지를 제목으로 사용합니다. 이름을 자동으로 생성하려면 Antigravity 채팅의 경우 “Antigravity로 채팅 이름 생성”을 켜거나, 고급에서 사용자 지정 이름 생성 레시피를 설정하세요.",
         "enable": "채팅 이름 자동 지정",
         "recipe": "채팅 이름",
         "useChatAgent": "채팅 에이전트 사용",
@@ -1245,14 +1245,6 @@
         "replaced": "대체됨으로 표시: {{fact}}",
         "filed_other": "{{count}}줄을 memory/{{topic}}.md에 정리",
         "moved_other": "오래된 {{count}}줄을 memory/archive.md로 이동",
-        "reviewTitleNight": "어젯밤 정리",
-        "reviewTitle": "마지막 정리",
-        "learned": "채팅에서 배운 것",
-        "tidied": "정리한 내용",
-        "undone": "실행 취소됨: MEMORY.md가 이 정리 전 상태로 돌아갔습니다.",
-        "undoNote": "실행 취소하면 MEMORY.md가 한 번에 이 정리 전 상태로 돌아갑니다. 주제 파일과 보관 파일에 있는 사본은 그대로 남습니다.",
-        "undoAll": "정리 실행 취소",
-        "openHistory": "기록 열기",
         "done": "완료",
         "nowRunning": "이미 정리하는 중입니다.",
         "nowBusy": "채팅이 아직 작업 중입니다. 끝나면 다시 시도하세요.",
@@ -1281,7 +1273,19 @@
         "merged_one": "중복된 {{count}}줄 병합됨",
         "filed_one": "{{count}}줄을 memory/{{topic}}.md에 정리함",
         "moved_one": "오래된 {{count}}줄을 memory/archive.md로 이동함",
-        "changes_one": "변경 사항 {{count}}개"
+        "changes_one": "변경 사항 {{count}}개",
+        "learnedCount_one": "{{count}}가지 배움",
+        "learnedCount_other": "{{count}}가지 배움",
+        "nothingLearned": "새로 배운 내용 없음",
+        "undoneMeta": "실행 취소됨 · MEMORY.md가 원래대로 돌아갔습니다",
+        "fromChatsAt_one": "채팅 {{count}}개에서 · {{at}}",
+        "fromChatsAt_other": "채팅 {{count}}개에서 · {{at}}",
+        "alsoTidied_one": "{{count}}줄도 정리함",
+        "alsoTidied_other": "{{count}}줄도 정리함",
+        "undoConfirmLead": "MEMORY.md가 원래대로 돌아갑니다.",
+        "undoTip": "MEMORY.md를 이 정리 전 상태로 되돌립니다. 주제 파일과 보관 파일의 사본은 그대로 남습니다.",
+        "undoAction": "실행 취소",
+        "showAll": "모두 표시 ({{count}})"
       },
       "notifyCouldNotFinishOnHostDescription": "자동화 실행이나 워커가 실패할 때. {{host}}에 페어링된 휴대폰만 알림을 받습니다.",
       "group": {
@@ -1291,7 +1295,10 @@
         "signedOut": "Orca에서 로그아웃됨",
         "signInChanged": "Orca 로그인이 변경됨",
         "updateNeeded": "여기서 봇을 관리하려면 {{host}}의 Orca를 업데이트하세요",
-        "offline": "{{host}}에 연결할 수 없음"
+        "offline": "{{host}}에 연결할 수 없음",
+        "relayedWslUpdateNeeded": "{{machine}}의 이 WSL 호스트에서 Orca를 업데이트하면 여기서 봇을 관리할 수 있습니다",
+        "relayedWslStopped": "이 WSL 호스트가 중지되었습니다. {{machine}}의 Orca에서 시작하면 여기서 봇을 관리할 수 있습니다",
+        "relayedWslIdle": "이 WSL 호스트는 {{machine}}에서 절전 상태입니다. 깨우거나 작업 공간 중 하나를 열면 여기서 봇을 관리할 수 있습니다"
       },
       "connectorsOnHost": "사람들이 {{host}}의 봇에게 연락할 수 있는 곳입니다.",
       "enableOnHost": "{{host}}에서 봇 활성화",
@@ -1492,6 +1499,7 @@
       "keywordShare": "공유"
     },
     "breadcrumb": {
+      "back": "{{label}}(으)로 돌아가기",
       "settings": "설정",
       "label": "설정 이동 경로",
       "close": "설정 닫기",
@@ -1554,6 +1562,9 @@
       "hostUnsupported": "{{host}}에서는 아티팩트를 게시할 수 없습니다."
     },
     "navigation": {
+      "preferences": "환경설정",
+      "browse": "설정 둘러보기",
+      "skip": "설정 내용으로 건너뛰기",
       "accounts": {
         "description": "Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, Grok의 선택적 계정 전환과 사용량 설정입니다."
       }
@@ -1669,6 +1680,7 @@
         "description": "워크스페이스의 '열기' 메뉴에 있는 앱"
       },
       "tabs": {
+        "orderHelp": "최근 사용 순서 또는 위치 순서로 탭을 전환합니다.",
         "title": "탭"
       },
       "about": {
@@ -1938,6 +1950,12 @@
         "on": "이 폴더에서 켜짐",
         "add": "이 폴더에 서버 추가",
         "files": "이 폴더의 파일에서"
+      },
+      "search": {
+        "mcp": "mcp",
+        "protocol": "모델 컨텍스트 프로토콜",
+        "tools": "도구",
+        "servers": "서버"
       }
     },
     "pairedServerAccess": {
@@ -2288,7 +2306,7 @@
         "hooksDesc": "설정 및 아카이브 스크립트, orca.yaml 및 워크스페이스 정리",
         "workspaceHostsGroup": "워크스페이스 및 호스트",
         "workspaceHostsGroupDesc": "호스트별 체크아웃, 워크트리 기본값 및 로컬 기본 설정입니다.",
-        "worktreesDesc": "공유 경로, 스파스 체크아웃 프리셋 및 포매터",
+        "worktreesDesc": "공유 경로, 스파스 체크아웃 사전 설정 및 포매터",
         "hostsDesc": "호스트 설정 및 로컬 런타임 기본 설정",
         "agentsDesc": "폴더 신뢰 정책 및 공유 브라우저 프로필",
         "sourceControlDesc": "포크 동기화, GitHub 계정 및 AI 커밋 설정"
@@ -3088,7 +3106,7 @@
         "preset": {
           "draft": {
             "5915a0a1f6": "루트, 절대 경로, 상위 경로가 아니라 저장소 기준 상대 디렉터리를 사용하세요.",
-            "efc05d1820": "하나 이상의 디렉터리를 추가합니다."
+            "efc05d1820": "디렉터리를 하나 이상 추가하세요."
           }
         }
       },
@@ -3727,7 +3745,6 @@
         "b35e92364b": "컴퓨터 사용",
         "cd50cec5d7": "Orca를 통해 여러 코딩 에이전트를 조율합니다.",
         "58a868e8e4": "오케스트레이션",
-        "7c79d3b7bf": "선택 사항",
         "f70ac54d38": "AI 공급자 계정",
         "4121f7a0a2": "AI 에이전트를 관리하고, 기본값을 설정하고, 명령을 사용자 지정하세요.",
         "b49abbd2f7": "에이전트",
@@ -3817,7 +3834,7 @@
         "fc5cc29955": "거부",
         "d1deebb050": "개인 정보 보호 정책",
         "958d2cc31b": "어떤 기능을 사용하는지에 대한 익명 집계는 무엇을 우선 개발할지 정하는 데 도움이 됩니다. 파일 내용, 프롬프트, 터미널 출력 등 사용자를 식별할 수 있는 정보는 수집하지 않습니다. 설정 -> 개인 정보 보호 및 텔레메트리에서 언제든지 변경할 수 있습니다.",
-        "9784b4d7bc": "다음에 무엇을 빌드할지 결정하는 데 도움을 주세요.",
+        "9784b4d7bc": "다음에 무엇을 개발할지 결정하는 데 도움을 주세요",
         "fcbee32f08": "텔레메트리 알림"
       },
       "GitHubItemDialog": {
@@ -6325,10 +6342,10 @@
             "cd9d7b40ff": "{{value0}} 세션 다시 시작",
             "6cd6650b4c": "세션 다시 시작",
             "25d8bbde69": "재설정 사용 중…",
-            "e159fc1fd7": "지금 재설정",
+            "e159fc1fd7": "재설정 사용",
             "972a1ff497": "Codex 한도를 재설정할까요?",
-            "6d1042aa6f": "활성 계정의 Codex 사용량 한도 재설정 크레딧 1회를 사용해 재설정 가능한 사용량 구간을 즉시 초기화합니다.",
-            "confirmHostReset": "{{host}}의 {{account}}에 대해 Codex 요청 한도 초기화 크레딧 1개를 사용하며, 해당되는 모든 사용량 구간이 즉시 초기화됩니다.",
+            "6d1042aa6f": "활성 계정의 Codex 요청 한도 재설정 크레딧 1개를 사용해 현재 사용량 한도를 즉시 재설정합니다.",
+            "confirmHostReset": "{{host}}의 {{account}}에 대해 Codex 요청 한도 재설정 크레딧 1개를 사용해 현재 사용량 한도를 즉시 재설정합니다.",
             "f077f586db": "다시 묻지 않기",
             "c0e972d726": "취소",
             "3bbf140864": "MiniMax 사용량",
@@ -6591,7 +6608,7 @@
                 "message": "Codex 사용량은 다음에 Codex를 실행할 때 업데이트됩니다."
               }
             },
-            "remoteOwnerNotConfigured": "{{server}}에 구성되지 않음",
+            "remoteOwnerNotConfigured": "구성되지 않음",
             "remoteOwnerSignInSavedHere": "로그인 정보는 이 컴퓨터에만 저장되어 있습니다.",
             "claudeNoUsageFromHost": "{{server}}에서 사용량 없음",
             "claudeUnknownOnHost": "{{server}}에서 Claude 사용량을 가져올 수 없습니다. 그곳에서 로그인하지 않았거나 API 키 결제를 사용 중일 수 있습니다.",
@@ -7716,7 +7733,6 @@
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "저장소를 스캔하는 중입니다. 중지하려면 클릭하세요.",
-          "a32bef9516": "스캔 중지",
           "2f8298f3c3": "스캔 중지",
           "8db50afe1a": "폴더에서 저장소 가져오기",
           "aa0247680d": "별도로 가져오기",
@@ -7768,9 +7784,6 @@
         "AddRepoStartSteps": {
           "acf895cb42": "Orca를 시작하려면 프로젝트를 추가하세요.",
           "d13757911c": "프로젝트 추가",
-          "d301db1c9a": "저장소를 스캔하는 중입니다. 중지하려면 클릭하세요.",
-          "69ea7f8dc4": "스캔 중지",
-          "9906cae183": "스캔 중지",
           "87596c1446": "다른 추가 방법"
         },
         "AddRepoStepIndicator": {
@@ -8940,8 +8953,8 @@
           "sshConfigPickerLoadFailed": "~/.ssh/config를 읽지 못했습니다.",
           "sshConfigPickerResolveFailed": "해당 SSH 구성 호스트를 확인하지 못했습니다.",
           "sshConfigPickerRestartRequired": "Orca를 다시 시작하여 SSH 구성 선택기 업데이트 적용을 완료합니다.",
-          "sshConfigPickerFilled": "{{value0}}에서 채워졌습니다. 리뷰하고 저장하세요.",
-          "sshConfigPickerTitle": "~/.ssh/config에서 선택하세요.",
+          "sshConfigPickerFilled": "{{value0}}에서 채워졌습니다. 확인 후 저장하세요.",
+          "sshConfigPickerTitle": "~/.ssh/config에서 선택",
           "sshConfigPickerImportDescription": "양식을 채울 호스트를 선택하거나 모든 새 호스트를 Orca의 호스트 목록에 추가하세요.",
           "sshConfigPickerFilter": "호스트 필터링…",
           "sshConfigPickerHostsLabel": "SSH 구성 호스트",
@@ -8950,7 +8963,7 @@
           "sshConfigPickerNoMatch": "일치하는 호스트가 없습니다.",
           "sshConfigPickerEmptyHint": "거기에 호스트 항목을 추가하거나 돌아가서 세부 정보를 수동으로 입력하세요.",
           "sshConfigPickerNoMatchHint": "다른 필터를 사용하거나 돌아가서 수동으로 입력하세요.",
-          "sshConfigPickerMoreResults": "첫 번째 {{value0}} 일치 항목을 표시합니다. 더 많은 정보를 찾으려면 필터 범위를 좁혀보세요.",
+          "sshConfigPickerMoreResults": "일치하는 항목 중 처음 {{value0}}개만 표시됩니다. 더 찾으려면 필터를 좁히세요.",
           "sshConfigPickerInOrca": "Orca에 있음",
           "sshConfigPickerPreviouslyRemoved": "Orca에서 삭제됨",
           "sshConfigPickerBack": "뒤로",
@@ -8959,8 +8972,8 @@
           "sshConfigPickerAddAll": "모두 추가 ({{value0}})",
           "sshConfigPickerNoNewHosts": "추가할 새 호스트가 없습니다.",
           "sshConfigPickerAddAllEmpty": "Orca에 모두 추가",
-          "identityFileFromConfigHint": "의도적으로 비워 두기: Orca는 ~/.ssh/config가 {{value0}}을(를) 확인하는 모든 키를 사용합니다. 해당 키만 사용하려면 경로를 입력하세요.",
-          "sshConfigPickerRetry": "다시 시도하세요",
+          "identityFileFromConfigHint": "기본으로 비워 둠: Orca는 ~/.ssh/config에서 {{value0}}에 적용되는 모든 키를 사용합니다. 특정 키만 사용하려면 경로를 입력하세요.",
+          "sshConfigPickerRetry": "다시 시도",
           "sshConfigPickerResolving": "읽는 중…",
           "pairingHelpShareComputer": "다른 컴퓨터의 설정 → 원격 Orca 서버 → 이 컴퓨터 공유에서 만드세요.",
           "sshImportSynced_one": "Orca에 호스트 {{count}}개를 추가했습니다.",
@@ -10196,8 +10209,8 @@
           "c6f3ea4f12": "준비됨",
           "d704fb5023": "설정 필요",
           "06b06429c6": "Android SDK 및 iOS 시뮬레이터 지원을 확인 중입니다.",
-          "6d1483d4a0": "1개의 에뮬레이터 기기가 감지되었습니다.",
-          "0a452d4d3b": "{{value0}} 에뮬레이터 기기가 감지되었습니다.",
+          "6d1483d4a0": "에뮬레이터 기기 1개가 감지되었습니다.",
+          "0a452d4d3b": "에뮬레이터 기기 {{value0}}개가 감지되었습니다.",
           "d2d8632e0d": "모바일 에뮬레이터",
           "b1e5af97e9": "모바일 에뮬레이터 활성화",
           "fd698d2d47": "에이전트 모바일 에뮬레이터 제어"
@@ -10241,8 +10254,8 @@
           "174f4a3c6d": "휴대폰에서 터미널과 에이전트를 제어하세요.",
           "682293cadf": "왼쪽 사이드바 상단에 Orca Mobile 버튼을 표시합니다.",
           "d4f2b65f30": "사이드바에 Orca Mobile 바로가기를 표시합니다.",
-          "installIntro": "다음 스토어에서 Orca Mobile 설치",
-          "installOutro": "하고 아래에서 페어링하세요.",
+          "installIntro": "Orca Mobile은",
+          "installOutro": "에서 설치한 뒤 아래에서 페어링하세요.",
           "androidApkLabel": "Android APK",
           "49089c92b3": "Orca Mobile 버튼 표시"
         },
@@ -10415,7 +10428,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "탭 스트립 순서",
           "6e6a3fcc61": "가장 최근",
-          "a867a0889f": "최근 또는 탭 표시줄.",
           "b5cfdc0198": "탭 순서"
         },
         "RepositoryHooksSection": {
@@ -10577,7 +10589,8 @@
             "error": "호스트 연결 확인 필요",
             "provisioning": "VM 프로비저닝 중",
             "suspended": "프로젝트를 설정하려면 이 VM을 재개하세요",
-            "waking": "VM 깨우는 중"
+            "waking": "VM 깨우는 중",
+            "asleepWsl": "이 WSL 호스트는 절전 상태입니다. 프로젝트를 설정하려면 깨우세요."
           }
         },
         "RepositorySourceControlAiActionRows": {
@@ -10772,7 +10785,6 @@
           "cfa34f4465": "브랜치 이름 지정, 기준 참조 및 Git AI Author.",
           "b07041697f": "GitHub, GitLab, Linear 및 소스 호스팅 서비스를 연결하세요.",
           "c9ca101a3b": "연동",
-          "f9b77539fd": "워크스페이스 기본값, 앱 설정 및 유지 관리.",
           "7807c11c4d": "일반",
           "6855b0f77d": "Orca를 병렬 에이전트 작업에 유용하게 만드는 핵심 워크플로를 완료합니다.",
           "6d119427ef": "온보딩 체크리스트",
@@ -10789,7 +10801,6 @@
           "17bdee4ff1": "저장하지 않은 AI 설정을 버리시겠습니까?",
           "084d8fac5b": "개인 정보 보호 및 보안",
           "23931df7e8": "원격 호스트",
-          "8bd117d669": "인터페이스",
           "e1578cd4bc": "워크플로",
           "9abb9be3bc": "설정 시작",
           "23c6874fdf": "AI 기능",
@@ -10917,7 +10928,7 @@
           "a7bcf206b1": "삭제 중",
           "ba9ad2d4cd": "업데이트 날짜 알 수 없음",
           "568d7e1e49": "{{value0}} 업데이트됨",
-          "d7b3f0bdc3": "{{value0}} 디렉터리",
+          "d7b3f0bdc3": "디렉터리 {{value0}}개",
           "9d3c087fc0": "디렉터리 1개",
           "8deb7024ab": "스파스 사전 설정 로드 중...",
           "92c08ccae3": "스파스 사전 설정을 로드할 수 없습니다.",
@@ -11821,6 +11832,10 @@
               "background": "백그라운드",
               "focus": "포커스",
               "tab": "탭"
+            },
+            "linkPlacement": {
+              "split": "분할",
+              "group": "그룹"
             },
             "72c58f7792": "웹뷰",
             "82ba1c80ea": "로컬호스트",
@@ -13833,7 +13848,7 @@
           "regenerate": "다시 생성",
           "generate": "QR 코드 생성",
           "refresh": "네트워크 인터페이스 새로고침",
-          "overview": "QR 코드를 생성한 후 Orca Mobile의 Pair Desktop에서 스캔하세요.",
+          "overview": "QR 코드를 생성한 후 Orca Mobile의 ‘컴퓨터 페어링’에서 스캔하세요.",
           "step1Title": "연결 방식",
           "step2Title": "이 컴퓨터의 주소",
           "step2LocalDescription": "휴대폰이 Tailscale 또는 Wi‑Fi를 통해 이 주소에 접근할 수 있어야 합니다.",
@@ -13878,7 +13893,8 @@
           "description": "이 클라이언트에서 페어링된 Orca 서버를 확인하고 업데이트합니다.",
           "serverCountOne": "페어링된 서버 1개",
           "fdd271abf0": "원격 Orca 서버",
-          "newerCount": "이 앱보다 최신인 서버 {{value0}}대"
+          "newerCount": "이 앱보다 최신인 서버 {{value0}}대",
+          "olderCount": "이 앱보다 오래된 서버 {{value0}}대"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "버전 확인 불가",
@@ -13922,6 +13938,7 @@
           "devBuildHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 개발 빌드를 실행합니다. 소스 체크아웃에서 업데이트하세요.",
           "legacyHelp": "이 서버에서는 원격 업데이트를 사용할 수 없습니다. 서버에서 Orca를 업데이트하세요.",
           "managedOverSshRowMenuHelp": "이 데스크톱 클라이언트는 SSH로 이 서버를 업데이트합니다. “원격 Orca 서버”에서 해당 서버의 ⋯ 메뉴를 열고 “이 호스트의 Orca 업데이트”를 선택하세요.",
+          "olderThanClient": "이 앱보다 오래된 버전",
           "pinnedUpdateUnsupportedHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 너무 오래되어 팀의 업데이트 정책을 적용할 수 없습니다. 자동 업데이트를 활성화하려면 서버에서 Orca를 수동으로 한 번 업데이트하세요.",
           "updatesDisabledByPolicyHelp": "원격 업데이트가 꺼져 있습니다: 팀에서 Orca 업데이트를 비활성화했습니다."
         },
@@ -13940,6 +13957,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "링크를 백그라운드에서 열기",
           "description": "터미널, 채팅, 마크다운의 링크를 클릭한 위치에서 포커스를 옮기지 않고 브라우저에서 엽니다."
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "링크 열기 방식",
+          "description": "'분할'은 클릭한 창 옆에 링크를 엽니다. '탭'은 해당 창에서 탭으로 엽니다.",
+          "split": "분할",
+          "tab": "탭"
         },
         "PluginConsentDialog": {
           "reconsent": "승인 이후 변경됨",
@@ -15117,7 +15140,7 @@
           "noServers": "서버 없음",
           "makeLocalDefault": "새 프로젝트를 이 컴퓨터에서 열기",
           "updateArrow": "→ {{version}}",
-          "sharedLinks_other": "공유 중 · 링크 {{count}}개",
+          "sharedLinks_other": "공유됨 · 링크 {{count}}개",
           "sharedLinks_one": "공유됨 · 링크 {{count}}개"
         },
         "networkAddress": {
@@ -16784,6 +16807,7 @@
                   "blockedPushFirst": "먼저 푸시하세요",
                   "blockedForcePushFirst": "먼저 강제 푸시하세요",
                   "blockedSyncFirst": "먼저 동기화하세요",
+                  "blockedPullFirst": "먼저 풀하세요",
                   "blockedUnsupportedProvider": "지원되지 않는 공급자",
                   "blockedExistingReview": "{{reviewLabel}}이 이미 있습니다",
                   "blockedForkHeadUnsupported": "포크 헤드는 지원되지 않습니다",
@@ -17464,11 +17488,11 @@
           "adaa0aa627": "온보딩 단계 {{value0}}: {{value1}}로 이동",
           "a249f81538": "Orca",
           "277ba45540": "Orca 온보딩",
-          "97c42cda00": "GitHub CLI를 설치하여 다음을 수행합니다.",
+          "97c42cda00": "GitHub CLI를 설치하면 다음 기능을 사용할 수 있습니다:",
           "ae3b00ca82": "GitHub 작업 설정",
           "ff92d15436": "에이전트 작업이 완료되거나 도움이 필요할 때 Orca가 알려 드립니다.",
           "b054332836": "알림 설정",
-          "f396db9f20": "집처럼 느껴지도록 하세요",
+          "f396db9f20": "나에게 맞게 꾸며 보세요",
           "198b148b3c": "기본 에이전트를 선택하세요",
           "windowsTerminalTitle": "Windows 터미널 기본값 설정",
           "windowsTerminalSubtitle": "새 창에서 사용할 기본 셸과 터미널에서 오른쪽 클릭이 동작하는 방식을 선택하세요.",
@@ -17482,7 +17506,7 @@
           "4123609efd": "터미널 시작 중..."
         },
         "OnboardingSkipConfirmationDialog": {
-          "9f47f345a4": "오래 걸리지 않을 거예요!",
+          "9f47f345a4": "오래 걸리지 않습니다!",
           "e4726b2d50": "온보딩을 건너뛰시겠습니까?"
         },
         "ThemeStep": {
@@ -17685,7 +17709,7 @@
           "711e6f4b47": "iOS",
           "e75647ace0": "휴대폰 카메라로 이 다운로드용 QR 코드를 스캔하세요. 이미 Orca Mobile이 있나요? 페어링 QR 코드를 보려면 2단계로 이동하세요.",
           "0d9b33299e": "앱 다운로드.",
-          "92ddfdfa1f": "2단계 중 1단계",
+          "92ddfdfa1f": "1/2단계",
           "ff48d9d520": "다른 기기와 페어링",
           "f9cbf4bb53": "기기 연결 권한 해제",
           "34f878d04f": "{{value0}} 연결 권한 해제",
@@ -23454,7 +23478,7 @@
         "account": "이 채팅이 사용하는 계정",
         "retry": "다시 시도",
         "resetFailed": "Codex 한도를 초기화하지 못했습니다. 다시 시도하세요.",
-        "confirmReset": "{{account}}의 Codex 속도 제한 초기화 크레딧 1개를 사용하여 초기화할 수 있는 사용량 구간을 즉시 초기화합니다.",
+        "confirmReset": "{{account}}의 Codex 요청 한도 재설정 크레딧 1개를 사용해 현재 사용량 한도를 즉시 재설정합니다.",
         "sharedAccount": "현재 공유 계정",
         "outcome": {
           "reset": "Codex 한도를 초기화했습니다.",
@@ -26930,6 +26954,8 @@
       "noUpstream": "{{reviewLabel}}을 만들기 전에 이 브랜치를 게시하세요.",
       "needsPush": "{{reviewLabel}}을 만들기 전에 이 브랜치를 푸시하세요.",
       "needsSync": "{{reviewLabel}}을 만들기 전에 이 브랜치를 동기화하세요.",
+      "needsForcePush": "먼저 리베이스한 브랜치를 강제 푸시한 다음 {{reviewLabel}}을 만드세요.",
+      "needsPull": "먼저 최신 커밋을 풀한 다음 {{reviewLabel}}을 만드세요.",
       "refreshStatus": "소스 제어 상태를 새로고침한 후 다시 시도하세요.",
       "namedBaseNotOnRemote": "기준 브랜치 \"{{base}}\"이(가) 원격에 푸시되지 않았습니다. 푸시된 기준 브랜치를 선택하거나 먼저 푸시하세요.",
       "baseNotOnRemote": "기준 브랜치가 원격에 푸시되지 않았습니다. 푸시된 기준 브랜치를 선택하거나 먼저 푸시하세요.",
@@ -27433,20 +27459,20 @@
     "coneHelp": "Git은 저장소 루트와 선택한 디렉터리의 상위 폴더에 있는 파일도 유지합니다.",
     "cancel": "취소",
     "save": "사전 설정 저장",
-    "new": "새 희소 체크아웃 사전 설정",
-    "edit": "희소 체크아웃 사전 설정 편집",
+    "new": "새 스파스 사전 설정",
+    "edit": "스파스 사전 설정 편집",
     "saveFailed": "사전 설정을 저장하지 못했습니다. 다시 시도하세요.",
     "updateServerToRemove": "사전 설정을 제거하려면 이 프로젝트 서버의 Orca를 업데이트하세요.",
     "loading": "사전 설정을 불러오는 중...",
     "details": "어떤 파일이 체크아웃되나요?",
-    "pathInstructions": "저장소 루트 기준 상대 경로로 한 줄에 폴더 하나씩 입력하세요.",
+    "pathInstructions": "저장소에서 폴더를 선택하거나 저장소 기준 상대 경로를 입력하세요.",
     "retryLoad": "사전 설정 불러오기 다시 시도",
     "fullCheckout": "전체 체크아웃",
     "checkoutPreset": "체크아웃 사전 설정",
     "search": "사전 설정 찾기…",
     "noMatches": "일치하는 사전 설정이 없습니다.",
     "allFiles": "저장소의 모든 파일",
-    "editNamed": "프리셋 편집: {{name}}",
+    "editNamed": "{{name}} 편집",
     "addPath": "폴더 추가",
     "noPathMatches": "폴더를 찾을 수 없습니다.",
     "repositoryRoot": "저장소 루트",
@@ -27454,7 +27480,7 @@
     "pathsUnavailable": "이 폴더를 읽을 수 없습니다. 대신 경로를 입력하세요.",
     "pathAdded": "추가됨",
     "openFolder": "{{name}} 열기",
-    "findOrTypePath": "폴더를 찾거나 경로를 입력하세요...",
+    "findOrTypePath": "폴더를 찾거나 경로를 입력하세요…",
     "noDirectories": "아직 추가된 폴더가 없습니다.",
     "removePath": "{{name}} 제거",
     "addTypedPathCode": "<path/> 추가",
@@ -29047,7 +29073,7 @@
       "repair": "먼저 이 프로젝트의 WSL 런타임을 고치세요. 배포판이 없거나 WSL을 사용할 수 없습니다.",
       "notWindowsDrive": "이 프로젝트의 폴더 중 하나가 Windows 드라이브에 있지 않습니다.",
       "gitMissing": "Git for Windows가 설치되어 있지 않습니다. git-scm.com에서 설치한 뒤 다시 시도하세요.",
-      "wslWorktrees": "WSL Git이 다음 워크스페이스를 만들었으며 Git for Windows는 읽을 수 없습니다: {{paths}}. ‘Repair’를 선택하면 워크스페이스가 Windows 경로를 가리키도록 바뀝니다. 이후에는 Git for Windows로 만든 워크스페이스와 마찬가지로 WSL 터미널에서 git으로 사용할 수 없습니다. 또는 해당 워크스페이스를 제거하거나 이 프로젝트에서 WSL Git을 계속 사용하세요.",
+      "wslWorktrees": "WSL Git이 다음 워크스페이스를 만들었으며 Git for Windows는 읽을 수 없습니다: {{paths}}. ‘복구’를 선택하면 워크스페이스가 Windows 경로를 가리키도록 바뀝니다. 이후에는 Git for Windows로 만든 워크스페이스와 마찬가지로 WSL 터미널에서 git으로 사용할 수 없습니다. 또는 해당 워크스페이스를 제거하거나 이 프로젝트에서 WSL Git을 계속 사용하세요.",
       "worktreeFolder": "이 프로젝트의 새 워크스페이스가 WSL 안에 생성되도록 설정되어 있습니다. 먼저 이 프로젝트의 설정에서 Windows 드라이브의 폴더를 선택하세요."
     },
     "legacyDescription": "Orca는 {{distro}}에서 실행되는 워크스페이스 명령을 제외하고 이 프로젝트의 Git을 Windows에서 실행합니다. 전체에 사용할 Git을 하나 선택하세요. 터미널과 에이전트는 {{distro}}에 유지됩니다.",
@@ -29217,7 +29243,8 @@
       "setupFailed": "설정 실패",
       "provisioning": "프로비저닝 중",
       "suspended": "일시 중지됨",
-      "waking": "깨우는 중"
+      "waking": "깨우는 중",
+      "asleep": "절전"
     },
     "compat": {
       "compatible": "런타임 클라이언트와 서버가 호환됩니다.",
@@ -29617,10 +29644,10 @@
       "mixedLocations": "일부 폴더가 이 배포판 밖에 있어 이 컴퓨터에 남습니다.",
       "notLocal": "이미 다른 호스트에서 실행 중입니다.",
       "other": "이동할 수 없습니다.",
-      "windowsGitWorktrees": "Git for Windows가 이 프로젝트의 일부 워크트리를 등록했으며 WSL 호스트의 Git은 이 기록을 사용할 수 없습니다. ‘Repair’를 선택하면 워크트리가 Linux 경로를 가리키도록 바뀝니다. 복구할 수 없는 워크트리의 이름이 표시됩니다.",
+      "windowsGitWorktrees": "Git for Windows가 이 프로젝트의 일부 워크트리를 등록했으며 WSL 호스트의 Git은 이 기록을 사용할 수 없습니다. ‘복구’를 선택하면 워크트리가 Linux 경로를 가리키도록 바뀝니다. 복구할 수 없는 워크트리의 이름이 표시됩니다.",
       "windowsGitDir": "Git 폴더가 Windows 경로로 연결되어 있어 WSL 호스트의 Git이 이 경로를 따라갈 수 없습니다. Git for Windows가 설정한 워크트리 또는 별도의 Git 폴더에 대한 링크입니다. 워크트리라면 WSL에서 원래 프로젝트로 이동한 뒤 해당 워크트리 폴더를 인수로 지정해 git worktree repair를 실행하세요. 별도의 Git 폴더라면 .git 파일 안의 경로를 Linux 경로로 바꾸세요. 그런 다음 다시 확인하세요.",
       "gitUnreadable": "Orca가 제때 Git 정보를 읽어 확인할 수 없어 이 컴퓨터에 그대로 둡니다. 잠시 후 다시 확인하세요.",
-      "mappedDriveUnverifiable": "Orca가 드라이브 문자가 가리키는 위치를 확인하지 못했습니다. Windows가 드라이브를 다시 연결하도록 File Explorer에서 드라이브를 연 다음 ‘다시 확인’을 선택하세요."
+      "mappedDriveUnverifiable": "Orca가 드라이브 문자가 가리키는 위치를 확인하지 못했습니다. Windows가 드라이브를 다시 연결하도록 파일 탐색기에서 드라이브를 연 다음 ‘다시 확인’을 선택하세요."
     },
     "reloadToast": {
       "title": "이동을 완료하려면 다시 로드하세요"
@@ -32535,7 +32562,8 @@
       "howToAsk": "요청 방법",
       "titleSeparator": " · ",
       "removeFrom": "{{place}}에서 제거…",
-      "actions": "{{name}} 작업"
+      "actions": "{{name}} 작업",
+      "reconnecting": "다시 연결 중…"
     },
     "webhooks": {
       "hookCount": "웹훅 {{count}}개",
@@ -34042,10 +34070,12 @@
         "tryItGroupExample": "@{{name}} 스테이징 로그 확인해 줘",
         "connectBotTitle": "{{name}}을(를) {{service}}에 연결",
         "scanLead": "{{service}} 앱으로 스캔하거나 브라우저에서 여세요.",
-        "linkExpiredLead": "링크가 만료되었습니다.",
-        "getNewLink": "새 링크 받기",
         "waitingShort": "스캔 대기 중…",
-        "copyLink": "링크 복사"
+        "copyLink": "링크 복사",
+        "getNewCode": "새 코드 받기",
+        "linkExpired": "링크가 만료되었습니다.",
+        "waitingCountdown": "스캔 대기 중 · {{time}} 후 만료",
+        "updateCredentialsTitle": "{{service}} 자격 증명 업데이트"
       },
       "service": {
         "feishu": "Feishu",
@@ -34066,7 +34096,10 @@
         "connect": "연결",
         "copyPairingCode": "페어링 메시지 복사",
         "appIdPlaceholder": "cli_…",
-        "pairingPrompt": "Orca가 앱 소유자임을 확인할 수 있도록 {{service}}에서 {{name}}에게 다이렉트 메시지로 이 메시지를 보내세요."
+        "pairingPrompt": "Orca가 앱 소유자임을 확인할 수 있도록 {{service}}에서 {{name}}에게 다이렉트 메시지로 이 메시지를 보내세요.",
+        "updateStorageNote": "{{host}}에 저장되며 Orca Cloud로 전송되지 않습니다.",
+        "saveAndReconnect": "저장 후 다시 연결",
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong>에서 아래에 새 <strong>App Secret</strong>을 붙여넣으세요. 다른 앱을 사용하려면 이 커넥터를 제거한 뒤 다시 설정하세요."
       },
       "manualFinish": {
         "title": "{{service}}에서 완료",
@@ -34091,7 +34124,9 @@
       "error": {
         "generic": "{{service}}에 연결하지 못했습니다. 다시 시도하거나 수동으로 설정하세요.",
         "invalidCredentials": "{{service}}에서 해당 자격 증명을 수락하지 않았습니다. App ID, App Secret 및 리전을 확인하세요.",
-        "denied": "{{service}}에서 로그인이 취소되었습니다. 다시 스캔하거나 수동으로 설정하세요."
+        "denied": "{{service}}에서 로그인이 취소되었습니다. 다시 스캔하거나 수동으로 설정하세요.",
+        "qrDenied": "{{service}}에서 로그인이 취소되었습니다.",
+        "qrGeneric": "{{service}}에 연결하지 못했습니다."
       },
       "whoCanAsk": {
         "searchIn": "{{org}}에서 사람 검색",
@@ -34120,7 +34155,10 @@
         "checkFailed": "{{service}} 승인 상태를 확인하지 못했습니다.",
         "diagnosticsFailed": "{{service}} 진단 정보를 내보내지 못했습니다.",
         "diagnosticsCopyFailed": "진단 정보를 클립보드에 복사하지 못했습니다",
-        "removeFailed": "{{service}}을(를) 제거하지 못했습니다. 다시 시도하세요."
+        "removeFailed": "{{service}}을(를) 제거하지 못했습니다. 다시 시도하세요.",
+        "updateCredentials": "자격 증명 업데이트",
+        "failedDetail": "{{service}}에서 저장된 자격 증명을 거부했습니다. 앱이 삭제되었거나 App Secret이 변경되었을 수 있습니다.",
+        "disconnectedRetrying": "연결 끊김, 재시도 중"
       }
     },
     "toolOauth": {
@@ -34385,7 +34423,6 @@
     "failedDescription": "Orca가 <strong>{{host}}</strong>에서 <code>{{command}}</code>을(를) 실행해 {{product}}을(를) <strong>{{installedVersion}}</strong>에서 <strong>{{latestVersion}}</strong>(으)로 업데이트하려 했지만 실패했습니다.",
     "failedDescriptionNoCommand": "Orca가 <strong>{{host}}</strong>에서 {{product}}을(를) 업데이트할 수 없습니다.",
     "cardLabel": "에이전트 CLI 업데이트",
-    "cardLater": "나중에",
     "toastUpdating_one": "CLI {{count}}개 중 {{current}}번째 업데이트 중",
     "toastUpdating_other": "CLI {{count}}개 중 {{current}}번째 업데이트 중",
     "toastDone_one": "CLI {{count}}개 업데이트됨",
@@ -34691,7 +34728,12 @@
   "hosts": {
     "relayedWsl": {
       "label": "{{machine}}의 {{distro}}",
-      "needsUpdate": "여기서 프로젝트를 열려면 {{distro}}의 Orca를 업데이트하세요"
+      "needsUpdate": "여기서 프로젝트를 열려면 {{distro}}의 Orca를 업데이트하세요",
+      "asleep": "{{machine}}에서 절전 상태",
+      "asleepShort": "절전",
+      "wake": "깨우기",
+      "wakeFailed": "{{machine}}에서 {{distro}}을(를) 깨우지 못했습니다. {{machine}}의 Orca에서 확인하세요.",
+      "stopped": "중지됨. {{machine}}의 Orca에서 시작하세요"
     }
   },
   "shell": {

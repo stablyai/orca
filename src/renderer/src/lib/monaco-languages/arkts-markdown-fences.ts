@@ -4,14 +4,14 @@ import { arkTsLexerInput, isArkTs } from '../syntax-highlighting/arkts'
 class MarkdownState implements Monaco.languages.IState {
   constructor(
     readonly inner: Monaco.languages.IState & {
-      orcaSpliceLines?(change: Monaco.editor.IModelContentChange): void
+      orcaSpliceLines?(changes: readonly Monaco.editor.IModelContentChange[]): void
     },
     readonly fence = '',
     readonly arkTs = false
   ) {}
 
-  orcaSpliceLines(change: Monaco.editor.IModelContentChange): void {
-    this.inner.orcaSpliceLines?.(change)
+  orcaSpliceLines(changes: readonly Monaco.editor.IModelContentChange[]): void {
+    this.inner.orcaSpliceLines?.(changes)
   }
 
   clone(): MarkdownState {
