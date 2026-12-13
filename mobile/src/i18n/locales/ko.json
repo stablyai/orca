@@ -263,16 +263,16 @@
       "installTitle": "Google Play에서 Orca 설치",
       "installDescription": "지금 어디서든 설치할 수 있습니다.",
       "openGooglePlay": "Google Play 열기",
-      "cantUseGooglePlay": "Google Play를 사용할 수 없어요"
+      "cantUseGooglePlay": "Google Play를 사용할 수 없습니다"
     },
     "download": {
       "title": "새 Orca 앱 받기",
-      "description": "이 앱은 계속 사용할 수 있지만, 앞으로 업데이트와 보안 수정은 새 앱을 통해 제공됩니다. 전환은 몇 분이면 끝납니다.",
+      "description": "이 앱은 계속 사용할 수 있지만, 앞으로 업데이트와 보안 패치는 새 앱을 통해 제공됩니다. 전환은 몇 분이면 끝납니다.",
       "installTitle": "새 앱 다운로드",
       "installDescription": "휴대폰에서 요청하면 브라우저가 앱을 설치하도록 허용하세요.",
       "download": "다운로드",
       "keepThisVersion": "이 버전 유지",
-      "keepThisVersionNote": "보안 수정을 받을 수 없습니다. 일주일 후에 다시 알려 드릴게요."
+      "keepThisVersionNote": "보안 패치를 받을 수 없습니다. 일주일 후에 다시 알려 드리겠습니다."
     },
     "pairTitle": "컴퓨터와 페어링",
     "pairDescription": "컴퓨터의 Orca에서 설정 → 모바일로 이동해 코드를 스캔하세요.",
@@ -343,7 +343,7 @@
       "connecting": "연결 중…",
       "certificateChallengeExpired": "이 인증서 승인이 만료되었습니다. 페이지를 다시 시도해 새로 요청하세요.",
       "certificateChallengeChanged": "인증서 요청이 변경되었습니다. 페이지를 다시 시도하고 새 경고를 확인하세요.",
-      "certificateProceedFailed": "Orca가 이 인증서 요청을 승인하지 못했습니다. 페이지를 다시 시도한 후 다시 요청하세요.",
+      "certificateProceedFailed": "Orca가 이 인증서 요청을 승인하지 못했습니다. ‘다시 시도’를 눌러 페이지를 다시 열고 승인을 다시 시도하세요.",
       "certificateChallengeUnavailable": "이 인증서 요청은 더 이상 사용할 수 없습니다. 페이지를 다시 시도해 새로 요청하세요.",
       "thisAddress": "이 주소"
     },
@@ -1967,7 +1967,7 @@
       "description": "워크스페이스가 시작되기 전에 이 저장소의 orca.yaml이 실행됩니다. 이 저장소를 신뢰하는 경우에만 실행하세요.",
       "dontRun": "실행 안 함",
       "newScriptLabel": "새 설정 스크립트",
-      "runHooks": "후크 실행",
+      "runHooks": "훅 실행",
       "runSetupTitle": "{{repoName}}의 설정 스크립트를 실행하시겠습니까?",
       "scriptChangedTitle": "{{repoName}}의 설정 스크립트가 변경됨",
       "scriptLabel": "설정 스크립트",
@@ -2761,7 +2761,7 @@
       "changedSinceOpened": "파일을 연 후 변경됨",
       "deletedOnComputer": "{{computer}}에서 삭제됨",
       "deletedSinceOpened": "파일을 연 후 삭제됨",
-      "reloadConfirmTitle": "변경 사항을 버리고 최신 내용을 불러올까요?",
+      "reloadConfirmTitle": "변경 사항을 버리고 최신 내용을 불러오시겠습니까?",
       "reload": "새로고침",
       "overwrite": "덮어쓰기",
       "notUtf8": "이 파일은 UTF-8 텍스트가 아니어서 여기에서 저장할 수 없습니다",
@@ -2815,7 +2815,7 @@
       "timedOut": "{{path}} 열기 시간이 초과되었습니다",
       "timedOutHost": "호스트 응답 대기 시간이 초과되었습니다",
       "notFound": "호스트에서 파일을 찾을 수 없음: {{path}}",
-      "directory": "디렉터리를 열 수 없음: {{path}}"
+      "directory": "폴더를 열 수 없음: {{path}}"
     },
     "mediaPreview": {
       "noPlayableMedia": "이 파일에는 재생할 수 있는 미디어가 없습니다",
@@ -3269,7 +3269,7 @@
       "sshStateReadFailed": "SSH 연결 상태를 읽지 못했습니다.",
       "chooseSetupScript": "설정 스크립트 실행 여부를 선택하세요.",
       "projectUnavailableOnHost": "이 항목의 프로젝트를 이 호스트에서 사용할 수 없습니다.",
-      "searchFailed": "검색에 실패했습니다",
+      "searchFailed": "검색에 실패했습니다.",
       "selectedAgentDisabled": "선택한 에이전트가 비활성화되어 있습니다. 만들기 전에 활성화된 에이전트를 선택하세요."
     },
     "projectTargets": {
@@ -3309,7 +3309,7 @@
       "skipNotifications": "지금은 알림 설정 건너뛰기",
       "sessionViewLine": "설정 → 채팅에서 언제든지 변경할 수 있습니다.",
       "notificationsLine": "컴퓨터가 유휴 상태일 때 에이전트가 작업을 마치거나 확인이 필요하면 Orca 푸시 서비스가 이 휴대폰에 알려 줍니다.",
-      "useChatUi": "채팅 UI 사용"
+      "useChatUi": "채팅 사용"
     }
   },
   "pullRequest": {
@@ -4871,7 +4871,7 @@
       "sendButton": "테스트 알림 보내기",
       "sendFailed": "테스트 푸시 알림을 전송하지 못했습니다.",
       "sending": "전송 중…",
-      "troubleReceivingAlerts": "알림 수신에 문제가 있나요?",
+      "troubleReceivingAlerts": "알림 수신에 문제가 있습니까?",
       "troubleshooting": "문제 해결",
       "localTitle": "테스트 알림",
       "localBody": "이 휴대전화의 로컬 알림 테스트입니다.",
@@ -4917,7 +4917,7 @@
       "loading": "음성 설정 불러오는 중…",
       "toggleModeHint": "탭하여 시작, 다시 탭하여 중지",
       "holdModeHint": "누르고 있는 동안 말하기",
-      "autoModeHint": "탭하여 시작 및 중지, 컴퓨터에서는 단축키를 누르고 있기",
+      "autoModeHint": "탭하여 시작 및 중지, 컴퓨터에서는 단축키 길게 누르기",
       "dictation": "받아쓰기",
       "mode": "모드",
       "model": "모델",
@@ -5374,7 +5374,7 @@
       "kimiCredentialVariableMissing": "Kimi에 자격 증명용으로 지정된 환경 변수가 없습니다. 다시 시도하기 전에 실행 호스트에서 설정하세요.",
       "kimiCredentialsRequired": "Kimi에 공급자 자격 증명이 필요합니다. 실행 호스트에서 Kimi를 열어 공급자를 구성하거나 로그인한 후 다시 시도하세요.",
       "kimiModelMissing": "Kimi에 사용 가능한 모델이 구성되어 있지 않습니다. 실행 호스트에서 Kimi를 열어 모델을 구성하거나 선택한 후 다시 시도하세요.",
-      "kimiPromptHookBlocked": "Kimi 프롬프트 후크가 요청을 차단했거나 턴을 시작할 수 없습니다. 다시 시도하기 전에 Kimi 후크와 구성을 검토하세요.",
+      "kimiPromptHookBlocked": "Kimi 프롬프트 훅이 요청을 차단했거나 턴을 시작할 수 없습니다. 다시 시도하기 전에 Kimi 훅과 구성을 검토하세요.",
       "kimiCancelled": "Kimi가 텍스트 생성을 마치기 전에 요청을 취소했습니다. 다시 시도하세요.",
       "kimiEmptyPrompt": "Kimi가 빈 프롬프트를 받았습니다. 텍스트 생성 레시피 또는 CLI 인수에서 해당 입력을 수정한 후 다시 시도하세요.",
       "kimiEmptyModel": "Kimi가 빈 모델 값을 받았습니다. 텍스트 생성 레시피 또는 CLI 인수에서 해당 입력을 수정한 후 다시 시도하세요.",
