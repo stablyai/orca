@@ -16,7 +16,10 @@ const state = vi.hoisted(() => {
   const answers: Answer[] = []
   const retired: ((environmentId: string) => void)[] = []
   const published: ((snapshot: unknown) => void)[] = []
+  // While set, the host answers no attach until it settles.
+  const gate: { held: Promise<void> | null } = { held: null }
   return {
+    gate,
     saved: new Map<string, unknown>(),
     published,
     handlers: new Map<string, (event: unknown, input: unknown) => unknown>(),
@@ -94,23 +97,27 @@ vi.mock('../relayed-wsl/relayed-wsl-host-connection', () => ({
       state.relayed.push({ method, options })
       const answer = state.answers.shift() ?? 'ready'
       const capabilities = answer === 'ready' ? [BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY] : []
-      setImmediate(() =>
-        callbacks.onResponse(
-          answer !== 'stopped'
-            ? {
-                id: 'r',
-                ok: true,
-                result: { type: 'ready', tunnelGeneration: 1, capabilities },
-                _meta: {}
-              }
-            : {
-                id: 'r',
-                ok: false,
-                error: { code: 'remote_runtime_unavailable', message: 'stopped' },
-                _meta: {}
-              }
+      const held = state.gate.held ?? Promise.resolve()
+      // Answered on a later turn, as a socket's reply is, after the attach returned.
+      void held
+        .then(() => new Promise(setImmediate))
+        .then(() =>
+          callbacks.onResponse(
+            answer !== 'stopped'
+              ? {
+                  id: 'r',
+                  ok: true,
+                  result: { type: 'ready', tunnelGeneration: 1, capabilities },
+                  _meta: {}
+                }
+              : {
+                  id: 'r',
+                  ok: false,
+                  error: { code: 'remote_runtime_unavailable', message: 'stopped' },
+                  _meta: {}
+                }
+          )
         )
-      )
       return { requestId: 'r', close: () => {}, sendBinary: () => true }
     }
   })
@@ -163,6 +170,7 @@ describe('a relayed WSL host’s port forwards', () => {
     state.ownSocketDials.length = 0
     state.answers.length = 0
     state.saved.clear()
+    state.gate.held = null
     registerRuntimeEnvironmentPortForwardHandlers({
       getUserDataPath: () => '/tmp/orca-test',
       store: {
@@ -272,5 +280,36 @@ describe('a relayed WSL host’s port forwards', () => {
 
     await vi.waitFor(() => expect(listPairedPortForwards(HOST)).toEqual([]))
     expect(state.saved.has(HOST)).toBe(false)
+  })
+
+  it('dial again, waking, when a Forward lands on a passive redial its host refuses', async () => {
+    const remotePort = await freePort()
+    await ensure(remotePort)
+    const [entry] = listPairedPortForwards(HOST)
+    retire('windows')
+    let release = (): void => {}
+    state.gate.held = new Promise<void>((resolve) => (release = resolve))
+    state.answers.push('stopped', 'ready')
+
+    // A page polling the forwarded port redials passively; the host, stopped idle, refuses it.
+    const socket = connect(entry.localPort, '127.0.0.1')
+    socket.on('error', () => {})
+    await vi.waitFor(() => expect(state.relayed).toHaveLength(2))
+    const forward = ensure(remotePort)
+    await new Promise((resolve) => setImmediate(resolve))
+    state.gate.held = null
+    release()
+
+    await forward
+    socket.destroy()
+    expect(state.relayed.slice(1).map((dial) => dial.options.idlePassive)).toEqual([true, false])
+  })
+
+  it('answer that a relayed host shares no loopback here, even with its machine offline', async () => {
+    state.snapshots.set('windows', { verification: 'unreachable' })
+
+    await expect(
+      state.handlers.get('runtimeEnvironments:wslHostSharesLoopback')!({}, { environmentId: HOST })
+    ).resolves.toBe(false)
   })
 })

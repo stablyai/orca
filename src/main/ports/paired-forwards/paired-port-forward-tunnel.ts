@@ -6,12 +6,15 @@ import { PairedRuntimeBrowserNetworkTransport } from '../../browser/network/exec
 import type { BrowserNetworkTunnelClient } from '../../browser/network/tunnels/browser-network-tunnel-client'
 import type { BrowserNetworkTunnelDuplex } from '../../browser/network/tunnels/browser-network-tunnel-duplex'
 import { runtimeHostKeyFingerprint } from '../../ipc/runtime-environments/catalog/runtime-environment-host-key'
+import { PHONE_RELAY_OPEN_BUDGET_MS } from '../../../shared/remote-runtime/recipe-vm-wake'
 import {
   BrowserNetworkTunnelOutboundMemoryBudgetRegistry,
   type BrowserNetworkTunnelOutboundMemoryLease
 } from '../../browser/network/tunnels/browser-network-tunnel-outbound-memory-budget'
 
 const ATTACH_TIMEOUT_MS = 15_000
+// A relayed host's machine may spend its whole open budget waking the host before it attaches.
+const RELAYED_WAKE_ATTACH_TIMEOUT_MS = PHONE_RELAY_OPEN_BUDGET_MS + 5_000
 
 /** How a server's forward tunnel is dialed: on its own socket, unless `subscribe` routes it (a
  *  relayed WSL host's, on its paired machine's relay). */
@@ -29,6 +32,7 @@ const outboundMemoryBudgets = new BrowserNetworkTunnelOutboundMemoryBudgetRegist
 export class PairedPortForwardTunnel {
   private transport: PairedRuntimeBrowserNetworkTransport | null = null
   private connecting: Promise<BrowserNetworkTunnelClient> | null = null
+  private connectingWakes = false
   private outboundMemory: BrowserNetworkTunnelOutboundMemoryLease | null = null
   // Advanced by every reset, so a startup that began before one never claims the tunnel.
   private generation = 0
@@ -91,9 +95,15 @@ export class PairedPortForwardTunnel {
     if (tunnel) {
       return Promise.resolve(tunnel)
     }
+    if (this.connecting && options.wake && !this.connectingWakes) {
+      // A person's dial never takes a passive dial's refusal (it refuses rather than wake an idle
+      // host): once that one fails, this dials again, waking.
+      return this.connecting.catch(() => this.connect(options))
+    }
     if (!this.connecting) {
       const connecting = this.startTransport(options)
       this.connecting = connecting
+      this.connectingWakes = options.wake
       void connecting.then(
         () => this.forgetConnecting(connecting),
         () => this.forgetConnecting(connecting)
@@ -132,9 +142,10 @@ export class PairedPortForwardTunnel {
         params: {},
         clientCapabilities: [NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY]
       },
-      timeoutMs: ATTACH_TIMEOUT_MS,
+      timeoutMs: options.wake && subscribe ? RELAYED_WAKE_ATTACH_TIMEOUT_MS : ATTACH_TIMEOUT_MS,
       outboundMemory: this.outboundMemory,
-      // Each attach is its own socket, so frames from an earlier tunnel never reach this one.
+      // Each attach is its own stream (a socket, or a relay channel that ends with it), so frames
+      // from an earlier tunnel never reach this one.
       minimumTunnelGeneration: 0,
       onReady: () => {},
       onFailure: (failed) => {

@@ -41,6 +41,7 @@ import {
   runtimeEnvironmentManualDisconnectReason
 } from '../connectivity/runtime-environment-manual-disconnect'
 import { onRuntimeEnvironmentTransportGenerationRetired } from '../connections/runtime-environment-transport-generation'
+import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../status/runtime-environment-verified-transitions'
 import {
   forwardHostKnown,
@@ -112,15 +113,12 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
   pairedHostKey = async (environmentId) =>
     runtimeHostKeyFingerprint(
       getPreferredPairedRuntimeConnection(
-        await resolveEnvironment(
-          options.getUserDataPath(),
-          relayedWslForwardMachine(environmentId) ?? environmentId
-        )
+        await resolveEnvironment(options.getUserDataPath(), environmentId)
       ).hostPublicKeyB64
     )
   // A relayed WSL host runs on another computer, so it never shares this one's loopback.
   sharesLoopback = async (environmentId) =>
-    !relayedWslForwardMachine(environmentId) &&
+    !parseRelayedWslHostEnvironmentId(environmentId) &&
     wslHostSharesLoopback({
       platform: process.platform,
       loadEnvironment: () => resolveEnvironment(options.getUserDataPath(), environmentId),
