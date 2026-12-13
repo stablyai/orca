@@ -24,6 +24,7 @@ const CHEVRON_SIZE = 13
 /** A row's glyph, centred in the transcript's icon column. */
 export const EVENT_GLYPH_SIZE = 16
 const ICON = EVENT_GLYPH_SIZE
+const BADGE_SPINNER_SIZE = 7
 
 export type MobileNativeChatEventBadge = WorkerActivityBadge | 'running' | 'failed'
 
@@ -43,9 +44,9 @@ export function MobileNativeChatEventIcon({
       {badge ? (
         <View style={styles.badge} testID={`event-badge-${badge}`} aria-hidden>
           {badge === 'running' || badge === 'working' ? (
-            <WorkingRing color={colors.agentWorking} style={styles.spinner} />
+            <WorkingRing size={BADGE_SPINNER_SIZE} />
           ) : badge === 'idle' ? (
-            <View style={[styles.spinner, styles.idle]} />
+            <View style={styles.idle} />
           ) : badge === 'coordinator' ? (
             <MessageCircleQuestion size={8} color={colors.textMuted} strokeWidth={2} />
           ) : (
@@ -265,8 +266,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     backgroundColor: colors.chatCanvas
   },
-  spinner: { width: 7, height: 7, borderRadius: radii.pill, borderWidth: 1.5 },
-  idle: { borderColor: colors.textMuted },
+  idle: {
+    width: BADGE_SPINNER_SIZE,
+    height: BADGE_SPINNER_SIZE,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    borderColor: colors.textMuted
+  },
   failed: {
     width: 8,
     height: 8,
