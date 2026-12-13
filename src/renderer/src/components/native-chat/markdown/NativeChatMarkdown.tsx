@@ -9,6 +9,7 @@ import {
   type ComponentProps,
   type ReactNode
 } from 'react'
+import type { Element } from 'hast'
 import CommentMarkdown, {
   type CommentMarkdownExtension
 } from '@/components/comment-markdown/CommentMarkdown'
@@ -149,6 +150,23 @@ function containsImage(children: ReactNode): boolean {
   )
 }
 
+function orderedListMarkerLength(node: Element | undefined, start: number | undefined): number {
+  let number = start ?? 1
+  let length = 1
+  for (const item of node?.children ?? []) {
+    if (item.type !== 'element' || item.tagName !== 'li') {
+      continue
+    }
+    const value = Number.parseInt(String(item.properties.value), 10)
+    if (Number.isFinite(value)) {
+      number = value
+    }
+    length = Math.max(length, String(number).length)
+    number += 1
+  }
+  return length
+}
+
 // The chat's own text blocks: list items take the paragraphs' line height (the shared comment
 // renderer gives them leading-relaxed), 10px between blocks and 3px between items at 13px.
 const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] = {
@@ -162,16 +180,24 @@ const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] 
       {children}
     </MarkdownList>
   ),
-  ol: ({ node, children, start }) => (
-    <MarkdownList
-      tag="ol"
-      node={node}
-      start={start}
-      className="my-2.5 ms-5 list-decimal space-y-0.75"
-    >
-      {children}
-    </MarkdownList>
-  ),
+  ol: ({ node, children, start }) => {
+    const markerLength = orderedListMarkerLength(node, start)
+    return (
+      <MarkdownList
+        tag="ol"
+        node={node}
+        start={start}
+        className="my-2.5 ms-5 list-decimal space-y-0.75"
+        style={
+          markerLength > 1
+            ? { marginInlineStart: `max(calc(var(--spacing) * 5), ${markerLength + 2}ch)` }
+            : undefined
+        }
+      >
+        {children}
+      </MarkdownList>
+    )
+  },
   li: ({ node, children, value }) => (
     <MarkdownListItem node={node} value={value} className="[&>input]:pointer-events-none">
       {children}

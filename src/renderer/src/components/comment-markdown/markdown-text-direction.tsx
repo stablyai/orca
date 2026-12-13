@@ -302,12 +302,14 @@ export function MarkdownList({
   node,
   start,
   className,
+  style,
   children
 }: {
   tag: 'ul' | 'ol'
   node?: Element
   start?: number
   className: string
+  style?: React.CSSProperties
   children?: React.ReactNode
 }): React.JSX.Element {
   const dir = markdownNodeDirection(node)
@@ -317,11 +319,11 @@ export function MarkdownList({
     </MarkdownListDirectionContext.Provider>
   )
   return tag === 'ol' ? (
-    <ol start={start} dir={dir} className={className}>
+    <ol start={start} dir={dir} className={className} style={style}>
       {content}
     </ol>
   ) : (
-    <ul dir={dir} className={className}>
+    <ul dir={dir} className={className} style={style}>
       {content}
     </ul>
   )
