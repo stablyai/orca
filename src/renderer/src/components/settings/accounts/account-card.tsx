@@ -1,4 +1,3 @@
-import { Check } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '../../ui/badge'
@@ -80,12 +79,13 @@ export function AccountCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const identity = label ?? (typeof title === 'string' ? title : '')
-  const currentText = t('accounts.directory.current', 'Current')
+  const currentText = t('accounts.directory.active', 'Active')
   const switchText = t('accounts.directory.switch', 'Switch')
   const name = (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
       <span className={cn('min-w-0 text-sm font-medium', renaming && 'opacity-60')}>{title}</span>
       {renaming && !editing ? <LoadingSpinner className="size-3" /> : null}
+      {active && <Badge variant="accountTag">{currentText}</Badge>}
       {tags}
       {paused ? (
         <span className="text-xs text-muted-foreground">
@@ -108,11 +108,11 @@ export function AccountCard({
       <span role="status" className="sr-only">
         {active ? `${currentText} · ${identity}` : null}
       </span>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 @max-[460px]:grid @max-[460px]:grid-cols-[minmax(0,1fr)_auto] @max-[460px]:gap-y-1">
         <div
           className={cn(
             'min-w-0 flex-1 basis-36 [overflow-wrap:anywhere]',
-            editing && 'basis-full'
+            editing ? 'basis-full @max-[460px]:col-span-2' : '@max-[460px]:contents'
           )}
         >
           {info && !editing ? (
@@ -123,7 +123,7 @@ export function AccountCard({
                   variant="link-quiet"
                   size="inlineInherit"
                   data-account-card-primary=""
-                  className="h-auto max-w-full justify-start align-top whitespace-normal text-left"
+                  className="h-auto min-w-0 max-w-full justify-start justify-self-start align-top whitespace-normal text-left"
                   aria-label={`${t('accounts.directory.details', 'Details')} · ${identity}`}
                 >
                   {name}
@@ -150,7 +150,7 @@ export function AccountCard({
           {detail ? (
             <div
               className={cn(
-                'min-w-0 text-settings-detail [&_.truncate]:whitespace-normal',
+                'min-w-0 text-settings-detail @max-[460px]:col-span-2 [&_.truncate]:whitespace-normal',
                 attention ? 'text-destructive' : 'text-muted-foreground'
               )}
             >
@@ -158,18 +158,20 @@ export function AccountCard({
             </div>
           ) : null}
         </div>
-        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1 @max-[420px]:w-full @max-[236px]:gap-x-1">
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1 @max-[460px]:contents">
           {usage ? (
-            <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden @max-[420px]:mr-auto">
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden @max-[460px]:col-span-2 @max-[460px]:justify-start">
               {usage}
             </div>
           ) : null}
-          <div className="flex max-w-full flex-wrap items-center justify-end gap-2 empty:hidden">
+          <div
+            className={cn(
+              'flex max-w-full flex-wrap items-center justify-end gap-2 empty:hidden @max-[460px]:col-start-2',
+              !editing && '@max-[460px]:row-start-1'
+            )}
+          >
             {active ? (
-              <span className="inline-flex min-h-7 min-w-16 items-center justify-center gap-1 text-xs font-medium">
-                <Check className="size-3.5" aria-hidden="true" />
-                {currentText}
-              </span>
+              <span aria-hidden="true" className="w-16 shrink-0 @max-[460px]:hidden" />
             ) : onSelect ? (
               <Button
                 type="button"

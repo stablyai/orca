@@ -10325,7 +10325,6 @@
           "bd16d363ed": "Codex accounts",
           "4d274a02f0": "OpenCode Go session cookie",
           "4d41177f74": "MiniMax session cookie",
-          "7e9977b560": "Add account",
           "109431f707": "OpenCode Go workspace id"
         },
         "AdvancedPane": {
@@ -27546,14 +27545,21 @@
       "search": "Search all providers and accounts",
       "refresh": "Refresh Claude and Codex usage",
       "more": "More providers",
-      "behavior": "Switching behavior",
       "order": "Drag saved accounts into priority order. Paused accounts stay available for manual switching.",
       "auto": "Try the next eligible account when a usage limit is reached.",
       "switch": "Switch",
-      "current": "Current",
       "details": "Details",
       "loading": "Loading accounts…",
-      "retry": "Retry"
+      "retry": "Retry",
+      "active": "Active",
+      "searchShort": "Search accounts",
+      "settings": "{{provider}} settings",
+      "codexSessions": "New Codex sessions use the selected account. Running sessions keep their original login.",
+      "include": "Include in automatic switching",
+      "done": "Done",
+      "addProvider": "Add {{provider}} account",
+      "signInClaude": "Sign in with Claude",
+      "autoShort": "Auto-switch"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",

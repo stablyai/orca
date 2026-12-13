@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { Plus } from 'lucide-react'
+import { Tooltip, TooltipTrigger, TooltipContent } from '../../../ui/tooltip'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -11,6 +13,8 @@ import type {
 import { Button } from '../../../ui/button'
 import {
   Dialog,
+  DialogTrigger,
+  DialogClose,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -104,6 +108,9 @@ export function ManagedDataAccountsSection({
     }
   }
 
+  const addLabel = t('accounts.directory.addProvider', 'Add {{provider}} account', {
+    provider: name
+  })
   const command = `orca account add --agent ${provider}`
   const system = t('accounts.managedData.system', 'System default')
   const saved = state?.accounts ?? []
@@ -133,7 +140,81 @@ export function ManagedDataAccountsSection({
         </span>
       }
       name={name}
-      count={state ? accounts.length + 1 : undefined}
+      count={state ? accounts.length : undefined}
+      headerAction={
+        <Dialog onOpenChange={() => setCopied(false)}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DialogTrigger asChild>
+                <Button size="icon-sm" variant="ghost-muted-inset" aria-label={addLabel}>
+                  <Plus />
+                </Button>
+              </DialogTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {addLabel}
+            </TooltipContent>
+          </Tooltip>
+          <DialogContent scrollable>
+            <DialogHeader>
+              <DialogTitle>{addLabel}</DialogTitle>
+              <DialogDescription>
+                {t(
+                  'accounts.managedData.description',
+                  'Add accounts by running this command in a terminal on the Orca host. Selection applies to new explicit agent launches on that host; direct SSH relay and Windows-hosted WSL launches use their own credentials.'
+                )}
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <code className="mr-auto text-xs [overflow-wrap:anywhere]">{command}</code>
+                <Button
+                  variant="outline"
+                  size="toolbar"
+                  onClick={() => {
+                    void window.api.ui
+                      .writeClipboardText(command)
+                      .then(() => setCopied(true))
+                      .catch((cause: unknown) => setError(String(cause)))
+                  }}
+                >
+                  {copied
+                    ? t('accounts.managedData.copied', 'Copied')
+                    : t('accounts.managedData.add', 'Copy setup command')}
+                </Button>
+                <Button
+                  variant="ghost-inset"
+                  size="toolbar"
+                  disabled={busy}
+                  onClick={() => void refresh()}
+                >
+                  {t('accounts.managedData.refresh', 'Refresh accounts')}
+                </Button>
+              </div>
+              {!state && !error && (
+                <p className="text-settings-detail text-muted-foreground">
+                  {t(
+                    'accounts.managedData.upgrade',
+                    'If accounts do not appear, update or restart the Orca host.'
+                  )}
+                </p>
+              )}
+            </div>
+
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button>{t('accounts.directory.done', 'Done')}</Button>
+              </DialogClose>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      }
       current={current}
       configured={accounts.length > 0}
       matches={Boolean(
@@ -188,49 +269,6 @@ export function ManagedDataAccountsSection({
           selecting={selecting === null}
           selectDisabled={busy || state.activeAccountId === null}
         />
-      )}
-      {showSetup && (
-        <div data-settings-row="" className="space-y-2 py-3">
-          <p className="text-settings-detail text-muted-foreground">
-            {t(
-              'accounts.managedData.description',
-              'Add accounts by running this command in a terminal on the Orca host. Selection applies to new explicit agent launches on that host; direct SSH relay and Windows-hosted WSL launches use their own credentials.'
-            )}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <code className="mr-auto text-xs">{command}</code>
-            <Button
-              variant="outline"
-              size="toolbar"
-              onClick={() => {
-                void window.api.ui
-                  .writeClipboardText(command)
-                  .then(() => setCopied(true))
-                  .catch((cause: unknown) => setError(String(cause)))
-              }}
-            >
-              {copied
-                ? t('accounts.managedData.copied', 'Copied')
-                : t('accounts.managedData.add', 'Copy setup command')}
-            </Button>
-            <Button
-              variant="ghost-inset"
-              size="toolbar"
-              disabled={busy}
-              onClick={() => void refresh()}
-            >
-              {t('accounts.managedData.refresh', 'Refresh accounts')}
-            </Button>
-          </div>
-          {!state && !error && (
-            <p className="text-settings-detail text-muted-foreground">
-              {t(
-                'accounts.managedData.upgrade',
-                'If accounts do not appear, update or restart the Orca host.'
-              )}
-            </p>
-          )}
-        </div>
       )}
       <Dialog
         open={removeId !== null}

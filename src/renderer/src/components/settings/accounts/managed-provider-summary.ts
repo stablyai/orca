@@ -37,7 +37,7 @@ export function managedProviderSummary(
     : current && 'needsSignIn' in current && current.needsSignIn
   return {
     loaded,
-    count: loaded ? rows.length + 1 : undefined,
+    count: loaded ? rows.length : undefined,
     current:
       selected.length > 1
         ? t('accounts.directory.multiple', '{{value0}} active', { value0: selected.length })

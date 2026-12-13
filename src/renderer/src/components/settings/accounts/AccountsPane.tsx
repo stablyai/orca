@@ -17,7 +17,6 @@ import {
 import { getRemoteAccountsPaneScope } from '../../provider-accounts/provider-account-scope'
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
 import { AccountDirectory } from './account-directory'
-import { AccountSwitchingBehavior } from './account-switching-behavior'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { providerAccountMatchesView } from '../../provider-accounts/provider-account-visibility'
 import { GrokAccountsSection } from './providers/GrokAccountsSection'
@@ -405,10 +404,10 @@ export function AccountsPane({
         key={`${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
         model={model}
         location={location}
+        automaticSwitching={automaticSwitching}
       >
         {providerSections}
       </AccountDirectory>
-      <AccountSwitchingBehavior model={model} automaticSwitching={automaticSwitching} />
     </div>
   )
 }

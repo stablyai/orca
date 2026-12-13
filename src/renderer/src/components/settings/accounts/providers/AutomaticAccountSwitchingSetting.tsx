@@ -134,7 +134,19 @@ export function AutomaticAccountSwitchingSetting({
     <div id="accounts-automatic-switch" className="scroll-mt-6">
       <SearchableSetting title={label} forceVisible>
         <SettingsSwitchRow
-          label={<SettingsTitleWithBadge title={label} badge={badge} />}
+          label={
+            <SettingsTitleWithBadge
+              title={
+                <>
+                  <span className="@max-[440px]/providers:hidden">{label}</span>
+                  <span className="@min-[440px]/providers:hidden">
+                    {t('accounts.directory.autoShort', 'Auto-switch')}
+                  </span>
+                </>
+              }
+              badge={badge}
+            />
+          }
           description={
             enabled
               ? t(

@@ -1,19 +1,18 @@
-import { useRef } from 'react'
 import { Link, Loader2, Plus, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { AccountRowActionButton } from './provider-account-list'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import {
   signInClaudeAccountOnHost,
   signInCodexAccountOnHost
 } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
-import { AgentIcon } from '../../agent/icons/AgentIcon'
+import { Tooltip, TooltipTrigger, TooltipContent } from '../../ui/tooltip'
 import { Button } from '../../ui/button'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator
+  DropdownMenuItem
 } from '../../ui/dropdown-menu'
 import { canOfferClaudeSignInLink, withCopiedClaudeLink } from './claude/claude-sign-in-link-menu'
 import {
@@ -25,13 +24,14 @@ import type { AccountsPaneSectionModel } from './accounts-pane-types'
 
 export function AddAccountMenu({
   model,
+  provider,
   reveal
 }: {
   model: AccountsPaneSectionModel
-  reveal: (id: string, focus?: boolean) => void
+  provider: 'claude' | 'codex'
+  reveal: (id: string) => void
 }) {
   const t = useTranslate()
-  const destination = useRef<string | null>(null)
   const { accountOwner, accountRuntime, runClaudeAccountAction, runCodexAccountAction } = model
   const target = { runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }
   const pending =
@@ -57,11 +57,12 @@ export function AddAccountMenu({
       )
     )
   }
-  if (pending && !accountAdditionShownInPrompt(pending, accountOwner)) {
+  if (pending === provider && !accountAdditionShownInPrompt(pending, accountOwner)) {
     return (
-      <Button
-        variant="outline"
-        size="sm"
+      <AccountRowActionButton
+        className="size-8"
+        icon={<X />}
+        label={t('auto.components.settings.AccountsPane.dbb9626ed1', 'Cancel')}
         onClick={() =>
           void cancelAccountAddition(pending, () =>
             pending === 'codex'
@@ -69,65 +70,55 @@ export function AddAccountMenu({
               : window.api.claudeAccounts.cancelPendingLogin()
           )
         }
-      >
-        <X />
-        {t('auto.components.settings.AccountsPane.dbb9626ed1', 'Cancel')}
-      </Button>
+      />
     )
+  }
+  const copy =
+    provider === 'claude' &&
+    accountOwner.kind === 'local' &&
+    canOfferClaudeSignInLink(accountRuntime.runtime)
+  const label = t('accounts.directory.addProvider', 'Add {{provider}} account', {
+    provider: getAgentLabel(provider)
+  })
+  const disabled =
+    Boolean(pending) ||
+    unavailable ||
+    (provider === 'codex' ? model.codexAction : model.claudeAction) !== 'idle'
+  const button = (
+    <Button
+      size="icon-sm"
+      variant="ghost-muted-inset"
+      aria-label={label}
+      disabled={disabled}
+      onClick={copy ? undefined : () => (provider === 'codex' ? addCodex() : addClaude(false))}
+    >
+      {pending === provider ? <Loader2 className="motion-safe:animate-spin" /> : <Plus />}
+    </Button>
+  )
+  const trigger = (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {copy ? <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger> : button}
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
+  if (!copy) {
+    return trigger
   }
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button size="sm" disabled={Boolean(pending)}>
-          {pending ? <Loader2 className="motion-safe:animate-spin" /> : <Plus />}
-          {t('auto.components.settings.AccountsPane.7e9977b560', 'Add account')}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        onCloseAutoFocus={(event) => {
-          if (destination.current) {
-            event.preventDefault()
-            reveal(destination.current, true)
-            destination.current = null
-          }
-        }}
-      >
-        <DropdownMenuItem
-          disabled={unavailable || model.codexAction !== 'idle'}
-          onSelect={addCodex}
-        >
-          <AgentIcon agent="codex" size={16} />
-          {getAgentLabel('codex')}
+      {trigger}
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem disabled={disabled} onSelect={() => addClaude(false)}>
+          {t('accounts.directory.signInClaude', 'Sign in with Claude')}
         </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={unavailable || model.claudeAction !== 'idle'}
-          onSelect={() => addClaude(false)}
-        >
-          <AgentIcon agent="claude" size={16} />
-          {getAgentLabel('claude')}
+        <DropdownMenuItem disabled={disabled} onSelect={() => addClaude(true)}>
+          <Link />
+          {t('accounts.directory.copyClaude', 'Copy Claude sign-in link')}
         </DropdownMenuItem>
-        {accountOwner.kind === 'local' && canOfferClaudeSignInLink(accountRuntime.runtime) && (
-          <DropdownMenuItem
-            disabled={unavailable || model.claudeAction !== 'idle'}
-            onSelect={() => addClaude(true)}
-          >
-            <Link />
-            {t('accounts.directory.copyClaude', 'Copy Claude sign-in link')}
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        {(['antigravity', 'opencode', 'devin'] as const).map((agent) => (
-          <DropdownMenuItem
-            key={agent}
-            onSelect={() => {
-              destination.current = `accounts-${agent}`
-            }}
-          >
-            <AgentIcon agent={agent} size={16} />
-            {getAgentLabel(agent)}…
-          </DropdownMenuItem>
-        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   )

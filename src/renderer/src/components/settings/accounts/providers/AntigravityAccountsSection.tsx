@@ -1,6 +1,6 @@
 import { runWithFinally } from '@/lib/run-with-finally'
-import { useEffect, useRef, useState } from 'react'
-import { Loader2, RefreshCw } from 'lucide-react'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { Loader2, RefreshCw, Plus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import {
@@ -15,7 +15,7 @@ import {
   handleRunningAntigravityTerminalsAfterSelect,
   readAntigravityRunningSessionsPolicy
 } from '@/lib/provider-accounts/antigravity-account-switch-sessions'
-import { AccountProvider, useAccountFilter } from '../account-provider'
+import { AccountProvider, ProviderDirectory, useAccountFilter } from '../account-provider'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits
@@ -133,6 +133,7 @@ export function AntigravityAccountsSection({
     label,
     disabled: !chatsHere || agyInstalled !== true
   })
+  const directory = useContext(ProviderDirectory)
   const signInControls = chatsHere && agyInstalled === true ? signIn : undefined
 
   useEffect(() => {
@@ -294,6 +295,38 @@ export function AntigravityAccountsSection({
       }
       name={name}
       count={count}
+      headerAction={
+        signInControls &&
+        state &&
+        !state.agyAdcAuth &&
+        view.currentExpiredAt === undefined && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon-sm"
+                variant="ghost-muted-inset"
+                disabled={busy || signInControls.signInDisabled}
+                aria-label={t('accounts.directory.addProvider', 'Add {{provider}} account', {
+                  provider: name
+                })}
+                onClick={() => {
+                  directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)
+                  if (state.currentAccount) {
+                    signInControls.addAccount()
+                  } else {
+                    signInControls.start()
+                  }
+                }}
+              >
+                <Plus />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {t('accounts.antigravity.addAccount', 'Add account')}
+            </TooltipContent>
+          </Tooltip>
+        )
+      }
       current={current}
       configured={Boolean(count || login || state?.agyAdcAuth || signIn.signingIn)}
       limits={launch && !expired && !state?.agyAdcAuth ? view.readings.get(launch.id) : undefined}

@@ -40,6 +40,7 @@ export function RunningSessionSwitchSetting({
         : copy.settingDescription
   return (
     <SearchableSetting
+      forceVisible
       title={title}
       description={description}
       keywords={[

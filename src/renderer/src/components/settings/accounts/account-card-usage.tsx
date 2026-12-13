@@ -19,6 +19,7 @@ import { canOfferReset, needsUsageRefresh } from '../../status-bar/usage/usage-r
 import {
   getUsageHeadlineSection,
   shortUsageLabel,
+  type UsageSection,
   usedSections
 } from '../../status-bar/usage/usage-headline-sections'
 import { formatBalanceOnlyLabel } from '../../status-bar/usage/format-compact-extra-usage'
@@ -137,12 +138,6 @@ export function AccountUsageSummary({
   const t = useTranslate()
   const display = useUsageDisplay()
   const headline = limits && getUsageHeadlineSection(limits, t)
-  const reset = validResetAt(headline?.window.resetsAt)
-  const elapsed = useNowSnapshot(
-    1_000,
-    (now) => reset !== null && reset <= now,
-    reset !== null && (headline?.window.usedPercent ?? 0) > 0
-  )
   if (!headline || !limits || !Number.isFinite(headline.window.usedPercent)) {
     if (limits && usedSections(limits, t).length > 0) {
       return <AccountUsageNotChecked />
@@ -167,47 +162,84 @@ export function AccountUsageSummary({
       </span>
     )
   }
-  const { usedPercent } = headline.window
-  const stale = limits.status === 'error' || (elapsed && usedPercent > 0)
-  if (stale) {
-    return (
-      <span className="text-xs text-status-warning-foreground">
-        {t('resourceManager.stale', 'Stale')}
-      </span>
-    )
-  }
-  const tone = getUsageHealthTone(usedPercent)
-  const period =
-    headline.window === limits.weekly
-      ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
-      : shortUsageLabel(limits, headline, false, t)
+  const windows =
+    limits.weekly && limits.session
+      ? [
+          { window: limits.weekly, label: '' },
+          { window: limits.session, label: '' }
+        ]
+      : [headline]
   return (
     <span
       className={cn(
-        'inline-flex w-30 max-w-full min-w-0 flex-col gap-1 text-xs tabular-nums @max-[236px]:w-24',
+        'inline-flex w-48 max-w-full min-w-0 flex-col gap-1 text-xs tabular-nums @max-[340px]/providers:w-full',
         refreshing && 'motion-safe:animate-pulse'
       )}
     >
-      <span className="flex flex-wrap items-baseline justify-between gap-x-1 [overflow-wrap:anywhere]">
-        <span className="min-w-0 text-muted-foreground">{period}</span>
-        <span
-          className={cn(
-            'ml-auto font-medium',
-            tone === 'healthy' && 'text-foreground',
-            tone === 'warning' && 'text-status-warning-foreground',
-            tone === 'urgent' && 'text-destructive'
-          )}
-        >
-          {formatUsagePercentageLabel(usedPercent, display, t)}
+      {windows.map((section) => (
+        <AccountLimit
+          key={section.window === limits.weekly ? 'weekly' : 'primary'}
+          limits={limits}
+          section={section}
+          display={display}
+        />
+      ))}
+    </span>
+  )
+}
+
+function AccountLimit({
+  limits,
+  section,
+  display
+}: {
+  limits: ProviderRateLimits
+  section: UsageSection
+  display: ReturnType<typeof useUsageDisplay>
+}) {
+  const t = useTranslate()
+  const { usedPercent, resetsAt } = section.window
+  const reset = validResetAt(resetsAt)
+  const elapsed = useNowSnapshot(
+    1_000,
+    (now) => reset !== null && reset <= now,
+    reset !== null && usedPercent > 0
+  )
+  const stale =
+    limits.status === 'error' || !Number.isFinite(usedPercent) || (elapsed && usedPercent > 0)
+  const tone = getUsageHealthTone(usedPercent)
+  const period =
+    section.window === limits.weekly
+      ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
+      : shortUsageLabel(limits, section, false, t)
+  return (
+    <span className="grid min-w-0 grid-cols-[minmax(2.75rem,auto)_minmax(1rem,1fr)_minmax(4rem,auto)] items-center gap-1.5 text-left">
+      <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{period}</span>
+      {stale ? (
+        <span className="col-span-2 text-right text-status-warning-foreground">
+          {t('resourceManager.stale', 'Stale')}
         </span>
-      </span>
-      <UsageBar
-        usedPercent={usedPercent}
-        display={display}
-        tone="health"
-        className="h-1 w-full motion-reduce:[&>span]:transition-none"
-        trackClassName="bg-foreground/10"
-      />
+      ) : (
+        <>
+          <UsageBar
+            usedPercent={usedPercent}
+            display={display}
+            tone="health"
+            className="h-1 w-full motion-reduce:[&>span]:transition-none"
+            trackClassName="bg-foreground/10"
+          />
+          <span
+            className={cn(
+              'text-right font-medium [overflow-wrap:anywhere]',
+              tone === 'healthy' && 'text-foreground',
+              tone === 'warning' && 'text-status-warning-foreground',
+              tone === 'urgent' && 'text-destructive'
+            )}
+          >
+            {formatUsagePercentageLabel(usedPercent, display, t)}
+          </span>
+        </>
+      )}
     </span>
   )
 }

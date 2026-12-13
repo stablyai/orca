@@ -6,6 +6,8 @@ import { Button } from '../../ui/button'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { AddAccountMenu } from './add-account-menu'
+import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
+import { AccountSwitchingBehavior, ProviderSettings } from './account-switching-behavior'
 import { AccountQuery } from './account-filter'
 import { ProviderDirectory } from './account-provider'
 import { AccountRowActionButton } from './provider-account-list'
@@ -46,11 +48,13 @@ function revealHeader(group: HTMLElement | null, focus: boolean) {
 export function AccountDirectory({
   model,
   children,
-  location
+  location,
+  automaticSwitching
 }: {
   model: AccountsPaneSectionModel
   children: ReactNode
   location?: ReactNode
+  automaticSwitching: ReturnType<typeof useAutomaticAccountSwitching>
 }) {
   const t = useTranslate()
   const input = useRef<HTMLInputElement>(null)
@@ -78,6 +82,33 @@ export function AccountDirectory({
       revealHeader(group, focus)
     }
   }
+  const revealAddition = (id: string) => {
+    if (model.searchQuery.trim()) {
+      appStoreActions.setSettingsSearchQuery('')
+    }
+    reveal(id)
+  }
+  const controls = (id: string) => {
+    const provider =
+      id === 'accounts-codex'
+        ? 'codex'
+        : id === 'accounts-claude'
+          ? 'claude'
+          : id === 'accounts-antigravity'
+            ? 'antigravity'
+            : null
+    if (!provider) {
+      return null
+    }
+    return (
+      <>
+        {provider !== 'antigravity' && (
+          <AddAccountMenu provider={provider} model={model} reveal={revealAddition} />
+        )}
+        <ProviderSettings provider={provider} model={model} />
+      </>
+    )
+  }
   const searchingSettings = Boolean(model.searchQuery.trim())
   const filter = searchingSettings ? '' : query.trim()
   const clear = () => {
@@ -94,23 +125,15 @@ export function AccountDirectory({
       aria-label={t('accounts.directory.selected', 'Current accounts')}
     >
       <div className="flex flex-wrap items-center gap-3 pb-2">
-        <h2 className="mr-auto text-2xl font-semibold leading-tight @max-[440px]/providers:w-full">
+        <h2 className="mr-auto text-2xl font-semibold leading-tight">
           {t('auto.components.settings.AccountsPane.94d351af4a', 'Accounts')}
         </h2>
-        <span className="mr-auto min-w-0 truncate text-settings-detail text-muted-foreground @min-[440px]/providers:mr-0">
+        <span className="min-w-0 truncate text-settings-detail text-muted-foreground">
           {model.accountRuntime.label}
         </span>
-        <AddAccountMenu
-          model={model}
-          reveal={(id, focus) => {
-            if (searchingSettings) {
-              appStoreActions.setSettingsSearchQuery('')
-            }
-            reveal(id, focus)
-          }}
-        />
       </div>
       {location}
+      <AccountSwitchingBehavior model={model} automaticSwitching={automaticSwitching} />
       {model.remoteAccountScopeNotice}
       {model.isRemoteAccountScope ? (
         <>
@@ -134,7 +157,7 @@ export function AccountDirectory({
             <Search className="size-3.5 shrink-0" />
             <ImeInput
               ref={input}
-              placeholder={label}
+              placeholder={narrow ? t('accounts.directory.searchShort', 'Search accounts') : label}
               aria-label={label}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -170,15 +193,15 @@ export function AccountDirectory({
         </div>
       )}
       <AccountQuery value={filter}>
-        <ProviderDirectory value={{ expanded, reveal, all, searchingSettings }}>
+        <ProviderDirectory value={{ expanded, reveal, all, searchingSettings, controls }}>
           <SettingsGroup bodyRef={body} className="not-has-[[data-provider-result]]:hidden">
             {children}
             {!filter && !searchingSettings && (
-              <div className="hidden border-t border-border [[data-settings-group-body]:has(>[data-provider-setup])>&]:block">
+              <div className="-mx-5 hidden border-t border-border [[data-settings-group-body]:has(>[data-provider-setup])>&]:block">
                 <Button
                   variant="ghost-muted-inset"
                   size="inline"
-                  className="h-11 w-full justify-start"
+                  className="h-11 w-full justify-between"
                   aria-expanded={all}
                   onClick={() => {
                     setAll(!all)
@@ -195,8 +218,8 @@ export function AccountDirectory({
                     }
                   }}
                 >
-                  {t('accounts.directory.more', 'More providers')}
-                  <ChevronDown className="motion-safe:transition-transform motion-safe:duration-200 [[aria-expanded=true]>&]:rotate-180" />
+                  <span className="ml-5">{t('accounts.directory.more', 'More providers')}</span>
+                  <ChevronDown className="mr-6.5 motion-safe:transition-transform motion-safe:duration-200 [[aria-expanded=true]>&]:rotate-180" />
                 </Button>
               </div>
             )}

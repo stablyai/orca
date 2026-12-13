@@ -25,6 +25,7 @@ export function ClaudeOAuthUsageSetting({
   )
   return (
     <SearchableSetting
+      forceVisible
       title={title}
       description={description}
       keywords={['claude', 'usage', 'oauth', 'credentials', 'rate limit', 'status bar']}
