@@ -41,8 +41,7 @@ export async function runHostOrcaUpdateRecheck(
   try {
     const first = await transport.check(hostId, {
       includePrerelease: target !== null && isPrereleaseAppVersion(target),
-      includePerfPrerelease: target !== null && isPerfPrereleaseAppVersion(target),
-      ...(target && current.snapshot?.pinnedVersionSupported ? { targetTag: `v${target}` } : {})
+      includePerfPrerelease: target !== null && isPerfPrereleaseAppVersion(target)
     })
     receivedFreshSnapshot = true
     const firstEntry = startEntry(hostId, name, first)

@@ -34,9 +34,10 @@ import {
   SERVE_RUNTIME_ENV,
   type ServeRuntimeSelection
 } from '../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
-import { findBundledWebClientRoot } from '../../shared/web-client/bundled-web-client-root'
-import { serveSelectedOrcadRuntime } from './serve/startup/serve-orcad-launch'
-import { findAppSpeechRecognizerDir } from './app-launch/serve-speech-recognizer'
+import {
+  loadSupervisedOrcadUpdate,
+  serveSelectedOrcadRuntime
+} from './serve/startup/serve-orcad-launch'
 import {
   serveOptionArgs,
   type ServeOrcaAppArgs
@@ -161,29 +162,15 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
         force: args.force === true && attempt++ === 0
       })
       const appImageUpdate = supervisedAppImageUpdate(executable, userDataPath, args.force === true)
-      const linuxArch = process.platform === 'linux' && process.arch === 'x64' ? 'x64' : null
-      const orcadUpdate =
-        !appImageUpdate && linuxArch && process.env[SERVE_RUNTIME_ENV] !== SERVE_RUNTIME_ELECTRON
-          ? await import('./serve/updates/serve-orcad-update-controller.js').then((m) =>
-              m.createSupervisedOrcadUpdateForLaunch({
-                arch: linuxArch,
-                appRoot,
-                userDataPath,
-                args,
-                baseEnv: appLaunchEnv(),
-                webClientRoot: findBundledWebClientRoot(appRoot),
-                speechRecognizerDir: findAppSpeechRecognizerDir(appRoot),
-                serve: (slot, onChild) =>
-                  serveOnce(
-                    executable,
-                    nextAttemptArgs(),
-                    userDataPath,
-                    { onChild },
-                    slot ?? undefined
-                  )
-              })
-            )
-          : null
+      const orcadUpdate = appImageUpdate
+        ? null
+        : await loadSupervisedOrcadUpdate({
+            appRoot,
+            userDataPath,
+            args,
+            serve: (slot, onChild) =>
+              serveOnce(executable, nextAttemptArgs(), userDataPath, { onChild }, slot ?? undefined)
+          })
       return superviseServeService({
         userDataPath,
         executable,

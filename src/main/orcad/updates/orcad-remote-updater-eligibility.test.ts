@@ -97,7 +97,7 @@ describe('orcadRemoteUpdaterLaunchArch', () => {
     ).toBeNull()
   })
 
-  it('marks supervised-but-ineligible standalone launches as supervised-headless-serve', async () => {
+  it('marks supervised-but-ineligible standalone launches as manualOnly without system-package copy', async () => {
     const { installRoot, data } = await basePackage('orca 1.4.300\n')
     await configureOrcadRemoteUpdaterForLaunch(
       {
@@ -111,9 +111,10 @@ describe('orcadRemoteUpdaterLaunchArch', () => {
       { userDataPath: data, installRoot, getShutdownTrigger: () => null }
     )
     expect((await getRemoteServerUpdaterSnapshot('rt-1')).support).toEqual({
-      installMode: 'supervised-headless-serve',
+      installMode: 'unsupported-headless-serve',
       automatic: false,
-      reason: 'manual-service-update-required'
+      reason: 'updater-unavailable',
+      manualOnly: true
     })
 
     await configureOrcadRemoteUpdaterForLaunch(

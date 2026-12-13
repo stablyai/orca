@@ -15,6 +15,7 @@ import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/run
 import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
 import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
 import { RemoteServerUpdateDialog, openRemoteServerUpdateDialog } from './RemoteServerUpdateDialog'
+import { getRemoteServerManualUpdateHelp } from './RemoteServerUpdateStatus'
 
 afterEach(() => {
   cleanup()
@@ -207,4 +208,90 @@ it('checks on the release track its opening was started with', async () => {
   await act(async () => pending[0]({ revision: 0 }))
   act(() => useAppStore.setState({ remoteServerUpdatesCheckRevision: 1 }))
   expect(calls).toEqual([{ includePrerelease: true }, { includePrerelease: true }])
+})
+
+it('shows the one-time manual update tip only for old Linux orcad servers', () => {
+  const manualEntry = (overrides: Partial<RemoteServerUpdateEntry>): RemoteServerUpdateEntry => ({
+    ...server,
+    phase: 'manual',
+    ...overrides
+  })
+
+  // Old Linux orcad (too old to have remote updater): shows the tip.
+  expect(
+    getRemoteServerManualUpdateHelp(
+      manualEntry({
+        isLinuxOrcad: true,
+        support: {
+          installMode: 'unsupported-headless-serve',
+          automatic: false,
+          reason: 'updater-unavailable'
+        }
+      })
+    )
+  ).toBe(
+    'Remote updates are off: this server is too old to update remotely. Update build-box once by hand to get the Update button here.'
+  )
+
+  // Supervised-but-ineligible Linux orcad (arm64, Bun, AppImage): keeps Node server copy, no tip, no apt/dnf.
+  const manualOnlyText = getRemoteServerManualUpdateHelp(
+    manualEntry({
+      isLinuxOrcad: true,
+      support: {
+        installMode: 'unsupported-headless-serve',
+        automatic: false,
+        reason: 'updater-unavailable',
+        manualOnly: true
+      }
+    })
+  )
+  expect(manualOnlyText).not.toContain('Update build-box once by hand')
+  expect(manualOnlyText).not.toContain('apt or dnf')
+
+  // Unsupervised Linux orcad: keeps headless serve copy, no tip.
+  expect(
+    getRemoteServerManualUpdateHelp(
+      manualEntry({
+        isLinuxOrcad: true,
+        support: {
+          installMode: 'unsupported-headless-serve',
+          automatic: false,
+          reason: 'manual-service-update-required'
+        }
+      })
+    )
+  ).toContain('without an update supervisor')
+
+  // Electron server whose updater has not started: keeps Electron copy, no tip.
+  expect(
+    getRemoteServerManualUpdateHelp(
+      manualEntry({
+        isLinuxOrcad: false,
+        support: {
+          installMode: 'interactive',
+          automatic: false,
+          reason: 'updater-unavailable'
+        }
+      })
+    )
+  ).toContain('has not started its updater')
+
+  // System package (deb/rpm): keeps system package copy.
+  expect(
+    getRemoteServerManualUpdateHelp(
+      manualEntry({
+        isLinuxOrcad: false,
+        support: {
+          installMode: 'interactive',
+          automatic: false,
+          reason: 'manual-service-update-required'
+        }
+      })
+    )
+  ).toContain('apt or dnf')
+
+  // Legacy server with null support: keeps legacy copy, no tip.
+  expect(getRemoteServerManualUpdateHelp(manualEntry({ isLinuxOrcad: true, support: null }))).toBe(
+    'Remote updates are unavailable for this server. Update Orca on the server host.'
+  )
 })

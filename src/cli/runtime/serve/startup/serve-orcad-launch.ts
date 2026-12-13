@@ -249,3 +249,39 @@ export async function serveSelectedOrcadRuntime(options: {
   }
   return options.serveElectron()
 }
+
+/** Loads the supervised orcad update controller; falls back to null if unavailable. */
+export async function loadSupervisedOrcadUpdate(options: {
+  appRoot: string
+  userDataPath: string
+  args: ServeOrcaAppArgs
+  serve: (
+    slot: Extract<ServeRuntimeSelection, { kind: 'orcad' }> | null,
+    onChild: (child: ChildProcess) => void
+  ) => Promise<number>
+}) {
+  if (
+    process.platform !== 'linux' ||
+    process.arch !== 'x64' ||
+    process.env[SERVE_RUNTIME_ENV] === 'electron'
+  ) {
+    return null
+  }
+  try {
+    const { createSupervisedOrcadUpdateForLaunch } =
+      await import('../updates/serve-orcad-update-controller.js')
+    return createSupervisedOrcadUpdateForLaunch({
+      arch: 'x64',
+      appRoot: options.appRoot,
+      userDataPath: options.userDataPath,
+      args: options.args,
+      baseEnv: appLaunchEnv(),
+      webClientRoot: findBundledWebClientRoot(options.appRoot),
+      speechRecognizerDir: findAppSpeechRecognizerDir(options.appRoot),
+      serve: options.serve
+    })
+  } catch (error) {
+    process.stderr.write(`[serve] remote update controller unavailable: ${String(error)}\n`)
+    return null
+  }
+}

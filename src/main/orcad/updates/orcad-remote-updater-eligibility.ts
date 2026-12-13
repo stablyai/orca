@@ -179,12 +179,11 @@ export async function configureOrcadRemoteUpdaterForLaunch(
 ): Promise<boolean> {
   const markManualStandalone = (): void => {
     if (!launch.managed) {
-      setRemoteServerUpdaterUnavailable(
-        'manual-service-update-required',
-        launch.supervisorOwned || launch.supervised
-          ? 'supervised-headless-serve'
-          : 'unsupported-headless-serve'
-      )
+      if (launch.supervisorOwned || launch.supervised) {
+        setRemoteServerUpdaterUnavailable('updater-unavailable', { manualOnly: true })
+      } else {
+        setRemoteServerUpdaterUnavailable('manual-service-update-required')
+      }
     }
   }
   const arch = orcadRemoteUpdaterLaunchArch(launch)

@@ -111,21 +111,23 @@ export function getRemoteServerManualUpdateHelp(
       'This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu.'
     )
   }
-  const oldServerTip = t(
-    'auto.components.settings.RemoteServerUpdateStatus.oldServerUpdateTip',
-    'Update {{name}} once by hand to get the Update button here.',
-    { name: entry.name }
-  )
   // Name why remote updates are off, then what to do instead.
   const support = entry.support
   const headless = support?.installMode === 'unsupported-headless-serve'
   if (support?.reason === 'updater-unavailable') {
-    // Older orcad servers lacked the remote updater; a headless desktop server reports it only before its updater starts.
+    if (headless && entry.isLinuxOrcad && support.manualOnly !== true) {
+      return t(
+        'auto.components.settings.RemoteServerUpdateStatus.oldOrcadUpdateHelp',
+        'Remote updates are off: this server is too old to update remotely. Update {{name}} once by hand to get the Update button here.',
+        { name: entry.name }
+      )
+    }
+    // Mostly orcad, which has no updater; a headless desktop server reports it only before its updater starts.
     return headless
-      ? `${t(
+      ? t(
           'auto.components.settings.RemoteServerUpdateStatus.nodeServerHelp',
-          'Remote updates are off: this server is too old to update remotely.'
-        )} ${oldServerTip}`
+          'Remote updates are off: this server runs Orca without its built-in updater, as Orca’s Node server (orcad) does. Install the newer Orca release on the server, then restart orca serve.'
+        )
       : t(
           'auto.components.settings.RemoteServerUpdateStatus.updaterNotStartedHelp',
           'Remote updates are off: Orca on this server has not started its updater. Restart Orca there and check again, or update it on the server.'
@@ -143,10 +145,10 @@ export function getRemoteServerManualUpdateHelp(
         )
   }
   if (support?.reason === 'pinned-update-unsupported') {
-    return `${t(
+    return t(
       'auto.components.settings.RemoteServerUpdateStatus.pinnedUpdateUnsupportedHelp',
-      'Remote updates are off: this server is too old to enforce your team’s update policy.'
-    )} ${oldServerTip}`
+      'Remote updates are off: this server is too old to enforce your team’s update policy. Update Orca on the server manually once to enable automatic updates.'
+    )
   }
   if (support?.reason === 'updates-disabled-by-policy') {
     return t(
@@ -166,8 +168,8 @@ export function getRemoteServerManualUpdateHelp(
       'Remote updates are off: this server runs a development build. Update it from its source checkout.'
     )
   }
-  return `${t(
+  return t(
     'auto.components.settings.RemoteServerUpdateStatus.legacyHelp',
-    'Remote updates are unavailable for this server.'
-  )} ${oldServerTip}`
+    'Remote updates are unavailable for this server. Update Orca on the server host.'
+  )
 }
