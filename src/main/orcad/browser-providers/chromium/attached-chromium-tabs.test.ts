@@ -127,14 +127,37 @@ describe('AttachedChromiumTabs', () => {
     expect(vi.mocked(withExternalChromiumBrowserCdp).mock.lastCall?.[0]).toBe(endpoint)
   })
 
-  it('closes the new owned target if driver setup fails', async () => {
+  it('closes only the labeled target if driver setup fails after registration', async () => {
     const { pages } = mockBrowser([target, ownerTarget])
     const run = mockDriver()
+    const read = run.getMockImplementation()!
     const tabs = new AttachedChromiumTabs({ run })
     await tabs.start()
-    run.mockRejectedValueOnce(new Error('Cannot switch to tab'))
-    await expect(tabs.create('about:blank')).rejects.toThrow('Cannot switch to tab')
+    let label: string | undefined
+    run.mockImplementation(async (command) => {
+      if (command[0] === 'tab' && command[1] === 'new') {
+        label = command[3]
+        pages.add(blankTarget)
+        throw new Error('Cannot navigate new tab')
+      }
+      if (command[0] === 'tab' && !command[1]) {
+        return { tabs: [ownerPage, orcaPage, { ...orcaPage, targetId: blankTarget, label }] }
+      }
+      return read(command)
+    })
+    await expect(tabs.create('https://example.test')).rejects.toThrow('Cannot navigate new tab')
     expect([...pages]).toEqual([target, ownerTarget])
+  })
+
+  it('keeps a blank tab when two providers close the last pages together', async () => {
+    const { pages } = mockBrowser([target, ownerTarget])
+    const first = new AttachedChromiumTabs({ run: mockDriver() })
+    const second = new AttachedChromiumTabs({
+      run: mockDriver([{ ...ownerPage, active: true }])
+    })
+    await Promise.all([first.start(), second.start()])
+    await Promise.all([first.closeAll(1000), second.closeAll(1000)])
+    expect([...pages]).toEqual([blankTarget])
   })
 
   it('keeps ownership when Chrome reports a close while still listing the target', async () => {

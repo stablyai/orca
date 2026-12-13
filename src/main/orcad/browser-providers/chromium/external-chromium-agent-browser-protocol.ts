@@ -12,6 +12,7 @@ const AgentBrowserTab = lazyZodSchema(() =>
     active: z.boolean(),
     tabId: z.string(),
     targetId: z.string().optional(),
+    label: z.string().nullish(),
     title: z.string(),
     url: z.string()
   })

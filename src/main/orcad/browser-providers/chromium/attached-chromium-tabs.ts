@@ -1,10 +1,15 @@
+import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
+import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import type { CdpCommandSender } from '../../../browser/cdp/debugger/cdp-command-sender'
-import { parseAgentBrowserTabs } from './external-chromium-agent-browser-protocol'
+import {
+  AgentBrowserCreatedTab,
+  parseAgentBrowserTabs
+} from './external-chromium-agent-browser-protocol'
 import type { ExternalChromiumBrowserSession } from './external-chromium-browser-session'
 import {
   readExternalChromiumBrowserCdpUrl,
@@ -14,8 +19,7 @@ import {
 const INTERRUPTED_ATTACH_PROBE_MS = 1000
 const CLOSE_TARGET_TIMEOUT_MS = 5_000
 const TARGET_CLOSE_POLL_MS = 50
-const CREATE_TARGET_TIMEOUT_MS = 10_000
-const CreatedTarget = lazyZodSchema(() => z.object({ targetId: z.string().min(1) }))
+const closingByEndpoint = new Map<string, Promise<void>>()
 const TargetList = lazyZodSchema(() =>
   z.object({ targetInfos: z.array(z.object({ type: z.string(), targetId: z.string() })) })
 )
@@ -42,28 +46,29 @@ export class AttachedChromiumTabs {
   }
 
   async create(url: string): Promise<string> {
-    const deadline = Date.now() + CREATE_TARGET_TIMEOUT_MS
-    const cdpUrl = await this.browserCdpUrl(deadline)
-    const targetId = await withExternalChromiumBrowserCdp(
-      cdpUrl,
-      async (send) => {
-        const created = CreatedTarget.parse(
-          await send('Target.createTarget', { url: 'about:blank' })
-        )
-        // Remember the new tab before the driver attaches or navigates.
-        this.ownedTargetIds.add(created.targetId)
-        return created.targetId
-      },
-      deadline
-    )
+    const label = `orca-${randomUUID()}`
     try {
-      await this.driver.run(['tab', targetId])
-      if (url !== 'about:blank') {
-        await this.driver.run(['open', url])
+      // The driver's tab creation applies session settings before the first navigation.
+      const { targetId } = AgentBrowserCreatedTab.parse(
+        await this.driver.run(['tab', 'new', '--label', label, url])
+      )
+      if (!targetId) {
+        throw new BrowserError(BROWSER_UNAVAILABLE_ERROR_CODE, 'Chromium did not open an Orca tab.')
       }
+      this.ownedTargetIds.add(targetId)
       return targetId
     } catch (error) {
-      await this.close(targetId).catch(() => undefined)
+      // A failed navigation or setup step can leave a tab registered by the driver.
+      const targetId = await this.driver
+        .run(['tab'], { timeoutMs: INTERRUPTED_ATTACH_PROBE_MS })
+        .then(
+          (result) => parseAgentBrowserTabs(result).find((tab) => tab.label === label)?.targetId
+        )
+        .catch(() => undefined)
+      if (targetId) {
+        this.ownedTargetIds.add(targetId)
+        await this.close(targetId).catch(() => undefined)
+      }
       throw error
     }
   }
@@ -108,9 +113,20 @@ export class AttachedChromiumTabs {
   }
 
   private async closeTargets(targetIds: readonly string[], timeoutMs: number): Promise<void> {
+    const cdpUrl = await this.browserCdpUrl(Date.now() + timeoutMs)
+    // Providers in this process must agree on which close removes the last tab.
+    await runKeyedSerializedOperation(closingByEndpoint, cdpUrl, () =>
+      this.closeTargetsAtEndpoint(cdpUrl, targetIds, timeoutMs)
+    )
+  }
+
+  private closeTargetsAtEndpoint(
+    cdpUrl: string,
+    targetIds: readonly string[],
+    timeoutMs: number
+  ): Promise<void> {
     const deadline = Date.now() + timeoutMs
-    const cdpUrl = await this.browserCdpUrl(deadline)
-    await withExternalChromiumBrowserCdp(
+    return withExternalChromiumBrowserCdp(
       cdpUrl,
       async (send) => {
         // The driver can report a close without seeing the browser's target disappear.
