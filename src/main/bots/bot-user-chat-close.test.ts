@@ -33,6 +33,7 @@ import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/s
 import type { RpcContext } from '../runtime/rpc/core'
 import { BOT_CHATS_METHODS, botChatRecordEmpty } from '../runtime/rpc/methods/bots-chats'
 import { STRUCTURED_AGENT_SESSION_CLOSE_METHOD } from '../runtime/rpc/methods/structured-sessions/conversation/structured-agent-session-close-method'
+import { closeFinishedBotChat } from './bot-finished-chat-close'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { BotItemsStore } from './bot-items-store'
 import type { TabPerson } from './team-share/teammate-rules'
@@ -281,6 +282,15 @@ describe('user close of bot chats', () => {
 
     expect(placeOf(NO_TASK_CHAT)).toBe('background')
     expect(s.rig.store.isSessionInBackground(NO_TASK_CHAT)).toBe(true)
+  })
+
+  it('returns false from closeFinishedBotChat when retiring the closed host tab fails to persist', async () => {
+    const s = await setup()
+    await s.rig.host.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
+    vi.spyOn(s.rig.host, 'setSessionTabVisibility').mockRejectedValueOnce(new Error('disk full'))
+
+    expect(await closeFinishedBotChat(s.runtime, s.bot.id, TASK_CHAT, 'user')).toBe(false)
+    expect(placeOf(TASK_CHAT)).toBe('background')
   })
 
   it('keeps protected or work-holding bot chats in background instead of stopping them', async () => {
