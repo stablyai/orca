@@ -12,6 +12,7 @@ import { OrcaAccountBillingPane } from '../orca-cloud/OrcaAccountBillingPane'
 import { ServerOrcaAccountPane } from '../accounts/orca/ServerOrcaAccountPane'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import { SettingsSetupGuidePane } from '../setup-guide/SettingsSetupGuidePane'
+import { SkillsOrcaCloudPart } from '../orca-cloud/cloud-skills/SkillsOrcaCloudPart'
 import { ShareSkillsSettingsPane } from '../skills/sharing/ShareSkillsSettingsPane'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
@@ -245,20 +246,30 @@ export function renderShareSkillsSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
 ): React.JSX.Element {
-  const { navigation, view } = context
+  const { navigation, view, model } = context
+  // Orca Cloud builds name the page "Skills" and add its Orca Cloud part (gatherOrcaCloudSettingsGroup).
+  const meta = navigation.navSections.find((section) => section.id === 'share-skills')
   return (
     <SettingsSection
       id="share-skills"
-      title={t('auto.components.settings.shareSkills.ca754fefa1', 'Share skills')}
+      title={meta?.title ?? t('auto.components.settings.shareSkills.ca754fefa1', 'Share skills')}
       badge="Beta"
-      description={t(
-        'auto.components.settings.shareSkills.description',
-        'Share your skills with an unlisted link. Anyone who has it can install them.'
-      )}
+      description={
+        meta?.description ??
+        t(
+          'auto.components.settings.shareSkills.description',
+          'Share your skills with an unlisted link. Anyone who has it can install them.'
+        )
+      }
       searchEntries={navigation.getSectionSearchEntries('share-skills')}
     >
       {view.isSectionMounted('share-skills') ? (
         <ShareSkillsSettingsPane hostScope={context.model.settingsHostScope} />
+      ) : null}
+      {view.isSectionMounted('share-skills') &&
+      model.showDesktopOnlySettings &&
+      model.orcaCloudApiAvailable ? (
+        <SkillsOrcaCloudPart />
       ) : null}
     </SettingsSection>
   )

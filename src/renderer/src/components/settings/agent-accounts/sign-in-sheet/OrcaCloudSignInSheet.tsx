@@ -15,11 +15,16 @@ import {
   closeOrcaCloudSignInSheet,
   useOrcaCloudSignInSheetOpen
 } from './orca-cloud-sign-in-sheet-store'
+import { AGENT_ACCOUNTS_ORCA_CLOUD_PART } from '@/components/settings/orca-cloud/orca-cloud-settings-anchors'
 
 function openCloudAgentSignInsSettings(): void {
   closeOrcaCloudSignInSheet()
   const store = useAppStore.getState()
-  store.openSettingsTarget({ pane: 'cloud-agent-sign-ins', repoId: null })
+  store.openSettingsTarget({
+    pane: 'accounts',
+    repoId: null,
+    sectionId: AGENT_ACCOUNTS_ORCA_CLOUD_PART
+  })
   store.openSettingsPage()
 }
 

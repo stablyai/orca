@@ -52,8 +52,8 @@ export function orcaCloudAgentRowCopy(
     case 'notSetUp':
       return {
         detail: t(
-          'orcaCloudAgentRow.notSetUpCloudSignIns',
-          '{{agent}} isn’t set up for Orca Cloud yet. Set it up once in Settings → Cloud agent sign-ins.',
+          'orcaCloudAgentRow.notSetUpAgentAccounts',
+          '{{agent}} isn’t set up for Orca Cloud yet. Set it up once in Settings → Agent accounts → Orca Cloud.',
           { agent }
         ),
         action: {
@@ -64,8 +64,8 @@ export function orcaCloudAgentRowCopy(
     case 'expired':
       return {
         detail: t(
-          'orcaCloudAgentRow.expiredCloudSignIns',
-          'Your {{agent}} sign-in for Orca Cloud expired. Renew it once in Settings → Cloud agent sign-ins.',
+          'orcaCloudAgentRow.expiredAgentAccounts',
+          'Your {{agent}} sign-in for Orca Cloud expired. Renew it once in Settings → Agent accounts → Orca Cloud.',
           { agent }
         ),
         action: {
@@ -84,8 +84,8 @@ export function orcaCloudAgentRowCopy(
     case 'signedOut':
       return {
         detail: t(
-          'orcaCloudAgentRow.signedOutCloudSignIns',
-          '{{agent}}: set up once in Settings → Cloud agent sign-ins after you sign in',
+          'orcaCloudAgentRow.signedOutAgentAccounts',
+          '{{agent}}: set up once in Settings → Agent accounts → Orca Cloud after you sign in',
           { agent }
         ),
         status: t('orcaCloudAgentRow.optional', 'Optional')

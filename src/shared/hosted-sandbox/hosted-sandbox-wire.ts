@@ -29,6 +29,11 @@ export type HostedSandboxTiming = z.infer<typeof HostedSandboxTimingSchema>
 /** GET /v1/config: product constants clients (desktop, mobile, CLI, marketing) must not hardcode. */
 export const HostedSandboxConfigResponseSchema = z.object({
   idleSleepMinutes: z.number().int().positive(),
+  /**
+   * Minutes a quiet workspace stays awake once no client is connected (the laptop closed): shorter than
+   * idleSleepMinutes because nobody is looking. null = the control plane doesn't do this; older ones omit it.
+   */
+  detachedIdleSleepMinutes: z.number().int().positive().nullable().optional(),
   /** Days an archived workspace's snapshot is kept before it is deleted; older control planes omit it. */
   archiveTtlDays: z.number().int().positive().optional(),
   /** Recent sandbox starts (create until orcad is ready); absent until enough were measured. */

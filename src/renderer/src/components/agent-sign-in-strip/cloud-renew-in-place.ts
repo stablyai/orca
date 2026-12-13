@@ -20,6 +20,7 @@ import type { CloudStripModel } from './cloud-agent-strip-model'
 import { cloudAgentSetupStripModel } from './cloud-agent-setup-strip-model'
 import { cloudSetupStripActions } from './cloud-setup-strip-actions'
 import { agentSignInCardActions } from '../agent-sign-in/AgentSignInPanePortals'
+import { AGENT_ACCOUNTS_ORCA_CLOUD_PART } from '@/components/settings/orca-cloud/orca-cloud-settings-anchors'
 
 /**
  * The renewal's own setup is under way (steps 2-4, a failure included): the strip shows it instead
@@ -147,10 +148,14 @@ export function cloudRenewInPlaceActions(args: {
   }
 }
 
-/** "Renew in Settings": Settings › Orca Cloud › Cloud agent sign-ins, where the same renewal runs. */
+/** "Renew in Settings": Settings › Agent accounts › Orca Cloud, where the same renewal runs. */
 export function openOrcaCloudAccountsSettings(): void {
   const store = useAppStore.getState()
-  store.openSettingsTarget({ pane: 'cloud-agent-sign-ins', repoId: null })
+  store.openSettingsTarget({
+    pane: 'accounts',
+    repoId: null,
+    sectionId: AGENT_ACCOUNTS_ORCA_CLOUD_PART
+  })
   store.openSettingsPage()
 }
 

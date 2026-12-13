@@ -196,8 +196,8 @@ export function CloudAgentSetupView({
     'sign-in': {
       tab: t('cloudAgentSetup.option.signIn', 'Subscription'),
       detail: t(
-        'cloudAgentSetup.option.signInDialog',
-        'Sign in inside each cloud workspace. That sign-in stays on its sandbox’s disk, including through sleep. To set up Claude or Codex once for every workspace, use Cloud agent sign-ins.'
+        'cloudAgentSetup.option.signInDialogAgentAccounts',
+        'Sign in inside each cloud workspace. That sign-in stays on its sandbox’s disk, including through sleep. To set up Claude or Codex once for every workspace, use Agent accounts → Orca Cloud.'
       )
     },
     'api-key': {

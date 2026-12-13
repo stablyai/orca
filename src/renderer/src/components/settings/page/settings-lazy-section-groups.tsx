@@ -91,8 +91,7 @@ const LazyCapabilityGroup = lazyWithPreload(() =>
           {m.renderAccountsSettingsSection(
             context,
             t,
-            cloud.orcaCloudAgentAccountsParts(context, t),
-            cloud.orcaCloudAgentAccountsLead(context)
+            cloud.orcaCloudAgentAccountsParts(context, t)
           )}
           {m.renderAgentApiKeysSettingsSection(context, t)}
           {m.renderOrchestrationSettingsSection(context, t)}

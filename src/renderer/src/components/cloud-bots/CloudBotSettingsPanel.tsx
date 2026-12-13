@@ -1,5 +1,5 @@
-// A cloud bot's settings: where it runs, whose Claude login it uses, how its PRs open and merge,
-// and its setup checks. Editable only with `configure`, as the server decided.
+// A cloud bot's settings: where it runs, whose Claude login it uses, its schedules, how its PRs
+// open and merge, and its setup checks. Editable only with `configure`, as the server decided.
 import React, { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -13,6 +13,8 @@ import { SettingsInsetGroup } from '../bots/settings-view/BotSettingsRows'
 import { CloudBotAgentLoginRow, type CloudBotAgentLoginHandlers } from './CloudBotAgentLoginRow'
 import { CloudBotPublishPolicyFields, type CloudBotMergeBlock } from './CloudBotPublishPolicyFields'
 import { CloudBotProjectSecretsGroup } from './CloudBotProjectSecretsGroup'
+import { CloudBotMcpServersGroup } from './CloudBotMcpServersGroup'
+import { CloudBotSchedulesGroup } from './CloudBotSchedulesGroup'
 import { CloudBotSetupChecks } from './CloudBotSetupChecks'
 import { CloudBotSharingGroup } from './CloudBotSharingGroup'
 import {
@@ -48,6 +50,7 @@ export function CloudBotSettingsPanel({
   slack,
   sharing,
   secretGrants,
+  mcpServers,
   focusSection
 }: {
   bot: Bot
@@ -66,6 +69,8 @@ export function CloudBotSettingsPanel({
   sharing?: { put: (grants: GrantInput[]) => Promise<boolean>; saving: boolean }
   /** Which project secrets its workers get: saves the policy's grant list (D5). */
   secretGrants?: { save: (names: string[]) => void; saving: boolean }
+  /** Which team MCP servers its workers may call: saves the policy's selection (D7). */
+  mcpServers?: { save: (ids: string[]) => void; saving: boolean }
   /** Scrolls this section into view on open (a Needs-you item's deep link). */
   focusSection?: 'slack'
 }): React.JSX.Element {
@@ -97,6 +102,12 @@ export function CloudBotSettingsPanel({
         saving={secretGrants?.saving ?? false}
         {...(secretGrants ? { onSave: secretGrants.save } : {})}
       />
+      <CloudBotMcpServersGroup
+        policy={policy}
+        canEdit={configure}
+        saving={mcpServers?.saving ?? false}
+        {...(mcpServers ? { onSave: mcpServers.save } : {})}
+      />
       <CloudBotSharingGroup
         bot={bot}
         {...(sharing ? { onPutGrants: sharing.put, saving: sharing.saving } : {})}
@@ -111,6 +122,7 @@ export function CloudBotSettingsPanel({
           />
         </SettingsInsetGroup>
       ) : null}
+      <CloudBotSchedulesGroup bot={bot} />
       <CloudBotResourcesGroup bot={bot} />
       <CloudBotReachGroup bot={bot} />
       <SettingsInsetGroup title={t('cloudBots.new.pullRequests', 'Pull requests')}>
