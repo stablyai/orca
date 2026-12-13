@@ -7,6 +7,20 @@ import {
 
 export const VAULT_GROUP_HEADER_ROW_HEIGHT = 32
 export const VAULT_SESSION_ROW_HEIGHT = 98
+export const VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT = 420
+
+export function estimateVaultRowSize(
+  row: { type: 'group' } | { type: 'session'; session: { id: string } } | undefined,
+  expandedSessionIds: ReadonlySet<string>
+): number {
+  if (row?.type === 'group') {
+    return VAULT_GROUP_HEADER_ROW_HEIGHT
+  }
+  if (row?.type === 'session' && expandedSessionIds.has(row.session.id)) {
+    return VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT
+  }
+  return VAULT_SESSION_ROW_HEIGHT
+}
 
 export type VaultVirtualRow = { type: 'group' | 'session' }
 
@@ -59,14 +73,32 @@ export function getVaultRowKey(
 }
 
 export type VaultRowScrollTarget = {
+  options: { scrollPaddingStart: number }
   measurementsCache: readonly { start: number; end: number; size: number }[]
   scrollOffset: number | null
-  scrollRect: { height: number } | null
   scrollToIndex: (index: number, options?: { align?: 'auto' | 'start' | 'end' }) => void
-  scrollToOffset: (offset: number, options?: { align?: 'auto' | 'start' | 'end' }) => void
 }
 
-/** Scroll a row into view below its measured sticky header so wrapped headers never cover it. */
+export function getVaultStickyHeaderPadding(
+  measurements: readonly { size: number }[],
+  headerIndex: number | null
+): number {
+  return headerIndex === null
+    ? 0
+    : (measurements[headerIndex]?.size ?? VAULT_GROUP_HEADER_ROW_HEIGHT)
+}
+
+export function syncVaultStickyScrollPadding(
+  virtualizer: Pick<VaultRowScrollTarget, 'options' | 'measurementsCache'>,
+  activeStickyHeaderIndex: number | null
+): void {
+  virtualizer.options.scrollPaddingStart = getVaultStickyHeaderPadding(
+    virtualizer.measurementsCache,
+    activeStickyHeaderIndex
+  )
+}
+
+/** Sync scrollPaddingStart to the row's measured sticky header and delegate to scrollToIndex. */
 export function scrollVaultRowIntoView(args: {
   virtualizer: VaultRowScrollTarget
   stickyHeaderIndexes: readonly number[]
@@ -74,24 +106,23 @@ export function scrollVaultRowIntoView(args: {
   index: number
 }): void {
   const { virtualizer, stickyHeaderIndexes, activeStickyHeaderIndex, index } = args
+  const ownerHeaderIndex = getActiveStickyHeaderIndex(stickyHeaderIndexes, index)
+  const ownerHeaderHeight = getVaultStickyHeaderPadding(
+    virtualizer.measurementsCache,
+    ownerHeaderIndex
+  )
+  const pinnedHeaderHeight = Math.max(
+    ownerHeaderHeight,
+    getVaultStickyHeaderPadding(virtualizer.measurementsCache, activeStickyHeaderIndex)
+  )
+  virtualizer.options.scrollPaddingStart = ownerHeaderHeight
   const item = virtualizer.measurementsCache[index]
-  const viewportHeight = virtualizer.scrollRect?.height ?? 0
-  if (!item || viewportHeight <= 0) {
-    virtualizer.scrollToIndex(index)
-    return
-  }
   const scrollOffset = virtualizer.scrollOffset ?? 0
-  if (item.end >= scrollOffset + viewportHeight) {
-    virtualizer.scrollToIndex(index, { align: 'end' })
-    return
-  }
-  const headerHeight = (headerIndex: number | null): number =>
-    headerIndex === null
-      ? 0
-      : (virtualizer.measurementsCache[headerIndex]?.size ?? VAULT_GROUP_HEADER_ROW_HEIGHT)
-  const ownerHeaderHeight = headerHeight(getActiveStickyHeaderIndex(stickyHeaderIndexes, index))
-  const pinnedHeaderHeight = Math.max(ownerHeaderHeight, headerHeight(activeStickyHeaderIndex))
-  if (item.start < scrollOffset + pinnedHeaderHeight) {
-    virtualizer.scrollToOffset(Math.max(0, item.start - ownerHeaderHeight), { align: 'start' })
-  }
+  const align =
+    item &&
+    pinnedHeaderHeight > ownerHeaderHeight &&
+    item.start <= scrollOffset + pinnedHeaderHeight
+      ? 'start'
+      : 'auto'
+  virtualizer.scrollToIndex(index, { align })
 }

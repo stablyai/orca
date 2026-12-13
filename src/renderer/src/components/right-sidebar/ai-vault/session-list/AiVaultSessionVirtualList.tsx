@@ -27,12 +27,13 @@ import type {
 } from '../session-actions/ai-vault-session-resume'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import {
+  estimateVaultRowSize,
   extractVaultVirtualRowIndexes,
   getVaultRowKey,
   getVaultStickyHeaderIndexes,
   scrollVaultRowIntoView,
-  VAULT_GROUP_HEADER_ROW_HEIGHT,
-  VAULT_SESSION_ROW_HEIGHT
+  syncVaultStickyScrollPadding,
+  VAULT_GROUP_HEADER_ROW_HEIGHT
 } from './ai-vault-virtual-rows'
 import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'
 import { AiVaultVirtualRow, type AiVaultListRow } from './AiVaultVirtualRow'
@@ -53,7 +54,6 @@ import {
 } from './use-ai-vault-session-keyboard-navigation'
 
 const VAULT_ROW_OVERSCAN = 8
-const VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT = 420
 
 export function AiVaultSessionVirtualList({
   groups,
@@ -182,16 +182,7 @@ export function AiVaultSessionVirtualList({
     count: vaultRows.length,
     getScrollElement: () => listScrollRef.current,
     measureElement: measureVirtualRowRetainingHiddenSize,
-    estimateSize: (index) => {
-      const row = vaultRows[index]
-      if (row?.type === 'group') {
-        return VAULT_GROUP_HEADER_ROW_HEIGHT
-      }
-      if (row?.type === 'session' && expandedSessionIds.has(row.session.id)) {
-        return VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT
-      }
-      return VAULT_SESSION_ROW_HEIGHT
-    },
+    estimateSize: (index) => estimateVaultRowSize(vaultRows[index], expandedSessionIds),
     overscan: VAULT_ROW_OVERSCAN,
     // Why: the pinned group header covers the list's top, so a row scrolled into view stops below it.
     scrollPaddingStart: stickyHeaderIndexes.length > 0 ? VAULT_GROUP_HEADER_ROW_HEIGHT : 0,
@@ -322,6 +313,9 @@ export function AiVaultSessionVirtualList({
     scrollOffset: virtualizer.scrollOffset ?? 0,
     stickyHeaderIndexes,
     virtualItems
+  })
+  useLayoutEffect(() => {
+    syncVaultStickyScrollPadding(virtualizer, activeStickyHeaderIndexRef.current)
   })
 
   return (

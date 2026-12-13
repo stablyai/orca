@@ -177,8 +177,21 @@ export function parseVaultQuery(query: string): ParsedQuery {
 export type AiVaultQueryOperatorTarget = {
   cwd: string | null
   filePath: string
-  /** Prefer the resolved project label; fall back to the normalized folder label. */
+  /** Prefer the resolved project label; fall back to the last two path segments. */
   repoLabel?: string
+}
+
+function repoFallbackLabel(pathValue: string | null): string {
+  if (!pathValue) {
+    return 'Unknown location'
+  }
+  const parts = normalizeRuntimePathSeparators(pathValue.normalize('NFC'))
+    .split('/')
+    .filter(Boolean)
+  if (parts.length >= 2) {
+    return parts.slice(-2).join('/')
+  }
+  return parts[0] ?? pathValue
 }
 
 /** Apply conjunctive repo/path matching after indexed retrieval: SQL LIKE folds only ASCII and path also covers transcript paths, so SQL cannot express the shared semantics. */
@@ -187,7 +200,7 @@ export function matchesAiVaultQueryOperators(
   operators: { repoTerms: readonly string[]; pathTerms: readonly string[] }
 ): boolean {
   if (operators.repoTerms.length > 0) {
-    const repoLabel = (target.repoLabel ?? folderLabel(target.cwd)).toLowerCase()
+    const repoLabel = (target.repoLabel ?? repoFallbackLabel(target.cwd)).toLowerCase()
     if (operators.repoTerms.some((term) => !repoLabel.includes(term.toLowerCase()))) {
       return false
     }
