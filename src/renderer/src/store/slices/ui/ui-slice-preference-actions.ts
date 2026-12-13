@@ -44,7 +44,7 @@ import {
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 import { createGroupPreferenceActions } from './collapsed-group-toggle'
-import { boardDrawerState } from './board-drawer-state'
+import { createBoardDrawerActions } from './board-drawer-state'
 
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
 export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
@@ -266,10 +266,7 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       }
     },
 
-    agentDashboardDrawerOpen: false,
-    setAgentDashboardDrawerOpen: (open) => set(boardDrawerState('agentDashboardDrawerOpen', open)),
-    botDashboardDrawerOpen: false,
-    setBotDashboardDrawerOpen: (open) => set(boardDrawerState('botDashboardDrawerOpen', open)),
+    ...createBoardDrawerActions(set),
     statusBarVisible: true,
     setStatusBarVisible: (v) => {
       window.api.ui.set({ statusBarVisible: v }).catch(console.error)
