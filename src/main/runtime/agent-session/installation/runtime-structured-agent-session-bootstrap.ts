@@ -1,3 +1,4 @@
+import { bindWorkerRuntime } from '../../orchestration/workers/launch/worker-runtime'
 import { crewChatStatusChange } from '../../orchestration/crew/crew-changes'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import {
@@ -214,6 +215,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),
       onIdleProviderDeath: (death) => context.onStructuredIdleProviderDeathForMail(death),
       onUserClosedProvider: (closed) => context.onStructuredUserClosedProviderForMail(closed),
+      bindWorkerRuntime: (sessionId) =>
+        bindWorkerRuntime(sessionId, context.getExistingOrchestrationDb),
       readWorkerDockPresence: (sessionId) =>
         context.readWorkerDockSource(workerDockSourceOfSession(sessionId)),
       // Structured chat has no CLI hooks; this projection drives first-work renaming.

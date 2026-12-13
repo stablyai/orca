@@ -1,6 +1,5 @@
 // Isolate command edits by diffing saves before/after the command; patch only those fields onto stored data so unrelated Loader normalizations remain unwritten.
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { editorFileKey } from '../editor-tabs/workspace-layout-editor-tab-file'
 import { adoptTouchedFoldedRows } from './workspace-layout-folded-rows'
@@ -13,9 +12,9 @@ const LIST_FIELDS: Record<string, (record: Json) => unknown> = {
   tabsByWorktree: (record) => record.id,
   unifiedTabs: (record) => record.id,
   tabGroups: (record) => record.id,
-  // Why the switch: a local and a runtime-environment file can share a path in a layout-owner build.
+  // A local and a runtime-environment file can share a path, so key by runtime owner too.
   openFilesByWorktree: (record) =>
-    ORCA_LAYOUT_OWNER_IS_MAIN && typeof record.filePath === 'string'
+    typeof record.filePath === 'string'
       ? editorFileKey({
           filePath: record.filePath,
           runtimeEnvironmentId:
@@ -223,9 +222,14 @@ function patchValue(
   ) {
     return after
   }
+  const diffKeys = keys ?? changedKeys(before, after)
+  if (diffKeys.length === 0 && isRecord(stored)) {
+    return stored
+  }
   const base = asJson(stored)
   const patched: Json = { ...base }
-  for (const key of keys ?? changedKeys(before, after)) {
+  for (let i = 0; i < diffKeys.length; i++) {
+    const key = diffKeys[i]!
     if (after[key] === undefined) {
       delete patched[key]
     } else {
@@ -236,9 +240,26 @@ function patchValue(
 }
 
 function changedKeys(before: Json, after: Json): string[] {
-  return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
-    (key) => !sameJson(before[key], after[key])
-  )
+  const changed: string[] = []
+  for (const key in before) {
+    if (!Object.hasOwn(before, key)) {
+      continue
+    }
+    const bv = before[key]
+    const av = after[key]
+    if (bv !== av && !sameJson(bv, av)) {
+      changed.push(key)
+    }
+  }
+  for (const key in after) {
+    if (!Object.hasOwn(after, key) || Object.hasOwn(before, key)) {
+      continue
+    }
+    if (!sameJson(undefined, after[key])) {
+      changed.push(key)
+    }
+  }
+  return changed
 }
 
 function isRecord(value: unknown): value is Json {

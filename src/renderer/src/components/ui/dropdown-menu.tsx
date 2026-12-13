@@ -8,7 +8,7 @@ import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
-import { keepFocusWhileMenuCloses } from './menu-item-closing-focus'
+import { keepItemFromStealingFocus } from './menu-item-focus-guard'
 import { useMenuPointerHighlight } from './menu-pointer-highlight'
 import { MENU_SURFACE_CLASS } from './menu-surface'
 import { SECURITY_SURFACE_CLASS } from './security-surface'
@@ -165,8 +165,8 @@ function DropdownMenuItem({
         'data-[variant=account-row-action]:gap-1 data-[variant=account-row-action]:px-2.5 data-[variant=account-row-action]:text-xs data-[variant=account-row-action]:font-medium data-[variant=account-row-action]:focus:bg-transparent dark:data-[variant=account-row-action]:focus:bg-transparent',
         className
       )}
-      onPointerMove={keepFocusWhileMenuCloses(onPointerMove)}
-      onPointerLeave={keepFocusWhileMenuCloses(onPointerLeave)}
+      onPointerMove={keepItemFromStealingFocus(onPointerMove)}
+      onPointerLeave={keepItemFromStealingFocus(onPointerLeave)}
       {...props}
     />
   )
@@ -243,15 +243,19 @@ function DropdownMenuLabel({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Label> & {
   inset?: boolean
-  variant?: 'title'
+  /** `create`: muted caption aligned to the `variant="create"` item rail. */
+  variant?: 'title' | 'create'
 }) {
   return (
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-label"
       data-inset={inset}
+      data-variant={variant}
       className={cn(
         MENU_LABEL_CLASS,
         variant === 'title' && 'pb-0 text-sm text-foreground',
+        variant === 'create' &&
+          'flex min-w-0 items-baseline gap-1 px-2 pt-1 pb-[3px] leading-[15px] font-normal',
         className
       )}
       {...props}
