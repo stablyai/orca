@@ -12,6 +12,22 @@ import {
   openWorkspaceOnHost
 } from './plugin-view-host-actions'
 
+// Each host's `bots.list` answer; a missing entry answers with no bots, and an Error rejects.
+const botListRpc = vi.hoisted(() => ({ answers: new Map<string, unknown>() }))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: async (target: { kind: string; environmentId?: string }, method: string) => {
+    if (method !== 'bots.list') {
+      throw new Error('runtime unavailable')
+    }
+    const hostId = target.kind === 'local' ? 'local' : `runtime:${target.environmentId}`
+    const answer = botListRpc.answers.get(hostId)
+    if (answer instanceof Error) {
+      throw answer
+    }
+    return answer ?? { bots: [], threadReplies: false }
+  }
+}))
+
 const REPO = 'repo-1'
 const WORKTREE_A = `${REPO}::/work/a`
 const WORKTREE_B = `${REPO}::/work/b`
@@ -118,7 +134,8 @@ describe('openWorkspaceOnHost', () => {
             repoId: REPO,
             path: '/remote/a',
             hostId: REMOTE_HOST
-          })
+          }),
+          makeWorktree({ id: WORKTREE_B, repoId: REPO, path: '/remote/b', hostId: REMOTE_HOST })
         ]
       },
       folderWorkspaces: [
@@ -179,10 +196,23 @@ describe('openWorkspaceOnHost', () => {
       })
     ).toMatchObject({ requestId: 'req-missing-ws', ok: false, code: 'workspace_not_found' })
   })
+
+  it('never opens a workspace that exists only on another host when hostId names a known one', () => {
+    expect(
+      openWorkspaceOnHost({
+        kind: 'open-workspace',
+        requestId: 'req-local-only',
+        workspaceId: WORKTREE_B,
+        hostId: 'local'
+      })
+    ).toMatchObject({ requestId: 'req-local-only', ok: false, code: 'workspace_not_found' })
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+  })
 })
 
 describe('openBotHomeFromRequest', () => {
   beforeEach(() => {
+    botListRpc.answers.clear()
     useAppStore.setState(useAppStore.getInitialState(), true)
     useAppStore.setState({
       activeView: 'terminal',
@@ -211,12 +241,12 @@ describe('openBotHomeFromRequest', () => {
   it('refuses ambiguous bot ids across hosts without hostId, and opens the named host when given', async () => {
     publishBots(
       [makeTestBot({ id: 'bot-1', folderWorkspaceId: 'bot-home-local' })],
-      undefined,
+      { threadReplies: false, webhooks: undefined },
       'local'
     )
     publishBots(
       [makeTestBot({ id: 'bot-1', folderWorkspaceId: 'bot-home-remote' })],
-      undefined,
+      { threadReplies: false, webhooks: undefined },
       REMOTE_HOST
     )
 
@@ -234,6 +264,38 @@ describe('openBotHomeFromRequest', () => {
     ).resolves.toEqual({ requestId: 'req-paired', ok: true })
     expect(useAppStore.getState().activeWorktreeId).toBe(folderWorkspaceKey('bot-home-remote'))
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(REMOTE_HOST)
+  })
+
+  it('reads a pending host catalog before accepting a lone local match without hostId', async () => {
+    publishBots(
+      [makeTestBot({ id: 'bot-1', folderWorkspaceId: 'bot-home-local' })],
+      { threadReplies: false, webhooks: undefined },
+      'local'
+    )
+    botListRpc.answers.set(REMOTE_HOST, {
+      bots: [makeTestBot({ id: 'bot-1', folderWorkspaceId: 'bot-home-remote' })],
+      threadReplies: false,
+      webhooks: undefined
+    })
+
+    await expect(
+      openBotHomeFromRequest({ kind: 'open-bot', requestId: 'req-pending', botId: 'bot-1' })
+    ).resolves.toMatchObject({ requestId: 'req-pending', ok: false, code: 'ambiguous_bot' })
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+  })
+
+  it('fails without hostId when a listed host catalog cannot be read, instead of opening the local bot', async () => {
+    publishBots(
+      [makeTestBot({ id: 'bot-1', folderWorkspaceId: 'bot-home-local' })],
+      { threadReplies: false, webhooks: undefined },
+      'local'
+    )
+    botListRpc.answers.set(REMOTE_HOST, new Error('runtime offline'))
+
+    await expect(
+      openBotHomeFromRequest({ kind: 'open-bot', requestId: 'req-unreadable', botId: 'bot-1' })
+    ).resolves.toMatchObject({ requestId: 'req-unreadable', ok: false, code: 'action_failed' })
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
   })
 
   it('reports host_not_found for an unlisted host', async () => {

@@ -10,9 +10,9 @@ import {
   readBots,
   readBotsEnabled,
   readHostBots,
-  refreshBots
+  refreshBotHost
 } from '@/lib/bot-catalog'
-import { readBotHostIds } from '@/lib/bot-catalog-snapshot'
+import { readBotHostIds, readBotHostListed, readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import {
   activateAndRevealFolderWorkspaceWithOutcome,
@@ -230,12 +230,27 @@ export async function openBotHomeFromRequest(
     return fail(requestId, 'host_not_found', `No connected host is named ${hostId}.`)
   }
   const hosts = hostId === undefined ? listedHosts : [hostId]
-  let matches = hosts.filter((host) => readHostBots(host).some((bot) => bot.id === botId))
-  if (matches.length === 0 && hostId === undefined) {
-    // A bot catalog not read this session yet is read here, as opening the sidebar would.
-    await refreshBots()
-    matches = readBotHostIds().filter((host) => readHostBots(host).some((bot) => bot.id === botId))
+  if (hostId === undefined) {
+    // A listed live host whose list has not landed yet can hide a second host with this id, which
+    // would make a lone local match wrong: read those catalogs before deciding.
+    const unread = hosts.filter(
+      (host) => readBotHostState(host) === 'live' && !readBotHostListed(host)
+    )
+    if (unread.length > 0) {
+      await Promise.all(unread.map((host) => refreshBotHost(host)))
+    }
+    const unreadable = hosts.filter(
+      (host) => readBotHostState(host) === 'live' && !readBotHostListed(host)
+    )
+    if (unreadable.length > 0) {
+      return fail(
+        requestId,
+        'action_failed',
+        `Orca could not read the bot list on ${unreadable.join(', ')}; pass hostId to pick one host.`
+      )
+    }
   }
+  const matches = hosts.filter((host) => readHostBots(host).some((bot) => bot.id === botId))
   if (matches.length > 1) {
     return fail(requestId, 'ambiguous_bot', `Two hosts have bot ${botId}; pass hostId to pick one.`)
   }

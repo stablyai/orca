@@ -207,8 +207,35 @@ describe('host API 1.11 bot.open and workspace.open({ hostId })', () => {
 
     expect(requests).toEqual([
       { kind: 'open-workspace', workspaceId: 'wt-remote', hostId: 'runtime:homelab' },
-      { kind: 'open-workspace', workspaceId: 'folder:f1', hostId: 'local' }
+      { kind: 'open-workspace', workspaceId: 'folder:f1', hostId: 'local' },
+      { kind: 'open-workspace', workspaceId: 'wt-local', hostId: 'local' }
     ])
+    // An explicit host, `local` included, is enforced by the host-aware window action; the runtime
+    // selector alone would activate the same id on another host.
+    expect(runtimeRpc).not.toHaveBeenCalled()
+  })
+
+  it('opens a local worktree through the runtime only when hostId is omitted', async () => {
+    const runtimeRpc = vi.fn(async () => ({}))
+    setPluginHostRendererRequest(async () => ({ requestId: 'req-ws', ok: true }))
+    const services = makeServices({
+      renderer: getPluginHostRendererActions(),
+      runtimeRpc
+    })
+    const audit = makeAudit()
+
+    await expect(
+      executePluginHostCall({
+        pluginId: PLUGIN_ID,
+        method: 'workspace.open',
+        params: { workspaceId: 'wt-local' },
+        surface: 'worker',
+        grantedCapabilities: ['workspace:write'],
+        services,
+        audit
+      })
+    ).resolves.toEqual({ ok: true, value: { opened: true } })
+
     expect(runtimeRpc).toHaveBeenCalledWith(
       'worktree.activate',
       { worktree: 'id:wt-local' },

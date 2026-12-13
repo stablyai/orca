@@ -6,7 +6,6 @@ import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { claimPluginReplacedActionRun } from '../../commands/plugin-command-replacement-deadline'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { isLocalExecutionHost } from '../../../../shared/execution-host/execution-host'
 import {
   pluginHostEffect as effect,
   pluginHostRenderer as renderer,
@@ -67,9 +66,9 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
   ),
   'workspace.open': bind(api['workspace.open'], async ({ workspaceId, hostId }, ctx) => {
     const scope = parseWorkspaceKey(workspaceId)
-    if (hostId !== undefined && (!isLocalExecutionHost(hostId) || scope?.type === 'folder')) {
-      // A workspace on a paired server (or a host-scoped folder) is opened by Orca's window,
-      // which holds that host's catalog.
+    if (hostId !== undefined) {
+      // Every explicit host is resolved by Orca's window, which holds that host's catalog; a
+      // selector alone would activate the same id on another host, so `hostId` is never dropped.
       ctx.scope.assertActive()
       await renderer(ctx.services).openWorkspace(workspaceId, hostId)
       return { opened: true as const }
