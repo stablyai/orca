@@ -7,6 +7,7 @@ import {
   type BotItem
 } from '../../shared/bots/bot-items'
 import { botItemStaleDays } from '../../shared/bots/bot-item-groups'
+import type { BotAgent } from '../../shared/bot-types'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { type BotActiveWorkSection, botActiveWorkSection } from './bot-active-work'
@@ -41,6 +42,8 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
   views: (items: readonly R[]) => Promise<Shown[]>
   workers: () => Promise<BotWorkerSummary[]>
   staleDays?: number | null
+  /** The agent of the turn the section is for, which quotes its titles its own way. */
+  agent?: BotAgent
 }
 
 type PlannedCursor = { at: number; number: number }
@@ -189,7 +192,8 @@ export function createBotActiveWorkReader() {
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
         unreadPlanned: Math.max(0, plannedTotal - shownStalePlanned.length),
         now: startedAt,
-        staleDays
+        staleDays,
+        agent: reads.agent
       })
     })()
     const entry: Cached = { at: startedAt, section, pending: true }
@@ -227,14 +231,15 @@ function scopeKey({ items, workers }: BotActiveWorkScope): string {
 export function readBotActiveWork(
   runtime: OrcaRuntimeService,
   botId: string,
-  scope: BotActiveWorkScope
+  scope: BotActiveWorkScope,
+  agent?: BotAgent
 ): Promise<BotActiveWorkSection> {
   const reader = readers.get(runtime) ?? createBotActiveWorkReader()
   readers.set(runtime, reader)
   const people = botItemListScope(scope.items)
   const bot = runtime.bots?.list().find((entry) => entry.id === botId)
   const staleDays = botItemStaleDays(bot?.itemsStale)
-  return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}`, {
+  return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}\n${agent ?? ''}`, {
     items: (status, limit, cursor, options) =>
       runtime.botItems.store().list({
         botId,
@@ -248,6 +253,7 @@ export function readBotActiveWork(
       }),
     views: (items) => runtime.botItems.views(items),
     workers: async () => (scope.workers ? runtime.botWork.listActive(botId) : []),
-    staleDays
+    staleDays,
+    agent
   })
 }

@@ -1,9 +1,14 @@
 import type { SubmissionRejectionFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalNotAnswered } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
-import { AcpAuthRequiredError, type AcpAgentError } from '../transport/acp-errors'
+import {
+  AcpAuthRequiredError,
+  AcpCompactionExitUnprovenError,
+  type AcpAgentError
+} from '../transport/acp-errors'
 import { acpCompactPrompt } from './acp-compaction-turn'
 import { settleAcpAgentPromptError } from './acp-agent-prompt-error'
 import { acpPromptErrorDetail, acpPromptRejection } from './acp-prompt-failure'
@@ -19,7 +24,11 @@ export type AcpInFlightTurn = {
 }
 
 export type AcpTurnSettlementSink = {
-  accept: (clientMessageId: string, joined?: AgentJournalItemIdentity) => void
+  accept: (
+    clientMessageId: string,
+    joined?: AgentJournalItemIdentity,
+    notAnswered?: AgentJournalNotAnswered
+  ) => void
   reject: (clientMessageId: string, fact: SubmissionRejectionFact) => void
   unknown: (clientMessageId: string, reason: string) => void
 }
@@ -164,7 +173,9 @@ export function settleAcpActiveAgentFailure(
       sink.accept(send.clientMessageId)
     }
   }
-  return lane.translator.sessionLost(error) ? error : undefined
+  return error instanceof AcpCompactionExitUnprovenError || lane.translator.sessionLost(error)
+    ? error
+    : undefined
 }
 
 export function settleAcpUnexpectedError(

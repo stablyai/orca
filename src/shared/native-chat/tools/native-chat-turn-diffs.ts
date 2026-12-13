@@ -54,7 +54,9 @@ export function nativeChatTurnDiffs(
   turnKeys: readonly (string | undefined)[],
   subagentSectionsOf?: ReadonlyMap<string, readonly string[]>,
   /** A turn only partly loaded, whose totals would read as the whole turn's. */
-  partialTurnKey?: string
+  partialTurnKey?: string,
+  /** One key per file however an edit spells its path (relative or absolute); the raw path without it. */
+  fileKey: (path: string) => string = (path) => path
 ): Map<string, NativeChatTurnDiff> {
   const turns = new Map<string, Map<string, NativeChatTurnDiffFile>>()
   let editOrder = 0
@@ -71,11 +73,12 @@ export function nativeChatTurnDiffs(
         turns.set(turnKey, files)
       }
       for (const [fileIndex, file] of edit.files.entries()) {
-        const previous = files.get(file.path)
-        const renamed =
-          file.oldPath && file.oldPath !== file.path ? files.get(file.oldPath) : undefined
+        const key = fileKey(file.path)
+        const oldKey = file.oldPath ? fileKey(file.oldPath) : key
+        const previous = files.get(key)
+        const renamed = oldKey !== key ? files.get(oldKey) : undefined
         if (renamed) {
-          files.delete(renamed.path)
+          files.delete(oldKey)
         }
         const target: NativeChatDiffTarget = {
           messageId: message.id,
@@ -107,7 +110,7 @@ export function nativeChatTurnDiffs(
         entry.deleted = file.changeKind === 'deleted'
         entry.target = target
         entry.edits.push({ call, result: edit.result, fileIndex, target, order: editOrder++ })
-        files.set(file.path, entry)
+        files.set(key, entry)
       }
     }
   }

@@ -150,12 +150,16 @@ export class DeviceRegistryWriter {
       let unchanged = true
       const write = options.durable ? writeDurableSecureJsonFile : writeSecureJsonFile
       write(this.registryPath, persisted, {
-        // Last check before the rename; a lost race discards the stage and merges again.
-        shouldPublish: () =>
-          (unchanged = lastAttempt || readRawRegistry(this.registryPath) === snapshot)
+        // Check before the rename (and each Windows retry); never publish over a superseded snapshot.
+        shouldPublish: () => (unchanged = readRawRegistry(this.registryPath) === snapshot)
       })
       if (unchanged) {
         return persisted
+      }
+      if (lastAttempt) {
+        throw new Error(
+          `Device registry at ${this.registryPath} changed concurrently across ${MAX_WRITE_ATTEMPTS} save attempts.`
+        )
       }
     }
   }

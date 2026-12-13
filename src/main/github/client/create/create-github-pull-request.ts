@@ -74,7 +74,8 @@ export async function createGitHubPullRequest(
         return {
           ok: false,
           code: 'validation',
-          error: 'Create PR failed: base branch and title are required.'
+          error: 'Create PR failed: base branch and title are required.',
+          reason: 'base_and_title_required'
         }
       }
       if (head && head === base) {

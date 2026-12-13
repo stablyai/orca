@@ -7,7 +7,7 @@ import type {
   AgentJournalCursor,
   AgentJournalItemIdentity
 } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalThreadGoal } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { JournalThreadGoalSource } from '../../agent-session-journal/projection/journal-thread-goal-source'
 import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type {
@@ -170,9 +170,14 @@ export function threadGoalPlan(params: {
 /** Report host-changeable goals separately from goals only the agent’s /goal can change. */
 export function structuredAgentSessionThreadGoalReport(
   hostChangesGoal: boolean,
-  current: AgentJournalThreadGoal | null,
-  contextFloor: { contextFloor?: AgentJournalCursor }
+  source: Pick<JournalThreadGoalSource, 'goal' | 'ownerFence'>,
+  scope: { contextFloor?: AgentJournalCursor; afterFence?: number }
 ): Pick<AgentSessionOptionsResult, 'threadGoal' | 'reportedThreadGoal'> {
+  const { afterFence, ...contextFloor } = scope
+  const current =
+    afterFence !== undefined && source.ownerFence !== undefined && source.ownerFence <= afterFence
+      ? null
+      : source.goal
   if (hostChangesGoal) {
     return { threadGoal: { current, ...contextFloor } }
   }

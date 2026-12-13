@@ -13,6 +13,7 @@ import {
   SHELL_STARTUP_IDENTITY_MARKER_BLOCK
 } from '../../pty/shell-startup/shell-templates'
 import { SHELL_READY_MARKER_ESCAPED } from './local-pty-shell-ready-marker'
+import { POSIX_WSL_SHELL_EXIT_FUNCTION } from '../../../shared/shell/wsl/wsl-shell-exit-marker'
 
 export function getBashShellReadyRcfileContent(): string {
   return `# Orca bash shell-ready wrapper
@@ -240,6 +241,12 @@ fi
 __orca_append_prompt_command '__orca_in_debug_capture=1; __orca_prompt_had_functrace=""; if [[ -o functrace ]]; then __orca_prompt_had_functrace=1; set +T; fi; __orca_outer_debug_trap_spec="$(trap -p DEBUG)"; [[ -z "$__orca_prompt_had_functrace" ]] || set -T; unset __orca_prompt_had_functrace __orca_in_debug_capture'
 __orca_append_prompt_command "__orca_osc133_prompt_done"
 ${getBashStartupCommandPromptBlock()}
+# WSL: \`exit\` reports its status so the host can tell the shell's own exit from the distro
+# stopping. Ctrl-D, signals and a terminate never run it. A user's own \`exit\` function or alias stays.
+if [[ -n "\${WSL_DISTRO_NAME:-}" ]] && ! declare -F exit >/dev/null && ! alias exit >/dev/null 2>&1; then
+${POSIX_WSL_SHELL_EXIT_FUNCTION}
+  function exit { __orca_wsl_exit "$@"; }
+fi
 __orca_had_functrace=""
 [[ -o functrace ]] && __orca_had_functrace=1
 set +T

@@ -3,10 +3,11 @@ import type { Worktree } from '../../worktree/types'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
-import { isListedByFolderWorkspace } from '../../project/catalog/hidden-projects'
+import { createFolderParentListing } from '../../project/catalog/hidden-projects'
 import { isWorktreeRetiredByRemoval } from '../../worktree/removal/removal-visibility'
 import {
   filterWorkspaceRows,
+  NO_WORKSPACE_ROW_FILTERS,
   type WorkspaceRowFactReader,
   type WorkspaceRowFilters
 } from '../../workspace-view/workspace-row-filters'
@@ -27,6 +28,7 @@ export type VisibleSidebarWorktreeInputs = {
   worktreeLineageById: Record<string, WorktreeLineage>
   /** Parents resolved once over every visible store's complete rows; ancestor injection reuses them. */
   lineageParentIdentities?: SidebarLineageParentIdentities
+  isFolderProjectAnchor?: (row: Worktree) => boolean
   filterRepoIds: readonly string[]
   injectLineageAncestors?: boolean
   preserveLineageParentOrder?: boolean
@@ -42,12 +44,31 @@ export function selectVisibleSidebarWorktrees({
   facts: projectFacts,
   worktreeLineageById,
   lineageParentIdentities,
+  isFolderProjectAnchor,
   filterRepoIds,
   injectLineageAncestors,
   preserveLineageParentOrder,
   forcedVisibleWorktreeIds
 }: VisibleSidebarWorktreeInputs): Worktree[] {
-  const facts = withFolderNestedRowsListed(projectFacts, lineageParentIdentities)
+  const rowFacts = {
+    ...projectFacts,
+    isArchived: (row: Worktree) => projectFacts.isArchived(row) || isWorktreeRetiredByRemoval(row)
+  }
+  const folderProjectIdentities = isFolderProjectAnchor
+    ? shownFolderProjectIdentities(
+        rows.filter(isFolderProjectAnchor),
+        injectLineageAncestors === false ? filters : ancestorFilters(filters),
+        rowFacts
+      )
+    : undefined
+  const parentIdentityOf = lineageParentIdentities
+    ? (identity: string) => lineageParentIdentities.get(identity)
+    : folderProjectIdentities?.size
+      ? sameStoreParentIdentityOf(
+          getSidebarLineageParentsByIdentity(worktreeLineageById, everyAncestorByIdentity)
+        )
+      : undefined
+  const facts = withFolderParentListing(rowFacts, parentIdentityOf, folderProjectIdentities)
   // Keep valid nonarchived ancestors despite ordinary filters so children retain their hierarchy.
   const listedFilterIds =
     filterRepoIds.length > 0
@@ -55,13 +76,10 @@ export function selectVisibleSidebarWorktrees({
       : filterRepoIds
   const selectedRepoIds = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
   // Hidden projects are no filter: neither a reveal nor a child's lineage brings their rows back;
-  // only a folder workspace above them lists them.
+  // only a folder workspace or a shown folder project's row above them lists them.
   const ancestorByIdentity = withoutHiddenProjectRows(everyAncestorByIdentity, facts)
 
-  let all = filterWorkspaceRows(rows, filters, {
-    ...facts,
-    isArchived: (row) => facts.isArchived(row) || isWorktreeRetiredByRemoval(row)
-  })
+  let all = filterWorkspaceRows(rows, filters, facts)
 
   if (forcedVisibleWorktreeIds && forcedVisibleWorktreeIds.length > 0) {
     const includedIds = new Set(all.map((worktree) => worktree.id))
@@ -169,20 +187,51 @@ function sortWorktreesByRank(
   return sorted
 }
 
-function withFolderNestedRowsListed(
+/** Lineage ancestors are injected despite ordinary filters, so only these boundaries apply to them. */
+function ancestorFilters(filters: WorkspaceRowFilters): WorkspaceRowFilters {
+  return {
+    ...NO_WORKSPACE_ROW_FILTERS,
+    filterRepoIds: filters.filterRepoIds,
+    visibleHostIds: filters.visibleHostIds,
+    hideWorkspacesFromOtherDevices: filters.hideWorkspacesFromOtherDevices
+  }
+}
+
+/** The folder project rows the list shows; only these list a hidden project's rows below them. */
+function shownFolderProjectIdentities(
+  anchors: readonly Worktree[],
+  filters: WorkspaceRowFilters,
+  facts: WorkspaceRowFactReader<Worktree>
+): ReadonlySet<string> {
+  return new Set(filterWorkspaceRows(anchors, filters, facts).map(getWorktreeHostIdentity))
+}
+
+function withFolderParentListing(
   facts: WorkspaceRowFactReader<Worktree>,
-  parentIdentities: SidebarLineageParentIdentities | undefined
+  parentIdentityOf: ((identity: string) => string | undefined) | undefined,
+  folderProjectIdentities: ReadonlySet<string> | undefined
 ): WorkspaceRowFactReader<Worktree> {
-  return parentIdentities
-    ? {
-        ...facts,
-        isInHiddenProject: (row) =>
-          facts.isInHiddenProject(row) &&
-          !isListedByFolderWorkspace(getWorktreeHostIdentity(row), (identity) =>
-            parentIdentities.get(identity)
-          )
-      }
-    : facts
+  if (!parentIdentityOf) {
+    return facts
+  }
+  const isListedByFolderParent = createFolderParentListing(
+    parentIdentityOf,
+    folderProjectIdentities
+  )
+  return {
+    ...facts,
+    isInHiddenProject: (row) =>
+      facts.isInHiddenProject(row) && !isListedByFolderParent(getWorktreeHostIdentity(row))
+  }
+}
+
+function sameStoreParentIdentityOf(
+  parentByIdentity: ReadonlyMap<string, Worktree>
+): (identity: string) => string | undefined {
+  return (identity) => {
+    const parent = parentByIdentity.get(identity)
+    return parent && getWorktreeHostIdentity(parent)
+  }
 }
 
 function withoutHiddenProjectRows(

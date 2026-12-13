@@ -57,7 +57,6 @@ export type NativeChatTranscriptRowContext = {
   /** Opens a subagent's own view; absent where the transcript has none to open. */
   onOpenSubagent?: (agentId: string) => void
   onScrollMessageToTop: (element: HTMLElement) => void
-  readerAtEnd: () => boolean
   onRevealDiff: (target: NativeChatDiffTarget) => void
 }
 
@@ -153,8 +152,6 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   const marker = newRowsMarker ? (
     <NativeChatNewRowsMarker
       marker={newRowsMarker}
-      readerAtEnd={context.readerAtEnd}
-      onReveal={context.onScrollMessageToTop}
       className={newRowsMarkerSpacing(newRowsMarker.place, slot)}
     />
   ) : null

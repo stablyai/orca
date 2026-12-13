@@ -31,7 +31,6 @@ const context: NativeChatTranscriptRowContext = {
   expandedTurnIds: new Set(),
   onToggleExpandedTurn: () => {},
   onScrollMessageToTop: () => {},
-  readerAtEnd: () => false,
   onRevealDiff: () => {}
 }
 
@@ -110,10 +109,7 @@ function NewLineScene({ scene, hovered }: { scene: Scene; hovered: boolean }) {
   })
   const marker: NativeChatNewRowsMarkerState = {
     ...scene.marker,
-    arriving: false,
-    onArrived: () => {},
-    onDismiss: () => {},
-    actedSinceArrival: () => false
+    onDismiss: () => {}
   }
   return (
     <div

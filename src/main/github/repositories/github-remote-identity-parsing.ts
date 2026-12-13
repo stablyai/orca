@@ -3,6 +3,9 @@ import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../share
 
 export type GitHubRemoteIdentity = GitHubOwnerRepo & { host: string }
 
+/** GitHub SSH certificate users can be org-<id>, not just git. */
+const SCP_REMOTE_PATTERN = /^[^@\s/:]+@([^:\s/]+):(\S+)$/
+
 // HTTP ports identify API endpoints; SSH, git, and teleport ports are transport-only.
 function hostFromRemoteUrl(url: URL): string {
   const protocol = url.protocol.toLowerCase()
@@ -30,9 +33,8 @@ export function remoteUrlUsesSshTransport(remoteUrl: string): boolean {
   )
 }
 
-/** GitHub SSH certificate users can be org-<id>, not just git. */
 function isScpStyleRemote(remoteUrl: string): boolean {
-  return /^[^@\s/:]+@[^:\s/]+:[^\s]+$/.test(remoteUrl)
+  return SCP_REMOTE_PATTERN.test(remoteUrl)
 }
 
 /** git also reads a user-less `host:owner/repo` (e.g. `github:owner/repo`) as SSH to a Host alias. */
@@ -72,9 +74,10 @@ export function gitHubSshConfigHostAlias(remoteUrl: string): string | null {
 
 export function parseGitHubRemoteIdentity(remoteUrl: string): GitHubRemoteIdentity | null {
   const trimmed = remoteUrl.trim()
-  const sshMatch = trimmed.match(/^[^@\s/:]+@([^:]+):([^/]+)\/([^/]+?)(?:\.git)?$/i)
+  const sshMatch = SCP_REMOTE_PATTERN.exec(trimmed)
   if (sshMatch) {
-    return { host: normalizeGitHubRemoteHost(sshMatch[1]), owner: sshMatch[2], repo: sshMatch[3] }
+    const path = parseGitHubRemotePath(sshMatch[2])
+    return path ? { host: normalizeGitHubRemoteHost(sshMatch[1]), ...path } : null
   }
 
   try {

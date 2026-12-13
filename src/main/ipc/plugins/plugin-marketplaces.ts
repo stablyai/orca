@@ -18,6 +18,7 @@ import {
   type PluginAutoUpdater
 } from '../../plugins/catalog/plugin-auto-updater'
 import { createStaleMarketplaceRefresh } from '../../plugins/catalog/plugin-marketplace-stale-refresh'
+import { pluginViewListing } from '../../plugins/catalog/plugin-marketplace-projection'
 import type { PluginInstallStatsService } from '../../plugins/catalog/plugin-install-stats-service'
 import type { PluginUpdateReviewNotices } from '../../plugins/catalog/plugin-update-review-notices'
 import type {
@@ -144,7 +145,7 @@ export function registerPluginMarketplaceHandlers(
   })
   ipc.handle('plugins:listMarketplacePlugins', async (_event, args: unknown) => {
     await ensureOfficialSeed(listMarketplaceSchema.parse(args).waitForRefresh === true)
-    return services.marketplace.listPlugins()
+    return (await services.marketplace.listPlugins()).map(pluginViewListing)
   })
   ipc.handle('plugins:previewMarketplacePlugin', async (_event, args: unknown) => {
     const parsed = marketplacePluginSchema.parse(args)

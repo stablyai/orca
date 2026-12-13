@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, type CSSProperties } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight, KeyRound, Monitor } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { resolveNativeChatFontSizes } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { Button } from '@/components/ui/button'
@@ -333,7 +333,7 @@ export function AutomationRunDetailsPage({
             role="alert"
             className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
           >
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-1 wrap-anywhere">
               {errorText ??
                 t(
                   'auto.components.automations.runIdentity.needsCredentials',
