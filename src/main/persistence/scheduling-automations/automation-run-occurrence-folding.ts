@@ -106,13 +106,14 @@ export function recordRepeatedAutomationSkip(
     if (scheduledFor > last) {
       const automation = operations.state.automations.find((entry) => entry.id === automationId)
       if (
-        !automation ||
-        nextAutomationOccurrenceAfter(
-          automation.rrule,
-          automation.dtstart,
-          last,
-          automationScheduleZone(automation, operations.storageAuthority)
-        ) !== scheduledFor
+        !automation?.once &&
+        (!automation ||
+          nextAutomationOccurrenceAfter(
+            automation.rrule,
+            automation.dtstart,
+            last,
+            automationScheduleZone(automation, operations.storageAuthority)
+          ) !== scheduledFor)
       ) {
         return null
       }
