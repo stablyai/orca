@@ -1,5 +1,5 @@
 import { copyFile, mkdir, mkdtemp, stat, symlink, writeFile } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { copyPath } from '../../shared/copy-path'
 import {
   fileTooLargeError,
@@ -14,11 +14,13 @@ import {
 import { inspectProcessSignal } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
+import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import {
   hasCrossProcessAntigravityCredentialSwitch,
   waitForAntigravityCredentialSwitchSettlement
 } from './native-file-credential-switch-wait'
 import { reconcileAbandonedAntigravityCredentialSwitch } from './native-file-credentials'
+import { AGY_UNIFIED_SESSION_FLAG, syncAgyUnifiedSessionFlag } from './agy-unified-session'
 
 // A crashed host's stdio child can briefly outlive it while its supervisor drains.
 const CRASH_GRACE_MS = 5 * 60_000
@@ -91,7 +93,7 @@ async function copyBoundedRegularFile(source: string, destination: string): Prom
 export async function agyDiscoveryHomeArgs(
   folder: string,
   sourceHome?: string,
-  options?: { includeUserGatewayConfig?: boolean }
+  options?: { includeUserGatewayConfig?: boolean; env?: NodeJS.ProcessEnv }
 ): Promise<string[]> {
   const home = join(folder, 'agy-home')
   const appData =
@@ -120,6 +122,7 @@ export async function agyDiscoveryHomeArgs(
       }
     }
     await copyFile(join(from, 'settings.json'), join(target, 'settings.json')).catch(ignoreMissing)
+    await shareAntigravityInstallationId(from, target)
     const tokenSource = join(from, 'antigravity-oauth-token')
     await copyFile(tokenSource, join(target, 'antigravity-oauth-token')).catch(async (error) => {
       if (isMissing(error) && appData === 'antigravity-cli' && process.platform !== 'win32') {
@@ -147,6 +150,14 @@ export async function agyDiscoveryHomeArgs(
       }
       ignoreMissing(error)
     })
+    // agy reads its unified keychain login only where this folder holds the session flag, which
+    // an Orca home already had staged when the chat on it was prepared.
+    await (appData === 'antigravity-cli'
+      ? syncAgyUnifiedSessionFlag(target, dirname(sourceHome), true, options?.env ?? process.env)
+      : copyFile(
+          join(from, AGY_UNIFIED_SESSION_FLAG),
+          join(target, AGY_UNIFIED_SESSION_FLAG)
+        ).catch(ignoreMissing))
     // Copy gateway config for personal homes (defaulting to ~/.gemini unless callers explicitly opt in/out).
     const includeGateway = options?.includeUserGatewayConfig ?? basename(sourceHome) === '.gemini'
     if (includeGateway) {

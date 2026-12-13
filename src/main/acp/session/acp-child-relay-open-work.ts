@@ -1,5 +1,6 @@
 import type { AgentSessionIdleConfirmation } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { ACP_UNKNOWN_WORK, acpRelayOpenWork } from '../process/acp-relay-work-markers'
+import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
 
 function ompHasUnknownBackgroundWork(session: AcpStructuredChild): boolean {
@@ -29,11 +30,13 @@ export function acpChildRelayOpenWork(
   if (session.spec.agent === 'omp' && (midTurn || ompHasUnknownBackgroundWork(session))) {
     return null
   }
+  const wakePinned = new Set(translator.backgroundTasks.wakePinnedIds)
   const work = acpRelayOpenWork({
     tasks: [
-      ...translator.backgroundTasks.runningIds,
+      ...translator.backgroundTasks.runningIds.filter((id) => !wakePinned.has(id)),
       ...(translator.agentTurnCalls()?.ids() ?? [])
     ],
+    wakeTasks: [...wakePinned],
     subagents: translator.subagents.openIds
   })
   const droidUnknown =
@@ -42,6 +45,17 @@ export function acpChildRelayOpenWork(
       translator.subagents.anyStarted ||
       (session.connection.kept?.openWork(ACP_UNKNOWN_WORK).length ?? 0) > 0)
   return droidUnknown ? { ...work, [ACP_UNKNOWN_WORK]: [['subagent']] } : work
+}
+
+/** Background work kept out of live child work (unverifiable error leftovers or live child calls). */
+export function acpHasHiddenBackgroundWork(
+  translator: AcpTimelineTranslator | undefined,
+  now = Date.now()
+): boolean {
+  return (
+    translator?.ownership.tools.backgrounded.hasUnverified(now) === true ||
+    translator?.children.hasActiveCalls() === true
+  )
 }
 
 /** See `StructuredAgentSessionAdapter.confirmIdle`. */
@@ -63,9 +77,16 @@ export function acpChildConfirmIdle(
   }
   // A call that outran its turn is hidden from child work, but stopping the agent can end it.
   const translator = session.lane?.translator
-  return translator?.backgroundTasks.runningIds.some(translator.isSyntheticBackgroundTask) ||
+  if (
+    translator?.backgroundTasks.runningIds.some(translator.isSyntheticBackgroundTask) ||
+    translator?.children.hasActiveCalls() ||
     translator?.agentTurnCalls()?.running
-    ? Promise.resolve('busy')
+  ) {
+    return Promise.resolve('busy')
+  }
+  // Unverifiable calls from a failed turn hold eviction without resetting idle activity.
+  return translator?.ownership.tools.backgrounded.hasUnverified()
+    ? Promise.resolve('unknown')
     : undefined
 }
 

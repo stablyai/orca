@@ -66,6 +66,35 @@ function recordAllowsPrompt(record: WslMoveOrchestratorRecord | undefined, now: 
   )
 }
 
+type WslBridgeCatalog = Pick<WslBridgeMovePromptInput, 'repos' | 'folders' | 'settings'>
+
+/** Distros with bridge projects, by `wslMoveOrchestratorDistroKey`, in first-seen spelling. */
+export function wslBridgeDistros(catalog: WslBridgeCatalog): Map<string, string> {
+  const distros = new Map<string, string>()
+  for (const path of [
+    ...catalog.repos.map((repo) => repo.path),
+    ...catalog.folders.map((folder) => folder.folderPath)
+  ]) {
+    // Windows-drive projects (`C:\…`, `\\wsl.localhost\<d>\mnt\c\…`) name no movable distro.
+    const distro = wslMoveDistroOfPath(path)
+    const key = distro ? wslMoveOrchestratorDistroKey(distro) : null
+    if (distro && key && !distros.has(key)) {
+      distros.set(key, distro)
+    }
+  }
+  return distros
+}
+
+/** The distro's bridge projects a move would take. */
+export function wslBridgeProjectCount(catalog: WslBridgeCatalog, distro: string): number {
+  const candidates = wslMoveCatalogCandidates(catalog, distro)
+  return (
+    candidates.repoIds.filter((id) => !isWslDriveLegacyGitRepo(catalog.settings, id)).length +
+    candidates.folderWorkspaceIds.length
+  )
+}
+
+// Before the registry's say (wslBridgeMovePromptsInRegistry), so a registry read never re-walks.
 /** One prompt per distro that is awake, has bridge projects, and has no move state against it. */
 export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridgeMovePrompt[] {
   if (!input.enabled || !input.recordsLoaded) {
@@ -76,20 +105,8 @@ export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridge
       .filter((status) => status.state === 'ready')
       .map((status) => wslMoveOrchestratorDistroKey(status.distro))
   )
-  const distros = new Map<string, string>()
-  for (const path of [
-    ...input.repos.map((repo) => repo.path),
-    ...input.folders.map((folder) => folder.folderPath)
-  ]) {
-    // Windows-drive projects (`C:\…`, `\\wsl.localhost\<d>\mnt\c\…`) name no movable distro.
-    const distro = wslMoveDistroOfPath(path)
-    const key = distro ? wslMoveOrchestratorDistroKey(distro) : null
-    if (distro && key && !distros.has(key)) {
-      distros.set(key, distro)
-    }
-  }
   const prompts: WslBridgeMovePrompt[] = []
-  for (const [key, distro] of distros) {
+  for (const [key, distro] of wslBridgeDistros(input)) {
     // Never boots a distro: only one already running or whose project the user just opened.
     if (!running.has(key) && !input.openedDistros.has(key)) {
       continue
@@ -97,13 +114,24 @@ export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridge
     if (!recordAllowsPrompt(input.records[key], input.now)) {
       continue
     }
-    const candidates = wslMoveCatalogCandidates(input, distro)
-    const projects =
-      candidates.repoIds.filter((id) => !isWslDriveLegacyGitRepo(input.settings, id)).length +
-      candidates.folderWorkspaceIds.length
+    const projects = wslBridgeProjectCount(input, distro)
     if (projects > 0) {
       prompts.push({ distro, projects })
     }
   }
   return prompts
+}
+
+/** The prompts the registry allows: WSL 1 can't be a host, and an unregistered distro is gone. */
+export function wslBridgeMovePromptsInRegistry(
+  prompts: readonly WslBridgeMovePrompt[],
+  registry: { registered: ReadonlySet<string>; wsl1: ReadonlySet<string> } | null
+): readonly WslBridgeMovePrompt[] {
+  if (!registry) {
+    return prompts
+  }
+  return prompts.filter(({ distro }) => {
+    const key = wslMoveOrchestratorDistroKey(distro)
+    return registry.registered.has(key) && !registry.wsl1.has(key)
+  })
 }

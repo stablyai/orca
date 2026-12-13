@@ -4,6 +4,7 @@ import {
   LegacyBotGroupSchema,
   type LegacyBotGroup
 } from '../../../../../shared/bots/bot-group-schema'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import type { BotGroup, BotGroupLatest } from '../../../../../shared/bots/bot-group'
 import { withoutClearedRoster } from '../../../../bots/bot-group-store-tables'
 import type { OrchestrationDbConnection } from '../orchestration-db'
@@ -189,7 +190,7 @@ export function setBotGroupLatest(
   latest: BotGroupLatest,
   order: BotGroupLatestOrder
 ): boolean {
-  const text = latest.text.replace(/\s+/g, ' ').trim().slice(0, 500)
+  const text = sliceAtCodeUnitLimit(latest.text.replace(/\s+/g, ' ').trim(), 500)
   const sequence = 'post' in order ? order.post : order.after
   const tie = 'post' in order ? -1 : order.reply
   const replyTie = 'post' in order ? undefined : order.tie

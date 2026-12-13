@@ -17,6 +17,7 @@ import {
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { nextOperationMarkerMaps } from './git-status-operation-markers'
+import { DEFAULT_GIT_STATUS_LIMIT } from '../../../../../../shared/git/status/git-status-limit'
 
 export function createGitStatusActions(
   set: EditorSet,
@@ -162,7 +163,10 @@ export function createGitStatusActions(
           prevIgnored.every((p, i) => p === nextIgnored[i])
 
         const prevHuge = s.gitStatusHugeByWorktree[worktreeId]
-        const nextHuge = status.didHitLimit ? { limit: nextEntries.length } : undefined
+        // Staged and conflicted rows past the cap are listed too; the banner names the cap itself.
+        const nextHuge = status.didHitLimit
+          ? { limit: Math.min(nextEntries.length, DEFAULT_GIT_STATUS_LIMIT) }
+          : undefined
         const hugeUnchanged = (prevHuge?.limit ?? null) === (nextHuge?.limit ?? null)
 
         const prevBranchLineTotal = s.gitBranchLineTotalByWorktree[worktreeId] ?? null

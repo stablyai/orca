@@ -1,4 +1,5 @@
 import type { RuntimeNativeChatFileContext } from '../../../shared/native-chat/file-access/native-chat-file-context'
+import { nativeChatPathBase } from '../../../shared/native-chat/file-access/native-chat-path-base'
 import type { RuntimeTerminalPathResolution } from '../../../shared/terminal/runtime-terminal-file-path'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import {
@@ -56,7 +57,11 @@ export class RuntimeTerminalPathResolver {
     const terminalFileUriHostname = normalizedTerminalHandle
       ? await this.host.resolveTerminalFileUriHostname?.(normalizedTerminalHandle)
       : null
-    const base = terminalCwd || (cwd && cwd.trim().length > 0 ? cwd : worktree.path)
+    const explicitBase = terminalCwd || (cwd && cwd.trim().length > 0 ? cwd : null)
+    const taskFolderBase =
+      nativeChatContext && !explicitBase
+        ? nativeChatPathBase(worktree.path, null, worktree.taskFolderRoot)
+        : null
 
     const empty: RuntimeTerminalPathResolution = {
       worktree: worktree.id,
@@ -90,16 +95,67 @@ export class RuntimeTerminalPathResolver {
         : isTilde
           ? resolveRuntimePath(homedir(), pathText.slice(2))
           : pathText
-    const absolutePath = resolveTerminalAbsolutePath({
-      base,
-      expanded,
-      worktreePath: worktree.path,
-      connectionId,
-      terminalFileUriHostname
-    })
-    if (!absolutePath) {
+    const resolveAbsoluteForBase = (base: string): string | null =>
+      resolveTerminalAbsolutePath({
+        base,
+        expanded,
+        worktreePath: worktree.path,
+        connectionId,
+        terminalFileUriHostname
+      })
+    const primaryAbsolutePath = resolveAbsoluteForBase(
+      taskFolderBase ?? explicitBase ?? worktree.path
+    )
+    if (!primaryAbsolutePath) {
       return empty
     }
+    const resolveCandidate = (absolutePath: string): Promise<RuntimeTerminalPathResolution> =>
+      this.resolveAbsoluteCandidate({
+        target,
+        connectionId,
+        clientId,
+        crossWorkspace,
+        absolutePath,
+        empty
+      })
+    if (taskFolderBase) {
+      const fallbackAbsolutePath = resolveAbsoluteForBase(worktree.path)
+      const hasDistinctFallback =
+        fallbackAbsolutePath !== null && fallbackAbsolutePath !== primaryAbsolutePath
+      try {
+        const primaryResult = await resolveCandidate(primaryAbsolutePath)
+        if (primaryResult.exists || !hasDistinctFallback) {
+          return primaryResult
+        }
+      } catch (error) {
+        if (
+          !hasDistinctFallback ||
+          !(error instanceof Error && error.message === SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE)
+        ) {
+          throw error
+        }
+      }
+      return resolveCandidate(fallbackAbsolutePath)
+    }
+    return resolveCandidate(primaryAbsolutePath)
+  }
+
+  private async resolveAbsoluteCandidate({
+    target,
+    connectionId,
+    clientId,
+    crossWorkspace,
+    absolutePath,
+    empty
+  }: {
+    target: Awaited<ReturnType<RuntimeTerminalPathHost['resolveRuntimeFileTarget']>>
+    connectionId: string | undefined
+    clientId: string | undefined
+    crossWorkspace: boolean | undefined
+    absolutePath: string
+    empty: RuntimeTerminalPathResolution
+  }): Promise<RuntimeTerminalPathResolution> {
+    const { worktree } = target
     const relativePath = relativePathInsideRoot(worktree.path, absolutePath)
     // Cross-workspace retargeting is opt-in; older clients reuse their original workspace in files.open.
     const knownWorkspaceTarget =

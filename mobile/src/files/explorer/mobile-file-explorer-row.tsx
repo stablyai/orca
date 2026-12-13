@@ -52,6 +52,7 @@ type Props = {
     displayName: string,
     at?: { line: number; column: number }
   ) => void
+  onOpenSymlink?: (node: TreeNode) => void
   onRetryDirectory: (relativePath: string) => void
   onToggleDirectory: (relativePath: string) => void
   onOpenActions: (node: TreeNode) => void
@@ -85,6 +86,7 @@ export function useFileExplorerRowRenderer({
     maximumIndentation,
     decorate,
     onPreviewFile,
+    onOpenSymlink,
     onRetryDirectory,
     onToggleDirectory,
     onShowMore
@@ -97,6 +99,7 @@ export function useFileExplorerRowRenderer({
         isExpanded={item.kind === 'directory' && expanded.has(item.relativePath)}
         decorate={decorate}
         onPreviewFile={onPreviewFile}
+        onOpenSymlink={onOpenSymlink}
         onRetryDirectory={onRetryDirectory}
         onToggleDirectory={onToggleDirectory}
         onOpenActions={openActions}
@@ -109,6 +112,7 @@ export function useFileExplorerRowRenderer({
       expanded,
       folderPaging,
       maximumIndentation,
+      onOpenSymlink,
       onPreviewFile,
       onRetryDirectory,
       onShowMore,
@@ -128,6 +132,7 @@ const MobileFileExplorerRow = memo(function MobileFileExplorerRow(props: Props) 
     isExpanded,
     decorate,
     onPreviewFile,
+    onOpenSymlink,
     onRetryDirectory,
     onToggleDirectory,
     onOpenActions,
@@ -201,6 +206,7 @@ const MobileFileExplorerRow = memo(function MobileFileExplorerRow(props: Props) 
         isExpanded={isExpanded}
         decorate={decorate}
         onPreviewFile={onPreviewFile}
+        onOpenSymlink={onOpenSymlink}
         onToggleDirectory={onToggleDirectory}
         onOpenActions={onOpenActions}
       />
@@ -285,6 +291,7 @@ function TreeRow(props: {
   isExpanded: boolean
   decorate: DecorateFileRow
   onPreviewFile: (relativePath: string, displayName: string) => void
+  onOpenSymlink?: (node: TreeNode) => void
   onToggleDirectory: (relativePath: string) => void
   onOpenActions: (node: TreeNode) => void
 }) {
@@ -298,6 +305,7 @@ function TreeRow(props: {
     isExpanded,
     decorate,
     onPreviewFile,
+    onOpenSymlink,
     onToggleDirectory,
     onOpenActions
   } = props
@@ -310,7 +318,8 @@ function TreeRow(props: {
   const isVideo =
     item.kind === 'binary' &&
     playableMobileFileMediaMime(item.relativePath)?.startsWith('video/') === true
-  const disabled = item.kind === 'binary' && !previewable
+  const canOpenSymlink = Boolean(item.isSymlink && onOpenSymlink)
+  const disabled = !canOpenSymlink && item.kind === 'binary' && !previewable
   const markdown = item.kind === 'text' && isMarkdownPath(item.relativePath)
   // A search result sits flush left with its folder under the name; tree rows indent instead.
   const result = item.folder !== undefined
@@ -335,6 +344,8 @@ function TreeRow(props: {
           // Expanding a folder toggles in place; opening a file navigates and stays quiet.
           triggerSelection()
           onToggleDirectory(item.relativePath)
+        } else if (item.isSymlink && onOpenSymlink) {
+          onOpenSymlink(item)
         } else if (!disabled) {
           onPreviewFile(item.relativePath, item.name)
         }

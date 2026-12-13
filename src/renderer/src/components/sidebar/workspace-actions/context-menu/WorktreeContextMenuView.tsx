@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react'
+import React, { useEffect, useId, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { isEventTargetInsideCurrentTarget } from '../../workspace-card/controller/worktree-card-dom-events'
@@ -18,6 +18,9 @@ import {
   isChatContextMenuPress,
   type ChatRenameTarget
 } from '@/components/tab-bar/session-actions/chat-rename-target'
+import { AgentRowMenuTargetContext, type AgentRowMenuTarget } from './agent-row-menu-target'
+
+const AGENT_ROW_MENU_OPEN_ATTR = 'data-agent-row-menu-open'
 
 const LazyWorktreeContextMenuPopup = lazyWithRetry(
   () =>
@@ -45,6 +48,16 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
   const portalScope = useId()
   const [openedFromAgentRow, setOpenedFromAgentRow] = useState(false)
   const [chatTarget, setChatTarget] = useState<ChatRenameTarget | null>(null)
+  // Match by event (capture and portal opens order the report differently); outlives close for focus return.
+  const [openEvent, setOpenEvent] = useState<Event | null>(null)
+  const [reportedRow, reportAgentRow] = useState<AgentRowMenuTarget | null>(null)
+  const matchedRow = reportedRow?.event === openEvent ? reportedRow : null
+  const agentRow = menuOpen ? matchedRow : null
+  useEffect(() => {
+    const row = agentRow?.element
+    row?.setAttribute(AGENT_ROW_MENU_OPEN_ATTR, '')
+    return () => row?.removeAttribute(AGENT_ROW_MENU_OPEN_ATTR)
+  }, [agentRow])
   const hasOpenedPopup = useLatchedOpen(
     menuOpen || model.createGroupDialogOpen || Boolean(model.parentPicker)
   )
@@ -54,12 +67,13 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     contextMenuOpenedAtRef.current = Date.now()
     window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
     setDeveloperMenuRevealed(event.altKey)
-    const agentRow = fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target)
-    setOpenedFromAgentRow(agentRow)
+    const fromAgentRow = fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target)
+    setOpenedFromAgentRow(fromAgentRow)
     const chat =
-      agentRow && event.target instanceof Element
+      fromAgentRow && event.target instanceof Element
         ? worktreeRowChatRenameTarget(worktree, event.target)
         : null
+    setOpenEvent(event.nativeEvent)
     setChatTarget(chat)
     const selection = !fromPortal && !chat ? onContextMenuSelect?.(event) : undefined
     setContextWorktrees(fromPortal ? [worktree] : (selection ?? effectiveSelectedWorktrees))
@@ -72,6 +86,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     <div
       ref={scopeRef}
       className="relative"
+      data-agent-row-menu-scope={agentRow ? '' : undefined}
       {...{ [WORKTREE_CONTEXT_MENU_SCOPE_ATTR]: 'worktree' }}
       onMouseDownCapture={(event) => {
         if (
@@ -107,7 +122,9 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
       }}
     >
       <WorktreeContextMenuPortalScope.Provider value={portalScope}>
-        {children}
+        <AgentRowMenuTargetContext.Provider value={reportAgentRow}>
+          {children}
+        </AgentRowMenuTargetContext.Provider>
       </WorktreeContextMenuPortalScope.Provider>
       {hasOpenedPopup ? (
         <React.Suspense fallback={null}>
@@ -115,6 +132,9 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
             model={model}
             openedFromAgentRow={openedFromAgentRow}
             chatTarget={chatTarget}
+            agentRow={matchedRow}
+            // Keyboard-opened contextmenu events carry no pointer type.
+            openedFromKeyboard={openEvent instanceof PointerEvent && openEvent.pointerType === ''}
           />
         </React.Suspense>
       ) : null}

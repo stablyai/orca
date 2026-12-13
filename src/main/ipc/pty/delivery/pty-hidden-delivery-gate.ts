@@ -260,9 +260,9 @@ export function recordHiddenRendererPtyDataDrop(
 /** Records a dropped pending entry; a byte-cap sentinel carries no data yet stands for output the PTY printed. */
 export function recordHiddenPendingPtyDataDrop(
   id: string,
-  pending: { data: string; droppedOutput?: true }
+  pending: { data: string; totalChars?: number; droppedOutput?: true }
 ): ReturnType<typeof recordHiddenRendererPtyDataDrop> {
-  const chars = pending.data.length
+  const chars = pending.totalChars ?? pending.data.length
   return recordHiddenRendererPtyDataDrop(id, chars, chars > 0 || pending.droppedOutput === true)
 }
 

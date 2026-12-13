@@ -8,6 +8,8 @@ import type {
   ExecutionHostId,
   ExecutionHostScope
 } from '../../../../../../shared/execution-host/execution-host'
+import { withoutUnlistedSessionWorkspaces } from '@/store/terminals/hydration/unlisted-session-workspaces'
+import { getRepoRowsBehindMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   selectVisibleSidebarWorktrees,
@@ -24,7 +26,8 @@ export type VisibleWorktreeOptions = {
   filterRepoIds: readonly string[]
   showSleepingWorkspaces: boolean
   tabsByWorktree: Record<string, Pick<TerminalTab, 'id'>[]> | null
-  ptyIdsByTabId: Record<string, string[]> | null
+  ptyIdsByTabId?: Record<string, string[]> | null
+  worktreeIdsWithLivePty?: ReadonlySet<string>
   browserTabsByWorktree?: Record<string, { id: string }[]> | null
   worktreeIdsWithLiveAgent: ReadonlySet<string>
   worktreeIdsWithStructuredChat?: ReadonlySet<string>
@@ -116,7 +119,9 @@ export function computeVisibleWorktrees(
   return selectVisibleSidebarWorktrees({
     rows: withoutCompanionTaskFolderWorktrees(
       withoutBotListedWorktrees(
-        getIndexedAllWorktrees(worktreesByRepo),
+        withoutUnlistedSessionWorkspaces(getIndexedAllWorktrees(worktreesByRepo), (repoId) =>
+          getRepoRowsBehindMap(opts.repoMap, repoId)
+        ),
         opts.botListedWorktreeIdentities
       )
     ),
@@ -126,6 +131,7 @@ export function computeVisibleWorktrees(
     facts: buildDesktopWorkspaceRowFactReader(opts),
     worktreeLineageById: opts.worktreeLineageById,
     lineageParentIdentities: opts.lineageParentIdentities,
+    isFolderProjectAnchor: opts.hiddenProjects.isFolderProjectAnchor,
     filterRepoIds: opts.filterRepoIds,
     injectLineageAncestors: opts.injectLineageAncestors,
     preserveLineageParentOrder: opts.preserveLineageParentOrder,

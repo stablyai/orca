@@ -70,7 +70,7 @@ export function registerEphemeralVmHandlers(
       return doctorEphemeralVmRecipe({
         repoPath: repo.repo.path,
         recipeId: args.recipeId,
-        recipes: listRecipes(store, args.repoId, pluginRecipes).recipes,
+        recipes: (await listRecipes(store, args.repoId, pluginRecipes)).recipes,
         localExecutionSupported: true
       })
     }

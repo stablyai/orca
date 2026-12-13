@@ -36,6 +36,7 @@ import { registerMobileAndTerminalCloseIpcBridge } from './mobile-driver/mobile-
 import { registerMobileDriverIpcBridge } from './mobile-driver/mobile-driver-ipc-bridge'
 import { registerOrcaProfileAuthIpcBridge } from '../../components/orca-profiles/orca-profile-auth-ipc-bridge'
 import { registerPluginViewIpcBridge } from '../../components/plugins/view/plugin-view-ipc-bridge'
+import { registerPluginLinkIpcBridge } from '../../components/plugins/declarative/plugin-link-ipc-bridge'
 import { registerPreflightWslRetryIpcBridge } from '../../runtime/hosts/wsl/preflight-wsl-retry-ipc-bridge'
 import { registerOsMarkdownFileOpenBridge } from './native-app/os-markdown-file-open-bridge'
 import { registerBotDeepLinkIpcBridge } from './bot-deep-link-ipc-bridge'
@@ -54,6 +55,7 @@ import { registerSessionTabIpcBridge } from './session-tabs/session-tab-ipc-brid
 import { registerSettingsAndSidebarIpcBridge } from '../app-commands/settings-sidebar-ipc-bridge'
 import { registerQuitAndStopAllSessionsIpcBridge } from './native-app/quit-and-stop-all-sessions-ipc-bridge'
 import { registerBackgroundWorkerPausedIpcBridge } from './native-app/background-worker-paused-ipc-bridge'
+import { registerAppRestartRequestIpcBridge } from './native-app/app-restart-request-ipc-bridge'
 import { registerTabLifecycleIpcBridge } from './session-tabs/tab-lifecycle-ipc-bridge'
 import { registerTerminalPresentationIpcBridge } from './terminal/terminal-presentation-ipc-bridge'
 import { registerTerminalTabMountIpcBridge } from './terminal/terminal-tab-mount-ipc-bridge'
@@ -182,6 +184,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   )
   registerSettingsAndSidebarIpcBridge(unsubs)
   registerQuitAndStopAllSessionsIpcBridge(unsubs)
+  registerAppRestartRequestIpcBridge(unsubs)
   registerBackgroundWorkerPausedIpcBridge(unsubs)
   registerOrcaProfileAuthIpcBridge(unsubs)
   registerPreflightWslRetryIpcBridge(unsubs)
@@ -229,6 +232,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerTabLifecycleIpcBridge(unsubs)
   registerRateLimitIpcBridge(unsubs)
   registerPluginViewIpcBridge(unsubs)
+  registerPluginLinkIpcBridge(unsubs)
   registerClaudeAccountSwitchIpcBridge(unsubs)
   registerAntigravityAccountSwitchIpcBridge(unsubs)
   const stopDirectSshStateBridge = registerDirectSshStateIpcBridge(unsubs)

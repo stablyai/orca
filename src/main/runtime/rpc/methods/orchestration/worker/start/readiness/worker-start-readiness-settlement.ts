@@ -1,3 +1,4 @@
+import { workerSelection } from '../../../../../../../../shared/orchestration/workers/worker-settings'
 import {
   AGENT_PROMPT_EFFECT_TIMEOUT_MS,
   ORCHESTRATION_WORKER_START_CLIENT_GRACE_MS
@@ -79,6 +80,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         prompt: args.carriedPromptDelivery
       }
     : await deliverWorkerDispatchPreamble({
+        configured: workerSelection(args.launchReceipt.effective),
         runtime,
         db,
         structuredSession,

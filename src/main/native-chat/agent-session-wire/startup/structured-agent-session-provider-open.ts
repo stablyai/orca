@@ -1,5 +1,6 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { structuredAgentSessionImmediatePermission } from '../options/structured-agent-session-launch-permission'
+import { canFirstStartAutoFallBack } from './structured-agent-session-refused-auto-fallback'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import {
@@ -108,7 +109,8 @@ async function openAndSettle(
       permissionMode: () => {
         const record = context.deps.store.getRecord(sessionId)
         return record ? structuredAgentSessionImmediatePermission(context.deps, record) : null
-      }
+      },
+      allowAutoFallback: canFirstStartAutoFallBack(context.deps, sessionId)
     }),
     signal
   )

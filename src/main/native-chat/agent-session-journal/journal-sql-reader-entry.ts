@@ -9,7 +9,7 @@ import { journalSqlFailure, journalSqlSourceFailure } from './journal-sql-failur
 import type { JournalSqlReaderRequest, JournalSqlReaderReply } from './journal-sql-reader-protocol'
 import { prepareJournalDomainImport, type JournalDomainImport } from './journal-domain-import'
 import { readJournalSqlDatabase } from './journal-sql-database-read'
-import { readJournalSqlPoint } from './journal-sql-point-read'
+import { readJournalSqlFindTexts, readJournalSqlPoint } from './journal-sql-point-read'
 import { readJournalDomainHistoryFrame } from './journal-domain-history-page'
 import { journalDomainImportState } from './journal-domain-import-rows'
 import * as LegacySource from './database/journal-legacy-source'
@@ -186,7 +186,18 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
         })
         break
       case 'point':
-        reply({ type: 'point', id, result: readJournalSqlPoint(db, operation.request) })
+        reply({
+          type: 'point',
+          id,
+          result:
+            operation.request.operation.kind === 'find-texts'
+              ? await readJournalSqlFindTexts(
+                  db,
+                  operation.request.sessionId,
+                  operation.request.operation
+                )
+              : readJournalSqlPoint(db, operation.request)
+        })
         break
       case 'database':
         reply({ type: 'database', id, result: readJournalSqlDatabase(db, operation.operation) })
