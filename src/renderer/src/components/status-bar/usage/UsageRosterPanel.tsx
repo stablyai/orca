@@ -66,8 +66,8 @@ export function UsageRow({
   const isCompact = mode === 'compact'
   // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
   const showDetails = hasUsage && !isCompact
-  const soonestReset = showDetails ? soonestResetLabel(sections, now, intlLocale, t) : null
   const blocked = showDetails ? getBlockedUsageWindows(p) : null
+  const soonestReset = showDetails ? soonestResetLabel(sections, now, intlLocale, t, blocked) : null
   const poolContext = showDetails
     ? {
         poolLabels: createPoolGroupLabelIndex(p.buckets ?? []),
