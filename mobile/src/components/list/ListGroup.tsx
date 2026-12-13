@@ -110,44 +110,33 @@ export function SectionHeader({
   variant = 'default'
 }: SectionHeaderProps) {
   const colors = useMobileColors()
-  const sectionHeaderStyles = useThemedStyles(sectionHeaderStylesSheet)
+  const s = useThemedStyles(sectionHeaderStylesSheet)
   const prominent = variant === 'prominent'
-  const titleStyle = prominent
-    ? [sectionHeaderStyles.title, sectionHeaderStyles.titleProminent]
-    : sectionHeaderStyles.title
-  const titleNode = clipMiddle ? (
-    <MiddleClippedText style={titleStyle}>{title}</MiddleClippedText>
-  ) : (
-    <Text style={titleStyle} numberOfLines={1}>
-      {title}
-    </Text>
-  )
+  const titleStyle = prominent ? s.lg : s.title
   const label = (
     <>
       {icon}
-      {count !== undefined ? (
-        <View style={sectionHeaderStyles.titleGroup}>
-          {titleNode}
-          <Text style={sectionHeaderStyles.count}>{count}</Text>
-        </View>
-      ) : (
-        titleNode
-      )}
-      <View style={sectionHeaderStyles.spacer} />
-      {typeof trailing === 'string' ? (
-        <Text style={sectionHeaderStyles.title}>{trailing}</Text>
-      ) : (
-        trailing
-      )}
+      <View style={s.pair}>
+        {clipMiddle ? (
+          <MiddleClippedText style={titleStyle}>{title}</MiddleClippedText>
+        ) : (
+          <Text style={titleStyle} numberOfLines={1}>
+            {title}
+          </Text>
+        )}
+        {count !== undefined ? <Text style={s.count}>{count}</Text> : null}
+      </View>
+      {typeof trailing === 'string' ? <Text style={s.title}>{trailing}</Text> : trailing}
     </>
   )
   if (onToggle === undefined) {
+    const labeled = accessibilityLabel !== undefined
     return (
-      <View style={[sectionHeaderStyles.header, first && sectionHeaderStyles.first]}>
+      <View style={[s.header, first && s.first]}>
         <View
-          style={sectionHeaderStyles.label}
-          accessible={accessibilityLabel !== undefined}
-          accessibilityRole={accessibilityLabel !== undefined ? 'header' : undefined}
+          style={s.label}
+          accessible={labeled}
+          accessibilityRole={labeled ? 'header' : undefined}
           accessibilityLabel={accessibilityLabel}
         >
           {label}
@@ -156,24 +145,17 @@ export function SectionHeader({
       </View>
     )
   }
+  const open = expanded === true
   // Toggle, action and chevron are siblings so a screen reader reaches the action; each fills the 44 pt band.
-  const band = [
-    sectionHeaderStyles.toggleBand,
-    prominent && sectionHeaderStyles.toggleBandProminent,
-    first && sectionHeaderStyles.first
-  ]
+  const band = [s.band, prominent && s.lgBand, first && s.first]
   return (
-    <View style={[sectionHeaderStyles.header, sectionHeaderStyles.toggleRow]}>
+    <View style={[s.header, s.row]}>
       <Pressable
         onPress={onToggle}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? title}
-        accessibilityState={{ expanded: expanded === true }}
-        style={({ pressed }) => [
-          sectionHeaderStyles.label,
-          ...band,
-          pressed && sectionHeaderStyles.pressed
-        ]}
+        accessibilityState={{ expanded: open }}
+        style={({ pressed }) => [s.label, ...band, pressed && s.pressed]}
       >
         {label}
       </Pressable>
@@ -182,9 +164,9 @@ export function SectionHeader({
         onPress={onToggle}
         accessible={false}
         importantForAccessibility="no-hide-descendants"
-        style={({ pressed }) => [...band, pressed && sectionHeaderStyles.pressed]}
+        style={({ pressed }) => [...band, pressed && s.pressed]}
       >
-        <DisclosureChevron expanded={expanded === true} collapsedDeg={-90} expandedDeg={0}>
+        <DisclosureChevron expanded={open} collapsedDeg={-90} expandedDeg={0}>
           <ChevronDown size={15} color={colors.textMuted} strokeWidth={2.2} />
         </DisclosureChevron>
       </Pressable>
