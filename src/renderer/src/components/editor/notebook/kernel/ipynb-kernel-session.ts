@@ -1,6 +1,7 @@
 // @protected-copy: notebook trust and kernel setup copy.
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import type {
   CreateVenvResult,
@@ -100,7 +101,7 @@ async function start(filePath: string, rootPath: string | null = null): Promise<
         ? await window.api.notebook.startKernel({ filePath, python: environment.path })
         : null
   } catch (error) {
-    result = { status: 'failed', detail: error instanceof Error ? error.message : String(error) }
+    result = { status: 'failed', detail: errorDetail(error) }
   }
   if (!isCurrentStart(filePath, startToken)) {
     return
@@ -221,7 +222,7 @@ function failSetup(filePath: string, detail: string): void {
 }
 
 function errorDetail(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return readIpcErrorDetail(error) ?? String(error)
 }
 
 export async function installIpykernel(filePath: string): Promise<void> {

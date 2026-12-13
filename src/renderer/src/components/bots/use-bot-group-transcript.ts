@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useReducer, useRef } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { BotRef } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
+import { botErrorText } from './bot-presentation'
 import { botGroupRoomConcerned } from '../../../../shared/bots/bot-change-scope'
 import {
   earlierBotGroupPage,
@@ -34,7 +35,12 @@ export function useBotGroupTranscript(
     let closed = false
     const readRoom: ReadRoom = (query) =>
       callBotGroupRpc(ref, 'bots.groups.read', { groupId, threadId, ...query })
-    earlier.current = earlierBotGroupPage(readRoom, apply, setError, () => !closed)
+    earlier.current = earlierBotGroupPage(
+      readRoom,
+      apply,
+      (error) => setError(botErrorText(error)),
+      () => !closed
+    )
     let request = 0
     const read = () => {
       const current = ++request
@@ -50,7 +56,7 @@ export function useBotGroupTranscript(
             setError(null)
           }
         })
-        .catch((error: unknown) => !closed && setError(String(error)))
+        .catch((error: unknown) => !closed && setError(botErrorText(error)))
     }
     read()
     const stopListening = onBotsChanged(
