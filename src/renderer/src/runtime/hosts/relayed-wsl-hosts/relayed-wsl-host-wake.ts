@@ -10,7 +10,10 @@ import {
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { refreshRelayedWslHostsFresh } from './relayed-wsl-host-catalog'
-import { relayedWslHostUnavailable } from '@/runtime/hosts/platform/relayed-wsl-host-platform-fact'
+import {
+  RELAYED_WSL_MACHINE_CONTACT_PENDING,
+  relayedWslHostUnavailable
+} from '@/runtime/hosts/platform/relayed-wsl-host-platform-fact'
 import {
   readRuntimeStatuses,
   runtimeHostStatusEntry
@@ -125,10 +128,9 @@ function noLongerWaking(listed: RelayedWslHostView): boolean {
   )
   // A check still in flight is not a drop: keep reading, as the platform fact keeps it pending.
   return contact.verdict === 'unverifiable'
-    ? !MACHINE_CONTACT_PENDING.has(contact.reason)
+    ? !RELAYED_WSL_MACHINE_CONTACT_PENDING.has(contact.reason)
     : contact.verdict !== 'live'
 }
-const MACHINE_CONTACT_PENDING = new Set(['checking', 'transport-connecting', 'never-asked'])
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)))

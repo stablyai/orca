@@ -3,7 +3,10 @@
 import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { relayedWslHostsSnapshot } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
-import { runtimeHostContactForEntry } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
+import {
+  runtimeHostContactForEntry,
+  type RuntimeHostContactUnverifiableReason
+} from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { translate } from '@/i18n/i18n'
 import {
@@ -13,6 +16,10 @@ import {
 import type { ExecutionHostPlatformFact } from './execution-host-platform-fact'
 
 type Withheld = Extract<ExecutionHostPlatformFact, { kind: 'withheld' }>
+
+/** A machine check still in flight: its relayed hosts' verdict waits rather than saying offline. */
+export const RELAYED_WSL_MACHINE_CONTACT_PENDING: ReadonlySet<RuntimeHostContactUnverifiableReason> =
+  new Set(['checking', 'transport-connecting', 'never-asked'])
 
 /** Why nothing can reach this relayed WSL host now; null when it can, or for any other host. */
 export function relayedWslHostUnavailable(
@@ -42,8 +49,7 @@ export function relayedWslHostUnavailable(
   )
   if (contact.verdict !== 'live') {
     const pending =
-      contact.verdict === 'unverifiable' &&
-      ['checking', 'transport-connecting', 'never-asked'].includes(contact.reason)
+      contact.verdict === 'unverifiable' && RELAYED_WSL_MACHINE_CONTACT_PENDING.has(contact.reason)
     const reason = translate(
       'auto.lib.executionHostFacts.relayedWslHostMachineOffline',
       'Orca on {{machine}} isn’t connected. Reconnect to it, then try again.',
