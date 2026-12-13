@@ -7,6 +7,7 @@ export type RecentlyClosedTabPosition = {
   tabBarIndex?: number
   groupId?: string
   groupIndex?: number
+  isPinned?: boolean
 }
 
 /** Share worktree position index across bulk closes; per-tab order/group rescans make close-all cubic. */
@@ -93,7 +94,8 @@ export function createRecentlyClosedTabPositionIndex(
         !group || (groupOrderMatchesTabBarByGroupId.get(group.id) ?? true)
       return {
         ...(tabBarIndex >= 0 && groupOrderMatchesTabBar ? { tabBarIndex } : {}),
-        ...(group && groupIndex >= 0 ? { groupId: group.id, groupIndex } : {})
+        ...(group && groupIndex >= 0 ? { groupId: group.id, groupIndex } : {}),
+        ...(unifiedTab?.isPinned ? { isPinned: true } : {})
       }
     }
   }
@@ -128,6 +130,7 @@ type RestoreState = Pick<
   | 'unifiedTabsByWorktree'
   | 'setTabBarOrder'
   | 'reorderUnifiedTabs'
+  | 'pinTab'
 > &
   Parameters<typeof recordLayoutApply>[0]
 
@@ -139,6 +142,10 @@ export function restoreRecentlyClosedTabPosition(
 ): void {
   if (!position) {
     return
+  }
+  // Why: pinning moves a tab to the end of the pinned run, so pin first and then put it back in place.
+  if (position.isPinned) {
+    pinReopenedTab(getState(), worktreeId, entityId, position.groupId)
   }
   restoreHere(getState, worktreeId, entityId, position)
   // Switch point: main moves the reopened tab to where the window shows it, wherever that came from.
@@ -188,6 +195,21 @@ function restoreHere(
         ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { layoutOwnerHandled: true } : {})
       }
     )
+  }
+}
+
+function pinReopenedTab(
+  state: RestoreState,
+  worktreeId: string,
+  entityId: string,
+  groupId: string | undefined
+): void {
+  const tab = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
+    (candidate) =>
+      candidate.entityId === entityId && (groupId === undefined || candidate.groupId === groupId)
+  )
+  if (tab && !tab.isPinned && typeof state.pinTab === 'function') {
+    state.pinTab(tab.id, { recordInteraction: false })
   }
 }
 
