@@ -1,5 +1,5 @@
 // Host RPC methods for Telegram one-tap Managed Bots setup, pasted tokens, privacy check, people lookup & disconnect.
-import { diagnosticsJson, resolveOrcaVersion } from '../../../connector-cloud/connector-diagnostics'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import {
   BotTelegramConnectToken,
@@ -42,6 +42,14 @@ const updateBot =
     ctx.runtime.bots.update(id, u)
 const pairingClient = (ctx: RpcContext) =>
   createTelegramPairingClient({ cloud: () => ctx.runtime.getConnectorCloud() })
+
+function resolveOrcaVersion(): string {
+  try {
+    return getAppEnvironment().getVersion() || process.env.npm_package_version || 'unknown'
+  } catch {
+    return process.env.npm_package_version ?? 'unknown'
+  }
+}
 
 const telegramRpc = createLocalConnectorRpc<RpcContext, TelegramHostService, TelegramBotCredential>(
   {
@@ -203,7 +211,7 @@ export const BOT_TELEGRAM_METHODS = [
           poller: h.getPollerDiagnostics(telegramBotId),
           orcaVersion: resolveOrcaVersion()
         })
-        return ok(diagnosticsJson(bundle))
+        return ok({ json: JSON.stringify(bundle, null, 2) })
       })
   })
 ] as const
