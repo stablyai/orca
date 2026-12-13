@@ -26,7 +26,11 @@ const WSL_CREDENTIAL_CHECK_TIMEOUT_MS = 8_000
 // exists before spawning agy's usage probe.
 const WSL_CREDENTIAL_CHECK_SCRIPT = [
   'cli="$HOME/.gemini/antigravity-cli"',
-  'if [ -e "$cli/antigravity-oauth-token-unified-session" ]; then test -e "$cli/antigravity-oauth-token-unified"; else test -e "$cli/antigravity-oauth-token"; fi'
+  'u=${AGY_UNIFIED_LOGIN:-}',
+  'u=${u#"${u%%[![:space:]]*}"}',
+  'u=${u%"${u##*[![:space:]]}"}',
+  'case "$u" in \'\'|1|[Tt][Rr][Uu][Ee]|[Oo][Nn]) unified=1 ;; *) unified=0 ;; esac',
+  'if [ "$unified" = 1 ] && [ -e "$cli/antigravity-oauth-token-unified-session" ]; then test -e "$cli/antigravity-oauth-token-unified"; else test -e "$cli/antigravity-oauth-token"; fi'
 ].join('\n')
 
 export type AntigravityCredentialPresenceCheck = (options: {

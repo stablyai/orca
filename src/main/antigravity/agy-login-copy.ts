@@ -132,7 +132,7 @@ export async function copyAgyLoginIntoAppDataDir(
         })
       : null
     if (slot === 'unreadable') {
-      return false
+      return 'pending'
     }
     const name = antigravityTokenFileForSlot(slot ?? 'legacy')
     const file = join(folder, name)

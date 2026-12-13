@@ -125,13 +125,13 @@ describe.skipIf(process.platform === 'win32')('which login slot agy reads', () =
   })
 
   it('checks the login file the WSL guest flag selects', async () => {
-    const check = () =>
+    const check = (env: Record<string, string> = {}) =>
       checkWslAntigravityUsageCredentials({
         distro: 'Ubuntu',
         wslLabel: 'WSL (Ubuntu)',
         now: () => 0,
         runWsl: async (spec): Promise<WslResult> => ({
-          code: spawnSync('sh', ['-c', spec.script ?? ''], { env: { HOME: home } }).status,
+          code: spawnSync('sh', ['-c', spec.script ?? ''], { env: { HOME: home, ...env } }).status,
           stdout: '',
           stderr: '',
           timedOut: false,
@@ -144,6 +144,12 @@ describe.skipIf(process.platform === 'win32')('which login slot agy reads', () =
 
     await write('antigravity-oauth-token-unified-session')
     expect(await check()).toBeNull()
+
+    // With AGY_UNIFIED_LOGIN=0 reaching WSL, agy uses legacy even while the flag file exists.
+    await rm(path.join(root(), 'antigravity-oauth-token-unified'))
+    await write('antigravity-oauth-token')
+    expect((await check())?.usageMetadata?.failureKind).toBe('missing-credentials')
+    expect(await check({ AGY_UNIFIED_LOGIN: '0' })).toBeNull()
   })
 })
 

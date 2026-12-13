@@ -179,6 +179,19 @@ describe.skipIf(process.platform !== 'linux')('antigravity WSL credential write'
     expect((await guest.backend.read())?.contents).toBe(NEW)
   })
 
+  it('rejects a cross-slot switch when agy rewrites the active source during staging', async () => {
+    const unified = JSON.stringify({ ...JSON.parse(NEW), unified: true })
+    const guest = await guestHome(OLD, {
+      mv: `"$real" "$@" || exit\nonce && agy\nexit 0`
+    })
+
+    const error = await guest.backend.write(unified, OLD).catch((caught: unknown) => caught)
+    expect(error).toMatchObject({ message: expect.stringMatching(/changed during selection/) })
+    expect(error).not.toMatchObject({ published: true })
+    expect(await readFile(guest.live, 'utf8')).toBe(AGY_LOGIN)
+    expect(await guest.files()).not.toContain('antigravity-oauth-token-unified-session')
+  })
+
   it('never brings back the old login after publishing', async () => {
     // agy signs out right after the publish, before the switch cleans up its aside copy.
     const guest = await guestHome(OLD, {

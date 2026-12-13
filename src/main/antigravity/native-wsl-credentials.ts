@@ -12,12 +12,15 @@ const CONFLICT =
 const CONFLICT_EXIT = 3
 
 // agy inside WSL always uses its file store (it detects WSL like isAntigravityFileStorageHost) and
-// reads the unified login only while its session flag exists. Scripts run without the guest
-// profile, so they pick the live file `$f` by the flag alone.
+// reads the unified login only while AGY_UNIFIED_LOGIN allows it and its session flag exists.
 const ACTIVE = `
 cli="$HOME/.gemini/antigravity-cli"
 flag="$cli/antigravity-oauth-token-unified-session"
-if [ -e "$flag" ]; then f="$cli/antigravity-oauth-token-unified"; else f="$cli/antigravity-oauth-token"; fi
+u=\${AGY_UNIFIED_LOGIN:-}
+u=\${u#"\${u%%[![:space:]]*}"}
+u=\${u%"\${u##*[![:space:]]}"}
+case "$u" in ''|1|[Tt][Rr][Uu][Ee]|[Oo][Nn]) unified=1 ;; *) unified=0 ;; esac
+if [ "$unified" = 1 ] && [ -e "$flag" ]; then f="$cli/antigravity-oauth-token-unified"; else f="$cli/antigravity-oauth-token"; fi
 `
 
 // Why: a guest killed between moving the login aside and linking the new one leaves no live
@@ -54,16 +57,22 @@ set -eu
 ${ACTIVE}
 digest() { sha256sum < "$1" | cut -d ' ' -f 1; }
 ${HEAL}
-current=-
-if [ -e "$f" ] || [ -L "$f" ]; then
-  if [ -L "$f" ] || [ ! -f "$f" ]; then exit ${CONFLICT_EXIT}; fi
-  current=$(digest "$f")
-fi
-[ "$current" = "$1" ] || exit ${CONFLICT_EXIT}
+expected=$1
+check_src() {
+  if [ "$unified" = 1 ] && [ -e "$flag" ]; then live="$cli/antigravity-oauth-token-unified"; else live="$cli/antigravity-oauth-token"; fi
+  [ "$live" = "$f" ] || exit ${CONFLICT_EXIT}
+  current=-
+  if [ -e "$f" ] || [ -L "$f" ]; then
+    if [ -L "$f" ] || [ ! -f "$f" ]; then exit ${CONFLICT_EXIT}; fi
+    current=$(digest "$f")
+  fi
+  [ "$current" = "$expected" ] || exit ${CONFLICT_EXIT}
+}
+check_src
 umask 077
 dir=$(dirname -- "$f")
 mkdir -p -- "$dir"
-if [ "$3" = unified ]; then dst="$cli/antigravity-oauth-token-unified"; else dst="$cli/antigravity-oauth-token"; fi
+if [ "$3" = unified ]; then [ "$unified" = 1 ] || exit 1; dst="$cli/antigravity-oauth-token-unified"; else dst="$cli/antigravity-oauth-token"; fi
 if [ "$dst" != "$f" ]; then
   # Why: agy reads only the flagged slot, so its file is replaced outright and the flag publishes it;
   # -T fails on a directory there instead of moving the login inside it.
@@ -74,6 +83,7 @@ if [ "$dst" != "$f" ]; then
   [ "$(digest "$tmp")" = "$2" ] || exit 1
   chmod 600 "$tmp"
   mv -fT -- "$tmp" "$dst"
+  check_src
   rm -f -- "$flag"
   if [ "$3" = unified ]; then : > "$flag"; fi
   exit 0

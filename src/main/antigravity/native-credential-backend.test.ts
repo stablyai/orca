@@ -136,6 +136,19 @@ describe.skipIf(process.platform === 'win32')('switching between agy login slots
     expect(existsSync(flag())).toBe(true)
   })
 
+  it('does not mark a definite flag removal failure as published', async () => {
+    await mkdir(flag())
+    await writeFile(unifiedFile(), unified('old'), { mode: 0o600 })
+
+    const error = await createAntigravityHostCredentialBackend(home)
+      .write(credential('new'), unified('old'))
+      .catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(Error)
+    expect(error).not.toMatchObject({ published: true })
+    expect(existsSync(flag())).toBe(true)
+  })
+
   it('never writes a unified login where AGY_UNIFIED_LOGIN turns unified sign-in off', async () => {
     vi.stubEnv('AGY_UNIFIED_LOGIN', '0')
 

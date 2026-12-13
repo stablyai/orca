@@ -58,16 +58,20 @@ describe('resolveActiveAntigravitySlot', () => {
     expect(await resolve(true, { AGY_UNIFIED_LOGIN: 'false' })).toBe('legacy')
   })
 
-  it('treats a missing path as legacy and any other stat failure as unreadable', async () => {
+  it('treats a missing path as legacy', async () => {
     await mkdir(join(home, '.gemini'), { recursive: true })
     await writeFile(appDataDir(), 'not a folder')
     expect(await resolve(true)).toBe('legacy')
-
-    await rm(appDataDir())
-    await mkdir(appDataDir())
-    await symlink(fileFlag(), fileFlag())
-    expect(await resolve(true)).toBe('unreadable')
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'treats any other stat failure as unreadable',
+    async () => {
+      await mkdir(appDataDir(), { recursive: true })
+      await symlink(fileFlag(), fileFlag())
+      expect(await resolve(true)).toBe('unreadable')
+    }
+  )
 })
 
 it('keeps sweepable temp names apart from the login files themselves', () => {

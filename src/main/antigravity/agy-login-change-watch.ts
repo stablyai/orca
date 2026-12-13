@@ -83,7 +83,7 @@ async function publishChanges(): Promise<void> {
   const at = generation
   // A flag an in-app sign-in moved is that sign-in's to count; nothing is read until it lets go.
   const slotMove = await unifiedFlag.readAgyUnifiedFlagChange()
-  if (slotMove === 'deferred') {
+  if (at !== generation || slotMove === 'deferred') {
     return
   }
   const stores = [...pending.values()]

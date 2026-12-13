@@ -107,6 +107,14 @@ describe('antigravity per-chat session store', () => {
     expect(await readFile(join(slotDir, 'antigravity-oauth-token'), 'utf8')).toBe(
       '{"account":"legacy"}'
     )
+
+    // An unreadable flag blocks launch rather than keeping the prior slot's login copy.
+    if (process.platform !== 'win32') {
+      const brokenFlag = join(canonical, 'antigravity-oauth-token-unified-session')
+      await symlink(brokenFlag, brokenFlag)
+      await expect(prepare()).rejects.toThrow('switching accounts')
+      await rm(brokenFlag)
+    }
   })
 
   it('strips a closed slot holding only a unified login down to its conversations', async () => {

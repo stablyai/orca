@@ -149,7 +149,8 @@ export async function readAgyUnifiedFlagChange(): Promise<
   }
 }
 
-/** Records the slot an in-app sign-in left agy on, so the watch doesn't report it again. */
+/** Records the slot an in-app sign-in left agy on and restores keyring masking so a stale
+ *  fallback file behind the new native login is not taken as the baseline. */
 export async function syncAgyUnifiedFlagSlot(): Promise<void> {
   keyringSlot = undefined
   const at = watcher
@@ -157,8 +158,13 @@ export async function syncAgyUnifiedFlagSlot(): Promise<void> {
     return
   }
   const slot = await activeSlot()
-  if (watcher === at) {
-    seenSlot = slot
+  if (watcher !== at) {
+    return
+  }
+  seenSlot = slot
+  const login = await confirmSlotLogin(slot, undefined)
+  if ((login === 'unreadable' || login === 'present') && watcher === at && seenSlot === slot) {
+    keyringSlot = slot
   }
 }
 

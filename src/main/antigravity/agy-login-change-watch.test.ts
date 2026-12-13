@@ -868,6 +868,12 @@ it.each(['linux', 'win32'] as const)(
     await watches[0]!.ready
     await signInMovingFlag(0, revisions)
 
+    // Restoring keyring masking on in-app sync keeps deleting the stale fallback file from signing out.
+    await rm(unifiedFile())
+    expect((await reconcileAgyDirectLoginFromDisk()).changed).toBe(false)
+    expect(revisions().slice(0, 2)).toEqual([1, 2])
+    await writePrivateToken(unifiedFile(), loginC())
+
     // The sign-out to the empty legacy item is read only after the re-read the sign-in left.
     const invalidation = antigravityChatSignIn.get().value.invalidation ?? 0
     await rm(desktopFlag())

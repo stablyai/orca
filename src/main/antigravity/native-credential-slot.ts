@@ -192,10 +192,12 @@ export async function writeSlottedAntigravityCredential(input: {
     throw unpublished(error)
   }
   input.beforeWrite?.()
+  // Both flag writes (`rename`) and removals (`rm` without `recursive`) fail atomically without
+  // flipping the active slot, so only post-flip readback errors are marked published.
+  await (target === 'unified'
+    ? writeUnifiedSessionFlag(input.flagPath)
+    : removeUnifiedSessionFlag(input.flagPath))
   try {
-    await (target === 'unified'
-      ? writeUnifiedSessionFlag(input.flagPath)
-      : removeUnifiedSessionFlag(input.flagPath))
     if ((await input.readActive())?.contents !== contents) {
       throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
     }
