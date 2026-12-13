@@ -3,7 +3,7 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useSortable } from '@dnd-kit/sortable'
-import { Input } from '@/components/ui/input'
+import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import { basename } from '@/lib/path'
 import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-labels'
@@ -26,12 +26,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 import { EditorFileTabStatusSlot } from './EditorFileTabCloseButton'
-import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activation'
+import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { editorTabDocumentFolderAccess } from '@/lib/files/access/local-file-access'
 import { useTabCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { EditorFileTabIcon, TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import type { EditorFileTabProps } from './editor-file-tab-props'
+import { appStoreActions } from '@/store/actions'
 
 export default function EditorFileTab({
   file,
@@ -90,7 +91,7 @@ export default function EditorFileTab({
     mode: file.mode,
     diffSource: file.diffSource
   })
-  const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
+  const openMarkdownPreview = appStoreActions.openMarkdownPreview
   // Why: the stored flag outlives the setting (sessions persist it, other windows change it), so preview-ness is derived, never reconciled.
   const isPreviewTab = useAppStore(
     (s) => file.isPreview === true && s.settings?.editorPreviewTabsEnabled !== false
@@ -200,7 +201,7 @@ export default function EditorFileTab({
   }, [menuOpen])
 
   const dragListeners = isRenaming ? undefined : listeners
-  const { onPointerDown, retirePendingActivation } = useTabStripPointerActivation({
+  const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
     onActivate,
     disabled: isRenaming
   })
@@ -217,6 +218,7 @@ export default function EditorFileTab({
       {...dragListeners}
       className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
       style={tabStatusVariables}
+      onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         onPointerDown(
           e,
@@ -248,18 +250,14 @@ export default function EditorFileTab({
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
       <span className="mr-1 flex min-w-0 flex-1 items-baseline gap-1">
         {isRenaming ? (
-          <Input
+          <TabRenameInput
             ref={setRenameInputElement}
-            density="compact"
-            data-tab-rename-input="true"
             aria-label={t(
               'auto.components.tab.bar.EditorFileTab.3da7445c84',
               'Rename file {{value0}}',
               { value0: basename(file.filePath) }
             )}
             defaultValue={basename(file.filePath)}
-            className="mr-1 min-w-0 flex-1"
-            spellCheck={false}
             onPointerDown={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}

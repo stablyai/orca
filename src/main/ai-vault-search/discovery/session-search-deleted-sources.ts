@@ -188,16 +188,16 @@ async function proveSource(
   return { verdict: 'unverifiable', reason: `${root} could not be listed.` }
 }
 
-/** Prove container availability first; only a full enumeration can establish an entry’s absence. */
+/** A pass without an enumeration keeps entries of a present container; only a full one proves absence. */
 function proveSyntheticSource(
   synthetic: SessionSearchSyntheticSource,
   containerProof: SessionSearchSourceVerdict,
   enumerated?: ReadonlyMap<string, ReadonlySet<string>>
 ): SessionSearchSourceVerdict {
-  if (containerProof.verdict !== 'present') {
+  if (containerProof.verdict !== 'present' || !enumerated) {
     return containerProof
   }
-  const ids = enumerated?.get(synthetic.container)
+  const ids = enumerated.get(synthetic.container)
   // Unknown foreign schemas can enumerate empty; require nonempty evidence unless Orca owns the schema.
   if (!ids || (ids.size === 0 && !synthetic.allowsEmptyEnumeration)) {
     return {

@@ -1,4 +1,5 @@
 import type { LoadedMcpConfigInspection } from '../../../../runtime/mcp/configuration/mcp-config-inspection'
+import { formatMcpConfigError, formatMcpServerIssue } from './mcp-inspection-error-copy'
 import { AlertCircle, CheckCircle2 } from 'lucide-react'
 
 import { Button } from '../../../ui/button'
@@ -43,17 +44,22 @@ function serverDetailLabel(
   server: LoadedMcpConfigInspection['servers'][number],
   t: Translate = translate
 ): string {
+  const issue = formatMcpServerIssue(server, t)
+  if (issue) {
+    return issue
+  }
   if (server.transport === 'http') {
     return server.url ?? t('settings.mcp.httpServer', 'HTTP server')
   }
   if (server.transport === 'stdio') {
     return server.command ?? t('settings.mcp.stdioServer', 'stdio server')
   }
-  return server.issue ?? t('settings.mcp.invalidServer', 'Invalid server')
+  return t('settings.mcp.invalidServer', 'Invalid server')
 }
 
 export function McpConfigFileRow({ config, onOpen }: McpConfigFileRowProps): React.JSX.Element {
   const t = useTranslate()
+  const configError = config.readError ?? formatMcpConfigError(config, t)
   return (
     <div data-settings-row="" className="space-y-2 py-3">
       <div className="flex items-center gap-2">
@@ -88,9 +94,7 @@ export function McpConfigFileRow({ config, onOpen }: McpConfigFileRowProps): Rea
         ) : null}
       </div>
 
-      {config.error || config.readError ? (
-        <p className="pl-5 text-xs text-destructive">{config.readError ?? config.error}</p>
-      ) : null}
+      {configError ? <p className="pl-5 text-xs text-destructive">{configError}</p> : null}
 
       {config.servers.length > 0 ? (
         <div className="grid gap-1.5 pl-5">

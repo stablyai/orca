@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY } from '../../shared/google/google-connect-types'
 import type { HandlerContext } from '../dispatch/dispatch'
@@ -7,6 +7,14 @@ import { formatGoogleStatus } from './google-status-format'
 
 // google.bot.set's params on a host from before account choice (v1.4.273): a list is dropped.
 const OlderHostParams = z.object({ botId: z.string(), on: z.boolean() })
+
+// Hints name the invoked CLI; pin the default name.
+beforeEach(() => {
+  vi.stubEnv('ORCA_CLI_COMMAND', 'orca')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 function run(
   flags: Record<string, string | boolean>,

@@ -1,24 +1,14 @@
-import { AlertTriangle, Loader2, Plus, X } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { Button } from '../../../ui/button'
-import { Label } from '../../../ui/label'
 import { OpenAIIcon } from '../../../status-bar/accounts/provider-icons'
-import { CodexLoginLinkNotice } from './CodexLoginLinkNotice'
-import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { ACCOUNTS_SECTION_IDS, getAccountsCodexSearchEntries } from '../accounts-search'
 import { renderCodexSystemDefaultButton } from './accounts-pane-codex-system-default'
 import { AccountCardPlaceholder } from '../account-card'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { renderCodexAccountRow } from './accounts-pane-codex-account-row'
-import { signInCodexAccountOnHost } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
-import { HostAccountSignInPrompt } from '../sign-in/HostAccountSignInPrompt'
-import {
-  accountAdditionShownInPrompt,
-  cancelAccountAddition,
-  trackAccountAddition
-} from '../sign-in/account-add-cancel-target'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { AccountProvider, useAccountFilter } from '../account-provider'
+import { AccountRosterStatus } from '../account-roster-status'
+import { managedProviderSummary } from '../managed-provider-summary'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { getCodexAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
 import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
@@ -30,6 +20,38 @@ export function renderCodexAccountsSection(
   t: Translate = translate,
   intlLocale?: string
 ): React.JSX.Element {
+  return <CodexAccounts key="codex-accounts" model={model} t={t} intlLocale={intlLocale} />
+}
+
+function CodexAccounts({
+  model,
+  t,
+  intlLocale
+}: {
+  model: AccountsPaneSectionModel
+  t: Translate
+  intlLocale?: string
+}) {
+  const name = 'Codex'
+  const { query, match } = useAccountFilter(name)
+  const summary = managedProviderSummary(model, 'codex', t)
+  const searchText = (account: AccountsPaneSectionModel['visibleCodexAccounts'][number]) => {
+    const plan = getObservedCodexAccountPlan(
+      model.codexAccountUsage,
+      account,
+      getProviderAccountRuntime(account)
+    )
+    return [
+      account.email,
+      account.displayName,
+      account.workspaceLabel,
+      account.id,
+      plan,
+      getCodexAccountRuntimeLabel(account, accountRuntime.label)
+    ]
+      .filter(Boolean)
+      .join(' ')
+  }
   const {
     accountRuntime,
     accountRuntimeSentenceLabel,
@@ -40,190 +62,100 @@ export function renderCodexAccountsSection(
     codexConfigSync,
     codexConfigSyncWarning,
     isRemoteAccountScope,
-    remoteAccountScopeNotice,
-    runCodexAccountAction,
     accountOwner,
     systemCodexMissingSignIn,
     visibleCodexAccounts,
     wslCapabilitiesLoading
   } = model
+  const systemLabel = t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
+  const showSystem = match(
+    systemLabel,
+    model.systemCodexIdentity?.email,
+    model.systemCodexIdentity?.workspaceLabel
+  )
   return (
-    <div key="codex-accounts" id={ACCOUNTS_SECTION_IDS.codex} className="scroll-mt-6">
-      <SettingsGroup
-        title={
-          <span className="flex items-center gap-2">
-            <OpenAIIcon size={16} />
-            {t('auto.components.settings.AccountsPane.ef91cfa06b', 'Codex')}
-          </span>
-        }
-        description={
-          <>
-            <span className="block">
-              {t(
-                'auto.components.settings.AccountsPane.cedfab35ab',
-                'Optional. Orca can use your normal Codex login; add accounts only if you want quick switching in Orca.'
-              )}
-            </span>
-            <span className="block">
-              {isRemoteAccountScope
+    <AccountProvider
+      id="accounts-codex"
+      name={name}
+      count={summary.count}
+      current={summary.current}
+      limits={summary.limits}
+      matches={showSystem}
+      matchedCount={
+        query
+          ? visibleCodexAccounts.filter((account) => match(searchText(account))).length
+          : undefined
+      }
+      title={
+        <span className="flex items-center gap-2">
+          <OpenAIIcon size={16} />
+          {t('auto.components.settings.AccountsPane.ef91cfa06b', 'Codex')}
+        </span>
+      }
+    >
+      <div
+        data-settings-search-title={t(
+          'auto.components.settings.AccountsPane.bd16d363ed',
+          'Codex accounts'
+        )}
+        className="@container"
+      >
+        {activeCodexAuthWarning ? (
+          <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+            <span>
+              {systemCodexMissingSignIn
                 ? t(
-                    'auto.components.settings.AccountsPane.remoteScopeAuthContext',
-                    'Each account keeps its own sign-in context on {{value0}}.',
+                    'auto.components.settings.AccountsPane.codexSystemDefaultNeedsSignIn',
+                    'No Codex sign-in was found for {{value0}}.',
                     { value0: accountRuntimeSentenceLabel }
                   )
-                : t(
-                    'auto.components.settings.AccountsPane.340d6f7a85',
-                    'Each account keeps its own local sign-in context in Orca. Account auth stays on this device.'
-                  )}
-            </span>
-          </>
-        }
-      >
-        <SearchableSetting
-          title={t('auto.components.settings.AccountsPane.bd16d363ed', 'Codex accounts')}
-          description={t(
-            'auto.components.settings.AccountsPane.d0d53b7eb0',
-            'Manage which Codex account Orca uses for live rate limit fetching.'
-          )}
-          // Index every nested Codex control here so searches cannot render a matching header with an empty body.
-          keywords={getAccountsCodexSearchEntries().flatMap((entry) => [
-            entry.title,
-            entry.description ?? '',
-            ...(entry.keywords ?? [])
-          ])}
-          className="space-y-3 py-3"
-        >
-          {/* Keep a stable anchor for status-bar account-switcher deep links. */}
-          {activeCodexAuthWarning ? (
-            <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-              <span>
-                {systemCodexMissingSignIn
+                : activeCodexAccountId
                   ? t(
-                      'auto.components.settings.AccountsPane.codexSystemDefaultNeedsSignIn',
-                      'No Codex sign-in was found for {{value0}}.',
-                      { value0: accountRuntimeSentenceLabel }
-                    )
-                  : activeCodexAccountId
-                    ? t(
-                        'auto.components.settings.AccountsPane.75ca9b718e',
-                        'Codex reported that the active account needs a fresh sign-in. Re-authenticate it before starting new Codex sessions.'
-                      )
-                    : t(
-                        'auto.components.settings.AccountsPane.e4a28e8894',
-                        'Codex reported that the {{value0}} login needs a fresh sign-in. Sign in again before starting new Codex sessions.',
-                        { value0: accountRuntimeSentenceLabel }
-                      )}
-              </span>
-            </div>
-          ) : null}
-          {codexConfigSyncWarning ? (
-            <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-              <span>
-                {codexConfigSyncWarning === 'managed-home-unavailable'
-                  ? t(
-                      'auto.components.settings.AccountsPane.codexConfigSyncManagedHomeUnavailable',
-                      'Orca could not read this account’s Codex files just now, so settings may not be syncing. This usually clears on its own — antivirus or a backup tool briefly locks them.'
-                    )
-                  : codexConfigSyncWarning === 'missing-source'
-                    ? t(
-                        'auto.components.settings.AccountsPane.codexConfigSyncMissingSource',
-                        'Codex is still using the settings it last synced because {{value0}} is missing. Restore that file to resume syncing.',
-                        { value0: codexConfigSync?.systemConfigPath ?? '' }
-                      )
-                    : codexConfigSyncWarning === 'blank-source'
-                      ? t(
-                          'auto.components.settings.AccountsPane.codexConfigSyncBlankSource',
-                          'Codex is still using the settings it last synced because {{value0}} is empty. That is expected while a synced folder finishes downloading.',
-                          { value0: codexConfigSync?.systemConfigPath ?? '' }
-                        )
-                      : t(
-                          'auto.components.settings.AccountsPane.codexConfigSyncUnreadableSource',
-                          "Codex is still using the settings it last synced because {{value0}} could not be read. Check that file's permissions.",
-                          { value0: codexConfigSync?.systemConfigPath ?? '' }
-                        )}
-              </span>
-            </div>
-          ) : null}
-          <div className="flex items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <Label>{t('auto.components.settings.AccountsPane.94d351af4a', 'Accounts')}</Label>
-              <p className="text-xs text-muted-foreground">
-                {isRemoteAccountScope
-                  ? t(
-                      'accounts.remoteScopeAccountsAddHere',
-                      'Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser.',
-                      { value0: accountRuntimeSentenceLabel }
+                      'auto.components.settings.AccountsPane.75ca9b718e',
+                      'Codex reported that the active account needs a fresh sign-in. Re-authenticate it before starting new Codex sessions.'
                     )
                   : t(
-                      'auto.components.settings.AccountsPane.c0a52abfc5',
-                      'Showing accounts for {{value0}}. New accounts are added there.',
+                      'auto.components.settings.AccountsPane.e4a28e8894',
+                      'Sign in to Codex again on {{value0}} before starting new sessions.',
                       { value0: accountRuntimeSentenceLabel }
                     )}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Button
-                variant="outline"
-                size="xs"
-                onClick={() =>
-                  void runCodexAccountAction('adding', () =>
-                    trackAccountAddition('codex', accountOwner, () =>
-                      // Run remote login on the account owner rather than this device.
-                      accountOwner.kind === 'environment'
-                        ? signInCodexAccountOnHost(accountOwner)
-                        : window.api.codexAccounts.add({
-                            runtime: accountRuntime.runtime,
-                            wslDistro: accountRuntime.wslDistro
-                          })
-                    )
-                  )
-                }
-                disabled={
-                  codexAction !== 'idle' || wslCapabilitiesLoading || accountRuntimeUnavailable
-                }
-                className="gap-1.5"
-              >
-                {codexAction === 'adding' ? (
-                  <Loader2 className="size-3 animate-spin" />
-                ) : (
-                  <Plus className="size-3" />
-                )}
-                {t('auto.components.settings.AccountsPane.7e9977b560', 'Add account')}
-              </Button>
-              {/* Follow the running addition; hide Cancel only when its server prompt already offers it. */}
-              {codexAction === 'adding' && !accountAdditionShownInPrompt('codex', accountOwner) ? (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() =>
-                    void cancelAccountAddition('codex', () =>
-                      window.api.codexAccounts.cancelPendingLogin()
-                    )
-                  }
-                  className="gap-1.5"
-                >
-                  <X />
-                  {t('auto.components.settings.AccountsPane.dbb9626ed1', 'Cancel')}
-                </Button>
-              ) : null}
-            </div>
+            </span>
           </div>
-          {remoteAccountScopeNotice}
-          {/* Local login links cannot describe the selected server’s sign-in. */}
-          {isRemoteAccountScope ? (
-            <HostAccountSignInPrompt
-              owner={accountOwner}
-              provider="codex"
-              hostLabel={accountRuntimeSentenceLabel}
-            />
-          ) : (
-            <CodexLoginLinkNotice />
-          )}
-
-          <div className="space-y-2">
-            {renderCodexSystemDefaultButton(model, t)}
+        ) : null}
+        {codexConfigSyncWarning ? (
+          <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+            <span>
+              {codexConfigSyncWarning === 'managed-home-unavailable'
+                ? t(
+                    'auto.components.settings.AccountsPane.codexConfigSyncManagedHomeUnavailable',
+                    'Orca could not read this account’s Codex files just now, so settings may not be syncing. This usually clears on its own — antivirus or a backup tool briefly locks them.'
+                  )
+                : codexConfigSyncWarning === 'missing-source'
+                  ? t(
+                      'auto.components.settings.AccountsPane.codexConfigSyncMissingSource',
+                      'Codex is still using the settings it last synced because {{value0}} is missing. Restore that file to resume syncing.',
+                      { value0: codexConfigSync?.systemConfigPath ?? '' }
+                    )
+                  : codexConfigSyncWarning === 'blank-source'
+                    ? t(
+                        'auto.components.settings.AccountsPane.codexConfigSyncBlankSource',
+                        'Codex is still using the settings it last synced because {{value0}} is empty. That is expected while a synced folder finishes downloading.',
+                        { value0: codexConfigSync?.systemConfigPath ?? '' }
+                      )
+                    : t(
+                        'auto.components.settings.AccountsPane.codexConfigSyncUnreadableSource',
+                        "Codex is still using the settings it last synced because {{value0}} could not be read. Check that file's permissions.",
+                        { value0: codexConfigSync?.systemConfigPath ?? '' }
+                      )}
+            </span>
+          </div>
+        ) : null}
+        {!summary.loaded ? (
+          <AccountRosterStatus model={model} />
+        ) : (
+          <>
             <SavedAccountList
               {...orderedAccountList(
                 model.accountOrder,
@@ -234,23 +166,7 @@ export function renderCodexAccountsSection(
               )}
               resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
               t={t}
-              getSearchText={(account) => {
-                const plan = getObservedCodexAccountPlan(
-                  model.codexAccountUsage,
-                  account,
-                  getProviderAccountRuntime(account)
-                )
-                return [
-                  account.email,
-                  account.displayName,
-                  account.workspaceLabel,
-                  account.id,
-                  plan,
-                  getCodexAccountRuntimeLabel(account, accountRuntime.label)
-                ]
-                  .filter(Boolean)
-                  .join(' ')
-              }}
+              getSearchText={searchText}
               emptyState={
                 <AccountCardPlaceholder>
                   {isRemoteAccountScope
@@ -270,9 +186,10 @@ export function renderCodexAccountsSection(
                 renderCodexAccountRow(account, model, t, intlLocale, handle)
               }
             />
-          </div>
-        </SearchableSetting>
-      </SettingsGroup>
-    </div>
+            {showSystem && renderCodexSystemDefaultButton(model, t)}
+          </>
+        )}
+      </div>
+    </AccountProvider>
   )
 }

@@ -51,6 +51,14 @@ export type PtyProviderBufferSnapshot = {
   terminalOwner?: TerminalOwner
 }
 
+export type PtyHistorySeed = {
+  data: string
+  scrollbackAnsi?: string
+  alternateScreen?: boolean
+  cols: number
+  rows: number
+}
+
 export type PtySpawnOptions = {
   cols: number
   rows: number
@@ -61,6 +69,8 @@ export type PtySpawnOptions = {
   envToDelete?: string[]
   /** Main-validated home provenance for an automatic Codex session resume. */
   codexHomePathOverride?: { value: string | null }
+  /** In-process local spawn handoff: spawn assembly already ran Antigravity terminal preparation. */
+  antigravityAccountPrepared?: true
   command?: string
   /** Pane text shown before a fresh startup command, written by the host that spawns its shell. */
   startupNotice?: string
@@ -78,6 +88,8 @@ export type PtySpawnOptions = {
   sessionId?: string
   /** Freshly minted session only; attaching a live PTY must not authorize daemon replacement. */
   isNewSession?: boolean
+  /** In-memory terminal buffer carried across an in-place restart to seed the new session. */
+  historySeed?: PtyHistorySeed
   /** Host setting forwarded additively to the process owner; old owners ignore it. */
   historyIsolationEnabled?: boolean
   /** SSH only: workspace the relay pre-trusts for `launchAgent` before spawning; old relays ignore it. */
@@ -217,6 +229,8 @@ export type IPtyProvider = {
   setLaunchNote?: (id: string, change: DaemonLaunchNoteChange) => void
   serialize(ids: string[]): Promise<string>
   revive(state: string): Promise<void>
+  /** Positive WSL launch evidence for the current PTY owner, without querying the host. */
+  hasProvenWslPty?(id: string, expectedIncarnationId?: string): boolean
   listProcesses(opts?: {
     deadlineMs?: number
     includeForegroundProcessEvidence?: boolean

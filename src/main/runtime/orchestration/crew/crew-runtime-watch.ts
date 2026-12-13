@@ -1,6 +1,5 @@
 import type { OrchestrationCompatibilityTerminalAuthority } from '../terminal-authority/orchestration-compatibility-authority'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { mainTerminalSourceInputs } from '../../terminal/surface/pty-pane-query'
 import { runtimeLayoutLoadContext } from '../../terminal/surface/workspace-layout-projection'
 import type {
@@ -96,12 +95,10 @@ export function watchCrewRuntimeSources(
         : mainTerminalSourceInputs(session, context)
     }
   }
-  const topologyByHost = new Map(
-    ORCA_LAYOUT_OWNER_IS_MAIN ? hostIds().map((id) => [id, topology(id)]) : []
-  )
+  const topologyByHost = new Map(hostIds().map((id) => [id, topology(id)]))
   const written = new Set<HostId>()
   const compareSession = (id: HostId) => {
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    {
       const previous = topologyByHost.get(id)
       const next = topology(id)
       topologyByHost.set(id, next)

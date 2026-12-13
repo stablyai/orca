@@ -1,5 +1,6 @@
 /** Extracts redacted tool, detail, reason, and wrap/clipping signals from an Antigravity prompt body. */
 import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
   buildSoftWrappedLogicalLines,
   replaceWrappedDispatchCapabilities
@@ -134,11 +135,7 @@ export function extractAntigravityPromptContext(
   const rawDetail = detailLines.join('\n').trim()
   const truncatedChars = rawDetail.length > SUMMARY_DETAIL_MAX_CHARS
   const boundedDetail =
-    rawDetail.length === 0
-      ? null
-      : truncatedChars
-        ? `${rawDetail.slice(0, SUMMARY_DETAIL_MAX_CHARS)}\u2026`
-        : rawDetail
+    rawDetail.length === 0 ? null : ellipsizeCodeUnits(rawDetail, SUMMARY_DETAIL_MAX_CHARS)
   const detail = boundedDetail && clippedStart ? `\u2026\n${boundedDetail}` : boundedDetail
   const startUnsure = openingIndex !== -1 || !hasVerifiedOpening || truncatedChars || wrapped
   return {

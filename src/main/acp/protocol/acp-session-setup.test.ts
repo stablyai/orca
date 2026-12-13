@@ -7,7 +7,10 @@ import {
   type McpServer
 } from '../generated/acp-protocol.generated'
 import { AcpAgentError } from '../transport/acp-errors'
-import { setupAcpSession } from './acp-session-setup'
+import { ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED } from '../../../shared/agent-accounts/antigravity/antigravity-launch-messages'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
+import { providerStartupFailureFact } from '../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
+import { acpSessionAuthOptions, setupAcpSession } from './acp-session-setup'
 
 const INITIALIZED: InitializeResponse = {
   protocolVersion: ACP_PROTOCOL_VERSION,
@@ -68,6 +71,28 @@ it('refuses before opening a session when the required auth method is not advert
   expect(calls).toEqual([])
 })
 
+it('says an unadvertised Antigravity account type word for word', async () => {
+  const error = await setupAcpSession(
+    INITIALIZED,
+    {
+      cwd: '/workspace',
+      mcpServers: [],
+      ...acpSessionAuthOptions(
+        ANTIGRAVITY_LAUNCH_SPEC,
+        INITIALIZED,
+        {},
+        { method: 'agent-platform' }
+      )
+    },
+    async (_method, _params, schema) => schema.parse({})
+  ).catch((failure: unknown) => failure)
+  // Clients translate these Details by exact match.
+  expect(providerStartupFailureFact(error).detail).toEqual({
+    text: ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED,
+    audience: 'person'
+  })
+})
+
 it('never falls back to session/load when session/resume fails even if loadSession is advertised', async () => {
   const calls: string[] = []
   const resumeError = new AcpAgentError(
@@ -121,4 +146,63 @@ it('opens a session with only the MCP transports the agent advertises', async ()
   expect(await open({})).toEqual(['figma'])
   expect(await open({}, 'conv-1')).toEqual(['figma'])
   expect(await open({ http: true })).toEqual(['orca', 'figma'])
+})
+
+it('forwards additionalDirectories on new, load, and resume only when advertised', async () => {
+  const send = async (
+    advertised: boolean,
+    opts: { sessionId?: string; resumePreference?: 'load' | 'resume' } = {}
+  ): Promise<{ method: string; additionalDirectories: unknown }> => {
+    let sent: { method: string; additionalDirectories: unknown } = {
+      method: '',
+      additionalDirectories: undefined
+    }
+    await setupAcpSession(
+      {
+        ...INITIALIZED,
+        agentCapabilities: {
+          ...INITIALIZED.agentCapabilities,
+          sessionCapabilities: {
+            ...INITIALIZED.agentCapabilities?.sessionCapabilities,
+            ...(advertised ? { additionalDirectories: {} } : {})
+          }
+        }
+      },
+      {
+        cwd: '/workspace',
+        additionalDirectories: ['/orca/chat-scratch/abc'],
+        mcpServers: [],
+        ...opts
+      },
+      async (method, params, schema) => {
+        sent = {
+          method,
+          additionalDirectories:
+            typeof params === 'object' && params !== null && 'additionalDirectories' in params
+              ? params.additionalDirectories
+              : undefined
+        }
+        return schema.parse({ sessionId: 'sess-1' })
+      }
+    )
+    return sent
+  }
+
+  expect(await send(false)).toEqual({ method: 'session/new', additionalDirectories: undefined })
+  expect(await send(false, { sessionId: 'conv-1', resumePreference: 'resume' })).toEqual({
+    method: 'session/resume',
+    additionalDirectories: undefined
+  })
+  expect(await send(true)).toEqual({
+    method: 'session/new',
+    additionalDirectories: ['/orca/chat-scratch/abc']
+  })
+  expect(await send(true, { sessionId: 'conv-1', resumePreference: 'load' })).toEqual({
+    method: 'session/load',
+    additionalDirectories: ['/orca/chat-scratch/abc']
+  })
+  expect(await send(true, { sessionId: 'conv-1', resumePreference: 'resume' })).toEqual({
+    method: 'session/resume',
+    additionalDirectories: ['/orca/chat-scratch/abc']
+  })
 })

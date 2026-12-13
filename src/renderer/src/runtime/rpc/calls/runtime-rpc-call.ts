@@ -8,13 +8,25 @@ import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-
 import { createRuntimeRpcAbortError } from './abortable-runtime-environment-call'
 import { callRuntimeEnvironmentWithRevision } from './runtime-rpc-environment-call'
 import { RuntimeRpcCallError } from './runtime-rpc-result'
-import { hasRecentUserGestureFor, isBackgroundRuntimeCall } from './runtime-rpc-background-read'
+import {
+  hasRecentUserGestureFor,
+  isBackgroundRuntimeCall,
+  isRelayedHostCatchUpRead
+} from './runtime-rpc-background-read'
 import { captureRuntimeEnvironmentRequestRevision } from '../environment-revisions/runtime-environment-revision'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { ensureRuntimeEnvironmentCompatible } from '../compatibility/runtime-compatibility-probe'
+import { clearRuntimeCompatibilityCache } from '../compatibility/runtime-compatibility-cache'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import {
+  relistRelayedWslHostAfterRefusal,
+  relistRelayedWslHostAfterWake
+} from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 
 type RuntimeRpcCallOptions = {
   timeoutMs?: number
+  /** Reply budget once the host is reachable; timeoutMs still bounds compatibility and connect. */
+  responseTimeoutMs?: number
   suppressFeatureInteraction?: boolean
   reuseRecentCompatibilityFailure?: boolean
   skipCompatibilityCheck?: boolean
@@ -105,14 +117,92 @@ export async function callRuntimeRpcResponse<TResult>(
   params?: unknown,
   options: RuntimeRpcCallOptions = {}
 ): Promise<RuntimeRpcSuccess<TResult>> {
+  // Captured before any await: whether a person asked for it decides what it may wake.
+  const person = options.wake ?? isPersonCall(target, params, options)
+  try {
+    const response = await callRuntimeRpcResponseOnce<TResult>(target, method, params, {
+      ...options,
+      wake: person
+    })
+    // Only a person's call follows a host awake: an automatic one that reached an idle host must
+    // not set its streams and catalog reads to keep it up (E9).
+    if (target.kind === 'environment' && person) {
+      void relistRelayedWslHostAfterWake(target.environmentId)
+    }
+    return response
+  } catch (error) {
+    if (relayedHostRefused(target, error)) {
+      void relistRelayedWslHostAfterRefusal(target.environmentId)
+    }
+    if (!relayedRuntimeMoved(target, error)) {
+      throw error
+    }
+    // Why: another window taught main this relayed WSL host's new runtime; read it once here too.
+    clearRuntimeCompatibilityCache(target.environmentId)
+    await ensureRuntimeEnvironmentCompatible(target.environmentId, { timeoutMs: options.timeoutMs })
+    // A caller's own pin is its fence: it reads the new runtime on its next attempt, never here.
+    if (options.expectedEnvironmentRuntimeId !== undefined) {
+      throw error
+    }
+    return await callRuntimeRpcResponseOnce<TResult>(target, method, params, {
+      ...options,
+      wake: person
+    })
+  }
+}
+
+function relayedHostRefused(
+  target: RuntimeClientTarget,
+  error: unknown
+): target is Extract<RuntimeClientTarget, { kind: 'environment' }> {
+  return (
+    target.kind === 'environment' &&
+    parseRelayedWslHostEnvironmentId(target.environmentId) !== null &&
+    error instanceof RuntimeRpcCallError &&
+    error.code === 'remote_runtime_unavailable'
+  )
+}
+
+function relayedRuntimeMoved(
+  target: RuntimeClientTarget,
+  error: unknown
+): target is Extract<RuntimeClientTarget, { kind: 'environment' }> {
+  return (
+    target.kind === 'environment' &&
+    parseRelayedWslHostEnvironmentId(target.environmentId) !== null &&
+    error instanceof RuntimeRpcCallError &&
+    error.code === 'runtime_environment_changed'
+  )
+}
+
+/** Made while the user acts on this host: only such a call may boot or wake a stopped host. */
+function isPersonCall(
+  target: RuntimeClientTarget,
+  params: unknown,
+  options: RuntimeRpcCallOptions
+): boolean {
+  return (
+    !isBackgroundRuntimeCall(options.background, params) &&
+    target.kind === 'environment' &&
+    hasRecentUserGestureFor(target.environmentId)
+  )
+}
+
+async function callRuntimeRpcResponseOnce<TResult>(
+  target: RuntimeClientTarget,
+  method: string,
+  params: unknown,
+  options: RuntimeRpcCallOptions
+): Promise<RuntimeRpcSuccess<TResult>> {
   if (options.signal?.aborted || options.admissionSignal?.aborted) {
     throw createRuntimeRpcAbortError()
   }
-  const background = isBackgroundRuntimeCall(options.background, params)
-  // Captured before any await: only a call made while the user acts may boot a stopped host.
-  const wake =
-    options.wake ??
-    (!background && target.kind === 'environment' && hasRecentUserGestureFor(target.environmentId))
+  const background =
+    isBackgroundRuntimeCall(options.background, params) ||
+    (options.wake !== true &&
+      target.kind === 'environment' &&
+      isRelayedHostCatchUpRead(target.environmentId, method))
+  const wake = options.wake ?? isPersonCall(target, params, options)
   const expectedEnvironmentPairingRevision =
     target.kind === 'environment'
       ? captureRuntimeEnvironmentRequestRevision(
@@ -128,7 +218,8 @@ export async function callRuntimeRpcResponse<TResult>(
           ensureRuntimeEnvironmentCompatible(target.environmentId, {
             ...options,
             expectedEnvironmentPairingRevision,
-            wake
+            wake,
+            background
           }),
           options.admissionSignal ?? options.signal
         )
@@ -155,6 +246,9 @@ export async function callRuntimeRpcResponse<TResult>(
           method,
           params: nextParams,
           timeoutMs: options.timeoutMs,
+          ...(options.responseTimeoutMs !== undefined
+            ? { responseTimeoutMs: options.responseTimeoutMs }
+            : {}),
           signal: options.signal,
           expectedEnvironmentPairingRevision,
           expectedEnvironmentRuntimeId:

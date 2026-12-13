@@ -3,6 +3,7 @@ import type {
   PendingDaemonSpawnOperation
 } from './daemon-pty-runtime-state'
 import { reportDaemonPtyCwdVerdict } from '../../observability/daemon-adoption-telemetry-event'
+import { observeDaemonRustPtyHostLaunch } from '../../observability/daemon-rust-pty-host-telemetry-event'
 import {
   STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION,
   AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION
@@ -12,12 +13,8 @@ import { DaemonPtySpawnResult } from './daemon-pty-spawn-result'
 import type { DaemonPtySpawnContext } from './daemon-pty-spawn-request'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { mintPtySessionId } from '../../sessions/pty-session-id'
-import {
-  shellPathSupportsPtyStartupBarrier,
-  resolvePtyShellPath
-} from '../../shell-readiness/shell-ready'
-import { shellReadyMarkerComesFromLineEditor } from '../../../../shared/terminal/output/shell-ready-marker-timing'
-import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
+import { resolveDaemonPtyStartupBarrier } from './daemon-pty-startup-barrier-request'
+import { resolveHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
@@ -66,7 +63,12 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     try {
       return await this.withHistorySpawnLock(sessionId, () =>
         this.withDaemonRetry(() =>
-          this.doSpawn({ ...spawnOpts, sessionId }, operation, historyRecovery)
+          this.doSpawn(
+            { ...spawnOpts, sessionId },
+            operation,
+            historyRecovery,
+            !spawnOpts.sessionId
+          )
         )
       )
     } finally {
@@ -122,7 +124,8 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
   protected async doSpawn(
     opts: PtySpawnOptions,
     operation: PendingDaemonSpawnOperation,
-    historyRecovery: HistoryRecoveryContext
+    historyRecovery: HistoryRecoveryContext,
+    minted = false
   ): Promise<PtySpawnResult> {
     this.assertSpawnAdmission()
     if (
@@ -238,16 +241,9 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     let effectiveCols = restoreInfo?.cols ?? opts.cols
     let effectiveRows = restoreInfo?.rows ?? opts.rows
 
-    const effectiveShellPath =
-      process.platform !== 'win32' && opts.command
-        ? resolveUnixShellPath(opts.shellOverride || resolvePtyShellPath(opts.env ?? {}))
-        : ''
-    const shellReadySupported = shellPathSupportsPtyStartupBarrier(effectiveShellPath)
-    const immediateMarker = shellReadyMarkerComesFromLineEditor(effectiveShellPath)
+    const barrier = resolveDaemonPtyStartupBarrier(opts, wslDistro, resolveUnixShellPath)
     const context: DaemonPtySpawnContext = {
-      // Older daemons also need the existing hint to enable their ready marker.
-      opts:
-        opts.command && immediateMarker ? { ...opts, startupCommandDelivery: 'shell-ready' } : opts,
+      opts: barrier.opts,
       operation,
       historyRecovery,
       requestedSessionId,
@@ -260,13 +256,14 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       effectiveCwd,
       effectiveCols,
       effectiveRows,
-      shellReadySupported,
+      shellReadySupported: barrier.shellReadySupported,
       shellReadyTimeoutMs: undefined,
-      historySeedSegments: restoreInfo ? getRecoveredHistorySeedSegments(restoreInfo) : null,
+      historySeedSegments: resolveHistorySeedSegments(restoreInfo, opts, minted, effectiveRows),
       detectColdRestore
     }
     activeSpawnContext = context
     const result = await this.createOrAttachSpawn(context, context.historySeedSegments)
+    observeDaemonRustPtyHostLaunch(this.client.getDaemonIdentity(), result.rustPtyHostLaunch)
     if (result.isNew && !attachOnly) {
       // Not awaited: the app-side read behind it can sit on an unanswered macOS folder prompt.
       void reportDaemonPtyCwdVerdict({
