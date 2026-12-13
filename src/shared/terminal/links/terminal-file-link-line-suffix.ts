@@ -172,6 +172,35 @@ function withMessageLocationSuffix(
   return location.line === null ? link : { ...link, ...location }
 }
 
+// rustdoc names a doc test `path - Item::path (line 12)`, or `path - (line 12)` for crate docs, and strips spaces from
+// the item path; libtest prints the name in `test NAME ... FAILED`, the failures list and `---- NAME stdout ----`.
+const RUST_DOCTEST_LINE_SUFFIX_REGEX = / - (?:\S+ )?\(line (\d+)\)/y
+
+function withRustDoctestLine(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  RUST_DOCTEST_LINE_SUFFIX_REGEX.lastIndex = link.endIndex
+  const location = parseLineColumn(RUST_DOCTEST_LINE_SUFFIX_REGEX.exec(lineText)?.[1], undefined)
+  return location.line === null ? link : { ...link, ...location }
+}
+
+// NAG prints `Error: path, line 12: message`; PGI and NVIDIA HPC print `message (path: 12)`.
+const FORTRAN_LINE_SUFFIX_REGEX = /, line (\d+)(?!\w)|: (\d+)\)/y
+
+function withFortranLine(link: ParsedTerminalFileLink, lineText: string): ParsedTerminalFileLink {
+  if (link.line !== null || !FORTRAN_PATH_REGEX.test(link.pathText)) {
+    return link
+  }
+  FORTRAN_LINE_SUFFIX_REGEX.lastIndex = link.endIndex
+  const match = FORTRAN_LINE_SUFFIX_REGEX.exec(lineText)
+  const location = parseLineColumn(match?.[1] ?? match?.[2], undefined)
+  return location.line === null ? link : { ...link, ...location }
+}
+
 // Haxe prints `path:12: characters 5-10` (or `character 5`) and PowerShell `path:12 char:5`; Agda prints
 // `path:12.5-10` (before 2.8, `path:12,5-10`), Vala, Bison and SML/NJ only `path:12.5-14`. All count from 1; the
 // path scanner already read the line. Why the comma is Agda's alone: elsewhere `a.ts:12,15` names two lines.
@@ -258,6 +287,8 @@ export function createTerminalLineSuffixReader(
     )
     resolved = withToolLineSuffix(resolved, lineText)
     resolved = withMessageLocationSuffix(resolved, lineText, lineEnd)
+    resolved = withRustDoctestLine(resolved, lineText)
+    resolved = withFortranLine(resolved, lineText)
     return withTrailingColumnSuffix(resolved, lineText)
   }
 }
