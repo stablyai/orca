@@ -17,6 +17,7 @@
     "connectSsh": "Connect to this workspace’s SSH host, then try again.",
     "sshUnavailable": "Terminal launch is unavailable on this SSH host. Open a terminal in the workspace and start the agent there.",
     "reconnectServer": "Reconnect to this workspace’s Orca server, then try again.",
+    "wakeHost": "Wake this WSL host, then try again.",
     "updateServer": "Update Orca on this workspace’s server, then try again.",
     "checkSettings": "Check the agent’s launch settings, then try again.",
     "invalidArgs": "The CLI arguments for {{value0}} have an unclosed quote. Fix them, then try again.",
@@ -4372,6 +4373,7 @@
         "relayedWslHostMachineOffline": "Orca on {{machine}} isn’t connected. Reconnect to it, then try again.",
         "relayedWslHostNeedsUpdate": "Update Orca in this WSL host on {{machine}} to launch agents on it from here.",
         "relayedWslHostStopped": "This WSL host is stopped. Start it in Orca on {{machine}}, then try again.",
+        "relayedWslHostAsleep": "{{distro}} on {{machine}} is asleep. Wake it to continue.",
         "relayedWslHostUnreachable": "{{machine}} can’t reach this WSL host right now. If it’s stopped, start it in Orca on {{machine}}, then try again."
       },
       "fileOwnerRuntimeTarget": {

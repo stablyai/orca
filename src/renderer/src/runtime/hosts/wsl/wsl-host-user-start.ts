@@ -3,9 +3,17 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { selectStoppedWslDistro } from './wsl-host-stopped-status'
 import { selectWslHostAwaitingUserConnect } from './wsl-host-awaiting-user-connect'
+import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { relayedWslHostAsleepMessage } from '../platform/relayed-wsl-host-platform-fact'
 
 /** "<distro> is stopped", the same words the chat and terminal Start offers use. */
 export function stoppedWslHostMessage(environmentId: string | null | undefined): string {
+  // A relayed host's act fails here only when its wake did; it is asleep, not stopped.
+  const relayed = environmentId ? relayedWslHostOf(toRuntimeExecutionHostId(environmentId)) : null
+  if (relayed?.idle) {
+    return relayedWslHostAsleepMessage(relayed)
+  }
   return translate('components.native-chat.hostOutage.stopped', '{{distro}} is stopped', {
     distro: selectStoppedWslDistro(useAppStore.getState(), environmentId) ?? environmentId ?? ''
   })
@@ -52,10 +60,17 @@ export function startWslHostAndReloadProjects(
 }
 
 /** A user act (New Terminal) on a stopped WSL host, or one waiting on the user's Connect while WSL
- *  hosts are off, starts or connects it first; false when it did not. */
+ *  hosts are off, starts or connects it first; a paired machine's relayed host it stopped idle is
+ *  woken first. False when it did not. */
 export async function startStoppedWslHostForUserAct(
   environmentId: string | null | undefined
 ): Promise<boolean> {
+  if (environmentId && relayedWslHostOf(toRuntimeExecutionHostId(environmentId))?.idle) {
+    // Why lazy: terminal creation imports this module, and most acts wake nothing.
+    const { wakeIdleRelayedWslHostForUserAct } =
+      await import('@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake')
+    return await wakeIdleRelayedWslHostForUserAct(environmentId)
+  }
   const state = useAppStore.getState()
   return environmentId &&
     (selectStoppedWslDistro(state, environmentId) ||

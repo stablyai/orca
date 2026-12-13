@@ -67,6 +67,14 @@ export function relayedWslHostUnavailable(
     )
     return withheld(reason, 'reconnectServer')
   }
+  // Before relay: its machine lists a host it stopped idle as unrelayable, yet it only sleeps.
+  // Still withheld, so nothing automatic reaches it (E9); a person's act wakes it first.
+  if (view?.idle) {
+    return {
+      ...withheld(relayedWslHostAsleepMessage(view), 'wakeHost'),
+      wakeEnvironmentId: environmentId
+    }
+  }
   if (view && view.relay !== 'ready') {
     const reason = translate(
       'auto.lib.executionHostFacts.relayedWslHostUnreachable',
@@ -76,6 +84,17 @@ export function relayedWslHostUnavailable(
     return withheld(reason, 'reconnectServer')
   }
   return null
+}
+
+/** "<distro> on <machine> is asleep", for a relayed host its machine stopped idle. */
+export function relayedWslHostAsleepMessage(
+  view: Pick<RelayedWslHostView, 'distro' | 'pairedName'>
+): string {
+  return translate(
+    'auto.lib.executionHostFacts.relayedWslHostAsleep',
+    '{{distro}} on {{machine}} is asleep. Wake it to continue.',
+    { distro: view.distro, machine: view.pairedName }
+  )
 }
 
 /** Null for every host that is not a relayed WSL host. */

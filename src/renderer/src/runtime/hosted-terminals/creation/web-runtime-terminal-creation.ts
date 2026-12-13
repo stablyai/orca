@@ -23,7 +23,7 @@ type TerminalCreateOptions = { notifyFailure?: boolean; userAct?: boolean }
 /**
  * Toast host failure here because no mirrored pane can show it; callers reporting themselves use
  * notifyFailure:false. `userAct` marks a New Terminal the user asked for: it may start a stopped WSL
- * host, which nothing automatic does (E9).
+ * host, or wake a relayed one its machine stopped idle, which nothing automatic does (E9).
  */
 export async function createWebRuntimeSessionTerminal(
   args: CreateWebRuntimeSessionTerminalArgs,
@@ -57,7 +57,7 @@ async function createWebRuntimeTerminal(
     cancelPendingBotThreadOpen()
   }
   if (options.userAct && !(await startStoppedWslHostForUserAct(args.environmentId))) {
-    // The start already told the user why; the host is still stopped.
+    // The start (or wake) already told the user why; the host is still stopped (or asleep).
     return { status: 'failed', message: stoppedWslHostMessage(args.environmentId) }
   }
   const notify = (message: string): void => {
