@@ -1,6 +1,7 @@
 import {
   collectDescendantsFromIndex,
-  getProcessTableIndex
+  getProcessTableIndex,
+  type ProcessTableIndexOf
 } from '../../../../shared/process-observation/tables/process-table-index'
 import {
   readWindowsProcessIdentityTableFresh,
@@ -62,8 +63,70 @@ export type WindowsPaneProcessInventory = {
   anchorRow: WindowsProcessRow | null
   /** The root exited; candidates are its orphans, which can prove an agent but never a shell. */
   rootExited?: true
+  /** The live root's image name, used to detect MSYS shells whose exec breaks Win32 parent links. */
+  rootName?: string
   /** The live root's creation time, so a pane whose shell reused a pid is not mistaken for the earlier one. */
   rootCreationTimeMs?: number
+  /** Collects subtrees for job or console members orphaned outside the live root's descendant walk. */
+  collectOrphans?: (memberPids: ReadonlySet<number>) => WindowsProcessCandidate[]
+}
+
+function collectOrphanSubtrees(
+  index: ProcessTableIndexOf<WindowsProcessRow>,
+  linked: ReadonlySet<number>,
+  memberPids: ReadonlySet<number>,
+  rootCreationTimeMs: number | undefined
+): WindowsProcessCandidate[] {
+  const isOrphan = (pid: number): boolean => {
+    if (!memberPids.has(pid) || linked.has(pid)) {
+      return false
+    }
+    const row = index.byPid.get(pid)
+    if (!row) {
+      return false
+    }
+    return (
+      rootCreationTimeMs === undefined ||
+      row.creationTimeMs === undefined ||
+      row.creationTimeMs >= rootCreationTimeMs
+    )
+  }
+  const collected: WindowsProcessCandidate[] = []
+  const visited = new Set<number>()
+  const collectFrom = (pid: number): void => {
+    const row = index.byPid.get(pid)
+    if (!row || visited.has(pid)) {
+      return
+    }
+    visited.add(pid)
+    collected.push({ ...row, depth: 1 })
+    const subtree = collectDescendantsFromIndex(
+      index,
+      pid,
+      (child) => !isOrphan(child.pid) || visited.has(child.pid)
+    )
+    for (const child of subtree) {
+      visited.add(child.pid)
+      collected.push({ ...child, depth: child.depth + 1 })
+    }
+  }
+  for (const pid of memberPids) {
+    if (!isOrphan(pid) || visited.has(pid)) {
+      continue
+    }
+    // Start each orphan subtree once from its topmost member within `memberPids`.
+    const row = index.byPid.get(pid)!
+    if (!isOrphan(row.ppid)) {
+      collectFrom(pid)
+    }
+  }
+  // PID reuse can form a parent cycle among orphans; collect any remaining unvisited members.
+  for (const pid of memberPids) {
+    if (isOrphan(pid) && !visited.has(pid)) {
+      collectFrom(pid)
+    }
+  }
+  return collected
 }
 
 export async function queryWindowsPaneProcessInventory(
@@ -93,10 +156,15 @@ export async function queryWindowsPaneProcessInventory(
       : null
   const root = index.byPid.get(rootPid)
   if (root) {
+    const candidates = collectDescendantsFromIndex(index, rootPid).sort((a, b) => b.depth - a.depth)
+    const linked = new Set([rootPid, ...candidates.map((candidate) => candidate.pid)])
     return {
-      candidates: collectDescendantsFromIndex(index, rootPid).sort((a, b) => b.depth - a.depth),
+      candidates,
       anchorRow,
-      ...(root.creationTimeMs !== undefined ? { rootCreationTimeMs: root.creationTimeMs } : {})
+      rootName: root.name,
+      ...(root.creationTimeMs !== undefined ? { rootCreationTimeMs: root.creationTimeMs } : {}),
+      collectOrphans: (memberPids) =>
+        collectOrphanSubtrees(index, linked, memberPids, root.creationTimeMs)
     }
   }
   const spawnedAt = options.paneSpawnedAtMs

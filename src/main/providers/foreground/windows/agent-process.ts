@@ -10,8 +10,9 @@ import {
   shouldInspectOuterWrapperForegroundProcess
 } from '../../../../shared/agent-status/process/foreground-wrapper-agent'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import { readPaneConsoleProcessIds, type ReadConsoleProcessIds } from './console-attached-processes'
+import type { ReadConsoleProcessIds } from './console-attached-processes'
 import { candidateMatchesContextPath, normalizeContextPaths } from './context-path-match'
+import { resolveWindowsPaneConsoleCandidates } from './msys-orphan-resolution'
 import {
   queryWindowsPaneProcessInventory,
   type WindowsProcessCandidate,
@@ -26,6 +27,8 @@ export type AgentForegroundResolutionOptions = {
   forceProcessScan?: boolean
   /** Lazily proves which global descendants still belong to this ConPTY, attached through `memberPid`. */
   readWindowsConsoleAttachedProcessIds?: ReadConsoleProcessIds
+  /** Per-PTY Windows job members, surfacing live-root MSYS exec orphans without an idle console fork. */
+  jobProcessIds?: ReadonlySet<number> | null
   /** When the pane was spawned; without it an exited root's orphans cannot be tied to the pane. */
   paneSpawnedAtMs?: number
   /** A contradictory full-table command line proves cached anchor PID reuse. */
@@ -68,28 +71,21 @@ export async function resolveWindowsAgentForegroundProcessWithAvailability(
   if (!inventory) {
     return { available: false, processName: null }
   }
-  const candidates = inventory.candidates
-  // Filter console membership before ambiguity checks so detached agents cannot suppress the attached input owner.
-  const hasRecognizedCandidate = windowsCandidatesContainRecognizedAgent(
-    candidates,
-    fallbackProcess,
-    options.contextPaths
-  )
-  let filteredCandidates = candidates
   const readConsole = options.readWindowsConsoleAttachedProcessIds
-  if (hasRecognizedCandidate && readConsole) {
-    // Job membership retains detached descendants; only console attachment can exclude their byte authority.
-    const consoleProcessIds = await readPaneConsoleProcessIds(
-      shellPid,
-      inventory,
-      (candidate) => recognizeWindowsProcessCandidate(candidate) !== null,
-      readConsole
-    )
-    if (!consoleProcessIds) {
-      return { available: false, processName: null }
-    }
-    filteredCandidates = candidates.filter((candidate) => consoleProcessIds.has(candidate.pid))
+  const resolvedCandidates = await resolveWindowsPaneConsoleCandidates({
+    shellPid,
+    inventory,
+    fallbackProcess,
+    jobProcessIds: options.jobProcessIds,
+    readConsole,
+    hasRecognized: (list) =>
+      windowsCandidatesContainRecognizedAgent(list, fallbackProcess, options.contextPaths),
+    isAgentCandidate: (candidate) => recognizeWindowsProcessCandidate(candidate) !== null
+  })
+  if (!resolvedCandidates.available) {
+    return { available: false, processName: null }
   }
+  const { candidates, filteredCandidates, hasRecognizedCandidate } = resolvedCandidates
   // Orphaned job members can hold recycled PIDs outside the descendant walk; inspect the full-table anchor.
   const anchorRow = inventory.anchorRow
   const anchorRecognized = anchorRow === null ? null : recognizeWindowsProcessCandidate(anchorRow)
@@ -270,11 +266,13 @@ function windowsCandidateIsAncestor(
   other: WindowsProcessRow,
   candidatesByPid: ReadonlyMap<number, WindowsProcessRow>
 ): boolean {
+  const visited = new Set<number>([other.pid])
   let current = candidatesByPid.get(other.ppid)
-  while (current) {
+  while (current && !visited.has(current.pid)) {
     if (current.pid === candidate.pid) {
       return true
     }
+    visited.add(current.pid)
     current = candidatesByPid.get(current.ppid)
   }
   return false

@@ -8,7 +8,10 @@ import {
   normalizePtyTty
 } from '../../pty/process-retirement/terminal-process-rows'
 import type { IPty } from 'node-pty'
-import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
+import {
+  isMsysExecShellProcess,
+  isShellProcess
+} from '../../../shared/agent-status/process/shell-process-detection'
 import {
   getCommandTokenPathBasename,
   getFirstCommandToken
@@ -34,6 +37,7 @@ import {
   type AgentForegroundProcessResolution
 } from '../../providers/foreground/agent-process'
 import type { AgentForegroundResolutionOptions } from '../../providers/foreground/windows/agent-process'
+import { readWindowsMsysPollOrphanOptions } from '../../providers/foreground/windows/msys-orphan-resolution'
 import { readWindowsPtyJobProcessIdsAsync } from '../../providers/foreground/windows/pty-job-membership'
 import { ptyShellProcessId } from '../../windows/windows-pty-job'
 import {
@@ -53,7 +57,19 @@ export function createPtyForegroundResolver(
         resolveSpawnFileForegroundProcess(proc, fallback, options)
     : resolveAgentForegroundProcessWithAvailability
   if (process.platform === 'win32') {
-    return resolveFromRoot
+    return (pid, fallback, options = {}) => {
+      if (
+        options.jobProcessIds !== undefined ||
+        options.readWindowsConsoleAttachedProcessIds !== undefined ||
+        !fallback ||
+        !isMsysExecShellProcess(fallback)
+      ) {
+        return resolveFromRoot(pid, fallback, options)
+      }
+      return readWindowsMsysPollOrphanOptions(proc, fallback).then((msysOptions) =>
+        resolveFromRoot(pid, fallback, { ...options, ...msysOptions })
+      )
+    }
   }
   return async (pid, fallback, options = {}) => {
     // Undefined: the native image cannot report the group, so the root-pid reader decides as before.
@@ -161,7 +177,10 @@ export async function resolveSpawnFileForegroundProcess(
     if (!resolution.available || recognizeAgentProcess(resolution.processName)) {
       return resolution
     }
-    const members = await readWindowsPtyJobProcessIdsAsync(proc)
+    const members =
+      options.jobProcessIds !== undefined
+        ? options.jobProcessIds
+        : await readWindowsPtyJobProcessIdsAsync(proc)
     const shellPid = ptyShellProcessId(proc)
     if (!members || shellPid === undefined) {
       return { available: false, processName: null }

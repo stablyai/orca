@@ -31,19 +31,24 @@ export async function confirmFreshPtyForeground(args: {
 }): Promise<{ resolution: AgentForegroundProcessResolution; processName: string | null }> {
   const proc = args.process
   const shellPid = ptyShellProcessId(proc) ?? proc.pid
+  let jobProcessIds: ReadonlySet<number> | null | undefined
   let verdict: WindowsCachedAgentJobVerdict = 'unavailable'
-  if (args.decision) {
+  if (args.decision || process.platform === 'win32') {
     try {
-      verdict = judgeCachedAgentJobEvidence({
-        jobProcessIds: await readWindowsPtyJobProcessIdsAsync(proc),
-        jobSupported: isWindowsPtyJobReadable(),
-        shellPid,
-        anchorProcessId: args.anchor?.pid ?? null,
-        identityAgeMs: Date.now() - (args.anchorAt ?? 0)
-      })
+      jobProcessIds = await readWindowsPtyJobProcessIdsAsync(proc)
     } catch {
       /* A failed job read cannot release a known anchor. */
+      jobProcessIds = null
     }
+  }
+  if (args.decision) {
+    verdict = judgeCachedAgentJobEvidence({
+      jobProcessIds: jobProcessIds ?? null,
+      jobSupported: isWindowsPtyJobReadable(),
+      shellPid,
+      anchorProcessId: args.anchor?.pid ?? null,
+      identityAgeMs: Date.now() - (args.anchorAt ?? 0)
+    })
   }
   let resolution: AgentForegroundProcessResolution
   try {
@@ -59,6 +64,7 @@ export async function confirmFreshPtyForeground(args: {
       ...(process.platform === 'win32'
         ? {
             forceProcessScan: true,
+            jobProcessIds,
             readWindowsConsoleAttachedProcessIds,
             paneSpawnedAtMs: conptySpawnStartedAtMs(proc)
           }
