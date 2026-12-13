@@ -48,6 +48,7 @@ import {
 } from './clipboard-remote-file-copy'
 import { saveClipboardImageBufferInRuntime } from './clipboard-runtime-image-upload'
 import { uploadPasteToAgentSessionAttachments } from '../../ipc/agent-attachments/agent-session-attachment-upload'
+import { translateMain } from '../../i18n/main-i18n'
 import { readClipboardImageSource } from './clipboard-image-source'
 import { readClipboardPlainText } from './clipboard-plain-text-read'
 import { buildClipboardImageThumbnail } from './clipboard-image-thumbnail'
@@ -92,7 +93,8 @@ async function saveClipboardImageBufferForTarget(
       runtimeEnvironmentId,
       app.getPath('userData'),
       buffer,
-      named
+      named,
+      translateMain
     )
   }
   // #17679: connectionId belongs to the owning runtime's SSH registry (Remote Server → SSH); only that runtime can save it.

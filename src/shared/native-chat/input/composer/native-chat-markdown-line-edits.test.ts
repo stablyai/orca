@@ -63,6 +63,10 @@ describe('markdown line edits', () => {
     expect(enter('1. a\n   more\n2. ```js\n   x\nsend me|')).toBeNull()
     // Four columns in, a fence line is code, so the block is still open.
     expect(enter('```\nx\n    ```|')).toBe('```\nx\n    ```\n    |')
+    expect(enter('  ```text\n  example\n    ```\n  still inside|')).toBe(
+      '  ```text\n  example\n    ```\n  still inside\n  |'
+    )
+    expect(enter('    ```\n    foo\n    ```\n\nSend me|')).toBeNull()
   })
 
   it('leaves an unclosed block on two blank lines, closing its fence', () => {

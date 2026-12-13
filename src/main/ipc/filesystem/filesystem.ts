@@ -19,6 +19,7 @@ const FILESYSTEM_READ_CHANNELS = [
   'fs:listMarkdownDocuments',
   'fs:stat',
   'fs:findSymlinkBelowRoot',
+  'fs:resolveSymlinkedFiles',
   'fs:pathsExist',
   'fs:pathExists',
   'fs:saveConvertedImage',

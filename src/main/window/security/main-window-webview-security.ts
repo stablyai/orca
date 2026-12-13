@@ -62,7 +62,7 @@ import {
   attachPluginFrameGuest,
   isPluginFramePartition
 } from '../../plugins/panels/guest-isolation/plugin-frame-guest-registry'
-import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from '../web-contents-listener-budget'
+import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from '../electron-emitter-listener-budget'
 
 /** orca-preview is outside normal browser URL admission; require the doc partition and a main-minted user-preview grant. */
 function isAdmissibleDocPreviewAttach(partition: string, src: string): boolean {
@@ -111,7 +111,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
   const associateCreatedGuest = (_event: Electron.Event, guest: Electron.WebContents): void => {
     // Each browser subsystem watches a page's lifetime, so a restore alone passes Node's default 10.
     if (guest.getType() === 'webview') {
-      guest.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
+      guest.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
     }
     associateBrowserPageAttach(guest)
     associateBrowserExtensionSidePanelGuestIfLoaded(guest)

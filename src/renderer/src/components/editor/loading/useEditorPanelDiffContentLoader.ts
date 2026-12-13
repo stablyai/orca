@@ -20,6 +20,7 @@ import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-
 import { translate } from '@/i18n/i18n'
 import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   getGitDiffEncodingOptions,
   gitDiffEncodingKey
@@ -238,7 +239,7 @@ export function useEditorPanelDiffContentLoader({
                 'auto.components.editor.EditorPanel.diffLoadError',
                 'Error loading diff: {{error}}',
                 {
-                  error: String(err)
+                  error: readIpcErrorDetail(err) ?? String(err)
                 }
               )
               return {

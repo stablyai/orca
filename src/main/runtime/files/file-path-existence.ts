@@ -4,19 +4,28 @@ import {
 } from '../../../shared/file-access/path-existence-batch'
 import { isPathAbsentError } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
-  requireRuntimeFileProvider,
+  requireRuntimeReadFileProvider,
   type RuntimeFileExplorerPath,
   type RuntimeLocalFileHost
 } from './file-target'
 
 export async function readRuntimeFilePathExistence(
   targets: readonly RuntimeFileExplorerPath[],
-  host: RuntimeLocalFileHost
+  host: RuntimeLocalFileHost,
+  options: { allowProjectFolderLinks?: boolean } = {}
 ): Promise<PathExistenceResult[]> {
   if (targets.length === 0) {
     return []
   }
-  const provider = requireRuntimeFileProvider(targets[0], host)
+  // Reuse shared ancestor authorization across a batch without caching per-file symlink targets.
+  const ancestorAuthCache =
+    options.allowProjectFolderLinks === true
+      ? new Map<string, Promise<string | undefined>>()
+      : undefined
+  const provider = requireRuntimeReadFileProvider(targets[0], host, {
+    ...options,
+    ancestorAuthCache
+  })
   if (provider.pathsExist) {
     return provider.pathsExist(targets.map((target) => target.path))
   }
