@@ -6129,7 +6129,7 @@
             "7c1313d237": "Nuevo terminal:",
             "d1afac112b": "WSL",
             "efb33546ff": "Git Bash",
-            "1a8af49530": "CMD Prompt",
+            "1a8af49530": "Símbolo del sistema (CMD)",
             "2148f65e04": "PowerShell",
             "7a9b4af2af": "Desplazar pestañas a la izquierda",
             "232e075b07": "Desplazar pestañas a la derecha"
@@ -9452,8 +9452,8 @@
           "busyKilling": "Terminando…"
         },
         "MacFolderAccessFixDialog": {
-          "stepAllow": "Permitir Orca en Archivos y Carpetas",
-          "openSystemSettings": "Abrir configuración del sistema",
+          "stepAllow": "Permitir Orca en Archivos y carpetas",
+          "openSystemSettings": "Abrir Ajustes del Sistema",
           "stepRestart": "Reiniciar el servicio de terminal de Orca",
           "restartConsequence": "Las terminales abiertas y los agentes se reiniciarán.",
           "restarting": "Reiniciando…",
@@ -9468,7 +9468,7 @@
           "stepReallow": "Vuelve a permitir Orca para tu {{folder}}",
           "reset": "Restablecer permiso",
           "resetting": "Restableciendo…",
-          "resetFailed": "No se pudo restablecer el permiso. Utilice la configuración del sistema en su lugar.",
+          "resetFailed": "No se pudo restablecer el permiso. Utilice Ajustes del Sistema en su lugar.",
           "resetStillBlocked": "Todavía bloqueado después del reinicio."
         },
         "macFolderAccessFolderName": {
@@ -9992,10 +9992,10 @@
           "statusEntitled": "Con derecho",
           "statusCheckManually": "Comprobar manualmente",
           "localNetworkPromptCheck": "Busque un mensaje de macOS",
-          "localNetworkPromptGuidance": "Si se le solicita, elija Permitir. Si no aparece ningún mensaje, abra Configuración del sistema y habilite Orca en Privacidad y seguridad → Red local.",
-          "localNetworkOpenSettings": "Abrir configuración del sistema",
-          "openSettingsFailed": "No se pudo abrir la configuración del sistema",
-          "localNetworkOpenSystemSettings": "Abrir configuración del sistema",
+          "localNetworkPromptGuidance": "Si se le solicita, elija Permitir. Si no aparece ningún mensaje, abra Ajustes del Sistema y habilite Orca en Privacidad y seguridad → Red local.",
+          "localNetworkOpenSettings": "Abrir Ajustes del Sistema",
+          "openSettingsFailed": "No se pudo abrir Ajustes del Sistema",
+          "localNetworkOpenSystemSettings": "Abrir Ajustes del Sistema",
           "statusManagedByMacOS": "Gestionado por macOS",
           "connectionTestInvalidTarget": "Ingrese un nombre de host o IP LAN privada y un puerto del 1 al 65535.",
           "connectionTestTimeout": "Se agotó el tiempo de conexión. Verifique la configuración de destino, servicio y red local de macOS.",
@@ -12163,7 +12163,7 @@
               "4438f81bfa": "documentos",
               "c10e36cbd1": "acceso completo al disco",
               "05ab708ee5": "Abra el panel de privacidad de macOS para acceder a archivos de proyectos y worktrees protegidos.",
-              "bbf543a3a1": "Acceso completo al disco",
+              "bbf543a3a1": "Acceso total al disco",
               "7f145a3984": "ventana",
               "5610022e1e": "automatización",
               "0a467b750e": "captura de pantalla",
@@ -17695,7 +17695,7 @@
           "fd84d3e9b8": "Las notificaciones están activadas",
           "4f7bce5644": "macOS te avisará cuando los agentes terminen o los terminales necesiten atención.",
           "95d99b52fa": "Permitir notificaciones de Orca",
-          "4f6a1da718": "Abrir Configuración del sistema",
+          "4f6a1da718": "Abrir Ajustes del Sistema",
           "90b5d2e363": "macOS no está entregando las notificaciones de Orca"
         },
         "OnboardingFlow": {
@@ -17785,7 +17785,7 @@
             "permission": {
               "card": {
                 "f696515944": "Haz clic en Permitir en el diálogo de macOS.",
-                "721d2bedb6": "Activa Permitir notificaciones para Orca en Configuración del sistema."
+                "721d2bedb6": "Activa Permitir notificaciones para Orca en Ajustes del Sistema."
               }
             }
           }
@@ -26393,7 +26393,7 @@
         "importFailed": "No se pudieron importar las cookies de {{browser}}.",
         "importFailedTryClosing": "No se pudieron importar las cookies de {{browser}}. Prueba a cerrar {{browser}} primero.",
         "importFailedWithLog": "No se pudieron importar las cookies de {{browser}}: {{detail}}. Los detalles se guardaron en {{logPath}}.",
-        "safariFullDiskAccess": "macOS denegó el acceso a las cookies de Safari. Concede a Orca acceso total al disco en Configuración del sistema → Privacidad y seguridad → Acceso total al disco.",
+        "safariFullDiskAccess": "macOS denegó el acceso a las cookies de Safari. Concede a Orca acceso total al disco en Ajustes del Sistema → Privacidad y seguridad → Acceso total al disco.",
         "connectionEnded": "La conexión con este servidor se interrumpió durante la importación. Vuelve a conectarte e inténtalo de nuevo.",
         "serverRepaired": "Este servidor se volvió a emparejar durante la importación. Inténtalo de nuevo.",
         "macFullDiskAccess": "macOS denegó el acceso a las cookies de {{browser}}. Concede a Orca acceso total al disco en Ajustes del Sistema → Privacidad y seguridad → Acceso total al disco y reinicia Orca.",
@@ -26671,7 +26671,7 @@
         "turnedOff": "Las extensiones del navegador están desactivadas en Configuración."
       },
       "historyNotFound": "No se encontró historial de navegación en {{browser}}.",
-      "historyPermissionDenied": "macOS denegó el acceso al historial de {{browser}}. Concede Acceso total al disco a Orca en Configuración del Sistema.",
+      "historyPermissionDenied": "macOS denegó el acceso al historial de {{browser}}. Concede Acceso total al disco a Orca en Ajustes del Sistema.",
       "historyReadFailed": "No se pudo leer el historial de navegación de {{browser}}.",
       "historyUnsupported": "La importación del historial de navegación no es compatible con {{browser}}.",
       "passwordsFailed": "No se pudieron importar las contraseñas.",
