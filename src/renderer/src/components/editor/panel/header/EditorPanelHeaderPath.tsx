@@ -1,5 +1,5 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Eye, Pencil } from 'lucide-react'
 import {
   DropdownMenu,
@@ -115,8 +115,15 @@ export function EditorPanelHeaderPath({
             title={headerCopyState.pathTitle}
           >
             <span className="editor-header-path-prefix">
-              {/* dir: auto would flip the folder order when the first folder is RTL. */}
-              <bdi dir="ltr">{displayPath.prefix}</bdi>
+              {/* LTR outside, isolated folders inside: RTL names cannot swap the folder order. */}
+              <bdi dir="ltr">
+                {Array.from(displayPath.prefix.matchAll(/([^\\/]*)([\\/])/g), (match) => (
+                  <Fragment key={match.index}>
+                    <bdi>{match[1]}</bdi>
+                    {match[2]}
+                  </Fragment>
+                ))}
+              </bdi>
             </span>
             <span className="editor-header-path-file">{displayPath.fileName}</span>
           </button>
