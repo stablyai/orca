@@ -68,7 +68,9 @@ export function createHostEnvironmentDoctorDeps(
     },
     fetchJson: async (url, { timeoutMs }) => {
       const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) })
-      return { status: response.status, body: await response.json().catch(() => null) }
+      // A stalled body rejects here, so the caller reports the timeout; only bad JSON becomes null.
+      const text = await response.text()
+      return { status: response.status, body: parseJsonOrNull(text) }
     },
     runSetupScript: async ({ worktreePath, rootPath, script }) => {
       const dir = await mkdtemp(join(tmpdir(), 'orca-env-doctor-'))
@@ -120,6 +122,14 @@ export function createHostEnvironmentDoctorDeps(
         await rm(dir, { recursive: true, force: true })
       }
     }
+  }
+}
+
+function parseJsonOrNull(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
   }
 }
 
