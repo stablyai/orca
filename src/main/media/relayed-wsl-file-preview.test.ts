@@ -6,8 +6,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { toRelayedWslHostEnvironmentId } from '../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
-const { snapshots, sent } = vi.hoisted(() => ({
+const { snapshots, sent, tooLarge } = vi.hoisted(() => ({
   snapshots: new Map<string, unknown>(),
+  // The host refuses a whole-file preview read, so the reader pages it.
+  tooLarge: { value: false },
   sent: new Array<{ method: string; envelope: unknown; send: { idlePassive?: boolean } }>()
 }))
 
@@ -32,11 +34,17 @@ vi.mock('../ipc/runtime-environments/relayed-wsl/relayed-wsl-host-connection', (
       send: { idlePassive?: boolean }
     ) => {
       sent.push({ method, envelope, send })
+      if (
+        tooLarge.value &&
+        (method === 'files.readDocPreview' || method === 'files.readTerminalArtifactPreview')
+      ) {
+        return { id: 'r', ok: false, error: { code: 'file_too_large', message: 'file_too_large' } }
+      }
       const bytes = Buffer.from('....ftypisom')
       const result =
-        method === 'files.stat'
+        method === 'files.stat' || method === 'files.statTerminalArtifact'
           ? { size: bytes.byteLength, isDirectory: false, mtime: 1 }
-          : method === 'files.readChunk'
+          : method === 'files.readChunk' || method === 'files.readTerminalArtifactChunk'
             ? (() => {
                 const chunk = bytes.subarray(
                   params.offset ?? 0,
@@ -102,8 +110,18 @@ function workspaceGrant(browserPageId: string) {
   }
 }
 
+function terminalGrant(browserPageId: string) {
+  const workspace = workspaceGrant(browserPageId)
+  return {
+    ...workspace,
+    owner: { ...workspace.owner, fileAccess: 'terminal-artifact' as const },
+    root: '/home/me/.orca/attachments'
+  }
+}
+
 beforeEach(() => {
   sent.length = 0
+  tooLarge.value = false
   snapshots.set('windows', {
     verification: 'verified',
     status: { capabilities: [RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY] }
@@ -158,6 +176,49 @@ describe('a file on a relayed WSL host’s worktree', () => {
     await readDocPreviewFile(grant, 'clip.mp4')
     expect(sent.map(({ method }) => method)).toEqual(['files.readDocPreviewChunk'])
     expect(sent[0].send.idlePassive).toBe(true)
+  })
+
+  it('pages a mounted preview too large for one reply idle-passively', async () => {
+    tooLarge.value = true
+    await readDocPreviewFile(mintDocPreviewGrant(workspaceGrant('page-5')), 'notes.md')
+    expect(sent.map(({ method }) => method)).toEqual([
+      'files.readDocPreview',
+      'files.readDocPreviewChunk'
+    ])
+    for (const call of sent) {
+      expect(call.send.idlePassive).toBe(true)
+    }
+  })
+
+  it('pages a terminal-linked file of a mounted preview idle-passively', async () => {
+    tooLarge.value = true
+    const grant = mintDocPreviewGrant({ ...terminalGrant('page-7'), entryRelativePath: 'notes.md' })
+    await readDocPreviewFile(grant, 'notes.md')
+    expect(sent.map(({ method }) => method)).toEqual(
+      expect.arrayContaining(['files.statTerminalArtifact', 'files.readTerminalArtifactChunk'])
+    )
+    for (const call of sent) {
+      expect(call.send.idlePassive).toBe(true)
+    }
+  })
+
+  it('reads a terminal-linked media file of a mounted preview idle-passively', async () => {
+    const grant = mintDocPreviewGrant({ ...terminalGrant('page-6'), entryRelativePath: 'clip.mp4' })
+    const outcome = await readDocPreviewFile(grant, 'clip.mp4')
+    if (outcome.ok && 'media' in outcome) {
+      await outcome.media.read(0, 4)
+      outcome.media.close()
+    }
+    expect(sent.map(({ method }) => method)).toEqual(
+      expect.arrayContaining([
+        'files.resolveTerminalPath',
+        'files.statTerminalArtifact',
+        'files.readTerminalArtifactChunk'
+      ])
+    )
+    for (const call of sent) {
+      expect(call.send.idlePassive).toBe(true)
+    }
   })
 
   it('previews a file a terminal linked, through the machine’s relay', async () => {

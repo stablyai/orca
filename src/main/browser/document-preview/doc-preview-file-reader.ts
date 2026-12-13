@@ -21,9 +21,7 @@ import {
   readDocPreviewTerminalFile
 } from './doc-preview-terminal-file-reader'
 import {
-  openGrantedDocPreviewMedia,
   openWorkspaceDocPreviewMedia,
-  readGrantedDocPreviewFileInChunks,
   readRuntimeDocPreviewFileInChunks,
   RUNTIME_TOO_LARGE_ERROR,
   type DocPreviewHtmlSource,
@@ -31,6 +29,10 @@ import {
   type DocPreviewMediaSource,
   type PagedDocPreviewFile
 } from './doc-preview-ranged-read'
+import {
+  openGrantedDocPreviewMedia,
+  readGrantedDocPreviewFileInChunks
+} from './doc-preview-granted-file-read'
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
 import { REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE } from '../../media/remote-file-preview-reader'
 import { translateMain } from '../../i18n/main-i18n'

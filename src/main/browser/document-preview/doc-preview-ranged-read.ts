@@ -3,22 +3,10 @@ import {
   DOC_PREVIEW_FILE_CHANGED_MESSAGE,
   DOC_PREVIEW_MAX_BINARY_BYTES,
   DOC_PREVIEW_MAX_TEXT_BYTES,
-  docPreviewBinaryMimeType,
-  isDocPreviewHtmlPath,
   type DocPreviewFileChunk
 } from '../../../shared/document-preview/doc-preview-file-access'
-import { MAX_FILE_RANGE_READ_BYTES } from '../../../shared/file-content/file-range-read'
 import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
-import {
-  REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE,
-  RemotePreviewGrantLapsedError,
-  assertRemoteChunkReadsSupported,
-  readRemotePreviewChunk,
-  readRemotePreviewRange,
-  statRemotePreviewFile,
-  type GrantedRemoteFilePreviewAddress
-} from '../../media/remote-file-preview-reader'
 import { getDocPreviewGrant, type DocPreviewGrant } from './doc-preview-grant-registry'
 import { docPreviewReadIntent, type DocPreviewReadIntent } from './doc-preview-read-intent'
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
@@ -37,7 +25,7 @@ export type DocPreviewMediaRequest = {
 }
 
 /** Reads stop when the request is cancelled or the response closes. */
-function mediaReadLifetime(request: DocPreviewMediaRequest): {
+export function mediaReadLifetime(request: DocPreviewMediaRequest): {
   signal: AbortSignal
   close: () => Promise<void>
 } {
@@ -105,7 +93,7 @@ export async function readRuntimeDocPreviewChunk(
   return response.result
 }
 
-function assertGrantLive(grant: DocPreviewGrant): void {
+export function assertGrantLive(grant: DocPreviewGrant): void {
   // Why: a closed preview revokes its grant; stop reading a file nobody will see.
   if (!getDocPreviewGrant(grant.id)) {
     throw new Error('Not found')
@@ -160,28 +148,6 @@ export async function openWorkspaceDocPreviewMedia(
       return Buffer.from(chunk.contentBase64, 'base64')
     },
     close: lifetime.close
-  }
-}
-
-/** An audio/video file outside every workspace, read by range under the host's file grant. */
-export async function openGrantedDocPreviewMedia(
-  grant: DocPreviewGrant,
-  address: GrantedRemoteFilePreviewAddress,
-  request: DocPreviewMediaRequest
-): Promise<DocPreviewMediaSource> {
-  const { signal, close } = mediaReadLifetime(request)
-  const { size } = await statRemotePreviewFile(address, signal)
-  // Why: hosts that stat granted files can still lack their range reads; fail here, not mid-body.
-  if (size > 0) {
-    await assertRemoteChunkReadsSupported(address, signal)
-  }
-  return {
-    size,
-    read: async (offset, length) => {
-      assertGrantLive(grant)
-      return readRemotePreviewChunk(address, offset, length, signal)
-    },
-    close
   }
 }
 
@@ -280,54 +246,4 @@ export async function readRuntimeDocPreviewFileInChunks(
     offset += chunk.length
   }
   return { bytes, mimeType }
-}
-
-/** A granted host file too large for one reply, paged under the host's file grant. */
-export async function readGrantedDocPreviewFileInChunks(
-  grant: DocPreviewGrant,
-  grantedFile: GrantedRemoteFilePreviewAddress,
-  signal: AbortSignal,
-  streamHtml: boolean
-): Promise<PagedDocPreviewFile> {
-  assertGrantLive(grant)
-  try {
-    const { size } = await statRemotePreviewFile(grantedFile, signal)
-    const mimeType = docPreviewBinaryMimeType(grantedFile.absolutePath)
-    if (size > (mimeType ? DOC_PREVIEW_MAX_BINARY_BYTES : DOC_PREVIEW_MAX_TEXT_BYTES)) {
-      if (streamHtml && isDocPreviewHtmlPath(grantedFile.absolutePath)) {
-        const read = (offset: number, signal: AbortSignal): Promise<Uint8Array> => {
-          assertGrantLive(grant)
-          return readRemotePreviewChunk(grantedFile, offset, MAX_FILE_RANGE_READ_BYTES, signal)
-        }
-        const first = Buffer.from(await read(0, signal))
-        return { html: { size, first, read } }
-      }
-      throw new Error(RUNTIME_TOO_LARGE_ERROR)
-    }
-    if (size === 0) {
-      throw new Error(DOC_PREVIEW_FILE_CHANGED_MESSAGE)
-    }
-    const range = await readRemotePreviewRange(grantedFile, 0, size, size, signal, () =>
-      assertGrantLive(grant)
-    )
-    if (range.byteLength !== size) {
-      throw new Error(DOC_PREVIEW_FILE_CHANGED_MESSAGE)
-    }
-    return {
-      bytes: Buffer.from(range.buffer, range.byteOffset, range.byteLength),
-      mimeType
-    }
-  } catch (error) {
-    // Hosts without granted-file range reads keep the one-reply size refusal.
-    if (error instanceof Error && error.message === REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE) {
-      throw new Error(RUNTIME_TOO_LARGE_ERROR)
-    }
-    if (
-      error instanceof RemotePreviewGrantLapsedError &&
-      error.message === 'terminal_file_grant_stale'
-    ) {
-      throw new Error(DOC_PREVIEW_FILE_CHANGED_MESSAGE)
-    }
-    throw error
-  }
 }
