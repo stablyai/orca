@@ -256,8 +256,10 @@ export async function connectRelayedWslHost(
   timeoutMs?: number
 ): Promise<RuntimeRpcResponse<RuntimeStatus>> {
   clearRelayDialHolds(target.pairedEnvironmentId)
-  // Its answer is the status read's to give: a host still unreachable fails that read too.
-  await callRelayedWslHost(userDataPath, target, { method: 'ui.get', timeoutMs, wake: true })
+  // Its answer, or a timeout or unready socket, is the status read's to give: it runs regardless.
+  await callRelayedWslHost(userDataPath, target, { method: 'ui.get', timeoutMs, wake: true }).catch(
+    () => undefined
+  )
   return await callRelayedWslHost<RuntimeStatus>(userDataPath, target, {
     method: 'status.get',
     timeoutMs,
