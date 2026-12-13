@@ -1,5 +1,9 @@
 import { stripAnsiEscapeSequences } from '../../terminal/protocol/escape/ansi-escape-sequences'
 import { isPushHookFailure } from '../../source-control/recovery/source-control-push-failure'
+import {
+  sliceAtCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '../../text/surrogate-safe-text-slice'
 
 // Why: strip `user:password@` on any scheme, but a lone `user@` only on HTTP(S) — SSH's git@host user-info is required, so stripping breaks the URL.
 const URL_USERPASS_PATTERN = /[^\s/@:?#]+:[^\s/?#]+@/y
@@ -106,7 +110,9 @@ export function formatSubmodulePushFailureDetail(message: string): string | null
 
 // Why: Git prints the cause first; later fatal:/error: lines and advice name no cause.
 // fetch.c wraps "try running\n 'git remote prune <remote>' ..." onto a second line, so keep that remedy.
-const GIT_DIAGNOSTIC_LINE_PATTERN = /^(?:fatal|error):(?:.*; try running\r?\n(?=[ \t]))?.*/gm
+// Git pull's missing-ref diagnostic is two lines, with neither line prefixed.
+const GIT_DIAGNOSTIC_LINE_PATTERN =
+  /^(?:(?:fatal|error):(?:.*; try running\r?\n(?=[ \t]))?.*|Your configuration specifies to merge with the ref '[^\r\n]+'\r?\nfrom the remote, but no such ref was fetched\.$)/gm
 // Why: remote.c wraps "not a full refname (i.e.," mid-clause.
 const WRAPPED_CLAUSE_TAIL_PATTERN = /\s\([^()\s]*,$/
 // Why: Git Credential Manager prints this ahead of Git's own error.
@@ -128,7 +134,7 @@ function extractDiagnosticLine(message: string): string {
     .replace(WRAPPED_CLAUSE_TAIL_PATTERN, '')
     .trimEnd()
   return line.length > DIAGNOSTIC_LINE_MAX_CHARS
-    ? `${line.slice(0, DIAGNOSTIC_LINE_MAX_CHARS).trimEnd()}...`
+    ? `${sliceAtCodeUnitLimit(line, DIAGNOSTIC_LINE_MAX_CHARS).trimEnd()}...`
     : line
 }
 
@@ -137,7 +143,7 @@ function stderrTail(message: string): string {
   if (message.length <= DIAGNOSTIC_STDERR_TAIL_MAX_CHARS) {
     return message
   }
-  const tail = message.slice(-DIAGNOSTIC_STDERR_TAIL_MAX_CHARS)
+  const tail = sliceTailAtCodeUnitLimit(message, DIAGNOSTIC_STDERR_TAIL_MAX_CHARS)
   return tail.slice(tail.indexOf('\n') + 1)
 }
 

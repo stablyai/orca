@@ -28,9 +28,10 @@ const sheetsView = {
   nextRange: 'A2:A2'
 }
 
-// Continuation commands are quoted for the caller's shell; pin POSIX so the expected text is fixed.
+// Continuation commands are quoted for the caller's shell; pin POSIX and the default CLI name.
 beforeEach(() => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  vi.stubEnv('ORCA_CLI_COMMAND', 'orca')
 })
 afterEach(() => {
   vi.restoreAllMocks()

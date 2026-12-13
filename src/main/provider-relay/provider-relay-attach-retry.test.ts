@@ -328,4 +328,47 @@ describe('bounded same-host reattach', () => {
     expect(child.exited).toMatchObject({ code: 3, signal: null })
     expect(child.outcomeLost).toBeUndefined()
   })
+
+  it('a quit during an attach failure hands off instead of ending the child as lost', async () => {
+    const lost: Answer = { error: new DaemonConnectionLostError('Not connected') }
+    let quitting = false
+    const { channel, onSent, dropStream } = harness([echoed, lost])
+    const child = new RelayedProviderChild({
+      channel,
+      relayId: RELAY,
+      pid: 42,
+      policy: () => POLICY,
+      quitting: () => quitting
+    })
+    await child.start(0)
+    onSent[1] = () => {
+      quitting = true
+    }
+    dropStream()
+    await vi.runAllTimersAsync()
+
+    expect(child.handedOff).toBe(true)
+    expect(child.exited).toBeNull()
+    expect(child.outcomeLost).toBeUndefined()
+  })
+
+  it('a quit during a timed-out attach stops without sleeping for backoff', async () => {
+    let quitting = false
+    const { channel, ids, onSent } = harness([echoed, timedOut, echoed])
+    await channel.attach(RELAY, 0, POLICY)
+    onSent[1] = () => {
+      quitting = true
+    }
+    const reattaching = channel.reattach(
+      RELAY,
+      () => 6,
+      () => POLICY,
+      () => true,
+      () => quitting
+    )
+
+    await expect(reattaching).resolves.toBeNull()
+    expect(vi.getTimerCount()).toBe(0)
+    expect(ids).toHaveLength(2)
+  })
 })

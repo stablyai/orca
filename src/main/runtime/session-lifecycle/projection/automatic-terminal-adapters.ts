@@ -5,15 +5,14 @@ import {
   type ClaudeHostFolders
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { antigravityQuotaFailure } from '../../../acp/acp-dialects/antigravity-quota-notice'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { agyCooldownKey, agyQuotaGroup } from '../../../antigravity/agy-quota-group'
+import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
 import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import {
-  claudePooledUsageLimit,
-  claudeStopFailureFact
-} from '../../../claude/structured/journal/claude-usage-limits'
+  detectAntigravityTerminalUsageLimit,
+  detectClaudeTerminalUsageLimit
+} from '../../terminal/recovery/terminal-usage-limit-detect'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
@@ -125,19 +124,7 @@ export function createClaudeAutomaticTerminalAdapter(
   return {
     agents: ['claude'],
     resumes: true,
-    limit: (row, now) => {
-      const failure = row.mainAgent?.failure
-      const at = row.mainAgent?.stateStartedAt ?? now
-      if (failure?.error !== 'rate_limit' || claudePooledUsageLimit(failure.message ?? '', at)) {
-        return null
-      }
-      const fact = claudeStopFailureFact(failure, at)
-      return fact?.kind === 'usageLimitReached'
-        ? fact.usageLimit?.resetsAt !== undefined
-          ? { resetsAt: fact.usageLimit.resetsAt }
-          : {}
-        : null
-    },
+    limit: detectClaudeTerminalUsageLimit,
     hostAccount: () => {
       const host = getSnapshot()
       return claudeLaunchAccountId(host, host.activeAccountId)
@@ -220,18 +207,7 @@ export function createAntigravityAutomaticTerminalAdapter(
   return {
     agents: ['antigravity'],
     resumes: true,
-    limit: (row, now) => {
-      const msg = row.mainAgent?.outcome === 'failure' ? row.mainAgent.failure?.message : undefined
-      const quota = msg ? antigravityQuotaFailure(msg, row.mainAgent?.stateStartedAt ?? now) : null
-      return quota
-        ? {
-            ...(quota.usageLimit?.resetsAt !== undefined && {
-              resetsAt: quota.usageLimit.resetsAt
-            }),
-            group: agyQuotaGroup(row.model)
-          }
-        : null
-    },
+    limit: detectAntigravityTerminalUsageLimit,
     hostAccount: () => AGY_HOST_SELECTION.current(),
     isAccountSpent: (accountId, cooldowns, now) =>
       accountId !== null &&

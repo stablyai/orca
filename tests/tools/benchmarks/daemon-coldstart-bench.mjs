@@ -19,16 +19,23 @@
  * Results: tests/tools/benchmarks/results/daemon-coldstart-<label>-<timestamp>.json
  */
 import { spawn, spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import { join, resolve } from 'node:path'
+import {
+  DAEMON_PROTOCOL_SOURCE_PATH,
+  parseDaemonProtocolFacts
+} from '../../../config/scripts/daemon-protocol/schema-facts/daemon-protocol-facts.mjs'
 
 const scriptDir = import.meta.dirname
 const repoRoot = resolve(scriptDir, '..', '..', '..')
+const require = createRequire(import.meta.url)
 
-const CURRENT_PROTOCOL_VERSION = 12
-const LEGACY_PROTOCOL_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-const ALL_PROTOCOL_VERSIONS = [...LEGACY_PROTOCOL_VERSIONS, CURRENT_PROTOCOL_VERSION]
+const { protocolVersion, previousProtocolVersions } = parseDaemonProtocolFacts(
+  readFileSync(join(repoRoot, DAEMON_PROTOCOL_SOURCE_PATH), 'utf8')
+)
+const ALL_PROTOCOL_VERSIONS = [...previousProtocolVersions, protocolVersion]
 
 function numericArg(name, raw) {
   const value = Number(raw)
@@ -97,7 +104,7 @@ function plantStalePidFiles(fixtureDir, recycledPid) {
 }
 
 function countLegacyPidFiles(fixtureDir) {
-  return LEGACY_PROTOCOL_VERSIONS.filter((version) =>
+  return previousProtocolVersions.filter((version) =>
     existsSync(join(fixtureDir, 'daemon', `daemon-v${version}.pid`))
   ).length
 }
@@ -122,7 +129,7 @@ function killPid(pid) {
 function killForkedDaemon(fixtureDir, recycledPid) {
   try {
     const parsed = JSON.parse(
-      readFileSync(join(fixtureDir, 'daemon', `daemon-v${CURRENT_PROTOCOL_VERSION}.pid`), 'utf8')
+      readFileSync(join(fixtureDir, 'daemon', `daemon-v${protocolVersion}.pid`), 'utf8')
     )
     if (Number.isFinite(parsed?.pid) && parsed.pid !== recycledPid) {
       killPid(parsed.pid)
@@ -131,7 +138,7 @@ function killForkedDaemon(fixtureDir, recycledPid) {
     // pid file missing — daemon never forked or already cleaned
   }
   try {
-    unlinkSync(join(fixtureDir, 'daemon', `daemon-v${CURRENT_PROTOCOL_VERSION}.pid`))
+    unlinkSync(join(fixtureDir, 'daemon', `daemon-v${protocolVersion}.pid`))
   } catch {
     // best-effort
   }
@@ -162,7 +169,7 @@ function parseStartupLine(line) {
 
 function runIteration({ exe, fixtureDir, timeoutMs, lingerMs }) {
   return new Promise((resolvePromise) => {
-    const command = exe ?? join(repoRoot, 'node_modules', 'electron', 'dist', 'electron.exe')
+    const command = exe ?? require('electron')
     const commandArgs = exe ? [] : [repoRoot]
     const events = []
     const startedAt = process.hrtime.bigint()

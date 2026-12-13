@@ -6,6 +6,7 @@ import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/ag
 import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
 import { agentLaunchSetupModelFilter } from './agent-launch-setup-option-rows'
 import { TooltipProvider } from '../ui/tooltip'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
 
 afterEach(cleanup)
 
@@ -41,10 +42,17 @@ const entry = (
 })
 
 const ENTRIES = [entry('claude', 'Claude'), entry('codex', 'Codex')]
+const READY_ENTRIES = ENTRIES.map((item) => ({
+  ...item,
+  rows: [{ kind: 'chat' as const, agent: item.agent }]
+}))
 const search = () => document.querySelector<HTMLInputElement>('[cmdk-input]')!
 
 function renderDropdown(props: {
+  agent?: AgentPickerEntry['agent']
+  keptAgent?: AgentPickerEntry['agent']
   variant?: 'launch' | 'switcher'
+  inPopover?: boolean
   browseOnTab?: boolean
   entries?: AgentPickerEntry[]
   agentDisabledReason?: (entry: AgentPickerEntry) => string | null
@@ -55,9 +63,11 @@ function renderDropdown(props: {
     <TooltipProvider>
       <AgentLaunchPickerDropdown
         entries={props.entries ?? ENTRIES}
-        agent="claude"
+        agent={props.agent ?? 'claude'}
+        keptAgent={props.keptAgent}
         draftScope={{}}
         variant={props.variant}
+        inPopover={props.inPopover}
         selectAgentOnTab={props.variant === 'switcher'}
         browseOnTab={props.browseOnTab}
         agentDisabledReason={props.agentDisabledReason}
@@ -129,6 +139,36 @@ it('draws 30px rounded rail tiles centered in the 40px rail in switcher variant'
   expect(rail?.classList).toContain('w-10')
   expect(rail?.nextElementSibling?.className).toContain('border-l')
   expect(rail?.nextElementSibling?.className).not.toMatch(/bg-muted\/55|rounded-lg/)
+})
+
+it('opens on the running agent and keeps it on the rail when the host has no ready row for it', () => {
+  renderDropdown({
+    variant: 'switcher',
+    agent: 'opencode',
+    keptAgent: 'opencode',
+    entries: [entry('opencode', 'OpenCode'), ...READY_ENTRIES]
+  })
+  expect(screen.getByRole('tab', { name: 'OpenCode' }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))).toEqual([
+    'OpenCode',
+    'Claude',
+    'Codex'
+  ])
+})
+
+it('keeps a pending pick with no ready row on the rail while open on the running agent', () => {
+  renderDropdown({
+    variant: 'switcher',
+    agent: 'opencode',
+    keptAgent: 'claude',
+    entries: [entry('opencode', 'OpenCode'), ...READY_ENTRIES]
+  })
+  expect(screen.getByRole('tab', { name: 'Claude' }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))).toEqual([
+    'OpenCode',
+    'Claude',
+    'Codex'
+  ])
 })
 
 it('uses 36px full-bleed rows in a 216px whole-row list and 38px footer in switcher variant', async () => {
@@ -271,4 +311,35 @@ it('commits on rail click for switcher variant without browseOnTab, and only bro
   await act(async () => fireEvent.keyDown(search(), { key: 'Enter' }))
   expect(onBrowsePick).not.toHaveBeenCalled()
   expect(search().value).toBe('')
+})
+
+it('does not crash when rendered with empty entries under React Compiler', () => {
+  renderDropdown({ entries: [] })
+  expect(document.querySelector('[data-agent-launch-picker]')).toBeNull()
+  cleanup()
+  renderDropdown({ variant: 'switcher', inPopover: true, entries: [] })
+  expect(screen.getByRole('status')).toBeTruthy()
+  expect(document.querySelector('[data-agent-launch-picker]')).toBeNull()
+  cleanup()
+  render(
+    <TooltipProvider>
+      <DropdownMenu open modal={false}>
+        <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <AgentLaunchPickerDropdown
+            entries={[]}
+            agent="claude"
+            draftScope={{}}
+            variant="switcher"
+            selectAgentOnTab
+            choices={[{ id: 'default', label: 'Use chat default', onSelect: vi.fn() }]}
+            onPaneChange={vi.fn()}
+            onPick={vi.fn()}
+            onClose={vi.fn()}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </TooltipProvider>
+  )
+  expect(screen.getByRole('menuitem', { name: 'Use chat default' })).toBeTruthy()
 })

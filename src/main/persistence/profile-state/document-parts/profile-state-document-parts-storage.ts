@@ -5,10 +5,10 @@ import {
   isProfileStateSplitDomain,
   matchesProfileStateDomainPayload,
   PROFILE_STATE_SPLIT_DOMAIN_DEPTHS,
+  type ProfileStateDocumentPart,
   splitProfileStateDomainPathParts
 } from './profile-state-document-parts'
 import {
-  hashProfileStatePayload as hashProfileStatePart,
   hashProfileStatePayload,
   isRecord,
   ProfileStateDocumentCorruptionError,
@@ -18,7 +18,6 @@ import {
   PROFILE_STATE_DOCUMENT_PARTS_META_TABLE,
   PROFILE_STATE_DOCUMENT_PARTS_TABLE
 } from '../database/profile-state-database-schema'
-import type { ProfileStateDocumentPart } from './profile-state-document-parts'
 import { assignProfileStatePartOrdinals } from './profile-state-document-part-ordinals'
 
 type PartsMeta = {
@@ -125,25 +124,14 @@ export function readProfileStateSplitDocument(
        WHERE domain = ? ORDER BY ordinal`
     )
     .iterate(domain)
-  const parts: ProfileStateDocumentPart[] = []
-  for (const row of rows) {
-    if (
-      !isRecord(row) ||
-      typeof row.part_key !== 'string' ||
-      typeof row.payload !== 'string' ||
-      row.content_hash !== hashProfileStatePart(row.payload)
-    ) {
-      throw new ProfileStateDocumentCorruptionError(
-        `Profile state document part is invalid: ${domain}`,
-        domain
-      )
-    }
-    parts.push({ key: row.part_key, payload: row.payload })
-  }
   let payload: string
   try {
-    payload = assembleProfileStateDomainPayload(parts)
-  } catch {
+    payload = assembleProfileStateDomainPayload(readParts(rows, domain))
+  } catch (error) {
+    // Keep SQLite read failures and per-part corruption distinct from malformed JSON keys.
+    if (!(error instanceof SyntaxError || error instanceof RangeError)) {
+      throw error
+    }
     throw new ProfileStateDocumentCorruptionError(
       `Profile state document parts are invalid: ${domain}`,
       domain
@@ -162,6 +150,23 @@ export function readProfileStateSplitDocument(
     revision: meta.revision,
     updatedAt: meta.updatedAt,
     contentHash: meta.contentHash
+  }
+}
+
+function* readParts(rows: Iterable<unknown>, domain: string): Generator<ProfileStateDocumentPart> {
+  for (const row of rows) {
+    if (
+      !isRecord(row) ||
+      typeof row.part_key !== 'string' ||
+      typeof row.payload !== 'string' ||
+      row.content_hash !== hashProfileStatePayload(row.payload)
+    ) {
+      throw new ProfileStateDocumentCorruptionError(
+        `Profile state document part is invalid: ${domain}`,
+        domain
+      )
+    }
+    yield { key: row.part_key, payload: row.payload }
   }
 }
 
@@ -257,7 +262,7 @@ export function writeProfileStateDomainParts(
       deleteProfileStateDomainParts(db, args.domain)
       return undefined
     }
-    parts = split.map((part) => ({ ...part, hash: hashProfileStatePart(part.payload) }))
+    parts = split.map((part) => ({ ...part, hash: hashProfileStatePayload(part.payload) }))
     const read = new Map<string, StoredPartRow>()
     if (args.diffExisting) {
       for (const row of db

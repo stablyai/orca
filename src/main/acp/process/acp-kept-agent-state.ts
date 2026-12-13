@@ -71,7 +71,7 @@ export type AcpKeptAgent = {
   earlierPromptId: number | null
   /** All earlier prompts the agent still owes or answers in the replay, oldest first. */
   earlierPromptIds: number[]
-  /** Every line the agent sent for that prompt is in the replay, so its turn reads as live. */
+  /** Every kept prompt's every line is in the replay, so an unbound turn can still read as live. */
   earlierPromptWhole: boolean
   /** The earlier prompts whose every line the agent sent is in the replay. */
   wholePromptIds: number[]
@@ -238,7 +238,8 @@ function readKeptAgent(child: RelayedProviderChild, sessionId?: string): AcpKept
       .map((entry) => entry.update),
     earlierPromptId: earlierPromptIds.at(-1) ?? null,
     earlierPromptIds,
-    earlierPromptWhole: (prompts.at(-2) ?? prompts[0])?.replayedWhole === true,
+    earlierPromptWhole:
+      prompts.length > 0 && prompts.every((prompt) => prompt.replayedWhole === true),
     wholePromptIds: prompts.flatMap((request) =>
       request.replayedWhole === true && typeof request.id === 'number' ? [request.id] : []
     ),

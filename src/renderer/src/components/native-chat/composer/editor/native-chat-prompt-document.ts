@@ -21,7 +21,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 
 export const NativeChatSkill = Node.create({
   name: 'nativeChatSkill',
@@ -109,14 +109,15 @@ export const nativeChatPromptPills = [
   NativeChatPromptPillKeys
 ]
 
-/** Replaces text offsets `from`..`to` with a picked mention's token and a space; a bot's token
- *  becomes its pill. Its own undo step, as a picked skill is: undo gives back the typed `@query`. */
+/** Replaces text offsets `from`..`to` with `lead`, a picked mention's token and a space; a bot's
+ *  token becomes its pill. Its own undo step, as a picked skill is: undo gives back the typed `@query`. */
 export function insertPromptMention(
   editor: Editor,
   from: number,
   to: number,
   token: string,
-  agent?: OrchestrationAgentReference
+  agent?: OrchestrationAgentReference,
+  lead = ''
 ): void {
   // Mid-IME the composition owns the field: editing under it garbles the composed text. The
   // composer drops a pick made then, as it always has (its own write also defers to the IME).
@@ -125,9 +126,10 @@ export function insertPromptMention(
   }
   const { doc } = editor.state
   const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }
-  const [line] = promptTextContent(`${token} `).content ?? []
+  const [line] = promptTextContent(`${lead}${token} `).content ?? []
   const content = agent
     ? [
+        ...(lead ? [{ type: 'text', text: lead }] : []),
         {
           type: 'nativeChatAgentReference',
           attrs: {
@@ -177,9 +179,19 @@ export function promptHasInteractionModeSkill(
   text: string,
   document: JSONContent | undefined
 ): boolean {
+  const parsed = parseAgentSessionInteractionCommand(agent, text)
+  if (parsed === null || !document) {
+    return false
+  }
+  const firstInline = document.type === 'doc' ? document.content?.[0]?.content?.[0] : undefined
+  const token = firstInline?.attrs?.token
+  const path = firstInline?.attrs?.path
   return (
-    agentSessionInteractionCommand(agent, text) !== null &&
-    promptSkillRefs(document).some((skill) => text.trimEnd() === `/${skill.name}`)
+    firstInline?.type === NativeChatSkill.name &&
+    typeof token === 'string' &&
+    typeof path === 'string' &&
+    path.length > 0 &&
+    token.toLowerCase() === parsed.token
   )
 }
 

@@ -35,7 +35,9 @@ export function useSourceControlWorktreeOperationState({
     activeWorktreeInstanceId
   )
   const operationView = useSourceControlStoreView(operationStore)
-  const commitMessage = useStore(operationView, (s) => s.draft)
+  // Subscribe to boolean emptiness at the panel root so typing in the commit box does not re-render the full panel.
+  const hasCommitMessage = useStore(operationView, (s) => s.draft.trim().length > 0)
+  const commitErrorDraft = useStore(operationView, (s) => (s.commitError ? s.draft : ''))
   const commitError = useStore(operationView, (s) => s.commitError)
   const isCommitting = useStore(operationView, (s) => s.isCommitting)
   const isAbortingOperation = useStore(operationView, (s) => s.isAbortingOperation)
@@ -88,7 +90,8 @@ export function useSourceControlWorktreeOperationState({
   return {
     activeRemoteActionSequence,
     commitError,
-    commitMessage,
+    commitErrorDraft,
+    hasCommitMessage,
     createPrIntentNotice,
     isAbortingOperation,
     isContinuingRebase,
@@ -96,6 +99,7 @@ export function useSourceControlWorktreeOperationState({
     isCreatePrIntentInFlight,
     isCreatingPr,
     operationStore,
+    operationView,
     recordBranchSwitchOutcome,
     rebaseAutoStash,
     rebaseStop,

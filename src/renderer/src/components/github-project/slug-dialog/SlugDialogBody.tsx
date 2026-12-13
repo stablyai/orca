@@ -18,6 +18,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import { appStoreActions } from '@/store/actions'
 
 export function SlugDialogBody({
   projectOrigin,
@@ -30,7 +31,7 @@ export function SlugDialogBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const { owner, repo, host, number, type, cacheKey } = projectOrigin
-  const patchProjectIssueOrPr = useAppStore((s) => s.patchProjectIssueOrPr)
+  const patchProjectIssueOrPr = appStoreActions.patchProjectIssueOrPr
   const table = useGitHubTaskProjectTable(
     useAppStore((s) => s.projectViewCache[cacheKey]?.data ?? null),
     sourceTarget
@@ -298,7 +299,7 @@ export function SlugDialogBody({
             {t('auto.components.github.project.slug.dialog.SlugDialogBody.e4ef8281e9', 'Loading…')}
           </div>
         ) : error ? (
-          <div className="text-sm text-destructive">{error}</div>
+          <div className="text-sm text-destructive wrap-anywhere">{error}</div>
         ) : details ? (
           <div className="flex flex-col gap-4">
             <section>

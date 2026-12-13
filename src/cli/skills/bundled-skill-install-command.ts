@@ -5,7 +5,7 @@ import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-re
 import { isLocalEnvironmentSelector } from '../hosts/local-environment-selector'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
-import { getRepeatedStringFlag } from '../arguments/flags'
+import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { writeStdoutLine } from '../output/stdout-line'
 import { skillsCliAgentAliases } from './skills-cli-agent-aliases'
 import { loadCanonicalGuides, type BundledSkillGuide } from './bundled-skill-guide-table'
@@ -80,11 +80,8 @@ function resolveSelectedSkillNames(
   flags: Map<string, string | boolean>,
   guides: BundledSkillGuide[]
 ): string[] {
-  const requestedSkills = getRepeatedStringFlag(flags, 'skill')
+  const requestedSkills = getPresentNonBlankRepeatedStringFlag(flags, 'skill')
   const selectAll = flags.get('all') === true
-  if (flags.has('skill') && requestedSkills.length === 0) {
-    throw new RuntimeClientError('invalid_argument', 'Missing required --skill')
-  }
   if (selectAll && requestedSkills.length > 0) {
     throw new RuntimeClientError('invalid_argument', 'Use either --all or --skill, not both.')
   }

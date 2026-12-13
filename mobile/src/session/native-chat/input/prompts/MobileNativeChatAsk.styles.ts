@@ -131,8 +131,11 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.separator
   },
   // Off a sheet, a field takes the translucent grey that reads on any surface (composer-input's filledFill).
+  // Keep it borderless with the group's radius even when actions sit below, avoiding an extra hairline inside the card.
   other: {
     marginTop: spacing.sm,
+    borderWidth: 0,
+    borderRadius: radii.surface,
     backgroundColor: colors.translucentFill
   },
   footer: {

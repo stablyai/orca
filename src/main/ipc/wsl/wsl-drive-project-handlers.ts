@@ -24,13 +24,15 @@ import {
 } from '../../wsl/filesystem/drive-letter-kinds'
 import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
 import { repairWslDriveProjectWorktrees } from '../../wsl/filesystem/wsl-drive-project-worktree-repair'
+import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
 
 export const WSL_DRIVE_PROJECT_HANDLER_CHANNELS = [
   'wslDriveProject:preview',
   'wslDriveProject:convert',
   'wslDriveProject:repairWorktrees',
   'wslDriveProject:alignLineEndings',
-  'wslDriveProject:mappedDrives'
+  'wslDriveProject:mappedDrives',
+  'wslDriveProject:ackRetiredNotices'
 ] as const
 
 export function registerWslDriveProjectHandlers(store: Store, runtime: OrcaRuntimeService): void {
@@ -72,27 +74,48 @@ function registerWindowsTargetHandlers(store: Store): void {
   ipcMain.handle('wslDriveProject:alignLineEndings', async (_event, projectId: unknown) =>
     alignWslDriveProjectLineEndings(gatedDeps(store, 'windows'), requireId(projectId))
   )
-  // Never reads a drive: reading one mapped to a distro share would boot the distro.
-  ipcMain.handle('wslDriveProject:mappedDrives', async (_event, letters: unknown) => {
-    // The classifier's own answer first: it keeps another machine's share, saved answers keep only WSL.
-    const classified = settledDriveLetterKinds()
-    const known = [
-      ...classified,
-      ...wslMappedDriveAnswers()
-        .filter((answer) => !classified.some((kind) => kind.letter === answer.letter))
-        .map(({ letter, share }) => ({ letter, share }))
-    ]
-    const unknown = (Array.isArray(letters) ? letters : [])
-      .filter((letter): letter is string => typeof letter === 'string')
-      .map((letter) => letter.toUpperCase())
-      .filter((letter) => !known.some((answer) => answer.letter === letter))
-    // No WSL here: no unanswered drive can map into a distro, so each is answered as a Windows
-    // drive (the open-time ask can offer "Use Windows") and nothing is classified.
-    if (noWslForMappedDrives()) {
-      return [...known, ...[...new Set(unknown)].map((letter) => ({ letter, share: null }))]
+  // Removes only the shown ids, so a repo main queued after the window read the list survives.
+  ipcMain.handle('wslDriveProject:ackRetiredNotices', (_event, repoIds: unknown) => {
+    const ids = Array.isArray(repoIds) ? repoIds.filter((id) => typeof id === 'string') : []
+    const update = withoutWslRuntimeRetiredNotices(store.getSettings(), ids)
+    if (update) {
+      // Broadcast, so every window's copy drops the ids now rather than at relaunch.
+      store.updateSettings(update, { notifyListeners: true })
     }
-    return [...known, ...(unknown.length > 0 ? await classifyDriveLetters(unknown) : [])]
   })
+  // Never reads a drive: reading one mapped to a distro share would boot the distro.
+  ipcMain.handle(
+    'wslDriveProject:mappedDrives',
+    async (_event, letters: unknown, options: unknown) => {
+      // The classifier's own answer first: it keeps another machine's share, saved answers keep only WSL.
+      const classified = settledDriveLetterKinds()
+      const known = [
+        ...classified,
+        ...wslMappedDriveAnswers()
+          .filter((answer) => !classified.some((kind) => kind.letter === answer.letter))
+          .map(({ letter, share }) => ({ letter, share }))
+      ]
+      // Settled answers only: an advisory must not start a classification of its own.
+      if (
+        typeof options === 'object' &&
+        options !== null &&
+        'knownOnly' in options &&
+        options.knownOnly === true
+      ) {
+        return known
+      }
+      const unknown = (Array.isArray(letters) ? letters : [])
+        .filter((letter): letter is string => typeof letter === 'string')
+        .map((letter) => letter.toUpperCase())
+        .filter((letter) => !known.some((answer) => answer.letter === letter))
+      // No WSL here: no unanswered drive can map into a distro, so each is answered as a Windows
+      // drive (the open-time ask can offer "Use Windows") and nothing is classified.
+      if (noWslForMappedDrives()) {
+        return [...known, ...[...new Set(unknown)].map((letter) => ({ letter, share: null }))]
+      }
+      return [...known, ...(unknown.length > 0 ? await classifyDriveLetters(unknown) : [])]
+    }
+  )
 }
 
 function requireId(value: unknown): string {
