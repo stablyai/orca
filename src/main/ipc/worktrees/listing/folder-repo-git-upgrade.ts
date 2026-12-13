@@ -20,6 +20,7 @@ import {
   type WorktreePollerWindowVisibility
 } from '../creation/worktree-base-directory-poller'
 import { WORKTREE_BASE_BACKSTOP_TICKS } from '../creation/worktree-base-directory-marker-poller'
+import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
 import { readWorktreeStats } from '../stat-worker/worktree-stat-client'
 
 // Empty catalogs idle until mutations wake fast polling.
@@ -127,7 +128,7 @@ async function upgradeFolderRepo(watch: UpgradeWatch, repo: Repo): Promise<Upgra
 }
 
 async function pollOnce(watch: UpgradeWatch): Promise<void> {
-  // Closed macOS windows leave the app running; idle rather than probing Git during recreation.
+  // Closed macOS windows leave the app running; keep polling while headless or any full window stays open (F6).
   const candidates = isParkedOnClosedWindow(watch)
     ? []
     : watch.store.getRepos().filter(isUpgradeCandidate)
@@ -236,7 +237,7 @@ export function startFolderRepoGitUpgradeWatch(
   mainWindow: BrowserWindow | null,
   options: { pollIntervalMs?: number; idlePollIntervalMs?: number; headless?: boolean } = {}
 ): void {
-  if (mainWindow?.isDestroyed()) {
+  if (mainWindow !== null && !hasLiveFullWindowOrFallback(mainWindow)) {
     return
   }
   const headless = mainWindow === null || options.headless === true

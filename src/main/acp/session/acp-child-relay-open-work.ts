@@ -131,3 +131,11 @@ export function acpChildLaunchAccountKey(
     ? `${target}\0retired`
     : target
 }
+
+/** Whether a running ACP child's auth config was retired (applies even when account target is null). */
+export function acpChildAuthRetired(session: AcpStructuredChild | undefined): boolean {
+  return (
+    isAcpReadySession(session) &&
+    (session.connection.sharedServerAuthRetired === true || session.authRetired === true)
+  )
+}

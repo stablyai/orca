@@ -2329,7 +2329,13 @@
     "toggleFullScreen": "切换全屏",
     "undo": "撤销",
     "unhide": "全部显示",
-    "zoom": "缩放"
+    "zoom": "缩放",
+    "bringAllToFront": "前置全部窗口",
+    "mainWindow": "主窗口",
+    "moveWorkspaceToNewWindow": "将工作区移至新窗口",
+    "moveTabToNewWindow": "将标签页移至新窗口",
+    "moveBackToMainWindow": "移回主窗口",
+    "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
     "openOrca": "打开 Orca",
@@ -4619,6 +4625,7 @@
         "b15ceb409d": "搜索 GitHub 议题...",
         "eee4df4c66": "搜索 GitHub PR...",
         "e592d99051": "所有 Jira 站点",
+        "jiraSiteLabel": "Jira 站点",
         "d09b7631b7": "切换 Jira 站点失败",
         "8029e2bd4d": "选择一个 Linear 团队以在 Linear 中打开",
         "609532fae7": "无法保存默认任务源",
@@ -4832,7 +4839,8 @@
         "b7c1f0a934": "无法连接远程主机，因此 Orca 无法判断工作是否仍在那里运行，仍要关闭窗口吗？",
         "quitSnapshotSaveFailed": "退出已取消：无法保存会话快照（{{value0}}）",
         "reloadSnapshotSaveFailed": "重新加载已取消：无法保存会话快照（{{value0}}）",
-        "93c2e9d845": "聊天或终端中有正在运行的工作，仍要关闭窗口吗？"
+        "93c2e9d845": "聊天或终端中有正在运行的工作，仍要关闭窗口吗？",
+        "heldInputRefusedDuringMove": "移动窗口期间，部分终端输入未能送达。"
       },
       "TerminalSearch": {
         "db234b7519": "关闭",
@@ -6611,9 +6619,6 @@
             "noUsageData": "无使用数据",
             "detailed": "详细",
             "compact": "精简",
-            "footerDetailAria": "使用情况页脚详情",
-            "detailedTooltip": "完整使用情况，包含条形图、标签和百分比",
-            "compactTooltip": "精简使用情况：每个提供方显示一项汇总",
             "notChecked": "未检查",
             "modelWeeklyLimit": "{{model}} 每周上限：{{usage}}",
             "resetsIn": "{{duration}}后重置",
@@ -6675,15 +6680,15 @@
             "contact_note": "主机可能仍在运行，仅 Orca 连接不可用",
             "last_connected": "上次连接于 {{value0}}",
             "reconnect_attempt": "第 {{value0}} 次尝试",
-            "access_revoked": "Access revoked",
+            "access_revoked": "访问权限已撤销",
             "access_revoked_summary": "该服务器已撤销此计算机的访问权限",
             "access_revoked_explanation": "使用服务器新生成的配对链接重新配对，以恢复连接",
             "managed_access_revoked_explanation": "Orca 无法通过 SSH 重新与其配对，请连接以重试",
             "connect_access_revoked_explanation": "请连接以重试",
-            "update_required": "Update required",
+            "update_required": "需要更新",
             "update_required_summary": "Orca 版本不兼容",
             "update_required_explanation": "更新此计算机或服务器上的 Orca，然后重新连接",
-            "repair": "Re-pair…",
+            "repair": "重新配对…",
             "open_settings": "打开设置…",
             "server_replaced": "不同的服务器",
             "server_replaced_summary": "此主机现在运行的 Orca 服务器与此计算机配对的服务器不同",
@@ -7941,10 +7946,10 @@
           "homeFolder": "主文件夹"
         },
         "SleepTwinWorkspaceDialog": {
-          "title": "Sleep Workspace",
+          "title": "休眠工作区",
           "alsoSleeps": "同时休眠 {{hosts}} 上的副本",
-          "cancel": "Cancel",
-          "confirm": "Sleep"
+          "cancel": "取消",
+          "confirm": "休眠"
         },
         "RemoveFolderDialog": {
           "4dc5b5065b": "移除",
@@ -8115,7 +8120,8 @@
           "keepDefaultBranch": "默认分支除外",
           "keepDefaultBranchAria": "隐藏休眠工作区时仍显示默认分支",
           "otherClients": "隐藏其他客户端工作区",
-          "otherClientsAria": "隐藏从共享远程服务器上的其他 Orca 客户端创建的工作区"
+          "otherClientsAria": "隐藏从共享远程服务器上的其他 Orca 客户端创建的工作区",
+          "poppedOut": "隐藏已弹出到独立窗口的工作区"
         },
         "SidebarWorkspaceOptionsMenu": {
           "95c9754653": "智能体活动布局",
@@ -8379,7 +8385,7 @@
           "failedUnnestWorkspace": "展开工作区失败",
           "groupRenameFailed": "重命名组失败",
           "groupRenameFailedDesc": "Orca 无法与该组所属主机确认新名称，请在重新连接后检查该组",
-          "hostRepairRequired": "Re-pair required",
+          "hostRepairRequired": "需要重新配对",
           "showChildWorkspaces_other": "显示 {{count}} 个子工作区",
           "hideChildWorkspaces_other": "隐藏 {{count}} 个子工作区",
           "childCount_other": "{{count}} 个子项",
@@ -8791,7 +8797,7 @@
           "2d3e4f5a6b": "检查连接",
           "3c4d5e6f7a": "管理主机…",
           "6e7f8a9b0c": "删除主机...",
-          "repair": "Re-pair…"
+          "repair": "重新配对…"
         },
         "WorkspaceKanbanDrawer": {
           "1975a4e480": "任务状态同步失败",
@@ -10605,8 +10611,8 @@
           "accessRevoked": "{{value0}} 不再允许此计算机连接。请使用新的访问链接重新配对",
           "managedAccessRevoked": "{{value0}} 不再接受这台电脑，且 Orca 无法通过 SSH 重新与其配对，请连接以重试",
           "connectAccessRevoked": "{{value0}} 不再接受这台电脑，请连接以重试",
-          "repair": "Re-pair…",
-          "serverAccessRevoked": "Access revoked",
+          "repair": "重新配对…",
+          "serverAccessRevoked": "访问权限已撤销",
           "pairedTwice": "与 {{value0}} 是同一台服务器，被配对了两次，请移除其中一个，以便编辑其项目",
           "serverReplaced": "{{value0}} 不是此计算机配对的 Orca 服务器：Orca 正以其他 SSH 用户连接主机，或者其服务器已重新安装。请在此处打开 ⋯ 菜单并选择“遗忘…”，然后连接 SSH 主机以配对当前服务器",
           "6f303a89a3": "切换服务器",
@@ -14853,10 +14859,10 @@
           "settingDescription": "Orca 会在你添加的每个 WSL 2 发行版内运行服务器，使 Git、文件和终端在 Linux 中原生运行。关闭后将停止添加主机和移动项目；已保存的主机仍会继续为其项目提供服务。"
         },
         "RuntimeRepairDialog": {
-          "title": "Re-pair {{name}}",
-          "submit": "Re-pair",
-          "success": "Re-paired with {{name}}",
-          "failed": "Re-pair failed",
+          "title": "重新配对 {{name}}",
+          "submit": "重新配对",
+          "success": "已与 {{name}} 重新配对",
+          "failed": "重新配对失败",
           "descriptionShareComputer": "{{name}} 不再接受此电脑，请在 {{name}} 上打开 设置 → 远程 Orca 服务器 → 共享此电脑，为另一个 Orca 创建链接，然后粘贴到这里"
         },
         "usageCredentialHost": {
@@ -17590,7 +17596,8 @@
             "browseFolderHelp": "使用此主机上已有的仓库副本或文件夹",
             "cloneFromUrl": "从 URL 克隆",
             "cloneFromUrlHelp": "将此仓库克隆到 {{host}}",
-            "saveLocation": "设置位置"
+            "saveLocation": "设置位置",
+            "projectType": "项目类型"
           },
           "projectCombobox": {
             "recentHeading": "最近",
@@ -22084,6 +22091,7 @@
           "xhigh": "Extra high",
           "max": "Max",
           "ultra": "极致",
+          "persistent": "持续",
           "standard": "标准",
           "ultracode": "Ultracode"
         },
@@ -23747,6 +23755,7 @@
         "notSent": "未发送：{{agent}} 尚未登录",
         "notSignedIn": "{{agent}} 尚未登录",
         "notSignedInOnAccount": "{{agent}} 尚未使用“{{account}}”账户登录。",
+        "notSignedInOnHost": "{{agent}} 尚未在 {{host}} 上登录。",
         "switchedAccountNotSignedIn": "Orca 已将此聊天切换至“{{account}}”账户，但该账户尚未登录。",
         "opensAntigravitySettings": "打开设置 → 账户 → Antigravity",
         "signIn": "登录",
@@ -23766,10 +23775,6 @@
         "settings": "登录设置…",
         "switched": "Antigravity 现已改用 {{method}}",
         "switchFailed": "Orca 无法更改 Antigravity 的登录方式，请重试",
-        "confirmTitle": "切换到 {{method}}？",
-        "confirmBody": "此主机上正在运行的 Antigravity 聊天将重新启动。正在生成的回复会停止，你的对话会保留",
-        "cancel": "取消",
-        "confirm": "切换",
         "otherWays": "你也可以改用 API 密钥或 gcloud 登录",
         "moreOptions": "更多选项…",
         "useApiKey": "使用你的 Gemini API 密钥",
@@ -25253,8 +25258,8 @@
       "agentOptional": "智能体 [可选]",
       "createDescription": "选择项目和工作区名称，如果想启动智能体，请选择一个",
       "directSetup": {
-        "run": "Run setup",
-        "skip": "Skip setup",
+        "run": "运行设置",
+        "skip": "跳过设置",
         "description": "选择是否在创建此工作区前运行设置",
         "cancel": "取消",
         "retry": "重试",
@@ -25510,7 +25515,7 @@
       "useDaemonActions": {
         "restartFailed": "无法重新启动终端服务",
         "killAllSessionsDescription": "结束所有终端会话及其智能体，包括没有打开标签页的会话。未保存的工作将会丢失",
-        "someSessionsUnchecked": "Some sessions couldn’t be checked."
+        "someSessionsUnchecked": "无法检查部分会话。"
       }
     },
     "ui": {
@@ -25526,7 +25531,7 @@
           "stopAgentInWorkspaceTitle": "要停止“{{name}}”中的智能体吗？",
           "stopRunningCommandTitle": "要停止正在运行的命令吗？",
           "agentWorkStops": "当前的工作会停止，且不会继续",
-          "sleepWorkspaceInstead": "Sleep Workspace",
+          "sleepWorkspaceInstead": "休眠工作区",
           "stopAgentSentence": "停止智能体",
           "stopAndClose": "停止并关闭"
         }
@@ -26597,6 +26602,47 @@
     },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
+    },
+    "windowMarker": {
+      "inAnotherWindow": "在另一窗口中",
+      "inOtherWindows": "在其他窗口中",
+      "aggregateNeedsYou": "{{count}} 项需要你",
+      "aggregateFailed": "{{count}} 项失败",
+      "aggregateWorking": "{{count}} 项工作中",
+      "aggregateDone": "{{count}} 项已完成"
+    },
+    "windowMenu": {
+      "openInNewWindow": "在新窗口中打开",
+      "openCountInNewWindow_one": "在新窗口中打开 {{count}} 个工作区",
+      "openCountInNewWindow_other": "在新窗口中打开 {{count}} 个工作区",
+      "openProjectInNewWindow": "在新窗口中打开项目",
+      "moveToWindow": "移至窗口",
+      "showWindow": "显示窗口",
+      "mainWindow": "主窗口",
+      "moveBackToMainWindow": "移回主窗口",
+      "moveCountBackToMainWindow": "将 {{count}} 项移回主窗口",
+      "showHostWindow": "{{host}}（显示窗口）",
+      "moveHostBackToMain": "{{host}}（移回主窗口）",
+      "floatingTerminal": "浮动终端",
+      "destinationsFailed": "无法加载窗口操作。",
+      "busy": "工作区正在窗口间移动。",
+      "archived": "已归档的工作区无法在新窗口中打开。",
+      "notFound": "工作区已不可用。",
+      "failed": "无法将工作区移至窗口。",
+      "projectOpenFailed": "无法在新窗口中打开项目。",
+      "moveBackFailed": "无法将项目移回主窗口。",
+      "thisComputer": "此电脑"
+    },
+    "projectWindow": {
+      "searchProject": "搜索 {{project}}",
+      "settingsOpensInMain": "设置（在主窗口中打开）",
+      "emptyWorkspaces": "{{project}} 中没有工作区",
+      "markerWindow": "窗口 {{number}}",
+      "markerOtherWindow": "其他窗口"
+    },
+    "botWindow": {
+      "offlineNotice": "主机已离线。重新连接前无法执行操作。",
+      "offlineBot": "离线 bot"
     }
   },
   "editor": {
@@ -27479,11 +27525,11 @@
     "repositoryRoot": "仓库根目录",
     "loadingPaths": "正在读取文件夹…",
     "pathsUnavailable": "无法读取此文件夹，请改为输入路径",
-    "pathAdded": "Added",
-    "openFolder": "Open {{name}}",
+    "pathAdded": "已添加",
+    "openFolder": "打开 {{name}}",
     "findOrTypePath": "查找文件夹，或输入任意路径…",
     "noDirectories": "尚未添加文件夹",
-    "removePath": "Remove {{name}}",
+    "removePath": "移除 {{name}}",
     "addTypedPathCode": "添加 <path/>",
     "fullShort": "完整"
   },
@@ -27659,6 +27705,8 @@
       "systemDefault": "系统默认",
       "unnamedAccount": "Claude 账户",
       "systemDefaultNamed": "系统默认：{{value0}}",
+      "systemDefaultMissingSignIn": "未找到 {{value0}} 的 Claude 登录信息。",
+      "systemDefaultExpiredSignIn": "{{value0}} 的 Claude 登录需要重新登录。",
       "systemDefaultIsSaved": "系统默认已登录为 {{value0}}，它同时也是一个已保存的账户，较早版本的 Orca 可能已将那个登录信息复制到那里，如果它不是你自己的登录信息，请选择系统默认并运行 claude /login",
       "systemDefaultIsSavedDismiss": "关闭",
       "signInRequired": "请重新登录以使用此账户",
@@ -32579,7 +32627,8 @@
       "starting": "正在启动…",
       "notStarted": "尚未启动",
       "renameThreadNeedsHostUpdate": "需要先更新 {{host}} 上的 Orca，才能重命名话题",
-      "pickLocalBot": "选择本机上的 bot"
+      "pickLocalBot": "选择本机上的 bot",
+      "claimWindowFailed": "无法将此分组添加到此窗口。"
     },
     "settingsView": {
       "project": "项目",
@@ -32880,7 +32929,8 @@
       "hideSleepingWorkersAria": "隐藏没有任何内容在运行的 bot 工作者工作区",
       "hideShared": "隐藏共享智能体",
       "hideSleepingBots": "隐藏休眠的 bots",
-      "noneMatch": "没有符合这些筛选条件的 bots。"
+      "noneMatch": "没有符合这些筛选条件的 bots。",
+      "hidePoppedOut": "隐藏已弹出到独立窗口的 bots"
     },
     "lookSteps": {
       "slackThread": "Slack 话题",
@@ -34189,6 +34239,33 @@
       "ownerOffline": "{{ownerName}} 的电脑处于离线状态",
       "unshared": "此智能体已停止共享。"
     },
+    "windowMenu": {
+      "busy": "bot 正在窗口间移动。",
+      "notFound": "bot 已不可用。",
+      "failed": "无法在新窗口中打开 bot。",
+      "moveBackFailed": "无法将 bot 移回主窗口。",
+      "moveBackToMainWindow": "移回主窗口",
+      "openCountInNewWindow_one": "在新窗口中打开 {{count}} 个 bot",
+      "openCountInNewWindow_other": "在新窗口中打开 {{count}} 个 bot"
+    },
+    "batchMenu": {
+      "pauseDisabled": "暂停 bots",
+      "pauseCount_one": "暂停 {{count}} 个 bot",
+      "pauseCount_other": "暂停 {{count}} 个 bot",
+      "resumeCount_one": "恢复 {{count}} 个 bot",
+      "resumeCount_other": "恢复 {{count}} 个 bot",
+      "markCountRead": "将 {{count}} 项标为已读",
+      "markCountUnread": "将 {{count}} 项标为未读",
+      "deleteDisabled": "删除 bots…",
+      "deleteCount_one": "删除 {{count}} 个 bot…",
+      "deleteCount_other": "删除 {{count}} 个 bot…",
+      "deleteTitle_one": "删除 {{count}} 个 bot？",
+      "deleteTitle_other": "删除 {{count}} 个 bot？",
+      "deleteDescription": "它们的文件夹会保留在磁盘上，其中包含灵魂与记忆：{{names}}。",
+      "deleteConfirm_one": "删除 {{count}} 个 bot",
+      "deleteConfirm_other": "删除 {{count}} 个 bot",
+      "andMore": "{{names}} 及另外 {{count}} 个"
+    },
     "sideChats": "支线聊天",
     "imessage": {
       "description": "在 Mac 上通过 iMessage 聊天。",
@@ -34560,6 +34637,7 @@
     "offline": "离线",
     "unconfirmed": "未确认",
     "loading": "加载中…",
+    "choose": "选择…",
     "automaticHelp": "在会话之间更新支持的 CLI",
     "veto": "{{host}} 无法使用自动更新",
     "saved": "已保存",
@@ -35047,6 +35125,65 @@
     "ready": "Orca 已就绪",
     "readyTitle": "Orca v{{v}} 已就绪",
     "restart": "重启"
+  },
+  "window": {
+    "workspaceHeader": {
+      "moveBack": "移回",
+      "moveBackToMain": "移回主窗口",
+      "moveBackToProject": "移回项目窗口",
+      "moveBackToBot": "移回 bot 窗口"
+    },
+    "tabHeader": {
+      "moveBackTo": "移回 {{window}}",
+      "showWindow": "显示 {{window}}"
+    },
+    "split": {
+      "allTabsElsewhere": "所有标签页都在其他窗口中"
+    },
+    "ownership": {
+      "showAction": "显示",
+      "moveFailedTitle": "无法将工作区移至窗口",
+      "reparentedTitle": "{{name}} 已随其父项移至 {{window}}",
+      "moveFailedNoActiveWorkspace": "请先选择一个工作区，再将其移至新窗口",
+      "moveFailedArchived": "已归档的工作区无法在新窗口中打开"
+    }
+  },
+  "ownership": {
+    "createdElsewhere": {
+      "title": "{{name}} 已在 {{window}} 中创建",
+      "projectDescription": "{{project}} 位于其独立窗口中。",
+      "show": "显示",
+      "openWindow": "打开 {{window}}",
+      "agentLaunchFailedTitle": "无法在 {{window}} 中启动智能体",
+      "agentLaunchFailedWithReason": "{{name}} 已创建，但智能体未能启动：{{reason}}",
+      "agentLaunchFailedDescription": "{{name}} 已创建，但智能体未能启动。请打开该窗口手动启动智能体。",
+      "agentLaunchTimedOutTitle": "等待 {{window}} 超时",
+      "agentLaunchTimedOutDescription": "{{name}} 已创建，但 {{window}} 未确认智能体已启动。再次启动前请先打开 {{window}} 确认。",
+      "promptCopied": "提示词已复制到剪贴板",
+      "copyPrompt": "复制提示词",
+      "launchUnavailable": "无法跨窗口启动智能体。",
+      "launchFailedFallback": "无法在所属窗口中启动智能体。"
+    },
+    "launchAgent": {
+      "workspaceMissing": "在所属窗口中未找到该工作区。"
+    }
+  },
+  "floatingTerminal": {
+    "claimFailed": "无法将浮动终端移至此窗口。"
+  },
+  "tabWindow": {
+    "moveToNewWindow": "移至新窗口",
+    "moveToWindow": "移至窗口",
+    "moveGroupToNewWindow": "将分组移至新窗口",
+    "moveGroupToWindow": "将分组移至窗口",
+    "busy": "此工作区正在窗口间移动。",
+    "notFound": "此标签页已关闭。",
+    "failed": "无法移至该窗口。",
+    "showWindow": "显示窗口",
+    "moveBack": "移回",
+    "moveBackFailed": "无法将这些标签页移回。",
+    "chip_one": "{{count}} 个标签页在 {{window}} 中",
+    "chip_other": "{{count}} 个标签页在 {{window}} 中"
   },
   "agentOptions": {
     "modelDescription": {

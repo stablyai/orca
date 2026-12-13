@@ -120,6 +120,13 @@ const WSL_VALUE_FLAGS = new Set([
   '--cd',
   '--shell-type'
 ])
+// Package runners launch the package named by their subcommand: `pnpm exec claude` runs claude.
+const LAUNCHER_SUBCOMMANDS = new Map<string, ReadonlySet<string>>([
+  ['npm', new Set(['exec', 'x'])],
+  ['pnpm', new Set(['dlx', 'exec'])],
+  ['yarn', new Set(['dlx', 'exec'])],
+  ['bun', new Set(['x'])]
+])
 // Launcher options that take the next word: `env -u CODEX_HOME codex` runs codex.
 const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['env', ENV_VALUE_FLAGS],
@@ -148,7 +155,7 @@ export function commandProgramIndex(words: readonly string[]): number {
       continue
     }
     const name = commandName(word)
-    if (name === 'pnpm' && words[index + 1] === 'dlx') {
+    if (LAUNCHER_SUBCOMMANDS.get(name)?.has(words[index + 1] ?? '')) {
       index += 1
     } else if (!LAUNCHERS.has(name)) {
       return index

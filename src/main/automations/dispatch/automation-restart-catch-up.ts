@@ -77,7 +77,7 @@ export function restartCatchUpDecision(input: {
     if (input.latestOccurrence !== run.scheduledFor) {
       return 'strand'
     }
-    return automation.nextRunAt + input.heldSpreadMs <= input.now ? 'due' : 'launch'
+    return run.scheduledFor + input.heldSpreadMs <= input.now ? 'due' : 'launch'
   }
   return 'launch'
 }

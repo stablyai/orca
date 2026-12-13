@@ -60,6 +60,58 @@ describe('terminal file-link line suffix', () => {
     }
   )
 
+  // vnu prints Java's `File.toURI()` systemId (`file:/home/u/a.html`, `file:/C:/...`) and a GNU location.
+  it.each([
+    [
+      '"file:/home/u/a.html":5.9-10.5: error: Bad value “x” for attribute “id”.',
+      3,
+      '/home/u/a.html',
+      5,
+      9
+    ],
+    [
+      '"file:/C:/Users/u/a.html":5.9-10.5: error: Stray end tag “div”.',
+      3,
+      'C:/Users/u/a.html',
+      5,
+      9
+    ],
+    [
+      '"file:/home/u/my%20site/a.html":12-14: error: Unclosed element “p”.',
+      3,
+      '/home/u/my site/a.html',
+      12,
+      null
+    ],
+    [
+      '"file:/home/u/a.html":7.2: info warning: Consider adding a “lang” attribute.',
+      3,
+      '/home/u/a.html',
+      7,
+      2
+    ],
+    ['"file:/home/u/a.html":14: error: End of file seen.', 3, '/home/u/a.html', 14, null]
+  ])(
+    'reads the location the Nu Html Checker prints after the quoted file URL in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it('reads the line httpd prints before the config path', () => {
+    expect(
+      readingsAt('AH00526: Syntax error on line 12 of /etc/apache2/apache2.conf:', 40)
+    ).toContainEqual({ pathText: '/etc/apache2/apache2.conf', line: 12, column: null })
+  })
+
+  it('leaves a Nu Html Checker location without its closing colon unread', () => {
+    expect(readingsAt('"file:/home/u/a.html":5.9 error: Bad value', 3)).toContainEqual({
+      pathText: '/home/u/a.html',
+      line: null,
+      column: null
+    })
+  })
+
   it.each([
     ['see a.ts[12, 5] here', 5, 'a.ts', null, null],
     ['config.yaml[3]: invalid', 5, 'config.yaml', null, null],
@@ -80,6 +132,44 @@ describe('terminal file-link line suffix', () => {
     ['(file: /path/a.pp, line: 12, column: 5', 9, '/path/a.pp', null, null]
   ])(
     'reads the location Puppet prints as (file: path, line, column) in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['src/main.odin(45:3) Error: Undeclared name: foo', 5, 'src/main.odin', 45, 3],
+    ['/home/u/proj/game.odin(7:12): Error: bad', 10, '/home/u/proj/game.odin', 7, 12],
+    ['C:\\work\\main.ODIN(3:1) Error: bad', 10, 'C:\\work\\main.ODIN', 3, 1],
+    ['main.odin(45:3) Error: Undeclared name: foo', 3, 'main.odin', 45, 3],
+    ['/Users/u/My Proj/main.odin(45:3) Error: bad', 3, '/Users/u/My Proj/main.odin', 45, 3],
+    [
+      'C:\\Users\\First Last\\proj\\main.odin(3:1) Error: bad',
+      5,
+      'C:\\Users\\First Last\\proj\\main.odin',
+      3,
+      1
+    ],
+    ['see notes.txt(12:5) here', 8, 'notes.txt', null, null]
+  ])(
+    'reads the line and column Odin prints after a path in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['"src/main.c", line 12.5: 1506-068 (W) Operation between types', 3, 'src/main.c', 12, 5],
+    [
+      '"C:\\src\\a.cpp", line 4.3: 1540-0590 (I) Dereference may not conform',
+      4,
+      'C:\\src\\a.cpp',
+      4,
+      3
+    ],
+    ['"src/main.f90", line 12.5: 1515-019 (S) Syntax error', 5, 'src/main.f90', 12, 5]
+  ])(
+    'reads the column IBM XL prints after the line in %s',
     (lineText, hoverColumn, pathText, line, column) => {
       expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
     }
@@ -108,6 +198,61 @@ describe('terminal file-link line suffix', () => {
     ['see src/a.py: Cannot parse: 3:9 later', 6, 'src/a.py', null, null]
   ])(
     'reads the location Black prints after a path in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['    (file "/home/u/app/proc.tcl" line 12)', 22, '/home/u/app/proc.tcl', 12, null],
+    ['    (file "C:\\src\\proc.tcl" line 3)', 19, 'C:\\src\\proc.tcl', 3, null],
+    ['    (file "my scripts/proc.tcl" line 4)', 24, 'my scripts/proc.tcl', 4, null],
+    ['    (file "/home/u/app/proc.tcl\' line 12)', 22, '/home/u/app/proc.tcl', null, null],
+    ['    (file "/home/u/app/proc.tcl" line 12', 22, '/home/u/app/proc.tcl', null, null],
+    ['see "proc.tcl" line 3 later', 6, 'proc.tcl', null, null]
+  ])(
+    'reads the line Tcl prints in its (file "path" line N) wrapper in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ["At line 5 of file app/main.f90 (unit = 5, file = 'stdin')", 18, 'app/main.f90', 5, null],
+    ['At line 17 of file period.f95', 19, 'period.f95', 17, null],
+    ['At line 0 of file period.f95', 19, 'period.f95', null, null]
+  ])(
+    'reads the line gfortran reports at runtime before the path in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['  "adder.v", 4: token is \'[\'', 5, 'adder.v', 4, null],
+    ['"adder.v", 0: token is \'[\'', 5, 'adder.v', null, null],
+    ['see "adder.v", 4 later', 6, 'adder.v', null, null],
+    ["df.loc['data.csv', 12:30]", 9, 'data.csv', null, null],
+    ["d['a.py', 3:]", 4, 'a.py', null, null]
+  ])(
+    'reads the line Synopsys VCS prints after the quoted path in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    [
+      'xmvlog: *E,NOTSTT (design.sv,132|7): expecting a statement [9(IEEE)].',
+      21,
+      'design.sv',
+      132,
+      7
+    ],
+    ['xmelab: *E,FOO (/home/u/pkg.sv,1|6): msg', 25, '/home/u/pkg.sv', 1, 6],
+    ['a pair (design.sv,132|7) here', 8, 'design.sv', null, null]
+  ])(
+    'reads the line and column Cadence Xcelium prints in its paren wrapper in %s',
     (lineText, hoverColumn, pathText, line, column) => {
       expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
     }

@@ -98,6 +98,59 @@ describe('tsconfig-paths-resolver & path security', () => {
     expect(buildTsconfigAliasCandidates('@m/x', manyTargets).length).toBeLessThanOrEqual(64)
   })
 
+  it('expands TypeScript 5.5 ${configDir} in paths and baseUrl against the extending config', async () => {
+    const parsed = parseTsconfigPathsJson(`{
+      "compilerOptions": {
+        "baseUrl": "\${configDir}/app",
+        "paths": {
+          "@/*": ["\${configDir}/src/*"],
+          "@escape/*": ["\${configDir}/../../../etc/*"],
+          "@bare/*": ["\${configDir}lib/*"]
+        }
+      }
+    }`)
+    expect(buildTsconfigAliasCandidates('@/utils/id', parsed.config)[0]).toBe('src/utils/id.ts')
+    expect(buildTsconfigAliasCandidates('features/home', parsed.config)[0]).toBe(
+      'app/features/home.ts'
+    )
+    expect(buildTsconfigAliasCandidates('@escape/passwd', parsed.config)).toEqual([])
+    expect(buildTsconfigAliasCandidates('@bare/x', parsed.config)[0]).toBe('lib/x.ts')
+    const catchAll = parseTsconfigPathsJson(
+      `{ "compilerOptions": { "paths": { "*": ["*"] } } }`,
+      'a/b'
+    )
+    expect(buildTsconfigAliasCandidates('${configDir}/../../etc', catchAll.config)[0]).toBe(
+      'a/etc.ts'
+    )
+
+    clearTsconfigPathsCache()
+    const files: Record<string, string> = {
+      '/repo/tsconfig.json': `{
+        "extends": "./config/tsconfig.base.json",
+        "references": [{ "path": "./packages/web" }]
+      }`,
+      '/repo/config/tsconfig.base.json': `{
+        "compilerOptions": {
+          "paths": {
+            "@shared/*": ["\${configDir}/src/shared/*"]
+          }
+        }
+      }`,
+      '/repo/packages/web/tsconfig.json': `{
+        "compilerOptions": {
+          "paths": {
+            "@web/*": ["\${configDir}/src/*"]
+          }
+        }
+      }`
+    }
+    const config = await loadWorktreeTsconfigPaths('/repo', async (filePath) =>
+      files[filePath] ? { content: files[filePath] } : null
+    )
+    expect(buildTsconfigAliasCandidates('@shared/env', config)[0]).toBe('src/shared/env.ts')
+    expect(buildTsconfigAliasCandidates('@web/app', config)[0]).toBe('packages/web/src/app.ts')
+  })
+
   it('resolves tsconfig aliased imports and direct alias clicks without workspace search', async () => {
     const files: Record<string, string> = {
       '/repo/tsconfig.json': `{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }`,
@@ -365,8 +418,8 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       expectedNames: ['Server', 'Start', 'New']
     },
     rust: {
-      code: `pub struct Engine {}\npub trait Runner {}\npub fn init() {}\n`,
-      expectedNames: ['Engine', 'Runner', 'init']
+      code: `pub struct Engine {}\nimpl Engine { pub fn start(&self) {} }\npub trait Runner { fn run(&self) {} }\npub fn init() {}\n`,
+      expectedNames: ['Engine', 'start', 'Runner', 'run', 'init']
     },
     java: {
       code: `public class App { public void main() {} }\n`,
@@ -381,12 +434,12 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       expectedNames: ['Service', 'Run']
     },
     ruby: {
-      code: `class Client\n  def fetch\n  end\nend\n`,
+      code: `class Client\n  DEFAULT_TIMEOUT = 30\n  def fetch\n  end\nend\n`,
       expectedNames: ['Client', 'fetch']
     },
     php: {
-      code: `<?php\nclass Repo { public function find() {} }\n`,
-      expectedNames: ['Repo', 'find']
+      code: `<?php\nnamespace App\\Sub;\nclass Repo { public string $name; public const LIMIT = 1; public function find() {} }\n`,
+      expectedNames: ['App\\Sub', 'Repo', '$name', 'LIMIT', 'find']
     },
     bash: {
       code: `deploy() {\n  echo ok\n}\n`,
@@ -415,6 +468,18 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
 
     const pySymbols = await findAllDefinitionsInText('python', SAMPLES.python.code)
     expect(pySymbols.find((s) => s.name === 'run')?.kind).toBe('method')
+
+    const rustSymbols = await findAllDefinitionsInText('rust', SAMPLES.rust.code)
+    expect(rustSymbols.find((s) => s.name === 'start')?.kind).toBe('method')
+    expect(rustSymbols.find((s) => s.name === 'run')?.kind).toBe('method')
+    expect(rustSymbols.find((s) => s.name === 'init')?.kind).toBe('function')
+
+    const phpSymbols = await findAllDefinitionsInText('php', SAMPLES.php.code)
+    expect(phpSymbols.find((s) => s.name === 'App\\Sub')?.kind).toBe('module')
+    expect(phpSymbols.find((s) => s.name === '$name')?.kind).toBe('property')
+
+    const rbSymbols = await findAllDefinitionsInText('ruby', SAMPLES.ruby.code)
+    expect(rbSymbols.find((s) => s.name === 'DEFAULT_TIMEOUT')?.kind).toBe('constant')
 
     // Minified single-line bundles (>4,000 chars on line 1) are skipped immediately.
     const minified = `const a=1;${'function f(){return 1;}'.repeat(250)}`

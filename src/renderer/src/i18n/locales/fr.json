@@ -3001,7 +3001,13 @@
     "toggleFullScreen": "Basculer en plein écran",
     "undo": "Annuler",
     "unhide": "Tout afficher",
-    "zoom": "Zoom"
+    "zoom": "Zoom",
+    "bringAllToFront": "Tout ramener au premier plan",
+    "mainWindow": "Fenêtre principale",
+    "moveWorkspaceToNewWindow": "Déplacer l’espace de travail vers une nouvelle fenêtre",
+    "moveTabToNewWindow": "Déplacer l’onglet vers une nouvelle fenêtre",
+    "moveBackToMainWindow": "Ramener dans la fenêtre principale",
+    "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
     "openOrca": "Ouvrir Orca",
@@ -5321,6 +5327,7 @@
         "b15ceb409d": "Rechercher des tickets GitHub...",
         "eee4df4c66": "Rechercher des PR GitHub...",
         "e592d99051": "Tous les sites Jira",
+        "jiraSiteLabel": "Site Jira",
         "d09b7631b7": "Échec du changement de site Jira.",
         "8029e2bd4d": "Sélectionnez une équipe Linear à ouvrir dans Linear",
         "609532fae7": "Échec de l'enregistrement de la source de tâches par défaut.",
@@ -5538,7 +5545,8 @@
         "5b2c1a9e44": "Aucun CLI d'agent détecté — installez-en un ou choisissez un agent par défaut dans les paramètres.",
         "b7c1f0a934": "Un hôte distant n'a pas pu être atteint, Orca ne peut donc pas savoir si le travail est toujours en cours là-bas. Fermer la fenêtre quand même ?",
         "quitSnapshotSaveFailed": "Quitter annulé : l'instantané de session n'a pas pu être enregistré ({{value0}}).",
-        "reloadSnapshotSaveFailed": "Rechargement annulé : l'instantané de la session n'a pas pu être enregistré ({{value0}})."
+        "reloadSnapshotSaveFailed": "Rechargement annulé : l'instantané de la session n'a pas pu être enregistré ({{value0}}).",
+        "heldInputRefusedDuringMove": "Certaines saisies du terminal n’ont pas pu être transmises pendant le changement de fenêtre."
       },
       "TerminalSearch": {
         "db234b7519": "Fermer",
@@ -7347,9 +7355,6 @@
             "noUsageData": "Aucune donnée d'utilisation",
             "detailed": "Détaillé",
             "compact": "Compact",
-            "detailedTooltip": "Utilisation complète avec barres, libellés et pourcentages",
-            "compactTooltip": "Utilisation condensée : un résumé par fournisseur",
-            "footerDetailAria": "Détail du pied de page d'utilisation",
             "notChecked": "Non vérifié",
             "modelWeeklyLimit": "Limite hebdomadaire {{model}} : {{usage}}",
             "resetsIn": "Réinitialisation dans {{duration}}",
@@ -8959,7 +8964,8 @@
           "keepDefaultBranch": "Sauf la branche par défaut",
           "keepDefaultBranchAria": "Garder la branche par défaut visible tout en masquant les espaces de travail en veille",
           "otherClients": "Masquer les espaces de travail d'autres clients",
-          "otherClientsAria": "Masquer les espaces de travail créés depuis d'autres clients Orca sur des serveurs distants partagés"
+          "otherClientsAria": "Masquer les espaces de travail créés depuis d'autres clients Orca sur des serveurs distants partagés",
+          "poppedOut": "Masquer les espaces de travail détachés"
         },
         "sidebarHostOptions": {
           "3e102f111c": "Tous les hôtes",
@@ -15341,7 +15347,7 @@
           "customDescription": "Choisissez de combien augmenter le contraste entre le texte et son arrière-plan.",
           "auto": "Automatique",
           "off": "Désactivé",
-          "custom": "Coutume",
+          "custom": "Personnalisé",
           "targetDescription": "Des valeurs plus élevées augmentent le contraste lorsque cela est possible. Les couleurs d'arrière-plan restent inchangées.",
           "subtle": "Subtil",
           "strong": "Fort",
@@ -16638,7 +16644,7 @@
             "f61af83316": "Nouveau dossier",
             "37c875d827": "Nouveau fichier",
             "b3e288bf41": "Échec du téléchargement de « {{value0}} ».",
-            "1a3df04ae1": "Ouvert",
+            "1a3df04ae1": "Ouvrir",
             "bce4d4e44f": "« {{value0}} » téléchargé",
             "e26010014a": "Ignoré par .gitignore",
             "a06551beee": "Enter",
@@ -18417,7 +18423,8 @@
             "browseFolderHelp": "Utilisez un checkout ou un dossier existant sur cet hôte.",
             "cloneFromUrl": "Cloner depuis une URL",
             "cloneFromUrlHelp": "Clonez ce dépôt sur {{host}}.",
-            "saveLocation": "Définir l'emplacement"
+            "saveLocation": "Définir l'emplacement",
+            "projectType": "Type de projet"
           },
           "SmartWorkspaceNameField": {
             "e57c53727c": "Ajouter un projet...",
@@ -21216,7 +21223,7 @@
           "execution": {
             "connected": "Connecté",
             "connectedDescription": "Cet hôte est connecté et peut exécuter des automatisations.",
-            "connecting": "De liaison",
+            "connecting": "Connexion en cours",
             "connectingDescription": "Connexion à cet hôte.",
             "disconnected": "Non connecté",
             "disconnectedDescription": "Les automatisations sur cet hôte ne peuvent pas s'exécuter tant que la connexion n'est pas restaurée.",
@@ -23058,6 +23065,7 @@
           "xhigh": "Extra élevé",
           "max": "Max",
           "ultra": "Ultra",
+          "persistent": "Persistant",
           "standard": "Standard"
         },
         "imageSaving": "Enregistrement de l'image collée…",
@@ -23576,7 +23584,7 @@
         "reasonWaiting": "a besoin d'approbation",
         "reasonBlocked": "échoué",
         "groupAgents": "Agents",
-        "groupShell": "Coquille",
+        "groupShell": "Shell",
         "groupMonitors": "Moniteurs",
         "groupWorkflows": "Flux de travail",
         "groupTasks": "Tâches",
@@ -24584,6 +24592,7 @@
         "notSent": "Non envoyé : {{agent}} n’est pas connecté.",
         "notSignedIn": "{{agent}} n’est pas connecté.",
         "notSignedInOnAccount": "{{agent}} n’est pas connecté au compte « {{account}} ».",
+        "notSignedInOnHost": "{{agent}} n’est pas connecté sur {{host}}.",
         "switchedAccountNotSignedIn": "Orca a basculé cette conversation sur le compte « {{account}} », qui n’est pas connecté.",
         "opensAntigravitySettings": "Ouvre Paramètres → Comptes → Antigravity",
         "signIn": "Se connecter",
@@ -24601,10 +24610,6 @@
         "settings": "Paramètres de connexion…",
         "switched": "Antigravity se connecte désormais via {{method}}.",
         "switchFailed": "Orca n’a pas pu modifier le mode de connexion d’Antigravity. Réessayez.",
-        "confirmTitle": "Passer à la connexion via {{method}} ?",
-        "confirmBody": "Les chats Antigravity en cours sur cet hôte redémarrent. Une réponse en cours s’arrête ; vos conversations sont conservées.",
-        "cancel": "Annuler",
-        "confirm": "Changer",
         "otherWays": "Vous pouvez plutôt vous connecter avec une clé API ou gcloud.",
         "moreOptions": "Plus d’options…",
         "useApiKey": "Utiliser votre clé API Gemini",
@@ -26587,7 +26592,7 @@
       "useDaemonActions": {
         "restartFailed": "Impossible de redémarrer le service du terminal.",
         "killAllSessionsDescription": "Termine chaque session de terminal et ses agents, y compris ceux sans onglet ouvert. Le travail non enregistré est perdu.",
-        "someSessionsUnchecked": "Some sessions couldn’t be checked."
+        "someSessionsUnchecked": "Certaines sessions n’ont pas pu être vérifiées."
       }
     },
     "sidebar": {
@@ -27277,6 +27282,48 @@
     },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
+    },
+    "windowMarker": {
+      "inAnotherWindow": "Dans une autre fenêtre",
+      "inOtherWindows": "Dans d’autres fenêtres",
+      "aggregateNeedsYou": "{{count}} à traiter",
+      "aggregateFailed": "{{count}} en échec",
+      "aggregateWorking": "{{count}} en cours",
+      "aggregateDone": "{{count}} terminé"
+    },
+    "windowMenu": {
+      "openInNewWindow": "Ouvrir dans une nouvelle fenêtre",
+      "openCountInNewWindow_one": "Ouvrir {{count}} espace de travail dans une nouvelle fenêtre",
+      "openCountInNewWindow_many": "Ouvrir {{count}} espaces de travail dans une nouvelle fenêtre",
+      "openCountInNewWindow_other": "Ouvrir {{count}} espaces de travail dans une nouvelle fenêtre",
+      "openProjectInNewWindow": "Ouvrir le projet dans une nouvelle fenêtre",
+      "moveToWindow": "Déplacer vers la fenêtre",
+      "showWindow": "Afficher la fenêtre",
+      "mainWindow": "Fenêtre principale",
+      "moveBackToMainWindow": "Ramener dans la fenêtre principale",
+      "moveCountBackToMainWindow": "Ramener {{count}} dans la fenêtre principale",
+      "showHostWindow": "{{host}} (Afficher la fenêtre)",
+      "moveHostBackToMain": "{{host}} (Ramener dans la fenêtre principale)",
+      "floatingTerminal": "Terminal flottant",
+      "destinationsFailed": "Impossible de charger les actions de fenêtre.",
+      "busy": "L’espace de travail est déjà en cours de déplacement entre les fenêtres.",
+      "archived": "Les espaces de travail archivés ne peuvent pas être ouverts dans une nouvelle fenêtre.",
+      "notFound": "L’espace de travail n’est plus disponible.",
+      "failed": "Impossible de déplacer l’espace de travail vers la fenêtre.",
+      "projectOpenFailed": "Impossible d’ouvrir le projet dans une nouvelle fenêtre.",
+      "moveBackFailed": "Impossible de ramener le projet dans la fenêtre principale.",
+      "thisComputer": "Cet ordinateur"
+    },
+    "projectWindow": {
+      "searchProject": "Rechercher dans {{project}}",
+      "settingsOpensInMain": "Paramètres (s’ouvre dans la fenêtre principale)",
+      "emptyWorkspaces": "Aucun espace de travail dans {{project}}",
+      "markerWindow": "Fenêtre {{number}}",
+      "markerOtherWindow": "Autre fenêtre"
+    },
+    "botWindow": {
+      "offlineNotice": "L’hôte est hors ligne. Les actions sont indisponibles jusqu’à sa reconnexion.",
+      "offlineBot": "Bot hors ligne"
     }
   },
   "editor": {
@@ -27807,7 +27854,7 @@
       "deleteTitle": "Effacer les données de recherche sur cet ordinateur ?",
       "deleteEnabled": "Désactive la recherche et supprime la copie consultable de cet ordinateur. Vos sessions d'agent ne sont pas affectées.",
       "deleteDisabled": "Supprime la copie consultable de cet ordinateur. Vos sessions d'agent ne sont pas affectées.",
-      "delete": "Clair",
+      "delete": "Effacer",
       "cleared": "Données de recherche effacées.",
       "clearError": "Impossible d'effacer les données de recherche. Essayer à nouveau.",
       "webUnsupported": "Activez la recherche de session à partir de l'application de bureau Orca sur cet ordinateur.",
@@ -27966,7 +28013,7 @@
     "updateServerToRemove": "Mettez à jour Orca sur le serveur de ce projet pour supprimer ses préréglages.",
     "loading": "Chargement des préréglages...",
     "details": "Quels fichiers sont extraits ?",
-    "pathInstructions": "Un dossier par ligne, avec un chemin relatif à la racine du dépôt.",
+    "pathInstructions": "Choisissez des dossiers dans le dépôt ou saisissez n’importe quel chemin relatif au dépôt.",
     "retryLoad": "Réessayer de charger les préréglages",
     "fullCheckout": "Extraction complète",
     "checkoutPreset": "Préréglage d’extraction",
@@ -27974,16 +28021,16 @@
     "noMatches": "Aucun préréglage correspondant.",
     "allFiles": "Tous les fichiers du dépôt",
     "editNamed": "Modifier {{name}}",
-    "addPath": "Add a folder",
-    "noPathMatches": "No folders found.",
-    "repositoryRoot": "Repository root",
-    "loadingPaths": "Reading folders…",
+    "addPath": "Ajouter un dossier",
+    "noPathMatches": "Aucun dossier trouvé.",
+    "repositoryRoot": "Racine du dépôt",
+    "loadingPaths": "Lecture des dossiers…",
     "pathsUnavailable": "Impossible de lire ce dossier. Tapez plutôt le chemin.",
-    "pathAdded": "Added",
-    "openFolder": "Open {{name}}",
+    "pathAdded": "Ajouté",
+    "openFolder": "Ouvrir {{name}}",
     "findOrTypePath": "Recherchez un dossier ou saisissez n’importe quel chemin…",
     "noDirectories": "Aucun dossier ajouté pour l'instant.",
-    "removePath": "Remove {{name}}",
+    "removePath": "Retirer {{name}}",
     "addTypedPathCode": "Ajouter <path/>",
     "fullShort": "Complet"
   },
@@ -28163,6 +28210,8 @@
       "systemDefault": "Valeur par défaut du système",
       "unnamedAccount": "Compte Claude",
       "systemDefaultNamed": "Système par défaut : {{value0}}",
+      "systemDefaultMissingSignIn": "Aucune connexion Claude trouvée pour {{value0}}.",
+      "systemDefaultExpiredSignIn": "La connexion Claude pour {{value0}} nécessite une nouvelle connexion.",
       "systemDefaultIsSaved": "Système par défaut est connecté en tant que {{value0}}, qui est aussi un compte enregistré. Une version antérieure d'Orca a peut-être copié cette connexion à cet endroit. S'il ne s'agit pas de votre propre connexion, sélectionnez Système par défaut et exécutez claude /login.",
       "systemDefaultIsSavedDismiss": "Ignorer",
       "signInRequired": "Reconnectez-vous pour utiliser ce compte",
@@ -28415,7 +28464,7 @@
       "alsoStop": "Arrêter aussi le serveur en cours (ferme toutes les sessions Codex qui l'utilisent, y compris hors d'Orca)",
       "couldNotTurnOff": "Impossible de désactiver le partage.",
       "stopFailedAfterOff": "Le partage est désactivé, mais le serveur ne s'est pas arrêté.",
-      "turnOffAndStop": "Turn off and stop server"
+      "turnOffAndStop": "Désactiver et arrêter le serveur"
     },
     "paneMove": {
       "failed": "Impossible de déplacer le volet vers un nouvel onglet."
@@ -31678,7 +31727,8 @@
       "hideShared": "Masquer les agents partagés",
       "hideSleepingBots": "Masquer les bots en veille",
       "hideSleepingBotsAria": "Masquer les bots qui n’exécutent aucune tâche, n’attendent aucune intervention de votre part et n’ont aucun élément non lu",
-      "noneMatch": "Aucun bot ne correspond à ces filtres."
+      "noneMatch": "Aucun bot ne correspond à ces filtres.",
+      "hidePoppedOut": "Masquer les bots détachés"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -33144,7 +33194,8 @@
       "notStarted": "Non démarré",
       "renameThreadNeedsHostUpdate": "Mettez à jour Orca sur {{host}} pour renommer les fils.",
       "peerReadItems": "{{bot}} a lu une mise à jour de ses éléments",
-      "pickLocalBot": "Choisissez un bot sur cet ordinateur"
+      "pickLocalBot": "Choisissez un bot sur cet ordinateur",
+      "claimWindowFailed": "Impossible d’ajouter ce groupe à cette fenêtre."
     },
     "import": {
       "nudgeOne": "Nous avons trouvé un bot dans {{app}}.",
@@ -34854,6 +34905,39 @@
       "ownerOffline": "L'ordinateur de {{ownerName}} est hors ligne",
       "unshared": "Cet agent n'est plus partagé."
     },
+    "windowMenu": {
+      "busy": "Le bot est déjà en cours de déplacement entre les fenêtres.",
+      "notFound": "Le bot n’est plus disponible.",
+      "failed": "Impossible d’ouvrir le bot dans une nouvelle fenêtre.",
+      "moveBackFailed": "Impossible de ramener le bot dans la fenêtre principale.",
+      "moveBackToMainWindow": "Ramener dans la fenêtre principale",
+      "openCountInNewWindow_one": "Ouvrir {{count}} bot dans une nouvelle fenêtre",
+      "openCountInNewWindow_many": "Ouvrir {{count}} bots dans une nouvelle fenêtre",
+      "openCountInNewWindow_other": "Ouvrir {{count}} bots dans une nouvelle fenêtre"
+    },
+    "batchMenu": {
+      "pauseDisabled": "Mettre les bots en pause",
+      "pauseCount_one": "Mettre {{count}} bot en pause",
+      "pauseCount_many": "Mettre {{count}} bots en pause",
+      "pauseCount_other": "Mettre {{count}} bots en pause",
+      "resumeCount_one": "Reprendre {{count}} bot",
+      "resumeCount_many": "Reprendre {{count}} bots",
+      "resumeCount_other": "Reprendre {{count}} bots",
+      "markCountRead": "Marquer {{count}} comme lu",
+      "markCountUnread": "Marquer {{count}} comme non lu",
+      "deleteDisabled": "Supprimer les bots…",
+      "deleteCount_one": "Supprimer {{count}} bot…",
+      "deleteCount_many": "Supprimer {{count}} bots…",
+      "deleteCount_other": "Supprimer {{count}} bots…",
+      "deleteTitle_one": "Supprimer {{count}} bot ?",
+      "deleteTitle_many": "Supprimer {{count}} bots ?",
+      "deleteTitle_other": "Supprimer {{count}} bots ?",
+      "deleteDescription": "Leurs dossiers restent sur le disque, avec leur âme et leur mémoire : {{names}}.",
+      "deleteConfirm_one": "Supprimer {{count}} bot",
+      "deleteConfirm_many": "Supprimer {{count}} bots",
+      "deleteConfirm_other": "Supprimer {{count}} bots",
+      "andMore": "{{names}} et {{count}} de plus"
+    },
     "sideChats": "Chats annexes",
     "imessage": {
       "description": "Discutez via iMessage sur un Mac.",
@@ -35044,7 +35128,7 @@
       "summary": "Orca a cessé de répondre",
       "title": "Signaler un blocage",
       "includeRedacted": "Inclure le rapport de blocage enregistré et les journaux récents (expurgés)",
-      "uncheckAttachments": "Uncheck \"Include the saved freeze report and recent logs (redacted)\" and try again, or copy the details."
+      "uncheckAttachments": "Décochez « Inclure le rapport de blocage enregistré et les journaux récents (expurgés) » et réessayez, ou copiez les détails."
     },
     "includeRecentLogsRedacted": "Inclure les journaux récents (expurgés)",
     "details": "Détails",
@@ -35147,6 +35231,7 @@
     "offline": "Hors ligne",
     "unconfirmed": "Non confirmé",
     "loading": "Chargement…",
+    "choose": "Choisir…",
     "automaticHelp": "Mettre à jour les CLI compatibles entre les sessions",
     "veto": "Mise à jour automatique indisponible sur {{host}}",
     "saved": "Enregistré",
@@ -35658,6 +35743,66 @@
     "ready": "Orca prêt",
     "readyTitle": "Orca v{{v}} prêt",
     "restart": "Redémarrer"
+  },
+  "window": {
+    "workspaceHeader": {
+      "moveBack": "Ramener",
+      "moveBackToMain": "Ramener dans la fenêtre principale",
+      "moveBackToProject": "Ramener dans la fenêtre du projet",
+      "moveBackToBot": "Ramener dans la fenêtre du bot"
+    },
+    "tabHeader": {
+      "moveBackTo": "Ramener dans {{window}}",
+      "showWindow": "Afficher {{window}}"
+    },
+    "split": {
+      "allTabsElsewhere": "Tous les onglets sont dans d’autres fenêtres"
+    },
+    "ownership": {
+      "showAction": "Afficher",
+      "moveFailedTitle": "Impossible de déplacer l’espace de travail vers la fenêtre",
+      "reparentedTitle": "{{name}} a été déplacé vers {{window}} avec son parent",
+      "moveFailedNoActiveWorkspace": "Sélectionnez un espace de travail avant de le déplacer vers une nouvelle fenêtre",
+      "moveFailedArchived": "Les espaces de travail archivés ne peuvent pas être ouverts dans une nouvelle fenêtre"
+    }
+  },
+  "ownership": {
+    "createdElsewhere": {
+      "title": "{{name}} créé dans {{window}}",
+      "projectDescription": "{{project}} se trouve dans sa propre fenêtre.",
+      "show": "Afficher",
+      "openWindow": "Ouvrir {{window}}",
+      "agentLaunchFailedTitle": "Impossible de démarrer l’agent dans {{window}}",
+      "agentLaunchFailedWithReason": "{{name}} a été créé, mais l’agent n’a pas démarré : {{reason}}",
+      "agentLaunchFailedDescription": "{{name}} a été créé, mais l’agent n’a pas démarré. Ouvrez-le pour démarrer l’agent manuellement.",
+      "agentLaunchTimedOutTitle": "Délai d’attente dépassé pour {{window}}",
+      "agentLaunchTimedOutDescription": "{{name}} a été créé, mais {{window}} n’a pas confirmé le démarrage de l’agent. Ouvrez {{window}} pour vérifier avant de le relancer.",
+      "promptCopied": "Prompt copié dans le presse-papiers",
+      "copyPrompt": "Copier le prompt",
+      "launchUnavailable": "Le lancement d’agent entre fenêtres est indisponible.",
+      "launchFailedFallback": "Impossible de démarrer l’agent dans la fenêtre propriétaire."
+    },
+    "launchAgent": {
+      "workspaceMissing": "L’espace de travail est introuvable dans la fenêtre propriétaire."
+    }
+  },
+  "floatingTerminal": {
+    "claimFailed": "Impossible de déplacer le terminal flottant vers cette fenêtre."
+  },
+  "tabWindow": {
+    "moveToNewWindow": "Déplacer vers une nouvelle fenêtre",
+    "moveToWindow": "Déplacer vers la fenêtre",
+    "moveGroupToNewWindow": "Déplacer le groupe vers une nouvelle fenêtre",
+    "moveGroupToWindow": "Déplacer le groupe vers la fenêtre",
+    "busy": "Cet espace de travail est déjà en cours de déplacement entre les fenêtres.",
+    "notFound": "Cet onglet n’est plus ouvert.",
+    "failed": "Impossible de déplacer vers cette fenêtre.",
+    "showWindow": "Afficher la fenêtre",
+    "moveBack": "Ramener",
+    "moveBackFailed": "Impossible de ramener les onglets.",
+    "chip_one": "{{count}} onglet dans {{window}}",
+    "chip_many": "{{count}} onglets dans {{window}}",
+    "chip_other": "{{count}} onglets dans {{window}}"
   },
   "agentOptions": {
     "modelDescription": {

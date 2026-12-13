@@ -10,6 +10,8 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { BotAvatar } from '@/components/bots/BotAvatar'
 import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   botItemLastRead,
   botItemsLastRead,
@@ -222,7 +224,9 @@ function AgentEntryRow({
           const item = botItemForChat(thread, botItemsLastRead(bot))
           if (item) {
             openBotItem(bot, item.uid)
-          } else {
+          } else if (
+            isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)
+          ) {
             showBotHomePanel()
           }
         }
@@ -265,6 +269,10 @@ function ItemEntryRow({
   const openFullInBot = (): void => {
     onClosePopover?.()
     if (!canOpenInBot) {
+      return
+    }
+    if (!isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)) {
+      openBotItem(bot, item.uid)
       return
     }
     openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid))
