@@ -1,3 +1,7 @@
+import type {
+  WorkspaceCleanupGitEvidencePass,
+  WorkspaceCleanupRepoEvidenceReuse
+} from './workspace-cleanup-git-evidence-reuse-types'
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
@@ -8,6 +12,10 @@ import {
   type PRCacheView
 } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import type { Worktree } from '../../../shared/worktree/types'
+import {
+  readWorkspaceCleanupGiteaReview,
+  type WorkspaceCleanupGiteaReviews
+} from '../../workspaces/cleanup/workspace-cleanup-gitea-review'
 import { isWorkspaceCleanupHeadLanded } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { readLocalWorktreeGitDir } from './workspace-cleanup-activity'
 import {
@@ -24,8 +32,6 @@ import type {
   WorkspaceCleanupEvidenceRow
 } from './workspace-cleanup-evidence-entry'
 import type {
-  WorkspaceCleanupGitEvidenceHalves,
-  WorkspaceCleanupGitEvidenceParts,
   WorkspaceCleanupLocalGitEvidence,
   WorkspaceCleanupRefGitEvidence
 } from './workspace-cleanup-git-evidence'
@@ -43,31 +49,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 // Stagger the daily re-read across runs instead of one long pass.
 const MAX_AGE_JITTER_MS = 6 * 60 * 60 * 1000
 
-/** `'deferred'`: no evidence this pass, the row's Git read waits for a later pass's budget. */
-export type WorkspaceCleanupEvidenceRead = WorkspaceCleanupGitEvidenceHalves | 'deferred' | null
-
-export type WorkspaceCleanupRepoEvidenceReuse = {
-  read: (
-    worktree: Worktree,
-    coordinatorBranch: string | null | undefined,
-    parts: WorkspaceCleanupGitEvidenceParts
-  ) => Promise<WorkspaceCleanupEvidenceRead>
-  /** The checkout's filesystem stopped answering: read the repo's remaining rows fresh. */
-  markFilesystemStalled: () => void
-}
-
-export type WorkspaceCleanupGitEvidencePass = {
-  forRepo: (
-    repo: Repo,
-    prCache: PRCacheView<PRInfo>,
-    repoRefs: WorkspaceCleanupRepoRefs,
-    signal?: AbortSignal
-  ) => WorkspaceCleanupRepoEvidenceReuse
-  /** Keeps only rows this pass kept, so a would-remove row is always re-read. */
-  commit: (keptWorktreeIds: Iterable<string>) => void
-  /** False on user-asked runs (`run-now`, `cli`) so cold usage-limit reads are not throttled. */
-  reusesEvidence?: boolean
-}
+export type * from './workspace-cleanup-git-evidence-reuse-types'
 
 /** Runner-only memo of kept rows' Git evidence; manual scans and removal rechecks never read it. */
 export class WorkspaceCleanupGitEvidenceReuse {
@@ -111,12 +93,13 @@ export class WorkspaceCleanupGitEvidenceReuse {
     const backlog = { count: 0 }
     return {
       reusesEvidence: options.reuse,
-      forRepo: (repo, prCache, repoRefs, signal) =>
+      forRepo: (repo, prCache, repoRefs, signal, giteaReviews) =>
         repoEvidenceReuse({
           repo,
           prCache,
           repoRefs,
           signal,
+          giteaReviews,
           prior,
           next,
           budget,
@@ -144,6 +127,7 @@ function repoEvidenceReuse(args: {
   prCache: PRCacheView<PRInfo>
   repoRefs: WorkspaceCleanupRepoRefs
   signal?: AbortSignal
+  giteaReviews?: WorkspaceCleanupGiteaReviews
   prior: ReadonlyMap<string, Entry>
   next: Map<string, Entry>
   budget: WorkspaceCleanupEvidenceReadBudget
@@ -172,6 +156,7 @@ function repoEvidenceReuse(args: {
       coordinatorBranch ? repoRefs.commitOid(`refs/heads/${coordinatorBranch}`) : null
     ])
     const review = readWorkspaceReviewPR(worktree, repo, prCache)
+    const giteaReview = readWorkspaceCleanupGiteaReview(worktree, repo, args.giteaReviews)
     const branchName = worktree.branch.replace(/^refs\/heads\//, '')
     return {
       local: JSON.stringify([
@@ -190,7 +175,10 @@ function repoEvidenceReuse(args: {
         coordinatorBranch ?? null,
         review
           ? [review.number, review.state, review.headSha, review.confirmedContainedHeadOid]
-          : null
+          : null,
+        ...(giteaReview
+          ? [['gitea', giteaReview.number, giteaReview.state, giteaReview.headSha, giteaReview.url]]
+          : [])
       ]),
       drift: JSON.stringify([baseOid, coordinatorOid]),
       remotes: remotes.hash

@@ -1,3 +1,4 @@
+import { toManualCleanupSummary } from './workspace-cleanup-scan-bot-summary'
 // Pass-level bot hold snapshot for manual Review workspaces scans (local and remote hosts).
 import {
   getRepoExecutionHostId,
@@ -9,10 +10,7 @@ import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import type { WorkspaceCleanupCandidate } from '../../../shared/workspace-cleanup/workspace-cleanup'
-import {
-  folderWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { CrossStoreWorkspaceLineage } from '../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../shared/worktree/types'
@@ -45,12 +43,18 @@ import {
   type WorkspaceCleanupPRBackfillRuntime
 } from './workspace-cleanup-pr-backfill'
 import { throwIfWorkspaceCleanupScanAborted } from './workspace-cleanup-scan-primitives'
+import type { WorkspaceCleanupGiteaRuntime } from '../../workspaces/cleanup/workspace-cleanup-gitea-backfill'
+import {
+  readWorkspaceCleanupGiteaReview,
+  type WorkspaceCleanupGiteaReviews
+} from '../../workspaces/cleanup/workspace-cleanup-gitea-review'
 
-export type WorkspaceCleanupBotHoldsRuntime = WorkspaceCleanupPRBackfillRuntime & {
-  botItems?: OrcaRuntimeService['botItems']
-  readStoreInstallationId?: OrcaRuntimeService['readStoreInstallationId']
-  getExistingOrchestrationDb?: OrcaRuntimeService['getExistingOrchestrationDb']
-}
+export type WorkspaceCleanupBotHoldsRuntime = WorkspaceCleanupPRBackfillRuntime &
+  WorkspaceCleanupGiteaRuntime & {
+    botItems?: OrcaRuntimeService['botItems']
+    readStoreInstallationId?: OrcaRuntimeService['readStoreInstallationId']
+    getExistingOrchestrationDb?: OrcaRuntimeService['getExistingOrchestrationDb']
+  }
 
 export type ManualScanBotHoldsSnapshot = {
   automationIndex: BotAutomationIndex
@@ -83,36 +87,6 @@ export function readManualScanBotHomeKeys(
   return keys
 }
 
-function toSummaryStub(
-  repo: Repo,
-  src: Pick<
-    WorkspaceCleanupCandidate,
-    'worktreeId' | 'path' | 'displayName' | 'branch' | 'lastActivityAt'
-  > & { isMainWorktree: boolean; isPinned: boolean; isArchived: boolean; createdAt?: number },
-  crossStoreLineage: Readonly<Record<string, CrossStoreWorkspaceLineage>>
-): RuntimeWorktreePsSummary {
-  const isFolder = isFolderRepo(repo)
-  const branch =
-    isFolder || !src.branch || src.branch === 'HEAD'
-      ? ''
-      : src.branch.startsWith('refs/heads/')
-        ? src.branch
-        : `refs/heads/${src.branch}`
-  const crossStoreParent = crossStoreLineage[worktreeWorkspaceKey(src.worktreeId)]
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: manual scans supply the exact worktree fields consumed by bot-hold evaluators.
-  return {
-    ...src,
-    workspaceKind: isFolder ? 'folder-workspace' : 'git',
-    repoId: repo.id,
-    hostId: LOCAL_EXECUTION_HOST_ID,
-    branch,
-    isActive: false,
-    ...(crossStoreParent ? { crossStoreParent } : {}),
-    unverifiableTerminalCount: 0,
-    agents: []
-  } as unknown as RuntimeWorktreePsSummary
-}
-
 export async function readManualScanOwnInstallationId(
   runtime: WorkspaceCleanupBotHoldsRuntime
 ): Promise<string | undefined> {
@@ -133,6 +107,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
   scannedAt: number
   signal?: AbortSignal
   shared?: ManualScanBotHoldsSharedState
+  giteaReviews?: WorkspaceCleanupGiteaReviews
 }): Promise<ManualScanBotHoldsSnapshot | null> {
   const { store, runtime, prCache, scannedAt, signal, shared } = args
   const localReposById = new Map<string, Repo>()
@@ -170,7 +145,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
   throwIfWorkspaceCleanupScanAborted(signal)
 
   const summaries = localEntries.map(({ repo, worktree }) =>
-    toSummaryStub(
+    toManualCleanupSummary(
       repo,
       { ...worktree, worktreeId: worktree.id, displayName: worktree.displayName ?? '' },
       crossStoreLineage
@@ -181,7 +156,8 @@ export async function collectManualScanBotHoldsSnapshot(args: {
     prCache,
     worktrees: summaries,
     repos: localReposById,
-    orchestrationSnapshot
+    orchestrationSnapshot,
+    giteaReviews: args.giteaReviews
   })
   const queriedPrsLower = new Set(initialQuery.prs.map((pr) => pr.toLowerCase()))
   const existingStore = shared
@@ -219,7 +195,12 @@ export async function collectManualScanBotHoldsSnapshot(args: {
     const livePrs = collectWorktreePrItemRefs(
       toWorktreeReviewView(summary.branch, meta),
       repo,
-      prCache
+      prCache,
+      readWorkspaceCleanupGiteaReview(
+        { id: summary.worktreeId, hostId: summary.hostId, linkedGiteaPR: meta?.linkedGiteaPR },
+        repo,
+        args.giteaReviews
+      )
     )
     const pending = new Set<Promise<void>>()
     const missing = new Map<string, string>()
@@ -275,7 +256,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
       ) {
         return candidate
       }
-      const summary = toSummaryStub(
+      const summary = toManualCleanupSummary(
         repo,
         {
           ...candidate,
@@ -301,7 +282,8 @@ export async function collectManualScanBotHoldsSnapshot(args: {
         isSharedFolderMember: false,
         ownInstallationId,
         now: scannedAt,
-        readPrVerifiedAt
+        readPrVerifiedAt,
+        giteaReviews: args.giteaReviews
       })
       const effective =
         isFolderRepo(repo) || summary.isMainWorktree

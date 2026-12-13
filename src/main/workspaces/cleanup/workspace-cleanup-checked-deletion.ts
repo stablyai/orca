@@ -128,6 +128,7 @@ export async function deleteCheckedWorkspace(args: {
       collectWorktreeBotItemsCleanupQuery({
         store,
         prCache: store.getGitHubCache().pr,
+        giteaReviews: workspace.giteaReviews,
         worktrees: [workspace.ref],
         repos: new Map([[repoId, workspace.repo]]),
         orchestrationSnapshot

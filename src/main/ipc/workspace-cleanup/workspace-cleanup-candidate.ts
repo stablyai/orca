@@ -34,6 +34,11 @@ import type { WorkspaceCleanupReleasedWorker } from './workspace-cleanup-orchest
 import type { WorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
 import type { WorkspaceCleanupRepoEvidenceReuse } from './workspace-cleanup-git-evidence-reuse'
 import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
+import {
+  readWorkspaceCleanupGiteaReview,
+  type WorkspaceCleanupGiteaReviews
+} from '../../workspaces/cleanup/workspace-cleanup-gitea-review'
+import { isPositiveHostedReviewNumber } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
 
 export async function buildWorkspaceCleanupCandidate(args: {
   repo: Repo
@@ -50,6 +55,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
   /** Background runner only: reuses a kept row's unchanged evidence. */
   gitEvidenceReuse?: WorkspaceCleanupRepoEvidenceReuse
   localGitOptions?: LocalProjectWorktreeGitOptions
+  giteaReviews?: WorkspaceCleanupGiteaReviews
 }): Promise<WorkspaceCleanupCandidate> {
   const {
     repo,
@@ -66,6 +72,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
   const blockers: WorkspaceCleanupBlocker[] = []
   const reasons = getWorkspaceCleanupWorkspaceReasons(worktree, scannedAt, args.findAutomationRun)
   const repoIsFolder = isFolderRepo(repo)
+  const giteaReview = readWorkspaceCleanupGiteaReview(worktree, repo, args.giteaReviews)
 
   if (worktree.isMainWorktree) {
     blockers.push('main-worktree')
@@ -77,6 +84,14 @@ export async function buildWorkspaceCleanupCandidate(args: {
     blockers.push('pinned')
   }
   if (!repoIsFolder && !worktree.isMainWorktree && hasOpenCachedGitHubPR(worktree, repo, prCache)) {
+    blockers.push('open-pr')
+  }
+  if (
+    !repoIsFolder &&
+    !worktree.isMainWorktree &&
+    isPositiveHostedReviewNumber(worktree.linkedGiteaPR) &&
+    (!giteaReview || giteaReview.state === 'open' || giteaReview.state === 'draft')
+  ) {
     blockers.push('open-pr')
   }
 
@@ -102,7 +117,8 @@ export async function buildWorkspaceCleanupCandidate(args: {
         signal,
         coordinatorBranch,
         reuse ? (parts) => reuse.read(worktree, coordinatorBranch, parts) : undefined,
-        args.localGitOptions
+        args.localGitOptions,
+        giteaReview
       )
   appendWorkspaceCleanupItems(blockers, gitEvidence.blockers)
   appendWorkspaceCleanupItems(reasons, getWorkspaceCleanupMergeReasons(gitEvidence.merge))

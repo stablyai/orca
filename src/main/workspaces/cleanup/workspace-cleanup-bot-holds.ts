@@ -31,6 +31,10 @@ import {
   toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
+import {
+  readWorkspaceCleanupGiteaReview,
+  type WorkspaceCleanupGiteaReviews
+} from './workspace-cleanup-gitea-review'
 
 export {
   buildBotAutomationIndex,
@@ -151,6 +155,7 @@ export function evaluateBotWorkspaceEvidence(args: {
   store: RuntimeStore
   input: WorkspaceCleanupEvaluationInput
   prCache: PRCacheView<PRInfo>
+  giteaReviews?: WorkspaceCleanupGiteaReviews
   botHomeKeys: ReadonlySet<string>
   automationIndex: BotAutomationIndex
   orchestrationSnapshot: BotOrchestrationSnapshot
@@ -227,7 +232,13 @@ export function evaluateBotWorkspaceEvidence(args: {
   }
 
   const worktreeView = toWorktreeReviewView(summary.branch, meta)
-  const prItemRefs = collectWorktreePrItemRefs(worktreeView, repo, prCache)
+  const giteaReview = readWorkspaceCleanupGiteaReview(
+    { id: summary.worktreeId, hostId: summary.hostId, linkedGiteaPR: meta?.linkedGiteaPR },
+    repo,
+    args.giteaReviews,
+    args.now
+  )
+  const prItemRefs = collectWorktreePrItemRefs(worktreeView, repo, prCache, giteaReview)
   if (botItemsHolds.status === 'ok') {
     const heldByDispatch = orch?.dispatchIds.some((id) => botItemsHolds.dispatches.has(id)) ?? false
     const heldByPr = prItemRefs.some((ref) => botItemsHolds.prsLower.has(ref.toLowerCase()))
@@ -254,7 +265,8 @@ export function evaluateBotWorkspaceEvidence(args: {
       repo,
       prCache,
       now: args.now,
-      readPrVerifiedAt: args.readPrVerifiedAt
+      readPrVerifiedAt: args.readPrVerifiedAt,
+      giteaReview
     })
   ) {
     blockers.push('open-pr')

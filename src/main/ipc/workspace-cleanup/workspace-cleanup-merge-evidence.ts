@@ -3,6 +3,7 @@ import { offlineGitEnv } from '../../git/command-runner/git-environment/git-proc
 import { resolveDefaultBaseRefViaExec } from '../../../shared/git/refs/git-default-base-ref'
 import { localBranchHasNoUnmergedChanges } from '../../git/refs/resolution/local-branch-merge-proof'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
+import type { HostedReviewInfo } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
   readWorkspaceReviewPR,
@@ -69,7 +70,7 @@ export async function readWorkspaceCleanupMergeEvidence(
   repoRefs: WorkspaceCleanupRepoRefs,
   signal?: AbortSignal,
   coordinatorBranch?: string | null,
-  options?: { missingCheckout?: boolean }
+  options?: { missingCheckout?: boolean; giteaReview?: HostedReviewInfo }
 ): Promise<WorkspaceCleanupMergeEvidence | undefined> {
   try {
     return await withWorkspaceCleanupTimeout(
@@ -81,7 +82,8 @@ export async function readWorkspaceCleanupMergeEvidence(
           prCache,
           signal,
           coordinatorBranch,
-          options?.missingCheckout === true
+          options?.missingCheckout === true,
+          options?.giteaReview
         ),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out reading merge evidence.',
@@ -121,7 +123,8 @@ async function readMergeEvidence(
   prCache: PRCacheView<PRInfo>,
   signal: AbortSignal,
   coordinatorBranch: string | null | undefined,
-  missingCheckout: boolean
+  missingCheckout: boolean,
+  giteaReview: HostedReviewInfo | undefined
 ): Promise<WorkspaceCleanupMergeEvidence | undefined> {
   const gitCwd = missingCheckout ? repo.path : worktree.path
   const git = cleanupGit(gitCwd, signal)
@@ -159,18 +162,19 @@ async function readMergeEvidence(
       options: { signal }
     })
   const headInDefaultBranch = aheadOfDefault === 0 || (await headLandedIn(baseOid))
-  const review = readWorkspaceReviewPR(worktree, repo, prCache)
+  const review = giteaReview ?? readWorkspaceReviewPR(worktree, repo, prCache)
+  const provider = giteaReview ? ('gitea' as const) : ('github' as const)
   const head = headOid.toLowerCase()
   const reviewContainsHead =
     review?.state === 'merged' &&
-    [review.headSha, review.confirmedContainedHeadOid].some(
+    [review.headSha, ...(giteaReview ? [] : [review.confirmedContainedHeadOid])].some(
       (oid) => oid?.trim().toLowerCase() === head
     )
   const mergedReview =
     review?.state === 'merged'
       ? {
           number: review.number,
-          provider: 'github' as const,
+          provider,
           containsHead: reviewContainsHead,
           // aheadOfDefault === 0 already lands via Git ancestry; skip extra branch ref reads on already-merged rows.
           ...(reviewContainsHead && aheadOfDefault > 0 && (await isBranchAtHead())
@@ -182,7 +186,7 @@ async function readMergeEvidence(
     review?.state === 'closed'
       ? {
           number: review.number,
-          provider: 'github' as const
+          provider
         }
       : undefined
   // Only worth proving when HEAD has not already landed another way.

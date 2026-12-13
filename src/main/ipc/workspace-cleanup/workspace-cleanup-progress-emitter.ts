@@ -1,3 +1,9 @@
+import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
+import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import type { DiscoveredLocalCleanupRepo } from './workspace-cleanup-worktree-listing'
+import type { ManualScanBotHoldsPass } from './workspace-cleanup-scan-bot-holds-pass'
+import type { WorkspaceCleanupReleasedWorkerLookup } from './workspace-cleanup-orchestration-workers'
 import type {
   WorkspaceCleanupAutomationRunLookup,
   WorkspaceCleanupCandidate,
@@ -8,6 +14,7 @@ import { appendWorkspaceCleanupItems } from './workspace-cleanup-scan-primitives
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { WorkspaceCleanupGitEvidencePass } from './workspace-cleanup-git-evidence-reuse'
 import type { WorkspaceCleanupBotHoldsRuntime } from './workspace-cleanup-scan-bot-holds'
+import type { WorkspaceCleanupGiteaReviews } from '../../workspaces/cleanup/workspace-cleanup-gitea-review'
 
 const WORKSPACE_CLEANUP_PROGRESS_EMIT_INTERVAL_MS = 100
 
@@ -22,6 +29,8 @@ export type WorkspaceCleanupScanOptions = {
   findAutomationRun?: WorkspaceCleanupAutomationRunLookup
   /** Background runner only; manual scans always read fresh evidence. */
   gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
+  /** Provider answers collected before the offline scan; a runner shares them across batches. */
+  giteaReviews?: WorkspaceCleanupGiteaReviews
 }
 
 export type WorkspaceCleanupScanRepoProgress = {
@@ -99,3 +108,20 @@ export function createWorkspaceCleanupProgressEmitter(
     flush
   }
 }
+
+export type WorkspaceCleanupLocalRepoScanArgs = {
+  store: RuntimeStore
+  discovered: DiscoveredLocalCleanupRepo
+  scannedAt: number
+  prCache: PRCacheView<PRInfo>
+  giteaReviews: WorkspaceCleanupGiteaReviews
+  findAutomationRun: WorkspaceCleanupAutomationRunLookup
+  findReleasedWorker?: WorkspaceCleanupReleasedWorkerLookup
+  getOrchestrationDb?: WorkspaceCleanupScanOptions['getOrchestrationDb']
+  gitEvidenceReuse?: WorkspaceCleanupScanOptions['gitEvidenceReuse']
+  botHoldsPass: ManualScanBotHoldsPass | null
+  refreshTargetActivity: boolean
+  includeAllWorkspaces: boolean
+  skipGitWorktreeIds: Set<string>
+  signal?: AbortSignal
+} & WorkspaceCleanupScanRepoProgress

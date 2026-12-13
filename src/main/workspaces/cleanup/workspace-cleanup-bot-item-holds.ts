@@ -15,6 +15,10 @@ import {
 } from './workspace-cleanup-bot-review-holds'
 import type { BotItemsRemote } from '../../bots/bot-items-ops'
 import type { BotItemsCleanupHolds } from './workspace-cleanup-bot-holds'
+import {
+  readWorkspaceCleanupGiteaReview,
+  type WorkspaceCleanupGiteaReviews
+} from './workspace-cleanup-gitea-review'
 
 /** Queries bot-items active holds strictly from `active_item_links`; fails closed on error or missing table. */
 export async function readBotItemsCleanupHolds(args: {
@@ -83,6 +87,7 @@ export async function readBotItemsCleanupHolds(args: {
 export function collectWorktreeBotItemsCleanupQuery(args: {
   store: RuntimeStore
   prCache: PRCacheView<PRInfo>
+  giteaReviews?: WorkspaceCleanupGiteaReviews
   worktrees: readonly (Pick<
     RuntimeWorktreePsSummary,
     'worktreeId' | 'repoId' | 'branch' | 'path' | 'hostId'
@@ -109,7 +114,12 @@ export function collectWorktreeBotItemsCleanupQuery(args: {
     for (const prRef of collectWorktreePrItemRefs(
       toWorktreeReviewView(summary.branch, meta),
       repo,
-      prCache
+      prCache,
+      readWorkspaceCleanupGiteaReview(
+        { id: summary.worktreeId, hostId, linkedGiteaPR: meta?.linkedGiteaPR },
+        repo,
+        args.giteaReviews
+      )
     )) {
       prs.add(prRef)
     }

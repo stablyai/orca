@@ -35,6 +35,10 @@ import {
   type BotItemsCleanupHolds
 } from './workspace-cleanup-bot-holds'
 import { readLocalWorktreeMeta } from './workspace-cleanup-bot-ownership'
+import {
+  readWorkspaceCleanupGiteaReview,
+  type WorkspaceCleanupGiteaReviews
+} from './workspace-cleanup-gitea-review'
 import { readWorkspaceCleanupPRVerifiedAt } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
 import {
   buildHeldFileWorktreeIds,
@@ -92,6 +96,7 @@ export function applyBotWorkspaceEvidence(args: {
     store,
     input: hostInput,
     prCache: botCtx.prCache,
+    giteaReviews: botCtx.giteaReviews,
     botHomeKeys: botCtx.botHomeKeys,
     automationIndex: botCtx.automationIndex,
     orchestrationSnapshot: botCtx.orchestrationSnapshot,
@@ -118,7 +123,13 @@ export function applyBotWorkspaceEvidence(args: {
       collectWorktreePrItemRefs(
         toWorktreeReviewView(summary.branch, meta),
         repo,
-        botCtx.prCache
+        botCtx.prCache,
+        readWorkspaceCleanupGiteaReview(
+          { id: summary.worktreeId, hostId: summary.hostId, linkedGiteaPR: meta?.linkedGiteaPR },
+          repo,
+          botCtx.giteaReviews,
+          now
+        )
       ).some((ref) => items.prsLower.has(ref.toLowerCase())))
   const recurringBotTargets = botCtx.automationIndex.recurringBotTargetWorktreeIds
   const hasHostBotState =
@@ -161,6 +172,7 @@ export type BotCleanupPreGitContext = {
 
 export type BotCleanupPostGitContext = BotCleanupPreGitContext & {
   prCache: PRCacheView<PRInfo>
+  giteaReviews?: WorkspaceCleanupGiteaReviews
   botItemsHolds: BotItemsCleanupHolds
   heldFileWorktreeIds: ReadonlySet<string>
 }
@@ -225,6 +237,7 @@ export async function collectBotCleanupPostGitContext(args: {
   summaries: readonly RuntimeWorktreePsSummary[]
   anyGeneralRuleEnabled: boolean
   preGit: BotCleanupPreGitContext
+  giteaReviews?: WorkspaceCleanupGiteaReviews
 }): Promise<BotCleanupPostGitContext> {
   const { store, runtime, repos, summaries, anyGeneralRuleEnabled, preGit } = args
   const prCache = store.getGitHubCache().pr
@@ -233,6 +246,7 @@ export async function collectBotCleanupPostGitContext(args: {
     return {
       ...preGit,
       prCache,
+      giteaReviews: args.giteaReviews,
       botItemsHolds: { status: 'absent' },
       heldFileWorktreeIds: new Set()
     }
@@ -241,6 +255,7 @@ export async function collectBotCleanupPostGitContext(args: {
     store,
     runtime,
     prCache,
+    giteaReviews: args.giteaReviews,
     worktrees: summaries,
     repos,
     orchestrationSnapshot: preGit.orchestrationSnapshot
@@ -258,5 +273,5 @@ export async function collectBotCleanupPostGitContext(args: {
       }
     }
   }
-  return { ...preGit, prCache, botItemsHolds, heldFileWorktreeIds }
+  return { ...preGit, prCache, giteaReviews: args.giteaReviews, botItemsHolds, heldFileWorktreeIds }
 }
