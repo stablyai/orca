@@ -49,7 +49,8 @@ describe('new bot on a build with secrets', () => {
         environmentId: 'env_sec',
         consented: true,
         publish: DEFAULT_PUBLISH_DRAFT,
-        secretGrants: ['NPM_TOKEN', 'DB_URL']
+        secretGrants: ['NPM_TOKEN', 'DB_URL'],
+        extraRepoIds: []
       }
     }
     const usable = cloudBotPolicyInput(

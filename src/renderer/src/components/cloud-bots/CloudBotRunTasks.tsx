@@ -18,6 +18,7 @@ import {
   runCapabilities,
   shortSha,
   taskPublication,
+  taskRepoPublications,
   taskWorkspace,
   type CloudBotRunActions
 } from './cloud-bot-run-actions'
@@ -49,6 +50,7 @@ function TaskRow({
   const pending = actions.pending ?? new Set<string>()
   const workspace = taskWorkspace(run, task.taskKey)
   const publication = taskPublication(run, task.taskKey)
+  const repoPublications = taskRepoPublications(run, task.taskKey)
   const head = task.acceptedCommitSha ?? workspace?.workHeadSha ?? null
   const workspaceLine = workspace ? cloudBotWorkspaceLine(workspace, t, locale) : null
   const live = !isTerminalPhase(run.phase)
@@ -66,7 +68,7 @@ function TaskRow({
     task.kind !== 'readonly' &&
     // Auto mode opens the PR itself: Open PR is for a run that ended without one (pr=off, a stop)
     // and for a publication whose outcome is unknown.
-    ((!publication && !live) ||
+    ((!publication && !live && repoPublications.length === 0) ||
       publication?.state === 'uncertain' ||
       publication?.state === 'fenced') &&
     (can.operate || can.approve) &&
@@ -108,23 +110,29 @@ function TaskRow({
           ) : null}
         </span>
       </div>
-      {publication ? (
-        <div className="flex items-center gap-2 pl-6 text-xs">
+      {[...(publication ? [publication] : []), ...repoPublications].map((entry) => (
+        <div key={entry.prKey} className="flex items-center gap-2 pl-6 text-xs">
           <GitPullRequest aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">{cloudBotPublicationCopy(publication, t)}</span>
-          {publication.prUrl ? (
+          <span className="min-w-0 flex-1 truncate">
+            {/* A multi-repo task has one PR per changed repo: each names its repo. */}
+            {repoPublications.length > 0 && entry.repoFullName ? (
+              <span className="font-mono">{entry.repoFullName} · </span>
+            ) : null}
+            {cloudBotPublicationCopy(entry, t)}
+          </span>
+          {entry.prUrl ? (
             <Button
               type="button"
               variant="ghost"
               size="xs"
-              onClick={() => openAppHttpLink(publication.prUrl!, { destination: 'system' })}
+              onClick={() => openAppHttpLink(entry.prUrl!, { destination: 'system' })}
             >
               <ExternalLink aria-hidden />
               {t('cloudBots.pub.open', 'GitHub')}
             </Button>
           ) : null}
         </div>
-      ) : null}
+      ))}
       {publication ? (
         <CloudBotMergeIntent
           intent={intent ?? null}

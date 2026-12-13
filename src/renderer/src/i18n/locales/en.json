@@ -38463,7 +38463,11 @@
       "adminsOnlyTitle": "Team owners and admins create Orca Cloud bots",
       "adminsOnlyNamed": "Ask {{names}} to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
       "projectOrEnvironment": "Project",
-      "notOnForTeam": "Cloud bots aren’t turned on for this team yet"
+      "notOnForTeam": "Cloud bots aren’t turned on for this team yet",
+      "projectRepos": "Repositories in this project",
+      "projectReposMain": "Always",
+      "projectReposHint": "Each task can change any of these. Every repository it changes gets its own pull request; the bot can’t reach the project’s other repositories.",
+      "projectReposPublish": "A bot on several repositories opens its pull requests itself: turn off approval and auto-merge under Pull requests."
     },
     "page": {
       "runs": "Runs",

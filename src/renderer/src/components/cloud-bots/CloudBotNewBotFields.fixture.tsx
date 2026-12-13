@@ -15,6 +15,7 @@ function form(patch: Partial<CloudBotNewBotForm> = {}): CloudBotNewBotForm {
       repoId: payments.githubRepoId,
       baseBranch: 'main',
       environmentId: 'env_abc',
+      extraRepoIds: [],
       consented: true,
       publish: DEFAULT_PUBLISH_DRAFT,
       secretGrants: []
@@ -22,6 +23,8 @@ function form(patch: Partial<CloudBotNewBotForm> = {}): CloudBotNewBotForm {
     repo: payments,
     environment: payments.environments[0],
     secrets: { grantsUsable: true, required: [], missing: [] },
+    otherRepos: [],
+    extras: [],
     setValues: noop,
     pickRepo: noop,
     reload: noop,
@@ -50,6 +53,7 @@ export const blank = defineFixture({
           repoId: null,
           baseBranch: '',
           environmentId: null,
+          extraRepoIds: [],
           consented: false,
           publish: DEFAULT_PUBLISH_DRAFT,
           secretGrants: []
