@@ -21,6 +21,7 @@ import type {
   RuntimeHostBlockedCopy,
   RuntimeHostBlockedRecovery
 } from './remote-host-connection-status'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 
 function runtimeStatusLabel(state: RuntimeHostConnectionState, t: Translate = translate): string {
   switch (state) {
@@ -246,7 +247,11 @@ export function RuntimeHostStatusRow({
           </span>
           <span aria-hidden="true">·</span>
           <span className={`inline-flex min-w-0 items-center gap-1 ${statusTone}`}>
-            {showSpinner ? <Loader2 className="size-2.5 shrink-0 animate-spin" /> : null}
+            {showSpinner ? (
+              <SpinnerFrame>
+                <Loader2 className="block size-2.5" />
+              </SpinnerFrame>
+            ) : null}
             <span className="truncate">{blocked?.label ?? runtimeStatusLabel(state, t)}</span>
           </span>
         </div>
@@ -255,7 +260,9 @@ export function RuntimeHostStatusRow({
   )
 
   const actionButton = busy ? (
-    <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
+    <SpinnerFrame>
+      <Loader2 className="block size-3 text-muted-foreground" />
+    </SpinnerFrame>
   ) : actionLabel && action ? (
     hasSubmenu ? (
       <span

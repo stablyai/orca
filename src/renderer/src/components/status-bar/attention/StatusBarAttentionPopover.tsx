@@ -10,6 +10,7 @@ import {
 } from '../updates/AgentCliUpdateList'
 import type { ResumeHostSummary } from './attention-summary'
 import type { AttentionUpdateId, AttentionUpdateNotice } from './attention-update-notices'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 
 export type AttentionHostRow = Readonly<{
   key: string
@@ -96,9 +97,9 @@ function hostLines(summary: ResumeHostSummary, t: Translate): HostLine[] {
     lines.push({
       id: 'running',
       icon: (
-        <Loader2
-          className={`${ICON} animate-spin text-muted-foreground motion-reduce:animate-none`}
-        />
+        <SpinnerFrame>
+          <Loader2 className="block size-3.5 text-muted-foreground" />
+        </SpinnerFrame>
       ),
       status: t('statusBar.attention.resumingProgress', 'Resuming {{done}}/{{total}}', {
         done: summary.running.done,

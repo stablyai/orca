@@ -8,6 +8,7 @@ import {
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 
 function statusLabel(entry: PendingWorktreeCreation, t: Translate = translate): string {
   if (entry.status === 'error') {
@@ -25,7 +26,9 @@ function HostCreationRow({ repoName }: { repoName: string | null }): React.JSX.E
   return (
     <div className="flex w-full items-center gap-2 rounded-md border border-transparent px-2 py-1.5">
       <span className="flex size-4 shrink-0 items-center justify-center">
-        <Loader2 className="size-4 animate-spin text-muted-foreground" />
+        <SpinnerFrame>
+          <Loader2 className="block size-4 text-muted-foreground" />
+        </SpinnerFrame>
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-medium text-sidebar-foreground">
@@ -76,7 +79,9 @@ export function PendingWorktreeRow({
           {isError ? (
             <AlertTriangle className="size-3.5 text-destructive" />
           ) : (
-            <Loader2 className="size-4 animate-spin text-muted-foreground" />
+            <SpinnerFrame>
+              <Loader2 className="block size-4 text-muted-foreground" />
+            </SpinnerFrame>
           )}
         </span>
         <span className="min-w-0 flex-1">

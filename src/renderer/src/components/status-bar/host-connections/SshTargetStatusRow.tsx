@@ -19,6 +19,7 @@ import {
 } from '@/ssh/ssh-connect-in-flight'
 import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { appStoreActions } from '@/store/actions'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 
 export async function connectSshTargetFromStatusMenu(targetId: string): Promise<void> {
   if (isSshConnectInFlight(targetId)) {
@@ -98,7 +99,9 @@ export function SshTargetStatusRow({
         </div>
       </div>
       {busy || connectInFlight ? (
-        <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
+        <SpinnerFrame>
+          <Loader2 className="block size-3 text-muted-foreground" />
+        </SpinnerFrame>
       ) : canConnectSshStatus(status) ? (
         <button
           type="button"

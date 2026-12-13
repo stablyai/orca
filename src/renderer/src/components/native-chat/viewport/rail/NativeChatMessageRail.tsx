@@ -12,6 +12,8 @@ import { NativeChatRailMessagePanel } from './NativeChatRailMessagePanel'
 import type { NativeChatMessageRailState } from './use-native-chat-message-rail'
 import { useNativeChatRailListOpen } from './use-native-chat-rail-list-open'
 import { useNativeChatTranscriptInteractive } from '../../conversation/projection/NativeChatContextClearFade'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
+import { handlePulseAnimationStart } from '@/components/ui/shared-animation-clock'
 
 const WHEEL_DELTA_LINE = 1
 const WHEEL_DELTA_PAGE = 2
@@ -280,6 +282,8 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
                   className="flex w-full shrink-0 cursor-pointer items-center justify-center rounded-sm py-[4.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span
+                    ref={pending ? observeOffscreenAnimation : undefined}
+                    onAnimationStart={pending ? handlePulseAnimationStart : undefined}
                     aria-hidden
                     className={cn(
                       'h-[2px] rounded-full transition-[width,background-color] duration-150 ease-out motion-reduce:transition-none',
@@ -292,7 +296,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
                             'w-2 group-hover/rail:w-3 group-hover/rail:bg-foreground/50 group-has-focus-visible/rail:w-3 group-has-focus-visible/rail:bg-foreground/50 group-data-[state=open]/rail:w-3 group-data-[state=open]/rail:bg-foreground/50 group-data-list-open/rail:w-3 group-data-list-open/rail:bg-foreground/50',
                             pending ? 'bg-foreground/50' : 'bg-foreground/18'
                           ),
-                      pending && 'animate-pulse motion-reduce:animate-none motion-reduce:opacity-60'
+                      pending && 'agent-working-pulse motion-reduce:opacity-60'
                     )}
                   />
                 </button>

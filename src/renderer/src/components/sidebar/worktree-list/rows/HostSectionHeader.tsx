@@ -9,6 +9,7 @@ import { HostSectionHeaderMenu } from './HostSectionHeaderMenu'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import { getHostHeaderDetail } from './host-header-detail'
 import { getVmStateLabel, VmStateIcon } from '../../workspace-card/surface/WorktreeCardVmStateBadge'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 
 function SectionMetricsBadge({ count }: { count: number }): React.JSX.Element {
   const t = useTranslate()
@@ -44,7 +45,11 @@ function HostHeaderHealthIcon({
 }): React.JSX.Element | null {
   // Why: only surface states needing attention; healthy is the silent default.
   if (health === 'connecting') {
-    return <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
+    return (
+      <SpinnerFrame>
+        <Loader2 className="block size-3 text-muted-foreground" />
+      </SpinnerFrame>
+    )
   }
   if (health === 'blocked' || health === 'error') {
     return <AlertTriangle className="size-3 shrink-0 text-destructive" />

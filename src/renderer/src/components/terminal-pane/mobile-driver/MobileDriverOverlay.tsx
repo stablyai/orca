@@ -11,6 +11,8 @@ import {
   getMobileDriverOverlayCollapseState
 } from './mobile-driver-overlay-collapse'
 import { useTranslate } from '@/i18n/use-translate'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
+import { handlePulseAnimationStart } from '@/components/ui/shared-animation-clock'
 
 type Props = {
   driver: RuntimeTerminalDriverState
@@ -227,8 +229,10 @@ function LoudOverlay({
           <Smartphone className="size-4 text-muted-foreground" aria-hidden="true" />
           {tone === 'driving' ? (
             <span
+              ref={observeOffscreenAnimation}
+              onAnimationStart={handlePulseAnimationStart}
               aria-hidden="true"
-              className="absolute -right-0.5 -top-0.5 size-1.5 animate-pulse rounded-full bg-foreground ring-2 ring-card motion-reduce:animate-none"
+              className="absolute -right-0.5 -top-0.5 size-1.5 agent-working-pulse rounded-full bg-foreground ring-2 ring-card"
             />
           ) : null}
         </div>

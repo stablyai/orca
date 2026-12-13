@@ -9,6 +9,8 @@ import { automationNextRunDisplay } from './automation-when-label'
 import type { AutomationLastRunTone } from '../../../../../shared/automation-last-run'
 import { formatAutomationCost, formatAutomationTokens } from '../runs/automation-usage-model'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
+import { handlePulseAnimationStart } from '@/components/ui/shared-animation-clock'
 
 function HealthCell({
   label,
@@ -38,6 +40,8 @@ function HealthCell({
       >
         {showDot ? (
           <span
+            ref={!failed && tone === 'running' ? observeOffscreenAnimation : undefined}
+            onAnimationStart={!failed && tone === 'running' ? handlePulseAnimationStart : undefined}
             className={cn(
               'size-2 shrink-0 rounded-full',
               failed
@@ -45,7 +49,7 @@ function HealthCell({
                 : tone === 'succeeded'
                   ? 'bg-status-success'
                   : tone === 'running'
-                    ? 'animate-pulse bg-foreground motion-reduce:animate-none'
+                    ? 'agent-working-pulse bg-foreground'
                     : 'bg-muted-foreground/70'
             )}
             aria-hidden="true"

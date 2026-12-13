@@ -8,6 +8,7 @@ import {
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { formatElapsedTime, useWorktreeCreationClock } from './worktree-creation-clock'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 
 /** The workspace loader line a pending chat shows before its first message; the clock stays here so the composer does not rerender every second. */
 export function PendingCreationStatusLine({
@@ -27,7 +28,9 @@ export function PendingCreationStatusLine({
   return (
     <div className="flex w-full max-w-xs flex-col items-center gap-2 text-xs text-chat-foreground-faint">
       <div className="flex items-center gap-2">
-        <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin" />
+        <SpinnerFrame>
+          <Loader2 className="block size-3.5" />
+        </SpinnerFrame>
         {/* Only the phase is live; the ticking elapsed time stays out of the announcement. */}
         <span id={progressLabelId} role="status" className="tabular-nums">
           {label}

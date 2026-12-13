@@ -20,6 +20,7 @@ import {
   useSshConnectInFlight
 } from '@/ssh/ssh-connect-in-flight'
 import type { SshConnectionStatus } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 
 type WorktreeCardSshHostControlProps = {
   targetId: string
@@ -248,7 +249,9 @@ export function WorktreeCardSshHostControl({
           }}
         >
           {connecting ? (
-            <Loader2 className="size-2.5 animate-spin motion-reduce:animate-none" />
+            <SpinnerFrame>
+              <Loader2 className="block size-2.5" />
+            </SpinnerFrame>
           ) : (
             iconOnly && <ServerOff className="size-2.5" />
           )}
