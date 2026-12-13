@@ -1,6 +1,9 @@
 // Wires relayed WSL host statuses into the app store from the entry point, so the store never
 // imports what its own catalog loads reach.
 import { useAppStore } from '@/store/index'
+import { recordChangeReaches } from '@/store/record-transitions/keyed-record-change-reads'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { relayedWslHostsSnapshot } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   refreshRelayedWslHostsFresh,
   setRelayedWslHostStatusStore
@@ -17,12 +20,25 @@ export function installRelayedWslHostStatuses(): () => void {
   const stopProbes = publishProbedRelayedWslHostStatuses(store)
   const stopContact = watchRelayedWslMachineContact({
     machineConnected: store.machineConnected,
-    subscribe: (listener) =>
-      useAppStore.subscribe((state, previous) => {
-        if (state.runtimeStatusByEnvironmentId !== previous.runtimeStatusByEnvironmentId) {
+    subscribe: (listener) => {
+      let looked = relayedWslHostsSnapshot()
+      return useAppStore.subscribe((state, previous) => {
+        // Contact is its machine's entry, never a relayed host's own: a host's status answer
+        // changes no machine's contact, so only one arriving after the list changed needs a look.
+        if (
+          recordChangeReaches(
+            state.runtimeStatusByEnvironmentId,
+            previous.runtimeStatusByEnvironmentId,
+            (environmentId) => !parseRelayedWslHostEnvironmentId(environmentId)
+          ) ||
+          (state.runtimeStatusByEnvironmentId !== previous.runtimeStatusByEnvironmentId &&
+            looked !== relayedWslHostsSnapshot())
+        ) {
           listener()
+          looked = relayedWslHostsSnapshot()
         }
-      }),
+      })
+    },
     relist: (machineId) => void refreshRelayedWslHostsFresh(machineId)
   })
   // Its machine's relayed-host socket is ready again: a read on it holds the machine's change

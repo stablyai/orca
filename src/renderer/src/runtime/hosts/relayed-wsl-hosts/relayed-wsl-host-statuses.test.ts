@@ -17,6 +17,7 @@ import { refreshRelayedWslHosts, setRelayedWslHostStatusStore } from './relayed-
 import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import {
+  RUNTIME_CAPABILITY_STATUS_TTL_MS,
   clearRuntimeCompatibilityCache,
   compatibilityEntry,
   rememberRuntimeEnvironmentCompatibility
@@ -122,6 +123,56 @@ describe('a paired machine’s relayed WSL host status', () => {
     machines = []
     await refreshRelayedWslHosts()
   })
+  it('shares one status read among catalog loads that list the host the same way', async () => {
+    const store = appStore()
+    const publish = vi.spyOn(store, 'publish')
+    const answer = Promise.withResolvers<RuntimeStatus | null>()
+    const read = vi.fn(() => answer.promise)
+    const first = syncRelayedWslHostStatuses([view], store, read)
+    // A second load lists it while the first load's read is still out.
+    const second = syncRelayedWslHostStatuses([view], store, read)
+    answer.resolve(status)
+    await Promise.all([first, second])
+    // A third lists it after the answer.
+    await syncRelayedWslHostStatuses([view], store, read)
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(publish).toHaveBeenCalledTimes(1)
+    expect(capabilities()).toContain(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY)
+  })
+
+  it('reads the host again once anything says its answer may be out of date', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const store = appStore()
+      const read = vi.fn(async (): Promise<RuntimeStatus | null> => status)
+      await syncRelayedWslHostStatuses([view], store, read)
+      // A list read because something changed.
+      await syncRelayedWslHostStatuses([view], store, read, { fresh: true })
+      expect(read).toHaveBeenCalledTimes(2)
+      // Its machine lists it differently.
+      await syncRelayedWslHostStatuses([{ ...view, label: 'Ubuntu 24.04' }], store, read)
+      expect(read).toHaveBeenCalledTimes(3)
+      // Its entry no longer holds the answer.
+      useAppStore.getState().clearRuntimeEnvironmentStatus(relayedId)
+      await syncRelayedWslHostStatuses([{ ...view, label: 'Ubuntu 24.04' }], store, read)
+      expect(read).toHaveBeenCalledTimes(4)
+      // The answer is older than a call's own probe would trust.
+      vi.advanceTimersByTime(RUNTIME_CAPABILITY_STATUS_TTL_MS)
+      await syncRelayedWslHostStatuses([{ ...view, label: 'Ubuntu 24.04' }], store, read)
+      expect(read).toHaveBeenCalledTimes(5)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('asks again on the next list read after a failed status read', async () => {
+    const store = appStore()
+    const read = vi.fn(async (): Promise<RuntimeStatus | null> => null)
+    await syncRelayedWslHostStatuses([view], store, read)
+    await syncRelayedWslHostStatuses([view], store, read)
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+
   it('counts a paired machine as connected only once it answers', () => {
     expect(appStore().machineConnected('windows')).toBe(false)
     useAppStore.getState().setRuntimeEnvironmentStatus('windows', {
