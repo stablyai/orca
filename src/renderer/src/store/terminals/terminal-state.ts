@@ -78,6 +78,7 @@ export type TerminalState = {
       launchConfig?: SleepingAgentLaunchConfig
       resumeProviderSession?: AgentProviderSessionMetadata
       resumeOrigin?: 'saved'
+      resumeConnectionId?: string | null
       resumeSource?: SavedResumeStartupSource
       launchToken?: string
       launchAgent?: TuiAgent

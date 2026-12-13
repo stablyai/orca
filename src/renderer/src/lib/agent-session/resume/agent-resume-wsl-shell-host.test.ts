@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import { resolveAgentResumeLaunchTarget } from './agent-resume-launch-target'
 import {
@@ -19,10 +19,17 @@ const WINDOWS_HOST: ProjectExecutionRuntimeResolution = {
   }
 }
 
-vi.mock('@/lib/workspace/creation/new-workspace', () => ({ CLIENT_PLATFORM: 'win32' }))
 vi.mock('@/runtime/hosts/capabilities/local-git-bash-availability', () => ({
   readLocalGitBashAvailability: () => true
 }))
+
+beforeEach(() => {
+  vi.stubGlobal('navigator', { userAgent: 'Windows' })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 function resumeInLocalPane(
   shell: { tab?: string; setting?: string },
