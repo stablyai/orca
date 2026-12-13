@@ -57,6 +57,10 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.py': 'python',
   '.pyi': 'python',
   '.smk': 'python',
+  // Starlark (*.bazel, *.bzl, *.star) is a Python dialect.
+  '.bazel': 'python',
+  '.bzl': 'python',
+  '.star': 'python',
   '.rs': 'rust',
   '.zig': 'zig',
   '.go': 'go',
