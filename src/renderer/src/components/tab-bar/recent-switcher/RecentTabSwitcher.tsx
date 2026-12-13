@@ -32,6 +32,7 @@ const LazyRecentTabSwitcherOverlay = lazyWithRetry(
 type SwitcherState = {
   items: RecentTabSwitcherItem[]
   selectedIndex: number
+  activeKey: string | null
   targetWorktreeId: string
 }
 
@@ -84,25 +85,48 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         currentIndex,
         direction
       )
-      setSwitcherState({ items: model.items, selectedIndex, targetWorktreeId })
+      const activeKey = model.items[model.activeIndex]?.key ?? null
+      setSwitcherState({ items: model.items, selectedIndex, activeKey, targetWorktreeId })
+    },
+    [setSwitcherState]
+  )
+
+  const commitIndex = useCallback(
+    (index: number): void => {
+      const current = switcherRef.current
+      setSwitcherState(null)
+      const selected = current?.items[index]
+      if (!selected) {
+        return
+      }
+      const store = useAppStore.getState()
+      if (current.targetWorktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+        activateFloatingWorkspaceCyclableTab(store, selected)
+      } else {
+        activateCyclableTab(store, selected)
+      }
     },
     [setSwitcherState]
   )
 
   const commit = useCallback((): void => {
     const current = switcherRef.current
-    setSwitcherState(null)
-    const selected = current?.items[current.selectedIndex]
-    if (!selected) {
+    if (!current) {
       return
     }
-    const store = useAppStore.getState()
-    if (current.targetWorktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
-      activateFloatingWorkspaceCyclableTab(store, selected)
-    } else {
-      activateCyclableTab(store, selected)
-    }
-  }, [setSwitcherState])
+    commitIndex(current.selectedIndex)
+  }, [commitIndex])
+
+  const selectIndex = useCallback(
+    (index: number): void => {
+      const current = switcherRef.current
+      if (!current || current.selectedIndex === index) {
+        return
+      }
+      setSwitcherState({ ...current, selectedIndex: index })
+    },
+    [setSwitcherState]
+  )
 
   const cancel = useCallback((): void => {
     setSwitcherState(null)
@@ -159,7 +183,14 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
 
   return (
     <React.Suspense fallback={null}>
-      <LazyRecentTabSwitcherOverlay items={switcher.items} selectedIndex={switcher.selectedIndex} />
+      <LazyRecentTabSwitcherOverlay
+        items={switcher.items}
+        selectedIndex={switcher.selectedIndex}
+        activeKey={switcher.activeKey}
+        onSelectIndex={selectIndex}
+        onCommitIndex={commitIndex}
+        onCancel={cancel}
+      />
     </React.Suspense>
   )
 }
