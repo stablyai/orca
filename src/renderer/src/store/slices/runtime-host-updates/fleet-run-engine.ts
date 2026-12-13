@@ -46,7 +46,10 @@ export function fleetAdmits(state: AppState, target: string): boolean {
         !status.retryAction &&
         !status.recovery &&
         state.fleetTargetLatch === target
-      : (status.state === 'available' || status.state === 'downloaded') && status.version === target
+      : (status.state === 'available' ||
+          status.state === 'downloading' ||
+          status.state === 'downloaded') &&
+        status.version === target
   const held = status.state === 'downloaded' && (status.installing || status.teamRestart)
   return offered && !held && !status.requiredByTeam && !takesOver(state)
 }
@@ -82,31 +85,60 @@ export function fleetRows(state: AppState, target: string): { staged: Row[]; toS
   return { staged, toStage }
 }
 
+/** A staged run with no valid staged server left has nothing to restart. */
+export function endEmptyStagedRun(get: Get): void {
+  const { fleetRun: run, remoteServerUpdatesRunPhase: phase } = get()
+  if (run && phase === 'staged' && fleetRows(get(), run.target).staged.length === 0) {
+    get().endFleetRun()
+  }
+}
+
 /** Once no check runs: replays the desktop status against the run, then any queued click. */
-export function drainFleetQueue(get: Get, set: StoreSet): void {
+function drainFleetQueue(get: Get, set: StoreSet): void {
   const state = get()
   if (state.remoteServerUpdatesChecking) {
     return
   }
   state.handleFleetDesktopStatus(state.updateStatus)
-  const { fleetRun: run, remoteServerUpdatesRunPhase: phase, queuedFleetAction: action } = get()
-  if (run && phase === 'staged' && fleetRows(get(), run.target).staged.length === 0) {
-    state.endFleetRun()
-  }
+  endEmptyStagedRun(get)
+  const action = get().queuedFleetAction
   if (action) {
     set({ queuedFleetAction: null })
     action()
   }
 }
 
-/** A Settings run only installs a valid staged row; a stale one runs in full. */
-export const remoteRunner = (state: AppState, row: Row) =>
-  row.stage && isValidStagedRow(state, row, row.stage.target)
+/** Runs what a finished check or update owes; a queued click waits for the joined-host read. */
+export function runOwedRecheck(get: Get, set: StoreSet): void {
+  const state = get()
+  if (state.remoteServerUpdatesChecking || state.remoteServerUpdatesRunning) {
+    return
+  }
+  const pending = state.pendingFleetInspection
+  const drain = () => drainFleetQueue(get, set)
+  if (state.remoteServerUpdatesRecheckOwed) {
+    set({ remoteServerUpdatesRecheckOwed: false })
+    void state.refreshRemoteServerUpdates().catch(() => {})
+  } else if (pending) {
+    // Re-queued so the trigger reads only what the finished check left uncovered.
+    set({ pendingFleetInspection: null })
+    void state.requestFleetInspection(pending.hostSetKey).finally(drain)
+    return
+  }
+  drain()
+}
+
+/** A Settings run only installs a row staged for the live target; any other runs in full. */
+export function remoteRunner(state: AppState, row: Row) {
+  const target = fleet.selectFleetTarget(state)
+  return target && isValidStagedRow(state, row, target)
     ? installRemoteServerUpdate
     : runRemoteServerUpdate
+}
 
 const DEADLINE_MS = 20_000
 const UNCONFIRMED = { phase: 'restarting', progress: null, unconfirmed: true } as const
+const codeOf = (error: unknown) => String(error instanceof Error && 'code' in error && error.code)
 const ABORTS = [
   events.ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT,
   events.ORCA_APP_RESTART_ABORTED_EVENT
@@ -138,6 +170,9 @@ export async function restartFleetRun(get: Get, set: StoreSet, shownChats?: numb
     return
   }
   const cohort = fleetRows(state, run.target).staged
+  if (cohort.length === 0) {
+    return state.endFleetRun()
+  }
   const [readiness, impact] = await Promise.all([
     window.api.updater.getInstallReadiness(run.target).catch(() => null),
     readImpact(cohort)
@@ -187,12 +222,26 @@ async function installStaged(get: Get, set: StoreSet, rows: Row[]): Promise<void
     }
   }
   const worker = async (row: Row): Promise<void> => {
+    if (Date.now() >= deadline) {
+      return
+    }
     inFlight.set(row.environmentId, row)
     const pairings = new Map([[row.environmentId, row.stage?.pairingRevision ?? 0]])
-    const transport = createTransport(pairings, undefined, row.stage?.runtimeId ?? undefined)
+    const base = createTransport(pairings, undefined, row.stage?.runtimeId ?? undefined)
+    // A timed-out request may still have been accepted, so it reads as unconfirmed, not failed.
+    let timedOut = false
+    const install: Transport['install'] = (...args) =>
+      base.install(...args).catch((error: unknown) => {
+        timedOut = /timed? ?out/i.test(`${String(error)} ${codeOf(error)}`)
+        throw error
+      })
     // Each call outlives the deadline by a second, so a slow reply reads as unconfirmed.
     const timeoutMs = Math.max(1, deadline - Date.now()) + 1_000
-    await installRemoteServerUpdate(row, transport, write, { until: 'accepted', timeoutMs })
+    const publish = (next: Row) => write(timedOut ? { ...row, ...UNCONFIRMED } : next)
+    await installRemoteServerUpdate(row, { ...base, install }, publish, {
+      until: 'accepted',
+      timeoutMs
+    })
     inFlight.delete(row.environmentId)
   }
   let timer = 0
@@ -243,14 +292,18 @@ async function recoverFleetInstall(get: Get, set: StoreSet, run: FleetRun): Prom
     await (row.install && !row.unconfirmed
       ? installRemoteServerUpdate(row, transport, write, { install: row.install })
       : reconcileUnconfirmed(row, transport, run.target).then(write))
-  }).finally(() => set({ fleetRun: null, ...fleetRunPhase('idle') }))
+  }).finally(() => {
+    set({ fleetRun: null, ...fleetRunPhase('idle') })
+    runOwedRecheck(get, set)
+  })
 }
 
 /** Where a server with no reply ended up, waiting a bounded time for it to come back. */
 async function reconcileUnconfirmed(row: Row, transport: Transport, target: string): Promise<Row> {
   const entry = { ...row, unconfirmed: undefined }
   for (const until = Date.now() + TIMING.reconnectTimeoutMs; Date.now() < until;) {
-    const snap = await transport.getUpdaterStatus(row.environmentId).catch(() => null)
+    const left = Math.max(1, until - Date.now())
+    const snap = await transport.getUpdaterStatus(row.environmentId, left).catch(() => null)
     if (snap?.appVersion === target) {
       return { ...entry, phase: 'updated', currentVersion: target, stage: undefined }
     }
@@ -260,7 +313,7 @@ async function reconcileUnconfirmed(row: Row, transport: Transport, target: stri
       const kept = held && snap.runtimeId === row.runtimeId
       return { ...entry, phase: kept ? 'downloaded' : 'available' }
     }
-    await transport.wait(TIMING.pollIntervalMs)
+    await transport.wait(Math.min(TIMING.pollIntervalMs, Math.max(0, until - Date.now())))
   }
   const error = remoteServerUpdateErrorMessage(new Error('remote_update_reconnect_timeout'))
   return { ...entry, phase: 'failed', stage: undefined, error }

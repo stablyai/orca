@@ -93,6 +93,7 @@ function setup(ids: string[] = ['a', 'b']) {
       selector: string
       method: string
       params?: unknown
+      timeoutMs?: number
     }) => {
       await gates.get(`${selector} ${method}`)
       const failure = failures.get(`${selector} ${method}`)
@@ -353,6 +354,78 @@ describe('fleet run: staging and row identity', () => {
     expect(callsTo('updater.check')).toEqual(['a', 'b', 'b'])
   })
 
+  it('runs a pending joined-host inspection before a queued Update all', async () => {
+    const { state, store, offer, holdList, rowOf } = setup(['a', 'b', 'c'])
+    const rows = new Map(state().remoteServerUpdates)
+    rows.delete('c')
+    store.setState({ remoteServerUpdates: rows })
+    offer()
+    const releaseList = holdList()
+    const refreshing = state().refreshRemoteServerUpdates(undefined, ['a'])
+    await state().requestFleetInspection('a\nb\nc')
+    expect(state().pendingFleetInspection?.hostSetKey).toBe('a\nb\nc')
+    await state().startFleetUpdate()
+    expect(state().queuedFleetAction).not.toBeNull()
+
+    releaseList()
+    await refreshing
+    await vi.waitFor(() => expect(state().remoteServerUpdatesRunPhase).toBe('staged'))
+    // The click ran only after host c was read, so it staged c as well.
+    expect(rowOf('c')).toMatchObject({ phase: 'downloaded', stage: { target: V } })
+  })
+
+  it('runs a re-check asked for during staging once the batch settles', async () => {
+    const { state, offer, hold, rowOf } = setup()
+    offer()
+    const releaseB = hold('b updater.download')
+    const started = state().startFleetUpdate()
+    state().requestRemoteServerUpdatesRecheck()
+    expect(state().remoteServerUpdatesRecheckOwed).toBe(true)
+    expect(state().remoteServerUpdatesCheckRevision).toBe(0)
+
+    releaseB()
+    await started
+    const staged = rowOf('a')
+    expect(state().remoteServerUpdatesCheckRevision).toBe(1)
+    expect(state().remoteServerUpdatesRecheckOwed).toBe(false)
+    await vi.waitFor(() => expect(state().remoteServerUpdatesChecking).toBe(false))
+    expect(rowOf('a')).toBe(staged)
+    expect(state().remoteServerUpdatesRunPhase).toBe('staged')
+  })
+
+  it('puts back servers a drained batch never started, so none stays queued', async () => {
+    const { state, offer, hold, rowOf } = setup(['a', 'b', 'c'])
+    const original = rowOf('c')
+    offer()
+    const releaseA = hold('a updater.download')
+    const releaseB = hold('b updater.download')
+    const started = state().startFleetUpdate()
+    await vi.waitFor(() => expect(rowOf('c')?.phase).toBe('queued'))
+    state().setUpdateStatus({ state: 'not-available' })
+    releaseA()
+    releaseB()
+    await started
+
+    expect(state().remoteServerUpdatesRunPhase).toBe('idle')
+    expect(rowOf('c')).toBe(original)
+    expect([...state().remoteServerUpdates.values()].map((row) => row.phase)).not.toContain(
+      'queued'
+    )
+  })
+
+  it('retries a failed server while the desktop is still downloading the target', async () => {
+    const { state, offer, failures, rowOf } = setup()
+    failures.set('b updater.check', 'Fixture server offline')
+    offer()
+    await state().startFleetUpdate()
+    state().setUpdateStatus({ state: 'downloading', percent: 40, version: V })
+    expect(rowOf('b')?.phase).toBe('failed')
+
+    failures.clear()
+    await state().startFleetUpdate()
+    expect(rowOf('b')).toMatchObject({ phase: 'downloaded', stage: { target: V } })
+  })
+
   it('installs a retained staged row from Settings without downloading it again', async () => {
     const { state, stageAll, callsTo, rowOf } = setup(['a'])
     await stageAll()
@@ -364,6 +437,18 @@ describe('fleet run: staging and row identity', () => {
     expect(callsTo('updater.check')).toEqual(['a'])
     expect(callsTo('updater.install')).toEqual(['a'])
     expect(rowOf('a')?.phase).toBe('updated')
+  })
+
+  it('runs a row staged for a replaced target in full from Settings, without its stage', async () => {
+    const { state, stageAll, offer, callsTo, rowOf } = setup(['a'])
+    await stageAll()
+    state().endFleetRun()
+    offer(V2)
+
+    await state().startRemoteServerUpdates(['a'])
+    expect(callsTo('updater.check')).toEqual(['a', 'a'])
+    expect(rowOf('a')).toMatchObject({ phase: 'updated' })
+    expect(rowOf('a')?.stage).toBeUndefined()
   })
 })
 
@@ -505,6 +590,34 @@ describe('fleet run: restart all', () => {
     expect(updater.quitAndInstall).toHaveBeenCalledOnce()
   })
 
+  it('ends a staged run whose servers are all gone, and never restarts an empty cohort', async () => {
+    const removed = setup(['a'])
+    await removed.stageAll()
+    removed.store.setState({ runtimeEnvironments: [] })
+    removed.state().forgetRemoteServerUpdates(['a'])
+    expect(removed.state().remoteServerUpdatesRunPhase).toBe('idle')
+    expect(removed.state().fleetRun).toBeNull()
+
+    const moved = setup(['a'])
+    await moved.stageAll()
+    moved.host('a').runtimeId = 'a-9'
+    moved.sync()
+    await moved.state().restartFleet()
+    expect(moved.state().remoteServerUpdatesRunPhase).toBe('idle')
+    expect(moved.installs).toEqual([])
+    expect(moved.updater.quitAndInstall).not.toHaveBeenCalled()
+  })
+
+  it('marks a server whose install request timed out unconfirmed, not failed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { state, stageAll, failures, rowOf } = setup()
+    await stageAll()
+    failures.set('b updater.install', 'Runtime request timed out before updater.install completed')
+    await state().restartFleet()
+    expect(rowOf('a')).toMatchObject({ phase: 'restarting', install: { targetVersion: V } })
+    expect(rowOf('b')).toMatchObject({ phase: 'restarting', unconfirmed: true, error: null })
+  })
+
   it('waits for another click when more chats would stop than the card showed', async () => {
     const { state, stageAll, installs } = setup()
     await stageAll()
@@ -531,16 +644,18 @@ describe('fleet run: restart all', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const { state, stageAll, hold, rowOf, call } = setup()
     await stageAll()
-    const releaseB = hold('b updater.install')
+    const key = 'b updater.install'
+    const releaseB = hold(key)
     const restarting = state().restartFleet()
     await vi.advanceTimersByTimeAsync(20_000)
     await restarting
 
     expect(rowOf('a')).toMatchObject({ phase: 'restarting', install: { targetVersion: V } })
     expect(rowOf('b')).toMatchObject({ phase: 'restarting', unconfirmed: true })
-    expect(call).toHaveBeenCalledWith(
-      expect.objectContaining({ selector: 'b', method: 'updater.install', timeoutMs: 21_000 })
-    )
+    const sent = call.mock.calls.find(([args]) => `${args.selector} ${args.method}` === key)?.[0]
+    // The call outlives the shared deadline by a second, less the time already spent.
+    expect(sent?.timeoutMs).toBeGreaterThan(1_000)
+    expect(sent?.timeoutMs).toBeLessThanOrEqual(21_000)
     releaseB()
     await vi.advanceTimersByTimeAsync(0)
     expect(rowOf('b')).toMatchObject({ phase: 'restarting', unconfirmed: true })

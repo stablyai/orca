@@ -50,6 +50,7 @@ function settleRun(get: Get, set: StoreSet, run: FleetRun): void {
   const idle = { remoteServerUpdates: rows, fleetRun: null, ...model.fleetRunPhase('idle') }
   const staged = !end && model.fleetRows(get(), run.target).staged.length > 0
   set(staged ? model.fleetRunPhase('staged') : idle)
+  model.runOwedRecheck(get, set)
   if (end === 'supersede') {
     void get().startFleetUpdate()
   }
@@ -108,6 +109,8 @@ async function stage(get: Get, set: StoreSet, run: FleetRun, rows: Row[]): Promi
     }
   }
   await runRemoteServerUpdateBatch(queued, 2, worker, () => Boolean(get().fleetRun?.end))
+  // Rows the drained batch never started go back to what they were.
+  queued.forEach((own, i) => replaceOwnEntry(get, set, own, rows[i]))
   settleRun(get, set, run)
 }
 

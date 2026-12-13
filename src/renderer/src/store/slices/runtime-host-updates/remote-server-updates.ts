@@ -12,7 +12,7 @@ import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-serve
 import { createTransport, ownsEntry, replaceOwnEntry } from './remote-server-update-store-transport'
 import { readFleetTarget, settleFleetInspection } from './fleet-inspection'
 import { refreshingRemoteServerRows } from './fleet-update-target'
-import { drainFleetQueue, fleetRunPhase, isValidStagedRow, remoteRunner } from './fleet-run-engine'
+import * as engine from './fleet-run-engine'
 
 const MAX_CONCURRENT_REMOTE_SERVER_UPDATES = 2
 const MAX_CONCURRENT_REMOTE_SERVER_INSPECTIONS = 4
@@ -60,23 +60,6 @@ type InFlight = {
   batchPairings: Map<string, number>
 }
 
-function runOwedRecheck(get: () => AppState, set: Parameters<SliceCreator>[0]): void {
-  const state = get()
-  if (state.remoteServerUpdatesChecking || state.remoteServerUpdatesRunning) {
-    return
-  }
-  const fleet = state.pendingFleetInspection
-  if (state.remoteServerUpdatesRecheckOwed) {
-    set({ remoteServerUpdatesRecheckOwed: false })
-    void state.refreshRemoteServerUpdates().catch(() => {})
-  } else if (fleet) {
-    // Re-queued so the trigger reads only what the finished check left uncovered.
-    set({ pendingFleetInspection: null })
-    void state.requestFleetInspection(fleet.hostSetKey)
-  }
-  drainFleetQueue(get, set)
-}
-
 export const createRemoteServerUpdatesSlice: SliceCreator = (set, get) =>
   createSlice(set, get, { batchPairings: new Map() })
 
@@ -97,7 +80,7 @@ const createSlice = (
 
   requestRemoteServerUpdatesRecheck: () => {
     set({ remoteServerUpdatesRecheckOwed: true })
-    runOwedRecheck(get, set)
+    engine.runOwedRecheck(get, set)
   },
 
   setRemoteServerUpdateDialogOpen: (open) =>
@@ -144,7 +127,8 @@ const createSlice = (
       const previous = get().remoteServerUpdates
       const only = onlyEnvironmentIds && new Set(onlyEnvironmentIds)
       // A valid staged row keeps its identity, so the run that staged it still owns it.
-      const keep = (row: RemoteServerUpdateEntry) => isValidStagedRow(get(), row, clientVersion)
+      const keep = (row: RemoteServerUpdateEntry) =>
+        engine.isValidStagedRow(get(), row, clientVersion)
       const initial = refreshingRemoteServerRows(environments, previous, only, keep)
       const inspected = environments.filter(({ id }) => initial.get(id) !== previous.get(id))
       set({ remoteServerUpdates: initial })
@@ -198,7 +182,7 @@ const createSlice = (
         remoteServerUpdatesChecking: false,
         ...settleFleetInspection(get(), fleet, target, completed)
       })
-      runOwedRecheck(get, set)
+      engine.runOwedRecheck(get, set)
     }
   },
 
@@ -236,7 +220,7 @@ const createSlice = (
     )
     set((state) => ({
       remoteServerUpdates: new Map([...state.remoteServerUpdates, ...queued]),
-      ...fleetRunPhase('running')
+      ...engine.fleetRunPhase('running')
     }))
     // Every row the batch owns, queued or finished, not just the ones running right now.
     for (const entry of entries) {
@@ -251,8 +235,8 @@ const createSlice = (
         MAX_CONCURRENT_REMOTE_SERVER_UPDATES,
         async (entry) => {
           let shown = queued.get(entry.environmentId)!
-          await remoteRunner(state, entry)(
-            entry,
+          await engine.remoteRunner(state, entry)(
+            { ...entry, stage: undefined },
             createTransport(pairings, undefined, entry.runtimeId?.trim() || undefined),
             (progress) => {
               replaceOwnEntry(get, set, shown, progress)
@@ -264,8 +248,8 @@ const createSlice = (
       )
     } finally {
       inFlight.batchPairings.clear()
-      set({ ...fleetRunPhase('idle'), remoteServerUpdatesLastCheckedAt: Date.now() })
-      runOwedRecheck(get, set)
+      set({ ...engine.fleetRunPhase('idle'), remoteServerUpdatesLastCheckedAt: Date.now() })
+      engine.runOwedRecheck(get, set)
     }
   },
 
@@ -297,6 +281,7 @@ const createSlice = (
       return
     }
     set({ remoteServerUpdates: entries })
+    engine.endEmptyStagedRun(get)
     // The track the other rows are on, or are being checked on, so Update installs what this row
     // shows.
     const checkOptions =
