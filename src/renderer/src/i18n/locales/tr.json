@@ -27605,6 +27605,14 @@
     "inputAriaLabel": "Terminal girişi"
   },
   "fileExplorer": {
+    "worktree": {
+      "home": "Bot çalışma alanı",
+      "openPicker": "Çalışma alanı: {{name}}. Worktree listesini açar.",
+      "search": "Worktree ara",
+      "noMatches": "Eşleşen worktree yok",
+      "otherHost": "Farklı ana makine",
+      "otherHostHint": "Başka bir ana makinede; bu panel dosyaları botun kendi ana makinesi üzerinden okur."
+    },
     "root": {
       "label": "Dosya Gezgini kökü",
       "full": "Repo kökü",

@@ -27605,6 +27605,14 @@
     "inputAriaLabel": "終端機輸入"
   },
   "fileExplorer": {
+    "worktree": {
+      "home": "Bot 工作區",
+      "openPicker": "工作區：{{name}}。開啟 worktree 清單。",
+      "search": "搜尋 worktree",
+      "noMatches": "沒有符合的 worktree",
+      "otherHost": "不同主機",
+      "otherHostHint": "位於其他主機；此面板透過 bot 自己的主機讀取檔案。"
+    },
     "root": {
       "label": "檔案瀏覽器根目錄",
       "full": "存放庫根目錄",

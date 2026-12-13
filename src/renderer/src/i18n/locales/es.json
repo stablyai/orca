@@ -27006,6 +27006,14 @@
     }
   },
   "fileExplorer": {
+    "worktree": {
+      "home": "Espacio de trabajo del bot",
+      "openPicker": "Espacio de trabajo: {{name}}. Abre la lista de worktrees.",
+      "search": "Buscar worktrees",
+      "noMatches": "No hay worktrees que coincidan",
+      "otherHost": "Otro host",
+      "otherHostHint": "En otro host; este panel lee los archivos a través del host del bot."
+    },
     "root": {
       "label": "Raíz del explorador",
       "full": "Raíz del repositorio",
