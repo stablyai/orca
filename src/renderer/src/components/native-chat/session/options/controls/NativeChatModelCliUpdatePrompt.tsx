@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { CircleAlert, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -138,6 +138,11 @@ export function NativeChatModelCliUpdatePrompt(props: {
           : t('agentCliUpdate.update', 'Update')
   const isSwitcher = density === 'switcher'
 
+  const stopEnter = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'Enter') {
+      e.stopPropagation()
+    }
+  }
   const rowClass = isSwitcher
     ? 'flex h-9 items-center px-2.5 text-sm text-muted-foreground/65 select-none'
     : 'flex h-8 items-center rounded-md px-2 text-sm text-muted-foreground/65 select-none'
@@ -164,6 +169,7 @@ export function NativeChatModelCliUpdatePrompt(props: {
               size="xs-compact"
               className="shrink-0"
               disabled={runnable && running}
+              onKeyDown={stopEnter}
               onClick={onAction}
             >
               {runnable && running ? (
@@ -182,6 +188,7 @@ export function NativeChatModelCliUpdatePrompt(props: {
                     size="icon-xs"
                     className="shrink-0"
                     aria-label={t('agentCliUpdate.failedChipLabel', 'Update failed: view error')}
+                    onKeyDown={stopEnter}
                     onClick={(e) => {
                       e.stopPropagation()
                       cliUpdate.openFailure()

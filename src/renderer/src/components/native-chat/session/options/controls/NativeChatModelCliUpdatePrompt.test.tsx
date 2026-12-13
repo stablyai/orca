@@ -164,4 +164,37 @@ describe('NativeChatModelCliUpdatePrompt', () => {
     expect(promptEl('codex')).toBeNull()
     expect(screen.getByText('No models match your search.')).toBeTruthy()
   })
+
+  it('stops Enter on action and error buttons from bubbling to cmdk selection', () => {
+    const onSelect = vi.fn()
+    const renderWith = (cliUpdate: SessionOptionsCliUpdate) => (
+      <TooltipProvider>
+        <NativeChatModelCombobox
+          choices={CODEX}
+          currentValue={undefined}
+          readOnly={false}
+          readOnlyReason={null}
+          busy={false}
+          onSelect={onSelect}
+          cliUpdate={cliUpdate}
+        />
+      </TooltipProvider>
+    )
+    const { rerender } = render(renderWith(mk({ models: ASTRA })))
+    const checkEnter = (name: string) => {
+      const btn = screen.getByRole('button', { name })
+      const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      btn.dispatchEvent(ev)
+      expect(ev.defaultPrevented).toBe(false)
+      expect(onSelect).not.toHaveBeenCalled()
+    }
+    checkEnter('Update')
+    rerender(
+      renderWith(mk({ models: ASTRA, runnable: false, manual: { command: 'codex update' } }))
+    )
+    checkEnter('Copy')
+    rerender(renderWith(mk({ models: ASTRA, phase: 'failed' })))
+    checkEnter('Retry')
+    checkEnter('Update failed: view error')
+  })
 })
