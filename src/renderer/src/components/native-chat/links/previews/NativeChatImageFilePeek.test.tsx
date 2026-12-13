@@ -27,8 +27,11 @@ const OWNER: NativeChatMarkdownImageOwner = {
   sessionId: 'session'
 }
 const PIXELS = '800 × 600'
+/** Whether the browser can draw the bytes it was handed. */
+let drawable = true
 
 beforeEach(() => {
+  drawable = true
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   vi.stubGlobal(
     'Image',
@@ -36,8 +39,9 @@ beforeEach(() => {
       naturalWidth = 800
       naturalHeight = 600
       onload: (() => void) | null = null
+      onerror: (() => void) | null = null
       set src(_: string) {
-        queueMicrotask(() => this.onload?.())
+        queueMicrotask(() => (drawable ? this.onload?.() : this.onerror?.()))
       }
     }
   )
@@ -94,6 +98,18 @@ it('drops the card when its file can no longer be read, and opens it again on a 
   expect(screen.queryByText(PIXELS, { exact: false })).toBeNull()
   await hover(link)
   expect(screen.queryByText(PIXELS, { exact: false })).not.toBeNull()
+})
+
+it('drops the card when its file is reread but can no longer be drawn', async () => {
+  const link = renderLink('| Image |\n| --- |\n| [shot](/repo/shot.png) |')
+  await hover(link)
+  expect(screen.queryByText(PIXELS, { exact: false })).not.toBeNull()
+
+  drawable = false
+  act(() => invalidateLocalImageCache())
+  await settle()
+  expect(readLocalImagePreview).toHaveBeenCalledTimes(2)
+  expect(screen.queryByText(PIXELS, { exact: false })).toBeNull()
 })
 
 it('previews a paragraph link only where the message does not draw its image', async () => {

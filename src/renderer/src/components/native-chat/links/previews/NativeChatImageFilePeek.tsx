@@ -58,7 +58,7 @@ export type NativeChatImagePeekPicture = {
   bytes: number | undefined
 }
 
-/** Mounted while a card is wanted. A file that can't be read, at first or on a later reread, has no card. */
+/** Mounted while a card is wanted. A file that can't be read or drawn, at first or on a later reread, has no card. */
 export function NativeChatImagePeekLoader({
   file,
   onLoad,
@@ -104,6 +104,11 @@ export function NativeChatImagePeekLoader({
           height: sized ? image.naturalHeight : 0,
           bytes: key ? getCachedLocalImageBytes(key) : undefined
         })
+      }
+    }
+    image.onerror = () => {
+      if (!cancelled) {
+        reportUnavailable()
       }
     }
     image.src = src
