@@ -19,6 +19,11 @@ export const EXACT_NODE_ENTRYPOINT_IDENTITIES: readonly {
     agent: 'claude',
     processName: 'claude'
   },
+  {
+    pattern: /(?:^|\/)(?:openworkbuddy|aijentrawork)\/cli\.js$/,
+    agent: 'openworkbuddy',
+    processName: 'openworkbuddy'
+  },
   // Pi cli.js is generic; require the package path.
   {
     pattern:

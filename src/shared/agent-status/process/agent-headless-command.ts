@@ -1,3 +1,4 @@
+import { isOpenWorkBuddyNonInteractiveCommand } from './openworkbuddy-non-interactive-command'
 import { isCodebuddyNonInteractiveCommand } from './codebuddy-headless-command'
 import { isQoderHeadlessCommand } from './qoder-headless-command'
 import { isAnteHeadlessOneShotCommand } from './ante-headless-command'
@@ -28,7 +29,8 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   zcode: isZCodeHeadlessOneShotCommand,
   dsh: isDshNonInteractiveCommand,
   dsb: isDsbHeadlessOneShotCommand,
-  reasonix: isReasonixHeadlessOneShotCommand
+  reasonix: isReasonixHeadlessOneShotCommand,
+  openworkbuddy: isOpenWorkBuddyNonInteractiveCommand
 }
 
 export function isHeadlessOneShotAgentCommand(

@@ -38,3 +38,17 @@ it.each([
 ])('recognizes the program behind PowerShell & in %s', (commandLine, agent) => {
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
 })
+
+it.each([
+  ['node /opt/OpenWorkBuddy/cli.js -C "/work/my project"', 'openworkbuddy'],
+  ['node C:\\tools\\node_modules\\openworkbuddy\\cli.js --model run', 'openworkbuddy'],
+  ['node /other/cli.js', null],
+  ['aijentrawork.exe', 'openworkbuddy'],
+  ['openworkbuddy resume cli_123', 'openworkbuddy'],
+  ['openworkbuddy resume cli_123 summarize', null],
+  ['openworkbuddy --workspace /work "review this"', null],
+  ['openworkbuddy -- --help', null],
+  ['node /opt/OpenWorkBuddy/cli.js run task', null]
+])('distinguishes OpenWorkBuddy interactive sessions from one-shot tasks: %s', (line, agent) => {
+  expect(recognizeAgentProcessFromCommandLine(line)?.agent ?? null).toBe(agent)
+})

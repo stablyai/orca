@@ -155,6 +155,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://github.com/1jehuang/jcode'
     },
     {
+      id: 'openworkbuddy',
+      label: translate('auto.lib.agent.catalog.openworkbuddy_label', 'Aijentra Work'),
+      cmd: 'openworkbuddy',
+      searchAliases: ['OpenWorkBuddy', 'aijentrawork', '艾景特工作'],
+      homepageUrl: 'https://github.com/CatCatUncle/AijentraWork'
+    },
+    {
       id: 'reasonix',
       label: translate('auto.lib.agent.catalog.reasonix_label', 'Reasonix'),
       cmd: 'reasonix',
