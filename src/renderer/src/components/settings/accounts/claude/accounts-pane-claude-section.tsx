@@ -215,7 +215,7 @@ function ClaudeAccounts({
                             )
                           : t(
                               'accounts.claude.systemDefaultExpiredSignIn',
-                              'This {{value0}} Claude login needs a fresh sign-in.',
+                              'The Claude login for {{value0}} needs a fresh sign-in.',
                               { value0: accountRuntimeSentenceLabel }
                             )
                         : t(

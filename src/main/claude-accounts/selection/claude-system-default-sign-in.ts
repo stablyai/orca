@@ -10,6 +10,7 @@ import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/c
 import { fileStatSignature } from '../../filesystem/file-stat-signature'
 import { agentModelCatalogStore } from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { claudeUsesNonSubscriptionAuth } from '../../rate-limits/providers/claude/claude-non-subscription-auth'
+import { readClaudeSettingsFile } from '../../rate-limits/providers/claude/claude-settings-proxy'
 import {
   parseClaudeOAuthCredentialsJson,
   type ClaudeOAuthCredentialReadResult
@@ -48,7 +49,7 @@ async function optionalStatSignature(filePath: string): Promise<string> {
 }
 
 function readEnvValue(
-  env: NodeJS.ProcessEnv | null | undefined,
+  env: Readonly<Record<string, unknown>> | null | undefined,
   name: string,
   platform: NodeJS.Platform = process.platform
 ): string | undefined {
@@ -56,12 +57,13 @@ function readEnvValue(
     return undefined
   }
   if (platform !== 'win32') {
-    return env[name]
+    const value = env[name]
+    return typeof value === 'string' ? value : undefined
   }
   const target = name.toUpperCase()
   for (const [key, value] of Object.entries(env)) {
     if (key.toUpperCase() === target) {
-      return value
+      return typeof value === 'string' ? value : undefined
     }
   }
   return undefined
@@ -123,11 +125,23 @@ async function defaultIsNonSubscriptionAuth(configDir: string): Promise<boolean>
   if (cached?.key === cacheKey) {
     return cached.value
   }
-  const value = await claudeUsesNonSubscriptionAuth(configDir)
+  const value =
+    (await hasSettingsOAuthToken(configDir)) || (await claudeUsesNonSubscriptionAuth(configDir))
   if (userSig !== 'error' && managedSig !== 'error' && stateSig !== 'error') {
     setBounded(nonSubscriptionAuthCache, configDir, { key: cacheKey, value })
   }
   return value
+}
+
+async function hasSettingsOAuthToken(configDir: string): Promise<boolean> {
+  const [user, managed] = await Promise.all([
+    readClaudeSettingsFile(join(configDir, 'settings.json')),
+    readClaudeSettingsFile(claudeManagedSettingsFile())
+  ])
+  return [user.env, managed.env].some((env) => {
+    const token = readEnvValue(env, 'CLAUDE_CODE_OAUTH_TOKEN')
+    return token !== undefined && token.trim() !== ''
+  })
 }
 
 async function defaultHasSecureStorageOverride(): Promise<boolean> {

@@ -8,15 +8,16 @@ export function getClaudeSystemDefaultAuthWarning(args: {
   systemDefaultNeedsSignIn?: ClaudeSystemDefaultSignInIssue
   reading: ProviderRateLimits | null
 }): ClaudeSystemDefaultSignInIssue | null {
+  // Host credential checks run on list/mutation and must not be masked by an earlier cached ok usage poll.
+  if (args.runtime === 'host' && args.systemDefaultNeedsSignIn) {
+    return args.systemDefaultNeedsSignIn
+  }
   if (args.reading?.status === 'ok') {
     return null
   }
   // Only an explicit error reading proves sign-out; 'unavailable' skips non-subscription checks on WSL.
   if (args.reading?.status === 'error' && readingNeedsSignIn(args.reading)) {
     return 'expired'
-  }
-  if (args.runtime === 'host' && args.systemDefaultNeedsSignIn) {
-    return args.systemDefaultNeedsSignIn
   }
   return null
 }

@@ -139,7 +139,7 @@ describe('readClaudeSystemDefaultSignInIssue', () => {
 })
 
 describe('getClaudeSystemDefaultAuthWarning', () => {
-  it('ignores unavailable WSL readings, honors explicit error readings and host flags, and clears on ok', () => {
+  it('ignores unavailable WSL readings, keeps fresh host issues over stale ok readings, and honors error readings', () => {
     expect(
       getClaudeSystemDefaultAuthWarning({
         runtime: 'wsl',
@@ -157,13 +157,12 @@ describe('getClaudeSystemDefaultAuthWarning', () => {
       getClaudeSystemDefaultAuthWarning({
         runtime: 'host',
         systemDefaultNeedsSignIn: 'missing',
-        reading: claudeReading('unavailable', 'missing-credentials')
+        reading: claudeReading('ok')
       })
     ).toBe('missing')
     expect(
       getClaudeSystemDefaultAuthWarning({
         runtime: 'host',
-        systemDefaultNeedsSignIn: 'expired',
         reading: claudeReading('ok')
       })
     ).toBe(null)
