@@ -12,13 +12,13 @@ import {
 } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import {
   AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS,
-  AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
   AGENT_CLI_UPDATES_AT_ONCE,
   agentCliUpdateRunAfter,
   callAgentCliUpdateRun,
   type AgentCliUpdateHost,
   type AgentCliUpdateRun
 } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
+import { agentCliUpdateRunTimeoutMs } from '../../../../../shared/agent-launch/installation/agent-cli-update-time-limits'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
@@ -306,13 +306,15 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
       writeRun(key, agent, { phase: 'queued' })
       const release = await updateSlots(key).acquire(0)
       writeRun(key, agent, { phase: 'running' })
-      const { result, late } = await callAgentCliUpdateRun(() =>
-        callRuntimeRpc<AgentCliUpdateRunResult>(
-          target,
-          'agentCliUpdate.run',
-          { agent },
-          { timeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
-        )
+      const { result, late } = await callAgentCliUpdateRun(
+        () =>
+          callRuntimeRpc<AgentCliUpdateRunResult>(
+            target,
+            'agentCliUpdate.run',
+            { agent },
+            { timeoutMs: agentCliUpdateRunTimeoutMs(agent) }
+          ),
+        agent
       ).finally(release)
       const settled = settleRun(key, agent, result)
       if (late && settled) {

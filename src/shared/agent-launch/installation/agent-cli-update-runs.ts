@@ -1,4 +1,5 @@
 import { withTimeout } from '../../concurrency/promise-timeout-fallback'
+import { agentCliUpdateRunTimeoutMs } from './agent-cli-update-time-limits'
 import {
   AGENT_CLI_UPDATE_AGENTS,
   type AgentCliChannelLag,
@@ -7,8 +8,6 @@ import {
   type AgentCliUpdateRunResult
 } from './agent-cli-update'
 
-// Above the host's ten-minute updater limit plus its waits before and after; a later answer still settles the row.
-export const AGENT_CLI_UPDATE_RUN_TIMEOUT_MS = 12 * 60_000
 // The host runs three --version probes (5s cap each, some read twice) at a time; 17 agents plus
 // release lookups can approach a minute.
 export const AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS = 2 * 60_000
@@ -91,12 +90,14 @@ export type AgentCliUpdateRunAnswer = { result: AgentCliUpdateRunResult; answere
  * first, so the caller can still settle the row with whatever comes after, including a drop.
  */
 export async function callAgentCliUpdateRun(
-  run: () => Promise<AgentCliUpdateRunResult>
+  run: () => Promise<AgentCliUpdateRunResult>,
+  agent?: AgentCliUpdateAgent
 ): Promise<AgentCliUpdateRunAnswer & { late: Promise<AgentCliUpdateRunAnswer> | null }> {
+  const timeoutMs = agentCliUpdateRunTimeoutMs(agent)
   const timedOut: AgentCliUpdateRunAnswer = {
     result: {
       ok: false,
-      output: `The update did not finish within ${AGENT_CLI_UPDATE_RUN_TIMEOUT_MS / 60_000} minutes.`
+      output: `The update did not finish within ${timeoutMs / 60_000} minutes.`
     },
     answered: false
   }
@@ -108,7 +109,7 @@ export async function callAgentCliUpdateRun(
     })
   )
   // Some transports ignore a request timeout, so an updater that never exits would leave the row running for good.
-  const first = await withTimeout(call, AGENT_CLI_UPDATE_RUN_TIMEOUT_MS, timedOut)
+  const first = await withTimeout(call, timeoutMs, timedOut)
   return { ...first, late: first === timedOut ? call : null }
 }
 

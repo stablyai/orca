@@ -42,6 +42,7 @@ import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { manualUpdateResult } from './agent-cli-updater-output'
 import { agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
+import { agentCliUpdaterTimeLimits } from '../../shared/agent-launch/installation/agent-cli-update-time-limits'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
 
 export {
@@ -258,9 +259,8 @@ async function updateAgentCli(
       args: plan.args,
       cwd: homedir(),
       env: agentCliUpdaterEnvironment(agent, cli.env),
-      // npm prints nothing while it downloads, and its install can outlast the idle stop; killing it
-      // mid-install leaves the CLI it replaced without the binary it needs.
-      idleStop: !isNpmInstall(cli.realPath)
+      // npm can also replace the old binary before its silent download finishes.
+      ...agentCliUpdaterTimeLimits(agent, isNpmInstall(cli.realPath))
     })
   } catch (error) {
     return { ok: false, output: error instanceof Error ? error.message : String(error), command }

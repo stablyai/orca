@@ -6,7 +6,6 @@ import {
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import {
   AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS,
-  AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
   AGENT_CLI_UPDATES_AT_ONCE,
   agentCliUpdateRunAfter,
   agentCliUpdateRunsAfterCheck,
@@ -16,6 +15,7 @@ import {
   type AgentCliUpdateRun,
   type AgentCliUpdateRunAnswer
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
+import { agentCliUpdateRunTimeoutMs } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-time-limits'
 import { PrioritySemaphore } from '../../../../../src/shared/concurrency/priority-semaphore'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { agentCliUpdateRun, agentCliUpdatesCheck } from './agent-cli-update-operations'
@@ -254,10 +254,12 @@ export async function runHostAgentCliUpdate(
   writeRun(hostId, entry, agent, { phase: 'queued' })
   const release = await entry.slots.acquire(0)
   writeRun(hostId, entry, agent, { phase: 'running' })
-  const { result, late, answered } = await callAgentCliUpdateRun(() =>
-    agentCliUpdateRun
-      .request(client, { agent }, { timeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS })
-      .then((reply) => agentCliUpdateRun.interpret(reply))
+  const { result, late, answered } = await callAgentCliUpdateRun(
+    () =>
+      agentCliUpdateRun
+        .request(client, { agent }, { timeoutMs: agentCliUpdateRunTimeoutMs(agent) })
+        .then((reply) => agentCliUpdateRun.interpret(reply)),
+    agent
   ).finally(release)
   const settled = settleRun(hostId, entry, agent, result, target)
   if (late && settled) {
