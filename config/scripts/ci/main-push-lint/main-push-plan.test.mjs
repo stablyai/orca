@@ -68,7 +68,7 @@ describe('main-push lint plan', { timeout: GIT_TEST_TIMEOUT_MS }, () => {
     expect(run.log).toContain(
       `newer.ts: not changed in this push; linted because 1 lint policy change(s) cover it; 1 shown: .oxlintrc.json changed [1 changed input(s)] (.oxlintrc.json: ${pushed.after.slice(0, 10)} (no merged PR))`
     )
-    expect(run.summary).toContain('Lint policy changed, so the whole scope it governs is linted')
+    expect(run.summary).toContain('Lint policy changed, so the plan includes its whole scope')
   })
 
   it('lints a subtree when its nested exemption is deleted', async () => {

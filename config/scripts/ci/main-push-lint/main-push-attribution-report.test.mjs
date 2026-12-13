@@ -40,6 +40,9 @@ async function captureStdout(run) {
 // A failing file about 800 characters long, under four 200-character directories.
 const LONG_DIR = Array.from({ length: 4 }, (_, index) => `${String(index).repeat(200)}`).join('/')
 const LONG_FILE = `${LONG_DIR}/x.ts`
+const LONG_LABEL = `${'0'.repeat(56)}…${'3'.repeat(51)}/x.ts [190e6dfe1975]`
+
+const INPUT_LABEL = `${'p'.repeat(27)}…${'p'.repeat(22)}.json [7e3c366dcaee]`
 
 const policies = [
   {
@@ -58,7 +61,7 @@ const policies = [
     dir: '.',
     paths: [],
     unreadable: ['x'],
-    why: `${'L'.repeat(200)}/oxlint.config.ts is a script config whose inputs cannot be read, so its scope is linted on every push`
+    why: `${'L'.repeat(200)}/oxlint.config.ts is a script config whose inputs cannot be read, so every push schedules its scope for linting`
   },
   ...Array.from({ length: 4 }, (_, index) => ({
     dir: '.',
@@ -104,7 +107,7 @@ describe('main-push lint attribution report', { timeout: GIT_TEST_TIMEOUT_MS }, 
       )
       expect(shown).toBeGreaterThanOrEqual(1)
       expect(cell).toContain(
-        `${'W'.repeat(89)}… [2 changed input(s), some unreadable] (${'p'.repeat(69)}…: ${compact()})`
+        `changed; 1 of its inputs cannot be read [2 changed input(s), some unreadable] (${INPUT_LABEL}: ${compact()})`
       )
       const line = explainPolicies(policies, compact, 'this push', 800)
       expect(line.length).toBeLessThanOrEqual(800)
@@ -190,12 +193,10 @@ describe('main-push lint attribution report', { timeout: GIT_TEST_TIMEOUT_MS }, 
       const line = log.split('\n').find((text) => text.includes(': not changed in this push'))
       expect(line.length).toBeLessThanOrEqual(1_000)
       expect(
-        line.startsWith(
-          `${LONG_FILE.slice(0, 199)}…: not changed in this push; linted because ${COUNTS}`
-        )
+        line.startsWith(`${LONG_LABEL}: not changed in this push; linted because ${COUNTS}`)
       ).toBe(true)
       expect(line).toContain(
-        `[2 changed input(s), some unreadable] (${'p'.repeat(69)}…: ${firstCause})`
+        `[2 changed input(s), some unreadable] (${INPUT_LABEL}: ${firstCause})`
       )
       const cell = readFileSync(summaryPath, 'utf8')
         .split('\n')
@@ -208,7 +209,7 @@ describe('main-push lint attribution report', { timeout: GIT_TEST_TIMEOUT_MS }, 
         // b.json is a second input the report never shows, so it is not looked up.
         expect(lookedUp).not.toContain('b.json')
         for (const input of lookedUp) {
-          expect(line).toContain(input.length > 70 ? input.slice(0, 69) : `${input}: `)
+          expect(line).toContain(`${input.length > 70 ? INPUT_LABEL : input}: `)
         }
       }
     }
@@ -262,9 +263,9 @@ describe('main-push lint attribution report', { timeout: GIT_TEST_TIMEOUT_MS }, 
     )
     expect(text).not.toContain('::error file=')
     expect(text).toContain(
-      `::error title=eslint(no-debugger)::${notice} oxlint reported ${LONG_FILE.slice(0, 299)}…: `
+      `::error title=eslint(no-debugger)::${notice} oxlint reported ${LONG_LABEL}: `
     )
-    expect(text.split('\n').some((line) => line.startsWith(`${notice} ${LONG_DIR}`))).toBe(true)
+    expect(text.split('\n').some((line) => line.startsWith(`${notice} ${LONG_LABEL}`))).toBe(true)
     const summary = readFileSync(summaryPath, 'utf8')
     expect(summary).toContain(`| <code>${markdownText(notice)}`)
     expect(text).toContain(
@@ -378,11 +379,13 @@ describe('main-push lint attribution report', { timeout: GIT_TEST_TIMEOUT_MS }, 
         )
         expect(lines).toContainEqual(
           expect.stringMatching(
-            /^Lint policy changed \[1 unreadable input\(s\)\]: linting everything under o\/d+…, because /
+            /^Lint policy changed \[1 unreadable input\(s\)\]: linting everything under o\/d+…d+ \[[a-f0-9]{12}\], because .*was added; 1 of its inputs cannot be read$/
           )
         )
         expect(lines).toContainEqual(
-          expect.stringMatching(/^Lint policy changed: linting everything under p\/d+…, because /)
+          expect.stringMatching(
+            /^Lint policy changed: linting everything under p\/d+…d+ \[[a-f0-9]{12}\], because .* changed$/
+          )
         )
       }
       const at = (lines, start) => lines.filter((line) => line.startsWith(start))
@@ -393,11 +396,13 @@ describe('main-push lint attribution report', { timeout: GIT_TEST_TIMEOUT_MS }, 
         expect.stringMatching(/^\[path uncertain: .*: not attributed: oxlint reported this path/)
       )
       expect(indexed.lines).toContainEqual(
-        expect.stringMatching(/^t\/d+…: changed in this push by #7 by @ann/)
+        expect.stringMatching(
+          /^t\/d+…d+\/x\.ts \[[a-f0-9]{12}\]: changed in this push by #7 by @ann/
+        )
       )
       expect(indexed.lines).toContainEqual(
         expect.stringMatching(
-          /^o\/d+…: not changed in this push; linted because 1 lint policy change\(s\) cover it, 1 with unreadable inputs; 1 shown: .*\[1 changed input\(s\), some unreadable\] \(o\/d+…: cccccccccc #7\)/
+          /^o\/d+…d+\/y\.ts \[[a-f0-9]{12}\]: not changed in this push; linted because 1 lint policy change\(s\) cover it, 1 with unreadable inputs; 1 shown: .*\[1 changed input\(s\), some unreadable\] \(o\/d+…d+\/oxlint\.config\.ts \[[a-f0-9]{12}\]: cccccccccc #7\)/
         )
       )
       expect(indexed.lines).toContainEqual(

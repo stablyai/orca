@@ -92,7 +92,7 @@ describe('main-push lint policy', { timeout: GIT_TEST_TIMEOUT_MS }, () => {
         policies: [
           {
             paths: [],
-            why: 't/oxlint.config.mts is a script config whose inputs cannot be read, so its scope is linted on every push'
+            why: 't/oxlint.config.mts is a script config whose inputs cannot be read, so every push schedules its scope for linting'
           }
         ]
       })
@@ -152,7 +152,7 @@ describe('main-push lint policy', { timeout: GIT_TEST_TIMEOUT_MS }, () => {
         dirs: ['u'],
         policies: [
           {
-            why: 'u/.oxlintrc.json does not parse as JSON with comments, so its scope is linted on every push'
+            why: 'u/.oxlintrc.json does not parse as JSON with comments, so every push schedules its scope for linting'
           }
         ]
       })
@@ -372,7 +372,7 @@ describe('main-push lint policy', { timeout: GIT_TEST_TIMEOUT_MS }, () => {
           policies: [
             {
               paths: [],
-              why: "alias points through a directory name and then '..', so its scope is linted on every push"
+              why: "alias points through a directory name and then '..', so every push schedules its scope for linting"
             }
           ]
         })
@@ -433,7 +433,7 @@ describe('main-push lint policy', { timeout: GIT_TEST_TIMEOUT_MS }, () => {
       policies: [
         {
           paths: [],
-          why: 'p/.oxlintrc.json loads JS plugins, whose imports cannot be followed, so its scope is linted on every push'
+          why: 'p/.oxlintrc.json loads JS plugins, whose imports cannot be followed, so every push schedules its scope for linting'
         }
       ]
     })
