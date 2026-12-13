@@ -55,12 +55,20 @@ export function resolveLocalDispatchSendTarget(args: {
   const dispatchId = plan?.dispatchId ?? addressedDispatchId
   if (forItem !== undefined) {
     // A working worker takes the mail as usual; `--item` must name an item it already works for.
-    return resolveItemOfRunningWorker(runtime, db, dispatchId, forItem).then((item) =>
-      // The worker may have settled during the lookup; queued mail then starts its follow-up as it would have before.
-      args.planFollowUp(dispatchId)?.kind === 'start'
-        ? resolveLocalDispatchSendTarget({ ...args, addressedDispatchId: dispatchId })
-        : { kind: 'deliver', dispatchId, item }
-    )
+    return resolveItemOfRunningWorker(runtime, db, dispatchId, forItem).then((item) => {
+      // Settled during the lookup: start the follow-up, or deliver to the successor that took the worker.
+      const replanned = args.planFollowUp(dispatchId)
+      if (replanned?.kind === 'start') {
+        return resolveLocalDispatchSendTarget({ ...args, addressedDispatchId: dispatchId })
+      }
+      if (replanned?.kind === 'steer' && replanned.dispatchId !== dispatchId) {
+        return resolveLocalDispatchSendTarget({
+          ...args,
+          addressedDispatchId: replanned.dispatchId
+        })
+      }
+      return { kind: 'deliver' as const, dispatchId, item }
+    })
   }
   return { kind: 'deliver', dispatchId }
 }

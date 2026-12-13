@@ -398,6 +398,7 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
     changes.length = 0
 
     // A working worker takes `--item` only for an item it is linked to; item 12 is not one.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the unlinked refusal only calls byNumber, get, and itemsLinking.
     vi.spyOn(runtime.botItems, 'store').mockReturnValue({
       byNumber: async () => ({ uid: 'item-12', number: 12 }),
       get: async () => undefined,

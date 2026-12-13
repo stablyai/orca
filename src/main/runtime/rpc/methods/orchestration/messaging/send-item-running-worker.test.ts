@@ -5,6 +5,7 @@ import { migrateBotItems } from '../../../../../bots/bot-items-schema'
 import { BotItemsStore } from '../../../../../bots/bot-items-store'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { resolveLocalDispatchSendTarget } from './send-dispatch-target'
 import { noteSendOnItem, resolveItemOfRunningWorker } from './send-item-running-worker'
 
 const BOT: BotItemBotActor = {
@@ -34,6 +35,7 @@ function setup() {
       1_800_000_000_000
     )
   const changed = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the item lookup only calls botItems.store on this stub.
   const runtime = {
     botItems: {
       store: () => ({
@@ -52,6 +54,7 @@ function setup() {
     string,
     { follow_up_of_dispatch_id: string | null; origin_ref: string | null }
   > = {}
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lineage walk only calls getDispatchContextById on this stub.
   const db = {
     getDispatchContextById: (id: string) => contexts[id]
   } as unknown as OrchestrationDb
@@ -131,6 +134,40 @@ it('accepts the item when the worker is linked to three or more items', async ()
     String(store.get(third.uid)!.number)
   )
   expect(found.uid).toBe(third.uid)
+})
+
+it('delivers to the successor when the worker is steered during the item lookup', async () => {
+  const { add, runtime, db, contexts, store } = setup()
+  const item = add('Compare tools', [{ kind: 'dispatch', ref: 'ctx_settled' }])
+  contexts.ctx_settled = { follow_up_of_dispatch_id: null, origin_ref: null }
+  contexts.ctx_next = { follow_up_of_dispatch_id: 'ctx_settled', origin_ref: null }
+  let settled = false
+  const items = runtime.botItems.store()
+  runtime.botItems.store = () => ({
+    ...items,
+    byNumber: async (n: number) => {
+      const found = await items.byNumber(n)
+      // The worker settles while the item lookup is in flight.
+      settled = true
+      return found
+    }
+  })
+  const resolved = await resolveLocalDispatchSendTarget({
+    ctx: { runtime },
+    runtime,
+    db,
+    addressedDispatchId: 'ctx_settled',
+    from: 'coordinator',
+    params: { subject: 'One more' },
+    forItem: String(store.get(item.uid)!.number),
+    planFollowUp: (id) =>
+      id === 'ctx_settled' && settled ? { kind: 'steer', dispatchId: 'ctx_next' } : undefined
+  })
+  expect(resolved).toMatchObject({
+    kind: 'deliver',
+    dispatchId: 'ctx_next',
+    item: { uid: item.uid }
+  })
 })
 
 it('finds a link on the first step of a follow-up chain longer than 100', async () => {
