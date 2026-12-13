@@ -3,6 +3,13 @@
 /** Alias for `ORCA_PANE_KEY`. */
 export const ORCA_SCRUB_SAFE_PANE_ENV = 'ORCA_AGENT_PANE' as const
 
+/** The caller's pane key. The alias wins: Hermes tool shells carry the session's alias but the gateway's stale `ORCA_PANE_KEY`. */
+export function readCallerPaneKey(
+  env: Readonly<Record<string, string | undefined>>
+): string | undefined {
+  return env[ORCA_SCRUB_SAFE_PANE_ENV] || env.ORCA_PANE_KEY || undefined
+}
+
 /** Alias for `ORCA_AGENT_LAUNCH_TOKEN`. */
 export const ORCA_SCRUB_SAFE_LAUNCH_ENV = 'ORCA_AGENT_LAUNCH' as const
 

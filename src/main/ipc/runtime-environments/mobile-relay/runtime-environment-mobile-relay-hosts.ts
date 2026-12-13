@@ -20,6 +20,7 @@ import {
   type ManagedRuntimeCallPreparation
 } from '../managed-orcad/runtime-environment-managed-tunnel'
 import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
+import { isWslHostIdleStopped } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import {
   getWslHostService,
   onWslHostStatusesChanged
@@ -121,7 +122,11 @@ export function createRuntimeEnvironmentMobileRelayHosts(
           source: environment.source,
           orcadDeployment: environment.orcadDeployment,
           ...(isWslHostRuntimeEnvironment(environment)
-            ? { wslDistro: environment.orcadDeployment.distro }
+            ? {
+                wslDistro: environment.orcadDeployment.distro,
+                // Listed ready, as a phone's own call may wake it; clients follow it only awake.
+                ...(isWslHostIdleStopped(environment.id) ? { idleOnDesktop: true as const } : {})
+              }
             : {}),
           pairingRevision: pairingRevision(environment),
           runtimeId: environment.runtimeId,

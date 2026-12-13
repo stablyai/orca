@@ -1,3 +1,4 @@
+import { isRecord } from '../agent-status/child-work/agent-status-child-work-value-guards'
 import type { ToolSnapshot } from './listener-event'
 
 // Why a Map: tool names are untrusted, so 'toString' or '__proto__' must not resolve to Object.prototype members.
@@ -103,6 +104,21 @@ const FALLBACK_TOOL_INPUT_KEYS = [
   'Prompt'
 ] as const
 
+/** Claude AskUserQuestion and Grok ask_user_question send `questions: [{ question }]`, not a string. */
+function readQuestionsPreview(value: unknown): string | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  const questions: string[] = []
+  for (const item of value) {
+    const question = isRecord(item) ? item.question : undefined
+    if (typeof question === 'string' && question.trim().length > 0) {
+      questions.push(question.trim())
+    }
+  }
+  return questions.length > 0 ? questions.join(', ') : undefined
+}
+
 export function deriveToolInputPreview(
   toolName: string | undefined,
   toolInput: unknown
@@ -125,6 +141,10 @@ export function deriveToolInputPreview(
     const value = record[key]
     if (typeof value === 'string' && value.trim().length > 0) {
       return value
+    }
+    const questions = key === 'questions' ? readQuestionsPreview(value) : undefined
+    if (questions !== undefined) {
+      return questions
     }
   }
   return undefined

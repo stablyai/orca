@@ -2,6 +2,7 @@ import type {
   SearchOptions,
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
+import { findNamedReexportAtCursor } from './ecmascript-module-exports'
 import {
   buildRipgrepExcludePattern,
   createTimedLruCache,
@@ -20,12 +21,8 @@ import {
   type TreeSitterGrammarId
 } from './language-grammar-registry'
 import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
-import {
-  findDefaultExportInText,
-  findDefinitionsInText,
-  MAX_PARSE_BYTES,
-  type SymbolDefinitionSite
-} from './tree-sitter-runtime'
+import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
+import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
 export type SymbolDefinitionTarget = {
   filePath: string
@@ -50,10 +47,6 @@ export type DefinitionSearchHost = {
     sourceText: string,
     symbolName: string
   ) => Promise<SymbolDefinitionSite[]>
-  findDefaultExport?: (
-    grammarId: TreeSitterGrammarId,
-    sourceText: string
-  ) => Promise<SymbolDefinitionSite[]>
 }
 
 export type ResolveDefinitionRequest = {
@@ -76,6 +69,7 @@ export type ResolveDefinitionRequest = {
   contentVersion?: number
   /** When true (passive hover), skip repo-wide ripgrep search and resolve only same-file + direct imports. */
   disableWorkspaceSearch?: boolean
+  passive?: boolean
   /** When true (hover), return empty immediately if cursor is already on the symbol's own declaration. */
   stopIfCursorOnOwnDefinition?: boolean
   signal?: AbortSignal
@@ -112,7 +106,6 @@ export async function resolveSymbolDefinitions(
     return []
   }
 
-  const cursorOnImportLine = isImportOrExportLine(request.lineText, grammar.family)
   const cacheKey = buildCacheKey(request)
   const cached = resolutionCache.get(cacheKey)
   if (cached) {
@@ -120,7 +113,6 @@ export async function resolveSymbolDefinitions(
   }
 
   const findDefs = host.findDefinitions ?? findDefinitionsInText
-  const findDefault = host.findDefaultExport ?? findDefaultExportInText
   const allowAliasImports = grammar.family === 'ecmascript'
   const cacheScopeKey = `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}`
   const hasWorktree = Boolean(request.worktreePath)
@@ -140,7 +132,8 @@ export async function resolveSymbolDefinitions(
       host.pathsExist,
       host.readFile,
       request.signal,
-      cacheScopeKey
+      cacheScopeKey,
+      importAtCursor.packageMode
     )
     if (request.signal?.aborted) {
       return []
@@ -156,7 +149,20 @@ export async function resolveSymbolDefinitions(
     return []
   }
 
-  const lookupSameFile = () => lookupSameFileDefinitions(request, grammar.id, host.findDefinitions)
+  const reexportAtCursor =
+    hasWorktree && grammar.family === 'ecmascript'
+      ? findNamedReexportAtCursor(
+          request.sourceText,
+          request.lineNumber,
+          request.column,
+          request.symbolName
+        )
+      : null
+  const cursorOnImportLine =
+    Boolean(reexportAtCursor) || isImportOrExportLine(request.lineText, grammar.family)
+
+  const lookupSameFile = () =>
+    lookupSameFileDefinitions(request, grammar.id, host.findDefinitions, scanSameFileDefinitions)
 
   // 2. Prefer same-file definitions over imports so shadowing local bindings win.
   // When cursor is on the symbol's own sole declaration (`F12` / `Cmd+Click`), return it so Monaco auto-opens Show Usages / Peek References.
@@ -189,11 +195,12 @@ export async function resolveSymbolDefinitions(
       symbolName: request.symbolName,
       family: grammar.family,
       importStatementsText: sameFile?.importStatementsText ?? null,
+      reexportAtCursor,
+      passive: request.passive,
       cacheScopeKey,
       signal: request.signal,
       host,
-      findDefs,
-      findDefault
+      findDefs
     })
     if (request.signal?.aborted) {
       return []
@@ -303,6 +310,6 @@ export async function resolveSymbolDefinitions(
 }
 
 function buildCacheKey(request: ResolveDefinitionRequest): string {
-  const mode = `${request.disableWorkspaceSearch ? 1 : 0}${request.stopIfCursorOnOwnDefinition ? 1 : 0}`
+  const mode = `${request.passive ? 1 : 0}${request.disableWorkspaceSearch ? 1 : 0}${request.stopIfCursorOnOwnDefinition ? 1 : 0}`
   return `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}\0${request.worktreePath}\0${request.modelInstanceId ?? 0}\0${request.filePath}\0${request.contentVersion ?? request.sourceText.length}\0${mode}\0${request.lineNumber}:${request.column}\0${request.symbolName}`
 }

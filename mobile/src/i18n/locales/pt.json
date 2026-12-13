@@ -2511,6 +2511,7 @@
     "setup": {
       "alreadyActive": "O ditado já está em uso no computador ou em outro celular. Atualize o Orca no computador para ditar em vários dispositivos ao mesmo tempo.",
       "cloudModelNeedsKey": "Requer uma chave da OpenAI",
+      "openAiCompatibleLabel": "Compatível com OpenAI",
       "inUseNeedsUpdate": "O ditado já está em uso em outro dispositivo. Para ditar nos dois, atualize o Orca ({{update}}).",
       "deleteFailed": "Falha ao excluir o modelo",
       "desktopUpdateRequired": "Atualize o app Orca no desktop pareado para usar as configurações de voz do celular.",
@@ -4132,6 +4133,7 @@
     },
     "queuedMessageCardRow": {
       "images_many": "{{count}} imagens",
+      "automation": "Automação",
       "images_one": "{{count}} imagem",
       "images_other": "{{count}} imagens",
       "moreActions": "Mais ações",
@@ -6623,6 +6625,7 @@
       "botFolderMissing": "A pasta do bot não está mais disponível.",
       "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução.",
       "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Orca pulou esta.",
+      "sessionBusy": "Sessão ocupada",
       "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
       "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
       "chatDidNotTakeRun": "O chat do agente não recebeu esta execução em {{seconds}} s.",
@@ -6750,7 +6753,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Sem dados de uso de {{server}}",
-            "remoteOwnerNotConfigured": "Não configurado em {{server}}",
+            "remoteOwnerNotConfigured": "Não configurado",
             "claudeUnknownOnHost": "O uso do Claude não está disponível em {{server}}. Talvez não haja uma sessão iniciada lá ou a cobrança seja por chave de API.",
             "remoteOwnerSignInSavedHere": "O login dele está salvo apenas neste computador.",
             "f8b8dbed85": "Uso indisponível",

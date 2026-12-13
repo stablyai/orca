@@ -2450,6 +2450,7 @@
     "setup": {
       "alreadyActive": "Dikte şu anda bilgisayarda veya başka bir telefonda kullanılıyor. Aynı anda birden fazla cihazdan dikte etmek için bilgisayardaki Orca'yı güncelleyin.",
       "cloudModelNeedsKey": "OpenAI anahtarı gerekli",
+      "openAiCompatibleLabel": "OpenAI uyumlu",
       "inUseNeedsUpdate": "Dikte şu anda başka bir cihazda kullanılıyor. Her iki cihazdan da dikte etmek için {{update}}.",
       "deleteFailed": "Model silinemedi",
       "desktopUpdateRequired": "Mobil ses ayarlarını kullanmak için eşleştirilmiş bilgisayardaki Orca uygulamasını güncelleyin.",
@@ -4006,6 +4007,7 @@
       "showMoreHint": "Mesajın tamamını gösterir"
     },
     "queuedMessageCardRow": {
+      "automation": "Otomasyon",
       "images_one": "{{count}} görsel",
       "images_other": "{{count}} görsel",
       "moreActions": "Diğer işlemler",
@@ -6455,6 +6457,7 @@
       "botsOffByTeam": "Botlar ekibiniz tarafından kapatıldığı için Orca bu çalıştırmayı atladı.",
       "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
       "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
+      "sessionBusy": "Oturum meşgul",
       "runCancelled": "Orca bitişini görmeden önce iptal edildi.",
       "botPaused": "{{bot}} duraklatıldığı için Orca bu çalıştırmayı atladı.",
       "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Orca bunu atladı.",
@@ -6585,7 +6588,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "{{server}} sunucusundan kullanım bilgisi yok",
-            "remoteOwnerNotConfigured": "{{server}} üzerinde yapılandırılmadı",
+            "remoteOwnerNotConfigured": "Yapılandırılmadı",
             "claudeUnknownOnHost": "{{server}} sunucusundan Claude kullanım bilgisi alınamıyor. Orada oturum açılmamış olabilir veya API anahtarıyla faturalandırma kullanılıyor olabilir.",
             "remoteOwnerSignInSavedHere": "Oturum açma bilgileri yalnızca bu bilgisayarda kayıtlı.",
             "f8b8dbed85": "Kullanım bilgisi yok",

@@ -14,7 +14,6 @@ import {
 } from './terminal-paste-runtime'
 import { isTerminalPanePasteTargetCurrent } from './terminal-paste-target-state'
 import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
-import { scheduleImagePasteWebglAtlasRecovery } from '../../render-health/terminal-webgl-atlas-recovery'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveProtectedMultilinePasteOptionsForPane } from './terminal-agent-paste-bracketing'
@@ -83,9 +82,6 @@ export const executeTerminalPaneMenuPasteText = async (
   }
   if (text) {
     recordTerminalUserInputForLeaf(context.tabId, pane.leafId)
-  }
-  if (options?.recoverImagePasteWebglAtlas) {
-    scheduleImagePasteWebglAtlasRecovery()
   }
   return true
 }

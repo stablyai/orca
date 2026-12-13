@@ -28,6 +28,7 @@ import type { OpenExplorerSearchOptions } from '../selection/file-explorer-searc
 import type { useFileExplorerTree } from './useFileExplorerTree'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
+import { appStoreActions } from '@/store/actions'
 
 // Why: a stable reference keeps the selector from re-rendering the pane when the active worktree has no status.
 const NO_GIT_STATUS_ENTRIES: GitStatusEntry[] = []
@@ -125,16 +126,16 @@ export function useFileExplorerTreePaneState({
   const ownerRuntimeEnvironmentId = useAppStore((s) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
   )
-  const toggleDir = useAppStore((s) => s.toggleDir)
-  const openFile = useAppStore((s) => s.openFile)
-  const makePreviewFilePermanent = useAppStore((s) => s.makePreviewFilePermanent)
+  const toggleDir = appStoreActions.toggleDir
+  const openFile = appStoreActions.openFile
+  const makePreviewFilePermanent = appStoreActions.makePreviewFilePermanent
   const showGitDecorations = !activeRepo || !isFolderRepo(activeRepo)
   const entries = useAppStore((s) =>
     activeWorktreeId && showGitDecorations
       ? (s.gitStatusByWorktree[activeWorktreeId] ?? NO_GIT_STATUS_ENTRIES)
       : NO_GIT_STATUS_ENTRIES
   )
-  const closeFile = useAppStore((s) => s.closeFile)
+  const closeFile = appStoreActions.closeFile
 
   const runtimeDownloadContext = useMemo(
     () =>

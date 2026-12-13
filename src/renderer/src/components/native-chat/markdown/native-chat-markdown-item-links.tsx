@@ -4,19 +4,20 @@ import type { ComponentPropsWithoutRef, ElementType, KeyboardEvent } from 'react
 import type { Components, ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import { openBotItemNumber } from '@/components/bots/items/bot-item-open'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
-import { openBotHome, useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { useBotForChat } from '@/components/bots/bot-workspace'
+import { openBotHome, useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open'
 import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import type { BotRef } from '@/lib/bot-hosts'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { botItemReferenceNumber } from '../../../../../shared/bots/bot-item-references'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 
 // Hast property sanitize must let through to the span renderer.
 const ITEM_PROPERTY = 'dataOrcaBotItem'
@@ -39,20 +40,14 @@ function markItemLinks(node: MarkdownNode): void {
   }
 }
 
-/** The bot or group whose home the chat is in, on the chat's own host; null for any other chat. */
-function chatHome(
-  bots: readonly Bot[],
+/** The group whose room the chat is in, on the chat's own host; null for any other chat. */
+function chatGroup(
   groups: readonly BotGroup[],
   workspaceId: string | null,
-  hostId: ExecutionHostId | null
-): { bot: BotRef; group: boolean } | null {
-  const bot = findBotByWorkspace(bots, workspaceId, hostId ?? undefined)
-  if (bot) {
-    return { bot, group: false }
-  }
+  hostId: ExecutionHostId | undefined
+): BotGroup | null {
   const onHost = hostId ? groups.filter((group) => group.hostId === hostId) : groups
-  const group = botOfHomeWorkspace(onHost, workspaceId)
-  return group ? { bot: group, group: true } : null
+  return botOfHomeWorkspace(onHost, workspaceId)
 }
 
 function openChatItem(home: { bot: BotRef; group: boolean }, number: number): void {
@@ -72,12 +67,19 @@ export function createNativeChatItemLinkExtension(
 ): Pick<CommentMarkdownExtension, 'remarkPlugins' | 'sanitizeAttributes' | 'components'> {
   const Span: ElementType = span ?? 'span'
   function ItemLink({ number, children }: { number: number; children: React.ReactNode }) {
-    const workspaceId = useAppStore((state) => state.activeWorktreeId)
-    const hostId = useAppStore((state) => state.activeWorkspaceExecutionHostId ?? null)
-    // Only a folder workspace can be an agent's home, so no other chat reads the lists; subscribed,
-    // so a link drawn before they load becomes one when they do.
-    const homes = useBotsEnabled() && parseWorkspaceKey(workspaceId ?? '')?.type === 'folder'
-    const home = chatHome(useBots(homes), useBotGroups(homes), workspaceId, hostId)
+    const owner = useNativeChatVisualOwner()
+    const activeWorktreeId = useAppStore((state) => (owner ? null : state.activeWorktreeId))
+    const workspaceId = owner?.worktreeId ?? activeWorktreeId
+    const bot = useBotForChat(owner, activeWorktreeId)
+    // Only a folder workspace can be a group's room, so no other chat reads the list; subscribed,
+    // so a link drawn before it loads becomes one when it does.
+    const rooms = useBotsEnabled() && parseWorkspaceKey(workspaceId ?? '')?.type === 'folder'
+    const group = chatGroup(
+      useBotGroups(rooms),
+      workspaceId,
+      owner ? getRuntimeTargetHostId(owner.target) : undefined
+    )
+    const home = bot ? { bot, group: false } : group ? { bot: group, group: true } : null
     if (!home) {
       return <>{children}</>
     }
