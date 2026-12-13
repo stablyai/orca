@@ -73,6 +73,19 @@ describe('terminal file-link line suffix', () => {
   )
 
   it.each([
+    ['Error (file: /path/a.pp, line: 12, column: 5)', 15, '/path/a.pp', 12, 5],
+    ['Error (file: C:\\src\\a.pp, line: 3, column: 7)', 16, 'C:\\src\\a.pp', 3, 7],
+    ['Error (file: /path/a.pp, line: 12)', 15, '/path/a.pp', 12, null],
+    ['see /path/a.pp, line: 12, column: 5', 6, '/path/a.pp', null, null],
+    ['(file: /path/a.pp, line: 12, column: 5', 9, '/path/a.pp', null, null]
+  ])(
+    'reads the location Puppet prints as (file: path, line, column) in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
     [
       'error: cannot format /home/u/app/a.py: Cannot parse: 23:4: item.add_marker("x")',
       25,
