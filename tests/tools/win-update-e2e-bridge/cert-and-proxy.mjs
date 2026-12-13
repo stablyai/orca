@@ -164,6 +164,10 @@ export async function startControlledFeedProxy({ installCa = false, certDir = nu
         contentType,
         record,
         stallAfterBytes: shouldStall ? (scenario.stallAfterBytes ?? 65_536) : null,
+        throttleSeconds:
+          assetName.toLowerCase().endsWith('.exe') && scenario.throttleExeSeconds
+            ? scenario.throttleExeSeconds
+            : null,
         trackStalledResponse
       })
       return

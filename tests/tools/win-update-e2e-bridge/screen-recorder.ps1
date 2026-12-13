@@ -3,8 +3,8 @@
 param(
   [Parameter(Mandatory = $true)][string]$OutDir,
   [Parameter(Mandatory = $true)][string]$StopFile,
-  [int]$IntervalMs = 300,
-  [int]$MaxFrames = 1200
+  [int]$IntervalMs = 120,
+  [int]$MaxFrames = 2400
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -59,6 +59,8 @@ public static class OrcaShot {
 "@
 [void][OrcaShot]::SetProcessDPIAware()
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+# Clear the desktop (runner console) so the Orca windows are the only thing on screen.
+try { (New-Object -ComObject Shell.Application).MinimizeAll() } catch { }
 $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $finishingShots = 0
 $screenErrors = 0

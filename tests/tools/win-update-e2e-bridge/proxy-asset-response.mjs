@@ -47,7 +47,8 @@ export function serveBufferOrFile({
   contentType,
   record,
   stallAfterBytes = null,
-  trackStalledResponse = null
+  trackStalledResponse = null,
+  throttleSeconds = null
 }) {
   const isHead = req.method === 'HEAD'
   const totalSize =
@@ -128,6 +129,24 @@ export function serveBufferOrFile({
   record(200, totalSize)
   if (asset.content !== undefined) {
     res.end(asset.content)
+  } else if (throttleSeconds) {
+    // Paced full download so a local transfer shows real progress on screen.
+    const bytesPerMs = totalSize / (throttleSeconds * 1000)
+    const startedAt = Date.now()
+    let sent = 0
+    const stream = createReadStream(asset.filePath, { highWaterMark: 256 * 1024 })
+    stream.on('data', (chunk) => {
+      sent += chunk.length
+      res.write(chunk)
+      const aheadMs = sent / bytesPerMs - (Date.now() - startedAt)
+      if (aheadMs > 20) {
+        stream.pause()
+        setTimeout(() => stream.resume(), aheadMs)
+      }
+    })
+    stream.on('end', () => res.end())
+    stream.on('error', () => res.destroy())
+    res.on('close', () => stream.destroy())
   } else {
     createReadStream(asset.filePath).pipe(res)
   }

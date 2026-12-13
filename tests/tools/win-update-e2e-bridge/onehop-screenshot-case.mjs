@@ -126,7 +126,9 @@ export async function runOneHopScreenshotCase({ arch, builds, outDir, proxy }) {
           markerRepoName: `e2e-marker-onehop-shots-${arch}`,
           useRealHop1: false,
           frozen: null,
+          silentHop1: false,
           postHop1Scenario: {
+            throttleExeSeconds: 18,
             releases: [
               makeReleaseEntry(targetBuild, arch, { publishedAt: daysAgo(5) }),
               makeReleaseEntry(bridgeBuild, arch, { publishedAt: daysAgo(10) })

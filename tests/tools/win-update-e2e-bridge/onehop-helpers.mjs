@@ -101,7 +101,8 @@ export async function triggerPreBridgeToBridgeUpgrade({
   markerRepoName,
   useRealHop1,
   frozen,
-  postHop1Scenario
+  postHop1Scenario,
+  silentHop1 = true
 }) {
   const { legacy } = manifestNamesForArch(arch)
   await cleanInstallBuild(startBuild)
@@ -111,10 +112,14 @@ export async function triggerPreBridgeToBridgeUpgrade({
   if (!useRealHop1) {
     seedProxyProfile(userDataDir, proxy.proxyUrl, markerRepoName)
     proxy.setScenario(postHop1Scenario)
-    const child = spawn(bridgeBuild.installerPath, ['--updated', '/S', '--force-run'], {
+    // Non-silent matches a manual Update click in the old app: the NSIS Installing window shows.
+    const installerArgs = silentHop1
+      ? ['--updated', '/S', '--force-run']
+      : ['--updated', '--force-run']
+    const child = spawn(bridgeBuild.installerPath, installerArgs, {
       stdio: 'ignore',
       detached: true,
-      windowsHide: true
+      windowsHide: silentHop1
     })
     child.unref()
     return { oldPid: -1, oldRuntimeId: null, hop1Logs: [] }
