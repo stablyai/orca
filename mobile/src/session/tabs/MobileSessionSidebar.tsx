@@ -41,6 +41,7 @@ import {
   isSidebarHeaderScrolled
 } from './mobile-session-sidebar-scroll'
 import type { MobileSessionSidebar as SidebarState } from './use-mobile-session-sidebar'
+import { mobileStructuredSessionStatusFeed } from '../native-chat/agent-session/mobile-structured-session-status-feed'
 
 const PILL_HEIGHT = 48
 
@@ -71,6 +72,7 @@ export function MobileSessionSidebar({
     hostId,
     worktreeId,
     worktreeName,
+    client,
     activeSessionTabId,
     switchSessionTab,
     handleCloseSessionTab,
@@ -103,6 +105,18 @@ export function MobileSessionSidebar({
   const closeTab = useCallback<typeof handleCloseSessionTab>(
     (tab, closingTogether) => latest.current.close(tab, closingTogether),
     []
+  )
+  useEffect(
+    () => (client ? mobileStructuredSessionStatusFeed(client).subscribe(() => {}) : undefined),
+    [client]
+  )
+  const keepsRunningOnClose = useCallback(
+    (tab: MobileSessionTabSummary['tab']) =>
+      tab.type === 'agent-session' &&
+      client !== null &&
+      mobileStructuredSessionStatusFeed(client).getSnapshot().get(tab.sessionId)
+        ?.keepRunningOnClose === true,
+    [client]
   )
   const onStopTabs = useCallback((stop: MobileSessionTabStop) => latest.current.ask(stop), [])
   const createDisabled = createTabBusy || connState !== 'connected'
@@ -205,6 +219,7 @@ export function MobileSessionSidebar({
             frozen={!sidebar.docked}
             onPick={onPick}
             onStopTabs={onStopTabs}
+            keepsRunningOnClose={keepsRunningOnClose}
             onCurrentLayout={revealCurrent}
           />
           <MobileSessionOtherWorkspaces

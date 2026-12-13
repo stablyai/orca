@@ -54,6 +54,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   frozen,
   onPick,
   onStopTabs,
+  keepsRunningOnClose,
   onCurrentLayout
 }: {
   activeSessionTabId: MobileSessionController['activeSessionTabId']
@@ -65,6 +66,8 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   onPick: (tab: MobileSessionTabSummary['tab']) => void
   /** Asks before a close that needs it. */
   onStopTabs: (stop: MobileSessionTabStop) => void
+  /** Chats whose close only hides the tab (the host's `runsForBot`) skip the stop confirm. */
+  keepsRunningOnClose?: (tab: MobileSessionTabSummary['tab']) => boolean
   onCurrentLayout: (row: HostInstance) => void
 }) {
   const colors = useMobileColors()
@@ -122,7 +125,9 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
       return
     }
     // Any pane still running asks first, whatever the split's most urgent state says.
-    const running = closing.find((row) => mobileSessionTabStopKind(row.dotState) !== null)
+    const running = closing.find(
+      (row) => !keepsRunningOnClose?.(row.tab) && mobileSessionTabStopKind(row.dotState) !== null
+    )
     const stop = running ? mobileSessionTabStopKind(running.dotState) : null
     if (running && stop) {
       onStopTabs({ tabs: closing.map((row) => row.tab), title: running.title, kind: stop })
