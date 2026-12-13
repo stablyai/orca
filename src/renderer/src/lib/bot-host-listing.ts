@@ -36,7 +36,6 @@ import {
 } from './bot-catalog-snapshot'
 import {
   markKeptBotHostDirty,
-  readKeptBotHostIds,
   readKeptBotHostList,
   retainKeptBotHostLists,
   setKeptBotHomesReader
@@ -129,7 +128,7 @@ let lastMachinePairings: ReadonlyMap<string, string> = new Map()
  * re-reads through its own bots-changed event, so every bot view reads that one server again.
  */
 export function syncBotHostListing(input: BotHostListingInput, webClient: boolean): void {
-  let keptHostIds: readonly ExecutionHostId[]
+  let keptHostIds: readonly ExecutionHostId[] | undefined
   let droppedHostIds: ReadonlySet<ExecutionHostId> = NO_DROPPED_HOSTS
   const repairedMachines = new Set<string>()
   if (input.runtimeEnvironmentCatalogHydrated && (input.sharedBotHostsHydrated ?? true)) {
@@ -167,8 +166,6 @@ export function syncBotHostListing(input: BotHostListingInput, webClient: boolea
     )
     keptHostIds = retained.keptHostIds
     droppedHostIds = retained.droppedHostIds
-  } else {
-    keptHostIds = readKeptBotHostIds()
   }
   const listing = computeBotHostListing(
     input,

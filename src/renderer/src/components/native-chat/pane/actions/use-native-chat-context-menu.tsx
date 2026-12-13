@@ -85,7 +85,9 @@ export type UseNativeChatContextMenuArgs = {
 } & NativeChatContextMenuTargetArgs
 
 export type NativeChatContextMenuTargetArgs = {
-  messageListRef?: RefObject<Partial<Pick<NativeChatMessageListHandle, 'messageCopyText'>> | null>
+  messageListRef?: RefObject<Partial<
+    Pick<NativeChatMessageListHandle, 'messageCopyText' | 'messageReplyBot'>
+  > | null>
   /** A function resolves per link, for a transcript whose rows come from several workspaces. */
   fileLinkContext?: NativeChatFileLinkContext | null | NativeChatLinkContextResolver
   rewind?: NativeChatRewindSurface

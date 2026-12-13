@@ -1,12 +1,11 @@
-import { mkdirSync } from 'node:fs'
 import { appendFile, mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import {
   createNormalizedPathInsideOrEqualMatcher,
   normalizeRuntimePathForComparison
 } from '../../../../shared/file-access/cross-platform-path'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
+import { publishSessionMarker } from '../codex-session-marker-publication'
 import {
   isCodexAppServerUnsupportedError,
   type CodexAppServerRpc
@@ -264,15 +263,14 @@ export async function isHealMarkerCurrent(
   }
 }
 
-export function writeHealMarker(
+export async function writeHealMarker(
   paths: CodexSessionIndexHealPaths,
   auditBytes: number,
   summary: HealMarkerSummary,
   retry?: { unsupportedAt?: number; retryableFailureAt?: number }
-): void {
+): Promise<void> {
   try {
-    mkdirSync(dirname(paths.healMarkerPath), { recursive: true })
-    writeFileAtomically(
+    await publishSessionMarker(
       paths.healMarkerPath,
       `${JSON.stringify(
         {

@@ -26,11 +26,7 @@ import {
 import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemAnswerLine, BotItemQuestionStep } from './BotItemQuestionStep'
-import {
-  BOT_ITEM_OPEN_QUESTION_BLOCK,
-  BOT_ITEM_OPEN_QUESTION_TEXT,
-  BotItemQuickReplyRows
-} from './BotItemQuickReplyRows'
+import { BOT_ITEM_OPEN_QUESTION_TEXT, BotItemQuickReplyRows } from './BotItemQuickReplyRows'
 import { BotItemHeldAnswerAttachments, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { botItemHeldAnswersLimitNotice, useBotItemHeldAnswers } from './bot-item-held-answers'
 import {
@@ -222,35 +218,33 @@ export function BotItemQuestionLines({
                 <BotItemMarkdown text={decision.question} />
               </div>
               {open && actions ? (
-                <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
-                  <BotItemQuickReplyRows
-                    key={askId}
-                    question={decision.question}
-                    quickReplies={decision.replies}
-                    multi={decision.multi === true}
-                    onPick={(reply, edit) => {
-                      const text = botItemQuickReplyText(shape, decision, reply)
-                      if (edit) {
-                        actions.edit(text)
-                      } else if (sendQuick(text)) {
-                        typed.setDraft(index, '')
-                      }
-                    }}
-                    onOther={(words) => {
-                      const accepted = sendQuick(words)
-                      if (accepted) {
-                        typed.setDraft(index, '')
-                      }
-                      return accepted
-                    }}
-                    onAnswerInBox={(words) => {
+                <BotItemQuickReplyRows
+                  key={askId}
+                  question={decision.question}
+                  quickReplies={decision.replies}
+                  multi={decision.multi === true}
+                  onPick={(reply, edit) => {
+                    const text = botItemQuickReplyText(shape, decision, reply)
+                    if (edit) {
+                      actions.edit(text)
+                    } else if (sendQuick(text)) {
                       typed.setDraft(index, '')
-                      actions.type(words)
-                    }}
-                    other={typed.drafts[index] ?? ''}
-                    onOtherChange={(words) => typed.setDraft(index, words)}
-                  />
-                </div>
+                    }
+                  }}
+                  onOther={(words) => {
+                    const accepted = sendQuick(words)
+                    if (accepted) {
+                      typed.setDraft(index, '')
+                    }
+                    return accepted
+                  }}
+                  onAnswerInBox={(words) => {
+                    typed.setDraft(index, '')
+                    actions.type(words)
+                  }}
+                  other={typed.drafts[index] ?? ''}
+                  onOtherChange={(words) => typed.setDraft(index, words)}
+                />
               ) : null}
             </div>
           )

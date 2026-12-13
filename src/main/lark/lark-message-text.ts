@@ -1,11 +1,15 @@
 // Conversation ID helpers and message text/mention extraction for Feishu/Lark events.
-import { asLarkRecord, asLarkString } from './lark-http-transport'
+import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 import type { LarkMessageMention } from './lark-ws-events'
 
 /** A post node's text; an anchor keeps its destination beside a different label (`label (href)`)
- *  so the agent receives the address the label hides, without duplicating an already-visible URL. */
-function postNodeText(node: unknown): string {
-  const record = asLarkRecord(node)
+ *  so the agent receives the address the label hides, without duplicating an already-visible URL.
+ *  An at node yields its mention key ("@_user_1"), as a text message's text does, or nothing for the bot. */
+function postNodeText(record: LarkRawRecord | null, botMentionKeys: ReadonlySet<string>): string {
+  if (record?.tag === 'at') {
+    const key = asLarkString(record.user_id) ?? ''
+    return botMentionKeys.has(key) ? '' : key
+  }
   const text = asLarkString(record?.text) ?? ''
   const href = record?.tag === 'a' ? asLarkString(record.href) : undefined
   const label = text.trimEnd()
@@ -13,6 +17,32 @@ function postNodeText(node: unknown): string {
     return text
   }
   return label ? `${label} (${href})${text.slice(label.length)}` : href
+}
+
+/** Joins a post row, keeping a mention key from running into a word or key the next node starts with. */
+function postRowText(row: readonly unknown[], botMentionKeys: ReadonlySet<string>): string {
+  let text = ''
+  let afterMention = false
+  for (const node of row) {
+    const record = asLarkRecord(node)
+    const part = postNodeText(record, botMentionKeys)
+    if (!part) {
+      continue
+    }
+    text += afterMention && /^[\w@]/.test(part) ? ` ${part}` : part
+    afterMention = record?.tag === 'at'
+  }
+  return text
+}
+
+function postRowHasAttachment(row: unknown): boolean {
+  return (
+    Array.isArray(row) &&
+    row.some((node) => {
+      const tag = asLarkRecord(node)?.tag
+      return tag === 'img' || tag === 'media'
+    })
+  )
 }
 
 export const larkReplyAccount = (appId: string): string => `lark:${appId}`
@@ -49,15 +79,20 @@ export function extractLarkMessageText(
   if (ATTACHMENT_ONLY_MSG_TYPES.has(msgType)) {
     return null
   }
+  const botMentionKeys = new Set(
+    botOpenId ? mentions.filter((m) => m.openId === botOpenId).map((m) => m.key) : []
+  )
   let rawText = content
+  let postRows: unknown[] | undefined
   try {
     const parsed = asLarkRecord(JSON.parse(content))
     if (msgType === 'text') {
       rawText = asLarkString(parsed?.text) ?? ''
     } else if (msgType === 'post' && parsed) {
       const title = asLarkString(parsed.title)
-      const rows = (Array.isArray(parsed.content) ? parsed.content : []).flatMap((row) =>
-        Array.isArray(row) ? [row.map(postNodeText).join('')] : []
+      postRows = Array.isArray(parsed.content) ? parsed.content : []
+      const rows = postRows.flatMap((row) =>
+        Array.isArray(row) ? [postRowText(row, botMentionKeys)] : []
       )
       rawText = [title, ...rows].filter(Boolean).join('\n')
     }
@@ -65,11 +100,10 @@ export function extractLarkMessageText(
     rawText = content
   }
   let cleaned = rawText
-  for (const mention of mentions) {
-    if (botOpenId && mention.openId === botOpenId) {
-      const escaped = mention.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      cleaned = cleaned.replace(new RegExp(`${escaped}(?![A-Za-z0-9_])`, 'g'), '')
-    }
+  for (const key of botMentionKeys) {
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    cleaned = cleaned.replace(new RegExp(`${escaped}(?![A-Za-z0-9_])`, 'g'), '')
   }
-  return cleaned.trim()
+  const text = cleaned.trim()
+  return !text && postRows?.some(postRowHasAttachment) ? null : text
 }

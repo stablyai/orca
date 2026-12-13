@@ -13,15 +13,12 @@ import {
   type ConnectorTelegramPeopleResult,
   type ConnectorTelegramPerson
 } from '../../shared/connector-bot-telegram-contract'
+import type { LocalConnectorConnectHost } from '../connector-cloud/local-connector-host-rpc'
 import { TelegramApiError } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
+import type { TelegramBotCredential } from './telegram-credential-store'
 import type { TelegramHostService } from './telegram-host-service'
-import {
-  commitTelegramLink,
-  telegramPairingRefusal,
-  telegramUnlinkEdit,
-  type TelegramLinkEdit as LinkEdit
-} from './telegram-link-record'
+import * as links from './telegram-link-record'
 import type { TelegramPairingClient } from './telegram-pairing-client'
 
 type ActivePairing = {
@@ -33,7 +30,10 @@ type ActivePairing = {
   inFlightPoll?: Promise<ConnectorTelegramPairingPollResult>
 }
 
-export type UpdateBotFn = (botId: string, updater: (saved: Bot) => LinkEdit) => Promise<unknown>
+export type UpdateBotFn = (
+  botId: string,
+  updater: (saved: Bot) => links.TelegramLinkEdit
+) => Promise<unknown>
 const activePairings = new Map<string, ActivePairing>()
 
 export function clearActiveTelegramPairings(): void {
@@ -52,7 +52,7 @@ export async function startTelegramPairing(
 ): Promise<
   { ok: true; value: ConnectorTelegramPairingStartResult } | { ok: false; error: string }
 > {
-  const refused = telegramPairingRefusal(bot, replaceTelegramBotId)
+  const refused = links.telegramPairingRefusal(bot, replaceTelegramBotId)
   if (refused) {
     return { ok: false, error: refused }
   }
@@ -73,9 +73,11 @@ export async function startTelegramPairing(
   return { ok: true, value: res.value }
 }
 
+type TelegramConnectHost = LocalConnectorConnectHost<TelegramHostService, TelegramBotCredential>
+
 type PollPairingParams = {
   pairingClient: TelegramPairingClient
-  host: TelegramHostService
+  host: TelegramConnectHost
   updateBot: UpdateBotFn
   pairingId: string
   apiBaseUrl?: string
@@ -149,7 +151,7 @@ async function runPairingPoll(
 }
 
 export async function finishTelegramConnect(p: {
-  host: TelegramHostService
+  host: TelegramConnectHost
   updateBot: UpdateBotFn
   input: ConnectorTelegramFinishConnectInput
   apiBaseUrl?: string
@@ -200,11 +202,12 @@ export async function finishTelegramConnect(p: {
     hasTopicsEnabled: me.has_topics_enabled,
     updatedAt: new Date().toISOString()
   }
+  const host = typeof p.host === 'function' ? await p.host(cred) : p.host
   const replace =
     p.input.replaceTelegramBotId !== telegramBotId ? p.input.replaceTelegramBotId : undefined
-  const status = await commitTelegramLink(p.host, p.updateBot, cred, replace)
+  const status = await links.commitTelegramLink(host, p.updateBot, cred, replace)
   if (status) {
-    p.host.disableGroupPrivacy(telegramBotId)
+    host.disableGroupPrivacy(telegramBotId)
   }
   return status
     ? { status: 'connected', bot: status }
@@ -215,7 +218,7 @@ const isFatalTokenError = (err: string): boolean =>
   err === 'unauthorized' || err === 'invalid_token'
 
 export async function clearWebhookAndFinishPairing(p: {
-  host: TelegramHostService
+  host: TelegramConnectHost
   updateBot: UpdateBotFn
   pairingId: string
   apiBaseUrl?: string
@@ -309,5 +312,5 @@ export async function disconnectTelegramBot(
   telegramBotId: string
 ): Promise<void> {
   await host.detachBot(telegramBotId)
-  await updateBot(botId, (saved) => telegramUnlinkEdit(saved, telegramBotId))
+  await updateBot(botId, (saved) => links.telegramUnlinkEdit(saved, telegramBotId))
 }
