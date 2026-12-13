@@ -42,6 +42,7 @@ import { rowShareRef } from '../../../../shared/workspace-layout/persistence/wor
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { noteRuntimeRevisionRaises } from './runtime-partition-topology-fence'
 import { hasWslMoveFrozenSessions } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { verifyRowOrderOracle } from './session-save-scoping-oracle'
 
 export class SessionSnapshotOperations {
   readonly [sessionSnapshotOperationsContext]: SessionSnapshotOperationsContext
@@ -244,7 +245,15 @@ export class SessionSnapshotOperations {
     previous?: WorkspaceSessionState
   ): void {
     if (topologyChanged) {
-      session = orderTerminalRowsByTabGroups(session, rewrites?.worktreeIds, previous)
+      const beforeRowOrder = session
+      const rowReordered = rewrites ? new Set<string>() : undefined
+      session = orderTerminalRowsByTabGroups(session, rowReordered, previous)
+      verifyRowOrderOracle(beforeRowOrder, session, rowReordered)
+      if (rewrites && rowReordered) {
+        for (const worktreeId of rowReordered) {
+          rewrites.worktreeIds.add(worktreeId)
+        }
+      }
     }
     const scope = withStoreRewrites(written, rewrites)
     const { runtime, scheduling } = this[sessionSnapshotOperationsContext]

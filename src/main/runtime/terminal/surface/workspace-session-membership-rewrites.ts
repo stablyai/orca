@@ -3,6 +3,7 @@
 import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
 import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 
 function collectLeafIds(node: TerminalPaneLayoutNode | null, ids: Set<string>): void {
   if (!node) {
@@ -122,6 +123,38 @@ export function worktreeMatchesPrior(
     }
   }
   return true
+}
+
+/** Map each terminal tab id to the worktrees that authoritatively own it in the rebased session. */
+export function collectAuthoritativeTerminalTabOwners(
+  worktreeIds: Iterable<string>,
+  incoming: WorkspaceSessionState,
+  prior: WorkspaceSessionState,
+  terminalTopologyRevisionByRepoId: Record<string, number> | undefined
+): Map<string, Set<string>> {
+  const ownersByTabId = new Map<string, Set<string>>()
+  for (const worktreeId of worktreeIds) {
+    const repoId = getRepoIdFromWorktreeId(worktreeId)
+    const revision = terminalTopologyRevisionByRepoId?.[repoId] ?? 0
+    const priorRevision = prior.terminalTopologyRevisionByRepoId?.[repoId] ?? 0
+    const incomingRevision = incoming.terminalTopologyRevisionByRepoId?.[repoId] ?? 0
+    const authoritativeTabs =
+      revision > 0 && incomingRevision <= priorRevision
+        ? prior.tabsByWorktree[worktreeId]
+        : incoming.tabsByWorktree[worktreeId]
+    if (!authoritativeTabs) {
+      continue
+    }
+    for (const tab of authoritativeTabs) {
+      let owners = ownersByTabId.get(tab.id)
+      if (!owners) {
+        owners = new Set<string>()
+        ownersByTabId.set(tab.id, owners)
+      }
+      owners.add(worktreeId)
+    }
+  }
+  return ownersByTabId
 }
 
 /** What a rebase changed beyond its input: worktrees whose records it rewrote, and terminal tabs whose pane incarnations it changed. `whole`: a change it can't place. */

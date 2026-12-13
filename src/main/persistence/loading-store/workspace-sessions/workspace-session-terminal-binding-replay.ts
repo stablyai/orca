@@ -138,13 +138,23 @@ export function preserveMissingWorkspaceSessionTerminalBindings(
   const getWorktreeIdByTabId = (): Map<string, string> => {
     if (!worktreeIdByTabId) {
       worktreeIdByTabId = new Map<string, string>()
-      for (const [worktreeId, tabs] of Object.entries(priorTabs)) {
+      for (const [worktreeId, priorList] of Object.entries(priorTabs)) {
+        const tabs =
+          nextTabs !== priorTabs && Object.hasOwn(nextTabs, worktreeId)
+            ? nextTabs[worktreeId]
+            : priorList
+        if (!tabs) {
+          continue
+        }
         for (const tab of tabs) {
           worktreeIdByTabId.set(tab.id, worktreeId)
         }
       }
       if (nextTabs !== priorTabs) {
         for (const [worktreeId, tabs] of Object.entries(nextTabs)) {
+          if (Object.hasOwn(priorTabs, worktreeId)) {
+            continue
+          }
           for (const tab of tabs) {
             worktreeIdByTabId.set(tab.id, worktreeId)
           }

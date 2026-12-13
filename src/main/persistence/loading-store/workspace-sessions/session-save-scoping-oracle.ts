@@ -1,0 +1,228 @@
+// Test/e2e full-recompute oracle checks for main-process session-save scoping shortcuts.
+
+import {
+  diffJsonValues,
+  diffStringSets,
+  MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
+import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  failMainLayoutCacheOracle,
+  isMainLayoutCacheOracleEnabled
+} from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
+import { sanitizeWorkspaceSessionTerminalRetirements } from '../../../runtime/terminal/surface/mobile-session-terminal-persistence-retirement'
+import type { MembershipRewrites } from '../../../runtime/terminal/surface/workspace-session-membership-rewrites'
+import { normalizeWorkspaceSessionPaneIdentities } from '../../restoring-sessions/workspace-pane-normalization'
+import {
+  preserveMissingWorkspaceSessionTerminalBindings,
+  type WorkspaceSessionTerminalBindingReplayOptions
+} from './workspace-session-terminal-binding-replay'
+
+function oracleActive(session: WorkspaceSessionState): boolean {
+  if (
+    (import.meta.env.MODE !== 'e2e' && import.meta.env.MODE !== 'test') ||
+    !isMainLayoutCacheOracleEnabled()
+  ) {
+    return false
+  }
+  return Object.keys(session.tabsByWorktree ?? {}).length <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+}
+
+/** Verify incremental membership rebase matches a full unshared-reference rebase. */
+export function verifyMembershipRebaseOracle(
+  incoming: WorkspaceSessionState,
+  prior: WorkspaceSessionState | undefined,
+  actual: WorkspaceSessionState,
+  actualRewrites?: MembershipRewrites
+): void {
+  if (!prior || !oracleActive(incoming)) {
+    return
+  }
+  const clonedIncoming = structuredClone(incoming)
+  const expectedRewrites: MembershipRewrites | undefined = actualRewrites
+    ? { worktreeIds: new Set(), tabIds: new Set(), whole: false }
+    : undefined
+  const expected = sanitizeWorkspaceSessionTerminalRetirements(
+    clonedIncoming,
+    prior,
+    expectedRewrites
+  )
+  const diffs: string[] = [
+    ...diffJsonValues('tabsByWorktree', actual.tabsByWorktree, expected.tabsByWorktree),
+    ...diffJsonValues(
+      'terminalLayoutsByTabId',
+      actual.terminalLayoutsByTabId,
+      expected.terminalLayoutsByTabId
+    ),
+    ...diffJsonValues(
+      'terminalTopologyRevisionByRepoId',
+      actual.terminalTopologyRevisionByRepoId,
+      expected.terminalTopologyRevisionByRepoId
+    )
+  ]
+  // Only compare incarnations when membership was rebased or incarnations did not diverge (deferred incarnation-only edge case).
+  const incarnationOnlySkip =
+    actual.tabsByWorktree === incoming.tabsByWorktree &&
+    incoming.terminalPtyIncarnationsByPaneKey !== prior.terminalPtyIncarnationsByPaneKey
+  if (!incarnationOnlySkip) {
+    diffs.push(
+      ...diffJsonValues(
+        'terminalPtyIncarnationsByPaneKey',
+        actual.terminalPtyIncarnationsByPaneKey,
+        expected.terminalPtyIncarnationsByPaneKey
+      )
+    )
+  }
+  if (actualRewrites && expectedRewrites && !incarnationOnlySkip) {
+    const wtDiff = diffStringSets(
+      'rewrites.worktreeIds',
+      actualRewrites.worktreeIds,
+      expectedRewrites.worktreeIds
+    )
+    if (wtDiff) {
+      diffs.push(wtDiff)
+    }
+    const tabDiff = diffStringSets(
+      'rewrites.tabIds',
+      actualRewrites.tabIds,
+      expectedRewrites.tabIds
+    )
+    if (tabDiff) {
+      diffs.push(tabDiff)
+    }
+    if (actualRewrites.whole !== expectedRewrites.whole) {
+      diffs.push(
+        `rewrites.whole: incremental ${String(actualRewrites.whole)} != full ${String(expectedRewrites.whole)}`
+      )
+    }
+  }
+  if (diffs.length > 0) {
+    failMainLayoutCacheOracle(
+      'main-membership-rebase-parity',
+      `workspaces=${Object.keys(incoming.tabsByWorktree ?? {}).length}`,
+      diffs
+    )
+  }
+}
+
+/** Verify skipped normalized layouts truly need no normalization, aliases, or requested lease remaps. */
+export function verifyPaneNormalizationOracle(
+  actual: ReturnType<typeof normalizeWorkspaceSessionPaneIdentities>,
+  priorLayoutsByTabId: Record<string, TerminalLayoutSnapshot> | undefined,
+  remapTabIds: ReadonlySet<string> | undefined
+): void {
+  if (!oracleActive(actual.session)) {
+    return
+  }
+  const recheck = normalizeWorkspaceSessionPaneIdentities(
+    actual.session,
+    priorLayoutsByTabId ?? {},
+    { skipUnchangedNormalized: false, remapTabIds, registerAliases: false }
+  )
+  const diffs: string[] = []
+  if (recheck.changed) {
+    diffs.push(`recheck.changed=true for tabs=${JSON.stringify(recheck.changedTabIds)}`)
+  }
+  if (recheck.legacyPaneKeyAliasEntries.length > 0) {
+    diffs.push(
+      `recheck.legacyPaneKeyAliasEntries=${recheck.legacyPaneKeyAliasEntries.length} (expected 0)`
+    )
+  }
+  diffs.push(
+    ...diffJsonValues(
+      'terminalLayoutsByTabId',
+      actual.session.terminalLayoutsByTabId,
+      recheck.session.terminalLayoutsByTabId
+    )
+  )
+  for (const tabId of remapTabIds ?? []) {
+    const actualInputMap = actual.leafIdByInputLeafIdByTabId.get(tabId)
+    const expectedInputMap = recheck.leafIdByInputLeafIdByTabId.get(tabId)
+    diffs.push(
+      ...diffJsonValues(
+        `leafIdByInputLeafIdByTabId[${tabId}]`,
+        actualInputMap ? Object.fromEntries(actualInputMap) : undefined,
+        expectedInputMap ? Object.fromEntries(expectedInputMap) : undefined
+      )
+    )
+    const actualPtyMap = actual.leafIdByPtyIdByTabId.get(tabId)
+    const expectedPtyMap = recheck.leafIdByPtyIdByTabId.get(tabId)
+    diffs.push(
+      ...diffJsonValues(
+        `leafIdByPtyIdByTabId[${tabId}]`,
+        actualPtyMap ? Object.fromEntries(actualPtyMap) : undefined,
+        expectedPtyMap ? Object.fromEntries(expectedPtyMap) : undefined
+      )
+    )
+  }
+  if (diffs.length > 0) {
+    failMainLayoutCacheOracle(
+      'main-pane-normalization-parity',
+      `tabs=${Object.keys(actual.session.terminalLayoutsByTabId ?? {}).length}`,
+      diffs
+    )
+  }
+}
+
+/** Verify binding replay identity shortcuts match an unshared-reference full replay. */
+export function verifyBindingReplayOracle(
+  inputSession: WorkspaceSessionState,
+  prior: WorkspaceSessionState | undefined,
+  bindingRecovery: Parameters<typeof preserveMissingWorkspaceSessionTerminalBindings>[2],
+  actual: WorkspaceSessionState,
+  options?: WorkspaceSessionTerminalBindingReplayOptions
+): void {
+  if (!prior || !oracleActive(inputSession)) {
+    return
+  }
+  const expected = preserveMissingWorkspaceSessionTerminalBindings(
+    structuredClone(inputSession),
+    prior,
+    bindingRecovery,
+    options
+  )
+  const diffs = [
+    ...diffJsonValues('tabsByWorktree', actual.tabsByWorktree, expected.tabsByWorktree),
+    ...diffJsonValues(
+      'terminalLayoutsByTabId',
+      actual.terminalLayoutsByTabId,
+      expected.terminalLayoutsByTabId
+    )
+  ]
+  if (diffs.length > 0) {
+    failMainLayoutCacheOracle(
+      'main-binding-replay-parity',
+      `workspaces=${Object.keys(inputSession.tabsByWorktree ?? {}).length}`,
+      diffs
+    )
+  }
+}
+
+/** Verify cached row ordering matches uncached full row ordering. */
+export function verifyRowOrderOracle(
+  inputSession: WorkspaceSessionState,
+  actual: WorkspaceSessionState,
+  actualReordered?: ReadonlySet<string>
+): void {
+  if (!oracleActive(inputSession)) {
+    return
+  }
+  const expectedReordered = new Set<string>()
+  const expected = orderTerminalRowsByTabGroups(inputSession, expectedReordered)
+  const diffs = diffJsonValues('tabsByWorktree', actual.tabsByWorktree, expected.tabsByWorktree)
+  if (actualReordered) {
+    const reorderedDiff = diffStringSets('reordered', actualReordered, expectedReordered)
+    if (reorderedDiff) {
+      diffs.push(reorderedDiff)
+    }
+  }
+  if (diffs.length > 0) {
+    failMainLayoutCacheOracle(
+      'main-row-order-parity',
+      `workspaces=${Object.keys(inputSession.tabsByWorktree ?? {}).length}`,
+      diffs
+    )
+  }
+}

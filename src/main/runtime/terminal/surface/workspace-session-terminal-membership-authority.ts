@@ -6,6 +6,7 @@ import type {
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import {
+  collectAuthoritativeTerminalTabOwners,
   collectMembershipRewrites,
   rebaseIncarnationBindings,
   worktreeMatchesPrior,
@@ -161,6 +162,7 @@ export function rebaseWorkspaceSessionTerminalMembership(
   let includeTabGroups = incoming.tabGroups !== undefined
   let includeTabGroupLayouts = incoming.tabGroupLayouts !== undefined
   let rebasedMembership = false
+  let authoritativeOwnersByTabId: Map<string, Set<string>> | null = null
   const rebased: { worktreeId: string; tabIds: string[] }[] = []
   const worktreeIds =
     incoming.tabsByWorktree === prior.tabsByWorktree
@@ -205,7 +207,16 @@ export function rebaseWorkspaceSessionTerminalMembership(
     })
     for (const candidate of incoming.tabsByWorktree[worktreeId] ?? []) {
       if (!terminalTabIds.has(candidate.id)) {
-        delete terminalLayoutsByTabId![candidate.id]
+        authoritativeOwnersByTabId ??= collectAuthoritativeTerminalTabOwners(
+          worktreeIds,
+          incoming,
+          prior,
+          terminalTopologyRevisionByRepoId
+        )
+        const owners = authoritativeOwnersByTabId.get(candidate.id)
+        if (!owners || (owners.size === 1 && owners.has(worktreeId))) {
+          delete terminalLayoutsByTabId![candidate.id]
+        }
       }
     }
     for (const tabId of terminalTabIds) {
