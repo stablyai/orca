@@ -3,14 +3,13 @@
  * is already a different project on the host, or another project of this move has it first. They
  * stay on this computer and are listed, so one duplicate never blocks the rest of the distro.
  */
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import {
-  wslMoveSourcePathToLinux,
-  type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import type { WslMoveScopeRefusal } from './wsl-move-scope'
+import { normalizeRuntimePathForComparison } from '../file-access/cross-platform-path'
+import { wslMoveSourcePathToLinux, type WslMappedDrive } from './wsl-mapped-drive-paths'
 
 type PathRow = { readonly id: string; readonly path: string }
+
+/** Why such a project stays: a folder that is another project on the host, or named twice. */
+export type WslMovePathConflict = 'host-path-conflict' | 'move-path-duplicate'
 
 /**
  * `moving` repos to leave out, with why; the host's rows and earlier `moving` rows keep a folder.
@@ -22,10 +21,10 @@ export function wslMoveHostPathConflicts(
   hostRepos: readonly PathRow[],
   distro: string,
   mappedDrives: readonly WslMappedDrive[]
-): Map<string, Extract<WslMoveScopeRefusal, 'host-path-conflict' | 'move-path-duplicate'>> {
+): Map<string, WslMovePathConflict> {
   const onHost = new Set(hostRepos.map((repo) => normalizeRuntimePathForComparison(repo.path)))
   const inMove = new Set<string>()
-  const conflicts = new Map<string, 'host-path-conflict' | 'move-path-duplicate'>()
+  const conflicts = new Map<string, WslMovePathConflict>()
   for (const repo of moving) {
     // The host compares the path the move rewrites the row to.
     const linux = wslMoveSourcePathToLinux(repo.path, distro, mappedDrives)
