@@ -9,6 +9,7 @@ import {
 } from '../opencode/model-launch/opencode-model-catalog-listing'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { openCodeForkSessionHistory } from '../opencode/transcripts/opencode-session-history'
 
 // Its ACP takes a variant as a model of its own (`<provider>/<model>/<variant>`), never as an effort.
 function parseMimoModelListing(stdout: string): AgentSessionModelOption[] {
@@ -46,10 +47,5 @@ export const MIMO_LAUNCH_SPEC: AcpLaunchSpec = {
   instructions: deliverMimoInstructions,
   compaction: true,
   transcriptImport: null,
-  // Session History does not read MiMo's store, so no row links a chat to its terminal sessions.
-  sessionHistory: {
-    rowAgents: [],
-    rowSessionId: (link) => link.handle.nativeId,
-    parseResumeArgs: () => null
-  }
+  sessionHistory: openCodeForkSessionHistory('mimo-code')
 }

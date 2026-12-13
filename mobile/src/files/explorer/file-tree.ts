@@ -1,6 +1,10 @@
 import { MEDIA_FILE_MIME_TYPES } from '../../../../src/shared/file-preview/media-mime-types'
 import { OFFICE_DOCUMENT_MIME_TYPES } from '../media/mobile-file-media'
 import { compareFileNames } from '../../../../src/shared/file-listing/file-name-sort'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../src/shared/quick-open/quick-open-path-search'
 import type { UploadNode } from './mobile-file-explorer-upload-rows'
 
 export type MobileDirEntry = {
@@ -187,7 +191,7 @@ export function listedPathMatches(
   /** Paths already shown, which take none of the limit. */
   skip: ReadonlySet<string>
 ): string[] {
-  const needle = query.trim().toLowerCase()
+  const composedQuery = toComposedSearchQuery(query.trim())
   const found: string[] = []
   const visit = (relativePath: string): void => {
     const entries = getDirectoryCacheState(cache, relativePath)?.entries ?? []
@@ -197,7 +201,7 @@ export function listedPathMatches(
       }
       const childPath = joinRelativePath(relativePath, entry.name)
       const path = entry.isDirectory ? `${childPath}/` : childPath
-      if (entry.name.toLowerCase().includes(needle) && !skip.has(path)) {
+      if (includesComposedSearchText(entry.name.toLowerCase(), composedQuery) && !skip.has(path)) {
         found.push(path)
       }
       if (entry.isDirectory) {
@@ -205,14 +209,14 @@ export function listedPathMatches(
       }
     }
   }
-  if (needle !== '') {
+  if (composedQuery.lower !== '') {
     visit('')
   }
   return found
 }
 
 /** A workspace search's paths as rows, each naming its folder; `dir/` paths are folders. */
-export function searchResultRows(paths: readonly string[]): TreeNode[] {
+export function searchResultRows(paths: readonly string[], cache?: DirectoryCache): TreeNode[] {
   return paths.flatMap((path) => {
     const isDirectory = path.endsWith('/')
     const relativePath = isDirectory ? path.slice(0, -1) : path
@@ -221,6 +225,10 @@ export function searchResultRows(paths: readonly string[]): TreeNode[] {
     if (!shouldIncludeMobileFileExplorerEntry({ name, isDirectory })) {
       return []
     }
+    const folder = slash === -1 ? '' : relativePath.slice(0, slash)
+    const cachedEntry = cache
+      ? getDirectoryCacheState(cache, folder)?.entries.find((entry) => entry.name === name)
+      : undefined
     return [
       {
         id: `${isDirectory ? 'dir' : 'file'}:${relativePath}`,
@@ -228,7 +236,8 @@ export function searchResultRows(paths: readonly string[]): TreeNode[] {
         relativePath,
         depth: 0,
         kind: isDirectory ? 'directory' : getMobileFileKind(relativePath),
-        folder: slash === -1 ? '' : relativePath.slice(0, slash)
+        ...(cachedEntry?.isSymlink ? { isSymlink: true } : {}),
+        folder
       }
     ]
   })

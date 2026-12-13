@@ -9,7 +9,12 @@ import {
   parseOrcadServerTarballManifest,
   type OrcadPendingActivationIntent
 } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+import type {
+  RemoteServerUpdateInstallOptions,
+  RemoteServerUpdateInstallResult,
+  RemoteServerUpdaterSnapshot
+} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
 import type { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import {
   durableWriteTempPath,
@@ -33,7 +38,8 @@ export function asLinuxServerArch(platform: NodeJS.Platform, arch: string): Linu
   if (platform !== 'linux') {
     return null
   }
-  return arch === 'x64' || arch === 'arm64' ? arch : null
+  // arm64 stays gated off until tested on an arm64 Linux machine.
+  return arch === 'x64' ? arch : null
 }
 
 /** The slot store may not exist yet; its nearest existing ancestor decides. */
@@ -65,7 +71,7 @@ export async function probeOrcadRemoteStoreWritable(
   }
 }
 
-/** Base tarballs (`node-tarball`, `standalone-bun`) and `activated-slot` are eligible for supervised updates; `none` is not. */
+/** Node base tarballs (`node-tarball`) and `activated-slot` are eligible for supervised updates; `standalone-bun` and `none` are not. */
 export type StandaloneOrcadInstallKind =
   | 'node-tarball'
   | 'activated-slot'
@@ -107,6 +113,25 @@ export async function classifyStandaloneOrcadInstall(
   return 'none'
 }
 
+export type OrcadRemoteUpdaterController = {
+  getSnapshot: (runtimeId: string) => RemoteServerUpdaterSnapshot
+  check: (runtimeId: string, options?: UpdateCheckOptions) => RemoteServerUpdaterSnapshot
+  download: (runtimeId: string) => RemoteServerUpdaterSnapshot
+  install: (
+    runtimeId: string,
+    options?: RemoteServerUpdateInstallOptions
+  ) => Promise<RemoteServerUpdateInstallResult>
+  close: () => Promise<void>
+}
+
+export function requireOrcadUpdatePin(version: string | undefined): string {
+  const pin = version?.trim()
+  if (!pin) {
+    throw new Error('remote_update_manual_required')
+  }
+  return pin
+}
+
 export type OrcadRemoteUpdaterSetupOptions = {
   userDataPath: string
   installRoot: string
@@ -121,6 +146,7 @@ export type OrcadRemoteUpdaterSetupOptions = {
   collectTerminalCensus?: () => Promise<OrcadTerminalCensus>
   listDaemonGenerations?: typeof listLiveDaemonGenerations
   writeIntent?: typeof writePendingOrcadActivationIntent
+  fetch?: (input: string, init?: RequestInit) => Promise<Response>
   /** Lets the install reply leave before the stop begins. */
   shutdownDelayMs?: number
 }

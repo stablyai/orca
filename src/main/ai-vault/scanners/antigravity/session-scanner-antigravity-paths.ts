@@ -135,6 +135,18 @@ export function antigravityAcpSessionMetadataPath(historyPath: string, sessionId
 
 /** `<home>/cache/conversation_metadata.json` beside `brain/<id>/...`, where agy stores session titles. */
 export function antigravityMetadataCachePathFromTranscriptPath(filePath: string): string | null {
+  return antigravityHomeFilePathFromTranscriptPath(filePath, 'cache', 'conversation_metadata.json')
+}
+
+/** `<home>/conversation_summaries.db`, where `agy`'s /resume rename writes the picker title. */
+export function antigravitySummariesDbPathFromTranscriptPath(filePath: string): string | null {
+  return antigravityHomeFilePathFromTranscriptPath(filePath, 'conversation_summaries.db')
+}
+
+function antigravityHomeFilePathFromTranscriptPath(
+  filePath: string,
+  ...segments: string[]
+): string | null {
   const conversationDir = antigravityConversationDirFromTranscriptPath(filePath)
   if (!conversationDir) {
     return null
@@ -145,7 +157,7 @@ export function antigravityMetadataCachePathFromTranscriptPath(filePath: string)
     return null
   }
   const separator = match[2]
-  return `${match[1]}${separator}cache${separator}conversation_metadata.json`
+  return [match[1], ...segments].join(separator)
 }
 
 function pathSegments(filePath: string): string[] {

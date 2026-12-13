@@ -11,12 +11,17 @@ import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { mobileTerminalTabPaneKey } from './mobile-terminal-tab-pane-key'
-export { mobileTerminalTabPaneKey }
-import { indexAgentStatusRowsByPaneKey } from '../../../agent-hooks/runtime/agent-status-pane-index'
+import {
+  hasValidMobileTerminalTabIdentity,
+  mobileTerminalTabPaneKey,
+  warnInvalidMobileTerminalTab
+} from './mobile-terminal-tab-pane-key'
+export { hasValidMobileTerminalTabIdentity, mobileTerminalTabPaneKey }
+import { createHookRowsForPaneReader } from './runtime-mobile-hook-rows-reader'
 import {
   demoteRuntimeMobileAgentStatus,
   renewRuntimeMobileAgentStatusFromPtyTitle,
+  resolveMainLayoutStatusPty,
   selectRuntimeHookAgentRowForPane
 } from './runtime-mobile-agent-status-projection'
 import { finalizeRuntimeMobileSessionTabsResult } from './runtime-mobile-session-result-finalization'
@@ -24,11 +29,11 @@ import { withStructuredChatStatus } from './runtime-mobile-structured-tab-status
 import type { RuntimeMobileSessionProjectionHost } from './runtime-mobile-session-projection-contract'
 import {
   getLatestAgentCandidateTitle,
+  getLatestPtyTitle,
   getLeafDisplayRecord,
   getPtyDisplayRecord,
   terminalTitleBlocksExplicitAgentStatus
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { projectRuntimeMobileSessionTitle } from './runtime-mobile-session-title-projection'
 import { createRuntimeMobileTerminalSurfaceTitles } from './runtime-mobile-terminal-surface-title'
 
@@ -37,26 +42,8 @@ export function projectRuntimeMobileSessionTabs(
   host: RuntimeMobileSessionProjectionHost
 ): RuntimeMobileSessionTabsResult {
   const tabs: RuntimeMobileSessionClientTab[] = []
-  const liveBrowserTabsByPageId = host.getLiveBrowserTabs(snapshot.worktree)
-  // Production reads hook rows by pane; the snapshot fallback remains for tests
-  // and embedders that have not adopted the narrow getter.
-  let hookRowsByPaneKey: Map<string, AgentStatusIpcPayload[]> | null = null
-  const hookRowsForPane = new Map<string, AgentStatusIpcPayload[]>()
-  const getHookRowsForPane = (paneKey: string): AgentStatusIpcPayload[] => {
-    const cached = hookRowsForPane.get(paneKey)
-    if (cached) {
-      return cached
-    }
-    const direct = host.getProviderSessionRows(paneKey)
-    if (direct) {
-      hookRowsForPane.set(paneKey, direct)
-      return direct
-    }
-    hookRowsByPaneKey ??= indexAgentStatusRowsByPaneKey(host.getProviderSessionSnapshot())
-    const rows = hookRowsByPaneKey.get(paneKey) ?? []
-    hookRowsForPane.set(paneKey, rows)
-    return rows
-  }
+  let liveBrowserTabsByPageId: ReturnType<typeof host.getLiveBrowserTabs> | null = null
+  const getHookRowsForPane = createHookRowsForPaneReader(host)
   const getStatusRows = (paneKey: string, terminalHandle: string | null): AgentStatusIpcPayload[] =>
     host.getStatusRows(paneKey, terminalHandle)
   // Claim each live PTY once or duplicate leaf keys crash client React.
@@ -67,6 +54,7 @@ export function projectRuntimeMobileSessionTabs(
   for (const snapshotTab of snapshot.tabs) {
     let tab = snapshotTab
     if (tab.type === 'browser') {
+      liveBrowserTabsByPageId ??= host.getLiveBrowserTabs(snapshot.worktree)
       const liveTab = tab.browserPageId ? liveBrowserTabsByPageId.get(tab.browserPageId) : undefined
       if (!liveTab && !host.isRendererOwnedMobileBrowserTab(snapshot, tab)) {
         continue
@@ -87,6 +75,10 @@ export function projectRuntimeMobileSessionTabs(
     }
     if (tab.type === 'agent-session') {
       tabs.push(withStructuredChatStatus(tab, snapshot.worktree, getHookRowsForPane))
+      continue
+    }
+    if (!hasValidMobileTerminalTabIdentity(tab)) {
+      warnInvalidMobileTerminalTab('session-tabs', snapshot.worktree, tab)
       continue
     }
     const syncedTab = host.tabs.get(tab.parentTabId)
@@ -134,12 +126,7 @@ export function projectRuntimeMobileSessionTabs(
           { title: displayLeaf.lastOscTitle, updatedAt: displayLeaf.lastOscTitleAt }
         )
       : null
-    const ptyTitle = displayPty
-      ? getLatestAgentCandidateTitle(
-          { title: displayPty.title, updatedAt: displayPty.titleUpdatedAt },
-          { title: displayPty.lastOscTitle, updatedAt: displayPty.lastOscTitleAt }
-        )
-      : null
+    const ptyTitle = displayPty ? getLatestPtyTitle(displayPty) : null
     // Renderer omission is authoritative: PTY launch provenance outlives agent exit.
     const launchAgent = tab.launchAgent ?? null
     const launchOwnerAgent = launchAgent ?? liveLeafPty?.launchAgent ?? pty?.launchAgent ?? null
@@ -258,8 +245,8 @@ export function projectRuntimeMobileSessionTabs(
       agentStatus ??
       resolvedHostProjection ??
       host.buildPtyStatus(
-        // Main layout supplies the live pane leaf whose terminal owns status.
-        ORCA_LAYOUT_OWNER_IS_MAIN ? (liveLeafPty ?? mobileStatusPty) : mobileStatusPty,
+        // Main layout supplies the live pane leaf whose terminal owns status unless an authoritative title clear superseded it.
+        resolveMainLayoutStatusPty(displayLeaf, liveLeafPty, mobileStatusPty),
         tab,
         terminalHandle,
         retainedAgentStatus,

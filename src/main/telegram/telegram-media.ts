@@ -1,5 +1,6 @@
-// Inbound Telegram media metadata inspection with 20 MB Bot API guard (never buffers unused bytes), and reply.md upload.
+// Inbound Telegram files saved for the turn (20 MB Bot API limit), and reply.md upload.
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
+import { rememberTelegramImage } from './telegram-asker-images'
 import { TELEGRAM_MAX_INBOUND_FILE_BYTES, type TelegramBotApiClient } from './telegram-bot-api'
 import {
   buildReplyDocumentSummary,
@@ -16,6 +17,19 @@ export type TelegramInboundAttachmentMeta = {
   filename: string
   mimeType: string
   fileSize?: number
+  /** Where it was saved on this computer; absent with `missing`. */
+  path?: string
+  missing?: 'too_large' | 'failed'
+}
+
+/** Saves a downloaded file where a chat's attachments live; returns its path. */
+export type SaveTelegramFile = (name: string, bytes: Buffer) => Promise<string>
+
+// The image types a turn can show; any other file, images included, is handed over by its path only.
+const TURN_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp'])
+const MISSING_REASON = {
+  too_large: 'Telegram lets bots download files up to 20 MB',
+  failed: 'it could not be downloaded'
 }
 
 export type TelegramInboundMediaResult = {
@@ -69,6 +83,15 @@ function collectCandidateFiles(msg: TelegramMessage): CandidateFile[] {
       mimeType: msg.audio.mime_type || 'audio/mpeg'
     })
   }
+  if (msg.video) {
+    out.push({
+      fileId: msg.video.file_id,
+      fileSize: msg.video.file_size,
+      filename: msg.video.file_name || `video-${msg.message_id}.mp4`,
+      // Why: a video must not reach the model as an image because of a sender-set MIME type.
+      mimeType: msg.video.mime_type?.startsWith('video/') ? msg.video.mime_type : 'video/mp4'
+    })
+  }
   if (msg.video_note) {
     out.push({
       fileId: msg.video_note.file_id,
@@ -89,31 +112,50 @@ function isOversizedError(error: unknown): boolean {
 
 export async function inspectInboundTelegramMedia(
   client: TelegramBotApiClient,
-  msg: TelegramMessage
+  msg: TelegramMessage,
+  save: SaveTelegramFile
 ): Promise<TelegramInboundMediaResult> {
-  const candidates = collectCandidateFiles(msg)
   const attachments: TelegramInboundAttachmentMeta[] = []
   const notices: string[] = []
-  for (const item of candidates) {
-    if (item.fileSize !== undefined && item.fileSize > TELEGRAM_MAX_INBOUND_FILE_BYTES) {
-      notices.push(TELEGRAM_OVERSIZED_FILE_NOTICE)
-      continue
-    }
+  const tooLarge = (size?: number) => size !== undefined && size > TELEGRAM_MAX_INBOUND_FILE_BYTES
+  for (const item of collectCandidateFiles(msg)) {
+    // One line per file: a name with a line break would split the request's list.
+    const filename = item.filename.replace(/[\r\n\u2028\u2029]+/g, ' ')
+    const meta = { filename, mimeType: item.mimeType, fileSize: item.fileSize }
     try {
-      const meta = await client.getFile(item.fileId)
-      const size = meta.file_size ?? item.fileSize
-      if (size !== undefined && size > TELEGRAM_MAX_INBOUND_FILE_BYTES) {
+      const file = tooLarge(item.fileSize) ? null : await client.getFile(item.fileId)
+      const size = file?.file_size ?? item.fileSize
+      if (!file || tooLarge(size)) {
         notices.push(TELEGRAM_OVERSIZED_FILE_NOTICE)
+        attachments.push({ ...meta, fileSize: size, missing: 'too_large' })
         continue
       }
-      attachments.push({ filename: item.filename, mimeType: item.mimeType, fileSize: size })
+      if (!file.file_path) {
+        throw new Error('no file path')
+      }
+      // The download URL holds the token; it stays inside the transport, and errors here are not kept.
+      const bytes = Buffer.from(await client.downloadFile(file.file_path))
+      const path = await save(filename, bytes)
+      if (TURN_IMAGE_TYPES.has(item.mimeType)) {
+        rememberTelegramImage(path)
+      }
+      attachments.push({ ...meta, fileSize: size ?? bytes.byteLength, path })
     } catch (error) {
-      notices.push(
-        isOversizedError(error) ? TELEGRAM_OVERSIZED_FILE_NOTICE : TELEGRAM_MEDIA_ERROR_NOTICE
-      )
+      const big = isOversizedError(error)
+      notices.push(big ? TELEGRAM_OVERSIZED_FILE_NOTICE : TELEGRAM_MEDIA_ERROR_NOTICE)
+      attachments.push({ ...meta, missing: big ? 'too_large' : 'failed' })
     }
   }
   return { attachments, notices }
+}
+
+/** The line the agent reads for one file: where it was saved, or why it was not. */
+function attachmentLine(a: TelegramInboundAttachmentMeta): string {
+  const about = `${a.filename} (${a.mimeType}${a.fileSize !== undefined ? `, ${a.fileSize} bytes` : ''})`
+  if (!a.path) {
+    return `[file: ${about}, not attached: ${MISSING_REASON[a.missing ?? 'failed']}]`
+  }
+  return `[${TURN_IMAGE_TYPES.has(a.mimeType) ? 'image' : 'file'}: ${about}, saved at ${a.path}]`
 }
 
 export async function prepareInboundTelegramText(
@@ -121,9 +163,10 @@ export async function prepareInboundTelegramText(
   msg: TelegramMessage,
   target: { chatId: number; kind: 'dm' | 'topic' | 'chain'; threadId?: number },
   parts: (string | undefined)[],
-  claimNotices: () => Promise<boolean>
+  claimNotices: () => Promise<boolean>,
+  save: SaveTelegramFile
 ): Promise<string> {
-  const media = await inspectInboundTelegramMedia(client, msg)
+  const media = await inspectInboundTelegramMedia(client, msg, save)
   const threadId = target.kind === 'topic' ? target.threadId : undefined
   // Claimed once per message, so a retried update does not post its skip notices again.
   const notices = media.notices.length > 0 && (await claimNotices()) ? media.notices : []
@@ -131,19 +174,15 @@ export async function prepareInboundTelegramText(
     await client
       .sendMessage({
         chatId: target.chatId,
+        chatType: msg.chat.type,
         text: notice,
         messageThreadId: threadId,
         replyToMessageId: msg.message_id
       })
       .catch(() => undefined)
   }
-  const attach = media.attachments
-    .map((a) =>
-      a.fileSize !== undefined
-        ? `[Attachment: ${a.filename} (${a.mimeType}, ${a.fileSize} bytes)]`
-        : `[Attachment: ${a.filename} (${a.mimeType})]`
-    )
-    .join('\n')
+  // Last, so telegramAskerImages reads them as the request's list.
+  const attach = media.attachments.map(attachmentLine).join('\n')
   return [...parts, attach].filter(Boolean).join('\n\n').trim()
 }
 

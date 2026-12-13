@@ -4,7 +4,9 @@ import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
-import type { RpcContext } from '../core'
+import { InvalidArgumentError, type RpcContext } from '../core'
+import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { syncBotHomePermission } from '../../../bots/bot-home-permission-sync'
 import { relinkBotSkills } from '../../../bots/bot-skill-projects'
 import {
   getBotProjectDisabledSkills,
@@ -22,24 +24,55 @@ import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-cont
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
-  if (params.updates.slackMirror !== undefined) {
-    ownerOnly(context, 'Only the owner can change what posts to Slack')
-  }
-  if (params.updates.telegramMirror !== undefined) {
-    ownerOnly(context, 'Only the owner can change what posts to Telegram')
-  }
   const u = params.updates
+  const isTeammate = Boolean(botShareScopeOf(context))
+  if (u.slackMirror !== undefined) {
+    const refusal = 'Only the owner can change what posts to Slack'
+    ownerOnly(context, refusal)
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+  }
+  if (u.telegramMirror !== undefined) {
+    const refusal = 'Only the owner can change what posts to Telegram'
+    ownerOnly(context, refusal)
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+  }
   if ((u.telegramBots !== undefined || u.telegramMirror !== undefined) && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
   if (
     u.members !== undefined ||
     u.addMembers !== undefined ||
+    u.removeMember !== undefined ||
+    u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
     u.projectId !== undefined ||
     u.projectSecretGrants !== undefined
   ) {
-    ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
+    const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
+    ownerOnly(context, refusal)
+    // A teammate's Orca may rename the shared agent, not change who reaches it or its permission.
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+  }
+  if (
+    isTeammate &&
+    (u.slack !== undefined ||
+      u.slackApps !== undefined ||
+      u.linear !== undefined ||
+      u.linearWorkspaces !== undefined ||
+      u.github !== undefined ||
+      u.discordServers !== undefined ||
+      u.telegramBots !== undefined ||
+      u.larkApps !== undefined)
+  ) {
+    throw new InvalidArgumentError(
+      'Only the owner can change connector bindings through bots.update.'
+    )
   }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
@@ -61,6 +94,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       : bot.launch !== undefined)
   if (launchChanged && prior.setup) {
     await syncBotLaunchOptions(context.runtime, bot.id, bot.agent, prior.setup)
+  }
+  if (params.updates.permissionMode !== undefined) {
+    await syncBotHomePermission(context.runtime, bot.id)
   }
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.

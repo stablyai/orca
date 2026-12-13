@@ -62,6 +62,8 @@ export type AntigravityJournalTurn = {
   userItemId: string | null
   userTextDigest: string | null
   userTextLength: number
+  /** The prompt as agy records its leading slash commands, when that differs from what Orca sent. */
+  agyRecordedPrompt: { digest: string; length: number } | null
   userTextEmpty: boolean
   hasNonText: boolean
   importedOnly: boolean
@@ -91,7 +93,10 @@ function antigravityUserPromptsMatch(
   if (journalTurn.userTextDigest === null) {
     return false
   }
-  const { userTextDigest: digest, userTextLength: length } = journalTurn
+  const prompts = [
+    { digest: journalTurn.userTextDigest, length: journalTurn.userTextLength },
+    ...(journalTurn.agyRecordedPrompt ? [journalTurn.agyRecordedPrompt] : [])
+  ]
   const candidates = [
     transcriptTurn.user.fullText,
     transcriptTurn.user.boundedText,
@@ -100,19 +105,14 @@ function antigravityUserPromptsMatch(
       : []),
     ...(transcriptTurn.user.altFullText !== undefined ? [transcriptTurn.user.altFullText] : [])
   ]
-  for (const candidate of candidates) {
-    if (matchesAntigravityPromptText(candidate, digest, length)) {
-      return true
-    }
-  }
-  if (journalTurn.hasNonText) {
-    for (const candidate of candidates) {
-      if (matchesAntigravityAttachmentPromptText(candidate, digest, length)) {
-        return true
-      }
-    }
-  }
-  return false
+  return prompts.some(({ digest, length }) =>
+    candidates.some(
+      (candidate) =>
+        matchesAntigravityPromptText(candidate, digest, length) ||
+        (journalTurn.hasNonText &&
+          matchesAntigravityAttachmentPromptText(candidate, digest, length))
+    )
+  )
 }
 
 function antigravityAssistantsMatch(

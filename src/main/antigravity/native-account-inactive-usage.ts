@@ -23,6 +23,7 @@ export type InactiveAntigravityCandidatesSnapshot = {
     email: string | null
     credentials: string
     storedReadingUpdatedAt: number | null
+    storedReading?: ProviderRateLimits | null
   }[]
 }
 
@@ -48,12 +49,16 @@ export async function readInactiveAntigravityAccounts(
     activeAccountId,
     selectedAccountId: vault.selectedAccountId,
     hasActiveLogin: login !== null,
-    accounts: vault.accounts.map((a) => ({
-      id: a.id,
-      email: a.email,
-      credentials: a.credentials,
-      storedReadingUpdatedAt: storedAntigravityReading(a, target)?.updatedAt ?? null
-    }))
+    accounts: vault.accounts.map((a) => {
+      const storedReading = storedAntigravityReading(a, target)
+      return {
+        id: a.id,
+        email: a.email,
+        credentials: a.credentials,
+        storedReadingUpdatedAt: storedReading?.updatedAt ?? null,
+        storedReading
+      }
+    })
   }
 }
 
@@ -109,7 +114,6 @@ export async function recordInactiveAntigravityUsageReadings(
             fresh.authMethod === orig.authMethod
           ) {
             saved.credentials = input.refreshedCredentials
-            saved.updatedAt = input.now ?? Date.now()
             mutated = true
           }
         } catch {

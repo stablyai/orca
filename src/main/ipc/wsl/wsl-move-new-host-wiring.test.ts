@@ -151,7 +151,7 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
   }
 
   it('connects a restored backup on its own pairing and accepts what it holds', async () => {
-    const holding = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1 }
+    const holding = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1, repos: [] }
     const { rig, result } = moveToHost('restored', holding)
     await expect(result).resolves.toEqual({ kind: 'held', distroGuid: NEW_GUID, left: [] })
     expect(rig.deploys).toHaveLength(1)
@@ -163,7 +163,7 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
   })
 
   it('deploys and pairs a fresh distro’s new server, then frees the projects to move again', async () => {
-    const holding = { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0 }
+    const holding = { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0, repos: [] }
     const { rig, result } = moveToHost('fresh', holding)
     await expect(result).resolves.toEqual({
       kind: 'released',
@@ -191,7 +191,7 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
   })
 
   it('never boots a stopped distro: the Move reads it unreachable', async () => {
-    const holding = { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0 }
+    const holding = { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0, repos: [] }
     const rig = replacedDistroConnectRig(userDataPath, { registry: NEW_GUID, server: 'fresh' })
     rig.running.mockResolvedValue(false)
     wiring.service = {

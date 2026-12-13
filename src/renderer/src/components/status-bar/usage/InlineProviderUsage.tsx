@@ -39,12 +39,12 @@ export function InlineUsageBars({
   const display = normalizeUsagePercentageDisplay(
     useAppStore((state) => state.usagePercentageDisplay)
   )
-  // Why: tick every reset countdown live via one boundary-scheduled clock, not just the usage poll (#5399).
+  // Why: tick every displayed reset countdown live via one boundary-scheduled clock (#5399).
   const now = useResetCountdownClock([
     limits.session?.resetsAt,
     limits.weekly?.resetsAt,
     limits.fableWeekly?.resetsAt,
-    limits.monthly?.resetsAt
+    !limits.session && !limits.weekly ? limits.monthly?.resetsAt : null
   ])
   const usageWindows = [
     limits.session

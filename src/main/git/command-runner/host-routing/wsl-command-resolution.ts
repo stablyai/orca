@@ -1,3 +1,4 @@
+import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
@@ -158,6 +159,9 @@ export function resolveCommand(
     return { binary: command, command, args, cwd, wsl: null, wslMode: null }
   }
 
+  // Every Git/gh/glab run in an offline bridge project stops here, user act or not (slice 10):
+  // a UNC cwd or a drive letter mapped into the distro, the same decision as the access gate.
+  assertWslBridgePathOnline(cwd)
   // Distro hints route global CLI calls that have no cwd to identify a WSL guest.
   const cwdWsl = cwd ? parseWslPath(cwd) : null
   const wsl: WslPathInfo | null =
@@ -228,7 +232,9 @@ export function resolveCommand(
       options.wslGitReadEnvironment.gitPath
     ]
     // Plain argv when every path is already a guest path; a drive path needs a non-login shell to expand.
-    const guestArgv = guest.prelude
+    // WSL before 2.5.4 rejects an empty --exec argument (E_INVALIDARG), so '' also needs the shell.
+    const viaShell = Boolean(guest.prelude) || guestArgs.includes('')
+    const guestArgv = viaShell
       ? [
           '/bin/sh',
           '-c',

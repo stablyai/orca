@@ -7,6 +7,7 @@ import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { wslHostWindowsDriveRefusalMessage } from '../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { PROJECT_HANDLERS } from './project'
+import { REPO_HANDLERS } from './repo'
 
 const CWD = join(tmpdir(), 'orca-project-cli-cwd')
 const REFUSAL = 'requires --path to be an absolute path on the remote server'
@@ -141,6 +142,23 @@ describe('project setup-update clearing flags', () => {
   })
 })
 
+describe('project setup-update empty --path', () => {
+  it('refuses an empty --path instead of reporting an update that leaves the setup path unchanged', async () => {
+    const client = createClient()
+    const flags = new Map<string, string | boolean>([
+      ['setup', 's1'],
+      ['path', '']
+    ])
+
+    await expect(
+      PROJECT_HANDLERS['project setup-update']!({ flags, client, cwd: CWD, json: true })
+    ).rejects.toThrow('Missing value for --path')
+    expect(
+      vi.mocked(client.call).mock.calls.some(([method]) => method === 'projectHostSetup.update')
+    ).toBe(false)
+  })
+})
+
 describe('project setup-update --kind git on a WSL host Windows-drive folder', () => {
   it('asks the host for the Git upgrade and surfaces its refusal', async () => {
     const client = createClient()
@@ -163,5 +181,35 @@ describe('project setup-update --kind git on a WSL host Windows-drive folder', (
       .mocked(client.call)
       .mock.calls.find(([method]) => method === 'projectHostSetup.update')
     expect(ProjectHostSetupUpdate.parse(call?.[1]).updates.kind).toBe('git')
+  })
+})
+
+describe('empty --kind', () => {
+  it('repo add rejects an empty --kind before calling the runtime', async () => {
+    const client = createClient()
+    const flags = new Map<string, string | boolean>([
+      ['path', '/srv/repo'],
+      ['kind', '']
+    ])
+
+    await expect(
+      REPO_HANDLERS['repo add']!({ flags, client, cwd: CWD, json: true })
+    ).rejects.toThrow('--kind must be git or folder')
+    expect(client.call).not.toHaveBeenCalled()
+  })
+
+  it.each(COMMANDS)('%s rejects an empty --kind before calling the runtime', async (command) => {
+    const client = createClient()
+    const flags = new Map<string, string | boolean>([
+      ['path', '/srv/repo'],
+      ['host', 'box'],
+      ['kind', ''],
+      command === 'project setup-update' ? ['setup', 's1'] : ['project', 'p1']
+    ])
+
+    await expect(
+      PROJECT_HANDLERS[command]!({ flags, client, cwd: CWD, json: true })
+    ).rejects.toThrow('--kind must be git or folder')
+    expect(client.call).not.toHaveBeenCalled()
   })
 })

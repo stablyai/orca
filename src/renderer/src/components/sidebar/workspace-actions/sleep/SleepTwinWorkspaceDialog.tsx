@@ -17,6 +17,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { runSleepWorktrees } from './sleep-worktree-flow'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { appStoreActions } from '@/store/actions'
 
 function readStrings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((entry) => typeof entry === 'string') : []
@@ -27,7 +28,7 @@ const SleepTwinWorkspaceDialog = React.memo(function SleepTwinWorkspaceDialog() 
   useUiLanguageRevision()
   const activeModal = useAppStore((s) => s.activeModal)
   const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const isOpen = activeModal === 'confirm-sleep-twin'
   const worktreeIds = useMemo(() => readStrings(modalData.worktreeIds), [modalData.worktreeIds])
   const hostIds = useMemo(

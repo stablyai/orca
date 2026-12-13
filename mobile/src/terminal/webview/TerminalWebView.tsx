@@ -1,4 +1,4 @@
-import { useRef, useCallback, useState, forwardRef, useImperativeHandle } from 'react'
+import { useRef, useCallback, useEffect, useState, forwardRef, useImperativeHandle } from 'react'
 import { Platform, View } from 'react-native'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -19,6 +19,8 @@ type Props = TerminalWebViewProps
 export const TerminalWebView = forwardRef<TerminalWebViewHandle, Props>(
   function TerminalWebView(props, ref) {
     const t = useMobileTranslation()
+    const selectionCopyLabel = t('common.copy', 'Copy')
+    const selectionAllLabel = t('session.terminalSelection.selectAll', 'Select all')
     const webViewRef = useRef<WebView>(null)
     // Seed scale/style in page source before document startup; Android injected scripts may run too late.
     const [startFontStyle] = useState(() => props.fontStyle ?? DEFAULT_TERMINAL_FONT_STYLE)
@@ -27,9 +29,26 @@ export const TerminalWebView = forwardRef<TerminalWebViewHandle, Props>(
         textScale: props.textScale ?? 1,
         fontStyle: startFontStyle,
         shown: props.shownAtMount ?? true,
-        webgl: Platform.OS !== 'android'
+        webgl: Platform.OS !== 'android',
+        selectionLabels: { copy: selectionCopyLabel, selectAll: selectionAllLabel }
       })
     )
+    const appliedSelectionLabelsRef = useRef({
+      copy: selectionCopyLabel,
+      selectAll: selectionAllLabel
+    })
+    useEffect(() => {
+      if (
+        appliedSelectionLabelsRef.current.copy === selectionCopyLabel &&
+        appliedSelectionLabelsRef.current.selectAll === selectionAllLabel
+      ) {
+        return
+      }
+      appliedSelectionLabelsRef.current = { copy: selectionCopyLabel, selectAll: selectionAllLabel }
+      webViewRef.current?.injectJavaScript(
+        `(()=>{var c=document.getElementById('sel-menu-copy');if(c)c.textContent=${JSON.stringify(selectionCopyLabel)};var a=document.getElementById('sel-menu-all');if(a)a.textContent=${JSON.stringify(selectionAllLabel)};})();true;`
+      )
+    }, [selectionCopyLabel, selectionAllLabel])
     // No asset server here: each bundled font travels once per document load on the first command that needs it.
     const fontsInDocumentRef = useRef<Set<TerminalFontId>>(new Set([startFontStyle.font]))
 
