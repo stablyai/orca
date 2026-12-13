@@ -20,6 +20,7 @@ import { FolderParentLineagePersistence } from './workspace-lineage/folder-paren
 import { WorktreeIdentityAdoption } from './workspace-lineage/worktree-identity-adoption'
 import { ProjectCollectionOperations } from './project-catalog/project-collection-operations'
 import { AutomationPersistence } from './automation-state/automation-persistence'
+import { PipelinePersistence } from './pipeline-state/pipeline-persistence'
 import { MobileTabSelectionPersistence } from './profile-preferences/mobile-tab-selection-persistence'
 import { BotPersistence } from './bot-state/bot-persistence'
 import { RemoteLayoutSnapshotPersistence } from '../../remote-layout-snapshot/remote-layout-snapshot-persistence'
@@ -46,6 +47,7 @@ export type StoreDomainOperations = WriteSchedulingOperations &
   PairedPortForwardPersistence &
   SparsePresetPersistence &
   AutomationPersistence &
+  PipelinePersistence &
   MetadataLineageOperations &
   CrossStoreLineagePersistence &
   FolderParentLineagePersistence &
@@ -82,6 +84,7 @@ export type StoreDomains = {
   worktreeIdentityAdoption: WorktreeIdentityAdoption
   projects: ProjectCollectionOperations
   automations: AutomationPersistence
+  pipelines: PipelinePersistence
   mobileTabSelections: MobileTabSelectionPersistence
   bots: BotPersistence
   remoteLayoutSnapshots: RemoteLayoutSnapshotPersistence
@@ -110,6 +113,7 @@ export const STORE_DOMAIN_OPERATION_CLASSES = [
   PairedPortForwardPersistence,
   SparsePresetPersistence,
   AutomationPersistence,
+  PipelinePersistence,
   MetadataLineageOperations,
   CrossStoreLineagePersistence,
   FolderParentLineagePersistence,
@@ -159,6 +163,7 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
   const metadata = new MetadataLineageOperations(runtime, scheduling, sessions)
   const projects = new ProjectCollectionOperations(runtime, repos, scheduling, metadata)
   const automations = new AutomationPersistence(runtime, flushBarriers, preferences)
+  const pipelines = new PipelinePersistence(runtime)
   const mobileTabSelections = new MobileTabSelectionPersistence(runtime, scheduling)
   const remoteLayoutSnapshots = new RemoteLayoutSnapshotPersistence(runtime, scheduling)
   const sparsePresets = new SparsePresetPersistence(runtime, scheduling)
@@ -193,6 +198,7 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
     worktreeIdentityAdoption: new WorktreeIdentityAdoption(runtime, metadata),
     projects,
     automations,
+    pipelines,
     mobileTabSelections,
     bots: new BotPersistence(runtime, scheduling),
     remoteLayoutSnapshots,

@@ -59,6 +59,13 @@ export function validateFederatedWorkerStartPlacement(
   params: WorkerStartInput,
   createsWorktree: boolean
 ): void {
+  if (params.skill || params.account) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      'This legacy federation path cannot honor --skill or --account. Update both hosts to orchestration v3 worker ownership. No effects were applied.',
+      { effectsApplied: false }
+    )
+  }
   if (createsWorktree && !params.repo) {
     throw new OrchestrationError(
       'invalid_argument',

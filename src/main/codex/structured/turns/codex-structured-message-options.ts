@@ -139,9 +139,12 @@ export function turnInputFor(
       input.push({ type: 'image', url: block.url })
     }
   }
-  // Unknown skill paths suppress plain $name resolution, so send only loaded files when known.
-  for (const skill of pickedSkillsInText(text, body.skills ?? [])) {
-    if (host.skillReport?.hasSkillPath(skill.path) !== false) {
+  // Worker tasks carry validated explicit skills; typed turns still require mentions and known paths.
+  const workerTask = body.from?.orchestration?.message === 'task'
+  for (const skill of workerTask
+    ? (body.skills ?? [])
+    : pickedSkillsInText(text, body.skills ?? [])) {
+    if (workerTask || host.skillReport?.hasSkillPath(skill.path) !== false) {
       input.push({ type: 'skill', name: skill.name, path: skill.path })
     }
   }

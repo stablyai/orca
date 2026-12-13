@@ -80,9 +80,7 @@ export function buildInheritedLocalPtyEnvironment(
   removeChromiumDisabledSessionBus(spawnEnv)
   removeInheritedNoColor(spawnEnv)
   stripInheritedAgentSessionEnv(spawnEnv, { launchEnv: explicitEnv, envToDelete })
-  for (const key of envToDelete) {
-    delete spawnEnv[key]
-  }
+  deleteSpawnEnvironmentKeys(spawnEnv, envToDelete)
   if (explicitEnv?.TERM) {
     spawnEnv.TERM = explicitEnv.TERM
   }
@@ -103,10 +101,19 @@ export function enforceLocalPtySpawnEnvironmentOverrides(
     launchEnv: spawn.env,
     envToDelete: spawn.envToDelete
   })
-  for (const key of spawn.envToDelete ?? []) {
-    delete finalEnv[key]
-  }
+  deleteSpawnEnvironmentKeys(finalEnv, spawn.envToDelete ?? [])
   if (spawn.env?.TERM) {
     finalEnv.TERM = spawn.env.TERM
+  }
+}
+
+function deleteSpawnEnvironmentKeys(env: Record<string, string>, keys: readonly string[]): void {
+  const denied = new Set(
+    keys.map((key) => (process.platform === 'win32' ? key.toUpperCase() : key))
+  )
+  for (const key of Object.keys(env)) {
+    if (denied.has(process.platform === 'win32' ? key.toUpperCase() : key)) {
+      delete env[key]
+    }
   }
 }

@@ -7,6 +7,7 @@ import { isAiVaultTitleAgent } from '../../../../shared/ai-vault/contracts/ai-va
 import { resolveLocalAiVaultSessionTitles } from '../../../ai-vault/session-titles/session-title-resolver'
 import type { StructuredAgentSessionResumeSource } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { StructuredAgentCliSourceEvidence } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type {
   AgentSessionProviderHandle,
   StructuredAgentId
@@ -31,6 +32,7 @@ import {
 } from './structured-agent-session-adoption-transcript'
 
 export type StructuredAgentSessionCreateIntentInput = {
+  accountHome?: AgentSessionAccountHome
   envelope: { sessionId: string; clientOperationId: string }
   worktree: string
   agent: StructuredAgentId

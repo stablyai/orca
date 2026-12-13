@@ -11,6 +11,20 @@ import {
 import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
 
 describe('Claude chat resume on a desktop-managed WSL host', () => {
+  it('isolates an explicitly pinned account from inherited credentials and the selected account pointer', async () => {
+    const env = {
+      CLAUDE_CONFIG_DIR: '/accounts/selected',
+      CLAUDE_CODE_OAUTH_TOKEN: 'other-account-token',
+      ORCA_CLAUDE_PROFILE_POINTER: '/accounts/selected-pointer'
+    }
+    expect(
+      await prepareClaudeLaunchAccount(undefined, env, '/accounts/worker', false, 'worker')
+    ).toEqual({ route: 'managed', accountId: 'worker', home: '/accounts/worker' })
+    expect(env).toEqual({
+      CLAUDE_CONFIG_DIR: '/accounts/worker',
+      ORCA_CLAUDE_INJECTED_CONFIG_DIR: '/accounts/worker'
+    })
+  })
   const savedHome = '/home/wsl/.local/share/orca/claude-profiles/previous/home'
   const managedHome = '/home/wsl/.local/share/orca/claude-profiles/selected/home'
   const systemHome = join(homedir(), '.claude')

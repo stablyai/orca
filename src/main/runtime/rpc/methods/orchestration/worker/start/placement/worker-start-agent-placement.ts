@@ -1,3 +1,4 @@
+import { residualWorkerEffects } from '../readiness/worker-setup-gate'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 /** Use the shared executor for new workers; structured worktrees omit startup agent, then resolve host support before chat creation.
  * Keep worker lineage/effects and background presentation in factories; caller passes the pre-decided mode.
@@ -24,6 +25,7 @@ import {
 } from '../launch/worker-launch-preferences'
 import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
 import { resolveWorkerPlacementStartupPrompt } from '../launch/windows-worker-startup-prompt'
+import type { WorkerStartResources } from '../launch/worker-start-resources'
 
 /** Name only the two required fields so untyped worktree accessors cannot introduce any into unions. */
 type PlacedWorktree = { id: string; repoId: string }
@@ -68,6 +70,8 @@ type WorkerAgentPlacementArgs = {
     receipt: OrchestrationWorkerLaunchReceipt
   }
   effects: WorkerEffect[]
+  resources: WorkerStartResources
+  onSetup?: (setup: WorkerSetupReceipt) => void
   /** Attributes a throw to the step that was running, the way the caller's own stages do. */
   onStage: (stage: string) => void
   /** A follow-up continuing a worker; a closed one is brought back in place of a launch. */
@@ -154,6 +158,7 @@ async function launchWorkerAgent(
       runtime: args.runtime,
       intent: {
         agent,
+        accountEnv: args.mode.mode === 'terminal' ? args.resources.accountEnv : undefined,
         // The worker's own factory builds the create from the dispatch, so the target carries none.
         target: existing
           ? { kind: 'existing', worktree: existing.id }
@@ -179,6 +184,11 @@ async function launchWorkerAgent(
           })
         },
         createWorktree: async ({ startupAgent, promisedAgentChat, onWorkspaceCreated }) => {
+          if (startupAgent && (args.resources.skill || args.resources.pendingSkill)) {
+            throw new Error(
+              'This host cannot attach --skill to a terminal worker. Use Chat mode on the executing host.'
+            )
+          }
           created = await createWorkerWorktree({
             runtime: args.runtime,
             db: args.db,
@@ -191,6 +201,7 @@ async function launchWorkerAgent(
             },
             params: args.params,
             agent,
+            accountEnv: args.resources.accountEnv,
             // The executor withholds the startup agent exactly when the worker is to be a session.
             withAgentTerminal: startupAgent !== undefined,
             promisedAgentChat,
@@ -200,6 +211,7 @@ async function launchWorkerAgent(
             ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
             effects: args.effects
           })
+          args.onSetup?.(created.setupReceipt)
           return {
             worktreeId: created.worktree.id,
             startupTerminalHandle: created.terminalHandle,
@@ -221,6 +233,12 @@ async function launchWorkerAgent(
       )
     })
   } catch (error) {
+    args.db.recordWorkerStage({
+      dispatchId: args.dispatchId,
+      stage: args.db.getWorkerDispatch(args.dispatchId)!.stage,
+      effects: args.effects,
+      residualResources: residualWorkerEffects(args.effects)
+    })
     // The caller only sees a returned placement, so a session made before this throw is ours.
     await tearDownFailedWorkerStart({
       runtime: args.runtime,

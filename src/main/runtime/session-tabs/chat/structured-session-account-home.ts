@@ -11,6 +11,7 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { getCompatibleSelectedCodexHomePath } from '../../../ipc/pty/host-env/codex-home'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import * as workerAccount from '../../orchestration/terminal-authority/structured-sessions/worker-session-account-pin'
 
 export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionCliWriterHost {
   // Single-flight and memoized per host Codex selection so concurrent/repeated non-Codex spawns prepare once.
@@ -33,8 +34,12 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     agent: StructuredAgentId,
     worktree: string,
     purpose: 'launch' | 'read' | 'identity' | 'catalog',
-    hostLaunchDirectory?: string
+    hostLaunchDirectory?: string,
+    pinnedHome?: AgentSessionAccountHome
   ) {
+    if (pinnedHome) {
+      return async () => pinnedHome
+    }
     const registration = structuredAgentRuntimeMetadata(agent)
     if (!registration) {
       return null
@@ -79,6 +84,14 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     purpose: 'read' | 'identity' = 'read'
   ): Promise<AgentSessionAccountHome | null> {
     const { provider, location } = record
+    const pinned = workerAccount.workerSessionPinnedAccountHome(
+      record,
+      this.getOrchestrationDbIfAvailable(),
+      this.requireStore().getSettings()
+    )
+    if (pinned) {
+      return pinned
+    }
     const metadata = structuredAgentRuntimeMetadata(provider)
     // A chat with no conversation yet starts wherever the selection now points (its catalog read).
     const beforeFirstTurn =
@@ -125,6 +138,21 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     launchDirectory: string
   ): Promise<AgentSessionAccountHome | null> {
     const { provider, location } = record
+    const pinned = workerAccount.workerSessionPinnedAccountHome(
+      record,
+      this.getOrchestrationDbIfAvailable(),
+      this.requireStore().getSettings()
+    )
+    if (pinned) {
+      await workerAccount.preparePinnedWorkerWorkspaceTrust(provider, pinned.path, {
+        workspacePath: launchDirectory,
+        launchEnv: this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings()),
+        wslDistro: null,
+        settings: this.requireStore().getSettings(),
+        repoDecision: structuredChatWorkspaceTrustDecision(location, this.requireStore())
+      })
+      return pinned
+    }
     if (!structuredAgentRuntimeMetadata(provider)?.launchFollowsSelection?.()) {
       return null
     }

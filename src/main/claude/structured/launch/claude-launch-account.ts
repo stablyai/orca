@@ -3,7 +3,10 @@ import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifec
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { applyClaudeEnvPatch } from '../../../claude-accounts/runtime-auth/environment'
 import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-session/environment/structured-agent-account-home'
-import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import {
+  CLAUDE_PROFILE_POINTER_ENV,
+  CLAUDE_INJECTED_CONFIG_DIR_ENV
+} from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
@@ -25,8 +28,19 @@ export async function prepareClaudeLaunchAccount(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
   recordHome: string,
-  followDesktopSelection = false
+  followDesktopSelection = false,
+  pinnedAccountId?: string
 ): Promise<ClaudeAccountRecipe> {
+  if (pinnedAccountId) {
+    const home = router ? await router.prepareAccount(pinnedAccountId) : recordHome
+    applyClaudeEnvPatch(
+      env,
+      { CLAUDE_CONFIG_DIR: home, [CLAUDE_INJECTED_CONFIG_DIR_ENV]: home },
+      { stripAuthEnv: true }
+    )
+    delete env[CLAUDE_PROFILE_POINTER_ENV]
+    return { route: 'managed', accountId: pinnedAccountId, home }
+  }
   if (!router) {
     const home = followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
     return { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
