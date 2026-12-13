@@ -108,10 +108,16 @@ export function buildMirroredTerminalTabs(
       chooseRemoteTerminalLayout(surfaces, ptyIdsByLeafId, existingLayout, requestedActiveLeafId)
     ).snapshot
     const layoutPtyEntries = Object.entries(layout.ptyIdsByLeafId ?? {})
+    // A pane the host marks slept keeps its binding as the wake hint, but its old terminal is no longer live.
+    const sleptPtyIds = new Set(
+      surfaces
+        .filter((surface) => surface.status === 'pending-handle' && surface.agentStatus?.paneSleep)
+        .map((surface) => ptyIdsByLeafId[surface.leafId])
+    )
     // Wake bindings survive Sleep; only ready surfaces or already-live bindings count as activity.
     const livePtyIds = new Set([
       ...Object.values(freshPtyIdsByLeafId),
-      ...(existingLivePtyIdsByTabId[localTabId] ?? [])
+      ...(existingLivePtyIdsByTabId[localTabId] ?? []).filter((ptyId) => !sleptPtyIds.has(ptyId))
     ])
     const ptyIds = layoutPtyEntries
       .map(([, ptyId]) => ptyId)

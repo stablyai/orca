@@ -45,4 +45,40 @@ describe('frameRowLiveBindingsPatch', () => {
     ])
     expect(patch.ptyIdsByTabId).toEqual({ held: ['pty-window'], free: ['pty-free'] })
   })
+
+  it('drops a slept pane from the live record but keeps its layout binding as the wake hint', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same minimal layout, with the server's sleeping mark.
+    const sleptCache = {
+      ws: {
+        ...cache.ws,
+        tabs: [
+          {
+            ...cache.ws!.tabs[1]!,
+            terminal: {
+              root: { type: 'leaf', leafId: 'leaf-free' },
+              panes: [{ leafId: 'leaf-free', ptyId: 'pty-free', status: 'sleeping' }]
+            }
+          }
+        ]
+      }
+    } as unknown as WorkspaceLayoutCache
+    const layouts = {
+      free: {
+        root: null,
+        activeLeafId: null,
+        expandedLeafId: null,
+        ptyIdsByLeafId: { 'leaf-free': 'pty-free' }
+      }
+    }
+    const state = {
+      tabsByWorktree: { ws: [{ ...row('free'), ptyId: 'pty-free' }] },
+      ptyIdsByTabId: { free: ['pty-free'] },
+      terminalLayoutsByTabId: layouts
+    }
+    const patch = frameRowLiveBindingsPatch(state, sleptCache, ['ws'])
+
+    expect(patch.ptyIdsByTabId).toEqual({ free: [] })
+    expect(patch.tabsByWorktree).toBeUndefined()
+    expect(patch).not.toHaveProperty('terminalLayoutsByTabId')
+  })
 })

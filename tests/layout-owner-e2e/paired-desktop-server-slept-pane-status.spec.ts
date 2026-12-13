@@ -6,6 +6,9 @@
  *
  * Then, with the switch on and off: showing a slept server pane and typing into it wakes its terminal,
  * and the keys typed during the wake reach the woken terminal once, in order.
+ *
+ * A pane slept by another client stops counting as a live terminal on the desktop, so the workspace
+ * dims and Hide sleeping drops its row; waking the pane brings the row back.
  */
 import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/orca-app'
@@ -88,6 +91,36 @@ async function sleepOnServer(host: HeadlessPairedRuntimeHost, worktreeId: string
   }).toPass({ timeout: 30_000 })
 }
 
+/** The desktop's live terminals for the workspace: what its sleeping read counts. */
+function liveTerminalCount(page: Page, worktreeId: string): Promise<number> {
+  return page.evaluate((id) => {
+    const state = window.__store!.getState()
+    return (state.tabsByWorktree[id] ?? []).reduce(
+      (count, tab) => count + (state.ptyIdsByTabId[tab.id]?.length ?? 0),
+      0
+    )
+  }, worktreeId)
+}
+
+/** The server's live terminals for the workspace; null while it cannot yet read their liveness. */
+async function serverTerminalCount(
+  host: HeadlessPairedRuntimeHost,
+  worktreeId: string
+): Promise<number | null> {
+  try {
+    const listed = await host.client.call<{ totalCount: number }>('terminal.list', {
+      worktree: `id:${worktreeId}`,
+      requireFreshPtyLiveness: true
+    })
+    return listed.result.totalCount
+  } catch (error) {
+    if (String(error).includes('terminal_liveness_unavailable')) {
+      return null
+    }
+    throw error
+  }
+}
+
 function paneStart(page: Page, webTabId: string, leafId: string): Promise<string | null> {
   return page.evaluate(
     (key) => window.__store?.getState().terminalPaneStartsByPaneKey[key]?.status ?? null,
@@ -115,6 +148,83 @@ test.describe('a slept server pane', () => {
       await expect
         .poll(() => paneStart(client.page, webTabId, leafId), { timeout: 4_500, intervals: [100] })
         .toBe('sleeping')
+    } finally {
+      await client.dispose()
+      await host.dispose()
+    }
+  })
+
+  test('slept by another client, its workspace reads asleep until the pane wakes', async ({
+    testRepoPath
+  }, testInfo) => {
+    test.setTimeout(300_000)
+    const host = await launchHeadlessPairedRuntimeHost()
+    const client = await launchPairedElectronClient(host.offer, testInfo, 'slept-pane-sidebar')
+    const { page } = client
+    try {
+      const added = await host.client.call<{ repo: { id: string } }>('repo.add', {
+        path: testRepoPath,
+        kind: 'folder'
+      })
+      const worktreeId = await waitForWorktree(host, added.result.repo.id)
+      const slept = await createServerTerminal(host, worktreeId)
+      await showServerTab(page, client.environmentId, worktreeId, slept.webTabId)
+      // The desktop moves to another tab, so the slept pane has no attached view to report its exit.
+      const other = await createServerTerminal(host, worktreeId)
+      await showServerTab(page, client.environmentId, worktreeId, other.webTabId)
+      // The new-style card draws the sleeping dim; a folder workspace is the default-branch row,
+      // which Hide sleeping keeps unless told otherwise.
+      await page.evaluate(async () => {
+        const state = window.__store!.getState()
+        state.setAlwaysShowDefaultBranchWorkspace(false)
+        await state.updateSettings({ experimentalNewWorktreeCardStyle: true })
+      })
+      const row = page.locator(`[data-worktree-sidebar] [data-worktree-id="${worktreeId}"]`)
+      await expect.poll(() => liveTerminalCount(page, worktreeId), { timeout: 30_000 }).toBe(2)
+      await expect(row).toHaveCount(1)
+      await expect(row.locator('[data-worktree-sleeping-dim]')).toHaveCount(0)
+
+      await sleepOnServer(host, worktreeId)
+      await expect
+        .poll(() => serverTerminalCount(host, worktreeId), {
+          timeout: 30_000,
+          message: 'the server terminal never slept'
+        })
+        .toBe(0)
+      await expect
+        .poll(() => paneStart(page, slept.webTabId, slept.leafId), { timeout: 30_000 })
+        .toBe('sleeping')
+      await expect
+        .poll(() => liveTerminalCount(page, worktreeId), {
+          timeout: 30_000,
+          message: 'the desktop still counts the slept terminals as live'
+        })
+        .toBe(0)
+      await expect(row.locator('[data-worktree-sleeping-dim]')).toHaveCount(1, {
+        timeout: 30_000
+      })
+      await page.evaluate(() => window.__store!.getState().setShowSleepingWorkspaces(false))
+      await expect(row, 'Hide sleeping kept the slept workspace').toHaveCount(0, {
+        timeout: 30_000
+      })
+
+      await showServerTab(page, client.environmentId, worktreeId, slept.webTabId)
+      await focusActiveTerminalInput(page)
+      await page.keyboard.type("echo WOKE''_ROW")
+      await page.keyboard.press('Enter')
+      await expect
+        .poll(() => readPairedPaneContent(page, slept.webTabId), {
+          timeout: 60_000,
+          message: 'the slept pane never answered typed input'
+        })
+        .toContain('WOKE_ROW')
+      expect(await paneStart(page, slept.webTabId, slept.leafId)).not.toBe('sleeping')
+      await expect
+        .poll(async () => (await serverTerminalCount(host, worktreeId)) ?? 0)
+        .toBeGreaterThan(0)
+      await expect.poll(() => liveTerminalCount(page, worktreeId)).toBeGreaterThan(0)
+      await expect(row, 'the woken workspace never came back').toHaveCount(1, { timeout: 30_000 })
+      await expect(row.locator('[data-worktree-sleeping-dim]')).toHaveCount(0)
     } finally {
       await client.dispose()
       await host.dispose()

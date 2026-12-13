@@ -28,6 +28,30 @@ function livePanesByTabId(
   return live
 }
 
+/** Each tab's terminals the frames name as slept: the server stopped them, so none is live. */
+function sleptPtyIdsByTabId(
+  layout: WorkspaceLayoutCache[string],
+  layouts: RowBindingState['terminalLayoutsByTabId']
+): Map<string, Set<string>> {
+  const slept = new Map<string, Set<string>>()
+  for (const tab of layout.tabs) {
+    for (const pane of tab.terminal?.panes ?? []) {
+      if (pane.status !== 'sleeping') {
+        continue
+      }
+      const ids = slept.get(tab.entityId) ?? new Set<string>()
+      const boundPtyId = layouts[tab.entityId]?.ptyIdsByLeafId?.[pane.leafId]
+      for (const ptyId of [pane.ptyId, boundPtyId]) {
+        if (ptyId) {
+          ids.add(ptyId)
+        }
+      }
+      slept.set(tab.entityId, ids)
+    }
+  }
+  return slept
+}
+
 /** The rows and binding lists of `keys` as the frames bind them; empty when they already are. */
 export function frameRowLiveBindingsPatch(
   state: RowBindingState,
@@ -45,10 +69,23 @@ export function frameRowLiveBindingsPatch(
       continue
     }
     const live = livePanesByTabId(layout)
+    const slept = sleptPtyIdsByTabId(layout, state.terminalLayoutsByTabId)
     let nextRows: TerminalTab[] | null = null
     rows.forEach((row, index) => {
+      if (isHeld(key, row.id)) {
+        return
+      }
       const panes = live.get(row.id)
-      if (!panes || isHeld(key, row.id)) {
+      if (!panes) {
+        // The layout's leaf bindings stay as the wake hint; only the live record drops a slept terminal.
+        const sleptIds = slept.get(row.id)
+        const current = state.ptyIdsByTabId[row.id]
+        if (sleptIds && current?.some((id) => sleptIds.has(id))) {
+          ptyIdsByTabId.set(
+            row.id,
+            current.filter((id) => !sleptIds.has(id))
+          )
+        }
         return
       }
       const activeLeafId = state.terminalLayoutsByTabId[row.id]?.activeLeafId
