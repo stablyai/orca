@@ -20,10 +20,20 @@ export const sectionHeaderStylesSheet = themedStyleSheet((colors) => ({
     paddingTop: spacing.lg,
     paddingBottom: spacing.xs
   },
+  // 16 + 22 + 6 = 44 pt: exact 44 pt touch band with balanced 6 pt gap above the group card.
+  toggleBandProminent: { paddingBottom: spacing.xsm },
   label: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.xsm },
+  titleGroup: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: spacing.xsm,
+    flexShrink: 1,
+    minWidth: 0
+  },
   first: { paddingTop: spacing.xs },
   pressed: { opacity: 0.6 },
   title: { ...type.sectionHeader, color: colors.textSecondary, flexShrink: 1 },
+  titleProminent: { ...type.sectionHeaderProminent, color: colors.textPrimary },
   count: { ...type.footnote, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   spacer: { flex: 1 }
 }))

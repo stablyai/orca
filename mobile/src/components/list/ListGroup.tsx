@@ -91,9 +91,11 @@ type SectionHeaderProps = {
   first?: boolean
   /** Cut a long title in the middle, for a path whose end is the part that differs. */
   clipMiddle?: boolean
+  /** Enlarged 16 pt Semibold primary heading used for Bot Items groups. */
+  variant?: 'default' | 'prominent'
 }
 
-/** A section's label above a ListGroup: 13 pt in sentence case, lined up with the row text. */
+/** A section's label above a ListGroup: 13 pt by default, or 16 pt Semibold with variant="prominent". */
 export function SectionHeader({
   title,
   count,
@@ -104,21 +106,33 @@ export function SectionHeader({
   expanded,
   onToggle,
   first = false,
-  clipMiddle = false
+  clipMiddle = false,
+  variant = 'default'
 }: SectionHeaderProps) {
   const colors = useMobileColors()
   const sectionHeaderStyles = useThemedStyles(sectionHeaderStylesSheet)
+  const prominent = variant === 'prominent'
+  const titleStyle = prominent
+    ? [sectionHeaderStyles.title, sectionHeaderStyles.titleProminent]
+    : sectionHeaderStyles.title
+  const titleNode = clipMiddle ? (
+    <MiddleClippedText style={titleStyle}>{title}</MiddleClippedText>
+  ) : (
+    <Text style={titleStyle} numberOfLines={1}>
+      {title}
+    </Text>
+  )
   const label = (
     <>
       {icon}
-      {clipMiddle ? (
-        <MiddleClippedText style={sectionHeaderStyles.title}>{title}</MiddleClippedText>
+      {count !== undefined ? (
+        <View style={sectionHeaderStyles.titleGroup}>
+          {titleNode}
+          <Text style={sectionHeaderStyles.count}>{count}</Text>
+        </View>
       ) : (
-        <Text style={sectionHeaderStyles.title} numberOfLines={1}>
-          {title}
-        </Text>
+        titleNode
       )}
-      {count !== undefined ? <Text style={sectionHeaderStyles.count}>{count}</Text> : null}
       <View style={sectionHeaderStyles.spacer} />
       {typeof trailing === 'string' ? (
         <Text style={sectionHeaderStyles.title}>{trailing}</Text>
@@ -143,7 +157,11 @@ export function SectionHeader({
     )
   }
   // Toggle, action and chevron are siblings so a screen reader reaches the action; each fills the 44 pt band.
-  const band = [sectionHeaderStyles.toggleBand, first && sectionHeaderStyles.first]
+  const band = [
+    sectionHeaderStyles.toggleBand,
+    prominent && sectionHeaderStyles.toggleBandProminent,
+    first && sectionHeaderStyles.first
+  ]
   return (
     <View style={[sectionHeaderStyles.header, sectionHeaderStyles.toggleRow]}>
       <Pressable
