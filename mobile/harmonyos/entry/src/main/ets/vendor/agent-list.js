@@ -30,51 +30,68 @@ __export(orca_agent_list_entry_exports, {
 });
 module.exports = __toCommonJS(orca_agent_list_entry_exports);
 
-// src/shared/agent-status/presentation/agent-type-label.ts
-var WELL_KNOWN_LABELS = {
+// src/shared/agent-launch/catalog/tui-agent-display-names.ts
+var TUI_AGENT_DISPLAY_NAMES = {
   claude: "Claude",
+  "claude-agent-teams": "Claude Agent Teams",
   codebuddy: "CodeBuddy",
   openclaude: "OpenClaude",
   codex: "Codex",
-  qoder: "Qoder CLI",
-  qodercli: "Qoder CLI",
-  "qoder-cn": "Qoder CLI China",
-  qoderclicn: "Qoder CLI China",
-  gemini: "Gemini",
-  antigravity: "Antigravity",
-  amp: "Amp",
-  copilot: "GitHub Copilot",
-  opencode: "OpenCode",
-  opencode2: "OpenCode 2",
-  "mimo-code": "MiMo Code",
-  kilo: "Kilocode",
-  cline: "Cline",
-  "minimax-code": "MiniMax Code",
-  cursor: "Cursor",
-  aider: "Aider",
-  pi: "Pi",
-  omp: "OMP",
-  "prime-agent": "Prime Agent",
-  droid: "Droid",
-  "command-code": "Command Code",
-  grok: "Grok",
-  hermes: "Hermes",
-  goose: "Goose",
   devin: "Devin",
   ante: "Ante",
   trae: "Trae",
-  kimi: "Kimi",
   muse: "Muse",
-  zcode: "ZCode",
   dsh: "DeepSeek Harness",
-  dsb: "DeepSeek Build",
   reasonix: "Reasonix",
-  jcode: "Jcode",
-  kiro: "Kiro"
+  zcode: "ZCode",
+  autohand: "Autohand Code",
+  opencode: "OpenCode",
+  opencode2: "OpenCode 2",
+  "mimo-code": "MiMo Code",
+  "minimax-code": "MiniMax Code",
+  pi: "Pi",
+  omp: "OMP",
+  "prime-agent": "Prime Agent",
+  qoder: "Qoder CLI",
+  "qoder-cn": "Qoder CLI China",
+  gemini: "Gemini",
+  antigravity: "Antigravity",
+  aider: "Aider",
+  goose: "Goose",
+  amp: "Amp",
+  kilo: "Kilocode",
+  kiro: "Kiro",
+  crush: "Charm",
+  aug: "Auggie",
+  cline: "Cline",
+  codebuff: "Codebuff",
+  freebuff: "Freebuff",
+  "command-code": "Command Code",
+  continue: "Continue",
+  cursor: "Cursor",
+  droid: "Droid",
+  kimi: "Kimi",
+  "mistral-vibe": "Mistral Vibe",
+  "qwen-code": "Qwen Code",
+  rovo: "Rovo Dev",
+  hermes: "Hermes",
+  openclaw: "OpenClaw",
+  copilot: "GitHub Copilot",
+  grok: "Grok",
+  jcode: "Jcode"
 };
-function formatAgentTypeLabel(agentType) {
+var ALL_TUI_AGENTS = Object.keys(TUI_AGENT_DISPLAY_NAMES);
+
+// src/shared/agent-status/presentation/agent-type-label.ts
+var WELL_KNOWN_LABELS = {
+  ...TUI_AGENT_DISPLAY_NAMES,
+  qodercli: "Qoder CLI",
+  qoderclicn: "Qoder CLI China",
+  dsb: "DeepSeek Build"
+};
+function formatAgentTypeLabel(agentType, fallbackLabel = "Agent") {
   if (!agentType || agentType === "unknown") {
-    return "Agent";
+    return fallbackLabel;
   }
   return Object.hasOwn(WELL_KNOWN_LABELS, agentType) ? WELL_KNOWN_LABELS[agentType] : agentType;
 }
@@ -294,6 +311,10 @@ function getOrcaDispatchTaskPreview(prompt) {
 
 // src/shared/native-chat/input/questions/codex-async-question-input.ts
 var CODEX_ASYNC_QUESTION_TOOL = "request_user_input_async";
+
+// src/shared/native-chat/tools/native-chat-begin-patch.ts
+var FILE_HEADER = /^\*\*\* (Add|Update|Delete) File: (.+)$/;
+var FIRST_FILE_HEADER = new RegExp(FILE_HEADER.source, "m");
 
 // src/shared/native-chat/tools/native-chat-tool-activity.ts
 var COMMAND_TOOL_NAMES = /* @__PURE__ */ new Set([
@@ -727,20 +748,27 @@ function listedAgentVerdict(agent) {
 function agentListRowKey(hostId, paneKey) {
   return `${hostId}:${paneKey}`;
 }
+function agentExecutionHostId(entry) {
+  const host = entry.executionHost;
+  if (typeof host === "string") {
+    return host || void 0;
+  }
+  return typeof host === "object" && host !== null && "id" in host && typeof host.id === "string" ? host.id : void 0;
+}
+var fromRelayedCatalog = (entry) => typeof entry.executionHost === "object";
 function hostAgents(input, hostId) {
   const info = input.worktreeInfo[hostId];
   const connected = input.hostStates[hostId] === "connected";
   const liveAgents = connected && !info?.catalogUnavailable ? info?.agents : void 0;
   const live = liveAgents !== void 0;
   const rowKey = (server, paneKey) => agentListRowKey(hostId, server ? `${server}:${paneKey}` : paneKey);
+  const keyOf = (entry) => rowKey(agentExecutionHostId(entry), entry.agent.paneKey);
   const pending = (key) => input.pendingActivity?.[key];
   const entries = (liveAgents ?? info?.lastSeenAgents ?? info?.agents ?? []).filter((entry) => {
-    const change = pending(rowKey(entry.executionHost?.id, entry.agent.paneKey));
+    const change = pending(keyOf(entry));
     return entry.agent.activity?.listed !== false && !(change && "cleared" in change);
   });
-  const entryByKey = new Map(
-    entries.map((entry) => [rowKey(entry.executionHost?.id, entry.agent.paneKey), entry])
-  );
+  const entryByKey = new Map(entries.map((entry) => [keyOf(entry), entry]));
   const toRow = (node, depth, server) => {
     const key = rowKey(server, node.row.paneKey);
     const entry = entryByKey.get(key);
@@ -749,7 +777,7 @@ function hostAgents(input, hostId) {
     }
     const { agent } = entry;
     const verdict = listedAgentVerdict(agent);
-    const liveVerdict = live && !server ? verdict : void 0;
+    const liveVerdict = live && !fromRelayedCatalog(entry) ? verdict : void 0;
     const change = pending(key);
     const title = verdict?.title.trim() || agentListTitle(agent);
     return {
@@ -775,7 +803,7 @@ function hostAgents(input, hostId) {
   };
   const byServer = /* @__PURE__ */ new Map();
   for (const entry of entries) {
-    const server = entry.executionHost?.id;
+    const server = agentExecutionHostId(entry);
     const group = byServer.get(server);
     if (group) {
       group.push(entry);

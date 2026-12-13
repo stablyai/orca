@@ -20,7 +20,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 var orca_terminal_shortcuts_entry_exports = {};
 __export(orca_terminal_shortcuts_entry_exports, {
   TERMINAL_SHORTCUT_SPECIAL_KEYS: () => TERMINAL_SHORTCUT_SPECIAL_KEY_DEFINITIONS,
-  buildTerminalShortcutKey: () => buildTerminalShortcutKey,
+  buildSavedTerminalShortcutKey: () => buildSavedTerminalShortcutKey,
   describeBuiltInShortcut: () => describeBuiltInShortcut,
   normalizeShortcutKeyInput: () => normalizeShortcutKeyInput,
   terminalAccessoryLayout: () => terminalAccessoryLayout
@@ -276,6 +276,19 @@ function buildTerminalShortcutKey(binding) {
     bytes,
     accessibilityLabel: label.replaceAll("+", " ")
   };
+}
+function buildSavedTerminalShortcutKey(binding) {
+  const key = normalizeShortcutKey(binding.key);
+  if (!key || !sendsOwnBytes(key, normalizeModifiers(binding.modifiers))) {
+    return null;
+  }
+  return buildTerminalShortcutKey(binding);
+}
+function sendsOwnBytes(key, modifiers) {
+  if (key !== "tab" && key !== "enter") {
+    return true;
+  }
+  return modifiers.length <= 1 && !(key === "tab" && modifiers.includes("ctrl"));
 }
 function normalizeShortcutKeyInput(value) {
   const chars = Array.from(value);
