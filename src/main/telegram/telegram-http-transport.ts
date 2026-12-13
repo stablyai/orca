@@ -1,5 +1,5 @@
 // Low-level HTTPS JSON, multipart upload, and file download transport for Telegram Bot API.
-import { fetchWithNodeEnvProxy } from '../network/node-env-proxy-fetch'
+import { mainSessionFetch } from '../network/main-session-fetch'
 import {
   TelegramApiError,
   redactTelegramTokenFromText,
@@ -94,7 +94,7 @@ export class TelegramHttpTransport {
   }) {
     this.token = options.token.trim()
     this.baseUrl = resolveTelegramApiBaseUrl(options.apiBaseUrl)
-    this.fetchFn = options.fetchFn ?? fetchWithNodeEnvProxy
+    this.fetchFn = options.fetchFn ?? mainSessionFetch
     this.defaultTimeoutMs = options.requestTimeoutMs ?? DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS
   }
 

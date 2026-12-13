@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
+import { notifyCookieRefreshSourcesChanged } from '@/lib/browser/cookies/browser-cookie-refresh-events'
 import { useAppStore } from '@/store/index'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type {
@@ -134,6 +135,7 @@ export async function runBrowserDataImport(args: {
         .getState()
         .fetchBrowserSessionProfiles()
         .catch(() => {})
+      notifyCookieRefreshSourcesChanged()
     }
   }
   if (response.categories.history) {

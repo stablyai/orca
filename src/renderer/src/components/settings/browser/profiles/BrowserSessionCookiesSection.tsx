@@ -15,7 +15,8 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { translateSearchKeyword } from '../../search/settings-search-keywords'
+import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
+import { useIsCookieRefreshActive } from '../../../browser-pane/assemble-chrome/profile-routing/use-browser-cookie-refresh'
 
 type BrowserSessionCookiesSectionProps = {
   defaultProfile: BrowserSessionProfile | undefined
@@ -85,6 +86,10 @@ export function BrowserSessionCookiesSection({
       activeProfileId
     )
   )
+  const activeProfileRefreshing = useIsCookieRefreshActive({
+    profileId: activeProfileId,
+    destinationRoute: importDestinationRoute
+  })
   return (
     <SearchableSetting
       id="browser-session-cookies"
@@ -93,35 +98,7 @@ export function BrowserSessionCookiesSection({
         'auto.components.settings.BrowserPane.aa1074bfe9',
         'Manage browser profiles and import cookies from Chrome, Edge, Comet, or other browsers.'
       )}
-      keywords={[
-        ...translateSearchKeyword(
-          'auto.components.settings.browser.search.8a489aab8d',
-          'google',
-          undefined,
-          t
-        ),
-        ...translateSearchKeyword(
-          'browser.googleCookieClear.signInKeyword',
-          'sign-in',
-          undefined,
-          t
-        ),
-        ...translateSearchKeyword(
-          'browser.signInImport.settingLabel',
-          'Suggest importing logins on sign-in pages',
-          undefined,
-          t
-        ),
-        'cookies',
-        'session',
-        'import',
-        'auth',
-        'login',
-        'chrome',
-        'edge',
-        'arc',
-        'profile'
-      ]}
+      keywords={getBrowserPaneSettingKeywords('sessionCookies')}
       className="space-y-3 py-3"
     >
       <div className="flex items-center justify-between gap-3">
@@ -198,6 +175,7 @@ export function BrowserSessionCookiesSection({
           onSelect={onSelectDefaultProfile}
           sshRoute={sshRoute}
           destinationRoute={importDestinationRoute}
+          clearingCookies={activeProfileId === 'default' && profileCookieClear.busy}
         />
         {nonDefaultProfiles.map((profile) => (
           <BrowserProfileRow
@@ -209,6 +187,7 @@ export function BrowserSessionCookiesSection({
             onSelect={() => onSelectProfile(profile.id)}
             sshRoute={sshRoute}
             destinationRoute={importDestinationRoute}
+            clearingCookies={activeProfileId === profile.id && profileCookieClear.busy}
           />
         ))}
       </div>
@@ -247,7 +226,9 @@ export function BrowserSessionCookiesSection({
           variant="destructive"
           size="xs"
           className="shrink-0"
-          disabled={!profileCookieClear.available || profileCookieClear.busy}
+          disabled={
+            !profileCookieClear.available || profileCookieClear.busy || activeProfileRefreshing
+          }
           onClick={() => void profileCookieClear.onClick()}
         >
           {t('browser.profileCookieClear.action', 'Clear cookies…')}

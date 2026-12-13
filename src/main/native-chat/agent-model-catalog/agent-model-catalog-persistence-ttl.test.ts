@@ -761,6 +761,32 @@ it.each(['opencode', 'opencode2', 'codex'])(
   }
 )
 
+it('keeps an expired codex entry unchanged while its re-list reports incomplete progress', async () => {
+  let now = 1_000_000
+  const store = new AgentModelCatalogStore({ now: () => now })
+  store.observeInputs('workspace', 'same-config')
+  const listing = (ids: readonly string[], complete: boolean) => ({
+    origin: 'probe' as const,
+    models: models(ids),
+    complete
+  })
+  await store.refresh('workspace', 'codex', async () => listing(['model-a'], true))
+  now += 15 * 60_000
+  const before = store.get('workspace')
+  expect(store.probeDue('workspace')).toBe(true)
+
+  let during: ReturnType<AgentModelCatalogStore['get']> = null
+  await store.refresh('workspace', 'codex', async (_targets, _owner, publish) => {
+    publish?.(listing(['model-a', 'model-new'], false), true)
+    during = store.get('workspace')
+    return listing(['model-a', 'model-new'], true)
+  })
+
+  // A changed entry would wake picker reads waiting for the new list before it exists.
+  expect(during).toBe(before)
+  expect(store.get('workspace')?.models.map((model) => model.id)).toEqual(['model-a', 'model-new'])
+})
+
 it('close saves a catalog still waiting for its delayed write', async () => {
   const dir = await createTempStateDir()
   const store = new AgentModelCatalogStore()

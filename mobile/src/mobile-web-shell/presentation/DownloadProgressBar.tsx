@@ -54,7 +54,7 @@ export function DownloadProgressBar({
   const styles = useThemedStyles(stylesSheet)
   const [fill] = useState(() => new Animated.Value(feed.current()))
   // Default unread motion preference to allowed; read via ref so its delayed commit cannot resubscribe mid-download.
-  const reducedMotion = useReduceMotion() === true
+  const reducedMotion = useReduceMotion()
   const reducedMotionRef = useRef(reducedMotion)
   useEffect(() => {
     reducedMotionRef.current = reducedMotion

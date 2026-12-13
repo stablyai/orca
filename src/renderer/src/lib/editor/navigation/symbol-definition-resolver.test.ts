@@ -167,9 +167,10 @@ describe('import-path-resolver', () => {
       importedName: 'realFn'
     })
 
-    // Multi-line parenthesized Python relative import with inline comment and alias.
+    // Multi-line parenthesized Python relative import with comment after earlier item + alias.
     const pyMultiLine = [
       'from ..core.helpers import (',
+      '    first,  # comment before next line',
       '    build_index as make_idx,  # alias',
       ')'
     ].join('\n')
@@ -177,6 +178,163 @@ describe('import-path-resolver', () => {
       specifier: '..core.helpers',
       importedName: 'build_index'
     })
+
+    // Suffix-specific TypeScript ESM swaps (.mjs -> .mts, .cjs -> .cts) and file-before-dir order.
+    expect(buildRelativeImportCandidates('src/a.ts', './codec.mjs', 'ecmascript')).toEqual([
+      'src/codec.mjs',
+      'src/codec.mts',
+      'src/codec.d.mts'
+    ])
+    expect(buildRelativeImportCandidates('src/a.ts', './codec.cjs', 'ecmascript')).toEqual([
+      'src/codec.cjs',
+      'src/codec.cts',
+      'src/codec.d.cts'
+    ])
+    const widgetCandidates = buildRelativeImportCandidates('src/a.ts', './widgets', 'ecmascript')
+    expect(widgetCandidates.indexOf('src/widgets/index.ts')).toBeLessThan(
+      widgetCandidates.indexOf('src/widgets')
+    )
+
+    // Bounded linear scan: 5,000 repeated `import ` tokens must return null immediately.
+    const longComment = `// ${'import '.repeat(5000)}`
+    expect(extractImportSpecifierAtColumn(longComment, 100, 'ecmascript')).toBeNull()
+  })
+})
+
+describe('destructured bindings, default imports, shadowing, and cache safety', () => {
+  beforeEach(() => {
+    clearDefinitionResolutionCache()
+  })
+
+  it('captures destructured TypeScript bindings without capturing object keys', async () => {
+    const source = [
+      'const obj = { key: 1, value: 2 }',
+      'const { value } = obj',
+      'const { key: renamed } = obj',
+      'const [firstItem] = [1]'
+    ].join('\n')
+    expect((await findDefinitionsInText('typescript', source, 'value')).map((s) => s.line)).toEqual(
+      [2]
+    )
+    expect(
+      (await findDefinitionsInText('typescript', source, 'renamed')).map((s) => s.line)
+    ).toEqual([3])
+    expect((await findDefinitionsInText('typescript', source, 'key')).map((s) => s.line)).toEqual(
+      []
+    )
+    expect(
+      (await findDefinitionsInText('typescript', source, 'firstItem')).map((s) => s.line)
+    ).toEqual([4])
+  })
+
+  it('resolves default imports to export default and prefers shadowing local bindings', async () => {
+    const host: DefinitionSearchHost = {
+      searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+      pathsExist: async (paths) => paths.map((p) => p.endsWith('/src/worker.ts')),
+      readFile: async () => ({ content: 'export default function start() {\n  return 1\n}\n' })
+    }
+
+    const defaultSource = `import run from './worker'\nrun()\n`
+    const defaultTargets = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/index.ts',
+        relativePath: 'src/index.ts',
+        languageId: 'typescript',
+        sourceText: defaultSource,
+        lineText: 'run()',
+        lineNumber: 2,
+        column: 2,
+        symbolName: 'run'
+      },
+      host
+    )
+    expect(defaultTargets[0]?.relativePath).toBe('src/worker.ts')
+    expect(defaultTargets[0]?.line).toBe(1)
+
+    const shadowedSource = [
+      `import { run } from './worker'`,
+      'function main() {',
+      '  const run = () => 1',
+      '  run()',
+      '}'
+    ].join('\n')
+    const shadowedTargets = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/shadow.ts',
+        relativePath: 'src/shadow.ts',
+        languageId: 'typescript',
+        sourceText: shadowedSource,
+        lineText: '  run()',
+        lineNumber: 4,
+        column: 4,
+        symbolName: 'run'
+      },
+      host
+    )
+    expect(shadowedTargets[0]?.relativePath).toBe('src/shadow.ts')
+    expect(shadowedTargets[0]?.line).toBe(3)
+  })
+
+  it('isolates cache by modelInstanceId, passes ripgrep filters, and skips caching failed reads', async () => {
+    let failReads = true
+    const searchFiles = vi.fn(async () => ({
+      files: [{ filePath: '/repo/src/target.ts', relativePath: 'src/target.ts', matches: [] }],
+      totalMatches: 1,
+      truncated: false
+    }))
+    const host: DefinitionSearchHost = {
+      searchFiles,
+      pathsExist: async (paths) => paths.map(() => false),
+      readFile: async () => {
+        if (failReads) {
+          throw new Error('transient read error')
+        }
+        return { content: 'export function targetSym() {}\n' }
+      }
+    }
+
+    const base = {
+      worktreePath: '/repo',
+      filePath: '/repo/src/caller.ts',
+      relativePath: 'src/caller.ts',
+      languageId: 'typescript',
+      sourceText: 'targetSym()\n',
+      lineText: 'targetSym()',
+      lineNumber: 1,
+      column: 2,
+      symbolName: 'targetSym',
+      contentVersion: 1
+    }
+
+    // Transient read failure returns empty without caching the miss.
+    expect(await resolveSymbolDefinitions({ ...base, modelInstanceId: 1 }, host)).toEqual([])
+    expect(searchFiles).toHaveBeenCalledWith(
+      expect.objectContaining({
+        includePattern: expect.stringContaining('*.ts'),
+        excludePattern: '/src/caller.ts'
+      }),
+      undefined
+    )
+
+    // Retry immediately succeeds once read recovers.
+    failReads = false
+    const recovered = await resolveSymbolDefinitions({ ...base, modelInstanceId: 1 }, host)
+    expect(recovered[0]?.relativePath).toBe('src/target.ts')
+
+    // Distinct modelInstanceId (e.g. diff original vs modified pane) does not share cache slot.
+    const original = await resolveSymbolDefinitions(
+      {
+        ...base,
+        modelInstanceId: 2,
+        sourceText: 'export function targetSym() {}\ntargetSym()\n',
+        lineNumber: 2
+      },
+      host
+    )
+    expect(original[0]?.relativePath).toBe('src/caller.ts')
+    expect(original[0]?.line).toBe(1)
   })
 })
 
@@ -330,5 +488,141 @@ describe('resolveSymbolDefinitions', () => {
 
     expect(results.map((r) => r.relativePath)).toEqual(['src/utils.ts', 'src/utils.test.ts'])
     expect(results[0]?.line).toBe(2)
+  })
+})
+
+describe('re-export declarations vs local imports', () => {
+  beforeEach(() => {
+    clearDefinitionResolutionCache()
+  })
+
+  const files: Record<string, string> = {
+    '/repo/src/live.ts': 'export function pay() {\n  return "live"\n}\n',
+    '/repo/src/old.ts': '// legacy\nexport function pay() {\n  return "old"\n}\n',
+    '/repo/src/types.ts': 'export interface Invoice {\n  id: string\n}\n',
+    '/repo/src/math.ts': [
+      'export const add = (a: number, b: number) => a + b',
+      'export const sum = (a: number, b: number) => add(a, b)'
+    ].join('\n'),
+    '/repo/src/widget.ts': 'const x = 1\nexport default function Widget() {\n  return x\n}\n'
+  }
+  const searchFiles = vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false }))
+  const host: DefinitionSearchHost = {
+    searchFiles,
+    pathsExist: async (paths) => paths.map((p) => p in files),
+    readFile: async (filePath) => (files[filePath] ? { content: files[filePath] } : null)
+  }
+  const resolveAt = (
+    sourceText: string,
+    lineNumber: number,
+    symbolName: string,
+    column?: number
+  ) => {
+    const lineText = sourceText.split('\n')[lineNumber - 1] ?? ''
+    return resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/index.ts',
+        relativePath: 'src/index.ts',
+        languageId: 'typescript',
+        sourceText,
+        lineText,
+        lineNumber,
+        column: column ?? lineText.lastIndexOf(symbolName) + 1,
+        symbolName
+      },
+      host
+    )
+  }
+
+  const payBarrel = [
+    `export { pay } from './old.js'`,
+    `import { pay } from './live.js'`,
+    'pay()'
+  ].join('\n')
+
+  it('binds the local name to the import, not an earlier re-export of the same name', () => {
+    expect(findLocalSymbolImport(payBarrel, 'pay', 'ecmascript')).toEqual({
+      specifier: './live.js',
+      importedName: 'pay'
+    })
+  })
+
+  it('resolves a call to the imported module and the re-export line to its own source', async () => {
+    const fromCall = await resolveAt(payBarrel, 3, 'pay')
+    expect(fromCall.map((t) => [t.relativePath, t.line])).toEqual([['src/live.ts', 1]])
+
+    const fromReexport = await resolveAt(payBarrel, 1, 'pay')
+    expect(fromReexport.map((t) => [t.relativePath, t.line])).toEqual([['src/old.ts', 2]])
+    expect(searchFiles).not.toHaveBeenCalled()
+  })
+
+  it('navigates from type-only, renamed, and default re-export lines', async () => {
+    const typeOnly = await resolveAt(`export type { Invoice } from './types.js'`, 1, 'Invoice')
+    expect(typeOnly.map((t) => [t.relativePath, t.line])).toEqual([['src/types.ts', 1]])
+
+    const renamed = await resolveAt(`export { add as sum } from './math.js'`, 1, 'sum')
+    expect(renamed.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
+
+    // Right edge of `sum`, on a line past the start of the bounded scan window.
+    const deep = `//${'x'.repeat(10_000)}\nexport { add as sum } from './math.js'`
+    expect((await resolveAt(deep, 2, 'sum', 20)).map((t) => [t.relativePath, t.line])).toEqual([
+      ['src/math.ts', 1]
+    ])
+
+    const defaultReexport = await resolveAt(`export { default } from './widget.js'`, 1, 'default')
+    expect(defaultReexport.map((t) => [t.relativePath, t.line])).toEqual([['src/widget.ts', 2]])
+
+    const multiLine = ['export {', '  add,', '  pay', `} from './old.js'`].join('\n')
+    expect((await resolveAt(multiLine, 3, 'pay')).map((t) => [t.relativePath, t.line])).toEqual([
+      ['src/old.ts', 2]
+    ])
+    expect(searchFiles).not.toHaveBeenCalled()
+  })
+
+  it('navigates from the source symbol in aliased and overlapping re-export lines', async () => {
+    const sourceOfAlias = await resolveAt(`export { add as sum } from './math.js'`, 1, 'add')
+    expect(sourceOfAlias.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
+
+    const sourceOfDefaultAlias = await resolveAt(
+      `export { default as Widget } from './widget.js'`,
+      1,
+      'default'
+    )
+    expect(sourceOfDefaultAlias.map((t) => [t.relativePath, t.line])).toEqual([
+      ['src/widget.ts', 2]
+    ])
+
+    const shadowedMultiLine = [
+      'function add() {}',
+      'export {',
+      '  add as sum',
+      `} from './math.js'`
+    ].join('\n')
+    const fromMultiLine = await resolveAt(shadowedMultiLine, 3, 'add')
+    expect(fromMultiLine.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
+
+    const overlapping = `export { add as sum, sum as total } from './math.js'`
+    const firstSum = await resolveAt(overlapping, 1, 'sum', overlapping.indexOf('sum') + 1)
+    const secondSum = await resolveAt(overlapping, 1, 'sum', overlapping.lastIndexOf('sum') + 1)
+    expect(firstSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
+    expect(secondSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 2]])
+
+    const commaInComment = `export { add /* , */ as sum, sum as total } from './math.js'`
+    const commentedFirstSum = await resolveAt(
+      commaInComment,
+      1,
+      'sum',
+      commaInComment.indexOf('sum') + 1
+    )
+    const commentedSecondSum = await resolveAt(
+      commaInComment,
+      1,
+      'sum',
+      commaInComment.lastIndexOf('sum') + 1
+    )
+    expect(commentedFirstSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 1]])
+    expect(commentedSecondSum.map((t) => [t.relativePath, t.line])).toEqual([['src/math.ts', 2]])
+    expect(searchFiles).not.toHaveBeenCalled()
   })
 })

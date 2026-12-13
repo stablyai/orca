@@ -30,6 +30,7 @@ export function launchedAgentSessionAccount(
     fence: number
     launchedAccountHome?: AgentSessionAccountHome
     launchedAccountId?: string
+    accountAcquisition?: { recipe: ClaudeAccountRecipe }
     movedAccountHome?: AgentSessionAccountHome
     reattached?: true
   }
@@ -39,19 +40,19 @@ export function launchedAgentSessionAccount(
   if (args.reattached) {
     return record.launchedAccount && { ...record.launchedAccount, fence: args.fence }
   }
+  // A managed Claude launch names its saved account only in its recipe; a later limit is charged to it.
+  const recipe = args.accountAcquisition?.recipe
+  const accountId =
+    args.launchedAccountId ?? (recipe?.route === 'managed' ? recipe.accountId : undefined)
   const accountHome =
     args.launchedAccountHome ??
-    (args.launchedAccountId
+    (accountId
       ? withMovedAccountHome(record, record, args.movedAccountHome).accountHome
       : undefined)
   if (!accountHome) {
     return undefined
   }
-  return {
-    fence: args.fence,
-    accountHome,
-    ...(args.launchedAccountId ? { accountId: args.launchedAccountId } : {})
-  }
+  return { fence: args.fence, accountHome, ...(accountId ? { accountId } : {}) }
 }
 
 /** Construction observation and owner proof share the record's existing transaction. */

@@ -16,6 +16,13 @@ import {
 } from '../resolve-changes/combined-diff-section-identity'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 
+function loadedOrLoadingIndices(
+  loadedIndicesRef: CombinedDiffSectionLoadRegistry['loadedIndicesRef'],
+  loadingIndicesRef: CombinedDiffSectionLoadRegistry['loadingIndicesRef']
+): Set<number> {
+  return new Set([...loadedIndicesRef.current, ...loadingIndicesRef.current])
+}
+
 // Share status and disk-write watches so both apply identical eligibility rules.
 export function useCombinedDiffSectionRevalidation({
   file,
@@ -31,7 +38,10 @@ export function useCombinedDiffSectionRevalidation({
   file: OpenFile
   gitStatusEntries: GitStatusEntry[]
   hasUncommittedEntriesSnapshot: boolean
-  registry: Pick<CombinedDiffSectionLoadRegistry, 'loadedIndicesRef' | 'loadingIndicesRef'>
+  registry: Pick<
+    CombinedDiffSectionLoadRegistry,
+    'loadedIndicesRef' | 'loadingIndicesRef' | 'pendingIndexOidReloadsRef'
+  >
   requestSectionReload: (index: number, pinnedIndexOid?: string) => void
   sectionIndexByKeyRef: React.RefObject<ReadonlyMap<string, number>>
   // Use stable entry paths for status signatures so progressive content loads cannot trigger full rescans.
@@ -39,7 +49,7 @@ export function useCombinedDiffSectionRevalidation({
   shouldAutoReloadFromGitStatus: boolean
   treeMode: CombinedDiffFileTreeMode
 }): string {
-  const { loadedIndicesRef, loadingIndicesRef } = registry
+  const { loadedIndicesRef, loadingIndicesRef, pendingIndexOidReloadsRef } = registry
   const statusSnapshot = React.useMemo(() => {
     if (!shouldAutoReloadFromGitStatus) {
       return null
@@ -63,7 +73,7 @@ export function useCombinedDiffSectionRevalidation({
     ) {
       return
     }
-    for (const index of new Set([...loadedIndicesRef.current, ...loadingIndicesRef.current])) {
+    for (const index of loadedOrLoadingIndices(loadedIndicesRef, loadingIndicesRef)) {
       const path = sectionEntries[index]?.path
       if (
         path !== undefined &&
@@ -95,7 +105,12 @@ export function useCombinedDiffSectionRevalidation({
     if (!previous || !snapshotIndexOids || previous === snapshotIndexOids) {
       return
     }
-    for (const index of new Set([...loadedIndicesRef.current, ...loadingIndicesRef.current])) {
+    // A deferred pinned reload must move to the newest oid, or its mount discards the fresh body.
+    const indices = loadedOrLoadingIndices(loadedIndicesRef, loadingIndicesRef)
+    for (const index of pendingIndexOidReloadsRef.current.keys()) {
+      indices.add(index)
+    }
+    for (const index of indices) {
       const entry = sectionEntries[index]
       if (!entry || !isGitStatusEntry(entry)) {
         continue
@@ -108,7 +123,14 @@ export function useCombinedDiffSectionRevalidation({
         requestSectionReload(index, nextOid)
       }
     }
-  }, [loadedIndicesRef, loadingIndicesRef, requestSectionReload, sectionEntries, snapshotIndexOids])
+  }, [
+    loadedIndicesRef,
+    loadingIndicesRef,
+    pendingIndexOidReloadsRef,
+    requestSectionReload,
+    sectionEntries,
+    snapshotIndexOids
+  ])
 
   useEffect(() => {
     if (treeMode !== 'all' && treeMode !== 'uncommitted') {
@@ -164,7 +186,7 @@ export function useCombinedDiffSectionRevalidation({
         return
       }
       // Retry in-flight reads too; they may have started before the missed write.
-      for (const index of new Set([...loadedIndicesRef.current, ...loadingIndicesRef.current])) {
+      for (const index of loadedOrLoadingIndices(loadedIndicesRef, loadingIndicesRef)) {
         requestSectionReload(index)
       }
     }

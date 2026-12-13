@@ -64,9 +64,16 @@ async function applyUpdate(rows: Automation[], unchangedSince: { bot: Automation
   if (!update?.params) {
     throw new Error('automation.update is missing')
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads updateAutomation and no caller chat.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads the live automation and updateAutomation, and no caller chat.
   const context = {
     runtime: {
+      showAutomation: (id: string) => {
+        const row = rows.find((entry) => entry.id === id)
+        if (!row) {
+          throw new Error('Automation not found.')
+        }
+        return row
+      },
       updateAutomation: (
         id: string,
         updates: Parameters<RuntimeAutomationController['update']>[1],

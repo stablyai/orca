@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
@@ -14,7 +14,8 @@ import {
 } from '../../../../shared/bots/bot-chat-tree'
 import {
   botLiveWorkspaceIds,
-  botSidebarListedChats
+  botSidebarListedChats,
+  type BotLineLive
 } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import {
   botSidebarWorkerPagingLabel,
@@ -36,6 +37,7 @@ import {
   useBotSidebarOlderChats,
   useListHold
 } from './use-bot-sidebar-older-chats'
+import { appStoreActions } from '@/store/actions'
 
 /** Not a chat id: chat ids are session ids. */
 const OLDER_TOGGLE_KEY = '\u0000older-toggle'
@@ -49,6 +51,7 @@ export function BotSidebarChats({
   allWorkspaces,
   lineageChildrenByParentIdentity,
   activeLine,
+  lineLive,
   steps,
   onStep,
   showOlder,
@@ -63,12 +66,14 @@ export function BotSidebarChats({
   allWorkspaces: readonly Worktree[]
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   activeLine: Worktree | undefined
+  /** The viewer's own live lines; one whose chat is not listed shows under Home Chat. */
+  lineLive?: BotLineLive
   steps: Readonly<Record<string, number>>
   onStep: (chatId: string, steps: number) => void
   showOlder: boolean
   onToggleOlder: () => void
   onOpen: () => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const { chats, workspaceChats } = tree
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
@@ -87,15 +92,16 @@ export function BotSidebarChats({
       workspaceChats,
       foldOf: (chatId) => foldById.get(chatId),
       stepsOf: (chatId) => steps[chatId] ?? 0,
-      activeLineId: activeLine?.id ?? null
+      activeLineId: activeLine?.id ?? null,
+      lineLive
     })
-  }, [chats, listed, workspaceChats, workspaces, folds, steps, activeLine])
+  }, [chats, listed, workspaceChats, workspaces, folds, steps, activeLine, lineLive])
   // A reveal of a worker line under a folded chat opens that chat, once per request.
   const reveal = useBotsRevealRequest(botSidebarEntryKey(bot))
   const revealWorker = reveal?.target.hostDown ? undefined : reveal?.target.worker
   const revealLineId = revealWorker ? (revealWorker.ancestors[0]?.id ?? revealWorker.id) : null
   const revealNonce = reveal?.nonce ?? null
-  const setBotChatFold = useAppStore((s) => s.setBotChatFold)
+  const setBotChatFold = appStoreActions.setBotChatFold
   const foldedHolder = revealLineId
     ? view.chats.find(
         (chatView) =>
@@ -118,7 +124,7 @@ export function BotSidebarChats({
   const setOlderFocused = useCallback((chatId: string | null) => {
     focusedOlderChat.current = chatId
   }, [])
-  const liveLineIds = useMemo(() => botLiveWorkspaceIds(chats), [chats])
+  const liveLineIds = useMemo(() => botLiveWorkspaceIds(chats, lineLive), [chats, lineLive])
   const revealHeld = useMemo(
     () =>
       reveal && !reveal.target.hostDown
@@ -233,6 +239,10 @@ export function BotSidebarChats({
       : []),
     ...(older.length > 0 && showOlder ? older.map((chatView) => chatRow(chatView, true)) : [])
   ]
+
+  if (rows.length === 0 && view.stray.length === 0) {
+    return null
+  }
 
   return (
     // `contents`, so the rows stay the parent's flex children; it only watches the pointer and focus.

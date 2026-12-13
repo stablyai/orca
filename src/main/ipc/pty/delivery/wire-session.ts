@@ -100,6 +100,7 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
 
   setClearBackgroundedDeliverySyncForPty((id: string) => {
     session.backgroundedDeliverySyncByPty.delete(id)
+    session.pendingDataDropWarnedPtys.delete(id)
   })
   if (session.runtime) {
     session.runtime.onRemoteTerminalViewPresenceChanged = (id) =>

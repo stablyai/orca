@@ -4,6 +4,7 @@ import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import { isBoundProviderChildExitedError } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-acquire-aborts'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
@@ -87,11 +88,12 @@ export async function prepareCodexMessageDispatch(
 ) {
   const checkAbort = () => {
     if (input.signal?.aborted) {
+      const fact = isBoundProviderChildExitedError(input.signal.reason)
+        ? (input.signal.reason.failure ?? agentSessionFailureFact('providerExited'))
+        : agentSessionFailureFact('cancelled')
       throw new StructuredAgentSessionInputNotAdmitted({
         state: 'rejected',
-        ...codexDispatchRejection(
-          agentSessionFailureFact(session.ended ? 'providerExited' : 'cancelled')
-        )
+        ...codexDispatchRejection({ ...fact, neverReachedAgent: true })
       })
     }
   }

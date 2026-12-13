@@ -7,7 +7,6 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorktreeScanFailureKind } from '../../../../../../shared/worktree/catalog/worktree-scan-failure'
 import type { RepoScanFailure } from '../../../repo/toolchain/repo-scan-failure'
@@ -15,6 +14,7 @@ import {
   handleRepoHeaderActionPointerDown,
   stopRepoHeaderKeyboardToggle
 } from './header-event-guards'
+import { appStoreActions } from '@/store/actions'
 
 export function RepoScanUnavailableBadge({
   repo,
@@ -24,7 +24,7 @@ export function RepoScanUnavailableBadge({
   failure: RepoScanFailure
 }): React.JSX.Element {
   const t = useTranslate()
-  const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
+  const fetchWorktrees = appStoreActions.fetchWorktrees
   const [pending, setPending] = React.useState(false)
   const [open, setOpen] = React.useState(false)
   const [detailsOpen, setDetailsOpen] = React.useState(false)

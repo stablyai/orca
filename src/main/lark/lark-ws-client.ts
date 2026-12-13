@@ -1,5 +1,5 @@
 /**
- * Minimal Feishu/Lark WebSocket Long Connection client over `ws` + `fetchWithNodeEnvProxy`.
+ * Minimal Feishu/Lark WebSocket Long Connection client over `ws` + Orca's proxy-aware network stack.
  * Replaces `@larksuiteoapi/node-sdk` WSClient + EventDispatcher for Orca's Lark connector.
  *
  * Protocol reference (@larksuiteoapi/node-sdk@1.77.0 lib/index.js):
@@ -13,9 +13,7 @@
  *   (Note: SDK 1.77.0 line 102990 computes biz_rt as startTime - endTime; we report elapsed endTime - startTime.)
  */
 import WebSocket, { type RawData } from 'ws'
-import { createEnvProxiedWebSocket } from '../../shared/network/websocket/env-proxy-websocket-agent'
-import { fetchWithNodeEnvProxy } from '../network/node-env-proxy-fetch'
-import { asLarkNumber, asLarkRecord, asLarkString } from './lark-http-transport'
+import { createRoutedWebSocketAgentSelector } from '../network/websocket-proxy-route'
 import {
   applyLarkWsConfig,
   defaultLarkWsConfig,
@@ -24,8 +22,14 @@ import {
   type LarkFragmentMap,
   type LarkWsEventHandlers
 } from './lark-pbbp2'
+import { pullLarkWsEndpoint } from './lark-ws-endpoint'
 
 export type { LarkWsEventHandlers } from './lark-pbbp2'
+export type LarkWsErrorInfo = {
+  code?: number
+  authRejected: boolean
+}
+
 export type LarkWsClientOptions = {
   appId: string
   appSecret: string
@@ -35,16 +39,11 @@ export type LarkWsClientOptions = {
   onReady?: () => void
   onReconnecting?: () => void
   onReconnected?: () => void
-  onError?: (error: Error) => void
+  onError?: (error: Error, info: LarkWsErrorInfo) => void
 }
 type TimerKey = 'ping' | 'reconnect' | 'liveness'
 const noopErrorSink = (): void => undefined
-const ENDPOINT_HEADERS = {
-  'Content-Type': 'application/json',
-  locale: 'zh',
-  'User-Agent': 'orca-lark-ws/1.0'
-}
-// Keep an 'error' sink without removeAllListeners so createEnvProxiedWebSocket's close handler still destroys its agent.
+// Attach an 'error' sink before terminate() so closing a connecting socket never throws uncaught.
 function terminateSafe(ws: WebSocket): void {
   ws.on('error', noopErrorSink)
   try {
@@ -56,6 +55,7 @@ export class LarkWsClient {
   private readonly cfg = defaultLarkWsConfig()
   private readonly fragments: LarkFragmentMap = new Map()
   private readonly timers: Partial<Record<TimerKey, ReturnType<typeof setTimeout>>> = {}
+  private readonly wsAgentFor = createRoutedWebSocketAgentSelector()
   private handlers: LarkWsEventHandlers = {}
   private serviceId = 0
   private socket: WebSocket | null = null
@@ -128,57 +128,11 @@ export class LarkWsClient {
     return !this.closed && gen === this.generation && this.socket === socket
   }
 
-  private async pullEndpoint() {
-    try {
-      const res = await fetchWithNodeEnvProxy(
-        `${this.opts.domain.replace(/\/+$/, '')}/callback/ws/endpoint`,
-        {
-          method: 'POST',
-          headers: ENDPOINT_HEADERS,
-          body: JSON.stringify({ AppID: this.opts.appId, AppSecret: this.opts.appSecret }),
-          signal: AbortSignal.timeout(15_000)
-        }
-      )
-      if (!res.ok) {
-        void res.body?.cancel().catch(() => undefined)
-        return { ok: false as const, retryable: true }
-      }
-      const body = asLarkRecord(await res.json())
-      const code = asLarkNumber(body?.code)
-      if (code === undefined || code === 1000040343) {
-        return { ok: false as const, retryable: true }
-      }
-      // Check code before reading data so fatal error bodies without `data` surface as failed (SDK destructures data first).
-      if (code !== 0) {
-        const msg = code === 1 ? 'system busy' : (asLarkString(body?.msg) ?? '')
-        return {
-          ok: false as const,
-          retryable: false,
-          error: `pullConnectConfig failed: code=${code}, msg=${msg}`
-        }
-      }
-      const data = asLarkRecord(body?.data)
-      const url = asLarkString(data?.URL)
-      if (!url) {
-        return { ok: false as const, retryable: true }
-      }
-      const sid = Number(new URL(url).searchParams.get('service_id') ?? '')
-      return {
-        ok: true as const,
-        url,
-        serviceId: Number.isInteger(sid) ? sid : 0,
-        rawConfig: data?.ClientConfig
-      }
-    } catch {
-      return { ok: false as const, retryable: true }
-    }
-  }
-
   private openSocket(url: string, gen: number): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
       let ws: WebSocket
       try {
-        ws = createEnvProxiedWebSocket(url)
+        ws = new WebSocket(url, { agent: this.wsAgentFor(url) })
       } catch {
         resolve(false)
         return
@@ -246,13 +200,16 @@ export class LarkWsClient {
           return
         }
       }
-      const pull = await this.pullEndpoint()
+      const pull = await pullLarkWsEndpoint(this.opts)
       if (this.closed || gen !== this.generation) {
         return
       }
       if (!pull.ok && !pull.retryable) {
         this.hasEverConnected = false
-        this.safeCall(this.opts.onError, new Error(pull.error ?? 'WebSocket connect failed'))
+        this.safeCall(this.opts.onError, new Error(pull.error), {
+          code: pull.code,
+          authRejected: pull.authRejected
+        })
         return
       }
       if (pull.ok) {
@@ -271,9 +228,15 @@ export class LarkWsClient {
       maxRetries ??= this.cfg.reconnectCount
       const retries = isStart ? attempt : attempt + 1
       if (retries > 0 && maxRetries >= 0 && retries >= maxRetries) {
-        const err = new Error(`WebSocket reconnect exhausted after ${retries} attempts`)
-        this.safeCall(this.opts.onError, err)
+        this.safeCall(
+          this.opts.onError,
+          new Error(`WebSocket reconnect exhausted after ${retries} attempts`),
+          { authRejected: false }
+        )
         return
+      }
+      if (isStart && attempt === 0) {
+        this.safeCall(this.opts.onReconnecting)
       }
     }
   }

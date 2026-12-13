@@ -11,6 +11,7 @@ import type { AddRepoDialogEntryRequest } from '../project-admission/dialog/add-
 import { AddProjectMenu } from '../project-admission/menu/AddProjectMenu'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
 import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
+import { appStoreActions } from '@/store/actions'
 
 function AddProjectButton({
   preserveWorkspaceBoardOpen,
@@ -20,7 +21,7 @@ function AddProjectButton({
   onMenuOpenChange?: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const openModal = useAppStore((s) => s.openModal)
+  const openModal = appStoreActions.openModal
   const label = t('auto.components.sidebar.SidebarHeader.addProject', 'Add project')
   const handleOpenEntryRequest = useCallback(
     (entryRequest: AddRepoDialogEntryRequest) => {

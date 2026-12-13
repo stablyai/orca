@@ -276,6 +276,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   stop(): void {
     this.publicationStopped = true
+    this.cursorRefresh = undefined
     this.usagePublication.clear()
     this.abortActiveFetchCycle()
     this.clearQueuedFetches()
@@ -303,6 +304,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       usageRevision: this.usagePublication.revision,
       rateLimits: {
         ...this.state,
+        antigravity: this.publishedAntigravity(),
         ...persisted,
         opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
         grokAuthConfigured: this.grokAuthConfigured,
@@ -319,7 +321,8 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
           this.inactiveCodexCache,
           this.inactiveCodexFetching
         ),
-        antigravityAccounts: this.antigravityAccounts
+        antigravityAccounts: this.antigravityAccounts,
+        inactiveAntigravityReads: this.publishedInactiveAntigravityReads()
       }
     }
   }

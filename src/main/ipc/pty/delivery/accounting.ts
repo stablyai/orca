@@ -13,6 +13,7 @@ import {
 } from './constants'
 import type { PtyIpcSession } from '../session'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
+import { pendingPtyDataLength } from './pending-pty-chunks'
 
 export function getRendererInFlightCharsForPty(session: PtyIpcSession, id: string): number {
   const accounting = session.rendererDeliveryAccountingByPty.get(id)
@@ -24,9 +25,10 @@ export function recordPtyRendererDeliveryPressure(session: PtyIpcSession, id: st
     session.peakPendingChars,
     session.pendingData.totalPendingChars
   )
+  const pendingForPty = session.pendingData.get(id)
   session.peakMaxPendingCharsByPty = Math.max(
     session.peakMaxPendingCharsByPty,
-    session.pendingData.get(id)?.data.length ?? 0
+    pendingForPty ? pendingPtyDataLength(pendingForPty) : 0
   )
   session.peakRendererInFlightChars = Math.max(
     session.peakRendererInFlightChars,
@@ -174,7 +176,7 @@ export function writeOffLostRendererDelivery(
     // The snapshot covers pre-marker pending bytes; flushing them would paint twice.
     const pending = session.pendingData.get(id)
     if (pending) {
-      session.pendingDroppedChars += pending.data.length
+      session.pendingDroppedChars += pendingPtyDataLength(pending)
       deletePendingPtyData(session, id)
       session.pendingOverflowMarkedPtys.delete(id)
       session.updateProducerFlowControl(id)

@@ -30,7 +30,7 @@ export function waitForBeat(ms: number): Promise<void> {
 /** The QR guide's four corners; they squeeze in once a code decodes, or dim under Reduce Motion. */
 export function ScanReticle({ size, decoded }: { size: number; decoded: boolean }) {
   const scanStyles = useThemedStyles(pairScanStylesSheet)
-  const reducedMotion = useReduceMotion() === true
+  const reducedMotion = useReduceMotion()
   const progress = useSharedValue(0)
   useEffect(() => {
     progress.value = withTiming(decoded ? 1 : 0, {
@@ -70,7 +70,7 @@ export function PairingProgress({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const reducedMotion = useReduceMotion() === true
+  const reducedMotion = useReduceMotion()
   const shown = useSharedValue(0)
   useEffect(() => {
     if (!succeeded) {
