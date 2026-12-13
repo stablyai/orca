@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { acpInitializedDialect } from '../acp-dialects/acp-initialized-dialect'
 import { DROID_ACP_DIALECT } from '../acp-dialects/droid-dialect'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import { createAgyHarness, disposeAgyHarnesses } from './acp-structured-turns-steer.test-support'
@@ -118,6 +119,26 @@ describe('an agent that answers overlapping prompts only together', () => {
       { text: 'STEERED', turn: 'm2' }
     ])
     expect(h.turns.running).toBe(false)
+  })
+
+  it('sends no overlapping prompt to a build that does not advertise it', async () => {
+    const advertised = { _meta: { factory: { promptWhileRunning: true } } }
+    expect(
+      acpInitializedDialect(DROID_ACP_DIALECT, {
+        protocolVersion: 1,
+        agentCapabilities: advertised
+      })
+    ).toBe(DROID_ACP_DIALECT)
+    const dialect = acpInitializedDialect(DROID_ACP_DIALECT, {
+      protocolVersion: 1,
+      agentCapabilities: { _meta: { factory: { modelsList: true } } }
+    })
+    const h = await createAgyHarness({ answersEarlier: false, dialect })
+    h.send('m1', 'write an essay')
+    await tick()
+    h.send('m2', 'stop and reply STEERED')
+    await tick()
+    expect(h.prompts).toHaveLength(1)
   })
 })
 

@@ -35,6 +35,7 @@ import { acpSessionOpenFields } from '../../launch/acp-session-meta'
 import { withAcpSessionOpen } from '../../launch/acp-instructions'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
+import { acpInitializedSteering } from '../../acp-dialects/acp-initialized-dialect'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
 import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
@@ -283,13 +284,12 @@ export async function initializeAcpStructuredSession(
   child.lane = liveLane
   bindAcpResumeCursor(child, deps, resumeCursor)
   child.turns = new AcpStructuredTurns({
-    steeringSessionId: spec.dialect.sessionSteering?.(initialized) ? started.sessionId : undefined,
+    ...acpInitializedSteering(spec.dialect, initialized, started.sessionId),
     connection,
     withdrawRequests: () => prompts.withdrawAll(),
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
     lane: liveLane,
     agentName,
-    dialect: spec.dialect,
     compactCommand: spec.dialect.compactCommand,
     now,
     settle: onSettled,
