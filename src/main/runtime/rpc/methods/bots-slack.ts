@@ -120,7 +120,7 @@ export const BOT_SLACK_METHODS = [
         return forgotten
       }
       // Bots already installed stay in Slack; drop local links for uninstalled or deleted apps.
-      await Promise.all(
+      const cleanups = await Promise.all(
         affected.map(async ({ botId, expected }) => {
           const state = await withHostCloudClient(context, (client) =>
             client.slackState(botId, teamId)
@@ -130,16 +130,17 @@ export const BOT_SLACK_METHODS = [
             state.ok &&
             slackTeamState(state.value, teamId).state !== 'installed'
           ) {
-            await recordSlack(context.runtime, botId, {
+            return recordSlack(context.runtime, botId, {
               remove: teamId,
               expected,
               account,
               accountChanged
             })
           }
+          return { ok: true as const, value: undefined }
         })
       )
-      return forgotten
+      return cleanups.find((result) => !result.ok) ?? forgotten
     }
   }),
   defineMethod({

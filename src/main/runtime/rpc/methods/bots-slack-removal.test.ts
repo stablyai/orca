@@ -145,3 +145,39 @@ it('forgetGrant clears uninstalled Slack apps (including legacy slack-only recor
   expect(recorded.get('bot-multi')).toEqual({ slackApps: [otherApp] })
   expect(recorded.has('bot-live')).toBe(false)
 })
+
+it('forgetGrant returns failure when local cleanup of an uninstalled Slack app fails', async () => {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const staleBot = { id: 'bot-stale', slack: app, slackApps: [app] }
+    const call = vi.fn(
+      async (path: string, _body: unknown, _schema: unknown, opts?: { method?: string }) => {
+        if (path === '/v1/connector/slack/grants/T1' && opts?.method === 'DELETE') {
+          return { ok: true, value: undefined }
+        }
+        if (path === '/v1/connector/bots/bot-stale/slack?team=T1') {
+          return { ok: true, value: { state: 'created', ...app } }
+        }
+        throw new Error(`Unexpected cloud call: ${opts?.method ?? 'POST'} ${path}`)
+      }
+    )
+    const method = BOT_SLACK_METHODS.find((entry) => entry.name === 'bots.slack.forgetGrant')!
+    const context = {
+      runtime: {
+        bots: {
+          assertEnabled: () => {},
+          list: () => [staleBot],
+          update: async () => {
+            throw new Error('disk_full')
+          }
+        },
+        getConnectorCloud: () => ({ call, knownAccount: () => 'account-1' })
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forgetGrant accepts teamId.
+    const result = await method.handler({ teamId: 'T1' } as never, context as unknown as RpcContext)
+    expect(result).toEqual({ ok: false, error: 'cloud_error' })
+  } finally {
+    consoleError.mockRestore()
+  }
+})
