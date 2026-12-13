@@ -76,6 +76,15 @@ export const BOT_CHAT_TREE_METHODS = [
           : { ...params, chatId: hostChatId(params.chatId, viewer.person) }
       const parts = await readSharedBotChatTreeParts(runtime, read)
       const view = botChatTreeForViewer(parts.tree, viewer, { page: params.chatId !== undefined })
+      if (params.chatId === undefined && !botShareScopeOf(context)) {
+        const sessions = new Set<string>()
+        for (const { dispatch } of parts.placed) {
+          if (dispatch.workerSessionId && !dispatch.serverEnvironmentId) {
+            sessions.add(dispatch.workerSessionId)
+          }
+        }
+        view.workerSessionIds = [...sessions]
+      }
       return withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts))
     }
   }),

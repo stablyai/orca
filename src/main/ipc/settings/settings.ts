@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { dashboardBotHiddenUpdate } from '../../../shared/bots-global-settings'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
   isPerfNoticeOff,
@@ -75,6 +76,25 @@ export function registerSettingsHandlers(
           { perfNoticesOff: withPerfNoticeOff(current, args.id, args.off) },
           { notifyListeners: true }
         )
+      }
+    }
+  )
+
+  ipcMain.handle(
+    'settings:set-dashboard-bot-hidden',
+    (_event, args: { key: string; hidden: boolean }) => {
+      if (
+        !args ||
+        typeof args.key !== 'string' ||
+        !args.key ||
+        args.key.length > 4_096 ||
+        typeof args.hidden !== 'boolean'
+      ) {
+        throw new Error('Invalid dashboard Bot preference')
+      }
+      const updates = dashboardBotHiddenUpdate(store.getSettings(), args.key, args.hidden)
+      if (updates) {
+        store.updateSettings(updates, { notifyListeners: true })
       }
     }
   )

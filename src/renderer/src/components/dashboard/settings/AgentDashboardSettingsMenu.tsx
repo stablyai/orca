@@ -17,14 +17,13 @@ import type { AgentDashboardMode } from '../../../../../shared/ui-chrome/ui-chro
 import { useTranslate } from '@/i18n/use-translate'
 import type { DashboardCardBot } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { dashboardBotLabeler } from '../board/agent-dashboard-filter-options'
-import { toggleDashboardFilter } from '../board/agent-board-filtering'
 import { canOpenAgentDashboardPopout } from './agent-dashboard-open-mode'
 import { appStoreActions } from '@/store/actions'
 
 function HiddenBotSettings({ bots }: { bots: DashboardCardBot[] }): React.JSX.Element {
   const t = useTranslate()
+  const settingsLoaded = useAppStore((s) => s.settings !== null)
   const hidden = useAppStore((s) => s.settings?.experimentalAgentDashboardHiddenBotKeys)
-  const updateSettings = appStoreActions.updateSettings
   const [saving, startTransition] = useTransition()
   const label = dashboardBotLabeler(bots)
   return (
@@ -43,16 +42,15 @@ function HiddenBotSettings({ bots }: { bots: DashboardCardBot[] }): React.JSX.El
         <DropdownMenuCheckboxItem
           key={bot.key}
           checked={hidden?.includes(bot.key) ?? false}
-          disabled={saving}
+          disabled={!settingsLoaded || saving}
           onSelect={(event) => event.preventDefault()}
-          onCheckedChange={() => {
+          onCheckedChange={(checked) => {
             startTransition(() =>
-              updateSettings({
-                experimentalAgentDashboardHiddenBotKeys: toggleDashboardFilter(
-                  hidden ?? [],
-                  bot.key
+              window.api.settings
+                .setDashboardBotHidden({ key: bot.key, hidden: checked === true })
+                .catch((error) =>
+                  console.error('Failed to update dashboard Bot preference:', error)
                 )
-              })
             )
           }}
         >

@@ -4,15 +4,22 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
 import type { Bot } from '../../../../../shared/bot-types'
+import { canonicalExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { dashboardWorkerSessions, watchLegacyWorkerSessions } from './dashboard-worker-sessions'
 
 type BotOwners = ReadonlyMap<string, Bot | null>
-export type DashboardBotLineage = { dispatches: BotOwners; parents: BotOwners }
+export type DashboardBotLineage = { dispatches: BotOwners; parents: BotOwners; treesReady: boolean }
 
-function addOwner(owners: Map<string, Bot | null>, bot: Bot, id: string | undefined | null): void {
+function addOwner(
+  owners: Map<string, Bot | null>,
+  bot: Bot,
+  id: string | undefined | null,
+  hostId?: string
+): void {
   if (!id) {
     return
   }
-  const key = botRefKey({ hostId: bot.hostId, id })
+  const key = botRefKey({ hostId: canonicalExecutionHostId(hostId) ?? bot.hostId, id })
   const owner = owners.get(key)
   owners.set(key, owner === undefined || owner === bot ? bot : null)
 }
@@ -20,21 +27,33 @@ function addOwner(owners: Map<string, Bot | null>, bot: Bot, id: string | undefi
 function readLineage(bots: readonly Bot[]): DashboardBotLineage {
   const dispatches = new Map<string, Bot | null>()
   const parents = new Map<string, Bot | null>()
+  let treesReady = true
   for (const bot of bots) {
     if (bot.chatSessionId) {
       addOwner(parents, bot, chatPaneKey(bot.chatSessionId))
     }
-    for (const chat of chatTreeRead.snapshot(botRefKey(bot))?.chats ?? []) {
+    const key = botRefKey(bot)
+    const tree = chatTreeRead.snapshot(key)
+    if (!tree || !chatTreeRead.landed(key) || chatTreeRead.refreshFailed(key)) {
+      treesReady = false
+    }
+    if (!tree) {
+      continue
+    }
+    for (const id of dashboardWorkerSessions(tree)) {
+      addOwner(parents, bot, chatPaneKey(id))
+    }
+    for (const chat of tree.chats) {
       addOwner(parents, bot, chat.run ? chat.run.paneKey : chatPaneKey(chat.chatId))
       if (chat.liveSessionId) {
         addOwner(parents, bot, chatPaneKey(chat.liveSessionId))
       }
       for (const worker of [...chat.running, ...chat.finished]) {
-        addOwner(dispatches, bot, worker.dispatchId)
+        addOwner(dispatches, bot, worker.dispatchId, worker.hostId)
       }
     }
   }
-  return { dispatches, parents }
+  return { dispatches, parents, treesReady }
 }
 
 function sameOwners(a: BotOwners, b: BotOwners): boolean {
@@ -51,6 +70,7 @@ export function watchDashboardBotLineage(
     const next = readLineage(bots)
     if (
       current &&
+      current.treesReady === next.treesReady &&
       sameOwners(current.dispatches, next.dispatches) &&
       sameOwners(current.parents, next.parents)
     ) {
@@ -63,23 +83,30 @@ export function watchDashboardBotLineage(
     const key = botRefKey(bot)
     let active = true
     let retried = false
+    const failed = (): boolean =>
+      chatTreeRead.state(key) === 'failed' || chatTreeRead.refreshFailed(key)
     const retryIfFailed = (): void => {
-      if (!retried && chatTreeRead.state(key) === 'failed') {
+      if (!failed()) {
+        retried = false
+      } else if (!retried) {
         retried = true
-        void chatTreeRead.requestSettled(
-          bot,
-          undefined,
-          () => active && chatTreeRead.state(key) === 'failed'
-        )
+        void chatTreeRead.requestSettled(bot, undefined, () => active && failed())
       }
     }
-    const unsubscribe = chatTreeRead.subscribe(bot, () => {
+    let stopWorkers: (() => void) | undefined
+    const updateTree = (): void => {
       retryIfFailed()
+      stopWorkers?.()
+      const tree = chatTreeRead.snapshot(key)
+      stopWorkers =
+        tree && chatTreeRead.landed(key) ? watchLegacyWorkerSessions(bot, tree, refresh) : undefined
+    }
+    const unsubscribe = chatTreeRead.subscribe(bot, () => {
+      updateTree()
       refresh()
     })
-    if (chatTreeRead.state(key) === 'failed') {
-      retryIfFailed()
-    } else if (!chatTreeRead.landed(key) && !chatTreeRead.reading(key)) {
+    updateTree()
+    if (!failed() && !chatTreeRead.landed(key) && !chatTreeRead.reading(key)) {
       chatTreeRead.request(bot)
     }
     const stopNotices = onBotsChanged(() => chatTreeRead.request(bot), bot.hostId, {
@@ -89,6 +116,7 @@ export function watchDashboardBotLineage(
     return () => {
       active = false
       unsubscribe()
+      stopWorkers?.()
       stopNotices()
     }
   })

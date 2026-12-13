@@ -20,6 +20,9 @@ import type {
   buildDashboardHostLabelLookup
 } from './dashboard-snapshot-workspaces'
 import { boundedLabel } from './dashboard-card-labels'
+import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { getOrcaDispatchTaskId } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
+import { dashboardWorkerOrigin } from './dashboard-worker-origin'
 
 export function resolveDashboardSnapshotBot(
   { botCatalog, botFolderAncestors }: DashboardSnapshotInput,
@@ -70,7 +73,8 @@ export function resolveDashboardRowBot(
   }
   const owner = resolveDashboardRowOwner(state, state.botLineage, workspace, row, twins)
   if (owner === 'workspace') {
-    return workspaceBot
+    // Another Bot's unread tree may own a worker running in this workspace.
+    return row.entry.orchestration && !state.botLineage?.treesReady ? undefined : workspaceBot
   }
   if (!owner) {
     return owner
@@ -92,9 +96,12 @@ export function resolveDashboardRowOwner(
 ): Bot | 'workspace' | undefined | null {
   const context = botLineage ? row.entry.orchestration : undefined
   const workspaceHost = getWorktreeExecutionHostId(workspace.worktree, workspace.repo ?? undefined)
+  const taskId =
+    botLineage && !context && row.entry.prompt ? getOrcaDispatchTaskId(row.entry.prompt) : null
   if (
     !twins &&
     !context &&
+    !taskId &&
     !botLineage?.parents.has(botRefKey({ hostId: workspaceHost, id: row.paneKey }))
   ) {
     return 'workspace'
@@ -132,6 +139,17 @@ export function resolveDashboardRowOwner(
   }
   if (owner === undefined) {
     owner = botLineage.parents.get(botRefKey({ hostId: paneHost, id: row.paneKey }))
+  }
+  if (owner === undefined && taskId && paneHost === workspaceHost) {
+    const origin = dashboardWorkerOrigin(state, workspace.worktree)
+    if (origin?.taskId === taskId) {
+      const creator = botLineage.parents.get(
+        botRefKey({ hostId: paneHost, id: chatPaneKey(origin.creator) })
+      )
+      if (!workspace.worktree.botOwner || workspace.worktree.botOwner.botId === creator?.id) {
+        owner = creator
+      }
+    }
   }
   return owner === null ? undefined : (owner ?? 'workspace')
 }

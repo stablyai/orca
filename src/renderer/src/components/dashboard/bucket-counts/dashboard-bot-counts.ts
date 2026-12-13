@@ -33,6 +33,7 @@ export function createDashboardBotCountsReader(
     const next = [
       projection,
       state.unifiedTabsByWorktree,
+      state.workspaceLineageByChildKey,
       state.terminalLayoutsByTabId,
       state.ptyIdsByTabId,
       ...structuredAgentSessionOwnerInputs(state)

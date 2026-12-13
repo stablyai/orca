@@ -18,3 +18,19 @@ export type BotsGlobalSettings = {
   /** The description that made a bot's saved picture, by `host|bot|avatar`; shown as its caption. */
   generatedAvatarDescriptions?: Record<string, string>
 }
+
+export function dashboardBotHiddenUpdate(
+  settings: BotsGlobalSettings,
+  key: string,
+  hidden: boolean
+): BotsGlobalSettings | null {
+  const current = settings.experimentalAgentDashboardHiddenBotKeys ?? []
+  if (current.includes(key) === hidden) {
+    return null
+  }
+  return {
+    experimentalAgentDashboardHiddenBotKeys: hidden
+      ? [...current, key]
+      : current.filter((entry) => entry !== key)
+  }
+}

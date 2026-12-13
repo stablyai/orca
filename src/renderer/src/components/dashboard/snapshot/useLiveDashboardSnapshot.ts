@@ -27,6 +27,9 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
   const botFolderAncestors = useAppStoreWithHostStatuses((state, statuses) =>
     botCatalog.length ? selectFolderAncestorsByIdentity(state, statuses) : undefined
   )
+  const workspaceLineageByChildKey = useAppStore((s) =>
+    botCatalog.length ? s.workspaceLineageByChildKey : undefined
+  )
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const tabsByWorktree = useAppStore((s) => s.tabsByWorktree)
@@ -89,6 +92,7 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
           botCatalog,
           botFolderAncestors,
           botLineage,
+          workspaceLineageByChildKey,
           activeWorktreeId,
           activeWorkspaceExecutionHostId,
           repos,
@@ -131,6 +135,7 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
       botCatalog,
       botFolderAncestors,
       botLineage,
+      workspaceLineageByChildKey,
       repos,
       worktreesByRepo,
       tabsByWorktree,

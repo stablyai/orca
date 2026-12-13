@@ -145,6 +145,7 @@ export function dashboardSnapshotReuseInputs(state: DashboardSnapshotInput): unk
     state.botCatalog,
     state.botFolderAncestors,
     state.botLineage,
+    state.workspaceLineageByChildKey,
     state.repos,
     selectWorktreesByRepo(state),
     state.tabsByWorktree,

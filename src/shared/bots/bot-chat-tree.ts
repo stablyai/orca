@@ -96,6 +96,8 @@ export type BotChatTreeRead = {
   chats: BotChatTreeChat[]
   /** Every workspace under the bot, by the chat it sits under (Home Chat when none has it). */
   workspaceChats: Record<string, string>
+  /** Native worker chats on this host, including completed workers outside the displayed page. */
+  workerSessionIds?: string[]
 }
 
 export const CHAT_TREE_CAPS = {

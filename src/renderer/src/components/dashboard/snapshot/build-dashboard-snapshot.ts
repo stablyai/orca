@@ -61,6 +61,7 @@ export type DashboardSnapshotState = Pick<
         | 'runtimeEnvironments'
         | 'sshTargetLabels'
         | 'unifiedTabsByWorktree'
+        | 'workspaceLineageByChildKey'
         | 'activeWorktreeId'
         | 'activeWorkspaceExecutionHostId'
       >
