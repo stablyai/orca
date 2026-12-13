@@ -118,17 +118,9 @@ export class DaemonEndpointLifecycle {
     }
   }
 
-  async publish(
-    bindPath: string,
-    options?: { isCancelled?: () => boolean; symlinkTarget?: string }
-  ): Promise<void> {
+  async publish(bindPath: string, options?: { isCancelled?: () => boolean }): Promise<void> {
     const { socketPath, tokenPath, pidPath, launchNonce, token } = this.options
-    const outcome = await publishDaemonEndpoint(
-      bindPath,
-      socketPath,
-      probeSocketConnect,
-      options?.symlinkTarget
-    )
+    const outcome = await publishDaemonEndpoint(bindPath, socketPath, probeSocketConnect)
     if (options?.isCancelled?.()) {
       this.abandonBindPath(bindPath)
       return

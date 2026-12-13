@@ -1,7 +1,6 @@
 // Only publishers replace canonical entries they prove dead; see AGENTS.md for ownership rules.
 import { randomBytes } from 'node:crypto'
 import { linkSync, lstatSync, renameSync, statSync, unlinkSync } from 'node:fs'
-import { symlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { endpointIsProvenDead, type SocketProbeOutcome } from './daemon-endpoint-probe'
 
@@ -43,8 +42,7 @@ export type DaemonEndpointPublishOutcome =
 export async function publishDaemonEndpoint(
   boundPath: string,
   canonicalPath: string,
-  probeEndpoint: (path: string) => Promise<SocketProbeOutcome>,
-  symlinkTarget?: string
+  probeEndpoint: (path: string) => Promise<SocketProbeOutcome>
 ): Promise<DaemonEndpointPublishOutcome> {
   if (process.platform === 'win32') {
     // Named pipes are exclusive by name and vanish with the process; listen is the whole protocol.
@@ -58,12 +56,7 @@ export async function publishDaemonEndpoint(
   // Retry when a name change invalidates the evidence.
   for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt++) {
     try {
-      if (symlinkTarget === undefined) {
-        linkSync(boundPath, canonicalPath)
-      } else {
-        // macOS link() follows symlinks; create this name exclusively without crossing filesystems.
-        await symlink(symlinkTarget, canonicalPath)
-      }
+      linkSync(boundPath, canonicalPath)
     } catch (error) {
       const noHardLinks = isLinkUnsupportedError(error)
       if (!isFileExistsError(error) && !noHardLinks) {

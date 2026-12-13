@@ -1,8 +1,7 @@
-import type { Server, Socket } from 'node:net'
+import { createServer, type Server, type Socket } from 'node:net'
 import type { DaemonEndpointLifecycle } from '../endpoint/publication/daemon-endpoint-lifecycle'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import { listenAndPublishDaemonEndpoint } from './daemon-listen-and-publish'
 
 type PendingShutdownReply = { start: () => void }
 
@@ -77,7 +76,52 @@ export class DaemonServerLifecycle {
   }
 
   private listenAndPublish(handleConnection: (socket: Socket) => void): Promise<Server> {
-    return listenAndPublishDaemonEndpoint(this.options, handleConnection)
+    return new Promise((resolve, reject) => {
+      const server = createServer(handleConnection)
+      let settled = false
+      let failedError: unknown = null
+      let publishing = false
+      const settle = (err?: unknown): void => {
+        if (!settled) {
+          settled = true
+          if (err) {
+            reject(err)
+          } else {
+            resolve(server)
+          }
+        }
+      }
+      server.on('error', (error: Error) => {
+        if (settled) {
+          this.options.log.log('server-error', { message: error.message })
+          console.warn(`[daemon] Socket server error: ${error.message}`)
+          return
+        }
+        failedError ??= error
+        // If publish() is in flight, wait for it to observe isCancelled and exit before rejecting/restoring.
+        if (!publishing) {
+          settle(error)
+        }
+      })
+      const bindPath = this.options.endpoint.bindPath()
+      const failBind = (err: unknown): void => {
+        server.close()
+        this.options.endpoint.abandonBindPath(bindPath)
+        settle(err)
+      }
+      server.listen(bindPath, () => {
+        if (failedError !== null) {
+          failBind(failedError)
+          return
+        }
+        this.options.endpoint.secureBindPath(bindPath)
+        publishing = true
+        this.options.endpoint.publish(bindPath, { isCancelled: () => failedError !== null }).then(
+          () => (failedError !== null ? failBind(failedError) : settle()),
+          (error: unknown) => failBind(failedError ?? error)
+        )
+      })
+    })
   }
 
   shutdown(): Promise<void> {
