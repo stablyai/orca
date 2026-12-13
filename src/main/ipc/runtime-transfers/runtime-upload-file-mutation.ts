@@ -21,7 +21,8 @@ export function callRuntimeUploadFileMutation(
       {
         expectedEnvironmentRuntimeId: call.expectedEnvironmentRuntimeId,
         signal: call.signal,
-        wake: call.wake
+        wake: call.wake,
+        background: call.background
       }
     )
   )
