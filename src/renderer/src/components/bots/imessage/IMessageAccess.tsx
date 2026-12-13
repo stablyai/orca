@@ -20,6 +20,7 @@ export function Access({
   choose,
   allow,
   owner,
+  ownerError,
   setOwner,
   busy
 }: {
@@ -28,6 +29,7 @@ export function Access({
   choose: (value: string) => void
   allow: () => void
   owner?: string
+  ownerError: string | null
   setOwner: (value: string) => void
   busy: boolean
 }) {
@@ -127,15 +129,22 @@ export function Access({
       {login && owner !== undefined && (
         <div className="space-y-2">
           <Label htmlFor="imessage-owner">
-            {t('bots.imessage.owner', 'Your iMessage address')}
+            {t('bots.imessage.owner', 'Your iMessage phone number or email')}
           </Label>
           <Input
             id="imessage-owner"
-            type="email"
+            placeholder={t('bots.imessage.ownerPlaceholder', '+1 415 555 0123 or maya@example.com')}
+            aria-invalid={!!ownerError}
+            aria-describedby={ownerError ? 'imessage-owner-error' : undefined}
             value={owner}
             onChange={(e) => setOwner(e.target.value)}
             autoComplete="off"
           />
+          {ownerError && (
+            <p id="imessage-owner-error" className="text-xs text-destructive">
+              {ownerError}
+            </p>
+          )}
         </div>
       )}
       <div className="text-xs text-muted-foreground">

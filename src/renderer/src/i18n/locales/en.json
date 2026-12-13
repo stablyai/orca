@@ -34092,7 +34092,7 @@
       "restart": "Restart Orca",
       "unsure": "Open Messages and sign in with a verified iMessage email address.",
       "pick": "Choose an iMessage address",
-      "owner": "Your iMessage address",
+      "owner": "Your iMessage phone number or email",
       "risk": "Automation may put this account at risk. Allowed messages can reach your model provider.",
       "details": "Permissions and limits",
       "limits": "Full Disk Access covers other files too. Messages Automation can send as you. Orca keeps the chat transcript and tracks message IDs for seven days. Only text in one direct conversation is supported.",
@@ -34149,7 +34149,10 @@
       "copyAddress": "Copy address",
       "prefix": "Replies start with <code>[{{name}}]</code>.",
       "loginActive": "Keep {{host}} awake and {{name}}’s Mac login active.",
-      "listens": "Listens while {{host}} is awake."
+      "listens": "Listens while {{host}} is awake.",
+      "ownerPlaceholder": "+1 415 555 0123 or maya@example.com",
+      "invalidOwner": "Enter an email or a phone number with + and the country code.",
+      "sameOwner": "Use a different address from the accounts on this Mac."
     }
   },
   "plugins": {
