@@ -10,6 +10,7 @@ import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status
 import { formatApiSpend } from '../../../../../shared/agent-usage/display/api-spend-format'
 import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import { formatApiSpendText } from './usage-chip-title'
+import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 
 export type UsageRosterRowState = {
   kind: 'usage' | 'loading' | 'sign-in' | 'unavailable' | 'error' | 'empty'
@@ -84,6 +85,12 @@ export function getUsageRosterRowState(
   }
   if (provider.apiSpend) {
     return getApiSpendRowState(provider.apiSpend, mode, t)
+  }
+  const chatBilling = antigravityChatBillingSource(provider.usageMetadata?.chatBilledMethod, t)
+  if (chatBilling) {
+    return mode === 'verbose'
+      ? { kind: 'unavailable', statusLabel: chatBilling.name, detail: chatBilling.detail }
+      : { kind: 'unavailable', statusLabel: chatBilling.label }
   }
   if (provider.status === 'idle' || provider.status === 'fetching') {
     return {

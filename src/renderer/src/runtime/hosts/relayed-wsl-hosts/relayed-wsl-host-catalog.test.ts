@@ -78,6 +78,20 @@ describe('RelayedWslHostCatalog', () => {
   })
 })
 
+it('tells a catalog load’s list read from one asked for because something changed', async () => {
+  const fresh: (boolean | undefined)[] = []
+  const catalog = new RelayedWslHostCatalog(
+    async () => [{ pairedEnvironmentId: 'win', hosts: [view('win', 'Ubuntu')] }],
+    (_views, _answered, _listed, _machineId, isFresh) => fresh.push(isFresh)
+  )
+  await catalog.refresh()
+  await catalog.refreshFresh('win')
+  // Queued behind a catalog load's read, it is still the fresh one.
+  const load = catalog.refresh()
+  await Promise.all([load, catalog.refreshFresh()])
+  expect(fresh).toEqual([false, true, false, true])
+})
+
 describe('RelayVouchWatch', () => {
   it('reloads when a machine first vouches, not while the same ones keep vouching', () => {
     const watch = new RelayVouchWatch()

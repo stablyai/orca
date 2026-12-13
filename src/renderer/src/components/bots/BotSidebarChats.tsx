@@ -73,7 +73,7 @@ export function BotSidebarChats({
   showOlder: boolean
   onToggleOlder: () => void
   onOpen: () => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const { chats, workspaceChats } = tree
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
@@ -239,6 +239,10 @@ export function BotSidebarChats({
       : []),
     ...(older.length > 0 && showOlder ? older.map((chatView) => chatRow(chatView, true)) : [])
   ]
+
+  if (rows.length === 0 && view.stray.length === 0) {
+    return null
+  }
 
   return (
     // `contents`, so the rows stay the parent's flex children; it only watches the pointer and focus.

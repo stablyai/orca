@@ -1,9 +1,14 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { useAppStore } from '../../store/index'
 import type { AgentCliUpdateHost } from '../../store/slices/runtime-host-updates/agent-cli-updates'
 import { AppNotificationCards } from './AppNotificationCards'
+// Keep cold module transformation outside the DOM assertion timeout.
+import '../../components/agent-cli-update/AgentCliUpdateCard'
 
 vi.mock('../../components/star-nag/StarNagCard', () => ({
   StarNagCard: () => null
@@ -28,16 +33,15 @@ const CODEX_UPDATE = {
   runnable: true
 }
 
-function renderCards(): ReturnType<typeof render> {
-  return render(
-    <AppNotificationCards
-      activeView="terminal"
-      shouldMountUpdateCard={false}
-      chatUiHereCornerCardOpen={false}
-      onChatUiHereCornerCardClose={() => {}}
-    />
-  )
-}
+const cardsEl = (activeView: TopLevelView = 'terminal') => (
+  <AppNotificationCards
+    activeView={activeView}
+    shouldMountUpdateCard={false}
+    chatUiHereCornerCardOpen={false}
+    onChatUiHereCornerCardClose={() => {}}
+  />
+)
+const renderCards = (activeView: TopLevelView = 'terminal') => render(cardsEl(activeView))
 
 describe('AppNotificationCards AgentCliUpdateCard', () => {
   beforeEach(() => {
@@ -49,11 +53,55 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     cleanup()
     window.localStorage.clear()
     useAppStore.setState(initial, true)
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
 
-  it('keeps AgentCliUpdateCard unmounted until agentCliUpdates has entries, then mounts and offers updates', async () => {
+  it('suppresses toast when workspace sidebar or status bar is visible, and falls back on full-page/AppRail views', async () => {
     const getItemSpy = vi.spyOn(Storage.prototype, 'getItem')
+    const hosts = new Map<string, AgentCliUpdateHost>([['', { updates: [CODEX_UPDATE], runs: {} }]])
+    useAppStore.setState({ sidebarOpen: true, statusBarVisible: false, agentCliUpdates: hosts })
+    const { rerender } = renderCards('terminal')
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
+    expect(getItemSpy).not.toHaveBeenCalledWith('orca.agentCliUpdateCard.v1')
+    act(() => useAppStore.setState({ sidebarOpen: false, statusBarVisible: true }))
+    expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
+    act(() => useAppStore.setState({ sidebarOpen: true, statusBarVisible: false }))
+    for (const view of ['settings', 'activity', 'space'] as const) {
+      rerender(cardsEl(view))
+      expect(await screen.findByRole('complementary', { name: 'Agent CLI updates' })).toBeTruthy()
+    }
+    act(() =>
+      useAppStore.setState({
+        settings: {
+          ...(useAppStore.getState().settings ?? getDefaultSettings('/tmp')),
+          experimentalAppRail: true
+        }
+      })
+    )
+    rerender(cardsEl('tasks'))
+    expect(await screen.findByRole('complementary', { name: 'Agent CLI updates' })).toBeTruthy()
+    rerender(cardsEl('terminal'))
+    expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
+  })
+
+  it('allows remote reminders when this computer is off', async () => {
+    useAppStore.setState({
+      sidebarOpen: false,
+      statusBarVisible: false,
+      settings: createGlobalSettingsFixture({ agentCliUpdateMode: 'off' }),
+      agentCliUpdates: new Map([['remote', { updates: [CODEX_UPDATE], runs: {} }]])
+    })
+    renderCards()
+    expect(await screen.findByRole('complementary', { name: 'Agent CLI updates' })).toBeTruthy()
+  })
+
+  it('keeps AgentCliUpdateCard unmounted until agentCliUpdates has entries, then mounts fallback when sidebar and status bar are both hidden', async () => {
+    const getItemSpy = vi.spyOn(Storage.prototype, 'getItem')
+    useAppStore.setState({ sidebarOpen: false, statusBarVisible: false })
 
     renderCards()
     await act(async () => {
@@ -88,6 +136,8 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     })
 
     useAppStore.setState({
+      sidebarOpen: false,
+      statusBarVisible: false,
       agentCliUpdates: new Map<string, AgentCliUpdateHost>([
         ['', { updates: [CODEX_UPDATE], runs: {} }]
       ]),
@@ -145,6 +195,8 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     })
 
     useAppStore.setState({
+      sidebarOpen: false,
+      statusBarVisible: false,
       agentCliUpdates: new Map<string, AgentCliUpdateHost>([
         ['', { updates: [CODEX_UPDATE], runs: {} }]
       ]),
@@ -165,5 +217,119 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     await waitFor(() => {
       expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
     })
+  })
+
+  function invite(seen = false, focused = true, sidebarOpen = true) {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(focused)
+    const claimPrompt = vi.fn(async () => {
+      useAppStore.setState({
+        settings: createGlobalSettingsFixture({ agentCliAutoUpdatePromptSeen: true })
+      })
+      return { claimed: true }
+    })
+    vi.stubGlobal('api', { ...window.api, agentCliAutoUpdate: { claimPrompt } })
+    const save = vi.fn(async () => {})
+    useAppStore.setState({
+      sidebarOpen,
+      statusBarVisible: false,
+      settings: createGlobalSettingsFixture({ agentCliAutoUpdatePromptSeen: seen }),
+      agentCliUpdates: new Map<string, AgentCliUpdateHost>([
+        ['', { updates: [{ ...CODEX_UPDATE, agent: 'claude' }], runs: {} }]
+      ]),
+      updateSettingsOrThrow: save
+    })
+    renderCards()
+    return { claimPrompt, save }
+  }
+  it('replaces the offer even with the app card suppressed, survives its own seen broadcast and closes once', async () => {
+    const { claimPrompt, save } = invite()
+    await screen.findByText('Auto-update agent CLIs?')
+    expect(screen.queryByRole('button', { name: 'Update 1' })).toBeNull()
+    const close = screen.getByRole('button', { name: 'Close' })
+    expect(close.hasAttribute('data-close-button')).toBe(true)
+    fireEvent.click(close)
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(save).not.toHaveBeenCalled()
+    cleanup()
+    renderCards()
+    expect(claimPrompt).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('complementary')).toBeNull()
+  })
+  it('keeps a won invitation actionable when focus returns after the claim', async () => {
+    const { claimPrompt, save } = invite(false, false)
+    const claim = Promise.withResolvers<{ claimed: boolean }>()
+    claimPrompt.mockReturnValueOnce(claim.promise)
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    fireEvent.focus(window)
+    await waitFor(() => expect(claimPrompt).toHaveBeenCalledTimes(1))
+    focus.mockReturnValue(false)
+    fireEvent.blur(window)
+    await act(async () => {
+      useAppStore.setState({
+        settings: createGlobalSettingsFixture({ agentCliAutoUpdatePromptSeen: true })
+      })
+      claim.resolve({ claimed: true })
+    })
+    focus.mockReturnValue(true)
+    fireEvent.focus(window)
+    fireEvent.click(screen.getByRole('button', { name: 'Keep reminders' }))
+    await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull())
+    expect(save).toHaveBeenCalledWith({ agentCliUpdateMode: 'remind', checkAgentCliUpdates: true })
+    expect(claimPrompt).toHaveBeenCalledTimes(1)
+  })
+
+  it('honors another window’s claim', async () => {
+    const { claimPrompt } = invite(true, true, false)
+    await screen.findByRole('button', { name: 'Update 1' })
+    expect(claimPrompt).not.toHaveBeenCalled()
+  })
+  it('suppresses standard offer fallback after another window claims while sidebar is visible', async () => {
+    const { claimPrompt } = invite(true, true, true)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(claimPrompt).not.toHaveBeenCalled()
+  })
+  it('keeps the invitation actionable after a failed save', async () => {
+    const { save } = invite()
+    save.mockRejectedValueOnce(new Error('write failed'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Auto-update' }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Auto-update' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(save).toHaveBeenLastCalledWith({
+      agentCliUpdateMode: 'auto',
+      checkAgentCliUpdates: true
+    })
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+
+  it('withdraws a background offer when the foreground window covers the release', async () => {
+    const { claimPrompt } = invite(false, false)
+    await act(async () => {})
+    act(() => {
+      useAppStore.setState({
+        settings: createGlobalSettingsFixture({ agentCliAutoUpdatePromptSeen: true })
+      })
+      const key = 'orca.agentCliUpdateCard.v1'
+      localStorage.setItem(
+        key,
+        JSON.stringify({ closedAt: 1_760_000_000_000, seen: ['\nclaude\n0.115.0'] })
+      )
+      window.dispatchEvent(new StorageEvent('storage', { key }))
+    })
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    fireEvent.focus(window)
+    expect(claimPrompt).not.toHaveBeenCalled()
+    expect(screen.queryByRole('complementary')).toBeNull()
+  })
+  it('falls back to the standard offer when the host declines the release', async () => {
+    const { claimPrompt } = invite(false, false, false)
+    claimPrompt.mockResolvedValue({ claimed: false })
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    fireEvent.focus(window)
+    await screen.findByRole('button', { name: 'Update 1' })
+    expect(claimPrompt).toHaveBeenCalledTimes(1)
   })
 })

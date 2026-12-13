@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ActivityIndicator, ScrollView } from 'react-native'
+import { ActivityIndicator, Animated as ScrollAnimated } from 'react-native'
 import { Activity } from 'lucide-react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { SheetActivity } from './bot-sheet-operations'
@@ -12,6 +12,7 @@ import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { MobileBotUpNext, type UpNextActions } from './MobileBotUpNext'
 import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
+import type { NavBarScrollProps } from '../components/nav-bar/NavBar'
 import {
   MobileBotChatTree,
   botChatTreeSearchable,
@@ -26,7 +27,10 @@ type ActivityTabProps = Omit<Parameters<typeof MobileBotActivityTab>[0], 'chatQu
 
 /** The bot panel's Chats tab: the chats, with their search in the bottom bar. Holds the query, so
  *  typing redraws only this tab. */
-export function MobileBotChatsTab(props: ActivityTabProps) {
+export function MobileBotChatsTab({
+  scrollProps,
+  ...props
+}: ActivityTabProps & { scrollProps?: NavBarScrollProps }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [query, setQuery] = useState('')
@@ -38,14 +42,15 @@ export function MobileBotChatsTab(props: ActivityTabProps) {
   const searchable = treeChats !== null && botChatTreeSearchable(ownChats)
   return (
     <>
-      <ScrollView
+      <ScrollAnimated.ScrollView
+        {...scrollProps}
         style={styles.scroll}
         contentContainerStyle={{ paddingBottom: (searchable ? barHeight : 0) + spacing.lg }}
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       >
         <MobileBotActivityTab {...props} ownChats={ownChats} chatQuery={searchable ? query : ''} />
-      </ScrollView>
+      </ScrollAnimated.ScrollView>
       {searchable ? (
         <BottomSearchBar
           value={query}
