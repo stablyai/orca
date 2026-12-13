@@ -63,5 +63,13 @@ describe.skipIf(process.platform === 'win32')('a dsh on PATH that is another pro
     // Its runtime missing from PATH is not the program's own answer.
     await hostWithDsh('#!/usr/bin/env orca-no-such-runtime\n')
     expect(await installedDsh()).toEqual(['dsh'])
+
+    // A refusal the environment caused (a bad NODE_OPTIONS, say) ends when that environment does.
+    await hostWithDsh('#!/bin/sh\n[ -n "$BROKEN_RUNTIME" ] && exit 9\necho 0.2.2-rc.5\n')
+    const repaired = host.env
+    host.env = { ...repaired, BROKEN_RUNTIME: '1' }
+    expect(await installedDsh()).toEqual([])
+    host.env = repaired
+    expect(await installedDsh()).toEqual(['dsh'])
   })
 })

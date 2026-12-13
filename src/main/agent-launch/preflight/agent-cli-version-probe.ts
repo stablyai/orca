@@ -154,17 +154,20 @@ export async function readAgentCliVersion(
 
 const versionRefusals = new Map<string, { stamp: string; refused: boolean }>()
 
-/** Whether the file at `program` refuses `--version`; asked once per file and PATH, as agent lists are read often. */
+/** Whether the file at `program` refuses `--version`; asked once per file and environment, as agent lists are read often. */
 export async function agentCliRefusesVersion(input: AgentCliVersionInput): Promise<boolean> {
   const file = await stat(input.program).catch(() => null)
   if (!file) {
     return false
   }
   const env = input.env ?? process.env
-  // Why PATH: what the program finds to run with (a runtime, a helper) follows it.
-  const stamp = [file.mtimeMs, file.size, env.PATH ?? env.Path, ...(input.prefixArgs ?? [])].join(
-    '\0'
-  )
+  // Why the environment: it decides what the program finds (PATH) and how its runtime starts (NODE_OPTIONS).
+  const stamp = [
+    file.mtimeMs,
+    file.size,
+    JSON.stringify(Object.entries(env).sort()),
+    ...(input.prefixArgs ?? [])
+  ].join('\0')
   const known = versionRefusals.get(input.program)
   if (known?.stamp === stamp) {
     return known.refused
