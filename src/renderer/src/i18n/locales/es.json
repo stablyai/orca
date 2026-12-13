@@ -34784,10 +34784,10 @@
       "uncertain": "Es posible que una respuesta no se haya entregado. Revisa Mensajes antes de reanudar.",
       "signedOut": "Sesión cerrada",
       "open": "Abrir Mensajes",
-      "remove": "Eliminar iMessage…",
-      "removeTitle": "¿Eliminar iMessage?",
+      "remove": "Quitar iMessage…",
+      "removeTitle": "¿Quitar iMessage?",
       "removeHint": "{{name}} dejará de leer y responder en {{host}}. Tus mensajes permanecerán en Mensajes.",
-      "removeConfirm": "Eliminar",
+      "removeConfirm": "Quitar",
       "actionError": "No se pudo actualizar iMessage. Inténtalo de nuevo.",
       "openIn": "Abrir en Mensajes",
       "pause": "Pausar",
@@ -34797,7 +34797,10 @@
       "copyAddress": "Copiar dirección",
       "prefix": "Las respuestas comienzan con <code>[{{name}}]</code>.",
       "loginActive": "Mantén {{host}} activo y la sesión de Mac de {{name}} iniciada.",
-      "listens": "Escucha mientras {{host}} esté activo."
+      "listens": "Escucha mientras {{host}} esté activo.",
+      "ownerPlaceholder": "+1 415 555 0123 o maya@example.com",
+      "invalidOwner": "Introduce un correo electrónico o un número de teléfono con + y el código de país.",
+      "sameOwner": "Usa una dirección distinta a la de las cuentas de este Mac."
     }
   },
   "plugins": {

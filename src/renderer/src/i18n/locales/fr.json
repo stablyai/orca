@@ -34763,7 +34763,7 @@
       "expired": "Ce code n’est plus valide.",
       "ready": "Envoyez un message à {{login}} depuis {{owner}}.",
       "try": "Envoyez-vous un message à {{login}}. Essayez « Comment s’est passé le build ? »",
-      "awake": "Gardez {{host}} éveillé avec cette session active.",
+      "awake": "Empêchez la mise en veille de {{host}} avec cette session active.",
       "error": "Impossible de vérifier Messages sur ce Mac. Ouvrez Messages et réessayez.",
       "disconnect": "Déconnecter",
       "finish": "Terminé",
@@ -34796,8 +34796,11 @@
       "address": "<code>{{address}}</code>",
       "copyAddress": "Copier l’adresse",
       "prefix": "Les réponses commencent par <code>[{{name}}]</code>.",
-      "loginActive": "Gardez {{host}} éveillé et la session Mac de {{name}} active.",
-      "listens": "À l’écoute tant que {{host}} est éveillé."
+      "loginActive": "Empêchez la mise en veille de {{host}} et gardez la session Mac de {{name}} active.",
+      "listens": "À l’écoute tant que {{host}} n’est pas en veille.",
+      "ownerPlaceholder": "+1 415 555 0123 ou maya@example.com",
+      "invalidOwner": "Saisissez une adresse e-mail ou un numéro de téléphone avec + et l’indicatif du pays.",
+      "sameOwner": "Utilisez une adresse différente de celles des comptes sur ce Mac."
     }
   },
   "plugins": {

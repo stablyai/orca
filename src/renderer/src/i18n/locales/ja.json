@@ -34258,10 +34258,10 @@
       "uncertain": "返信が配信されていない可能性があります。再開する前にメッセージを確認してください。",
       "signedOut": "サインアウト済み",
       "open": "メッセージを開く",
-      "remove": "iMessage を削除…",
-      "removeTitle": "iMessage を削除しますか？",
+      "remove": "iMessage 連携を解除…",
+      "removeTitle": "iMessage 連携を解除しますか？",
       "removeHint": "{{name}} は {{host}} での読み取りと返信を停止します。メッセージはメッセージアプリに残ります。",
-      "removeConfirm": "削除",
+      "removeConfirm": "連携を解除",
       "actionError": "iMessage を更新できませんでした。もう一度お試しください。",
       "openIn": "メッセージで開く",
       "pause": "一時停止",
@@ -34271,7 +34271,10 @@
       "copyAddress": "アドレスをコピー",
       "prefix": "返信は <code>[{{name}}]</code> で始まります。",
       "loginActive": "{{host}} をスリープさせず、{{name}} の Mac ログインを有効にしておいてください。",
-      "listens": "{{host}} がスリープしていない間、待機します。"
+      "listens": "{{host}} がスリープしていない間、待機します。",
+      "ownerPlaceholder": "+1 415 555 0123 または maya@example.com",
+      "invalidOwner": "メールアドレス、または + と国番号を付けた電話番号を入力してください。",
+      "sameOwner": "この Mac のアカウントとは別のアドレスを使用してください。"
     }
   },
   "speechModelUpdate": {

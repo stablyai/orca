@@ -34213,7 +34213,10 @@
       "copyAddress": "주소 복사",
       "prefix": "답장은 <code>[{{name}}]</code>(으)로 시작합니다.",
       "loginActive": "{{host}}을(를) 깨어 있게 유지하고 {{name}}의 Mac 로그인을 활성 상태로 두세요.",
-      "listens": "{{host}}이(가) 깨어 있는 동안 수신 대기합니다."
+      "listens": "{{host}}이(가) 깨어 있는 동안 수신 대기합니다.",
+      "ownerPlaceholder": "+1 415 555 0123 또는 maya@example.com",
+      "invalidOwner": "이메일 주소 또는 +와 국가 번호가 포함된 전화번호를 입력하세요.",
+      "sameOwner": "이 Mac의 계정과 다른 주소를 사용하세요."
     }
   },
   "plugins": {
