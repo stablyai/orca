@@ -28,6 +28,7 @@ import type { HostRemovalTarget } from './host-rename-remove'
 import { resolveSshHostRemoval } from './ssh-host-remove-resolution'
 import { clearSshHostWorkspaces } from './ssh-host-remove-workspaces'
 import { removeSshHostAndWorkspaces } from './ssh-host-removal'
+import { sshTargetRemovalErrorMessage } from '@/ssh/ssh-target-removal-error'
 import { removeWslHost } from './wsl-host-removal'
 import {
   selectDetectedWorktreesByRepo,
@@ -203,9 +204,13 @@ function HostRemoveDialogBody({
           )
         } catch (err) {
           toast.error(
-            err instanceof Error
+            target.kind === 'wsl' && err instanceof Error
               ? err.message
-              : t('auto.components.sidebar.HostRemoveDialog.2b3c4d5e6f', 'Failed to remove host')
+              : sshTargetRemovalErrorMessage(
+                  err,
+                  t('auto.components.sidebar.HostRemoveDialog.2b3c4d5e6f', 'Failed to remove host'),
+                  t
+                )
           )
         }
       },

@@ -13,6 +13,7 @@ import type {
   SshTargetUpdateInput
 } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { FilesystemPathFlavor } from '../../../shared/file-access/filesystem-path-flavor'
+import type { SshTargetRemovalReply } from '../../../shared/remote-runtime/ssh/ssh-target-removal-refusal'
 
 export type SshApi = {
   listTargets: () => Promise<SshTarget[]>
@@ -20,9 +21,9 @@ export type SshApi = {
   listRemovedTargetLabels: () => Promise<Record<string, string>>
   addTarget: (args: { target: SshTargetCreateInput }) => Promise<SshTargetAddResult>
   updateTarget: (args: { id: string; updates: SshTargetUpdateInput }) => Promise<SshTarget>
-  removeTarget: (args: { id: string }) => Promise<void>
-  /** Rejects with the refusal removeTarget would give right now; changes nothing. */
-  checkRemoveTarget: (args: { id: string }) => Promise<void>
+  removeTarget: (args: { id: string }) => Promise<SshTargetRemovalReply>
+  /** Returns the refusal removeTarget would give right now; changes nothing. */
+  checkRemoveTarget: (args: { id: string }) => Promise<SshTargetRemovalReply>
   importConfig: (args?: { reAdopt?: boolean }) => Promise<SshConfigImportResult>
   listConfigHosts: (args?: SshConfigHostListArgs) => Promise<SshConfigHostListResult>
   resolveConfigHost: (args: { alias: string }) => Promise<SshConfigHostResolution | null>

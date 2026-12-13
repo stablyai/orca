@@ -19,6 +19,7 @@ import {
 } from '../../../shared/remote-runtime/ssh/ssh-retained-payload-admission'
 import type { FilesystemPathFlavor } from '../../../shared/file-access/filesystem-path-flavor'
 import type { PreloadApi } from '../../api-types'
+import type { SshTargetRemovalReply } from '../../../shared/remote-runtime/ssh/ssh-target-removal-refusal'
 
 export const sshApi = {
   listTargets: (): Promise<SshTarget[]> => ipcRenderer.invoke('ssh:listTargets'),
@@ -32,10 +33,10 @@ export const sshApi = {
   updateTarget: (args: { id: string; updates: SshTargetUpdateInput }): Promise<SshTarget> =>
     ipcRenderer.invoke('ssh:updateTarget', args),
 
-  removeTarget: (args: { id: string }): Promise<void> =>
+  removeTarget: (args: { id: string }): Promise<SshTargetRemovalReply> =>
     ipcRenderer.invoke('ssh:removeTarget', args),
 
-  checkRemoveTarget: (args: { id: string }): Promise<void> =>
+  checkRemoveTarget: (args: { id: string }): Promise<SshTargetRemovalReply> =>
     ipcRenderer.invoke('ssh:checkRemoveTarget', args),
 
   importConfig: (args?: { reAdopt?: boolean }): Promise<SshConfigImportResult> =>

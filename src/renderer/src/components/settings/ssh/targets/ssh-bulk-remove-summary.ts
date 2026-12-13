@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { sshTargetRemovalErrorMessage } from '@/ssh/ssh-target-removal-error'
 import type { SshBulkRemovePlan } from './ssh-target-list-model'
 
 export type SshBulkRemoveSummary = {
@@ -10,7 +11,7 @@ export type SshBulkRemoveSummary = {
 export function summarizeSshBulkRemove(args: {
   removedCount: number
   skipped: SshBulkRemovePlan['skipped']
-  failed: { label: string; message: string }[]
+  failed: { label: string; error: unknown }[]
 }): SshBulkRemoveSummary {
   const parts: string[] = []
   if (args.removedCount > 0) {
@@ -48,7 +49,13 @@ export function summarizeSshBulkRemove(args: {
             { label: target.label }
           )
     ),
-    ...args.failed.map(({ label, message }) => `${label}: ${message}`)
+    ...args.failed.map(
+      ({ label, error }) =>
+        `${label}: ${sshTargetRemovalErrorMessage(
+          error,
+          translate('auto.components.settings.SshPane.c2a69510e3', 'Failed to remove target')
+        )}`
+    )
   ]
   if (args.skipped.length > 0) {
     lines.push(
