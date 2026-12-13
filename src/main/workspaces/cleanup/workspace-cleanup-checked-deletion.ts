@@ -27,18 +27,23 @@ import {
 } from './workspace-cleanup-bot-orchestration'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-holds'
-import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
-import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
-import { worktreeBaseRefFamily } from '../../../shared/worktree/base-refs/base-ref'
 import { readWorkspaceCleanupRemovalEvidence } from './workspace-cleanup-terminal-activity'
 import {
   dirtyEditorWorktreeIds,
   evaluateWithCleanupBlocker,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
-import { readWorkspaceCleanupHostedReview } from '../../ipc/workspace-cleanup/workspace-cleanup-hosted-review'
+import {
+  matchesWorkspaceCleanupHostedReview,
+  readWorkspaceCleanupHostedReview
+} from '../../ipc/workspace-cleanup/workspace-cleanup-hosted-review'
 import { isPositiveHostedReviewNumber } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { getReadonlyWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
 import { readLocalWorktreeMeta } from './workspace-cleanup-bot-ownership'
+import {
+  readVerifiedMergedBranchHead,
+  readWorkspaceCleanupReviewHeadBlocker
+} from './workspace-cleanup-removal-proof'
 
 export function describeRemovalError(error: unknown): string {
   return errorMessage(error).split(/\r?\n/)[0] || 'Removal failed.'
@@ -62,43 +67,6 @@ function assertNoOrchestrationHold(snapshot: BotOrchestrationSnapshot, worktreeI
   if (snapshot.status === 'ok' && hasBotOrchestrationHold(snapshot.byWorktreeId.get(worktreeId))) {
     throw new WorkspaceCleanupHold('bot-work-active')
   }
-}
-
-function matchesConfiguredBaseBranch(baseRef: string | undefined, branchName: string): boolean {
-  const trimmed = baseRef?.trim()
-  if (!trimmed) {
-    return false
-  }
-  const lowerBranch = branchName.toLowerCase()
-  const family = worktreeBaseRefFamily(trimmed)
-  if (family !== null) {
-    return family.toLowerCase() === lowerBranch
-  }
-  if (trimmed.startsWith('refs/')) {
-    return false
-  }
-  const lowerRef = trimmed.toLowerCase()
-  return lowerRef === lowerBranch || lowerRef.endsWith(`/${lowerBranch}`)
-}
-
-function readVerifiedMergedBranchHead(
-  workspace: WorkspaceCleanupWorkspace
-): VerifiedMergedBranchHead | undefined {
-  const mergedReview = workspace.input.git.merge?.mergedReview
-  if (!mergedReview?.containsHead || !mergedReview.headOid) {
-    return undefined
-  }
-  const branchName = workspace.ref.branch.replace(/^refs\/heads\//, '').trim()
-  const headOid = mergedReview.headOid.trim()
-  if (
-    !branchName ||
-    branchName === 'HEAD' ||
-    !isFullGitObjectId(headOid) ||
-    matchesConfiguredBaseBranch(workspace.repo.worktreeBaseRef, branchName)
-  ) {
-    return undefined
-  }
-  return { branchName, headOid }
 }
 
 function assertCleanupRunning(signal: AbortSignal | undefined): void {
@@ -128,14 +96,28 @@ export async function deleteCheckedWorkspace(args: {
       return
     }
     const owners = store.getRepos().filter((repo) => repo.id === repoId)
+    const currentReview = readWorkspaceCleanupHostedReview(
+      { ...meta, hostId },
+      workspace.repo,
+      hostedReview
+    )
     if (
-      hostedReview?.identityUnverified ||
+      !currentReview ||
+      currentReview.identityUnverified ||
       owners.length !== 1 ||
       owners[0]?.path !== workspace.repo.path ||
-      getRepoExecutionHostId(owners[0]) !== LOCAL_EXECUTION_HOST_ID ||
-      !readWorkspaceCleanupHostedReview({ ...meta, hostId }, workspace.repo, hostedReview)
+      getRepoExecutionHostId(owners[0]) !== LOCAL_EXECUTION_HOST_ID
     ) {
       throw new WorkspaceCleanupHold('bot-storage-unverified')
+    }
+    if (
+      getReadonlyWorkspaceAttachments(meta).some(
+        (item) =>
+          (item.type === 'pr' || item.type === 'mr') &&
+          !matchesWorkspaceCleanupHostedReview(item, workspace.repo, currentReview)
+      )
+    ) {
+      throw new WorkspaceCleanupHold('open-pr')
     }
   }
   const run = async (): Promise<RemovalOutcome> => {
@@ -180,16 +162,19 @@ export async function deleteCheckedWorkspace(args: {
       }
     }
     // Verify that neither the worker's item snapshot nor its lookup keys changed across the await.
-    const current = readOrchestration()
-    assertNoOrchestrationHold(current, worktreeId)
-    if (
-      JSON.stringify(checkedQuery) !== JSON.stringify(queryFor(current)) ||
-      runtime.botItems !== itemHost ||
-      itemHost?.itemWrites.value !== itemWrites ||
-      (itemHost && itemProfile !== getProfileUserDataPath())
-    ) {
-      throw new WorkspaceCleanupHold('bot-storage-unverified')
+    const assertItemSnapshotCurrent = () => {
+      const current = readOrchestration()
+      assertNoOrchestrationHold(current, worktreeId)
+      if (
+        JSON.stringify(checkedQuery) !== JSON.stringify(queryFor(current)) ||
+        runtime.botItems !== itemHost ||
+        itemHost?.itemWrites.value !== itemWrites ||
+        (itemHost && itemProfile !== getProfileUserDataPath())
+      ) {
+        throw new WorkspaceCleanupHold('bot-storage-unverified')
+      }
     }
+    assertItemSnapshotCurrent()
     const automationIndex = readAutomationIndex()
     if (automationIndex.status === 'unverified') {
       throw new WorkspaceCleanupHold('bot-storage-unverified')
@@ -199,6 +184,11 @@ export async function deleteCheckedWorkspace(args: {
     }
     // A terminal can resume while removal waits for its turn and does its Git checks; read it again last.
     const beforePtyStop = async (): Promise<void> => {
+      const reviewHeadBlocker = await readWorkspaceCleanupReviewHeadBlocker(store, workspace, signal)
+      assertCleanupRunning(signal)
+      if (reviewHeadBlocker) {
+        throw new WorkspaceCleanupHold(reviewHeadBlocker)
+      }
       const evidence = await readWorkspaceCleanupRemovalEvidence(runtime, worktreeId)
       assertCleanupRunning(signal)
       assertHostedReviewIdentity()
@@ -218,8 +208,8 @@ export async function deleteCheckedWorkspace(args: {
       if (evaluation.action === 'keep') {
         throw new WorkspaceCleanupHold(evaluation.cause)
       }
-      // An open dispatch can keep an idle terminal alive without changing its process evidence.
-      assertNoOrchestrationHold(readOrchestration(), worktreeId)
+      // Work or its lookup identities can change while the final live reads are pending.
+      assertItemSnapshotCurrent()
     }
     if (recheck.action === 'archive') {
       const archived = await runtime.archiveManagedWorktree(selector, { hostId, beforePtyStop })

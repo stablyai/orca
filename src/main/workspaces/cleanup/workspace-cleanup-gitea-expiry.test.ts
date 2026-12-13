@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { workspaceLifecycleKey } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import { evaluateWorkspaceCleanup } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
@@ -141,6 +142,91 @@ it('keeps a merged checkout when a PR-only item becomes active during its lifecy
     await removal
   }
 })
+
+it.each([
+  ['a secondary review is attached', 'open-pr'],
+  ['HEAD changes', 'git-unknown']
+] as const)(
+  'keeps a merged bot checkout when %s during its lifecycle wait',
+  async (change, keepCause) => {
+    const s = await createGiteaCleanupFixture(true)
+    const workspace = await s.collect()
+    expect(workspace.input.reasons).toContain('bot-workspace')
+    expect(workspace.input.git.merge?.mergedReview?.containsHead).toBe(true)
+    const decision = evaluateWorkspaceCleanup(workspace.input, workspace.policy, s.now)
+    expect(decision).toMatchObject({ action: 'delete' })
+    if (decision.action === 'keep') {
+      throw new Error('expected the collected merge to permit cleanup')
+    }
+    const queue = s.runtime.workspaceLifecycle
+    const key = workspaceLifecycleKey('local', s.worktreeId)
+    const release = Promise.withResolvers<void>()
+    const sleep = queue.submit(key, { kind: 'sleep', run: () => release.promise })
+    const queued = Promise.withResolvers<void>()
+    const unsubscribe = queue.revision.onChange(() => {
+      if (queue.hints()[key]?.kind === 'delete') {
+        queued.resolve()
+      }
+    })
+    const removal = deleteCheckedWorkspace({
+      runtime: s.runtime,
+      store: s.store,
+      workspace,
+      recheck: decision,
+      readAutomationIndex: () => buildBotAutomationIndex(s.store),
+      now: () => s.now
+    })
+    try {
+      await queued.promise
+      const secondaryUrl = 'https://codeberg.org/cleanup/example/pulls/100'
+      let expectedHead = s.head
+      if (change === 'a secondary review is attached') {
+        s.store.setWorktreeMeta(s.target, {
+          linkedItems: [
+            { provider: 'gitea', type: 'pr', number: 99, url: URL },
+            { provider: 'gitea', type: 'pr', number: 100, url: secondaryUrl }
+          ]
+        })
+      } else {
+        writeFileSync(join(s.worktreePath, 'queued.txt'), 'work committed while cleanup waits\n')
+        git(s.worktreePath, ['add', 'queued.txt'])
+        git(s.worktreePath, ['commit', '-m', 'work during cleanup queue'])
+        expectedHead = git(s.worktreePath, ['rev-parse', 'HEAD'])
+        expect(expectedHead).not.toBe(s.head)
+        expect(git(s.worktreePath, ['status', '--porcelain'])).toBe('')
+      }
+      expect(
+        await s.runtime.botItems.store(false).activeCleanupHolds({
+          dispatches: [],
+          prs: [URL, secondaryUrl],
+          automations: [],
+          worktreePaths: [s.worktreePath]
+        })
+      ).toMatchObject({
+        verified: true,
+        dispatches: [],
+        prs: [],
+        automations: [],
+        heldWorktreePaths: []
+      })
+      release.resolve()
+      await sleep
+      expect(await removal).toMatchObject({ outcome: 'kept', keepCause, keptOnRecheck: true })
+      expect(existsSync(s.worktreePath)).toBe(true)
+      expect(git(s.worktreePath, ['rev-parse', 'HEAD'])).toBe(expectedHead)
+      expect(git(s.repoPath, ['rev-parse', 'refs/heads/feature'])).toBe(expectedHead)
+      if (change === 'HEAD changes') {
+        expect(readFileSync(join(s.worktreePath, 'queued.txt'), 'utf8')).toBe(
+          'work committed while cleanup waits\n'
+        )
+      }
+    } finally {
+      unsubscribe()
+      release.resolve()
+      await removal
+    }
+  }
+)
 
 it('uses the explicit HTTP remote port and subpath for a cold offline review identity', async () => {
   const s = await createGiteaCleanupFixture(false, 2)
