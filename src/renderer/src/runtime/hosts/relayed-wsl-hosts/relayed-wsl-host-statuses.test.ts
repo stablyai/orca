@@ -156,10 +156,17 @@ describe('a paired machine’s relayed WSL host status', () => {
       useAppStore.getState().clearRuntimeEnvironmentStatus(relayedId)
       await syncRelayedWslHostStatuses([{ ...view, label: 'Ubuntu 24.04' }], store, read)
       expect(read).toHaveBeenCalledTimes(4)
+      // A call's own probe to it failed since: only a new answer clears that.
+      rememberRuntimeEnvironmentCompatibility(relayedId, {
+        ...compatibilityEntry(),
+        failedAt: Date.now()
+      })
+      await syncRelayedWslHostStatuses([{ ...view, label: 'Ubuntu 24.04' }], store, read)
+      expect(read).toHaveBeenCalledTimes(5)
       // The answer is older than a call's own probe would trust.
       vi.advanceTimersByTime(RUNTIME_CAPABILITY_STATUS_TTL_MS)
       await syncRelayedWslHostStatuses([{ ...view, label: 'Ubuntu 24.04' }], store, read)
-      expect(read).toHaveBeenCalledTimes(5)
+      expect(read).toHaveBeenCalledTimes(6)
     } finally {
       vi.useRealTimers()
     }

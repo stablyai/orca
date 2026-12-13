@@ -91,7 +91,7 @@ function contact(live: boolean): State {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  noteRelayedWslMachinesListed(['win'], relayedWslContactEpoch())
+  noteRelayedWslMachinesListed(['win', 'pc'], relayedWslContactEpoch())
   setRelayedWslHosts([])
 })
 
@@ -152,5 +152,4 @@ it('looks at machine contact for a machine’s own status, not for each relayed 
   expect(isFollowableRelayedWslHost(other)).toBe(false)
   expect(write(awake.environmentId, 'wsl-3')).toBe(0)
   uninstall()
-  noteRelayedWslMachinesListed(['pc'], relayedWslContactEpoch())
 })

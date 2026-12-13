@@ -51,7 +51,7 @@ export async function syncRelayedWslHostStatuses(
   views: readonly RelayedWslHostView[],
   store: RelayedWslHostStatusStore,
   readStatus: (environmentId: string) => Promise<RuntimeStatus | null> = readRelayedStatus,
-  scope: { machineId?: string; fresh?: boolean } = {}
+  options: { machineId?: string; fresh?: boolean } = {}
 ): Promise<void> {
   const listed = new Set(views.map((view) => view.environmentId))
   for (const id of store.statusIds()) {
@@ -70,7 +70,7 @@ export async function syncRelayedWslHostStatuses(
     views
       .filter(
         (view) =>
-          (scope.machineId === undefined || view.pairedEnvironmentId === scope.machineId) &&
+          (options.machineId === undefined || view.pairedEnvironmentId === options.machineId) &&
           isFollowableRelayedWslHost(view)
       )
       .map(async (view) => {
@@ -78,11 +78,13 @@ export async function syncRelayedWslHostStatuses(
         const listing = JSON.stringify(view)
         const last = reads.get(environmentId)
         if (
-          !scope.fresh &&
+          !options.fresh &&
           last?.listing === listing &&
           (last.answeredAt === null ||
             (Date.now() - last.answeredAt < RUNTIME_CAPABILITY_STATUS_TTL_MS &&
-              store.answered(environmentId)))
+              store.answered(environmentId) &&
+              // A new answer is what clears a call's failed probe.
+              runtimeCompatibilityChecks.get(environmentId)?.failedAt == null))
         ) {
           // Published by the load that sent it.
           await last.read

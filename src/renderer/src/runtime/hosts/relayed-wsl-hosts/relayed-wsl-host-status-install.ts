@@ -21,21 +21,22 @@ export function installRelayedWslHostStatuses(): () => void {
   const stopContact = watchRelayedWslMachineContact({
     machineConnected: store.machineConnected,
     subscribe: (listener) => {
-      let looked = relayedWslHostsSnapshot()
+      let listAtLastLook = relayedWslHostsSnapshot()
       return useAppStore.subscribe((state, previous) => {
+        const statuses = state.runtimeStatusByEnvironmentId
         // Contact is its machine's entry, never a relayed host's own: a host's status answer
         // changes no machine's contact, so only one arriving after the list changed needs a look.
         if (
-          recordChangeReaches(
-            state.runtimeStatusByEnvironmentId,
-            previous.runtimeStatusByEnvironmentId,
-            (environmentId) => !parseRelayedWslHostEnvironmentId(environmentId)
-          ) ||
-          (state.runtimeStatusByEnvironmentId !== previous.runtimeStatusByEnvironmentId &&
-            looked !== relayedWslHostsSnapshot())
+          statuses !== previous.runtimeStatusByEnvironmentId &&
+          (listAtLastLook !== relayedWslHostsSnapshot() ||
+            recordChangeReaches(
+              statuses,
+              previous.runtimeStatusByEnvironmentId,
+              (environmentId) => !parseRelayedWslHostEnvironmentId(environmentId)
+            ))
         ) {
           listener()
-          looked = relayedWslHostsSnapshot()
+          listAtLastLook = relayedWslHostsSnapshot()
         }
       })
     },
