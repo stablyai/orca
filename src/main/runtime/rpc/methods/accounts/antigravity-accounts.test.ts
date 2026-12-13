@@ -675,6 +675,7 @@ it('refuses to add an account whose agy login would land in another slot than th
     requireStore: () => ({ getSettings: () => ({}) })
   } as unknown as RpcContext['runtime']
   vi.stubEnv('AGY_UNIFIED_LOGIN', '')
+  vi.stubEnv('SSH_TTY', '')
   const changeAccount = async (env: Record<string, string>) => {
     await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
     signInLaunch.env = env
@@ -684,11 +685,12 @@ it('refuses to add an account whose agy login would land in another slot than th
     )
     return antigravityChatSignIn.get().value.flow?.error
   }
-  // The host's own store and bus; no home, so only the unified switch can tell them apart.
+  // The host's own store and bus; no home or SSH_TTY, so only the unified switch can tell them apart.
   const hostEnv = Object.fromEntries(
     Object.entries(process.env).filter(
       (entry): entry is [string, string] =>
-        entry[1] !== undefined && !['HOME', 'USERPROFILE'].includes(entry[0].toUpperCase())
+        entry[1] !== undefined &&
+        !['HOME', 'USERPROFILE', 'SSH_TTY'].includes(entry[0].toUpperCase())
     )
   )
   try {
