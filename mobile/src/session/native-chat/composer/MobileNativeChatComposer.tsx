@@ -80,6 +80,7 @@ export function MobileNativeChatComposer({
   onAttachImage,
   onPasteImages,
   attachments = NO_ATTACHMENTS,
+  imageSource,
   onRemoveAttachment,
   isAttaching = false,
   onMicPress,
@@ -302,8 +303,7 @@ export function MobileNativeChatComposer({
           >
             {collapsed ? null : <MobileNativeChatContextLimitLine {...modes.context} />}
             <MobileNativeChatComposerAttachments
-              images={attachments}
-              files={files}
+              {...{ images: attachments, files, imageSource }}
               onRemoveImage={editSession?.locked ? undefined : onRemoveAttachment}
               onRemoveFile={editSession?.locked ? undefined : structured?.onRemoveFile}
             />

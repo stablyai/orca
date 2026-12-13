@@ -1,3 +1,4 @@
+import { BotIMessageCard } from '@/components/bots/imessage/BotIMessageCard'
 import React from 'react'
 import { Plus } from 'lucide-react'
 import { AddConnectorButton } from '@/components/bots/AddConnectorButton'
@@ -65,6 +66,8 @@ function BotConnectorEntryCard({
       return <BotLinearCard bot={bot} linear={entry.linear} title={title} />
     case 'discord':
       return <BotDiscordCard bot={bot} server={entry.discord} title={title} />
+    case 'imessage':
+      return <BotIMessageCard bot={bot} card={entry.imessage} />
     case 'telegram':
       return <BotTelegramCard bot={bot} link={entry.telegram} title={title} />
     case 'lark':

@@ -232,7 +232,7 @@ export function RuntimeServerRow({
       ) : null}
       {availableVersion ? (
         <span
-          className="max-w-full shrink-0 truncate text-status-warning"
+          className="max-w-full shrink-0 truncate text-status-warning-text"
           title={availableText ?? undefined}
         >
           {t('auto.components.settings.serverList.updateArrow', '→ {{version}}', {
@@ -240,7 +240,10 @@ export function RuntimeServerRow({
           })}
         </span>
       ) : availableText ? (
-        <span className="max-w-full shrink-0 truncate text-status-warning" title={availableText}>
+        <span
+          className="max-w-full shrink-0 truncate text-status-warning-text"
+          title={availableText}
+        >
           {availableText}
         </span>
       ) : null}

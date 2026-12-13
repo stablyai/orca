@@ -8,10 +8,8 @@ import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-jo
 import { openSessionSearchDatabase } from '../../../ai-vault-search/storage/session-search-schema'
 import { SessionParseCacheDatabase } from '../../parse-cache/session-parse-cache-database'
 import { readOrcaJournalDiscoveryRows } from './session-scanner-orca-journal-sqlite-dispatch'
-import {
-  captureOrcaJournalSqliteSession,
-  parseOrcaJournalSqliteSession
-} from './session-scanner-orca-journal-sqlite-read'
+import { captureOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-capture'
+import { parseOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-read'
 
 // What /resume lists for a chat cleared with /new: only turns after the divider, none while none followed it.
 
