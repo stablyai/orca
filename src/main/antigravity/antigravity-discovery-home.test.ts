@@ -35,12 +35,10 @@ import {
 } from './antigravity-host-acp'
 
 vi.mock('./agy-credential-presence', () => ({
-  agyCredentialPresenceWithSlot: async (home: string) => ({
-    presence: existsSync(join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'))
+  agyCredentialPresence: async (home: string) =>
+    existsSync(join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'))
       ? 'present'
-      : 'absent',
-    unified: false
-  })
+      : 'absent'
 }))
 vi.mock('./native-account-launch', () => ({
   restoreSelectedAntigravityAccount: async () => undefined
