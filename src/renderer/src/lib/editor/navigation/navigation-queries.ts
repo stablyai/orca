@@ -1,4 +1,5 @@
 import { scanSameFileDefinitions } from './same-file-definition-scan'
+import { readModuleExports } from './ecmascript-module-exports'
 import {
   collectDocumentHighlightsForSymbol,
   findDocumentHighlightAtPosition,
@@ -9,7 +10,7 @@ import {
   findIdentifierOccurrencesInText,
   isIdentifierAtPosition
 } from './tree-sitter-document-queries'
-import { findDefaultExportInText, findDefinitionsInText } from './tree-sitter-runtime'
+import { findDefinitionsInText } from './tree-sitter-runtime'
 
 export const queries = {
   scanSameFileDefinitions,
@@ -19,8 +20,8 @@ export const queries = {
   findAllDefinitionsInText,
   findIdentifierOccurrencesInText,
   isIdentifierAtPosition,
-  findDefaultExportInText,
-  findDefinitionsInText
+  findDefinitionsInText,
+  readModuleExports
 }
 
 export type QueryName = keyof typeof queries

@@ -20,7 +20,7 @@ import {
   growSpacedPathRanges
 } from './terminal-spaced-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
-import { withTerminalLineSuffix } from './terminal-file-link-line-suffix'
+import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix'
 import { TERMINAL_LINE_HASH_FRAGMENT } from './terminal-file-url-target'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
 
@@ -182,8 +182,7 @@ export function extractTerminalFileLinkReadings(
     claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
   )
   const bare = detectBareFilenameLinks(markdown.remainingText, claimed)
-  const withLine = (link: ParsedTerminalFileLink): ParsedTerminalFileLink =>
-    withTerminalLineSuffix(link, markdown.remainingText)
+  const withLine = createTerminalLineSuffixReader(markdown.remainingText)
   // Growth already reads a quoted path whose first word has a separator.
   const grownRanges = new Set(spacedPaths.map((link) => `${link.startIndex}:${link.endIndex}`))
   return {

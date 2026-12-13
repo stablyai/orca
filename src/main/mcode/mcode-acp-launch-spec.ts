@@ -15,7 +15,6 @@ import { mcodeConfigFile, readMcodeModelCatalog } from './mcode-model-catalog'
 const MCODE_SESSION_HISTORY: StructuredAgentSessionHistory = {
   rowAgents: [],
   resumeAgents: ['minimax-code'],
-  resumeBinaries: ['mcode'],
   rowSessionId: (link) => link.handle.nativeId,
   parseResumeArgs: (args) =>
     resumeInvocationFromOptions(args, { targetless: [], markers: ['--session'] })

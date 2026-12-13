@@ -12,6 +12,7 @@ import type {
   AgentModelCatalogLookup
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import { acpModelCatalogStampWithConfig } from './acp-model-catalog-input-stamp'
+import { withoutLeadingTerminalEscapes } from '../../../shared/json-stream/terminal-escape-prefix'
 import {
   runAgentModelCatalogListing,
   runAgentModelCatalogSession
@@ -161,7 +162,7 @@ export function createAcpModelCatalogProbe(
             )
             current()
             models = await discoveryPolicy.applyLazyCommandConfigModelEfforts(
-              listing.parse(stdout),
+              listing.parse(withoutLeadingTerminalEscapes(stdout)),
               spec.modelConfigEfforts,
               configEffortsInput
             )

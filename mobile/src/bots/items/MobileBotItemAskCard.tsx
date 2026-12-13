@@ -29,6 +29,7 @@ import {
   useMobileComposerFocused
 } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useMobilePromptTypingDeferral } from '../../session/native-chat/input/prompts/use-mobile-prompt-typing-deferral'
+import { MobileDictationHostContext } from '../../dictation/mobile-dictation-host-context'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import {
   readBotItemAskCardDraft,
@@ -193,15 +194,27 @@ export function useMobileBotItemAskSlot({
 } {
   const t = useMobileTranslation()
   const [folded, setFolded] = useState<string | null>(null)
-  // As chat's card, it waits while dictation runs or lands in the box.
+  // As chat's card, it waits while dictation runs or lands in the comment box (never when dictating in this card).
   const mic = useContext(BotItemCommentMicContext)
+  const dictationHost = useContext(MobileDictationHostContext)
+  const askScopePrefix = ask ? `bot-item-ask:${itemKey}:${ask.askId}` : null
   const micBusy = mic?.micActive === true || mic?.micProcessing === true
+  const ownerTarget = dictationHost?.owner?.target
+  const dictatingInAsk =
+    micBusy &&
+    askScopePrefix !== null &&
+    ownerTarget?.field === 'chat' &&
+    ownerTarget.scope.startsWith(`${askScopePrefix}:`)
+  const commentMicBusy = micBusy && !dictatingInAsk
   const commentFocused = useMobileComposerFocused(commentScope)
   const key = ask?.askId ?? null
-  const typingDeferral = useMobilePromptTypingDeferral(key, commentFocused || hasDraft || micBusy)
+  const typingDeferral = useMobilePromptTypingDeferral(
+    key,
+    commentFocused || hasDraft || commentMicBusy
+  )
   const askOpen = ask !== null && !replying
   const hidden = folded === key || typingDeferral.deferred
-  const askShown = askOpen && !hidden && online && !micBusy
+  const askShown = askOpen && !hidden && online && !commentMicBusy
   useEffect(() => {
     // The card takes the comment box's place: a keyboard up for the box would type into it unseen.
     if (askShown) {
@@ -267,6 +280,11 @@ export function useMobileBotItemAskSlot({
         onCollapse={fold}
         autoFocus={askShown}
         answerLines={ANSWER_LINES}
+        dictation={
+          mic?.onMicPress && askScopePrefix
+            ? { mic, scopePrefix: askScopePrefix, disabled: !online }
+            : null
+        }
       />
     )
   }

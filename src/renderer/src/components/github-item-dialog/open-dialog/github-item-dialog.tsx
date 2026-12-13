@@ -235,7 +235,7 @@ function GitHubItemDialogItem({
 
       <div className="min-h-0 flex-1">
         {error ? (
-          <div className="px-4 py-6 text-[12px] text-destructive">{error}</div>
+          <div className="px-4 py-6 text-[12px] text-destructive wrap-anywhere">{error}</div>
         ) : isIssuePage ? (
           <GitHubItemDialogIssueBody
             workItem={addressedWorkItem ?? workItem}
