@@ -27,11 +27,10 @@ import {
 } from './acp-session-update'
 import { AcpSubagents } from './acp-subagents'
 import { AcpChildSessions } from './acp-child-sessions'
-import { AcpTimelineOwnership } from './acp-timeline-ownership'
+import { AcpTimelineOwnership, type AcpTimelineTranslatorOptions } from './acp-timeline-ownership'
 import type { PromptResponse, SessionUpdate } from '../generated/acp-protocol.generated'
 import { AcpTurnFailures } from './acp-turn-failures'
 import { acpAuthenticationRequired, acpPromptErrorDetail } from '../turns/acp-prompt-failure'
-import type { AcpTimelineTranslatorOptions } from './acp-timeline-ownership'
 export type { AcpTimelineTranslatorOptions }
 import type { PendingAcpFailureNotice } from './acp-provisional-failure-notices'
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'

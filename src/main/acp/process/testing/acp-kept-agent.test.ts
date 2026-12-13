@@ -1,3 +1,4 @@
+import { GuideNotWritten } from '../../protocol/acp-session-guidance'
 import { describe, expect, it, vi } from 'vitest'
 import type {
   ProviderRelayChannel,
@@ -88,6 +89,8 @@ function keptAgent(exits: boolean, guideFirst?: boolean, stale = false) {
           ]
         }),
         pending: [],
+        attachmentId: 'current',
+        guideReader: 1,
         maxClientRequestId: 2,
         initializeResultSent: true,
         stderrTail: '',
@@ -99,7 +102,10 @@ function keptAgent(exits: boolean, guideFirst?: boolean, stale = false) {
         ]
       }
     },
-    write: async (_relayId: string, data: string) => {
+    write: async (_relayId: string, data: string, guide?: { guidePair?: unknown }) => {
+      if (guide?.guidePair) {
+        throw new Error('Stale guide request')
+      }
       writes.push(data)
       return {}
     },
@@ -118,7 +124,13 @@ function keptAgent(exits: boolean, guideFirst?: boolean, stale = false) {
     policy,
     passWhileHeld: () => false
   })
-  return { child, writes, closes }
+  return {
+    child,
+    writes,
+    closes,
+    reply: (id: number) =>
+      sink?.line('relayData', 5, line({ id, result: { stopReason: 'end_turn' } }))
+  }
 }
 
 describe('kept ACP agent reattach', () => {
@@ -355,3 +367,41 @@ it.each([false, true])(
     expect(events).toEqual([])
   }
 )
+
+it('rejects only the stale guide, then still writes and receives the primary answer', async () => {
+  const { child, reply, writes } = keptAgent(false)
+  await child.start(1)
+  const connection = createAcpAgentConnection(
+    { command: 'agent', args: [], cwd: '/tmp' },
+    {
+      relayed: {
+        managed: relayedManagedProcess(child),
+        child,
+        reattached: true,
+        turns: new AcpRelayTurns()
+      }
+    }
+  )
+  await connection.initialize()
+  await connection.start({ cwd: '/tmp', mcpServers: [], sessionId: 's1' })
+  connection.kept!.releaseOutput()
+  const primary = connection.prompt([{ type: 'text', text: 'primary' }])
+  await vi.waitFor(() => expect(writes.length).toBe(1))
+  const p = JSON.parse(writes[0]!).id
+  const guide = connection.guidance()!
+  const rejected = vi.fn()
+  await expect(
+    guide.send(
+      { sessionId: 's1', p, g: guide.reserve().id, clientMessageId: 'g' },
+      '/steer hi',
+      vi.fn(),
+      rejected
+    )
+  ).rejects.toBeInstanceOf(GuideNotWritten)
+  expect(rejected).toHaveBeenCalledWith(expect.any(GuideNotWritten))
+  expect(child.stdin.destroyed).toBe(false)
+  await connection.cancel()
+  expect(writes).toHaveLength(2)
+  reply(p)
+  await expect(primary).resolves.toEqual({ stopReason: 'end_turn' })
+})

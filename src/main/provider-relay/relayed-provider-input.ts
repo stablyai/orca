@@ -1,9 +1,9 @@
-import type {
-  RelayGuidePair,
-  RelayGuideWrite
+import {
+  RELAY_WRITE_CHUNK_CHARS,
+  type RelayGuidePair,
+  type RelayGuideWrite
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import { Writable } from 'node:stream'
-import { RELAY_WRITE_CHUNK_CHARS } from '../daemon/protocol/daemon-provider-relay-protocol'
 
 export type RelayState = 'attaching' | 'attached' | 'reattaching' | 'detached' | 'exited'
 
@@ -84,17 +84,21 @@ function sendRelayedChunks(
 export class RelayedProviderInput extends Writable {
   settled: Promise<void> = Promise.resolve()
 
-  private guides?: WeakMap<Buffer, { pair: RelayGuidePair; attachment: string }>
+  private guides?: WeakMap<
+    Buffer,
+    { pair: RelayGuidePair; attachment: string; refused: () => void }
+  >
 
   writeGuide(
     line: string,
     pair: RelayGuidePair,
     attachment: string,
+    refused: () => void,
     callback: (error?: Error | null) => void
   ): boolean {
     const chunk = Buffer.from(line)
     this.guides ??= new WeakMap()
-    this.guides.set(chunk, { pair, attachment })
+    this.guides.set(chunk, { pair, attachment, refused })
     return this.write(chunk, callback)
   }
 
@@ -128,6 +132,18 @@ export class RelayedProviderInput extends Writable {
               guideAttachment: guide.attachment
             })
             first = false
+          }).catch((error: unknown) => {
+            // Only a rejected first slice proves the stream still ends on a frame boundary.
+            if (
+              first &&
+              error instanceof Error &&
+              (error.message === 'Stale guide request' ||
+                error.message === 'Guide attachment changed')
+            ) {
+              guide.refused()
+              return
+            }
+            throw error
           })
           from = index + 1
         }

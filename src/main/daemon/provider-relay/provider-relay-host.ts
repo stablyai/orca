@@ -1,8 +1,8 @@
-import type { RelayGuideWrite } from '../protocol/daemon-provider-relay-protocol'
 import { listedProviderRelayInfo, ProviderRelayChatIndex } from './provider-relay-chat-index'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type {
+  RelayGuideWrite,
   ProviderRelayAttachResult,
   ProviderRelayListResult,
   ProviderRelaySpawnResult,

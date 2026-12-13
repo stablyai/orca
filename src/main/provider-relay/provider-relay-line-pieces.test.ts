@@ -154,7 +154,7 @@ describe('provider relay pieces from a superseded attach', () => {
     expect(console.warn).toHaveBeenCalledTimes(1)
   })
 
-  it('sends the attach ID only as an extra field an older daemon ignores', () => {
+  it('sends the attach ID and guide reader version as extra fields an older daemon ignores', () => {
     const { channel, attaches } = harness()
     void channel.attach(RELAY, 6, POLICY, true)
     expect(attaches[0]!.payload).toEqual({
@@ -162,6 +162,7 @@ describe('provider relay pieces from a superseded attach', () => {
       fromSeq: 6,
       policy: POLICY,
       kept: true,
+      guideReader: 1,
       attachmentId: expect.any(String)
     })
   })

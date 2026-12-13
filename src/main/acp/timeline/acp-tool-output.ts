@@ -1,6 +1,9 @@
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { z } from 'zod'
-const rawStreamsSchema = z.object({ stdout: z.string().optional(), stderr: z.string().optional() })
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+const rawStreamsSchema = lazyZodSchema(() =>
+  z.object({ stdout: z.string().optional(), stderr: z.string().optional() })
+)
 
 export function outputText(update: ToolCallUpdate): string | undefined {
   const text = update.content?.flatMap((block) =>

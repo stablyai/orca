@@ -1,6 +1,5 @@
 import { guidanceText } from '../../turns/acp-guide-admission'
 import { awaitAcpTurnEnd } from '../../turns/acp-structured-stop'
-import { ACP_STOP_GRACE_MS } from '../acp-structured-session-adapter-deps'
 import { providerTimelineTurnKeyPart } from '../../../native-chat/agent-session-timeline/provider-timeline-identity'
 import { ACP_PROMPT_TURN_PREFIX, acpTurnEndEvents } from '../../timeline/acp-prompt-turns'
 import {
@@ -10,6 +9,7 @@ import {
 import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { PromptResponse } from '../../generated/acp-protocol.generated'
 import {
+  ACP_STOP_GRACE_MS,
   ACP_OPTION_WRITE_TIMEOUT_MS,
   type AcpStructuredSessionAdapterDeps
 } from '../acp-structured-session-adapter-deps'
@@ -134,6 +134,15 @@ export async function carryOnKeptAcpAgent<Opened>(
     const pending =
       saved?.submission?.dispatchState === 'pending' ||
       saved?.submission?.dispatchState === 'unknown'
+    // A retained acknowledgment before the committed primary boundary needs no output history.
+    const { gAnswerSeq } = pair
+    const ackOnly =
+      pending &&
+      !primary &&
+      !opened &&
+      gAnswerSeq !== undefined &&
+      pair.pAnswerSeq !== undefined &&
+      gAnswerSeq <= pair.pAnswerSeq
     const prompts = kept.earlierPrompts?.() ?? []
     const p = prompts.find((prompt) => prompt.id === pair.p)
     const g = prompts.find((prompt) => prompt.id === pair.g)
@@ -149,7 +158,9 @@ export async function carryOnKeptAcpAgent<Opened>(
       (!primary &&
         ((turnId !== null && !opened) || pair.pAnswerSeq === undefined || !kept.cutPrimary)) ||
       (pending && !g) ||
-      (pair.truncated ?? 0) > pair.from ||
+      (ackOnly
+        ? gAnswerSeq <= Math.max(pair.from, pair.truncated ?? 0)
+        : (pair.truncated ?? 0) > pair.from) ||
       [pair.pAnswerSeq, pair.gAnswerSeq].some((seq) => seq !== undefined && seq > pair.through)
     ) {
       throw new Error('Cannot prove guidance replay boundary')
@@ -175,7 +186,8 @@ export async function carryOnKeptAcpAgent<Opened>(
         text,
         g.answered,
         opened,
-        g.whole ? undefined : kept.replayKey
+        g.whole ? undefined : kept.replayKey,
+        ackOnly
       )
     }
     if (marker.stop && child.turns.running) {

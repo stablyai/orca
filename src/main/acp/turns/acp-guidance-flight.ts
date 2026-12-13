@@ -108,7 +108,8 @@ export class AcpGuidanceFlight {
       rejected: (error: unknown) => void
     ) => Promise<PromptResponse>,
     adopted = false,
-    salt?: string
+    salt?: string,
+    ackOnly = false
   ): void {
     this.ctx.sink.unsettled.add(id)
     const { lane, now, withdrawPromptRequests } = this.ctx.deps
@@ -117,7 +118,7 @@ export class AcpGuidanceFlight {
     this.slot = slot
     const preview = Array.from(text.slice(0, 162))
     const open = () => {
-      if (slot.opened || this.slot !== slot || this.ctx.stopCancel()) {
+      if (ackOnly || slot.opened || this.slot !== slot || (!adopted && this.ctx.stopCancel())) {
         return
       }
       slot.opened = true

@@ -59,6 +59,7 @@ function keptSessionWithPrompts(wholeFlags: readonly boolean[]): AcpKeptSession 
 async function carryReplayMessageId(options: {
   guide?: boolean
   invalid?: 'missing' | 'truncated'
+  earlyAck?: () => void
   promptReplayedWhole?: boolean
   earlierPrompts?: KeptAcpAdoptedPrompt[]
   kept?: AcpStructuredConnection['kept']
@@ -107,6 +108,7 @@ async function carryReplayMessageId(options: {
           from: 42,
           through: 48,
           pAnswerSeq: options.invalid === 'missing' ? undefined : 47,
+          ...(options.earlyAck && { gAnswerSeq: 46 }),
           truncated: options.invalid === 'truncated' ? 44 : undefined
         },
         cutPrimary: () => {}
@@ -117,10 +119,11 @@ async function carryReplayMessageId(options: {
       ...(options.earlierPrompts ? { earlierPrompts: () => options.earlierPrompts! } : {}),
       earlierPrompt: () => new Promise(() => undefined),
       openWork: () => [],
-      releaseOutput: () => {}
+      releaseOutput: options.earlyAck ?? (() => {})
     }
   } as unknown as AcpStructuredConnection
 
+  const settled: string[] = []
   const turns = new AcpStructuredTurns({
     connection,
     withdrawRequests: () => {},
@@ -129,7 +132,9 @@ async function carryReplayMessageId(options: {
     agentName: 'Antigravity',
     dialect,
     now: () => ++clock,
-    settle: () => {},
+    settle: ({ clientMessageId }) => {
+      settled.push(clientMessageId)
+    },
     sessionLost: (error) => {
       throw error
     }
@@ -180,6 +185,13 @@ async function carryReplayMessageId(options: {
       new AbortController().signal
     )
 
+    if (options.earlyAck) {
+      lane.flush()
+      expect(steps).toEqual([])
+      expect(turns.running).toBe(false)
+      expect(settled).toEqual(['m2'])
+      return ''
+    }
     lane.apply(
       lane.translator.notification(
         'session/update',
@@ -295,3 +307,27 @@ it.each(['missing', 'truncated'] as const)(
     ).rejects.toThrow('Cannot prove guidance replay boundary')
   }
 )
+
+it('settles the exact retained guide reply before the committed primary cut even if older text was truncated', async () => {
+  const reply = Promise.withResolvers<{ stopReason: 'end_turn' }>()
+  await carryReplayMessageId({
+    guide: true,
+    invalid: 'truncated',
+    earlyAck: () => reply.resolve({ stopReason: 'end_turn' }),
+    earlierPrompts: [
+      {
+        id: 2,
+        answered: (received) => {
+          void reply.promise.then(received)
+          return reply.promise
+        }
+      },
+      {
+        id: 1,
+        answered: () => {
+          throw new Error('Primary already settled')
+        }
+      }
+    ]
+  })
+})

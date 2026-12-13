@@ -1,4 +1,3 @@
-import type { AcpTextDrop } from './acp-turn-messages'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type {
   ProviderTimelineEvent,
@@ -8,7 +7,7 @@ import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { AcpItemOwnership } from './acp-item-ownership'
 import { AcpToolTimeline } from './acp-tool-timeline'
-import { AcpTurnMessages } from './acp-turn-messages'
+import { AcpTurnMessages, type AcpTextDrop } from './acp-turn-messages'
 import { AcpTurnStepBoundaries } from './acp-turn-step-boundaries'
 
 export class AcpTimelineOwnership {

@@ -46,7 +46,15 @@ export function acpGuidance(
           rejected,
           ...(child &&
             attachment && {
-              send: (line, done) => child.stdin.writeGuide(line, pair, attachment, done)
+              send: (line, done) =>
+                child.stdin.writeGuide(
+                  line,
+                  pair,
+                  attachment,
+                  () =>
+                    peer.calls.abandon(pair.g, new GuideNotWritten('Guide refused before write')),
+                  done
+                )
             })
         }
       ).catch((error: unknown) => {

@@ -1,6 +1,6 @@
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { GuidanceOnly } from '../../../shared/agent-session/journal/agent-session-guidance'
 import type {
+  AgentJournalMessageItem,
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
 } from '../../../shared/agent-session/journal/agent-session-journal-types'

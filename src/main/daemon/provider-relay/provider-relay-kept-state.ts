@@ -1,6 +1,6 @@
-import type { KeptGuidePair } from '../protocol/daemon-provider-relay-protocol'
 import { RelayGuidance } from './provider-relay-guidance'
 import type {
+  KeptGuidePair,
   ProviderRelayKeepSpec,
   ProviderRelayKeptLine,
   ProviderRelayOutstandingRequest,

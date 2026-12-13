@@ -1,5 +1,4 @@
 import type { GuideReservation } from '../../../../shared/agent-session/journal/agent-session-guidance'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type {
@@ -267,7 +266,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     turnId: string
     clientMessageId: string
     revision: number
-    body: AgentJournalMessageItem
+    body: StructuredAgentSessionDispatchInput['body']
   }): GuideReservation | undefined
   steeringMode?(sessionId: string): 'inject' | 'queue' | undefined
   /** The live agent takes another send now though earlier ones are still unread: it reads every

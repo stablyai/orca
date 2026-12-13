@@ -1,3 +1,4 @@
+import { GuideNotWritten } from '../protocol/acp-session-guidance'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { HERMES_ACP_DIALECT } from '../acp-dialects/hermes-dialect'
@@ -92,6 +93,12 @@ it.each([
   h.toolDone('owned')
   await tick()
   expect(h.steps.length).toBeGreaterThan(count)
+  h.lane.flush()
+  const completed = h.steps.length
+  h.toolDone('owned')
+  await tick()
+  h.lane.flush()
+  expect(h.steps).toHaveLength(completed)
   if (restart) {
     answer.resolve({ stopReason: 'end_turn' })
   } else {
@@ -180,4 +187,37 @@ it('preserves the original Stop deadline across guide-only adoption without open
   await tick()
   expect(h.settled().m2).toBe('not answered (stop)')
   expect(h.turns.running).toBe(false)
+})
+
+it('restores a journaled fallback under Stop and closes it exactly once on cancellation', async () => {
+  const h = await harness()
+  const answer = Promise.withResolvers<{ stopReason: 'cancelled' }>()
+  h.turns.restoreGuideStop({ reason: 'stop', stoppedAt: 1200 })
+  h.turns.adoptGuide('m2', 'two', () => answer.promise, true)
+  expect(h.lane.promptTurnIdentity('m2')).not.toBeNull()
+  expect(h.steps).toHaveLength(0)
+  answer.resolve({ stopReason: 'cancelled' })
+  await tick()
+  h.lane.flush()
+  expect(h.endedTurns()).toEqual(['m2'])
+  expect(h.lane.openTurnId).toBeNull()
+  expect(h.turns.running).toBe(false)
+  expect(h.settled().m2).toBe('not answered (stop)')
+})
+
+it('reports a refused guide as proven unwritten while leaving the primary running', async () => {
+  const h = await harness()
+  h.send('m1', 'one')
+  await tick()
+  h.turns.adoptGuide('m2', 'two', (_, reject) => {
+    const error = new GuideNotWritten()
+    reject(error)
+    return Promise.reject(error)
+  })
+  await tick()
+  expect(h.settlements.filter((row) => row.clientMessageId === 'm2')).toMatchObject([
+    { state: 'rejected', rejection: { neverReachedAgent: true } }
+  ])
+  expect(h.turns.running).toBe(true)
+  expect(h.cancels()).toBe(0)
 })
