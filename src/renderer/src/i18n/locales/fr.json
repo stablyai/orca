@@ -13515,7 +13515,7 @@
             "githubAccountKeyword": "compte github",
             "ghAccount": "compte gh",
             "login": "se connecter",
-            "token": "token",
+            "token": "jeton",
             "waitForSetupBeforeAgent": "attendez la configuration avant de démarrer l'agent",
             "external": "externe",
             "visibility": "visibilité",

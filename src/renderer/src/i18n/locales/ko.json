@@ -12618,7 +12618,7 @@
             "githubAccountKeyword": "GitHub 계정",
             "ghAccount": "gh 계정",
             "login": "로그인",
-            "token": "token",
+            "token": "토큰",
             "externalWorktrees": "외부 워크트리",
             "externalWorktreesDescription": "이 프로젝트에서 Orca 외부 워크트리를 표시할지 재정의합니다.",
             "copy": "복사",

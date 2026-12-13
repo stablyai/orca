@@ -12618,7 +12618,7 @@
             "githubAccountKeyword": "GitHub 账户",
             "ghAccount": "gh 账户",
             "login": "登录",
-            "token": "token",
+            "token": "令牌",
             "externalWorktrees": "外部工作树",
             "externalWorktreesDescription": "覆盖此项目是否显示在 Orca 外部创建的工作树",
             "copy": "复制",
