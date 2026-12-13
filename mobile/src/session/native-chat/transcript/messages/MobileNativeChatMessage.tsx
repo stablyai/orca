@@ -294,7 +294,7 @@ function MobileNativeChatMessageImpl({
       {turnStatusAbove ? statusRow : null}
       <View style={[styles.row, isUser && styles.rowUser]} testID={mobileNativeChatRowId(rowId)}>
         <Marks.MobileNativeChatConnectorMarks message={message} tagged={!agentFrom} end={isUser} />
-        <Content onLongPress={onLongPress} ownMessage={isUser} style={bubbleStyle}>
+        <Content onLongPress={onLongPress} style={bubbleStyle}>
           {agentFrom ? (
             <MobileNativeChatAgentMessageCard
               message={message}
@@ -398,7 +398,7 @@ function MobileNativeChatMessageImpl({
         {unsentNotice ? <Text style={styles.unsentNotice}>{unsentNotice}</Text> : null}
         {unsentNotice && unsentHostUpdate ? <MobileNativeChatUnsentNoticeUpdate /> : null}
         {isChatTurn && !agentFrom && !withoutMeta ? (
-          <MobileNativeChatMessageMeta message={message} />
+          <MobileNativeChatMessageMeta message={message} rewindable={rewindable} />
         ) : null}
       </View>
       {turnStatusAbove ? null : statusRow}

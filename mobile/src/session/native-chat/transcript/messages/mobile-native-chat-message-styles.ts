@@ -123,6 +123,13 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: 6
   },
+  // Read by screen readers, takes no room on screen: 1 pt, since a zero-size element may be skipped.
+  screenReaderOnly: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden'
+  },
   metaActions: {
     flexDirection: 'row',
     alignItems: 'center',
