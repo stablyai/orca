@@ -19,11 +19,12 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // orca-terminal-shortcuts-entry.ts
 var orca_terminal_shortcuts_entry_exports = {};
 __export(orca_terminal_shortcuts_entry_exports, {
-  TERMINAL_SHORTCUT_SPECIAL_KEYS: () => TERMINAL_SHORTCUT_SPECIAL_KEY_DEFINITIONS,
+  TERMINAL_SHORTCUT_SPECIAL_KEYS: () => TERMINAL_SHORTCUT_SPECIAL_KEYS,
   buildSavedTerminalShortcutKey: () => buildSavedTerminalShortcutKey,
   describeBuiltInShortcut: () => describeBuiltInShortcut,
   normalizeShortcutKeyInput: () => normalizeShortcutKeyInput,
-  terminalAccessoryLayout: () => terminalAccessoryLayout
+  terminalAccessoryLayout: () => terminalAccessoryLayout,
+  terminalAccessoryLayoutPreference: () => terminalAccessoryLayoutPreference
 });
 module.exports = __toCommonJS(orca_terminal_shortcuts_entry_exports);
 
@@ -63,6 +64,60 @@ var SPECIAL_KEY_LABELS = {
   f11: "F11",
   f12: "F12"
 };
+var SPECIAL_KEY_ACCESSIBILITY_LABELS = {
+  escape: "Escape",
+  tab: "Tab",
+  enter: "Enter",
+  backspace: "Backspace",
+  insert: "Insert",
+  home: "Home",
+  end: "End",
+  pageUp: "Page up",
+  pageDown: "Page down",
+  space: "Space",
+  f1: "F1",
+  f2: "F2",
+  f3: "F3",
+  f4: "F4",
+  f5: "F5",
+  f6: "F6",
+  f7: "F7",
+  f8: "F8",
+  f9: "F9",
+  f10: "F10",
+  f11: "F11",
+  f12: "F12"
+};
+var forwardDeleteLabel = (t) => t("terminal.keyDefinitions.forwardDelete", "Forward delete");
+var TRANSLATED_SPECIAL_KEY_ACCESSIBILITY_LABELS = {
+  delete: forwardDeleteLabel,
+  arrowUp: (t) => t("terminal.keyDefinitions.arrowUp", "Arrow up"),
+  arrowDown: (t) => t("terminal.keyDefinitions.arrowDown", "Arrow down"),
+  arrowLeft: (t) => t("terminal.keyDefinitions.arrowLeft", "Arrow left"),
+  arrowRight: (t) => t("terminal.keyDefinitions.arrowRight", "Arrow right")
+};
+function terminalSpecialKeyAccessibilityLabel(id, t) {
+  return TRANSLATED_SPECIAL_KEY_ACCESSIBILITY_LABELS[id]?.(t) ?? SPECIAL_KEY_ACCESSIBILITY_LABELS[id] ?? id;
+}
+var TRANSLATED_ACCESSORY_KEY_ACCESSIBILITY_LABELS = {
+  delete: forwardDeleteLabel,
+  arrowUp: (t) => t("terminal.keyDefinitions.accessoryArrowUp", "Arrow Up"),
+  arrowDown: (t) => t("terminal.keyDefinitions.accessoryArrowDown", "Arrow Down"),
+  arrowLeft: (t) => t("terminal.keyDefinitions.accessoryArrowLeft", "Arrow Left"),
+  arrowRight: (t) => t("terminal.keyDefinitions.accessoryArrowRight", "Arrow Right"),
+  ctrlC: (t) => t("terminal.keyDefinitions.interruptTerminal", "Interrupt terminal"),
+  ctrlD: (t) => t("terminal.keyDefinitions.sendEof", "Send EOF"),
+  ctrlL: (t) => t("terminal.keyDefinitions.clearScreen", "Clear screen"),
+  ctrlZ: (t) => t("terminal.keyDefinitions.suspendProcess", "Suspend process"),
+  ctrlR: (t) => t("terminal.keyDefinitions.reverseSearch", "Reverse search"),
+  ctrlA: (t) => t("terminal.keyDefinitions.startOfLine", "Start of line"),
+  ctrlE: (t) => t("terminal.keyDefinitions.endOfLine", "End of line"),
+  ctrlW: (t) => t("terminal.keyDefinitions.deleteWordBackward", "Delete word backward"),
+  ctrlU: (t) => t("terminal.keyDefinitions.clearLineBeforeCursor", "Clear line before cursor")
+};
+function terminalAccessoryKeyAccessibilityLabel(key, t) {
+  return TRANSLATED_ACCESSORY_KEY_ACCESSIBILITY_LABELS[key.id]?.(t) ?? key.accessibilityLabel;
+}
 var TERMINAL_SHORTCUT_SPECIAL_KEY_DEFINITIONS = [
   "escape",
   "tab",
@@ -285,10 +340,22 @@ function buildSavedTerminalShortcutKey(binding) {
   return buildTerminalShortcutKey(binding);
 }
 function sendsOwnBytes(key, modifiers) {
-  if (key !== "tab" && key !== "enter") {
-    return true;
+  if (key === "enter" && modifiers.length > 1) {
+    return false;
   }
-  return modifiers.length <= 1 && !(key === "tab" && modifiers.includes("ctrl"));
+  const bytes = buildShortcutBytes(key, modifiers);
+  if (bytes == null) {
+    return false;
+  }
+  for (let subset = 0; subset < (1 << modifiers.length) - 1; subset += 1) {
+    const plainer = modifiers.filter(
+      (_held, index) => (subset & 1 << index) !== 0
+    );
+    if (buildShortcutBytes(key, plainer) === bytes) {
+      return false;
+    }
+  }
+  return true;
 }
 function normalizeShortcutKeyInput(value) {
   const chars = Array.from(value);
@@ -592,6 +659,23 @@ function normalizeTerminalAccessoryLayoutPreference(value, currentBuiltInIds = b
   }
   return fallback;
 }
+function createTerminalAccessoryLayoutPreference(layout, currentBuiltInIds = builtInIds()) {
+  const builtInSet = new Set(currentBuiltInIds);
+  const { ordered } = insertMissingBuiltInIds(
+    dedupeKnownIds(layout.orderedBuiltInIds, builtInSet),
+    currentBuiltInIds
+  );
+  const visibleSet = new Set(dedupeKnownIds(layout.visibleBuiltInIds, builtInSet));
+  return {
+    version: 2,
+    directionPadEnabled: layout.directionPadEnabled !== false,
+    smartRail: layout.smartRail !== false,
+    agentKeys: layout.smartRail !== false,
+    orderedBuiltInIds: ordered,
+    visibleBuiltInIds: ordered.filter((id) => visibleSet.has(id)),
+    ...toolbarField(layout.toolbarItemIds)
+  };
+}
 
 // orca:orca-diagnostic-translation
 var translator;
@@ -604,12 +688,24 @@ function withTranslation(next, describe) {
     translator = previous;
   }
 }
+function translate(key, fallback, values) {
+  const text = translator?.(key, fallback) ?? fallback;
+  return values ? text.replace(/{{(\w+)}}/g, (token, name) => values[name] ?? token) : text;
+}
 
 // orca-terminal-shortcuts-entry.ts
+var TERMINAL_SHORTCUT_SPECIAL_KEYS = TERMINAL_SHORTCUT_SPECIAL_KEY_DEFINITIONS.map((key) => ({
+  id: key.id,
+  label: key.label,
+  accessibilityLabel: terminalSpecialKeyAccessibilityLabel(key.id, translate)
+}));
 function terminalAccessoryLayout(value, directionPadAvailable) {
   return normalizeTerminalAccessoryLayoutPreference(value, void 0, directionPadAvailable);
 }
+function terminalAccessoryLayoutPreference(layout) {
+  return createTerminalAccessoryLayoutPreference(layout);
+}
 function describeBuiltInShortcut(id, translator2) {
   const key = TERMINAL_ACCESSORY_KEY_DEFINITIONS.find((entry) => entry.id === id);
-  return withTranslation(translator2, () => key ? { label: key.label, title: key.accessibilityLabel ?? key.label } : { label: id, title: id });
+  return withTranslation(translator2, () => key ? { label: key.label, title: terminalAccessoryKeyAccessibilityLabel(key, translate) ?? key.label } : { label: id, title: id });
 }

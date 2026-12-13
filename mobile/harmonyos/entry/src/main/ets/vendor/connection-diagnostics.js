@@ -740,7 +740,7 @@ function formatConnectionLogHistory(entries) {
       const evidence = [entry.code, entry.path].filter(Boolean).join(" \xB7 ");
       lines.push(
         truncateUtf8WithMarker(
-          `${new Date(entry.ts).toISOString()} [${entry.level}]${evidence ? ` [${evidence}]` : ""} ${entry.message}${detail}`,
+          `${new Date(entry.ts).toISOString()} [${entry.level}]${evidence ? ` [${evidence}]` : ""} ${onOneLine(entry.message)}${onOneLine(detail)}`,
           MAX_EVENT_LINE_BYTES,
           EVENT_TRUNCATION_MARKER
         )
@@ -748,6 +748,9 @@ function formatConnectionLogHistory(entries) {
     }
   }
   return lines.join("\n");
+}
+function onOneLine(text) {
+  return text.replace(/\r\n?/g, "\n").replaceAll("\n", "\\n");
 }
 var MAX_DATE_MS = 864e13;
 function formatRelayCredential(bundle, now) {
