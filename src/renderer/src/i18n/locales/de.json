@@ -1490,7 +1490,11 @@
         "title": "Passwörter",
         "description": "Gespeicherte Anmeldedaten für Orcas Browser: hinzufügen, importieren, bearbeiten und löschen.",
         "httpSuffix": " · http",
-        "deleteAllFailed": "Passwortdaten konnten nicht gelöscht werden"
+        "deleteAllFailed": "Passwortdaten konnten nicht gelöscht werden",
+        "csvMalformed": "Die CSV-Datei ist ungültig.",
+        "csvMissingColumns": "Der CSV-Datei fehlen erforderliche Spalten. Sie benötigt Spalten für URL, Benutzername und Passwort.",
+        "csvTooLarge": "Die Datei ist zu groß zum Importieren.",
+        "csvTooManyRows": "Die CSV-Datei enthält zu viele Zeilen."
       },
       "memorySaver": {
         "unviewedForLabel": "Nicht angesehen seit",
@@ -1845,7 +1849,18 @@
       "createConfigFailed": "MCP-Konfiguration konnte nicht erstellt werden.",
       "connectSshToInspect": "Verbinde dieses SSH-Repository, um MCP-Konfigurationen zu prüfen oder hinzuzufügen.",
       "workspacePathUnavailable": "Dieser Arbeitsbereichspfad ist von diesem Host aus nicht verfügbar.",
-      "workspacePathMissing": "Dieser Arbeitsbereichspfad ist auf dem Datenträger nicht verfügbar."
+      "workspacePathMissing": "Dieser Arbeitsbereichspfad ist auf dem Datenträger nicht verfügbar.",
+      "errors": {
+        "collectionTooLarge": "Die MCP-Serversammlung überschreitet die Prüfungslimits.",
+        "commandTooLong": "Der Befehl überschreitet das Feldlimit für die MCP-Prüfung.",
+        "configTooLarge": "Die MCP-Konfiguration überschreitet das Größenlimit für die Prüfung.",
+        "entryNotObject": "Der Servereintrag muss ein Objekt sein.",
+        "envTooLarge": "Die Umgebungsvariablen überschreiten die Feldlimits für die MCP-Prüfung.",
+        "missingCommand": "Fehlender Befehl.",
+        "missingCommandOrUrl": "Fehlender Befehl oder fehlende URL.",
+        "missingUrl": "Fehlende URL.",
+        "urlTooLong": "Die URL überschreitet das Feldlimit für die MCP-Prüfung."
+      }
     },
     "shortcuts": {
       "parseFailed": "Tastenkürzel konnte nicht ausgewertet werden.",
@@ -3460,7 +3475,8 @@
       },
       "preloadApi": {
         "attachFileAgain": "Hänge die Datei erneut an.",
-        "attachmentOverLimit": "„{{fileName}}“ überschreitet das Limit von {{maxMb}} MB für Chat-Anhänge"
+        "attachmentOverLimit": "„{{fileName}}“ überschreitet das Limit von {{maxMb}} MB für Chat-Anhänge",
+        "cliManagedOnServer": "Die CLI-Registrierung wird auf dem Orca-Server verwaltet, nicht im Webbrowser."
       }
     },
     "store": {
@@ -4312,7 +4328,11 @@
           "wslHomeUnresolved": "Das WSL-Home-Verzeichnis konnte nicht ermittelt werden.",
           "wslInteropUnavailable": "Die WSL-Windows-Interoperabilität ist nicht verfügbar; Orca kann die Windows-CLI nicht aus WSL starten.",
           "wslRegistrationUnavailable": "Die WSL-CLI-Registrierung ist nicht verfügbar.",
-          "wslWindowsOnly": "Die WSL-CLI-Registrierung ist nur unter Windows verfügbar."
+          "wslWindowsOnly": "Die WSL-CLI-Registrierung ist nur unter Windows verfügbar.",
+          "appImagePayloadStale": "{{commandPath}} verweist nicht auf das aktuelle Orca-AppImage-Paket.",
+          "wslDistroRemoved": "{{distro}} ist keine installierte WSL-Distribution mehr, daher ist dort nichts registriert.",
+          "wslNotResponding": "WSL ({{distro}}) hat nicht rechtzeitig geantwortet. Es startet möglicherweise noch; aktualisiere, um es erneut zu versuchen.",
+          "wslNotRespondingRetry": "WSL ({{distro}}) hat nicht rechtzeitig geantwortet. Es startet möglicherweise noch; versuche es erneut."
         }
       },
       "ephemeralVm": {
@@ -4478,7 +4498,11 @@
       },
       "editor": {
         "fileOperations": {
-          "ownerChanged": "Es konnte nicht geprüft werden, zu welchem Host diese Datei gehört. Öffne die Datei erneut, sobald sich die Verbindung stabilisiert hat."
+          "ownerChanged": "Es konnte nicht geprüft werden, zu welchem Host diese Datei gehört. Öffne die Datei erneut, sobald sich die Verbindung stabilisiert hat.",
+          "retargetOpenEditorsFailed": "Geöffnete Editoren konnten für die Verschiebung nicht neu zugeordnet werden ({{reason}}).",
+          "retargetOpenEditorsRollbackFailed": "{{base}} Die Verschiebung auf der Festplatte konnte nicht rückgängig gemacht werden und die Datei verbleibt möglicherweise am neuen Pfad: {{error}}",
+          "retargetReasonCollision": "Konflikt",
+          "retargetReasonStale": "veraltet"
         }
       },
       "workspacePorts": {
@@ -4887,7 +4911,9 @@
         "resolvedCommentBy": "Erledigter Kommentar von {{author}}",
         "refreshTask": "Aufgabe aktualisieren",
         "refreshTaskFailed": "Diese Aufgabe konnte nicht aktualisiert werden. Versuche es erneut.",
-        "refreshTaskUnsupported": "Aktualisiere Orca auf diesem Server, um Aufgaben hier zu aktualisieren."
+        "refreshTaskUnsupported": "Aktualisiere Orca auf diesem Server, um Aufgaben hier zu aktualisieren.",
+        "unableToIdentifyItem": "Dieses GitHub-Element konnte nicht identifiziert werden. Öffne es erneut über Aufgaben.",
+        "unableToLoadDetails": "Details für dieses GitHub-Element konnten nicht geladen werden."
       },
       "GitLabItemDialog": {
         "65e784c1f1": "Erneut öffnen",
@@ -6827,7 +6853,8 @@
             "targetDisconnected": "Einfügen abgebrochen: Die Terminalverbindung wurde vor Abschluss des Einfügens getrennt."
           },
           "startFailedWithReason": "Das Terminal konnte nicht gestartet werden: {{reason}}",
-          "unknownStartError": "unbekannter Fehler"
+          "unknownStartError": "unbekannter Fehler",
+          "sshConnectFailedDetail": "SSH-Verbindung fehlgeschlagen: {{message}}"
         }
       },
       "tab": {
@@ -16619,6 +16646,16 @@
           "terminalUseSeparateLightTheme": "Separates helles Design",
           "terminalWordSeparator": "Worttrennzeichen",
           "windowMaterial": "Fenstermaterial"
+        },
+        "RepositorySourceControlAiLabels": {
+          "customizedForRepo": "Für dieses Repository angepasst",
+          "globalCustomArgs": "Globale benutzerdefinierte Argumente",
+          "globalCustomPrompt": "Globaler benutzerdefinierter Prompt",
+          "noArgs": "Keine Argumente",
+          "orcaDefaultPrompt": "Orca-Standardprompt",
+          "repoCustomArgs": "Benutzerdefinierte Repository-Argumente",
+          "repoCustomPrompt": "Benutzerdefinierter Repository-Prompt",
+          "usingGlobalSettings": "Globale Einstellungen werden verwendet"
         }
       },
       "right": {
@@ -21398,7 +21435,8 @@
           "partialFailureOfHosts_other": "Laden fehlgeschlagen: {{failed}} von {{count}} Hosts"
         },
         "automationTargetAvailability": {
-          "hostMismatch": "Der gespeicherte Ausführungshost stimmt nicht mehr mit dieser Projekteinrichtung überein."
+          "hostMismatch": "Der gespeicherte Ausführungshost stimmt nicht mehr mit dieser Projekteinrichtung überein.",
+          "projectSetupNotReady": "Die Projekteinrichtung auf dem ausgewählten Automatisierungs-Host ist {{setupState}}."
         },
         "launchSettings": {
           "needsFreshSession": "Agent-Starteinstellungen erfordern für jeden Durchlauf eine neue Sitzung."
@@ -21685,6 +21723,16 @@
           "createWorktree": "Worktree erstellen",
           "created": "Worktree {{name}} in {{repo}} erstellt",
           "createFailed": "In {{repo}} konnte kein Worktree erstellt werden."
+        },
+        "checksPanel": {
+          "commentTime": {
+            "daysAgo": "vor {{count}} T.",
+            "hoursAgo": "vor {{count}} Std.",
+            "justNow": "gerade eben",
+            "minutesAgo": "vor {{count}} Min.",
+            "monthsAgo": "vor {{count}} Mon.",
+            "yearsAgo": "vor {{count}} J."
+          }
         }
       },
       "link": {
@@ -23706,7 +23754,10 @@
         "needsYou": "Braucht dich",
         "agentNeedsYou": "{{name}} braucht dich",
         "mainNeedsYou": "Haupt-Agent braucht dich",
-        "show": "Anzeigen"
+        "show": "Anzeigen",
+        "role": {
+          "generalPurpose": "Allgemeiner Zweck"
+        }
       },
       "rewind": {
         "unsupported": "Dieser Chat kann nicht zu einer früheren Nachricht zurückgesetzt werden.",
@@ -24348,7 +24399,17 @@
         "removed": "Entfernt",
         "noteChanged": "Notiz geändert",
         "indexChanged": "MEMORY.md geändert",
-        "openMemory": "Gedächtnis öffnen"
+        "openMemory": "Gedächtnis öffnen",
+        "summaryAdded_one": "{{count}} hinzugefügt",
+        "summaryAdded_other": "{{count}} hinzugefügt",
+        "summaryChanges_one": "{{count}} Änderung",
+        "summaryChanges_other": "{{count}} Änderungen",
+        "summaryNotesChanged_one": "{{count}} Notiz geändert",
+        "summaryNotesChanged_other": "{{count}} Notizen geändert",
+        "summaryRemoved_one": "{{count}} entfernt",
+        "summaryRemoved_other": "{{count}} entfernt",
+        "summarySeparator": ", ",
+        "title": "Speicher aktualisiert"
       },
       "automationRun": {
         "waitOver": "Warten beendet",
@@ -24688,7 +24749,8 @@
         "subagentCount_one": "{{count}} Unteragent",
         "subagentCount_other": "{{count}} Unteragenten",
         "subagentsAndCommandsRegion": "Unteragenten und Hintergrundbefehle",
-        "allMixedRegion": "Worker, Unteragenten und Hintergrundbefehle"
+        "allMixedRegion": "Worker, Unteragenten und Hintergrundbefehle",
+        "unknownAgent": "Agent"
       },
       "webhookSetup": {
         "heading": "Webhook einrichten",
@@ -25039,6 +25101,11 @@
         "messageSend": "Senden",
         "messageTitle": "Diese Nachricht aus der {{server}}-App senden?",
         "messageTrust": "Für diese App in diesem Chat nicht mehr fragen"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}} Std. {{minutes}} Min. {{seconds}} Sek.",
+        "minutesSeconds": "{{minutes}} Min. {{seconds}} Sek.",
+        "seconds": "{{seconds}} Sek."
       }
     },
     "tab": {
@@ -27185,6 +27252,10 @@
     "startupRegistration": {
       "title": "Orca ist bereit, Benachrichtigungen zu senden",
       "body": "Benachrichtigungen erlauben, damit Orca melden kann, wenn Agenten fertig sind oder Terminals Aufmerksamkeit benötigen."
+    },
+    "agentFallback": "Agent",
+    "agentTaskComplete": {
+      "fallbackBody": "{{agentLabel}} {{statusText}}."
     }
   },
   "sessionSearch": {
@@ -33985,7 +34056,15 @@
       "newPrompt": "Neuer Prompt: „{{prompt}}“",
       "unknownProject": "einem unbekannten Projekt",
       "automationNewWorkspaces": "Automatisierung {{id}}: bei jedem Lauf in einem neuen Arbeitsbereich von {{project}}, nach Zeitplan {{schedule}}.",
-      "automationInWorkspace": "Automatisierung {{id}}: in {{project}} / {{workspace}}, nach Zeitplan {{schedule}}."
+      "automationInWorkspace": "Automatisierung {{id}}: in {{project}} / {{workspace}}, nach Zeitplan {{schedule}}.",
+      "field": {
+        "enabled": "Aktiviert",
+        "name": "Name",
+        "prompt": "Prompt",
+        "schedule": "Zeitplan",
+        "timezone": "Zeitzone"
+      },
+      "fieldListSeparator": ", "
     },
     "catalog": {
       "managedByTeam": "Vom Team verwaltet",
@@ -34700,6 +34779,17 @@
         "readFailed": "Gespeicherte Orca-Kontositzung kann nicht gelesen werden: Lesevorgang fehlgeschlagen.",
         "decryptFailed": "Gespeicherte Orca-Kontositzung konnte nicht entschlüsselt werden."
       }
+    },
+    "managedPolicy": {
+      "errors": {
+        "allowedOrgIdsWithoutSignIn": "allowedOrgIds kann nicht festgelegt werden, wenn requireSignIn auf false gesetzt ist.",
+        "invalidAllowedOrgIds": "Ungültiger Wert für allowedOrgIds in der verwalteten Richtlinie.",
+        "invalidDisableTelemetry": "Ungültiger Wert für disableTelemetry in der verwalteten Richtlinie.",
+        "invalidOfflineGraceHours": "offlineGraceHours muss eine ganze Zahl zwischen 1 und {{max}} sein.",
+        "invalidRequireSignIn": "Ungültiger Wert für requireSignIn in der verwalteten Richtlinie.",
+        "invalidSsoDomainHint": "Ungültiger Wert für ssoDomainHint in der verwalteten Richtlinie.",
+        "notObject": "Die verwaltete Richtlinie muss ein JSON-Objekt oder ein Wörterbuch sein."
+      }
     }
   },
   "auth": {
@@ -34772,5 +34862,29 @@
     "ready": "Orca bereit",
     "readyTitle": "Orca v{{v}} bereit",
     "restart": "Neu starten"
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "Am leistungsfähigsten für die schwierigsten und längsten Aufgaben",
+      "claudeHaiku": "Am schnellsten für kurze Antworten",
+      "claudeOpus": "Am besten für komplexe Alltagsaufgaben",
+      "claudeSonnet": "Effizient für Routineaufgaben",
+      "grok45": "Ein älteres Frontier-Modell von xAI",
+      "grok46": "Das vorherige Frontier-Modell von xAI",
+      "grok47": "Das neueste Frontier-Modell von xAI"
+    }
+  },
+  "executionHost": {
+    "detail": {
+      "wslHost": "WSL-Host"
+    }
+  },
+  "hostCopy": {
+    "mcpServerRemoved": "Orca hat diesen Server entfernt. Deine nächste Nachricht startet den Chat ohne ihn neu.",
+    "skillSourceAntigravityPlugin": "Antigravity-Plugin {{plugin}}",
+    "skillSourceClaudePlugin": "Claude-Plugin {{plugin}}",
+    "skillSourceClaudePlugins": "Claude-Plugins",
+    "skillSourceRepo": "Repository {{name}}",
+    "transcriptUnavailable": "Transkript nicht verfügbar"
   }
 }

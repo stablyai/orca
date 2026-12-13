@@ -507,7 +507,11 @@
         "neverHeading_one": "{{count}}개 사이트에서 저장 안 함",
         "importInvalid_one": "읽을 수 없는 행 {{count}}개",
         "imported_one": "비밀번호 {{count}}개 가져옴",
-        "deleteAllFailed": "비밀번호 데이터를 삭제할 수 없습니다"
+        "deleteAllFailed": "비밀번호 데이터를 삭제할 수 없습니다",
+        "csvMalformed": "CSV 파일이 올바르지 않습니다.",
+        "csvMissingColumns": "CSV 파일에 필수 열이 누락되었습니다. URL, 사용자 이름, 비밀번호 열이 필요합니다.",
+        "csvTooLarge": "파일이 너무 커서 가져올 수 없습니다.",
+        "csvTooManyRows": "CSV 파일의 행 수가 너무 많습니다."
       },
       "memorySaver": {
         "unviewedForLabel": "보지 않은 기간",
@@ -734,7 +738,18 @@
       "claudeWorkspace": "Claude 워크스페이스",
       "connectSshToInspect": "MCP 구성을 검사하거나 추가하려면 이 SSH 저장소에 연결하세요.",
       "workspacePathUnavailable": "이 호스트에서는 이 워크스페이스 경로를 사용할 수 없습니다.",
-      "workspacePathMissing": "이 워크스페이스 경로가 디스크에 없습니다."
+      "workspacePathMissing": "이 워크스페이스 경로가 디스크에 없습니다.",
+      "errors": {
+        "collectionTooLarge": "MCP 서버 컬렉션이 검사 제한을 초과했습니다.",
+        "commandTooLong": "명령이 MCP 검사 필드 제한을 초과했습니다.",
+        "configTooLarge": "MCP 구성이 검사 크기 제한을 초과했습니다.",
+        "entryNotObject": "서버 항목은 객체여야 합니다.",
+        "envTooLarge": "환경 변수가 MCP 검사 필드 제한을 초과했습니다.",
+        "missingCommand": "명령이 누락되었습니다.",
+        "missingCommandOrUrl": "명령 또는 URL이 누락되었습니다.",
+        "missingUrl": "URL이 누락되었습니다.",
+        "urlTooLong": "URL이 MCP 검사 필드 제한을 초과했습니다."
+      }
     },
     "shortcuts": {
       "parseFailed": "단축키를 해석할 수 없습니다.",
@@ -2477,7 +2492,8 @@
       },
       "preloadApi": {
         "attachFileAgain": "파일을 다시 첨부하세요.",
-        "attachmentOverLimit": "'{{fileName}}' 파일이 채팅 첨부 용량 한도인 {{maxMb}} MB를 초과합니다"
+        "attachmentOverLimit": "'{{fileName}}' 파일이 채팅 첨부 용량 한도인 {{maxMb}} MB를 초과합니다",
+        "cliManagedOnServer": "CLI 등록은 웹 브라우저가 아니라 Orca 서버에서 관리됩니다."
       }
     },
     "store": {
@@ -3329,7 +3345,11 @@
           "wslHomeUnresolved": "WSL 홈 디렉터리를 확인할 수 없습니다.",
           "wslInteropUnavailable": "WSL Windows 상호 운용을 사용할 수 없어 Orca가 WSL에서 Windows CLI를 시작할 수 없습니다.",
           "wslRegistrationUnavailable": "WSL CLI 등록을 사용할 수 없습니다.",
-          "wslWindowsOnly": "WSL CLI 등록은 Windows에서만 사용할 수 있습니다."
+          "wslWindowsOnly": "WSL CLI 등록은 Windows에서만 사용할 수 있습니다.",
+          "appImagePayloadStale": "{{commandPath}}이(가) 현재 Orca AppImage 페이로드를 가리키지 않습니다.",
+          "wslDistroRemoved": "{{distro}}은(는) 더 이상 설치된 WSL 배포판이 아니므로 등록된 항목이 없습니다.",
+          "wslNotResponding": "WSL({{distro}})이(가) 시간 내에 응답하지 않았습니다. 아직 시작 중일 수 있으니 새로고침 후 다시 시도하세요.",
+          "wslNotRespondingRetry": "WSL({{distro}})이(가) 시간 내에 응답하지 않았습니다. 아직 시작 중일 수 있으니 다시 시도하세요."
         }
       },
       "ephemeralVm": {
@@ -3495,7 +3515,11 @@
       },
       "editor": {
         "fileOperations": {
-          "ownerChanged": "이 파일의 소유 호스트를 확인할 수 없습니다. 연결이 안정된 후 파일을 다시 여세요."
+          "ownerChanged": "이 파일의 소유 호스트를 확인할 수 없습니다. 연결이 안정된 후 파일을 다시 여세요.",
+          "retargetOpenEditorsFailed": "이동에 맞춰 열려 있는 편집기의 대상을 다시 지정할 수 없습니다({{reason}}).",
+          "retargetOpenEditorsRollbackFailed": "{{base}} 디스크의 이동을 되돌릴 수 없어 파일이 새 경로에 남아 있을 수 있습니다: {{error}}",
+          "retargetReasonCollision": "충돌",
+          "retargetReasonStale": "만료됨"
         }
       },
       "workspacePorts": {
@@ -3904,7 +3928,9 @@
         "authorOpenedThisIssue": "<author/> 님이 이 이슈를 열었습니다",
         "middotUpdatedRelativeTime": "· {{time}} 업데이트됨",
         "resolvedThreadBy": "{{author}} 님의 해결된 스레드",
-        "resolvedCommentBy": "{{author}} 님의 해결된 댓글"
+        "resolvedCommentBy": "{{author}} 님의 해결된 댓글",
+        "unableToIdentifyItem": "이 GitHub 항목을 식별할 수 없습니다. 작업에서 다시 여세요.",
+        "unableToLoadDetails": "이 GitHub 항목의 세부 정보를 불러올 수 없습니다."
       },
       "GitLabItemDialog": {
         "65e784c1f1": "다시 열기",
@@ -5829,7 +5855,8 @@
             "targetDisconnected": "붙여넣기 취소됨: 붙여넣기가 완료되기 전에 터미널 연결이 끊어졌습니다."
           },
           "startFailedWithReason": "터미널을 시작할 수 없습니다: {{reason}}",
-          "unknownStartError": "알 수 없는 오류"
+          "unknownStartError": "알 수 없는 오류",
+          "sshConnectFailedDetail": "SSH 연결 실패: {{message}}"
         }
       },
       "tab": {
@@ -15624,6 +15651,16 @@
           "terminalUseSeparateLightTheme": "별도의 라이트 테마 사용",
           "terminalWordSeparator": "단어 구분 기호",
           "windowMaterial": "창 재질"
+        },
+        "RepositorySourceControlAiLabels": {
+          "customizedForRepo": "이 저장소에 맞게 사용자 지정됨",
+          "globalCustomArgs": "전역 사용자 지정 인수",
+          "globalCustomPrompt": "전역 사용자 지정 프롬프트",
+          "noArgs": "인수 없음",
+          "orcaDefaultPrompt": "Orca 기본 프롬프트",
+          "repoCustomArgs": "저장소 사용자 지정 인수",
+          "repoCustomPrompt": "저장소 사용자 지정 프롬프트",
+          "usingGlobalSettings": "전역 설정 사용 중"
         }
       },
       "right": {
@@ -20403,7 +20440,8 @@
           "partialFailureOfHosts_other": "호스트 {{count}}개 중 {{failed}}개를 불러오지 못했습니다"
         },
         "automationTargetAvailability": {
-          "hostMismatch": "저장된 실행 호스트가 더 이상 이 프로젝트 설정과 일치하지 않습니다."
+          "hostMismatch": "저장된 실행 호스트가 더 이상 이 프로젝트 설정과 일치하지 않습니다.",
+          "projectSetupNotReady": "선택한 자동화 호스트의 프로젝트 설정 상태가 {{setupState}}입니다."
         },
         "launchSettings": {
           "needsFreshSession": "에이전트 시작 설정을 사용하려면 실행할 때마다 새 세션이 필요합니다."
@@ -20690,6 +20728,16 @@
           "createWorktree": "워크트리 만들기",
           "created": "{{repo}}에 워크트리 {{name}}을(를) 만들었습니다",
           "createFailed": "{{repo}}에 워크트리를 만들 수 없습니다."
+        },
+        "checksPanel": {
+          "commentTime": {
+            "daysAgo": "{{count}}일 전",
+            "hoursAgo": "{{count}}시간 전",
+            "justNow": "방금 전",
+            "minutesAgo": "{{count}}분 전",
+            "monthsAgo": "{{count}}개월 전",
+            "yearsAgo": "{{count}}년 전"
+          }
         }
       },
       "link": {
@@ -22722,7 +22770,10 @@
         "needsYou": "확인 필요",
         "agentNeedsYou": "{{name}}에서 확인이 필요합니다",
         "mainNeedsYou": "메인 에이전트에서 확인이 필요합니다",
-        "show": "보기"
+        "show": "보기",
+        "role": {
+          "generalPurpose": "범용"
+        }
       },
       "drop": {
         "messageTitle": "놓아서 이 메시지에 첨부",
@@ -23420,7 +23471,17 @@
         "removed": "제거됨",
         "noteChanged": "메모 변경됨",
         "indexChanged": "MEMORY.md 변경됨",
-        "openMemory": "메모리 열기"
+        "openMemory": "메모리 열기",
+        "summaryAdded_one": "{{count}}개 추가됨",
+        "summaryAdded_other": "{{count}}개 추가됨",
+        "summaryChanges_one": "변경 {{count}}건",
+        "summaryChanges_other": "변경 {{count}}건",
+        "summaryNotesChanged_one": "메모 {{count}}개 변경됨",
+        "summaryNotesChanged_other": "메모 {{count}}개 변경됨",
+        "summaryRemoved_one": "{{count}}개 제거됨",
+        "summaryRemoved_other": "{{count}}개 제거됨",
+        "summarySeparator": ", ",
+        "title": "메모리 업데이트됨"
       },
       "automationRun": {
         "waitOver": "대기 종료",
@@ -23760,7 +23821,8 @@
         "allMixedRegion": "워커, 서브에이전트, 백그라운드 명령",
         "elsewhereRow_one": "{{chat}}, 워커 {{count}}개 실행 중, 채팅 열기",
         "elsewhereRowStatic_one": "{{chat}}, 워커 {{count}}개 실행 중",
-        "elsewhereSpoken_one": "다른 채팅에서 워커 {{count}}개 실행 중"
+        "elsewhereSpoken_one": "다른 채팅에서 워커 {{count}}개 실행 중",
+        "unknownAgent": "에이전트"
       },
       "webhookSetup": {
         "heading": "웹훅 설정",
@@ -24048,6 +24110,11 @@
         "messageSend": "보내기",
         "messageTitle": "{{server}} 앱에서 이 메시지를 보낼까요?",
         "messageTrust": "이 채팅에서는 이 앱에 대해 다시 묻지 않기"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}}시간 {{minutes}}분 {{seconds}}초",
+        "minutesSeconds": "{{minutes}}분 {{seconds}}초",
+        "seconds": "{{seconds}}초"
       }
     },
     "tab": {
@@ -26239,6 +26306,10 @@
     "startupRegistration": {
       "title": "Orca 알림을 받을 준비가 되었습니다",
       "body": "알림을 허용하면 에이전트가 작업을 마치거나 터미널에서 확인이 필요할 때 Orca가 알려 드립니다."
+    },
+    "agentFallback": "에이전트",
+    "agentTaskComplete": {
+      "fallbackBody": "{{agentLabel}} {{statusText}}."
     }
   },
   "sidebar": {
@@ -34136,7 +34207,15 @@
       "newPrompt": "새 프롬프트: “{{prompt}}”",
       "unknownProject": "알 수 없는 프로젝트",
       "automationNewWorkspaces": "자동화 {{id}}: 실행할 때마다 {{project}}의 새 워크스페이스에서, {{schedule}}.",
-      "automationInWorkspace": "자동화 {{id}}: {{project}} / {{workspace}}에서, {{schedule}}."
+      "automationInWorkspace": "자동화 {{id}}: {{project}} / {{workspace}}에서, {{schedule}}.",
+      "field": {
+        "enabled": "사용 여부",
+        "name": "이름",
+        "prompt": "프롬프트",
+        "schedule": "일정",
+        "timezone": "시간대"
+      },
+      "fieldListSeparator": ", "
     },
     "catalog": {
       "managedByTeam": "팀에서 관리함",
@@ -34711,6 +34790,17 @@
         "readFailed": "저장된 Orca 계정 세션을 읽을 수 없습니다. 읽기에 실패했습니다.",
         "decryptFailed": "저장된 Orca 계정 세션을 복호화할 수 없습니다."
       }
+    },
+    "managedPolicy": {
+      "errors": {
+        "allowedOrgIdsWithoutSignIn": "requireSignIn이 false일 때는 allowedOrgIds를 설정할 수 없습니다.",
+        "invalidAllowedOrgIds": "관리 정책의 allowedOrgIds 값이 잘못되었습니다.",
+        "invalidDisableTelemetry": "관리 정책의 disableTelemetry 값이 잘못되었습니다.",
+        "invalidOfflineGraceHours": "offlineGraceHours는 1에서 {{max}} 사이의 정수여야 합니다.",
+        "invalidRequireSignIn": "관리 정책의 requireSignIn 값이 잘못되었습니다.",
+        "invalidSsoDomainHint": "관리 정책의 ssoDomainHint 값이 잘못되었습니다.",
+        "notObject": "관리 정책은 JSON 객체 또는 딕셔너리여야 합니다."
+      }
     }
   },
   "auth": {
@@ -34775,5 +34865,29 @@
     "ready": "Orca 준비 완료",
     "readyTitle": "Orca v{{v}} 준비 완료",
     "restart": "다시 시작"
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "가장 어렵고 오래 걸리는 작업에 가장 뛰어난 모델",
+      "claudeHaiku": "빠른 답변에 가장 빠른 모델",
+      "claudeOpus": "일상적인 복잡한 작업에 가장 적합",
+      "claudeSonnet": "일상적인 반복 작업에 효율적",
+      "grok45": "xAI의 이전 세대 프런티어 모델",
+      "grok46": "xAI의 직전 프런티어 모델",
+      "grok47": "xAI의 최신 프런티어 모델"
+    }
+  },
+  "executionHost": {
+    "detail": {
+      "wslHost": "WSL 호스트"
+    }
+  },
+  "hostCopy": {
+    "mcpServerRemoved": "Orca가 이 서버를 제거했습니다. 다음 메시지를 보내면 이 서버 없이 채팅이 다시 시작됩니다.",
+    "skillSourceAntigravityPlugin": "Antigravity 플러그인 {{plugin}}",
+    "skillSourceClaudePlugin": "Claude 플러그인 {{plugin}}",
+    "skillSourceClaudePlugins": "Claude 플러그인",
+    "skillSourceRepo": "저장소 {{name}}",
+    "transcriptUnavailable": "대화 기록을 사용할 수 없음"
   }
 }
