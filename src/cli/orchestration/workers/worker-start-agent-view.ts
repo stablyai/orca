@@ -109,10 +109,9 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         workspace: findEffectId(value.effects, 'worktree'),
         failedStage: value.failedStage,
         lastError: unobserved ? undefined : readableLastError(value),
-        warning:
-          value.warning && !value.lastError
-            ? toSafeDisplayLine(stripAnsiEscapeSequences(value.warning)) || undefined
-            : undefined,
+        warning: value.warning
+          ? toSafeDisplayLine(stripAnsiEscapeSequences(value.warning)) || undefined
+          : undefined,
         // Its terminal is the live worker, and abandon or a screen read would invite a retry.
         residualResources:
           value.state !== 'ready' && !unobserved && residual.length ? residual : undefined,
