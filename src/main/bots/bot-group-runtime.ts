@@ -5,6 +5,7 @@ import type {
   BotGroupCreate,
   BotGroupRenameThread,
   BotGroupSend,
+  BotGroupSetReplies,
   BotGroupUpdate
 } from '../../shared/bots/bot-group'
 import type {
@@ -36,6 +37,7 @@ import { stopBotGroup } from './bot-group-stop'
 import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
 import { readBotGroupReplies } from './bot-group-transcript-read'
 import { renameBotGroupThread } from './bot-group-thread-rename'
+import { setBotGroupReplies } from './bot-group-replies'
 import { pausedBotChatHoldsMail } from './bot-paused-mail'
 import {
   assertGroupPeerScope,
@@ -252,6 +254,7 @@ export class BotGroupRuntime {
 
   create = (input: z.infer<typeof BotGroupCreate>) => createBotGroup(this, input).then(this.named)
   update = (input: z.infer<typeof BotGroupUpdate>) => updateBotGroup(this, input).then(this.named)
+  setReplies = (input: z.infer<typeof BotGroupSetReplies>) => setBotGroupReplies(this, input)
   delete = (groupId: string) => deleteBotGroup(this, groupId)
   removeBot = (botId: string) => removeBotFromGroups(this, botId)
   send = (input: z.infer<typeof BotGroupSend>, options?: SendBotGroupMessageOptions) =>
