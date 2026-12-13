@@ -6,8 +6,8 @@
 // shows it.
 import { app, BrowserWindow, screen, type Rectangle, type WebContents } from 'electron'
 import {
+  BOT_DOCK_ASK_WIDTH,
   BOT_DOCK_COLLAPSED_WIDTH,
-  BOT_DOCK_EXPANDED_WIDTH,
   botDockCollapsedHeight,
   type BotDockPictures,
   type BotDockSide,
@@ -61,7 +61,7 @@ export function isBotDockSupported(): boolean {
 function dockBounds(): Rectangle {
   const area = screen.getPrimaryDisplay().workArea
   const roomy = !RESIZES_ON_HOVER || expanded
-  const width = roomy ? BOT_DOCK_EXPANDED_WIDTH : BOT_DOCK_COLLAPSED_WIDTH
+  const width = roomy ? BOT_DOCK_ASK_WIDTH : BOT_DOCK_COLLAPSED_WIDTH
   const tallest = Math.round(area.height * MAX_HEIGHT_SHARE)
   const height = roomy ? tallest : Math.min(tallest, botDockCollapsedHeight(botCount))
   return {

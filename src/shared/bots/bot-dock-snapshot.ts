@@ -17,6 +17,8 @@ export type BotDockSide = 'left' | 'right'
 /** Collapsed, the dock is one 32px picture and its padding wide; hovered, it has room for a name. */
 export const BOT_DOCK_COLLAPSED_WIDTH = 52
 export const BOT_DOCK_EXPANDED_WIDTH = 236
+/** With a question open, the card widens further so a long question or answer stays readable. */
+export const BOT_DOCK_ASK_WIDTH = 300
 
 /** The card's height with no question open: a 32px row per bot, 8px between them, and its 9px padding
  *  and 1px border at each end. */
@@ -32,7 +34,13 @@ const BotDockAskSchema = lazyZodSchema(() =>
     text: z.string().max(500),
     detail: z.string().max(300).nullable(),
     options: z
-      .array(z.object({ id: z.string().min(1).max(200), label: z.string().max(120) }))
+      .array(
+        z.object({
+          id: z.string().min(1).max(200),
+          label: z.string().max(120),
+          description: z.string().max(200).nullable()
+        })
+      )
       .max(6),
     /** False when one click can't answer it (several questions or picks): the dock opens Orca. */
     oneClick: z.boolean()

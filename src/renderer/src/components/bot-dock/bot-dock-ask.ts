@@ -24,7 +24,11 @@ export function botDockAsk(sessionId: string, prompt: StructuredPromptItem): Bot
       kind: 'approval',
       text: clip(body.displayName ?? body.title, 500),
       detail: body.detail ? clip(approvalDetailPreview(body.detail), 300) : null,
-      options: options.map((option) => ({ id: option.id, label: clip(option.label, 120) })),
+      options: options.map((option) => ({
+        id: option.id,
+        label: clip(option.label, 120),
+        description: option.description ? clip(option.description, 200) : null
+      })),
       oneClick: options.length > 0
     }
   }
@@ -42,7 +46,11 @@ export function botDockAsk(sessionId: string, prompt: StructuredPromptItem): Bot
     text: clip(first?.question || body.question, 500),
     detail: null,
     options: oneClick
-      ? first.options.map((option) => ({ id: option.id, label: clip(option.label, 120) }))
+      ? first.options.map((option) => ({
+          id: option.id,
+          label: clip(option.label, 120),
+          description: option.description ? clip(option.description, 200) : null
+        }))
       : [],
     oneClick
   }
