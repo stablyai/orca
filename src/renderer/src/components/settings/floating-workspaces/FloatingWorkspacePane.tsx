@@ -80,7 +80,8 @@ export function FloatingWorkspacePane({
     resolvedFloatingWorkspacePath
   })
 
-  if (!matchesSettingsSearch(searchQuery, getFloatingWorkspaceSearchEntries({ includeBrowser }))) {
+  const searchEntries = getFloatingWorkspaceSearchEntries({ includeBrowser })
+  if (!matchesSettingsSearch(searchQuery, searchEntries)) {
     return null
   }
 
@@ -92,17 +93,7 @@ export function FloatingWorkspacePane({
           'auto.components.settings.FloatingWorkspacePane.37df688d6f',
           'Enable the floating workspace and choose where new tabs start.'
         )}
-        keywords={[
-          'floating workspace',
-          'floating terminal',
-          'terminal',
-          ...(includeBrowser ? ['browser'] : []),
-          'markdown',
-          'note',
-          'global',
-          'quick panel',
-          'launch directory'
-        ]}
+        keywords={searchEntries[0]?.keywords}
         className="divide-y divide-border"
       >
         <SettingsSwitchRow

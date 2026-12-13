@@ -1643,7 +1643,10 @@
       },
       "defaultAgentTitle": "預設代理程式",
       "defaultAgentAuto": "自動",
-      "reasoningEffort": "推理強度"
+      "reasoningEffort": "推理強度",
+      "search": {
+        "duration": "持續時間"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符號連結",
@@ -1831,7 +1834,11 @@
       "remoteJsonSchemasKeywordSchema": "結構描述",
       "remoteJsonSchemasKeywordValidation": "驗證",
       "remoteJsonSchemasKeywordOffline": "離線",
-      "remoteJsonSchemasKeywordPrivacy": "隱私"
+      "remoteJsonSchemasKeywordPrivacy": "隱私",
+      "search": {
+        "family": "字型家族",
+        "horizontalScroll": "水平捲動"
+      }
     },
     "editorFormatOnSave": {
       "description": "在手動儲存和自動儲存前格式化文字。請在設定 > 專案中設定格式化工具指令。預設為關閉。",
@@ -2720,7 +2727,9 @@
           "indentation": "縮排",
           "long_lines": "長行",
           "about": "關於",
-          "aboutTitle": "關於"
+          "aboutTitle": "關於",
+          "nest": "巢狀",
+          "nonOrca": "非 Orca"
         }
       },
       "cli": {
@@ -2819,7 +2828,9 @@
       "skipDelayOnceHint": "立即檢查這個版本，保留原有的延遲設定。",
       "keywordDelay": "延遲",
       "keywordCooldown": "等待",
-      "keywordSecurity": "安全性"
+      "keywordSecurity": "安全性",
+      "keywordDefer": "延後",
+      "keywordSupplyChain": "供應鏈"
     },
     "pairedServerAccess": {
       "thisServer": "此伺服器",
@@ -9922,7 +9933,12 @@
         "PreservedBranchBatchReviewDialog": {
           "38c947f7c5": "選擇全部",
           "676db406fd": "無法取得分支頂端提交",
-          "285e1e4882": "取消"
+          "285e1e4882": "取消",
+          "deleteUnmergedBranchTitle": "刪除未合併分支",
+          "deleteUnmergedBranchesTitle": "刪除未合併分支",
+          "unmergedCommitsLost": "未合併的提交將會遺失。",
+          "selectedCount": "已選取 {{value0}} 項",
+          "deleteCount": "刪除 {{value0}} 個"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "跳到頂部"
@@ -10937,7 +10953,6 @@
           "externalWorktreesDescription": "選擇此主機預設要顯示哪些在 Orca 外建立的工作樹。",
           "ad65d146f6": "在應用程式中開啟",
           "2ffd7c4fc8": "刪除成品前詢問",
-          "a8ce626e4b": "巢狀工作區",
           "c2d4beaf3a": "刪除工作區之前詢問",
           "9d0ef6a2a6": "工作區目錄",
           "3ae2a59ce9": "刪除自動化之前詢問"
@@ -13112,7 +13127,6 @@
             "c9d8c1ce66": "發行說明",
             "9e86ccd05c": "版本",
             "f89a94773c": "更新",
-            "79ff46776e": "檢查應用程式更新並安裝較新的 Orca 版本。",
             "baa263d6d8": "代理程式",
             "bda108e66c": "技能",
             "244e3fb4c8": "安裝 Orca 技能，讓代理程式知道要使用 Orca CLI。",
@@ -13244,7 +13258,6 @@
             "e2947b3723": "編輯器自動換行",
             "aa367d753d": "摺疊未變更的區域",
             "b180c1041b": "分頁順序",
-            "0504f69ba0": "檢查更新",
             "728a309ce1": "Markdown 審查筆記",
             "0f9304f821": "預設 Markdown 檢視",
             "66395fb7ff": "編輯器字型",
@@ -21739,7 +21752,8 @@
             "minutesAgo": "{{count}} 分鐘前",
             "hoursAgo": "{{count}} 小時前",
             "daysAgo": "{{count}} 天前",
-            "monthsAgo": "{{count}} 個月前",
+            "monthsAgo_one": "{{count}} 個月前",
+            "monthsAgo_other": "{{count}} 個月前",
             "yearsAgo": "{{count}} 年前"
           }
         }
@@ -26888,10 +26902,11 @@
       "batchCommitStaged": "提交已暫存變更（{{count}}）",
       "batchStageAllAndCommit": "全部暫存並提交（{{count}}）",
       "commitStaged": "提交已暫存變更",
+      "commit": "提交",
+      "batchCommit": "提交（{{count}}）",
       "stageAllAndCommit": "全部暫存並提交",
-      "commitPlaceholder": "提交訊息...",
-      "batchCommitPlaceholder": "輸入 {{count}} 個已選取存放庫的提交訊息...",
-      "batchPushPr": "推送與 PR（{{count}}）",
+      "commitPlaceholder": "提交訊息",
+      "batchPushPr": "推送與 PR ({{count}})",
       "includedSummary": "已納入 {{included}} / {{total}} 個存放庫",
       "includeAll": "全部納入"
     },
@@ -27747,10 +27762,12 @@
       "chatPasteCode": "貼上代碼",
       "chatPasteCodeLabel": "登入後 Google 顯示的代碼，或該頁面的網址",
       "launchesUse": "新啟動的 agy 將使用此帳戶",
+      "chatBillingDetail": "依用量計費",
+      "chatBillingShort": "GCP",
       "loginNow": "agy 目前登入的帳戶",
       "signedInUnread": "agy 已登入",
       "unreadDetail": "顯示帳戶以查看是哪一個。macOS 可能會要求你允許存取鑰匙圈。",
-      "unifiedLoginDetail": "已透過 agy login 登入。若要更換帳戶，請在終端機中執行 agy login。",
+      "unifiedLoginDetail": "若要更換帳戶，請在終端機中執行 agy login。",
       "showAccount": "顯示帳戶",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · 可更新至 v{{latest}}",
@@ -34022,7 +34039,7 @@
       "restart": "重新啟動 Orca",
       "unsure": "開啟「訊息」並使用已驗證的 iMessage 電子郵件地址登入。",
       "pick": "選擇 iMessage 地址",
-      "owner": "你的 iMessage 地址",
+      "owner": "你的 iMessage 電話號碼或電子郵件",
       "risk": "自動化可能會讓此帳號面臨風險。允許的訊息可能會傳送給你的模型供應商。",
       "details": "權限與限制",
       "limits": "完整磁碟取用權限也涵蓋其他檔案。訊息自動化能以你的名義傳送訊息。Orca 會保留聊天紀錄並追蹤訊息 ID 七天。僅支援單一私訊對話中的文字。",
@@ -34052,7 +34069,37 @@
       "close": "關閉",
       "continue": "繼續",
       "retry": "重試",
-      "connect": "連接"
+      "connect": "連接",
+      "paused": "已暫停",
+      "problemAccount": "「訊息」正在使用其他帳戶。",
+      "problemChat": "「訊息」聊天已不再相符。",
+      "problemDatabase": "「訊息」資料庫已變更。",
+      "problemNotReady": "「訊息」尚未就緒。",
+      "pauseHint": "{{name}} 不會回覆暫停期間傳送的訊息。",
+      "resume": "繼續",
+      "needsPermission": "需要權限",
+      "permissionHint": "{{name}} 需要存取 {{host}} 上的「訊息」才能讀取和回覆。",
+      "grant": "允許存取",
+      "uncertain": "有一則回覆可能尚未送達。繼續前請先檢查「訊息」。",
+      "signedOut": "已登出",
+      "open": "開啟「訊息」",
+      "remove": "移除 iMessage…",
+      "removeTitle": "移除 iMessage？",
+      "removeHint": "{{name}} 將停止在 {{host}} 上讀取和回覆。你的訊息仍保留在「訊息」中。",
+      "removeConfirm": "移除",
+      "actionError": "無法更新 iMessage。請再試一次。",
+      "openIn": "在「訊息」中開啟",
+      "pause": "暫停",
+      "message": "傳訊息給 {{name}}：",
+      "messageSelf": "傳訊息給自己：",
+      "address": "<code>{{address}}</code>",
+      "copyAddress": "複製地址",
+      "prefix": "回覆將以 <code>[{{name}}]</code> 開頭。",
+      "loginActive": "保持 {{host}} 喚醒，並維持 {{name}} 的 Mac 登入狀態。",
+      "listens": "在 {{host}} 處於喚醒狀態時監聽。",
+      "ownerPlaceholder": "+1 415 555 0123 或 maya@example.com",
+      "invalidOwner": "請輸入電子郵件地址，或加上 + 與國碼的電話號碼。",
+      "sameOwner": "請使用與這部 Mac 上帳號不同的地址。"
     }
   },
   "plugins": {

@@ -1496,7 +1496,11 @@
         "title": "Passwörter",
         "description": "Gespeicherte Anmeldedaten für Orcas Browser: hinzufügen, importieren, bearbeiten und löschen.",
         "httpSuffix": " · http",
-        "deleteAllFailed": "Passwortdaten konnten nicht gelöscht werden"
+        "deleteAllFailed": "Passwortdaten konnten nicht gelöscht werden",
+        "csvMalformed": "Die CSV-Datei ist ungültig.",
+        "csvMissingColumns": "Der CSV-Datei fehlen erforderliche Spalten. Sie benötigt die Spalten url, username und password.",
+        "csvTooLarge": "Die Datei ist zu groß zum Importieren.",
+        "csvTooManyRows": "Die CSV-Datei enthält zu viele Zeilen."
       },
       "memorySaver": {
         "unviewedForLabel": "Nicht angesehen seit",
@@ -1639,7 +1643,10 @@
       },
       "defaultAgentTitle": "Standard-Agent",
       "defaultAgentAuto": "Automatisch",
-      "reasoningEffort": "Denktiefe"
+      "reasoningEffort": "Denktiefe",
+      "search": {
+        "duration": "Dauer"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "Symbolischer Link",
@@ -1747,7 +1754,9 @@
           "indentation": "Einrückung",
           "long_lines": "lange Zeilen",
           "about": "über",
-          "aboutTitle": "Info"
+          "aboutTitle": "Info",
+          "nest": "verschachteln",
+          "nonOrca": "Nicht-Orca"
         }
       },
       "cli": {
@@ -1851,7 +1860,18 @@
       "createConfigFailed": "MCP-Konfiguration konnte nicht erstellt werden.",
       "connectSshToInspect": "Verbinde dieses SSH-Repository, um MCP-Konfigurationen zu prüfen oder hinzuzufügen.",
       "workspacePathUnavailable": "Dieser Arbeitsbereichspfad ist von diesem Host aus nicht verfügbar.",
-      "workspacePathMissing": "Dieser Arbeitsbereichspfad ist auf dem Datenträger nicht verfügbar."
+      "workspacePathMissing": "Dieser Arbeitsbereichspfad ist auf dem Datenträger nicht verfügbar.",
+      "errors": {
+        "collectionTooLarge": "Die MCP-Serversammlung überschreitet die Prüfungslimits.",
+        "commandTooLong": "Der Befehl überschreitet das Feldlimit für die MCP-Prüfung.",
+        "configTooLarge": "Die MCP-Konfiguration überschreitet das Größenlimit für die Prüfung.",
+        "entryNotObject": "Der Servereintrag muss ein Objekt sein.",
+        "envTooLarge": "Die Umgebungsvariablen überschreiten die Feldlimits für die MCP-Prüfung.",
+        "missingCommand": "Fehlender Befehl.",
+        "missingCommandOrUrl": "Fehlender Befehl oder fehlende URL.",
+        "missingUrl": "Fehlende URL.",
+        "urlTooLong": "Die URL überschreitet das Feldlimit für die MCP-Prüfung."
+      }
     },
     "shortcuts": {
       "parseFailed": "Tastenkürzel konnte nicht ausgewertet werden.",
@@ -1968,7 +1988,11 @@
       "remoteJsonSchemasKeywordSchema": "Schema",
       "remoteJsonSchemasKeywordValidation": "Validierung",
       "remoteJsonSchemasKeywordOffline": "Offline",
-      "remoteJsonSchemasKeywordPrivacy": "Datenschutz"
+      "remoteJsonSchemasKeywordPrivacy": "Datenschutz",
+      "search": {
+        "family": "Schriftfamilie",
+        "horizontalScroll": "horizontales Scrollen"
+      }
     },
     "editorFormatOnSave": {
       "description": "Text vor manuellem und automatischem Speichern formatieren. Konfiguriere einen Formatierungsbefehl unter Einstellungen > Projekte. Standardmäßig deaktiviert.",
@@ -2577,7 +2601,9 @@
       "skipDelayOnceHint": "Jetzt nach dieser Version suchen. Die Verzögerungseinstellung bleibt unverändert.",
       "keywordDelay": "Verzögerung",
       "keywordCooldown": "Wartezeit",
-      "keywordSecurity": "Sicherheit"
+      "keywordSecurity": "Sicherheit",
+      "keywordDefer": "aufschieben",
+      "keywordSupplyChain": "Lieferkette"
     },
     "mcpServers": {
       "custom": {
@@ -3466,7 +3492,8 @@
       },
       "preloadApi": {
         "attachFileAgain": "Hänge die Datei erneut an.",
-        "attachmentOverLimit": "„{{fileName}}“ überschreitet das Limit von {{maxMb}} MB für Chat-Anhänge"
+        "attachmentOverLimit": "„{{fileName}}“ überschreitet das Limit von {{maxMb}} MB für Chat-Anhänge",
+        "cliManagedOnServer": "Die CLI-Registrierung wird auf dem Orca-Server verwaltet, nicht im Webbrowser."
       }
     },
     "store": {
@@ -4318,7 +4345,11 @@
           "wslHomeUnresolved": "Das WSL-Home-Verzeichnis konnte nicht ermittelt werden.",
           "wslInteropUnavailable": "Die WSL-Windows-Interoperabilität ist nicht verfügbar; Orca kann die Windows-CLI nicht aus WSL starten.",
           "wslRegistrationUnavailable": "Die WSL-CLI-Registrierung ist nicht verfügbar.",
-          "wslWindowsOnly": "Die WSL-CLI-Registrierung ist nur unter Windows verfügbar."
+          "wslWindowsOnly": "Die WSL-CLI-Registrierung ist nur unter Windows verfügbar.",
+          "appImagePayloadStale": "{{commandPath}} verweist nicht auf das aktuelle Orca-AppImage-Paket.",
+          "wslDistroRemoved": "{{distro}} ist keine installierte WSL-Distribution mehr, daher ist dort nichts registriert.",
+          "wslNotResponding": "WSL ({{distro}}) hat nicht rechtzeitig geantwortet. Es startet möglicherweise noch; aktualisiere, um es erneut zu versuchen.",
+          "wslNotRespondingRetry": "WSL ({{distro}}) hat nicht rechtzeitig geantwortet. Es startet möglicherweise noch; versuche es erneut."
         }
       },
       "ephemeralVm": {
@@ -4484,7 +4515,11 @@
       },
       "editor": {
         "fileOperations": {
-          "ownerChanged": "Es konnte nicht geprüft werden, zu welchem Host diese Datei gehört. Öffne die Datei erneut, sobald sich die Verbindung stabilisiert hat."
+          "ownerChanged": "Es konnte nicht geprüft werden, zu welchem Host diese Datei gehört. Öffne die Datei erneut, sobald sich die Verbindung stabilisiert hat.",
+          "retargetOpenEditorsFailed": "Geöffnete Editoren konnten für die Verschiebung nicht neu zugeordnet werden ({{reason}}).",
+          "retargetOpenEditorsRollbackFailed": "{{base}} Die Verschiebung auf der Festplatte konnte nicht rückgängig gemacht werden und die Datei verbleibt möglicherweise am neuen Pfad: {{error}}",
+          "retargetReasonCollision": "Konflikt",
+          "retargetReasonStale": "veraltet"
         }
       },
       "workspacePorts": {
@@ -4893,7 +4928,9 @@
         "resolvedCommentBy": "Erledigter Kommentar von {{author}}",
         "refreshTask": "Aufgabe aktualisieren",
         "refreshTaskFailed": "Diese Aufgabe konnte nicht aktualisiert werden. Versuche es erneut.",
-        "refreshTaskUnsupported": "Aktualisiere Orca auf diesem Server, um Aufgaben hier zu aktualisieren."
+        "refreshTaskUnsupported": "Aktualisiere Orca auf diesem Server, um Aufgaben hier zu aktualisieren.",
+        "unableToIdentifyItem": "Dieses GitHub-Element konnte nicht identifiziert werden. Öffne es erneut über Aufgaben.",
+        "unableToLoadDetails": "Details für dieses GitHub-Element konnten nicht geladen werden."
       },
       "GitLabItemDialog": {
         "65e784c1f1": "Erneut öffnen",
@@ -6833,7 +6870,8 @@
             "targetDisconnected": "Einfügen abgebrochen: Die Terminalverbindung wurde vor Abschluss des Einfügens getrennt."
           },
           "startFailedWithReason": "Das Terminal konnte nicht gestartet werden: {{reason}}",
-          "unknownStartError": "unbekannter Fehler"
+          "unknownStartError": "unbekannter Fehler",
+          "sshConnectFailedDetail": "SSH-Verbindung fehlgeschlagen: {{message}}"
         }
       },
       "tab": {
@@ -9892,7 +9930,12 @@
         "PreservedBranchBatchReviewDialog": {
           "38c947f7c5": "Alle auswählen",
           "676db406fd": "HEAD nicht verfügbar",
-          "285e1e4882": "Abbrechen"
+          "285e1e4882": "Abbrechen",
+          "deleteUnmergedBranchTitle": "Nicht gemergten Branch löschen",
+          "deleteUnmergedBranchesTitle": "Nicht gemergte Branches löschen",
+          "unmergedCommitsLost": "Nicht gemergte Commits gehen verloren.",
+          "selectedCount": "{{value0}} ausgewählt",
+          "deleteCount": "{{value0}} löschen"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "Nach oben springen"
@@ -10907,7 +10950,6 @@
           "externalWorktreesDescription": "Auswählen, welche außerhalb von Orca erstellten Worktrees auf diesem Host standardmäßig angezeigt werden.",
           "ad65d146f6": "Apps für „Öffnen in“",
           "2ffd7c4fc8": "Vor dem Löschen von Artefakten nachfragen",
-          "a8ce626e4b": "Arbeitsbereiche verschachteln",
           "c2d4beaf3a": "Vor dem Löschen von Arbeitsbereichen nachfragen",
           "9d0ef6a2a6": "Arbeitsbereichsverzeichnis",
           "3ae2a59ce9": "Vor dem Löschen von Automatisierungen nachfragen"
@@ -13082,7 +13124,6 @@
             "c9d8c1ce66": "Versionshinweise",
             "9e86ccd05c": "Version",
             "f89a94773c": "Aktualisieren",
-            "79ff46776e": "Nach App-Updates suchen und eine neuere Orca-Version installieren.",
             "baa263d6d8": "Agenten",
             "bda108e66c": "Skill",
             "244e3fb4c8": "Den Orca-Skill installieren, damit Agenten wissen, dass sie die Orca-CLI verwenden sollen.",
@@ -13211,7 +13252,6 @@
             "e2947b3723": "Zeilenumbruch im Editor",
             "aa367d753d": "Unveränderte Bereiche einklappen",
             "b180c1041b": "Tab-Reihenfolge",
-            "0504f69ba0": "Nach Updates suchen",
             "728a309ce1": "Markdown-Review-Notizen",
             "66395fb7ff": "Editor-Schriftfamilie",
             "aa1c06eb2c": "Standard-Diff-Ansicht",
@@ -16625,6 +16665,16 @@
           "terminalUseSeparateLightTheme": "Separates helles Design",
           "terminalWordSeparator": "Worttrennzeichen",
           "windowMaterial": "Fenstermaterial"
+        },
+        "RepositorySourceControlAiLabels": {
+          "customizedForRepo": "Für dieses Repository angepasst",
+          "globalCustomArgs": "Globale benutzerdefinierte Argumente",
+          "globalCustomPrompt": "Globaler benutzerdefinierter Prompt",
+          "noArgs": "Keine Argumente",
+          "orcaDefaultPrompt": "Orca-Standardprompt",
+          "repoCustomArgs": "Benutzerdefinierte Repository-Argumente",
+          "repoCustomPrompt": "Benutzerdefinierter Repository-Prompt",
+          "usingGlobalSettings": "Globale Einstellungen werden verwendet"
         }
       },
       "right": {
@@ -21404,7 +21454,8 @@
           "partialFailureOfHosts_other": "Laden fehlgeschlagen: {{failed}} von {{count}} Hosts"
         },
         "automationTargetAvailability": {
-          "hostMismatch": "Der gespeicherte Ausführungshost stimmt nicht mehr mit dieser Projekteinrichtung überein."
+          "hostMismatch": "Der gespeicherte Ausführungshost stimmt nicht mehr mit dieser Projekteinrichtung überein.",
+          "projectSetupNotReady": "Die Projekteinrichtung auf dem ausgewählten Automatisierungs-Host ist {{setupState}}."
         },
         "launchSettings": {
           "needsFreshSession": "Agent-Starteinstellungen erfordern für jeden Durchlauf eine neue Sitzung."
@@ -21691,6 +21742,17 @@
           "createWorktree": "Worktree erstellen",
           "created": "Worktree {{name}} in {{repo}} erstellt",
           "createFailed": "In {{repo}} konnte kein Worktree erstellt werden."
+        },
+        "checksPanel": {
+          "commentTime": {
+            "daysAgo": "vor {{count}} Tg.",
+            "hoursAgo": "vor {{count}} Std.",
+            "justNow": "gerade eben",
+            "minutesAgo": "vor {{count}} Min.",
+            "monthsAgo_one": "vor {{count}} Mon.",
+            "monthsAgo_other": "vor {{count}} Mon.",
+            "yearsAgo": "vor {{count}} J."
+          }
         }
       },
       "link": {
@@ -23712,7 +23774,10 @@
         "needsYou": "Braucht dich",
         "agentNeedsYou": "{{name}} braucht dich",
         "mainNeedsYou": "Haupt-Agent braucht dich",
-        "show": "Anzeigen"
+        "show": "Anzeigen",
+        "role": {
+          "generalPurpose": "Allgemeiner Zweck"
+        }
       },
       "rewind": {
         "unsupported": "Dieser Chat kann nicht zu einer früheren Nachricht zurückgesetzt werden.",
@@ -24354,7 +24419,17 @@
         "removed": "Entfernt",
         "noteChanged": "Notiz geändert",
         "indexChanged": "MEMORY.md geändert",
-        "openMemory": "Gedächtnis öffnen"
+        "openMemory": "Gedächtnis öffnen",
+        "summaryAdded_one": "{{count}} hinzugefügt",
+        "summaryAdded_other": "{{count}} hinzugefügt",
+        "summaryChanges_one": "{{count}} Änderung",
+        "summaryChanges_other": "{{count}} Änderungen",
+        "summaryNotesChanged_one": "{{count}} Notiz geändert",
+        "summaryNotesChanged_other": "{{count}} Notizen geändert",
+        "summaryRemoved_one": "{{count}} entfernt",
+        "summaryRemoved_other": "{{count}} entfernt",
+        "summarySeparator": ", ",
+        "title": "Speicher aktualisiert"
       },
       "automationRun": {
         "waitOver": "Warten beendet",
@@ -24694,7 +24769,8 @@
         "subagentCount_one": "{{count}} Unteragent",
         "subagentCount_other": "{{count}} Unteragenten",
         "subagentsAndCommandsRegion": "Unteragenten und Hintergrundbefehle",
-        "allMixedRegion": "Worker, Unteragenten und Hintergrundbefehle"
+        "allMixedRegion": "Worker, Unteragenten und Hintergrundbefehle",
+        "unknownAgent": "Agent"
       },
       "webhookSetup": {
         "heading": "Webhook einrichten",
@@ -25045,6 +25121,11 @@
         "messageSend": "Senden",
         "messageTitle": "Diese Nachricht aus der {{server}}-App senden?",
         "messageTrust": "Für diese App in diesem Chat nicht mehr fragen"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}} Std. {{minutes}} Min. {{seconds}} Sek.",
+        "minutesSeconds": "{{minutes}} Min. {{seconds}} Sek.",
+        "seconds": "{{seconds}} Sek."
       }
     },
     "tab": {
@@ -26818,9 +26899,10 @@
       "batchCommitStaged": "Bereitgestellte committen ({{count}})",
       "batchStageAllAndCommit": "Alle bereitstellen & committen ({{count}})",
       "commitStaged": "Bereitgestellte committen",
+      "commit": "Commit",
+      "batchCommit": "Commit ({{count}})",
       "stageAllAndCommit": "Alle bereitstellen & committen",
-      "commitPlaceholder": "Commit-Nachricht…",
-      "batchCommitPlaceholder": "Commit-Nachricht für {{count}} ausgewählte(s) Repo(s)…",
+      "commitPlaceholder": "Commit-Nachricht",
       "batchPushPr": "Push & PR ({{count}})",
       "includedSummary": "{{included}} von {{total}} Repos eingeschlossen",
       "includeAll": "Alle einschließen"
@@ -27191,6 +27273,10 @@
     "startupRegistration": {
       "title": "Orca ist bereit, Benachrichtigungen zu senden",
       "body": "Benachrichtigungen erlauben, damit Orca melden kann, wenn Agenten fertig sind oder Terminals Aufmerksamkeit benötigen."
+    },
+    "agentFallback": "Agent",
+    "agentTaskComplete": {
+      "fallbackBody": "{{agentLabel}} {{statusText}}."
     }
   },
   "sessionSearch": {
@@ -27673,10 +27759,12 @@
       "chatPasteCode": "Code einfügen",
       "chatPasteCodeLabel": "Der Code, den Google nach der Anmeldung anzeigt, oder die Adresse dieser Seite",
       "launchesUse": "Neue agy-Starts verwenden dieses Konto",
+      "chatBillingDetail": "nutzungsbasiert",
+      "chatBillingShort": "GCP",
       "loginNow": "Aktuelle agy-Anmeldung",
       "signedInUnread": "agy ist angemeldet",
       "unreadDetail": "Zeige das Konto an, um zu sehen, welches es ist. macOS fragt eventuell nach Zugriff auf den Schlüsselbund.",
-      "unifiedLoginDetail": "Mit agy login angemeldet. Führe agy login in einem Terminal aus, um das Konto zu wechseln.",
+      "unifiedLoginDetail": "Führe agy login in einem Terminal aus, um das Konto zu wechseln.",
       "showAccount": "Konto anzeigen",
       "agyCli": "agy-CLI",
       "agyUpdateAvailable": "v{{installed}} · v{{latest}} verfügbar",
@@ -33939,7 +34027,7 @@
       "restart": "Orca neu starten",
       "unsure": "Öffne Nachrichten und melde dich mit einer verifizierten iMessage-E-Mail-Adresse an.",
       "pick": "iMessage-Adresse auswählen",
-      "owner": "Deine iMessage-Adresse",
+      "owner": "Deine iMessage-Telefonnummer oder E-Mail-Adresse",
       "risk": "Die Automatisierung kann dieses Konto gefährden. Zugelassene Nachrichten können deinen Modellanbieter erreichen.",
       "details": "Berechtigungen und Einschränkungen",
       "limits": "Der Festplattenvollzugriff umfasst auch andere Dateien. Die Nachrichten-Automation kann in deinem Namen senden. Orca speichert das Chatprotokoll und verfolgt Nachrichten-IDs sieben Tage lang. Es wird nur Text in einer einzelnen Direktnachricht unterstützt.",
@@ -33961,7 +34049,7 @@
       "copy": "Code kopieren",
       "expired": "Dieser Code ist nicht mehr gültig.",
       "ready": "Schreibe {{login}} von {{owner}}.",
-      "try": "Schreibe dir selbst an {{login}}. Probiere „Wie lief der Build?“",
+      "try": "Schreibe dir selbst unter {{login}}. Probiere „Wie lief der Build?“",
       "awake": "Verhindere den Ruhezustand auf {{host}}, während diese Anmeldung aktiv ist.",
       "error": "Nachrichten konnte auf diesem Mac nicht verifiziert werden. Öffne Nachrichten und versuche es erneut.",
       "disconnect": "Trennen",
@@ -33969,7 +34057,37 @@
       "close": "Schließen",
       "continue": "Weiter",
       "retry": "Erneut versuchen",
-      "connect": "Verbinden"
+      "connect": "Verbinden",
+      "paused": "Pausiert",
+      "problemAccount": "Nachrichten verwendet ein anderes Konto.",
+      "problemChat": "Der Chat in Nachrichten stimmt nicht mehr überein.",
+      "problemDatabase": "Die Datenbank von Nachrichten hat sich geändert.",
+      "problemNotReady": "Nachrichten ist noch nicht bereit.",
+      "pauseHint": "{{name}} beantwortet keine Nachrichten, die während der Pause gesendet werden.",
+      "resume": "Fortsetzen",
+      "needsPermission": "Berechtigung erforderlich",
+      "permissionHint": "{{name}} benötigt Zugriff auf Nachrichten auf {{host}}, um zu lesen und zu antworten.",
+      "grant": "Zugriff erlauben",
+      "uncertain": "Eine Antwort wurde möglicherweise nicht zugestellt. Prüfe Nachrichten vor dem Fortsetzen.",
+      "signedOut": "Abgemeldet",
+      "open": "Nachrichten öffnen",
+      "remove": "iMessage entfernen…",
+      "removeTitle": "iMessage entfernen?",
+      "removeHint": "{{name}} liest und antwortet auf {{host}} nicht mehr. Deine Nachrichten bleiben in Nachrichten erhalten.",
+      "removeConfirm": "Entfernen",
+      "actionError": "iMessage konnte nicht aktualisiert werden. Erneut versuchen.",
+      "openIn": "In Nachrichten öffnen",
+      "pause": "Pausieren",
+      "message": "Schreibe {{name}} unter",
+      "messageSelf": "Schreibe dir selbst unter",
+      "address": "<code>{{address}}</code>",
+      "copyAddress": "Adresse kopieren",
+      "prefix": "Antworten beginnen mit <code>[{{name}}]</code>.",
+      "loginActive": "Verhindere den Ruhezustand auf {{host}} und halte die Mac-Anmeldung von {{name}} aktiv.",
+      "listens": "Empfängt Nachrichten, solange auf {{host}} kein Ruhezustand aktiv ist.",
+      "ownerPlaceholder": "+1 415 555 0123 oder maya@example.com",
+      "invalidOwner": "Gib eine E-Mail-Adresse oder eine Telefonnummer mit + und Landesvorwahl ein.",
+      "sameOwner": "Verwende eine andere Adresse als die Konten auf diesem Mac."
     }
   },
   "plugins": {
@@ -33992,7 +34110,15 @@
       "newPrompt": "Neuer Prompt: „{{prompt}}“",
       "unknownProject": "einem unbekannten Projekt",
       "automationNewWorkspaces": "Automatisierung {{id}}: bei jedem Lauf in einem neuen Arbeitsbereich von {{project}}, nach Zeitplan {{schedule}}.",
-      "automationInWorkspace": "Automatisierung {{id}}: in {{project}} / {{workspace}}, nach Zeitplan {{schedule}}."
+      "automationInWorkspace": "Automatisierung {{id}}: in {{project}} / {{workspace}}, nach Zeitplan {{schedule}}.",
+      "field": {
+        "enabled": "Aktiviert",
+        "name": "Name",
+        "prompt": "Prompt",
+        "schedule": "Zeitplan",
+        "timezone": "Zeitzone"
+      },
+      "fieldListSeparator": ", "
     },
     "catalog": {
       "managedByTeam": "Vom Team verwaltet",
@@ -34707,6 +34833,17 @@
         "readFailed": "Gespeicherte Orca-Kontositzung kann nicht gelesen werden: Lesevorgang fehlgeschlagen.",
         "decryptFailed": "Gespeicherte Orca-Kontositzung konnte nicht entschlüsselt werden."
       }
+    },
+    "managedPolicy": {
+      "errors": {
+        "allowedOrgIdsWithoutSignIn": "allowedOrgIds kann nicht festgelegt werden, wenn requireSignIn auf false gesetzt ist.",
+        "invalidAllowedOrgIds": "Ungültiger Wert für allowedOrgIds in der verwalteten Richtlinie.",
+        "invalidDisableTelemetry": "Ungültiger Wert für disableTelemetry in der verwalteten Richtlinie.",
+        "invalidOfflineGraceHours": "offlineGraceHours muss eine ganze Zahl zwischen 1 und {{max}} sein.",
+        "invalidRequireSignIn": "Ungültiger Wert für requireSignIn in der verwalteten Richtlinie.",
+        "invalidSsoDomainHint": "Ungültiger Wert für ssoDomainHint in der verwalteten Richtlinie.",
+        "notObject": "Die verwaltete Richtlinie muss ein JSON-Objekt oder ein Wörterbuch sein."
+      }
     }
   },
   "auth": {
@@ -34779,5 +34916,29 @@
     "ready": "Orca bereit",
     "readyTitle": "Orca v{{v}} bereit",
     "restart": "Neu starten"
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "Am leistungsfähigsten für die schwierigsten und längsten Aufgaben",
+      "claudeHaiku": "Am schnellsten für kurze Antworten",
+      "claudeOpus": "Am besten für komplexe Alltagsaufgaben",
+      "claudeSonnet": "Effizient für Routineaufgaben",
+      "grok45": "Ein älteres Frontier-Modell von xAI",
+      "grok46": "Das vorherige Frontier-Modell von xAI",
+      "grok47": "Das neueste Frontier-Modell von xAI"
+    }
+  },
+  "executionHost": {
+    "detail": {
+      "wslHost": "WSL-Host"
+    }
+  },
+  "hostCopy": {
+    "mcpServerRemoved": "Orca hat diesen Server entfernt. Deine nächste Nachricht startet den Chat ohne ihn neu.",
+    "skillSourceAntigravityPlugin": "Antigravity-Plugin {{plugin}}",
+    "skillSourceClaudePlugin": "Claude-Plugin {{plugin}}",
+    "skillSourceClaudePlugins": "Claude-Plugins",
+    "skillSourceRepo": "Repository {{name}}",
+    "transcriptUnavailable": "Transkript nicht verfügbar"
   }
 }

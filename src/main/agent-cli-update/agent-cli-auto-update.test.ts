@@ -292,10 +292,9 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
     }
   )
 
-  it('applies explicit Auto over both personal Off and the app veto without changing settings', async () => {
+  it('applies explicit Auto over personal Off without changing settings', async () => {
     const { runner, settings } = setup()
     mode = 'auto'
-    policy.mockReturnValue({ teamPolicy: { disableUpdates: true } })
     settings.checkAgentCliUpdates = false
     await runner.evaluate()
     expect(eligible).toHaveBeenCalledWith(
@@ -455,9 +454,20 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
     expect(run).toHaveBeenCalledOnce()
   })
 
-  it('uses host admission and the fresh pin without desktop mode or notifications', async () => {
-    const { runner, settings, changed } = setup()
-    settings.agentCliUpdateMode = 'off'
+  it.each(['off', 'remind'] as const)(
+    'blocks planning, runs and retries for personal %s',
+    async (choice) => {
+      const { runner, settings } = setup()
+      settings.agentCliUpdateMode = choice
+      expect(await runner.autoPlan()).toBeNull()
+      expect(await runner.autoRun(base)).toMatchObject({ outcome: 'deferred' })
+      expect(await runner.autoRun(retry)).toMatchObject({ outcome: 'deferred' })
+      expect(find).not.toHaveBeenCalled()
+    }
+  )
+
+  it('uses host admission and the fresh pin without desktop notifications', async () => {
+    const { runner, changed } = setup()
     expect(await runner.autoPlan()).toEqual({ agent: 'claude', targetVersion })
     expect(
       await runner.autoRun({ ...base, requestId: 'wrong', targetVersion: '9.0.0' })

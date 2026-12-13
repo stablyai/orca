@@ -53,20 +53,27 @@ vi.mock('@orca/process-host', () => ({
 }))
 
 installReplyMatrix()
-async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
+async function harness(
+  dedicated: boolean | 'phone' | 'email' = false,
+  beforeCheck?: () => Promise<void>
+) {
   const { reader, writer, add, restart } = fixture()
   disconnect(reader.state, reader.connection, reader.target)
   const botId = 'scout'
   const target = { ...reader.target, botId }
+  const phone = dedicated === 'phone'
+  const address = phone ? '+14155550123' : 'owner@example.test'
   if (dedicated) {
-    writer.exec(
-      "UPDATE chat SET chat_identifier='owner@example.test',guid='dedicated'; UPDATE handle SET id='owner@example.test' WHERE ROWID=1"
-    )
+    writer
+      .prepare("UPDATE chat SET chat_identifier=?,guid='dedicated'")
+      .run(phone ? 'tel:+14155550123' : dedicated === 'email' ? 'E:Owner@Example.test' : address)
+    writer.prepare('UPDATE handle SET id=? WHERE ROWID=1').run(address)
+    writer.exec("UPDATE handle SET id='+14155550124' WHERE ROWID=2")
   }
   const expected = dedicated
     ? {
         ...target,
-        address: 'owner@example.test',
+        address,
         dedicatedAccount: target.address,
         chatGuid: 'dedicated'
       }
@@ -114,7 +121,10 @@ async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
       expect(await setupFlow(connect)).toEqual({ step: 'connected' })
       return
     }
-    const result = await setupFlow({ ...connect, owner: expected.address })
+    const result = await setupFlow({
+      ...connect,
+      owner: phone ? '+1 (415) 555-0123' : 'Owner@Example.test'
+    })
     if (result.step !== 'claim') {
       throw new Error('missing claim')
     }
@@ -233,7 +243,7 @@ async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
     advance(ms: number) {
       now += ms
     },
-    async complete(count = 1) {
+    async complete(count = 1, prose = 'Done') {
       rig.show(
         Array.from({ length: count }, (_, index) => {
           const id = `m${index + 1}`
@@ -243,18 +253,39 @@ async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
               `item:t${index + 1}`,
               id,
               'completed',
-              count === 1 ? 'Done' : `Answer ${index + 1}`
+              count === 1 ? prose : `Answer ${index + 1}`
             )
           ]
         }).flat()
       )
       await rig.recovery.boot()
     },
+    owed: () => rig.journal.readOwed(conversations[0], null, 50),
     reboot,
     poll: () => session.poll(),
     restore: () => call({ kind: 'open' })
   }
 }
+
+it.each(['phone', 'email'] as const)(
+  'admits only the stored %s owner after reopening with a prefixed handle',
+  async (kind) => {
+    const h = await harness(kind)
+    await h.reboot()
+    h.writer
+      .prepare('UPDATE handle SET id=? WHERE ROWID=1')
+      .run(kind === 'phone' ? 'tel:+14155550123' : 'E:Owner@Example.test')
+    const other = h.add('outsider', 0)
+    h.writer.prepare('UPDATE message SET handle_id=2 WHERE ROWID=?').run(other)
+    h.add('question', 0)
+    await h.poll()
+    expect(h.turns).toEqual(['question'])
+    await h.complete()
+    await h.poll()
+    await h.poll()
+    expect(h.replies).toEqual(['Done'])
+  }
+)
 
 it.each([false, true])(
   'fences paused and removed conversations across restart, separate=%s',
@@ -706,4 +737,29 @@ it('does not treat closing Messages as proof that Automation was granted', async
   h.advance(120000)
   await h.poll()
   expect(h.state().status).toBe('connected')
+})
+
+it('delivers reply prose without transport controls before settling the journal', async () => {
+  const h = await harness(true)
+  h.add('question', 0)
+  await h.poll()
+  await h.complete(1, 'A\0B\u0007C\nD\tE')
+  await h.poll()
+  expect(h.replies).toEqual(['ABC\nD\tE'])
+  expect(await h.owed()).toHaveLength(0)
+})
+
+it('keeps an unsendable reply owed and reports repeated failures', async () => {
+  const h = await harness()
+  h.add('question', 0)
+  await h.poll()
+  await h.complete(1, '\u0007\u001b')
+  await h.poll()
+  h.advance(2000)
+  await h.poll()
+  h.advance(4000)
+  await h.poll()
+  expect(h.replies).toEqual([])
+  expect(await h.owed()).toHaveLength(1)
+  expect(h.state()).toMatchObject({ status: 'paused', problem: 'not-ready' })
 })

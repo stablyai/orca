@@ -89,11 +89,14 @@ export function getActiveAgentCliPolicy(): AgentCliPolicy {
   ) {
     return 'pending'
   }
-  return agentCliPolicy({
+  const policy = agentCliPolicy({
     cloud,
     state: session ? 'connected' : 'reconnect-required',
     capabilities: session?.capabilities
   })
+  return policy === 'auto' && managesUpdates(getActiveTeamCapabilities()?.teamPolicy)
+    ? 'pending'
+    : policy
 }
 
 let fence = { cloudIdentity: '', policyGeneration: 0 }

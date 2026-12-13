@@ -4,7 +4,7 @@ import { MOBILE_HOST_UPDATE_RPC_METHODS } from '../../server/runtime-rpc-mobile-
 import { AGENT_CLI_UPDATE_METHODS } from './agent-cli-update'
 
 it('keeps automatic updates restricted to host admins and preserves manual routes', () => {
-  for (const action of ['autoPlan', 'autoRun', 'autoResult']) {
+  for (const action of ['autoPlan', 'autoRun', 'autoResult', 'consentGet', 'consentSet']) {
     const name = `agentCliUpdate.${action}`
     expect(AGENT_CLI_UPDATE_METHODS.find((m) => m.name === name)).toMatchObject({
       permission: 'host-admin',
@@ -14,10 +14,9 @@ it('keeps automatic updates restricted to host admins and preserves manual route
     expect(MOBILE_HOST_UPDATE_RPC_METHODS).not.toContain(name)
   }
   expect(
-    AGENT_CLI_UPDATE_METHODS.filter((m) => !m.name.includes('.auto')).map((m) => [
-      m.name,
-      m.permission
-    ])
+    AGENT_CLI_UPDATE_METHODS.filter(
+      (m) => !m.name.includes('.auto') && !m.name.includes('.consent')
+    ).map((m) => [m.name, m.permission])
   ).toEqual([
     ['agentCliUpdate.check', 'workspace'],
     ['agentCliUpdate.run', 'host-admin'],
