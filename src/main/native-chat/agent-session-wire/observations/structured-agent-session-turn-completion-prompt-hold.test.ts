@@ -245,3 +245,51 @@ it('cancels active holds and blocks new holds once prompt holds stop for shutdow
   vi.runOnlyPendingTimers()
   expect(desktop).toEqual([])
 })
+
+it('keeps routed approvals quiet until unanswered, without holding a new question or replaying a settled prompt', async () => {
+  const { feed, observe } = createHarness()
+  const alerts: string[] = []
+  const routed: string[] = []
+  feed.subscribe({
+    id: 'alerts',
+    includePrompts: true,
+    userNotifications: true,
+    emit: (event) => {
+      if (event.type === 'prompt') {
+        alerts.push(event.prompt.promptId)
+      }
+    }
+  })
+  feed.subscribe({
+    id: 'worker',
+    includePrompts: true,
+    routeWorkerPrompt: async (event) => {
+      routed.push(event.prompt.promptId)
+      return event.prompt.promptId !== 'person'
+    },
+    emit: () => {}
+  })
+  observe([])
+  observe(['approved'])
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(routed).toEqual(['approved'])
+  expect(alerts).toEqual([])
+  observe([])
+  observe(['waiting'])
+  await vi.advanceTimersByTimeAsync(2000)
+  observe(['waiting', 'question'])
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(alerts).toEqual(['question'])
+  observe(['waiting'])
+  await vi.advanceTimersByTimeAsync(60000)
+  expect(alerts).toEqual(['question', 'waiting'])
+  observe(['person'])
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(alerts).toEqual(['question', 'waiting', 'person'])
+  observe(['rewound'])
+  await vi.advanceTimersByTimeAsync(2000)
+  observe(['rewound'], {}, 1)
+  await vi.advanceTimersByTimeAsync(61000)
+  expect(alerts).toEqual(['question', 'waiting', 'person'])
+  feed.clear()
+})

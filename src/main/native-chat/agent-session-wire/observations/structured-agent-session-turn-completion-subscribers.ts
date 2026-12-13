@@ -18,6 +18,11 @@ export type StructuredAgentSessionTurnCompletionSubscriber = {
   emit: (event: AgentSessionTurnCompletionEvent) => void
   /** Older clients misread prompt arms, so delivery requires opt-in. */
   includePrompts?: boolean
+  userNotifications?: boolean
+  /** Only a reported, coordinator-actionable approval can defer a person's alert. */
+  routeWorkerPrompt?: (
+    event: Extract<AgentSessionAttentionEdge, { type: 'prompt' }>
+  ) => void | Promise<boolean>
   /** Also hears an end live work holds, when it ends, and not again when it is announced. */
   includeHeld?: boolean
   /** In-process reconciliation on restore and prompt removal. */
@@ -31,6 +36,18 @@ export type StructuredAgentSessionTurnCompletionSubscriber = {
 }
 
 export class TurnCompletionSubscriberRegistry {
+  private readonly delayed = new Map<string, (state?: StructuredAttentionState) => void>()
+
+  cancelDelayed(sessionId: string): void {
+    this.delayed.get(sessionId)?.()
+  }
+
+  clearDelayed(): void {
+    for (const cancel of this.delayed.values()) {
+      cancel()
+    }
+  }
+
   /** Host-wide subscribers (no `sessionId` filter). */
   private readonly hostWide = new Map<string, StructuredAgentSessionTurnCompletionSubscriber>()
   /** Session-scoped subscribers, keyed by `sessionId` so unrelated chats never visit them. */
@@ -107,7 +124,14 @@ export class TurnCompletionSubscriberRegistry {
     }
   }
 
-  notifyState(state: StructuredAttentionState): void {
+  publishState(
+    scope: StructuredAttentionState['scope'],
+    sessionId: string,
+    pendingPromptIds: readonly string[],
+    cursor: NonNullable<StructuredAttentionState['journalCursor']>
+  ): void {
+    const state = { scope, sessionId, pendingPromptIds, journalCursor: { ...cursor } }
+    this.delayed.get(state.sessionId)?.(state)
     for (const subscriber of this.state) {
       if (subscriber.sessionId !== undefined && subscriber.sessionId !== state.sessionId) {
         continue
@@ -121,6 +145,7 @@ export class TurnCompletionSubscriberRegistry {
   }
 
   notifyClosed(sessionId: string): void {
+    this.cancelDelayed(sessionId)
     for (const subscriber of this.closed) {
       if (subscriber.sessionId !== undefined && subscriber.sessionId !== sessionId) {
         continue
@@ -136,11 +161,14 @@ export class TurnCompletionSubscriberRegistry {
   broadcast(
     event: AgentSessionAttentionEdge,
     audience: TurnCompletionAudience,
-    heard?: Set<string>
+    heard?: Set<string>,
+    singlePrompt = false
   ): void {
     const recording = audience === 'held-aware'
     const sessionId =
       event.type === 'completion' ? event.completion.sessionId : event.prompt.sessionId
+    const alerts: StructuredAgentSessionTurnCompletionSubscriber[] = []
+    let routed: Promise<boolean> | void = undefined
     const deliver = (subscriber: StructuredAgentSessionTurnCompletionSubscriber): void => {
       if (
         !hearsTurnCompletionEdge(subscriber, audience) ||
@@ -149,6 +177,16 @@ export class TurnCompletionSubscriberRegistry {
         return
       }
       try {
+        if (event.type === 'prompt' && singlePrompt && !event.prompt.asksOnlyQuestions) {
+          if (subscriber.routeWorkerPrompt) {
+            routed = subscriber.routeWorkerPrompt(event)
+            return
+          }
+          if (subscriber.userNotifications) {
+            alerts.push(subscriber)
+            return
+          }
+        }
         subscriber.emit(event)
         if (recording) {
           heard?.add(subscriber.id)
@@ -166,5 +204,70 @@ export class TurnCompletionSubscriberRegistry {
         deliver(subscriber)
       }
     }
+    if (alerts.length) {
+      this.notifyAfterRouting(sessionId, alerts, event, routed)
+    }
+  }
+
+  private notifyAfterRouting(
+    sessionId: string,
+    alerts: StructuredAgentSessionTurnCompletionSubscriber[],
+    event: AgentSessionAttentionEdge,
+    routed: Promise<boolean> | void
+  ): void {
+    const notify = (): void => {
+      for (const subscriber of alerts) {
+        const current =
+          subscriber.sessionId === undefined ? this.hostWide : this.bySession.get(sessionId)
+        if (current?.get(subscriber.id) !== subscriber) {
+          continue
+        }
+        try {
+          subscriber.emit(event)
+        } catch {
+          this.remove(subscriber.id)
+        }
+      }
+    }
+    if (!routed) {
+      notify()
+      return
+    }
+    this.delayed.get(sessionId)?.()
+    const cancel = (state?: StructuredAttentionState): void => {
+      if (
+        state &&
+        event.type === 'prompt' &&
+        state.journalCursor?.epoch === event.prompt.journalCursor?.epoch &&
+        state.pendingPromptIds.includes(event.prompt.promptId)
+      ) {
+        return
+      }
+      clearTimeout(timer)
+      this.delayed.delete(sessionId)
+    }
+    const flush = (): void => {
+      if (this.delayed.get(sessionId) !== cancel) {
+        return
+      }
+      cancel()
+      notify()
+    }
+    // Don't let a slow journal read hold an ordinary alert or a stalled coordinator hide an approval.
+    let timer = setTimeout(flush, 1000)
+    timer.unref?.()
+    this.delayed.set(sessionId, cancel)
+    void routed.then((delegated) => {
+      if (this.delayed.get(sessionId) !== cancel) {
+        return
+      }
+      if (!delegated) {
+        flush()
+        return
+      }
+      clearTimeout(timer)
+      timer = setTimeout(flush, 60_000)
+      timer.unref?.()
+    }, flush)
   }
 }
