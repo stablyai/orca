@@ -90,7 +90,7 @@ it('says how to wake a host its machine stopped idle, without waking it', () => 
   listHost({ idle: true })
   render(<RelayedForwardsHostNote environmentId={HOST} />)
   expect(screen.getByRole('status').textContent).toBe(
-    "Ubuntu is asleep. These forwards work again once it's woken. Open a terminal or click Forward to wake it."
+    "Ubuntu is asleep. These forwards work again once it's woken: open a terminal on it to wake it."
   )
   expect(screen.queryByRole('button')).toBeNull()
 })

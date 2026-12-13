@@ -35102,7 +35102,7 @@
       "thisComputer": "The computer this WSL host runs on",
       "machineOffline": "{{machine}} is offline. These forwards work again once it reconnects.",
       "hostStopped": "{{host}} is stopped. Start it on {{machine}} to use these forwards.",
-      "hostAsleep": "{{host}} is asleep. These forwards work again once it's woken. Open a terminal or click Forward to wake it.",
+      "hostAsleep": "{{host}} is asleep. These forwards work again once it's woken: open a terminal on it to wake it.",
       "hostNeedsUpdate": "{{host}} needs an update on {{machine}} before these forwards work."
     }
   }

@@ -10,10 +10,11 @@ import {
 import { isRelayedWslMachineLive } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-statuses'
 import { portForwardOwnerKey } from './port-forward-owner'
 
-/** Why a relayed WSL host's forwards answer nothing now: its machine is offline, or the machine
- *  lists the host stopped, out of date or asleep (a forward's own connections never wake it). Display only: it
- *  sends nothing, so it never wakes the host itself. Their listeners stay up and work again on their own once it is back, so
- *  without this a connection to one just closes empty. Reads only what the window already holds. */
+/** Why a relayed WSL host's forwards answer nothing now: its machine is offline, or the
+ *  machine lists the host stopped, out of date or asleep (a forward's own connections never
+ *  wake it). Display only: it sends nothing, so it never wakes the host itself. The forwards'
+ *  listeners stay up and work again on their own once the host is back, so without this a
+ *  connection to one just closes empty. Reads only what the window already holds. */
 export function RelayedForwardsHostNote({
   environmentId
 }: {
@@ -68,7 +69,7 @@ export function RelayedForwardsHostNote({
           : host?.idle
             ? t(
                 'ports.relayedForwards.hostAsleep',
-                "{{host}} is asleep. These forwards work again once it's woken. Open a terminal or click Forward to wake it.",
+                "{{host}} is asleep. These forwards work again once it's woken: open a terminal on it to wake it.",
                 { host: host.label }
               )
             : null
