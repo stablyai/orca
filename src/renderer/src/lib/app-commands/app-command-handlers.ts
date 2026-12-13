@@ -205,7 +205,8 @@ export function createAppCommandHandlers(
     [
       'floatingWorkspace.maximize',
       () => {
-        if (floatingTerminalOpen || !floatingWorkspaceShortcutsActive) {
+        // An open panel handles its own shortcut; only a plugin's commands.run may reach it here.
+        if (!floatingWorkspaceShortcutsActive || (floatingTerminalOpen && !builtInOnly)) {
           return false
         }
         return claim('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)
