@@ -12,7 +12,7 @@ import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksSta
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { SOURCE, seed, worker, type Seed } from './worker-dock-seed-fixture'
 import { WorkerDockProviderDetailsDialog } from './WorkerDockProviderDetailsDialog'
-import { openWorkerDockRow } from './worker-dock-open'
+import { useWorkerDockExpandedDetail } from './worker-dock-open'
 
 // A live strip for the rendered interaction suite (tests/tools/worker-dock-rendered): it keeps its
 // own open state and answers Stop, Clear and Clear all the way the host does, a moment later.
@@ -180,6 +180,14 @@ function Harness({
     [rows]
   )
   const owner = useWorkerDockOwnerActions(LOCAL, `orca_session_id:${SOURCE}`, identities)
+  const rowDetail = useWorkerDockExpandedDetail({
+    expanded,
+    target: LOCAL,
+    resolveRow: (id) => {
+      const row = rows.find((item) => item.id === id)
+      return row ? { row, reasonCurrent: true } : undefined
+    }
+  })
   return (
     <>
       <NativeChatBackgroundTasksStatus
@@ -194,7 +202,12 @@ function Harness({
         indicatorActive
         isVisible
         expanded={expanded}
-        onExpandedChange={setExpanded}
+        onExpandedChange={(value) => {
+          if (!value) {
+            rowDetail.clear()
+          }
+          setExpanded(value)
+        }}
         onStop={(id) => {
           if (id) {
             record({ action: 'remote-stop', id })
@@ -212,9 +225,11 @@ function Harness({
         onOpenWorker={(row) => {
           record({ action: 'open', id: row.id })
           if (realOpen) {
-            openWorkerDockRow(row, LOCAL, (failed) => owner.action(failed, 'clear'))
+            rowDetail.openOrToggle(row)
           }
         }}
+        expandedWorkerDetail={rowDetail.active}
+        onRetryWorkerOpen={realOpen ? rowDetail.retryOpen : undefined}
         onWorkerAction={owner.action}
         onClearAll={owner.clearAll}
       />
@@ -281,10 +296,14 @@ function failedRow(width: number) {
 }
 export const failedLong720 = failedRow(720)
 export const failedLong320 = failedRow(320)
-// A failed row whose host has nothing to open: the click shows how it failed, with Clear.
+// A failed row whose host has nothing to open: clicking expands the reason inline, with Clear.
 export const failedOpenToast720 = defineFixture({
   width: 720,
-  render: () => workerDockFixturePane(<Harness count={1} failed={1} realOpen open />)
+  render: () => workerDockFixturePane(<Harness count={3} failed={1} realOpen open />),
+  interact: async (frame) => {
+    frame.querySelector<HTMLButtonElement>('[data-worker-dock-open="dock:0"]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  }
 })
 // The first two detail reads fail; a later key press recovers the last row.
 export const lazyFailingOpen720 = defineFixture({

@@ -19,6 +19,7 @@ import { useWorkerDockStructuralValue } from './dock/NativeChatWorkerDockFrame'
 import { WorkerDockRoster } from './dock/WorkerDockRoster'
 import type { WorkerDockElsewhereEntry } from '../../../../../../shared/orchestration/dock/worker-dock'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
+import type { WorkerDockExpandedDetail } from './dock/worker-dock-open'
 
 /** A provider row's dock state, one projection for its row and the chip's count alike. */
 function providerRowState(row: AgentChildRowModel): WorkerDockRowView['state'] {
@@ -85,6 +86,8 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
   }[]
   sessionId?: string
   onOpenWorker?: (row: WorkerDockRowView, opener: HTMLElement) => void
+  expandedWorkerDetail?: WorkerDockExpandedDetail | null
+  onRetryWorkerOpen?: (row: WorkerDockRowView) => void
   onWorkerAction?: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
   onClearAll?: () => void
   loadWindow?: (anchor: string) => Promise<void>
@@ -209,6 +212,8 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
       // the toggle always reads and sets the live value.
       expanded={liveProps.expanded}
       onExpandedChange={liveProps.onExpandedChange}
+      expandedDetail={liveProps.expandedWorkerDetail}
+      onRetryOpen={liveProps.onRetryWorkerOpen}
       pending={
         new Set([
           ...props.stoppingTaskIds,

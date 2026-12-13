@@ -2,6 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { workerDockRowTitle, type WorkerDockRowView } from './WorkerDockRow'
+import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import { WorkerDockGroupedRows } from './WorkerDockGroupedRows'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'
@@ -63,7 +64,9 @@ export function WorkerDockRoster(props: {
   expanded: boolean
   onExpandedChange: (value: boolean) => void
   pending: ReadonlySet<string>
+  expandedDetail?: WorkerDockExpandedDetail | null
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
+  onRetryOpen?: (row: WorkerDockRowView) => void
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
   onClearAll: () => void
   loadWindow?: (anchor: string) => Promise<void>
@@ -138,9 +141,10 @@ export function WorkerDockRoster(props: {
   })
   // Re-read after the list's size changes (rows also change height in place); scrolling re-reads
   // it from onScroll.
+  const { expanded, rows, expandedDetail } = props
   useLayoutEffect(
     () => refade(),
-    [refade, props.expanded, listRows, budget, props.rows, rowWindow.totalSize]
+    [refade, expanded, listRows, budget, rows, rowWindow.totalSize, expandedDetail]
   )
   // The leaving rows keep their order until they are gone.
   if (holding && !mounted) {
@@ -217,7 +221,6 @@ export function WorkerDockRoster(props: {
   })
   const chip = workerDockElsewhereChip(t, own, ownShown, elsewhere.running)
   const named = chip.named
-  const bulk = clearable >= 2 || Boolean(props.stopAll)
   return (
     <div
       ref={root}
@@ -326,21 +329,17 @@ export function WorkerDockRoster(props: {
               !props.expanded && 'pointer-events-none'
             )}
           >
-            {bulk ? (
-              <div className="@container/dock-header flex justify-end border-b border-border px-1.5 py-1">
-                <WorkerDockHeadActions
-                  stopAll={props.stopAll}
-                  stopAllScope={workerDockStopAllScope(items, props.rows)}
-                  clearable={clearable}
-                  namesWorkers={workerDockClearNamesWorkers(items, isCommand)}
-                  clearing={clearing}
-                  onClearAll={() => {
-                    props.onClearAll()
-                    pill.current?.focus()
-                  }}
-                />
-              </div>
-            ) : null}
+            <WorkerDockHeadActions
+              stopAll={props.stopAll}
+              stopAllScope={workerDockStopAllScope(items, props.rows)}
+              clearable={clearable}
+              namesWorkers={workerDockClearNamesWorkers(items, isCommand)}
+              clearing={clearing}
+              onClearAll={() => {
+                props.onClearAll()
+                pill.current?.focus()
+              }}
+            />
             <div className="flex flex-col p-1.5">
               {/* Above the scrolling list, so row positions there are the list's own. */}
               {unlisted || unread ? (
@@ -402,7 +401,9 @@ export function WorkerDockRoster(props: {
                     mixed={mixed}
                     visible={props.visible}
                     pending={props.pending}
+                    expandedDetail={props.expandedDetail}
                     onOpen={onOpen}
+                    onRetryOpen={props.onRetryOpen}
                     onAction={onAction}
                     elsewhere={elsewhere.order}
                     divided={itemCounts.commands > 0}

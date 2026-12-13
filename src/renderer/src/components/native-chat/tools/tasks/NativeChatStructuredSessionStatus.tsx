@@ -3,12 +3,11 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { useNativeChatPinnedWorkerApprovals } from '../../worker-approvals/native-chat-worker-approval-feed'
 import { useWorkerDockFeed } from './dock/worker-dock-feed'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
-import {
-  type WorkerDockElsewhereEntry,
-  type WorkerDockSnapshot,
-  workerDockClearable
+import type {
+  WorkerDockElsewhereEntry,
+  WorkerDockSnapshot
 } from '../../../../../../shared/orchestration/dock/worker-dock'
-import { openWorkerDockElsewhere, openWorkerDockRow } from './dock/worker-dock-open'
+import { openWorkerDockElsewhere, useWorkerDockExpandedDetail } from './dock/worker-dock-open'
 import { useWorkerDockOwnerActions } from './dock/use-worker-dock-owner-actions'
 import { WorkerDockFeedLossesContext, workerDockStopBlock } from './dock/worker-dock-stop-check'
 import {
@@ -190,28 +189,17 @@ export function NativeChatStructuredSessionStatus(props: {
   const failureFocus = useWorkerDockFailureFocusHandoff()
   const owner = useWorkerDockOwnerActions(target, feed.party, controlledWorkerIdentities, stopBlock)
   const { failure } = owner
-  // Clear on a failed row's notice clears only the failure it showed, if that is still the live one.
-  const clearWorker = useLatestHandler((row: WorkerDockRowView) => {
-    const live = controlledWorkerIdentities?.find((entry) => entry.id === row.id)
-    if (
-      live &&
-      live.dispatchId === row.dispatchId &&
-      live.settlement === row.settlement &&
-      workerDockClearable(live)
-    ) {
-      owner.action(row, 'clear')
+  // A cached detail can lag its identity: its reason belongs only to the settlement that detail
+  // came with. Clicking an already-expanded row collapses it without another host round-trip.
+  const expandedDetail = useWorkerDockExpandedDetail({
+    expanded: expandedHere,
+    target,
+    resolveRow: (id) => {
+      const row = controlledWorkerRows.get(id)
+      return row
+        ? { row, reasonCurrent: feed.rows.get(id)?.settlement === row.settlement }
+        : undefined
     }
-  })
-  // A cached detail can lag its identity: its reason, and Clear with it, belong only to the
-  // settlement that detail came with. A held press keeps an older row, so read the live one.
-  const workerOpen = useLatestHandler((pressed: WorkerDockRowView) => {
-    const row = controlledWorkerRows.get(pressed.id) ?? pressed
-    const current = feed.rows.get(row.id)?.settlement === row.settlement
-    openWorkerDockRow(
-      current ? row : { ...row, reason: null },
-      target,
-      current ? clearWorker : undefined
-    )
   })
   // An attempt that ends with no failure line (it succeeded, or was dismissed) hands focus to no
   // line: a later, unrelated failure must not take it.
@@ -228,7 +216,9 @@ export function NativeChatStructuredSessionStatus(props: {
         sessionId={props.sessionId}
         workerRows={controlledWorkerRows}
         workerIdentities={controlledWorkerIdentities}
-        onOpenWorker={workerOpen}
+        onOpenWorker={expandedDetail.openOrToggle}
+        expandedWorkerDetail={expandedDetail.active}
+        onRetryWorkerOpen={expandedDetail.retryOpen}
         onWorkerAction={owner.action}
         onClearAll={owner.clearAll}
         loadWindow={feed.loadWindow}
@@ -248,6 +238,9 @@ export function NativeChatStructuredSessionStatus(props: {
         stoppingAll={stop.stoppingAll}
         expanded={expandedHere}
         onExpandedChange={(value) => {
+          if (!value) {
+            expandedDetail.clear()
+          }
           setExpanded({ sessionId: props.sessionId, expanded: value })
         }}
         onStop={stop.onStop}

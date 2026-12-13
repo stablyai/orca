@@ -51,7 +51,17 @@ export function worker(index: number, state: WorkerDockRowView['state'], remote:
 const LONG_TITLE =
   'Fix-forward: bind the listing to the resolver so a renamed branch keeps its open pull request and review comments'
 
-export type Seed = { ask?: boolean; variety?: boolean; long?: boolean; reorder?: boolean }
+const LONG_REASON =
+  'Could not create worktree at /Users/dev/projects/orca/.worktrees/fix-streaming-journal: fatal: cannot lock ref refs/heads/fix-streaming-journal: No space left on device. Free up disk space or remove unused worktrees before starting another worker. Additional diagnostic output: git worktree add exited with status 128 after 420ms while checking out HEAD into the new worktree directory.'
+
+export type Seed = {
+  ask?: boolean
+  variety?: boolean
+  long?: boolean
+  longReason?: boolean
+  noReason?: boolean
+  reorder?: boolean
+}
 export function seed(
   count: number,
   failed: number,
@@ -64,22 +74,31 @@ export function seed(
       index < failed ? 'failed' : options.reorder && index < count - 2 ? 'coordinator' : 'running'
     const row = worker(index, state, remote)
     const title = options.long && index % 2 === 0 ? `${LONG_TITLE} (${index + 1})` : row.title
+    const reason =
+      index < failed
+        ? options.noReason
+          ? null
+          : options.longReason && index === 0
+            ? LONG_REASON
+            : row.reason
+        : row.reason
     // The newest running worker asks a question: it outranks the failures in the pill and card.
     if (options.ask && index === failed) {
       return {
         ...row,
         title,
+        reason,
         state: 'needs-you' as const,
         changedAt: Date.now() - 30_000,
         question: 'Approve: run the migration against the staging copy of the orders database?'
       }
     }
     if (options.variety && count >= 3 && index === count - 1) {
-      return { ...row, title, state: 'idle' as const, stoppable: false }
+      return { ...row, title, reason, state: 'idle' as const, stoppable: false }
     }
     if (options.variety && count >= 4 && index === count - 2) {
-      return { ...row, title, state: 'coordinator' as const }
+      return { ...row, title, reason, state: 'coordinator' as const }
     }
-    return { ...row, title }
+    return { ...row, title, reason }
   })
 }
