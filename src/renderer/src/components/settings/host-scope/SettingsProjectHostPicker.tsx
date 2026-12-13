@@ -1,5 +1,5 @@
 import { Laptop, Server, Terminal } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import {
   parseExecutionHostId,
   type ExecutionHostId

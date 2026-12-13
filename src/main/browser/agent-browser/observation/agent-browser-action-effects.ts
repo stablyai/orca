@@ -140,6 +140,22 @@ async function settle(
     await waitForRequestedTabs()
   }
   const effects: BrowserActionEffects = { settled: false }
+  // The read can wait its turn behind other pages' reads, so the page is described only after it.
+  let reply: unknown
+  const reading = liveGuest()
+  // A replacement guest was never admitted for this caller, so only the original is read.
+  if (reading && reading.id === start.guestId && !host.withholdsPageText()) {
+    host.admit(reading.id)
+    const navigations = watch.navigations()
+    // Unread: no `page`, so the agent snapshots.
+    reply = await host.snapshotDelta().catch(() => undefined)
+    if (watch.navigations() !== navigations) {
+      // A navigation began meanwhile: the reading may be of either document, and the quiet is the old one's.
+      reply = undefined
+      quiet = false
+      loading = !(await watch.navigationSettled(navigationDeadline))
+    }
+  }
   // Registration can replace the guest while settling; a vanished one has nothing left to read.
   const current = liveGuest()
   if (current) {
@@ -154,18 +170,10 @@ async function settle(
     }
     const replaced = current.id !== start.guestId
     const stillLoading = loading || (replaced && isLoadingMainFrame(current))
-    // A replacement guest was never admitted for this caller, so only the original is read.
-    if (!replaced && !host.withholdsPageText()) {
-      try {
-        const reply = await host.snapshotDelta()
-        host.admit(current.id)
-        // An unfinished navigation would show the outgoing document.
-        if (!stillLoading) {
-          effects.page = readPageChange(reply)
-        }
-      } catch {
-        // Unread: no `page`, so the agent snapshots.
-      }
+    // An unfinished navigation would show the outgoing document; a guest replaced or a page
+    // withheld since the read began is not the one read.
+    if (!replaced && !stillLoading && !host.withholdsPageText()) {
+      effects.page = readPageChange(reply)
     }
     if (stillLoading) {
       effects.loading = true

@@ -54,7 +54,7 @@ function homebrewUpgradeCommand(keg: string, realPath: string): string | null {
 // `claude-code` follows Claude's stable channel and `claude-code@latest` its latest one.
 const CLAUDE_CASKS = new Set(['claude-code', 'claude-code@latest'])
 
-function claudeCask(realPath: string): string | null {
+export function claudeHomebrewCask(realPath: string): string | null {
   const owner = homebrewOwner(realPath)
   return owner?.cask && CLAUDE_CASKS.has(owner.keg) ? owner.keg : null
 }
@@ -65,7 +65,7 @@ const packageManagerPlan = (command: string | null): AgentCliUpdatePlan | null =
 
 // `claude update` only names the brew or winget command for these installs.
 function claudeUpdatePlan(_installed: string, realPath: string): AgentCliUpdatePlan {
-  const cask = claudeCask(realPath)
+  const cask = claudeHomebrewCask(realPath)
   const command = /Microsoft[/\\]WinGet[/\\]Packages[/\\]Anthropic\.ClaudeCode_/i.test(realPath)
     ? 'winget upgrade Anthropic.ClaudeCode'
     : cask && `brew upgrade --cask ${cask}`
@@ -98,7 +98,7 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   claude: {
     // Over an npm install `claude update` installs npm's tag for the channel, which can lag Claude's own release.
     latest: (_installed, realPath) => {
-      const cask = claudeCask(realPath)
+      const cask = claudeHomebrewCask(realPath)
       if (cask) {
         return { kind: 'homebrew-cask', cask }
       }

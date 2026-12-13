@@ -88,4 +88,15 @@ describe('getRemoteFileUrl for slashed branches with unpushed commits (real Git)
 
     await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(expected)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'links a POSIX file whose name has a backslash to that file, not a folder',
+    async () => {
+      const { repoPath } = createRepo('git@github.com:team/repo.git', 'topic')
+
+      await expect(getRemoteFileUrl(repoPath, 'docs\\guide.ts', 1)).resolves.toBe(
+        'https://github.com/team/repo/blob/topic/docs%5Cguide.ts#L1'
+      )
+    }
+  )
 })

@@ -7,6 +7,7 @@ import {
   AGENT_PROMPT_SUBMIT,
   isCompleteAgentPromptDraft
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import { isClaudePastedTextChipDraft } from '../../../../shared/agent-launch/startup/claude-pasted-text-chip'
 
 const FIXTURES_DIR = join(__dirname, '../../__fixtures__')
 const readFixture = (name: string): string => readFileSync(join(FIXTURES_DIR, name), 'utf8')
@@ -22,8 +23,13 @@ const [FIRST_ROW_FRAME, WRAPPED_DRAFT_FRAME] = readFixture(
   .map((frame) => `${frame}${SYNC_FRAME_END}`)
 const PROMPT =
   'Refactor the login page so that it preserves the existing authentication behavior and includes the coverage report'
+// Claude 2.1.346 at 100x30 (cwd renamed); the paste frame draws `[Pasted text #1]`.
+const CHIP_EMPTY = readFixture('claude-2-1-346-long-paste-empty.txt')
+const CHIP_FRAME = readFixture('claude-2-1-346-long-paste-chip.txt')
+const FIVE_LINES = 'one\ntwo\nthree\nfour\nfive'
+const chipFrame = (lines: number): string => CHIP_FRAME.replace('#1]', `#1 +${lines} lines]`)
 
-async function sendToClaudePane(pasteFrames: string[]) {
+async function sendToClaudePane(pasteFrames: string[], empty = EMPTY, prompt = PROMPT) {
   const runtime = new OrcaRuntimeService()
   const writes: { data: string; at: number }[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches runtime PTY test harness internals.
@@ -56,9 +62,9 @@ async function sendToClaudePane(pasteFrames: string[]) {
   pty.incarnationId = 'inc-1'
   internals.issuePtyHandle(pty)
   const [handle = ''] = internals.handles.keys()
-  feed(EMPTY)
+  feed(empty)
   await internals.headlessTerminals.get('pty-claude')!.writeChain
-  const send = runtime.sendTerminalAgentPrompt(handle, PROMPT, {
+  const send = runtime.sendTerminalAgentPrompt(handle, prompt, {
     inputKind: 'driving',
     acceptQueued: true,
     observationTimeoutMs: 0,
@@ -85,6 +91,44 @@ describe('Claude render gate with its simulated caret (#62583)', () => {
     ])
     expect(submit).toMatchObject({ renderWait: 'draft' })
     expect(pasteToEnterMs).toBeLessThan(1_000)
+  })
+
+  it('presses Enter once the composer collapses a long paste into its chip (#65428)', async () => {
+    vi.useFakeTimers()
+    const { submit, pasteToEnterMs } = await sendToClaudePane(
+      [CHIP_FRAME],
+      CHIP_EMPTY,
+      Array.from({ length: 200 }, (_, index) => `word${index}`).join(' ')
+    )
+    expect(submit).toMatchObject({ renderWait: 'draft' })
+    expect(pasteToEnterMs).toBeLessThan(1_000)
+  })
+
+  it('presses Enter once a five-line paste shows as its `+4 lines` chip', async () => {
+    vi.useFakeTimers()
+    const { submit, pasteToEnterMs } = await sendToClaudePane(
+      [chipFrame(4)],
+      CHIP_EMPTY,
+      FIVE_LINES
+    )
+    expect(submit).toMatchObject({ renderWait: 'draft' })
+    expect(pasteToEnterMs).toBeLessThan(1_000)
+  })
+
+  it('waits out the cap on a chip whose line count is not the paste', async () => {
+    vi.useFakeTimers()
+    const { submit } = await sendToClaudePane([chipFrame(3)], CHIP_EMPTY, FIVE_LINES)
+    expect(submit).toMatchObject({ renderWait: 'cap' })
+  })
+
+  it('waits out the cap on a chip the composer already showed before the paste', async () => {
+    vi.useFakeTimers()
+    const { submit } = await sendToClaudePane(
+      [chipFrame(4)],
+      `${CHIP_EMPTY}${chipFrame(4)}`,
+      FIVE_LINES
+    )
+    expect(submit).toMatchObject({ renderWait: 'cap' })
   })
 
   it('still waits out the cap while the composer shows only part of the paste', async () => {
@@ -117,5 +161,17 @@ describe('isCompleteAgentPromptDraft on a composer that paints its own wraps', (
     expect(
       isCompleteAgentPromptDraft('Refactor the\nlogin page', 'Refactor the\nlogin page', 36)
     ).toBe(true)
+  })
+})
+
+describe('isClaudePastedTextChipDraft', () => {
+  it('takes a chip only when it counts every line break of the prompt', () => {
+    // Claude 2.1.346 drew `+5 lines` for five lines with a trailing break.
+    const fiveLines = 'one\ntwo\nthree\nfour\nfive\n'
+    expect(isClaudePastedTextChipDraft('[Pasted text #1 +5 lines]', fiveLines)).toBe(true)
+    expect(isClaudePastedTextChipDraft('[Pasted text #1 +4 lines]', fiveLines)).toBe(false)
+    expect(isClaudePastedTextChipDraft('[Pasted text #1]', fiveLines)).toBe(false)
+    expect(isClaudePastedTextChipDraft('[Pasted text #1 +4 lines]', FIVE_LINES)).toBe(true)
+    expect(isClaudePastedTextChipDraft('[Pasted text #1]', 'one line')).toBe(true)
   })
 })

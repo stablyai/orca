@@ -15,6 +15,7 @@ import { browserWorkspaceHasRemoteOwner } from '@/runtime/browser/ownership/remo
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import type { TabGroupWorktreeSnapshot } from './useTabGroupItemProjections'
+import { appStoreActions } from '@/store/actions'
 
 export function useTabGroupCreationCommands({
   groupId,
@@ -26,13 +27,9 @@ export function useTabGroupCreationCommands({
   worktreeState: Pick<TabGroupWorktreeSnapshot, 'mobileEmulatorEnabled'>
 }) {
   const t = useTranslate()
-  const createBrowserTab = useAppStore((state) => state.createBrowserTab)
-  const openNewBrowserTabInActiveWorkspace = useAppStore(
-    (state) => state.openNewBrowserTabInActiveWorkspace
-  )
-  const openNewMarkdownInActiveWorkspace = useAppStore(
-    (state) => state.openNewMarkdownInActiveWorkspace
-  )
+  const createBrowserTab = appStoreActions.createBrowserTab
+  const openNewBrowserTabInActiveWorkspace = appStoreActions.openNewBrowserTabInActiveWorkspace
+  const openNewMarkdownInActiveWorkspace = appStoreActions.openNewMarkdownInActiveWorkspace
 
   return {
     newBrowserTab: () => {

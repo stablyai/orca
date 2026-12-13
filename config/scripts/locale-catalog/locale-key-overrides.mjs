@@ -287,11 +287,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     zh: 'Nautilus',
     ja: 'Nautilus'
   },
-  'auto.components.settings.Settings.8bd117d669': {
-    ko: '인터페이스',
-    zh: '界面',
-    ja: 'インターフェース'
-  },
   'auto.components.settings.SettingsThemePicker.9119fb2268': {
     ko: '현재',
     zh: '当前',
