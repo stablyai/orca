@@ -92,16 +92,28 @@ export const STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS = [
       if (!saved || !supportsSessionAccountUsage(saved)) {
         return { status: 'failed' }
       }
+      const store = ctx.runtime.requireStore()
+      const usage = ctx.runtime.getUsageRateLimits()
+      const pollingSignal = usage?.providerUsageAbortSignal('codex')
+      const pollingStopped = () =>
+        pollingSignal?.aborted || store.getSettings().codexUsagePollingEnabled === false
+      if (pollingStopped()) {
+        return { status: 'failed' }
+      }
       // The account the chat's next turn runs on, which a switch moves it to.
       const accountHome = await host.deps.launchAccountHome?.(saved).catch(() => null)
       const record = accountHome ? { ...saved, accountHome } : saved
+      if (pollingStopped()) {
+        return { status: 'failed' }
+      }
       const abort = new AbortController()
+      const signal = pollingSignal ? AbortSignal.any([abort.signal, pollingSignal]) : abort.signal
       let timer: ReturnType<typeof setTimeout> | undefined
       try {
         // Capture the adapter read now; usage never enters the conversation's mutation queue.
         const read = host.deps.agents
           .registration(record.provider)
-          ?.adapter.readAccountUsage?.(record, abort.signal)
+          ?.adapter.readAccountUsage?.(record, signal)
         if (!read) {
           return { status: 'failed' }
         }
@@ -114,11 +126,11 @@ export const STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS = [
             }, 40_000)
           })
         ])
-        const offer = sessionAccountUsageOffer(
-          record,
-          ctx.runtime.requireStore().getSettings(),
-          await ctx.runtime.getUsageRateLimits()?.getState()
-        )
+        const state = await usage?.getState()
+        if (pollingStopped()) {
+          return { status: 'failed' }
+        }
+        const offer = sessionAccountUsageOffer(record, store.getSettings(), state)
         return {
           status: 'ok',
           ...offer,
@@ -129,6 +141,9 @@ export const STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS = [
           rateLimits: result.rateLimits
         }
       } catch (error) {
+        if (pollingStopped()) {
+          return { status: 'failed' }
+        }
         if (isCodexMethodNotFoundError(error) || isCodexAppServerUnsupportedError(error)) {
           return { status: 'unsupported', reason: 'codexVersion' }
         }

@@ -24,6 +24,7 @@ import { getCodexAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
 import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
+import { ProviderUsagePollingSetting } from '../usage/ProviderUsagePollingSetting'
 
 export function renderCodexAccountsSection(
   model: AccountsPaneSectionModel,
@@ -79,6 +80,12 @@ export function renderCodexAccountsSection(
           </>
         }
       >
+        <ProviderUsagePollingSetting
+          provider="codex"
+          accountOwner={model.accountOwner}
+          settings={model.settings}
+          updateSettingsOrThrow={model.updateSettingsOrThrow}
+        />
         <SearchableSetting
           title={t('auto.components.settings.AccountsPane.bd16d363ed', 'Codex accounts')}
           description={t(

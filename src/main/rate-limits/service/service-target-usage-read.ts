@@ -143,7 +143,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     }
     const providerSignal = this.providerUsageAbortSignal(provider)
     const isBlocked = (): boolean =>
-      providerSignal.aborted || (!explicit && !this.isProviderUsageEnabled(provider))
+      providerSignal.aborted || !this.canReadProviderUsage(provider, explicit)
     if (isBlocked()) {
       return { reading: null }
     }

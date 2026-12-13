@@ -51,6 +51,10 @@ export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
 
 export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
   {
+    targetSectionId: ACCOUNTS_SECTION_IDS.codex,
+    title: translate('accounts.codex.usagePolling.title', 'Codex usage polling')
+  },
+  {
     title: translate('auto.components.settings.accounts.search.54c541fc6e', 'Codex accounts'),
     description: translate(
       'auto.components.settings.accounts.search.b40d5b6570',
@@ -202,6 +206,10 @@ export const getAccountsGrokSearchEntries = createLocalizedCatalog(() => [
 ])
 
 export const getAccountsAntigravitySearchEntries = createLocalizedCatalog(() => [
+  {
+    targetSectionId: ACCOUNTS_SECTION_IDS.antigravity,
+    title: translate('accounts.antigravity.usagePolling.title', 'Antigravity usage polling')
+  },
   {
     targetSectionId: ACCOUNTS_SECTION_IDS.antigravity,
     title: translate('accounts.antigravity.fd47b5a5dd', 'Antigravity accounts'),

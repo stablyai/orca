@@ -323,6 +323,53 @@ it('drops an Antigravity reading when the native login switches to another accou
   }
 })
 
+it('drops an Antigravity account reading when polling stops during attribution', async () => {
+  const attributionStarted = Promise.withResolvers<void>()
+  const releaseAttribution = Promise.withResolvers<void>()
+  const account = {
+    accountId: 'acc-alice',
+    email: 'alice@example.com',
+    active: true,
+    rateLimits: null
+  }
+  let polling = true
+  const rateLimits = new RateLimitService()
+  rateLimits.setProviderUsagePolicyResolver((provider) =>
+    provider === 'antigravity' && !polling ? 'polling-paused' : 'enabled'
+  )
+  rateLimits.setAntigravityAccountUsageRecorder({
+    readSnapshot: async () => ({
+      accounts: [account],
+      login: {
+        kind: 'keychain',
+        fingerprint: 'fp-alice',
+        rewrites: 0,
+        accountId: account.accountId,
+        email: account.email
+      }
+    }),
+    finish: async (_target, _login, limits) => {
+      attributionStarted.resolve()
+      await releaseAttribution.promise
+      return { switched: false, account: null, accounts: [{ ...account, rateLimits: limits }] }
+    },
+    seedCachedUsage: async () => []
+  })
+  try {
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(28))
+    const pending = rateLimits.refreshAntigravity()
+    await attributionStarted.promise
+    polling = false
+    rateLimits.reconcileProviderUsage({ triggerRefresh: false })
+    releaseAttribution.resolve()
+    const state = await pending
+    expect(state.antigravityAccounts).toEqual([account])
+  } finally {
+    releaseAttribution.resolve()
+    rateLimits.stop()
+  }
+})
+
 it('clears live bars synchronously before cache I/O and never seeds an unattributed reading onto the outgoing account', async () => {
   const seedGate = Promise.withResolvers<void>()
   const seedSpy = vi.fn(async () => {

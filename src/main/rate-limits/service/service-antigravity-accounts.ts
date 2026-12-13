@@ -179,7 +179,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     signal: AbortSignal,
     options?: { force?: boolean; allowDisabled?: boolean }
   ): Promise<void> {
-    if (signal.aborted) {
+    if (signal.aborted || this.isUsagePollingPaused('antigravity')) {
       return
     }
     const allowDisabled = options?.allowDisabled === true
@@ -190,9 +190,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       }
       return
     }
-    const antigravitySignal = allowDisabled
-      ? signal
-      : AbortSignal.any([signal, this.providerUsageAbortSignal('antigravity')])
+    const antigravitySignal = this.providerUsageFetchSignal('antigravity', signal)
     if (!options?.force && this.shouldSkipAutomatedFetch('antigravity', this.state.antigravity)) {
       return
     }
@@ -206,7 +204,8 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       generation === this.antigravityFetchGeneration &&
       localAccountRuntimeTargetKey(this.antigravityFetchTarget) === targetKey
     this.antigravityFetchStartedAt = Date.now()
-    const accountRead = await this.beginAntigravityAccountRead(target, generation)
+    const cycle = { signal: antigravitySignal, isStillValid }
+    const accountRead = await this.beginAntigravityAccountRead(target, cycle)
     if (!isStillValid()) {
       return
     }
@@ -224,11 +223,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     if (!rawAntigravity || !isStillValid()) {
       return
     }
-    const antigravity = await this.attributeAntigravityReading(
-      accountRead,
-      generation,
-      rawAntigravity
-    )
+    const antigravity = await this.attributeAntigravityReading(accountRead, cycle, rawAntigravity)
     if (!antigravity || !isStillValid()) {
       return
     }
@@ -243,7 +238,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
 
   protected async beginAntigravityAccountRead(
     target: RateLimitRuntimeTarget,
-    generation: number
+    cycle: { signal: AbortSignal; isStillValid: () => boolean }
   ): Promise<readingFetch.AntigravityAccountRead | null> {
     const recorder = this.antigravityAccountUsageRecorder
     if (!recorder) {
@@ -253,11 +248,8 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const nameGeneration = this.displayNames.capture()
     const snapshotGen = this.antigravitySnapshotGeneration
     try {
-      const snapshot = await recorder.readSnapshot(target)
-      if (
-        generation !== this.antigravityFetchGeneration ||
-        localAccountRuntimeTargetKey(this.antigravityFetchTarget) !== targetKey
-      ) {
+      const snapshot = await recorder.readSnapshot(target, cycle.signal)
+      if (!cycle.isStillValid()) {
         return null
       }
       this.publishReconciledAccounts(snapshot.accounts, targetKey, nameGeneration, snapshotGen)
@@ -269,7 +261,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
 
   protected async attributeAntigravityReading(
     read: readingFetch.AntigravityAccountRead | null,
-    generation: number,
+    cycle: { signal: AbortSignal; isStillValid: () => boolean },
     limits: ProviderRateLimits
   ): Promise<ProviderRateLimits | null> {
     const recorder = this.antigravityAccountUsageRecorder
@@ -279,20 +271,17 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const nameGeneration = this.displayNames.capture()
     let finish
     try {
-      finish = await recorder.finish(read.target, read.login, limits)
+      finish = await recorder.finish(read.target, read.login, limits, cycle.signal)
     } catch {
       return limits
     }
-    const targetKey = localAccountRuntimeTargetKey(read.target)
-    if (
-      generation !== this.antigravityFetchGeneration ||
-      localAccountRuntimeTargetKey(this.antigravityFetchTarget) !== targetKey
-    ) {
+    if (!cycle.isStillValid()) {
       return null
     }
     if (!finish) {
       return limits
     }
+    const targetKey = localAccountRuntimeTargetKey(read.target)
     this.publishReconciledAccounts(finish.accounts, targetKey, nameGeneration, read.snapshotGen)
     if (finish.switched) {
       // Login changed mid-fetch; drop the stale reading and queue a fresh read for the new login.

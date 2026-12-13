@@ -99,7 +99,7 @@ export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
 export type GatedUsageProvider = ProviderRateLimits['provider']
-export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled'
+export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled' | 'polling-paused'
 export type ProviderUsagePolicyContext = {
   hasPairedViewer: boolean
   nativeChatPreview?: boolean
