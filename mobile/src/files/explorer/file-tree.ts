@@ -291,6 +291,30 @@ export function shouldIncludeMobileFileExplorerEntry(entry: MobileDirEntry): boo
   return !DESKTOP_EXCLUDED_NAMES.has(entry.name)
 }
 
+// Without followSymlinks, re-reading a parent lists opened folder links as files (#61873).
+export function withOpenedSymlinkDirectories(
+  entries: MobileDirEntry[],
+  parentPath: string,
+  openedSymlinkDirs: ReadonlySet<string>
+): MobileDirEntry[] {
+  if (openedSymlinkDirs.size === 0) {
+    return entries
+  }
+  let next: MobileDirEntry[] | null = null
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index]
+    if (
+      !entry.isDirectory &&
+      entry.isSymlink &&
+      openedSymlinkDirs.has(joinRelativePath(parentPath, entry.name))
+    ) {
+      next ??= entries.slice()
+      next[index] = { ...entry, isDirectory: true }
+    }
+  }
+  return next ?? entries
+}
+
 export function getDirectoryCacheState(
   cache: DirectoryCache,
   relativePath: string

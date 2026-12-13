@@ -9,6 +9,7 @@ import {
   resolveFilesystemRouteForHost
 } from '../../providers/execution-host-provider-dispatch'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
+import { resolveRuntimeReadAuthorizedPath } from './runtime-read-authorized-path'
 import type {
   createLocalFilesystemProvider,
   LocalFilesystemProvider,
@@ -71,6 +72,30 @@ export function requireRuntimeFileProvider(
     requireStore: () => host.requireStore(),
     resolveAuthorizedPath: resolveRuntimeAuthorizedPath
   })
+}
+
+export type RuntimeReadFileProvider = Pick<
+  LocalFilesystemProvider,
+  'readDir' | 'stat' | 'pathsExist'
+>
+
+export function requireRuntimeReadFileProvider(
+  target: { executionHostId: ExecutionHostId },
+  host: RuntimeLocalFileHost,
+  options: { allowProjectFolderLinks?: boolean } = {}
+): RuntimeReadFileProvider {
+  const provider = requireLocalRuntimeFileRoute(target).createProvider({
+    requireStore: () => host.requireStore(),
+    resolveAuthorizedPath:
+      options.allowProjectFolderLinks === true
+        ? resolveRuntimeReadAuthorizedPath
+        : resolveRuntimeAuthorizedPath
+  })
+  return {
+    readDir: provider.readDir,
+    stat: provider.stat,
+    ...(provider.pathsExist ? { pathsExist: provider.pathsExist } : {})
+  }
 }
 
 /** Local yields undefined; runtime hosts throw rather than expose nested SSH ids in this client's namespace. */
