@@ -7,6 +7,7 @@ import {
 import { OrcaAccountSettingsPane } from '../accounts/orca/OrcaAccountSettingsPane'
 import { SettingsGroupHeader } from '../section-layout/SettingsGroup'
 import { PlanBillingConsoleLink } from './OrcaCloudConsoleLinks'
+import { CloudPredictiveWakeSetting } from './CloudPredictiveWakeSetting'
 
 /** The two parts of Account & billing under their headers; with no billing, just the account. */
 function AccountBillingLayout({
@@ -54,10 +55,20 @@ function AccountBillingLayout({
 export function OrcaAccountBillingPane(): React.JSX.Element {
   // The same rule the nav uses for its "Account & billing" / "Account" label.
   const showBilling = useAppStore(hasOrcaBillingAccount)
+  // Waking early is this computer's choice and spends sandbox hours, so it sits with the account
+  // (it was on Cloud environments, which moved into each project).
+  const sandbox = useAppStore(
+    (s) =>
+      s.orcaProfileAuthStatus?.state === 'connected' &&
+      s.orcaProfileAuthStatus.capabilities?.flags?.sandbox === true
+  )
   return (
-    <AccountBillingLayout
-      account={<OrcaAccountSettingsPane />}
-      billing={showBilling ? <PlanBillingConsoleLink /> : null}
-    />
+    <div className="space-y-8">
+      <AccountBillingLayout
+        account={<OrcaAccountSettingsPane />}
+        billing={showBilling ? <PlanBillingConsoleLink /> : null}
+      />
+      {sandbox ? <CloudPredictiveWakeSetting /> : null}
+    </div>
   )
 }

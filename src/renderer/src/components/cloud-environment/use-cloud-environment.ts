@@ -27,7 +27,11 @@ type CloudEnvironmentLoad =
       canAdmin: boolean
     }
 
-export function useCloudEnvironment(rawApi: EnvironmentsApi) {
+/**
+ * `environmentId`: a project's own Cloud project (Project › Orca Cloud), read directly. Without it, the
+ * team's first environment, as the standalone page always did.
+ */
+export function useCloudEnvironment(rawApi: EnvironmentsApi, environmentId: string | null = null) {
   const api = useMemo(() => settledEnvironmentsApi(rawApi), [rawApi])
   const [load, setLoad] = useState<CloudEnvironmentLoad>({ phase: 'loading' })
   const [actions, setActions] = useState<ActionState>(idleActions)
@@ -75,29 +79,33 @@ export function useCloudEnvironment(rawApi: EnvironmentsApi) {
   useEffect(() => {
     let disposed = false
     void (async () => {
-      const list = await api.list()
-      if (disposed) {
-        return
+      let id = environmentId
+      if (!id) {
+        const list = await api.list()
+        if (disposed) {
+          return
+        }
+        if (!list.ok) {
+          setLoad({ phase: 'error', error: list.error })
+          return
+        }
+        const first = list.data.environments[0]
+        if (!first) {
+          envIdRef.current = null
+          setLoad({ phase: 'none', canAdmin: list.data.canAdmin })
+          return
+        }
+        id = first.id
       }
-      if (!list.ok) {
-        setLoad({ phase: 'error', error: list.error })
-        return
-      }
-      const first = list.data.environments[0]
-      if (!first) {
-        envIdRef.current = null
-        setLoad({ phase: 'none', canAdmin: list.data.canAdmin })
-        return
-      }
-      await readDetail(first.id)
+      await readDetail(id)
       if (!disposed) {
-        checkStaleness(first.id, false)
+        checkStaleness(id, false)
       }
     })()
     return () => {
       disposed = true
     }
-  }, [api, readDetail, checkStaleness, reloadKey])
+  }, [api, readDetail, checkStaleness, reloadKey, environmentId])
 
   const envId = load.phase === 'ready' ? load.environment.id : null
   const anyInProgress =

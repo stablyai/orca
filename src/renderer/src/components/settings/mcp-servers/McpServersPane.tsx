@@ -43,6 +43,7 @@ import { McpServersAddDialog } from './McpServersAddDialog'
 import { McpEmptyHost } from './McpEmptyHost'
 import { showMcpServerChangeToast } from './mcp-server-change-toast'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { useHostScopedTitle } from '../host-scope/settings-scope-pill'
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
 
@@ -79,6 +80,7 @@ export function McpServersPane({
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())
   const [copyProgress, setCopyProgress] = useState<CopyProgress | null>(null)
   const copyingRef = useRef(false)
+  const scoped = useHostScopedTitle(target, hostName)
 
   if (!list) {
     return (
@@ -279,7 +281,7 @@ export function McpServersPane({
   const foundGroup =
     discovered.length > 0 ? (
       <SettingsGroup
-        title={t('settings.mcpServers.found.title', 'In your agents')}
+        title={scoped(t('settings.mcpServers.found.title', 'In your agents'))}
         description={
           firstRun
             ? t('settings.mcpServers.found.summary', 'Found {{count}} servers in {{agents}}', {
@@ -372,12 +374,15 @@ export function McpServersPane({
       ) : (
         <>
           {firstRun ? foundGroup : null}
-          <SettingsGroup title={t('settings.mcpServers.yours', 'Yours')} action={refreshButton}>
+          <SettingsGroup
+            title={scoped(t('settings.mcpServers.yours', 'Yours'))}
+            action={refreshButton}
+          >
             {own.map((server) => row(server, mcpServerLine(server)))}
             {addRow}
           </SettingsGroup>
           {fromPlugins.length > 0 ? (
-            <SettingsGroup title={t('settings.mcpServers.fromPlugins', 'From plugins')}>
+            <SettingsGroup title={scoped(t('settings.mcpServers.fromPlugins', 'From plugins'))}>
               {fromPlugins.map((server) => row(server, server.plugin?.name ?? ''))}
             </SettingsGroup>
           ) : null}

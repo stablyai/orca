@@ -2554,8 +2554,7 @@
         "keywordMcp": "mcp",
         "keywordSync": "sync",
         "keywordCloud": "cloud",
-        "openFor": "MCP servers for {{name}}",
-        "description": "MCP servers from Claude and Codex on this computer, synced to your cloud workspaces."
+        "openFor": "MCP servers for {{name}}"
       },
       "environments": {
         "title": "Cloud environments",
@@ -2616,7 +2615,6 @@
         "cancel": "Cancel",
         "oneProject": "One project",
         "title": "Servers on Orca Cloud",
-        "description": "Cloud workspaces, routines and bots get these. Add one from a server’s page in MCP servers.",
         "empty": "No servers on Orca Cloud yet.",
         "remove": "Remove",
         "signedIn": "Signed in",
@@ -2624,7 +2622,8 @@
         "signOut": "Sign out",
         "signInDone": "Orca Cloud is signed in. You can close this tab.",
         "signInFailed": "Orca Cloud couldn’t finish the sign-in.",
-        "signIn": "Sign in"
+        "signIn": "Sign in",
+        "descriptionOnePage": "Cloud workspaces, routines and bots get these. Add one from a server’s page above."
       }
     },
     "groups": {
@@ -2704,14 +2703,14 @@
       "signInFailed": "Couldn’t sign you in to the console",
       "signInFailedDetail": "Your browser opened it anyway. Sign in there to continue.",
       "api": {
-        "title": "API keys & connected apps",
         "description": "Create and revoke keys, and disconnect apps.",
         "navDescription": "Keys for the Orca CLI and MCP clients, and the apps connected to your account. Managed in your browser.",
         "searchDescription": "Create and revoke Orca API keys and disconnect MCP apps in your browser.",
         "keywordApiKey": "api key",
         "keywordToken": "token",
         "keywordMcp": "mcp",
-        "keywordCli": "cli"
+        "keywordCli": "cli",
+        "orcaKeysTitle": "Orca API keys"
       }
     },
     "mobile": {
@@ -2973,6 +2972,22 @@
         "protocol": "model context protocol",
         "tools": "tools",
         "servers": "servers"
+      },
+      "cloudSync": {
+        "title": "Synced to running cloud workspaces",
+        "description": "Servers from Claude and Codex on this computer, copied into each cloud workspace while it runs."
+      },
+      "project": {
+        "off": "Off in this project",
+        "on": "On in this project",
+        "needs": "Needs {{names}}",
+        "title": "Set in the project",
+        "description": "The project’s own settings. Where they name a server, they win over the switches above in its cloud workspaces.",
+        "cloudTitle": "On Orca Cloud",
+        "cloudDescription": "This project’s cloud workspaces, routines and bots get these too.",
+        "cloudManage": "Manage",
+        "cloudEmpty": "No Orca Cloud servers for this project.",
+        "cloudThisProject": "This project only"
       }
     },
     "cloudAgentSignIns": {
@@ -3387,7 +3402,11 @@
         "minePlaceholder": "Your value",
         "secretsHostDetail": "Values Orca Cloud keeps for this project’s cloud workspaces and bots",
         "secretsDescriptionScopes": "Values are write-only. A workspace uses the closest value: one set for that workspace, then yours, then the project’s shared value. Bots get only shared values you grant them.",
-        "externalProviders": "Orca Cloud doesn’t read AWS Secrets Manager or 1Password. Set these here: {{names}}"
+        "externalProviders": "Orca Cloud doesn’t read AWS Secrets Manager or 1Password. Set these here: {{names}}",
+        "environment": {
+          "title": "Setup on Orca Cloud",
+          "description": "The install script and machine size, built once so every cloud workspace starts with dependencies installed."
+        }
       },
       "search": {
         "connector": "connector",
@@ -3470,6 +3489,11 @@
         "readFailed": "Could not read config: {{message}}",
         "readFileFallback": "Could not read config file"
       }
+    },
+    "scope": {
+      "project": "Project",
+      "cloudTeam": "Orca Cloud · Team",
+      "cloudYou": "Orca Cloud · You"
     }
   },
   "menu": {
@@ -19311,13 +19335,12 @@
             "orcaCloudRenew": "Renew",
             "orcaCloudPaymentFailed": "Payment failed",
             "orcaCloudSignInButton": "Sign in",
-            "orcaCloudHosted": "Sandbox",
             "orcaCloudSpecs2": "{{value0}} vCPU · {{value1}} GB",
             "orcaCloudPlanEnded": "Your Team plan ended",
             "orcaCloudCapReached": "Spend cap reached",
             "orcaCloudTurnOnOverage": "Turn on overage",
             "currentSuffix": "(current)",
-            "orcaCloudSignInDetail": "Sign in to start a sandbox",
+            "orcaCloudSignInDetail": "Sign in to run on Orca Cloud",
             "orcaCloudChecking": "Checking your plan…",
             "orcaCloudOutOfHours": "Out of sandbox hours",
             "orcaCloudRaiseSpendCap": "Raise spend cap",
@@ -37485,8 +37508,6 @@
       "saved": "set up"
     },
     "loading": "Loading agent accounts…",
-    "signedOut": "Sign in to Orca to use your accounts in cloud workspaces.",
-    "signIn": "Sign in",
     "loadFailed": "Couldn’t load your agent accounts.",
     "title": "Orca Cloud",
     "policy": "Your Claude and ChatGPT accounts are used only in your own workspaces. Teammates never use them.",
@@ -38312,7 +38333,8 @@
       "adminsOnly": "Ask a team admin to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
       "adminsOnlyTitle": "Team owners and admins create Orca Cloud bots",
       "adminsOnlyNamed": "Ask {{names}} to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
-      "projectOrEnvironment": "Project"
+      "projectOrEnvironment": "Project",
+      "notOnForTeam": "Cloud bots aren’t turned on for this team yet"
     },
     "page": {
       "runs": "Runs",

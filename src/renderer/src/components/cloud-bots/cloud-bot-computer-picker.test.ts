@@ -39,7 +39,46 @@ describe('New bot Computer list with Orca Cloud', () => {
     expect(selected).toBe(false)
   })
 
-  it('offers nothing to an account without cloud.bots', () => {
+  it('offers Run on\'s sign-in row when signed out, which signs in rather than picks', () => {
+    let signIns = 0
+    const props = cloudBotComputerPickerProps({
+      offered: false,
+      selected: false,
+      setSelected: () => {},
+      signIn: () => {
+        signIns += 1
+      }
+    })
+    expect(props.orcaCloudAvailability).toBe('needs-sign-in')
+    expect(props.recipes).toBeUndefined()
+    const { rows } = buildRunTargetRows({
+      hostOptions: [host('local')],
+      recipes: [],
+      query: '',
+      hasAddHost: false,
+      orcaCloudOffered: true
+    })
+    expect(rows.map((row) => row.kind)).toEqual(['host', 'orca-cloud'])
+    props.onSelectOrcaCloud?.()
+    expect(signIns).toBe(1)
+  })
+
+  it('shows Orca Cloud disabled, with why, to a signed-in account without cloud.bots', () => {
+    const props = cloudBotComputerPickerProps({
+      offered: false,
+      selected: false,
+      setSelected: () => {},
+      notOn: true,
+      unavailableReason: 'Cloud bots aren’t turned on for this team yet'
+    })
+    expect(props.recipes?.map((recipe) => recipe.provider)).toEqual(['orca-cloud'])
+    expect(props.recipeValue).toBeNull()
+    expect(props.onRecipeChange).toBeUndefined()
+    expect(props.orcaCloudUnavailableReason).toBe('Cloud bots aren’t turned on for this team yet')
+    expect(props.orcaCloudAccess).toEqual({ state: 'unknown' })
+  })
+
+  it('offers nothing where Orca Cloud is not shown', () => {
     expect(
       cloudBotComputerPickerProps({ offered: false, selected: false, setSelected: () => {} })
     ).toEqual({})

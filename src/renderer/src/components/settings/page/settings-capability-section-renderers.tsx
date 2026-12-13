@@ -11,6 +11,7 @@ import { OrchestrationPane } from '../orchestration/OrchestrationPane'
 import { VoicePane } from '../voice/VoicePane'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { McpServersSettings } from '../mcp-servers/McpServersSettings'
+import { McpServersOrcaCloudPart } from '../orca-cloud/mcp/McpServersOrcaCloudPart'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
@@ -88,6 +89,12 @@ export function renderMcpServersSettingsSection(
           onSubPage={model.setMcpServerSubPage}
         />
       )}
+      {/* Orca Cloud's servers are account-wide: the same under every host, never on a server's page. */}
+      {view.isSectionMounted('mcp-servers') &&
+      model.showDesktopOnlySettings &&
+      model.mcpServerSubPage === null ? (
+        <McpServersOrcaCloudPart />
+      ) : null}
     </SettingsSection>
   )
 }

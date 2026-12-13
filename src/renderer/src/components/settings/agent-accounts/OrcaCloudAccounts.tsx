@@ -3,7 +3,6 @@
 // setup-token is captured in main and a pasted one goes to main once and never comes back.
 import type React from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { Button } from '@/components/ui/button'
 import { InlineError } from '@/components/ui/inline-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { OrcaCloudAccountRow } from '@/lib/orca-cloud/orca-cloud-agent-accounts-model'
@@ -12,6 +11,7 @@ import {
   type OrcaCloudAccountAgent
 } from '../../../../../shared/orca-cloud-agents/orca-cloud-agents-wire'
 import { SettingsGroupHeader } from '../section-layout/SettingsGroup'
+import { OrcaCloudSignedOutNotice } from '../orca-cloud/OrcaCloudSignedOutNotice'
 import { agentName } from './orca-cloud-accounts-copy'
 import type { OrcaCloudAccountsViewProps } from './orca-cloud-accounts-types'
 import { AccountRow } from './OrcaCloudAccountRow'
@@ -101,26 +101,24 @@ export function OrcaCloudAccountsView({
       </section>
     )
   }
-  const signedOut = load.kind === 'failed' && load.error === 'signed_out'
+  const header = hideHeader ? null : (
+    <SettingsGroupHeader
+      title={t('orcaCloudAccounts.title', 'Orca Cloud')}
+      description={<OrcaCloudAccountsDescription />}
+    />
+  )
+  if (load.kind === 'failed' && load.error === 'signed_out') {
+    // The same sign-in card as every other Orca Cloud page; read again once signed in.
+    return (
+      <section id={ORCA_CLOUD_ACCOUNTS_SECTION_ID} className="space-y-3">
+        {header}
+        <OrcaCloudSignedOutNotice onConnected={actions.retryLoad} />
+      </section>
+    )
+  }
   let body: React.JSX.Element
   if (load.kind === 'loading' || (load.kind === 'ready' && !rows)) {
     body = <LoadingRows />
-  } else if (signedOut) {
-    body = (
-      <InlineError
-        tone="neutral"
-        className="m-4"
-        title={t(
-          'orcaCloudAccounts.signedOut',
-          'Sign in to Orca to use your accounts in cloud workspaces.'
-        )}
-        action={
-          <Button type="button" variant="outline" size="xs" onClick={actions.signIn}>
-            {t('orcaCloudAccounts.signIn', 'Sign in')}
-          </Button>
-        }
-      />
-    )
   } else if (load.kind === 'failed' || !rows) {
     body = (
       <InlineError
@@ -150,12 +148,7 @@ export function OrcaCloudAccountsView({
   }
   return (
     <section id={ORCA_CLOUD_ACCOUNTS_SECTION_ID} className="space-y-3">
-      {hideHeader ? null : (
-        <SettingsGroupHeader
-          title={t('orcaCloudAccounts.title', 'Orca Cloud')}
-          description={<OrcaCloudAccountsDescription />}
-        />
-      )}
+      {header}
       <div className="overflow-hidden rounded-xl border border-border bg-card/50 shadow-xs">
         {body}
       </div>

@@ -34,6 +34,7 @@ import {
 } from '../../mcp-servers/McpServerSignInDialog'
 import { showMcpServerChangeToast } from '../../mcp-servers/mcp-server-change-toast'
 import { useSettingsHostLabel } from '../../host-scope/use-host-setting'
+import { useHostScopedTitle } from '../../host-scope/settings-scope-pill'
 import { useRepoMcpConfigs } from './use-repo-mcp-configs'
 import { McpConfigFileRow } from './McpConfigFileRow'
 import { openMcpServersSettings } from '../../navigation/open-mcp-servers-settings'
@@ -103,6 +104,7 @@ export function McpRepoServersSection({
   const isFolder = isFolderRepo(repo)
   const target = useStableMcpTarget(given)
   const hostName = useSettingsHostLabel(target)
+  const scoped = useHostScopedTitle(target, hostName)
   const { list, error, refreshing, refresh } = useMcpServers(target)
   const files = useRepoMcpConfigs(repo)
   const [adding, setAdding] = useState(false)
@@ -180,11 +182,11 @@ export function McpRepoServersSection({
       }
     >
       <SettingsGroupSubsection
-        title={
+        title={scoped(
           isFolder
             ? t('settings.mcpServers.folder.on', 'On in this folder')
             : t('settings.mcpServers.repo.on', 'On in this repo')
-        }
+        )}
       >
         {error ? (
           <div

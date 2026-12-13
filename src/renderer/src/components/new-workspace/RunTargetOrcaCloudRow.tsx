@@ -8,12 +8,15 @@ import { cn } from '@/lib/class-names'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
 import { RunTargetRow } from './run-target/RunTargetComboboxRow'
-import { ORCA_CLOUD_LABEL, type EphemeralVmRecipeOption } from './run-target/run-target-options'
+import {
+  getOrcaCloudDetail,
+  ORCA_CLOUD_LABEL,
+  type EphemeralVmRecipeOption
+} from './run-target/run-target-options'
 import {
   getOrcaCloudHoursLeft,
   type OrcaCloudRunTargetAccess
 } from './orca-cloud-run-target-access'
-import { ORCA_CLOUD_SANDBOX_SPEC } from '../../../../shared/hosted-sandbox/hosted-sandbox-wire'
 
 /**
  * Looks like a button but is plain option content: focus stays in the combobox input, Enter on the
@@ -52,31 +55,17 @@ function RowAction({
 }
 
 /**
- * "Sandbox · 8 vCPU · 16 GB" in the Run on menu row. The specs never split: below a 28rem
- * container they drop out whole rather than wrap.
+ * "8 vCPU · 16 GB" under "Orca Cloud" in the Run on menu row. The specs never split: below a 28rem
+ * container they drop out whole rather than wrap, leaving just the name (an empty second line takes
+ * no height).
  */
 function OrcaCloudSpecs({ t }: { t: Translate }): React.JSX.Element {
-  return (
-    <>
-      {t('auto.components.new.workspace.RunTargetCombobox.orcaCloudHosted', 'Sandbox')}
-      <span className="hidden whitespace-nowrap @[28rem]:inline">
-        {' · '}
-        {t(
-          'auto.components.new.workspace.RunTargetCombobox.orcaCloudSpecs2',
-          '{{value0}} vCPU · {{value1}} GB',
-          {
-            value0: String(ORCA_CLOUD_SANDBOX_SPEC.vcpus),
-            value1: String(ORCA_CLOUD_SANDBOX_SPEC.memoryGb)
-          }
-        )}
-      </span>
-    </>
-  )
+  return <span className="hidden whitespace-nowrap @[28rem]:inline">{getOrcaCloudDetail(t)}</span>
 }
 
 /**
  * Whether the Run on menu's Orca Cloud row shows "N sandbox hours left". Off for now:
- * the row reads "Orca Cloud" / "Sandbox"; hours live on Account + Billing and the plan
+ * the row reads "Orca Cloud" (with specs when wide); hours live on Account + Billing and the plan
  * blocker. Flip to true to bring them back, along with the loading placeholder that holds their place.
  */
 export const RUN_ON_SHOWS_HOURS_LEFT = false
@@ -138,7 +127,7 @@ function OrcaCloudDetail({ access }: { access: OrcaCloudRunTargetAccess }): Reac
         <>
           {t(
             'auto.components.new.workspace.RunTargetCombobox.orcaCloudSignInDetail',
-            'Sign in to start a sandbox'
+            'Sign in to run on Orca Cloud'
           )}
         </>
       )
@@ -332,7 +321,11 @@ export function RunTargetOrcaCloudRow({
       <RunTargetRow
         icon={<Cloud className="size-3.5 shrink-0 text-muted-foreground" />}
         label={recipe?.name ?? ORCA_CLOUD_LABEL}
-        detail={unavailableReason}
+        // Said on the row, not only in its tooltip: a disabled Orca Cloud with no visible reason
+        // reads as missing.
+        detail=""
+        detailNode={unavailableReason}
+        wrapDetail
         armed={armed}
         current={false}
         disabled

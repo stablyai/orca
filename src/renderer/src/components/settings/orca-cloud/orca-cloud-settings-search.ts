@@ -19,10 +19,10 @@ export const getOrcaCloudBillingSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
-/** Orca Cloud › API keys & connected apps: one row that opens the web console. */
+/** Orca Cloud › Orca API keys (and connected apps): one row that opens the web console. */
 export const getOrcaCloudApiConsoleSearchEntries = createLocalizedCatalog(() => [
   {
-    title: translate('settings.cloudConsole.api.title', 'API keys & connected apps'),
+    title: translate('settings.cloudConsole.api.orcaKeysTitle', 'Orca API keys'),
     description: translate(
       'settings.cloudConsole.api.searchDescription',
       'Create and revoke Orca API keys and disconnect MCP apps in your browser.'
@@ -84,6 +84,20 @@ export const getOrcaCloudSecretsSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('cloudSecrets.keywordDotenv', '.env'),
       ...translateSearchKeyword('cloudSecrets.keywordApiKey', 'api key'),
       ...translateSearchKeyword('cloudSecrets.keywordGateway', 'ai gateway')
+    ]
+  }
+])
+
+/** Account & billing's "Wake sleeping workspaces early" (this computer's choice; spends sandbox hours). */
+export const getOrcaCloudPredictiveWakeSearchEntries = createLocalizedCatalog(() => [
+  {
+    title: translate(
+      'auto.components.settings.orcaCloudPredictiveWake.title',
+      'Wake sleeping workspaces early'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.orcaCloud.environments.keywordWake', 'wake'),
+      ...translateSearchKeyword('settings.orcaCloud.environments.keywordSandbox', 'sandbox')
     ]
   }
 ])
