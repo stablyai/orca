@@ -50,7 +50,9 @@ export function WorkspaceSpaceManagerOverview({
             'Scan your workspaces to compare sizes, inspect their largest folders, and review space you can reclaim.'
           )}
         </p>
-        {scanError ? <p className="mt-4 max-w-md text-sm text-destructive">{scanError}</p> : null}
+        {scanError ? (
+          <p className="mt-4 max-w-md text-sm text-destructive wrap-anywhere">{scanError}</p>
+        ) : null}
         <Button variant="default" size="sm" onClick={refresh} className="mt-6">
           <RefreshCw className="size-4" />
           {t('workspaceSpace.empty.scan', 'Scan workspaces')}

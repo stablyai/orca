@@ -38,8 +38,12 @@ const MAX_CACHE_BYTES = 128 * 1024 * 1024
 let maxCacheBytes = MAX_CACHE_BYTES
 
 function setCached(key: string, value: CachedTranscript): void {
+  const unchanged = cache.get(key) === value
   cache.delete(key)
   cache.set(key, value)
+  if (unchanged) {
+    return
+  }
   let totalBytes = 0
   for (const entry of cache.values()) {
     totalBytes += entry.weightBytes

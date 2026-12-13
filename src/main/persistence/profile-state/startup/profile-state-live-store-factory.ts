@@ -15,7 +15,10 @@ import {
   type ProfileStateWorkerAuthorityOptions
 } from '../profile-state-worker-authority'
 import { openProfileStateDatabaseReadOnly } from '../database/profile-state-database'
-import { ProfileStateDatabaseOpenError } from '../database/profile-state-database-errors'
+import {
+  isNonCorruptProfileStateOpenError,
+  ProfileStateDatabaseOpenError
+} from '../database/profile-state-database-errors'
 import { ProfileStateRecoveryRequiredError } from '../recovery/profile-state-recovery-required'
 import { ProfileStateWriterError } from '../writer/profile-state-writer-errors'
 
@@ -91,7 +94,10 @@ export async function createLiveProfileStateStore(
       console.error('[persistence] Failed to close a refused profile writer:', closeError)
     }
     if (!workerReady) {
-      if (error instanceof ProfileStateDatabaseOpenError && error.code !== 'newer-schema') {
+      if (
+        error instanceof ProfileStateDatabaseOpenError &&
+        !isNonCorruptProfileStateOpenError(error)
+      ) {
         throw new ProfileStateRecoveryRequiredError(options, error)
       }
       if (error instanceof ProfileStateWriterError) {
@@ -100,9 +106,15 @@ export async function createLiveProfileStateStore(
         } catch (openError) {
           if (
             openError instanceof ProfileStateDatabaseOpenError &&
-            openError.code !== 'newer-schema'
+            !isNonCorruptProfileStateOpenError(openError)
           ) {
             throw new ProfileStateRecoveryRequiredError(options, openError)
+          }
+          if (
+            openError instanceof ProfileStateDatabaseOpenError &&
+            openError.code === 'wal-shm-unsupported'
+          ) {
+            throw openError
           }
         }
       }

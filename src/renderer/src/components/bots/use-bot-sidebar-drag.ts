@@ -11,6 +11,7 @@ import { callBotRpc } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import { reorderBotSquad } from '../../../../shared/bots/bot-squads'
 import { botErrorMessage } from './bot-presentation'
+import type { BotSidebarEntryDrag } from './BotSidebarEntry'
 import type { DesktopBotSidebarDisplayRow } from './use-bot-sidebar-squad-rows'
 
 /** Reorders top-level standalone bots, unlinked group chats, and collapsed squads in Manual sort. */
@@ -80,5 +81,18 @@ export function useBotSidebarDrag(
     onCommitProjectGroupTabOrder: commitOrder,
     getScrollContainer: () => listRef.current
   })
-  return { drag, dragIndexById }
+  const dragForEntry = (id: string): BotSidebarEntryDrag | undefined => {
+    const index = dragIndexById.get(id)
+    if (index === undefined) {
+      return undefined
+    }
+    return {
+      index,
+      dragging: drag.state.draggingGroupId === id,
+      settling: drag.state.draggingGroupId !== null,
+      offset: drag.state.previewOffsetsById?.get(id) ?? 0,
+      onPointerDown: (event) => drag.onHandlePointerDown(event, id)
+    }
+  }
+  return { drag, dragForEntry }
 }

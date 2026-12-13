@@ -38,7 +38,7 @@ export function MobileHomeFeedTab(props: {
   bottomInset: number
   agentHandlers: AgentListRowHandlers
   onSeeAllAgents: () => void
-  onOpenBot: (row: HomeBotRow) => void
+  onOpenBot: (row: HomeBotRow, paneKey?: string) => void
   onSeeAllBots: () => void
   onOpenHost: (host: HostCatalogEntry) => void
   onOpenHostActions: (host: HostCatalogEntry) => void

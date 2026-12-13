@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
-import { useAppStore } from '@/store/index'
 import { SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
+import { appStoreActions } from '@/store/actions'
 
 /** Capture reveal requests while Agents hides the list; switch to Spaces and replay after the listener mounts. */
 export function useWorkspaceRevealBodyRedirect(agentsBodyShowing: boolean): void {
   const pendingDetailRef = useRef<{ detail: unknown } | null>(null)
-  const setSidebarBody = useAppStore((s) => s.setSidebarBody)
+  const setSidebarBody = appStoreActions.setSidebarBody
 
   useEffect(() => {
     if (!agentsBodyShowing) {

@@ -72,6 +72,8 @@ export type QueuedMessageCard = {
   from?: AgentMessageSource
   /** Owning bot preserved on an edited item-mail card after `from` is removed. */
   itemOwner?: BotItemOwner
+  /** An automation's run, never the viewer's own message. */
+  automationRun?: true
   /** Who typed it on a paired computer; drawn only when not the viewer (`typistOtherThanViewer`). */
   typist?: PersonTypist
   /** The agent this card will run on, when it differs from the one running before it. */
@@ -206,6 +208,7 @@ export function projectQueuedMessageCards(
         : {}),
       ...(from ? { from } : {}),
       ...(itemOwner ? { itemOwner } : {}),
+      ...(run ? { automationRun: true as const } : {}),
       ...(typist ? { typist } : {})
     }
   })

@@ -1,6 +1,8 @@
-import { useCallback, type ReactElement, type RefObject } from 'react'
+import { useCallback, useEffect, type ReactElement, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
+import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
+import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type {
   Section,
   WorkspaceListItem,
@@ -18,6 +20,7 @@ import {
   openHostBotsPaused,
   toggleHostBotListOpen
 } from './host-bot-list-opens-store'
+import { ensureBotHomeChat } from './host-bots-read'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
 import { MobileBotSquadRow } from './MobileBotSquadRow'
@@ -41,26 +44,21 @@ export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
   )
 }
 
-type OpenWorktreeRow = (
-  row: Pick<Worktree, 'worktreeId' | 'hostId' | 'displayName' | 'repo'>,
-  paneKey?: string
-) => void
-
 /** Expands a folded Squad when opening a flat search result that belongs to it. */
-export function withBotSquadRevealOpen(
+export function withBotSquadRevealOpen<Args extends unknown[]>(
   view: WorktreeRowView,
-  open: OpenWorktreeRow
-): OpenWorktreeRow {
+  open: (...args: Args) => void
+): (...args: Args) => void {
   const reveal = view.botSquadReveal
   if (!reveal) {
     return open
   }
-  return (row, paneKey) => {
+  return (...args) => {
     if (reveal.paused) {
       openHostBotsPaused(reveal.hostKey)
     }
     openMobileBotSquadFold(reveal.hostKey, reveal.squadId)
-    open(row, paneKey)
+    open(...args)
   }
 }
 
@@ -69,7 +67,42 @@ export function useMobileBotsListParts(
   controller: HostScreenController,
   groupEditor: MobileBotGroupEditor
 ) {
-  const { newBot, hostId } = controller
+  const {
+    newBot,
+    hostId,
+    client,
+    hostCapabilities,
+    actions: { openWorktreeSession, navigationSeqRef }
+  } = controller
+  useEffect(
+    () => () => {
+      navigationSeqRef.current += 1
+    },
+    [navigationSeqRef]
+  )
+  /** Opens a chat row; an unmade Home Chat starts on the host first so it lands on Home Chat. */
+  const openBotChat = useCallback(
+    (home: Worktree, paneKey?: string, botId?: string) => {
+      const seq = ++navigationSeqRef.current
+      if (paneKey || !botId || !client) {
+        openWorktreeSession(home, paneKey)
+        return
+      }
+      const rowClient = rpcClientForExecutionHost(client, hostCapabilities, home.hostId)
+      if (!rowClient) {
+        openWorktreeSession(home)
+        return
+      }
+      void ensureBotHomeChat(rowClient, botId, { failWhenDisconnected: true }).then(
+        ({ sessionId }) => {
+          if (navigationSeqRef.current === seq) {
+            openWorktreeSession(home, sessionId ? chatPaneKey(sessionId) : undefined)
+          }
+        }
+      )
+    },
+    [openWorktreeSession, navigationSeqRef, client, hostCapabilities]
+  )
   /** Opens or folds a bot's chats on this phone alone. */
   const toggleBot = useCallback(
     ({ view }: WorkspaceListItem) => {
@@ -130,7 +163,7 @@ export function useMobileBotsListParts(
           facts={view.botChat}
           dimmed={view.dimmed === true}
           isReadOnly={isReadOnly}
-          onOpen={withBotSquadRevealOpen(view, controller.actions.openWorktreeSession)}
+          onOpen={withBotSquadRevealOpen(view, openBotChat)}
         />
       )
     }

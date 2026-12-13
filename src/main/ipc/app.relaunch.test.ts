@@ -26,6 +26,7 @@ vi.mock('../startup/quit/app-relaunch', () => ({
   relaunchApp: mocks.relaunchApp,
   announceRuntimeRelaunch: mocks.announceRuntimeRelaunch,
   scheduleAppRelaunchExit: mocks.scheduleAppRelaunchExit,
+  setBeforeRelaunchHook: () => {},
   runBeforeRelaunchCleanup: async (hook?: () => void | Promise<void>) => hook?.()
 }))
 vi.mock('../startup/quit/process-quit-request', () => ({ quitProcess: mocks.quitProcess }))

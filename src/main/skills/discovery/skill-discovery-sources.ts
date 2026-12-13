@@ -20,7 +20,7 @@ import { isSkillFolderOwnerOthersRead } from '../../../shared/native-chat/input/
 import { stablePathId } from './skill-discovery-classification'
 import {
   resolveDefaultHermesSkillsRoot,
-  resolveEnvironmentHermesSkillsRoot,
+  resolveEnvironmentHomeSkillsRoot,
   resolveEnvironmentSkillProviderRoots
 } from '../providers/skill-provider-runtime-roots'
 
@@ -128,7 +128,8 @@ const PROJECT_SKILL_FOLDERS: readonly (readonly [AgentType, string, SkillProvide
   ['qoder', '.qoder', ['agent-skills']],
   ['opencode', '.opencode', ['agent-skills']],
   ['prime-agent', '.prime/agent', ['agent-skills']],
-  ['omp', '.omp', ['agent-skills']]
+  ['omp', '.omp', ['agent-skills']],
+  ['dsh', '.dsh', ['agent-skills']]
 ]
 
 export function buildSkillDiscoverySources(
@@ -148,10 +149,14 @@ export function buildSkillDiscoverySources(
   const cwd = args.cwd ?? process.cwd()
   const providerRootOverrides =
     args.providerRootOverrides ?? (args.pathApi ? {} : resolveEnvironmentSkillProviderRoots())
-  // Read HERMES_HOME only on this process's host; a custom path adapter describes another host with POSIX Hermes defaults.
+  // Read HERMES_HOME and DSH_HOME only on this process's host; a custom path adapter describes another host with POSIX defaults.
   const hermesSkillsRoot = args.pathApi
     ? pathApi.join(home, '.hermes', 'skills')
-    : (resolveEnvironmentHermesSkillsRoot() ?? resolveDefaultHermesSkillsRoot({ homeDir: home }))
+    : (resolveEnvironmentHomeSkillsRoot('HERMES_HOME') ??
+      resolveDefaultHermesSkillsRoot({ homeDir: home }))
+  const dshSkillsRoot = args.pathApi
+    ? pathApi.join(home, '.dsh', 'skills')
+    : (resolveEnvironmentHomeSkillsRoot('DSH_HOME') ?? join(home, '.dsh', 'skills'))
   const roots: SkillScanRoot[] = [
     // Why: Codex reads `.agents/skills` today; this legacy home still holds older installs.
     source(
@@ -192,6 +197,7 @@ export function buildSkillDiscoverySources(
         owner
       )
     ),
+    source('home-dsh', 'DSH home', dshSkillsRoot, 'home', ['agent-skills'], 'dsh'),
     source('home-hermes', 'Hermes home', hermesSkillsRoot, 'home', ['agent-skills'], 'hermes'),
     // Cursor writes its own built-in skills here; they cannot be deleted like a user's.
     source(

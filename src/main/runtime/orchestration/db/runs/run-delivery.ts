@@ -4,6 +4,7 @@ import { exposeMessageListTimestamps } from '../utc-timestamp'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { MailboxDeliveryBatch } from '../messages/role-mailbox-delivery'
 import type { MailTaker } from '../messages/mail-taker'
+import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 
 export function requireCurrentConsumer(
   this: OrchestrationDb,
@@ -80,23 +81,23 @@ export function getRunMailboxHistory(
   const rowLimit = Math.max(1, Math.floor(limit))
   if (types && types.length > 0) {
     const placeholders = types.map(() => '?').join(',')
-    return exposeMessageListTimestamps(
-      this.db
-        .prepare(
-          `SELECT * FROM messages WHERE run_id = ? AND to_handle = ?
-           AND type IN (${placeholders}) ORDER BY sequence DESC LIMIT ?`
-        )
-        .all(runId, address, ...types, rowLimit) as MessageRow[]
-    )
-  }
-  return exposeMessageListTimestamps(
-    this.db
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST names every MessageRow column.
+    const rows = this.db
       .prepare(
-        `SELECT * FROM messages WHERE run_id = ? AND to_handle = ?
-         ORDER BY sequence DESC LIMIT ?`
+        `SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE run_id = ? AND to_handle = ?
+         AND type IN (${placeholders}) ORDER BY sequence DESC LIMIT ?`
       )
-      .all(runId, address, rowLimit) as MessageRow[]
-  )
+      .all(runId, address, ...types, rowLimit) as MessageRow[]
+    return exposeMessageListTimestamps(rows)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST names every MessageRow column.
+  const rows = this.db
+    .prepare(
+      `SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE run_id = ? AND to_handle = ?
+       ORDER BY sequence DESC LIMIT ?`
+    )
+    .all(runId, address, rowLimit) as MessageRow[]
+  return exposeMessageListTimestamps(rows)
 }
 
 export function getUnreadRunMailbox(
@@ -119,14 +120,14 @@ export function getUnreadRunMailbox(
   }
   const indexClause = types?.length ? ' INDEXED BY idx_messages_unread_current_run_type' : ''
   params.push(Math.max(1, Math.floor(limit)))
-  return exposeMessageListTimestamps(
-    this.db
-      .prepare(
-        `SELECT * FROM messages${indexClause} WHERE ${conditions.join(' AND ')}
-         ORDER BY sequence ASC LIMIT ?`
-      )
-      .all(...params) as MessageRow[]
-  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST names every MessageRow column.
+  const rows = this.db
+    .prepare(
+      `SELECT ${MESSAGE_COLUMN_LIST} FROM messages${indexClause} WHERE ${conditions.join(' AND ')}
+       ORDER BY sequence ASC LIMIT ?`
+    )
+    .all(...params) as MessageRow[]
+  return exposeMessageListTimestamps(rows)
 }
 
 export function hasOutstandingRunDelivery(this: OrchestrationDb, runId: string): boolean {

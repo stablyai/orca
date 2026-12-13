@@ -75,14 +75,18 @@ const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
         : undefined,
   account: directoryAccountBinding('GROK_HOME', (homePath) => join(homePath, '.grok')),
   installDirectories: ({ env }) => (env.GROK_HOME ? [join(env.GROK_HOME, 'bin')] : []),
-  // initialize's currentModelId can differ from a session's; leave the default to the chat.
+  // initialize's currentModelId is the user-level default every new session opens on.
   modelDiscovery: {
     kind: 'initialize',
     read: readGrokModelCatalog,
-    listingNamesConfiguredModel: false
+    listingNamesConfiguredModel: true
   },
   // Without a working sign-in (e.g. a stale token) grok lists only Auto; signing in rewrites auth.json.
-  modelConfigFiles: ({ env, homePath }) => [join(resolveGrokHomeDir(env, homePath), 'auth.json')],
+  // Picking a default in grok rewrites config.toml's models.default.
+  modelConfigFiles: ({ env, homePath }) => [
+    join(resolveGrokHomeDir(env, homePath), 'auth.json'),
+    join(resolveGrokHomeDir(env, homePath), 'config.toml')
+  ],
   skillRoots: loadGrokSkillRoots,
   instructions: deliverGrokInstructions,
   compaction: true,

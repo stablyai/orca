@@ -4,9 +4,7 @@ import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import {
   applyWorkspaceCleanupRepoOverride,
   buildFolderMembership,
-  folderGroupByKey,
-  folderGroupOf,
-  repoWithFolderSiblings,
+  selectOwnedCleanupSummaries,
   summaryIdentity,
   type FolderMembershipIndex
 } from './workspace-cleanup-folder-membership'
@@ -127,6 +125,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
   withFolderSiblings?: boolean
   /** Narrows a full listing to every owned member of one local folder for a group recheck. */
   folderKey?: string
+  /** Narrows a scoped pass to selected worktrees plus their local folder siblings. */
+  onlyWorktreeIds?: ReadonlySet<string>
   /** The scan's read of paired servers, or a fresh reader for pre-removal rechecks. */
   readPairedFolderChildren?: () => Promise<PairedFolderChildren>
   /** Pass-scoped automation index reader reused across initial scan, backfill refresh, and rechecks. */
@@ -159,7 +159,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       scopedWorktreeId
     })
     // When general rules are on, backfill before getWorktreePs so active/live blockers reflect post-backfill state.
-    if (anyGeneralRuleEnabled && !repoOverride) {
+    if (anyGeneralRuleEnabled && !repoOverride && !args.onlyWorktreeIds) {
       await backfillWorkspaceCleanupPRCache({
         store,
         runtime,
@@ -176,22 +176,21 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       }
       const membership = buildFolderMembership(store, ps.worktrees, runtime)
       const owned = ps.worktrees.filter((summary) => isOwnedCleanupSummary(summary, repos))
-      const summaries =
-        folderKey !== undefined
-          ? folderGroupByKey(owned, folderKey, membership.localFolderKeyOf)
-          : args.withFolderSiblings && worktreeId !== undefined
-            ? folderGroupOf(owned, worktreeId, membership.siblingsOf)
-            : repoOverride !== undefined
-              ? repoWithFolderSiblings(owned, repoOverride.repoId, membership.siblingsOf)
-              : owned
+      const summaries = selectOwnedCleanupSummaries({
+        owned,
+        membership,
+        ...args,
+        repoOverrideId: repoOverride?.repoId
+      })
       return { membership, summaries }
     }
     let { membership, summaries } = await loadSummaries()
-    const scopedIds = repoOverride
-      ? summaries
-          .filter((s) => hasEnabledGeneralWorkspaceCleanupRule(policies.get(s.repoId)!.rules))
-          .map((s) => s.worktreeId)
-      : []
+    const scopedIds =
+      repoOverride || args.onlyWorktreeIds
+        ? summaries
+            .filter((s) => hasEnabledGeneralWorkspaceCleanupRule(policies.get(s.repoId)!.rules))
+            .map((s) => s.worktreeId)
+        : []
     if (scopedIds.length > 0) {
       await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: scopedIds, signal })
       ;({ membership, summaries } = await loadSummaries())
@@ -209,7 +208,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       preGit,
       anyRuleEnabled,
       anyGeneralRuleEnabled,
-      hasRepoOverride: repoOverride !== undefined,
+      hasRepoOverride: repoOverride !== undefined || args.onlyWorktreeIds !== undefined,
       alreadyBackfilledIds: scopedIds,
       now: args.reviewNow ? args.reviewNow() : now,
       signal

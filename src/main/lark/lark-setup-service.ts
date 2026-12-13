@@ -1,5 +1,5 @@
 // Host-side setup & approval helpers for Feishu/Lark RPC methods (local and paired servers).
-import { randomInt, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type {
   ConnectorLarkAppStatus,
   ConnectorLarkQrPollResult,
@@ -9,7 +9,6 @@ import type {
 } from '../../shared/connector-bot-lark-contract'
 import type { Bot } from '../../shared/bot-types'
 import type { LarkHostService } from './lark-host-service'
-import { asLarkRecord, asLarkString } from './lark-http-transport'
 import {
   beginLarkRegistration,
   pollLarkRegistration,
@@ -31,7 +30,6 @@ type PendingQrEntry = {
 }
 
 const qrSessions = new Map<string, PendingQrEntry>()
-const pairingCodesByApp = new Map<string, string>()
 
 function sweepExpiredQrSessions(now: number = Date.now()): void {
   for (const [id, entry] of qrSessions) {
@@ -135,38 +133,9 @@ export function cancelLarkQrSession(sessionId: string): void {
   qrSessions.delete(sessionId)
 }
 
-async function fetchTenantName(client: LarkRestClient): Promise<string | undefined> {
-  try {
-    const res = await client.authedGet('/open-apis/tenant/v2/tenant/query')
-    return asLarkString(asLarkRecord(asLarkRecord(res.data)?.tenant)?.name)
-  } catch {
-    return undefined
-  }
-}
-
-async function fetchUserName(client: LarkRestClient, openId: string): Promise<string | undefined> {
-  try {
-    const res = await client.authedGet(
-      `/open-apis/contact/v3/users/${encodeURIComponent(openId)}?user_id_type=open_id`
-    )
-    return asLarkString(asLarkRecord(asLarkRecord(res.data)?.user)?.name)
-  } catch {
-    return undefined
-  }
-}
-
-export function getLarkPairingCode(appId: string): string | undefined {
-  return pairingCodesByApp.get(appId)
-}
-
-export function clearLarkPairingCode(appId: string): void {
-  pairingCodesByApp.delete(appId)
-}
-
 export function toLarkAppStatus(
   state: Awaited<ReturnType<LarkHostService['listAppStates']>>[number]
 ): ConnectorLarkAppStatus {
-  const pairingCode = pairingCodesByApp.get(state.appId)
   return {
     appId: state.appId,
     region: state.region,
@@ -178,7 +147,11 @@ export function toLarkAppStatus(
     ...(state.ownerName ? { ownerName: state.ownerName } : {}),
     ...(state.groupMsgStatus ? { groupMsgStatus: state.groupMsgStatus } : {}),
     wsState: state.wsState,
-    ...(pairingCode ? { pairingCode } : {})
+    ...(state.wsFailureReason ? { wsFailureReason: state.wsFailureReason } : {}),
+    ...(state.pairingCode ? { pairingCode: state.pairingCode } : {}),
+    ...(state.lastInboundMessageAt !== undefined
+      ? { lastInboundMessageAt: state.lastInboundMessageAt }
+      : {})
   }
 }
 
@@ -196,6 +169,7 @@ export async function saveAndConnectLarkApp(
     ownerOpenId?: string
     ownerName?: string
     tenantName?: string
+    replaceAppId?: string
   }
 ): Promise<
   | { status: 'auth_error'; error: string }
@@ -205,28 +179,33 @@ export async function saveAndConnectLarkApp(
       pairingCode?: string
     }
 > {
+  // Secret rotation updates the existing app in place; changing the App ID requires Remove + Add.
+  if (input.replaceAppId && input.replaceAppId !== input.appId) {
+    throw new Error('app_id_mismatch')
+  }
   const client = new LarkRestClient({
     appId: input.appId,
     appSecret: input.appSecret,
-    region: input.region
+    region: input.region,
+    ...(host.domainOverride ? { baseUrl: host.domainOverride } : {})
   })
   const probe = await client.probeAccess()
   if (probe.status === 'auth_error') {
     return { status: 'auth_error', error: 'invalid_credentials' }
   }
-  const existingOwner = (await host.credentialStore.getApp(input.appId))?.ownerOpenId
+  const existing = await host.credentialStore.getApp(input.appId)
+  const sameInstallation = existing?.botId === input.botId && existing.region === input.region
+  const existingOwner = sameInstallation ? existing.ownerOpenId : undefined
   const ownerOpenId =
     input.ownerOpenId ??
     existingOwner ??
     (await client.getApplicationCreator(input.appId))?.creatorId
-  const [tenantName, ownerName] = await Promise.all([
-    input.tenantName ? Promise.resolve(input.tenantName) : fetchTenantName(client),
-    input.ownerName
-      ? Promise.resolve(input.ownerName)
-      : ownerOpenId
-        ? fetchUserName(client, ownerOpenId)
-        : Promise.resolve(undefined)
-  ])
+  const tenantName = input.tenantName ?? (sameInstallation ? existing.tenantName : undefined)
+  const ownerName =
+    input.ownerName ??
+    (sameInstallation && ownerOpenId && existing.ownerOpenId === ownerOpenId
+      ? existing.ownerName
+      : undefined)
   const saved = await host.credentialStore.saveApp({
     appId: input.appId,
     appSecret: input.appSecret,
@@ -253,19 +232,15 @@ export async function saveAndConnectLarkApp(
     ]
   }))
   await host.connectAppWithRetry(saved)
-  let pairingCode: string | undefined
-  if (!ownerOpenId) {
-    pairingCode = String(randomInt(100_000, 1_000_000))
-    pairingCodesByApp.set(saved.appId, pairingCode)
-    host.router.setPairingCode(saved.appId, pairingCode)
-  }
+  const pairingCode = !ownerOpenId ? host.router.ensurePairingCode(saved.appId) : undefined
   const states = await host.listAppStates(input.botId)
   const app = toLarkAppStatus(
     states.find((s) => s.appId === saved.appId) ?? {
       ...saved,
       wsState: host.wsManager.getConnectionState(saved.appId),
       wsHistory: [],
-      apiErrors: []
+      apiErrors: [],
+      ...(pairingCode ? { pairingCode } : {})
     }
   )
   return pairingCode

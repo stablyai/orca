@@ -1,8 +1,11 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { PROXY_ENVIRONMENT_KEYS } from '../../shared/network/network-proxy'
+import { listeningPort } from '../../shared/network/websocket/connect-proxy.test-fixture'
 import { PI_UNSHRUNK_IMAGE_LIMITS, preparePiRpcPrompt } from '../pi/rpc/prompts/rpc-prompt'
 import { connectorAskerImages, imageExtension } from './connector-asker-images'
 
@@ -38,6 +41,60 @@ function streamFetch(byUrl: Record<string, Buffer>): typeof fetch {
     return new Response(new Uint8Array(bytes), { status: 200 })
   }
 }
+
+function downloadImage(url: string, fetch?: typeof globalThis.fetch) {
+  const fetchImages = connectorAskerImages({
+    read: async () => ({
+      ok: true,
+      value: { ok: true, result: { download: { url, ticket: 'ticket' } } }
+    }),
+    store: async (name) => name,
+    fetch
+  })
+  return fetchImages({
+    botId: 'bot-1',
+    conversation: CONVERSATION,
+    asker: asker('[image: one.png, file F1]', 'slack:T1:C1:1.0'),
+    signal: new AbortController().signal
+  })
+}
+
+it('uses the headless proxy and stops at the first redirect for a ticketed image', async () => {
+  const requests: [string | undefined, string | undefined][] = []
+  const proxy = createServer((req, res) => {
+    requests.push([req.url, req.headers.authorization])
+    if (requests.length === 1) {
+      res.writeHead(302, { location: '/redirected' }).end()
+    } else {
+      res.end(PNG_BYTES)
+    }
+  })
+  await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+  try {
+    for (const key of PROXY_ENVIRONMENT_KEYS) {
+      vi.stubEnv(key, '')
+    }
+    vi.stubEnv('HTTP_PROXY', `http://127.0.0.1:${listeningPort(proxy)}`)
+    const url = 'http://files.invalid/one.png'
+    expect(await downloadImage(url)).toEqual([])
+    expect(requests).toEqual([[url, 'Bearer ticket']])
+  } finally {
+    vi.unstubAllEnvs()
+    await new Promise<void>((resolve) => proxy.close(() => resolve()))
+  }
+})
+
+it('refuses non-web image URLs before sending the ticket', async () => {
+  const request = vi.fn(streamFetch({}))
+  expect(await downloadImage('file:///image.png', request)).toEqual([])
+  expect(request).not.toHaveBeenCalled()
+})
+
+it('cancels an unread image error body', async () => {
+  const response = new Response('denied', { status: 403 })
+  expect(await downloadImage('https://files.test/one.png', async () => response)).toEqual([])
+  expect(response.bodyUsed).toBe(true)
+})
 
 it('fetches images from carried follow-up messages using each follow-up messageRef', async () => {
   const seen: { ref: string; fileId: string }[] = []

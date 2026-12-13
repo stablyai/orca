@@ -1,4 +1,5 @@
 import type { DraggedWorktreeCopies } from './dragged-worktree-copies'
+import type { DragPointerSession } from './drag-pointer-match'
 import type { WorkspaceKanbanCardTrackedDropTarget } from '../../workspace-board/drag/workspace-kanban-card-pointer-drag-dom'
 import type { WorktreeSidebarDragRect } from './worktree-sidebar-drag-autoscroll'
 import type {
@@ -30,8 +31,7 @@ export const WORKTREE_ROW_DRAG_INITIAL_STATE: WorktreeRowDragState = {
   lineageDropTargetIdentity: null
 }
 
-export type WorktreePointerDrag = {
-  pointerId: number
+export type WorktreePointerDrag = DragPointerSession & {
   sourceRow: HTMLElement
   startX: number
   startY: number

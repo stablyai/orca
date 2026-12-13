@@ -3,7 +3,9 @@ import type * as DistroCatalog from './distro-catalog'
 import {
   isWslDistroRunningForBackgroundWork,
   noteWslDistroMayHaveStopped,
+  onWslDistroGateNote,
   settledWslRunningReadAnchor,
+  type WslDistroGateNote,
   WSL_STOP_CONFIRM_MAX_WAIT_MS,
   WSL_STOP_SETTLE_MS
 } from './wsl-background-distro-gate'
@@ -257,5 +259,43 @@ describe('a list naming a distro right after a link into it died', () => {
     await vi.advanceTimersByTimeAsync(1_000)
     expect(await blocked).toEqual({ distro: 'Busy', state: 'stopped' })
     expect(wsl.lists).toBe(1)
+  })
+
+  // `exit 1` in a bridge pane, reported by its guest shell, is no sign the distro is stopping.
+  it('waits only the settle window after an exit the guest shell reported', async () => {
+    wsl.listed = ['ShellExited']
+    noteWslDistroMayHaveStopped('ShellExited', { shellExit: true })
+    wsl.lists = 0
+    const answer = backgroundRead('ShellExited')
+    await vi.advanceTimersByTimeAsync(WSL_STOP_SETTLE_MS + 1)
+    expect(answer()).toBe(true)
+    expect(wsl.lists).toBe(1)
+  })
+
+  // The session scanner worker replays these notes into its own gate.
+  it('tells note listeners which stop was a reported shell exit', () => {
+    const notes: WslDistroGateNote[] = []
+    const unsubscribe = onWslDistroGateNote((note) => notes.push(note))
+    noteWslDistroMayHaveStopped('Noted', { shellExit: true })
+    noteWslDistroMayHaveStopped('Noted')
+    unsubscribe()
+    expect(notes).toEqual([
+      { kind: 'stopped', distro: 'Noted', shellExit: true },
+      { kind: 'stopped', distro: 'Noted' }
+    ])
+  })
+
+  it('keeps an earlier unreported stop in force across a later shell exit', async () => {
+    wsl.listed = ['StopThenExit']
+    noteWslDistroMayHaveStopped('StopThenExit')
+    await vi.advanceTimersByTimeAsync(1_000)
+    noteWslDistroMayHaveStopped('StopThenExit', { shellExit: true })
+    const answer = backgroundRead('StopThenExit')
+    await vi.advanceTimersByTimeAsync(WSL_STOP_SETTLE_MS + 1)
+    // 1.5 s after the unreported stop: still inside its confirm window.
+    expect(answer()).toBeUndefined()
+    wsl.listed = []
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(answer()).toBe(false)
   })
 })

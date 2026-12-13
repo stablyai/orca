@@ -5,7 +5,11 @@ import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { assertLocalCwdWorktreeSelector } from '../hosts/local-environment-selector'
 import { isLaunchedByAnotherRuntime } from '../runtime/connection/runtime-source-fence'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { readEnclosingWorkspaceCatalog } from './enclosing-workspace-catalog'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
@@ -133,7 +137,7 @@ export async function getBrowserWorktreeSelector(
   client: RuntimeClient,
   purpose: WorkspaceSelectionPurpose = 'worktree'
 ): Promise<string | undefined> {
-  const value = getOptionalStringFlag(flags, 'worktree')
+  const value = getPresentStringFlag(flags, 'worktree')
   if (value === 'all') {
     return undefined
   }

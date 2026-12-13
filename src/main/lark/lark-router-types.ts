@@ -27,6 +27,7 @@ export type LarkPendingPrompt = {
   title: string
   openMessageId: string
   ownerOnly: boolean
+  options?: readonly { id: string; label: string }[]
 }
 
 export type LarkRouterDeps = {
@@ -34,7 +35,7 @@ export type LarkRouterDeps = {
   getApp: (appId: string) => LarkAppCredential | null
   getBot: (botId: string) => Bot | null
   onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void>
-  sendUnauthorizedNotice: (
+  sendNotice: (
     app: LarkAppCredential,
     event: LarkInboundMessageEvent,
     text: string
@@ -47,11 +48,4 @@ export type LarkRouterDeps = {
   ) => Promise<boolean>
   onStopRequested?: (appId: string, externalId: string) => Promise<boolean>
   now?: () => number
-}
-
-export type PendingPairing = {
-  code: string
-  expiresAt: number
-  totalAttempts: number
-  senderAttempts: Map<string, number>
 }

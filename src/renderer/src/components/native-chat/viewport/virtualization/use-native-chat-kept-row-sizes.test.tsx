@@ -8,6 +8,7 @@ import { bumpMermaidViewEpoch } from '@/components/editor/diagrams/mermaid-view-
 import {
   measureNativeChatRowElement,
   mermaidDiagramCountChanged,
+  rowWidthChanged,
   syncVirtualizerKeptRowSizesOnSwap,
   useNativeChatKeptRowSizesEffects,
   type KeptRowSizes
@@ -41,9 +42,9 @@ function asVirtualizer(fake: FakeVirtualizer): Virtualizer<HTMLDivElement, Eleme
   return fake as unknown as Virtualizer<HTMLDivElement, Element>
 }
 
-function makeResizeEntry(blockSize: number): ResizeObserverEntry {
-  const entry = { borderBoxSize: [{ blockSize, inlineSize: 800 }] }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: TanStack measureElement reads only entry.borderBoxSize[0].blockSize
+function makeResizeEntry(blockSize: number, inlineSize = 800): ResizeObserverEntry {
+  const entry = { borderBoxSize: [{ blockSize, inlineSize }] }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: row measurements read only entry.borderBoxSize[0]
   return entry as unknown as ResizeObserverEntry
 }
 
@@ -138,6 +139,29 @@ function Harness({
 }
 
 describe('use-native-chat-kept-row-sizes invariants', () => {
+  it('ignores hidden and zero-width reads between visible row measurements', () => {
+    const virtualizer = createFakeVirtualizer([makeItem(0, 'row', 120)])
+    const handle = asVirtualizer(virtualizer)
+    let height = 120
+    const measure = (width: number): boolean => {
+      const size = measureNativeChatRowElement(
+        document.createElement('div'),
+        makeResizeEntry(++height, width),
+        handle
+      )
+      virtualizer.itemSizeCache.set('row', size)
+      return rowWidthChanged(handle, 'row')
+    }
+    expect(measure(900)).toBe(false)
+    expect(measure(0)).toBe(false)
+    virtualizer.options.useCachedMeasurements = true
+    expect(measure(750)).toBe(false)
+    virtualizer.options.useCachedMeasurements = false
+    expect(measure(900)).toBe(false)
+    expect(measure(750)).toBe(true)
+    expect(measure(750)).toBe(false)
+  })
+
   it('validates kept heights once per transcriptKey and never wipes live sizes on Activity reveal', () => {
     const initialRows = [makeItem(0, 'r0', 120), makeItem(1, 'r1', 140)]
     const kept: KeptRowSizes = { width: 800, rows: initialRows }
@@ -229,7 +253,7 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
     expect(virtualizer.itemSizeCache.has('r0')).toBe(false)
   })
 
-  it('retires seeded keys once measured via ResizeObserver and does not persist unverified seeds on swap', () => {
+  it('saves the latest measured height and width together on swap and excludes unverified seeds', () => {
     const chatARows = [makeItem(0, 'a0', 110), makeItem(1, 'a1', 130)]
     const chatBRows = [makeItem(0, 'b0', 200)]
     const virtualizer = createFakeVirtualizer(chatARows)
@@ -247,7 +271,13 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
 
     const el0 = document.createElement('div')
     el0.setAttribute('data-index', '0')
-    measureNativeChatRowElement(el0, makeResizeEntry(110), asVirtualizer(virtualizer))
+    // ResizeObserver updated the height cache before React committed another visible range.
+    const size = measureNativeChatRowElement(
+      el0,
+      makeResizeEntry(150, 726),
+      asVirtualizer(virtualizer)
+    )
+    virtualizer.itemSizeCache.set('a0', size)
 
     virtualizer.setVirtualItems(chatBRows)
     rerender(
@@ -262,7 +292,7 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
 
     expect(keepRows).toHaveBeenCalledWith({
       width: 800,
-      rows: [chatARows[0]]
+      rows: [{ ...chatARows[0], size: 150, end: 150, measuredWidth: 726 }]
     })
     expect(virtualizer.itemSizeCache.get('b0')).toBe(200)
   })
@@ -335,17 +365,23 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
     const keepRows = vi.fn((value: KeptRowSizes | undefined) => {
       saved = value
     })
+    const source = createFakeVirtualizer(rows)
     const first = render(
       <Harness
-        virtualizer={createFakeVirtualizer(rows)}
+        virtualizer={source}
         transcriptKey="chat-a"
         kept={undefined}
         keepRows={keepRows}
         virtualItems={rows}
       />
     )
+    for (const row of rows) {
+      const el = document.createElement('div')
+      el.dataset.index = String(row.index)
+      measureNativeChatRowElement(el, makeResizeEntry(row.size, 750), asVirtualizer(source))
+    }
     first.unmount()
-    expect(saved).toEqual({ width: 800, rows })
+    expect(saved).toEqual({ width: 800, rows: rows.map((row) => ({ ...row, measuredWidth: 750 })) })
 
     // A fresh virtualizer (e.g. after the chat unloaded) starts with only the saved rows cached.
     const sameWidth = createFakeVirtualizer(rows)
@@ -361,6 +397,12 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
     expect(sameWidth.measure).not.toHaveBeenCalled()
     expect(sameWidth.itemSizeCache.get('r0')).toBe(120)
     expect(sameWidth.itemSizeCache.get('r1')).toBe(140)
+    const el = document.createElement('div')
+    measureNativeChatRowElement(el, makeResizeEntry(120, 750), asVirtualizer(sameWidth))
+    expect(rowWidthChanged(asVirtualizer(sameWidth), 'r0')).toBe(false)
+    el.dataset.index = '1'
+    measureNativeChatRowElement(el, makeResizeEntry(110, 780), asVirtualizer(sameWidth))
+    expect(rowWidthChanged(asVirtualizer(sameWidth), 'r1')).toBe(true)
 
     const newWidth = createFakeVirtualizer(rows)
     render(
@@ -374,6 +416,8 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
       />
     )
     expect(newWidth.measure).toHaveBeenCalledTimes(1)
+    measureNativeChatRowElement(el, makeResizeEntry(165, 590), asVirtualizer(newWidth))
+    expect(rowWidthChanged(asVirtualizer(newWidth), 'r1')).toBe(false)
   })
 
   it('saves row sizes at the scroll rect width on hide and unmount', () => {
@@ -400,9 +444,9 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
     expect(keepRows).toHaveBeenLastCalledWith({ width: 800, rows })
   })
 
-  it('drops Mermaid diagram changes when the virtualizer swaps transcripts', () => {
+  it('drops row measurement baselines when the virtualizer swaps transcripts', () => {
     const chatARows = [makeItem(0, 'a0', 80)]
-    const chatBRows = [makeItem(0, 'b0', 120)]
+    const chatBRows = [makeItem(0, 'a0', 120)]
     const virtualizer = createFakeVirtualizer(chatARows)
     const handle = asVirtualizer(virtualizer)
     const keepRows = vi.fn()
@@ -422,15 +466,18 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
     measureNativeChatRowElement(rowEl, makeResizeEntry(80), handle)
     rowEl.innerHTML = '<div class="mermaid-block"><svg></svg></div>'
     bumpMermaidViewEpoch()
-    measureNativeChatRowElement(rowEl, makeResizeEntry(320), handle)
+    measureNativeChatRowElement(rowEl, makeResizeEntry(320, 650), handle)
     expect(mermaidDiagramCountChanged(handle, 'a0')).toBe(true)
+    expect(rowWidthChanged(handle, 'a0')).toBe(true)
 
     virtualizer.setVirtualItems(chatBRows)
     rerender(renderChat('chat-b', chatBRows))
     expect(mermaidDiagramCountChanged(handle, 'a0')).toBe(false)
+    measureNativeChatRowElement(rowEl, makeResizeEntry(100, 750), handle)
+    expect(rowWidthChanged(handle, 'a0')).toBe(false)
   })
 
-  it('prunes retired row keys from the Mermaid tracker on compaction while retaining active ones', () => {
+  it('prunes retired row measurements on compaction while retaining active ones', () => {
     const rows = [makeItem(0, 'keep-0', 80), makeItem(1, 'retired-0', 80)]
     const virtualizer = createFakeVirtualizer(rows)
     const handle = asVirtualizer(virtualizer)
@@ -441,7 +488,7 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
       measureNativeChatRowElement(el, makeResizeEntry(80), handle)
       el.innerHTML = '<div class="mermaid-block"><svg></svg></div>'
       bumpMermaidViewEpoch()
-      measureNativeChatRowElement(el, makeResizeEntry(320), handle)
+      measureNativeChatRowElement(el, makeResizeEntry(320, 650), handle)
     }
     expect(mermaidDiagramCountChanged(handle, 'keep-0')).toBe(true)
     expect(mermaidDiagramCountChanged(handle, 'retired-0')).toBe(true)
@@ -461,5 +508,12 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
     expect(virtualizer.measure).toHaveBeenCalledTimes(1)
     expect(mermaidDiagramCountChanged(handle, 'retired-0')).toBe(false)
     expect(mermaidDiagramCountChanged(handle, 'keep-0')).toBe(true)
+    const returning = document.createElement('div')
+    returning.dataset.index = '1'
+    measureNativeChatRowElement(returning, makeResizeEntry(120, 800), handle)
+    expect(rowWidthChanged(handle, 'retired-0')).toBe(false)
+    returning.dataset.index = '0'
+    measureNativeChatRowElement(returning, makeResizeEntry(120, 800), handle)
+    expect(rowWidthChanged(handle, 'keep-0')).toBe(true)
   })
 })

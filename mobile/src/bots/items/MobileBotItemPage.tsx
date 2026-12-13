@@ -1,7 +1,7 @@
 // One item's page inside the bot panel, in the desktop's order: title, description (three lines, Show
 // more), the close note, Status (what it waits on under it) and Snoozed while it is, Chat, Done means,
 // Links, Activity, and the comment box docked at the bottom. The agent's question docks chat's answer
-// card in the box's place. Back returns to the list; up and down step through it, "4 of 6".
+// card in the box's place. Back returns to the list; up and down under the box step through it, "4 of 6".
 import { useRef } from 'react'
 import { ScrollView, Text, View, type TextInputInstance } from 'react-native'
 import { House, MessageSquare } from 'lucide-react-native'
@@ -49,6 +49,7 @@ import { botItemChatName, type BotItemSheet } from './MobileBotItemSheets'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { useNow } from '../../hooks/use-now'
+import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
 import {
   useBotItemActivityFollow,
   useBotItemAnsweredThisVisit
@@ -56,6 +57,9 @@ import {
 import { usePhoneBotItemView } from './use-phone-bot-item-view'
 import type { PhoneBotItemStepper } from './use-phone-bot-item-walk'
 import { MobileBotItemPageHeader } from './MobileBotItemPageHeader'
+import { MobileBotItemPageMissing } from './MobileBotItemPageMissing'
+import { MobileBotItemStepRow } from './MobileBotItemStepRow'
+import { useBotItemPageTitleScroll } from './use-bot-item-page-title-scroll'
 import { MobileBotItemDescription } from './MobileBotItemDescription'
 import { usePhoneBotItemPendingComments } from './use-phone-bot-item-pending-comments'
 import { botItemCommentDraftKey, useBotItemCommentDraftEmpty } from './bot-item-comment-drafts'
@@ -169,32 +173,34 @@ export function MobileBotItemPage({
   const commentField = useRef<TextInputInstance>(null)
   const links = useMobileBotItemLinks({ bot, links: view.item?.links, onOpenWorker, onOpenFile })
   const item = view.item
+  const titleScroll = useBotItemPageTitleScroll(jump)
+  // The row under the box hides while the keyboard is up; the header then names the place itself.
+  const keyboardUp = useKeyboardOcclusion() > 0
+  const stepRow =
+    stepper && !keyboardUp ? <MobileBotItemStepRow stepper={stepper} online={online} /> : null
   const back = (
-    <MobileBotItemPageHeader item={item} stepper={stepper} online={online} onBack={onBack} />
+    <MobileBotItemPageHeader
+      item={item}
+      stepper={stepRow ? null : stepper}
+      titleScrolledAway={titleScroll.away}
+      onBack={onBack}
+      onTitlePress={item ? titleScroll.scrollToTop : undefined}
+    />
   )
   if (!item) {
     return (
       <View style={styles.page}>
         {back}
-        {view.failed ? (
-          <View style={styles.missing}>
-            <Text style={styles.missingTitle}>
-              {t('bots.items.open.failed', 'Couldn’t open this item.')}
-            </Text>
-            <Text style={styles.missingBody}>
-              {view.notFound
-                ? t(
-                    'bots.items.open.notFound',
-                    '{{host}} didn’t find it. It may belong to a bot on another computer.',
-                    { host: hostName }
-                  )
-                : t('bots.items.open.noAnswer', '{{host}} didn’t answer.', { host: hostName })}
-            </Text>
-            <MobileBotTextButton label={t('bots.items.retry', 'Retry')} onPress={view.retry} />
-          </View>
-        ) : (
-          <Text style={styles.missingBody}>{t('bots.items.loading', 'Loading items…')}</Text>
-        )}
+        <MobileBotItemPageMissing
+          failed={view.failed}
+          notFound={view.notFound}
+          hostName={hostName}
+          onRetry={view.retry}
+        />
+        {/* Measured as the dock is, so a toast sits above the row. */}
+        <View onLayout={(event) => onCommentBoxHeight(event.nativeEvent.layout.height)}>
+          {stepRow}
+        </View>
       </View>
     )
   }
@@ -209,14 +215,14 @@ export function MobileBotItemPage({
         <MobileNativeChatComposerMenuHost style={styles.scroll}>
           <View style={styles.scroll}>
             <ScrollView
-              ref={jump.ref}
+              ref={titleScroll.ref}
               style={styles.scroll}
               contentContainerStyle={styles.content}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
               onContentSizeChange={jump.onContentSizeChange}
               onLayout={jump.onLayout}
-              onScroll={jump.onScroll}
+              onScroll={titleScroll.onScroll}
               onScrollToTop={jump.tail.releaseFollow}
               onScrollBeginDrag={jump.tail.beginUserScroll}
               onScrollEndDrag={jump.tail.endUserDrag}
@@ -225,7 +231,9 @@ export function MobileBotItemPage({
               scrollEventThrottle={32}
             >
               <View style={[styles.head, !item.description && styles.titleOnly]}>
-                <Text style={styles.title}>{item.title}</Text>
+                <Text style={styles.title} onLayout={titleScroll.onTitleLayout}>
+                  {item.title}
+                </Text>
                 {item.description ? <MobileBotItemDescription text={item.description} /> : null}
               </View>
               {view.failed ? (
@@ -367,6 +375,7 @@ export function MobileBotItemPage({
                 showToast={showToast}
               />
             </View>
+            {stepRow}
           </View>
         </MobileNativeChatComposerMenuHost>
       </View>
@@ -406,13 +415,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: 2
   },
   doneMeansLabel: { ...type.footnote, color: colors.textMuted },
-  doneMeansText: { ...type.body, color: colors.textPrimary },
-  missing: { alignItems: 'center', paddingVertical: spacing.xl, gap: spacing.sm },
-  missingTitle: { ...type.emptyTitle, color: colors.textPrimary, textAlign: 'center' },
-  missingBody: {
-    ...type.emptyBody,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    paddingHorizontal: spacing.lg
-  }
+  doneMeansText: { ...type.body, color: colors.textPrimary }
 }))
