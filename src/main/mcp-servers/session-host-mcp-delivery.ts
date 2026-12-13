@@ -78,6 +78,15 @@ export async function deliverHostMcpServers(
   return kept
 }
 
+/** Host servers a launch left out after their delivery was noted: they aren't the session's. */
+export function forgetSessionHostMcpDelivered(sessionId: string, names: Iterable<string>): void {
+  const noted = delivered.peek(sessionId)
+  const out = new Set(names)
+  if (noted && out.size > 0) {
+    delivered.set(sessionId, new Set([...noted].filter((name) => !out.has(name))))
+  }
+}
+
 /** The delivered host server names for `sessionId` without refreshing LRU order. */
 export function peekSessionHostMcpDelivered(sessionId: string): ReadonlySet<string> | undefined {
   return delivered.peek(sessionId)

@@ -74,18 +74,22 @@ function startInput(signal?: AbortSignal): StructuredAgentSessionAcquireInput {
 }
 
 /** A Pi adapter whose launches carry a bot's tools through a real handoff. */
-function adapterWith(overrides: Partial<PiRpcSessionAdapterDeps> & { gate?: Promise<void> } = {}) {
+function adapterWith(
+  overrides: Partial<PiRpcSessionAdapterDeps> & { gate?: Promise<void>; written?: () => void } = {}
+) {
   const child = piScriptedChild()
   const { resolvePiLaunch, openPiConnection, readProcessStartTime } = child.deps
   if (!resolvePiLaunch || !openPiConnection) {
     throw new Error('Pi requires a scripted launch and transport')
   }
-  const { gate, ...deps } = overrides
+  const { gate, written, ...deps } = overrides
   const adapter = new PiRpcSessionAdapter({
     resolveLaunch: async (input): Promise<PiRpcResolvedLaunch> => {
       await gate
       const launch = await resolvePiLaunch(input)
-      return { ...launch, ...(await piBotToolsLaunch(root, await botTools())) }
+      const tools = await piBotToolsLaunch(root, await botTools())
+      written?.()
+      return { ...launch, ...tools }
     },
     openConnection: openPiConnection,
     readProcessStartTime,
@@ -100,16 +104,16 @@ function adapterWith(overrides: Partial<PiRpcSessionAdapterDeps> & { gate?: Prom
 describe('a Pi start’s bot tools handoff', () => {
   it('goes when the start is withdrawn while its launch resolves', async () => {
     const gate = Promise.withResolvers<void>()
-    const { adapter } = adapterWith({ gate: gate.promise })
+    const written = Promise.withResolvers<void>()
+    const { adapter } = adapterWith({ gate: gate.promise, written: written.resolve })
     const abort = new AbortController()
     const acquired = adapter.acquire(startInput(abort.signal))
     abort.abort()
     await expect(acquired).rejects.toThrow()
     gate.resolve()
+    // The launch writes its handoff after the withdrawal; it must still go.
+    await written.promise
     await vi.waitFor(() => expect(handoffs()).toEqual([]))
-    // The launch was written after the withdrawal; give it time to have written one.
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(handoffs()).toEqual([])
   })
 
   it('goes when Pi cannot be spawned', async () => {
@@ -145,7 +149,7 @@ describe('a Pi start’s bot tools handoff', () => {
     expect(handoffs()).toEqual([basename(other.botTools!.handoff)])
     const leftover = join(root, 'pi-bot-tools', 'earlier-run.json')
     writeFileSync(leftover, '{}')
-    utimesSync(leftover, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000))
+    utimesSync(leftover, new Date('2026-01-01T00:00:00Z'), new Date('2026-01-01T00:00:00Z'))
     await sweepPiBotToolsHandoffs(root)
     // A start of this run still holds its own.
     expect(handoffs()).toEqual([basename(other.botTools!.handoff)])

@@ -14,7 +14,8 @@ const state = vi.hoisted(() => {
   return {
     key: Promise.resolve('/usr/bin/claude\n1\n/bot'),
     launches,
-    statusAnswers: false
+    statusAnswers: false,
+    statusCalls: 0
   }
 })
 
@@ -41,7 +42,7 @@ vi.mock('../claude/claude-stream-json-connection', () => ({
     return {
       initializationResult: () => Promise.reject(tooOld),
       mcpServerStatus: () =>
-        state.statusAnswers
+        ++state.statusCalls && state.statusAnswers
           ? Promise.resolve([])
           : Promise.reject(new Error('Query closed before response received')),
       close: async () => true
@@ -83,6 +84,7 @@ async function docsTools(): Promise<SessionMcpTools> {
 beforeEach(() => {
   state.launches = []
   state.statusAnswers = false
+  state.statusCalls = 0
 })
 
 it('sends the next check its servers on argv after a CLI could not read them from initialize', async () => {
@@ -174,8 +176,8 @@ it('reports the tools left out for an unknown CLI at once, without waiting for t
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a binary lookup that finds nothing answers null.
   state.key = Promise.resolve(null) as unknown as Promise<string>
   state.statusAnswers = true
-  const started = Date.now()
   const problems = await claudeBotToolProblems(cli, await botTools())
-  expect(Date.now() - started).toBeLessThan(3_000)
+  // One status read settles it: nothing Claude was given is left unconfirmed.
+  expect(state.statusCalls).toBe(1)
   expect(problems.get('calendar')).toMatchObject({ kind: 'failed' })
-}, 5_000)
+})
