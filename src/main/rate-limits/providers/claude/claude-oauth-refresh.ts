@@ -2,13 +2,17 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
+import { requestClaudeOAuthEndpoint, type ClaudeUsageAccount } from './claude-oauth-usage-request'
 
 // Claude Code's own OAuth client and token endpoint, as its CLI sends them.
 const CLAUDE_OAUTH_TOKEN_URL = 'https://platform.claude.com/v1/oauth/token'
 const CLAUDE_OAUTH_CLIENT_ID = '9d1c250a-e61b-44d9-88ed-5944d1962f5e'
 // The lock Claude Code takes around its own refresh, so the two never rotate one token at once.
 const CLAUDE_REFRESH_LOCK = '.oauth_refresh.lock'
+// Bounds the wait for the response headers. Once they arrive the body is read to the end, so a
+// rotated refresh token is never dropped half way.
 const REFRESH_TIMEOUT_MS = 15_000
+const REFRESH_CEILING_MS = 120_000
 
 /** `rejected`: the server refused the stored refresh token, so the login itself has expired. */
 export type ClaudeOAuthRefreshOutcome =
@@ -55,31 +59,52 @@ function readStoredOAuth(
   return isRecord(file) && isRecord(file.claudeAiOauth) ? { file, oauth: file.claudeAiOauth } : null
 }
 
+type RefreshedTokens = { accessToken: string; refreshToken?: string; expiresInSeconds: number }
+
+/** `rejected` only when the server explicitly refuses the refresh token; every other failure
+ *  (rate limit, outage, bad body) is `failed` so a retry can succeed and the login is kept. */
 async function requestRefreshedTokens(
   refreshToken: string,
-  signal: AbortSignal | undefined
-): Promise<{ accessToken: string; refreshToken?: string; expiresInSeconds: number } | null> {
-  const timeout = AbortSignal.timeout(REFRESH_TIMEOUT_MS)
-  const response = await fetch(CLAUDE_OAUTH_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      grant_type: 'refresh_token',
-      refresh_token: refreshToken,
-      client_id: CLAUDE_OAUTH_CLIENT_ID
-    }),
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout
-  })
+  account: ClaudeUsageAccount | undefined
+): Promise<RefreshedTokens | 'rejected' | 'failed'> {
+  // The caller's abort signal is deliberately not passed on: once sent, the rotated token must be
+  // read and saved even if the caller stopped waiting.
+  const headersDeadline = new AbortController()
+  const timer = setTimeout(() => headersDeadline.abort(), REFRESH_TIMEOUT_MS)
+  let response: Response
+  try {
+    response = await requestClaudeOAuthEndpoint(
+      CLAUDE_OAUTH_TOKEN_URL,
+      '',
+      {
+        method: 'POST',
+        bare: true,
+        timeoutMs: REFRESH_CEILING_MS,
+        body: JSON.stringify({
+          grant_type: 'refresh_token',
+          refresh_token: refreshToken,
+          client_id: CLAUDE_OAUTH_CLIENT_ID
+        })
+      },
+      headersDeadline.signal,
+      account
+    )
+  } finally {
+    clearTimeout(timer)
+  }
+  if (response.status === 400 || response.status === 401) {
+    return 'rejected'
+  }
   if (!response.ok) {
-    return null
+    return 'failed'
   }
   const body: unknown = await response.json()
   if (!isRecord(body)) {
-    return null
+    return 'failed'
   }
   const { access_token, refresh_token, expires_in } = body
   if (typeof access_token !== 'string' || !access_token || typeof expires_in !== 'number') {
-    return null
+    return 'failed'
   }
   return {
     accessToken: access_token,
@@ -96,7 +121,8 @@ async function requestRefreshedTokens(
  */
 export async function refreshIdleClaudeLogin(
   configDir: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  proxyAccount?: ClaudeUsageAccount
 ): Promise<ClaudeOAuthRefreshOutcome> {
   if (await claudeRunsInFolder(configDir)) {
     return 'in-use'
@@ -122,9 +148,13 @@ export async function refreshIdleClaudeLogin(
     if (await claudeRunsInFolder(configDir)) {
       return 'in-use'
     }
-    const tokens = await requestRefreshedTokens(oauth.refreshToken, signal)
-    if (!tokens) {
-      return 'rejected'
+    // A caller that has already given up must not start a rotation it will not wait for.
+    if (signal?.aborted) {
+      return 'failed'
+    }
+    const tokens = await requestRefreshedTokens(oauth.refreshToken, proxyAccount)
+    if (tokens === 'rejected' || tokens === 'failed') {
+      return tokens
     }
     const next = {
       ...stored.file,

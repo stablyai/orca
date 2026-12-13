@@ -54,7 +54,10 @@ async function renewIdleManagedLogin(
   ) {
     return undefined
   }
-  return refreshIdleClaudeLogin(preparation.configDir, options?.signal)
+  return refreshIdleClaudeLogin(preparation.configDir, options?.signal, {
+    configDir: preparation.configDir,
+    networkProxySettings: options?.networkProxySettings
+  })
 }
 
 async function readActiveClaudeRateLimits(
