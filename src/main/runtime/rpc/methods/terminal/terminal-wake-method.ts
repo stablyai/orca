@@ -2,7 +2,8 @@ import { defineMethod } from '../../core'
 import { TerminalWake } from '../../../../../shared/rpc-contract/terminal/terminal-wake-params'
 import type { RuntimeTerminalWake } from '../../../../../shared/terminal/runtime/runtime-terminal-wake-contracts'
 
-const WAKE_ALL_LIMIT = 500
+// Candidates are chosen after listing, so the list must not be cut first (live panes would crowd out saved ones).
+const WAKE_ALL_LIMIT = Number.MAX_SAFE_INTEGER
 
 /** Starts sleeping and never-started panes in place, headless: what opening each tab would do,
  *  without showing or focusing any window. */

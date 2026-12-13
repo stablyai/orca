@@ -6,6 +6,8 @@ import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-record
 import type { SavedPaneReads } from '../query/runtime-terminal-list'
 import { OrcaRuntimeWithRestoredHandlePaneStart } from './restored-handle-pane-start'
 import { savedPaneLeaf } from './saved-pane-leaf'
+import { refusesPaneResume } from '../../../agent-hooks/server/pane-agent-identity'
+import { findPaneSleepingRecord } from '../../session-lifecycle/projection/pane-sleeping-record'
 import { hookRowPaneResumeRecord } from '../../session-lifecycle/projection/hook-row-pane-resume-record'
 
 export abstract class OrcaRuntimeWithSavedPaneWake extends OrcaRuntimeWithRestoredHandlePaneStart {
@@ -43,8 +45,18 @@ export abstract class OrcaRuntimeWithSavedPaneWake extends OrcaRuntimeWithRestor
   protected paneResumeSession(leaf: RuntimeLeafRecord): { agent: string; id: string } | null {
     const paneKey = makePaneKey(leaf.tabId, leaf.leafId)
     const session = this.getWorkspaceSessionForWorktree(leaf.worktreeId)
+    // Alias-aware, as a start reads it: a restored single-leaf tab can keep its record under `tabId:1`.
+    const saved =
+      findPaneSleepingRecord(session, leaf.worktreeId, {
+        parentTabId: leaf.tabId,
+        leafId: leaf.leafId
+      })?.record ?? null
+    // A pane whose agent the user ended starts as a plain shell, so it has no conversation to resume.
+    if (refusesPaneResume(this.readPaneAgentIdentity(paneKey, saved))) {
+      return null
+    }
     const record =
-      session?.sleepingAgentSessionsByPaneKey?.[paneKey] ??
+      saved ??
       hookRowPaneResumeRecord({
         rows: this.getAgentProviderSessionRowsForPaneFn?.(paneKey) ?? [],
         worktreeId: leaf.worktreeId,
@@ -61,7 +73,12 @@ export abstract class OrcaRuntimeWithSavedPaneWake extends OrcaRuntimeWithRestor
     if (slept) {
       return { handle, outcome: 'woken', terminal: await slept }
     }
-    if (this.getLivePtyForHandle(handle)) {
+    const live = this.getLivePtyForHandle(handle)
+    if (live && !live.pty.connected) {
+      // A retained handle of a process that exited: nothing runs, and a wake must not say it does.
+      throw new Error('terminal_exited')
+    }
+    if (live) {
       return { handle, outcome: 'already-live', terminal: handle }
     }
     const record = this.handles.get(handle)
