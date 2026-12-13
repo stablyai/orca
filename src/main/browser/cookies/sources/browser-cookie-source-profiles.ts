@@ -6,6 +6,7 @@ import {
   type DiscoveredFirefoxProfile
 } from './firefox-profile-discovery'
 import { firefoxInstallLocations } from './firefox-profiles-ini'
+import { resolveLinuxBrowserRoot } from './linux-browser-root'
 import type { BrowserSessionProfileSource } from '../../../../shared/browser/workspaces/browser-workspace-types'
 
 export type BrowserProfile = {
@@ -25,6 +26,8 @@ export type DetectedBrowser = {
   selectedProfile: string
   // Firefox only: maps each discovered profile id to its folder (main-process only).
   profileFolders?: ReadonlyMap<string, string>
+  // Chromium only: the install root chosen at detection, reused by every category of one import.
+  rootPath?: string
 }
 
 export type ChromiumBrowserDef = {
@@ -35,8 +38,13 @@ export type ChromiumBrowserDef = {
   // Linux libsecret `application` attributes to probe; defaults to keychainAccount lowercased without spaces.
   linuxKeyringApplication?: string
   linuxKeyringApplications?: readonly string[]
-  // Linux KWallet service and folder names (KDE desktops only).
+  // Linux KWallet service and folder names.
   linuxKwalletEntry?: { service: string; folder: string }
+  // XDG portal app ids for v12 keys: the Flatpak id, the id an unpatched Chromium registers, and '' (unregistered).
+  linuxPortalAppIds?: readonly string[]
+  linuxFlatpakId?: string
+  // Snap profile roots relative to $HOME.
+  linuxSnapRoots?: readonly string[]
   macRoot?: string
   winRoot?: string
   linuxRoot?: string
@@ -49,6 +57,8 @@ export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
     keychainService: 'Chrome Safe Storage',
     keychainAccount: 'Chrome',
     linuxKwalletEntry: { service: 'Chrome Safe Storage', folder: 'Chrome Keys' },
+    linuxPortalAppIds: ['com.google.Chrome', ''],
+    linuxFlatpakId: 'com.google.Chrome',
     macRoot: 'Google/Chrome',
     winRoot: 'Google/Chrome/User Data',
     linuxRoot: 'google-chrome'
@@ -60,6 +70,8 @@ export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
     keychainAccount: 'Microsoft Edge',
     linuxKeyringApplications: ['chromium', 'microsoft-edge'],
     linuxKwalletEntry: { service: 'Chromium Safe Storage', folder: 'Chromium Keys' },
+    linuxPortalAppIds: ['com.microsoft.Edge', 'org.chromium.Chromium', ''],
+    linuxFlatpakId: 'com.microsoft.Edge',
     macRoot: 'Microsoft Edge',
     winRoot: 'Microsoft/Edge/User Data',
     linuxRoot: 'microsoft-edge'
@@ -78,6 +90,9 @@ export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
     keychainAccount: 'Brave',
     linuxKeyringApplication: 'brave',
     linuxKwalletEntry: { service: 'Brave Safe Storage', folder: 'Brave Keys' },
+    linuxPortalAppIds: ['com.brave.Browser', 'org.chromium.Chromium', ''],
+    linuxFlatpakId: 'com.brave.Browser',
+    linuxSnapRoots: ['snap/brave/current/.config/BraveSoftware/Brave-Browser'],
     macRoot: 'BraveSoftware/Brave-Browser',
     winRoot: 'BraveSoftware/Brave-Browser/User Data',
     linuxRoot: 'BraveSoftware/Brave-Browser'
@@ -89,6 +104,9 @@ export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
     keychainAccount: 'Chromium',
     linuxKeyringApplication: 'chromium',
     linuxKwalletEntry: { service: 'Chromium Safe Storage', folder: 'Chromium Keys' },
+    linuxPortalAppIds: ['org.chromium.Chromium', ''],
+    linuxFlatpakId: 'org.chromium.Chromium',
+    linuxSnapRoots: ['snap/chromium/common/chromium'],
     macRoot: 'Chromium',
     winRoot: 'Chromium/User Data',
     linuxRoot: 'chromium'
@@ -117,12 +135,16 @@ export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
     macRoot: 'Vivaldi',
     winRoot: 'Vivaldi/User Data',
     linuxRoot: 'vivaldi',
-    // Vivaldi on Linux keeps Chrome's libsecret entry name (matches yt-dlp and browser_cookie3).
-    linuxKeyringApplication: 'chrome'
+    // Vivaldi on Linux keeps Chrome's keyring and KWallet entry names.
+    linuxKeyringApplication: 'chrome',
+    linuxKwalletEntry: { service: 'Chrome Safe Storage', folder: 'Chrome Keys' },
+    linuxPortalAppIds: ['com.vivaldi.Vivaldi', 'org.chromium.Chromium', ''],
+    linuxFlatpakId: 'com.vivaldi.Vivaldi',
+    linuxSnapRoots: ['snap/vivaldi/current/.config/vivaldi']
   }
 ]
 
-export function browserRootPath(def: ChromiumBrowserDef): string | null {
+export async function browserRootPath(def: ChromiumBrowserDef): Promise<string | null> {
   if (process.platform === 'darwin') {
     if (!def.macRoot) {
       return null
@@ -143,8 +165,11 @@ export function browserRootPath(def: ChromiumBrowserDef): string | null {
   if (!def.linuxRoot) {
     return null
   }
-  const configHome = process.env.XDG_CONFIG_HOME ?? join(process.env.HOME ?? '', '.config')
-  return join(configHome, def.linuxRoot)
+  return resolveLinuxBrowserRoot({
+    linuxRoot: def.linuxRoot,
+    linuxFlatpakId: def.linuxFlatpakId,
+    linuxSnapRoots: def.linuxSnapRoots
+  })
 }
 
 export function isSafeBrowserProfileDirectory(directory: string): boolean {

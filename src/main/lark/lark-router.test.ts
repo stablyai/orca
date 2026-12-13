@@ -51,7 +51,7 @@ describe('LarkRouter', () => {
       ]
     })
     const routed: LarkRoutedMessage[] = []
-    const notices: { appId: string; sender: string; text: string }[] = []
+    const notices: { appId: string; sender: string; text: string; kind?: string }[] = []
     const paired: { appId: string; ownerOpenId: string }[] = []
     const stops: { appId: string; externalId: string }[] = []
     let nowMs = 1_700_000_000_000
@@ -61,8 +61,8 @@ describe('LarkRouter', () => {
       getApp: (id) => apps.find((a) => a.appId === id) ?? null,
       getBot: (id) => (id === bot.id ? bot : null),
       onAuthorizedMessage: async (msg) => void routed.push(msg),
-      sendUnauthorizedNotice: async (app, ev, text) =>
-        void notices.push({ appId: app.appId, sender: ev.senderOpenId, text }),
+      sendNotice: async (app, ev, text, kind) =>
+        void notices.push({ appId: app.appId, sender: ev.senderOpenId, text, kind }),
       onOwnerPaired: async (app, ownerOpenId) =>
         void paired.push({ appId: app.appId, ownerOpenId }),
       onStopRequested: async (appId, externalId) => {
@@ -117,6 +117,41 @@ describe('LarkRouter', () => {
     expect(routed[0]?.app.appId).toBe(APP_A)
     expect(notices).toHaveLength(1)
     expect(notices[0]).toMatchObject({ appId: APP_B, sender: 'ou_member_sam' })
+  })
+
+  it('tells authorized DM senders that attachment-only messages are unreadable without dispatching a turn', async () => {
+    const { router, routed, notices } = setup([makeApp({ appId: APP_A })])
+    const imageDm = (messageId: string, senderOpenId: string) => ({
+      appId: APP_A,
+      messageId,
+      chatId: `oc_dm_${senderOpenId}`,
+      chatType: 'p2p',
+      msgType: 'image',
+      content: JSON.stringify({ image_key: 'img_v2_fixture' }),
+      senderOpenId,
+      senderType: 'user',
+      mentions: []
+    })
+
+    await router.handleMessage(imageDm('om_img_1', 'ou_member_sam'))
+    await router.handleMessage(imageDm('om_img_2', 'ou_member_sam'))
+    await router.handleMessage(imageDm('om_img_3', 'ou_stranger'))
+
+    expect(routed).toHaveLength(0)
+    expect(notices).toEqual([
+      {
+        appId: APP_A,
+        sender: 'ou_member_sam',
+        text: "Attachments can't be read here. Paste the text instead.",
+        kind: 'unsupported'
+      },
+      {
+        appId: APP_A,
+        sender: 'ou_stranger',
+        text: 'Only the owner or invited people can ask Scout.',
+        kind: 'unauthorized'
+      }
+    ])
   })
 
   it('ignores unmentioned top-level group messages even from the owner', async () => {
@@ -252,7 +287,7 @@ describe('LarkRouter', () => {
       getApp: () => makeApp({ appId: APP_A, ownerOpenId: undefined }),
       getBot: () => makeTestBot({ id: 'bot-scout', name: 'Scout' }),
       onAuthorizedMessage: async () => undefined,
-      sendUnauthorizedNotice: async () => undefined,
+      sendNotice: async () => undefined,
       now: () => clock
     })
     expiring.setPairingCode(APP_A, '112233')

@@ -212,9 +212,9 @@ export function installConnectorHost({
       runtime.telegramHost = service
     }
   })
-  runtime.ensureTelegramHost = telegramInstall.ensureStarted
+  runtime.telegramHostLifecycle = telegramInstall
   stops.push(() => {
-    runtime.ensureTelegramHost = null
+    runtime.telegramHostLifecycle = null
     telegramInstall.stop()
   })
   const larkInstall = installLarkHost({
@@ -223,11 +223,18 @@ export function installConnectorHost({
       getBots: () => store.getBots(),
       seam: () => runtime.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
-      onOwnerPaired: async (botId, appId, ownerOpenId) => {
+      onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
+      onOwnerPaired: async (botId, appId, ownerOpenId, metadata) => {
         await runtime.bots
           .update(botId, (saved) => ({
             larkApps: (saved.larkApps ?? []).map((entry) =>
-              entry.appId === appId ? { ...entry, ownerOpenId } : entry
+              entry.appId === appId
+                ? {
+                    ...entry,
+                    ownerOpenId,
+                    ...(metadata?.botName ? { botName: metadata.botName } : {})
+                  }
+                : entry
             )
           }))
           .catch(() => undefined)
@@ -237,7 +244,11 @@ export function installConnectorHost({
       runtime.larkHost = service
     }
   })
-  stops.push(larkInstall.stop)
+  runtime.larkHostLifecycle = larkInstall
+  stops.push(() => {
+    runtime.larkHostLifecycle = null
+    larkInstall.stop()
+  })
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   const refreshLinearLogins = () => {
     void import('../linear/accounts/linear-login-refresh')

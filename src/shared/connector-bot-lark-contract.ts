@@ -86,6 +86,8 @@ export function larkPermissionsImportJson(): string {
 
 export type ConnectorLarkResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
+export type LarkWsFailureReason = 'auth_error' | 'other'
+
 export type ConnectorLarkAppStatus = {
   appId: string
   region: LarkRegion
@@ -97,6 +99,7 @@ export type ConnectorLarkAppStatus = {
   ownerName?: string
   groupMsgStatus?: LarkGroupMsgStatus
   wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'
+  wsFailureReason?: LarkWsFailureReason
   pairingCode?: string
   lastInboundMessageAt?: number
 }

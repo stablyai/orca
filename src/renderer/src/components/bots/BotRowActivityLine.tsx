@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { botTarget } from '@/lib/bot-hosts'
 import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
@@ -107,7 +107,7 @@ export function useBotRowLine(
     [bot.paused, home.id, workerIds]
   )
   const [stop] = useBotUsageLimitStops(bot, stopWorkspaces)
-  const workers = useMemo(() => countLiveBotWorkspaces(workerStatuses), [workerStatuses])
+  const workers = useMemo(() => countLiveBotWorkspaces(workerStatuses.values()), [workerStatuses])
   const now = useNow(60_000)
   const rows = useMemo(() => buildWorktreeAgentRows({ tabs: [], entries, now }), [entries, now])
   // Its home's own status also reads terminal pane titles, which `rows` (built without tabs) misses.
@@ -148,6 +148,7 @@ export function useBotRowLine(
       startingSessionIds,
       rows,
       chatSessionId: bot.chatSessionId,
+      chatStartedAt: bot.chatStartedAt,
       links,
       chats,
       waits,

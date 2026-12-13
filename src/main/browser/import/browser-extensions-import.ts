@@ -31,6 +31,7 @@ import {
   readExtensionSettingsMap
 } from './browser-extensions-discovery'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { translateMain as t } from '../../i18n/main-i18n'
 
 const EXTENSION_DOWNLOAD_CONCURRENCY = 3
 
@@ -78,6 +79,9 @@ function formatBatchPromptName(names: readonly string[]): string {
   return `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`
 }
 
+const extensionImportCanceledReason = (): string =>
+  t('browser.import.extensions.importCanceled', 'Import was canceled')
+
 async function promptForStagedExtensions(
   renderer: Electron.WebContents,
   profileId: string,
@@ -123,19 +127,33 @@ export async function importBrowserExtensionsFromProfile(
   }
 ): Promise<BrowserExtensionsImportCategoryResult> {
   if (!isBrowserExtensionSupportEnabled()) {
-    return emptyExtensionError('Browser extensions are turned off in Settings.')
+    return emptyExtensionError(
+      t('browser.import.extensions.turnedOff', 'Browser extensions are turned off in Settings.')
+    )
   }
 
   const def = CHROMIUM_BROWSERS.find((entry) => entry.family === browser.family)
-  const root = def ? browserRootPath(def) : null
+  const root = def ? (browser.rootPath ?? (await browserRootPath(def))) : null
   if (!def || !root || !isSafeBrowserProfileDirectory(browser.selectedProfile)) {
-    return emptyExtensionError(`Extensions can't be imported from ${browser.label}.`)
+    return emptyExtensionError(
+      t(
+        'browser.import.extensions.cantImportFromBrowser',
+        "Extensions can't be imported from {{browser}}.",
+        { browser: browser.label }
+      )
+    )
   }
 
   const profileDir = join(root, browser.selectedProfile)
   const settings = await readExtensionSettingsMap(profileDir)
   if (!settings) {
-    return emptyExtensionError(`Could not read ${browser.label}'s extension list.`)
+    return emptyExtensionError(
+      t(
+        'browser.import.extensions.couldNotReadList',
+        "Could not read {{browser}}'s extension list.",
+        { browser: browser.label }
+      )
+    )
   }
 
   const classified = await classifyChromiumProfileExtensions(settings, profileDir)
@@ -164,7 +182,7 @@ export async function importBrowserExtensionsFromProfile(
         skippedItems.push({
           id: item.id,
           name: existing.name || item.name,
-          reason: 'Import was canceled'
+          reason: extensionImportCanceledReason()
         })
         continue
       }
@@ -192,7 +210,7 @@ export async function importBrowserExtensionsFromProfile(
       EXTENSION_DOWNLOAD_CONCURRENCY,
       async ({ id, name }) => {
         if (options.signal?.aborted) {
-          skippedItems.push({ id, name, reason: 'Import was canceled' })
+          skippedItems.push({ id, name, reason: extensionImportCanceledReason() })
           return
         }
         try {
@@ -231,7 +249,7 @@ export async function importBrowserExtensionsFromProfile(
           skippedItems.push({
             id: item.id,
             name: item.staged.summary.name || item.name,
-            reason: 'Installation was canceled'
+            reason: t('browser.import.extensions.installCanceled', 'Installation was canceled')
           })
         }
       } else {
@@ -240,7 +258,7 @@ export async function importBrowserExtensionsFromProfile(
             skippedItems.push({
               id: item.id,
               name: item.staged.summary.name || item.name,
-              reason: 'Import was canceled'
+              reason: extensionImportCanceledReason()
             })
             continue
           }
@@ -290,7 +308,13 @@ export async function importBrowserExtensionsFromProfile(
     installedNames,
     skippedItems,
     ...(status === 'error'
-      ? { error: `Extensions couldn't be imported from ${browser.label}.` }
+      ? {
+          error: t(
+            'browser.import.extensions.importFailed',
+            "Extensions couldn't be imported from {{browser}}.",
+            { browser: browser.label }
+          )
+        }
       : {})
   }
 }

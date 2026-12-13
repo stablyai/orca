@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { translate } from '../../i18n/mobile-i18n'
 import type { TextGenerationFailureFields } from '../../../../src/shared/text-generation/text-generation-failure-copy'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
@@ -62,10 +63,17 @@ export const gitBulkStageRun = bindDeferredRpcOperation(
   })
 )
 
-const GENERATE_FAILED = 'Failed to generate commit message'
+function generateFailedMessage(): string {
+  return translate(
+    'sourceControl.commitMessageAi.generateFailed',
+    'Failed to generate commit message'
+  )
+}
 
 // Normalize malformed generation replies to UI fallbacks; preserve cancellation even with an empty error.
-const NO_MESSAGE_GENERATED = 'No commit message generated'
+function noMessageGeneratedMessage(): string {
+  return translate('sourceControl.commitMessageAi.emptyMessage', 'No commit message generated')
+}
 
 const generatedCommitMessageSchema: z.ZodType<MobileGenerateCommitMessageResult, unknown> = z
   .union([
@@ -79,7 +87,10 @@ const generatedCommitMessageSchema: z.ZodType<MobileGenerateCommitMessageResult,
     z
       .object({
         success: z.literal(false),
-        error: z.string().min(1).catch(NO_MESSAGE_GENERATED),
+        error: z
+          .string()
+          .min(1)
+          .catch(() => noMessageGeneratedMessage()),
         errorCode: z.string().optional().catch(undefined),
         errorParams: z
           .record(z.string(), z.union([z.string(), z.number()]))
@@ -103,10 +114,13 @@ const generatedCommitMessageSchema: z.ZodType<MobileGenerateCommitMessageResult,
       .refine((value) => !value || typeof value !== 'object')
       .transform((): MobileGenerateCommitMessageResult => ({
         success: false,
-        error: GENERATE_FAILED
+        error: generateFailedMessage()
       }))
   ])
-  .catch({ success: false, error: NO_MESSAGE_GENERATED })
+  .catch((): MobileGenerateCommitMessageResult => ({
+    success: false,
+    error: noMessageGeneratedMessage()
+  }))
 
 export const gitGenerateCommitMessageRun = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -139,7 +153,12 @@ export type MobileGeneratePullRequestFieldsResult =
   | { success: true; fields: MobileGeneratedPullRequestFields }
   | ({ success: false; canceled?: boolean } & TextGenerationFailureFields)
 
-const NO_FIELDS_GENERATED = 'No pull request description generated'
+function noFieldsGeneratedMessage(): string {
+  return translate(
+    'sourceControl.prCreate.emptyDescription',
+    'No pull request description generated'
+  )
+}
 
 const generatedPullRequestFieldsSchema: z.ZodType<MobileGeneratePullRequestFieldsResult, unknown> =
   z
@@ -161,7 +180,10 @@ const generatedPullRequestFieldsSchema: z.ZodType<MobileGeneratePullRequestField
       z
         .object({
           success: z.literal(false),
-          error: z.string().min(1).catch(NO_FIELDS_GENERATED),
+          error: z
+            .string()
+            .min(1)
+            .catch(() => noFieldsGeneratedMessage()),
           canceled: z.unknown().optional()
         })
         .transform((value): MobileGeneratePullRequestFieldsResult => ({
@@ -170,7 +192,10 @@ const generatedPullRequestFieldsSchema: z.ZodType<MobileGeneratePullRequestField
           ...(value.canceled ? { canceled: true } : {})
         }))
     ])
-    .catch({ success: false, error: NO_FIELDS_GENERATED })
+    .catch((): MobileGeneratePullRequestFieldsResult => ({
+      success: false,
+      error: noFieldsGeneratedMessage()
+    }))
 
 export const gitGeneratePullRequestFieldsRun = bindDeferredRpcOperation(
   defineRpcOperation({

@@ -8,6 +8,7 @@ import {
 import { allocatePtyLifecycleSequence } from '../host-env/types'
 import { makePtyDataPayload, sendPtyDataToRenderer } from './payload'
 import { makeDroppedOutputPayload } from './pending'
+import { pendingPtyDataText } from './pending-pty-chunks'
 import { getRendererInFlightCharsForPty } from './accounting'
 import { clearFlushTimerIfIdle } from './flush'
 import type { PtyIpcSession } from '../session'
@@ -96,7 +97,7 @@ function preparePtyExitForRenderer(
           payload.id,
           makePtyDataPayload(
             payload.id,
-            remaining.data,
+            pendingPtyDataText(remaining),
             remaining.startSeq,
             remaining.containsBackgroundOutput,
             remaining.rawLength,
@@ -161,6 +162,7 @@ export function sendPtyExitToRenderer(
   session: PtyIpcSession,
   payload: { id: string; code: number; incarnationId?: string; hostLost?: true }
 ): void {
+  session.pendingDataDropWarnedPtys.delete(payload.id)
   session.options?.onPtyExit?.(payload.id, allocatePtyLifecycleSequence())
   if (!windowHearsPty(payload.id)) {
     return

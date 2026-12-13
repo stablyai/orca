@@ -22,6 +22,7 @@ export type TurnSlot = {
 export class TelegramTurnSlots {
   readonly turns = new Map<string, TurnSlot[]>()
   readonly stopIndex = new Map<string, string>()
+  private readonly opening = new Set<TurnSlot>()
 
   constructor(
     private readonly stateStore: TelegramStateStore,
@@ -52,12 +53,13 @@ export class TelegramTurnSlots {
       startedAt: now,
       active: true
     }
+    this.opening.add(slot)
     const tick = (): void => {
       if (!slot.active) {
         return
       }
       if (this.now() - slot.startedAt >= MAX_SLOT_TTL_MS) {
-        void this.finish(client, externalId)
+        void this.finish(client, externalId, slot)
         return
       }
       slot.typingTimer = setTimeout(() => {
@@ -69,22 +71,35 @@ export class TelegramTurnSlots {
       slot.typingTimer.unref?.()
     }
     tick()
-    const statusMsg = await client
-      .sendMessage({
-        chatId: target.chatId,
-        text: 'Working on it…',
-        messageThreadId: threadId,
-        replyToMessageId: msgId,
-        replyMarkup: buildStopKeyboard(slot.shortTurnId)
-      })
-      .catch(() => null)
-    if (statusMsg) {
-      slot.statusMessageId = statusMsg.message_id
-      await this.stateStore.addMessageToThread(
-        target.telegramBotId,
-        externalId,
-        statusMsg.message_id
-      )
+    try {
+      const statusMsg = await client
+        .sendMessage({
+          chatId: target.chatId,
+          text: 'Working on it…',
+          messageThreadId: threadId,
+          replyToMessageId: msgId,
+          replyMarkup: buildStopKeyboard(slot.shortTurnId)
+        })
+        .catch(() => null)
+      if (statusMsg) {
+        slot.statusMessageId = statusMsg.message_id
+        if (slot.active) {
+          await this.stateStore.addMessageToThread(
+            target.telegramBotId,
+            externalId,
+            statusMsg.message_id
+          )
+        }
+      }
+    } catch (error) {
+      await this.retire(client, slot)
+      throw error
+    } finally {
+      this.opening.delete(slot)
+    }
+    if (!slot.active) {
+      await this.retire(client, slot)
+      return slot
     }
     this.turns.set(externalId, [...(this.turns.get(externalId) ?? []), slot])
     this.stopIndex.set(slot.shortTurnId, externalId)
@@ -106,15 +121,8 @@ export class TelegramTurnSlots {
     if (!queue?.length) {
       this.turns.delete(externalId)
     }
-    slot.active = false
-    clearTimeout(slot.typingTimer)
-    slot.typingTimer = undefined
     this.stopIndex.delete(slot.shortTurnId)
-    if (slot.statusMessageId !== undefined) {
-      await client
-        .deleteMessage({ chatId: slot.target.chatId, messageId: slot.statusMessageId })
-        .catch(() => undefined)
-    }
+    await this.retire(client, slot)
     return slot
   }
 
@@ -133,16 +141,36 @@ export class TelegramTurnSlots {
 
   clearBot(id?: string): void {
     const prefix = id ? `telegram:${id}:` : ''
+    for (const s of this.opening) {
+      if (id && s.target.telegramBotId !== id) {
+        continue
+      }
+      this.stopSlot(s)
+    }
     for (const [key, q] of this.turns.entries()) {
       if (prefix && !key.startsWith(prefix)) {
         continue
       }
       for (const s of q) {
-        s.active = false
-        clearTimeout(s.typingTimer)
+        this.stopSlot(s)
         this.stopIndex.delete(s.shortTurnId)
       }
       this.turns.delete(key)
     }
+  }
+
+  private async retire(client: TelegramBotApiClient, slot: TurnSlot): Promise<void> {
+    this.stopSlot(slot)
+    if (slot.statusMessageId !== undefined) {
+      await client
+        .deleteMessage({ chatId: slot.target.chatId, messageId: slot.statusMessageId })
+        .catch(() => undefined)
+    }
+  }
+
+  private stopSlot(slot: TurnSlot): void {
+    slot.active = false
+    clearTimeout(slot.typingTimer)
+    slot.typingTimer = undefined
   }
 }

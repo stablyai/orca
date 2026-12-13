@@ -3,10 +3,9 @@ import { drainSerializedPromiseQueue } from '../../../../shared/concurrency/keye
 import { AgentSessionRecordsChanged } from './agent-session-records-changed'
 import { AgentSessionLeaseHolderIndex } from './agent-session-lease-holder-index'
 import type { AgentSessionClearIndex } from './agent-session-record-lineage'
-import {
-  applyAgentSessionStoreCommand,
-  type AgentSessionStoreCommand,
-  type AgentSessionStoreCommandResult
+import type {
+  AgentSessionStoreCommand,
+  AgentSessionStoreCommandResult
 } from './agent-session-store-command'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import type { JournalWriterEffectResult } from '../../../native-chat/agent-session-journal/journal-writer-effects'
@@ -18,10 +17,7 @@ import type {
 import { assertJournalChatReadable } from '../../../native-chat/agent-session-journal/replay/journal-open-failure'
 import type { AgentSessionStoreState } from './agent-session-store-state'
 import type { CommandReceiptScope } from '../../../native-chat/agent-session-journal/writing/command-receipt-schema'
-import {
-  agentSessionRuntimeIncarnation,
-  attributeAgentSessionRuntime
-} from './agent-session-runtime-attribution'
+import { agentSessionRuntimeIncarnation } from './agent-session-runtime-attribution'
 import {
   beginAgentSessionRuntimeRecord,
   readAgentSessionRuntimeEnds
@@ -30,10 +26,7 @@ import {
   agentSessionReplacedRuntimes,
   type AgentSessionReplacedRuntime
 } from '../ownership/agent-session-replaced-runtime'
-import {
-  agentSessionStoreRowChanges,
-  type AgentSessionStoreRowWrites
-} from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
+import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
 import type { AgentSessionStoreMutation } from './agent-session-store-mutation'
 import type {
   AgentSessionRecordCommand,
@@ -41,7 +34,7 @@ import type {
 } from './agent-session-record-command'
 import {
   adoptAgentSessionStoreCachePatch,
-  copyAgentSessionStoreCache,
+  applyReadOnlyRestartStoreCommand,
   prepareAgentSessionStoreCachePatch,
   agentSessionStoreCacheChanges,
   notifyAgentSessionStoreCacheChanges
@@ -121,46 +114,54 @@ export class AgentSessionStoreTransactions {
     command: C,
     check?: () => void
   ): Promise<AgentSessionRecordCommandResult<C>> {
-    return this.executeMutation({ kind: 'record', sessionId, command }, check)
+    return this.enqueue(() => (check?.(), this.runMutation({ kind: 'record', sessionId, command })))
   }
 
   command<C extends AgentSessionStoreCommand>(
     command: C,
     check?: () => void
   ): Promise<AgentSessionStoreCommandResult<C>> {
-    return this.executeMutation({ kind: 'command', command }, check)
+    return this.enqueue(() => (check?.(), this.runMutation({ kind: 'command', command })))
+  }
+
+  commandIfNeeded<C extends AgentSessionStoreCommand>(
+    build: () => C | null
+  ): Promise<AgentSessionStoreCommandResult<C> | null> {
+    return this.enqueue(async () => {
+      const command = build()
+      return command
+        ? this.runMutation<AgentSessionStoreCommandResult<C>>({ kind: 'command', command })
+        : null
+    })
   }
 
   private runtimeStamp() {
     return { incarnation: agentSessionRuntimeIncarnation(), ends: this.published.runtimeEnds }
   }
 
-  private executeMutation<T>(input: AgentSessionStoreMutation, check?: () => void): Promise<T> {
-    const run = this.queue.then(async () => {
-      check?.()
-      if (this.readOnly && input.kind === 'command' && input.command.kind === 'restart') {
-        const next = copyAgentSessionStoreCache(this.published)
-        const result = applyAgentSessionStoreCommand(next, input.command)
-        attributeAgentSessionRuntime(this.published, next)
-        if (result instanceof Map) {
-          for (const id of result.keys()) {
-            result.set(id, next.records.get(id))
-          }
-        }
-        this.publish(next, this.published, agentSessionStoreRowChanges(this.published, next))
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: executeMutation preserves the command/result correlation enforced by its typed public entry points.
-        return result as T
-      }
-      assertJournalChatReadable(this.readOnly)
-      const [result] = await this.journalDatabase.effects([
-        { kind: 'store', mutation: { input, runtime: this.runtimeStamp() } }
-      ])
-      const [store] = this.publishResults([result])
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store effect returns the result of this exact typed mutation.
-      return store.value as T
-    })
+  private enqueue<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(work)
     this.queue = run.catch(() => {})
     return run
+  }
+
+  private async runMutation<T>(input: AgentSessionStoreMutation): Promise<T> {
+    if (this.readOnly && input.kind === 'command' && input.command.kind === 'restart') {
+      const { next, result, writes } = applyReadOnlyRestartStoreCommand(
+        this.published,
+        input.command
+      )
+      this.publish(next, this.published, writes)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runMutation preserves the command/result correlation enforced by its typed public entry points.
+      return result as T
+    }
+    assertJournalChatReadable(this.readOnly)
+    const [result] = await this.journalDatabase.effects([
+      { kind: 'store', mutation: { input, runtime: this.runtimeStamp() } }
+    ])
+    const [store] = this.publishResults([result])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store effect returns the result of this exact typed mutation.
+    return store.value as T
   }
 
   mutationReceipt(

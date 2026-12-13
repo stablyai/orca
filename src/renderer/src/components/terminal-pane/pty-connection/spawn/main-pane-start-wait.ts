@@ -12,6 +12,7 @@ import {
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { holdPaneForStoppedWslDistro } from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { translate } from '@/i18n/i18n'
 
 type PaneStartWait = { connects: Set<() => void>; failed: Set<() => void> }
 
@@ -139,7 +140,15 @@ export function showPaneStartFailure(
       // A paired host's held pane has no local Start: the sentence, which the banner localizes.
       hold
         ? wslDistroHoldUserMessage(hold)
-        : `The terminal could not start: ${reason ?? 'unknown error'}`
+        : translate(
+            'auto.components.terminal.pane.startFailedWithReason',
+            'The terminal could not start: {{reason}}',
+            {
+              reason:
+                reason ??
+                translate('auto.components.terminal.pane.unknownStartError', 'unknown error')
+            }
+          )
     )
   }
 }

@@ -29,12 +29,16 @@ describe('orca bot reply --choice', () => {
       }
     }
     expect(refusal({ choice: ['Yes'] })).toMatch(/needs --text/)
+    expect(refusal({ choice: [''] })).toMatch(/Missing value for --choice/)
     expect(refusal({ text: 'Q', choice: ['Yes'], file: 'a.png' })).toMatch(/without --file/)
     expect(refusal({ text: 'Q', choice: ['Yes'], note: 'a.ts:1:x' })).toMatch(/--note/)
     expect(refusal({ text: 'Q', choice: Array.from({ length: 11 }, (_, i) => `C${i}`) })).toMatch(
       /up to 10 choices/
     )
-    expect(refusal({ text: 'Q', choice: ['   '] })).toMatch(/needs a label/)
+    expect(refusal({ text: 'Q', choice: [''] })).toMatch(/Missing value for --choice/)
+    expect(refusal({ text: 'Q', choice: ['Yes', ''] })).toMatch(/Missing value for --choice/)
+    expect(refusal({ text: 'Q', choice: ['', 'Yes'] })).toMatch(/Missing value for --choice/)
+    expect(refusal({ text: 'Q', choice: ['   '] })).toMatch(/Missing value for --choice/)
     expect(refusal({ text: 'Q', choice: ['x'.repeat(76)] })).toMatch(/75 characters/)
     expect(refusal({ text: 'Q', choice: ['Yes', ' Yes'] })).toMatch(/once/)
     expect(refusal({ text: 'Q', choice: Array.from({ length: 10 }, (_, i) => `C${i}`) })).toBe(null)

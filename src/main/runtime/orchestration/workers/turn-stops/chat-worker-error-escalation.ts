@@ -178,7 +178,7 @@ export async function escalateChatWorkerError(
     if (limit === 'moved') {
       return
     }
-    const baseRequestError = buildChatWorkerRequestError(request, { text, detail, kind }, limit)
+    const baseRequestError = buildChatWorkerRequestError(request, { ...error, text, detail }, limit)
     const turnFailure =
       request.kind === 'turn' &&
       request.outcome === 'failure' &&

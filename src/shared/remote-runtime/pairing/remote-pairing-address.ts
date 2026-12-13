@@ -1,4 +1,4 @@
-import { parsePairingCode } from './pairing'
+import { parsePairingCodeDetailed, type PairingCodeParseFailureReason } from './pairing'
 import type { PairingOffer } from './mobile-relay-pairing-offer'
 import { isPrivateIpv6Address } from '../../network/private-ipv6-address'
 import { isTailnetIPv4Address } from '../../network/tailnet-address'
@@ -13,6 +13,12 @@ export type ParsedHostAccessLink = {
 
 export type HostAccessLinkErrorKind =
   | 'invalid-input'
+  | 'extra-text-or-quotes'
+  | 'whitespace-in-code'
+  | 'incomplete-code'
+  | 'expired-link'
+  | 'unsupported-version'
+  | 'incompatible-payload'
   | 'mobile-only'
   | 'invalid-destination'
   | 'unsupported-destination'
@@ -80,15 +86,69 @@ export function classifyRemotePairingHostname(hostname: string): RemotePairingEn
   return normalized.includes('.') || normalized.includes(':') ? 'public' : 'custom'
 }
 
-export function parseHostAccessLink(input: string): ParseHostAccessLinkResult {
-  const pairing = parsePairingCode(input)
-  if (!pairing) {
-    return {
-      ok: false,
-      kind: 'invalid-input',
-      message: 'Enter an Orca access link or bare pairing code.'
-    }
+function mapPairingCodeFailure(reason: PairingCodeParseFailureReason): ParseHostAccessLinkResult {
+  switch (reason) {
+    case 'extra-text-or-quotes':
+      return {
+        ok: false,
+        kind: 'extra-text-or-quotes',
+        message: 'Remove surrounding quotes or extra text around the orca://pair?... link.'
+      }
+    case 'whitespace-in-code':
+      return {
+        ok: false,
+        kind: 'whitespace-in-code',
+        message:
+          'This pairing code contains spaces or line breaks. Copy it as a single unbroken line.'
+      }
+    case 'incomplete-code':
+      return {
+        ok: false,
+        kind: 'incomplete-code',
+        message: 'This pairing code looks incomplete or cut off. Copy the full link and try again.'
+      }
+    case 'mobile-only':
+      return {
+        ok: false,
+        kind: 'mobile-only',
+        message: 'This link grants mobile-only access. Generate a link for another Orca client.'
+      }
+    case 'expired-link':
+      return {
+        ok: false,
+        kind: 'expired-link',
+        message: 'This access link has expired. Generate a new link on the other host.'
+      }
+    case 'unsupported-version':
+      return {
+        ok: false,
+        kind: 'unsupported-version',
+        message:
+          'This access link uses an unsupported version. Update Orca on both devices and generate a new link.'
+      }
+    case 'incompatible-payload':
+      return {
+        ok: false,
+        kind: 'incompatible-payload',
+        message:
+          'This access link is invalid or incompatible with this version of Orca. Generate a new link on the other host.'
+      }
+    case 'empty':
+    case 'invalid-input':
+      return {
+        ok: false,
+        kind: 'invalid-input',
+        message: 'Enter an Orca access link or bare pairing code.'
+      }
   }
+}
+
+export function parseHostAccessLink(input: string): ParseHostAccessLinkResult {
+  const parsed = parsePairingCodeDetailed(input)
+  if (!parsed.ok) {
+    return mapPairingCodeFailure(parsed.reason)
+  }
+  const pairing = parsed.offer
   if (pairing.scope === 'mobile') {
     return {
       ok: false,

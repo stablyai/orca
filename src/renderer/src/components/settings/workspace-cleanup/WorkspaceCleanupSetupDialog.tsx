@@ -20,6 +20,7 @@ import { errorMessage } from '../../../../../shared/errors/error-message'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import {
   GENERAL_WORKSPACE_CLEANUP_RULE_KEYS,
+  hasEnabledGeneralWorkspaceCleanupRule,
   normalizeWorkspaceCleanupRules,
   type WorkspaceCleanupRules
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -29,6 +30,7 @@ import type {
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { getSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
+import { applyWorkspaceCleanupRules } from './workspace-cleanup-apply-result'
 import { useWorkspaceCleanupRulesPreview } from './use-workspace-cleanup-host-activity'
 import {
   EMPTY_SETUP_PREVIEW_ROWS,
@@ -135,6 +137,7 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
       useAppStore.getState().settings?.workspaceCleanupPolicy
     )
     const proposed = applyDraft(latest, draft)
+    let confirmed: WorkspaceCleanupPreviewRow[] = []
     if (mayDeleteMore(latest, proposed)) {
       let pair: [WorkspaceCleanupPreview, WorkspaceCleanupPreview]
       try {
@@ -197,21 +200,28 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
           return
         }
       }
+      confirmed = freshRows.filter(
+        (row) =>
+          !kept.has(workspaceCleanupRowKey(row)) &&
+          !(row.folderKey && keptFolders.has(row.folderKey))
+      )
     }
     if (!mountedRef.current) {
       return
     }
-    try {
-      await useAppStore.getState().updateSettingsOrThrow({ workspaceCleanupPolicy: proposed })
-      if (mountedRef.current) {
-        useAppStore.getState().closeModal()
-      }
-    } catch (error) {
-      toast.error(
-        t('components.settings.workspaceCleanup.updateFailed', "Couldn't save the cleanup rules."),
-        { description: errorMessage(error) }
-      )
-    }
+    const rule = GENERAL_WORKSPACE_CLEANUP_RULE_KEYS.find(
+      (key) =>
+        proposed[key].enabled && JSON.stringify(proposed[key]) !== JSON.stringify(latest[key])
+    )
+    void applyWorkspaceCleanupRules({
+      rules: proposed,
+      expectedRules: latest,
+      worktreeIds: confirmed.map((row) => row.worktreeId),
+      expectedBranches: Object.fromEntries(confirmed.map((row) => [row.worktreeId, row.branch])),
+      target: rule ?? 'keepIgnoredFiles',
+      showEmpty: hasEnabledGeneralWorkspaceCleanupRule(proposed) && mayDeleteMore(latest, proposed)
+    })
+    useAppStore.getState().closeModal()
   }
 
   const openSettings = (): void => {

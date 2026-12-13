@@ -21,7 +21,7 @@ import {
 import {
   CURSOR_NATIVE_TITLE_LOWER,
   STRONG_IDLE_KEYWORDS_RE,
-  STRONG_PERMISSION_KEYWORDS_RE,
+  STRONG_PERMISSION_STATUS_SUFFIX_RE,
   STRONG_WORKING_KEYWORDS_RE,
   containsLegacyAgentName,
   isClaudeManagementTitle,
@@ -241,7 +241,7 @@ function hasPermissionTitleSegment(title: string): boolean {
       (containsLegacyAgentName(segment) ||
         DROID_AGENT_NAME_RE.test(segment) ||
         HERMES_AGENT_NAME_RE.test(segment)) &&
-      STRONG_PERMISSION_KEYWORDS_RE.test(segment)
+      STRONG_PERMISSION_STATUS_SUFFIX_RE.test(segment)
   )
 }
 

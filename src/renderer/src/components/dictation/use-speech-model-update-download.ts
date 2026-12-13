@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SpeechModelUpdateTarget } from './speech-model-update-target'
+import { appStoreActions } from '@/store/actions'
 
 export type SpeechModelUpdatePhase = 'notice' | 'downloading' | 'done' | 'failed'
 
@@ -24,7 +25,7 @@ export function useSpeechModelUpdateDownload(
 ): SpeechModelUpdateDownload {
   const t = useTranslate()
   const state = useAppStore((s) => s.modelStates.find((m) => m.id === model.id))
-  const refreshModelStates = useAppStore((s) => s.refreshModelStates)
+  const refreshModelStates = appStoreActions.refreshModelStates
   const [failed, setFailed] = useState(false)
   // Set from the click, so ✕ cancels a download whose first progress hasn't arrived yet.
   const [inFlight, setInFlight] = useState(false)

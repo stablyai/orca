@@ -29,6 +29,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AppState } from '@/store/types'
 import type { HostAuthority } from '../../../../../shared/execution-host/host-authority'
+import { translate } from '@/i18n/i18n'
 
 export type EditorFileOperationProvenance = {
   generation: WorktreeOperationGenerationSnapshot
@@ -55,8 +56,12 @@ type EditorOwnerState = Pick<
   | 'sshStateByEnvironment'
 >
 
-export const OWNER_CHANGED_MESSAGE =
-  "Couldn't verify which host owns this file. Reopen the file after the connection settles."
+export function getOwnerChangedMessage(): string {
+  return translate(
+    'auto.lib.editor.fileOperations.ownerChanged',
+    "Couldn't verify which host owns this file. Reopen the file after the connection settles."
+  )
+}
 
 export function captureEditorFileOperationProvenance(
   state: EditorOwnerState,
@@ -89,7 +94,7 @@ export function captureEditorFileOperationProvenance(
           ? owner.route
           : null
   if (!route || (ownerHintProvided && (ownerHint?.trim() || null) !== route.runtimeEnvironmentId)) {
-    throw new Error(OWNER_CHANGED_MESSAGE)
+    throw new Error(getOwnerChangedMessage())
   }
   const authority = resolveEditorOperationAuthority(state, worktreeId, route)
   const expectedSshConnectionGeneration = getExpectedSshConnectionGeneration(
@@ -227,7 +232,7 @@ export function assertEditorFileOperationCurrent(
     () => state,
     worktreeId,
     provenance.generation,
-    () => new Error(OWNER_CHANGED_MESSAGE),
+    () => new Error(getOwnerChangedMessage()),
     () => resolveCurrentEditorRoute(state, worktreeId, provenance),
     () => resolveEditorOperationAuthority(state, worktreeId, provenance.generation.route)
   )
@@ -237,7 +242,7 @@ export function assertEditorFileOperationCurrent(
     provenance.generation.authority
   )
   if (currentGeneration !== provenance.expectedSshConnectionGeneration) {
-    throw new Error(OWNER_CHANGED_MESSAGE)
+    throw new Error(getOwnerChangedMessage())
   }
   return route
 }

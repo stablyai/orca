@@ -124,7 +124,8 @@ type ClaudeExitHandler = NonNullable<ClaudeStreamJsonConnectionHandlers['onExit'
  *  never does, whatever Claude reports, and no other process's launch or reports carry over. */
 export function claudeLaunchPermissions(
   deps: Omit<ClaudePermissionCallbackDeps, 'fullAccessAt' | 'readOnly'>,
-  launch: Pick<ClaudeStructuredLaunch, 'options' | 'providerSessionId' | 'readOnly'>
+  launch: Pick<ClaudeStructuredLaunch, 'options' | 'providerSessionId' | 'readOnly'>,
+  bypassRefused?: () => boolean
 ): {
   handlers: Pick<
     ClaudeStreamJsonConnectionHandlers,
@@ -138,7 +139,7 @@ export function claudeLaunchPermissions(
   liveFullAccess: ClaudeLiveFullAccess
 } {
   const policy = claudeLaunchSkipsPermissions(launch.options)
-    ? createClaudeFullAccessPolicy(launch.providerSessionId)
+    ? createClaudeFullAccessPolicy(launch.providerSessionId, false, bypassRefused)
     : null
   let kept = false
   let live: ClaudeFullAccessPolicy | null = null
@@ -169,7 +170,7 @@ export function claudeLaunchPermissions(
     liveFullAccess: {
       picked: (fullAccess) => {
         if (fullAccess && !policy && kept) {
-          live ??= createClaudeFullAccessPolicy(launch.providerSessionId, true)
+          live ??= createClaudeFullAccessPolicy(launch.providerSessionId, true, bypassRefused)
         }
         ;(policy ?? live)?.picked(fullAccess)
       }

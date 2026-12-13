@@ -8,6 +8,7 @@ import {
 } from '../../db/remote-owned/remote-dispatch-records'
 import type { RemoteRunLinkRow } from '../../db/remote-owned/remote-run-links'
 import { remoteServerName } from './remote-owned-reads'
+import { quotePosixDoubleQuotedUnlessPlain } from '../../../../../shared/shell/launch/shell-argument-quoting'
 
 type ItemMailSubject = { link: RemoteRunLinkRow; dispatchId?: string; questionId?: string }
 
@@ -37,7 +38,7 @@ export async function refuseRemoteItemMail(
   // An earlier attempt under the same request id, if this is a retry, keeps whatever it did there;
   // a receipt there is evidence of it, and none is not proof it did nothing.
   const earlier = requestId
-    ? ` If this repeats an earlier attempt, that attempt is unchanged: \`orchestration request-show --request ${requestId} --on ${server}\` may find its receipt there, but finding none doesn't prove it had no effect.`
+    ? ` If this repeats an earlier attempt, that attempt is unchanged: \`orchestration request-show --request ${requestId} --on ${quotePosixDoubleQuotedUnlessPlain(server)}\` may find its receipt there, but finding none doesn't prove it had no effect.`
     : ''
   const why =
     item !== undefined

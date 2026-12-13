@@ -15,6 +15,17 @@ export function getExecutableAppArgs(executable: string): string[] {
   if (needsElectronNoSandbox(executable)) {
     args.push('--no-sandbox')
   }
+  if (process.env.ORCA_DISABLE_GPU === '1') {
+    args.push('--disable-gpu')
+  }
+  const extraArgs = process.env.ORCA_ELECTRON_ARGS?.trim()
+  if (extraArgs) {
+    for (const token of extraArgs.split(/\s+/)) {
+      if (token.startsWith('--') && token.length > 2 && !args.includes(token)) {
+        args.push(token)
+      }
+    }
+  }
   return args
 }
 

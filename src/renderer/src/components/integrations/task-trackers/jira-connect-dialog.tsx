@@ -29,6 +29,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { JiraConnectCredentialGuide } from './jira-connect-credential-guide'
 import type { JiraConnectArgs } from '../../../../../shared/jira/jira-types'
 import type { JiraConnectResult } from '@/runtime/jira/runtime-jira-client'
+import { appStoreActions } from '@/store/actions'
 
 /** An explicitly picked host that takes the credentials, in place of the default host. */
 export type JiraConnectDialogHost = {
@@ -61,7 +62,7 @@ export function JiraConnectDialog({
   contentClassName
 }: JiraConnectDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const connectJira = useAppStore((s) => s.connectJira)
+  const connectJira = appStoreActions.connectJira
   const settings = useAppStore((s) => s.settings)
   const hostSupportsScopedTokens = useAppStore((s) => s.jiraStatus?.supportsScopedTokens === true)
   const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
@@ -369,7 +370,7 @@ export function JiraConnectDialog({
               />
             </div>
             {connectState === 'error' && connectError ? (
-              <p id={errorId} role="alert" className="text-xs text-destructive">
+              <p id={errorId} role="alert" className="text-xs text-destructive wrap-anywhere">
                 {connectError}
               </p>
             ) : null}

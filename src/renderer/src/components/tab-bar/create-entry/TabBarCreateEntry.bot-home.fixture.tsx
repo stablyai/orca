@@ -3,11 +3,11 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
-import type { Bot } from '../../../../../shared/bot-types'
+import { BOT_AGENTS, type Bot } from '../../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import TabBar from '../TabBar'
 
-// A bot's home: the + menu searches the bot's chats where other workspaces search agents.
+// A bot's home: the + menu leads with side-chat agents and searches them where other workspaces search agents.
 const bot: Bot = {
   id: 'release-helper',
   name: 'Release helper',
@@ -30,10 +30,15 @@ const bot: Bot = {
   createdAt: 0,
   updatedAt: 0
 }
+const longNameBot: Bot = {
+  ...bot,
+  name: 'Enterprise Release & Deployment Coordinator'
+}
 const WORKSPACE_ID = folderWorkspaceKey(bot.folderWorkspaceId)
 const GROUP_ID = 'bot-home-group'
 
-const AGENTS = ['claude', 'codex'] as const
+const TYPICAL_AGENTS = ['claude', 'codex', 'gemini', 'opencode'] as const
+const ALL_AGENTS = [...BOT_AGENTS]
 
 const noop = (): void => {}
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 250))
@@ -42,10 +47,10 @@ const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve,
 const sentRpcs: { method: string; params: unknown }[] = []
 let runtimeBeforeCase: PropertyDescriptor | undefined
 
-function recordBotRpcs(): void {
+function recordBotRpcs(targetBot: Bot = bot): void {
   sentRpcs.length = 0
   runtimeBeforeCase = Object.getOwnPropertyDescriptor(window.api, 'runtime')
-  stubBots([bot], undefined, {
+  stubBots([targetBot], undefined, {
     results: { 'bots.session.start': { sessionId: 'side-chat' } },
     record: (call) => sentRpcs.push({ method: call.method, params: call.params })
   })
@@ -60,7 +65,7 @@ function restoreRuntime(): void {
   }
 }
 
-// The row's own label, without the avatar's initial or the detail after it.
+// The row's own label, without the icon or the detail after it.
 function resultLabels(): string[] {
   return [...document.querySelectorAll('[role="listbox"] [role="option"]')].map(
     (row) => row.querySelector(':scope > span.font-medium')?.textContent ?? ''
@@ -73,14 +78,25 @@ function expect(condition: boolean, message: string): void {
   }
 }
 
+async function waitForSearchInput(timeoutMs = 3000): Promise<HTMLInputElement | null> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')
+    if (input) {
+      return input
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  return document.querySelector<HTMLInputElement>('input[role="combobox"]')
+}
+
 async function openMenuAndSearch(frame: HTMLElement, query: string): Promise<void> {
   const trigger = frame.querySelector<HTMLButtonElement>(
     '[data-contextual-tour-target="tab-create-menu"]'
   )
   trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
   trigger?.click()
-  await settle()
-  const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')
+  const input = await waitForSearchInput()
   if (input && query) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, query)
     input.dispatchEvent(new Event('input', { bubbles: true }))
@@ -88,32 +104,45 @@ async function openMenuAndSearch(frame: HTMLElement, query: string): Promise<voi
   await settle()
 }
 
-function searchCase(query: string, check: (frame: HTMLElement) => void | Promise<void>) {
+function searchCase(
+  query: string,
+  check: (frame: HTMLElement) => void | Promise<void>,
+  options: {
+    bot?: Bot
+    agents?: readonly (typeof BOT_AGENTS)[number][]
+    width?: number
+    height?: number
+  } = {}
+) {
+  const targetBot = options.bot ?? bot
+  const agents = [...(options.agents ?? TYPICAL_AGENTS)]
+  const width = options.width ?? 420
+  const height = options.height ?? 420
   return defineFixture({
-    width: 420,
+    width,
     store: {
       activeWorktreeId: WORKSPACE_ID,
       activeGroupIdByWorktree: { [WORKSPACE_ID]: GROUP_ID },
       folderWorkspaces: [
         makeFolderWorkspace({
-          id: bot.folderWorkspaceId,
+          id: targetBot.folderWorkspaceId,
           projectGroupId: 'bots',
-          name: bot.name,
-          folderPath: `/home/me/.orca/bots/${bot.folder}`
+          name: targetBot.name,
+          folderPath: `/home/me/.orca/bots/${targetBot.folder}`
         })
       ],
-      detectedAgentIds: [...AGENTS],
+      detectedAgentIds: agents,
       localDetectedAgentIdsByContext: {
-        host: [...AGENTS],
-        'host\u0000all-agents': [...AGENTS]
+        host: agents,
+        'host\u0000all-agents': agents
       },
-      ensureDetectedAgents: async () => [...AGENTS]
+      ensureDetectedAgents: async () => agents
     },
-    setup: recordBotRpcs,
+    setup: () => recordBotRpcs(targetBot),
     render: () => (
       <ConfirmationDialogProvider>
         <DndContext>
-          <div className="@container/tab-strip h-[420px] bg-card">
+          <div className="@container/tab-strip bg-card" style={{ height }}>
             <div className="h-8">
               <TabBar
                 tabs={[]}
@@ -152,30 +181,59 @@ function searchCase(query: string, check: (frame: HTMLElement) => void | Promise
   })
 }
 
-/** No query: New Home Chat and the side chats, as a list. */
+/** No query: side-chat agents lead first under "<bot> · Side chats", with no New Home Chat row. */
 export const noQuery = searchCase('', () => {
-  const items = [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)
+  const items = [...document.querySelectorAll('[role="menuitem"]')].map(
+    (item) => item.textContent?.trim() ?? ''
+  )
   expect(
-    items.some((text) => text?.includes('New Home Chat')) &&
-      items.some((text) => text?.includes('New Codex Chat')),
-    "An empty search lists the bot's chats"
+    items[0] === 'Claude Code' &&
+      items.includes('Codex') &&
+      !items.some((text) => text.includes('New Home Chat')),
+    `An empty search leads with side-chat agents (items: ${JSON.stringify(items)})`
   )
 })
+
+/** Single agent configured. */
+export const oneAgent = searchCase(
+  '',
+  () => {
+    const items = [...document.querySelectorAll('[role="menuitem"]')].map(
+      (item) => item.textContent?.trim() ?? ''
+    )
+    expect(items[0] === 'Claude Code', `Single agent leads (items: ${JSON.stringify(items)})`)
+  },
+  { agents: ['claude'] }
+)
+
+/** 20+ agents with a long bot name in a narrow window: header truncates and list scrolls. */
+export const manyNarrowLong = searchCase(
+  '',
+  () => {
+    const scroller = document.querySelector<HTMLElement>('[data-agent-picker-results]')
+    const items = [...document.querySelectorAll('[data-agent-picker-results] [role="menuitem"]')]
+    expect(
+      items.length >= 20 && Boolean(scroller && scroller.scrollHeight > scroller.clientHeight),
+      `20+ agents scroll in narrow view (count=${items.length})`
+    )
+  },
+  { bot: longNameBot, agents: ALL_AGENTS, width: 260, height: 480 }
+)
 
 /** "codex": the Codex side chat leads, ahead of file and web rows, no other chat shows, and Enter
  *  starts that side chat with the bot. */
 export const codex = searchCase('codex', async () => {
   const labels = resultLabels()
-  expect(labels[0] === 'New Codex Chat', 'The Codex side chat ranks first')
+  expect(labels[0] === 'Codex', 'The Codex side chat ranks first')
   expect(
-    !labels.some((label) => label === 'New Home Chat' || label === 'New Claude Code Chat'),
+    !labels.some((label) => label === 'New Home Chat' || label === 'Claude Code'),
     'No other chat matches "codex"'
   )
   expect(
-    ![...document.querySelectorAll('[role="menuitem"]')].some((item) =>
-      item.textContent?.includes('Chat')
+    ![...document.querySelectorAll('[role="menuitem"]')].some(
+      (item) => item.textContent?.trim() === 'Codex'
     ),
-    'The unfiltered chat list hides while searching'
+    'The unfiltered agent list hides while searching'
   )
   const before = sentRpcs.length
   document.querySelector<HTMLInputElement>('input[role="combobox"]')?.form?.requestSubmit()
@@ -195,13 +253,15 @@ export const codex = searchCase('codex', async () => {
   )
 })
 
-/** "home": only New Home Chat. */
+/** "home": no Home Chat row exists in this menu's search. */
 export const home = searchCase('home', () => {
-  const chats = resultLabels().filter((label) => label.endsWith(' Chat'))
-  expect(chats.length === 1 && chats[0] === 'New Home Chat', 'Only New Home Chat matches')
+  expect(!resultLabels().includes('New Home Chat'), 'New Home Chat is not offered in this menu')
 })
 
-/** A word no chat has: no chat rows at all. */
+/** A word no chat has: no agent rows at all. */
 export const noChatMatch = searchCase('readme', () => {
-  expect(!resultLabels().some((label) => label.endsWith(' Chat')), 'No chat matches "readme"')
+  expect(
+    !resultLabels().some((label) => ['Claude Code', 'Codex', 'Gemini', 'OpenCode'].includes(label)),
+    'No side chat matches "readme"'
+  )
 })
