@@ -147,7 +147,7 @@ export const CURSOR_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     }
     // The CLI spells the chat server's `extra-high` as `xhigh`.
     const effort =
-      typeof values.effort === 'string'
+      typeof values.effort === 'string' && values.effort
         ? `-${values.effort === 'extra-high' ? 'xhigh' : values.effort}`
         : ''
     const fast = values.fastMode === true ? '-fast' : ''

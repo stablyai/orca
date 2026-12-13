@@ -118,6 +118,7 @@ export const composerInputStylesSheet = themedStyleSheet((colors) => ({
   },
   inlineText: {
     flex: 1,
+    minWidth: 0,
     paddingVertical: (COMPOSER_CONTROL_SIZE - MESSAGE_MIN_HEIGHT) / 2
   },
   inlineActions: {
@@ -138,14 +139,34 @@ export const composerInputStylesSheet = themedStyleSheet((colors) => ({
     paddingTop: MESSAGE_PADDING_VERTICAL,
     paddingBottom: MESSAGE_PADDING_VERTICAL
   },
+  actionSpacer: {
+    flex: 1
+  },
   actionRow: {
     marginTop: spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm
   },
-  actionSpacer: {
-    flex: 1
+  leadingActions: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  inlineLeadingActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  trailingActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  trailingActionsEnd: {
+    marginLeft: 'auto'
   },
   controlButton: {
     ...roundControl,

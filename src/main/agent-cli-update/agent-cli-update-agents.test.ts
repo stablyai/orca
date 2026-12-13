@@ -97,6 +97,20 @@ describe('manual updates clients read from host plans', () => {
   })
 })
 
+describe('mimo-code update plan', () => {
+  const mimo = agentCliUpdateDefinition('mimo-code')
+
+  it.each([
+    [
+      '/opt/homebrew/Cellar/mimo-code/0.1.18/bin/mimo',
+      { runnable: false, command: 'brew upgrade mimo-code' }
+    ],
+    ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', { runnable: true, args: ['upgrade'] }]
+  ])('%s', (realPath, plan) => {
+    expect(mimo.plan('0.1.15', realPath)).toEqual(plan)
+  })
+})
+
 describe('cursor and grok unified CLI release sources', () => {
   it.each([
     [
