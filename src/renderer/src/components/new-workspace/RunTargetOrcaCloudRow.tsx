@@ -1,5 +1,6 @@
 import React from 'react'
 import { orcaCloudRowHint } from './run-target-row-hints'
+import { useOrcaCloudLaunchFacts } from './orca-cloud-launch-facts'
 import { Cloud } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button'
@@ -316,6 +317,7 @@ export function RunTargetOrcaCloudRow({
   unavailableReason?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const launchFacts = useOrcaCloudLaunchFacts(access)
   if (unavailableReason) {
     return (
       <RunTargetRow
@@ -370,7 +372,8 @@ export function RunTargetOrcaCloudRow({
       busy={pending}
       onArm={onArm}
       onCommit={onSelect}
-      description={orcaCloudRowHint(shown, t)}
+      // A fix to run first wins; otherwise when it sleeps and the hours left, on hover and for screen readers.
+      description={orcaCloudRowHint(shown, t) ?? launchFacts}
       trailing={
         // The composer walks sign-in on its setup page after Start: no inline meta here.
         setupAfterStart ? undefined : <OrcaCloudMeta access={shown} onAction={onBlockedAction} />

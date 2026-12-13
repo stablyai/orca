@@ -15,12 +15,17 @@ export function installOrcadWorkProbes(ports: {
   agentStates: () => readonly { state: string }[]
   automationsBusy: () => boolean
   emulatorsBusy: () => Promise<boolean>
+  /** An explicit keep-awake hold (orcad-keep-awake.ts) reads as work, so nothing sleeps the sandbox under it. */
+  keepAwakeHeld?: () => Promise<boolean>
 }): void {
   const verdict = (busy: boolean): 'busy' | 'idle' => (busy ? 'busy' : 'idle')
   probes = [
     { name: 'agents', read: () => verdict(ports.agentStates().some((e) => e.state === 'working')) },
     { name: 'automations', read: () => verdict(ports.automationsBusy()) },
-    { name: 'emulators', read: async () => verdict(await ports.emulatorsBusy()) }
+    { name: 'emulators', read: async () => verdict(await ports.emulatorsBusy()) },
+    ...(ports.keepAwakeHeld
+      ? [{ name: 'keep-awake', read: async () => verdict(await ports.keepAwakeHeld!()) }]
+      : [])
   ]
   agentStates = ports.agentStates
   idleSince = null
