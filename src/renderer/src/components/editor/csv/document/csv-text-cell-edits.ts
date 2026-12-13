@@ -50,7 +50,13 @@ export function editCsvTextCells(
       ).byteLength,
     document.byteLength
   )
-  const headerIndex = document.rows.findIndex((row) => row.some((value) => value.trim()))
+  // Match Auto's first nonempty record: edited values, and delimiter-only records count.
+  const headerIndex = document.rows.findIndex((row, index) => {
+    const values = changed.get(index) ?? row
+    return (
+      values.some((value) => value.trim()) || (document.delimiter !== '\t' && values.length > 1)
+    )
+  })
   let previousEnd = 0
   const parts: string[] = []
   for (const [index, values] of entries) {

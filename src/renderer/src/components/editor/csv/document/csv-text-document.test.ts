@@ -45,6 +45,18 @@ describe('CSV text mutations', () => {
       ])
     }
   )
+  it('quotes a comma typed into an empty-label semicolon header', () => {
+    const document = parseCsvTextDocument(';\nTea;1,50\nCoffee;2,75\n', ';')
+    const result = mutateCsvTextDocument(document, {
+      kind: 'cells',
+      edits: [{ row: 0, column: 1, value: 'Price, EUR' }]
+    })
+    expect(parseCsv(result, detectCsvDelimiter('orders.csv', result)).rows).toEqual([
+      ['', 'Price, EUR'],
+      ['Tea', '1,50'],
+      ['Coffee', '2,75']
+    ])
+  })
   it('retains other tokens, BOM, mixed record endings and absent final newline', () => {
     const source = '\ufeff"name",note\r\n"Ada","a""b"\nBob,"two\r\nlines"\rEnd,last'
     const document = parseCsvTextDocument(source, ',')
