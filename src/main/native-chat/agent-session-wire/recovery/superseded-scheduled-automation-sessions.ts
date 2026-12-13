@@ -53,18 +53,25 @@ export function scheduledReplacementTimes(
   return superseded
 }
 
-/** A session check over the run history, recomputed at most once per `ttlMs`; false while runs are unreadable. */
+export type SupersededRunCheck = (
+  sessionId: string,
+  turnEndedAt: number | undefined,
+  mode?: 'refresh'
+) => boolean
+
+/** A session check over the run history, cached between sweeps unless a switch is committing; false while runs are unreadable. */
 export function createSupersededRunCheck(
   listRuns: () => readonly ScheduledAutomationRunSummary[] | undefined,
   ttlMs = 5_000,
   now: () => number = Date.now
-): (sessionId: string, turnEndedAt: number | undefined) => boolean {
+): SupersededRunCheck {
   let cache: { expiresAt: number; sessions: Map<string, number> } | null = null
-  return (sessionId, turnEndedAt) => {
+  return (sessionId, turnEndedAt, mode) => {
     const at = now()
-    if (!cache || at >= cache.expiresAt) {
+    if (mode === 'refresh' || !cache || at >= cache.expiresAt) {
       const runs = listRuns()
       if (!runs) {
+        cache = null
         return false
       }
       cache = {

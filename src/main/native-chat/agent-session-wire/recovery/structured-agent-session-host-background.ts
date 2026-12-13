@@ -34,6 +34,7 @@ export function start(
   context: StructuredAgentSessionMutationContext,
   host: Parameters<typeof usageLimitContinueHostCalls>[0],
   {
+    conversationDelivery,
     clientDelivery: delivery,
     runtimeState
   }: {
@@ -41,6 +42,7 @@ export function start(
       StructuredAgentSessionClientDelivery,
       'publishStatus' | 'readUsageLimitCut' | 'reobserveTurnEnd'
     >
+    conversationDelivery: { hasPendingWake(id: string): boolean }
     runtimeState: { hasDeliveryWork(id: string): boolean }
   }
 ): StructuredAgentSessionUsageLimitContinue {
@@ -73,6 +75,7 @@ export function start(
       let count = 0
       for (const [id, session] of context.sessions) {
         if (
+          conversationDelivery.hasPendingWake(id) ||
           runtimeState.hasDeliveryWork(id) ||
           (session.child !== null &&
             (session.child.phase === 'starting' ||
