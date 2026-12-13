@@ -34,6 +34,24 @@ describe('suggestRepoMonogram', () => {
     expect(suggestRepoMonogram('orca-東京')).toBe('OR')
   })
 
+  it('keeps the full first grapheme cluster for scripts with combining marks', () => {
+    expect(suggestRepoMonogram('भुगतान-सेवा')).toBe('भु')
+    expect(suggestRepoMonogram('क्षेत्र-सेवा')).toBe('क्षे')
+    expect(suggestRepoMonogram('ผู้ใช้งาน')).toBe('ผู้')
+    expect(suggestRepoMonogram('กิตติ')).toBe('กิ')
+    expect(suggestRepoMonogram('شُكرًا')).toBe('شُ')
+    expect(monogramFontScale('भु')).toBe(0.72)
+  })
+
+  it('uses one character for full-width Latin and digits like other wide glyphs', () => {
+    expect(suggestRepoMonogram('ＡＢＣ')).toBe('Ａ')
+    expect(suggestRepoMonogram('ＡＢＣツール')).toBe('Ａ')
+    expect(suggestRepoMonogram('ａｂｃ')).toBe('Ａ')
+    expect(suggestRepoMonogram('１２３-app')).toBe('１')
+    expect(suggestRepoMonogram('orca-ＡＢＣ')).toBe('OR')
+    expect(monogramFontScale('Ａ')).toBe(0.72)
+  })
+
   it('reads a name macOS stored decomposed (NFD) like its composed form', () => {
     expect(suggestRepoMonogram('한글'.normalize('NFD'))).toBe('한')
     expect(suggestRepoMonogram('프로젝트 문서'.normalize('NFD'))).toBe('프')
