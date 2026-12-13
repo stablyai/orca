@@ -261,21 +261,21 @@ export class AcpToolTimeline {
         ...(unseen ? { keepsSavedCall: true as const } : {})
       }
     ]
+    const diffCount = update.content?.filter((content) => content.type === 'diff').length ?? 0
+    const diffRepeatsCall = diffCount > 0 && dialect.diffRepeatsCall?.(body, diffCount)
     for (const content of update.content ?? []) {
+      if (content.type === 'diff' && diffRepeatsCall) {
+        continue
+      }
       if (content.type === 'diff') {
+        const oldText = content.oldText ?? (dialect.diffNullOldTextIsNewFile ? null : '')
         events.push({
           type: 'item.update',
           item: `diff:${JSON.stringify([update.toolCallId, content.path])}`,
           body: {
             kind: 'diff',
             path: content.path,
-            patch: journalPayload(
-              boundedPatch(
-                content.path,
-                content.oldText ?? (dialect.diffNullOldTextIsNewFile ? null : ''),
-                content.newText
-              )
-            )
+            patch: journalPayload(boundedPatch(content.path, oldText, content.newText))
           },
           join
         })

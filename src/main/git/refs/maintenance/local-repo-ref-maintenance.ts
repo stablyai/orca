@@ -24,8 +24,12 @@ import {
 import { isGitAutoMaintenanceDisabled, withoutLegacyGitConfigEnv } from './repo-pack-repack-guards'
 export { isGitAutoMaintenanceDisabled } from './repo-pack-repack-guards'
 import { isMappedDriveClassificationVerified } from './repo-pack-repack-store'
-import { PACK_REPACK_THRESHOLD, repackRepoPacks } from './repo-pack-repack-maintenance'
-import { isPackStoreBelowThreshold } from './repo-pack-index-state'
+import {
+  PACK_REPACK_THRESHOLD,
+  PACK_REPACK_SEVERE_THRESHOLD,
+  repackRepoPacks
+} from './repo-pack-repack-maintenance'
+import { readPackStoreCount } from './repo-pack-index-state'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { localGitRuntimeDistro } from '../../command-runner/host-routing/local-git-runtime-route'
 import {
@@ -204,16 +208,21 @@ export function createLocalRepoRefMaintenanceTarget(
     await assertWslUncPathRunning(args.repoPath, effectiveWslDistro)
     // Gate on the shared common dir so small stores skip every repack Git probe; errors fall through to report.
     const resolved = await resolveCommonDir(signal)
-    if (
-      resolved &&
-      (await isPackStoreBelowThreshold(
+    if (resolved) {
+      const count = await readPackStoreCount(
         gitCommonDirForMainProcess(resolved, effectiveWslDistro),
         PACK_REPACK_THRESHOLD,
-        signal
-      ).catch(() => false))
-    ) {
-      span.setAttribute('git.pack_repack_outcome', 'below_threshold')
-      return 'below_threshold' as const
+        signal,
+        'eligible'
+      ).catch(() => undefined)
+      if (
+        count !== undefined &&
+        count < (severeOnly ? PACK_REPACK_SEVERE_THRESHOLD : PACK_REPACK_THRESHOLD)
+      ) {
+        const outcome = count < PACK_REPACK_THRESHOLD ? 'below_threshold' : 'below_severe_threshold'
+        span.setAttribute('git.pack_repack_outcome', outcome)
+        return outcome
+      }
     }
     const liveWslDistro = resolveWslAccessDistro()
     return repackRepoPacks({

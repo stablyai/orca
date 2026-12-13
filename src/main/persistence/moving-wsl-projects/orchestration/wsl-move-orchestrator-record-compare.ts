@@ -54,6 +54,7 @@ export function sameWslMoveOrchestratorRecord(
     JSON.stringify(a.acceptedDistro) === JSON.stringify(b.acceptedDistro) &&
     JSON.stringify(a.newDistroProjects) === JSON.stringify(b.newDistroProjects) &&
     JSON.stringify(a.retakeAutomations) === JSON.stringify(b.retakeAutomations) &&
+    JSON.stringify(a.notice) === JSON.stringify(b.notice) &&
     // A Retry that only clears the answer is a change: the answer gates automatic moves.
     JSON.stringify(a.answer) === JSON.stringify(b.answer) &&
     JSON.stringify(a.state) === JSON.stringify(b.state)
@@ -62,7 +63,8 @@ export function sameWslMoveOrchestratorRecord(
 
 /**
  * Whether the stored record is no longer the one a step saw. The user's Remove or Add on host only
- * marks the named projects, which a step neither reads nor owns: no reason to drop its result.
+ * marks the named projects, and a dismissed notice only the notice, which a step neither reads nor
+ * owns: no reason to drop its result.
  */
 export function wslMoveStepRecordChanged(
   current: WslMoveOrchestratorRecord,
@@ -71,7 +73,7 @@ export function wslMoveStepRecordChanged(
   if (current === seen) {
     return false
   }
-  const { newDistroProjects: _current, ...stepCurrent } = current
-  const { newDistroProjects: _seen, ...stepSeen } = seen
+  const { newDistroProjects: _current, notice: _currentNotice, ...stepCurrent } = current
+  const { newDistroProjects: _seen, notice: _seenNotice, ...stepSeen } = seen
   return !sameWslMoveOrchestratorRecord(stepCurrent, stepSeen)
 }

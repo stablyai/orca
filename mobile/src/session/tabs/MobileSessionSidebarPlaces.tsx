@@ -150,7 +150,7 @@ export function MobileSessionSidebarPlaces({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  places: { paddingTop: spacing.md },
+  places: { paddingTop: spacing.xs },
   icon: { width: SIDEBAR_MARK_SIZE, alignItems: 'center' },
   // The tab rows' size at the settings weight: a place to go, not a thing in the list.
   label: { ...type.rowTitle, fontWeight: '400', flex: 1, color: colors.textPrimary },

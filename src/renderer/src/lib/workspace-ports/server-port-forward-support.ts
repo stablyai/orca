@@ -1,8 +1,24 @@
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { namedHostForOwnerRef } from '@/lib/workspace/ownership/resolve-owner'
+import { getFixedWorkspaceOperationRoute } from '@/lib/workspace/ownership/fixed-workspace-operation-route'
+import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
+import {
+  findIndexedDetectedWorktrees,
+  findIndexedWorktrees
+} from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  parseExecutionHostId,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import {
   getOrcadSshDeployment,
   isWslHostRuntimeEnvironment,
@@ -64,6 +80,92 @@ export function serverForwardsPorts(environmentId: string): boolean {
   )
 }
 
+function rowMatchesEnvironment(
+  row: { hostId?: string; runtimeOwnerEnvironmentId?: string },
+  environmentId: string
+): boolean {
+  const parsed = parseExecutionHostId(row.hostId)
+  const ownerEnvId = row.runtimeOwnerEnvironmentId?.trim()
+  if (ownerEnvId) {
+    return (
+      ownerEnvId === environmentId &&
+      (parsed?.kind !== 'runtime' || parsed.environmentId === environmentId)
+    )
+  }
+  return parsed?.kind === 'runtime' && parsed.environmentId === environmentId
+}
+
+function scanRowsForEnvironment(
+  rows: readonly { hostId?: string; runtimeOwnerEnvironmentId?: string }[],
+  environmentId: string
+): 'direct' | 'nested-ssh' | 'none' {
+  let found = false
+  for (const row of rows) {
+    if (!rowMatchesEnvironment(row, environmentId)) {
+      continue
+    }
+    if (parseExecutionHostId(row.hostId)?.kind === 'ssh') {
+      return 'nested-ssh'
+    }
+    found = true
+  }
+  return found ? 'direct' : 'none'
+}
+
+/** True when `environmentId` publishes `worktreeId` directly without a nested SSH row on that server. */
+function serverPublishesWorkspace(
+  state: ServerPortForwardState,
+  worktreeId: string,
+  environmentId: string,
+  serverHostId: ExecutionHostId
+): boolean {
+  if (getFixedWorkspaceOperationRoute(worktreeId)) {
+    return false
+  }
+  const scope = parseWorkspaceKey(worktreeId)
+  if (scope?.type === 'folder') {
+    return findFolderWorkspaceOwner(state, scope.folderWorkspaceId, serverHostId) !== null
+  }
+  const listed = scanRowsForEnvironment(
+    findIndexedWorktrees(selectWorktreesByRepo(state), worktreeId),
+    environmentId
+  )
+  if (listed === 'nested-ssh') {
+    return false
+  }
+  const detected = scanRowsForEnvironment(
+    findIndexedDetectedWorktrees(selectDetectedWorktreesByRepo(state), worktreeId),
+    environmentId
+  )
+  if (detected === 'nested-ssh') {
+    return false
+  }
+  return listed === 'direct' || detected === 'direct'
+}
+
+/** Settle a host-less twin on the asking server if it publishes it, keeping an active SSH selection intact. */
+function resolveServerOwnerHostId(
+  state: ServerPortForwardState,
+  environmentId: string,
+  worktreeId: string,
+  hostId: ExecutionHostId | undefined
+): ExecutionHostId | undefined {
+  if (hostId) {
+    return hostId
+  }
+  const activeHost = parseExecutionHostId(namedHostForOwnerRef(state, { workspaceId: worktreeId }))
+  if (
+    activeHost?.kind === 'ssh' ||
+    (activeHost?.kind === 'runtime' && activeHost.environmentId === environmentId)
+  ) {
+    return undefined
+  }
+  const serverHostId = toRuntimeExecutionHostId(environmentId)
+  return serverPublishesWorkspace(state, worktreeId, environmentId, serverHostId)
+    ? serverHostId
+    : undefined
+}
+
 /** The workspace runs on the paired server itself; one on an SSH host or WSL distro the server reaches has another localhost. */
 export function workspaceRunsOnServer(
   environmentId: string,
@@ -76,7 +178,10 @@ export function workspaceRunsOnServer(
   }
   // The owner keeps a nested SSH target as its place; `local` is the server's own machine.
   // Match resolveNativeChatHttpLinkSourceOwner so restored folder sessions on a paired server resolve here too.
-  const owner = resolveOwnerOrLocal(state, { workspaceId: worktreeId, hostId })
+  const owner = resolveOwnerOrLocal(state, {
+    workspaceId: worktreeId,
+    hostId: resolveServerOwnerHostId(state, environmentId, worktreeId, hostId)
+  })
   return (
     owner.kind === 'resolved' &&
     owner.owner.endpoint.kind === 'environment' &&
