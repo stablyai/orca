@@ -144,4 +144,58 @@ describe('judgeParamsCompatibility counterexample search', () => {
       { payload: { legacy: 'legacy' }, shipped: true }
     ])
   })
+
+  it('builds valid siblings for recursive, intersected and release-only shapes', () => {
+    const retiring = (fields) => ({
+      base: { m: z.object({ ...fields, retired: z.boolean().optional() }).strict() },
+      head: { m: z.object(fields).strict() }
+    })
+    const Node = z.object({
+      get next() {
+        return Node.nullable()
+      }
+    })
+    const tree = retiring({ tree: Node })
+    expect(firstPayload(tree.base, tree.head)).toEqual([
+      { payload: { tree: { next: null }, retired: false }, shipped: true }
+    ])
+    const token = retiring({ token: z.intersection(z.string().min(1), z.string().max(10)) })
+    expect(firstPayload(token.base, token.head)).toEqual([
+      { payload: { token: 'a', retired: false }, shipped: true }
+    ])
+    const version = retiring({ version: z.enum(['v2', 'v1']) })
+    const released = {
+      m: z.object({ version: z.enum(['v1']), retired: z.boolean().optional() }).strict()
+    }
+    expect(firstPayload(version.base, version.head, [released])).toEqual([
+      { payload: { version: 'v1', retired: false }, shipped: true }
+    ])
+  })
+
+  it('probes head bounds and every undeclared scalar type', () => {
+    expect(
+      firstPayload(
+        { m: z.object({ v: z.number() }) },
+        { m: z.object({ v: z.xor([z.number(), z.number().min(2).max(3)]) }) }
+      )
+    ).toEqual([{ payload: { v: 2 }, shipped: true }])
+    const lenient = z.preprocess(
+      (v) => (typeof v === 'string' ? v : undefined),
+      z.string().optional()
+    )
+    expect(
+      firstPayload(
+        { m: z.object({ page: lenient.meta({ type: 'string' }) }) },
+        {
+          m: z.object({
+            page: z
+              .unknown()
+              .refine((v) => typeof v !== 'boolean', 'no booleans')
+              .optional()
+              .meta({ type: 'string' })
+          })
+        }
+      )
+    ).toEqual([{ payload: { page: true }, shipped: true }])
+  })
 })

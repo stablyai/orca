@@ -78,9 +78,22 @@ function numbersBeyond(headBound, baseBound, direction) {
   return candidates
 }
 
+// Returned by instanceOf when a value would re-enter a $ref already being built and no alternative stops it.
+const CYCLE = Symbol('cycle')
+
 /** The simplest value `schema` admits, built from the JSON Schema alone; the parser has the final word. */
 export function minimalInstance(schema, root, depth = 0) {
-  const node = deref(schema, root)
+  const value = instanceOf(schema, root, depth, new Set())
+  return value === CYCLE ? 'x' : value
+}
+
+function instanceOf(schema, root, depth, refs) {
+  const ref = schema?.$ref
+  if (ref !== undefined && refs.has(ref)) {
+    return CYCLE
+  }
+  const inside = ref === undefined ? refs : new Set(refs).add(ref)
+  const node = mergeAllOf(deref(schema, root), root)
   if (isAny(node) || depth > MAX_DEPTH) {
     return 'x'
   }
@@ -90,27 +103,73 @@ export function minimalInstance(schema, root, depth = 0) {
   }
   const branches = branchesOf(node)
   if (branches) {
-    const nonNull = branches.find((branch) => deref(branch, root)?.type !== 'null') ?? branches[0]
-    return minimalInstance(nonNull, root, depth + 1)
+    const isNull = (branch) => deref(branch, root)?.type === 'null'
+    for (const branch of [...branches.filter((b) => !isNull(b)), ...branches.filter(isNull)]) {
+      const value = instanceOf(branch, root, depth + 1, inside)
+      if (value !== CYCLE) {
+        return value
+      }
+    }
+    return CYCLE
   }
-  return valueOfType(node, preferredType(typeSet(node) ?? new Set(['object'])), root, depth)
+  return valueOfType(node, preferredType(typeSet(node) ?? new Set(['object'])), root, depth, inside)
 }
 
-function valueOfType(node, type, root, depth) {
+// An intersection's members folded into one schema, keeping the tighter bound where members both set one.
+function mergeAllOf(node, root) {
+  if (!node?.allOf) {
+    return node
+  }
+  const { allOf, ...rest } = node
+  return [rest, ...allOf.map((member) => mergeAllOf(deref(member, root), root))].reduce(
+    (merged, member) => {
+      if (!member || member === true) {
+        return merged
+      }
+      const out = { ...merged, ...member }
+      for (const key of ['minimum', 'minLength', 'minItems']) {
+        if (merged[key] !== undefined && member[key] !== undefined) {
+          out[key] = Math.max(merged[key], member[key])
+        }
+      }
+      for (const key of ['maximum', 'maxLength', 'maxItems']) {
+        if (merged[key] !== undefined && member[key] !== undefined) {
+          out[key] = Math.min(merged[key], member[key])
+        }
+      }
+      out.properties = { ...merged.properties, ...member.properties }
+      out.required = [...new Set([...(merged.required ?? []), ...(member.required ?? [])])]
+      return out
+    },
+    {}
+  )
+}
+
+function sampleOfType(node, type, root, depth) {
+  const value = valueOfType(node, type, root, depth, new Set())
+  return value === CYCLE ? 'x' : value
+}
+
+function valueOfType(node, type, root, depth, refs) {
   switch (type) {
     case 'object': {
       const object = {}
       for (const name of node.required ?? []) {
-        object[name] = minimalInstance(node.properties?.[name] ?? true, root, depth + 1)
+        const value = instanceOf(node.properties?.[name] ?? true, root, depth + 1, refs)
+        if (value === CYCLE) {
+          return CYCLE
+        }
+        object[name] = value
       }
       return object
     }
     case 'array': {
       const items = node.prefixItems ?? []
       const length = Math.max(node.minItems ?? 0, items.length)
-      return Array.from({ length }, (_, index) =>
-        minimalInstance(items[index] ?? node.items ?? true, root, depth + 1)
+      const array = Array.from({ length }, (_, index) =>
+        instanceOf(items[index] ?? node.items ?? true, root, depth + 1, refs)
       )
+      return array.includes(CYCLE) ? CYCLE : array
     }
     case 'string':
       return stringSamples(node)[0]
@@ -127,14 +186,14 @@ function valueOfType(node, type, root, depth) {
 
 // Values a finding claims base accepts and head rejects at the finding's site; the parsers pick the real one.
 function offendingValues(witness, schema, root) {
-  const node = deref(schema, root)
+  const node = mergeAllOf(deref(schema, root), root)
   const items = () => minimalInstance(node.items ?? true, root)
   switch (witness.kind) {
     case 'type':
       return [
         witness.type === 'number'
           ? numberIn(node, true) + 0.5
-          : valueOfType(node, witness.type, root, 0)
+          : sampleOfType(node, witness.type, root, 0)
       ]
     case 'value':
       return witness.values ?? [witness.value]
@@ -163,8 +222,11 @@ function offendingValues(witness, schema, root) {
   }
 }
 
-/** Whole params payloads realizing `witness`, most specific first; empty when none can be constructed. */
-export function buildWitnesses(baseSchema, witness) {
+/**
+ * Whole params payloads realizing `witness`, most specific first; empty when none can be constructed. Fields the
+ * witness does not touch start from `seed` when given (a value a release admits), else from base's minimal value.
+ */
+export function buildWitnesses(baseSchema, witness, seed) {
   const root = baseSchema ?? PARAMS_FREE_SCHEMA
   if (witness.steps.some((step) => step.opaque)) {
     return []
@@ -177,13 +239,13 @@ export function buildWitnesses(baseSchema, witness) {
     witness.kind === 'extraKey' || witness.kind === 'omit'
       ? [undefined]
       : offendingValues(witness, leafSchema, root)
-  return leaves.map((leaf) => placeWitness(root, witness, leaf))
+  return leaves.map((leaf) => placeWitness(root, witness, leaf, seed))
 }
 
 /** The first payload realizing `witness`, or undefined. */
 export const buildWitness = (baseSchema, witness) => buildWitnesses(baseSchema, witness)[0]
 
-function placeWitness(root, witness, leaf) {
+function placeWitness(root, witness, leaf, seed) {
   const place = (node, schema, index) => {
     if (index === witness.steps.length) {
       if (witness.kind === 'extraKey') {
@@ -212,7 +274,7 @@ function placeWitness(root, witness, leaf) {
     array[step.index] = place(array[step.index], step.schema, index + 1)
     return array
   }
-  return place(minimalInstance(root, root), root, 0)
+  return place(seed ?? minimalInstance(root, root), root, 0)
 }
 
 const isPlainObject = (value) =>
@@ -220,7 +282,7 @@ const isPlainObject = (value) =>
 
 /** Values worth sending at one site: each admitted constant, each bound, each variant, both booleans. */
 export function boundaryCandidates(schema, root, depth = 0) {
-  const node = deref(schema, root)
+  const node = mergeAllOf(deref(schema, root), root)
   if (isAny(node) || depth > MAX_DEPTH) {
     return ['x', 1, true, null]
   }
@@ -256,21 +318,20 @@ export function boundaryCandidates(schema, root, depth = 0) {
       out.push(false, true)
     } else if (type === 'array') {
       const item = minimalInstance(node.items ?? true, root, depth + 1)
-      out.push(valueOfType(node, 'array', root, depth))
+      out.push(sampleOfType(node, 'array', root, depth))
       out.push(Array.from({ length: node.maxItems ?? LARGE_ARRAY }, () => item))
     } else {
-      out.push(valueOfType(node, type, root, depth))
+      out.push(sampleOfType(node, type, root, depth))
     }
   }
-  // One value of a type the schema does not declare: lenient parsers (preprocess, catch) accept and drop it, and
-  // a later strict parser rejecting it is a break the schemas cannot show.
+  // Values of types the schema does not declare: lenient parsers (preprocess, catch) accept and drop them, and a
+  // later parser rejecting one is a break the schemas cannot show.
   const declared = (value) =>
     [...typeSet({ const: value })].some(
       (type) => types.has(type) || (type === 'integer' && types.has('number'))
     )
-  const foreign = types.size > 0 ? [1, 'x', true].find((value) => !declared(value)) : undefined
-  if (foreign !== undefined) {
-    out.push(foreign)
+  if (types.size > 0) {
+    out.push(...[1, 'x', true, null].filter((value) => !declared(value)))
   }
   return out
 }
@@ -355,7 +416,14 @@ export function judgeParamsCompatibility(base, head, releases = []) {
       confirmed.push({ ...found, shipped: shipped(found.method) })
       continue
     }
-    const payloads = buildWitnesses(base.schemas[found.method], found.witness)
+    // Siblings from base's minimal value may be ones no release sends, so also seed them from each release.
+    const seeds = releases
+      .map((release) => release.schemas[found.method])
+      .filter((schema) => schema && typeof schema === 'object')
+      .map((schema) => minimalInstance(schema, schema))
+    const payloads = [undefined, ...seeds].flatMap((seed) =>
+      buildWitnesses(base.schemas[found.method], found.witness, seed)
+    )
     const { witness: _recipe, ...report } = found
     if (payloads.length === 0) {
       unverified.push({ ...report, why: 'no counterexample can be built for this site' })
@@ -375,7 +443,13 @@ export function judgeParamsCompatibility(base, head, releases = []) {
     if (!(method in head.schemas) || failing.has(method)) {
       continue
     }
-    const verdict = strongest(method, boundaryPayloads(baseSchema))
+    // Head's own bounds find values head newly rejects inside base's range (an overlapping oneOf, a new gap).
+    const headSchema = head.schemas[method]
+    const probes = boundaryPayloads(baseSchema)
+    if (JSON.stringify(headSchema) !== JSON.stringify(baseSchema)) {
+      probes.push(...boundaryPayloads(headSchema))
+    }
+    const verdict = strongest(method, probes)
     if (!verdict.refused) {
       runtimeOnly.push({ method, ...verdict })
     }
