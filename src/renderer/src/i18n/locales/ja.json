@@ -34666,5 +34666,18 @@
     "detail": "インストール済みのファイルが、このウィンドウで実行中のビルドと一致しなくなりました。Orca を再起動するまで、一部のパネルやファイルを開けない場合があります。",
     "restart": "Orca を再起動",
     "later": "後で"
+  },
+  "sidebarPill": {
+    "avail": "Orca の更新",
+    "cliDone": "{{product}} を更新しました",
+    "cliMan": "{{product}} の更新",
+    "details": "詳細",
+    "dl": "ダウンロード中 {{p}}%",
+    "orcaFail": "Orca の更新に失敗",
+    "prep": "準備中…",
+    "prog": "更新中 {{c}}/{{n}}…",
+    "ready": "Orca の準備完了",
+    "readyTitle": "Orca v{{v}} の準備完了",
+    "restart": "再起動"
   }
 }
