@@ -1,3 +1,4 @@
+import type { MailboxWakeScheduler } from '../mailbox-wake-scheduler'
 import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 
@@ -62,6 +63,7 @@ export class StructuredMailBurstWait {
 
   constructor(
     private readonly deps: {
+      wakeScheduler: () => MailboxWakeScheduler | undefined
       /** A send would start a turn now; false when unreadable. */
       idle: (sessionId: string) => Promise<boolean>
       redrive: (mailboxHandle: string) => void
@@ -73,6 +75,10 @@ export class StructuredMailBurstWait {
   async holding(db: OrchestrationDb, mailboxHandle: string, sessionId: string): Promise<boolean> {
     const waiting = this.waiting.get(mailboxHandle)
     if (!waiting || waiting.fired) {
+      return false
+    }
+    if (this.deps.wakeScheduler()?.policyFor(mailboxHandle)) {
+      this.end(mailboxHandle)
       return false
     }
     const scan = scanUnread(db, mailboxHandle, waiting.through)
@@ -92,8 +98,16 @@ export class StructuredMailBurstWait {
     db: OrchestrationDb,
     mailboxHandle: string,
     sessionId: string,
-    batch: readonly CoalesceFields[]
+    batch: readonly MessageRow[]
   ): Promise<boolean> {
+    const scheduler = this.deps.wakeScheduler()
+    const policy = scheduler?.policyFor(mailboxHandle)
+    if (scheduler && policy) {
+      // Configured mail replaces the short FYI window, but only when a send starts a turn.
+      this.end(mailboxHandle)
+      const idle = await this.deps.idle(sessionId).catch(() => false)
+      return scheduler.holds(mailboxHandle, idle ? policy : undefined, batch)
+    }
     if (this.waiting.has(mailboxHandle) || !coalescesBeforeIdleStart(mailboxHandle, batch)) {
       this.end(mailboxHandle)
       return false

@@ -12,6 +12,10 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import {
+  mailboxWakeCallOptions,
+  mailboxWakePolicyFromFlags
+} from '../orchestration/mailbox-wake-options'
 import { callerChat } from '../automations/automation-caller-chat'
 import { formatBotChats, type BotChatsResult } from './bot-chats-format'
 import { formatBotAsks, type BotAsksResult } from './bot-asks-format'
@@ -86,12 +90,18 @@ export async function findBot(
 
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
   'bot new-chat': async ({ flags, client, json }) => {
+    const wakePolicy = mailboxWakePolicyFromFlags(flags)
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const result = await callBots<{ sessionId: string | null }>(client, 'bots.chat.reset', {
+    const params = {
       ...callerChat(),
-      ...(botId ? { botId } : {})
-    })
+      ...(botId ? { botId } : {}),
+      ...(wakePolicy ? { wakePolicy } : {})
+    }
+    type NewChat = { sessionId: string | null }
+    const result = wakePolicy
+      ? await client.call<NewChat>('bots.chat.reset', params, mailboxWakeCallOptions(params))
+      : await callBots<NewChat>(client, 'bots.chat.reset', params)
     printResult(result, json, () => 'Started a new Home Chat. The old one stays in history.')
   },
   'bot memory forget': async ({ flags, client, json }) => {

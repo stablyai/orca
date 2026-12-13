@@ -17,6 +17,8 @@ import { expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { SleptMailRecord } from './mail-wake-obligation'
+import { MailboxWakeScheduler } from '../mailbox-wake-scheduler'
+import { readRunMailboxWakePolicy } from '../../db/runs/run-mailbox-wake-policy'
 import { SleptMailboxWake } from './slept-mailbox-wake'
 
 /** The held workspaces the window ends up with after every notice it was sent. */
@@ -59,6 +61,109 @@ const mailNotifier = (
   terminalDriverChanged: vi.fn(),
   resumeSleepingAgents: resume,
   sleepingMailChanged: bell
+})
+
+it('does not prepare a sleeping coordinator before the eligible quorum', async () => {
+  const db = new OrchestrationDb(':memory:')
+  const run = db.createRun({
+    objective: 'Coordinate',
+    coordinatorHandle: 'term_sleeping',
+    coordinatorPaneKey: paneKey,
+    wakePolicy: { wakeEvery: 2, wakeDeadlineMs: 60_000 }
+  })
+  const mailbox = `run:${run.id}`
+  const prepare = vi.fn(async () => undefined)
+  const wake = vi.fn(async () => true)
+  const wakeScheduler: MailboxWakeScheduler = new MailboxWakeScheduler({
+    policyFor: () => readRunMailboxWakePolicy(db, run.id),
+    redrive: (handle) => delivery.request(handle)
+  })
+  const delivery = new SleptMailboxWake({
+    db: () => db,
+    record: () => record,
+    waiters: () => new Set([{ typeFilter: ['question'] }]),
+    prepare,
+    wake,
+    wakeScheduler
+  })
+  try {
+    db.insertMessage({ runId: run.id, from: 'a', to: mailbox, subject: 'first' })
+    db.insertMessage({
+      runId: run.id,
+      from: 'b',
+      to: mailbox,
+      subject: 'reserved',
+      type: 'question'
+    })
+    delivery.request(mailbox)
+    await settled()
+    expect(prepare).not.toHaveBeenCalled()
+    expect(wake).not.toHaveBeenCalled()
+    db.insertMessage({ runId: run.id, from: 'c', to: mailbox, subject: 'second' })
+    delivery.request(mailbox)
+    await settled()
+    expect(prepare).toHaveBeenCalledTimes(1)
+    expect(wake).toHaveBeenCalledTimes(1)
+  } finally {
+    wakeScheduler.clear()
+    db.close()
+  }
+})
+
+it('keeps an expired window released across sleeper preparation when a check took the first row', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const db = new OrchestrationDb(':memory:')
+  const run = db.createRun({
+    objective: 'Coordinate',
+    coordinatorHandle: 'term_sleeping',
+    coordinatorPaneKey: paneKey,
+    wakePolicy: { wakeEvery: 3, wakeDeadlineMs: 60_000 }
+  })
+  const mailbox = `run:${run.id}`
+  const prepare = vi.fn(async () => undefined)
+  const wake = vi.fn(async () => true)
+  const wakeScheduler: MailboxWakeScheduler = new MailboxWakeScheduler({
+    policyFor: () => readRunMailboxWakePolicy(db, run.id),
+    redrive: (handle) => delivery.request(handle)
+  })
+  const delivery = new SleptMailboxWake({
+    db: () => db,
+    record: () => record,
+    waiters: () => undefined,
+    prepare,
+    wake,
+    wakeScheduler
+  })
+  const post = (from: string) => {
+    const { id } = db.insertMessage({ runId: run.id, from, to: mailbox, subject: from })
+    db.db
+      .prepare('UPDATE messages SET created_at = ? WHERE id = ?')
+      .run(new Date().toISOString(), id)
+    delivery.request(mailbox)
+    return id
+  }
+  try {
+    const first = post('a')
+    await settled()
+    await vi.advanceTimersByTimeAsync(10_000)
+    post('b')
+    await settled()
+    await vi.advanceTimersByTimeAsync(10_000)
+    db.markAsRead([first], { kind: 'orca' })
+    delivery.request(mailbox)
+    await settled()
+    await vi.advanceTimersByTimeAsync(39_999)
+    expect(prepare).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await settled()
+    expect(wake).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(prepare).toHaveBeenCalledTimes(1)
+  } finally {
+    wakeScheduler.clear()
+    vi.useRealTimers()
+    db.close()
+  }
 })
 
 it('wakes only the automatic sleeper owed deliverable mail, coalesces it, and retries a failed wake on availability', async () => {

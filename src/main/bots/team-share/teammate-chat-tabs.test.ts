@@ -9,6 +9,7 @@ import {
   physicalReload,
   savedIds
 } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
+import { readBotMailboxWakePolicy } from '../../runtime/orchestration/db/bot-requests/bot-mailbox-wake-policy'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { showBotSessionTab } from '../bot-session-tab-show'
 import { ownerUntouchedBy } from './owner-untouched-by.test-support'
@@ -153,18 +154,22 @@ it('replaces a teammate’s Home Chat in their own list alone, the owner’s ope
   // The owner opened the teammate's Home Chat in his own tabs.
   await r.reveal('owner-desk', home)
   let reset = ''
+  const wakePolicy = { wakeEvery: 4, wakeDeadlineMs: 60_000 }
 
   await ownerUntouchedBy(
     r,
     async () => {
       reset = Opened.parse(
-        await r.call('mate-desk', 'bots.chat.reset', { botId: TEAMMATE.botId })
+        await r.call('mate-desk', 'bots.chat.reset', { botId: TEAMMATE.botId, wakePolicy })
       ).sessionId
     },
     { ends: true }
   )
 
   expect(reset).not.toBe(home)
+  const db = r.runtime.getOrchestrationDb()
+  expect(readBotMailboxWakePolicy(db, reset)).toEqual(wakePolicy)
+  expect(readBotMailboxWakePolicy(db, home)).toBeUndefined()
   expect(r.host.isSessionTabVisible(home)).toBe(true)
   expect(await r.hostChats()).toEqual([home])
   expect(r.mine().chats).not.toContain(home)

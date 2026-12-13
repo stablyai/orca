@@ -45,6 +45,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   private readonly startRetry: StructuredMailStartRetry
   private readonly admission: StructuredMailCardAdmission<TWaiter>
   private readonly burst = new StructuredMailBurstWait({
+    wakeScheduler: () => this.deps.wakeScheduler,
     idle: (sessionId) => this.deps.host.idle?.(sessionId) ?? Promise.resolve(false),
     redrive: (mailboxHandle) => this.deliverForHandle(mailboxHandle)
   })
@@ -286,6 +287,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
           continue
         }
         this.burst.end(mailboxHandle)
+        this.deps.wakeScheduler?.end(mailboxHandle)
         if (mailCustody.hasStructuredMailSends(db, mailboxHandle)) {
           // Cards still in the chat: their handover or deletion is read on this session's next edge.
           this.parking.park(mailboxHandle, target.sessionId, currentReservedTypes)

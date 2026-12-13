@@ -1,3 +1,5 @@
+import { MAX_TIMER_DELAY_MS } from '../../../../../shared/concurrency/timer-delay'
+import { MAX_MAILBOX_WAKE_EVERY } from '../../../../../shared/orchestration/mailbox/mailbox-wake-policy'
 import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 
 export function createCoreTablesSql(): string {
@@ -19,6 +21,19 @@ CREATE TABLE IF NOT EXISTS runs (
   created_at            TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at            TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- An opt-in policy belongs to the Run, not its coordinator. Older builds can still read runs.
+CREATE TABLE IF NOT EXISTS run_mailbox_wake_policy (
+  run_id       TEXT PRIMARY KEY NOT NULL,
+  every_count  INTEGER NOT NULL CHECK (every_count BETWEEN 2 AND ${MAX_MAILBOX_WAKE_EVERY}),
+  deadline_ms  INTEGER NOT NULL CHECK (deadline_ms BETWEEN 1000 AND ${MAX_TIMER_DELAY_MS})
+);
+
+CREATE TRIGGER IF NOT EXISTS trg_runs_forget_mailbox_wake_policy
+AFTER DELETE ON runs
+BEGIN
+  DELETE FROM run_mailbox_wake_policy WHERE run_id = OLD.id;
+END;
 
 CREATE TABLE IF NOT EXISTS messages (
   id            TEXT NOT NULL,

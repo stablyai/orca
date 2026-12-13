@@ -125,7 +125,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       reservedTypes: options.reservedTypes,
       excludeRunOwnedDirect: isOwnDirectMailbox
     })
-    if (unread.length === 0) {
+    if (this.deps.wakeScheduler?.holdsTerminal(mailboxHandle, unread)) {
       return
     }
     const newestSequence = unread.at(-1)?.sequence

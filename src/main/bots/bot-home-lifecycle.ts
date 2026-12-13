@@ -1,5 +1,6 @@
 // A person's Home Chat over its life: opened as it is while it belongs to the agent, else replaced by a
 // new one that takes over its queued messages and its Home name.
+import type { MailboxWakePolicy } from '../../shared/orchestration/mailbox/mailbox-wake-policy'
 import { randomUUID } from 'node:crypto'
 import { isBotAgent, type Bot } from '../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
@@ -17,6 +18,13 @@ import type { BotHomeSave } from './bot-controller-store'
 import { carryQueuedMessages } from './bot-chat-queued-carry'
 import type { BotChatDependencies, BotChatHost } from './bot-chat-session'
 import { botHomeRootOf, nameNewHome } from './bot-home-chat-name'
+
+export type CreateHomeChat = (
+  bot: Bot,
+  sessionId: string,
+  of: BotHomeOf,
+  wakePolicy?: MailboxWakePolicy
+) => Promise<void>
 
 function followedModeOf(mode: string | undefined): BotHomeSave['followedMode'] {
   return mode === 'picked' || isAgentChatPermissionChoice(mode) ? mode : undefined
@@ -50,7 +58,12 @@ export function botHomeLifecycle(
   >
 ) {
   /** Retired first, so a failure restores the old tab and leaves the agent pointing at its old Home. */
-  const replace = async (host: BotChatHost, bot: Bot, of: BotHomeOf): Promise<string> => {
+  const replace = async (
+    host: BotChatHost,
+    bot: Bot,
+    of: BotHomeOf,
+    wakePolicy?: MailboxWakePolicy
+  ): Promise<string> => {
     // A removed or declined teammate never gets a chat made for them.
     if (!botHomeOpenable(bot, of)) {
       throw new Error('bot_not_shared')
@@ -69,7 +82,7 @@ export function botHomeLifecycle(
     const sessionId = randomUUID()
     let saved: Bot
     try {
-      await deps.createChat(bot, sessionId, of)
+      await deps.createChat(bot, sessionId, of, wakePolicy)
       // Saved before anything else can fail, so the agent never loses a Home it made.
       saved = await deps.bots.setHome(bot.id, of, {
         sessionId,

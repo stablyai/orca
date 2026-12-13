@@ -14,6 +14,7 @@ const NO_RECORDS: Readonly<Record<string, SleptMailRecord>> = Object.freeze({})
 export abstract class RuntimeSleptMailboxWakes extends RuntimeSleptPaneResume {
   protected readonly mailWakeInvocations = new MailWakeInvocations()
   protected readonly sleptMailboxWake = new SleptMailboxWake({
+    wakeScheduler: this.mailboxWakeScheduler,
     db: () => this._orchestrationDb,
     record: (paneKey) => this.sleepingMailRecord(paneKey),
     handlePane: (mailbox) => this.sleptAgentPaneForHandle(mailbox)?.paneKey ?? null,

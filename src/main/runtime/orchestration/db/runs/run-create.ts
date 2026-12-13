@@ -1,3 +1,7 @@
+import {
+  MailboxWakePolicySchema,
+  type MailboxWakePolicy
+} from '../../../../../shared/orchestration/mailbox/mailbox-wake-policy'
 import type { RunRow } from '../orchestration-records'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -6,6 +10,7 @@ import { mailboxAddressOf } from '../../addressing/orchestration-caller-identity
 
 type RunCoordinatorParams = {
   objective: string
+  wakePolicy?: MailboxWakePolicy
   coordinatorHandle: string | null
   coordinatorPaneKey: string | null
   /** The coordinator's bare Orca session id when it is a structured session; see orca-session-address. */
@@ -50,6 +55,14 @@ export function insertRunRow(
       coordinator.paneKey,
       coordinator.orcaSessionId
     )
+  if (params.wakePolicy !== undefined) {
+    const { wakeEvery, wakeDeadlineMs } = MailboxWakePolicySchema.parse(params.wakePolicy)
+    this.db
+      .prepare(
+        'INSERT INTO run_mailbox_wake_policy (run_id, every_count, deadline_ms) VALUES (?, ?, ?)'
+      )
+      .run(id, wakeEvery, wakeDeadlineMs)
+  }
   const address = mailboxAddressOf(coordinator)
   if (address !== null) {
     this.rememberRunCoordinatorHandle(id, address)

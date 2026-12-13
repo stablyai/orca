@@ -6,6 +6,7 @@ import { assertCallerHandleMatchesEvidence, resolveOrchestrationCaller } from '.
 import { exposeRun } from './run-receipt'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { MailboxWakePolicy } from '../../../../../../shared/orchestration/mailbox/mailbox-wake-policy'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import { currentDispatchAssigneeRun } from '../messaging/recipient-routing'
 import {
@@ -33,10 +34,12 @@ export function createBoundRun(
   runtime: OrcaRuntimeService,
   caller: OrchestrationCallerIdentity,
   from: string,
-  objective: string
+  objective: string,
+  wakePolicy?: MailboxWakePolicy
 ): RunRow {
   const run = runtime.getOrchestrationDb().createRun({
     objective,
+    ...(wakePolicy ? { wakePolicy } : {}),
     coordinatorHandle: caller.terminalHandle,
     coordinatorPaneKey: caller.paneKey,
     coordinatorOrcaSessionId: caller.orcaSessionId
@@ -61,7 +64,11 @@ export const ORCHESTRATION_RUN_METHODS = [
         callerSession: orchestrationCaller,
         requireStablePane: true
       })
-      return { run: exposeRun(createBoundRun(runtime, caller, params.from, params.objective)) }
+      return {
+        run: exposeRun(
+          createBoundRun(runtime, caller, params.from, params.objective, params.wakePolicy)
+        )
+      }
     }
   }),
   defineOrchestrationMethod({

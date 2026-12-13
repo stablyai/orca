@@ -12,10 +12,18 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['orchestration', 'run-create'],
     summary: 'Create and bind a lightweight orchestration Run',
     usage:
-      'orca orchestration run-create --objective <text> [--from <handle>] [--retry-request <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'objective', 'from', 'retry-request'],
+      'orca orchestration run-create --objective <text> [--wake-every <n> [--wake-deadline <seconds>s]] [--from <handle>] [--retry-request <id>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'objective',
+      'from',
+      'wake-every',
+      'wake-deadline',
+      'retry-request'
+    ],
     identityFlagRoles: { from: 'caller' },
     notes: [
+      'Optional: --wake-every 2–50 batches routine mail until the count is met or the first arrival reaches --wake-deadline (default 60s). Urgent mail still wakes immediately.',
       'A Run is a namespace and home inbox. It never schedules or places workers. worker-start --spec creates one when none is bound; use run-create for Task graphs or a new goal.',
       '--retry-request is only for exact recovery after an unknown mutation result.'
     ]

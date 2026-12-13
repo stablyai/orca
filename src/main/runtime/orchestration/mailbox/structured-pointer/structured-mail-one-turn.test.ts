@@ -1,6 +1,8 @@
 // A chat's queued mail goes as one card per pass, against the real database: nothing lost, nothing
 // twice, oldest first, and mail that needs action never waits for the burst window.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MailboxWakeScheduler } from '../mailbox-wake-scheduler'
+import { readBotMailboxWakePolicy } from '../../db/bot-requests/bot-mailbox-wake-policy'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
@@ -144,11 +146,13 @@ function lane(
   owner: () => string = () => SESSION,
   options?: {
     mailbox?: string
+    wakeScheduler?: MailboxWakeScheduler
     conversationPlace?: (sessionId: string, from: AgentMessageSource) => ChatMailPlace | null
   }
 ) {
   const mailbox = options?.mailbox ?? MAILBOX
   return new OrchestrationStructuredMailboxPointerDelivery({
+    wakeScheduler: options?.wakeScheduler,
     ...(reportItem ? { reportItem } : {}),
     ...(options?.conversationPlace ? { conversationPlace: options.conversationPlace } : {}),
     getDb: () => db,
@@ -217,6 +221,89 @@ describe('structured mail: one turn per wake', () => {
   afterEach(() => {
     db.close()
     vi.useRealTimers()
+  })
+
+  function configured() {
+    db.recordBotConversationActsFor(
+      SESSION,
+      { actsFor: [] },
+      { wakeEvery: 3, wakeDeadlineMs: 60_000 }
+    )
+    const wakeScheduler: MailboxWakeScheduler = new MailboxWakeScheduler({
+      policyFor: (handle) =>
+        handle === MAILBOX ? readBotMailboxWakePolicy(db, SESSION) : undefined,
+      redrive: (handle) => delivery.deliverRestoredForHandle(handle)
+    })
+    const delivery = lane(db, chat, undefined, undefined, { wakeScheduler })
+    const post = (subject: string, type: MessageType = 'status') => {
+      const id = send(subject, type)
+      // SQLite's clock is real, the deadline clock above is virtual.
+      db.db
+        .prepare('UPDATE messages SET created_at = ? WHERE id = ?')
+        .run(new Date().toISOString(), id)
+      delivery.deliverForHandle(MAILBOX)
+      return id
+    }
+    return { delivery, post }
+  }
+
+  it('counts only pending bot mail and folds three routine arrivals into one idle turn', async () => {
+    const { post } = configured()
+    const a = post('first')
+    await drain(10_000)
+    const b = post('second')
+    await drain(10_000)
+    expect(chat.handed()).toEqual([])
+    const c = post('third')
+    await drain()
+    expect(chat.handed()).toEqual([[a, b, c]])
+    await drain(60_000)
+    expect(chat.handed()).toEqual([[a, b, c]])
+  })
+
+  it('keeps the first deadline even when a check reads just the first pending row', async () => {
+    const { delivery, post } = configured()
+    const a = post('first')
+    await drain(10_000)
+    const b = post('second')
+    await drain(10_000)
+    db.markAsRead([a], { kind: 'orca' })
+    delivery.deliverForHandle(MAILBOX)
+    await drain(39_999)
+    expect(chat.handed()).toEqual([])
+    await drain(1)
+    expect(chat.handed()).toEqual([[b]])
+  })
+
+  it('releases a pending batch when the timer expires despite a wall clock adjustment', async () => {
+    const { post } = configured()
+    const a = post('first')
+    await drain(10_000)
+    vi.setSystemTime(Date.now() - 5_000)
+    await drain(50_000)
+    expect(chat.handed()).toEqual([[a]])
+  })
+
+  it('reselects at expiry and does not send a consumed batch or hold a working chat', async () => {
+    const { post } = configured()
+    const a = post('first')
+    await drain(10_000)
+    db.markAsRead([a], { kind: 'orca' })
+    await drain(50_000)
+    expect(chat.handed()).toEqual([])
+    chat.idle = false
+    const b = post('second')
+    await drain()
+    expect(chat.handed()).toEqual([[b]])
+  })
+
+  it('an urgent question releases the pending batch immediately in order', async () => {
+    const { post } = configured()
+    const a = post('first')
+    await drain(10_000)
+    const b = post('question', 'question')
+    await drain()
+    expect(chat.handed()).toEqual([[a, b]])
   })
 
   it('folds a burst into one card, oldest first, and every message is read once', async () => {
