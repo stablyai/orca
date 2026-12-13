@@ -156,6 +156,20 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   await split.getByRole('button', { name: 'Reset chat sizes' }).click()
   await expect.poll(() => bounds(0)).toEqual(initial)
 
+  for (const cancel of ['blur', 'Escape']) {
+    await page.mouse.move(seam.x + 3, seam.y + seam.height / 4)
+    await page.mouse.down()
+    await page.mouse.move(seam.x + 43, seam.y + seam.height / 4, { steps: 3 })
+    await expect(column).toHaveClass(/is-dragging/)
+    await (cancel === 'blur'
+      ? page.evaluate(() => window.dispatchEvent(new Event('blur')))
+      : page.keyboard.press('Escape'))
+    await expect(column).not.toHaveClass(/is-dragging/)
+    await expect.poll(() => bounds(0)).toEqual(initial)
+    await page.mouse.up()
+    await expect(column).toHaveAttribute('aria-valuenow', '50')
+  }
+
   await editor(2).click()
   await expect(row(2)).toHaveAttribute('aria-current', 'page')
   await split

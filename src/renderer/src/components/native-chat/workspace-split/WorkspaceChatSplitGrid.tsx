@@ -1,4 +1,5 @@
-import { useState, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { acquireWebviewsDragPassthrough } from '@/components/browser-pane/host-guest/drag/webview-drag-passthrough'
 import { PanelDragHandleBand } from '@/components/pane-resize/PaneSplitResizeHandle'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -36,6 +37,12 @@ export function WorkspaceChatSplitGrid({
 }) {
   const t = useTranslate()
   const [drag, setDrag] = useState<Drag | null>(null)
+  const releaseDrag = useRef<(() => void) | null>(null)
+  const stopDrag = useCallback(() => {
+    releaseDrag.current?.()
+    setDrag(null)
+  }, [])
+  useEffect(() => () => releaseDrag.current?.(), [])
   const count = split.panes.length
   const columns =
     split.layout === 'horizontal'
@@ -104,33 +111,71 @@ export function WorkspaceChatSplitGrid({
               : { position: 'absolute', gridRow: `${index} / span 1`, insetInline: 0, bottom: -1 }
           }
           onPointerDown={(event) => {
-            if (drag || event.button !== 0 || !event.isPrimary) {
+            if (releaseDrag.current || event.button !== 0 || !event.isPrimary) {
               return
             }
             event.preventDefault()
-            event.currentTarget.setPointerCapture(event.pointerId)
-            const rect = event.currentTarget.getBoundingClientRect()
+            const handle = event.currentTarget
+            const pointerId = event.pointerId
+            handle.setPointerCapture(pointerId)
+            const releaseGuests = acquireWebviewsDragPassthrough()
+            const cancelOnEscape = (key: KeyboardEvent) => {
+              if (key.key === 'Escape') {
+                key.preventDefault()
+                key.stopPropagation()
+                stopDrag()
+              }
+            }
+            const cancelWhenHidden = () => {
+              if (document.visibilityState === 'hidden') {
+                stopDrag()
+              }
+            }
+            const cleanup = () => {
+              releaseDrag.current = null
+              releaseGuests()
+              window.removeEventListener('blur', stopDrag)
+              window.removeEventListener('keydown', cancelOnEscape, true)
+              document.removeEventListener('visibilitychange', cancelWhenHidden)
+              try {
+                if (handle.hasPointerCapture(pointerId)) {
+                  handle.releasePointerCapture(pointerId)
+                }
+              } catch {
+                // Chromium can drop capture before the unmount cleanup runs.
+              }
+            }
+            window.addEventListener('blur', stopDrag)
+            window.addEventListener('keydown', cancelOnEscape, true)
+            document.addEventListener('visibilitychange', cancelWhenHidden)
+            releaseDrag.current = cleanup
+            const rect = handle.getBoundingClientRect()
             const offset = column ? event.clientX - rect.left : event.clientY - rect.top
             setDrag({ pointerId: event.pointerId, axis, index, position, offset })
           }}
           onPointerMove={(event) => {
             if (active && event.pointerId === drag.pointerId) {
-              setDrag(
-                event.buttons === 0
-                  ? null
-                  : { ...drag, position: pointerPosition(event, drag.offset) }
-              )
+              if (event.buttons === 0) {
+                stopDrag()
+              } else {
+                setDrag({ ...drag, position: pointerPosition(event, drag.offset) })
+              }
             }
           }}
           onPointerUp={(event) => {
             if (active && event.pointerId === drag.pointerId) {
               commit(pointerPosition(event, drag.offset))
-              setDrag(null)
+              stopDrag()
+            }
+          }}
+          onPointerCancel={(event) => {
+            if (active && event.pointerId === drag.pointerId) {
+              stopDrag()
             }
           }}
           onLostPointerCapture={(event) => {
             if (active && event.pointerId === drag.pointerId) {
-              setDrag(null)
+              stopDrag()
             }
           }}
           onKeyDown={(event) => {
