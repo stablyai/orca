@@ -188,6 +188,21 @@ describe('custom memory upkeep schedule time', () => {
       expect(tidyUpOwed(weeklyMoved, afterMorningRun, at(21, 13, 0) + offset)).toBe(false)
       expect(tidyUpOwed(weeklyMoved, afterMorningRun, at(25, 13, 0) + offset)).toBe(false)
       expect(tidyUpOwed(weeklyMoved, afterMorningRun, at(26, 13, 0) + offset)).toBe(true)
+
+      // No run today: set 9:30 PM (last ran yesterday), at 8:00 PM move to 6:00 PM -> owed now.
+      vi.setSystemTime(at(19, 12, 0))
+      const eveningBot = applyBotUpdates(BASE_BOT, { tidyUp: { at: '21:30' } })
+      const ranYesterday = at(19, 21, 45)
+      const afterYesterdayRun = {
+        runs: [
+          { sessionId: 's-yesterday', startedAt: ranYesterday, endedAt: ranYesterday + 30_000 }
+        ],
+        through: ranYesterday
+      }
+      vi.setSystemTime(at(20, 20, 0))
+      const movedToSixPm = applyBotUpdates(eveningBot, { tidyUp: { at: '18:00' } })
+      expect(tidyUpOwed(movedToSixPm, afterYesterdayRun, at(20, 20, 1))).toBe(true)
+      expect(tidyUpOwed(movedToSixPm, { runs: [] }, at(20, 20, 1))).toBe(true)
     } finally {
       vi.useRealTimers()
     }
