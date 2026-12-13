@@ -28,6 +28,7 @@ import {
   agentCliUpdateHostKey,
   agentCliCheckScopeKey,
   applyAgentCliCheckAnswer,
+  applyAgentCliRunAnswer,
   FULL_CHECK_SCOPE,
   setScopedEntry
 } from './agent-cli-update-check-scope'
@@ -83,10 +84,17 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   store
 ) => {
   const disabled = () => selectAgentCliMode(get()) === 'off'
-  const writeHost = (key: string, write: (host: AgentCliUpdateHost) => AgentCliUpdateHost) =>
+  const writeHost = (
+    key: string,
+    write: (host: AgentCliUpdateHost) => AgentCliUpdateHost,
+    settling?: AgentCliUpdateAgent
+  ) =>
     set((state) => {
       // A run result from a removed host must not list it again.
-      if (state.removedRuntimeEnvironmentIds.has(key) || disabled()) {
+      if (
+        state.removedRuntimeEnvironmentIds.has(key) ||
+        (disabled() && !(settling && state.agentCliUpdates.get(key)?.runs[settling]))
+      ) {
         return state
       }
       const next = new Map(state.agentCliUpdates)
@@ -108,24 +116,15 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   const settleRun = (
     key: string,
     agent: AgentCliUpdateAgent,
-    result: AgentCliUpdateRunResult
+    result: AgentCliUpdateRunResult | null
   ): AgentCliUpdateRun | null => {
-    const failed = agentCliUpdateRunAfter(result, Date.now())
-    if (failed) {
-      writeRun(key, agent, failed)
-      return failed
-    }
-    writeHost(key, (host) => {
-      const runs = { ...host.runs }
-      delete runs[agent]
-      return {
-        updates: host.updates.filter((update) => update.agent !== agent),
-        ...(host.channelLags?.length ? { channelLags: host.channelLags } : {}),
-        runs,
-        updated: { ...host.updated, [agent]: true }
-      }
-    })
-    return null
+    const failed = result && agentCliUpdateRunAfter(result, Date.now())
+    writeHost(
+      key,
+      (host) => applyAgentCliRunAnswer(host, agent, failed, result?.ok === true),
+      agent
+    )
+    return failed
   }
   const hostAnswers = (target: RuntimeClientTarget): boolean =>
     target.kind === 'local' ||

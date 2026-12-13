@@ -5,6 +5,8 @@ import type {
   OrcaProfileListState
 } from '../../../shared/orca-profiles/orca-profiles'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
+import { getOrcaProfileIndexPath } from '../profile-storage-paths'
+import { hasPendingAgentCliLock } from '../cloud-auth/profile-agent-cli-lock'
 import { loadOrCreateProfileIndex } from '../profile-index-store'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import {
@@ -65,10 +67,10 @@ function relink(
   owner: SessionOwnerState,
   profileId: string,
   userDataPath: string,
-  cloud: OrcaProfileCloudSummary,
+  cloud: OrcaProfileCloudSummary | undefined,
   capabilities: OrcaCloudCapabilities
 ): OrcaProfileListState {
-  const orgChanged = !isSameOrgAsLink(profileId, userDataPath, cloud)
+  const orgChanged = cloud && !isSameOrgAsLink(profileId, userDataPath, cloud)
   const list = linkOrcaProfileToCloud(profileId, cloud, userDataPath, capabilities)
   if (orgChanged) {
     owner.linkVersion++
@@ -168,6 +170,13 @@ export function signOutRevokedCloudSession(
   if (current.status === 'unreadable') {
     return false
   }
+  if (hasPendingAgentCliLock(getOrcaProfileIndexPath(userDataPath), profileId)) {
+    try {
+      linkOrcaProfileToCloud(profileId, undefined, userDataPath)
+    } catch {
+      // Keep the in-memory lock even when the index is still unwritable.
+    }
+  }
   signOutCloudSession(profileId, userDataPath)
   return true
 }
@@ -263,10 +272,7 @@ function commitServerReply(
     capabilities: reply.capabilities
   })
   owner.committed = ticket.sequence
-  if (reply.cloud) {
-    return relink(owner, profileId, userDataPath, reply.cloud, reply.capabilities)
-  }
-  return linkOrcaProfileToCloud(profileId, undefined, userDataPath, reply.capabilities)
+  return relink(owner, profileId, userDataPath, reply.cloud, reply.capabilities)
 }
 
 /** Leave tokens untouched; an already-selected org still counts as committed. */

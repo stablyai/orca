@@ -6,6 +6,7 @@ import {
 } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
   captureAgentCliPolicy,
+  checkTeamPolicyExpiry,
   getActiveAgentCliPolicy,
   initializeActiveTeamProfile,
   isActiveCloudFlagOn,
@@ -171,6 +172,11 @@ it('fences a rapid policy reversal synchronously but keeps an unchanged fresh re
   apply('off')
   apply('auto')
   expect(captureAgentCliPolicy().policyGeneration).toBe(start.policyGeneration + 2)
+  vi.setSystemTime(1_810_001)
+  checkTeamPolicyExpiry()
+  expect(getActiveAgentCliPolicy()).toBe('pending')
+  checkTeamPolicyExpiry()
+  expect(captureAgentCliPolicy().policyGeneration).toBe(start.policyGeneration + 3)
   observeActiveTeamSession('/scope', profile.id, undefined)
   expect(getActiveAgentCliPolicy()).toBe('pending')
   observeActiveTeamProfile('/scope', createDefaultLocalOrcaProfile(1))

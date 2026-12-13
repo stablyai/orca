@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import { nativeTheme } from 'electron'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -74,3 +75,19 @@ it.each(['auto', 'off', 'remind', 'pending'] as const)(
     expect(store.getSettings()).toBe(before)
   }
 )
+
+it('refuses a queued combined save without applying the theme or blocking later writes', async () => {
+  const store = createStore()
+  const previous = nativeTheme.themeSource
+  const policy = vi
+    .spyOn(active, 'getActiveAgentCliPolicy')
+    .mockReturnValueOnce('member')
+    .mockReturnValue('off')
+  await expect(
+    handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'auto', theme: 'dark' })
+  ).rejects.toThrow('managed')
+  expect(nativeTheme.themeSource).toBe(previous)
+  policy.mockReturnValue('member')
+  await handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'remind' })
+  expect(store.getSettings().agentCliUpdateMode).toBe('remind')
+})

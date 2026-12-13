@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -63,6 +63,7 @@ import {
 } from './profile-cloud-session-owner'
 import { readFreshOrcaCloudSession } from './profile-cloud-session-refresh'
 import { saveOrcaCloudSession } from './profile-cloud-session-store'
+import { getOrcaProfileIndexPath } from '../profile-storage-paths'
 import { ensureActiveOrcaProfile } from '../profile-index-store'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: revoke is mocked; nothing reads an endpoint.
@@ -143,6 +144,43 @@ describe('commitExchangedCloudSession', () => {
     vi.unstubAllGlobals()
     rmSync(userDataPath, { recursive: true, force: true })
   })
+
+  it.each([true, false])(
+    'retains a failed lock write on revocation (disk restored: %s)',
+    (restored) => {
+      const apply = (agentCliUpdateMode: 'member' | 'off') =>
+        commitCloudSessionCapabilities(
+          profileId,
+          userDataPath,
+          takeCloudSessionTicket(profileId, userDataPath),
+          {
+            capabilities: {
+              flags: { team_settings: true },
+              refreshedAt: 1,
+              receivedAt: 10000,
+              refreshedAtSource: 'server',
+              teamPolicy: { orgIds: ['o'], agentCliUpdateMode }
+            }
+          }
+        )
+      apply('member')
+      const tmp = `${getOrcaProfileIndexPath(userDataPath)}.tmp`
+      mkdirSync(tmp)
+      expect(() => apply('off')).toThrow()
+      if (restored) {
+        rmSync(tmp, { recursive: true })
+      }
+      signOutRevokedCloudSession(
+        profileId,
+        userDataPath,
+        sessionFromExchange(exchangeFor('user-a', 'a-token'))
+      )
+      expect(storedRefreshToken()).toBeNull()
+      expect(ensureActiveOrcaProfile(userDataPath).profile.cloud?.lastAgentCliLock?.mode).toBe(
+        'off'
+      )
+    }
+  )
 
   it.each(['not_governed', 'member', 'auto', 'off'] as const)(
     'remembers %s across revoked session cleanup and index reload',

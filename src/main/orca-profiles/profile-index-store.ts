@@ -1,3 +1,7 @@
+import {
+  restoreAgentCliLocks,
+  clearPendingAgentCliLocks
+} from './cloud-auth/profile-agent-cli-lock'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
@@ -44,25 +48,6 @@ export type ActiveOrcaProfileState = {
 function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
   try {
     const index = normalizeProfileIndex(JSON.parse(readFileSync(indexPath, 'utf-8')))
-    for (const profile of index?.profiles ?? []) {
-      const cloud = profile.cloud
-      const lock = cloud?.lastAgentCliLock
-      if (
-        cloud &&
-        lock !== undefined &&
-        (!lock ||
-          lock.profileId !== profile.id ||
-          typeof cloud.userId !== 'string' ||
-          !cloud.userId ||
-          lock.userId !== cloud.userId ||
-          typeof cloud.cloudProfileId !== 'string' ||
-          !cloud.cloudProfileId ||
-          lock.cloudProfileId !== cloud.cloudProfileId ||
-          !['member', 'not_governed', 'unknown', 'off', 'remind', 'auto'].includes(lock.mode))
-      ) {
-        delete cloud.lastAgentCliLock
-      }
-    }
     return index
   } catch {
     return null
@@ -100,6 +85,7 @@ export function readProfileIndex(indexPath: string): OrcaProfileIndex | null {
   }
   // Recover from backup rather than orphan other profiles by resetting a corrupt index.
   const index = readProfileIndexFile(indexPath) ?? readProfileIndexFile(`${indexPath}.bak`)
+  restoreAgentCliLocks(indexPath, index)
   if (ownedState && index) {
     ownedState.index = index
   }
@@ -129,6 +115,7 @@ export function writeProfileIndex(indexPath: string, index: OrcaProfileIndex): v
   writeFileSync(tmpPath, JSON.stringify(index, null, 2), 'utf-8')
   fsyncFileSync(tmpPath)
   renameSync(tmpPath, indexPath)
+  clearPendingAgentCliLocks(indexPath)
   if (ownedState) {
     ownedState.index = index
   }

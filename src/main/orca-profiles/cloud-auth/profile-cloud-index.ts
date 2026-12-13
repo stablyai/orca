@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/orca-profiles/orca-profiles'
 import { sanitizeProfileName } from '../profile-index-schema'
 import { loadOrCreateProfileIndex, writeProfileIndex } from '../profile-index-store'
+import { retainAgentCliLock, hasPendingAgentCliLock } from './profile-agent-cli-lock'
 import { getOrcaProfileDirectory, getOrcaProfileIndexPath } from '../profile-storage-paths'
 import {
   artifactCloudCleanupNeedsCommit,
@@ -136,7 +137,12 @@ export function linkOrcaProfileToCloud(
     return index
   }
   const linked = withAgentCliLock(profileId, target, caps, existing)
-  if (!cloud && linked.lastAgentCliLock?.mode === existing?.lastAgentCliLock?.mode) {
+  const indexPath = getOrcaProfileIndexPath(userDataPath)
+  if (
+    !cloud &&
+    linked.lastAgentCliLock?.mode === existing?.lastAgentCliLock?.mode &&
+    !hasPendingAgentCliLock(indexPath, profileId)
+  ) {
     return index
   }
   let cleanup = false
@@ -158,7 +164,19 @@ export function linkOrcaProfileToCloud(
     ? toCloudLinkedProfile(current, linked, Date.now())
     : { ...current, cloud: linked }
   const profiles = index.profiles.map((profile) => (profile === current ? updated : profile))
-  writeProfileIndex(getOrcaProfileIndexPath(userDataPath), { ...index, profiles })
+  try {
+    writeProfileIndex(indexPath, { ...index, profiles })
+  } catch (error) {
+    if (linked.lastAgentCliLock) {
+      retainAgentCliLock(
+        indexPath,
+        current,
+        linked.lastAgentCliLock,
+        profileId === index.activeProfileId
+      )
+    }
+    throw error
+  }
   if (cleanup) {
     commitArtifactCloudCleanup(profileId, userDataPath, cloud)
     completeArtifactCloudCleanupIfCommitted(profileId, userDataPath, cloud)

@@ -168,6 +168,10 @@ describe('useLocalAgentCliUpdateCheck', () => {
     const release = { agent: 'claude', targetVersion: '2.0.0' } as const
     act(() => publish({ ...release, status: 'running' }))
     expect(run()?.phase).toBe('running')
+    act(() => publish({ agent: 'claude', status: 'idle' }))
+    expect(run()).toBeUndefined()
+    expect(useAppStore.getState().agentCliUpdates.get('')?.updated?.claude).toBeUndefined()
+    act(() => publish({ ...release, status: 'running' }))
     act(() => publish({ ...release, status: 'failed', detail: 'Update failed' }))
     expect(run()).toMatchObject({ phase: 'failed', output: 'Update failed' })
     act(() => publish({ ...release, status: 'succeeded' }))

@@ -21,6 +21,7 @@ export function agentCliAutoUpdate(this: OrcaRuntimeService): Service {
   if (existing) {
     return existing
   }
+  let disposed = false
   let recovered = false
   const ready = this.structuredAgentSessionLaunchContinuation.continued.then(async (outcome) => {
     await outcome.goneCut
@@ -31,15 +32,23 @@ export function agentCliAutoUpdate(this: OrcaRuntimeService): Service {
   const load = async () => {
     const { createAgentCliAutoUpdate } =
       await import('../../agent-cli-update/agent-cli-auto-update')
+    if (disposed) {
+      throw new Error('Agent CLI updater disposed')
+    }
     return createAgentCliAutoUpdate(this.requireStore(), busy, (state) => service.changed?.(state))
   }
   let runner: Promise<Runner> | undefined
   const service: Service = {
     dispose: () => {
-      void runner?.then((value) => value.dispose())
+      disposed = true
+      void runner?.then(
+        (value) => value.dispose(),
+        () => {}
+      )
     },
     ready,
-    get: () => (runner ??= load())
+    get: () =>
+      disposed ? Promise.reject(new Error('Agent CLI updater disposed')) : (runner ??= load())
   }
   services.set(this, service)
   return service

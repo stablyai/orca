@@ -5,6 +5,7 @@ import {
   type OrcaCloudSignInProgress
 } from '../../../shared/orca-profiles/orca-profiles'
 import {
+  getActiveAgentCliPolicy,
   getActiveManagedAuthGate,
   getActiveManagedOfflineGraceExpiryAt,
   getActiveTeamCapabilities,
@@ -35,6 +36,7 @@ export function broadcastTeamPolicyChanges(): void {
     const team = getActiveTeamCapabilities()
     const gate = getActiveManagedAuthGate()
     return JSON.stringify([
+      getActiveAgentCliPolicy(),
       team?.teamPolicy,
       team?.flags,
       team?.receivedAt,

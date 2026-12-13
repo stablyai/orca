@@ -60,14 +60,14 @@ export async function handleSettingsSet(
   const changesCli =
     'agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs
   const fence = captureAgentCliPolicy()
-  const allowCliWrite = () => {
-    if (fence !== captureAgentCliPolicy() || getActiveAgentCliPolicy() !== 'member') {
-      throw new Error('Agent CLI updates are managed by your team')
-    }
-    return true
-  }
+  const allowCliWrite = () =>
+    fence === captureAgentCliPolicy() && getActiveAgentCliPolicy() === 'member'
+  const managedError = 'Agent CLI updates are managed by your team'
+  let refused = false
   if (changesCli) {
-    allowCliWrite()
+    if (!allowCliWrite()) {
+      throw new Error(managedError)
+    }
     Object.assign(
       sanitizedArgs,
       agentCliUpdateSettingsForMode(resolveAgentCliUpdateMode(sanitizedArgs))
@@ -148,9 +148,6 @@ export async function handleSettingsSet(
       args.mobilePairingCustomAddresses
     )
   }
-  if (args.theme) {
-    nativeTheme.themeSource = args.theme
-  }
   if (sanitizedArgs.browserPasswordsFillRequiresReauth === false) {
     const { confirmBrowserPasswordOwner } =
       await import('../../browser-passwords/browser-password-reauth')
@@ -167,7 +164,14 @@ export async function handleSettingsSet(
   const before = store.getSettings()
   const updateOptions = {
     notifyListeners: true,
-    ...(changesCli ? { shouldUpdate: allowCliWrite } : {}),
+    ...(changesCli
+      ? {
+          shouldUpdate: () => {
+            refused = !allowCliWrite()
+            return !refused
+          }
+        }
+      : {}),
     originWebContentsId: event.sender.id
   }
   const result =
@@ -176,6 +180,12 @@ export async function handleSettingsSet(
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
       ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
       : store.updateSettings(sanitizedArgs, updateOptions)
+  if (refused) {
+    throw new Error(managedError)
+  }
+  if (args.theme) {
+    nativeTheme.themeSource = args.theme
+  }
   // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.
   await applySettingsUpdateSideEffects({
     store,

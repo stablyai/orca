@@ -110,7 +110,15 @@ function authorization() {
   ].join(':')
 }
 
+let publishedAuthorization = ''
+export function checkTeamPolicyExpiry(): void {
+  if (publishedAuthorization !== authorization()) {
+    publishChange(publishedAuthorization)
+  }
+}
+
 function publishChange(previous: string, reset = false) {
+  publishedAuthorization = authorization()
   const cloud = active?.profile.cloud
   const cloudIdentity = JSON.stringify([
     active?.root,
@@ -118,7 +126,7 @@ function publishChange(previous: string, reset = false) {
     cloud?.userId,
     cloud?.cloudProfileId
   ])
-  if (reset || cloudIdentity !== fence.cloudIdentity || previous !== authorization()) {
+  if (reset || cloudIdentity !== fence.cloudIdentity || previous !== publishedAuthorization) {
     fence = { cloudIdentity, policyGeneration: fence.policyGeneration + 1 }
   }
   notify()
