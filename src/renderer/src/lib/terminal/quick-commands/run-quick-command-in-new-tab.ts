@@ -3,6 +3,8 @@ import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/laun
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { applyShellCommandWrapper } from '../../../../../shared/shell-command-wrapper'
 import {
   flattenTerminalQuickCommand,
   isTerminalAgentQuickCommand,
@@ -93,9 +95,14 @@ export function runQuickCommandInNewTab({
     return null
   }
   const store = useAppStore.getState()
+  const startupCommand = flattenTerminalQuickCommand(command).command
+  // Why: the window-owned path starts this pending command directly; main-owned tabs wrap at the runtime spawn boundary.
+  const launchCommand = ORCA_LAYOUT_OWNER_IS_MAIN
+    ? startupCommand
+    : applyShellCommandWrapper(store.settings?.shellCommandWrapper, startupCommand)
   const tab = store.createTab(worktreeId, targetGroupId, undefined, {
     quickCommandLabel: command.label,
-    pendingStartup: { command: flattenTerminalQuickCommand(command).command }
+    pendingStartup: { command: launchCommand }
   })
 
   // Switch to terminal view like the + button; otherwise an editor keeps the new tab invisible.
