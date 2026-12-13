@@ -366,6 +366,7 @@ describe('runAgentCliUpdate', () => {
 
   it('filters atLatest by eligible agents so an older full check cannot clear a superseded agent failed run', async () => {
     callRuntimeRpc.mockReset()
+    vi.useFakeTimers({ toFake: ['Date'] })
     let settleFull!: (value: unknown) => void
     callRuntimeRpc
       .mockImplementationOnce(() => new Promise((r) => (settleFull = r)))
@@ -381,6 +382,8 @@ describe('runAgentCliUpdate', () => {
       ])
     })
     const oldFull = store.getState().checkAgentCliUpdates(target)
+    // Past the open interval, so the picker asks on its own while the full check is still out.
+    vi.setSystemTime(Date.now() + 11_000)
     await store
       .getState()
       .checkAgentCliUpdatesOnOpen(target, { agents: ['claude'], refreshModelList: true })
