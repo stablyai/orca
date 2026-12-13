@@ -87,8 +87,9 @@ function GroupChats({ group, offline }: { group: BotGroup; offline: boolean }): 
       onValueChange={(roomId) =>
         void openBotGroup(group, roomId === group.id ? undefined : roomId).catch(
           (error: unknown) => {
-            if (!(error instanceof BotGroupRoomUnavailableError && error.userNotified)) {
-              toast.error(botErrorMessage(error))
+            const unavailable = error instanceof BotGroupRoomUnavailableError ? error : null
+            if (!unavailable?.userNotified) {
+              toast.error(unavailable?.message ?? botErrorMessage(error))
             }
           }
         )
