@@ -9,7 +9,8 @@ import {
   runtimeHostMarkState,
   type RuntimeHostMarkState
 } from '@/runtime/hosts/connections/runtime-host-mark-state'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKeys2When } from '@/store/use-app-store-keys'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import type { WslHostConnectionState } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
@@ -19,7 +20,7 @@ import {
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 
 /** The mark's state: `disconnected` is the card's own verdict; #54432 splits off a never-dialed host. */
-function useRuntimeHostMarkState(
+export function useRuntimeHostMarkState(
   environmentId: string | null,
   disconnected: boolean
 ): RuntimeHostMarkState {
@@ -28,20 +29,23 @@ function useRuntimeHostMarkState(
     isNeverAskedRuntimeHostEntry
   )
   // WSL hosts only: SSH and paired servers keep their marks. Undefined: not on a WSL host.
-  const wslState = useAppStore((s): WslHostConnectionState | 'none' | undefined => {
-    const environment =
-      disconnected && environmentId
-        ? s.runtimeEnvironments.find((entry) => entry.id === environmentId)
+  const wslState = useAppStoreKeys2When(
+    Boolean(environmentId),
+    'runtimeEnvironments',
+    'wslHostStatuses',
+    (runtimeEnvironments, wslHostStatuses): WslHostConnectionState | 'none' | undefined => {
+      // Keyed lookup; the WSL gate keeps a host whose WSL link is hidden by a conflict on its own mark.
+      const environment = environmentId
+        ? runtimeEnvironmentById(runtimeEnvironments, environmentId)
         : undefined
-    return environment && isWslHostRuntimeEnvironment(environment)
-      ? (s.wslHostStatuses[environment.id]?.state ?? 'none')
-      : undefined
-  })
-  if (!disconnected) {
-    return 'connected'
-  }
+      return environment && isWslHostRuntimeEnvironment(environment)
+        ? (wslHostStatuses[environment.id]?.state ?? 'none')
+        : undefined
+    },
+    undefined
+  )
   return runtimeHostMarkState(
-    'disconnected',
+    disconnected ? 'disconnected' : 'connected',
     neverAsked,
     wslState === undefined ? null : { state: wslState === 'none' ? undefined : wslState }
   )

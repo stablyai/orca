@@ -209,7 +209,7 @@ export function TeamSharePeopleList({
   className?: string
 }): React.JSX.Element {
   return (
-    <ul className={className}>
+    <ul data-inset-row={useContext(TeamShareRowsInset) ? '' : undefined} className={className}>
       {owner ? <TeamShareOwnerRow owner={owner} /> : null}
       {people.map((person) => (
         <TeamSharePersonRow

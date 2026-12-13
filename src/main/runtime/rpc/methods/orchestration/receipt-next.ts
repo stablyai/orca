@@ -128,12 +128,20 @@ async function awaitsWorkerReports(runtime: OrcaRuntimeService, runId: string): 
     console.warn(`[orchestration] worker report wait read for ${runId} failed:`, error)
     return false
   }
-  for (const rows of slices) {
-    const fleet = await projectWorkerListFleet(runtime, rows, {
-      limit: rows.length,
-      completeProjection: true
-    })
-    workers.push(...fleet.workers)
+  // Projection reads attention off main too; a failed or late read drops the hint, not the check.
+  const deadline = AbortSignal.timeout(WORKER_REPORT_WAIT_READ_DEADLINE_MS)
+  try {
+    for (const rows of slices) {
+      const fleet = await projectWorkerListFleet(runtime, rows, {
+        limit: rows.length,
+        completeProjection: true,
+        signal: deadline
+      })
+      workers.push(...fleet.workers)
+    }
+  } catch (error) {
+    console.warn(`[orchestration] worker report wait projection for ${runId} failed:`, error)
+    return false
   }
   return (
     workers.some((worker) => worker.outcome === 'in_progress') &&

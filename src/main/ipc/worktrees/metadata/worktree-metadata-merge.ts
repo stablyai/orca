@@ -56,6 +56,10 @@ export function mergeWorktree(
     branch: git.branch,
     isBare: git.isBare,
     ...(git.isSparse === true ? { isSparse: true } : {}),
+    ...(git.locked === true ? { locked: true } : {}),
+    ...(git.lockReason ? { lockReason: git.lockReason } : {}),
+    ...(git.prunable === true ? { prunable: true } : {}),
+    ...(git.prunableReason ? { prunableReason: git.prunableReason } : {}),
     isMainWorktree: git.isMainWorktree,
     ...(git.removalError ? { removalError: git.removalError } : {}),
     ...(git.removing ? { removing: true } : {}),
@@ -97,6 +101,7 @@ export function mergeWorktree(
       ? { automationProvenance: meta.automationProvenance }
       : {}),
     ...(meta?.cliProvenance !== undefined ? { cliProvenance: meta.cliProvenance } : {}),
+    ...(meta?.botOwner !== undefined ? { botOwner: meta.botOwner } : {}),
     ...(meta?.pendingFirstAgentMessageRename !== undefined
       ? { pendingFirstAgentMessageRename: meta.pendingFirstAgentMessageRename }
       : {}),

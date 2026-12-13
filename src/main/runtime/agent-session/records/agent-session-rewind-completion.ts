@@ -15,6 +15,7 @@ import {
   appendAgentSessionProviderHandleLink
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionProviderHandleLinkId } from '../ownership/agent-session-provider-handle-link-id'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 
 function rewindProviderChain(
@@ -31,7 +32,7 @@ function rewindProviderChain(
     throw new Error('agent_session_rewind:stale-provider')
   }
   return appendAgentSessionProviderHandleLink(record.providerHandleChain, {
-    linkId: `rewind-${fork.sessionId}`,
+    linkId: agentSessionProviderHandleLinkId('rewind', fence, fork.sessionId),
     handle: {
       transport: head.transport,
       agent: head.agent,
@@ -79,6 +80,8 @@ export function commitAgentSessionRewindCompletion(
     ...withoutAgentSessionInstructionsKey(
       cancel ? cancelAgentSessionUsageLimitContinue(record, cancel) : record
     ),
+    // The rewound transcript decides its dividers; a repair must not re-add one it cut.
+    providerSwitchDivider: undefined,
     ...(childBoundary && record.forkedFrom
       ? { forkedFrom: { ...record.forkedFrom, childBoundary } }
       : {}),

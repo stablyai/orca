@@ -187,6 +187,8 @@ export function TerminalSurfacePreview({ settings }: { settings: GlobalSettings 
       settings.terminalThemeDark,
       settings.terminalThemeLight,
       settings.terminalUseSeparateLightTheme,
+      settings.terminalDividerColorDark,
+      settings.terminalDividerColorLight,
       customThemes,
       pluginPalettes,
       colorOverrides,

@@ -21,6 +21,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   buildCombinedDiffBranchTreeRoots,
   buildCombinedDiffUncommittedTreeGroups,
+  uncommittedAreaLabel,
   type CombinedDiffTreeGroup,
   type CombinedDiffTreeNode
 } from './combined-diff-file-tree-model'
@@ -312,7 +313,7 @@ function CombinedDiffFileTreePanel({
                     data-list-fold-key={`group:${group.area}`}
                     className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground"
                   >
-                    {group.label}
+                    {uncommittedAreaLabel(group.area, t)}
                   </div>
                   <CombinedDiffFileTreeRows
                     rows={view.rows}
@@ -328,10 +329,7 @@ function CombinedDiffFileTreePanel({
                   data-list-fold-key="group:branch"
                   className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground"
                 >
-                  {t(
-                    'auto.components.editor.CombinedDiffFileTree.39b6b9e4e4',
-                    'Committed on Branch'
-                  )}
+                  {t('auto.components.editor.CombinedDiffFileTree.39b6b9e4e4', 'Committed')}
                 </div>
                 <CombinedDiffFileTreeRows
                   rows={branchView.rows}

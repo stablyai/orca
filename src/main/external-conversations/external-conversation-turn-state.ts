@@ -97,7 +97,7 @@ function journalTurnOpening({
       (body.origin === 'connector' ||
         body.connectorDelivery ||
         body.connectorConversation ||
-        body.connectorClaim))
+        body.connectorClaim?.origin.length))
   ) {
     return 'delivery'
   }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { hashKey, useQueryClient } from '@tanstack/react-query'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
@@ -12,12 +12,46 @@ import { shouldIgnoreTrimWhitespace } from '../../../../../src/shared/source-con
 import { useMobileSourceControlSettings } from '../../settings/mobile-source-control-settings'
 import { defineHostQuery, prefetchHostQuery, useHostQuery } from '../../../query/host-query'
 import type { HostQueryTarget } from '../../../query/host-query-key'
+import { useKeptByKey } from '../../../hooks/use-kept-by-key'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import { moveMobileDiffReviewSelection } from '../diff-state/mobile-diff-review-selection'
 import type {
+  ReviewDiffLine,
   ReviewDiffState,
   ReviewScreenState
 } from '../diff-state/mobile-diff-review-screen-model'
+
+const PREFETCH_IDLE_DELAY_MS = 350
+const PREFETCH_BETWEEN_NEIGHBOURS_MS = 150
+const MAX_PREFETCH_ITEM_CHANGES = 400
+const MAX_PREFETCH_ACTIVE_LINES = 1_000
+const MAX_PREFETCH_ACTIVE_CHARS = 120_000
+const HEAVY_DIFF_PATH_PATTERN =
+  /(?:^|\/)(?:dist|coverage)\/|\.(?:min|bundle)\.(?:js|mjs|cjs|css)$|\.(?:map|snap)$|\.generated\.[^/]+$/i
+
+const isLikelyHeavyDiffItem = (item: MobileDiffReviewQueueItem): boolean =>
+  item.isGeneratedOrLockFile ||
+  HEAVY_DIFF_PATH_PATTERN.test(item.filePath) ||
+  (item.area === 'untracked' && item.added === undefined && item.removed === undefined) ||
+  (item.added ?? 0) + (item.removed ?? 0) > MAX_PREFETCH_ITEM_CHANGES
+
+function exceedsPrefetchCharBudget(lines: readonly ReviewDiffLine[]): boolean {
+  let total = 0
+  for (const line of lines) {
+    total += line.text.length
+    if (total > MAX_PREFETCH_ACTIVE_CHARS) {
+      return true
+    }
+  }
+  return false
+}
+
+const isActiveDiffHeavy = (item: MobileDiffReviewQueueItem, data: ReviewDiffState): boolean =>
+  data.kind === 'ready' &&
+  (isLikelyHeavyDiffItem(item) ||
+    data.truncated ||
+    data.lines.length > MAX_PREFETCH_ACTIVE_LINES ||
+    exceedsPrefetchCharBudget(data.lines))
 
 const fetchReviewDiff = (
   client: RpcClient,
@@ -82,28 +116,85 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
     diffInput ?? NO_DIFF,
     { enabled: diffInput !== null && connected }
   )
-  // Once the open file has painted, read the files Next and Previous lead to so a step paints at once.
-  const neighbours = currentItem
-    ? (['next', 'previous'] as const).flatMap((direction) => {
-        const { index } = moveMobileDiffReviewSelection(
-          filteredQueue,
-          { key: currentItem.key, index: currentIndex },
-          direction
-        )
-        return diffInputFor(filteredQueue[index] ?? null) ?? []
-      })
-    : []
+  const activeHeavy = useMemo(
+    () =>
+      currentItem !== null && diff.data !== undefined && isActiveDiffHeavy(currentItem, diff.data),
+    [currentItem, diff.data]
+  )
+  // After the open file settles, read small adjacent files one at a time so stepping paints quickly without flooding the bridge.
+  const neighbours: MobileReviewDiffInput[] = []
+  if (currentItem && !activeHeavy) {
+    const seen = new Set<string>([currentItem.key])
+    for (const direction of ['next', 'previous'] as const) {
+      const { index } = moveMobileDiffReviewSelection(
+        filteredQueue,
+        { key: currentItem.key, index: currentIndex },
+        direction
+      )
+      const candidate = filteredQueue[index] ?? null
+      if (!candidate || seen.has(candidate.key) || isLikelyHeavyDiffItem(candidate)) {
+        continue
+      }
+      seen.add(candidate.key)
+      const candidateInput = diffInputFor(candidate)
+      if (candidateInput) {
+        neighbours.push(candidateInput)
+      }
+    }
+  }
   const settled = connected && diff.data !== undefined && !diff.isFetching
-  const neighboursKey = hashKey([target, neighbours])
+  const prefetchPlan = useKeptByKey(hashKey([target, neighbours]), { target, neighbours })
   useEffect(() => {
-    if (!settled || !client) {
+    if (!settled || !client || prefetchPlan.neighbours.length === 0) {
       return
     }
-    for (const neighbour of neighbours) {
-      // Both diff queries share a key and loader; a prefetch only fills a key with no current data.
-      void prefetchHostQuery(queryClient, fixedDiffQuery, { hostId, client }, target, neighbour)
+    let cancelled = false
+    let rafId: number | null = null
+    let timerId: ReturnType<typeof setTimeout> | null = null
+
+    const waitMs = (ms: number) =>
+      new Promise<void>((resolve) => {
+        timerId = setTimeout(() => {
+          timerId = null
+          resolve()
+        }, ms)
+      })
+    const run = async () => {
+      await waitMs(PREFETCH_IDLE_DELAY_MS)
+      for (let index = 0; index < prefetchPlan.neighbours.length && !cancelled; index += 1) {
+        // Both diff queries share a key and loader; prefetchHostQuery skips current entries and joins in-flight reads.
+        await prefetchHostQuery(
+          queryClient,
+          fixedDiffQuery,
+          { hostId, client },
+          prefetchPlan.target,
+          prefetchPlan.neighbours[index]!
+        )
+        if (!cancelled && index + 1 < prefetchPlan.neighbours.length) {
+          await waitMs(PREFETCH_BETWEEN_NEIGHBOURS_MS)
+        }
+      }
     }
-  }, [settled, client, hostId, queryClient, neighboursKey])
+    if (typeof requestAnimationFrame === 'function') {
+      rafId = requestAnimationFrame(() => {
+        rafId = null
+        if (!cancelled) {
+          void run()
+        }
+      })
+    } else {
+      void run()
+    }
+    return () => {
+      cancelled = true
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId)
+      }
+      if (timerId !== null) {
+        clearTimeout(timerId)
+      }
+    }
+  }, [settled, client, hostId, queryClient, prefetchPlan])
   // A newer status read re-keys the open file's diff; keep its lines on screen until the new answer lands.
   const [lastShown, setLastShown] = useState<ReviewDiffState | null>(null)
   if (diff.data && diff.data !== lastShown) {

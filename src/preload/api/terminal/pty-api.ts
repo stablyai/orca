@@ -1,3 +1,4 @@
+import type { PtyMainBufferSnapshot } from '../../../shared/terminal/replay/pty-main-buffer-snapshot'
 import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalAttention } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { PaintedRestorePane } from '../../../shared/terminal/replay/painted-restore-ack'
@@ -231,25 +232,7 @@ export type PtyApi = PtyPaneAttachApi & {
   getMainBufferSnapshot: (
     id: string,
     opts?: { scrollbackRows?: number }
-  ) => Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    cwd?: string | null
-    seq?: number
-    /** Bounds post-restore duplicates; equals seq when the pending delivery queue is empty. */
-    pendingDeliveryStartSeq?: number
-    source?: 'headless' | 'renderer'
-    alternateScreen?: boolean
-    /** Authoritative normal buffer paired with an alternate-screen frame. */
-    scrollbackAnsi?: string
-    /** Write the incomplete escape after post-replay resets, just before live chunks. */
-    pendingEscapeTailAnsi?: string
-    /** Effective flags at seq; absent means unknown, never zero. */
-    kittyKeyboardFlags?: number
-    terminalOwner?: 'shell'
-  } | null>
+  ) => Promise<PtyMainBufferSnapshot | null>
   getRendererDeliveryDebugSnapshot: () => Promise<{
     pendingPtyCount: number
     pendingChars: number
@@ -311,6 +294,8 @@ export type PtyApi = PtyPaneAttachApi & {
       ptySourceDisowned?: true
       /** Main stopped this PTY so a new process could take its pane; the pane is not dying. */
       replacedByRestart?: true
+      /** Its terminal host went away unexpectedly; keep the pane and cold-restore on reveal. */
+      hostLost?: true
     }) => void
   ) => () => void
   onSpawned: (callback: (data: PtySessionLifecycle) => void) => () => void

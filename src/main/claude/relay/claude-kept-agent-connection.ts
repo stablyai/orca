@@ -316,7 +316,12 @@ export async function openKeptClaudeAgentConnection(
     executableMissing: false,
     get exitVerdict() {
       const verdict = managed.rootVerdict === 'exited' ? 'exited' : 'live'
-      return { root: verdict, tree: verdict } as const
+      const outcomeLost = Boolean(managed.exitStatus?.outcomeLost || child.outcomeLost)
+      return {
+        root: verdict,
+        tree: verdict,
+        ...(outcomeLost ? { outcomeLost: true as const } : {})
+      } as const
     },
     pauseReading: () => {
       if (!closing && !terminalError) {

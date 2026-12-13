@@ -1,3 +1,4 @@
+import { useRuntimeProjectViewport } from '@/hooks/ipc-events/workspace-catalog/runtime-project-viewport'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
@@ -43,10 +44,8 @@ import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-s
 
 const EMPTY_HOST_OPTIONS: NonNullable<VirtualizedWorktreeViewportProps['hostOptions']> = []
 
-const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = {
-  // Why: TanStack Virtual owns scroll correction; native overflow anchoring fights it and causes jumps.
-  overflowAnchor: 'none'
-}
+// TanStack Virtual owns scroll correction. Native overflow anchoring causes jumps.
+const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = { overflowAnchor: 'none' }
 
 const EMPTY_DRAG_UNITS_BY_ROW: ReadonlyMap<number, { identity: string }> = new Map()
 
@@ -59,16 +58,13 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     rows,
     groupBy,
     pinnedDisplayPolicy,
-    activeWorktreeId,
-    collapsedGroups,
     toggleGroup,
     repoMap,
     worktreeMap,
     worktreeLineageById,
     workspaceStatuses,
     projectGroups = EMPTY_PROJECT_GROUPS,
-    scrollOffsetRef,
-    scrollAnchorRef
+    scrollOffsetRef
   } = props
   const scrollRef = useRef<HTMLDivElement>(null)
   // Why: callback-ref only mutates scrollRef; state re-runs the scroll-to-top listener attach.
@@ -167,8 +163,8 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     worktreeMap,
     worktreeLineageById,
     getWorktreeDragGroups: session.getWorktreeDragGroups,
-    keepsFolderParent: rowGeometry.keepsFolderParent,
-    captureFolderRetention: rowGeometry.captureFolderRetention
+    keepsParent: rowGeometry.keepsParent,
+    captureParentRetention: rowGeometry.captureParentRetention
   })
   const runtime = useWorktreeDragRuntime({
     worktreeDragSessionRef: session.worktreeDragSessionRef,
@@ -178,7 +174,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
 
   const primaryActive = usePrimaryActiveWorktreeRow({
     rows,
-    activeWorktreeId,
+    activeWorktreeId: props.activeWorktreeId,
     activeWorkspaceExecutionHostId: props.activeWorkspaceExecutionHostId,
     pinnedDisplayPolicy,
     onImmediateWorktreeActivate: props.onImmediateWorktreeActivate
@@ -212,7 +208,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     worktreeMap,
     worktreeLineageById,
     lineageParentIdentities,
-    collapsedGroups,
+    collapsedGroups: props.collapsedGroups,
     toggleGroup,
     groupBy,
     pinnedDisplayPolicy,
@@ -233,9 +229,15 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     virtualization,
     scrollRef,
     scrollOffsetRef,
-    scrollAnchorRef,
+    scrollAnchorRef: props.scrollAnchorRef,
     shouldSkipScrollAnchorRestore: scrollSuppression.shouldSkipScrollAnchorRestore
   })
+
+  useRuntimeProjectViewport(
+    renderRows,
+    virtualization.virtualizer.range,
+    virtualization.activeStickyRef.current.groupIndex
+  )
 
   const { toggleGroupWithScrollAnchor, getLineageToggleHandler } = useGroupToggleWithScrollAnchor({
     scrollRef,
@@ -338,13 +340,13 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     [markDirectScrollInput]
   )
 
-  const draggingIdentity = runtime.worktreeDragState.draggingWorktreeId
-  const hiddenDragRanges = useDraggedSubtreeRanges(projection, draggingIdentity)
+  const draggingWorktreeId = runtime.worktreeDragState.draggingWorktreeId
+  const hiddenDragRanges = useDraggedSubtreeRanges(projection, draggingWorktreeId)
   const rowContext = buildWorktreeVirtualRowContext({
     projectGroupColors: groupColors,
     dragUnitsByRow:
       runtime.worktreeDragState.previewOffsetsByWorktreeId.size > 0
-        ? rowGeometry.getRanges().byRow
+        ? rowGeometry.getRanges(draggingWorktreeId).byRow
         : EMPTY_DRAG_UNITS_BY_ROW,
     hiddenDragRanges,
     props: rowProps,

@@ -10,6 +10,7 @@ import {
   SettingsGroupScrollRows
 } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { PROJECT_ENV_NAME_RE, parseDotenvBlock } from './parse-dotenv-block'
 import { ProjectEnvVarAddRow } from './ProjectEnvVarAddRow'
 import { ProjectEnvVarRow } from './ProjectEnvVarRow'
@@ -46,8 +47,6 @@ export function ProjectEnvVarsSection({
     latestProjectRef.current = project
     updateProjectRef.current = updateProject
   }, [project, updateProject])
-
-  const entriesCount = Object.keys(project?.config?.envVars ?? {}).length
 
   const saveEnvVarsWithTransform = async (
     transform: (currentEnvVars: Record<string, string>) => Record<string, string>
@@ -122,34 +121,6 @@ export function ProjectEnvVarsSection({
       toast.error(error instanceof Error ? error.message : String(error))
     }
   }
-
-  const importDotenvTextRef = useRef(importDotenvText)
-  useEffect(() => {
-    importDotenvTextRef.current = importDotenvText
-  })
-
-  // Allow pasting a .env block directly onto the empty state when no other input is focused.
-  useEffect(() => {
-    if (entriesCount > 0 || adding || !project || !updateProject) {
-      return
-    }
-    const handleDocumentPaste = (event: ClipboardEvent): void => {
-      const target = event.target instanceof HTMLElement ? event.target : null
-      if (
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
-      ) {
-        return
-      }
-      const pasted = event.clipboardData?.getData('text') ?? ''
-      if (pasted.includes('=')) {
-        event.preventDefault()
-        void importDotenvTextRef.current(pasted)
-      }
-    }
-    document.addEventListener('paste', handleDocumentPaste)
-    return () => document.removeEventListener('paste', handleDocumentPaste)
-  }, [entriesCount, adding, project, updateProject])
 
   if (!project || !updateProject) {
     return null
@@ -254,7 +225,23 @@ export function ProjectEnvVarsSection({
     <SearchableSetting
       title={sectionTitle}
       description={sectionDescription}
-      keywords={['env', 'environment', 'environment variables', 'variables', 'config', 'dotenv']}
+      keywords={searchKeywords(
+        [
+          {
+            key: 'auto.components.settings.repository.search.0a3a582794',
+            fallback: 'env',
+            aliases: ['dotenv']
+          },
+          {
+            key: 'auto.components.settings.runtime.environments.search.ebd5369acf',
+            fallback: 'environment'
+          },
+          { key: 'settings.project.env.title', fallback: 'Environment variables' },
+          { key: 'settings.project.search.variables', fallback: 'variables' },
+          { key: 'auto.components.settings.agents.search.042c551bc5', fallback: 'config' }
+        ],
+        t
+      )}
       forceVisible={forceVisible}
     >
       <SettingsGroup
@@ -315,9 +302,6 @@ export function ProjectEnvVarsSection({
               <Plus className="size-3.5" />
               {t('settings.project.env.addVariable', 'Add variable')}
             </Button>
-            <p className="text-2xs text-muted-foreground">
-              {t('settings.project.env.pasteHint', 'or paste a .env block')}
-            </p>
           </div>
         ) : (
           <>

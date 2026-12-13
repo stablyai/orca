@@ -5,7 +5,8 @@ import {
   BROWSER_PASSKEY_REQUEST_CANCEL_CHANNEL,
   BROWSER_PASSKEY_REQUEST_CHANGED_CHANNEL,
   BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL,
-  formatBrowserPasskeyOriginLabel
+  formatBrowserPasskeyOriginLabel,
+  resolveBrowserPasskeyExternalUrl
 } from '../../../shared/browser/prompts/browser-passkey-request'
 
 const ipcEmitter = new EventEmitter()
@@ -28,6 +29,7 @@ import {
   cancelBrowserPasskeyRequestsForPage,
   clearBrowserPasskeyRequestForPage,
   getBrowserPasskeyRequest,
+  listBrowserPasskeyRequestsForRenderer,
   listenForBrowserPasskeyRequests,
   syncBrowserPasskeyRequestForGuest,
   type BrowserPasskeyRendererContext
@@ -74,12 +76,29 @@ function emitPending(guest: FakeWebContents, frame: FakeFrame, pending: boolean)
   )
 }
 
+function readPublishedRequestId(renderer: FakeWebContents): number {
+  const payload = renderer.send.mock.lastCall?.[1]
+  if (
+    typeof payload !== 'object' ||
+    payload === null ||
+    !('request' in payload) ||
+    typeof payload.request !== 'object' ||
+    payload.request === null ||
+    !('requestId' in payload.request) ||
+    typeof payload.request.requestId !== 'number'
+  ) {
+    throw new Error('Expected published passkey requestId')
+  }
+  return payload.request.requestId
+}
+
 describe('browser-passkey-requests', () => {
   let contexts: Map<number, BrowserPasskeyRendererContext>
   let systemPasskeysSupported: boolean
   let onCancelPage: ReturnType<typeof vi.fn<(browserPageId: string) => void>>
 
   beforeEach(() => {
+    vi.useFakeTimers()
     contexts = new Map()
     systemPasskeysSupported = false
     onCancelPage = vi.fn<(browserPageId: string) => void>()
@@ -92,6 +111,7 @@ describe('browser-passkey-requests', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     ipcEmitter.removeAllListeners()
   })
 
@@ -125,6 +145,7 @@ describe('browser-passkey-requests', () => {
     })
 
     // Subframe navigation clears its pending request.
+    vi.advanceTimersByTime(100)
     emitPending(guest, subFrame, true)
     expect(renderer.send).toHaveBeenLastCalledWith(BROWSER_PASSKEY_REQUEST_CHANGED_CHANNEL, {
       browserPageId: 'page-1',
@@ -137,6 +158,7 @@ describe('browser-passkey-requests', () => {
     })
 
     // Main-frame navigation clears pending requests.
+    vi.advanceTimersByTime(100)
     emitPending(guest, mainFrame, true)
     guest.emit('did-frame-navigate', {}, 'https://github.com/home', 200, 200, true, 1, 1)
     expect(renderer.send).toHaveBeenLastCalledWith(BROWSER_PASSKEY_REQUEST_CHANGED_CHANNEL, {
@@ -144,9 +166,11 @@ describe('browser-passkey-requests', () => {
       request: null
     })
 
-    // A removed iframe reports from pagehide with no senderFrame left.
+    // A removed iframe reports from pagehide with no senderFrame left, even if a read already pruned it.
+    vi.advanceTimersByTime(100)
     emitPending(guest, subFrame, true)
     subFrame.detached = true
+    expect(getBrowserPasskeyRequest(guest.id)).toBeUndefined()
     ipcEmitter.emit(
       BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL,
       { sender: guest, senderFrame: null },
@@ -158,6 +182,7 @@ describe('browser-passkey-requests', () => {
     })
 
     // Guest destroy still clears even after browserManager drops the guest mapping.
+    vi.advanceTimersByTime(100)
     emitPending(guest, mainFrame, true)
     contexts.delete(guest.id)
     guest.emit('destroyed')
@@ -248,5 +273,86 @@ describe('browser-passkey-requests', () => {
     expect(formatBrowserPasskeyOriginLabel('null')).toBeNull()
     expect(formatBrowserPasskeyOriginLabel('file:///tmp/index.html')).toBeNull()
     expect(formatBrowserPasskeyOriginLabel('')).toBeNull()
+  })
+
+  it('resolves external URL to the requesting popup/iframe origin when different from top-level page', () => {
+    expect(
+      resolveBrowserPasskeyExternalUrl('https://github.com/login?next=%2F', 'https://github.com')
+    ).toBe('https://github.com/login?next=%2F')
+    expect(
+      resolveBrowserPasskeyExternalUrl(
+        'https://app.example.com/dashboard',
+        'https://accounts.google.com'
+      )
+    ).toBe('https://accounts.google.com')
+    expect(resolveBrowserPasskeyExternalUrl('about:blank', 'https://sso.okta.com')).toBe(
+      'https://sso.okta.com'
+    )
+    expect(resolveBrowserPasskeyExternalUrl('https://github.com/login', 'null')).toBe(
+      'https://github.com/login'
+    )
+    expect(resolveBrowserPasskeyExternalUrl('https://github.com/login', 'file:///tmp/a.html')).toBe(
+      'https://github.com/login'
+    )
+  })
+
+  it('rejects stale requestId cancellations without cancelling a newer request on the same page', () => {
+    const renderer = createFakeWebContents(31)
+    const guest = createFakeWebContents(401)
+    const frameA = createFakeFrame(1, 'https://a.example.com')
+    const frameB = createFakeFrame(2, 'https://b.example.com')
+    contexts.set(guest.id, { browserPageId: 'page-race', renderer })
+
+    emitPending(guest, frameA, true)
+    const requestIdA = readPublishedRequestId(renderer)
+
+    emitPending(guest, frameA, false)
+    // Request B starts immediately (still inside cooldown window): cancel must flush before checking requestId.
+    emitPending(guest, frameB, true)
+    expect(cancelBrowserPasskeyRequestsForPage(renderer, 'page-race', requestIdA)).toBe(false)
+    expect(frameB.send).not.toHaveBeenCalled()
+    expect(onCancelPage).not.toHaveBeenCalled()
+
+    const requestIdB = readPublishedRequestId(renderer)
+    expect(requestIdB).not.toBe(requestIdA)
+
+    // Matching requestId cancels request B cleanly.
+    expect(cancelBrowserPasskeyRequestsForPage(renderer, 'page-race', requestIdB)).toBe(true)
+    expect(frameB.send).toHaveBeenCalledWith(BROWSER_PASSKEY_REQUEST_CANCEL_CHANNEL)
+    expect(onCancelPage).toHaveBeenCalledWith('page-race')
+
+    guest.emit('destroyed')
+  })
+
+  it('replays active passkey notices for the requesting renderer on bridge reattach', () => {
+    const rendererA = createFakeWebContents(32)
+    const rendererB = createFakeWebContents(33)
+    const guestA = createFakeWebContents(402)
+    const guestB = createFakeWebContents(403)
+    const frameA = createFakeFrame(1, 'https://reattach.example.com')
+    const frameB = createFakeFrame(1, 'https://other.example.com')
+    contexts.set(guestA.id, { browserPageId: 'page-a', renderer: rendererA })
+    contexts.set(guestB.id, { browserPageId: 'page-b', renderer: rendererB })
+
+    emitPending(guestA, frameA, true)
+    emitPending(guestB, frameB, true)
+    const publishedPayload = rendererA.send.mock.lastCall?.[1]
+    expect(publishedPayload).toEqual({
+      browserPageId: 'page-a',
+      request: { requestId: expect.any(Number), origin: 'https://reattach.example.com' }
+    })
+
+    // Same-renderer re-sync dedupes, while snapshot listing replays only rendererA's live notice.
+    rendererA.send.mockClear()
+    syncBrowserPasskeyRequestForGuest(guestA.id, { browserPageId: 'page-a', renderer: rendererA })
+    expect(rendererA.send).not.toHaveBeenCalled()
+    expect(listBrowserPasskeyRequestsForRenderer(rendererA)).toEqual([publishedPayload])
+
+    // Detached frames are pruned instead of replayed as stale notices.
+    frameA.detached = true
+    expect(listBrowserPasskeyRequestsForRenderer(rendererA)).toEqual([])
+
+    guestA.emit('destroyed')
+    guestB.emit('destroyed')
   })
 })

@@ -97,7 +97,7 @@ export default function MediaViewer({
         ) : mimeType.startsWith('audio/') ? (
           <audio {...playerProps} className="w-full max-w-lg" />
         ) : (
-          <video {...playerProps} className="max-h-full max-w-full" />
+          <video {...playerProps} playsInline className="max-h-full max-w-full" />
         )}
       </div>
       {source && !isPairedWebClientWindow() && (

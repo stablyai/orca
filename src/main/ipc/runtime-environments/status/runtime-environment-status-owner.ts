@@ -211,10 +211,18 @@ export function createRuntimeEnvironmentStatusOwner(
       return capable && active
     },
     publish: (snapshot) => {
+      stripReceiptToken(snapshot)
       getRuntimeDesktopSurface().sendToRenderers?.(RUNTIME_HOST_STATUS_CHANNEL, snapshot)
       for (const listener of statusListeners) {
         listener(snapshot)
       }
     }
   })
+}
+
+export function stripReceiptToken(snapshot: RuntimeHostStatusSnapshot) {
+  if (snapshot.status && 'agentCliReceiptToken' in snapshot.status) {
+    // Drop the transport hint from the owner's replay cache as well as the broadcast.
+    delete snapshot.status.agentCliReceiptToken
+  }
 }

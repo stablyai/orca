@@ -1,13 +1,19 @@
 /** The words of a distro's move status line (D3a-2); null where the line shows nothing. */
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type {
+  WslMoveNewHostFailure,
+  WslMoveOrchestratorRecord
+} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 
 export type WslMoveOrchestratorLine =
   | { kind: 'deferred'; text: string }
   | { kind: 'stuck'; text: string }
   | { kind: 'declined'; text: string }
   | { kind: 'paused'; text: string }
+  /** R38: the distro is gone (Remove), or replaced or restored (Move to its host, or Remove). */
+  | { kind: 'distro-gone'; text: string }
+  | { kind: 'distro-replaced'; text: string }
 
 export function wslMoveOrchestratorLine(
   record: WslMoveOrchestratorRecord | undefined,
@@ -27,6 +33,49 @@ export function wslMoveOrchestratorLine(
       )
     }
   }
+  if (state.kind === 'distro-gone') {
+    return {
+      kind: 'distro-gone',
+      text: t(
+        'wslMove.orchestrator.distroGone',
+        "{{distro}} isn't installed any more, so projects moved to its host can't open. Remove the host to remove them from Orca, or install {{distro}} again to move to its new host.",
+        { distro: record.distro }
+      )
+    }
+  }
+  if (state.kind === 'distro-replaced' && state.error) {
+    return {
+      kind: 'distro-replaced',
+      text: t(
+        'wslMove.orchestrator.distroReplacedConnectFailed',
+        "Couldn't connect to the {{distro}} host: {{error}}",
+        { distro: record.distro, error: state.error }
+      )
+    }
+  }
+  if (state.kind === 'distro-replaced' && state.failed) {
+    return { kind: 'distro-replaced', text: newHostFailureText(state.failed, record.distro, t) }
+  }
+  if (state.kind === 'distro-replaced' && state.unreachable) {
+    return {
+      kind: 'distro-replaced',
+      text: t(
+        'wslMove.orchestrator.distroReplacedUnreachable',
+        "Couldn't reach {{distro}}. Start it, then choose Move to host again.",
+        { distro: record.distro }
+      )
+    }
+  }
+  if (state.kind === 'distro-replaced') {
+    return {
+      kind: 'distro-replaced',
+      text: t(
+        'wslMove.orchestrator.distroReplaced',
+        '{{distro}} was replaced or restored since your projects moved to it. Move them to its host, or remove the host from Orca. Nothing in the distro is deleted.',
+        { distro: record.distro }
+      )
+    }
+  }
   if (state.kind !== 'parked') {
     return null
   }
@@ -42,8 +91,9 @@ export function wslMoveOrchestratorLine(
         )
       }
     case 'declined':
-      // A removed host has no row to show this on; re-adding it clears the decline.
-      if (state.cause === 'removed') {
+      // A removed host has no row to show this on; re-adding it clears the decline. "Don't ask
+      // again" is a choice the user just made, and the row's own Move still offers the move.
+      if (state.cause === 'removed' || state.cause === 'not-asked') {
         return null
       }
       return state.stateLost
@@ -125,4 +175,28 @@ function pausedReason(
 export function wslMoveOrchestratorParkedToast(record: WslMoveOrchestratorRecord): string | null {
   const line = wslMoveOrchestratorLine(record)
   return line && line.kind !== 'deferred' ? line.text : null
+}
+
+/** Why the user's Move to a replaced distro's host stopped before changing anything. */
+function newHostFailureText(failed: WslMoveNewHostFailure, distro: string, t: Translate): string {
+  switch (failed) {
+    case 'folders-unreadable':
+      return t(
+        'wslMove.orchestrator.distroReplacedFoldersUnreadable',
+        "Couldn't check which project folders are in {{distro}}, so nothing was moved. Try Move to host again.",
+        { distro }
+      )
+    case 'registry-unreadable':
+      return t(
+        'wslMove.orchestrator.distroReplacedRegistryUnreadable',
+        "Couldn't read Windows' list of WSL distros, so nothing was moved. Try Move to host again.",
+        { distro }
+      )
+    case 'move-running':
+      return t(
+        'wslMove.orchestrator.distroReplacedMoveRunning',
+        'A move to the {{distro}} host is already running. Try Move to host again when it finishes.',
+        { distro }
+      )
+  }
 }

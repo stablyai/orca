@@ -1,3 +1,4 @@
+import { agentCliPolicy } from '../../shared/updater/agent-cli-update-mode'
 import type {
   AccountDeletionPreviewResult,
   AccountDeletionStartResult
@@ -213,6 +214,7 @@ export class OrcaAccountService {
 
 function authPolicyChanged(previous: OrcaProfileAuthStatus, next: OrcaProfileAuthStatus): boolean {
   return (
+    agentCliPolicy(previous) !== agentCliPolicy(next) ||
     previous.cloud?.activeOrgId !== next.cloud?.activeOrgId ||
     previous.state !== next.state ||
     previous.managedGate?.blocked !== next.managedGate?.blocked ||

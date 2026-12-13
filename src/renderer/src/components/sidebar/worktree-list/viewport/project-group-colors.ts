@@ -2,7 +2,6 @@ import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-
 import type { RenderRow } from '../listing/render-row'
 import { normalizeRepoBadgeColor } from '../../../../../../shared/repository/appearance/repo-badge-color'
 import { getProjectGroupHeaderPaddingLeft } from '../rows/indentation'
-import type { LineageRowFrame } from '../listing/lineage-row-projection'
 
 export type ProjectGroupColor = { color: string; depth: number }
 
@@ -58,27 +57,6 @@ export function getProjectGroupColors(
     )
   })
   return colors
-}
-
-export function getProjectGroupThreads(
-  rows: readonly RenderRow[],
-  groupBy: WorktreeGroupBy,
-  frames: readonly Pick<LineageRowFrame, 'parent'>[]
-) {
-  const parents = getProjectRowParents(rows, groupBy).map((parent, index) =>
-    parent === null ? null : (frames[index].parent ?? parent)
-  )
-  const lastChildren: (number | null)[] = parents.map(() => null)
-  parents.forEach((parent, index) => {
-    const row = rows[index]
-    if (
-      parent !== null &&
-      (row.type === 'header' || row.type === 'item' || row.type === 'folder-workspace')
-    ) {
-      lastChildren[parent] = index
-    }
-  })
-  return { parents, lastChildren }
 }
 
 export function getProjectGroupBackgroundStyle(color: ProjectGroupColor | null | undefined) {

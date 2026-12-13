@@ -6,7 +6,6 @@ import type { Project, ProjectCreateArgs } from '../../../shared/project/project
 import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
 import type { ProjectSecretBindingSummary } from '../../../shared/project/secrets/project-secret-types'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../shared/project/source-control/multi-repo-source-control-types'
-import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
 import {
   getHostProjectSecretBindingStore,
   type ProjectSecretsReadinessSummary,
@@ -16,9 +15,10 @@ import {
   normalizeGitRemoteUrl,
   type GitRemoteIdentity
 } from '../../../shared/git/remotes/git-remote-identity'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
-import { collectMultiRepoWorkspaceStatus } from '../../runtime/workspaces/source-control/multi-repo-status-aggregator'
+import {
+  collectAuthorizedMultiRepoStatus,
+  type MultiRepoStatusRequest
+} from '../../runtime/workspaces/source-control/task-folder-workspace-status'
 import { runTaskFolderGit } from '../../runtime/workspaces/task-folder/task-folder-git'
 import {
   commitCompanionMember,
@@ -49,68 +49,8 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
 
   ipcMain.handle(
     'projects:getMultiRepoStatus',
-    async (
-      _event,
-      args: {
-        worktreeId?: string
-        workspaceRoot: string
-        explicitMembers?: TaskFolderMemberCheckout[]
-        discoverNested?: boolean
-        maxDepth?: number
-        ignoreRelativePaths?: string[]
-      }
-    ): Promise<MultiRepoWorkspaceStatusSnapshot> => {
-      if (args.worktreeId) {
-        const meta = readWorktreeMetaForHost(store, args.worktreeId, LOCAL_EXECUTION_HOST_ID)
-        if (!meta?.taskFolderRoot) {
-          throw new Error('Workspace metadata not found on local host')
-        }
-        return collectMultiRepoWorkspaceStatus({
-          workspaceRoot: meta.taskFolderRoot,
-          explicitMembers: meta.taskFolderMembers,
-          discoverNested: args.discoverNested,
-          discoveryOptions: {
-            ...(args.maxDepth !== undefined ? { maxDepth: args.maxDepth } : {}),
-            ...(args.ignoreRelativePaths ? { ignoreRelativePaths: args.ignoreRelativePaths } : {})
-          }
-        })
-      }
-      const fsPromises = await import('node:fs/promises')
-      const pathMod = await import('node:path')
-      const { getAllowedRoots } = await import('../filesystem/access/filesystem-allowed-roots')
-      const allowedRoots = await getAllowedRoots(store)
-      const canonicalRoots = await Promise.all(
-        allowedRoots.map((root) => fsPromises.realpath(root).catch(() => pathMod.resolve(root)))
-      )
-      const authorizeAsync = async (candidate: string): Promise<string> => {
-        const real = await fsPromises.realpath(candidate).catch(() => pathMod.resolve(candidate))
-        const allowed = canonicalRoots.some(
-          (root) => real === root || real.startsWith(`${root}${pathMod.sep}`)
-        )
-        if (!allowed) {
-          throw new Error('Access denied: path is outside authorized workspace roots')
-        }
-        return real
-      }
-      const authorizedRoot = await authorizeAsync(args.workspaceRoot)
-      const authorizedMembers = args.explicitMembers
-        ? await Promise.all(
-            args.explicitMembers.map(async (member) => ({
-              ...member,
-              checkoutPath: await authorizeAsync(member.checkoutPath)
-            }))
-          )
-        : undefined
-      return collectMultiRepoWorkspaceStatus({
-        workspaceRoot: authorizedRoot,
-        explicitMembers: authorizedMembers,
-        discoverNested: args.discoverNested,
-        discoveryOptions: {
-          ...(args.maxDepth !== undefined ? { maxDepth: args.maxDepth } : {}),
-          ...(args.ignoreRelativePaths ? { ignoreRelativePaths: args.ignoreRelativePaths } : {})
-        }
-      })
-    }
+    (_event, args: MultiRepoStatusRequest): Promise<MultiRepoWorkspaceStatusSnapshot> =>
+      collectAuthorizedMultiRepoStatus(store, args)
   )
 
   ipcMain.handle(
@@ -123,7 +63,8 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
   ipcMain.handle(
     'projects:setSecretBinding',
     (_event, args: SetProjectSecretBindingInput): Promise<ProjectSecretBindingSummary> => {
-      return secretStore.setBinding(args)
+      const project = store.getProjects().find((entry) => entry.id === args.projectId)
+      return secretStore.setBinding(args, project?.config?.secretConnectors ?? {})
     }
   )
 
@@ -149,7 +90,10 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
       let kind: 'git' | 'folder' = 'folder'
       let gitRemoteIdentity: GitRemoteIdentity | undefined
       try {
-        await fs.lstat(path.join(targetPath, '.git'))
+        const gitStat = await fs.lstat(path.join(targetPath, '.git'))
+        if (gitStat.isSymbolicLink() || (!gitStat.isDirectory() && !gitStat.isFile())) {
+          throw new Error('Not a real git marker')
+        }
         kind = 'git'
         const remoteUrl = (
           await runTaskFolderGit(targetPath, ['config', '--get', 'remote.origin.url']).catch(

@@ -14,6 +14,7 @@ import { isWebOnlyMirroredTerminalTab } from './mobile-session-surfaces'
 import { resolveRuntimeTerminalTitle } from './sync-projections'
 import { getCachedTerminalGroupGridSizes } from './terminal-group-grid-sizes'
 import { deliveredAgentSenderRevision } from '../native-chat/agent-senders/agent-sender-publication-patch'
+import { applyAgentSenderPublicationDelta } from '../../../../shared/orchestration/mailbox/agent-sender-publication-delta'
 import { getProjectSectionCatalogFromState } from './project-section-catalog'
 import { addMountedPanes, mainListsWorkspaceTerminals } from './main-owned-terminal-list'
 import {
@@ -175,7 +176,22 @@ export async function syncRuntimeGraph(): Promise<void> {
     commitWindowViewReport(windowViews)
     commitMobileSessionPublication(mobileSessionTabs, result?.mobileSessionResyncWorktrees)
     const currentState = graphState.getStoreState()
-    if (!result?.agentSenderRevision) {
+    let needsSenderResync = false
+    if (result?.agentSenderDelta) {
+      const currentWhole = currentState?.agentSenderPublicationsByHost?.local?.['*']
+      const applied =
+        currentWhole &&
+        applyAgentSenderPublicationDelta(
+          currentWhole,
+          deliveredAgentSenderRevision(currentWhole),
+          result.agentSenderDelta
+        )
+      if (applied) {
+        currentState?.setAgentSenderPublication?.('local', applied)
+      } else {
+        needsSenderResync = true
+      }
+    } else if (!result?.agentSenderRevision) {
       currentState?.setAgentSenderPublication?.('local', result?.agentSenderAssociations)
     }
     applyOrchestrationReply(currentState, state, orchestrationBase, result)
@@ -187,7 +203,7 @@ export async function syncRuntimeGraph(): Promise<void> {
         })
       }
     }
-    if (result?.mobileSessionResyncWorktrees?.length) {
+    if (needsSenderResync || result?.mobileSessionResyncWorktrees?.length) {
       scheduleTrailingGraphSync()
     }
   } catch (error) {

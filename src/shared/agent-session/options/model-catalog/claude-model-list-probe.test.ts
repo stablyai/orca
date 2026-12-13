@@ -8,6 +8,18 @@ function listing(models: unknown[]): string {
   })}\n`
 }
 
+describe('parseClaudeModelList escape prefix', () => {
+  it('reads a listing glued behind the terminal escapes a Command prints before Claude starts', () => {
+    const stdout = `\u001b]6;1;bg;red;brightness;13\u0007\u001b]0;claude\u0007${listing([
+      { value: 'opus', displayName: 'Opus', resolvedModel: 'claude-opus-5-5' }
+    ])}`
+    expect(parseClaudeModelList(stdout).map((row) => [row.id, row.label])).toEqual([
+      ['claude-opus-5-5', 'Opus 5.5'],
+      ['opus', 'Opus']
+    ])
+  })
+})
+
 describe('parseClaudeModelList labels', () => {
   it('names aliases and full model ids alike, without the Claude vendor', () => {
     const rows = parseClaudeModelList(
@@ -62,6 +74,22 @@ describe('parseClaudeModelList labels', () => {
       ['claude-opus-5-5', 'Opus 5.5'],
       ['claude-opus-5', 'Opus 5'],
       ['opus', 'Opus']
+    ])
+  })
+
+  it('disambiguates further when the alias fallback label is also taken by another listed row', () => {
+    const rows = parseClaudeModelList(
+      listing([
+        { value: 'custom-opus', displayName: 'Opus' },
+        { value: 'claude-opus-5-5', displayName: 'Claude Opus 5.5' },
+        { value: 'opus', displayName: 'Opus 5.5', resolvedModel: 'claude-opus-5' }
+      ])
+    )
+    expect(rows.map((row) => [row.id, row.label])).toEqual([
+      ['custom-opus', 'Opus'],
+      ['claude-opus-5-5', 'Opus 5.5'],
+      ['claude-opus-5', 'Opus 5'],
+      ['opus', 'Opus (opus)']
     ])
   })
 })

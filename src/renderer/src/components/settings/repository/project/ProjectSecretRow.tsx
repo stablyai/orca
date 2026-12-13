@@ -1,4 +1,5 @@
 import { CheckCircle2, Lock, MoreHorizontal, ShieldAlert, Terminal } from 'lucide-react'
+import type { ProjectSecretConnectorsConfig } from '../../../../../../shared/project/project-config-types'
 import type {
   ProjectSecretBindingSummary,
   ProjectSecretCheckEntry
@@ -23,6 +24,8 @@ type ProjectSecretRowProps = {
   isYamlDeclared: boolean
   isRemoteHost: boolean
   activeHostLabel: string
+  hostUnsupported?: boolean
+  connectors?: ProjectSecretConnectorsConfig
   onEdit: () => void
   onClearValue: () => void
   onRemoveSecret: () => void
@@ -36,6 +39,8 @@ export function ProjectSecretRow({
   isYamlDeclared,
   isRemoteHost,
   activeHostLabel,
+  hostUnsupported = false,
+  connectors,
   onEdit,
   onClearValue,
   onRemoveSecret
@@ -85,6 +90,9 @@ export function ProjectSecretRow({
       )
     }
     const isAws = summary.kind === 'aws-secrets-manager'
+    const isDisconnected = isAws
+      ? !connectors?.awsSecretsManager?.enabled
+      : !connectors?.onepassword?.enabled
     const prefix = isAws ? 'AWS' : '1Password'
     const refText = summary.referenceDisplay || ''
     return (
@@ -106,6 +114,11 @@ export function ProjectSecretRow({
             </>
           ) : null}
         </span>
+        {isDisconnected ? (
+          <SettingsBadge tone="muted">
+            {t('settings.project.secrets.providerDisconnected', 'Disconnected')}
+          </SettingsBadge>
+        ) : null}
       </span>
     )
   })()
@@ -146,7 +159,13 @@ export function ProjectSecretRow({
               ) : null}
             </span>
           ) : null}
-          <Button type="button" size="xs" variant={summary ? 'ghost' : 'outline'} onClick={onEdit}>
+          <Button
+            type="button"
+            size="xs"
+            variant={summary ? 'ghost' : 'outline'}
+            disabled={hostUnsupported}
+            onClick={onEdit}
+          >
             {summary
               ? t('settings.project.env.edit', 'Edit')
               : t('settings.project.secrets.setValue', 'Set value')}

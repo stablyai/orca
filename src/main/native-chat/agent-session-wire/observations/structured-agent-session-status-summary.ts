@@ -4,6 +4,7 @@ import {
   structuredAgentSessionRuntimePermission
 } from '../options/structured-agent-session-ran-options'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AccountSwitchHold } from '../recovery/structured-agent-session-switch-verdicts'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
   normalizeOptionalField,
@@ -25,7 +26,6 @@ import type {
 import { structuredStatusSummariesEqual } from './structured-agent-session-status-summary-equality'
 import { structuredAgentRuntimeMetadata } from '../../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { structuredAgentSessionAwaitsAnswer } from '../../../../shared/agent-session/view/structured-agent-session-async-questions'
-import { pendingProviderSwitchSummary } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 
 export function structuredAgentSessionStatusSummary({
   sessionId,
@@ -76,13 +76,11 @@ export function structuredAgentSessionStatusSummary({
     ? structuredAgentSessionRuntimeFallbackModel(session.child)
     : undefined
   const launchDirectory = record ? agentSessionPinnedLaunchDirectory(record) : undefined
-  const pendingProviderSwitch = pendingProviderSwitchSummary(record?.pendingProviderSwitch)
   return {
     sessionId,
     ...(usageLimitContinue ? { usageLimitContinue } : {}),
     workspaceId: session.params.location.workspaceId,
     agent: session.params.provider,
-    ...(pendingProviderSwitch ? { pendingProviderSwitch } : {}),
     ...(session.child || starting
       ? {
           hostExecutionOwned: true as const,
@@ -193,12 +191,33 @@ export function renamedStructuredStatusSummary(
     conversationNameSource: _source,
     forkedFrom: _forkedFrom,
     sleptAt: _sleptAt,
+    model: prevModel,
+    effort: prevEffort,
+    fastMode: prevFastMode,
+    serviceTier: prevServiceTier,
+    interactionMode: prevInteractionMode,
     ...rest
   } = previous
-  const summary = {
+  const model = record
+    ? normalizeOptionalField(record.options?.model, AGENT_MODEL_MAX_LENGTH)
+    : prevModel
+  const effort = record ? record.options?.effort : prevEffort
+  const fastMode = record ? record.options?.fastMode : prevFastMode
+  const serviceTier = record ? record.options?.serviceTier : prevServiceTier
+  const interactionMode = record
+    ? isAgentSessionInteractionMode(record.options?.interactionMode)
+      ? record.options.interactionMode
+      : undefined
+    : prevInteractionMode
+  const summary: AgentSessionStatusSummary = {
     ...rest,
     ...structuredSummaryConversationNaming(record, deps.namingFailure?.(sessionId)),
-    ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {})
+    ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
+    ...(fastMode ? { fastMode } : {}),
+    ...(serviceTier ? { serviceTier } : {}),
+    ...(interactionMode ? { interactionMode } : {})
   }
   return structuredStatusSummariesEqual(previous, summary) ? null : summary
 }
@@ -220,9 +239,37 @@ export function releasedStructuredStatusSummary(
     hostExecutionPhase: _hostExecutionPhase,
     stopping: _stopping,
     restartResume: _restartResume,
+    usageLimitSwitch: _usageLimitSwitch,
     reportedModel: _reportedModel,
     fallbackModel: _fallbackModel,
     ...retained
   } = previous
   return { ...retained, runtimePermission: null }
+}
+
+export function withoutUsageLimitSwitch(
+  summary: AgentSessionStatusSummary | undefined
+): AgentSessionStatusSummary | undefined {
+  if (!summary?.usageLimitSwitch) {
+    return summary
+  }
+  const { usageLimitSwitch: _usageLimitSwitch, ...rest } = summary
+  return rest
+}
+
+/** A chat held on an automatic switch reads working. Only `summary`, for clients, names the cut,
+ *  and only until the account moves; the sink and observers get `held`, main's row. */
+export function heldStatusSummaries(
+  raw: AgentSessionStatusSummary,
+  switchHeld: boolean,
+  switchHold: AccountSwitchHold,
+  cut: { turnItemId: string } | null
+): { held: AgentSessionStatusSummary; summary: AgentSessionStatusSummary } {
+  if (!switchHeld || raw.status !== 'idle') {
+    return { held: raw, summary: raw }
+  }
+  const held = { ...raw, status: 'working' as const, turnOutcome: undefined }
+  const switching = cut && (switchHold === 'pending' || switchHold === true)
+  const summary = switching ? { ...held, usageLimitSwitch: { turnItemId: cut.turnItemId } } : held
+  return { held, summary }
 }

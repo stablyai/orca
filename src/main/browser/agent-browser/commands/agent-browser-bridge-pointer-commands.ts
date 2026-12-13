@@ -268,18 +268,14 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       browserPageId,
       async (sessionName, target) =>
         this.dispatchPointerEvent(sessionName, target, 'scroll', (state) => {
-          const positioned = x !== undefined && y !== undefined
           assertFinitePointerValues({
             dy,
-            ...(dx == null ? {} : { dx }),
-            ...(positioned ? { x, y } : {})
+            ...(dx == null ? {} : { dx })
           })
-          if (positioned) {
-            state.x = x
-            state.y = y
-          }
+          const { positioned, preMoveParams } = this.preparePositionedPreMove(state, x, y)
           const deltaX = dx ?? 0
           return {
+            preMoveParams,
             // Wheel events must target the scrollable under the tracked cursor.
             params: {
               type: 'mouseWheel',
