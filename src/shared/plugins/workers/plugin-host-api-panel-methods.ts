@@ -39,7 +39,11 @@ const agentsListParams = lazyZodSchema(() =>
     .strictObject({
       /** A workspace by the id `workspace.list` gives, instead of the focused one (host API 1.10;
        *  older hosts refuse it with `invalid_params`). */
-      workspaceId: pluginWorkspaceIdSchema.optional()
+      workspaceId: pluginWorkspaceIdSchema.optional(),
+      /** Also list agents whose process exited but whose provider session Orca still knows, each
+       *  marked `providerSessionOnly: true` (host API 1.11; older hosts refuse it with
+       *  `invalid_params`). */
+      includeExited: z.boolean().optional()
     })
     .optional()
 )
@@ -60,6 +64,9 @@ const agentsListResult = lazyZodSchema(() =>
           /** The agent's own session id, which `agent.resume` takes; null when Orca has none.
            *  Absent before host API 1.8. */
           sessionId: pluginAgentSessionIdSchema.nullable().optional(),
+          /** True only on rows listed via `includeExited`: the agent process has exited, but its
+           *  provider session is the one above. Absent otherwise, and before host API 1.11. */
+          providerSessionOnly: z.literal(true).optional(),
           /** The orchestration task Orca dispatched to this agent and that is still open, with its
            *  title (`''` when the task has none); null when it runs none, including once its task
            *  completed or failed. Absent before host API 1.9. */
@@ -93,9 +100,9 @@ export const PLUGIN_PANEL_BRIDGE_API = {
   }),
   'agents.list': spec({
     summary:
-      'The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
+      'The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. `includeExited` also lists agents whose process exited but whose provider session Orca still knows, each marked `providerSessionOnly: true`.',
     since: 2,
-    paramsSince: { workspaceId: 10 },
+    paramsSince: { workspaceId: 10, includeExited: 11 },
     scope: 'any-workspace',
     capability: 'agent:read',
     mutation: false,
