@@ -15,7 +15,8 @@ const BotMemoryLineSchema = lazyZodSchema(() =>
         row: z.number().int().nonnegative(),
         occurrence: z.number().int().nonnegative(),
         remaining: z.number().int().nonnegative(),
-        placement: z.number().int().nonnegative()
+        placement: z.number().int().nonnegative(),
+        following: z.string().nullable().optional()
       })
       .optional()
   })

@@ -266,3 +266,36 @@ it('undoes an exact restoration when the unchanged cache has different physical 
     })
   })
 })
+
+it('refuses to undo a restored copy when identical occurrences swap sections after history reload', async () => {
+  const before = '# A\n- hello\n# Old\n# A\n# New\n'
+  const duplicated = '# A\n- hello\n# Old\n# A\n- hello\n# New\n'
+  const swapped = '# A\n- hello\n# New\n# A\n- hello\n# Old\n'
+  await withMemory(before, async ({ path, folder, record, oldTurnWrites }) => {
+    expect(
+      await record.forget('bot', folder, '- hello', { kind: 'owner' }, { exactLine: true })
+    ).toBe(true)
+    const [forgot] = await record.history('bot')
+    expect(await record.undo('bot', folder, forgot.id)).toBe(true)
+    await oldTurnWrites(duplicated)
+    expect(await readFile(path, 'utf8')).toBe(before)
+    const [kept] = await record.history('bot')
+    expect(await record.undo('bot', folder, kept.id)).toBe(true)
+    expect(await readFile(path, 'utf8')).toBe(duplicated)
+    const [restored] = await record.history('bot')
+    await record.historySettled()
+    const history = createBotMemoryHistory(botMemoryHistoryFiles(() => join(folder, 'history')))
+    const restarted = createBotMemoryRecord(localBotHomeFilesystem, history)
+    restarted.started('bot', duplicated)
+    try {
+      await writeFile(path, swapped)
+      expect(await restarted.undo('bot', folder, restored.id)).toBe(false)
+      expect(await readFile(path, 'utf8')).toBe(swapped)
+      await writeFile(path, duplicated)
+      expect(await restarted.undo('bot', folder, restored.id)).toBe(true)
+      expect(await readFile(path, 'utf8')).toBe(before)
+    } finally {
+      await history.settled()
+    }
+  })
+})

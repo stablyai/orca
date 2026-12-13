@@ -121,7 +121,7 @@ export function exactBotMemoryChange(
         at += 1
         return []
       }
-      const { line, after: previous, ending, occurrence } = observed[row]
+      const { line, after: previous, ending, occurrence, following } = observed[row]
       let placement = gaps.get(at)
       if (placement === undefined) {
         placement = exactPlacements.length
@@ -139,7 +139,8 @@ export function exactBotMemoryChange(
             row,
             occurrence,
             remaining: afterCounts.get(line) ?? 0,
-            placement
+            placement,
+            following
           }
         }
       ]
@@ -259,7 +260,10 @@ export function undoExactBotMemoryChange(
       live.line === line.line &&
       live.ending === line.ending &&
       live.after === line.after &&
-      live.occurrence === line.exact.occurrence
+      live.occurrence === line.exact.occurrence &&
+      (line.exact.following === undefined
+        ? fromFile.get(line.line) === 1
+        : live.following === line.exact.following)
     )
   }
   const occurrenceKey = (line: BotMemoryLine, occurrence: number): string =>

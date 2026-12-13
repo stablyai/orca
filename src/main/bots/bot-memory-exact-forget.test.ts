@@ -31,6 +31,40 @@ const AFTER =
   '- 2026-12-01 deploys  at noon · from: Slack, Lee\r\n' +
   '```md\n- 2026-12-01 deploys  at noon · from: Slack, Dana\r\n```\n'
 
+it('refuses lossy exact writes without changing bytes or history, while keeping literal replacement characters writable', async () => {
+  const folder = await mkdtemp(join(process.cwd(), '.memory-exact-utf8-'))
+  const history = createBotMemoryHistory(botMemoryHistoryFiles(() => join(folder, 'history')))
+  const record = createBotMemoryRecord(localBotHomeFilesystem, history)
+  const path = join(folder, 'MEMORY.md')
+  const invalid = Buffer.concat([
+    Buffer.from('# Memory\n- target\n# Notes '),
+    Buffer.from([0xff, 10])
+  ])
+  const valid = invalid.toString('utf8')
+  try {
+    await writeFile(path, invalid)
+    record.started('bot', valid)
+    await expect(
+      record.forget('bot', folder, '- target', { kind: 'owner' }, { exactLine: true })
+    ).rejects.toThrow('UTF-8')
+    expect(await readFile(path)).toEqual(invalid)
+    expect(record.version('bot')).toBe(0)
+    expect(await record.history('bot')).toEqual([])
+
+    await writeFile(path, valid)
+    expect(
+      await record.forget('bot', folder, '- target', { kind: 'owner' }, { exactLine: true })
+    ).toBe(true)
+    expect(await readFile(path, 'utf8')).toBe('# Memory\n# Notes \ufffd\n')
+    const [forgot] = await record.history('bot')
+    expect(await record.undo('bot', folder, forgot.id)).toBe(true)
+    expect(await readFile(path)).toEqual(Buffer.from(valid))
+  } finally {
+    await history.settled()
+    await rm(folder, { recursive: true, force: true })
+  }
+})
+
 it('forgets only exact fact copies, then restores their history after restart without touching siblings', async () => {
   const folder = await mkdtemp(join(process.cwd(), '.memory-exact-'))
   const historyFolder = join(folder, 'history')

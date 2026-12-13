@@ -38,7 +38,7 @@ export type BotHomeFilesystem = {
     path: string,
     expected: string,
     text: string,
-    options?: { requireChange?: boolean }
+    options?: { requireChange?: boolean; requireLosslessUtf8?: boolean }
   ): Promise<boolean>
   /** Creates missing parents; false when `path` itself already existed, so two creators never share it. */
   reserveDirectory(path: string): Promise<boolean>
@@ -77,8 +77,12 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
   },
   replaceText: async (path, expected, text, options) => {
     const result = await writeLocalTextFileWithDiskPrecondition(path, text, {
-      expectedSignature: getDiskBaselineSignature(expected)
+      expectedSignature: getDiskBaselineSignature(expected),
+      requireLosslessUtf8: options?.requireLosslessUtf8
     })
+    if (!result.ok && result.diskConflict === 'not-utf8') {
+      throw new Error('File is not valid UTF-8; no changes were written.')
+    }
     return result.ok && (!options?.requireChange || !result.unchanged)
   },
   reserveDirectory: async (path) => {

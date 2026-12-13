@@ -17,6 +17,8 @@ export type BotMemoryLine = {
     occurrence: number
     remaining: number
     placement: number
+    /** The next non-blank row; absent only in history written before this identity guard. */
+    following?: string | null
   }
 }
 

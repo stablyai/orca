@@ -186,7 +186,7 @@ export function createBotMemoryRecord(
                   path,
                   current,
                   next,
-                  exact ? { requireChange: true } : undefined
+                  exact ? { requireChange: true, requireLosslessUtf8: true } : undefined
                 ))
           if (wrote) {
             const fromRecord = text === null ? NO_CHANGE : diff(text, recorded)

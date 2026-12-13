@@ -119,7 +119,16 @@ function redacted(
     line: redactSecretLike(line),
     after: after === null ? null : redactSecretLike(after),
     ...(ending === undefined ? {} : { ending }),
-    ...(exact === undefined ? {} : { exact })
+    ...(exact === undefined
+      ? {}
+      : {
+          exact: {
+            ...exact,
+            ...(typeof exact.following === 'string'
+              ? { following: redactSecretLike(exact.following) }
+              : {})
+          }
+        })
   })
   const kept = {
     ...change,
