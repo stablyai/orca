@@ -264,7 +264,7 @@ describe('directed human Slack requests', () => {
       ])
       expect(events[0]?.toolsRan).toBe(toolsRan || undefined)
       expect(outcomeSentence('no_answer', 'test', events[0]?.toolsRan)).toBe(
-        `I finished without writing a reply. Ask again if you still need one.${toolsRan ? ' I may have already taken some actions, so check before asking again.' : ''}`
+        `No reply was written. Ask again if you still need one.${toolsRan ? ' Some actions may have run; check before asking again.' : ''}`
       )
     }
   )

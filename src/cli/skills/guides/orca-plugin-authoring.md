@@ -46,9 +46,10 @@ Use the lowest `execution` profile that covers the request; it decides what the 
 | A virtual machine environment recipe                                                | `declarative`; `contributes.vmRecipes`                              | hand-written; fields in `references/manifest.md` |
 | A status bar item (a worker can update it)                                          | `declarative`; `contributes.statusBarItems`                         | `references/recipes.md`                          |
 | A badge on workspaces holding a marker file, with commands for that workspace       | `trusted-worker`; `contributes.worktreeBadges`, `workspace:read`    | `references/recipes.md`; example `hello-orca`    |
+| An MCP server for agents Orca launches                                              | `declarative`; `contributes.mcpServers`                             | hand-written; fields in `references/manifest.md` |
 
 Examples are in `examples/plugins/` of github.com/stablyai/orca. Sidebar cards, task sources,
-connections, MCP servers and skills are reserved and not buildable yet: say so instead of faking
+connections and skills are reserved and not buildable yet: say so instead of faking
 them. A panel cannot type into a terminal; only a worker
 with `terminal:send` can.
 

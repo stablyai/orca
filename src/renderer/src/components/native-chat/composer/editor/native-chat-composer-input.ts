@@ -7,7 +7,11 @@ import type { HTMLAttributes, RefObject } from 'react'
 import { linkedSelectionText } from '../../paste/native-chat-pasted-links'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
 import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
-import { applyMentionSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
+import {
+  matchMentionTrigger,
+  mentionLead,
+  replaceMentionRange
+} from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 
 /** Text coordinates keep transport, attachments, and picker logic independent of the editor. */
 export type NativeChatComposerInput = Pick<
@@ -26,13 +30,14 @@ export type NativeChatComposerInput = Pick<
   contains?: (node: Node | null) => boolean
   insertText?: (text: string) => void
   insertSkill?: (from: number, to: number, token: string, path?: string) => void
-  /** Replaces `from`..`to` with a picked mention's token and a space, a bot's token as its pill;
-   *  an agent goes in as its own pill, whose text is the token. */
+  /** Replaces `from`..`to` with `lead`, a picked mention's token and a space, a bot's token as its
+   *  pill; an agent goes in as its own pill, whose text is the token. */
   insertMention?: (
     from: number,
     to: number,
     token: string,
-    agent?: OrchestrationAgentReference
+    agent?: OrchestrationAgentReference,
+    lead?: string
   ) => void
   /** Shows a draft-leading `/btw ` or `/side ` as the side-chat pill; its text stays the same. */
   pillSideChatCommand?: () => void
@@ -102,10 +107,11 @@ export function writeNativeChatComposerText(
 export type NativeChatMentionToken = string | OrchestrationAgentReference
 
 /** The draft after picking `path` under `@`. A member's token (a bot's, a room's `@Name`) goes in
- *  through the editor first, as its own undo step and over exactly the `@query` it replaces; the
- *  commit that follows then finds the text already in place. With no editor, the commit's write
- *  alone puts the token in, which still makes a bot's pill (mid-IME the editor takes nothing). A
- *  file's `@path` is left to that commit as plain text. */
+ *  through the editor first, with the space that separates it from a preceding word, as its own
+ *  undo step and over exactly the `@query` it replaces; the commit that follows then finds the
+ *  text already in place. With no editor, the commit's write alone puts the token in, which still makes
+ *  a bot's pill (mid-IME the editor takes nothing). A file's `@path` is left to that commit as
+ *  plain text. */
 export function applyNativeChatMention(
   input: NativeChatComposerInput | null,
   text: string,
@@ -119,18 +125,14 @@ export function applyNativeChatMention(
 ): { draft: string; caret: number } {
   const agent = typeof mention === 'object' ? mention : undefined
   const token = typeof mention === 'object' ? agentReferenceToken(mention) : mention
-  if (from !== undefined) {
-    // A file goes in as its plain `@path`, as below; a member's token through the editor.
-    const inserted = token ?? formatNativeChatFileReference(path)
-    const before = `${text.slice(0, from)}${inserted} `
-    if (token) {
-      insertMentionToken(input, text, from, at, token, agent)
-    }
-    return { draft: before + text.slice(at).replace(/^ /, ''), caret: before.length }
+  const start = from ?? matchMentionTrigger(text.slice(0, at), mentionNameMatches)?.start
+  if (start === undefined) {
+    return { draft: text, caret: at }
   }
-  const result = applyMentionSuggestion(text, at, path, token, mentionNameMatches)
+  // A file goes in as its plain `@path`; a member's token through the editor.
+  const result = replaceMentionRange(text, start, at, token ?? formatNativeChatFileReference(path))
   if (token && result.draft !== text) {
-    insertMentionToken(input, text, result.caret - token.length - 1, at, token, agent)
+    insertMentionToken(input, text, start, at, token, agent)
   }
   return result
 }
@@ -144,5 +146,6 @@ function insertMentionToken(
   agent?: OrchestrationAgentReference
 ): void {
   // The draft swallows one space after the caret, as the inserted token brings one.
-  input?.insertMention?.(from, text.startsWith(' ', to) ? to + 1 : to, token, agent)
+  const end = text.startsWith(' ', to) ? to + 1 : to
+  input?.insertMention?.(from, end, token, agent, mentionLead(text, from))
 }

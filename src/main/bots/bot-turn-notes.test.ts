@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { BotAgent } from '../../shared/bot-types'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { readBotActiveWork } from './bot-active-work-read'
@@ -86,7 +87,8 @@ const runtime = () =>
 
 async function turnText(
   sessionId: string,
-  typedBy?: AgentJournalMessageItem['typedBy']
+  typedBy?: AgentJournalMessageItem['typedBy'],
+  { agent, recentTitle = 'Owner debugging chat' }: { agent?: BotAgent; recentTitle?: string } = {}
 ): Promise<string> {
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
@@ -97,22 +99,25 @@ async function turnText(
       },
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
     }),
-    recentChats: async () =>
+    agent: () => agent,
+    recentChats: async (_botId, _sessionId, sessionAgent) =>
       botRecentChatsSection(
         'Bot',
         [
           {
             id: OWNER_CHAT,
-            title: 'Owner debugging chat',
+            title: recentTitle,
             lastActivityAt: NOW - 60_000,
             lastSaid: 'Owner reply',
             workers: [],
             self: false
           }
         ],
-        NOW
+        NOW,
+        sessionAgent
       ),
-    activeWork: (botId, scope) => readBotActiveWork(runtime(), botId, scope),
+    activeWork: (botId, scope, sessionAgent) =>
+      readBotActiveWork(runtime(), botId, scope, sessionAgent),
     endedTurns: async () => 0,
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
@@ -193,4 +198,30 @@ it('names the typist of a message that is not whom the chat is for', async () =>
   // Kim in her own chat, and an unstamped message: the chat's own line, as before.
   expect(await turnText(TEAMMATE_CHAT, kim)).toContain('Messages here are from "Kim"')
   expect(await turnText(OWNER_CHAT)).not.toContain('not your owner')
+})
+
+// Codex selects a skill from any `$name` in a turn, quoted or not, and the recent chats and live
+// work reach it as one turn.
+it("keeps a recent chat's and an item's `$name` from naming a Codex skill", async () => {
+  items.add(
+    {
+      ownerBotId: BOT,
+      chatId: OWNER_CHAT,
+      source: { kind: 'home', title: null },
+      actsForAccounts: null,
+      title: 'Notes on $sample-orchard',
+      status: 'working',
+      links: []
+    },
+    { kind: 'bot', botId: BOT, chatId: OWNER_CHAT }
+  )
+  const recentTitle = 'Planning $sample-harvest'
+  const codex = await turnText(OWNER_CHAT, undefined, { agent: 'codex', recentTitle })
+  expect(codex).toContain('Notes on \\u0024sample-orchard')
+  expect(codex).toContain('Planning \\u0024sample-harvest')
+  expect(codex).not.toContain('$sample-')
+
+  const claude = await turnText(OWNER_CHAT, undefined, { agent: 'claude', recentTitle })
+  expect(claude).toContain('"Notes on $sample-orchard"')
+  expect(claude).toContain('"Planning $sample-harvest"')
 })
