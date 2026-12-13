@@ -3,6 +3,7 @@ import { isAbsolute, join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 
 /** Cross-tool convention for copying selected gitignored paths into new worktrees (#7549). */
 export const WORKTREE_INCLUDE_FILE = '.worktreeinclude'
@@ -13,7 +14,7 @@ const WORKTREE_INCLUDE_MAX_ENTRIES = 1000
 const WORKTREE_INCLUDE_PATH_STAT_CONCURRENCY = 8
 
 /** Entries are literal paths anchored to the repo root, without implicit depth matching. */
-export function parseWorktreeIncludeFile(content: string): string[] {
+export function parseWorktreeIncludeFile(content: string, rootPath: string): string[] {
   const seen = new Set<string>()
   const entries: string[] = []
   for (const rawLine of content.split(/\r?\n/)) {
@@ -21,7 +22,9 @@ export function parseWorktreeIncludeFile(content: string): string[] {
     if (!line || line.startsWith('#')) {
       continue
     }
-    const normalized = line.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
+    // Why: a backslash is a file-name character on POSIX; only Windows-spelled roots fold it.
+    const entry = isWindowsAbsolutePathLike(rootPath) ? line.replace(/\\/g, '/') : line
+    const normalized = entry.replace(/^\.\//, '').replace(/\/+$/, '')
     if (!normalized || seen.has(normalized)) {
       continue
     }
@@ -68,7 +71,7 @@ export async function resolveWorktreeIncludePaths(
     }
 
     const candidates: string[] = []
-    for (const entry of parseWorktreeIncludeFile(content)) {
+    for (const entry of parseWorktreeIncludeFile(content, repoPath)) {
       if (candidates.length >= WORKTREE_INCLUDE_MAX_ENTRIES) {
         console.warn(
           `[worktree-include] ${WORKTREE_INCLUDE_FILE} lists more than ${WORKTREE_INCLUDE_MAX_ENTRIES} entries; ignoring the rest`

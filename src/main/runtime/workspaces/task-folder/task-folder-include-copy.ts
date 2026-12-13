@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
+import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { resolveWorktreeIncludePaths } from '../../../git/worktrees/content-paths/worktree-include-file'
 import { formatWorktreeIncludeCopyWarning } from '../../../ipc/worktrees/linked-paths/worktree-include-copy-budget'
 import { createWorktreeCopiedPaths } from '../../../ipc/worktrees/linked-paths/worktree-symlinks'
@@ -36,7 +37,11 @@ export async function copyWorktreeIncludedFiles(
   const copied: string[] = []
 
   for (const rawRel of includePaths) {
-    const normalized = rawRel.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
+    // Why: a backslash is a file-name character on POSIX; only Windows-spelled roots fold it.
+    const relative = isWindowsAbsolutePathLike(resolvedSourceRoot)
+      ? rawRel.replace(/\\/g, '/')
+      : rawRel
+    const normalized = relative.replace(/^\.\//, '').replace(/\/+$/, '')
     if (
       !normalized ||
       normalized.startsWith('/') ||
