@@ -157,9 +157,11 @@ export function start(
     bot?: boolean
     /** An empty turn's retry: whether the chat tried a post itself, and how its ask's send goes. */
     retry?: { posted?: boolean; send: EmptyRetrySend }
+    /** Provider-side item aliases (e.g. Claude's echo id -> canonical `orca:` itemId). */
+    aliases?: Readonly<Record<string, string>>
   } = {}
 ) {
-  const { bot = false, retry: retrying, ...recoveryOptions } = options
+  const { bot = false, retry: retrying, aliases = {}, ...recoveryOptions } = options
   const { db, journal } = openJournal()
   let items: AgentJournalRenderItem[] = []
   let submissions: AgentJournalSubmission[] = []
@@ -172,7 +174,7 @@ export function start(
         complete: true
       }),
       canonicalItemIds: async (ids: readonly string[]) =>
-        ids.map((itemId) => ({ itemId, canonicalItemId: itemId }))
+        ids.map((itemId) => ({ itemId, canonicalItemId: aliases[itemId] ?? itemId }))
     }),
     observeJournalPublications: (_sessionId: string, observer: () => void) => {
       observers.push(observer)
@@ -215,7 +217,8 @@ export function start(
     // `failed`: completed with a failure, as a usage limit ends a turn.
     ended: AgentJournalTurnLifecycleState | 'failed',
     // Several: one message each, in order.
-    prose?: string | readonly string[]
+    prose?: string | readonly string[],
+    options?: { userItemId?: string }
   ): AgentJournalRenderItem[] => {
     const opener = message(openerId)
     const at = Math.max(opener.sequence, ...items.map((item) => item.sequence)) + 1
@@ -246,7 +249,7 @@ export function start(
           ...(ended === 'completed' ? { outcome: 'success' as const } : {}),
           ...(ended === 'failed' ? { outcome: 'failure' as const } : {}),
           startedAt: NOW,
-          userItemId: opener.itemId
+          userItemId: options?.userItemId ?? opener.itemId
         }
       }
     ]

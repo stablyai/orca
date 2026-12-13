@@ -85,7 +85,7 @@ export default function WorktreeCreationPanel({
                 'Couldn’t create worktree'
               )}
             </span>
-            <span className="text-muted-foreground">
+            <span className="wrap-anywhere text-muted-foreground">
               {entry.error ??
                 t(
                   'auto.components.worktree.creation.WorktreeCreationPanel.767951265d',

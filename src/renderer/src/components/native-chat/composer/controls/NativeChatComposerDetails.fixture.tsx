@@ -14,6 +14,7 @@ import { NativeChatComposerDetails } from './NativeChatComposerDetails'
 import { ChatSettingsSection } from '../../../settings/chat/ChatSettingsSection'
 import { ActiveSettingsSectionProvider } from '../../../settings/section-layout/SettingsSection'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../../../settings/host-scope/settings-host-scope'
+import { appStoreActions } from '@/store/actions'
 
 const TAB = 'composer-details-tab'
 const repo: Repo = {
@@ -196,7 +197,7 @@ export const turnedOff260 = detailsFixture(260, true, true)
 
 function ChatSettingsSearchPreview(): React.JSX.Element | null {
   const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   return settings ? (
     <ActiveSettingsSectionProvider value="chat">
       <ChatSettingsSection

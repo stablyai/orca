@@ -12,7 +12,7 @@ import {
 } from '@/components/native-chat/bot-items/NativeChatBotItemNoteRow'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import type { BotItemFilter } from '../../../../shared/bots/bot-item-groups'
+import { botItemInChats, type BotItemFilter } from '../../../../shared/bots/bot-item-groups'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import { BotGroupItemsPanel } from './BotGroupItemsPanel'
 
@@ -39,8 +39,9 @@ const first = { id: 'a', name: 'Release bot', hostId: 'local', avatar: null, pau
 const second = { ...first, id: 'b', name: 'Docs bot' }
 let members = [first, second]
 let outside = 0
-let capturedFilter: BotItemFilter | undefined
 let capturedMembers: readonly { id: string; hostId: string }[] = []
+let mockedGroups: BotGroup[] = []
+let mockedItems: (typeof planned)[] = [planned]
 let paneBot: { id: string } | null = null
 // A function read keeps TS from narrowing paneBot after the test resets it.
 const currentPaneBot = (): { id: string } | null => paneBot
@@ -67,7 +68,12 @@ vi.mock('@/lib/bot-catalog', async (importOriginal) => {
     readBots: () => []
   }
 })
-vi.mock('./BotGroupPanelHeader', () => ({ BotGroupPanelHeader: () => null }))
+vi.mock('@/lib/bot-group-list', () => ({ useBotGroups: () => mockedGroups }))
+vi.mock('./BotGroupPanelHeader', () => ({
+  BotGroupPanelHeader: ({ filter }: { filter: React.ReactNode }) => (
+    <div data-testid="header-filter">{filter}</div>
+  )
+}))
 vi.mock('./items/BotItemPane', () => ({
   BotItemPane: ({ bot }: { bot: { id: string } }) => {
     paneBot = bot
@@ -75,9 +81,16 @@ vi.mock('./items/BotItemPane', () => ({
   }
 }))
 vi.mock('./use-bot-group-items', () => ({
-  useBotGroupItems: (shown: typeof capturedMembers, filter: BotItemFilter) => {
+  useBotGroupItems: (
+    shown: typeof capturedMembers,
+    _filter: BotItemFilter,
+    _now: number,
+    chatIdsOf?: (bot: { id: string; hostId: string }) => readonly string[] | null
+  ) => {
     capturedMembers = shown
-    capturedFilter = filter
+    const chats = chatIdsOf ? chatIdsOf(first) : null
+    const visible =
+      chats === null ? mockedItems : mockedItems.filter((item) => botItemInChats(item, chats))
     return {
       ready: true,
       offline: false,
@@ -87,8 +100,11 @@ vi.mock('./use-bot-group-items', () => ({
       working: 0,
       needs: [],
       stoppedForSignIn: [],
-      shown: [planned],
+      shown: visible,
       openCounts: new Map(),
+      itemOf: () => null,
+      needBot: () => first,
+      needChatOf: () => ({ chatId: null, chat: null }),
       botOf: () => first,
       // The planned row is the paired member's while it's read; older closed items aren't loaded.
       botOfUid: (uid: string) =>
@@ -96,10 +112,10 @@ vi.mock('./use-bot-group-items', () => ({
       seenOf: () => 'e10',
       list: {
         groups: {
-          needs_you: [],
+          needs_you: visible.filter((item) => item.status === 'needs_you'),
           working: [],
           waiting: [],
-          planned: [planned],
+          planned: visible.filter((item) => item.status === 'planned'),
           snoozed: [],
           stale: [],
           closed: []
@@ -112,21 +128,55 @@ vi.mock('./use-bot-group-items', () => ({
   }
 }))
 
-afterEach(cleanup)
+afterEach(() => {
+  mockedGroups = []
+  mockedItems = [planned]
+  cleanup()
+})
 
-it('shows the all-clear when one member resumes in an otherwise idle group', () => {
+it('shows the all-clear with group name when one member resumes in an otherwise idle group', () => {
   members = [first, second]
   outside = 0
   const panel = render(<BotGroupItemsPanel group={group} />, { wrapper: TooltipProvider })
   expect(screen.queryByRole('status')).toBeNull()
   members = [first, { ...second, paused: false }]
   panel.rerender(<BotGroupItemsPanel group={group} />)
-  expect(screen.getByRole('status')).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toBe('Nothing needs you in Release crew')
 })
 
-it('reads all member work by default', () => {
-  render(<BotGroupItemsPanel group={group} />, { wrapper: TooltipProvider })
-  expect(capturedFilter?.chatIds).toBeNull()
+it('hides rows from another group under group scope and labels them under Everywhere', () => {
+  members = [first, second]
+  const harbor: BotGroup = {
+    ...group,
+    id: 'harbor',
+    name: 'Harbor',
+    members: [
+      { botId: 'a', sessionId: 'room-harbor-a' },
+      { botId: 'b', sessionId: 'room-harbor-b' }
+    ]
+  }
+  const cinder: BotGroup = {
+    ...group,
+    id: 'cinder',
+    name: 'Cinder',
+    members: [{ botId: 'a', sessionId: 'room-cinder-a' }]
+  }
+  const cinderItem = makeTestBotItem(9, {
+    status: 'needs_you',
+    title: 'Pick retention window for Cinder logs',
+    owner: { botId: 'a', name: 'Release bot' },
+    chat: { kind: 'chat', id: 'room-cinder-a', title: 'Cinder' }
+  })
+  mockedGroups = [harbor, cinder]
+  mockedItems = [cinderItem]
+
+  render(<BotGroupItemsPanel group={harbor} />, { wrapper: TooltipProvider })
+  expect(screen.queryByText('Pick retention window for Cinder logs')).toBeNull()
+  expect(screen.queryByText('Cinder')).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Show everywhere' }))
+  expect(screen.getByText('Pick retention window for Cinder logs')).toBeTruthy()
+  expect(screen.getByText('Cinder')).toBeTruthy()
 })
 
 const paired = { ...first, id: 'p', name: 'Paired bot', hostId: 'runtime:env-1' }

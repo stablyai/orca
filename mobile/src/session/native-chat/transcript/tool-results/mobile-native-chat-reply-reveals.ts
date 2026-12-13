@@ -32,6 +32,6 @@ export function useMobileNativeChatReplyReveals(
     loaded
   )
   // Default to reduced motion until the OS preference is known.
-  const reducedMotion = useReduceMotion() !== false
+  const reducedMotion = useReduceMotion()
   return useMemo(() => ({ ...reveals, reducedMotion }), [reveals, reducedMotion])
 }

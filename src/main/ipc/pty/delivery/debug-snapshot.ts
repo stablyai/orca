@@ -18,6 +18,7 @@ import {
 import { activeRendererPtys, visibleRendererPtys } from './visibility-state'
 import { DELIVERY_DIAGNOSTICS_MAX_PTYS } from './constants'
 import type { PtyIpcSession } from '../session'
+import { pendingPtyDataLength } from './pending-pty-chunks'
 
 export function buildMainDeliveryDiagnostics(session: PtyIpcSession): PtyMainDeliveryDiagnostics {
   const now = Date.now()
@@ -37,7 +38,10 @@ export function buildMainDeliveryDiagnostics(session: PtyIpcSession): PtyMainDel
       sentChars: accounting?.sentChars ?? 0,
       ackedChars: accounting?.ackedChars ?? 0,
       inFlightChars: accounting ? accounting.sentChars - accounting.ackedChars : 0,
-      pendingChars: session.pendingData.get(id)?.data.length ?? 0,
+      pendingChars: (() => {
+        const entry = session.pendingData.get(id)
+        return entry ? pendingPtyDataLength(entry) : 0
+      })(),
       hidden: isHiddenRendererPty(id),
       visible: visibleRendererPtys.has(id),
       active: activeRendererPtys.has(id),
@@ -67,7 +71,7 @@ export function readCurrentPtyRendererDeliveryDebugSnapshot(
   let pendingChars = 0
   let maxPendingCharsByPty = 0
   for (const pending of session.pendingData.values()) {
-    const chars = pending.data.length
+    const chars = pendingPtyDataLength(pending)
     pendingChars += chars
     maxPendingCharsByPty = Math.max(maxPendingCharsByPty, chars)
   }
@@ -124,7 +128,7 @@ export function seedPtyRendererDeliveryPeaksFromCurrentState(session: PtyIpcSess
   let pendingChars = 0
   let maxPendingCharsByPty = 0
   for (const pending of session.pendingData.values()) {
-    const chars = pending.data.length
+    const chars = pendingPtyDataLength(pending)
     pendingChars += chars
     maxPendingCharsByPty = Math.max(maxPendingCharsByPty, chars)
   }

@@ -125,7 +125,7 @@ function ReposPage({ model }: { model: ConnectionPresentationModel }) {
         {
           key: ALL_KEY,
           title: t('tasks.providerPickers.allRepositories', 'All repositories'),
-          subtitle: repositoryCount(hostedRepos.length),
+          subtitle: repositoryCount(hostedRepos.length, t),
           checked: all
         },
         ...hostedRepos.map((repo) => ({

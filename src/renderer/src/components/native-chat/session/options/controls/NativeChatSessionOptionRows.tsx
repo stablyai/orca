@@ -6,6 +6,9 @@ import { Switch } from '@/components/ui/switch'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useTranslate } from '@/i18n/use-translate'
+import { translateClaudeBuiltinModelDescription } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
+import { translateGrokBuiltinModelDescription } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok'
 import { sortNativeChatSessionOptions } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-snapshot'
 import {
   isReadOnlySessionOptionValue,
@@ -66,14 +69,23 @@ const isSpeedChip = (descriptor: SessionOptionDescriptor): boolean =>
 
 function LevelSegment(props: {
   optionId: string
+  isModel: boolean
   choice: SessionOptionSelectChoice
 }): React.JSX.Element {
-  const { optionId, choice } = props
+  const { optionId, isModel, choice } = props
+  const t = useTranslate()
   const detailId = useId()
   const label = nativeChatSessionChoiceLabel(choice, say, optionId)
   const shortLabel = nativeChatSessionChoiceShortLabel(choice, say, optionId)
+  const description = isModel
+    ? translateGrokBuiltinModelDescription(
+        choice.value,
+        translateClaudeBuiltinModelDescription(choice.value, choice.description, t),
+        t
+      )
+    : choice.description
   // What the segment's text leaves out: the full name behind an abbreviation, and the description.
-  const detail = [label === shortLabel ? null : label, choice.description].filter(Boolean).join(' ')
+  const detail = [label === shortLabel ? null : label, description].filter(Boolean).join(' ')
   // A choice with its own short text keeps its full label as the name, not only as a description.
   const name = choice.shortLabel ? label : undefined
   if (!detail) {
@@ -95,7 +107,7 @@ function LevelSegment(props: {
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         <div>{label}</div>
-        {choice.description ? <div>{choice.description}</div> : null}
+        {description ? <div>{description}</div> : null}
       </TooltipContent>
     </Tooltip>
   )
@@ -238,7 +250,12 @@ function OptionRow(props: {
         className={cn('flex-wrap', layout !== 'inline' && '-ml-2')}
       >
         {descriptor.kind.choices.map((choice) => (
-          <LevelSegment key={choice.value} optionId={descriptor.id} choice={choice} />
+          <LevelSegment
+            key={choice.value}
+            optionId={descriptor.id}
+            isModel={descriptor.category === 'model' || descriptor.id === 'model'}
+            choice={choice}
+          />
         ))}
       </ToggleGroup>
     </div>

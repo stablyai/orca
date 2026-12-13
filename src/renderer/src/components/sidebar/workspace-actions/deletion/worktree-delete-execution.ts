@@ -18,6 +18,7 @@ import type { PreservedBranchCleanup } from '../../../../../../shared/git/branch
 import type { WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { beginWorktreeSnapshotPruneBatch } from './worktree-snapshot-prune-batch'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
+import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 
 function clearWorktreeDeleteTargetState(target: Pick<Worktree, 'id' | 'hostId'>): void {
   const state = useAppStore.getState()
@@ -169,6 +170,8 @@ export async function runWorktreeDeletesInParallel(
   useAppStore
     .getState()
     .markWorktreesDeleting(uniqueTargets.map((target) => (target.hostId ? target : target.id)))
+  // Switch away now so the user never watches the active workspace's terminals being killed.
+  leaveActiveWorktreeBeingDeleted(uniqueTargets)
   const preservedBranches: PreservedBranchCleanup[] = []
   // Failure toasts keep this callback, so it must not capture a host group's blockers.
   const onPreservedBranch = (branch: PreservedBranchCleanup): void => {

@@ -54,6 +54,7 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 /** Desktop's 18rem: an opened run lists this much before it scrolls in place. */
 const MEMBERS_MIN_HEIGHT = 288
 const FOLLOW_REARM_PX = 24
+const LATEST_CALL_MIN_WIDTH = 360
 
 // Keep one header element so live-to-settled changes cannot remount it.
 function PulsingText({
@@ -183,6 +184,8 @@ export function ToolRun({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
+  // On a narrow phone the latest call's preview would cut to a stub beside the sentence.
+  const showsLatest = useWindowDimensions().width >= LATEST_CALL_MIN_WIDTH
   const runKey = disclosureId === undefined ? undefined : `run:${disclosureId}`
   const [open, setOpen] = useMobileNativeChatDisclosure(runKey, false)
   const asideCount = asides
@@ -245,7 +248,7 @@ export function ToolRun({
             {` · ${marks.join(', ')}`}
           </Text>
         ) : null}
-        {latestCallLabel ? (
+        {latestCallLabel && showsLatest ? (
           <Text style={[styles.headerLatest, type.meta]} numberOfLines={1}>
             {latestCallLabel}
           </Text>
