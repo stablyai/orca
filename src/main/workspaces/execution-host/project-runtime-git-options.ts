@@ -8,6 +8,7 @@ import type { ProjectExecutionRuntimeResolution } from '../../../shared/executio
 import { wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { isWslDriveLegacyGitRepo } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { assertWslBridgePathOnline } from '../../wsl/host-lifecycle/wsl-bridge-offline'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 
 export type LocalProjectGitExecOptions = {
   cwd: string
@@ -46,7 +47,15 @@ function getLocalProjectGitExecOptionsForRuntime(
     )
   }
   if (projectRuntime.runtime.kind === 'wsl' && projectRuntime.runtime.git !== 'windows-host') {
-    return { cwd: repo.path, wslDistro: projectRuntime.runtime.distro }
+    const { distro } = projectRuntime.runtime
+    // Why: Git for a `\\wsl.localhost\<distro>` checkout always runs in that distro, whatever the
+    // runtime says. Naming another distro (the global WSL default, say) only adds it to the E9
+    // gates, so a stopped default distro blocks this project's scans and Sleep can't find it.
+    const pathDistro = parseWslUncPath(repo.path)?.distro
+    if (pathDistro && pathDistro.toLowerCase() !== distro.toLowerCase()) {
+      return { cwd: repo.path }
+    }
+    return { cwd: repo.path, wslDistro: distro }
   }
   return { cwd: repo.path }
 }
