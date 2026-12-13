@@ -127,6 +127,16 @@ export const BotLarkAppSchema = lazyZodSchema(() =>
   })
 )
 
+/** A local DingTalk robot (Stream mode) bound 1:1 to this bot (contains zero secrets). */
+export const BotDingTalkAppSchema = lazyZodSchema(() =>
+  z.object({
+    clientId: z.string().min(1),
+    robotName: z.string().optional(),
+    ownerStaffId: z.string().optional(),
+    ownerName: z.string().optional()
+  })
+)
+
 /** The account a link was made under; absent on links made before owners were recorded. */
 const createBotLinkOwner = () => ({ ownerUserId: z.string().min(1).optional() })
 
@@ -142,6 +152,7 @@ const BotDiscordLinkSchema = lazyZodSchema(() =>
 )
 const BotTelegramLinkSchema = lazyZodSchema(() => BotTelegramBotSchema.extend(createBotLinkOwner()))
 const BotLarkLinkSchema = lazyZodSchema(() => BotLarkAppSchema.extend(createBotLinkOwner()))
+const BotDingTalkLinkSchema = lazyZodSchema(() => BotDingTalkAppSchema.extend(createBotLinkOwner()))
 
 /** Its choices in order, as Settings offers them. */
 export const BOT_ITEMS_STALE_CHOICES = [3, 5, 7, 14, 'never'] as const
@@ -215,6 +226,12 @@ export const BotSchema = lazyZodSchema(() =>
     /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
     larkApps: z
       .array(BotLarkLinkSchema)
+      .max(BOT_MAX_CONNECTOR_WORKSPACES)
+      .optional()
+      .catch(undefined),
+    /** Connected local DingTalk robots; absent on older records, dropped cleanly if malformed. */
+    dingtalkApps: z
+      .array(BotDingTalkLinkSchema)
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
@@ -309,9 +326,11 @@ export type BotGitHub = z.infer<typeof BotGitHubSchema>
 export type BotDiscordServer = z.infer<typeof BotDiscordServerSchema>
 export type BotTelegramBot = z.infer<typeof BotTelegramBotSchema>
 export type BotLarkApp = z.infer<typeof BotLarkAppSchema>
+export type BotDingTalkApp = z.infer<typeof BotDingTalkAppSchema>
 export type Bot = z.infer<typeof BotSchema>
 export type BotSlackLink = z.infer<typeof BotSlackLinkSchema>
 export type BotLinearLink = z.infer<typeof BotLinearLinkSchema>
 export type BotDiscordLink = z.infer<typeof BotDiscordLinkSchema>
 export type BotTelegramLink = z.infer<typeof BotTelegramLinkSchema>
 export type BotLarkLink = z.infer<typeof BotLarkLinkSchema>
+export type BotDingTalkLink = z.infer<typeof BotDingTalkLinkSchema>

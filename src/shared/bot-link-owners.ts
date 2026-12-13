@@ -1,10 +1,12 @@
 import {
+  botDingTalkApps,
   botDiscordServers,
   botLarkApps,
   botLinearWorkspaces,
   botSlackApps,
   botTelegramBots,
   type Bot,
+  type BotDingTalkLink,
   type BotDiscordLink,
   type BotLarkLink,
   type BotLinearLink,
@@ -46,6 +48,10 @@ export function stampBotLinkOwners(
     const was = botLarkApps(previous).find((entry) => entry.appId === link.appId)
     return stamp(link, was)
   })
+  const dingtalkApps = botDingTalkApps(next).map((link): BotDingTalkLink => {
+    const was = botDingTalkApps(previous).find((entry) => entry.clientId === link.clientId)
+    return stamp(link, was)
+  })
   return {
     ...next,
     ...(next.slackApps ? { slackApps } : {}),
@@ -55,6 +61,7 @@ export function stampBotLinkOwners(
     ...(next.discordServers ? { discordServers } : {}),
     ...(next.telegramBots ? { telegramBots } : {}),
     ...(next.larkApps ? { larkApps } : {}),
+    ...(next.dingtalkApps ? { dingtalkApps } : {}),
     github: next.github ? stamp(next.github, previous.github ?? undefined) : null
   }
 }
@@ -67,6 +74,7 @@ export function botLinkOwners(bot: Bot): (string | null)[] {
     ...botDiscordServers(bot),
     ...botTelegramBots(bot),
     ...botLarkApps(bot),
+    ...botDingTalkApps(bot),
     ...(bot.github ? [bot.github] : [])
   ].map((link) => link.ownerUserId ?? null)
 }
