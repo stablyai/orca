@@ -72,7 +72,11 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (/function|macro/.test(parentType)) {
     return 'function'
   }
-  if (/type_|alias/.test(parentType)) {
+  // Annotation types are interfaces (JLS 9.6); without this the `type_` rule reads them as types.
+  if (/annotation_type/.test(parentType)) {
+    return 'interface'
+  }
+  if (/type_|alias|delegate/.test(parentType)) {
     return 'type'
   }
   if (/module|namespace|mod_/.test(parentType)) {

@@ -422,16 +422,16 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       expectedNames: ['Engine', 'Runner', 'init']
     },
     java: {
-      code: `public class App { public void main() {} }\n`,
-      expectedNames: ['App', 'main']
+      code: `public class App { public void main() {} }\n@interface Marker {}\n`,
+      expectedNames: ['App', 'main', 'Marker']
     },
     cpp: {
       code: `struct Vec { int x; };\nint add(int a, int b) { return a + b; }\n`,
       expectedNames: ['Vec', 'add']
     },
     csharp: {
-      code: `public class Service { public void Run() {} }\n`,
-      expectedNames: ['Service', 'Run']
+      code: `public class Service { public void Run() {} }\npublic delegate void Handler(int x);\n`,
+      expectedNames: ['Service', 'Run', 'Handler']
     },
     ruby: {
       code: `class Client\n  DEFAULT_TIMEOUT = 30\n  def fetch\n  end\nend\n`,
@@ -471,6 +471,12 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
 
     const rbSymbols = await findAllDefinitionsInText('ruby', SAMPLES.ruby.code)
     expect(rbSymbols.find((s) => s.name === 'DEFAULT_TIMEOUT')?.kind).toBe('constant')
+
+    const javaSymbols = await findAllDefinitionsInText('java', SAMPLES.java.code)
+    expect(javaSymbols.find((s) => s.name === 'Marker')?.kind).toBe('interface')
+
+    const csSymbols = await findAllDefinitionsInText('csharp', SAMPLES.csharp.code)
+    expect(csSymbols.find((s) => s.name === 'Handler')?.kind).toBe('type')
 
     // Minified single-line bundles (>4,000 chars on line 1) are skipped immediately.
     const minified = `const a=1;${'function f(){return 1;}'.repeat(250)}`
