@@ -52,6 +52,9 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
   protected abstract shouldPersistHeadlessMobileSessionActivation(
     ...args: Parameters<MobileSessionNavigation['shouldPersistHeadlessMobileSessionActivation']>
   ): ReturnType<MobileSessionNavigation['shouldPersistHeadlessMobileSessionActivation']>
+  protected abstract activateHeadlessMobileSessionSurfaceTab(
+    ...args: Parameters<MobileSessionNavigation['activateHeadlessMobileSessionSurfaceTab']>
+  ): ReturnType<MobileSessionNavigation['activateHeadlessMobileSessionSurfaceTab']>
   protected abstract activateHeadlessMobileSessionTerminalTab(
     ...args: Parameters<MobileSessionNavigation['activateHeadlessMobileSessionTerminalTab']>
   ): ReturnType<MobileSessionNavigation['activateHeadlessMobileSessionTerminalTab']>
@@ -280,17 +283,21 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
         navigation,
         opts.clientNavigationId
       )
-    } else if (tab.type === 'browser') {
-      if (tab.browserPageId) {
-        await this.serveBrowserTabs.start(worktreeId, tab.browserPageId)
-      }
-      // Browser rows are renderer-owned; session-tab focus preserves desktop order/group authority.
-      if (targetsHost && windowOwns(worktreeId)) {
-        this.notifier?.focusEditorTab?.(tab.id, worktreeId)
-      }
-    } else {
-      if (targetsHost && windowOwns(worktreeId)) {
-        this.notifier?.focusEditorTab?.(tab.id, worktreeId)
+    }
+    if (tab.type === 'browser' && tab.browserPageId) {
+      await this.serveBrowserTabs.start(worktreeId, tab.browserPageId)
+    }
+    // A window owns desktop order/group authority; without one the host records the pick itself.
+    if (targetsHost) {
+      if (!windowOwns(worktreeId) || !this.notifier?.focusEditorTab) {
+        // Re-read: starting a saved browser page republishes the snapshot.
+        const held = this.mobileSessionTabsByWorktree.get(worktreeId)
+        const row = held?.tabs.find((candidate) => candidate.id === tab.id)
+        if (held && row) {
+          this.activateHeadlessMobileSessionSurfaceTab(worktreeId, held, row)
+        }
+      } else {
+        this.notifier.focusEditorTab(tab.id, worktreeId)
       }
     }
     const current = await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {

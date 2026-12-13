@@ -288,7 +288,11 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
       eligible: () => this.passiveStructuredSessionTabChangeEligible({ close: sessionId })
     })
 
-    this.queueChatTabChanges(changesNow)
+    void this.queueChatTabChanges(changesNow).then(() => {
+      for (const { worktreeId } of targets) {
+        this.persistHeadlessCloseSuccessor(worktreeId)
+      }
+    })
   }
 
   // A window saves its own layout whole, chat tabs included; only a host with none saves them here.

@@ -1,3 +1,4 @@
+import { pickNextActiveTabAfterClose } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
 import { getHeadlessMobileSessionGroupId } from '../../terminal/surface/mobile-session-layout-projection'
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
@@ -160,9 +161,29 @@ export function retireMobileSessionTabSelection(
         }
       : {})
   }
-  return selected && retired.has(selected)
-    ? selectMobileSessionTab(next, tabs.find((tab) => tab.isActive) ?? tabs[0] ?? null)
-    : normalizeMobileSessionTabSelection(next)
+  if (!selected || !retired.has(selected)) {
+    return normalizeMobileSessionTabSelection(next)
+  }
+  const successor =
+    tabs.find((tab) => tab.isActive) ?? desktopCloseSuccessor(snapshot, tabs, retired)
+  return selectMobileSessionTab(next, successor ?? tabs[0] ?? null)
+}
+
+/** The desktop's close rule in the shown group: most recent survivor, else the right neighbour. */
+function desktopCloseSuccessor(
+  snapshot: RuntimeMobileSessionTabsSnapshot,
+  tabs: RuntimeMobileSessionSnapshotTab[],
+  retired: ReadonlySet<string>
+): RuntimeMobileSessionSnapshotTab | null {
+  const group = snapshot.tabGroups?.find((candidate) => candidate.id === snapshot.activeGroupId)
+  if (!group) {
+    return null
+  }
+  const remaining = group.tabOrder.filter((id) => !retired.has(id))
+  const activeTabId = pickNextActiveTabAfterClose(group, retired, remaining, new Set(remaining))
+  return activeTabId
+    ? resolveMobileSessionActiveTab({ activeGroupId: null, activeTabId, activeTabType: null }, tabs)
+    : null
 }
 
 /** Reconstructing membership must retain navigation from a group-less publication. */

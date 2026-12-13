@@ -1,5 +1,12 @@
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { selectMobileSessionTab } from '../../session-tabs/layout/mobile-session-tab-selection'
+import {
+  resolveMobileSessionActiveTab,
+  selectMobileSessionTab
+} from '../../session-tabs/layout/mobile-session-tab-selection'
+import {
+  withSavedActiveSessionTab,
+  withSavedActiveTerminalPane
+} from '../../session-tabs/layout/saved-active-session-tab'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as MobileSessionPublication } from '../../session-tabs/publication/session-tabs-change-publication'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as MobileSessionPreservation } from '../../session-tabs/restoration/mobile-session-publication-preservation'
 import { OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh } from './perform-mobile-session-pty-records-refresh'
@@ -9,7 +16,10 @@ import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type {
+  RuntimeMobileSessionSnapshotTab,
+  RuntimeMobileSessionTerminalTab
+} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { navigationTargetsClients } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import {
@@ -17,10 +27,7 @@ import {
   deriveClientSessionTabSelection,
   projectClientSessionTabSelection
 } from '../../client/navigation/client-session-tab-selection-projection'
-import {
-  buildHeadlessMobileSessionTabGroups,
-  cloneTerminalLayoutSnapshot
-} from '../../terminal/surface/mobile-session-layout-projection'
+import { buildHeadlessMobileSessionTabGroups } from '../../terminal/surface/mobile-session-layout-projection'
 import { resolveLocalStructuredSessionSnapshotKey } from '../../session-tabs/restoration/mobile-session-structured-alias-merge'
 
 export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh {
@@ -202,17 +209,36 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     snapshot: RuntimeMobileSessionTabsSnapshot,
     tab: RuntimeMobileSessionTerminalTab
   ): boolean {
-    if (snapshot.publicationEpoch.includes(':headless-merge:')) {
-      return false
+    return (
+      !this.windowOwnsMobileSessionSelection(snapshot) &&
+      this.shouldMaterializeHeadlessMobileSessionTab(snapshot, tab)
+    )
+  }
+
+  private windowOwnsMobileSessionSelection(snapshot: RuntimeMobileSessionTabsSnapshot): boolean {
+    return (
+      snapshot.publicationEpoch.includes(':headless-merge:') ||
+      (this.authoritativeWindowId !== null &&
+        this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
+        this.graphStatus === 'ready')
+    )
+  }
+
+  /** Saves and publishes the host's pick of a chat, editor or browser tab when no window will. */
+  protected activateHeadlessMobileSessionSurfaceTab(
+    worktreeId: string,
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    activeTab: RuntimeMobileSessionSnapshotTab
+  ): void {
+    if (this.windowOwnsMobileSessionSelection(snapshot)) {
+      return
     }
-    if (
-      this.authoritativeWindowId !== null &&
-      this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
-      this.graphStatus === 'ready'
-    ) {
-      return false
-    }
-    return this.shouldMaterializeHeadlessMobileSessionTab(snapshot, tab)
+    const next = selectMobileSessionTab(
+      { ...snapshot, snapshotVersion: snapshot.snapshotVersion + 1 },
+      activeTab
+    )
+    this.persistHeadlessActiveSessionTab(worktreeId, activeTab, next)
+    this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, next))
   }
 
   protected activateHeadlessMobileSessionTerminalTab(
@@ -245,57 +271,36 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
       },
       activeTab
     )
-    this.persistHeadlessTerminalActiveLeaf(worktreeId, activeTab, nextSnapshot)
+    this.persistHeadlessActiveSessionTab(worktreeId, activeTab, nextSnapshot)
     this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
   }
 
-  protected persistHeadlessTerminalActiveLeaf(
+  protected persistHeadlessActiveSessionTab(
     worktreeId: string,
-    tab: RuntimeMobileSessionTerminalTab,
+    tab: RuntimeMobileSessionSnapshotTab,
     snapshot: RuntimeMobileSessionTabsSnapshot
   ): void {
     const session = this.getWorkspaceSessionForWorktree(worktreeId)
     if (!session || !this.store?.setWorkspaceSession) {
       return
     }
-    const existingLayout = session.terminalLayoutsByTabId?.[tab.parentTabId]
-    const nextLayouts = existingLayout
-      ? {
-          ...session.terminalLayoutsByTabId,
-          [tab.parentTabId]: {
-            ...cloneTerminalLayoutSnapshot(existingLayout),
-            activeLeafId: tab.leafId
-          }
-        }
-      : session.terminalLayoutsByTabId
-    this.setWorkspaceSessionForWorktree(worktreeId, {
-      ...session,
-      activeTabId: tab.parentTabId,
-      activeTabIdByWorktree: {
-        ...session.activeTabIdByWorktree,
-        [worktreeId]: tab.parentTabId
-      },
-      ...(session.tabGroups?.[worktreeId]
-        ? {
-            tabGroups: {
-              ...session.tabGroups,
-              [worktreeId]: session.tabGroups[worktreeId].map((group) =>
-                group.id === snapshot.activeGroupId
-                  ? { ...group, activeTabId: tab.parentTabId }
-                  : group
-              )
-            }
-          }
-        : {}),
-      ...(snapshot.activeGroupId
-        ? {
-            activeGroupIdByWorktree: {
-              ...session.activeGroupIdByWorktree,
-              [worktreeId]: snapshot.activeGroupId
-            }
-          }
-        : {}),
-      terminalLayoutsByTabId: nextLayouts
-    })
+    this.setWorkspaceSessionForWorktree(
+      worktreeId,
+      tab.type === 'terminal'
+        ? withSavedActiveTerminalPane(session, worktreeId, tab, snapshot.activeGroupId)
+        : withSavedActiveSessionTab(session, worktreeId, tab)
+    )
+  }
+
+  /** Main's layout close leaves a headless group with no pick; save the one clients were handed. */
+  protected persistHeadlessCloseSuccessor(worktreeId: string): void {
+    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+    const successor = snapshot && resolveMobileSessionActiveTab(snapshot, snapshot.tabs)
+    const group = this.getWorkspaceSessionForWorktree(worktreeId)?.tabGroups?.[worktreeId]?.find(
+      (candidate) => candidate.id === snapshot?.activeGroupId
+    )
+    if (!this.hasAuthoritativeWindow() && successor && group?.activeTabId === null) {
+      this.persistHeadlessActiveSessionTab(worktreeId, successor, snapshot)
+    }
   }
 }
