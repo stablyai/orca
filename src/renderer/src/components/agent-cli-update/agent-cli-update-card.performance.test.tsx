@@ -203,9 +203,9 @@ describe('agent CLI update card work', () => {
       const { container, rerender } = render(toast(false))
       expect(builds).toBe(0)
       // The header's own spinner only.
-      expect(container.querySelectorAll('.animate-spin')).toHaveLength(1)
+      expect(container.querySelectorAll('.animate-spin, .loading-spinner')).toHaveLength(1)
       rerender(toast(true))
-      expect(container.querySelectorAll('.animate-spin')).toHaveLength(count + 1)
+      expect(container.querySelectorAll('.animate-spin, .loading-spinner')).toHaveLength(count + 1)
     }
   )
 })

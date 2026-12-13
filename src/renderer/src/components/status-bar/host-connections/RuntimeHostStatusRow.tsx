@@ -358,7 +358,11 @@ export function RuntimeHostStatusRow({
               void handleAction()
             }}
           >
-            {busy ? <Loader2 className="size-3 animate-spin" /> : null}
+            {busy ? (
+              <SpinnerFrame>
+                <Loader2 className="block size-3" />
+              </SpinnerFrame>
+            ) : null}
             {actionLabel}
           </DropdownMenuItem>
         ) : null}
