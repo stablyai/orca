@@ -20,9 +20,10 @@ import {
 } from '../../../shared/agent-session/subagents/pi-family-subagent-transcript'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import {
+  findAttestingSubagentRow,
   nativeChatTranscriptPathOnExecutionHost,
   parseSshTranscriptPath,
-  rowAttestsSubagentPath
+  rowOwnsSubagent
 } from '../transcript-filesystem/ssh-transcript-path'
 import { needsWslHostTranslation } from './host-readable-transcript-path'
 
@@ -141,17 +142,14 @@ export function nativeChatSubagentWslDistro(
   if (normalizedPath) {
     const normalizedSubagent = normalizeSubagentTranscriptPath(normalizedPath)
     const attestingRow = normalizedSubagent
-      ? parentRows.find((row) =>
-          rowAttestsSubagentPath(row, subagent.subagentId, normalizedSubagent)
-        )
+      ? findAttestingSubagentRow(parentRows, subagent.subagentId, normalizedSubagent)
       : undefined
     if (attestingRow) {
       return rowWslDistro(attestingRow, subagent.subagentId) ?? undefined
     }
     const wslOwner = parentRows.find(
       (row) =>
-        isWslHookRelayConnectionId(row.connectionId) &&
-        row.subagents?.some((entry) => entry.id === subagent.subagentId)
+        isWslHookRelayConnectionId(row.connectionId) && rowOwnsSubagent(row, subagent.subagentId)
     )
     if (wslOwner) {
       return wslRelayDistro(wslOwner) ?? undefined
@@ -160,9 +158,7 @@ export function nativeChatSubagentWslDistro(
       nativeChatTranscriptDistro(parentRows, subagent.parentSessionId, normalizedPath) ?? undefined
     )
   }
-  const ownerRows = parentRows.filter((row) =>
-    row.subagents?.some((entry) => entry.id === subagent.subagentId)
-  )
+  const ownerRows = parentRows.filter((row) => rowOwnsSubagent(row, subagent.subagentId))
   if (ownerRows.length > 0) {
     if (ownerRows.some(isHostLocalRow)) {
       return undefined

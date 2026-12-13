@@ -724,4 +724,81 @@ describe('pi-family subagent transcript resolution and decoding', () => {
       platformSpy.mockRestore()
     }
   })
+
+  it('prefers explicit child evidence over stem containment when rows share a parent path', () => {
+    const parentId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    const encodedId = encodeSubagentTranscriptSessionId(parentId, 'FixP4')
+    const sharedParent = '/home/dev/.pi/agent/sessions/parent.jsonl'
+    const sharedChild = '/home/dev/.pi/agent/sessions/parent/FixP4.jsonl'
+    const rowFor = (
+      connectionId: string,
+      parentPath: string,
+      childPath?: string | null
+    ): AgentStatusIpcPayload =>
+      makeStatusRow({
+        connectionId,
+        agentType: 'pi',
+        providerSession: { key: 'session_id', id: parentId, transcriptPath: parentPath },
+        ...(childPath !== undefined
+          ? {
+              subagents: [
+                {
+                  id: 'FixP4',
+                  state: 'working',
+                  startedAt: 1,
+                  ...(childPath ? { transcriptPath: childPath } : {})
+                }
+              ]
+            }
+          : {})
+      })
+    const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    try {
+      const debianStem = rowFor(wslHookRelayConnectionId('Debian'), sharedParent)
+      const debianOwner = rowFor(wslHookRelayConnectionId('Debian'), sharedParent, null)
+      const debianOtherStemOwner = rowFor(
+        wslHookRelayConnectionId('Debian'),
+        '/home/other/.pi/agent/sessions/parent.jsonl',
+        null
+      )
+      const ubuntuStem = rowFor(wslHookRelayConnectionId('Ubuntu'), sharedParent)
+      const ubuntuOwner = rowFor(wslHookRelayConnectionId('Ubuntu'), sharedParent, null)
+      const ubuntuExact = rowFor(wslHookRelayConnectionId('Ubuntu'), sharedParent, sharedChild)
+
+      expect(nativeChatSubagentWslDistro([debianStem, ubuntuExact], encodedId, sharedChild)).toBe(
+        'Ubuntu'
+      )
+      expect(nativeChatSubagentWslDistro([debianOwner, ubuntuExact], encodedId, sharedChild)).toBe(
+        'Ubuntu'
+      )
+      expect(nativeChatSubagentWslDistro([debianStem, ubuntuOwner], encodedId, sharedChild)).toBe(
+        'Ubuntu'
+      )
+      expect(
+        nativeChatSubagentWslDistro([debianOtherStemOwner, ubuntuStem], encodedId, sharedChild)
+      ).toBe('Ubuntu')
+
+      const sshBoxA = rowFor('ssh:box-a', sharedParent)
+      const sshBoxBExact = rowFor('ssh:box-b', sharedParent, sharedChild)
+      const rowsSpy = vi.spyOn(agentHookServer, 'getProviderSessionSourceRowsForSessionId')
+      rowsSpy.mockReturnValue([sshBoxA, sshBoxBExact])
+      expect(openNativeChatTranscript(encodedId, sharedChild, false)).toEqual({
+        transcriptPath: toSshTranscriptPath('ssh:box-b', sharedChild),
+        waking: null
+      })
+      expect(openNativeChatTranscript(encodedId, undefined, false)).toEqual({
+        transcriptPath: toSshTranscriptPath('ssh:box-b', sharedChild),
+        waking: null
+      })
+
+      rowsSpy.mockReturnValue([sshBoxA, ubuntuExact])
+      expect(openNativeChatTranscript(encodedId, sharedChild, false)).toEqual({
+        transcriptPath: sharedChild,
+        wslDistro: 'Ubuntu',
+        waking: null
+      })
+    } finally {
+      platformSpy.mockRestore()
+    }
+  })
 })

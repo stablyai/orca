@@ -73,10 +73,10 @@ function subagentTranscriptPathOnExecutionHost(
   const normalizedRequested = normalizeSubagentTranscriptPath(requested)
   const row =
     (normalizedRequested
-      ? rows.find((candidate) =>
-          rowAttestsSubagentPath(candidate, subagent.subagentId, normalizedRequested)
-        )
-      : undefined) ?? rows.find(isSshRow)
+      ? findAttestingSubagentRow(rows, subagent.subagentId, normalizedRequested)
+      : undefined) ??
+    rows.find((candidate) => rowOwnsSubagent(candidate, subagent.subagentId)) ??
+    rows.find(isSshRow)
   if (!row || !isSshRow(row)) {
     return requested
   }
@@ -94,20 +94,21 @@ function subagentTranscriptPathOnExecutionHost(
   return toSshTranscriptPath(row.connectionId, remotePath)
 }
 
-export function rowAttestsSubagentPath(
-  row: HookRow,
-  subagentId: string,
-  requestedPath: string
-): boolean {
-  if (
+function rowHasExactSubagentPath(row: HookRow, subagentId: string, requestedPath: string): boolean {
+  return (
     row.subagents?.some(
       (entry) =>
         entry.id === subagentId &&
         normalizeSubagentTranscriptPath(entry.transcriptPath) === requestedPath
-    )
-  ) {
-    return true
-  }
+    ) ?? false
+  )
+}
+
+export function rowOwnsSubagent(row: HookRow, subagentId: string): boolean {
+  return row.subagents?.some((entry) => entry.id === subagentId) ?? false
+}
+
+function rowContainsSubagentPath(row: HookRow, subagentId: string, requestedPath: string): boolean {
   const parentPath = normalizeSubagentTranscriptPath(row.providerSession?.transcriptPath)
   if (
     !parentPath ||
@@ -126,6 +127,29 @@ export function rowAttestsSubagentPath(
   const rel = pathOps.relative(pathOps.resolve(stemDir), pathOps.resolve(requestedPath))
   return (
     rel !== '' && rel !== '..' && !rel.startsWith(`..${pathOps.sep}`) && !pathOps.isAbsolute(rel)
+  )
+}
+
+function rowAttestsSubagentPath(row: HookRow, subagentId: string, requestedPath: string): boolean {
+  return (
+    rowHasExactSubagentPath(row, subagentId, requestedPath) ||
+    rowContainsSubagentPath(row, subagentId, requestedPath)
+  )
+}
+
+/** Prefer exact child-path match, then owner stem match, before stem containment alone. */
+export function findAttestingSubagentRow<Row extends HookRow>(
+  rows: readonly Row[],
+  subagentId: string,
+  requestedPath: string
+): Row | undefined {
+  return (
+    rows.find((row) => rowHasExactSubagentPath(row, subagentId, requestedPath)) ??
+    rows.find(
+      (row) =>
+        rowOwnsSubagent(row, subagentId) && rowContainsSubagentPath(row, subagentId, requestedPath)
+    ) ??
+    rows.find((row) => rowContainsSubagentPath(row, subagentId, requestedPath))
   )
 }
 
