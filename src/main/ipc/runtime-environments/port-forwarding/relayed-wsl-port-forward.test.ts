@@ -4,15 +4,21 @@ import { connect, createServer, type Server } from 'node:net'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
+import { BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { useVouchingSocketOwnerHelper } from '../../../browser/network/tunnels/darwin-socket-owner-helper.test-fixture'
+import { runtimeHostKeyFingerprint } from '../catalog/runtime-environment-host-key'
 
-type Answer = 'ready' | 'stopped'
+// `legacy`: a host that attaches without connection windows, bounding nothing this side sends.
+type Answer = 'ready' | 'legacy' | 'stopped'
 const state = vi.hoisted(() => {
   const relayed: { method: string; options: Record<string, unknown> }[] = []
   const ownSocketDials: string[] = []
   const answers: Answer[] = []
   const retired: ((environmentId: string) => void)[] = []
+  const published: ((snapshot: unknown) => void)[] = []
   return {
+    saved: new Map<string, unknown>(),
+    published,
     handlers: new Map<string, (event: unknown, input: unknown) => unknown>(),
     snapshots: new Map<string, unknown>(),
     disconnected: new Set<string>(),
@@ -35,14 +41,16 @@ vi.mock('../connections/runtime-environment-request-connections', () => ({
 }))
 vi.mock('../connectivity/runtime-environment-manual-disconnect', () => ({
   isRuntimeEnvironmentManuallyDisconnected: (id: string) => state.disconnected.has(id),
-  runtimeEnvironmentManualDisconnectReason: () => 'disconnected'
+  runtimeEnvironmentManualDisconnectReason: () => 'disconnected',
+  clearRuntimeEnvironmentManualDisconnect: () => {}
 }))
 vi.mock('../connections/runtime-environment-transport-generation', () => ({
   onRuntimeEnvironmentTransportGenerationRetired: (listener: (id: string) => void) =>
     state.retired.push(listener)
 }))
 vi.mock('../status/runtime-environment-status-owner', () => ({
-  onRuntimeEnvironmentStatusPublished: () => {}
+  onRuntimeEnvironmentStatusPublished: (listener: (snapshot: unknown) => void) =>
+    state.published.push(listener)
 }))
 vi.mock('../managed-orcad/runtime-environment-managed-tunnel', () => ({
   resolveManagedRuntimeEnvironment: async (_path: string, id: string) => {
@@ -85,10 +93,16 @@ vi.mock('../relayed-wsl/relayed-wsl-host-connection', () => ({
     ) => {
       state.relayed.push({ method, options })
       const answer = state.answers.shift() ?? 'ready'
+      const capabilities = answer === 'ready' ? [BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY] : []
       setImmediate(() =>
         callbacks.onResponse(
-          answer === 'ready'
-            ? { id: 'r', ok: true, result: { type: 'ready', tunnelGeneration: 1 }, _meta: {} }
+          answer !== 'stopped'
+            ? {
+                id: 'r',
+                ok: true,
+                result: { type: 'ready', tunnelGeneration: 1, capabilities },
+                _meta: {}
+              }
             : {
                 id: 'r',
                 ok: false,
@@ -106,6 +120,8 @@ const { registerRuntimeEnvironmentPortForwardHandlers, forgetPortForwardsOfRemov
   await import('./runtime-environment-port-forward-handlers')
 const { closeAllPairedPortForwards, listPairedPortForwards } =
   await import('../../../ports/paired-forwards/paired-port-forwards')
+const { retireRemovedRuntimeEnvironment } =
+  await import('../catalog/runtime-environment-removal-cleanup')
 
 const HOST = 'relayed-wsl:windows:wsl%3AUbuntu'
 
@@ -146,9 +162,14 @@ describe('a relayed WSL host’s port forwards', () => {
     state.relayed.length = 0
     state.ownSocketDials.length = 0
     state.answers.length = 0
+    state.saved.clear()
     registerRuntimeEnvironmentPortForwardHandlers({
       getUserDataPath: () => '/tmp/orca-test',
-      store: { getPairedPortForwards: () => ({}), setPairedPortForwards: () => {} }
+      store: {
+        getPairedPortForwards: () => Object.fromEntries(state.saved),
+        setPairedPortForwards: (id, record) =>
+          record ? state.saved.set(id, record) : state.saved.delete(id)
+      }
     })
   })
   afterEach(() => closeAllPairedPortForwards())
@@ -207,5 +228,49 @@ describe('a relayed WSL host’s port forwards', () => {
     state.disconnected.add('windows')
     retire('windows')
     await vi.waitFor(() => expect(listPairedPortForwards(HOST)).toEqual([]))
+  })
+
+  it('refuse a host without connection windows, which would queue unbounded bytes on the shared socket', async () => {
+    state.answers.push('legacy')
+
+    await expect(ensure(await freePort())).rejects.toThrow(/needs an Orca update to forward/)
+    expect(listPairedPortForwards(HOST)).toEqual([])
+  })
+
+  it('listen again on their saved ports once the machine is back, dialing nothing', async () => {
+    const localPort = await freePort()
+    state.saved.set(HOST, {
+      hostKeyFingerprint: runtimeHostKeyFingerprint('windows-key'),
+      forwards: [{ localPort, remoteHost: 'localhost', remotePort: 3000, source: 'manual' }]
+    })
+
+    state.published.forEach((listener) =>
+      listener({
+        environmentId: 'windows',
+        verification: 'verified',
+        status: { capabilities: [RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY] }
+      })
+    )
+
+    await vi.waitFor(() =>
+      expect(listPairedPortForwards(HOST).map((entry) => entry.localPort)).toEqual([localPort])
+    )
+    expect(state.relayed).toEqual([])
+  })
+
+  it('are forgotten when the machine is removed', async () => {
+    await ensure(await freePort())
+    expect(state.saved.has(HOST)).toBe(true)
+
+    await retireRemovedRuntimeEnvironment('windows', () => {}, {
+      getRemoteLayoutSnapshotWorkspace: () => undefined,
+      setRemoteLayoutSnapshotWorkspace: () => {},
+      setRemoteLayoutSnapshot: () => {},
+      setHostRepoCatalogSnapshot: () => {},
+      removeWorkspaceSessionHost: () => {}
+    })
+
+    await vi.waitFor(() => expect(listPairedPortForwards(HOST)).toEqual([]))
+    expect(state.saved.has(HOST)).toBe(false)
   })
 })

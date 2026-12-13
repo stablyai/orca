@@ -42,6 +42,9 @@ type PairedRuntimeBrowserNetworkTransportOptions = {
   environmentId?: string
   connection: PairedRuntimeConnection
   subscribe?: PairedRuntimeTunnelSubscribe
+  /** Set when the stream shares a socket: a host without connection windows would let this side
+   *  queue unbounded bytes ahead of that socket's other traffic, so its tunnel fails with this. */
+  connectionWindowRefusal?: string
   attach: PairedRuntimeTunnelAttach
   timeoutMs: number
   subscription?: RemoteRuntimeSubscriptionOptions
@@ -243,6 +246,11 @@ export class PairedRuntimeBrowserNetworkTransport {
       if (this.tunnelValue.generation !== tunnelGeneration) {
         this.fail(new Error('Browser network route generation changed in place'), rejectReady)
       }
+      return
+    }
+    const { connectionWindowRefusal } = this.options
+    if (!windowV2 && connectionWindowRefusal) {
+      this.fail(new Error(connectionWindowRefusal), rejectReady)
       return
     }
     if (tunnelGeneration <= this.options.minimumTunnelGeneration) {

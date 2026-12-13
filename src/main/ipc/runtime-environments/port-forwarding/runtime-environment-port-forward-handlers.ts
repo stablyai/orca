@@ -46,7 +46,8 @@ import {
   forwardHostKnown,
   relayedWslForwardHostsOf,
   relayedWslForwardMachine,
-  relayedWslForwardSubscribe
+  relayedWslForwardSubscribe,
+  RELAYED_WSL_FORWARD_NEEDS_UPDATE
 } from '../relayed-wsl/relayed-wsl-port-forward-route'
 
 const Port = lazyZodSchema(() => z.number().int().min(1).max(65_535))
@@ -136,7 +137,8 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
         const background = resolveOptions?.background ?? true
         return {
           connection,
-          subscribe: relayedWslForwardSubscribe(environmentId, connection, { background })
+          subscribe: relayedWslForwardSubscribe(environmentId, connection, { background }),
+          connectionWindowRefusal: RELAYED_WSL_FORWARD_NEEDS_UPDATE
         }
       }
       if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {

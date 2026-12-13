@@ -18,6 +18,8 @@ const ATTACH_TIMEOUT_MS = 15_000
 export type PairedPortForwardDial = {
   connection: PairedRuntimeConnection
   subscribe?: PairedRuntimeTunnelSubscribe
+  /** Why a host that bounds nothing it is sent is refused, when the tunnel shares a socket. */
+  connectionWindowRefusal?: string
 }
 /** `wake`: a person's act dials it, which may wake a host Orca stopped idle; every other dial may not. */
 export type PairedPortForwardDialOptions = { wake: boolean }
@@ -110,7 +112,7 @@ export class PairedPortForwardTunnel {
     options: PairedPortForwardDialOptions
   ): Promise<BrowserNetworkTunnelClient> {
     const generation = this.generation
-    const { connection, subscribe } = await this.resolveDial(options)
+    const { connection, subscribe, connectionWindowRefusal } = await this.resolveDial(options)
     if (this.disposed || this.generation !== generation) {
       throw new Error('Port forward tunnel was reset during startup')
     }
@@ -124,6 +126,7 @@ export class PairedPortForwardTunnel {
     const transport = new PairedRuntimeBrowserNetworkTransport({
       connection,
       subscribe,
+      connectionWindowRefusal,
       attach: {
         method: 'network.portForward',
         params: {},
