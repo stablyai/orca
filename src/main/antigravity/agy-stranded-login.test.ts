@@ -95,7 +95,7 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
       timedOut: false,
       ...(program === '/usr/bin/osascript'
         ? { code: 0, stdout: 'unlocked\n' }
-        : (args.includes('antigravity-unified') ? unifiedItem : keychainItem)
+        : (args?.includes('antigravity-unified') ? unifiedItem : keychainItem)
           ? { code: 0, stdout: 'keychain: "/Users/someone/Library/Keychains/login.keychain-db"\n' }
           : { code: 44, stdout: '' })
     }))
