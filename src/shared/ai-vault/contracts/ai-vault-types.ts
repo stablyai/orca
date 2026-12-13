@@ -240,6 +240,7 @@ export type AiVaultScanIssue = {
 } & Omit<AiVaultScanIssueText, 'message'>
 
 export type AiVaultListArgs = {
+  agent?: AiVaultAgent
   /** Opts a selected runtime-host refresh into content-conditional replies. */
   afterFingerprint?: string | null
   /** Opt-in promises this client starts IDE history in a new CLI conversation. */

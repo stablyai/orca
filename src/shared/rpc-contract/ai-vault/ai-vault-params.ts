@@ -30,6 +30,7 @@ export const executionHostIdSchema = lazyZodSchema(() =>
 export const AiVaultListSessionsParams = lazyZodSchema(() =>
   z
     .object({
+      agent: z.enum(AI_VAULT_AGENTS).optional(),
       limit: z
         .unknown()
         .transform((value) =>

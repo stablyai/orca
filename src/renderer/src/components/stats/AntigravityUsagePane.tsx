@@ -46,7 +46,9 @@ export function AntigravityUsagePane({
   const sessionScan = useAiVaultSessionRefresh(
     ALL_WORKSPACES,
     target.kind === 'environment' ? toRuntimeExecutionHostId(target.environmentId) : 'local',
-    DEFAULT_AI_VAULT_SESSION_LIMIT
+    DEFAULT_AI_VAULT_SESSION_LIMIT,
+    false,
+    'antigravity'
   )
 
   useEffect(() => {

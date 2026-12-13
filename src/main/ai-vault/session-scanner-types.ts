@@ -15,6 +15,7 @@ import type { OpenCodeWslRuntime } from './scanners/opencode/reader-transport/se
 import type { SessionDiscoveryStatCache } from './discovery/session-discovery-stat-cache'
 
 export type AiVaultScanOptions = {
+  agent?: AiVaultAgent
   claudeProjectsDir?: string
   /** Account `projects` folders the System default does not link; resolved by the host process. */
   claudeProfileProjectsDirs?: readonly string[]

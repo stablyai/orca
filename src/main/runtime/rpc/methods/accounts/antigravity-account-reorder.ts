@@ -13,7 +13,7 @@ export const antigravityAccountReorderMethod = defineMethod({
     await service.reorderAccounts(accountIds)
     void runtime
       .getUsageRateLimits?.()
-      ?.syncAntigravityAccountsSnapshot(target)
+      ?.syncAntigravityAccountsSnapshot(target, { refreshIfActiveChanged: true })
       .catch(() => {})
     return withAntigravityChatBackend(runtime, target, await service.listAccounts())
   }

@@ -123,6 +123,7 @@ export async function listAiVaultSessions(
       }
       const scanned = await scanAiVaultSessionsInBackground(
         {
+          agent: args?.agent,
           includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions,
           limit: args?.limit,
           unlimited: args?.unlimited,

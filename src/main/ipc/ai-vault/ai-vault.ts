@@ -1,3 +1,4 @@
+import { aiVaultHostScanScopeKey } from '../../../shared/ai-vault/scanning/ai-vault-local-scan-key'
 import { scanLocalAiVaultSessionsAsIssue } from './ai-vault-local-scan'
 import {
   captureRuntimeAiVaultProjectionDependency,
@@ -22,7 +23,6 @@ import {
 import type { AiVaultDeleteSessionArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 
 import {
-  AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS,
   isAiVaultScanCancelledError,
   type AiVaultFirstUserPromptArgs,
@@ -121,15 +121,7 @@ async function listAiVaultSessions(
   )
   // Canonicalize bounded workspace sets so equivalent scopes share a scan.
   const scopePaths = args?.scopePaths ?? []
-  const key = JSON.stringify({
-    scopePaths:
-      scopePaths.length <= AI_VAULT_SCOPE_PATHS_MAX_COUNT
-        ? [...new Set(scopePaths)].sort()
-        : scopePaths,
-    executionHostScope,
-    includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true,
-    ...(args?.scopeOnly === true ? { scopeOnly: true } : {})
-  })
+  const key = aiVaultHostScanScopeKey(args, executionHostScope)
   const depth = requestedAiVaultSessionDepth(args)
   const afterFingerprint =
     parseRoutableExecutionHostId(executionHostScope)?.kind === 'runtime'

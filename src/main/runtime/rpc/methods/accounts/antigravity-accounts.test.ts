@@ -28,6 +28,8 @@ import {
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { fetchAntigravityRateLimits } from '../../../../rate-limits/providers/antigravity/antigravity-usage-fetcher'
 import { createAntigravityAccountUsageRecorderForService } from '../../../../rate-limits/providers/antigravity/antigravity-account-usage'
+import { antigravityAccountReorderMethod } from './antigravity-account-reorder'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
 
 vi.mock('../../../../rate-limits/providers/antigravity/antigravity-usage-fetcher', () => ({
@@ -98,8 +100,10 @@ const saveCatalog = (fingerprint: string) => {
   store.recordSuccess(fingerprint, 'antigravity', { models, origin: 'probe' }, 'discovery')
   store.recordSuccess(fingerprint, 'antigravity', { models, origin: 'live-session' }, 'live')
 }
-async function accounts() {
-  const native = harness(credential('a'))
+async function accounts(accountSwitchingEnabled = false) {
+  const native = harness(credential('a'), {
+    accountSwitchingEnabled: () => accountSwitchingEnabled
+  })
   await native.service.addCurrentAccount()
   native.setNative(credential('b'))
   const { accounts } = await native.service.addCurrentAccount()
@@ -569,6 +573,72 @@ it('clearing the Gemini API key publishes an invalidation without clearing notSi
   } finally {
     store.clearAgentUnavailable('antigravity', 'notSignedIn')
     antigravityChatSignIn.set({ auth: 'unknown', flow: null })
+  }
+})
+
+it('reorder clears outgoing quotas before publishing an outside login change and rejects the old in-flight reading', async () => {
+  const host = await accounts(true)
+  agy.set('host', host.service)
+  const reading = (usedPercent: number): ProviderRateLimits => ({
+    provider: 'antigravity',
+    session: null,
+    weekly: { usedPercent, windowMinutes: 10_080, resetsAt: null, resetDescription: null },
+    updatedAt: Date.parse('2026-12-01T12:00:00Z'),
+    error: null,
+    status: 'ok',
+    usageMetadata: { source: 'cli', attemptedSources: ['cli'], authProvenance: 'host' }
+  })
+  const oldReply = Promise.withResolvers<ProviderRateLimits>()
+  const newReply = Promise.withResolvers<ProviderRateLimits>()
+  const oldStarted = Promise.withResolvers<void>()
+  const newStarted = Promise.withResolvers<void>()
+  vi.mocked(fetchAntigravityRateLimits).mockReset()
+  vi.mocked(fetchAntigravityRateLimits)
+    .mockResolvedValueOnce(reading(17))
+    .mockImplementationOnce(() => {
+      oldStarted.resolve()
+      return oldReply.promise
+    })
+    .mockImplementationOnce(() => {
+      newStarted.resolve()
+      return newReply.promise
+    })
+  const rateLimits = new RateLimitService()
+  rateLimits.setAntigravityAccountUsageRecorder(
+    createAntigravityAccountUsageRecorderForService(host.service)
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reorder only reads usage and optional backend settings.
+  const runtime = { getUsageRateLimits: () => rateLimits } as unknown as RpcContext['runtime']
+  try {
+    await rateLimits.syncAntigravityAccountsSnapshot({ runtime: 'host' })
+    await rateLimits.refreshAntigravity()
+    expect((await rateLimits.getState()).antigravity?.weekly?.usedPercent).toBe(17)
+    const outgoingFetch = rateLimits.refreshAntigravity()
+    await oldStarted.promise
+    host.setNative(credential('b'))
+    await antigravityAccountReorderMethod.handler(
+      { target: { runtime: 'host' }, accountIds: [host.b, host.a] },
+      { ...context, runtime }
+    )
+    await vi.waitFor(async () => {
+      const pending = await rateLimits.getState()
+      expect(pending.antigravityAccounts?.find((row) => row.active)?.accountId).toBe(host.b)
+      expect(pending.antigravity?.weekly).toBeNull()
+    })
+    oldReply.resolve(reading(99))
+    await newStarted.promise
+    expect((await rateLimits.getState()).antigravity?.weekly).toBeNull()
+    newReply.resolve(reading(42))
+    await outgoingFetch
+    await vi.waitFor(async () => {
+      const state = await rateLimits.getState()
+      expect(state.antigravity?.usageMetadata?.account?.id).toBe(host.b)
+      expect(state.antigravity?.weekly?.usedPercent).toBe(42)
+    })
+  } finally {
+    oldReply.resolve(reading(99))
+    newReply.resolve(reading(42))
+    rateLimits.stop()
   }
 })
 

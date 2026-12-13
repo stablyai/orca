@@ -120,6 +120,7 @@ export const AI_VAULT_METHODS = [
       try {
         result = await runtime.listAiVaultSessions(
           {
+            agent: params.agent,
             limit: params.unlimited ? undefined : params.limit,
             unlimited: params.unlimited,
             force: params.force,
