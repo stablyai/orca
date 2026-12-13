@@ -81,9 +81,8 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     )
     expect(modTargets.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['src/app/billing.py:1'])
 
-    // Verify `from app import billing` includes submodule candidate before `__init__.py`.
     const subMod = findPythonAbsoluteSymbolImport(`from app import billing\n`, 'billing')
-    expect(subMod?.candidates).toContain('src/app/billing.py')
+    expect(subMod?.pythonSubmoduleCandidates).toContain('src/app/billing.py')
   })
 
   it('resolves Java explicit/static imports (across src/test/java -> src/main/java) and same-package siblings with package checks', async () => {
@@ -402,9 +401,8 @@ describe('Co-worker review regression invariants', () => {
       stripPythonTripleQuotedStrings(`"""\nfrom wrong import charge\n"""\nfrom pkg import thing\n`),
       'thing'
     )
-    expect(pyDoc?.candidates.indexOf('pkg/__init__.py')).toBeLessThan(
-      pyDoc?.candidates.indexOf('pkg/thing.py') ?? -1
-    )
+    expect(pyDoc?.candidates[0]).toBe('pkg/__init__.py')
+    expect(pyDoc?.pythonSubmoduleCandidates).toContain('pkg/thing.py')
     expect(
       findPythonAbsoluteSymbolImport(
         stripPythonTripleQuotedStrings(`"""\nfrom wrong import charge\n"""\n`),
