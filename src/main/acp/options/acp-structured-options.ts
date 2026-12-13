@@ -49,6 +49,8 @@ export class AcpStructuredOptions {
   writeRevision = 0
   /** Orca's own writes in flight; config changes outside them are the agent's own. */
   writing = 0
+  /** Orca's own write is adopting the agent's reply; its echo is not selector drift. */
+  applyingOwnWrite = false
   /** While Orca's hidden model command runs, its reply belongs to it, never to the chat. */
   commandReply: string | null = null
   // What a launch-line or model-command selection resolved to. The agent never echoes the raw
@@ -224,7 +226,7 @@ export class AcpStructuredOptions {
     obs('fastMode', this.idSelect(this.dialect.fastConfigId))
     obs('thinking', this.idSelect(this.dialect.thinkingConfigId))
     const proof = this.selectorProof
-    if (!proof || this.writing > 0) {
+    if (!proof || this.writing > 0 || this.applyingOwnWrite) {
       return
     }
     // A role or :level selector carries thinking too; missing values are no concrete change.

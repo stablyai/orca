@@ -177,7 +177,14 @@ export function boundAcpOptionWrite(
     if (options.writeRevision !== revision) {
       throw new Error(`${agent} option write was superseded`)
     }
-    const resolved = apply()
+    // 自分の書き込みの反映中は、起動時の selectorProof との差を外部変更とみなさない
+    options.applyingOwnWrite = true
+    let resolved: string | void
+    try {
+      resolved = apply()
+    } finally {
+      options.applyingOwnWrite = false
+    }
     options.adoptOwnWrite(bound.key, bound.value, resolved ?? undefined)
   }
   // A withdrawn control may still land, so this one is sent only after it settles.
