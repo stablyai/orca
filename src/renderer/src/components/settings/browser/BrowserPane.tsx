@@ -4,7 +4,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '../../../store/index'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { getBrowserPaneSearchEntries } from './browser-search'
+import { getCachedBrowserPaneSearchEntries } from './browser-pane-search'
 import { getBrowserLinkRoutingDescription } from './routing/browser-link-routing-copy'
 import { getBrowserUsePaneSearchEntries } from './use/browser-use-search'
 import { BrowserHomePageSetting } from './BrowserHomePageSetting'
@@ -117,7 +117,7 @@ export function BrowserPane({
 
   const selectedSearchEngine = browserDefaultSearchEngine ?? 'google'
 
-  const browserSearchEntries = getBrowserPaneSearchEntries(undefined, t)
+  const browserSearchEntries = getCachedBrowserPaneSearchEntries()
   const showHomePage = matchesSettingsSearch(searchQuery, [browserSearchEntries[0]])
   const showSearchEngine = matchesSettingsSearch(searchQuery, [browserSearchEntries[1]])
   const showDefaultZoom = matchesSettingsSearch(searchQuery, [browserSearchEntries[2]])
@@ -244,7 +244,7 @@ export function BrowserPane({
     selectedBrowserSessionHostId === LOCAL_EXECUTION_HOST_ID
 
   return (
-    <div ref={setBrowserPaneRootNode} className="space-y-8">
+    <div ref={setBrowserPaneRootNode} className="space-y-10">
       {showBrowserUse ? (
         <SettingsGroup>
           <BrowserUseSetup

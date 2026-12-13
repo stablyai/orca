@@ -1,3 +1,5 @@
+import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
+
 // Code spans stand aside as numbered placeholders, so marks around them still pair. Built at runtime:
 // a literal control or private-use character in source is rewritten raw by the formatter and bundler.
 const OPEN = String.fromCharCode(1)
@@ -90,15 +92,22 @@ function plainInline(line: string): string {
 /** One line of Markdown as plain words: no `**`, `#`, list marks, code ticks or link syntax. Code
  *  spans keep their contents as written. */
 export function markdownPlainLine(line: string): string {
-  return plainLine(line, plainInline)
+  return plainLine(line, plainInline, replaceInlineCodeSpans)
 }
 
-function plainLine(line: string, inline: (line: string) => string): string {
+type CodeSpanPass = (line: string, onCodeSpan: (code: string) => string) => string
+
+function plainLine(
+  line: string,
+  inline: (line: string) => string,
+  codeSpans: CodeSpanPass
+): string {
   const spans: string[] = []
   // The delimiters are dropped from the input first, so only real code spans become placeholders.
-  const unmarked = line
-    .replace(DELIMITERS, '')
-    .replace(/`([^`]*)`/g, (_, code: string) => `${OPEN}${spans.push(code) - 1}${CLOSE}`)
+  const unmarked = codeSpans(
+    line.replace(DELIMITERS, ''),
+    (code) => `${OPEN}${spans.push(code) - 1}${CLOSE}`
+  )
     .trim()
     .replace(/^(#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$)/, '')
   return inline(unmarked)
@@ -108,18 +117,24 @@ function plainLine(line: string, inline: (line: string) => string): string {
 
 /** The first line of `text` with words, as plain words, or ''. `lineLimit` bounds the Markdown pass on one
  *  huge line; `skipLine` passes over lines that hold only structure; `inline` replaces the link, `**`, `__`,
- *  single `*` and `_` pass. */
+ *  single `*` and `_` pass; `codeSpans` replaces the code-span pass. */
 export function firstMarkdownPlainLine(
   text: string,
   {
     lineLimit,
     skipLine,
-    inline = plainInline
-  }: { lineLimit?: number; skipLine?: RegExp; inline?: (line: string) => string } = {}
+    inline = plainInline,
+    codeSpans = replaceInlineCodeSpans
+  }: {
+    lineLimit?: number
+    skipLine?: RegExp
+    inline?: (line: string) => string
+    codeSpans?: CodeSpanPass
+  } = {}
 ): string {
   // plainLine trims a CRLF's '\r'.
   for (const line of text.split('\n')) {
-    const plain = skipLine?.test(line) ? '' : plainLine(line.slice(0, lineLimit), inline)
+    const plain = skipLine?.test(line) ? '' : plainLine(line.slice(0, lineLimit), inline, codeSpans)
     if (plain) {
       return plain
     }
