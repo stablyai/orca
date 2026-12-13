@@ -130,8 +130,9 @@ export function NativeChatUserMessageRow({
   if (folded && !unfoldedForFind) {
     return <div ref={rowRef} hidden />
   }
-  // The quote a reply carries is for the agent; the user sees it as one compact line.
-  const replyQuote = from ? null : nativeChatReplyQuoteOf(markdown)
+  // The quote a reply carries is for the agent; the user sees it as one compact line. Orca never
+  // writes one into a connector asker's words, so text shaped like it there shows as typed.
+  const replyQuote = from || message.asker ? null : nativeChatReplyQuoteOf(markdown)
   const shownMarkdown = replyQuote?.rest ?? markdown
   return (
     <div
@@ -235,6 +236,13 @@ export function NativeChatUserMessageRow({
           }}
           rowId={message.id}
         />
+      ) : null}
+      {!from && message.notAnswered ? (
+        <p className="text-2xs text-chat-foreground-faint">
+          {message.notAnswered === 'stop'
+            ? t('components.native-chat.steer.notAnsweredStop', 'Not answered before Stop')
+            : t('components.native-chat.steer.notAnswered', 'Not answered')}
+        </p>
       ) : null}
       {!from && !(sending && deliveryNotice?.text !== undefined) ? (
         <UserMessageMeta

@@ -20,6 +20,7 @@ import {
   wslMoveHostServerState,
   type WslMoveHostConnectMode
 } from './wsl-move-host-connect'
+import { wslMoveHostHolding } from './wsl-move-host-holding'
 
 export async function connectWslMoveHost(
   userDataPath: string,
@@ -63,12 +64,7 @@ export async function connectWslMoveHost(
         listRemoteOrcadRepositories(pairingCode, options),
         listRemoteOrcadFolderCatalog(pairingCode, options)
       ])
-      return {
-        repoIds: repositories.map((repo) => repo.id),
-        folderWorkspaceIds: folders.folderWorkspaces.map((folder) => folder.id),
-        // The host keeps no per-distro generation it can report yet.
-        highestGeneration: 0
-      }
+      return wslMoveHostHolding(repositories, folders.folderWorkspaces)
     }
   }
 }

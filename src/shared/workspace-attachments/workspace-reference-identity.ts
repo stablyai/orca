@@ -140,7 +140,7 @@ function parseReferenceRoute(
   if (
     bitbucket &&
     (url.hostname === 'bitbucket.org' ||
-      /\/projects\/[^/]+\/repos\/[^/]+$/.test(bitbucket[1]) ||
+      /\/(?:projects|users)\/[^/]+\/repos\/[^/]+$/.test(bitbucket[1]) ||
       providerHint === 'bitbucket')
   ) {
     return numberedReference(url, 'bitbucket', 'pr', `${bitbucket[1]}/pull-requests`, bitbucket[2])

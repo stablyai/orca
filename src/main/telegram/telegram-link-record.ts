@@ -95,6 +95,30 @@ async function saveTelegramLink(
   return saved
 }
 
+/** The saved record's edit once someone claims a link connected by token. */
+export function telegramOwnerEdit(
+  saved: Bot,
+  telegramBotId: string,
+  owner: Pick<BotTelegramLink, 'ownerName' | 'ownerUsername'> & { ownerUserId: string }
+): Partial<Bot> {
+  const links = botTelegramBots(saved)
+  if (!links.some((b) => b.telegramBotId === telegramBotId)) {
+    return {}
+  }
+  return {
+    telegramBots: links.map((b) =>
+      b.telegramBotId === telegramBotId
+        ? {
+            ...b,
+            ownerTelegramUserId: owner.ownerUserId,
+            ownerName: owner.ownerName,
+            ownerUsername: owner.ownerUsername
+          }
+        : b
+    )
+  }
+}
+
 /** The saved record's edit for a removed link: it and its people go. A grant with no link id applies
  *  to no Telegram bot (the router's rule), so those go too. */
 export function telegramUnlinkEdit(saved: Bot, telegramBotId: string): Partial<Bot> {

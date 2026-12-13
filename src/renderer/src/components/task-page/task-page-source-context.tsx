@@ -135,6 +135,7 @@ export function getTaskSourceHostAvailabilityForHost(
   return {
     hostId,
     health: host.health,
+    ...(host.vmState ? { vmState: host.vmState } : {}),
     status: host.connectionStatus
   }
 }

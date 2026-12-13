@@ -6,6 +6,8 @@ export function createAppWindowMenu(
 ): Electron.MenuItemConstructorOptions {
   return {
     label,
+    // Why: AppKit only adds the window list and tiling items to the menu registered as NSApp.windowsMenu.
+    ...(isMac ? { role: 'window' as const } : {}),
     submenu: [
       {
         ...labeledAppMenuRole('minimize', 'menu.minimize', 'Minimize'),

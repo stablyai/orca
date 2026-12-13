@@ -38,7 +38,7 @@ import { jiraApi } from './api/work-items/jira-bridge'
 import { itsaplanApi } from './api/work-items/itsaplan-bridge'
 import { starNagApi } from './api/onboarding/star-nag-bridge'
 import { diagnosticsApi } from './api/diagnostics/diagnostics-bridge'
-import { settingsApi } from './api/preferences/settings-bridge'
+import { agentCliAutoUpdateApi, settingsApi } from './api/preferences/settings-bridge'
 import { agentAwakeApi } from './api/agent-status/agent-awake-bridge'
 import { localhostWorktreeLabelsApi } from './api/workspaces/localhost-worktree-labels-bridge'
 import { keybindingsApi } from './api/preferences/keybindings-bridge'
@@ -159,6 +159,7 @@ const api = {
   telemetryGetConsentState: telemetryGetConsentStateApi,
   telemetryAssignBrowserExtensionsBanner: telemetryAssignBrowserExtensionsBannerApi,
   diagnostics: diagnosticsApi,
+  agentCliAutoUpdate: agentCliAutoUpdateApi,
   settings: settingsApi,
   agentAwake: agentAwakeApi,
   localhostWorktreeLabels: localhostWorktreeLabelsApi,

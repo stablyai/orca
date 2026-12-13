@@ -12,7 +12,7 @@ import { TOOL_OUTPUT_MAX_CHARS } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { requireDriveId } from './google-drive-files'
 import { pickTab } from './google-sheets-tab'
-import { requireUniqueUpsertKeys } from './google-sheets-upsert-keys'
+import { normalizeUpsertInputKey, requireUniqueUpsertKeys } from './google-sheets-upsert-keys'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 // Room under the output cap for Orca's own lines around the table.
@@ -240,7 +240,7 @@ export async function upsertSheet(
   const formulas = args.formulas === true
   // A header row passed along with the data is not a row to add.
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
-  const keys = rows.map((row) => asText(row[keyIndex]).trim())
+  const keys = rows.map((row) => normalizeUpsertInputKey(asText(row[keyIndex])))
   requireUniqueUpsertKeys(keys, args.key)
   const updates: { range: string; values: Cell[][] }[] = []
   const additions: Cell[][] = []

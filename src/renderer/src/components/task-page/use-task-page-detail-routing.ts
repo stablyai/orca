@@ -11,7 +11,7 @@ import type { LinearIssue } from '../../../../shared/linear/issue-types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
 import { useItsaplanDetailSelection } from './itsaplan/use-itsaplan-detail-selection'
 import { useAppStore } from '@/store'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import {
   findTaskPageJiraIssue,
   pickNewerJiraIssue

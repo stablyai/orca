@@ -8,11 +8,35 @@ import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts
 import type { WorktreeDragGroup } from './worktree-manual-order'
 import { isFolderLaneSectionKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-occurrences'
 
+const HOST_DRAG_GROUP_SEPARATOR = '|'
+
+/** Under host sections a row drags only within its own host's copy of a section. */
+export function hostScopedDragGroupKey(sectionKey: string, hostHeaderKey: string | null): string {
+  return hostHeaderKey ? `${hostHeaderKey}${HOST_DRAG_GROUP_SEPARATOR}${sectionKey}` : sectionKey
+}
+
+export function getDragGroupHostHeaderKey(groupKey: string): string | null {
+  if (!groupKey.startsWith('host:')) {
+    return null
+  }
+  const separator = groupKey.indexOf(HOST_DRAG_GROUP_SEPARATOR)
+  return separator > 0 ? groupKey.slice(0, separator) : null
+}
+
+export function getDragGroupSectionKey(groupKey: string): string {
+  if (!groupKey.startsWith('host:')) {
+    return groupKey
+  }
+  const separator = groupKey.indexOf(HOST_DRAG_GROUP_SEPARATOR)
+  return separator > 0 ? groupKey.slice(separator + 1) : groupKey
+}
+
 /** Group members are host identities: same-id copies on two machines are separate cards to reorder.
  * Rows nested under a folder workspace group by their folder's lane, as getWorktreeDragIndexes keys
  * them; every other row groups under the header above it. */
 export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup[] {
   const groups: WorktreeDragGroup[] = []
+  let hostHeaderKey: string | null = null
   let currentKey: string | null = null
   let currentIds: string[] | null = null
   let folderLaneIds: Map<string, string[]> | undefined
@@ -20,13 +44,18 @@ export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup
 
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i]
+    if (row.type === 'host-header') {
+      hostHeaderKey = row.key
+      currentKey = null
+      currentIds = null
+      continue
+    }
     if (row.type === 'header') {
-      currentKey = row.key
+      currentKey = hostScopedDragGroupKey(row.key, hostHeaderKey)
       currentIds = null
       continue
     }
     if (
-      row.type === 'host-header' ||
       row.type === 'imported-worktrees-card' ||
       row.type === 'new-external-worktrees-inbox' ||
       row.type === 'pending-creation' ||
@@ -42,24 +71,63 @@ export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup
       }
     }
     if (isFolderLaneSectionKey(row.sectionKey)) {
+      const laneKey = hostScopedDragGroupKey(row.sectionKey, hostHeaderKey)
       folderLaneIds ??= new Map<string, string[]>()
-      let ids = folderLaneIds.get(row.sectionKey)
+      let ids = folderLaneIds.get(laneKey)
       if (!ids) {
         ids = []
-        folderLaneIds.set(row.sectionKey, ids)
-        groups.push({ key: row.sectionKey, worktreeIds: ids })
+        folderLaneIds.set(laneKey, ids)
+        groups.push({ key: laneKey, worktreeIds: ids })
       }
       ids.push(worktreeKey)
       continue
     }
-    if (!currentIds) {
+    const targetKey =
+      currentKey ?? hostScopedDragGroupKey(row.sectionKey || ALL_GROUP_KEY, hostHeaderKey)
+    if (!currentIds || (currentKey === null && groups.at(-1)?.key !== targetKey)) {
       currentIds = []
-      groups.push({ key: currentKey ?? ALL_GROUP_KEY, worktreeIds: currentIds })
+      groups.push({ key: targetKey, worktreeIds: currentIds })
     }
     currentIds.push(worktreeKey)
   }
 
   return groups
+}
+
+export function hasSidebarDragDropTarget(
+  rows: readonly HostSectionRow[],
+  groups: readonly WorktreeDragGroup[],
+  sourceGroupKey: string
+): boolean {
+  let draggableWorktreeCount = 0
+  for (const group of groups) {
+    draggableWorktreeCount += group.worktreeIds.length
+    if (draggableWorktreeCount > 1) {
+      return true
+    }
+  }
+  let hostHeaderKey: string | null = null
+  for (const row of rows) {
+    if (row.type === 'host-header') {
+      hostHeaderKey = row.key
+      continue
+    }
+    if (row.type === 'folder-workspace') {
+      return true
+    }
+    if (row.type === 'header') {
+      if (row.key === PINNED_GROUP_KEY) {
+        return true
+      }
+      if (
+        row.icon.kind === 'workspace-status' &&
+        hostScopedDragGroupKey(row.key, hostHeaderKey) !== sourceGroupKey
+      ) {
+        return true
+      }
+    }
+  }
+  return false
 }
 
 export function getWorktreeDragIndexes(rows: readonly HostSectionRow[]): {
@@ -69,18 +137,24 @@ export function getWorktreeDragIndexes(rows: readonly HostSectionRow[]): {
   const groupKeyByRowKey = new Map<string, string>()
   const groupIndexByRowKey = new Map<string, number>()
   let groupIndexes: Map<string, number> | undefined
+  let hostHeaderKey: string | null = null
   let lastSectionKey: string | undefined
   let lastSectionCount = 0
   let naturalWorktreeKeys: Set<string> | undefined
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i]
+    if (row.type === 'host-header') {
+      hostHeaderKey = row.key
+      continue
+    }
     if (row.type === 'header') {
-      if (lastSectionKey !== undefined && lastSectionKey !== row.key) {
+      const headerKey = hostScopedDragGroupKey(row.key, hostHeaderKey)
+      if (lastSectionKey !== undefined && lastSectionKey !== headerKey) {
         ;(groupIndexes ??= new Map()).set(lastSectionKey, lastSectionCount)
       }
-      lastSectionKey = row.key
+      lastSectionKey = headerKey
       lastSectionCount = 0
-      groupIndexes?.set(row.key, 0)
+      groupIndexes?.set(headerKey, 0)
       continue
     }
     if (row.type !== 'item') {
@@ -92,7 +166,7 @@ export function getWorktreeDragIndexes(rows: readonly HostSectionRow[]): {
         continue
       }
     }
-    const sectionKey = row.sectionKey
+    const sectionKey = hostScopedDragGroupKey(row.sectionKey || ALL_GROUP_KEY, hostHeaderKey)
     if (sectionKey !== lastSectionKey) {
       if (lastSectionKey !== undefined) {
         ;(groupIndexes ??= new Map()).set(lastSectionKey, lastSectionCount)

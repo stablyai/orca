@@ -5,6 +5,7 @@ import type {
 } from '../../../../../shared/agent-session/agent-session-attachments'
 import {
   captureNativeChatStagedInput,
+  hasNativeChatStagedFiles,
   isNativeChatStagedUploadPath,
   noteRestoredNativeChatDraft,
   reconcileNativeChatStagedDraft,
@@ -453,5 +454,28 @@ describe('native-chat staged remote uploads', () => {
     )
     releaseNativeChatStagedFiles(draftScope)
     resetStructuredAgentSessionSendsForTests()
+  })
+
+  it('clears draftPaths and aborts upload when an unreconciled staged draft is cleared to undefined before lease release', async () => {
+    const pending = deferred<AgentSessionAttachmentPathUploadResult>()
+    uploadMocks.upload.mockReturnValueOnce(pending.promise)
+    const pastePath = '/tmp/pasted-before-send.png'
+
+    stageNativeChatDraftFile(scope, pastePath)
+    await startNativeChatStagedUploads(scope, OWNER, [pastePath])
+    const requestId = String(uploadMocks.upload.mock.calls[0]?.[2] ?? '')
+
+    const captured = captureNativeChatStagedInput(scope, {
+      text: '',
+      attachments: [{ path: pastePath }]
+    })
+    reconcileNativeChatStagedDraft(scope, undefined)
+    captured.release()
+
+    expect(hasNativeChatStagedFiles(scope)).toBe(false)
+    await vi.waitFor(() => expect(uploadMocks.abort).toHaveBeenCalledWith(requestId))
+    pending.reject(new Error('Aborted'))
+    await Promise.resolve()
+    expect(getNativeChatStagedUploadState(pastePath)).toBeUndefined()
   })
 })

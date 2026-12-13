@@ -24,7 +24,10 @@ import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
 import { matchesSettingsSearch, normalizeSettingsSearchQuery } from '../search/settings-search'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import {
+  getPluginIconThemeSearchEntry,
+  getThemeSlotSearchEntries
+} from './appearance-theme-slot-search'
 import {
   AppearanceThemeControl,
   AppearanceThemeSlotSelect,
@@ -39,7 +42,7 @@ type AppearanceInterfaceSectionProps = {
   applyTheme: (theme: 'system' | 'dark' | 'light') => void
   fontSuggestions: string[]
   isDesktopMac: boolean
-  isDesktopWindows: boolean
+  supportsSystemTray: boolean
   onRequestFontSuggestions?: () => void
   forceVisiblePrimary?: boolean
 }
@@ -50,7 +53,7 @@ export function AppearanceInterfaceSection({
   applyTheme,
   fontSuggestions,
   isDesktopMac,
-  isDesktopWindows,
+  supportsSystemTray,
   onRequestFontSuggestions,
   forceVisiblePrimary = false
 }: AppearanceInterfaceSectionProps): React.JSX.Element {
@@ -97,6 +100,8 @@ export function AppearanceInterfaceSection({
   const menuBarIconEntry = getMenuBarIconEntries({ showMenuBarIcon: true })[0]
   const systemTrayEntry = getSystemTrayEntries({ showSystemTray: true })[0]
   const themeEntry = getThemeEntries()[0]
+  const themeSlotEntries = getThemeSlotSearchEntries()
+  const pluginIconThemeEntry = getPluginIconThemeSearchEntry()
   const themeLabel = t('auto.components.settings.AppearancePane.932ff1fbff', 'Theme')
   const titlebarEntry = getTitlebarEntries()[0]
   const typographyEntry = getTypographyEntries()[0]
@@ -105,7 +110,7 @@ export function AppearanceInterfaceSection({
   const advancedEntries = [
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
-    ...getSystemTrayEntries({ showSystemTray: isDesktopWindows }),
+    ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
     ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
   ]
   const showAdvanced = !isSearching || matchesSettingsSearch(searchQuery, advancedEntries)
@@ -115,7 +120,7 @@ export function AppearanceInterfaceSection({
       <SearchableSetting
         title={themeLabel}
         description={themeEntry?.description}
-        keywords={themeEntry?.keywords ?? ['dark', 'light', 'system']}
+        keywords={themeEntry?.keywords}
         forceVisible={forceVisiblePrimary}
       >
         <SettingsRow
@@ -139,18 +144,7 @@ export function AppearanceInterfaceSection({
             'auto.components.settings.AppearanceInterfaceSection.themeSlot.description',
             'App colors for this mode.'
           )}
-          keywords={[
-            'plugin',
-            'theme',
-            'terminal',
-            slot.base,
-            ...translateSearchKeyword(
-              'auto.components.settings.appearance.search.matchTerminal',
-              'match terminal',
-              undefined,
-              t
-            )
-          ]}
+          keywords={themeSlotEntries[slot.base].keywords}
           forceVisible={forceVisiblePrimary}
         >
           <SettingsRow
@@ -199,7 +193,7 @@ export function AppearanceInterfaceSection({
             'auto.components.settings.AppearanceInterfaceSection.pluginIconTheme.description',
             'File and folder icons from an enabled plugin.'
           )}
-          keywords={['plugin', 'icon', 'file', 'folder']}
+          keywords={pluginIconThemeEntry.keywords}
           forceVisible={forceVisiblePrimary}
         >
           <SettingsRow
@@ -275,7 +269,7 @@ export function AppearanceInterfaceSection({
       <SearchableSetting
         title={t('auto.components.settings.AppearancePane.657a7230a2', 'IDE font')}
         description={typographyEntry?.description}
-        keywords={typographyEntry?.keywords ?? ['font', 'typeface', 'typography']}
+        keywords={typographyEntry?.keywords}
         forceVisible={forceVisiblePrimary}
       >
         <SettingsRow
@@ -296,7 +290,7 @@ export function AppearanceInterfaceSection({
           <SearchableSetting
             title={t('auto.components.settings.AppearancePane.8063dd3b6b', 'Titlebar app name')}
             description={titlebarEntry?.description}
-            keywords={titlebarEntry?.keywords ?? ['titlebar', 'orca', 'app', 'name']}
+            keywords={titlebarEntry?.keywords}
           >
             <SettingsSwitchRow
               label={t('auto.components.settings.AppearancePane.8063dd3b6b', 'Titlebar app name')}
@@ -313,14 +307,14 @@ export function AppearanceInterfaceSection({
             updateSettings={updateSettings}
           />
 
-          {isDesktopWindows ? (
+          {supportsSystemTray ? (
             <SearchableSetting
               title={t(
                 'auto.components.settings.AppearancePane.95a5581f66',
                 'Minimize to tray on close'
               )}
               description={systemTrayEntry?.description}
-              keywords={systemTrayEntry?.keywords ?? ['tray', 'minimize', 'close']}
+              keywords={systemTrayEntry?.keywords}
             >
               <SettingsSwitchRow
                 label={t(
@@ -330,7 +324,7 @@ export function AppearanceInterfaceSection({
                 // Explain the non-obvious platform restriction and keep-running consequence.
                 description={t(
                   'auto.components.settings.AppearancePane.b707773a0d',
-                  'When enabled, closing the window keeps Orca running in the system tray instead of quitting.'
+                  'When enabled, closing the window keeps Orca running in the system tray instead of quitting. On Linux, if a system tray host cannot be confirmed, the window is minimized instead.'
                 )}
                 checked={settings.minimizeToTrayOnClose === true}
                 onChange={() =>
@@ -344,7 +338,7 @@ export function AppearanceInterfaceSection({
             <SearchableSetting
               title={t('settings.appearance.menuBarIcon.026624e2ec', 'Show menu bar icon')}
               description={menuBarIconEntry?.description}
-              keywords={menuBarIconEntry?.keywords ?? ['menu bar', 'status item', 'activity']}
+              keywords={menuBarIconEntry?.keywords}
             >
               <SettingsSwitchRow
                 label={t('settings.appearance.menuBarIcon.026624e2ec', 'Show menu bar icon')}

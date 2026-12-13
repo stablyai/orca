@@ -5,6 +5,7 @@ import {
 } from '../../../../../shared/file-access/local-file-access'
 import { withUncHostConfirmation } from './unc-host-confirmation'
 import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -27,7 +28,15 @@ function isInsideLocalWorktree(context: RuntimeFileOperationArgs, filePath: stri
     context.worktreeId !== FLOATING_TERMINAL_WORKTREE_ID &&
     !context.connectionId &&
     !isRemoteRuntimeFileOperation(context, filePath) &&
-    Boolean(context.worktreePath && isPathInsideWorktree(filePath, context.worktreePath))
+    Boolean(
+      context.worktreePath &&
+      isPathInsideWorktree(filePath, context.worktreePath, {
+        foldUnicode: worktreeHostFoldsUnicodeSpellings(
+          context.worktreeId ?? null,
+          context.worktreePath
+        )
+      })
+    )
   )
 }
 

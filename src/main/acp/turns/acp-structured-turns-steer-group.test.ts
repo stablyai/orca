@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import { createAgyHarness, disposeAgyHarnesses } from './acp-structured-turns-steer.test-support'
 
@@ -125,12 +126,11 @@ describe('several messages sent while agy is replying', () => {
     const h = await createAgyHarness()
     h.send('m1', 'first question')
     await tick()
-    h.reply('Looking.')
     h.usage()
+    h.toolCall()
     await tick()
     h.send('m2', 'follow-up')
     await tick()
-    h.toolCall()
     h.toolDone()
     await tick()
     // The agent is generating again: armed afresh, this message alone would wait out the step.
@@ -161,12 +161,11 @@ describe('several messages sent while agy is replying', () => {
     const h = await createAgyHarness({ answersEarlier: false })
     h.send('m1', 'first question')
     await tick()
-    h.reply('Looking.')
     h.usage()
+    h.toolCall()
     await tick()
     h.send('m2', 'follow-up')
     await tick()
-    h.toolCall()
     h.toolDone()
     h.agent.fail(h.prompts[1]!, -32602, 'Invalid prompt')
     await tick()
@@ -203,30 +202,74 @@ describe('several messages sent while agy is replying', () => {
     expect(texts).toEqual(['first question', 'message m2', 'message m3', 'message m4'])
     expect(h.endedTurns()).toEqual(['m1', 'm2'])
   })
+
+  it('rejects a blocked queued second message without sending it and still sends the next', async () => {
+    const h = await createAgyHarness({ answersEarlier: false })
+    await sendWhileReplying(h, ['m2'])
+    h.agent.reply(h.prompts[1]!, { stopReason: 'max_tokens' })
+    await tick()
+    h.send('m3', 'message m3')
+    h.send('m4', 'blocked m4', {
+      rejectBeforeStart: () => agentSessionFailureFact('cancelled', { neverReachedAgent: true })
+    })
+    h.send('m5', 'message m5')
+    await tick()
+    expect(h.prompts).toHaveLength(2)
+
+    h.agent.reply(h.prompts[0]!, { stopReason: 'end_turn' })
+    await tick()
+    const texts = h.prompts.map(
+      (frame) => JSON.stringify(frame.params).match(/"text":"([^"]*)"/)?.[1]
+    )
+    expect(texts).toEqual(['first question', 'message m2', 'message m3', 'message m5'])
+    expect(h.settled()).toMatchObject({ m1: 'sent', m2: 'sent', m4: 'rejected' })
+    expect(h.endedTurns()).toEqual(['m1', 'm2'])
+  })
+
+  it('stops a queued second message before it reaches the wire while settling the in-flight steer', async () => {
+    const h = await createAgyHarness({ answersEarlier: false })
+    await sendWhileReplying(h, ['m2'])
+    h.agent.reply(h.prompts[1]!, { stopReason: 'max_tokens' })
+    await tick()
+    h.send('m3', 'queued m3')
+    await tick()
+    expect(h.prompts).toHaveLength(2)
+
+    expect(h.turns.stop(5_000)).toBe(true)
+    expect(h.settled()).toMatchObject({ m3: 'rejected' })
+
+    h.agent.reply(h.prompts[0]!, { stopReason: 'cancelled' })
+    await tick()
+    expect(h.prompts).toHaveLength(2)
+    expect(h.settled()).toEqual({ m1: 'sent', m2: 'not answered (stop)', m3: 'rejected' })
+    expect(h.endedTurns()).toEqual(['m1'])
+    expect(h.turns.running).toBe(false)
+  })
 })
 
 describe('Stop with several messages waiting', () => {
-  it('after the reply was answered, keeps every message where sent', async () => {
+  it('after the reply was answered, keeps every message where sent, not answered', async () => {
     const h = await createAgyHarness()
     await sendWhileReplying(h, ['m2', 'm3'])
     h.turns.stop(5_000)
     h.agent.reply(h.prompts[2]!, { stopReason: 'cancelled' })
     await tick()
 
-    expect(h.settled()).toEqual({ m2: 'sent', m3: 'sent', m1: 'sent' })
+    const stopped = 'not answered (stop)'
+    expect(h.settled()).toEqual({ m1: 'sent', m2: stopped, m3: stopped })
     expect(h.endedTurns()).toEqual(['m1'])
     expect(h.turns.heldSends.size).toBe(0)
     expect(h.turns.running).toBe(false)
   })
 
-  it('before the reply was answered, opens one interrupted turn and cancels once', async () => {
+  it('before the reply was answered, opens no turn for a waiting message and cancels once', async () => {
     const h = await createAgyHarness({ answersEarlier: false })
     await sendWhileReplying(h, ['m2', 'm3', 'm4'])
     h.turns.stop(5_000)
     h.agent.reply(h.prompts[0]!, { stopReason: 'end_turn' })
     await tick()
     expect(h.cancels()).toBe(1)
-    expect(h.settled()).toEqual({ m1: 'sent', m2: 'sent', m3: 'sent', m4: 'sent' })
+    expect(h.settled()).toEqual({ m1: 'sent' })
 
     h.agent.reply(h.prompts[1]!, { stopReason: 'end_turn' })
     h.agent.reply(h.prompts[2]!, { stopReason: 'end_turn' })
@@ -235,7 +278,9 @@ describe('Stop with several messages waiting', () => {
     h.agent.reply(h.prompts[3]!, { stopReason: 'cancelled' })
     await tick()
 
-    expect(h.endedTurns()).toEqual(['m1', 'm2'])
+    const stopped = 'not answered (stop)'
+    expect(h.settled()).toEqual({ m1: 'sent', m2: stopped, m3: stopped, m4: stopped })
+    expect(h.endedTurns()).toEqual(['m1'])
     expect(h.cancels()).toBe(1)
     expect(h.turns.running).toBe(false)
   })

@@ -57,7 +57,12 @@ describe('withConfiguredProxyEnv', () => {
     })
 
     const winEnv = withConfiguredProxyEnv(
-      { PATH: 'C:\\Windows', HTTPS_PROXY: '', Https_Proxy: '', No_Proxy: 'corp.internal' },
+      {
+        PATH: 'C:\\Windows',
+        HTTPS_PROXY: '',
+        Https_Proxy: '',
+        No_Proxy: 'corp.internal localhost'
+      },
       undefined,
       'win32'
     )
