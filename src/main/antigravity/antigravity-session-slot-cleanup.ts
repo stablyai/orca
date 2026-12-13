@@ -6,7 +6,11 @@ import { join, resolve } from 'node:path'
 import { removeAgyLoginFromAppDataDir } from './agy-login-copy'
 import { AGY_NO_LOGIN_MARKER } from './agy-stranded-login'
 import { AGY_UNIFIED_SESSION_FLAG } from './agy-unified-session'
-import { ANTIGRAVITY_PLUGIN_BIN_DIR, isAntigravityPluginBinBackup } from './antigravity-plugin-bin'
+import {
+  ANTIGRAVITY_PLUGIN_BIN_DIR,
+  isAntigravityPluginBinBackup,
+  isCanonicalPluginBinAliasedInSlot
+} from './antigravity-plugin-bin'
 import {
   antigravitySessionSlotDir,
   resolveAntigravitySessionSlot,
@@ -71,8 +75,13 @@ export function stripAntigravitySessionSlotDir(
     const pluginBinStat = names.includes(ANTIGRAVITY_PLUGIN_BIN_DIR)
       ? await lstatSafe(pluginBinPath)
       : null
-    // Strip slot-local plugin_bin copies from older builds or link fallbacks, keeping shared links.
-    const stripPluginBin = Boolean(pluginBinStat && !pluginBinStat.isSymbolicLink())
+    // Strip slot-local plugin_bin copies from older builds or link fallbacks, keeping shared links
+    // and any real directory that canonical plugin_bin aliases into.
+    const stripPluginBin = Boolean(
+      pluginBinStat &&
+      !pluginBinStat.isSymbolicLink() &&
+      !(await isCanonicalPluginBinAliasedInSlot(pluginBinPath, userHome))
+    )
     const pluginBinBackups: string[] = []
     for (const name of names) {
       if (!isAntigravityPluginBinBackup(name)) {

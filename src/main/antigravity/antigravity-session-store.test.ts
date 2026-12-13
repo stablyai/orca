@@ -698,6 +698,8 @@ describe('antigravity per-chat session store', () => {
       await writeFile(join(nestedTarget, 'keep'), 'precious')
       await symlink(nestedTarget, join(canonical, 'plugin_bin'))
       await prepare('chat-aliased')
+      await stripAntigravitySessionSlotDir(aliasedSlot, userHome)
+      expect(await stripAntigravitySessionSlotDir(aliasedSlot, userHome)).toBe(false)
       expect(await readFile(join(nestedTarget, 'keep'), 'utf8')).toBe('precious')
       await rm(join(canonical, 'plugin_bin'), { force: true })
 

@@ -26,6 +26,28 @@ function targetIsOutsideSlot(slotReal: string, targetReal: string, plat: NodeJS.
   return rel === '..' || rel.startsWith('../') || rel.startsWith('..\\') || isAbsolute(rel)
 }
 
+/** True when canonical's `plugin_bin` resolves to or inside `slotPluginBin` (never delete it).
+ *  Fails closed on unexpected realpath errors so cleanup still strips secrets and never deletes an unreadable alias. */
+export async function isCanonicalPluginBinAliasedInSlot(
+  slotPluginBin: string,
+  userHome: string,
+  platform: NodeJS.Platform = process.platform
+): Promise<boolean> {
+  if (!userHome) {
+    return false
+  }
+  const canonicalTarget = join(userHome, '.gemini', 'antigravity-cli', ANTIGRAVITY_PLUGIN_BIN_DIR)
+  try {
+    const [slotReal, targetReal] = await Promise.all([
+      statSafe(fs.realpath(slotPluginBin)),
+      statSafe(fs.realpath(canonicalTarget))
+    ])
+    return Boolean(slotReal && targetReal && !targetIsOutsideSlot(slotReal, targetReal, platform))
+  } catch {
+    return true
+  }
+}
+
 /** Shares canonical `plugin_bin` (or an Orca-owned fallback outside `agy-sessions` when canonical
  *  is absent) without creating a missing canonical home; swaps legacy slot copies atomically. */
 export async function linkAntigravitySlotPluginBin(input: {
@@ -78,6 +100,11 @@ export async function linkAntigravitySlotPluginBin(input: {
     throw error
   }
   if (backup) {
-    await fs.rm(backup, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined)
+    const linked = (await statSafe(fs.lstat(link)))?.isSymbolicLink() === true
+    await (
+      linked
+        ? fs.rm(backup, { recursive: true, force: true, maxRetries: 3 })
+        : fs.rename(backup, link)
+    ).catch(() => undefined)
   }
 }
