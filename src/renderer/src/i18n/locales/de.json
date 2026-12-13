@@ -27747,7 +27747,7 @@
       "loginNow": "Aktuelle agy-Anmeldung",
       "signedInUnread": "agy ist angemeldet",
       "unreadDetail": "Zeige das Konto an, um zu sehen, welches es ist. macOS fragt eventuell nach Zugriff auf den Schlüsselbund.",
-      "unifiedLoginDetail": "Mit agy login angemeldet. Führe agy login in einem Terminal aus, um das Konto zu wechseln.",
+      "unifiedLoginDetail": "Führe agy login in einem Terminal aus, um das Konto zu wechseln.",
       "showAccount": "Konto anzeigen",
       "agyCli": "agy-CLI",
       "agyUpdateAvailable": "v{{installed}} · v{{latest}} verfügbar",
