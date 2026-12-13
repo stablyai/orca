@@ -54,7 +54,7 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
       return 'method'
     }
   }
-  if (/interface|trait/.test(parentType)) {
+  if (parentType === 'annotation_type_declaration' || /interface|trait/.test(parentType)) {
     return 'interface'
   }
   if (/class/.test(parentType)) {
@@ -72,7 +72,7 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (/function|macro/.test(parentType)) {
     return 'function'
   }
-  if (/type_|alias/.test(parentType)) {
+  if (parentType === 'delegate_declaration' || /type_|alias/.test(parentType)) {
     return 'type'
   }
   if (/module|namespace|mod_/.test(parentType)) {
