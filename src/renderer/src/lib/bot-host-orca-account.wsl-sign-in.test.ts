@@ -71,14 +71,14 @@ describe('sign-in wait retry bounds', () => {
 })
 
 describe('remote host Orca Cloud approval browser routing', () => {
-  it('opens Orca Cloud approval links in the desktop browser for SSH and headless hosts and blocks hostile origins', () => {
+  it('opens Orca Cloud approval links in the desktop browser for SSH and headless hosts and blocks hostile origins', async () => {
     const openUrl = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('api', { shell: { openUrl } })
     const approvalUrl = 'https://login.onorca.dev/device?code=ABCD-1234'
 
     for (const hostId of ['runtime:ubuntu-ssh', 'runtime:headless-linux'] as const) {
       openUrl.mockClear()
-      const action = resolveWaitingSignInPrompt(
+      const action = await resolveWaitingSignInPrompt(
         hostId,
         {
           flowId: 'flow-1',
@@ -100,10 +100,42 @@ describe('remote host Orca Cloud approval browser routing', () => {
       expect(openUrl).toHaveBeenCalledWith(approvalUrl)
 
       openUrl.mockClear()
-      const rejected = openBotHostApprovalPage('https://evil.example/device')
+      const rejected = await openBotHostApprovalPage('https://evil.example/device')
       expect(rejected.ok).toBe(false)
       expect(validateBotHostApprovalUrl('https://evil.example/device').ok).toBe(false)
       expect(openUrl).not.toHaveBeenCalled()
     }
+  })
+
+  it('fails the prompt instead of marking it opened when shell.openUrl rejects', async () => {
+    const openUrl = vi.fn().mockRejectedValue(new Error('No browser'))
+    vi.stubGlobal('api', { shell: { openUrl } })
+    const approvalUrl = 'https://login.onorca.dev/device?code=ABCD-1234'
+
+    const openResult = await openBotHostApprovalPage(approvalUrl)
+    expect(openResult.ok).toBe(false)
+
+    const action = await resolveWaitingSignInPrompt(
+      'runtime:ubuntu-ssh',
+      {
+        flowId: 'flow-2',
+        provider: 'sign-in',
+        revision: 1,
+        phase: 'waiting',
+        prompt: {
+          kind: 'approve-in-browser',
+          verificationUrl: approvalUrl,
+          userCode: 'ABCD-1234',
+          machineLabel: 'ubuntu-vm',
+          expiresAt: 1_700_000_000_000
+        }
+      },
+      false,
+      null
+    )
+    expect(action).toEqual({
+      kind: 'fail',
+      error: 'Couldn’t open your browser. Try again.'
+    })
   })
 })

@@ -294,7 +294,10 @@ async function follow(hostId: ExecutionHostId, from: OrcaAccountSignInStatus): P
       void refreshBotHostOrcaAccount(hostId)
       return
     }
-    const action = resolveWaitingSignInPrompt(hostId, flow, opened, lastPrompt)
+    const action = await resolveWaitingSignInPrompt(hostId, flow, opened, lastPrompt)
+    if (!isCurrent()) {
+      return
+    }
     if (action.kind === 'fail') {
       cancelBotHostSignIn(hostId)
       if (action.error) {
