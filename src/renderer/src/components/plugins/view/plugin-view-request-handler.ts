@@ -37,8 +37,10 @@ import { planEditorShotCleanup, runEditorShotCleanup } from './plugin-view-edito
 import { captureChrome } from './plugin-view-chrome-capture'
 import { pickWorkspaceToShow } from './plugin-view-workspace-pick'
 import {
+  openBotHomeFromRequest,
   openFolderWorkspace,
   openWorkspaceFile,
+  openWorkspaceOnHost,
   runBuiltInAction
 } from './plugin-view-host-actions'
 
@@ -240,6 +242,10 @@ export async function handlePluginViewRequest(
         return runBuiltInAction(request)
       case 'open-folder-workspace':
         return openFolderWorkspace(request)
+      case 'open-workspace':
+        return openWorkspaceOnHost(request)
+      case 'open-bot':
+        return await openBotHomeFromRequest(request)
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)

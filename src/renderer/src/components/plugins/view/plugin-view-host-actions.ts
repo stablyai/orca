@@ -4,9 +4,20 @@ import type {
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { dispatchAppCommand } from '@/lib/app-commands/app-command-dispatch'
-import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
+import {
+  openBotHome,
+  openBotHomeTabById,
+  readBots,
+  readBotsEnabled,
+  readHostBots,
+  refreshBots
+} from '@/lib/bot-catalog'
+import { readBotHostIds } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
-import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import {
+  activateAndRevealFolderWorkspaceWithOutcome,
+  activateAndRevealWorkspaceWithOutcome
+} from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
@@ -14,9 +25,17 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
+  LOCAL_EXECUTION_HOST_ID,
+  canonicalExecutionHostId,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
+import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { AppState } from '@/store/types'
 
 /** A plugin worker's `editor.open` and `commands.run`, run in this window. */
 
@@ -35,24 +54,71 @@ function workspaceFilePath(worktreePath: string, relativePath: string): string {
 }
 
 /** A `workspace.list` id (a worktree id, its host-naming `identity:` key, or a folder key) as
- *  this window's workspace id and folder path. */
-function resolveWorkspace(workspaceId: string): { id: string; root: string } | null {
+ *  this window's workspace id, folder path and host. With `hostId`, only that host's copy matches,
+ *  so a workspace two hosts both have is never the other's. */
+function resolveWorkspace(
+  workspaceId: string,
+  hostId?: ExecutionHostId
+): { id: string; root: string; hostId: ExecutionHostId } | null {
   const state = useAppStore.getState()
   const scope = parseWorkspaceKey(workspaceId)
   if (scope?.type === 'folder') {
     const folder = selectFolderWorkspaces(state)?.find(
-      (entry) => entry.id === scope.folderWorkspaceId
+      (entry) =>
+        entry.id === scope.folderWorkspaceId &&
+        (hostId === undefined ||
+          getFolderWorkspaceHostId(entry, state.projectGroups ?? []) === hostId)
     )
-    return folder ? { id: workspaceId, root: folder.folderPath } : null
+    if (!folder) {
+      return null
+    }
+    const ownerHostId = getFolderWorkspaceHostId(folder, state.projectGroups ?? [])
+    return { id: workspaceId, root: folder.folderPath, hostId: ownerHostId }
   }
   const worktrees = selectWorktreesByRepo(state)
+  const all = Object.values(worktrees).flat()
   const identity = workspaceId.startsWith('identity:') ? workspaceId.slice(9) : null
   const worktree = identity
-    ? Object.values(worktrees)
-        .flat()
-        .find((entry) => entry.identity?.key === identity)
-    : getIndexedWorktreeMap(worktrees).get(workspaceId)
-  return worktree ? { id: worktree.id, root: worktree.path } : null
+    ? all.find(
+        (entry) =>
+          entry.identity?.key === identity &&
+          (hostId === undefined || (entry.hostId ?? LOCAL_EXECUTION_HOST_ID) === hostId)
+      )
+    : hostId === undefined
+      ? getIndexedWorktreeMap(worktrees).get(workspaceId)
+      : all.find(
+          (entry) =>
+            entry.id === workspaceId && (entry.hostId ?? LOCAL_EXECUTION_HOST_ID) === hostId
+        )
+  return worktree
+    ? { id: worktree.id, root: worktree.path, hostId: worktree.hostId ?? LOCAL_EXECUTION_HOST_ID }
+    : null
+}
+
+/** Whether this window knows `hostId`: this machine, a paired runtime it lists, or a host a listed
+ *  workspace records. Why: tells an unknown host apart from a workspace missing on a known one. */
+function isKnownWorkspaceHost(state: AppState, hostId: string): boolean {
+  if (hostId === LOCAL_EXECUTION_HOST_ID) {
+    return true
+  }
+  const parsed = parseExecutionHostId(hostId)
+  if (!parsed) {
+    return false
+  }
+  if (parsed.kind === 'runtime') {
+    return (state.runtimeEnvironments ?? []).some(
+      (environment) => environment.id === parsed.environmentId
+    )
+  }
+  const hosts = new Set<string>([
+    ...Object.values(selectWorktreesByRepo(state) ?? {})
+      .flat()
+      .map((entry) => entry.hostId ?? LOCAL_EXECUTION_HOST_ID),
+    ...(selectFolderWorkspaces(state) ?? []).map((folder) =>
+      getFolderWorkspaceHostId(folder, state.projectGroups ?? [])
+    )
+  ])
+  return hosts.has(hostId)
 }
 
 export function openWorkspaceFile(
@@ -103,6 +169,84 @@ export function openFolderWorkspace(
       : fail(requestId, 'workspace_not_found', `This window does not list that folder.`)
   }
   return { requestId, ok: true }
+}
+
+/** `workspace.open` of a workspace on a connected server: Orca's window holds that host's catalog
+ *  and activates it as a sidebar click does. */
+export function openWorkspaceOnHost(
+  request: Extract<PluginViewRequest, { kind: 'open-workspace' }>
+): PluginViewReply {
+  const { requestId, workspaceId } = request
+  const hostId = canonicalExecutionHostId(request.hostId)
+  if (!hostId) {
+    return fail(requestId, 'host_not_found', `No host is named ${request.hostId}.`)
+  }
+  const state = useAppStore.getState()
+  const workspace = resolveWorkspace(workspaceId, hostId)
+  if (!workspace) {
+    return isKnownWorkspaceHost(state, hostId)
+      ? fail(requestId, 'workspace_not_found', `No workspace ${workspaceId} is on ${hostId}.`)
+      : fail(requestId, 'host_not_found', `No connected host is named ${hostId}.`)
+  }
+  const scope = parseWorkspaceKey(workspace.id)
+  if (scope?.type === 'folder') {
+    // A bot's Home opens as the bot's page, whose Home chat is its surface, never a seeded terminal.
+    const bot = readBotsEnabled()
+      ? findBotByWorkspace(
+          readBots(),
+          folderWorkspaceKey(scope.folderWorkspaceId),
+          workspace.hostId
+        )
+      : null
+    if (bot) {
+      return openBotHome(bot)
+        ? { requestId, ok: true }
+        : fail(requestId, 'action_failed', `Orca cannot open that agent's Home.`)
+    }
+  }
+  const outcome = activateAndRevealWorkspaceWithOutcome(workspace.id, {
+    executionHostId: workspace.hostId
+  })
+  if ('refused' in outcome) {
+    return outcome.refused.reason === 'path-blocked'
+      ? fail(requestId, 'action_failed', `Orca cannot open that workspace's path.`)
+      : fail(requestId, 'workspace_not_found', `No workspace ${workspaceId} is on ${hostId}.`)
+  }
+  return { requestId, ok: true }
+}
+
+/** `bot.open`: a bot's Home/chat, as a sidebar click opens it. Without `hostId`, every listed bot
+ *  host is searched, and two hosts with the id are refused rather than one picked. */
+export async function openBotHomeFromRequest(
+  request: Extract<PluginViewRequest, { kind: 'open-bot' }>
+): Promise<PluginViewReply> {
+  const { requestId, botId } = request
+  const hostId = request.hostId === undefined ? undefined : canonicalExecutionHostId(request.hostId)
+  if (hostId === null) {
+    return fail(requestId, 'host_not_found', `No host is named ${request.hostId}.`)
+  }
+  const listedHosts = readBotHostIds()
+  if (hostId !== undefined && !listedHosts.includes(hostId)) {
+    return fail(requestId, 'host_not_found', `No connected host is named ${hostId}.`)
+  }
+  const hosts = hostId === undefined ? listedHosts : [hostId]
+  let matches = hosts.filter((host) => readHostBots(host).some((bot) => bot.id === botId))
+  if (matches.length === 0 && hostId === undefined) {
+    // A bot catalog not read this session yet is read here, as opening the sidebar would.
+    await refreshBots()
+    matches = readBotHostIds().filter((host) => readHostBots(host).some((bot) => bot.id === botId))
+  }
+  if (matches.length > 1) {
+    return fail(requestId, 'ambiguous_bot', `Two hosts have bot ${botId}; pass hostId to pick one.`)
+  }
+  const target = matches[0] ?? hostId
+  if (!target) {
+    return fail(requestId, 'bot_not_found', `No bot ${botId} is listed on a connected host.`)
+  }
+  // A host whose bots were not read yet is refreshed by the sidebar's own open path.
+  return (await openBotHomeTabById({ hostId: target, id: botId }))
+    ? { requestId, ok: true }
+    : fail(requestId, 'bot_not_found', `No bot ${botId} is on ${target}.`)
 }
 
 // Rule: the raw built-in handler, never a wrapper that runs a plugin's replacement first, or a

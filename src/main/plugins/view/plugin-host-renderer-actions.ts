@@ -11,6 +11,10 @@ export type PluginHostRendererActions = {
   openFile(worktreeId: string, relativePath: string): Promise<void>
   runAction(action: PluginCommandAliasActionId): Promise<void>
   openFolderWorkspace(folderWorkspaceId: string): Promise<void>
+  /** A workspace on a connected server, by the id `workspace.list` gives and its host. */
+  openWorkspace(workspaceId: string, hostId: string): Promise<void>
+  /** A bot's Home/chat; `hostId` picks the host when two have the bot's id. */
+  openBot(botId: string, hostId?: string): Promise<void>
 }
 
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
@@ -37,8 +41,12 @@ async function ask(body: PluginViewRequestBody): Promise<void> {
     )
   })
   if (!reply.ok) {
+    // An unknown or unreachable host is a service that is not running; a missing workspace or bot is
+    // a failed action. The message keeps the two apart for the plugin.
     const unavailable =
-      reply.code === PLUGIN_VIEW_NO_WORKSPACE_CODE || reply.code === 'action_unavailable'
+      reply.code === PLUGIN_VIEW_NO_WORKSPACE_CODE ||
+      reply.code === 'action_unavailable' ||
+      reply.code === 'host_not_found'
     throw new PluginHostCallError(unavailable ? 'unavailable' : 'action_failed', reply.message)
   }
 }
@@ -50,7 +58,11 @@ export function getPluginHostRendererActions(): PluginHostRendererActions | null
           ask({ kind: 'open-file', worktreeId, relativePath }),
         runAction: (action) => ask({ kind: 'run-action', action }),
         openFolderWorkspace: (folderWorkspaceId) =>
-          ask({ kind: 'open-folder-workspace', folderWorkspaceId })
+          ask({ kind: 'open-folder-workspace', folderWorkspaceId }),
+        openWorkspace: (workspaceId, hostId) =>
+          ask({ kind: 'open-workspace', workspaceId, hostId }),
+        openBot: (botId, hostId) =>
+          ask({ kind: 'open-bot', botId, ...(hostId === undefined ? {} : { hostId }) })
       }
     : null
 }

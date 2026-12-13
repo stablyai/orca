@@ -126,7 +126,15 @@ const projectListResult = lazyZodSchema(() =>
   })
 )
 
-const workspaceOpenParams = lazyZodSchema(() => z.strictObject({ workspaceId }))
+const workspaceOpenParams = lazyZodSchema(() =>
+  z.strictObject({
+    workspaceId,
+    /** The host that owns the workspace, as `workspace.list` gives `hostId`: `local`, `ssh:…` or
+     *  `runtime:…`. Needed for a workspace on a connected server; omitted acts on this machine's
+     *  runtime, as before. */
+    hostId: z.string().min(1).max(ID_MAX).optional()
+  })
+)
 const workspaceOpenResult = lazyZodSchema(() => z.object({ opened: z.literal(true) }))
 
 export const PLUGIN_WORKSPACE_NAME_MAX = 200
@@ -281,8 +289,9 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'workspace.open': spec({
     summary:
-      'Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace needs the desktop app.',
+      'Shows a workspace in Orca, as clicking it in the sidebar does, on this machine or the paired server named by `hostId`; a folder workspace needs the desktop app.',
     since: 3,
+    paramsSince: { hostId: 11 },
     scope: 'any-workspace',
     capability: 'workspace:write',
     mutation: true,

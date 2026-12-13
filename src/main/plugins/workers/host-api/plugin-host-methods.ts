@@ -182,6 +182,10 @@ function summarizeParams(method: string, params: unknown): string {
     case 'terminal.focus':
     case 'terminal.close':
       return `terminal=${String(record.terminalId)}`
+    case 'workspace.open':
+      return `workspace=${String(record.workspaceId)}${record.hostId === undefined ? '' : ` host=${String(record.hostId)}`}`
+    case 'bot.open':
+      return `bot=${String(record.botId)} host=${String(record.hostId ?? 'any')}`
     case 'workspace.create':
       return `project=${String(record.projectId)} agent=${String(record.agent ?? 'none')} promptChars=${textLength(record.prompt)} setup=${String(record.setup ?? 'default')} open=${record.open === true}`
     case 'project.setHidden':

@@ -86,6 +86,11 @@ export type PluginViewRequestBody =
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */
   | { kind: 'open-folder-workspace'; folderWorkspaceId: string }
+  /** A plugin worker's `workspace.open` of a workspace on a connected server; Orca's window holds
+   *  that host's catalog and activates it as a sidebar click does. */
+  | { kind: 'open-workspace'; workspaceId: string; hostId: string }
+  /** A plugin worker's `bot.open`: a bot's Home/chat, local or on a connected server. */
+  | { kind: 'open-bot'; botId: string; hostId?: string }
 
 export type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
