@@ -36,7 +36,7 @@ let dockWindow: BrowserWindow | null = null
 let side: BotDockSide = 'right'
 let botCount = 0
 let expanded = false
-// Set from a quit's start, even before the dock first shows, until the quit is called off.
+// Set from a quit's start, even before a dock exists, until the quit is called off.
 let hiddenForQuit = false
 let detach: (() => void) | null = null
 // Replayed to a dock that (re)loads; forgotten when the dock is closed, so a new one never shows an old list.
@@ -148,25 +148,13 @@ function createDock(): BrowserWindow {
     }
   })
   const onDisplaysChanged = (): void => place()
-  // A quit can still be called off, so the dock only hides for it; see showBotDockAfterQuitCalledOff.
-  const onBeforeQuit = (event: Electron.Event): void => {
-    if (event.defaultPrevented || window.isDestroyed()) {
-      return
-    }
-    hiddenForQuit = true
-    if (window.isVisible()) {
-      window.hide()
-    }
-  }
   screen.on('display-metrics-changed', onDisplaysChanged)
   screen.on('display-added', onDisplaysChanged)
   screen.on('display-removed', onDisplaysChanged)
-  app.on('before-quit', onBeforeQuit)
   detach = () => {
     screen.removeListener('display-metrics-changed', onDisplaysChanged)
     screen.removeListener('display-added', onDisplaysChanged)
     screen.removeListener('display-removed', onDisplaysChanged)
-    app.removeListener('before-quit', onBeforeQuit)
   }
   window.on('closed', () => {
     if (dockWindow === window) {
@@ -178,6 +166,19 @@ function createDock(): BrowserWindow {
   loadDock(window)
   return window
 }
+
+// A quit can still be called off, so the dock only hides for it. Heard for the app's whole life, so a
+// dock opened while a quit is pending stays hidden too; see showBotDockAfterQuitCalledOff.
+app.on('before-quit', (event) => {
+  if (event.defaultPrevented) {
+    return
+  }
+  hiddenForQuit = true
+  const window = getBotDockWindow()
+  if (window?.isVisible()) {
+    window.hide()
+  }
+})
 
 /** The main window called off the quit the dock hid for. */
 export function showBotDockAfterQuitCalledOff(): void {
@@ -197,7 +198,6 @@ export function openBotDock(nextSide: BotDockSide): void {
     return
   }
   expanded = false
-  hiddenForQuit = false
   dockWindow = createDock()
 }
 
