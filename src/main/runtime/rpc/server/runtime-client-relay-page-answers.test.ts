@@ -169,10 +169,34 @@ it.each([
     const { device } = desktop([stub(method)], {
       holdsPageAnswer: () => true,
       localStagedFilePaths: (environmentId, files) =>
-        environmentId === 'wsl-ubuntu' ? files.map((file) => `\\\\share${file}`) : null
+        environmentId === 'wsl-ubuntu' ? { files: files.map((file) => `\\\\share${file}`) } : null
     })
 
     await device('Laptop').call(method, { ...params, files: ['/home/me/a.txt'] })
     expect(handler).toHaveBeenCalledWith({ ...params, files: ['\\\\share/home/me/a.txt'] })
+  }
+)
+
+it.each([
+  ['browser.dropFiles', { page: 'hosted-page', x: 1, y: 2 }],
+  ['browser.fileChooserAnswer', { requestId: 'held' }]
+])(
+  'refuses %s when this desktop will not open the staged files, and relays nothing',
+  async (method, params) => {
+    handler.mockClear()
+    const { forward, device } = desktop([stub(method)], {
+      holdsPageAnswer: () => true,
+      localStagedFilePaths: () => ({
+        refused: { code: 'invalid_argument', message: 'Only files staged for the page' }
+      })
+    })
+
+    const reply = await device('Laptop').call(method, {
+      ...params,
+      files: ['/mnt/c/Windows/System32/config/SAM']
+    })
+    expect(reply).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+    expect(handler).not.toHaveBeenCalled()
+    expect(forward).not.toHaveBeenCalled()
   }
 )

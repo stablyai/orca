@@ -27,13 +27,22 @@ const STAGED_FILE_METHODS: ReadonlySet<string> = new Set([
   'browser.fileChooserAnswer'
 ])
 
+/** Why a call on a page this desktop renders is refused rather than run or relayed. */
+export type HostedBrowserPageRefusal = { refused: { code: string; message: string } }
+
+/** The paths this desktop opens for files a server staged, or why it won't open them. */
+export type HostedBrowserStagedFiles = { files: string[] } | HostedBrowserPageRefusal
+
 export type HostedBrowserPageRoute = {
   /** Whether this desktop renders the page itself as a client-placed page of that server. */
   hostsBrowserPage: (environmentId: string, browserPageId: string) => boolean
   /** Whether this desktop's own stream raised what a page-less answer names. */
   holdsPageAnswer?: (method: string, id: string) => boolean
   /** The paths this desktop opens for files the server staged; null leaves them as sent. */
-  localStagedFilePaths?: (environmentId: string, files: readonly string[]) => string[] | null
+  localStagedFilePaths?: (
+    environmentId: string,
+    files: readonly string[]
+  ) => HostedBrowserStagedFiles | null
 }
 
 /** Rewrite calls for locally rendered client-placed pages; their server cannot screencast them. */
@@ -41,7 +50,7 @@ export function localHostedBrowserPageRequest(
   request: RpcRequest,
   environmentId: string,
   route: HostedBrowserPageRoute
-): RpcRequest | null {
+): RpcRequest | HostedBrowserPageRefusal | null {
   // tabCreate names a new page; the server owns placement.
   if (!request.method.startsWith('browser.') || request.method === 'browser.tabCreate') {
     return null
@@ -76,7 +85,7 @@ export function localHostedBrowserPageRequest(
   ) {
     const local = route.localStagedFilePaths?.(environmentId, files)
     if (local) {
-      return { ...request, params: { ...params, files: local } }
+      return 'refused' in local ? local : { ...request, params: { ...params, files: local.files } }
     }
   }
   return { ...request, params }

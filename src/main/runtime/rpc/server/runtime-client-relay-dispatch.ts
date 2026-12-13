@@ -73,6 +73,11 @@ export async function relayRuntimeClientCall(
     const hostedHere = isRenderedBrowserPageMethod(request.method)
       ? relay.localRequestFor(request, admission.environmentId)
       : null
+    if (hostedHere && 'refused' in hostedHere) {
+      const { code, message } = hostedHere.refused
+      call.reply(JSON.stringify(deps.buildError(request.id, code, message)))
+      return null
+    }
     if (hostedHere) {
       return hostedHere
     }

@@ -66,6 +66,9 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
       return request
     }
     const local = target && this.mobileDesktopRelay?.localRequestFor(request, target.environmentId)
+    if (local && 'refused' in local) {
+      return refuse(local.refused.code, local.refused.message)
+    }
     if (local) {
       return local
     }
