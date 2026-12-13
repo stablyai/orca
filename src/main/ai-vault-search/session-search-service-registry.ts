@@ -1,3 +1,4 @@
+import { sessionSearchScopeHolds } from './query/session-search-scope-match'
 import {
   AiVaultSearchRequestSchema,
   AiVaultSearchResponseSchema,
@@ -38,6 +39,8 @@ export async function searchSessionService(
     redact?: boolean
     /** This host's chats whose name matches the query, added to the caller's own. */
     chatNamed?: readonly AiVaultSearchNamedSession[]
+    /** This host's moved chats and the folder each is filed under now. */
+    movedChats?: () => readonly (AiVaultSearchNamedSession & { cwd: string })[]
   }
 ): Promise<AiVaultSearchResponse> {
   const parsed = AiVaultSearchRequestSchema.parse(raw)
@@ -63,6 +66,20 @@ export async function searchSessionService(
         }
   )
   const searchedAgents = new Set<string>(compatibleAgents)
+  // A moved chat's transcript keeps its old folder; a scope that now holds the chat asks by id.
+  const movedIntoScope = (paths: readonly string[]) => {
+    const chats = options?.movedChats?.() ?? []
+    if (chats.length === 0) {
+      return []
+    }
+    const holds = sessionSearchScopeHolds(paths)
+    return chats
+      .filter(
+        ({ agent, sessionId, cwd }) =>
+          agent.length <= 64 && sessionId.length <= 512 && searchedAgents.has(agent) && holds(cwd)
+      )
+      .map(({ agent, sessionId }) => ({ agent, sessionId }))
+  }
   const chatNamed = (options?.chatNamed ?? []).filter(
     // The child parser refuses the whole search over one out-of-range entry.
     ({ agent, sessionId }) =>
@@ -84,9 +101,16 @@ export async function searchSessionService(
       ? {}
       : { filters: { ...request.filters, agents: compatibleAgents } })
   }
-  const hostScope = within
+  const resolvedScope = within
     ? resolveSessionSearchScope(within, sessionSearchScopeCatalog())
     : undefined
+  const moved = resolvedScope?.kind === 'resolved' ? movedIntoScope(resolvedScope.paths) : []
+  // Moved chats past the cap were never asked for, so the answer says it may be missing sessions.
+  const movedCut = moved.length > AI_VAULT_SEARCH_NAMED_SESSIONS_MAX
+  const hostScope =
+    resolvedScope?.kind === 'resolved' && moved.length > 0
+      ? { ...resolvedScope, sessions: moved.slice(0, AI_VAULT_SEARCH_NAMED_SESSIONS_MAX) }
+      : resolvedScope
   const retrievalScope =
     compatibleAgents.length === 0 && hostScope?.kind !== 'unknown'
       ? { kind: 'resolved' as const, paths: [''] }
@@ -111,7 +135,7 @@ export async function searchSessionService(
       .map((hit) => (shouldRedact ? redactForTransport(hit, transport) : hit)),
     truncated: {
       ...result.truncated,
-      candidates: result.truncated.candidates || namesCut,
+      candidates: result.truncated.candidates || namesCut || movedCut,
       freshness: result.truncated.freshness || freshness
     },
     ...(request.debug && debug ? { debug } : {})
