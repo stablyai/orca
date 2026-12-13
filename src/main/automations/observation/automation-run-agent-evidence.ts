@@ -62,7 +62,9 @@ export function judgeIdleRun(
   if (verdict.kind === 'failed') {
     return {
       kind: 'failed',
-      error: `Automation agent did not start; this host could not run its command (${verdict.missingCommandLine}).`
+      ...automationRunFailure('agentCommandMissing', {
+        missingCommandLine: verdict.missingCommandLine
+      })
     }
   }
   if (verdict.kind === 'completed' && verdict.interrupted) {

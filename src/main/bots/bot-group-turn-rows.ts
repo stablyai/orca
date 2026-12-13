@@ -1,18 +1,33 @@
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { quietBotResultText } from '../../shared/bot-quiet-result'
 import {
+  botGroupCompletedText,
   isBotGroupMemberSession,
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
+import { botGroupTurnEndFields } from '../../shared/bots/bot-group-turn-end'
 import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
 import { botChatReads } from './bot-chat-reads'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 const BOT_GROUP_PAGE_REPLY_LIMIT = 4_000
 
-/** Bound a room-page turn's saved reply preview without stripping its outcome or duration. */
-function presentBotGroupPageTurn(turn: BotGroupTurn): BotGroupTurn {
+/** Keep archived journals behind turnRows while preserving old records' reply and end summaries. */
+function presentBotGroupPageTurn({ frozenItems, ...turn }: BotGroupTurn): BotGroupTurn {
+  const lifecycle = frozenItems?.find((item) => item.body.kind === 'turn')?.body
+  if (frozenItems && lifecycle?.kind === 'turn' && lifecycle.state !== 'running') {
+    const end = botGroupTurnEndFields(lifecycle)
+    if (turn.reply === undefined) {
+      turn.reply = botGroupCompletedText(frozenItems)
+    }
+    if (turn.outcome === undefined && end.outcome !== undefined) {
+      turn.outcome = end.outcome
+    }
+    if (turn.durationMs === undefined && end.durationMs !== undefined) {
+      turn.durationMs = end.durationMs
+    }
+  }
   if (typeof turn.reply !== 'string') {
     return turn
   }
@@ -21,7 +36,7 @@ function presentBotGroupPageTurn(turn: BotGroupTurn): BotGroupTurn {
   return next === turn.reply ? turn : { ...turn, reply: next }
 }
 
-/** Strip internal mailFollowUp flags and bound saved turn reply previews for a room page. */
+/** Strip internal flags and archived journals, and bound turn reply previews for a room page. */
 export function presentBotGroupPageMessage({
   mailFollowUp: _mailFollowUp,
   ...message

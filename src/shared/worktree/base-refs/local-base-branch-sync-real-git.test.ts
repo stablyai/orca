@@ -475,7 +475,16 @@ describe('undoLocalBaseBranchSync against real Git', () => {
     const flaky: LocalBaseBranchGit = {
       ...git,
       exec: (args, cwd) => {
-        if (failNextRead && args.includes('refs/heads/main^{commit}')) {
+        if (
+          failNextRead &&
+          (args[0] === 'for-each-ref' || args[0] === 'rev-parse') &&
+          args.some(
+            (arg) =>
+              arg === 'refs/heads/main' ||
+              arg === 'refs/heads/mai[n]' ||
+              arg === 'refs/heads/main^{commit}'
+          )
+        ) {
           failNextRead = false
           return Promise.reject(new Error('transient read failure'))
         }
