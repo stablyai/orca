@@ -9,7 +9,8 @@ import type {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionPromptQuestions,
-  type AgentSessionPromptResponse
+  type AgentSessionPromptResponse,
+  AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH
 } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { approvalDetailPreview } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
 import { boundJournalKeyComponent } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -28,6 +29,10 @@ function clip(text: string, length: number): string {
  *  with no preview block to compare, which only the chat's card draws. */
 function choiceFits(option: AgentJournalPromptOption): boolean {
   return (
+    // An id the dock's answer contract can't carry (ACP allows an empty one) would make the whole
+    // ask fail admission; such an ask falls back to Open in Orca instead.
+    option.id.length > 0 &&
+    option.id.length <= AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH &&
     option.label.length <= LABEL_MAX &&
     (!option.description || option.description.length <= DESCRIPTION_MAX) &&
     !option.preview

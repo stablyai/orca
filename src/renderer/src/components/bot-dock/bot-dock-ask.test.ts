@@ -81,6 +81,13 @@ it('answers in one click only what the dock shows as the chat card would', () =>
         { id: 'x', label: `${'a'.repeat(120)}X` },
         { id: 'y', label: `${'a'.repeat(120)}Y` }
       ]
+    }),
+    // ACP allows an empty option id, which the dock's answer contract can't carry.
+    approval('g', {
+      options: [
+        { id: '', label: 'Allow' },
+        { id: 'decline', label: 'Deny' }
+      ]
     })
   ]
   for (const item of cardOnly) {
