@@ -17,37 +17,18 @@ const shownWorktree = lazyZodSchema(() =>
     })
   })
 )
-const listedFolders = lazyZodSchema(() =>
+const installedAgents = lazyZodSchema(() =>
   z.object({
-    folderWorkspaces: z.array(
-      z.object({
-        id: z.string(),
-        executionHostId: z.string().nullable().optional()
-      })
-    )
-  })
-)
-const launchSettings = lazyZodSchema(() =>
-  z.object({
+    agents: z.array(z.string()),
     settings: z.object({ disabledTuiAgents: z.array(z.string()) })
   })
 )
 
+/** Where `preflight.installedAgents` reads: a checkout names its own host, and a folder's is the
+ *  runtime's to derive, from its explicit host, its connection or its group. */
 async function detectionTarget(call: PluginRuntimeRpc, workspaceId: string) {
-  const scope = parseWorkspaceKey(workspaceId)
-  if (scope?.type === 'folder') {
-    const listed = listedFolders.parse(await call('folderWorkspace.list', undefined))
-    const matches = listed.folderWorkspaces.filter(
-      (folder) => folder.id === scope.folderWorkspaceId
-    )
-    if (matches.length !== 1) {
-      throw new PluginHostCallError('conflict', 'the workspace has no unique execution host')
-    }
-    const host = parseExecutionHostId(matches[0].executionHostId ?? 'local')
-    if (!host) {
-      throw new PluginHostCallError('conflict', 'the workspace host is unknown')
-    }
-    return { worktreeId: workspaceId, worktreeHostId: host.id }
+  if (parseWorkspaceKey(workspaceId)?.type === 'folder') {
+    return { worktreeId: workspaceId }
   }
   const selector = workspaceId.startsWith('identity:') ? workspaceId : `id:${workspaceId}`
   const { worktree } = shownWorktree.parse(await call('worktree.show', { worktree: selector }))
@@ -61,7 +42,8 @@ async function detectionTarget(call: PluginRuntimeRpc, workspaceId: string) {
   return { worktreeId: worktree.id, worktreeHostId: host.id }
 }
 
-/** Reuse the native workspace probe, including SSH/WSL ownership and configured CLI paths. */
+/** The agents the app itself lists for the workspace: the inventory read runs on the workspace's
+ *  own host, a managed SSH server included, where the detection probe would answer from here. */
 export async function availableWorkspaceAgents(
   services: Pick<PluginHostServices, 'runtimeRpc'>,
   workspaceId: string
@@ -70,14 +52,12 @@ export async function availableWorkspaceAgents(
   if (!call) {
     throw new PluginHostCallError('unavailable', 'this Orca host cannot discover agents')
   }
-  const target = await detectionTarget(call, workspaceId)
-  const [detected, settings] = await Promise.all([
-    call('preflight.detectAgents', target).then((value) => z.array(z.string()).parse(value)),
-    call('settings.getAgentLaunch', undefined).then((value) => launchSettings.parse(value).settings)
-  ])
-  const disabled = new Set(settings.disabledTuiAgents)
+  const listed = installedAgents.parse(
+    await call('preflight.installedAgents', await detectionTarget(call, workspaceId))
+  )
+  const disabled = new Set(listed.settings.disabledTuiAgents)
   return {
-    agents: [...new Set(detected)]
+    agents: [...new Set(listed.agents)]
       .filter(isTuiAgent)
       .filter((id) => !disabled.has(id))
       .map((id) => ({ id, label: formatAgentTypeLabel(id) }))

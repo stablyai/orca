@@ -3,8 +3,8 @@ import { availableWorkspaceAgents } from './plugin-host-available-agents'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 
 describe('available workspace agents', () => {
-  it('probes the selected checkout host and excludes disabled or unknown agents', async () => {
-    const probes: unknown[] = []
+  it('reads the inventory on the checkout host and excludes disabled or unknown agents', async () => {
+    const reads: unknown[] = []
     const runtimeRpc: PluginRuntimeRpc = async (method, params) => {
       if (method === 'worktree.show') {
         return {
@@ -15,12 +15,12 @@ describe('available workspace agents', () => {
           }
         }
       }
-      if (method === 'settings.getAgentLaunch') {
-        return { settings: { disabledTuiAgents: ['gemini'] } }
-      }
-      if (method === 'preflight.detectAgents') {
-        probes.push(params)
-        return ['codex', 'gemini', 'claude', 'codex', 'unregistered-command']
+      if (method === 'preflight.installedAgents') {
+        reads.push(params)
+        return {
+          agents: ['codex', 'gemini', 'claude', 'codex', 'unregistered-command'],
+          settings: { disabledTuiAgents: ['gemini'] }
+        }
       }
       throw new Error(`Unexpected method ${method}`)
     }
@@ -32,31 +32,25 @@ describe('available workspace agents', () => {
         { id: 'claude', label: 'Claude' }
       ]
     })
-    expect(probes).toEqual([{ worktreeId: 'repo::/workspace', worktreeHostId: 'ssh:devbox' }])
+    expect(reads).toEqual([{ worktreeId: 'repo::/workspace', worktreeHostId: 'ssh:devbox' }])
   })
 
-  it('uses the folder owner without requiring a git checkout', async () => {
-    const probes: unknown[] = []
+  it("leaves a folder's host to the runtime's own rule", async () => {
+    const reads: unknown[] = []
     const runtimeRpc: PluginRuntimeRpc = async (method, params) => {
-      if (method === 'folderWorkspace.list') {
-        return { folderWorkspaces: [{ id: 'notes', executionHostId: 'ssh:remote' }] }
-      }
-      if (method === 'settings.getAgentLaunch') {
-        return { settings: { disabledTuiAgents: [] } }
-      }
-      if (method === 'preflight.detectAgents') {
-        probes.push(params)
-        return ['codex']
+      if (method === 'preflight.installedAgents') {
+        reads.push(params)
+        return { agents: ['codex'], settings: { disabledTuiAgents: [] } }
       }
       throw new Error(`Unexpected method ${method}`)
     }
     await expect(availableWorkspaceAgents({ runtimeRpc }, 'folder:notes')).resolves.toEqual({
       agents: [{ id: 'codex', label: 'Codex' }]
     })
-    expect(probes).toEqual([{ worktreeId: 'folder:notes', worktreeHostId: 'ssh:remote' }])
+    expect(reads).toEqual([{ worktreeId: 'folder:notes' }])
   })
 
-  it('refuses a replaced checkout or ambiguous folder before probing another host', async () => {
+  it('refuses a replaced checkout before reading another host', async () => {
     const runtimeRpc: PluginRuntimeRpc = async (method) => {
       if (method === 'worktree.show') {
         return {
@@ -67,21 +61,10 @@ describe('available workspace agents', () => {
           }
         }
       }
-      if (method === 'folderWorkspace.list') {
-        return {
-          folderWorkspaces: [
-            { id: 'notes', executionHostId: 'local' },
-            { id: 'notes', executionHostId: 'ssh:remote' }
-          ]
-        }
-      }
       throw new Error('Unexpected detection on an unverified host')
     }
     await expect(
       availableWorkspaceAgents({ runtimeRpc }, 'identity:wt2:local:original')
     ).rejects.toThrow('execution host changed')
-    await expect(availableWorkspaceAgents({ runtimeRpc }, 'folder:notes')).rejects.toThrow(
-      'no unique execution host'
-    )
   })
 })
