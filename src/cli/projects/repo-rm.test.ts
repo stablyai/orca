@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RepoSelector } from '../../shared/rpc-contract/github/github-repo-target-params'
 import { findCommandSpec, parseArgs, validateCommandAndFlags } from '../arguments/args'
 import { buildAgentContext } from '../discovery/agent-context'
@@ -10,23 +10,58 @@ import { ROOT_HELP_TEXT_SECONDARY } from '../discovery/root-help-text-secondary'
 import { dispatch } from '../dispatch/dispatch'
 import { HANDLER_GROUPS } from '../dispatch/handler-group-manifest'
 import { RuntimeClient } from '../runtime/client'
+import { RuntimeClientError } from '../runtime/connection/types'
 import { COMMAND_SPECS } from '../specs'
 
 const COMMAND_PATHS = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
 
-function createClient() {
-  const client = new RuntimeClient('/mock/orca', undefined, null, null)
-  const call = vi.spyOn(client, 'call').mockImplementation(async () => ({
-    id: 'req-1',
-    ok: true,
-    _meta: { runtimeId: 'mock-host' },
-    result: { removed: true }
-  }))
+function clearCallerEnv(): void {
+  for (const key of [
+    'ORCA_TERMINAL_HANDLE',
+    'ORCA_PANE_KEY',
+    'ORCA_AGENT_SESSION_ID',
+    'ORCA_ENVIRONMENT',
+    'ORCA_PAIRING_CODE',
+    'ORCA_REMOTE_PAIRING',
+    'ORCA_RUNTIME_SOURCE_ID',
+    'ORCA_RUNTIME_SOURCE_INCARNATION',
+    'ORCA_RUNTIME_SOURCE_PROFILE_PATH'
+  ]) {
+    vi.stubEnv(key, '')
+  }
+}
+
+function createClient(
+  overrides: {
+    remoteEnvironment?: string | null
+    responder?: (method: string, params: unknown) => unknown
+  } = {}
+) {
+  const client = new RuntimeClient(
+    '/mock/orca',
+    undefined,
+    null,
+    overrides.remoteEnvironment ?? null
+  )
+  const call = vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
+    const result = overrides.responder ? overrides.responder(method, params) : { removed: true }
+    return {
+      id: 'req-1',
+      ok: true,
+      _meta: { runtimeId: 'mock-host' },
+      result
+    }
+  })
   return { client, call }
 }
 
+beforeEach(() => {
+  clearCallerEnv()
+})
+
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
 })
 
 describe('orca repo rm', () => {
@@ -123,5 +158,162 @@ describe('orca repo rm', () => {
     const repoGroup = HANDLER_GROUPS.find((group) => group.name === 'repo')
     expect(repoGroup?.keys).toContain('repo rm')
     expect(Object.keys(await repoGroup!.load())).toContain('repo rm')
+  })
+
+  it('refuses before calling repo.rm when invoked from a terminal or agent session in the target repo', async () => {
+    const runRefusalCase = async (
+      env: Record<string, string>,
+      responder: (method: string) => unknown,
+      expectedCode: string
+    ) => {
+      clearCallerEnv()
+      for (const [key, value] of Object.entries(env)) {
+        vi.stubEnv(key, value)
+      }
+      const { client, call } = createClient({ responder })
+      await expect(
+        dispatch(['repo', 'rm'], {
+          flags: new Map<string, string | boolean>([['repo', 'id:repo-1']]),
+          client,
+          cwd: '/tmp',
+          json: true
+        })
+      ).rejects.toMatchObject({ code: expectedCode })
+      expect(call.mock.calls.some(([method]) => method === 'repo.rm')).toBe(false)
+    }
+
+    await runRefusalCase(
+      { ORCA_TERMINAL_HANDLE: 'term-self' },
+      (method) => {
+        if (method === 'terminal.show') {
+          return { terminal: { worktreeId: 'repo-1::/srv/repo', executionHostId: 'local' } }
+        }
+        if (method === 'repo.show') {
+          return { repo: { id: 'repo-1', path: '/srv/repo', connectionId: null } }
+        }
+        throw new Error(`unexpected ${method}`)
+      },
+      'caller_terminal_in_target_repo'
+    )
+
+    await runRefusalCase(
+      { ORCA_TERMINAL_HANDLE: 'stale-handle', ORCA_PANE_KEY: 'pane-self' },
+      (method) => {
+        if (method === 'terminal.show') {
+          throw new RuntimeClientError('terminal_handle_stale', 'Stale handle')
+        }
+        if (method === 'terminal.resolvePane') {
+          return {
+            terminal: {
+              handle: 'term-fresh',
+              worktreeId: 'repo-1::/srv/repo',
+              executionHostId: 'local',
+              connected: true
+            }
+          }
+        }
+        if (method === 'repo.show') {
+          return { repo: { id: 'repo-1', path: '/srv/repo', connectionId: null } }
+        }
+        throw new Error(`unexpected ${method}`)
+      },
+      'caller_terminal_in_target_repo'
+    )
+
+    await runRefusalCase(
+      { ORCA_AGENT_SESSION_ID: 'sess-self' },
+      (method) => {
+        if (method === 'orchestration.partyLocation') {
+          return { location: { kind: 'chat', worktreeId: 'repo-1::/srv/repo' } }
+        }
+        if (method === 'repo.show') {
+          return { repo: { id: 'repo-1', path: '/srv/repo', connectionId: null } }
+        }
+        throw new Error(`unexpected ${method}`)
+      },
+      'caller_session_in_target_repo'
+    )
+  })
+
+  it('allows repo.rm for callers outside the target repo, in standalone folders, on other hosts, or via remote CLI', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const cases: {
+      env: Record<string, string>
+      remoteEnvironment?: string
+      responder: (method: string) => unknown
+      expectRepoShow: boolean
+    }[] = [
+      {
+        env: { ORCA_TERMINAL_HANDLE: 'term-other-repo' },
+        responder: (method) => {
+          if (method === 'terminal.show') {
+            return { terminal: { worktreeId: 'repo-2::/srv/other', executionHostId: 'local' } }
+          }
+          if (method === 'repo.show') {
+            return { repo: { id: 'repo-1', path: '/srv/repo', connectionId: null } }
+          }
+          return { removed: true }
+        },
+        expectRepoShow: true
+      },
+      {
+        env: { ORCA_TERMINAL_HANDLE: 'term-folder' },
+        responder: (method) => {
+          if (method === 'terminal.show') {
+            return { terminal: { worktreeId: 'folder:f1', executionHostId: 'local' } }
+          }
+          if (method === 'repo.show') {
+            throw new Error('repo.show should not be called for standalone folder workspaces')
+          }
+          return { removed: true }
+        },
+        expectRepoShow: false
+      },
+      {
+        env: { ORCA_TERMINAL_HANDLE: 'term-ssh-host' },
+        responder: (method) => {
+          if (method === 'terminal.show') {
+            return { terminal: { worktreeId: 'repo-1::/srv/repo', executionHostId: 'ssh:other' } }
+          }
+          if (method === 'repo.show') {
+            return { repo: { id: 'repo-1', path: '/srv/repo', connectionId: null } }
+          }
+          return { removed: true }
+        },
+        expectRepoShow: true
+      },
+      {
+        env: { ORCA_TERMINAL_HANDLE: 'term-local' },
+        remoteEnvironment: 'env-1',
+        responder: (method) => {
+          if (method === 'terminal.show' || method === 'repo.show') {
+            throw new Error(`${method} should not be called for remote CLI invocations`)
+          }
+          return { removed: true }
+        },
+        expectRepoShow: false
+      }
+    ]
+
+    for (const testCase of cases) {
+      clearCallerEnv()
+      for (const [key, value] of Object.entries(testCase.env)) {
+        vi.stubEnv(key, value)
+      }
+      const { client, call } = createClient({
+        remoteEnvironment: testCase.remoteEnvironment,
+        responder: testCase.responder
+      })
+      await dispatch(['repo', 'rm'], {
+        flags: new Map<string, string | boolean>([['repo', 'id:repo-1']]),
+        client,
+        cwd: '/tmp',
+        json: true
+      })
+      expect(call.mock.calls.some(([method]) => method === 'repo.rm')).toBe(true)
+      expect(call.mock.calls.some(([method]) => method === 'repo.show')).toBe(
+        testCase.expectRepoShow
+      )
+    }
   })
 })
