@@ -71,13 +71,19 @@ export function relayedWslHostsFrom(
   })
 }
 
-/** Every paired machine that vouched for relaying this client is asked; one that fails, or is
- *  just offline now, answers null so the window keeps what it last read there. */
-export async function listRelayedWslHosts(userDataPath: string): Promise<RelayedWslHostMachine[]> {
+/** Ask only the requested machine, or all verified machines for a full refresh. A failed or
+ *  offline machine answers null so the window keeps what it last read there. */
+export async function listRelayedWslHosts(
+  userDataPath: string,
+  onlyMachineId?: string
+): Promise<RelayedWslHostMachine[]> {
   const environments = await listEnvironments(userDataPath)
   return await Promise.all(
     environments.flatMap((environment) => {
       const pairedEnvironmentId = environment.id
+      if (onlyMachineId !== undefined && pairedEnvironmentId !== onlyMachineId) {
+        return []
+      }
       if (relayedWslHostRefusal(pairedEnvironmentId) !== null) {
         return isRepairableWithAccessLink(environment) &&
           relayedWslMachineOffline(pairedEnvironmentId)
