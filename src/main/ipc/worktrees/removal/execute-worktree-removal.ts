@@ -28,7 +28,6 @@ import {
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/removal/died-worktree-add-lock'
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
-import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import {
   assertStoredWorktreeCompanionsClean,
   cleanupStoredWorktreeCompanions
@@ -49,6 +48,7 @@ import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
+import { removeStaleAfterNestedMembers } from './registered-local-worktree-purge'
 import { rememberPreservedBranchCleanupTarget } from './preserved-branch-cleanup'
 import {
   removeDeletedCheckoutMetadataAndTransientState,
@@ -188,7 +188,7 @@ export async function executeWorktreeRemoval(
       if (!args.requireMissingCheckout) {
         await stopSessions()
       }
-      removalResult = await removeStaleLocalWorktreeRegistration({
+      removalResult = await removeStaleAfterNestedMembers(context, args, removalHostId, {
         canonicalWorktreePath,
         repoPath: repo.path,
         localWorktreeGitOptions,

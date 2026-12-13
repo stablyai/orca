@@ -43,8 +43,11 @@ import {
 } from '../../../workspaces/removal/worktree-removal-table'
 import { finishAlreadyRemovedLocalWorktree } from '../../../workspaces/removal/already-removed-local-worktree'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
-import { assertStoredWorktreeCompanionsClean } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
-import { purgeRemovedLocalWorktree } from './registered-local-worktree-purge'
+import {
+  assertCompanionsCleanForRemoval,
+  purgeRemovedLocalWorktree,
+  removeNestedMembers
+} from './registered-local-worktree-purge'
 
 export async function removeRegisteredLocalWorktree(
   context: WorktreeIpcContext,
@@ -65,13 +68,7 @@ export async function removeRegisteredLocalWorktree(
   preloadedLinkedPaths?: string[]
 ): Promise<RemoveWorktreeResult> {
   const canonicalWorktreePath = registeredWorktree.path
-  await assertStoredWorktreeCompanionsClean(
-    context.store,
-    args.worktreeId,
-    canonicalWorktreePath,
-    args.force,
-    removalHostId
-  )
+  await assertCompanionsCleanForRemoval(context, args, canonicalWorktreePath, removalHostId)
   // Always refresh the graph when expectedCheckout approval is enforced so branch/HEAD advances cannot slip through.
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
@@ -153,6 +150,7 @@ export async function removeRegisteredLocalWorktree(
       })
 
       await removeLinkedPaths()
+      await removeNestedMembers(context, args, canonicalWorktreePath, removalHostId, deleteBranch)
       accepted = true
     } finally {
       if (!accepted) {

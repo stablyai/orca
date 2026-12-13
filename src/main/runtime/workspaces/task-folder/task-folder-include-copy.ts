@@ -26,7 +26,8 @@ function isPathInsideRoot(rootDir: string, candidatePath: string): boolean {
 export async function copyWorktreeIncludedFiles(
   sourceRepoPath: string,
   checkoutPath: string,
-  includePaths: readonly string[] | undefined
+  includePaths: readonly string[] | undefined,
+  skipRelativePaths: readonly string[] = []
 ): Promise<string[]> {
   if (!includePaths || includePaths.length === 0) {
     return []
@@ -44,6 +45,16 @@ export async function copyWorktreeIncludedFiles(
       normalized
         .split('/')
         .some((seg) => seg === '' || seg === '.' || seg === '..' || seg === '.git')
+    ) {
+      continue
+    }
+
+    const folded = normalized.toLowerCase()
+    if (
+      skipRelativePaths.some((skip) => {
+        const foldedSkip = skip.toLowerCase()
+        return folded === foldedSkip || folded.startsWith(`${foldedSkip}/`)
+      })
     ) {
       continue
     }

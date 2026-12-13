@@ -10,8 +10,8 @@ import { rmdir } from 'node:fs/promises'
 import { join as joinPath } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
-  cleanupCompanionMembersForWorktree,
   materializeCompanionMembersForWorktree,
+  rollbackCreatedCompanionMembers,
   resolveProjectPrimaryMembersForWorktree
 } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
 import { qualifyRefWithRemote } from '../../runtime/workspaces/task-folder/task-folder-git'
@@ -2022,19 +2022,20 @@ async function performLocalWorktreeCreate(
     worktree = persisted.worktree
   } catch (error) {
     if (materializedTaskFolder) {
-      await removeWorktree(repo.path, created.path, true, {
-        ...localWorktreeGitOptions,
-        deleteBranch: !checkoutExistingBranch,
-        forceBranchDelete: !checkoutExistingBranch
-      }).catch(() => undefined)
-      await cleanupCompanionMembersForWorktree({
+      await rollbackCreatedCompanionMembers({
         taskFolderRoot: materializedTaskFolder.taskFolderRoot,
         members: materializedTaskFolder.members,
         anchorCheckoutPath: created.path,
         force: true,
         forceBranchDelete: !checkoutExistingBranch,
-        deleteBranch: !checkoutExistingBranch
-      }).catch(() => undefined)
+        deleteBranch: !checkoutExistingBranch,
+        removeAnchor: () =>
+          removeWorktree(repo.path, created.path, true, {
+            ...localWorktreeGitOptions,
+            deleteBranch: !checkoutExistingBranch,
+            forceBranchDelete: !checkoutExistingBranch
+          })
+      })
     }
     throw error
   }
