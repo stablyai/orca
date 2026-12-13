@@ -1,0 +1,153 @@
+import type { StoreRuntimeState } from '../store-runtime-state'
+import {
+  freezeAndDrainGithubCacheWrites,
+  suspendGithubCachePersistence
+} from '../github-cache/github-cache-persistence'
+import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
+
+const [LOCAL_SESSION_DOMAIN, HOST_SESSION_DOMAIN] = WORKSPACE_SESSION_DOMAINS
+const WORKSPACE_SESSION_DOMAIN_SET: ReadonlySet<string> = new Set(WORKSPACE_SESSION_DOMAINS)
+
+export type PrimaryStateWriteOperationsRuntime = Pick<
+  StoreRuntimeState,
+  | 'activeViewPreference'
+  | 'dataFile'
+  | 'dirtyProfileStateDomains'
+  | 'durableSessionDomains'
+  | 'durableMutationPhase'
+  | 'fatalMutationError'
+  | 'flushOrThrow'
+  | 'runDurableMutation'
+  | 'firstPendingSaveAt'
+  | 'githubCachePersistTimer'
+  | 'lastDurableWriteGeneration'
+  | 'lastWrittenStateHash'
+  | 'pendingSnapshotFileWork'
+  | 'automationRunsChanges'
+  | 'pendingWrite'
+  | 'profileMaintenancePending'
+  | 'profileStateAuthority'
+  | 'protectedSecrets'
+  | 'quitFlushStarted'
+  | 'state'
+  | 'writeGeneration'
+  | 'writeTimer'
+  | 'writesFrozen'
+  | 'workspaceSessionWriteListeners'
+  | 'workspaceSessionOperationListeners'
+  | 'heldLayouts'
+>
+
+export function markPrimaryStateWriteDurable(
+  runtime: Pick<StoreRuntimeState, 'lastDurableWriteGeneration'>,
+  generation: number
+): void {
+  runtime.lastDurableWriteGeneration = Math.max(runtime.lastDurableWriteGeneration, generation)
+}
+
+export function markSessionDomainsDurable(
+  runtime: Pick<StoreRuntimeState, 'durableSessionDomains'>,
+  committedDomains: ReadonlySet<string> | readonly string[] | null
+): void {
+  if (committedDomains === null) {
+    for (const domain of WORKSPACE_SESSION_DOMAINS) {
+      runtime.durableSessionDomains.add(domain)
+    }
+    return
+  }
+  for (const domain of committedDomains) {
+    if (WORKSPACE_SESSION_DOMAIN_SET.has(domain)) {
+      runtime.durableSessionDomains.add(domain)
+    }
+  }
+}
+
+export function initializeLoadedDurableSessionDomains(
+  runtime: Pick<
+    StoreRuntimeState,
+    'loadNeedsSave' | 'dirtyProfileStateDomains' | 'durableSessionDomains'
+  >,
+  loaded: Pick<StoreRuntimeState['state'], 'workspaceSession' | 'workspaceSessionsByHostId'>,
+  current: Pick<StoreRuntimeState['state'], 'workspaceSession' | 'workspaceSessionsByHostId'>,
+  profileDocumentExisted: boolean
+): void {
+  if (
+    !profileDocumentExisted ||
+    runtime.loadNeedsSave ||
+    runtime.dirtyProfileStateDomains === null
+  ) {
+    return
+  }
+  if (
+    current.workspaceSession === loaded.workspaceSession &&
+    !runtime.dirtyProfileStateDomains.has(LOCAL_SESSION_DOMAIN)
+  ) {
+    runtime.durableSessionDomains.add(LOCAL_SESSION_DOMAIN)
+  }
+  if (
+    current.workspaceSessionsByHostId === loaded.workspaceSessionsByHostId &&
+    !runtime.dirtyProfileStateDomains.has(HOST_SESSION_DOMAIN)
+  ) {
+    runtime.durableSessionDomains.add(HOST_SESSION_DOMAIN)
+  }
+}
+
+/** True when `sessionDomain` on disk matches memory, even if unrelated domains are pending save. */
+export function isSessionDomainDurable(
+  runtime: Pick<
+    StoreRuntimeState,
+    | 'quitFlushStarted'
+    | 'lastDurableWriteGeneration'
+    | 'writeGeneration'
+    | 'dirtyProfileStateDomains'
+    | 'durableSessionDomains'
+  >,
+  sessionDomain: string
+): boolean {
+  if (runtime.quitFlushStarted) {
+    return false
+  }
+  if (runtime.lastDurableWriteGeneration >= runtime.writeGeneration) {
+    return true
+  }
+  return (
+    runtime.dirtyProfileStateDomains !== null &&
+    !runtime.dirtyProfileStateDomains.has(sessionDomain) &&
+    runtime.durableSessionDomains.has(sessionDomain)
+  )
+}
+
+export function canReuseDurableProfileState(
+  runtime: Pick<StoreRuntimeState, 'lastWrittenStateHash' | 'profileStateAuthority'>,
+  stateHash: string
+): boolean {
+  if (stateHash !== runtime.lastWrittenStateHash) {
+    return false
+  }
+  const authority = runtime.profileStateAuthority
+  if (authority?.asynchronous) {
+    throw new Error('Live profile persistence requires an awaited revision check')
+  }
+  if (authority && !authority.assertCurrentRevision) {
+    return false
+  }
+  authority?.assertCurrentRevision?.()
+  return true
+}
+
+export async function stopAfterFailedPrimaryStateMutation(
+  runtime: PrimaryStateWriteOperationsRuntime,
+  error: unknown
+): Promise<void> {
+  // Throwing callbacks supply no rollback; freeze persistence rather than commit partial edits.
+  runtime.writesFrozen = true
+  runtime.quitFlushStarted = true
+  runtime.fatalMutationError = error instanceof Error ? error : new Error(String(error))
+  if (runtime.writeTimer) {
+    clearTimeout(runtime.writeTimer)
+    runtime.writeTimer = null
+  }
+  suspendGithubCachePersistence(runtime)
+  await freezeAndDrainGithubCacheWrites(runtime)
+  await runtime.profileStateAuthority?.close?.()
+}

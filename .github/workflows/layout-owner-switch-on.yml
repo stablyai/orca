@@ -1,0 +1,265 @@
+name: Layout owner switch-on (advisory)
+
+# Runs the new layout path (startup setting ORCA_LAYOUT_OWNER=main) on every PR into and push to the layout-owner-v2 dev branch.
+# No path filter: switch-reading code is spread too widely for one. Advisory: not a required check.
+# Known switch-on failures are marked expected-fail with their census row; a fix turns them red so the mark is dropped.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [layout-owner-v2]
+  push:
+    branches: [layout-owner-v2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: layout-owner-switch-on-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  production-bundle-seams:
+    name: production bundle test seams
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+
+      # Build the shipped desktop (out/main, out/preload, out/renderer) and orcad bundles in
+      # production mode and fail if any test-only seam symbol from production-test-seam-symbols.mjs leaks.
+      - name: Build production bundles and verify test seams are stripped
+        env:
+          ORCA_CI_MAIN_SOURCEMAPS: '0'
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/desktop-build/output-contracts/verify-production-test-seams.mjs --build
+
+  units:
+    name: switch-on units
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+
+      # The last shipped release must read today's recorded layout frames and layout.apply requests.
+      - name: Release reads today's wire samples
+        run: |
+          git fetch --no-tags --depth=1 origin tag v1.4.280
+          node config/scripts/ci/layout-owner/check-wire-samples-with-release.mjs v1.4.280
+
+      # Every test whose imports reach a switch-reading file, plus the restored layout invariants.
+      - name: Run switch-on units
+        run: |
+          export ORCA_LAYOUT_OWNER=main
+          export ORCA_LAYOUT_CACHE_ORACLE=1
+          echo "ORCA_LAYOUT_OWNER=$ORCA_LAYOUT_OWNER ORCA_LAYOUT_CACHE_ORACLE=$ORCA_LAYOUT_CACHE_ORACLE"
+          node config/scripts/workspace-package-build/build-workspace-packages.mjs
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node
+          mapfile -t SOURCES < <(git grep -l ORCA_LAYOUT_OWNER_IS_MAIN -- 'src/**' 'packages/**' ':!*.test.*' ':!*.spec.*')
+          mapfile -t TESTS < config/scripts/ci/layout-owner/switch-on-unit-tests.txt
+          # Vitest exits 1 for the listed failures; the check below judges every failure, so only a crash (>1) stops here.
+          status=0
+          ORCA_SWITCH_ON_RUN_ERRORS=switch-on-run-errors.json \
+            node config/scripts/test-runtime/execution-policy/run-vitest.mjs related --run --config config/vitest.config.ts \
+            --reporter=dot --reporter=json --reporter=./config/scripts/ci/layout-owner/switch-on-run-errors-reporter.mjs \
+            --outputFile.json=switch-on-units.json "${SOURCES[@]}" "${TESTS[@]}" || status=$?
+          if [ "$status" -gt 1 ]; then
+            echo "Vitest exited with $status"
+            exit "$status"
+          fi
+          # Fails on a new failure, a suite or hook error, an unlisted unhandled error, and a listed failure that
+          # passes (including any run with the switch off).
+          node config/scripts/ci/layout-owner/check-switch-on-unit-results.mjs switch-on-units.json \
+            config/scripts/ci/layout-owner/switch-on-known-unit-failures.json switch-on-run-errors.json
+
+  e2e-window:
+    name: switch-on e2e (window)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      test_files: '["tests/layout-owner-e2e/workspace-layout-oracle.spec.ts","tests/layout-owner-e2e/relaunch-sleeping-agents-resume-on-view.spec.ts","tests/layout-owner-e2e/terminal-cli-split-closed-before-mount.spec.ts","tests/layout-owner-e2e/layout-latency-budget.spec.ts","tests/layout-owner-e2e/local-closed-tab-reopen.spec.ts","tests/layout-owner-e2e/window-tab-agent-starts-in-main.spec.ts","tests/layout-owner-e2e/window-tab-main-start-lifecycle.spec.ts","tests/layout-owner-e2e/window-tab-main-start-background-restart.spec.ts","tests/layout-owner-e2e/window-tab-main-start-multi-client.spec.ts","tests/layout-owner-e2e/window-tab-main-start-wake-and-inputs.spec.ts","tests/layout-owner-e2e/local-new-terminal-first-keys.spec.ts","tests/layout-owner-e2e/local-slept-terminal-wake-keys.spec.ts","tests/layout-owner-e2e/terminal-split-main-first.spec.ts"]'
+      playwright_config: tests/layout-owner-playwright.config.ts
+      artifact_suffix: -layout-owner-window
+      layout_owner: main
+
+  e2e-restore:
+    name: switch-on e2e (restore)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      test_files: '["tests/layout-owner-e2e/default-tabs-mark-crash-relaunch.spec.ts","tests/layout-owner-e2e/layout-stream-loss-reopen.spec.ts","tests/layout-owner-e2e/relaunch-first-terminal.spec.ts","tests/layout-owner-e2e/unopened-workspace-agent-single-resume.spec.ts","tests/layout-owner-e2e/cli-first-worktree-single-terminal.spec.ts","tests/layout-owner-e2e/background-workspace-tab-start.spec.ts","tests/layout-owner-e2e/terminal-tab-close-restart-persistence.spec.ts","tests/layout-owner-e2e/restored-terminal-first-size.spec.ts","tests/layout-owner-e2e/finished-agent-ghost-resume.spec.ts","tests/layout-owner-e2e/cli-file-open-position.spec.ts","tests/layout-owner-e2e/local-cli-terminal-retention.spec.ts","tests/layout-owner-e2e/floating-workspace-pane-height.spec.ts","tests/layout-owner-e2e/editor-model-host-isolation.spec.ts","tests/layout-owner-e2e/terminal-cold-activation-deferral.spec.ts","tests/layout-owner-e2e/terminal-pane-close-layout-consistency.spec.ts","tests/layout-owner-e2e/layout-compat-serve-restart-keeps-at-at-terminals.spec.ts","tests/layout-owner-e2e/store-tab-pin-persistence.spec.ts","tests/layout-owner-e2e/runtime-client-tab-props-editor-browser.spec.ts","tests/layout-owner-e2e/empty-split-group-first-open.spec.ts","tests/layout-owner-e2e/empty-split-group-lifecycle.spec.ts"]'
+      playwright_config: tests/layout-owner-playwright.config.ts
+      artifact_suffix: -layout-owner-restore
+      layout_owner: main
+
+  e2e-paired:
+    name: switch-on e2e (paired)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      test_files: '["tests/layout-owner-e2e/paired-remote-terminal-serve-restart-binding.spec.ts","tests/layout-owner-e2e/headless-serve-cli-terminal-retention-parity.spec.ts","tests/layout-owner-e2e/headless-paired-remote-terminal-retention-memory.spec.ts","tests/layout-owner-e2e/paired-desktop-server-layout-frames.spec.ts","tests/layout-owner-e2e/paired-desktop-server-held-pane-reopen.spec.ts","tests/layout-owner-e2e/paired-desktop-server-file-open-group.spec.ts","tests/layout-owner-e2e/paired-desktop-server-layout-intents.spec.ts","tests/layout-owner-e2e/paired-desktop-server-layout-writes.spec.ts","tests/layout-owner-e2e/paired-desktop-server-editor-handover.spec.ts","tests/layout-owner-e2e/paired-mobile-serve-restart-terminal-tabs.spec.ts","tests/layout-owner-e2e/headless-serve-desktop-activation.spec.ts","tests/layout-owner-e2e/headless-serve-chat-tab-placement.spec.ts","tests/layout-owner-e2e/headless-serve-mobile-native-chat-identity.spec.ts","tests/layout-owner-e2e/headless-serve-focused-terminal-create.spec.ts","tests/layout-owner-e2e/frame-drawn-server-browser-create.spec.ts","tests/layout-owner-e2e/paired-two-desktops-own-browser-tab.spec.ts","tests/layout-owner-e2e/paired-two-desktops-empty-split-group.spec.ts","tests/layout-owner-e2e/paired-desktops-phone-empty-chooser.spec.ts","tests/layout-owner-e2e/paired-desktop-windowed-server-browser-create.spec.ts","tests/layout-owner-e2e/paired-desktops-windowed-server-client-hosted-browser.spec.ts","tests/layout-owner-e2e/headless-serve-phone-diff-open.spec.ts","tests/layout-owner-e2e/paired-server-frames-disconnect-and-restart.spec.ts","tests/layout-owner-e2e/paired-server-frames-close-and-reopen.spec.ts","tests/layout-owner-e2e/paired-two-desktops-and-phone-tabs.spec.ts","tests/layout-owner-e2e/paired-server-frames-many-workspaces.spec.ts","tests/layout-owner-e2e/headless-serve-closed-tab-reopen.spec.ts","tests/layout-owner-e2e/paired-desktop-server-new-terminal-first-keys.spec.ts","tests/layout-owner-e2e/paired-desktop-server-slept-pane-status.spec.ts"]'
+      playwright_config: tests/layout-owner-playwright.config.ts
+      artifact_suffix: -layout-owner-paired
+      layout_owner: main
+
+  # SSH workspaces run on an orcad the desktop deploys to a Docker host; both sides take the setting.
+  # The PR label ssh-switch-off-baseline adds a switch-off leg for comparison.
+  e2e-ssh-docker:
+    name: switch-${{ matrix.owner == 'main' && 'on' || 'off' }} e2e (ssh orcad ${{ matrix.shard }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        owner: ${{ fromJSON(contains(github.event.pull_request.labels.*.name, 'ssh-switch-off-baseline') && '["main","window"]' || '["main"]') }}
+        shard: ['1/3', '2/3', '3/3']
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install headless tools
+        run: |
+          bash .github/scripts/install-ubuntu-apt-packages.sh build-essential fonts-noto-cjk openssh-client python3 ripgrep xvfb zsh openbox x11-utils xdotool
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+      # Built to a path the app does not look at by default; the spec helpers point the app at it.
+      - name: Build the linux-x64-glibc orcad template
+        env:
+          ORCA_E2E_BUILD: '1'
+        run: |
+          # Only a build made with ORCA_LAYOUT_OWNER=main can take the new path; each leg's launch picks its own.
+          export ORCA_LAYOUT_OWNER=main
+          echo "ORCA_LAYOUT_OWNER=$ORCA_LAYOUT_OWNER"
+          # The server bundle needs a phone web page; these specs never load it.
+          node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
+          pnpm build:orcad-prebuilds
+          pnpm build:orcad-prebuilds --require-slots linux-x64-glibc
+          node config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets linux-x64-glibc --dark-test-template
+          mv out/orcad-template "$RUNNER_TEMP/orcad-convert-template"
+      # Reuse the window leg's build as soon as it is uploaded, without waiting for its tests.
+      - name: Wait for the window leg's build
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const deadline = Date.now() + 30 * 60_000
+            while (Date.now() < deadline) {
+              const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+                ...context.repo, run_id: context.runId, per_page: 100
+              })
+              if (artifacts.some(a => a.name === 'e2e-build-out-layout-owner-window' && !a.expired)) return
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
+              })
+              const build = jobs.find(j => j.name === 'switch-on e2e (window) / build e2e app')
+              if (build && build.status === 'completed' && build.conclusion !== 'success') {
+                throw new Error(`window build ${build.conclusion}`)
+              }
+              await new Promise(resolve => setTimeout(resolve, 15_000))
+            }
+            throw new Error('Timed out waiting for e2e-build-out-layout-owner-window.')
+      - uses: actions/download-artifact@v8
+        with:
+          name: e2e-build-out-layout-owner-window
+          path: out/
+      - name: Run ssh-orcad specs
+        env:
+          OWNER: ${{ matrix.owner }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          export ORCA_LAYOUT_OWNER="$OWNER"
+          export ORCA_SERVER_LAYOUT_OWNER="$OWNER"
+          if [ "$OWNER" = 'main' ]; then
+            export ORCA_LAYOUT_CACHE_ORACLE=1
+            export ORCA_LAYOUT_CACHE_ORACLE_LOG="$PWD/layout-cache-oracle-errors.jsonl"
+          fi
+          echo "ORCA_LAYOUT_OWNER=$ORCA_LAYOUT_OWNER ORCA_SERVER_LAYOUT_OWNER=$ORCA_SERVER_LAYOUT_OWNER ORCA_LAYOUT_CACHE_ORACLE=${ORCA_LAYOUT_CACHE_ORACLE:-0}"
+          export SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 ORCA_E2E_SSH_DOCKER=1 ORCA_E2E_ORCAD_CONVERT_HOST=docker
+          export ORCA_E2E_ORCAD_CONVERT_TEMPLATE="$RUNNER_TEMP/orcad-convert-template"
+          export PLAYWRIGHT_JSON_OUTPUT_FILE="$PWD/ssh-orcad-results.json"
+          # Each desktop and host orcad reports the path it took; the next step checks them.
+          export ORCA_E2E_LAYOUT_OWNER_LOG="$PWD/layout-owner-processes.jsonl"
+          pnpm run ensure:electron-runtime
+          xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh \
+            npx playwright test --config tests/layout-owner-playwright.config.ts --project=electron-headless \
+            tests/layout-owner-e2e/ssh-orcad- --workers=1 --shard="$SHARD" --reporter=list,json
+      - name: Check each desktop and host server took the layout owner setting
+        if: always() && matrix.owner == 'main'
+        run: node config/scripts/ci/layout-owner/check-layout-owner-processes.mjs layout-owner-processes.jsonl desktop,orcad
+      - name: Check layout cache oracle log
+        if: always() && matrix.owner == 'main'
+        run: |
+          if [ -s layout-cache-oracle-errors.jsonl ]; then
+            echo "::error::Layout cache oracle recorded mismatches:"
+            cat layout-cache-oracle-errors.jsonl
+            exit 1
+          fi
+      - name: Summarize failures
+        if: always()
+        continue-on-error: true
+        run: node config/scripts/ci/e2e-failures/ci-e2e-failure-summary.mjs ssh-orcad-results.json
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ssh-orcad-traces-${{ matrix.owner }}-${{ strategy.job-index }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Servers on the new path: orcad and Electron serve, with this build's clients, an old phone's
+  # requests, the last release's desktop and CLI, and a server with its window open.
+  e2e-servers:
+    name: switch-on e2e (servers)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      test_files: '["tests/layout-owner-e2e/workspace-layout-oracle-headless.spec.ts","tests/layout-owner-e2e/server-layout-owner-isolation.spec.ts","tests/layout-owner-e2e/layout-compat-old-phone-on-new-server.spec.ts","tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts"]'
+      playwright_config: tests/layout-owner-playwright.config.ts
+      artifact_suffix: -layout-owner-servers
+      layout_owner: main
+      build_orcad: true
+      # The windowed server is a desktop; orcad and Electron serve are the headless servers.
+      layout_owner_processes: desktop,electron-server,orcad
+      # Bump with the wire-sample check's release tag above.
+      old_release: 1.4.280
+      old_release_sha512: vtJMfRfHdrmUYmODBajBAV4YNwdiuHkC85RRWmhMVOxMYD1dPnWN+cRIyQt5eqqB7lLkuYmKBrZJYnf+6DkGtQ==

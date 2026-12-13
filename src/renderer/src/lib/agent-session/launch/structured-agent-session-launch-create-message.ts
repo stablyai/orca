@@ -1,25 +1,28 @@
+import { StructuredAgentSessionCreateUnknownOutcomeError } from './structured-agent-session-launch-errors'
 import {
   structuredLaunchCompatibleOptions,
   structuredLaunchRequestedOptions
-} from '../../../../../shared/native-chat/input/native-chat-session-option-defaults'
-import { structuredAgentSessionCreateFingerprint } from '../../../../../shared/agent-session/lifecycle/structured-agent-session-mutation'
-import type { StructuredAgentSessionCreateParams } from '../../../../../shared/agent-session/structured-agent-session-create'
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../shared/agent-chat-permission-mode'
+} from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { structuredAgentSessionCreateFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import type { StructuredAgentSessionCreateParams } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   type StructuredLaunchState,
   notifyStructuredLaunchListeners
-} from './structured-agent-session-launch-registry'
+} from './structured-agent-session-launch-state-store'
 import {
   prepareStructuredLaunchPromptForCreate,
+  hasStagedStructuredLaunchPrompt,
+  issueStructuredLaunchPromptForCreate,
   prepareLegacyStructuredLaunchPrompts
-} from './structured-agent-session-launch-prompt'
+} from './structured-agent-session-staged-prompt'
 import type { StructuredAgentLaunchReceipt } from './structured-agent-session-launch-recovery'
 import {
   structuredAgentSessionMessageSelection,
   structuredAgentSessionOptionView,
   structuredAgentSessionSendSelection
-} from '../../../../../shared/agent-session/options/structured-agent-session-option-view'
-import { firstFrameOptionState } from '@/components/native-chat/structured-agent-session-option-first-frame'
+} from '../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
+import { firstFrameOptionState } from '@/components/native-chat/session/options/structured/structured-agent-session-option-first-frame'
 import {
   applyStructuredLaunchHeldOptions,
   applyStructuredLaunchExplicitOptions,
@@ -27,10 +30,11 @@ import {
   structuredLaunchOptionOverlay,
   settleStructuredLaunchCreateOptions
 } from './structured-agent-session-launch-options'
-import { structuredAgentSessionDrawnValues } from '../../../../../shared/agent-session/options/structured-agent-session-option-snapshot'
-import { encodeStructuredAgentSessionOptionValue } from '../../../../../shared/agent-session/options/structured-agent-session-option-codec'
+import { structuredAgentSessionDrawnValues } from '../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
+import { encodeStructuredAgentSessionOptionValue } from '../../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
+import { structuredAgentSessionOwnValue } from '../../../../../shared/agent-session/options/reconciliation/structured-agent-session-option-state'
 
-/** Freeze what create carries once; an ambiguous reply always replays the same payload.
+/** Freeze what create carries once; later evidence must join this exact input.
  *  `hostTakesExplicitOptions`: the host advertises the create options-mode capability. */
 export function prepareStructuredLaunchCreateMessage(
   state: StructuredLaunchState,
@@ -45,17 +49,32 @@ export function prepareStructuredLaunchCreateMessage(
   }
   // Options without a model overlay the host's remembered model selection.
   const optionsMode: StructuredAgentSessionCreateParams['optionsMode'] =
-    hostTakesExplicitOptions && state.selection.explicit?.model !== undefined
+    !intent.params.forkFrom &&
+    hostTakesExplicitOptions &&
+    state.selection.explicit?.model !== undefined
       ? 'replace-model-selection'
       : undefined
   if (intent.createMessageSupport !== true) {
     prepareLegacyStructuredLaunchPrompts(intent.sessionId)
     intent.createPrepared = true
-    notifyStructuredLaunchListeners()
+    notifyStructuredLaunchListeners(intent.sessionId)
     return
   }
-  const firstMessage = prepareStructuredLaunchPromptForCreate(intent.sessionId, intent.target)
-  const { options: requested, selection } = structuredLaunchCreateOptions(state)
+  const hadPrompt = hasStagedStructuredLaunchPrompt(intent.sessionId)
+  const { firstMessage, deferred } = prepareStructuredLaunchPromptForCreate(
+    intent.sessionId,
+    intent.target,
+    intent.sendSkillsSupport === true
+  )
+  if (!deferred && (hadPrompt || firstMessage)) {
+    const beforeCreate = intent.beforeCreate
+    intent.beforeCreate = () =>
+      beforeCreate?.() !== false && issueStructuredLaunchPromptForCreate(intent.sessionId)
+  }
+  const { options: requested, selection } = structuredLaunchCreateOptions(
+    state,
+    firstMessage !== undefined
+  )
   const options =
     requested && state.selection.explicit && !optionsMode
       ? structuredLaunchCompatibleOptions(intent.agent, requested)
@@ -79,7 +98,7 @@ export function prepareStructuredLaunchCreateMessage(
     }
   }
   intent.createPrepared = true
-  notifyStructuredLaunchListeners()
+  notifyStructuredLaunchListeners(intent.sessionId)
 }
 
 /** Hosts before options-mode may refuse an action's mode (older permission tables): the chat takes
@@ -96,11 +115,18 @@ function omitStructuredLaunchPermissionMode(state: StructuredLaunchState): void 
 }
 
 /** The first turn uses held picks over the action's choices over the chat's shown selection. */
-function structuredLaunchCreateOptions(state: StructuredLaunchState): {
+function structuredLaunchCreateOptions(
+  state: StructuredLaunchState,
+  firstMessage: boolean
+): {
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
 } {
   const { intent } = state
+  // A fork's options are its source's, which the host copies.
+  if (intent.params.forkFrom) {
+    return {}
+  }
   const overlay = structuredLaunchOptionOverlay(state)
   const requested = structuredLaunchRequestedOptions({ ...state.selection, held: overlay })
   const firstFrame = firstFrameOptionState(intent.agent, intent.target, {
@@ -117,9 +143,10 @@ function structuredLaunchCreateOptions(state: StructuredLaunchState): {
       options,
       state.selection.explicit
     )
+    const hasLaunchBase = state.selection.explicit?.model !== undefined
     return {
       ...(Object.keys(options).length ? { options } : {}),
-      ...(intent.sendSelectionSupport
+      ...(intent.sendSelectionSupport && hasLaunchBase
         ? { selection: structuredAgentSessionMessageSelection(view) }
         : {})
     }
@@ -141,7 +168,7 @@ function structuredLaunchCreateOptions(state: StructuredLaunchState): {
     })
   )
   holdStructuredLaunchCreatePicks(state)
-  const options =
+  const shown =
     requested?.model !== undefined
       ? requested.model === overlay.model
         ? { ...requested, ...held }
@@ -151,9 +178,19 @@ function structuredLaunchCreateOptions(state: StructuredLaunchState): {
           ...requested,
           ...held
         }
+  // The level the view holds for an Antigravity model set with none starts with the first message;
+  // a chat created empty keeps none until it sends one.
+  const effort =
+    firstMessage && intent.agent === 'antigravity'
+      ? structuredAgentSessionOwnValue(view.record, 'effort')
+      : undefined
+  const options = effort ? { effort, ...shown } : shown
+  const hasLaunchBase =
+    state.selection.seedPending !== true &&
+    (intent.seedOptions !== undefined || state.selection.explicit?.model !== undefined)
   return {
     ...(Object.keys(options).length ? { options } : {}),
-    ...(intent.sendSelectionSupport
+    ...(intent.sendSelectionSupport && hasLaunchBase
       ? { selection: structuredAgentSessionMessageSelection(view) }
       : {})
   }
@@ -167,9 +204,39 @@ export function publishStructuredLaunchCreateOptions(
   if (state.intent.createMessageSupport !== true) {
     return applyStructuredLaunchExplicitOptions(state, receipt)
   }
-  settleStructuredLaunchCreateOptions(state, state.intent.params.options ?? {})
+  settleStructuredLaunchCreateOptions(state, {
+    kind: 'accepted',
+    options: state.intent.params.options ?? {}
+  })
   void applyStructuredLaunchHeldOptions(state, receipt, false).catch((error: unknown) => {
     console.warn('[native-chat] applying a launch option failed', error)
   })
   return receipt
+}
+
+/** Every sender waits on the launch promise, so picks held during launch reach the host first. */
+export function publishWithHeldOptions(
+  state: StructuredLaunchState,
+  created: Promise<StructuredAgentLaunchReceipt>
+): Promise<StructuredAgentLaunchReceipt> {
+  state.intent.prepareCreate = (hostTakesExplicitOptions) =>
+    prepareStructuredLaunchCreateMessage(state, hostTakesExplicitOptions)
+  const publishing: Promise<StructuredAgentLaunchReceipt> = created
+    .then((receipt) =>
+      state.promise === publishing
+        ? publishStructuredLaunchCreateOptions(state, receipt)
+        : state.intent.params.firstMessage
+          ? receipt
+          : state.promise
+    )
+    .catch((error: unknown) => {
+      if (state.promise !== publishing && state.intent.params.firstMessage) {
+        throw new StructuredAgentSessionCreateUnknownOutcomeError(
+          'Opening message outcome belongs to the current attempt.',
+          'agent_session_operation_unknown'
+        )
+      }
+      throw error
+    })
+  return publishing
 }

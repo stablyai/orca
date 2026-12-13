@@ -1,10 +1,17 @@
 import { translate } from '@/i18n/i18n'
-import type { SettingsNavIcon, SettingsNavSection } from '@/lib/settings-navigation-types'
+import type { Translate } from '@/i18n/use-translate'
+import type {
+  SettingsNavIcon,
+  SettingsNavSection
+} from '@/components/settings/navigation/settings-navigation-types'
 import type { CmdJQuickAction } from './quick-actions'
-import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
 import {
   cmdJPaletteTokenScore,
+  isCmdJPaletteQueryLongEnough,
   isCmdJPaletteQueryOverTokenLimit,
+  isCmdJPaletteSingleCharacterQuery,
+  keepCmdJPaletteTitleStartCandidates,
   normalizeCmdJPaletteQuery,
   uniqueCmdJPaletteQueryTokens,
   uniqueNormalizedCmdJPaletteKeywords
@@ -95,15 +102,15 @@ export function isCmdJPaletteQueryTooLarge(
 }
 
 // Translate at call time; localized users can search the same Settings word displayed on row badges.
-function settingsWord(): string {
-  return translate('auto.components.WorktreeJumpPalette.settingsBadge', 'Settings').toLowerCase()
+function settingsWord(t: Translate = translate): string {
+  return t('auto.components.WorktreeJumpPalette.settingsBadge', 'Settings').toLowerCase()
 }
 
-function keywordParts(section: SettingsNavSection): string[] {
+function keywordParts(section: SettingsNavSection, t?: Translate): string[] {
   const baseId = section.id.startsWith('repo-') ? 'repo' : section.id
   const idWords = baseId.replace(/-/g, ' ')
   const paneLevelEntries = section.searchEntries.filter((entry) => !entry.targetSectionId)
-  const localized = settingsWord()
+  const localized = settingsWord(t)
   // Keep English aliases too; catalog titles may remain English and users can still type English queries.
   const suffixed = [`${section.title} settings`, `${idWords} settings`]
   if (localized !== 'settings') {
@@ -120,8 +127,8 @@ function keywordParts(section: SettingsNavSection): string[] {
   ]
 }
 
-function targetEntryKeywordParts(entryTitle: string): string[] {
-  const localized = settingsWord()
+function targetEntryKeywordParts(entryTitle: string, t?: Translate): string[] {
+  const localized = settingsWord(t)
   const parts = [entryTitle, `${entryTitle} settings`]
   if (localized !== 'settings') {
     parts.push(`${entryTitle} ${localized}`)
@@ -130,7 +137,8 @@ function targetEntryKeywordParts(entryTitle: string): string[] {
 }
 
 export function buildCmdJSettingsResults(
-  sections: readonly SettingsNavSection[]
+  sections: readonly SettingsNavSection[],
+  t?: Translate
 ): CmdJSettingsResult[] {
   return sections.flatMap((section, order) => {
     const paneResult: CmdJSettingsResult = {
@@ -141,7 +149,7 @@ export function buildCmdJSettingsResults(
       icon: section.icon,
       sectionId: section.id,
       order,
-      configKeywords: uniqueNormalizedCmdJPaletteKeywords(keywordParts(section))
+      configKeywords: uniqueNormalizedCmdJPaletteKeywords(keywordParts(section, t))
     }
     const targetedResults = section.searchEntries
       .filter((entry) => entry.targetSectionId)
@@ -155,7 +163,7 @@ export function buildCmdJSettingsResults(
         targetSectionId: entry.targetSectionId,
         order: order + (entryIndex + 1) / 100,
         configKeywords: uniqueNormalizedCmdJPaletteKeywords([
-          ...targetEntryKeywordParts(entry.title),
+          ...targetEntryKeywordParts(entry.title, t),
           ...(entry.cmdJKeywords ?? entry.keywords ?? [])
         ])
       }))
@@ -264,7 +272,10 @@ export function rankCmdJMiddleResults({
     return []
   }
   const normalizedQuery = normalizeCmdJPaletteQuery(query)
-  if (normalizedQuery.length < 2 || isCmdJPaletteQueryOverTokenLimit(normalizedQuery)) {
+  if (
+    !isCmdJPaletteQueryLongEnough(normalizedQuery) ||
+    isCmdJPaletteQueryOverTokenLimit(normalizedQuery)
+  ) {
     return []
   }
   const queryTokens = uniqueCmdJPaletteQueryTokens(normalizedQuery)
@@ -272,8 +283,9 @@ export function rankCmdJMiddleResults({
   const actions = actionResults
   const actionVerbKeywords = actions.flatMap((action) => action.verbKeywords)
   const settingsConfigKeywords = settings.flatMap((setting) => setting.configKeywords)
+  const isSingleCharacter = isCmdJPaletteSingleCharacterQuery(normalizedQuery)
 
-  return [...settings, ...actions]
+  return keepCmdJPaletteTitleStartCandidates(normalizedQuery, [...settings, ...actions])
     .map((candidate) =>
       rankingForCandidate(
         normalizedQuery,
@@ -285,5 +297,8 @@ export function rankCmdJMiddleResults({
     )
     .filter((entry): entry is RankedResult => entry !== null)
     .sort(compareRanked)
-    .map((entry) => ({ ...entry.result, qualityClass: middleRuleQualityClass(entry.rule) }))
+    .map((entry) => ({
+      ...entry.result,
+      qualityClass: isSingleCharacter ? 'partial-evidence' : middleRuleQualityClass(entry.rule)
+    }))
 }

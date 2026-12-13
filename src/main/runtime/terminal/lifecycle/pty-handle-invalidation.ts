@@ -1,11 +1,11 @@
 import { OrcaRuntimeWithResolveKnownWorkspaceFileTarget } from '../../workspaces/known-workspace-file-target'
-import type { PtyIncarnationId } from '../../../../shared/pty-incarnation'
-import { getPtyExecutionHost } from '../../../../shared/terminal-execution-host'
+import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
+import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import {
   getConnectionExecutionHostId,
   parseExecutionHostId
-} from '../../../../shared/execution-host'
-import type { RuntimePtyWorktreeRecord } from '../../runtime-terminal-state-records'
+} from '../../../../shared/execution-host/execution-host'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
 export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends OrcaRuntimeWithResolveKnownWorkspaceFileTarget {
   protected abstract getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null
@@ -66,6 +66,10 @@ export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends OrcaRunt
     ptyId: string,
     controllerHandle: string
   ): boolean {
+    // A replayed predecessor handle cannot be registered, so keep the replacement's live handle.
+    if (this.pendingPtyHandleReplacementFences.get(ptyId)?.staleHandles.has(controllerHandle)) {
+      return false
+    }
     const boundHandles = new Set<string>()
     const directHandle = this.handleByPtyId.get(ptyId)
     if (directHandle) {

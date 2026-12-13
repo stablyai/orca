@@ -1,15 +1,16 @@
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
-import {
-  findTabAndWorktree,
-  findTabByEntityInGroup,
-  pushRecentTabId,
-  sanitizeRecentTabIds
-} from '../tab-group-state'
-import type { Tab } from '../../../../../shared/tab-types'
+import { findTabAndWorktree, findTabByEntityInGroup } from './tab-group-state'
+import { pushRecentTabId, sanitizeRecentTabIds } from './tab-selection-history'
+import { selectActiveTabForWorktree } from './active-tab-selection'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { withPreviewEnded } from './tab-preview-flag'
 import { endsPreviewHere, promotePreviewTabsThroughLayoutOwner } from './preview-tab-promotion'
+import {
+  replaceRecordEntries,
+  replaceTabBuckets
+} from '../../record-transitions/keyed-record-transitions'
 
 /** Activation ends a preview unless it preserves it; main's frame ends one main owns. */
 function withPreviewOnActivation(tab: Tab, preservePreview: boolean, endsHere: boolean): Tab {
@@ -24,6 +25,18 @@ type ActivationState = Pick<
   'unifiedTabsByWorktree' | 'groupsByWorktree' | 'activeGroupIdByWorktree'
 >
 
+function sameStringArray(a: readonly string[] | undefined, b: readonly string[]): boolean {
+  if (!a || a.length !== b.length) {
+    return false
+  }
+  for (let i = 0; i < b.length; i += 1) {
+    if (a[i] !== b[i]) {
+      return false
+    }
+  }
+  return true
+}
+
 /** The store update that makes `tab` its group's active tab and its group the active one;
  *  `endsPreview` is `endsPreviewHere` for the tab's workspace. */
 export function tabActivationPatch(
@@ -34,38 +47,49 @@ export function tabActivationPatch(
   endsPreview: boolean
 ): ActivationState {
   const tabId = tab.id
-  return {
-    unifiedTabsByWorktree: {
-      ...state.unifiedTabsByWorktree,
-      [worktreeId]: (state.unifiedTabsByWorktree[worktreeId] ?? []).map((item) =>
-        item.id === tabId
-          ? {
-              ...withPreviewOnActivation(item, opts?.preservePreview === true, endsPreview),
-              ...(opts?.recordFocus === false ? {} : { lastFocusedAt: Date.now() })
-            }
-          : item
-      )
-    },
-    groupsByWorktree: {
-      ...state.groupsByWorktree,
-      [worktreeId]: (state.groupsByWorktree[worktreeId] ?? []).map((group) =>
-        group.id === tab.groupId
-          ? {
-              ...group,
-              activeTabId: tabId,
-              // Track MRU for close-time selection, pruning removed IDs.
-              recentTabIds: pushRecentTabId(
-                sanitizeRecentTabIds(group.recentTabIds, group.tabOrder),
-                tabId
-              )
-            }
-          : group
-      )
-    },
-    activeGroupIdByWorktree: {
-      ...state.activeGroupIdByWorktree,
-      [worktreeId]: tab.groupId
+  const existingGroups = state.groupsByWorktree[worktreeId] ?? []
+  let groupsChanged = !Object.hasOwn(state.groupsByWorktree, worktreeId)
+  const nextGroups = existingGroups.map((group) => {
+    if (group.id !== tab.groupId) {
+      return group
     }
+    const nextRecentTabIds = pushRecentTabId(
+      sanitizeRecentTabIds(group.recentTabIds, group.tabOrder),
+      tabId
+    )
+    if (group.activeTabId === tabId && sameStringArray(group.recentTabIds, nextRecentTabIds)) {
+      return group
+    }
+    groupsChanged = true
+    return {
+      ...group,
+      activeTabId: tabId,
+      // Track MRU for close-time selection, pruning removed IDs.
+      recentTabIds: nextRecentTabIds
+    }
+  })
+  return {
+    unifiedTabsByWorktree: replaceTabBuckets(state.unifiedTabsByWorktree, [
+      [
+        worktreeId,
+        (state.unifiedTabsByWorktree[worktreeId] ?? []).map((item) =>
+          item.id === tabId
+            ? {
+                ...withPreviewOnActivation(item, opts?.preservePreview === true, endsPreview),
+                ...(opts?.recordFocus === false ? {} : { lastFocusedAt: Date.now() })
+              }
+            : item
+        )
+      ]
+    ]),
+    // Preserve group map references when this tab is already active in its group to avoid cascading re-renders.
+    groupsByWorktree: groupsChanged
+      ? replaceRecordEntries(state.groupsByWorktree, [[worktreeId, nextGroups]])
+      : state.groupsByWorktree,
+    activeGroupIdByWorktree:
+      state.activeGroupIdByWorktree[worktreeId] === tab.groupId
+        ? state.activeGroupIdByWorktree
+        : replaceRecordEntries(state.activeGroupIdByWorktree, [[worktreeId, tab.groupId]])
   }
 }
 
@@ -77,21 +101,7 @@ export function createTabsFocusActions(
   return {
     getTab: (tabId) => findTabAndWorktree(get().unifiedTabsByWorktree, tabId)?.tab ?? null,
 
-    getActiveTab: (worktreeId) => {
-      const state = get()
-      const groupId = state.activeGroupIdByWorktree[worktreeId]
-      const group = (state.groupsByWorktree[worktreeId] ?? []).find(
-        (candidate) => candidate.id === groupId
-      )
-      if (!group?.activeTabId) {
-        return null
-      }
-      return (
-        (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
-          (tab) => tab.id === group.activeTabId
-        ) ?? null
-      )
-    },
+    getActiveTab: (worktreeId) => selectActiveTabForWorktree(get(), worktreeId),
 
     findTabForEntityInGroup: (worktreeId, groupId, entityId, contentType) =>
       findTabByEntityInGroup(

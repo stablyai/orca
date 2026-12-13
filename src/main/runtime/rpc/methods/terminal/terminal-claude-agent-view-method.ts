@@ -1,19 +1,23 @@
-import { isTerminalInputPaused, TerminalInputPausedError } from '../../../terminal-input-admission'
+import {
+  isTerminalInputPaused,
+  TerminalInputPausedError
+} from '../../../terminal/input/terminal-input-admission'
 import { defineMethod, defineStreamingMethod } from '../../core'
-import { bindStructuredAgentSessionStream } from '../structured-agent-session-status-stream'
-import { TerminalViewClaudeAgent } from '../../../../../shared/rpc-contract/terminal-unary-params'
-import { agentHookServer } from '../../../../agent-hooks/server'
-import { assertTerminalAgentSendable } from '../../terminal-agent-send-guard'
+import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
+import { TerminalViewClaudeAgent } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
+import { assertTerminalAgentSendable } from '../../terminal/terminal-agent-send-guard'
 import {
   assertTerminalSendExactPtyBinding,
   terminalInputSourceForClient
 } from './terminal-input-delivery'
-import type { ClaudeAgentViewResult } from '../../../../../shared/claude-agent-view'
+import type { ClaudeAgentViewResult } from '../../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
 export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
   defineStreamingMethod({
     name: 'terminal.subscribeClaudeAgentViews',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: async (_params, ctx, emit) => {
       let dispose = () => {}
@@ -31,6 +35,7 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
   defineMethod({
     name: 'terminal.viewClaudeAgent',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalViewClaudeAgent,
     handler: async (params, { runtime, signal }): Promise<{ view: ClaudeAgentViewResult }> => {
       const inputSource = terminalInputSourceForClient(params.client)
@@ -77,6 +82,9 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
               handle: params.terminal,
               assertWritable: assertCurrent
             })
+            if (!(await agentHookServer.agentAcceptsInput(paneKey))) {
+              throw new Error('terminal_guard_not_writable')
+            }
             const status = await runtime.getTerminalAgentStatus(params.terminal)
             if (status.status === 'permission') {
               throw new Error('terminal_guard_permission')

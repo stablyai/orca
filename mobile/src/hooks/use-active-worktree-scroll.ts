@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { SectionList, SectionListData } from 'react-native'
 
-type WithId = { worktreeId: string; isActive?: boolean }
+type WithId = { row: { worktreeId: string; isActive?: boolean } }
 
 // Scroll only when the active workspace changes; revealing the same workspace after search/unfold must not yank the list. Retry unmeasured variable-height rows.
 export function useActiveWorktreeScroll<T extends WithId, S>(
   sections: readonly (SectionListData<T, S> & { data: readonly T[] })[],
-  collapsedGroups?: ReadonlySet<string>
+  collapsedGroups?: ReadonlySet<string>,
+  enabled = true
 ): {
   sectionListRef: React.RefObject<SectionList<T, S> | null>
   onScrollToIndexFailed: (info: { averageItemLength: number }) => void
@@ -16,12 +17,36 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
   // The last workspace highlighted, scrolled to or not: a hidden row coming back is no change.
   const seenActiveIdRef = useRef<string | null>(null)
   const collapsedGroupsRef = useRef(collapsedGroups)
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const enabledRef = useRef(enabled)
+
+  useEffect(() => {
+    enabledRef.current = enabled
+    if (!enabled && retryTimerRef.current !== null) {
+      clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = null
+      // Resume an unfinished retry once the list becomes visible again.
+      if (seenActiveIdRef.current === lastScrolledActiveIdRef.current) {
+        seenActiveIdRef.current = null
+      }
+    }
+  }, [enabled])
+
+  useEffect(
+    () => () => {
+      if (retryTimerRef.current !== null) {
+        clearTimeout(retryTimerRef.current)
+        retryTimerRef.current = null
+      }
+    },
+    []
+  )
 
   const activeWorktreeId = useMemo(() => {
     for (const section of sections) {
-      const match = section.data.find((w) => w.isActive)
+      const match = section.data.find((item) => item.row.isActive)
       if (match) {
-        return match.worktreeId
+        return match.row.worktreeId
       }
     }
     return null
@@ -34,7 +59,9 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
   const scrollToWorktree = useCallback(
     (worktreeId: string): boolean => {
       for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
-        const itemIndex = sections[sectionIndex].data.findIndex((w) => w.worktreeId === worktreeId)
+        const itemIndex = sections[sectionIndex].data.findIndex(
+          (item) => item.row.worktreeId === worktreeId
+        )
         if (itemIndex !== -1) {
           sectionListRef.current?.scrollToLocation({
             sectionIndex,
@@ -53,24 +80,28 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
   useEffect(() => {
     const folded = collapsedGroupsRef.current !== collapsedGroups
     collapsedGroupsRef.current = collapsedGroups
-    if (!activeWorktreeId || activeWorktreeId === seenActiveIdRef.current) {
+    if (!enabled || !activeWorktreeId || activeWorktreeId === seenActiveIdRef.current) {
       return
     }
     seenActiveIdRef.current = activeWorktreeId
     if (!folded && scrollToWorktree(activeWorktreeId)) {
       lastScrolledActiveIdRef.current = activeWorktreeId
     }
-  }, [collapsedGroups, activeWorktreeId, scrollToWorktree])
+  }, [collapsedGroups, activeWorktreeId, scrollToWorktree, enabled])
 
   const onScrollToIndexFailed = useCallback(
     (info: { averageItemLength: number }) => {
       const target = lastScrolledActiveIdRef.current
-      if (!target) {
+      if (!target || !enabledRef.current) {
         return
       }
-      setTimeout(
+      if (retryTimerRef.current !== null) {
+        clearTimeout(retryTimerRef.current)
+      }
+      retryTimerRef.current = setTimeout(
         () => {
-          if (activeWorktreeIdRef.current === target) {
+          retryTimerRef.current = null
+          if (enabledRef.current && activeWorktreeIdRef.current === target) {
             scrollToWorktree(target)
           }
         },

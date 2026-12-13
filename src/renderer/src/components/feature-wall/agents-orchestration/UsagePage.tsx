@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { JSX } from 'react'
-import { ClaudeIcon, OpenAIIcon } from '../../status-bar/icons'
-import { cn } from '@/lib/utils'
-import { translate } from '@/i18n/i18n'
+import { ClaudeIcon, OpenAIIcon } from '../../status-bar/accounts/provider-icons'
+import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
 
 type Phase = 'reset' | 'expanded' | 'targeted' | 'swapped'
 
@@ -75,9 +75,14 @@ function Popover(props: {
   swapped: boolean
   pulseKey: number
 }): JSX.Element {
+  const t = useTranslate()
   const { expanded, targeted, swapped, pulseKey } = props
-  const sessionPctText = swapped ? '0% used' : '96% used'
-  const sessionResetText = swapped ? 'Resets in 5h' : 'Resets in 47m'
+  const sessionPctText = swapped
+    ? t('auto.components.feature.wall.agents.orchestration.UsagePage.used0', '0% used')
+    : t('auto.components.feature.wall.agents.orchestration.UsagePage.used96', '96% used')
+  const sessionResetText = swapped
+    ? t('auto.components.feature.wall.agents.orchestration.UsagePage.resets5h', 'Resets in 5h')
+    : t('auto.components.feature.wall.agents.orchestration.UsagePage.resets47m', 'Resets in 47m')
   const sessionFillWidth = swapped ? '0%' : '96%'
   const weeklyFillWidth = '38%'
 
@@ -98,13 +103,10 @@ function Popover(props: {
         </span>
         <div>
           <div className="text-[13.5px] font-bold leading-[1.1]">
-            {translate(
-              'auto.components.feature.wall.agents.orchestration.UsagePage.6a4b1d3c38',
-              'Codex'
-            )}
+            {t('auto.components.feature.wall.agents.orchestration.UsagePage.6a4b1d3c38', 'Codex')}
           </div>
           <div className="text-[11px] text-muted-foreground">
-            {translate(
+            {t(
               'auto.components.feature.wall.agents.orchestration.UsagePage.5e45fb1238',
               'Updated 1m ago'
             )}
@@ -113,7 +115,7 @@ function Popover(props: {
       </div>
 
       <UsageBar
-        title={translate(
+        title={t(
           'auto.components.feature.wall.agents.orchestration.UsagePage.f421abf962',
           'Session'
         )}
@@ -133,7 +135,7 @@ function Popover(props: {
         metaRight={<span>{sessionResetText}</span>}
       />
       <UsageBar
-        title={translate(
+        title={t(
           'auto.components.feature.wall.agents.orchestration.UsagePage.0470aaed99',
           'Weekly'
         )}
@@ -141,7 +143,7 @@ function Popover(props: {
         warn={false}
         metaLeft={
           <span>
-            {translate(
+            {t(
               'auto.components.feature.wall.agents.orchestration.UsagePage.05ce4ecdd3',
               '38% used'
             )}
@@ -149,7 +151,7 @@ function Popover(props: {
         }
         metaRight={
           <span>
-            {translate(
+            {t(
               'auto.components.feature.wall.agents.orchestration.UsagePage.4dce5ca3aa',
               'Resets in 4d 3h'
             )}
@@ -158,7 +160,7 @@ function Popover(props: {
       />
       <div className="h-px bg-border" />
       <div className="text-[11px] font-semibold">
-        {translate(
+        {t(
           'auto.components.feature.wall.agents.orchestration.UsagePage.277a9c65a9',
           'Codex Account'
         )}
@@ -191,7 +193,7 @@ function Popover(props: {
       >
         <div className="overflow-hidden min-h-0">
           <div className="pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-            {translate(
+            {t(
               'auto.components.feature.wall.agents.orchestration.UsagePage.be5a165875',
               'Switch to'
             )}
@@ -199,7 +201,7 @@ function Popover(props: {
           <div className="flex flex-col gap-0.5 rounded-lg border border-border bg-foreground/[0.025] p-[3px]">
             <SwitchAccount
               accountWidthClassName="w-24"
-              tag="Team"
+              tag={t('auto.components.feature.wall.agents.orchestration.UsagePage.teamTag', 'Team')}
               fillPct={0}
               metaText="0%"
               highlighted={targeted}
@@ -293,9 +295,15 @@ function SwitchAccount(props: {
 }
 
 function BottomBar(props: { swapped: boolean }): JSX.Element {
+  const t = useTranslate()
   const codexFillWidth = props.swapped ? '0%' : '96%'
   const codexFillColor = props.swapped ? 'rgb(34 197 94)' : 'rgb(239 68 68)'
-  const codexMeta = props.swapped ? '0% used 5h · 4% used wk' : '96% used 47m'
+  const codexMeta = props.swapped
+    ? t(
+        'auto.components.feature.wall.agents.orchestration.UsagePage.used0Short',
+        '0% used 5h · 4% used wk'
+      )
+    : t('auto.components.feature.wall.agents.orchestration.UsagePage.used96Short', '96% used 47m')
   return (
     <div
       className="absolute bottom-[22px] left-1/2 flex -translate-x-1/2 items-center gap-3.5 rounded-lg border border-border bg-muted/60 px-3.5 py-1.5 text-[11px] shadow-[0_1px_2px_rgba(24,24,27,0.04)]"
@@ -307,7 +315,7 @@ function BottomBar(props: { swapped: boolean }): JSX.Element {
           <span className="block h-full rounded-full bg-emerald-500" style={{ width: '29%' }} />
         </span>
         <span>
-          {translate(
+          {t(
             'auto.components.feature.wall.agents.orchestration.UsagePage.64265cb295',
             '29% used 5h'
           )}

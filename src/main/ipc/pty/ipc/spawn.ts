@@ -1,15 +1,20 @@
-import { formatTerminalStartFailure } from '../../../../shared/terminal-start-failure'
+import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { getPtyIpc } from '../pty-host-bindings'
 import { runPtyIpcSpawn } from './spawn-run'
 import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host'
+import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { attachOnlyViewOf, attachViewAfterHiddenStart } from '../pane/attach-only-view'
+import { attachPaneView } from './attach-pane'
+import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 
 export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
   const ipcMain = getPtyIpc()
   const { getLocalPtyStartupPromise } = deps
 
   ipcMain.handle('pty:spawn', async (_event, args: PtySpawnIpcArgs) => {
+    if (isActiveManagedAuthBlocked()) {
+      throw new Error('Sign in is required by your organization before starting terminals.')
+    }
     try {
       const startupPromise = getLocalPtyStartupPromise(
         getConnectionExecutionHostId(args.connectionId)
@@ -33,4 +38,5 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
       throw error
     }
   })
+  ipcMain.handle('pty:attachPane', (_event, request: unknown) => attachPaneView(deps, request))
 }

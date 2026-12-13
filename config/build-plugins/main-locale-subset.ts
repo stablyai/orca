@@ -20,9 +20,12 @@ function scriptUrl(name: string): string {
   return pathToFileURL(resolve('config/scripts', name)).href
 }
 
-function isLocaleCatalog(id: string): boolean {
+export function isMainLocaleCatalog(id: string): boolean {
+  if (!id.endsWith('.json')) {
+    return false
+  }
   const relativePath = relative(LOCALES_DIR, id)
-  return !relativePath.startsWith('..') && !relativePath.includes(sep) && id.endsWith('.json')
+  return !relativePath.startsWith('..') && !relativePath.includes(sep)
 }
 
 function isNamed(key: string, evidence: KeyEvidence): boolean {
@@ -74,8 +77,8 @@ export function createMainLocaleSubsetPlugin(): Plugin {
       // Runtime URLs keep the CLI scripts (top-level await) out of the CommonJS config bundle.
       const [catalogScript, extractionScript]: [CatalogScript, ExtractionScript] =
         await Promise.all([
-          import(scriptUrl('verify-localization-catalog.mjs')),
-          import(scriptUrl('verify-localization-extraction.mjs'))
+          import(scriptUrl('localization/catalog-validation/verify-localization-catalog.mjs')),
+          import(scriptUrl('localization/source-extraction/verify-localization-extraction.mjs'))
         ])
       collectKeyLiterals = extractionScript.collectKeyLiterals
       const collected: KeyEvidence = { literals: new Set(), dynamicPrefixes: new Set() }
@@ -90,7 +93,7 @@ export function createMainLocaleSubsetPlugin(): Plugin {
       evidence = stripPluralLiterals(collected)
     },
     async load(id) {
-      if (!evidence || !isLocaleCatalog(id)) {
+      if (!evidence || !isMainLocaleCatalog(id)) {
         return null
       }
       const catalog: Catalog = JSON.parse(await readFile(id, 'utf8'))

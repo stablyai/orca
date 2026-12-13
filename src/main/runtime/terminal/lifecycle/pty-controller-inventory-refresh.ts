@@ -1,32 +1,37 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { isTeammatePty } from '../records/pty-audience'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { OrcaRuntimeWithPtyControllerInventoryListing } from './pty-controller-inventory-listing'
-import type { ResolvedWorktree } from '../../runtime-worktree-path-identity'
-import type * as PtyControllerContract from '../../runtime-pty-controller-contract'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
+
+import type * as PtyControllerContract from './runtime-pty-controller-contract'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import {
   type ExecutionHostId,
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../shared/execution-host'
-import { getPtyExecutionHost } from '../../../../shared/terminal-execution-host'
+} from '../../../../shared/execution-host/execution-host'
+import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import {
+  type ResolvedWorktree,
   createIncrementalResolvedWorktreeLookup,
   findResolvedWorktreeIdForPath,
   inferWorktreeIdFromPtyId
-} from '../../runtime-worktree-path-identity'
+} from '../../workspaces/catalog/runtime-worktree-path-identity'
 import {
   indexPersistedPtySurfaceBindings,
   indexPersistedPtyWorktreeBindings,
   type PersistedPtyBindingIndexes
-} from '../../runtime-worktree-binding-index'
-import { parseAppSshPtyId } from '../../../../shared/ssh-pty-id'
-import { indexFloatingSnapshotPtyBindings } from '../../floating-snapshot-pty-bindings'
-import { NO_OBSERVING_PROVIDER_REASON } from '../../../../shared/pty-liveness-verdict'
-import { buildControllerTerminalIdentities } from '../../orca-runtime-build-controller-terminal-identities'
-import { retireOrchestrationAuthorityAbsentFromInventory } from '../../runtime-restored-orchestration-authority-sweep'
+} from '../identity/runtime-worktree-binding-index'
+import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import { indexFloatingSnapshotPtyBindings } from './floating-snapshot-pty-bindings'
+import { NO_OBSERVING_PROVIDER_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { buildControllerTerminalIdentities } from './orca-runtime-build-controller-terminal-identities'
+import { retireOrchestrationAuthorityAbsentFromInventory } from '../../orchestration/terminal-authority/runtime-restored-orchestration-authority-sweep'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { exitingPtyIdsOf } from '../adoption/unshown-live-terminal-placement'
+import { awaitReattachedTerminalPaint } from '../input/terminal-command-paint-record'
 
 export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory extends OrcaRuntimeWithPtyControllerInventoryListing {
   protected async refreshPtyWorktreeRecordsWithControllerInventory(
@@ -83,8 +88,8 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
     }
     const { controllerIdentityByPtyId } = buildControllerTerminalIdentities(sessions)
     const findResolvedWorktree = createIncrementalResolvedWorktreeLookup(resolvedWorktrees)
-    const persistedIndexesByHostId = new Map<ExecutionHostId, PersistedPtyBindingIndexes>()
-    const getPersistedIndexes = (hostId: ExecutionHostId) => {
+    const persistedIndexesByHostId = new Map<string, PersistedPtyBindingIndexes>()
+    const getPersistedIndexes = (hostId: string) => {
       const existing = persistedIndexesByHostId.get(hostId)
       if (existing) {
         return existing
@@ -109,15 +114,18 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
       const sessionConnectionId =
         parseAppSshPtyId(session.id)?.connectionId ??
         (typeof connectionId === 'string' ? connectionId : null)
+      const inferredWorktreeId = inferWorktreeIdFromPtyId(session.id)
+      // A teammate's terminal is saved in their own lists' partition, not the host's.
       const persistedIndexes = getPersistedIndexes(
-        getConnectionExecutionHostId(sessionConnectionId)
+        isTeammatePty(session.id)
+          ? TEAMMATE_HOMES_SESSION_PARTITION
+          : getConnectionExecutionHostId(sessionConnectionId)
       )
       const controllerIdentity = controllerIdentityByPtyId.get(session.id)
       const persistedWorktreeId = persistedIndexes.worktreeIdByPtyId.get(session.id)
       const providerWorktree = session.worktreeId
         ? findResolvedWorktree(session.worktreeId)
         : undefined
-      const inferredWorktreeId = inferWorktreeIdFromPtyId(session.id)
       const persistedWorktree = persistedWorktreeId
         ? findResolvedWorktree(persistedWorktreeId)
         : undefined
@@ -133,16 +141,25 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
         inferredWorktreeId &&
         worktreeIdsEqual(session.worktreeId, inferredWorktreeId)
       )
+      const recordedPty = this.ptysById.get(session.id)
       // Explicit unresolved provider ownership wins unless the session id proves it predates a persisted rename.
-      const worktreeId = providerWorktree
+      const boundWorktreeId = providerWorktree
         ? providerWorktree.id
         : hasMigrationEvidence
           ? (persistedWorktree?.id ?? null)
           : (session.worktreeId ??
             persistedWorktree?.id ??
+            // A binding outside a targeted list belongs to that sibling; cwd must not re-file it (#36716).
+            persistedWorktreeId ??
             (recordedFloating ? FLOATING_TERMINAL_WORKTREE_ID : undefined) ??
             inferredWorktreeId ??
-            findResolvedWorktreeIdForPath(resolvedWorktrees, session.cwd, targetWorktreeId))
+            (recordedPty && !recordedPty.worktreeInferredFromCwd
+              ? recordedPty.worktreeId
+              : undefined))
+      const worktreeInferredFromCwd = boundWorktreeId === undefined
+      const worktreeId = worktreeInferredFromCwd
+        ? findResolvedWorktreeIdForPath(resolvedWorktrees, session.cwd, targetWorktreeId)
+        : boundWorktreeId
       const persistedSurface = persistedIndexes.surfaceByPtyId.get(session.id)
       const restoresExactSurface =
         persistedSurface &&
@@ -156,10 +173,14 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
         controllerIdentity?.incarnationId ?? session.incarnationId,
         { exactRestoredSurface: Boolean(restoresExactSurface && controllerIdentity) }
       )
-      if (!targetWorktreeId || (worktreeId && worktreeIdsEqual(worktreeId, targetWorktreeId))) {
+      // A targeted refresh of a Home takes the terminals filed under its teammates' workspaces too.
+      const inTarget =
+        !targetWorktreeId ||
+        (!!worktreeId && worktreeIdsEqual(physicalWorkspaceOf(worktreeId), targetWorktreeId))
+      if (inTarget) {
         selectedLivePtyIds.add(session.id)
       }
-      if (targetWorktreeId && (!worktreeId || !worktreeIdsEqual(worktreeId, targetWorktreeId))) {
+      if (!inTarget) {
         const receipt = this.restoredOrchestrationAuthorityByPtyId.get(session.id)
         if (receipt && worktreeIdsEqual(receipt.worktreeId, targetWorktreeId)) {
           this.restoredOrchestrationAuthorityByPtyId.delete(session.id)
@@ -173,6 +194,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
           ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),
           agentSessionOwners: session.incarnationId ? (session.agentSessionOwners ?? []) : [],
           spawnPaneKey: session.paneKey ?? null,
+          ...(worktreeInferredFromCwd ? { worktreeInferredFromCwd: true } : {}),
           ...(session.wslDistro !== undefined
             ? { isWsl: Boolean(session.wslDistro), wslDistro: session.wslDistro }
             : {}),
@@ -189,6 +211,14 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
         } else {
           this.restoredOrchestrationAuthorityByPtyId.delete(session.id)
         }
+        if (pty.lastOutputAt === null) {
+          // Why at discovery: a wait can start before a surviving session's attach runs.
+          awaitReattachedTerminalPaint(pty, Date.now(), false)
+        }
+        // Why even after output: attach can arm the fence and see output before this inventory lands.
+        pty.adoptedRootProcess = session.rootProcessId
+          ? { incarnationId: pty.incarnationId, pid: session.rootProcessId }
+          : null
         pty.controllerTitle = session.title?.trim() || null
         this.mainDaemonAttachments.reconcile(session.id)
       }
@@ -235,7 +265,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
           allLivePtyIds.add(pty.ptyId)
           if (
             !targetWorktreeId ||
-            (pty.worktreeId && worktreeIdsEqual(pty.worktreeId, targetWorktreeId))
+            worktreeIdsEqual(physicalWorkspaceOf(pty.worktreeId), targetWorktreeId)
           ) {
             selectedLivePtyIds.add(pty.ptyId)
           }

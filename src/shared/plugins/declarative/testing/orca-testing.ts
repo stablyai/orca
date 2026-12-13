@@ -6,6 +6,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { parseJsonWithoutByteOrderMark } from '../../../text/byte-order-mark'
 import { createMockHost, type MockHost, type MockHostOptions } from './testing-host'
 import { mountPanel, type MountOptions } from './testing-panel'
 import {
@@ -20,8 +21,15 @@ export { hostError } from './testing-host'
 export { test, describe, beforeEach, afterEach } from 'node:test'
 export { default as assert } from 'node:assert/strict'
 export { stored } from './testing-panel'
+export { mockEditorHost } from './testing-editor-host'
+export type {
+  MockEditorEdit,
+  MockEditorFile,
+  MockEditorHost,
+  MockEditorHostOptions
+} from './testing-editor-host'
 export type { MockHost, MockHostOptions, MockHostRefusal } from './testing-host'
-export type { TestWorker, WorkerModule } from './testing-worker'
+export type { HookDecision, TestWorker, WorkerModule } from './testing-worker'
 export type { TestPanel, PanelIssue, PersistedState } from './testing-panel'
 export type { TestElement, TestQuery, TreeSnapshot } from './testing-tree'
 
@@ -29,7 +37,9 @@ export type { TestElement, TestQuery, TreeSnapshot } from './testing-tree'
 function nearestManifest(): Record<string, unknown> | null {
   for (let dir = process.cwd(); ; dir = dirname(dir)) {
     try {
-      const manifest: unknown = JSON.parse(readFileSync(join(dir, 'orca-plugin.json'), 'utf8'))
+      const manifest = parseJsonWithoutByteOrderMark(
+        readFileSync(join(dir, 'orca-plugin.json'), 'utf8')
+      )
       return isRecord(manifest) ? manifest : null
     } catch {
       if (dirname(dir) === dir) {
@@ -48,6 +58,22 @@ function fieldsOf(list: unknown, field: string): string[] {
   return Array.isArray(list)
     ? list.flatMap((entry: unknown) =>
         isRecord(entry) && typeof entry[field] === 'string' ? [entry[field]] : []
+      )
+    : []
+}
+
+/** `contributes.hooks` entries: each hook and what a failure does. */
+function hookEntriesOf(list: unknown): { event: string; onError?: 'pass' | 'deny' }[] {
+  return Array.isArray(list)
+    ? list.flatMap((entry: unknown) =>
+        isRecord(entry) && typeof entry.event === 'string'
+          ? [
+              {
+                event: entry.event,
+                ...(entry.onError === 'deny' ? { onError: 'deny' as const } : {})
+              }
+            ]
+          : []
       )
     : []
 }
@@ -73,6 +99,7 @@ export function mountWorker(
   return mountTestWorker(module, {
     host: options.host ?? mockHost(),
     events: options.events ?? fieldsOf(contributes(manifest).events, 'on'),
+    hooks: options.hooks ?? hookEntriesOf(contributes(manifest).hooks),
     commands: options.commands ?? (manifest ? fieldsOf(contributes(manifest).commands, 'id') : null)
   })
 }

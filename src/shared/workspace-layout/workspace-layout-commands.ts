@@ -1,12 +1,14 @@
 // Apply pure layout commands synchronously so runtime arrival order remains authoritative.
 
+import { clientLayoutCommand } from './client-views/workspace-layout-client-command'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from './layout-owner-switch'
 import {
   closeBrowserPage,
   openBrowserPage,
-  replaceBrowserPage,
+  replaceTabContent,
   setBrowserTabProfile
-} from './workspace-layout-browser-commands'
-import { applied, refuse, type Applied } from './workspace-layout-command-steps'
+} from './commands/workspace-layout-browser-commands'
+import { applied, refuse, type Applied } from './commands/workspace-layout-command-steps'
 import type {
   CommandOf,
   LayoutCommand,
@@ -15,19 +17,22 @@ import type {
 } from './workspace-layout-command-types'
 import {
   openAgentSessionTab,
+  openRoomTab,
   openBrowserTab,
   openEditorTab
-} from './workspace-layout-content-commands'
+} from './commands/workspace-layout-content-commands'
 import {
   moveTab,
+  moveTabs,
   openInNewGroup,
   setGroupRatios,
   splitGroup
-} from './workspace-layout-group-commands'
-import { renameEditorFiles } from './workspace-layout-editor-rekey'
-import { openSimulatorTab } from './workspace-layout-simulator-tab'
-import { updateLegacyPersistence } from './workspace-layout-legacy-persistence'
-import { runDroppedLeafStep } from './workspace-layout-dropped-leaves'
+} from './commands/workspace-layout-group-commands'
+import { closeEmptyGroup, createEmptyGroup } from './commands/workspace-layout-empty-group-commands'
+import { renameEditorFiles } from './editor-tabs/workspace-layout-editor-rekey'
+import { openSimulatorTab } from './commands/workspace-layout-simulator-tab'
+import { updateLegacyPersistence } from './persistence/workspace-layout-legacy-persistence'
+import { runDroppedLeafStep } from './commands/workspace-layout-dropped-leaves'
 import type { WorkspaceLayoutModel } from './workspace-layout-model'
 import {
   closePane,
@@ -39,25 +44,26 @@ import {
   releasePaneTerminal,
   setPaneRatios,
   splitPane
-} from './workspace-layout-pane-commands'
-import { restartPane, sleep, startPane, wake } from './workspace-layout-process-commands'
+} from './commands/workspace-layout-pane-commands'
+import { restartPane, sleep, startPane, wake } from './commands/workspace-layout-process-commands'
 import {
   closeTabs,
   createTerminalTab,
   promotePreviewTab,
-  renameTab,
   setChatPane,
   setTabProps
-} from './workspace-layout-tab-commands'
-import { moveTabToWorkspace } from './workspace-layout-workspace-move'
-import { applyDefaultTabs } from './workspace-layout-default-tabs'
+} from './commands/workspace-layout-tab-commands'
+import { renameTab } from './commands/workspace-layout-tab-rename'
+import { moveTabToWorkspace } from './editor-tabs/workspace-layout-workspace-move'
+import { applyDefaultTabs } from './commands/workspace-layout-default-tabs'
 
 const CREATES_WORKSPACE = new Set<LayoutCommand['type']>([
   'createTerminalTab',
   'openEditorTab',
   'openBrowserTab',
   'openAgentSessionTab',
-  'openSimulatorTab'
+  'openSimulatorTab',
+  'openRoomTab'
 ])
 
 export function renameTabCommandsOf(command: RenameTabsCommand): CommandOf<'renameTab'>[] {
@@ -76,8 +82,13 @@ export function applyLayoutCommand(
   command: LayoutCommand,
   context: LayoutContext
 ): Applied {
-  const result = applyCommand(model, command, context)
-  if (!result.ok) {
+  const result = applyCommand(
+    model,
+    clientLayoutCommand(model, command, context.visibility),
+    context
+  )
+  // An unchanged model stays the same object, so callers can tell a no-op from a write.
+  if (!result.ok || (ORCA_LAYOUT_OWNER_IS_MAIN && result.model === model)) {
     return result
   }
   const next = updateLegacyPersistence(model, result.model)
@@ -119,9 +130,15 @@ function applyCommand(
     case 'closeTabs':
       return closeTabs(model, command, context)
     case 'moveTab':
-      return moveTab(model, command)
+      return moveTab(model, command, context)
+    case 'moveTabs':
+      return moveTabs(model, command, context)
     case 'splitGroup':
       return splitGroup(model, command, context)
+    case 'createEmptyGroup':
+      return createEmptyGroup(model, command)
+    case 'closeEmptyGroup':
+      return closeEmptyGroup(model, command)
     case 'setGroupRatios':
       return setGroupRatios(model, command)
     case 'setPaneRatios':
@@ -160,12 +177,14 @@ function applyCommand(
       return openBrowserPage(model, command)
     case 'closeBrowserPage':
       return closeBrowserPage(model, command)
-    case 'replaceBrowserPage':
-      return replaceBrowserPage(model, command)
+    case 'replaceTabContent':
+      return replaceTabContent(model, command)
     case 'setBrowserTabProfile':
       return setBrowserTabProfile(model, command)
     case 'openAgentSessionTab':
       return openInNewGroup(model, command, (next) => openAgentSessionTab(next, command, context))
+    case 'openRoomTab':
+      return openInNewGroup(model, command, (next) => openRoomTab(next, command, context))
     case 'startPane':
       return startPane(model, command, context)
     case 'restartPane':

@@ -1,6 +1,10 @@
-import { net } from 'electron'
+import { net, session } from 'electron'
+import { answerProxyLoginOnce } from '../network/electron-proxy-credentials'
 import { ModelManager } from '../speech/model-manager'
 import { SttService } from '../speech/stt-service'
+import { createSttGpuPolicy } from '../speech/stt-gpu-failure-marker'
+import { spawnSttWorkerWithCpuFallback } from '../speech/stt-worker-cpu-fallback'
+import { spawnSttUtilityProcess } from '../speech/stt-worker-utility-process'
 import type { SpeechServiceFactories } from '../speech/speech-runtime-service'
 import type {
   DownloadIncomingMessage,
@@ -10,6 +14,7 @@ import type {
 /** Chromium honors the app's proxy settings; Node https does not. */
 export const openElectronSpeechDownloadRequest: OpenSpeechDownloadRequest = (url) => {
   const request = net.request({ method: 'GET', url })
+  answerProxyLoginOnce(request, session.defaultSession)
   return {
     setHeader: (name, value) => {
       request.setHeader(name, value)
@@ -40,5 +45,8 @@ export const openElectronSpeechDownloadRequest: OpenSpeechDownloadRequest = (url
 export const electronSpeechServiceFactories: SpeechServiceFactories = {
   createModelManager: (customModelsDir) =>
     new ModelManager(customModelsDir, openElectronSpeechDownloadRequest),
-  createSttService: (models) => new SttService(models)
+  createSttService: (models, gpuEnabled) => {
+    const gpu = createSttGpuPolicy(models.getModelsDir(), gpuEnabled)
+    return new SttService(models, () => spawnSttWorkerWithCpuFallback(spawnSttUtilityProcess, gpu))
+  }
 }

@@ -3,10 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LAYOUT_OWNER_WRITTEN_SESSION_GOLDEN_PATH } from '../../../shared/__fixtures__/layout-owner-written-session-golden-paths'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
-import { stableJson } from '../../../shared/workspace-layout/workspace-layout-load-report'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
-import { emptyTerminalSessionProfile, openTopologyStore } from './terminal-topology-profile-fixture'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
+import { stableJson } from '../../../shared/workspace-layout/persistence/workspace-layout-load-report'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import {
+  emptyTerminalSessionProfile,
+  openTopologyStore
+} from './testing/terminal-topology-profile-fixture'
 
 vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../ssh/config/ssh-config-parser', () => ({

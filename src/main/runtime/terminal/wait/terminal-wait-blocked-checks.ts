@@ -1,28 +1,26 @@
 import { OrcaRuntimeWithOnPtyData } from '../output/pty-output-ingestion'
-import {
-  WAIT_BLOCKED_CHECK_MIN_INTERVAL_MS,
-  WAIT_BLOCKED_KEYWORD_CARRY_CHARS,
-  WAIT_BLOCKED_KEYWORD_PATTERN
-} from '../../orca-runtime-postlude'
+
 import {
   appendWaitBlockedCarry,
   createWaitBlockedCheckState,
+  matchWaitBlockedKeyword,
   readWaitBlockedCarry,
   resetWaitBlockedCarry,
   type WaitBlockedCheckState
-} from '../../wait-blocked-check-state'
+} from './wait-blocked-check-state'
+import { readTerminalTailPreview } from '../output/tail/terminal-tail-state'
 import {
   computeTerminalTailWaitState,
   tailGainedNewerBlockedReason
-} from '../../terminal-wait-tail-state'
-import { ownRetainedString } from '../../../../shared/own-retained-string'
-import type { ProcessedAgentStatusChunk } from '../../../../shared/agent-status-osc'
-import { createTerminalAgentStatusProcessor } from '../../../../shared/terminal-agent-status-processor'
-import type { RuntimePtyTitleTrackerEntry } from '../../runtime-terminal-state-records'
+} from './terminal-wait-tail-state'
+import type { ProcessedAgentStatusChunk } from '../../../../shared/agent-status/transport/agent-status-osc'
+import { createTerminalAgentStatusProcessor } from '../../../../shared/program-status/terminal-agent-status-processor'
+import type { RuntimePtyTitleTrackerEntry } from '../records/runtime-terminal-state-records'
 
 import type { OrcaRuntimeWithRecordAgentPromptLifecycleState } from '../output/terminal-output-generation'
 import type { OrcaRuntimeWithEmitDaemonPtyTransientFact } from '../output/terminal-transient-facts'
 import type { OrcaRuntimeWithGetUnpersistedTrackedTitleForPty } from '../output/terminal-title-tracker'
+const WAIT_BLOCKED_CHECK_MIN_INTERVAL_MS = 50
 
 export abstract class OrcaRuntimeWithScheduleWaitBlockedCheck extends OrcaRuntimeWithOnPtyData {
   protected abstract recordAgentPromptPermissionObservation(
@@ -49,11 +47,7 @@ export abstract class OrcaRuntimeWithScheduleWaitBlockedCheck extends OrcaRuntim
       state = createWaitBlockedCheckState()
       this.waitBlockedCheckStateByPtyId.set(ptyId, state)
     }
-    // Fold carry and chunk once; per-chunk lowercasing would add another full copy.
-    const keywordWindow = `${state.keywordCarry}${appendedText}`.toLowerCase()
-    const keywordHit = WAIT_BLOCKED_KEYWORD_PATTERN.test(keywordWindow)
-    // Own the tiny retained carry so it cannot pin the full lowercased output window.
-    state.keywordCarry = ownRetainedString(keywordWindow.slice(-WAIT_BLOCKED_KEYWORD_CARRY_CHARS))
+    const keywordHit = matchWaitBlockedKeyword(state, appendedText)
     appendWaitBlockedCarry(state.appended, appendedText)
     const elapsed = at - state.lastAt
     if (keywordHit || elapsed >= WAIT_BLOCKED_CHECK_MIN_INTERVAL_MS || elapsed < 0) {
@@ -88,10 +82,8 @@ export abstract class OrcaRuntimeWithScheduleWaitBlockedCheck extends OrcaRuntim
       resetWaitBlockedCarry(state.appended)
       return
     }
-    const nextWaitState = computeTerminalTailWaitState(
-      pty.tailBuffer,
-      pty.tailPartialLine,
-      pty.preview
+    const nextWaitState = computeTerminalTailWaitState(pty.tailBuffer, pty.tailPartialLine, () =>
+      readTerminalTailPreview(pty)
     )
     const previousWaitState = state.lastWaitState ?? {
       waitText: '',
@@ -143,10 +135,8 @@ export abstract class OrcaRuntimeWithScheduleWaitBlockedCheck extends OrcaRuntim
       this.waitBlockedCheckStateByPtyId.set(ptyId, state)
     }
     if (state.lastWaitState === null) {
-      state.lastWaitState = computeTerminalTailWaitState(
-        pty.tailBuffer,
-        pty.tailPartialLine,
-        pty.preview
+      state.lastWaitState = computeTerminalTailWaitState(pty.tailBuffer, pty.tailPartialLine, () =>
+        readTerminalTailPreview(pty)
       )
     }
   }

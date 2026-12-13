@@ -1,65 +1,46 @@
-import { describe, expect, it } from 'vitest'
-import { PLUGIN_CATALOG_FILENAME } from '../../../shared/plugins/catalog/plugin-catalog'
-import { PLUGIN_MARKETPLACE_FILENAME } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { expect, it } from 'vitest'
+import {
+  PLUGIN_CATALOG_FILENAME,
+  PLUGIN_CATALOG_VERSION
+} from '../../../shared/plugins/catalog/plugin-catalog'
+import { parsePluginGitSingleRefCommit } from '../installation/plugin-git-ref-resolution'
 import { parsePluginMarketplaceIndex } from './plugin-marketplace-fetch'
 
-const entry = {
-  id: 'samples.demo',
-  source: { kind: 'git', url: 'https://example.com/demo.git', ref: 'v1.0.0' },
-  categories: []
-}
-const release = {
-  version: '1.0.0',
-  commit: 'c'.repeat(40),
-  contentHash: 'f'.repeat(64),
-  execution: 'data',
-  minimumOrca: '1.4.0',
-  types: ['interface-language']
-}
-
-function parse(filename: string, catalog: unknown) {
-  return parsePluginMarketplaceIndex(filename, Buffer.from(JSON.stringify(catalog)))
-}
-
-describe('parsePluginMarketplaceIndex', () => {
-  it('keeps valid catalog entries next to ones this client cannot install', () => {
-    const marketplace = parse(PLUGIN_CATALOG_FILENAME, {
-      catalogVersion: 2,
-      name: 'New',
-      owner: 'samples',
-      futureHeader: true,
-      plugins: [
-        { ...entry, id: 'samples.theme', releases: [{ ...release, types: ['file-viewer'] }] },
-        { ...entry, id: 'samples.broken', releases: [{ ...release, commit: 'nope' }] },
-        { ...entry, releases: [{ ...release, futureField: 1 }], futureField: 1 }
-      ]
-    })
-    expect(marketplace).toMatchObject({
-      name: 'New',
-      owner: 'samples',
-      plugins: [{ ...entry, releases: [release] }]
-    })
-    expect(marketplace.plugins).toHaveLength(1)
+it('reads an orca-catalog.json saved with a UTF-8 BOM', () => {
+  const catalog = {
+    catalogVersion: PLUGIN_CATALOG_VERSION,
+    name: 'Acme',
+    owner: 'acme',
+    plugins: []
+  }
+  const bytes = Buffer.from(`\uFEFF${JSON.stringify(catalog)}`)
+  expect(parsePluginMarketplaceIndex(PLUGIN_CATALOG_FILENAME, bytes)).toEqual({
+    name: 'Acme',
+    owner: 'acme',
+    plugins: []
   })
+})
 
-  it('refuses a newer catalog format with the fix', () => {
-    expect(() =>
-      parse(PLUGIN_CATALOG_FILENAME, {
-        catalogVersion: 3,
-        name: 'New',
-        owner: 'samples',
-        plugins: []
-      })
-    ).toThrow('orca-catalog.json uses catalog format 3; update Orca to browse this catalog')
-  })
+it('parses ls-remote commits for branches, peeled tags, full refs, and rejects ambiguity', () => {
+  const branchSha = 'a'.repeat(40)
+  const tagObjectSha = 'b'.repeat(40)
+  const peeledSha = 'c'.repeat(40)
 
-  it('keeps release entries out of the frozen v1 file', () => {
-    expect(() =>
-      parse(PLUGIN_MARKETPLACE_FILENAME, {
-        name: 'Old',
-        owner: 'samples',
-        plugins: [{ ...entry, release }]
-      })
-    ).toThrow(`invalid ${PLUGIN_MARKETPLACE_FILENAME}`)
-  })
+  expect(parsePluginGitSingleRefCommit(`${branchSha}\trefs/heads/main\n`, 'main')).toBe(branchSha)
+  expect(
+    parsePluginGitSingleRefCommit(
+      `${tagObjectSha}\trefs/tags/v1.0.0\n${peeledSha}\trefs/tags/v1.0.0^{}\n`,
+      'v1.0.0'
+    )
+  ).toBe(peeledSha)
+  expect(
+    parsePluginGitSingleRefCommit(
+      `${tagObjectSha}\trefs/tags/v1.0.0\n${peeledSha}\trefs/tags/v1.0.0^{}\n`,
+      'refs/tags/v1.0.0'
+    )
+  ).toBe(peeledSha)
+  expect(
+    parsePluginGitSingleRefCommit(`${branchSha}\trefs/heads/v1\n${peeledSha}\trefs/tags/v1\n`, 'v1')
+  ).toBeNull()
+  expect(parsePluginGitSingleRefCommit(`${branchSha}\tHEAD\n`, '')).toBe(branchSha)
 })

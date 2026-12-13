@@ -1,5 +1,5 @@
 import { isCurrentPtyExit, ptyOwnership } from './ownership-state'
-import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-bridge-pty-presence'
+import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
 import {
   localBackgroundStreamUnsub,
   localDataUnsub,
@@ -12,10 +12,15 @@ import {
 } from './listener-lifecycle'
 import { localProvider } from './registry'
 import { clearProviderPtyState } from './state-cleanup'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { providerSnapshotRequiredPtys, visibleRendererPtys } from '../delivery/visibility-state'
+import { markPtyEscapeBoundaryUnknown } from '../delivery/pty-escape-boundary'
+import { discardPendingPtyDataAcrossGap } from '../delivery/accept'
+import { invalidateHiddenRendererPtyTail } from '../delivery/hidden-transition'
+import { releaseWithheldHiddenDropMarker } from '../delivery/pty-hidden-delivery-gate'
 import type { PtyIpcSession } from '../session'
 import { publishPtyEndpointLoss } from '../../../runtime/terminal/pty-endpoint-loss-signal'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function bindProviderListeners(session: PtyIpcSession): void {
   localDataUnsub?.()
@@ -28,11 +33,13 @@ export function bindProviderListeners(session: PtyIpcSession): void {
     localProvider.onWriteUnavailable?.((payload) => {
       // Before the window check: a headless host has no window, only remote streams.
       publishPtyEndpointLoss(payload.id)
+      session.runtime?.notePtyEndpointLoss(payload.id, payload.lostConnection)
       if (
         !session.mainWindow ||
         session.mainWindow.isDestroyed() ||
         (typeof session.mainWindow.webContents.isDestroyed === 'function' &&
-          session.mainWindow.webContents.isDestroyed())
+          session.mainWindow.webContents.isDestroyed()) ||
+        !windowHearsPty(payload.id)
       ) {
         return
       }
@@ -54,6 +61,10 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       }
       if (payload.kind === 'dataGap') {
         providerSnapshotRequiredPtys.add(payload.id)
+        // The kept tail may start inside an escape whose head the provider dropped.
+        markPtyEscapeBoundaryUnknown(payload.id)
+        discardPendingPtyDataAcrossGap(session, payload.id)
+        releaseWithheldHiddenDropMarker(payload.id)
         session.runtime?.notePtyDataGap(payload.id, payload.sequenceChars ?? payload.droppedChars)
         session.sendModelRestoreNeededMarker(
           payload.id,
@@ -88,7 +99,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         return
       }
       // Its distro's hook relay may idle out once no bridge terminal remains.
-      wslBridgePtyPresence.noteExited(payload.id)
+      const wasWslBridgePty = wslBridgePtyPresence.noteExited(payload.id)
       const syntheticExit = session.consumeSyntheticKillExit(payload.id, payload.incarnationId)
       // Daemon restart replaces processes while their panes survive.
       const settleRestartStop = payload.replacedByRestart
@@ -99,9 +110,13 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           )
         : undefined
       try {
+        // Flush any withheld hidden-drop marker before teardown wipes drop memory so kept panes still restore final output.
+        if (!syntheticExit) {
+          invalidateHiddenRendererPtyTail(session, payload.id)
+        }
         if (!payload.runtimeFed) {
           const viewShown = ORCA_LAYOUT_OWNER_IS_MAIN && visibleRendererPtys.has(payload.id)
-          clearProviderPtyState(payload.id)
+          clearProviderPtyState(payload.id, { exitProven: true })
           ptyOwnership.delete(payload.id)
           if (syntheticExit) {
             session.runtime?.markPtyStopRequested(payload.id)
@@ -117,11 +132,12 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         if (syntheticExit) {
           return
         }
-        // Exit cause belongs to runtime records; preserve the renderer event contract.
+        // Exit cause belongs to runtime records; forward non-WSL host loss so mounted panes arm reveal recovery without auto-booting stopped WSL distros.
         session.sendPtyExitToRenderer({
           id: payload.id,
           code: payload.code,
-          ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {})
+          ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
+          ...(payload.hostLost && !wasWslBridgePty ? { hostLost: true } : {})
         })
       } finally {
         settleRestartStop?.(true)

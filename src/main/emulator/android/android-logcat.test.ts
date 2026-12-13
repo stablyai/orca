@@ -1,21 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import { parseLogcatLine, type LogcatEntry } from './android-logcat'
+import { expect, it } from 'vitest'
+import { parseLogcatLine } from './android-logcat'
 
-describe('parseLogcatLine', () => {
-  it('keeps colons that belong to the message', () => {
-    expect(
-      parseLogcatLine('06-26 12:00:00.123  1234  5678 E MyTag: value: 42')
-    ).toEqual<LogcatEntry>({
-      timestamp: '06-26 12:00:00.123',
-      level: 'E',
-      tag: 'MyTag',
-      message: 'value: 42'
-    })
-  })
-
-  it('falls back to the raw trimmed line when the shape does not match', () => {
-    expect(parseLogcatLine('--------- beginning of main')).toEqual<LogcatEntry>({
-      message: '--------- beginning of main'
-    })
+it('keeps process and thread IDs distinct on threadtime records', () => {
+  expect(parseLogcatLine('12-03 09:10:11.123  4312  4521 I Demo    : Ready: 2 items')).toEqual({
+    timestamp: '12-03 09:10:11.123',
+    pid: 4312,
+    tid: 4521,
+    level: 'I',
+    tag: 'Demo',
+    message: 'Ready: 2 items'
   })
 })

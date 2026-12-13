@@ -1,20 +1,52 @@
+import type { AgentSessionSubscribeEvent } from '../agent-session-wire'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from './agent-session-current-requests-capability'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import { isAdmissibleAgentJournalRenderItem } from '../journal/agent-session-journal-schemas'
 import { readAgentSessionErrorRefusal } from '../failures/agent-session-write-failure'
 import { isFinalAgentSessionReadRefusal } from '../failures/structured-agent-session-read-refusal'
-import { createReconnectScheduler } from '../structured-agent-session-reconnect'
+import { createReconnectScheduler } from '../view/live-read/structured-agent-session-reconnect'
 import type {
   AgentSessionCurrentRequestsMarker,
   AgentSessionCurrentRequestsPiece,
   AgentSessionCurrentRequestsRead
 } from './agent-session-current-requests-wire'
 
+function readRpcErrorCode(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null) {
+    return undefined
+  }
+  if ('code' in error && typeof error.code === 'string') {
+    return error.code
+  }
+  if (
+    'response' in error &&
+    typeof error.response === 'object' &&
+    error.response !== null &&
+    'error' in error.response &&
+    typeof error.response.error === 'object' &&
+    error.response.error !== null &&
+    'code' in error.response.error &&
+    typeof error.response.error.code === 'string'
+  ) {
+    return error.response.error.code
+  }
+  return undefined
+}
+
+function isPermanentCurrentRequestsReadRefusal(error: unknown): boolean {
+  if (isFinalAgentSessionReadRefusal(readAgentSessionErrorRefusal(error))) {
+    return true
+  }
+  const code = readRpcErrorCode(error)
+  return code === 'method_not_found' || code === 'method_not_supported'
+}
+
 /** One in-flight piece per owner, including replacement subscriptions awaiting an old reply. */
 export function createAgentSessionCurrentRequestsReader(args: {
   read: (request: AgentSessionCurrentRequestsRead) => Promise<AgentSessionCurrentRequestsPiece>
   complete: (marker: AgentSessionCurrentRequestsMarker, items: AgentJournalRenderItem[]) => void
   replaceMarker: (marker: AgentSessionCurrentRequestsMarker) => void
+  fail?: (marker: AgentSessionCurrentRequestsMarker) => void
   /** Only failures that will not be retried are reported. */
   error: (error: unknown) => void
 }) {
@@ -106,10 +138,12 @@ export function createAgentSessionCurrentRequestsReader(args: {
       if (!current()) {
         return
       }
-      if (reading && !isFinalAgentSessionReadRefusal(readAgentSessionErrorRefusal(error))) {
+      if (reading && !isPermanentCurrentRequestsReadRefusal(error)) {
         failedVersion = marker.version
+        args.fail?.(marker)
         retry.schedule()
       } else {
+        args.fail?.(marker)
         args.error(error)
       }
     } finally {
@@ -143,4 +177,21 @@ export function createAgentSessionCurrentRequestsReader(args: {
       retry.reset()
     }
   }
+}
+
+/** Drop markers that do not name this session and frame epoch; pass valid or markerless frames through uncopied. */
+export function qualifyRequestMarker(
+  event: AgentSessionSubscribeEvent,
+  sessionId: string
+): AgentSessionSubscribeEvent {
+  if (event.type === 'end' || !event.currentRequests) {
+    return event
+  }
+  const marker = event.currentRequests
+  const epoch = event.type === 'batch' ? event.batch.cursor.epoch : event.page.epoch
+  if (event.sessionId === sessionId && marker.sessionId === sessionId && marker.epoch === epoch) {
+    return event
+  }
+  const { currentRequests: _unqualified, ...rest } = event
+  return rest
 }

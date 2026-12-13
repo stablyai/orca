@@ -1,12 +1,14 @@
+import { parseJiraIssueUrl } from '../jira/jira-issue-url'
 import { getLinearOrganizationUrlKeyFromIssueUrl } from '../linear/links'
-import type { FolderWorkspaceLinkedTask } from '../folder-workspace-types'
+import { branchRefLabel } from '../git/refs/branch-ref-label'
+import type { WorkspaceLinkedItem as FolderWorkspaceLinkedTask } from '../worktree/types'
 import type { JiraIssue } from '../jira/jira-types'
 import type { LinearIssue } from '../linear/issue-types'
 import {
   getLinkedWorkItemSuggestedName,
   getLinkedWorkItemWorkspaceName,
   type WorkspaceIntentWorkItem
-} from '../workspace-name'
+} from '../workspace/naming/workspace-name'
 import { isWorkItemLookupText } from './work-item-lookup-text'
 
 export type WorkspaceSourceProvider = FolderWorkspaceLinkedTask['provider']
@@ -67,15 +69,7 @@ export function isGitLabIssueUrl(url: string): boolean {
 }
 
 function isJiraIssueUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url)
-    return (
-      /\.atlassian\.net$/i.test(parsed.hostname) ||
-      /\/browse\/[A-Z][A-Z0-9]+-\d+/i.test(parsed.pathname)
-    )
-  } catch {
-    return false
-  }
+  return parseJiraIssueUrl(url) !== null
 }
 
 export function getWorkspaceSourceProvider(item: WorkspaceSourceItemLike): WorkspaceSourceProvider {
@@ -191,7 +185,7 @@ export function buildWorkspaceSourceSelection(args: {
 }): WorkspaceSourceSelection | null {
   const { linkedWorkItem, baseBranch } = args
   if (!linkedWorkItem) {
-    return baseBranch ? { kind: 'branch', label: baseBranch } : null
+    return baseBranch ? { kind: 'branch', label: branchRefLabel(baseBranch) } : null
   }
   const provider = getWorkspaceSourceProvider(linkedWorkItem)
   const kind: WorkspaceSourceSelectionKind =

@@ -1,20 +1,18 @@
 import { createTerminalIdentityProjectionInputs } from './terminal-identity-projection-inputs'
 import type { DispatchCreator } from '../../orchestration/db/dispatch-depth'
-import type { AgentSessionRecordReader } from '../../orchestration/structured-session-lineage'
+import type { AgentSessionRecordReader } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   captureStructuredWorkerReadInputs,
   createStructuredWorkerReadContext,
   type StructuredWorkerReadContext
-} from '../../structured-worker-authority'
-import { parsePaneKey } from '../../../../shared/stable-pane-id'
-import type {
-  OrchestrationCompatibilitySshTerminal,
-  TerminalHandleRecord
-} from '../../runtime-terminal-contracts'
+} from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { OrchestrationCompatibilitySshTerminal } from '../../orchestration/terminal-authority/orchestration-compatibility-authority'
+import type { TerminalHandleRecord } from '../identity/terminal-handle-records'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
-} from '../../runtime-terminal-state-records'
+} from '../records/runtime-terminal-state-records'
 import type { PtyPane, PtyPaneOf, PtyPaneSource } from '../surface/pty-pane-query'
 
 type IdentitySources = {
@@ -35,8 +33,13 @@ function add(index: IndexedKeys, key: string, value: string, order: number): voi
   index.set(key, bucket)
 }
 
+const EMPTY_STRINGS: readonly string[] = []
+
 function ordered(keys: OrderedKeys | undefined): string[] {
-  return [...(keys ?? [])].sort((a, b) => a[1] - b[1]).map(([key]) => key)
+  if (!keys || keys.size === 0) {
+    return []
+  }
+  return [...keys].sort((a, b) => a[1] - b[1]).map(([key]) => key)
 }
 
 /** Lazy immutable candidate facts, shared only within the existing observed input generation. */
@@ -147,7 +150,16 @@ export class TerminalIdentityRawInputs {
     const exact = this.panePtys.get(paneKey)
     const parsed = parsePaneKey(paneKey)
     const suffix = parsed ? this.leafPtys?.get(parsed.leafId) : undefined
-    return ordered(new Map([...(exact ?? []), ...(suffix ?? [])]))
+    if (!exact && !suffix) {
+      return EMPTY_STRINGS
+    }
+    if (!exact) {
+      return ordered(suffix)
+    }
+    if (!suffix) {
+      return ordered(exact)
+    }
+    return ordered(new Map([...exact, ...suffix]))
   }
 
   sshAttachmentIds(handle: string): Iterable<string> {
@@ -263,59 +275,4 @@ export class TerminalIdentityReadContext {
     }
     return values
   }
-}
-
-export function ptyRecordForPaneKey(
-  paneKey: string,
-  source: {
-    leaves: ReadonlyMap<string, RuntimeLeafRecord>
-    ptys: ReadonlyMap<string, RuntimePtyWorktreeRecord>
-    leafKey: (tab: string, leaf: string) => string
-    capturePaneOf: () => PtyPaneOf
-  },
-  context?: TerminalIdentityReadContext
-): RuntimePtyWorktreeRecord | null {
-  const parsed = parsePaneKey(paneKey)
-  let leafPty: RuntimePtyWorktreeRecord | null = null
-  if (parsed) {
-    const leaf = source.leaves.get(source.leafKey(parsed.tabId, parsed.leafId))
-    const pty = leaf?.ptyId ? source.ptys.get(leaf.ptyId) : undefined
-    if (pty?.connected) {
-      return pty
-    }
-    leafPty = pty ?? null
-    const candidates = context ? context.leavesForId(parsed.leafId) : source.leaves.keys()
-    for (const key of candidates) {
-      const candidate = source.leaves.get(key)
-      if (!candidate) {
-        continue
-      }
-      if (candidate.leafId !== parsed.leafId || !candidate.ptyId) {
-        continue
-      }
-      const remintedPty = source.ptys.get(candidate.ptyId)
-      if (remintedPty?.connected) {
-        return remintedPty
-      }
-      leafPty ??= remintedPty ?? null
-    }
-  }
-  let newestMatch: RuntimePtyWorktreeRecord | null = null
-  let paneOf: PtyPaneOf | undefined
-  const candidates = context ? context.ptysForPane(paneKey) : source.ptys.keys()
-  for (const ptyId of candidates) {
-    const pty = source.ptys.get(ptyId)
-    if (!pty) {
-      continue
-    }
-    const recordedPaneKey = (paneOf ??= context?.paneOf ?? source.capturePaneOf())(pty).paneKey
-    const ptyPane = parsePaneKey(recordedPaneKey ?? '')
-    if (recordedPaneKey === paneKey || (parsed && ptyPane && parsed.leafId === ptyPane.leafId)) {
-      if (pty.connected) {
-        return pty
-      }
-      newestMatch = pty
-    }
-  }
-  return leafPty ?? newestMatch
 }

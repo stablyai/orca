@@ -1,0 +1,238 @@
+import { expect, it } from 'vitest'
+import { MAX_CONTEXT_MODEL_ID_CHARS } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
+import type {
+  AgentJournalRowAttribution,
+  AgentJournalStatusItem
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { structuredAgentSessionStatusBlock } from '../../../../shared/agent-session/view/structured-agent-session-status-block'
+import {
+  nativeChatTurnFold,
+  nativeChatTurnFoldRow
+} from '../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
+import { nativeChatNoticeLook } from '../../../../shared/native-chat/transcript/notices/native-chat-notice'
+import { CODEX_JOURNAL_ADMITTED } from './codex-structured-journal-contracts'
+import { MAX_CODEX_GENERIC_ROWS_PER_TURN } from './codex-structured-journal-limits'
+import { createCodexJournalTranslator } from './codex-structured-journal-translation'
+import { CodexTurnFailures } from './codex-turn-failures'
+
+it('keeps a reply whose item id a provider reuses in a later turn as its own row', () => {
+  const rows = new Map<string, unknown>()
+  const translator = createCodexJournalTranslator({
+    sink: {
+      appendItem: (identity, body) => rows.set(agentJournalItemKey(identity), body),
+      appendTombstone: () => {},
+      publish: () => {}
+    }
+  })
+  const send = (method: string, params: Record<string, unknown>): void => {
+    translator.handle({ type: 'notification', sessionId: 's', threadId: 't', method, params })
+  }
+  for (const [turnId, text] of [
+    ['turn-a', 'first answer'],
+    ['turn-b', 'second answer']
+  ]) {
+    const item = { type: 'agentMessage', id: 'msg_0', text: '' }
+    const user = { type: 'userMessage', id: `user-${turnId}`, content: [] }
+    send('turn/started', { threadId: 't', turn: { id: turnId } })
+    send('item/completed', { threadId: 't', turnId, item: user })
+    send('item/started', { threadId: 't', turnId, item })
+    send('item/agentMessage/delta', { threadId: 't', turnId, itemId: 'msg_0', delta: text })
+    send('item/completed', { threadId: 't', turnId, item: { ...item, text } })
+    send('turn/completed', { threadId: 't', turn: { id: turnId, status: 'completed' } })
+  }
+  translator.flush()
+
+  const bodyJson = (key: string): string | undefined => JSON.stringify(rows.get(key))
+  // Ordinal 1 follows the user echo, matching how history import numbers each turn.
+  expect([...rows.keys()]).toEqual(['codex:t:turn-a:1', 'codex:t:turn-b:1'])
+  expect(bodyJson('codex:t:turn-a:1')).toContain('first answer')
+  expect(bodyJson('codex:t:turn-b:1')).toContain('second answer')
+})
+
+it('journals Codex throttles as provider unavailability and quota errors as usage limits', () => {
+  const rows: AgentJournalStatusItem[] = []
+  const failures = new CodexTurnFailures({
+    activeTurn: () => null,
+    append: (_threadId, _payload, frame) => {
+      rows.push(frame.body)
+      return CODEX_JOURNAL_ADMITTED
+    }
+  })
+  failures.observe('notification:account/rateLimits/updated', {
+    rateLimits: {
+      limitId: 'codex',
+      secondary: { usedPercent: 78, windowDurationMins: 10080, resetsAt: null }
+    }
+  })
+
+  const errors = [
+    {
+      message: 'exceeded retry limit, last status: 429 Too Many Requests',
+      codexErrorInfo: { responseTooManyFailedAttempts: { httpStatusCode: 429 } }
+    },
+    { message: 'Slow down', codexErrorInfo: 'rateLimitExceeded' },
+    { message: 'You’ve hit your usage limit.', codexErrorInfo: 'usageLimitExceeded' }
+  ]
+  const threadId = 'thread'
+  for (const [index, error] of errors.entries()) {
+    const payload = {
+      threadId,
+      turnId: `turn-${index}`,
+      willRetry: false,
+      error: { ...error, additionalDetails: null }
+    }
+    failures.appendTerminal('notification:error', payload, payload, threadId)
+  }
+
+  expect(rows.map((row) => row.failure?.kind)).toEqual([
+    'providerUnavailable',
+    'providerUnavailable',
+    'usageLimitReached'
+  ])
+})
+
+it('journals a Codex model switch in its turn, recognizes it as a notice, and keeps it unfolded', () => {
+  const rows: { body: AgentJournalStatusItem; attribution?: AgentJournalRowAttribution }[] = []
+  const statusTexts: string[] = []
+  const translator = createCodexJournalTranslator({
+    sessionId: 'session',
+    primaryThreadId: () => 'thread',
+    sink: {
+      appendItem: (_identity, body, options) => {
+        if (body.kind !== 'status') {
+          return
+        }
+        statusTexts.push(body.text)
+        if (body.providerFrame?.kind === 'notification:model/rerouted') {
+          rows.push({ body, attribution: options })
+        }
+      },
+      appendTombstone: () => {},
+      publish: () => {}
+    }
+  })
+  translator.handle({
+    type: 'notification',
+    sessionId: 'session',
+    threadId: 'thread',
+    method: 'turn/started',
+    params: { threadId: 'thread', turn: { id: 'turn-1' } }
+  })
+  // Fill the per-turn generic row counter first so reroute notices prove they bypass the cap.
+  for (let index = 0; index < MAX_CODEX_GENERIC_ROWS_PER_TURN; index += 1) {
+    translator.handle({
+      type: 'notification',
+      sessionId: 'session',
+      threadId: 'thread',
+      method: 'warning',
+      params: { threadId: 'thread', turnId: 'turn-1', message: `Warning ${index + 1}` }
+    })
+  }
+  for (const params of [
+    {
+      threadId: 'thread',
+      turnId: 'turn-1',
+      fromModel: 'gpt-6.2-astra',
+      toModel: 'gpt-6.2-sol',
+      reason: 'highRiskCyberActivity'
+    },
+    {
+      threadId: 'thread',
+      turnId: 'turn-1',
+      fromModel: 'gpt-6.2-astra',
+      toModel: '',
+      reason: 'highRiskCyberActivity'
+    },
+    {
+      threadId: 'thread',
+      turnId: 'turn-1',
+      fromModel: 'gpt-6.2-astra',
+      toModel: 'gpt-6.2-astra',
+      reason: 'highRiskCyberActivity'
+    },
+    {
+      threadId: 'thread',
+      turnId: 'turn-1',
+      fromModel: 'gpt-6.2-astra',
+      toModel: 'x'.repeat(MAX_CONTEXT_MODEL_ID_CHARS + 1),
+      reason: 'highRiskCyberActivity'
+    }
+  ]) {
+    translator.handle({
+      type: 'notification',
+      sessionId: 'session',
+      threadId: 'thread',
+      method: 'model/rerouted',
+      params
+    })
+  }
+  translator.handle({
+    type: 'notification',
+    sessionId: 'session',
+    threadId: 'thread',
+    method: 'custom/fallback',
+    params: { threadId: 'thread', turnId: 'turn-1', message: 'Fallback notice' }
+  })
+  translator.flush()
+
+  expect(rows).toHaveLength(1)
+  expect(statusTexts).not.toContain('Fallback notice')
+  expect(statusTexts).toContain('1 more provider notification not shown for this turn')
+  const [{ body, attribution }] = rows
+  expect(body).toEqual(
+    expect.objectContaining({
+      text: 'Codex switched models: GPT 6.2 Astra → GPT 6.2 Sol.',
+      tone: 'notice',
+      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+    })
+  )
+  expect(attribution?.turnScope).toEqual({
+    kind: 'turn',
+    turnItemId: 'legacy:codex:session:turn-lifecycle%3Aturn-1'
+  })
+
+  const block = structuredAgentSessionStatusBlock(body, attribution?.turnScope)
+  expect(nativeChatNoticeLook(block)).toEqual({
+    kind: 'model-fallback',
+    provider: 'codex',
+    from: 'gpt-6.2-astra',
+    to: 'gpt-6.2-sol'
+  })
+
+  const fold = nativeChatTurnFold({
+    rows: [
+      nativeChatTurnFoldRow(
+        {
+          id: 'u1',
+          role: 'user',
+          blocks: [{ type: 'text', text: 'check this' }],
+          timestamp: null,
+          source: 'transcript'
+        },
+        'turn-1',
+        undefined
+      ),
+      nativeChatTurnFoldRow(
+        { id: 's1', role: 'system', blocks: [block], timestamp: null, source: 'transcript' },
+        'turn-1',
+        undefined
+      ),
+      nativeChatTurnFoldRow(
+        {
+          id: 'a1',
+          role: 'assistant',
+          blocks: [{ type: 'text', text: 'Done.' }],
+          timestamp: null,
+          source: 'transcript'
+        },
+        'turn-1',
+        undefined
+      )
+    ],
+    settledTurnKeys: new Set(['turn-1']),
+    expandedTurnKeys: new Set()
+  })
+  expect(fold.foldedRows.has(1)).toBe(false)
+})

@@ -1,21 +1,24 @@
-import { gitLabApiFor } from '@/runtime/gitlab-owner-api'
+import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
-import { getCommentBodySubmitState } from '@/lib/comment-body-submit-state'
+import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import type { GitLabAssignableUser, GitLabWorkItem } from '../../../../shared/gitlab-types'
-import { dedupeGitLabUsers, showGitLabMutationError } from '../gitlab-item-dialog-parts'
+import type { GitLabAssignableUser, GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import { getGitLabContextLineOldNumber } from '../../../../shared/gitlab/mr-inline-comment-position'
+import { dedupeGitLabUsers, showGitLabMutationError } from './gitlab-item-dialog-parts'
 import type { GitLabDialogRepoSelector } from './gitlab-item-dialog-types'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
-import { codeHostErrorText } from '@/lib/code-host-error-copy'
+import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 export function useGitLabReviewActions(
   item: GitLabWorkItem | null,
   repoSelector: GitLabDialogRepoSelector | null,
-  state: GitLabItemDialogState
+  state: GitLabItemDialogState,
+  handleRefresh: () => void
 ) {
   const {
+    claimDetailsOwner,
     details,
     inlineCommentBody,
     inlineCommentFilePath,
@@ -37,13 +40,14 @@ export function useGitLabReviewActions(
       return
     }
     setReviewerOptionsLoading(true)
+    const ownsResult = claimDetailsOwner()
     try {
       const users = await gitLabApiFor(repoSelector).listAssignableUsers(repoSelector)
-      if (mountedRef.current) {
+      if (ownsResult()) {
         setReviewerOptions(dedupeGitLabUsers(users))
       }
     } catch {
-      if (mountedRef.current) {
+      if (ownsResult()) {
         setReviewerOptions([])
       }
     } finally {
@@ -52,6 +56,7 @@ export function useGitLabReviewActions(
       }
     }
   }, [
+    claimDetailsOwner,
     mountedRef,
     repoSelector,
     reviewerOptions,
@@ -78,6 +83,7 @@ export function useGitLabReviewActions(
         return
       }
       setReviewerUpdating(true)
+      const ownsResult = claimDetailsOwner()
       try {
         const result = await gitLabApiFor(repoSelector).updateMRReviewers({
           ...repoSelector,
@@ -85,7 +91,7 @@ export function useGitLabReviewActions(
           reviewerIds,
           projectRef: details.item.projectRef ?? item.projectRef ?? null
         })
-        if (!mountedRef.current) {
+        if (!ownsResult()) {
           return
         }
         if (result.ok) {
@@ -105,13 +111,18 @@ export function useGitLabReviewActions(
           showGitLabMutationError(error)
         }
       } finally {
-        if (mountedRef.current) {
+        // Only while this item is still shown: a switched-to item keeps its own read and busy state.
+        if (ownsResult()) {
           setReviewerUpdating(false)
+          // Why: a failed response doesn't prove the host kept the old reviewers; reread on every attempted write.
+          handleRefresh()
         }
       }
     },
     [
+      claimDetailsOwner,
       details,
+      handleRefresh,
       item,
       mountedRef,
       repoSelector,
@@ -156,7 +167,9 @@ export function useGitLabReviewActions(
       )
       return
     }
+    const oldLine = getGitLabContextLineOldNumber(file.diff, line)
     setInlineCommentSubmitting(true)
+    const ownsResult = claimDetailsOwner()
     try {
       const result = await gitLabApiFor(repoSelector).addMRInlineComment({
         ...repoSelector,
@@ -167,6 +180,7 @@ export function useGitLabReviewActions(
           path: file.path,
           ...(file.oldPath ? { oldPath: file.oldPath } : {}),
           line,
+          ...(oldLine !== undefined ? { oldLine } : {}),
           baseSha: details.baseSha,
           startSha: details.startSha,
           headSha: details.headSha
@@ -176,10 +190,13 @@ export function useGitLabReviewActions(
         return
       }
       if (result.ok) {
-        setDetails((current) =>
-          current ? { ...current, comments: [...current.comments, result.comment] } : current
-        )
-        setInlineCommentBody('')
+        if (ownsResult()) {
+          setDetails((current) =>
+            current ? { ...current, comments: [...current.comments, result.comment] } : current
+          )
+          // Text typed while this comment was sending stays.
+          setInlineCommentBody((current) => (current === inlineCommentBody ? '' : current))
+        }
         useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
         toast.success(
           translate('auto.components.GitLabItemDialog.60c13320c4', 'Inline comment added')
@@ -192,11 +209,12 @@ export function useGitLabReviewActions(
         showGitLabMutationError(error)
       }
     } finally {
-      if (mountedRef.current) {
+      if (ownsResult()) {
         setInlineCommentSubmitting(false)
       }
     }
   }, [
+    claimDetailsOwner,
     details,
     inlineCommentBody,
     inlineCommentFilePath,

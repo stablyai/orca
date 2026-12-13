@@ -2,27 +2,32 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Store } from '../persistence/loading-store/store'
-import type { GlobalSettings } from '../../shared/global-settings-types'
-import { getRepoExecutionHostId, parseExecutionHostId } from '../../shared/execution-host'
-import { listEnvironments } from '../../shared/runtime-environment-store'
-import { isWslHostRuntimeEnvironment } from '../../shared/runtime-environments'
-import { resolveLocalWorkspaceRuntime } from '../local-project-runtime-resolution'
-import { getCachedWslAvailability } from '../wsl-availability'
-import { getCachedWslDistros } from '../wsl'
-import { listConfirmedRunningWslDistros } from '../wsl-background-distro-gate'
-import { filterUserWslDistros } from '../wsl-distro-list-output'
-import { peekConfirmedRunningWslDistros } from '../wsl-running-distro-cache'
-import { loadWindowsNativeRegistry, WINDOWS_REG_SZ } from '../windows-native-registry'
-import { readWslDistroRegistrations } from '../wsl/wsl-distro-registry-id'
-import { listWslHostDistros } from '../wsl/wsl-host-distro-list'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../shared/execution-host/execution-host'
+import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
+import { isWslHostRuntimeEnvironment } from '../../shared/remote-runtime/host-catalog/runtime-environments'
+import { resolveLocalWorkspaceRuntime } from '../workspaces/execution-host/local-project-runtime-resolution'
+import { getCachedWslAvailability } from '../wsl/discovery/wsl-availability'
+import { getCachedWslDistros } from '../wsl/discovery/distro-catalog'
+import { listConfirmedRunningWslDistros } from '../wsl/discovery/wsl-background-distro-gate'
+import { filterUserWslDistros } from '../wsl/discovery/wsl-distro-list-output'
+import { peekConfirmedRunningWslDistros } from '../wsl/discovery/wsl-running-distro-cache'
+import { loadWindowsNativeRegistry, WINDOWS_REG_SZ } from '../windows/windows-native-registry'
+import { readWslDistroRegistrations } from '../wsl/discovery/wsl-distro-registry-id'
+import { listWslHostDistros } from '../wsl/host-lifecycle/wsl-host-distro-list'
 import {
   wslHostsAppliedMovedProjects,
   wslHostsAppliedPolicyState,
   wslHostsGateOpen,
   wslHostsGateState
-} from '../wsl/wsl-host-gate'
-import { isForeignLink, readWorktreeLinks } from '../git/worktree-prune-guard'
+} from '../wsl/host-lifecycle/wsl-host-gate'
+import { isForeignLink, readWorktreeLinks } from '../git/worktrees/removal/worktree-prune-guard'
+import { currentWslMoveOrchestrator } from '../ipc/wsl/wsl-move-orchestrator-start'
 import { isTelemetryEnabled, track } from './client'
+import { wslMoveAutoMoveState } from './wsl-move-auto-move-state'
 import {
   buildWslUsageSnapshot,
   classifyLocalWslProject,
@@ -51,7 +56,7 @@ function readWslPackageVersion(): string | null {
 }
 
 export type WslUsageStore = Pick<Store, 'getRepos' | 'getProjects'> & {
-  getSettings: () => Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault'>>
+  getSettings: () => Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'telemetry'>>
 }
 
 export function collectWslProjects(
@@ -118,10 +123,10 @@ export async function countWindowsDriveReposWithWslWorktrees(
   return total
 }
 
-function readWslHostDistros(userDataPath: string): Map<string, string> {
+async function readWslHostDistros(userDataPath: string): Promise<Map<string, string>> {
   try {
     return new Map(
-      listEnvironments(userDataPath)
+      (await listEnvironments(userDataPath))
         .filter(isWslHostRuntimeEnvironment)
         .map((environment) => [environment.id, environment.orcadDeployment.distro])
     )
@@ -130,18 +135,25 @@ function readWslHostDistros(userDataPath: string): Map<string, string> {
   }
 }
 
-/** Reuse a confirmed running list; otherwise one shared probe, and none when no user distro exists. */
+/**
+ * Reuse a confirmed running list; otherwise one shared probe, and none when no user distro exists
+ * or no Orca project uses WSL: telemetry alone shouldn't run `wsl.exe` (#28167). Null: not probed.
+ */
 export async function listRunningDistrosForSnapshot(
   registrations: readonly { distro: string }[] | null,
+  hasWslProjects: boolean,
   peek: () => readonly string[] | null = peekConfirmedRunningWslDistros,
   probe: () => Promise<string[]> = listConfirmedRunningWslDistros
-): Promise<string[]> {
+): Promise<string[] | null> {
   const cached = peek()
   if (cached) {
     return [...cached]
   }
   const userNames = filterUserWslDistros((registrations ?? []).map(({ distro }) => distro))
-  return userNames.length > 0 ? probe() : []
+  if (userNames.length === 0) {
+    return []
+  }
+  return hasWslProjects ? probe() : null
 }
 
 export async function gatherWslUsageSnapshotInput(
@@ -150,33 +162,43 @@ export async function gatherWslUsageSnapshotInput(
 ): Promise<WslUsageSnapshotInput> {
   const gateOpen = wslHostsGateOpen()
   const registrations = await readWslDistroRegistrations()
+  const hostDistros = gateOpen ? await readWslHostDistros(userDataPath) : new Map<string, string>()
+  const projects = collectWslProjects(
+    store,
+    gateOpen,
+    () => hostDistros,
+    getCachedWslDistros()?.[0] ?? null
+  )
+  let distrosRunningKnown = true
   const userDistros = await listWslHostDistros({
     readRegistrations: async () => registrations,
-    readRunning: async () => ({
-      status: 'confirmed',
-      distros: await listRunningDistrosForSnapshot(registrations)
-    })
+    readRunning: async () => {
+      const running = await listRunningDistrosForSnapshot(registrations, projects.length > 0)
+      distrosRunningKnown = running !== null
+      return { status: 'confirmed', distros: running ?? [] }
+    }
   })
+  // An unread sidecar may hide a decline, so its records count only once read.
+  const orchestrator = currentWslMoveOrchestrator()
   return {
     registeredDistroCount: registrations?.length ?? null,
+    distrosRunningKnown,
     // A confirmed read never yields 'unverifiable'; the snapshot's schema keeps its two states.
-    userDistros: userDistros.map(({ version, state }) => ({
+    userDistros: userDistros.map(({ name, version, state }) => ({
+      distro: name,
       version,
       state: state === 'running' ? 'running' : 'stopped'
     })),
     wslPackageVersion: readWslPackageVersion(),
     wslAvailableCached: getCachedWslAvailability(),
-    projects: collectWslProjects(
-      store,
-      gateOpen,
-      () => readWslHostDistros(userDataPath),
-      getCachedWslDistros()?.[0] ?? null
-    ),
+    projects,
     windowsDriveReposWithWslWorktrees: await countWindowsDriveReposWithWslWorktrees(store),
     wslHostsGateOpen: gateOpen,
     wslHostsGateState: wslHostsGateState(),
     wslHostsPolicy: wslHostsAppliedPolicyState(),
-    wslHostsMovedProjects: wslHostsAppliedMovedProjects()
+    wslHostsMovedProjects: wslHostsAppliedMovedProjects(),
+    moveRecords: orchestrator?.choicesLoaded ? orchestrator.list() : null,
+    autoMoveState: wslMoveAutoMoveState(store.getSettings().telemetry?.installId)
   }
 }
 

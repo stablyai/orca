@@ -1,0 +1,250 @@
+import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
+import {
+  isEntityOpenPending,
+  pendingEditorEntityIds
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+// Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state.
+
+import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
+import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
+import type { AppState } from '../../types'
+import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
+import {
+  NO_HELD_TABS,
+  withHeldTabsAsDrawn,
+  type HeldDrawnTabs
+} from './workspace-layout-frame-held-tabs'
+import {
+  heldTabSelectionsByWorktree,
+  type HeldTabSelection
+} from './workspace-layout-frame-held-tab-selection'
+import {
+  recordDraft,
+  tabBucketDraft,
+  type RecordDraft
+} from '../../record-transitions/keyed-record-transitions'
+import { verifyOpenFilesLazyScan } from '@/runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
+import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
+import { buildLayoutFrameTerminalPatch, keyedDraft, mergeById } from './frame-terminal-rows'
+import { shownOutside } from './frame-records-shown-outside'
+
+export { terminalLayoutsPatch } from './frame-terminal-rows'
+
+type KeyedSlice =
+  | 'tabsByWorktree'
+  | 'unifiedTabsByWorktree'
+  | 'groupsByWorktree'
+  | 'layoutByWorktree'
+  | 'activeGroupIdByWorktree'
+  | 'activeTabIdByWorktree'
+  | 'activeFileIdByWorktree'
+  | 'activeBrowserTabIdByWorktree'
+  | 'activeTabTypeByWorktree'
+  | 'browserTabsByWorktree'
+
+export type LayoutFrameStoreState = Pick<
+  AppState,
+  | KeyedSlice
+  | 'terminalLayoutsByTabId'
+  | 'openFiles'
+  | 'browserPagesByWorkspace'
+  | 'remoteBrowserPageHandlesByPageId'
+>
+
+/**
+ * The store patch that shows `built` for `keys`; slices of other workspaces are untouched.
+ * Returns only the slices that changed.
+ */
+export function buildLayoutFrameStorePatch(
+  state: LayoutFrameStoreState & DroppedTabRecordsState,
+  frameSlices: LayoutFrameSlices,
+  keys: readonly string[],
+  /** A tab whose pane layout stays as the store has it: the window's own pane command holds it. */
+  keepsTerminalLayout: (tabId: string) => boolean = () => false,
+  /** This window's own fields for a row the frame creates. */
+  newRowFields: (tabId: string) => Partial<TerminalTab> | null = () => null,
+  /** Tabs the window drew, closed or moved before main answered: they stay as the store has them. */
+  held: HeldDrawnTabs = NO_HELD_TABS
+): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
+  const built = withHeldTabsAsDrawn(state, frameSlices, keys, held)
+  const patch: Partial<LayoutFrameStoreState & DroppedTabRecordsState> = {}
+  const keyedThrough = <V>(
+    slice: KeyedSlice,
+    draft: RecordDraft<V>,
+    value: (key: string) => V | undefined
+  ): void => {
+    const rows = keyedDraft(draft)
+    for (const key of keys) {
+      rows.set(key, value(key))
+    }
+    const next = rows.finish()
+    if (next !== state[slice]) {
+      Object.assign(patch, { [slice]: next })
+    }
+  }
+  const keyed = (slice: KeyedSlice, value: (key: string) => unknown): void =>
+    keyedThrough(slice, recordDraft<unknown>(state[slice]), value)
+
+  // Tab buckets name their changed tabs too, as the window's own tab writes do.
+  keyedThrough('unifiedTabsByWorktree', tabBucketDraft(state.unifiedTabsByWorktree), (key) =>
+    mergeById(state.unifiedTabsByWorktree[key], built.unifiedTabsByWorktree[key])
+  )
+  keyed('groupsByWorktree', (key) =>
+    mergeById(state.groupsByWorktree[key], built.groupsByWorktree[key])
+  )
+  keyed('browserTabsByWorktree', (key) =>
+    mergeById(
+      state.browserTabsByWorktree[key],
+      built.browserTabsByWorktree[key],
+      (existing, next) => {
+        if (!existing) {
+          return next
+        }
+        // Page state is this window's; main holds only the tab's own fields.
+        return BROWSER_TAB_LAYOUT_FIELDS.every((field) => sameJson(existing[field], next[field]))
+          ? existing
+          : {
+              ...existing,
+              ...Object.fromEntries(BROWSER_TAB_LAYOUT_FIELDS.map((f) => [f, next[f]]))
+            }
+      }
+    )
+  )
+  const heldSelections = heldTabSelectionsByWorktree(state, frameSlices, built, keys, held)
+  const heldOr = <K extends keyof HeldTabSelection>(
+    key: string,
+    field: K,
+    fallback: HeldTabSelection[K]
+  ) => (heldSelections.has(key) ? heldSelections.get(key)![field] : fallback)
+  keyed('layoutByWorktree', (key) => built.layoutByWorktree[key])
+  keyed('activeGroupIdByWorktree', (key) => built.activeGroupIdByWorktree[key])
+  keyed('activeTabIdByWorktree', (key) => heldOr(key, 'terminal', built.activeTabIdByWorktree[key]))
+  // A file the window selected on open stays selected until main's frame draws its tab.
+  const openingFileId = (key: string): string | null => {
+    const fileId = state.activeFileIdByWorktree[key]
+    return fileId && isEntityOpenPending(key, fileId) ? fileId : null
+  }
+  keyed(
+    'activeFileIdByWorktree',
+    (key) => openingFileId(key) ?? heldOr(key, 'file', built.activeFileIdByWorktree[key])
+  )
+  keyed('activeBrowserTabIdByWorktree', (key) =>
+    heldOr(key, 'browser', built.activeBrowserTabIdByWorktree[key])
+  )
+  keyed('activeTabTypeByWorktree', (key) =>
+    openingFileId(key) && state.activeTabTypeByWorktree[key] === 'editor'
+      ? 'editor'
+      : heldOr(key, 'tabType', built.activeTabTypeByWorktree[key])
+  )
+
+  Object.assign(
+    patch,
+    buildLayoutFrameTerminalPatch(
+      state,
+      built,
+      keys,
+      keepsTerminalLayout,
+      newRowFields,
+      patch.activeTabIdByWorktree ?? state.activeTabIdByWorktree
+    )
+  )
+
+  const keySet = new Set(keys)
+  // Keep window editor state. Frames carry edit-mode files; diff/preview/conflict records leave with their last tab, while unshown conflict-review selections stay.
+  const builtFileIds = new Set(built.openFiles.map((file) => file.id))
+  const heldFileIds = new Set(state.openFiles.map((file) => file.id))
+  const editorEntities = (tabs: AppState['unifiedTabsByWorktree']): Set<string> =>
+    new Set(
+      keys.flatMap((key) =>
+        (tabs[key] ?? []).flatMap((tab) =>
+          isEditorTabContentType(tab.contentType) ? [tab.entityId] : []
+        )
+      )
+    )
+  const shown = editorEntities(state.unifiedTabsByWorktree)
+  const stillShown = editorEntities(built.unifiedTabsByWorktree)
+  const pendingEntities = pendingEditorEntityIds()
+  // Only scan other workspaces when a file in `openFiles` actually dropped from framed workspaces.
+  let unframedEntities: Set<string> | null = null
+  const getUnframedEntities = (): Set<string> =>
+    (unframedEntities ??= new Set(
+      Object.entries(state.unifiedTabsByWorktree).flatMap(([key, tabs]) =>
+        keySet.has(key)
+          ? []
+          : tabs.flatMap((tab) => (isEditorTabContentType(tab.contentType) ? [tab.entityId] : []))
+      )
+    ))
+  const keeps = (file: AppState['openFiles'][number]): boolean => {
+    const entity = file.id
+    return (
+      builtFileIds.has(entity) ||
+      stillShown.has(entity) ||
+      !shown.has(entity) ||
+      pendingEntities.has(entity) ||
+      getUnframedEntities().has(entity)
+    )
+  }
+  const files = [
+    ...state.openFiles.filter(keeps),
+    ...built.openFiles.filter((file) => !heldFileIds.has(file.id))
+  ]
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities)
+  }
+  if (
+    files.length !== state.openFiles.length ||
+    files.some((file, index) => file !== state.openFiles[index])
+  ) {
+    patch.openFiles = files
+  }
+
+  // Pages and handles are this window's: a frame brings those of a tab it has not seen and drops
+  // those of a tab main closed.
+  const builtBrowserTabIds = new Set(
+    keys.flatMap((key) => (built.browserTabsByWorktree[key] ?? []).map((tab) => tab.id))
+  )
+  const browserTabElsewhere = shownOutside(state.browserTabsByWorktree, keys)
+  const closedBrowserTabIds = keys.flatMap((key) =>
+    (state.browserTabsByWorktree[key] ?? [])
+      .filter((tab) => !builtBrowserTabIds.has(tab.id) && !browserTabElsewhere(tab.id))
+      .map((tab) => tab.id)
+  )
+  const closedBrowserTabIdSet = closedBrowserTabIds.length > 0 ? new Set(closedBrowserTabIds) : null
+  const closedPageIds = new Set(
+    closedBrowserTabIds.flatMap((id) =>
+      (state.browserPagesByWorkspace[id] ?? []).map((page) => page.id)
+    )
+  )
+  const addedPages = Object.entries(built.browserPagesByWorkspace).filter(
+    ([id]) => !(id in state.browserPagesByWorkspace) || closedBrowserTabIdSet?.has(id) === true
+  )
+  const addedHandles = Object.entries(built.remoteBrowserPageHandlesByPageId).filter(
+    ([id]) => !(id in state.remoteBrowserPageHandlesByPageId) || closedPageIds.has(id)
+  )
+  if (closedBrowserTabIds.length > 0 || addedPages.length > 0) {
+    const pages = { ...state.browserPagesByWorkspace }
+    for (const id of closedBrowserTabIds) {
+      delete pages[id]
+    }
+    for (const [id, list] of addedPages) {
+      pages[id] = list
+    }
+    patch.browserPagesByWorkspace = pages
+  }
+  if (closedPageIds.size > 0 || addedHandles.length > 0) {
+    const handles: AppState['remoteBrowserPageHandlesByPageId'] = Object.fromEntries([
+      ...Object.entries(state.remoteBrowserPageHandlesByPageId).filter(
+        ([id]) => !closedPageIds.has(id)
+      ),
+      ...addedHandles
+    ])
+    patch.remoteBrowserPageHandlesByPageId = annotateBrowserPageHandles(
+      handles,
+      [...closedPageIds, ...addedHandles.map(([id]) => id)],
+      state.remoteBrowserPageHandlesByPageId
+    )
+  }
+  return patch
+}

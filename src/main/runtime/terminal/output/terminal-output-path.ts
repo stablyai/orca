@@ -1,6 +1,7 @@
-import type { ApplyLayoutResult, DriverState, PtyLayoutTarget } from '../../orca-runtime-core'
+import type { ApplyLayoutResult, PtyLayoutTarget } from '../layout/terminal-layout-state'
+import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OrcaRuntimeWithGetOrchestrationDispatchAuthority } from './terminal-orchestration-authority'
-import { clampTerminalViewport } from '../../../../shared/terminal-viewport'
+import { clampTerminalViewport } from '../../../../shared/terminal/viewport/terminal-viewport'
 
 export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRuntimeWithGetOrchestrationDispatchAuthority {
   protected abstract enqueueLayout(
@@ -10,7 +11,7 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
   abstract mobileTookFloor(
     ptyId: string,
     clientId: string,
-    previousFloor?: DriverState,
+    previousFloor?: RuntimeTerminalDriverState,
     isCurrent?: () => boolean
   ): Promise<void>
   protected abstract resolveDesktopRestoreTarget(ptyId: string): { cols: number; rows: number }
@@ -129,6 +130,7 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
     return this.terminalFitOverrides.get(ptyId) ?? null
   }
 
+  /** The window's hydration reads: only terminals it shows. */
   getAllTerminalFitOverrides(): Map<
     string,
     { mode: 'mobile-fit' | 'remote-desktop-fit'; cols: number; rows: number }
@@ -138,10 +140,13 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
       { mode: 'mobile-fit' | 'remote-desktop-fit'; cols: number; rows: number }
     >()
     for (const [ptyId, override] of this.terminalFitOverrides) {
+      if (!this.isOwnerPtyId(ptyId)) {
+        continue
+      }
       result.set(ptyId, { mode: override.mode, cols: override.cols, rows: override.rows })
     }
     for (const ptyId of this.remoteDesktopFloor.ownerPtyIds()) {
-      if (result.has(ptyId)) {
+      if (result.has(ptyId) || !this.isOwnerPtyId(ptyId)) {
         continue
       }
       const size = this.getTerminalSize(ptyId)
@@ -152,11 +157,15 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
     return result
   }
 
-  getAllTerminalDrivers(): Map<string, DriverState> {
-    return this.terminalDrivers.getAll()
+  getAllTerminalDrivers(): Map<string, RuntimeTerminalDriverState> {
+    return new Map([...this.terminalDrivers.getAll()].filter(([ptyId]) => this.isOwnerPtyId(ptyId)))
   }
 
   getBrowserRemoteViewerPages(): string[] {
     return this.edgeCommands.getBrowserRemoteViewerPages()
+  }
+
+  emulatorPortsWatchedBy(device: string): ReadonlySet<number> {
+    return this.edgeCommands.emulatorPortsWatchedBy(device)
   }
 }

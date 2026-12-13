@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import type { RegisterSshRequest } from '../../ssh/application/ssh-application-requests'
 import type {
   SshConfigHostListArgs,
   SshRepoReadoption,
@@ -6,14 +6,20 @@ import type {
   SshTargetAddResult,
   SshTargetCreateInput,
   SshTargetUpdateInput
-} from '../../../shared/ssh-types'
+} from '../../../shared/remote-runtime/ssh/ssh-types'
 import {
   listUserSshConfigHostSummaries,
   resolveUserSshConfigHost
 } from '../../ssh/config/ssh-config-host-picker'
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/managed-orcad-ssh-owner'
+import {
+  getManagedOrcadClaimEnvironmentIds,
+  getManagedOrcadFenceEnvironmentId
+} from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { readSavedRuntimeEnvironmentIds } from '../runtime-environments/catalog/runtime-environment-saved-ids'
+import { listPendingManagedOrcadMigrations } from '../../managed-server/lifecycle/orcad-managed-migration-status'
 import { closeOrcadManagedTunnel } from '../../managed-server/lifecycle/orcad-managed-tunnel'
-import { rotateSshProviderAuthority } from '../../ssh/ssh-provider-authority'
+import { rotateSshProviderAuthority } from '../../ssh/connection/authority/ssh-provider-authority'
 import {
   getSshTargetRegistryStore,
   setSshTargetMutations
@@ -22,13 +28,17 @@ import {
   allowsDirectSshRelay,
   isManagedOrcadSshTarget,
   isRuntimeOwnedSshTarget
-} from '../../ssh/connection/ssh-connection-store'
-import { connectionManager, getCurrentMainWindow } from './ssh-ipc-context'
-import { runTargetLifecycle } from './ssh-target-lifecycle-queue'
-import { fingerprintRuntimeSshTarget } from '../../ssh/runtime-ssh-target-fingerprint'
+} from '../../ssh/targets/ssh-target-runtime-ownership'
+import { connectionManager } from './ssh-ipc-context'
+import { sshDesktopHost } from '../../ssh/application/ssh-desktop-host'
+import { runTargetLifecycle, targetLifecycleInFlight } from './ssh-target-lifecycle-queue'
+import { fingerprintRuntimeSshTarget } from '../../ssh/runtime-access/runtime-ssh-target-fingerprint'
 import { removeRegisteredSshTarget } from './ssh-session-teardown'
-import { notifyReposChanged } from '../repos/repos-changed-notification'
-import { requestDesktopBrowserBridgeReconcile } from '../desktop-browser-bridge-reconcile'
+import {
+  requestDesktopBrowserBridgeReconcile,
+  setDesktopBrowserBridgeHostStopped
+} from '../browser/desktop-browser-bridge-reconcile'
+import { isRemoteCliControlAllowed } from '../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
 
 // Add/import can re-adopt orphaned workspaces; report them so the renderer refreshes repo ownership.
 function takeRepoReadoptions(): SshRepoReadoption[] {
@@ -51,7 +61,7 @@ function publishRepoReadoptions(repoReadoptions: SshRepoReadoption[]): SshRepoRe
     rotateSshProviderAuthority(targetId)
   }
   // Paired clients refetch repositories only on this event.
-  notifyReposChanged(getCurrentMainWindow())
+  sshDesktopHost().reposChanged()
   return repoReadoptions
 }
 
@@ -104,13 +114,36 @@ function assertNotRuntimeOwned(targetId: string, action: string): void {
   }
 }
 
-/** Removing a managed host would strand its server; Stop proves the exit, Forget skips a dead host. */
-export function assertNotManagedServerHost(targetId: string): void {
+/** Removing a managed host would strand its server; Stop proves the exit, Forget skips a dead host.
+ *  Caller holds the target lifecycle, so a running deploy has saved or released its claim. */
+async function assertNotManagedServerHost(targetId: string): Promise<void> {
   const target = getSshTargetRegistryStore()!.getTarget(targetId)
-  if (target && isManagedOrcadSshTarget(target)) {
-    throw new Error(
-      'Orca runs on this host. Use Stop… under Settings › Orca on your SSH hosts to stop it and remove it from the host first, or Forget… there if the host is gone.'
+  if (target && isManagedOrcadSshTarget(target) && !(await isAbandonedOrcadClaim(target))) {
+    throw managedServerHostRemovalError()
+  }
+}
+
+function managedServerHostRemovalError(): Error {
+  return new Error(
+    'Orca runs on this host. Use Stop… under Settings › Orca on your SSH hosts to stop it and remove it from the host first, or Forget… there if the host is gone.'
+  )
+}
+
+/** A claim naming no saved server or pending move has no Stop or Forget left to free it. */
+async function isAbandonedOrcadClaim(target: SshTarget): Promise<boolean> {
+  const userDataPath = getAppEnvironment().getPath('userData')
+  // An interrupted first setup has never written the registry.
+  const savedIds = await readSavedRuntimeEnvironmentIds(userDataPath, { requireStoreFile: false })
+  if (!savedIds || getManagedOrcadClaimEnvironmentIds(target).some((id) => savedIds.has(id))) {
+    return false
+  }
+  try {
+    return !listPendingManagedOrcadMigrations(userDataPath).some(
+      (migration) => migration.sshTargetId === target.id
     )
+  } catch {
+    // An unreadable migration journal keeps the host fenced.
+    return false
   }
 }
 
@@ -130,6 +163,9 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
   )
   // Revoke desktop-browser control immediately when permission is disabled.
   requestDesktopBrowserBridgeReconcile()
+  if (isRemoteCliControlAllowed(updated)) {
+    setDesktopBrowserBridgeHostStopped(id, false)
+  }
   const environmentId = getManagedOrcadFenceEnvironmentId(updated ?? undefined)
   if (environmentId && updated) {
     // Edited managed hosts need fresh tunnels and transports; unserved hosts have no managed route to redial.
@@ -146,45 +182,66 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
   return updated
 }
 
-async function removeSshTarget(id: string): Promise<void> {
+/** Refusals that hold before the removal queues; `removeSshTarget` and its preflight share them. */
+function assertRemovalNotRefusedNow(id: string): void {
   assertNotRuntimeOwned(id, 'removed')
-  assertNotManagedServerHost(id)
-  await removeRegisteredSshTarget(id)
+  const target = getSshTargetRegistryStore()!.getTarget(id)
+  // Queueing would wait out a whole deploy; a claim still being worked on is not abandoned.
+  if (target && isManagedOrcadSshTarget(target) && targetLifecycleInFlight.has(id)) {
+    throw managedServerHostRemovalError()
+  }
+}
+
+async function removeSshTarget(id: string): Promise<void> {
+  assertRemovalNotRefusedNow(id)
+  // Rechecked for every host: a deploy queued ahead can claim one that is direct right now.
+  await removeRegisteredSshTarget(id, () => assertNotManagedServerHost(id))
   requestDesktopBrowserBridgeReconcile()
 }
 
-export function registerSshTargetCrudHandlers(): void {
+/**
+ * Throws the refusal `removeSshTarget` would throw right now, changing nothing, so the renderer
+ * can refuse before irreversible workspace cleanup. `removeSshTarget` still rechecks at delete.
+ */
+async function checkSshTargetRemoval(id: string): Promise<void> {
+  // Removing a missing host is a no-op, but its workspaces must not be forgotten on its behalf.
+  if (!getSshTargetRegistryStore()!.getTarget(id)) {
+    throw new Error('This host was already removed.')
+  }
+  assertRemovalNotRefusedNow(id)
+  await assertNotManagedServerHost(id)
+}
+
+export function registerSshTargetCrudHandlers(handle: RegisterSshRequest): void {
   // Apply identical mutation rules to paired RPC and local Settings.
   setSshTargetMutations({ add: addSshTarget, update: updateSshTarget, remove: removeSshTarget })
 
-  ipcMain.handle('ssh:listTargets', () => {
+  handle('ssh:listTargets', () => {
     return getSshTargetRegistryStore()!.listTargets()
   })
 
-  ipcMain.handle('ssh:listRemovedTargetLabels', () => {
+  handle('ssh:listRemovedTargetLabels', () => {
     return getSshTargetRegistryStore()!.listRemovedTargetLabels()
   })
 
-  ipcMain.handle('ssh:addTarget', (_event, args: { target: SshTargetCreateInput }) =>
-    addSshTarget(args.target)
+  handle('ssh:addTarget', (args: { target: SshTargetCreateInput }) => addSshTarget(args.target))
+
+  handle('ssh:updateTarget', (args: { id: string; updates: SshTargetUpdateInput }) =>
+    updateSshTarget(args.id, args.updates)
   )
 
-  ipcMain.handle(
-    'ssh:updateTarget',
-    (_event, args: { id: string; updates: SshTargetUpdateInput }) =>
-      updateSshTarget(args.id, args.updates)
-  )
+  handle('ssh:removeTarget', (args: { id: string }) => removeSshTarget(args.id))
 
-  ipcMain.handle('ssh:removeTarget', (_event, args: { id: string }) => removeSshTarget(args.id))
+  handle('ssh:checkRemoveTarget', (args: { id: string }) => checkSshTargetRemoval(args.id))
 
-  ipcMain.handle('ssh:importConfig', async (_event, args?: { reAdopt?: boolean }) => {
+  handle('ssh:importConfig', async (args?: { reAdopt?: boolean }) => {
     const { targets, repoReadoptions } =
       await getSshTargetRegistryStore()!.importFromSshConfig(args)
     return { targets, repoReadoptions: publishRepoReadoptions(repoReadoptions) }
   })
 
   // Prefill the add-host form without importing targets; bulk sync belongs to Settings.
-  ipcMain.handle('ssh:listConfigHosts', (_event, args?: SshConfigHostListArgs) => {
+  handle('ssh:listConfigHosts', (args?: SshConfigHostListArgs) => {
     const store = getSshTargetRegistryStore()!
     // The import's own decision, read without waiting on ssh -G; until one exists the flags are alias-only.
     const snapshot = store.currentSshRouteSnapshot()
@@ -202,7 +259,7 @@ export function registerSshTargetCrudHandlers(): void {
     )
   })
 
-  ipcMain.handle('ssh:resolveConfigHost', (_event, args: { alias: string }) => {
+  handle('ssh:resolveConfigHost', (args: { alias: string }) => {
     return resolveUserSshConfigHost(args.alias)
   })
 }

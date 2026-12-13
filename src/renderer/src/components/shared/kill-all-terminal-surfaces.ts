@@ -1,15 +1,18 @@
-import { useAppStore, type AppState } from '@/store'
-import {
-  closeTerminalTab,
-  type PrecomputedTerminalCloseState
-} from '../terminal/terminal-tab-actions'
+import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
+import { closeTerminalTab } from '../terminal/tab-lifecycle/terminal-tab-actions'
+import type { PrecomputedTerminalCloseState } from '../terminal/tab-lifecycle/terminal-close-target'
 import {
   buildTerminalTabRetirementPlans,
   type TerminalTabRetirementPlan,
   type TerminalTabRetirementState
-} from '@/store/slices/terminal-tab-retirement'
-import { reserveTerminalRetirementTeardowns } from '@/store/slices/terminal-retirement-teardown-reservation'
-import { notifyDaemonSessionInventoryInvalidated } from '../status-bar/daemon-session-inventory-invalidation'
+} from '@/store/terminals/retirement/terminal-tab-retirement'
+import { reserveTerminalRetirementTeardowns } from '@/store/terminals/retirement/terminal-retirement-teardown-reservation'
+import { notifyDaemonSessionInventoryInvalidated } from '../status-bar/resources/inventory/daemon-session-inventory-invalidation'
+import {
+  ownWorkspaceEntries,
+  ownWorkspaceValues
+} from '@/lib/workspace/ownership/own-workspace-entries'
 
 const CLOSE_BATCH_SIZE = 2
 
@@ -48,6 +51,8 @@ type KillAllTerminalSurfaceDependencies = {
   closeSurface: (
     tabId: string,
     options: {
+      /** Kill-all is the user's own command (daemon actions, quit and stop all). */
+      reason: 'user'
       force: true
       localPtyTeardownOwnedExternally: true
       precomputedRetirementPlan: TerminalTabRetirementPlan
@@ -64,12 +69,12 @@ export function snapshotKillAllTerminalSurfaceIds(
   state: KillAllTerminalSurfaceState = useAppStore.getState()
 ): string[] {
   const targetIds = new Set<string>()
-  for (const tabs of Object.values(state.tabsByWorktree)) {
+  for (const tabs of ownWorkspaceValues(state.tabsByWorktree)) {
     for (const tab of tabs) {
       targetIds.add(tab.id)
     }
   }
-  for (const tabs of Object.values(state.unifiedTabsByWorktree)) {
+  for (const tabs of ownWorkspaceValues(state.unifiedTabsByWorktree)) {
     for (const tab of tabs) {
       if (tab.contentType === 'terminal') {
         targetIds.add(tab.entityId)
@@ -88,7 +93,7 @@ function getTargetIndex(
 } {
   const ownerByTargetId = new Map<string, string>()
   const terminalIdsByWorktree = new Map<string, Set<string>>()
-  for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(state.tabsByWorktree)) {
     const ids = terminalIdsByWorktree.get(worktreeId) ?? new Set<string>()
     for (const tab of tabs) {
       ids.add(tab.id)
@@ -98,7 +103,7 @@ function getTargetIndex(
     }
     terminalIdsByWorktree.set(worktreeId, ids)
   }
-  for (const [worktreeId, tabs] of Object.entries(state.unifiedTabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(state.unifiedTabsByWorktree)) {
     const ids = terminalIdsByWorktree.get(worktreeId) ?? new Set<string>()
     for (const tab of tabs) {
       if (tab.contentType === 'terminal') {
@@ -226,6 +231,7 @@ export async function runKillAllTerminalSurfaces(
       let closeFailed = false
       try {
         deps.closeSurface(targetId, {
+          reason: 'user',
           force: true,
           localPtyTeardownOwnedExternally: true,
           precomputedRetirementPlan: retirementPlan,

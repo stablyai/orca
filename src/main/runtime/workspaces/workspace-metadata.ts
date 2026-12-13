@@ -1,77 +1,46 @@
-import { OrcaRuntimeWithCreateManagedWorktree } from './workspace-creation'
-import type { LocalGitExecOptions } from '../../git/repo-default-base-ref'
-import type { CreateWorktreeResult } from '../../../shared/worktree/create-types'
-import type { RemoteFetchResult, RemoteTrackingBase } from '../runtime-remote-fetch-controller'
-import type { WorktreeBaseStatusEvent } from '../../../shared/worktree/base-ref-drift-types'
-import { probeRuntimeWorktreeDrift } from '../runtime-worktree-drift-probe'
+import type {
+  RemoteFetchResult,
+  RemoteTrackingBase
+} from '../repositories/runtime-remote-fetch-controller'
+import type { WorktreeBaseStatusEvent } from '../../../shared/worktree/base-refs/base-ref-drift-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { GitHubPrStartPoint, GitPushTarget } from '../../../shared/worktree/types'
+import type { GitPushTarget, WorkspaceBotOwner } from '../../../shared/worktree/types'
 import {
   persistRuntimeManagedWorktreeSortOrder,
   updateRuntimeManagedWorktreeMetadata
-} from '../runtime-managed-worktree-metadata'
+} from './metadata/runtime-managed-worktree-metadata'
+import { releaseBotHomeOwners } from './metadata/release-bot-home-owners'
+import type { CrossStoreParentRef } from '../../../shared/worktree/lineage-types'
+import { RuntimeWorktreeReviewBase } from './metadata/runtime-worktree-review-base'
+import type { WorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
-  resolveRuntimeGitHubWorktreeBase,
-  type RuntimeGitHubWorktreeBaseArgs
-} from '../runtime-github-worktree-base'
-import {
-  resolveRuntimeGitLabWorktreeBase,
-  type RuntimeGitLabWorktreeBaseArgs
-} from '../runtime-gitlab-worktree-base'
-import { listWorktreesStrict } from '../../git/worktree-listing'
-import {
-  adoptRuntimeProvisionedRoot,
-  readLocalSparseCheckoutEnabled,
-  type RuntimeProvisionedRootRequest
-} from '../runtime-provisioned-root-adoption'
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import { WORKSPACE_RECORD_DOMAINS } from '../../persistence/profile-save-domains'
+import { countUnreadWorkspaces } from './metadata/unread-workspace-count'
+import { ownsHostReadMarks } from '../../bots/team-share/teammate-rules'
+import type { RpcCallerScope } from '../rpc/callers/rpc-caller-scope'
 
-export abstract class OrcaRuntimeWithCreateManagedRemoteWorktree extends OrcaRuntimeWithCreateManagedWorktree {
-  async getCanonicalFetchKey(
-    repoPath: string,
-    remote: string,
-    gitOptions: LocalGitExecOptions = {}
-  ): Promise<string> {
-    return await this.remoteFetches.getCanonicalFetchKey(repoPath, remote, gitOptions)
+function writesWorkspaceRecords(domains: readonly string[] | undefined): boolean {
+  return domains === undefined || WORKSPACE_RECORD_DOMAINS.some((d) => domains.includes(d))
+}
+
+export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase {
+  countUnreadWorkspaces(): number {
+    return countUnreadWorkspaces(this.store)
   }
 
-  async getOrStartRemoteFetch(
-    repoPath: string,
-    remote: string,
-    gitOptions: LocalGitExecOptions = {}
-  ): Promise<RemoteFetchResult> {
-    return await this.remoteFetches.getOrStartRemoteFetch(repoPath, remote, gitOptions)
-  }
-
-  async getOrStartRemoteTrackingBaseRefresh(
-    repoPath: string,
-    base: RemoteTrackingBase,
-    gitOptions: LocalGitExecOptions = {}
-  ): Promise<RemoteFetchResult> {
-    return await this.remoteFetches.getOrStartRemoteTrackingBaseRefresh(repoPath, base, gitOptions)
-  }
-
-  async fetchRemoteWithCache(
-    repoPath: string,
-    remote: string,
-    gitOptions: LocalGitExecOptions = {}
-  ): Promise<void> {
-    await this.remoteFetches.fetchRemoteWithCache(repoPath, remote, gitOptions)
-  }
-
-  async resolveRemoteTrackingBase(
-    repoPath: string,
-    baseBranch: string,
-    gitOptions: LocalGitExecOptions = {}
-  ): Promise<RemoteTrackingBase | null> {
-    return await this.remoteFetches.resolveRemoteTrackingBase(repoPath, baseBranch, gitOptions)
-  }
-
-  async hasRemoteTrackingRef(
-    repoPath: string,
-    base: RemoteTrackingBase,
-    gitOptions: LocalGitExecOptions = {}
-  ): Promise<boolean> {
-    return await this.remoteFetches.hasRemoteTrackingRef(repoPath, base, gitOptions)
+  /** Every unread write (window, phone, CLI, activation) lands in a workspace record; activity stamps that keep the flags are skipped. */
+  onUnreadStateWritten(listener: () => void): () => void {
+    return (
+      this.store?.onStateWritten?.((domains, options) => {
+        if (!options?.preservesUnreadState && writesWorkspaceRecords(domains)) {
+          listener()
+        }
+      }) ?? (() => {})
+    )
   }
 
   recordOptimisticReconcileToken(worktreeId: string): string {
@@ -105,6 +74,7 @@ export abstract class OrcaRuntimeWithCreateManagedRemoteWorktree extends OrcaRun
     behind: number
     recentSubjects: string[]
   } | null> {
+    const { probeRuntimeWorktreeDrift } = await import('./metadata/runtime-worktree-drift-probe')
     return probeRuntimeWorktreeDrift({
       selector: worktreeSelector,
       store: this.store ? this.requireStore() : null,
@@ -116,18 +86,57 @@ export abstract class OrcaRuntimeWithCreateManagedRemoteWorktree extends OrcaRun
     })
   }
 
+  /** A teammate's write leaves the owner's unread mark (rule 6). */
   async updateManagedWorktreeMeta(
     worktreeSelector: string,
-    updates: Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
+    requested: Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
       pushTarget?: GitPushTarget | null
+      /** Paired Hand to bot owner stamp; verified against this store's installationId. */
+      handedOverBotOwner?: WorkspaceBotOwner
       lineage?: {
         parentWorktree?: string
+        matchFolderWorkspaces?: boolean
+        crossStoreParent?: CrossStoreParentRef
+        crossStoreParentIsBotHome?: true
         noParent?: boolean
       }
-    }
+    },
+    writer: RpcCallerScope | undefined
   ) {
     if (!this.store) {
       throw new Error('runtime_unavailable')
+    }
+    const updates = ownsHostReadMarks(writer) ? requested : { ...requested, isUnread: undefined }
+    // A folder workspace's only lineage is its workspace link; other fields stay git-only as before.
+    const { lineage, handedOverBotOwner, ...rest } = updates
+    const folder =
+      (lineage?.noParent === true || handedOverBotOwner !== undefined) &&
+      Object.values(rest).every((value) => value === undefined)
+        ? this.resolveFolderWorkspaceSelector(worktreeSelector)
+        : null
+    if (folder) {
+      if (lineage?.noParent === true) {
+        const folderKey = folderWorkspaceKey(folder.id)
+        this.store.removeWorkspaceLineage?.((link) => link.childWorkspaceKey === folderKey)
+        this.store.removeCrossStoreWorkspaceLineage?.(
+          (link) => link.childWorkspaceKey === folderKey
+        )
+        if (!handedOverBotOwner) {
+          this.store.updateFolderWorkspace?.(folder.id, { botOwner: undefined })
+        }
+      }
+      if (handedOverBotOwner) {
+        this.store.updateFolderWorkspace?.(folder.id, {
+          botOwner: {
+            installationId: handedOverBotOwner.installationId,
+            botId: handedOverBotOwner.botId,
+            how: 'handed-over'
+          }
+        })
+      }
+      this.invalidateResolvedWorktreeCache()
+      this.notifyFolderWorkspaceChanged()
+      return this.showManagedWorktree(worktreeSelector)
     }
     return updateRuntimeManagedWorktreeMetadata({
       selector: worktreeSelector,
@@ -135,7 +144,9 @@ export abstract class OrcaRuntimeWithCreateManagedRemoteWorktree extends OrcaRun
       store: this.store,
       ports: {
         resolveWorktree: (selector) => this.resolveGitWorktreeSelector(selector),
+        resolveParent: (selector, options) => this.worktreeLineage.resolveParent(selector, options),
         validateParent: (worktree, parent) => this.worktreeLineage.validateParent(worktree, parent),
+        readStoreInstallationId: () => this.worktreeLineage.readStoreInstallationId(),
         invalidateResolved: () => this.invalidateResolvedWorktreeCache(),
         invalidateScan: (repoId) => this.invalidateWorktreeScanCacheForRepo(repoId),
         notifyChanged: (repoId) => this.notifyWorktreesChanged(repoId),
@@ -144,25 +155,48 @@ export abstract class OrcaRuntimeWithCreateManagedRemoteWorktree extends OrcaRun
     })
   }
 
-  adoptManagedProvisionedRoot(
-    repoSelector: string,
-    request: RuntimeProvisionedRootRequest
-  ): Promise<CreateWorktreeResult> {
-    if (!this.store) {
-      throw new Error('runtime_unavailable')
+  /** Drops every link and releases durable botOwner stamps under a deleted bot's home on this host. */
+  releaseBotHome(
+    botHomeKey: WorkspaceKey,
+    homeInstallationId?: string,
+    botId?: string,
+    options?: { remote?: boolean }
+  ): { released: number } {
+    const store = this.requireStore()
+    const releasedLineage = [
+      ...(store.removeWorkspaceLineage?.((lineage) => lineage.parentWorkspaceKey === botHomeKey) ??
+        []),
+      ...(homeInstallationId
+        ? (store.removeCrossStoreWorkspaceLineage?.(
+            ({ parent }) =>
+              parent.workspaceKey === botHomeKey && parent.installationId === homeInstallationId
+          ) ?? [])
+        : [])
+    ]
+    const releasedKeys = new Set<string>(releasedLineage)
+    for (const key of releaseBotHomeOwners({
+      store,
+      homeInstallationId,
+      botId,
+      remote: options?.remote
+    })) {
+      releasedKeys.add(key)
     }
-    return adoptRuntimeProvisionedRoot(repoSelector, request, {
-      store: this.store,
-      resolveRepo: (selector) => this.resolveRepoSelector(selector),
-      listWorktrees: (repoPath) => listWorktreesStrict(repoPath),
-      isSparseCheckoutEnabled: readLocalSparseCheckoutEnabled,
-      invalidateScan: (repoId) => {
-        this.invalidateResolvedWorktreeCache()
-        this.invalidateWorktreeScanCacheForRepo(repoId)
-      },
-      notifyChanged: (repoId) => this.notifyWorktreesChanged(repoId),
-      showWorktree: (selector) => this.showManagedWorktree(selector)
-    })
+    if (releasedKeys.size === 0) {
+      return { released: 0 }
+    }
+    this.invalidateResolvedWorktreeCache()
+    this.notifyFolderWorkspaceChanged()
+    const repoIds = new Set(
+      [...releasedKeys].flatMap((key) => {
+        const parsed = parseWorkspaceKey(key)
+        return parsed?.type === 'worktree' ? [getRepoIdFromWorktreeId(parsed.worktreeId)] : []
+      })
+    )
+    for (const repoId of repoIds) {
+      this.notifyWorktreesChanged(repoId)
+    }
+    return { released: releasedKeys.size }
   }
 
   persistManagedWorktreeSortOrder(
@@ -184,26 +218,6 @@ export abstract class OrcaRuntimeWithCreateManagedRemoteWorktree extends OrcaRun
             ? { invalidateGitScans: false, sortOrderOnly: true, sortOrders }
             : { invalidateGitScans: false }
         )
-    })
-  }
-
-  async resolveManagedPrBase(
-    args: RuntimeGitHubWorktreeBaseArgs
-  ): Promise<GitHubPrStartPoint | { error: string }> {
-    return resolveRuntimeGitHubWorktreeBase(args, {
-      store: this.store ? this.requireStore() : null,
-      resolveRepo: (selector) => this.resolveRepoSelector(selector)
-    })
-  }
-
-  async resolveManagedMrBase(
-    args: RuntimeGitLabWorktreeBaseArgs
-  ): Promise<
-    { baseBranch: string; compareBaseRef?: string; pushTarget?: GitPushTarget } | { error: string }
-  > {
-    return resolveRuntimeGitLabWorktreeBase(args, {
-      store: this.store ? this.requireStore() : null,
-      resolveRepo: (selector) => this.resolveRepoSelector(selector)
     })
   }
 }

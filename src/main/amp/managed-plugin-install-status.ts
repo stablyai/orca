@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import type { AgentHookInstallStatus } from '../../shared/agent-hook-types'
+import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
+import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { AMP_PLUGIN_FILE, AMP_PLUGIN_MARKER } from './agent-status-plugin-source'
 
 export type PluginFileState =
@@ -12,7 +13,11 @@ export type PluginFileState =
   | { kind: 'error'; detail: string }
 
 export function getPluginPath(): string {
-  return join(homedir(), '.config', 'amp', 'plugins', AMP_PLUGIN_FILE)
+  const configHome = resolveAbsoluteDirOverride(
+    process.env.XDG_CONFIG_HOME,
+    join(homedir(), '.config')
+  )
+  return join(configHome, 'amp', 'plugins', AMP_PLUGIN_FILE)
 }
 
 export function getRemotePluginPath(remoteHome: string): string {

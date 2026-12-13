@@ -7,10 +7,16 @@ import type { WindowsProcessRow } from './windows-process-table'
 const WINDOWS_CIM_QUERY_TIMEOUT_MS = 3_000
 const WINDOWS_CIM_MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 
+const WITHHELD_COMMAND_LINE_IMAGE = 'lsass.exe'
+
 // CommandLine may contain CR/LF; JSON prevents arguments from masquerading as list-form row fields.
+// #25582: never select lsass's CommandLine; its row comes from a query without it.
 const POWERSHELL_PROCESS_QUERY =
-  '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ' +
-  'Get-CimInstance -ClassName Win32_Process -Property CommandLine,Name,ParentProcessId,ProcessId | ' +
+  '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; & { ' +
+  'Get-CimInstance -ClassName Win32_Process -Property CommandLine,Name,ParentProcessId,ProcessId ' +
+  `-Filter "Name <> '${WITHHELD_COMMAND_LINE_IMAGE}'"; ` +
+  'Get-CimInstance -ClassName Win32_Process -Property Name,ParentProcessId,ProcessId ' +
+  `-Filter "Name = '${WITHHELD_COMMAND_LINE_IMAGE}'" } | ` +
   'Select-Object CommandLine,Name,ParentProcessId,ProcessId | ' +
   'ConvertTo-Json -Compress'
 

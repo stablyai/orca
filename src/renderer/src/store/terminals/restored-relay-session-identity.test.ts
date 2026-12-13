@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
-import { buildWorkspaceSessionPayload } from '@/lib/workspace-session'
-import { getOrphanTerminalIds } from '../slices/terminal-orphan-helpers'
-import { createTestStore, makeTab, makeWorktree } from '../slices/store-test-helpers'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { buildWorkspaceSessionPayload } from '../../lib/workspace/persistence/workspace-session'
+import { getOrphanTerminalIds } from './retirement/terminal-orphan-cleanup'
+import { createTestStore } from '../testing/app-store-test-fixture'
+import { makeTab } from './testing/terminal-tab.test-fixture'
+import { makeWorktree } from '../slices/worktrees/worktree.test-fixture'
 
 const layoutOwner = vi.hoisted(() => ({ isMain: false }))
-vi.mock('../../../../shared/layout-owner-switch', () => ({
+vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
   get ORCA_LAYOUT_OWNER_IS_MAIN() {
     return layoutOwner.isMain
   }
@@ -18,6 +20,7 @@ const TAB_ID = 'tab-ssh'
 const RELAY_PTY_ID = 'ssh:target@@pty-42'
 
 function connectedSshState(status: 'connected' | 'disconnected') {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restored layout-owner e2e; the value is read from the app under test and the assertion that follows checks its shape.
   return new Map([
     [TARGET_ID, { targetId: TARGET_ID, status, error: null, reconnectAttempt: 0 }]
   ]) as never

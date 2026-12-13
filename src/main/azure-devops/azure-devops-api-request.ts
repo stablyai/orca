@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import type { AzureDevOpsRepoRef } from './repository-ref'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
+import { mainSessionFetch } from '../network/main-session-fetch'
 
 const REQUEST_TIMEOUT_MS = 5000
 // Newest first: older on-prem Servers reject newer versions with VssVersionOutOfRangeException.
@@ -71,6 +72,9 @@ type AzureDevOpsAuthConfig = {
 export type AzureDevOpsRequestOptions = {
   searchParams?: Record<string, string | number>
   timeoutMs?: number
+  onResponse?: (response: Response) => void
+  // Why: only a single-resource fetch may read 404 as absent; list 404s mean repo/access failure.
+  allowNotFound?: boolean
 }
 
 function envValue(name: string): string | null {
@@ -159,7 +163,7 @@ export async function requestAzureDevOpsJsonAtBase<T>(
 ): Promise<T | null> {
   const config = getAzureDevOpsAuthConfig()
   const doFetch = (url: URL): Promise<Response> =>
-    fetch(url, {
+    mainSessionFetch(url, {
       headers: {
         Accept: 'application/json',
         ...authHeaders(config)
@@ -171,10 +175,14 @@ export async function requestAzureDevOpsJsonAtBase<T>(
       const url = apiUrl(baseUrl, path, options.searchParams)
       const response = await doFetch(url)
       if (response.ok) {
+        options.onResponse?.(response)
         return (await response.json()) as T
       }
       const body = response.status === 400 ? await response.text().catch(() => '') : ''
       await cancelUnreadResponseBody(response)
+      if (response.status === 404 && options.allowNotFound) {
+        return null
+      }
       if (
         attempt >= AZURE_DEVOPS_MAX_REQUEST_ATTEMPTS ||
         !recordAzureDevOpsApiVersionRejection(url, response.status, body)

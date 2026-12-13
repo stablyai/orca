@@ -1,11 +1,20 @@
 // ELECTRON_RUN_AS_NODE entry: imports must stay transitively Electron-free.
-import { createPluginWorkerRuntime } from './plugin-host-runtime'
-import { registerPluginWorkerSourceHooks } from './plugin-worker-source-hooks'
+import { createPluginWorkerRuntime } from './child-runtime/plugin-host-runtime'
+import { registerPluginWorkerSourceHooks } from './child-runtime/plugin-worker-source-hooks'
 import { pluginWorkerFatal } from '../../../shared/plugins/workers/plugin-host-protocol'
-import type { PluginEnvelope } from '../../../shared/plugins/frames/plugin-protocol'
+import { pluginError, type PluginEnvelope } from '../../../shared/plugins/frames/plugin-protocol'
+
+const PARENT_GONE_ERROR = pluginError('unavailable', 'Orca is no longer running')
 
 function sendToParent(message: PluginEnvelope): void {
-  process.send?.(message)
+  // Why a callback: without one, a send to a dead parent (a closed channel, or EPIPE before IPC
+  // reports the disconnect) emits an uncaught 'error' that kills a deactivating worker.
+  process.send?.(message, (error) => {
+    if (error) {
+      // Fail host calls nobody will answer, so cleanup after an awaited `orca` call still runs.
+      runtime.failPendingHostCalls(PARENT_GONE_ERROR)
+    }
+  })
 }
 
 const runtime = createPluginWorkerRuntime({
@@ -32,7 +41,16 @@ function dieFatally(error: unknown): void {
 process.on('uncaughtException', dieFatally)
 process.on('unhandledRejection', dieFatally)
 
-// Parent death closes IPC; exit rather than retain an orphan worker.
+function ignoreParentGoneError(): void {}
+
+// Parent death closes the stdout/stderr pipes too, possibly before IPC reports it: a write there
+// must not kill a worker that is still deactivating.
+process.stdout.on('error', ignoreParentGoneError)
+process.stderr.on('error', ignoreParentGoneError)
+
+// Parent death closes IPC: fail calls it will never answer, let deactivate release plugin
+// resources within the shutdown grace, then exit rather than linger as an orphan.
 process.on('disconnect', () => {
-  process.exit(0)
+  runtime.failPendingHostCalls(PARENT_GONE_ERROR)
+  void runtime.shutdown()
 })
