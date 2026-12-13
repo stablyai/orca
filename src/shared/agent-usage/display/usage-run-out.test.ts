@@ -176,4 +176,34 @@ describe('estimateWindowRunOut', () => {
       }).kind
     ).toBe('lasts')
   })
+
+  it('treats exactly even usage and exactly 10% elapsed as the boundary despite float drift', () => {
+    const estimateFor = (usedPercent: number, minutesLeft: number) => {
+      const pool = computeAccountWindowPool(
+        [
+          {
+            id: 'a',
+            usedPercent,
+            windowMinutes: 300,
+            resetsAt: NOW + minutesLeft * MIN,
+            updatedAt: NOW
+          }
+        ],
+        'used',
+        NOW
+      )!
+      return estimateWindowRunOut({
+        memberCount: pool.count,
+        pooledUsedPercent: pool.pooledUsedPercent,
+        windowMinutes: 300,
+        meanElapsedShare: pool.meanElapsedShare,
+        soonestResetAt: pool.soonestResetAt,
+        now: NOW
+      }).kind
+    }
+    // 60 of 300 minutes passed and 20% used is exactly on pace.
+    expect(estimateFor(20, 240)).toBe('lasts')
+    // 30 of 300 minutes passed is exactly the 10% needed for an estimate.
+    expect(estimateFor(5, 270)).not.toBe('early')
+  })
 })
