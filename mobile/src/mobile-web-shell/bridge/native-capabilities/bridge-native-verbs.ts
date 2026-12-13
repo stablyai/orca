@@ -1,4 +1,4 @@
-import { liveActivityTrackParamsSchema } from '../../../live-activities/live-activity-track-contract'
+import { liveActivityTrackVerbSpec } from '../../../live-activities/live-activity-track-contract'
 import * as z from 'zod'
 import { isChatAttachmentStorePath } from '../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import {
@@ -206,10 +206,7 @@ export const linkOpenParamsSchema = z.strictObject({
 export const linkOpenResultSchema = z.strictObject({ opened: z.boolean() })
 
 export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNativeVerbSpec>> = {
-  'native.liveActivity.track': {
-    params: liveActivityTrackParamsSchema,
-    result: z.object({ tracked: z.boolean() }).strict()
-  },
+  'native.liveActivity.track': liveActivityTrackVerbSpec,
   'native.clipboard.write': {
     params: clipboardWriteParamsSchema,
     result: clipboardWriteResultSchema

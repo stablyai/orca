@@ -13,3 +13,8 @@ export const liveActivityTrackParamsSchema = z
   })
   .strict()
 export type LiveActivityTrackParams = z.infer<typeof liveActivityTrackParamsSchema>
+
+export const liveActivityTrackVerbSpec = {
+  params: liveActivityTrackParamsSchema,
+  result: z.object({ tracked: z.boolean() }).strict()
+}
