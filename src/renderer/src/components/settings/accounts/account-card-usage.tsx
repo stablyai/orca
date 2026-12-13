@@ -169,7 +169,7 @@ export function AccountUsageSummary({
   // Antigravity shows its Gemini pool and its Claude/GPT pool, as Claude and Codex show two windows.
   const scoped = limits.provider === 'antigravity' ? getTopScopedSection(limits, t) : null
   const windows =
-    limits.weekly && limits.session && limits.provider !== 'antigravity'
+    limits.weekly && limits.session && !scoped
       ? [
           { window: limits.weekly, label: '' },
           { window: limits.session, label: '' }
@@ -180,7 +180,7 @@ export function AccountUsageSummary({
   return (
     <span
       className={cn(
-        'inline-flex w-48 max-w-full min-w-0 flex-col gap-1 text-xs tabular-nums @max-[340px]/providers:w-full',
+        'inline-grid w-48 max-w-full min-w-0 grid-cols-[minmax(2.75rem,auto)_minmax(1rem,1fr)_minmax(4rem,auto)] gap-x-1.5 gap-y-1 text-xs tabular-nums @max-[340px]/providers:w-full',
         refreshing && 'motion-safe:animate-pulse'
       )}
     >
@@ -219,11 +219,11 @@ function AccountLimit({
     limits.status === 'error' || !Number.isFinite(usedPercent) || (elapsed && usedPercent > 0)
   const tone = getUsageHealthTone(usedPercent)
   const period =
-    section.window === limits.weekly && limits.provider !== 'antigravity'
+    section.window === limits.weekly
       ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
       : shortUsageLabel(limits, section, false, t)
   return (
-    <span className="grid min-w-0 grid-cols-[minmax(2.75rem,auto)_minmax(1rem,1fr)_minmax(4rem,auto)] items-center gap-1.5 text-left">
+    <span className="col-span-3 grid min-w-0 grid-cols-subgrid items-center text-left">
       <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{period}</span>
       {stale ? (
         <span className="col-span-2 text-right text-status-warning-foreground">

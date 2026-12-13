@@ -53,7 +53,7 @@ export function AntigravitySavedAccountCard({
   drifted: boolean
   selecting: boolean
   limits?: ProviderRateLimits
-  /** Why an account without a reading has none, as its host publishes it; null when it can't say. */
+  /** Why an inactive account has no reading, once its host has tried; nullish otherwise. */
   unreadStatus: InactiveAntigravityReadStatus | undefined | null
   paused?: boolean
   adc: boolean
@@ -146,7 +146,7 @@ export function AntigravitySavedAccountCard({
       usage={
         limits ? (
           <AccountCardUsage provider="antigravity" reading={limits} isRefreshing={false} t={t} />
-        ) : unreadStatus !== null ? (
+        ) : !active && unreadStatus != null ? (
           <AntigravityUnreadUsage status={unreadStatus} />
         ) : undefined
       }
