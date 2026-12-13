@@ -1,3 +1,4 @@
+import { appStoreActions } from '@/store/actions'
 import { SettingsGroupHeader } from '@/components/settings/section-layout/SettingsGroup'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -9,7 +10,7 @@ import { ORCA_CLOUD_IDLE_SLEEP_MINUTES } from '../../../../../shared/hosted-sand
 /** Orca Cloud: start waking a sleeping sandbox on intent (see cloud-predictive-wake.ts). */
 export function CloudPredictiveWakeSetting(): React.JSX.Element {
   const enabled = useAppStore((s) => s.settings?.orcaCloudPredictiveWake !== false)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   // The control plane reports the idle window with each workspace status; the shared constant
   // is only the fallback before any status has arrived.
   const reported = useCloudWorkspace(

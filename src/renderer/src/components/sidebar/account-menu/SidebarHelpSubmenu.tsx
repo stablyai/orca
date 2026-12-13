@@ -1,3 +1,4 @@
+import { appStoreActions } from '@/store/actions'
 import React from 'react'
 import {
   BookOpen,
@@ -102,9 +103,9 @@ export function SidebarHelpSubmenu({
   onRestart: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const openModal = useAppStore((s) => s.openModal)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const openModal = appStoreActions.openModal
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const updateStatus = useAppStore((s) => s.updateStatus)
   const lastShowOnboardingAtRef = React.useRef(0)
   const updateCheckModifiersRef = React.useRef(NO_UPDATE_CHECK_MODIFIERS)

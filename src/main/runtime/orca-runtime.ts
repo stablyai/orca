@@ -348,9 +348,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     this.store?.getRemoteLayoutSnapshots?.(environmentIds) ?? {}
 
   /** The agent a terminal runs and its worktree, from host records (never from request params). */
-  getTerminalHandleAgent(handle: string): TerminalHandleAgent | null {
-    return terminalHandleAgent(this.handles.get(handle), (ptyId) => this.getPtyAgent(ptyId))
-  }
+  getTerminalHandleAgent = (handle: string): TerminalHandleAgent | null =>
+    terminalHandleAgent(this.handles.get(handle), (ptyId) => this.getPtyAgent(ptyId))
 
   /** Whether this host knows a worktree by id (a caller's hint is kept only when it does). */
   isKnownWorktree = async (id: string): Promise<boolean> =>

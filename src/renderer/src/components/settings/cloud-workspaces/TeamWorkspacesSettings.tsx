@@ -1,6 +1,7 @@
 // Settings › Workspaces: every cloud workspace on the team, for owners and admins to manage
 // (the listing comes back only here). Open, Sleep and Archive use the same flows as
 // the sidebar and "Open cloud workspace…"; an action the control plane would refuse is not shown.
+import { appStoreActions } from '@/store/actions'
 import { canManageActiveTeam } from '@/lib/orca-cloud/orca-cloud-team-role'
 import React, { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -52,7 +53,7 @@ export function TeamWorkspacesSettings({ orgId }: { orgId: string | null }): Rea
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const cloud = useAppStore((s) => s.orcaProfileAuthStatus?.cloud)
-  const signIn = useAppStore((s) => s.connectCurrentOrcaProfile)
+  const signIn = appStoreActions.connectCurrentOrcaProfile
   const account = useOrcaAccountKey()
   const selfId = cloud?.userId ?? null
   const [filters, setFilters] = useState(INITIAL_TEAM_WORKSPACE_FILTERS)

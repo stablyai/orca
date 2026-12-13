@@ -1,3 +1,4 @@
+import { appStoreActions } from '@/store/actions'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useState } from 'react'
 import { useAppStore } from '@/store'
@@ -26,7 +27,7 @@ export function useTeamMfaGate(options: { forceBlocked?: boolean } = {}): {
   pendingToast: { orgId: string; teamName: string; enforceAt: number; setupUrl: string } | null
 } {
   const cloud = useAppStore((state) => state.orcaProfileAuthStatus?.cloud)
-  const selectOrg = useAppStore((state) => state.selectOrcaProfileOrg)
+  const selectOrg = appStoreActions.selectOrcaProfileOrg
   const orgId = cloud?.activeOrgId ?? null
   const teamName = cloud?.activeOrgName ?? ''
   const { policy, checking, refresh } = useTeamMfaPolicy(orgId)

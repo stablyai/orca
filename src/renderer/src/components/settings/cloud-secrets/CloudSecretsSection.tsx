@@ -1,3 +1,4 @@
+import { appStoreActions } from '@/store/actions'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { InlineError } from '@/components/ui/inline-error'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -38,7 +39,7 @@ export function CloudSecretsSection({ orgId }: { orgId: string | null }): React.
   const [setupOpen, setSetupOpen] = useState(false)
   const [revision, setRevision] = useState(0)
   const repos = useAppStore((s) => s.repos)
-  const openModal = useAppStore((s) => s.openModal)
+  const openModal = appStoreActions.openModal
   const choices = useMemo(() => cloudSecretRepoChoices(repos), [repos])
 
   useEffect(() => {

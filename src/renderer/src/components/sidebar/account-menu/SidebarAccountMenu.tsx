@@ -1,3 +1,4 @@
+import { appStoreActions } from '@/store/actions'
 import React, { useState } from 'react'
 import { Settings, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
@@ -59,9 +60,9 @@ export function SidebarAccountMenu(): React.JSX.Element {
   const locale = useIntlLocale()
   const authStatus = useAppStore((s) => s.orcaProfileAuthStatus)
   const signingIn = useAppStore((s) => Boolean(s.orcaProfileSignInProgress))
-  const connectCurrentOrcaProfile = useAppStore((s) => s.connectCurrentOrcaProfile)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const connectCurrentOrcaProfile = appStoreActions.connectCurrentOrcaProfile
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const setupProgress = useSetupGuideProgress(true, false, false)
   const settingsShortcut = useOptionalShortcutLabel('app.settings')
   const registeredItems = useRegisteredAccountMenuItems()

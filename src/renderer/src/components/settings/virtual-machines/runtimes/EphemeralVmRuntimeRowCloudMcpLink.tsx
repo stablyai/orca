@@ -1,8 +1,8 @@
+import { appStoreActions } from '@/store/actions'
 import type React from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { EphemeralVmRuntimeRecord } from '../../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import { Button } from '../../../ui/button'
 
 /** A VM runtime row, plus (Orca Cloud) a link to MCP servers under a running cloud VM's row. */
@@ -14,7 +14,7 @@ export function EphemeralVmRuntimeRowCloudFrame({
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   // MCP sync lives in Settings › Orca Cloud › MCP servers; a running cloud VM links there.
   const showMcpLink =
     runtime.recipe?.provider === 'orca-cloud' &&

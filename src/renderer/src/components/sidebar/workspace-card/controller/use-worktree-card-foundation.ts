@@ -4,7 +4,7 @@ import { DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE } from '../../../../../../shared/ag
 import { getWorktreeCardDetails } from '../../../../../../shared/worktree/row-display/card-properties'
 import { getWorkspacePortsByWorktreeId } from '@/lib/workspace-ports/workspace-port-groups'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey, useAppStoreKeys3 } from '@/store/use-app-store-keys'
 import {
   EMPTY_WORKSPACE_PORTS,
   shouldBeginWorktreeRename,
@@ -177,22 +177,27 @@ export function useWorktreeCardFoundation({
     'remoteBranchConflictByWorktreeId',
     (map) => map[worktree.id]
   )
-  const workspacePorts = useAppStore((s) => {
-    const scan = s.workspacePortScan?.result
-    // A sleeping VM's ports died with it: none while asleep or waking, nor after the wake until a
-    // newer scan finds them again.
-    if (
-      !scan ||
-      vmWorkspacePortsAreStale({
-        runtime: s.ephemeralVmRuntimesByWorkspaceId?.[worktree.id],
-        waking: Boolean(s.wakingEphemeralVmWorkspaceIds?.[worktree.id]),
-        scannedAt: scan.scannedAt
-      })
-    ) {
-      return EMPTY_WORKSPACE_PORTS
+  const workspacePorts = useAppStoreKeys3(
+    'workspacePortScan',
+    'ephemeralVmRuntimesByWorkspaceId',
+    'wakingEphemeralVmWorkspaceIds',
+    (portScan, vmRuntimes, wakingVms) => {
+      const scan = portScan?.result
+      // A sleeping VM's ports died with it: none while asleep or waking, nor after the wake until a
+      // newer scan finds them again.
+      if (
+        !scan ||
+        vmWorkspacePortsAreStale({
+          runtime: vmRuntimes?.[worktree.id],
+          waking: Boolean(wakingVms?.[worktree.id]),
+          scannedAt: scan.scannedAt
+        })
+      ) {
+        return EMPTY_WORKSPACE_PORTS
+      }
+      return getWorkspacePortsByWorktreeId(scan).get(worktree.id) ?? EMPTY_WORKSPACE_PORTS
     }
-    return getWorkspacePortsByWorktreeId(scan).get(worktree.id) ?? EMPTY_WORKSPACE_PORTS
-  })
+  )
 
   const hostStatus = useWorktreeCardHostStatus({ worktree, repo, settings })
   // An Orca Cloud row (owned or paired) shows its cloud mark, not a host pill too.

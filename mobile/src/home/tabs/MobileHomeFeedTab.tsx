@@ -9,7 +9,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import type { CloudWorkspace } from '../../cloud/cloud-control-plane-client'
+import { useHomeCloudNavigation } from '../../cloud/use-home-cloud-wiring'
 import { cloudDeviceLabel } from '../../cloud/cloud-device-label'
 import { useCloudHostIds } from '../../cloud/use-cloud-host-ids'
 import { useCloudEnrollment } from '../../cloud/use-cloud-workspaces'
@@ -47,9 +47,6 @@ export function MobileHomeFeedTab(props: {
   onPairDesktop: () => void
   onPastePairingCode: (code: string) => void
   onOpenTasks: (hostId: string) => void
-  onOpenCloudWorkspace: (workspace: CloudWorkspace) => void
-  onNewCloudWorkspace: () => void
-  onManageCloudAccess: () => void
   onOpenSettings: () => void
   /** Feed is the shown tab. */
   active: boolean
@@ -61,6 +58,7 @@ export function MobileHomeFeedTab(props: {
   const [refreshing, setRefreshing] = useState(false)
   const animate = useFeedMotion(props.active)
   const tabTitle = useMobileHomeTabTitle()
+  const cloudNavigation = useHomeCloudNavigation()
   const title = t('home.tabs.feed', 'Feed')
   const enrollment = useCloudEnrollment()
   const cloudHostIds = useCloudHostIds(enrollment)
@@ -183,9 +181,9 @@ export function MobileHomeFeedTab(props: {
               enrollment={enrollment}
               enrollDesktop={enrollDesktop}
               deviceLabel={cloudDeviceLabel()}
-              onOpenWorkspace={props.onOpenCloudWorkspace}
-              onNewWorkspace={props.onNewCloudWorkspace}
-              onManageAccess={props.onManageCloudAccess}
+              onOpenWorkspace={cloudNavigation.onOpenCloudWorkspace}
+              onNewWorkspace={cloudNavigation.onNewCloudWorkspace}
+              onManageAccess={cloudNavigation.onManageCloudAccess}
             />
             <MobileHomeTasksSection
               connectedHosts={data.connectedHosts}

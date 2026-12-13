@@ -43,7 +43,7 @@ import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
-import { useConnectedDesktops, useHomeCloudNavigation } from '../cloud/use-home-cloud-wiring'
+import { useConnectedDesktops } from '../cloud/use-home-cloud-wiring'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeTabBar } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
@@ -216,7 +216,6 @@ export function MobileHomeScreen() {
     actionTarget != null && data.hostStates[actionTarget.id] === 'connected'
 
   const connectedDesktops = useConnectedDesktops(data.connectedHosts)
-  const cloudNavigation = useHomeCloudNavigation()
   const automationsHostConnected =
     automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
   const newWorkspace = () =>
@@ -258,7 +257,6 @@ export function MobileHomeScreen() {
                     onPairDesktop={pairDesktop}
                     onPastePairingCode={pastePairingCode}
                     onOpenTasks={openTasks}
-                    {...cloudNavigation}
                     onOpenSettings={openSettings}
                     active={id === tab}
                   />

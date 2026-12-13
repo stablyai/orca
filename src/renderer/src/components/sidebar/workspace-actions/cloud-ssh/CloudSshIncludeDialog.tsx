@@ -1,3 +1,4 @@
+import { appStoreActions } from '@/store/actions'
 import React, { useCallback, useEffect, useMemo } from 'react'
 import {
   Dialog,
@@ -47,7 +48,7 @@ function readStatus(value: unknown): CloudSshStatus | null {
 const CloudSshIncludeDialog = React.memo(function CloudSshIncludeDialog() {
   const t = useTranslate()
   const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const workspaceId = typeof modalData.workspaceId === 'string' ? modalData.workspaceId : null
   const editor = useMemo(() => readEditor(modalData.editor), [modalData.editor])
   const status = useMemo(() => readStatus(modalData.status), [modalData.status])

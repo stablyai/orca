@@ -1,5 +1,6 @@
 // "Open cloud workspace…": cloud workspaces this computer's sidebar doesn't show, as the same rows
 // (and ⋯ menu) the team list had. Open goes through openCloudWorkspace and closes the picker.
+import { appStoreActions } from '@/store/actions'
 import { canManageActiveTeam } from '@/lib/orca-cloud/orca-cloud-team-role'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { RefreshCw, Search } from 'lucide-react'
@@ -110,7 +111,7 @@ export function CloudWorkspacePicker({
 }): React.JSX.Element {
   const t = useTranslate()
   const cloud = useAppStore((s) => s.orcaProfileAuthStatus?.cloud)
-  const signIn = useAppStore((s) => s.connectCurrentOrcaProfile)
+  const signIn = appStoreActions.connectCurrentOrcaProfile
   const account = useOrcaAccountKey()
   const orgId = cloud?.activeOrgId
   const selfId = cloud?.userId ?? null
