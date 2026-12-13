@@ -107,6 +107,20 @@ function withoutCompanionTaskFolderWorktrees(rows: readonly Worktree[]): readonl
   return result
 }
 
+export function getStructurallyListedProjectWorktrees(
+  worktrees: readonly Worktree[],
+  opts: Pick<VisibleWorktreeOptions, 'repoMap' | 'botListedWorktreeIdentities'>
+): readonly Worktree[] {
+  return withoutCompanionTaskFolderWorktrees(
+    withoutBotListedWorktrees(
+      withoutUnlistedSessionWorkspaces(worktrees, (repoId) =>
+        getRepoRowsBehindMap(opts.repoMap, repoId)
+      ),
+      opts.botListedWorktreeIdentities
+    )
+  )
+}
+
 export function computeVisibleWorktrees(
   worktreesByRepo: Record<string, Worktree[]>,
   sortedKeys: readonly string[],
@@ -117,14 +131,7 @@ export function computeVisibleWorktrees(
     ? getWorktreeHostIdentity
     : (worktree: Worktree) => worktree.id
   return selectVisibleSidebarWorktrees({
-    rows: withoutCompanionTaskFolderWorktrees(
-      withoutBotListedWorktrees(
-        withoutUnlistedSessionWorkspaces(getIndexedAllWorktrees(worktreesByRepo), (repoId) =>
-          getRepoRowsBehindMap(opts.repoMap, repoId)
-        ),
-        opts.botListedWorktreeIdentities
-      )
-    ),
+    rows: getStructurallyListedProjectWorktrees(getIndexedAllWorktrees(worktreesByRepo), opts),
     ancestorByIdentity: getLineageAncestorIndex(worktreesByRepo),
     rankOf: (worktree) => rankByKey.get(keyOf(worktree)),
     filters: sidebarWorkspaceRowFilters(opts),

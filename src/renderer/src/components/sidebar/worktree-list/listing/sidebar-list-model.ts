@@ -44,7 +44,9 @@ export type SidebarListModelArgs = {
 
 export type SidebarListModel = {
   visibleWorktrees: Worktree[]
-  visibleScope: ReturnType<typeof useSidebarHostVisibleScope>
+  visibleScope: ReturnType<typeof useSidebarHostVisibleScope> & {
+    botListedWorktreeIdentities: ReadonlySet<string>
+  }
   externalWorktreeCards: ReturnType<typeof useSidebarExternalWorktreeCards>
   rowModel: ReturnType<typeof useSidebarSectionRows>
 }
