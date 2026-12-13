@@ -2154,6 +2154,15 @@
       "worktrees": {
         "defaultsTitle": "워크트리 기본값",
         "defaultsDesc": "새 워크트리의 기본 브랜치, 디렉터리 및 표시 여부입니다."
+      },
+      "search": {
+        "connector": "커넥터",
+        "secretsManager": "시크릿 관리자",
+        "variables": "변수",
+        "multiRepo": "다중 저장소",
+        "members": "구성원",
+        "repositories": "저장소",
+        "folders": "폴더"
       }
     },
     "projectGroup": {

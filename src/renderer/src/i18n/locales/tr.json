@@ -3137,6 +3137,15 @@
       "worktrees": {
         "defaultsTitle": "Worktree varsayılanları",
         "defaultsDesc": "Yeni worktree'ler için varsayılan branch, dizin ve görünürlük."
+      },
+      "search": {
+        "connector": "bağlayıcı",
+        "secretsManager": "gizli bilgi yöneticisi",
+        "variables": "değişkenler",
+        "multiRepo": "çoklu depo",
+        "members": "üyeler",
+        "repositories": "depolar",
+        "folders": "klasörler"
       }
     },
     "projectGroup": {

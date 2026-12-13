@@ -2154,6 +2154,15 @@
       "worktrees": {
         "defaultsTitle": "工作树默认值",
         "defaultsDesc": "新工作树的默认分支、目录和可见性。"
+      },
+      "search": {
+        "connector": "连接器",
+        "secretsManager": "密钥管理器",
+        "variables": "变量",
+        "multiRepo": "多仓库",
+        "members": "成员",
+        "repositories": "仓库",
+        "folders": "文件夹"
       }
     },
     "projectGroup": {

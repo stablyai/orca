@@ -88,9 +88,7 @@ function CommitFilesBody({
 
   if (state.status === 'error') {
     return (
-      <div className="py-1 pl-9 pr-3 text-[11px] text-destructive" title={state.error}>
-        {state.error}
-      </div>
+      <div className="py-1 pl-9 pr-3 text-[11px] text-destructive wrap-anywhere">{state.error}</div>
     )
   }
 
