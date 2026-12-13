@@ -288,3 +288,33 @@ it('keeps only the latest 128 undelivered machine notices', async () => {
   expect(announcements).toHaveLength(128)
   expect(announcements.map((r) => r.id)).not.toContain('0')
 })
+
+it('writes once per new empty-history installation and notifies only for visible rows', async () => {
+  const changed = vi.fn()
+  const write = vi.spyOn(storage, 'writeInbox')
+  const call = vi.fn().mockResolvedValue({ token: 'empty', receipts: [] })
+  const connectAll = async () => {
+    inbox = new DesktopReceiptInbox(file, changed, () => true)
+    for (const id of ['a', 'b', 'c']) {
+      await inbox.connect(id, host(call, id, id), 'empty')
+    }
+    await vi.advanceTimersByTimeAsync(1300)
+    await inbox.read()
+  }
+  await connectAll()
+  expect(call).toHaveBeenCalledTimes(3)
+  expect(write).toHaveBeenCalledTimes(3)
+  const saved = JSON.parse(await readFile(file, 'utf8')).machines
+  expect(saved.map((m: { aliases: string[] }) => m.aliases)).toEqual([['a'], ['b'], ['c']])
+  await connectAll()
+  expect(call).toHaveBeenCalledTimes(3)
+  expect(write).toHaveBeenCalledTimes(3)
+  await inbox.connect('a', undefined, undefined, true)
+  expect(write).toHaveBeenCalledTimes(4)
+  expect(changed).not.toHaveBeenCalled()
+  call.mockResolvedValue({ token: 'row', receipts: [row('r')] })
+  inbox.invalidate('b')
+  await vi.advanceTimersByTimeAsync(300)
+  await inbox.read()
+  expect(changed).toHaveBeenCalledTimes(1)
+})
