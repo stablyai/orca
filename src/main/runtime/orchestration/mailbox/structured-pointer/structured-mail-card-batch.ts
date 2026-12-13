@@ -19,10 +19,28 @@ function solo(message: MessageRow): boolean {
   return message.from_handle === BOT_ITEM_MAIL_SENDER || botItemMailImageBlocks(message).length > 0
 }
 
+/** Mail already offered whole is only pointed at: it folds with its own kind. */
+function offered(message: MessageRow): boolean {
+  return message.whole_offer_operation_id != null
+}
+
+/** What the batch's first card can carry: up to the first message that goes as its own card or is
+ *  of the other offered kind. */
+function firstFoldable(batch: readonly MessageRow[]): readonly MessageRow[] {
+  const head = batch[0]!
+  if (solo(head)) {
+    return [head]
+  }
+  const end = batch.findIndex(
+    (message, index) => index > 0 && (solo(message) || offered(message) !== offered(head))
+  )
+  return end === -1 ? batch : batch.slice(0, end)
+}
+
 /** A pass's selected mail, oldest first. Each card goes as soon as its first message is ready, as
  *  one card per message did; into a chat that card would start a turn in, it carries the following
- *  messages that are ready too. In `holdMode` (a working chat) every card carries the ready messages
- *  after it, as many as fit one card. A card the chat's queue took ends the batch for a mailbox that
+ *  messages that are ready too. In `holdMode` (a working chat) every card carries the messages after
+ *  it once their guidance is read, as many as fit one card. A card the chat's queue took ends the batch for a mailbox that
  *  folds while working: the rest stays unread until that card is handed over. */
 export async function admitStructuredMailBatch<TWaiter extends OrchestrationMessageWaiter>(
   base: StructuredMailCardAdmission<TWaiter>,
@@ -35,9 +53,16 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   idle: () => Promise<boolean>,
   /** Whether the chat still owns the mailbox: a takeover leaves the rest to the next pass. */
   owned: () => boolean,
-  { holdMode, attempted }: { holdMode: boolean; attempted: (message: MessageRow) => void }
+  /** The chat's state as the pass read it, for a batch it can change; false means `holdMode`. */
+  { idleNow, attempted }: { idleNow?: boolean; attempted: (message: MessageRow) => void }
 ): Promise<StructuredMailAdmitStep> {
-  const { ctx, ready, settled, stop } = startItemReads(base, db, batch)
+  const holdMode = idleNow === false
+  // A working chat's batch ends with its first card, queued: reads past what it can carry are wasted.
+  const { ctx, ready, settled, stop } = startItemReads(
+    base,
+    db,
+    holdMode ? firstFoldable(batch) : batch
+  )
   const admissionCache: StructuredMailAdmissionCache = { provenance: new Map() }
   const admit = (members: MessageRow[]) => {
     admissionCache.fitted = undefined
@@ -66,12 +91,19 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
       }
       // The first message's own guidance, as its own card would wait for it.
       await ctx.deps.reportItem?.(db, head)
-      // Into a chat this card would start a turn in, or a working chat; neither waits to fold.
+      // Into a chat this card would start a turn in, or a working chat.
       let fold =
         !solo(head) &&
         at + 1 < batch.length &&
-        (holdMode || (first && (await idle().catch(() => false))))
-      if (fold && !holdMode && isFyi(head)) {
+        (holdMode || (first && (idleNow ?? (await idle().catch(() => false)))))
+      if (fold && holdMode && head.type !== 'escalation') {
+        // Its card waits its turn anyway: it waits for the guidance of what may fold, never past an
+        // escalation, so each message is read once however many handovers it waits through.
+        const urgent = batch.findIndex(
+          (message, index) => index > at && message.type === 'escalation'
+        )
+        await settled(batch.slice(at + 1, urgent === -1 ? batch.length : urgent))
+      } else if (fold && !holdMode && isFyi(head)) {
         // Behind an FYI, wait for the guidance of what may fold: up to the first message that needs
         // action, and never past one that goes as its own card.
         const solos = batch.findIndex((message, index) => index > at && solo(message))
@@ -84,8 +116,6 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
         fold = await idle().catch(() => false)
       }
       let end = at + 1
-      // Mail already offered whole is only pointed at: it folds with its own kind.
-      const offered = (message: MessageRow) => message.whole_offer_operation_id != null
       while (
         fold &&
         end < batch.length &&

@@ -98,14 +98,16 @@ export class StructuredMailBurstWait {
     db: OrchestrationDb,
     mailboxHandle: string,
     sessionId: string,
-    batch: readonly CoalesceFields[]
+    batch: readonly CoalesceFields[],
+    /** The chat's state as the pass just read it, if it did. */
+    idle?: boolean
   ): Promise<boolean> {
     if (this.waiting.has(mailboxHandle) || !coalescesBeforeIdleStart(mailboxHandle, batch)) {
       this.end(mailboxHandle)
       return false
     }
     // The chat first: a working chat never waits, so it never pays for the scan.
-    if ((await this.deps.idle(sessionId).catch(() => false)) !== true) {
+    if ((idle ?? (await this.deps.idle(sessionId).catch(() => false))) !== true) {
       return false
     }
     const scan = scanUnread(db, mailboxHandle, 0)

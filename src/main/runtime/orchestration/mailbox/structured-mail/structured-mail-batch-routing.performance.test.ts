@@ -276,7 +276,7 @@ describe('folded mail conversation-routing performance contract', () => {
         senderSnapshot,
         async () => true,
         () => true,
-        { holdMode: false, attempted: () => undefined }
+        { attempted: () => undefined }
       )
 
       expect(step).toBe('next')

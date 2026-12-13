@@ -240,7 +240,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                   )
               })
             )
-          : { outstanding: new Set<string>(), resend: [], released: false }
+          : // Not settled this pass: what is still in the chat is unknown here.
+            { outstanding: undefined, resend: [], released: false }
       if (released) {
         // Mail handed back is undelivered again, possibly older than the wait has read past.
         this.burst.end(mailboxHandle)
@@ -280,11 +281,11 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         reservedTypes: currentReservedTypes,
         sessionId: selectedFor,
         offerable: (message) =>
-          !outstanding.has(message.id) && !offered.has(`${message.id}:${selectedFor}`)
+          !outstanding?.has(message.id) && !offered.has(`${message.id}:${selectedFor}`)
       }
       // A working chat holds later mail behind the mailbox's waiting card (an escalation goes past
       // it at once); an idle one may hold an FYI burst a moment.
-      const hold = await this.hold.check(target, selection, offered, senderSnapshot)
+      const hold = await this.hold.check(target, selection, offered, senderSnapshot, outstanding)
       if (hold.held || (await this.burst.holding(db, mailboxHandle, selectedFor))) {
         this.parkIfStillOwned(mailboxHandle, selectedFor, currentReservedTypes)
         return
@@ -304,7 +305,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         }
         return
       }
-      if (await this.burst.waits(db, mailboxHandle, target.sessionId, batch)) {
+      const idle = await this.hold.idleNow(mailboxHandle, selectedFor, batch.length, hold.idle)
+      if (await this.burst.waits(db, mailboxHandle, target.sessionId, batch, idle)) {
         // Its timer redrives this mailbox, as does the chat starting a turn or mail that needs action.
         this.parkIfStillOwned(mailboxHandle, target.sessionId, currentReservedTypes)
         return
@@ -316,7 +318,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       }
       // Parked first, so a send that throws is retried on this session's next journal edge.
       this.parking.park(mailboxHandle, selectedFor, currentReservedTypes)
-      const holdMode = await this.hold.holdMode(mailboxHandle, selectedFor, hold.idle)
       const step = await admitStructuredMailBatch(
         this.admission,
         db,
@@ -327,7 +328,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         async () => (await this.deps.host.idle?.(selectedFor)) === true,
         () => this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId === selectedFor,
         // Only what a card carried is offered: the rest stays unread for the next pass.
-        { holdMode, attempted: ({ id }) => offered.add(`${id}:${selectedFor}`) }
+        { idleNow: idle, attempted: ({ id }) => offered.add(`${id}:${selectedFor}`) }
       )
       if (step === 'park') {
         // An edge during the send may have taken the entry; the refusal still waits for the next one.

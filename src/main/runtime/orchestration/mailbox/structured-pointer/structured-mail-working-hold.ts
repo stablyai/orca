@@ -44,13 +44,13 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
     this.coldProbed.delete(mailboxHandle)
   }
 
-  /** Before the parking forgets the session, while it still names the session's mailboxes. */
+  /** Before the parking forgets the session, while it still names the session's mailboxes: a card
+   *  is queued only with its mailbox parked, and an entry for a mailbox since moved is dropped at
+   *  its next check. */
   forgetSession(sessionId: string): void {
     for (const [mailboxHandle] of this.parking.parkedFor(sessionId)) {
       this.coldProbed.delete(mailboxHandle)
-    }
-    for (const [mailboxHandle, card] of this.ordinaryCard) {
-      if (card.sessionId === sessionId) {
+      if (this.ordinaryCard.get(mailboxHandle)?.sessionId === sessionId) {
         this.ordinaryCard.delete(mailboxHandle)
       }
     }
@@ -61,10 +61,12 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
     target: StructuredPointerTarget,
     selection: Selection,
     offered: Set<string>,
-    senderSnapshot: SenderSnapshotResolver
+    senderSnapshot: SenderSnapshotResolver,
+    /** What this pass's settlement left in the chat; undefined when it did not settle. */
+    outstanding: ReadonlySet<string> | undefined
   ): Promise<{ held: boolean; idle?: boolean }> {
     const { mailboxHandle, sessionId, db } = selection
-    await this.seed(selection)
+    await this.seed(selection, outstanding)
     const card = this.ordinaryCard.get(mailboxHandle)
     if (!card) {
       return { held: false }
@@ -98,9 +100,15 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
     return { held: false, idle }
   }
 
-  /** A working chat folds every card it is sent, for a mailbox that folds while working. */
-  async holdMode(mailboxHandle: string, sessionId: string, idle?: boolean): Promise<boolean> {
-    return foldsWhileWorking(mailboxHandle) && !(idle ?? (await this.idle(sessionId)))
+  /** The chat's state for a batch, read once: `check`'s read, or none for a lone message or a
+   *  mailbox that never folds while working, where it cannot change the card. */
+  async idleNow(
+    mailboxHandle: string,
+    sessionId: string,
+    size: number,
+    idle: boolean | undefined
+  ): Promise<boolean | undefined> {
+    return idle ?? (size > 1 && foldsWhileWorking(mailboxHandle) ? this.idle(sessionId) : undefined)
   }
 
   private async idle(sessionId: string): Promise<boolean> {
@@ -108,7 +116,7 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
   }
 
   /** Once per mailbox after a restart: find its ordinary card still waiting in the chat. */
-  private async seed(selection: Selection): Promise<void> {
+  private async seed(selection: Selection, outstanding: ReadonlySet<string> | undefined) {
     const { db, mailboxHandle, sessionId, reservedTypes } = selection
     if (
       !foldsWhileWorking(mailboxHandle) ||
@@ -118,7 +126,8 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
       return
     }
     this.coldProbed.add(mailboxHandle)
-    if (!mailCustody.hasStructuredMailSends(db, mailboxHandle)) {
+    // Settled just now with nothing left in the chat: no card waits from before.
+    if (outstanding?.size === 0 || !mailCustody.hasStructuredMailSends(db, mailboxHandle)) {
       return
     }
     // Watched first, so a handover during the probe still redrives the mailbox.

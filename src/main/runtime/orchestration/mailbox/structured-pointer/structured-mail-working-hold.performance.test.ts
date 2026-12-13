@@ -6,6 +6,7 @@ import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 
 const SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
@@ -16,11 +17,18 @@ describe('working-chat mail hold performance contract', () => {
   // Operation id -> whether the card still waits in the chat's queue.
   let cards: Map<string, boolean>
   let delivery: OrchestrationStructuredMailboxPointerDelivery<never>
+  // Report-item reads by message id; when slow, each finishes a turn after the one before it.
+  let reads: Map<string, number>
+  let slowReads: boolean
+  let idleReads: number
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     db = new OrchestrationDb(':memory:')
     cards = new Map()
+    reads = new Map()
+    slowReads = false
+    idleReads = 0
     delivery = new OrchestrationStructuredMailboxPointerDelivery({
       getDb: () => db,
       getMessageWaiters: () => undefined,
@@ -30,6 +38,14 @@ describe('working-chat mail hold performance contract', () => {
       unresolvedCustody: () => 'elsewhere',
       getCliCommand: () => 'orca',
       senderSnapshot: () => ({ name: 'peer', agent: null }),
+      reportItem: async (_db, message) => {
+        const turns = slowReads ? reads.size : 0
+        reads.set(message.id, (reads.get(message.id) ?? 0) + 1)
+        for (let turn = 0; turn < turns; turn++) {
+          await new Promise<void>((resolve) => setImmediate(resolve))
+        }
+        return null
+      },
       host: {
         send: async (input) => {
           cards.set(input.operationId, true)
@@ -48,7 +64,10 @@ describe('working-chat mail hold performance contract', () => {
         wakeQueue: () => undefined,
         withdraw: async () => ({ kind: 'accepted' }),
         waitingCard: async (_sessionId, operationId) => cards.get(operationId) === true,
-        idle: async () => false,
+        idle: async () => {
+          idleReads++
+          return false
+        },
         currentFence: () => 1,
         watchJournal: () => () => undefined
       }
@@ -80,14 +99,16 @@ describe('working-chat mail hold performance contract', () => {
     send('first')
     delivery.deliverForHandle(MAILBOX)
     await drain()
-    const reads = vi.spyOn(db, 'getUndeliveredUnreadMessages')
+    // The chat read once for the burst wait (a lone message has no mode to choose), once to hold.
+    expect(idleReads).toBe(2)
+    const inboxReads = vi.spyOn(db, 'getUndeliveredUnreadMessages')
     const lookups = vi.spyOn(db, 'getBotRequest')
     for (let index = 0; index < 500; index++) {
       send(`r${index}`)
       delivery.deliverForHandle(MAILBOX)
       await drain()
     }
-    expect(reads.mock.calls.filter(([, types]) => types === undefined)).toHaveLength(0)
+    expect(inboxReads.mock.calls.filter(([, types]) => types === undefined)).toHaveLength(0)
     expect(lookups).not.toHaveBeenCalled()
     expect(cards.size).toBe(1)
     for (let edge = 0; edge < 10; edge++) {
@@ -114,5 +135,29 @@ describe('working-chat mail hold performance contract', () => {
     await handOver()
     expect(lookups).toHaveBeenCalledTimes(100)
     expect(cards.size).toBe(3)
+  })
+
+  it('guidance read late is read once per message, and what waited behind a solo card folds', async () => {
+    slowReads = true
+    const item = db.insertMessage({
+      from: BOT_ITEM_MAIL_SENDER,
+      to: MAILBOX,
+      subject: 'item changed',
+      orcaAuthored: 'item-mail'
+    }).id
+    const later = [send('a'), send('b'), send('c')]
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    // The item's own card, queued: nothing behind it is read until it is handed over.
+    expect(cards.size).toBe(1)
+    expect([...reads.keys()]).toEqual([item])
+    await handOver()
+    expect(cards.size).toBe(2)
+    expect(later.map((id) => db.getMessageById(id)?.delivered_at != null)).toEqual([
+      true,
+      true,
+      true
+    ])
+    expect([...reads.values()]).toEqual([1, 1, 1, 1])
   })
 })
