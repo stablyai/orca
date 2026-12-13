@@ -35096,5 +35096,14 @@
     "claudeUnrenderableContent": "Claude sent content Orca cannot display yet",
     "commandNotStarted": "The command has not started yet.",
     "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it."
+  },
+  "ports": {
+    "relayedForwards": {
+      "thisComputer": "The computer this WSL host runs on",
+      "machineOffline": "{{machine}} is offline. These forwards work again once it reconnects.",
+      "hostStopped": "{{host}} is stopped. Start it on {{machine}} to use these forwards.",
+      "hostAsleep": "{{host}} is asleep. These forwards work again once it's woken: open a terminal on it to wake it.",
+      "hostNeedsUpdate": "{{host}} needs an update on {{machine}} before these forwards work."
+    }
   }
 }
