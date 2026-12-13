@@ -138,6 +138,8 @@ test('relay resume waits for authoritative confirmation after the outer and pinn
   assert.equal(peer.contexts[0].transport, 'relay')
   assert.equal(peer.contexts[0].hostId, 'abcdefghijklmnop')
   assert.equal(peer.sent[3].method, 'pairing.getEndpoints')
+  // The request alone does not settle the connect: it is still pending until the confirmation arrives.
+  assert.equal(connected, false)
   peer.confirm()
   await connecting
   assert.equal(peer.client.getResumeConfirmation().currentVersion, 3)
@@ -232,6 +234,7 @@ test('a failed director lookup allows the next relay dial to use the saved cell'
   )
   class RelayDirectorRefusedError extends Error {}
   let cellRedirected = false
+  const dials = []
   class Client {
     setFflate() {}
     setLogSink() {}
@@ -243,10 +246,11 @@ test('a failed director lookup allows the next relay dial to use the saved cell'
       if (!this.relay) {
         throw new Error('Direct connection unavailable')
       }
+      dials.push('cell')
       if (!cellRedirected) {
         cellRedirected = true
         this.closeCode = 4409
-        throw new Error('Cell requested a new assignment')
+        throw new Error('Cell asked for a new assignment')
       }
     }
     getRelayCloseCode() {
@@ -271,6 +275,7 @@ test('a failed director lookup allows the next relay dial to use the saved cell'
     RelayHostReachability,
     RelayDirectorRefusedError,
     resolveRelayEndpoint: async () => {
+      dials.push('director')
       throw new RelayDirectorRefusedError()
     },
     directPath: () => 'lan',
@@ -304,6 +309,8 @@ test('a failed director lookup allows the next relay dial to use the saved cell'
   await new Promise(setImmediate)
   assert.equal(session.getPhase(), 'connected')
   assert.equal(session.getActivePath(), 'relay')
+  // The 4409 went to the director before the second dial, which then used the saved cell.
+  assert.deepEqual(dials, ['cell', 'director', 'cell'])
 })
 
 test('relay pairing authenticates the invite before any desktop credentials are sent', async () => {
