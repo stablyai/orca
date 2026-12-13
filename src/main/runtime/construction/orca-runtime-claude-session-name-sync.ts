@@ -3,10 +3,52 @@ import type { ClaudeTerminalEvidence } from '../../../shared/agent-hook-listener
 import { readTerminalComposerTypedText } from '../../../shared/terminal/input/terminal-composer-draft'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { HeadlessEmulator } from '../../daemon/emulation/headless-emulator'
+import type { PtyProviderBufferSnapshot } from '../../providers/pty/provider-contract'
 import type { AgentStatusStoreView } from '../sidebar-inputs/workspace-facts/workspace-activity-facts-producer'
 import { VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from '../terminal/output/provider-snapshot-budget'
 import { OrcaRuntimeWithAgentQuestions } from './orca-runtime-agent-questions'
 import { createRuntimeClaudeSessionNameSync } from './runtime-claude-session-name-sync'
+
+export type ProviderSnapshotComposerDeps = {
+  getLifecycleGeneration: () => number
+  getOutputSequence: () => number
+  serializeBuffer: () => Promise<PtyProviderBufferSnapshot | null>
+}
+
+export async function readComposerTypedTextFromProviderSnapshot(
+  deps: ProviderSnapshotComposerDeps
+): Promise<string | null> {
+  const generation = deps.getLifecycleGeneration()
+  const snapshot = await deps.serializeBuffer()
+  if (
+    !snapshot ||
+    snapshot.data.length === 0 ||
+    // Require proven-closed DEC 2026 state; older daemons omit it and replay never reasserts it.
+    snapshot.synchronizedOutput !== false ||
+    deps.getLifecycleGeneration() !== generation ||
+    deps.getOutputSequence() > snapshot.seq
+  ) {
+    return null
+  }
+  const emulator = new HeadlessEmulator({
+    cols: snapshot.cols,
+    rows: snapshot.rows,
+    scrollback: 0
+  })
+  try {
+    await emulator.write(`\x1b[2J\x1b[3J\x1b[H${snapshot.data}`)
+    if (
+      deps.getLifecycleGeneration() !== generation ||
+      deps.getOutputSequence() > snapshot.seq ||
+      emulator.isSynchronizedOutput
+    ) {
+      return null
+    }
+    return readTerminalComposerTypedText(emulator.getCursorLineContext())
+  } finally {
+    emulator.dispose()
+  }
+}
 
 export abstract class OrcaRuntimeWithClaudeSessionNameSync extends OrcaRuntimeWithAgentQuestions {
   private readonly claudeSessionNames = createRuntimeClaudeSessionNameSync(
@@ -114,52 +156,15 @@ export abstract class OrcaRuntimeWithClaudeSessionNameSync extends OrcaRuntimeWi
     if (this.headlessHydrationState.get(ptyId) === 'pending') {
       return null
     }
-    const generation = this.getPtyLifecycleGeneration(ptyId)
-    const snapshot = await this.serializeProviderTerminalBuffer(
-      ptyId,
-      { scrollbackRows: 0 },
-      { timeoutMs: VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS }
-    )
-    if (
-      !snapshot ||
-      snapshot.data.length === 0 ||
-      snapshot.synchronizedOutput === true ||
-      this.getPtyLifecycleGeneration(ptyId) !== generation ||
-      this.getPtyOutputSequence(ptyId) > snapshot.seq
-    ) {
-      return null
-    }
-    if (snapshot.synchronizedOutput === undefined) {
-      // Older daemons omit `modes.synchronizedOutput`; check live stream latch if a partial mirror exists.
-      const partial = this.headlessTerminals.get(ptyId)
-      if (partial) {
-        await partial.writeChain
-        if (
-          this.getPtyLifecycleGeneration(ptyId) !== generation ||
-          this.getPtyOutputSequence(ptyId) > snapshot.seq ||
-          partial.emulator.isSynchronizedOutput
-        ) {
-          return null
-        }
-      }
-    }
-    const emulator = new HeadlessEmulator({
-      cols: snapshot.cols,
-      rows: snapshot.rows,
-      scrollback: 0
+    return readComposerTypedTextFromProviderSnapshot({
+      getLifecycleGeneration: () => this.getPtyLifecycleGeneration(ptyId),
+      getOutputSequence: () => this.getPtyOutputSequence(ptyId),
+      serializeBuffer: () =>
+        this.serializeProviderTerminalBuffer(
+          ptyId,
+          { scrollbackRows: 0 },
+          { timeoutMs: VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS }
+        )
     })
-    try {
-      await emulator.write(`\x1b[2J\x1b[3J\x1b[H${snapshot.data}`)
-      if (
-        this.getPtyLifecycleGeneration(ptyId) !== generation ||
-        this.getPtyOutputSequence(ptyId) > snapshot.seq ||
-        emulator.isSynchronizedOutput
-      ) {
-        return null
-      }
-      return readTerminalComposerTypedText(emulator.getCursorLineContext())
-    } finally {
-      emulator.dispose()
-    }
   }
 }

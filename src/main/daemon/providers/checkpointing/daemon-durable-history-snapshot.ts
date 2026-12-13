@@ -10,7 +10,10 @@ import {
 } from '../../history/restoration/durable-history-replay-emulator'
 import { isValidTerminalHistorySize } from '../../history/restoration/terminal-history-dimensions'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
-import { replayTerminalSnapshot } from '../../history/restoration/terminal-checkpoint-serializer'
+import {
+  preserveSynchronizedOutputMode,
+  replayTerminalSnapshot
+} from '../../history/restoration/terminal-checkpoint-serializer'
 import { RESET_GRAPHIC_RENDITION } from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import type {
   ColdRestoreInfo,
@@ -202,6 +205,7 @@ function diskCheckpointWithLiveIdentity(
   } = info
   return {
     ...disk,
+    modes: preserveSynchronizedOutputMode(disk.modes, live.modes),
     ...(live.lastTitle ? { lastTitle: live.lastTitle } : {}),
     // Normal-screen snapshotAnsi already includes scrollback.
     scrollbackAnsi: info.modes.alternateScreen ? info.scrollbackAnsi : '',
@@ -219,8 +223,10 @@ export async function boundSnapshot(
 ): Promise<TerminalSnapshot> {
   const emulator = await replayTerminalSnapshot(snapshot, { scrollbackRows })
   try {
+    const bounded = emulator.getSnapshot()
     return {
-      ...emulator.getSnapshot(),
+      ...bounded,
+      modes: preserveSynchronizedOutputMode(bounded.modes, snapshot.modes),
       ...(snapshot.terminalOwner ? { terminalOwner: snapshot.terminalOwner } : {}),
       ...(snapshot.outputSequence !== undefined ? { outputSequence: snapshot.outputSequence } : {})
     }

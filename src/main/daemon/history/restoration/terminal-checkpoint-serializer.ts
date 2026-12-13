@@ -1,5 +1,6 @@
 import { clampToSafeSplitIndex } from '../../transport/framing/daemon-stream-data-split'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
+import type { TerminalModes } from '../../protocol/terminal-modes'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import { ColdRestoreReplayWriter } from './cold-restore-replay-writer'
 import { HeadlessEmulator } from '../../emulation/headless-emulator'
@@ -215,6 +216,17 @@ export async function replayTerminalSnapshot(
   }
 }
 
+/** Preserve source DEC 2026 state (including absence); replay never reasserts it. */
+export function preserveSynchronizedOutputMode(
+  modes: TerminalModes,
+  sourceModes: TerminalModes
+): TerminalModes {
+  const { synchronizedOutput: _replayed, ...rest } = modes
+  return typeof sourceModes.synchronizedOutput === 'boolean'
+    ? { ...rest, synchronizedOutput: sourceModes.synchronizedOutput }
+    : rest
+}
+
 export async function serializeTerminalCheckpointWithinLimit(
   snapshot: TerminalSnapshot,
   metadata: CheckpointMetadata,
@@ -227,9 +239,17 @@ export async function serializeTerminalCheckpointWithinLimit(
 
   const emulator = await replayTerminalSnapshot(snapshot)
   try {
-    // Trimming history must preserve ownership at the original checkpoint boundary.
+    // Trimming history must preserve ownership and DEC 2026 state at the original checkpoint boundary.
     const ownership = snapshot.terminalOwner ? { terminalOwner: snapshot.terminalOwner } : {}
-    const visibleOnly = { ...emulator.getSnapshot({ scrollbackRows: 0 }), ...ownership }
+    const trimmedSnapshot = (scrollbackRows: number): TerminalSnapshot => {
+      const replayed = emulator.getSnapshot({ scrollbackRows })
+      return {
+        ...replayed,
+        modes: preserveSynchronizedOutputMode(replayed.modes, snapshot.modes),
+        ...ownership
+      }
+    }
+    const visibleOnly = trimmedSnapshot(0)
     let bestJson = stringifyWithinLimit(checkpointFile(visibleOnly, metadata), maxBytes)
     if (bestJson === null) {
       throw new Error('Terminal checkpoint metadata exceeds byte limit')
@@ -239,7 +259,7 @@ export async function serializeTerminalCheckpointWithinLimit(
     let high = visibleOnly.scrollbackLines
     while (low <= high) {
       const rows = low + Math.floor((high - low) / 2)
-      const candidate = { ...emulator.getSnapshot({ scrollbackRows: rows }), ...ownership }
+      const candidate = trimmedSnapshot(rows)
       const candidateJson = stringifyWithinLimit(checkpointFile(candidate, metadata), maxBytes)
       if (candidateJson === null) {
         high = rows - 1

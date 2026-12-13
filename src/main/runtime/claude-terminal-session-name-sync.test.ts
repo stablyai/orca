@@ -4,6 +4,8 @@ import {
   type ClaudeTerminalSessionNameSyncDeps
 } from './claude-terminal-session-name-sync'
 import { HeadlessEmulator } from '../daemon/emulation/headless-emulator'
+import type { PtyProviderBufferSnapshot } from '../providers/pty/provider-contract'
+import { readComposerTypedTextFromProviderSnapshot } from './construction/orca-runtime-claude-session-name-sync'
 import {
   claudeTitleShowsName,
   latestClaudeCustomTitle,
@@ -483,6 +485,83 @@ describe('ClaudeTerminalSessionNameSync', () => {
     } finally {
       emulator.dispose()
     }
+  })
+
+  it('requires proven-closed DEC 2026 state on provider-snapshot composer fallback reads', async () => {
+    const rule = '─'.repeat(80)
+    const capture = async (screen: string): Promise<string> => {
+      const emulator = new HeadlessEmulator({ cols: 80, rows: 10, scrollback: 0 })
+      try {
+        await emulator.write(screen)
+        return emulator.getSnapshot({ scrollbackRows: 0 }).snapshotAnsi
+      } finally {
+        emulator.dispose()
+      }
+    }
+    const emptyOpenFrame = await capture(
+      `\x1b[?2026h\x1b[2J\x1b[H${rule}\r\n❯ \r\n${rule}\x1b[2;3H`
+    )
+    const draftScreen = await capture(`\x1b[2J\x1b[H${rule}\r\n❯ wip draft\r\n${rule}\x1b[2;12H`)
+    const snapshot = (data: string, synchronizedOutput?: boolean): PtyProviderBufferSnapshot => ({
+      data,
+      cols: 80,
+      rows: 10,
+      seq: 7,
+      source: 'headless',
+      ...(synchronizedOutput !== undefined ? { synchronizedOutput } : {})
+    })
+
+    // Open frame and omitted (older-daemon) frame state must fail closed even on an empty screen.
+    expect(
+      await readComposerTypedTextFromProviderSnapshot({
+        getLifecycleGeneration: () => 1,
+        getOutputSequence: () => 7,
+        serializeBuffer: async () => snapshot(emptyOpenFrame, true)
+      })
+    ).toBeNull()
+    expect(
+      await readComposerTypedTextFromProviderSnapshot({
+        getLifecycleGeneration: () => 1,
+        getOutputSequence: () => 7,
+        serializeBuffer: async () => snapshot(emptyOpenFrame)
+      })
+    ).toBeNull()
+
+    // Proven-closed snapshots decode both empty and non-empty composers at the matching seq.
+    expect(
+      await readComposerTypedTextFromProviderSnapshot({
+        getLifecycleGeneration: () => 1,
+        getOutputSequence: () => 7,
+        serializeBuffer: async () => snapshot(emptyOpenFrame, false)
+      })
+    ).toBe('')
+    expect(
+      await readComposerTypedTextFromProviderSnapshot({
+        getLifecycleGeneration: () => 1,
+        getOutputSequence: () => 7,
+        serializeBuffer: async () => snapshot(draftScreen, false)
+      })
+    ).toBe('wip draft')
+
+    // Advancing output seq or lifecycle generation invalidates the fallback read.
+    expect(
+      await readComposerTypedTextFromProviderSnapshot({
+        getLifecycleGeneration: () => 1,
+        getOutputSequence: () => 8,
+        serializeBuffer: async () => snapshot(emptyOpenFrame, false)
+      })
+    ).toBeNull()
+    let generation = 1
+    expect(
+      await readComposerTypedTextFromProviderSnapshot({
+        getLifecycleGeneration: () => generation,
+        getOutputSequence: () => 7,
+        serializeBuffer: async () => {
+          generation = 2
+          return snapshot(emptyOpenFrame, false)
+        }
+      })
+    ).toBeNull()
   })
 
   it('aborts queued and in-flight renames and clears cached agreement on resetAll (setting toggle)', async () => {
