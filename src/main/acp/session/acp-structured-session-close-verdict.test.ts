@@ -430,6 +430,9 @@ describe('ACP close wind-down vs person Stop turn verdicts', () => {
 
     await chat.rig.host.flushAllStreamedEvents({ trigger: 'update' })
     await chat.request(CANCEL)
+    expect(
+      chat.rig.store.getRecord(HOST_TEST_SESSION)?.lease.deathEvidence?.evictedIdle
+    ).toBeUndefined()
 
     // Reopen host against the same persisted SQLite journal, simulating launch after update.
     chat.rig.crashRestartHostProcess()
@@ -719,5 +722,59 @@ describe('ACP close wind-down vs person Stop turn verdicts', () => {
     expect(await chat.replyRows()).toMatchObject([
       { deliveryId: 'd-legacy', fill: { outcome: 'cancelled' } }
     ])
+  })
+
+  it("does not stamp evictedIdle when host.close(id, 'evict') interrupts an active Antigravity turn", async () => {
+    const chat = await openChat()
+    const sent = chat.sendMessage('Check repository status.')
+    expect(await sent.result).toMatchObject({ ok: true })
+    await chat.request(PROMPT)
+    await eventually(async () => {
+      expect(await chat.turns()).toMatchObject([{ state: 'running' }])
+    })
+
+    const agent = chat.agents[0]!
+    for (const [toolCallId, title] of [
+      ['call-1', 'Run git status'],
+      ['call-2', 'Read build log']
+    ] as const) {
+      agent.notify('session/update', {
+        sessionId: SESSION,
+        update: { sessionUpdate: 'tool_call', toolCallId, title, status: 'pending' }
+      })
+      agent.notify('session/update', {
+        sessionId: SESSION,
+        update: { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' }
+      })
+    }
+
+    await chat.rig.host.close(HOST_TEST_SESSION, 'evict')
+    await chat.request(CANCEL)
+
+    const [cutTurn] = await chat.turns()
+    expect(cutTurn).toMatchObject({ state: 'interrupted' })
+    expect(cutTurn!.outcome).toBeUndefined()
+    expect(verdictOf(cutTurn!)).toBe('interruption')
+    expect(chat.rig.store.getRecord(HOST_TEST_SESSION)?.lease.deathEvidence).toMatchObject({
+      kind: 'exit-observed'
+    })
+    expect(
+      chat.rig.store.getRecord(HOST_TEST_SESSION)?.lease.deathEvidence?.evictedIdle
+    ).toBeUndefined()
+  })
+
+  it('still stamps evictedIdle when releaseIdleSession stops an idle Antigravity session', async () => {
+    const chat = await openChat()
+    const sent = chat.sendMessage('Summarize the diff.')
+    expect(await sent.result).toMatchObject({ ok: true })
+    const promptReq = await chat.request(PROMPT)
+    chat.agents[0]!.reply(promptReq, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await chat.turns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
+    })
+
+    await chat.rig.host.releaseIdleSession(HOST_TEST_SESSION, true)
+    expect(chat.rig.store.getRecord(HOST_TEST_SESSION)?.lease.claimStatus).toBe('released')
+    expect(chat.rig.store.getRecord(HOST_TEST_SESSION)?.lease.deathEvidence?.evictedIdle).toBe(true)
   })
 })

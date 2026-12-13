@@ -44,6 +44,10 @@ export function ExistingFolderForm({
         <Input
           value={setupPath}
           onChange={(event) => onPathChange(event.target.value)}
+          aria-label={t(
+            'auto.components.sidebar.SidebarWorkspaceOptionsMenu.folderPathOnly',
+            'Folder path'
+          )}
           placeholder={t(
             'auto.components.settings.RepositoryPane.setupExistingFolderPathPlaceholder',
             '/path/to/project/on/host'
@@ -122,6 +126,10 @@ export function CloneForm({
   onSubmit: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const cloneUrlLabel = t(
+    'auto.components.settings.RepositoryPane.cloneUrlPlaceholder',
+    'Repository URL'
+  )
   return (
     <div className="space-y-3">
       <StepBackButton
@@ -131,10 +139,8 @@ export function CloneForm({
       <Input
         value={cloneUrl}
         onChange={(event) => onCloneUrlChange(event.target.value)}
-        placeholder={t(
-          'auto.components.settings.RepositoryPane.cloneUrlPlaceholder',
-          'Repository URL'
-        )}
+        aria-label={cloneUrlLabel}
+        placeholder={cloneUrlLabel}
         className="h-9 min-w-0"
         spellCheck={false}
       />
@@ -142,6 +148,7 @@ export function CloneForm({
         <Input
           value={cloneDestination}
           onChange={(event) => onCloneDestinationChange(event.target.value)}
+          aria-label={t('auto.components.sidebar.AddRepoSteps.cloneParentFolder', 'Parent folder')}
           placeholder={t(
             'auto.components.settings.RepositoryPane.cloneDestinationPlaceholder',
             '/destination/on/host'

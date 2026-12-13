@@ -86,3 +86,19 @@ export async function messagesAccounts(allow: boolean): Promise<{
   const unverified = !accounts.length && (!Array.isArray(rows) || rows.length > 0)
   return { automation: 'allowed', accounts, unverified }
 }
+
+export async function openMessages(recipient?: string) {
+  const result = await runProcess({
+    program: '/usr/bin/open',
+    args: [
+      '-b',
+      'com.apple.MobileSMS',
+      ...(recipient ? [`sms:${encodeURIComponent(recipient)}`] : [])
+    ],
+    timeoutMs: 5000,
+    maxOutputBytes: 4096
+  })
+  if (result.code !== 0 || result.timedOut) {
+    throw new Error('IMESSAGE_OPEN_FAILED')
+  }
+}

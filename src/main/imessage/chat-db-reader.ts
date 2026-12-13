@@ -178,8 +178,15 @@ export function scan(
       const { connected, cursor: previous, baseline: initial, file } = saved
       return snapshot(path, target, (source) => {
         const prior = { cursor: previous, baseline: initial, file }
-        const { cursor, baseline } = reconcileCursor(state, source, prior)
         const since = Math.max(connected, now - (reader.firstScan ? 120_000 : RECOVERY_MS))
+        const appleDate = (time: number) => BigInt(time - APPLE_EPOCH_MS) * 1000000n
+        const { cursor, baseline } = reconcileCursor(
+          state,
+          source,
+          prior,
+          appleDate(since),
+          appleDate(connected)
+        )
         if (reader.firstScan && since > connected) {
           state.prepare('UPDATE checkpoint SET connected=?').run(since)
         }
@@ -199,7 +206,7 @@ export function scan(
         const remember = state.prepare('INSERT OR IGNORE INTO missing_join VALUES (?,?)')
         for (const { id } of page) {
           if (!linked.get(id)) {
-            remember.run(id, now + 120_000)
+            remember.run(id, now + RECOVERY_MS)
           }
         }
         const late: SelfRow[] = []

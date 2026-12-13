@@ -252,5 +252,12 @@ export const ZH_VALUE_OVERRIDES = {
   approved: '已批准',
   Table: '表格',
   'Mermaid Diagram': 'Mermaid 图表',
-  Divider: '分隔线'
+  Divider: '分隔线',
+  'Cursor shape': '光标形状',
+  'Blinking Cursor': '闪烁光标',
+  'Cursor opacity': '光标不透明度',
+  Underline: '下划线',
+  'Option as Alt': 'Option 作为 Alt',
+  'Option composes special characters for your keyboard layout.':
+    'Option 键为你的键盘布局组合特殊字符'
 }

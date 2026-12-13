@@ -44,7 +44,7 @@ function agentCliCardGate({ agentCliUpdates, settings, orcaProfileAuthStatus }: 
   }
   const policy = agentCliPolicy(orcaProfileAuthStatus)
   const mode = effectiveAgentCliUpdateMode(settings, policy)
-  if (mode === 'off') {
+  if (mode === 'off' && agentCliUpdates.size === 1 && agentCliUpdates.has('')) {
     return null
   }
   const local = agentCliUpdates.get('')

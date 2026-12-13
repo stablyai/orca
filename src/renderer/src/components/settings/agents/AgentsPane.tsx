@@ -1,3 +1,5 @@
+import { useConsentFleet } from './agent-cli-consent-fleet'
+import { BulkCliConsent } from './BulkCliConsent'
 import { Lock } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -7,7 +9,6 @@ import {
   managesUpdates
 } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
-  agentCliUpdateSettingsForMode,
   effectiveAgentCliUpdateMode,
   agentCliPolicy,
   type AgentCliUpdateMode
@@ -91,6 +92,20 @@ export function AgentsPane({
         renderPermissions={renderAgentPermissions}
       />
       <SettingsGroup>
+        <SearchableSetting
+          className="@container"
+          title={getAgentCliUpdateCheckTitle(t)}
+          description={getAgentCliUpdateCheckDescription(t)}
+          keywords={getAgentCliUpdateCheckSearchKeywords()}
+        >
+          {isPairedWebClientWindow() ? (
+            <AgentCliUpdateCheckSetting settings={settings} />
+          ) : (
+            <MachineUpdates settings={settings} hostScope={hostScope} />
+          )}
+        </SearchableSetting>
+      </SettingsGroup>
+      <SettingsGroup>
         <CodexHistorySharingSetting
           settings={settings}
           updateSettings={updateSettings}
@@ -115,7 +130,6 @@ export function AgentsPane({
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
         <AgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
-        <AgentCliUpdateCheckSetting settings={settings} />
         <SettingsSwitchRow
           label={getClaudeSubagentNavigationTitle(t)}
           description={getClaudeSubagentNavigationDescription(t)}
@@ -164,17 +178,44 @@ function AgentStatusHooksSetting({ settings, updateSettings }: AgentSettingProps
   )
 }
 
-export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps, 'settings'>) {
+export function MachineUpdates({
+  settings,
+  hostScope
+}: Pick<AgentsPaneProps, 'settings' | 'hostScope'>) {
+  const fleet = useConsentFleet(hostScope)
+  return <AgentCliUpdateCheckSetting settings={settings} fleet={fleet} />
+}
+
+export function AgentCliUpdateCheckSetting({
+  settings,
+  fleet
+}: Pick<AgentSettingProps, 'settings'> & { fleet?: ReturnType<typeof useConsentFleet> }) {
   const t = useTranslate()
   const [saving, setSaving] = useState(false)
-  const paired = isPairedWebClientWindow()
-  const policy = useAppStore((s) => agentCliPolicy(s.orcaProfileAuthStatus))
-  const veto = useAppStore((s) =>
+  const paired = !fleet
+  const host = fleet?.current
+  const consent = host?.skip ? undefined : host?.consent
+  const webPolicy = useAppStore((s) => agentCliPolicy(s.orcaProfileAuthStatus))
+  const webVeto = useAppStore((s) =>
     managesUpdates(getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy)
   )
+  const policy = fleet ? (consent?.policy ?? 'member') : webPolicy
+  const veto = fleet ? consent?.canAuto === false : webVeto
   const locked = policy !== 'member'
   const title = getAgentCliUpdateCheckTitle(t)
-  const mode = effectiveAgentCliUpdateMode(settings, policy)
+  const mode = fleet
+    ? (consent?.effective ?? 'remind')
+    : effectiveAgentCliUpdateMode(settings, policy)
+  const unavailable =
+    fleet && !consent
+      ? !host || host.skip === 'offline'
+        ? t('agentCliUpdate.offline', 'Offline')
+        : host.skip === 'older'
+          ? t('agentCliUpdate.older', 'Update server to change')
+          : consent === null
+            ? fleet.multiple && t('agentCliUpdate.unconfirmed', 'Unconfirmed')
+            : t('agentCliUpdate.loading', 'Loading…')
+      : null
   const description = locked ? (
     <span className="inline-flex items-center gap-1">
       <Lock aria-hidden className="size-3" />
@@ -183,11 +224,15 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
         : t('agentCliUpdate.managed', 'Managed by your team')}
     </span>
   ) : veto ? (
-    t('agentCliUpdate.policy', 'Your team manages updates')
+    host ? (
+      t('agentCliUpdate.veto', 'Auto-update unavailable on {{host}}', { host: host.name })
+    ) : (
+      t('agentCliUpdate.policy', 'Your team manages updates')
+    )
   ) : mode === 'off' ? (
     t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
   ) : mode === 'auto' && !paired ? (
-    getAgentCliUpdateCheckDescription(t)
+    t('agentCliUpdate.automaticHelp', 'Update supported CLIs between sessions')
   ) : (
     t('agentCliUpdate.remindHelp', 'Show a reminder when updates are available')
   )
@@ -199,28 +244,29 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
   const modes: AgentCliUpdateMode[] =
     paired && !locked ? ['off', 'remind'] : ['off', 'remind', 'auto']
   const select = async (next: AgentCliUpdateMode) => {
+    if (fleet) {
+      if (host && consent) {
+        fleet.save(next, [host])
+      }
+      return
+    }
     if (locked || agentCliPolicy(useAppStore.getState().orcaProfileAuthStatus) !== 'member') {
       return
     }
     setSaving(true)
     try {
-      await appStoreActions.updateSettingsOrThrow(
-        paired ? { checkAgentCliUpdates: next !== 'off' } : agentCliUpdateSettingsForMode(next)
-      )
+      await appStoreActions.updateSettingsOrThrow({ checkAgentCliUpdates: next !== 'off' })
     } catch {
       toast.error(t('settings.automaticUpdates.saveFailed', 'Could not save automatic updates.'))
     }
     setSaving(false)
   }
   return (
-    <SearchableSetting
-      title={title}
-      description={getAgentCliUpdateCheckDescription(t)}
-      keywords={getAgentCliUpdateCheckSearchKeywords()}
-    >
+    <>
       <SettingsRow
+        className="@max-sm:[&>div:last-child]:w-full @max-sm:[&_[role=radiogroup]]:w-full @max-sm:[&_[role=radio]]:w-full"
         label={title}
-        description={description}
+        description={unavailable ?? description}
         control={
           <SettingsSegmentedControl<AgentCliUpdateMode>
             size="sm"
@@ -231,12 +277,17 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
             options={modes.map((value) => ({
               value,
               label: labels[value],
-              disabled: locked || saving || (value === 'auto' && veto)
+              disabled:
+                locked ||
+                saving ||
+                (!!fleet && (!consent || fleet.saving)) ||
+                (value === 'auto' && veto)
             }))}
           />
         }
       />
-    </SearchableSetting>
+      {fleet && <BulkCliConsent fleet={fleet} labels={labels} />}
+    </>
   )
 }
 

@@ -18,6 +18,7 @@ import {
   type DefinitionSearchHost
 } from './symbol-definition-resolver'
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
+import { findAllDefinitionsInText } from './tree-sitter-document-queries'
 
 describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgrep)', () => {
   beforeEach(() => {
@@ -473,5 +474,119 @@ describe('Co-worker review regression invariants', () => {
       jHost
     )
     expect(unnamedRejected).toEqual([])
+  })
+
+  it('classifies decorated Python class methods as method, not function', async () => {
+    const pySrc = [
+      '@cache',
+      'def top_helper():',
+      '    return 1',
+      '',
+      '@dataclass',
+      'class Service:',
+      '    @property',
+      '    def status(self):',
+      '        @wrap',
+      '        def inner_helper():',
+      '            return 2',
+      '        return inner_helper()',
+      '',
+      '    @trace',
+      '    @classmethod',
+      '    async def fetch(cls):',
+      '        return cls()',
+      ''
+    ].join('\n')
+
+    const symbols = await findAllDefinitionsInText('python', pySrc)
+    const kinds = new Map(symbols.map((s) => [s.name, s.kind]))
+    expect(kinds.get('Service')).toBe('class')
+    expect(kinds.get('status')).toBe('method')
+    expect(kinds.get('fetch')).toBe('method')
+    expect(kinds.get('top_helper')).toBe('function')
+    expect(kinds.get('inner_helper')).toBe('function')
+  })
+
+  it('classifies Java and C# constructors as method, not struct', async () => {
+    const javaSrc = [
+      'public class Repo {',
+      '  public Repo(String name) {}',
+      '  public String getName() { return null; }',
+      '  record Point(int x, int y) {}',
+      '}',
+      ''
+    ].join('\n')
+    const javaKinds = (await findAllDefinitionsInText('java', javaSrc)).map(
+      (s) => `${s.name}:${s.kind}`
+    )
+    expect(javaKinds).toEqual(['Repo:class', 'Repo:method', 'getName:method', 'Point:struct'])
+
+    const csSrc = [
+      'public class Store {',
+      '  public Store() {}',
+      '  public struct Slot {}',
+      '}',
+      ''
+    ].join('\n')
+    const csKinds = (await findAllDefinitionsInText('csharp', csSrc)).map(
+      (s) => `${s.name}:${s.kind}`
+    )
+    expect(csKinds).toEqual(['Store:class', 'Store:method', 'Slot:struct'])
+  })
+
+  it('classifies out-of-line C++ member definitions as function, not variable', async () => {
+    const cppSrc = [
+      'class Widget {',
+      ' public:',
+      '  Widget();',
+      '  void draw();',
+      '};',
+      'Widget::Widget() {}',
+      'void Widget::draw() {}',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('cpp', cppSrc)
+    expect(symbols.filter((s) => s.line >= 6).map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Widget:function',
+      'draw:function'
+    ])
+  })
+
+  it('lists Java and C# class fields as properties', async () => {
+    const javaSrc = [
+      'public class Repo {',
+      '  private final String name;',
+      '  private int count = 0, limit = 10;',
+      '  private Class<?> type = String.class;',
+      '  public Repo(String name) { this.name = name; }',
+      '}',
+      ''
+    ].join('\n')
+    const javaKinds = new Map(
+      (await findAllDefinitionsInText('java', javaSrc)).map((s) => [s.name, s.kind])
+    )
+    expect(javaKinds.get('name')).toBe('property')
+    expect(javaKinds.get('count')).toBe('property')
+    expect(javaKinds.get('limit')).toBe('property')
+    expect(javaKinds.get('type')).toBe('property')
+
+    const manyFields = Array.from({ length: 600 }, (_, i) => `  int f${i};`)
+    const crowdedSrc = ['class Big {', ...manyFields, '  void target() {}', '}', ''].join('\n')
+    const crowded = await findAllDefinitionsInText('java', crowdedSrc)
+    expect(crowded).toHaveLength(500)
+    expect(crowded.map((s) => s.name).slice(0, 3)).toEqual(['Big', 'f0', 'f1'])
+    expect(crowded.find((s) => s.name === 'target')?.kind).toBe('method')
+
+    const csSrc = ['public class Store {', '  private readonly string _name;', '}', ''].join('\n')
+    const csKinds = new Map(
+      (await findAllDefinitionsInText('csharp', csSrc)).map((s) => [s.name, s.kind])
+    )
+    expect(csKinds.get('_name')).toBe('property')
+
+    const cppSrc = ['class W {', '  void draw();', '  int count;', '};', ''].join('\n')
+    const cppKinds = new Map(
+      (await findAllDefinitionsInText('cpp', cppSrc)).map((s) => [s.name, s.kind])
+    )
+    expect(cppKinds.get('draw')).toBe('function')
   })
 })
