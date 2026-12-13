@@ -17,8 +17,11 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['emulator', 'attach'],
     summary: 'Attach/start helper for a device and make it active for the worktree',
-    usage: 'orca emulator attach [device] [--worktree <selector>] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'focus', 'device'],
+    usage: 'orca emulator attach [device] [--gpu host] [--worktree <selector>] [--focus] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'focus', 'device', 'gpu'],
+    notes: [
+      '--gpu host requests hardware rendering when starting a named Android AVD. Running devices keep their current renderer.'
+    ],
     positionalArgs: ['device']
   },
   {
