@@ -2,7 +2,8 @@ import type {
   RemoteServerUpdateInstallMode,
   RemoteServerUpdateInstallOptions,
   RemoteServerUpdateInstallResult,
-  RemoteServerUpdaterSnapshot
+  RemoteServerUpdaterSnapshot,
+  RemoteServerUpdateSupport
 } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { UpdateCheckOptions } from '../../../../shared/updater/update-status-types'
 
@@ -24,6 +25,8 @@ type RemoteServerUpdaterAdapter = {
 }
 
 let configuredInstallMode: RemoteServerUpdateInstallMode = 'unsupported-headless-serve'
+let unavailableReason: Exclude<RemoteServerUpdateSupport['reason'], 'available'> =
+  'updater-unavailable'
 
 const unavailableSnapshot = (runtimeId: string): RemoteServerUpdaterSnapshot => ({
   appVersion: process.env.ORCA_APP_VERSION ?? '0.0.0-dev',
@@ -31,7 +34,7 @@ const unavailableSnapshot = (runtimeId: string): RemoteServerUpdaterSnapshot => 
   support: {
     installMode: configuredInstallMode,
     automatic: false,
-    reason: 'updater-unavailable'
+    reason: unavailableReason
   },
   status: { state: 'idle' }
 })
@@ -49,6 +52,12 @@ let adapter: RemoteServerUpdaterAdapter = {
   install: () => {
     throw new Error('remote_update_manual_required')
   }
+}
+
+export function setRemoteServerUpdaterUnavailableReason(
+  reason: Exclude<RemoteServerUpdateSupport['reason'], 'available'>
+): void {
+  unavailableReason = reason
 }
 
 export function configureRemoteServerUpdater(

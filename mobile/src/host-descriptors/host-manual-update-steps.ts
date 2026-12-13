@@ -6,7 +6,8 @@ import type { HostUpdateSupport } from '../transport/connection/host-status-gate
 export function hostManualUpdateSteps(
   support: HostUpdateSupport | undefined,
   capabilities: readonly string[],
-  t: Translate
+  t: Translate,
+  hostName?: string
 ): string | null {
   if (!support || support.installMode === 'interactive') {
     return null
@@ -23,5 +24,18 @@ export function hostManualUpdateSteps(
   if (support.reason === 'unpackaged-build') {
     return t('host.edit.updateStepsSourceCheckout', 'Update it from its source checkout.')
   }
-  return t('host.edit.updateStepsServer', 'Update Orca on the server, then restart it.')
+  if (support.reason === 'updates-disabled-by-policy') {
+    return t('host.updates.failedPolicy', 'This update is not allowed by your update policy.')
+  }
+  if (support.reason === 'disabled-by-host-policy') {
+    return t(
+      'host.updates.failedServerPolicy',
+      'This server’s administrator policy does not allow this update.'
+    )
+  }
+  return t(
+    'host.edit.updateStepsServer',
+    'Update {{server}} once by hand to get the Update button here.',
+    { server: hostName || 'this server' }
+  )
 }

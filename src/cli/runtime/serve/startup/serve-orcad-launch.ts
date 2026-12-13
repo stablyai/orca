@@ -17,7 +17,14 @@ import {
   parseServeRuntimeSelection,
   type ServeRuntimeSelection
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
+import { findBundledWebClientRoot } from '../../../../shared/web-client/bundled-web-client-root'
+import { findAppSpeechRecognizerDir } from '../../app-launch/serve-speech-recognizer'
+import { appLaunchEnv } from '../../orca-app-executable'
+import { getMacAppBundlePath } from '../updates/mac-app-update-bundle'
+import { resolveAppImageBuildWatch } from '../updates/serve-appimage-update'
+import { appImageEphemeralRootOf } from '../../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
 import { waitForRecipeJson } from './serve-recipe-json'
+import { refuseIfProfileServed } from './serve-electron-preflight'
 import { superviseForegroundServe } from '../updates/serve-update-supervisor'
 import { isSupervisedSpawnHeld } from '../supervision/serve-supervised-stop'
 import { redactingSpawn, shouldRedactSupervisedStdout } from './serve-pairing-redaction'
@@ -192,4 +199,53 @@ export function serveWithOrcad(
     handoffPath: null,
     expectedHandoff: null
   })
+}
+
+/** Runs an already-selected orcad slot or resolves the local runtime, falling back to Electron. */
+export async function serveSelectedOrcadRuntime(options: {
+  executable: string
+  appRoot: string
+  args: ServeOrcaAppArgs
+  userDataPath: string
+  ownedBy?: { onChild: (child: ChildProcess) => void }
+  selectedSlot?: Extract<ServeRuntimeSelection, { kind: 'orcad' }>
+  serveElectron: () => Promise<number>
+}): Promise<number> {
+  const selection =
+    options.selectedSlot ??
+    (await resolveLocalServeRuntime({
+      executable: options.executable,
+      appRoot: options.appRoot,
+      userDataPath: options.userDataPath,
+      usesMacUpdateHandoff:
+        options.args.recipeJson !== true && getMacAppBundlePath(options.executable) !== null
+    }))
+  if (selection.kind === 'orcad') {
+    // Exit 3 waits for the profile owner; orcad’s exit 78 would count against the crash brake.
+    const refusal = options.args.supervise
+      ? await refuseIfProfileServed(options.args, options.userDataPath)
+      : null
+    if (refusal !== null) {
+      return refusal
+    }
+    process.stderr.write(`[serve] running on orcad ${selection.version}\n`)
+    const appImagePath =
+      appImageEphemeralRootOf(options.executable)?.kind === 'extract'
+        ? undefined
+        : resolveAppImageBuildWatch(options.executable)?.appImagePath
+    return serveWithOrcad(
+      selection,
+      options.args,
+      options.userDataPath,
+      appLaunchEnv(),
+      findBundledWebClientRoot(options.appRoot),
+      findAppSpeechRecognizerDir(options.appRoot),
+      appImagePath,
+      options.ownedBy
+    )
+  }
+  if (selection.reason) {
+    process.stderr.write(`[serve] using Electron serve: ${selection.reason}\n`)
+  }
+  return options.serveElectron()
 }

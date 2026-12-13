@@ -235,7 +235,7 @@ export function HostUpdatesSection(props: {
     return null
   }
   const updateSteps =
-    hostManualUpdateSteps(hostUpdateSupport, hostCapabilities, t) ??
+    hostManualUpdateSteps(hostUpdateSupport, hostCapabilities, t, props.hostName) ??
     // Arrived to update with nothing the phone can install: a desktop too old to take it from a
     // phone, or one whose updater hasn't found the version yet, updates from its own window.
     (props.openUpdate &&

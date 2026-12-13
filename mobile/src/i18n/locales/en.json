@@ -286,7 +286,7 @@
       "connectionPreview": "Connects to {{endpoint}}",
       "updateStepsServiceManager": "Update it with its package manager or service manager.",
       "updateStepsSourceCheckout": "Update it from its source checkout.",
-      "updateStepsServer": "Update Orca on the server, then restart it.",
+      "updateStepsServer": "Update {{server}} once by hand to get the Update button here.",
       "orcaVersion": "Orca version",
       "computerNotFound": "This computer isn’t on this phone.",
       "computerRemoved": "This computer was removed.",

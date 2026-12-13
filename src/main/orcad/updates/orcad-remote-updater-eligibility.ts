@@ -28,6 +28,7 @@ import type {
   gcStandaloneOrcadSlots,
   stageAndPreflightOrcadRelease
 } from './orcad-remote-updater-staging'
+import { setRemoteServerUpdaterUnavailableReason } from '../../runtime/hosts/management/remote-server-updater'
 import { ORCAD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'
 import {
   ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
@@ -175,8 +176,14 @@ export async function configureOrcadRemoteUpdaterForLaunch(
     'userDataPath' | 'installRoot' | 'getShutdownTrigger'
   >
 ): Promise<boolean> {
+  const markManualStandalone = (): void => {
+    if (!launch.managed && !launch.appImage) {
+      setRemoteServerUpdaterUnavailableReason('manual-service-update-required')
+    }
+  }
   const arch = orcadRemoteUpdaterLaunchArch(launch)
   if (!arch) {
+    markManualStandalone()
     return false
   }
   const kind = await classifyStandaloneOrcadInstall(options.installRoot, options.userDataPath)
@@ -184,6 +191,7 @@ export async function configureOrcadRemoteUpdaterForLaunch(
     (kind !== 'node-tarball' && kind !== 'activated-slot') ||
     !(await probeOrcadRemoteStoreWritable(options.userDataPath))
   ) {
+    markManualStandalone()
     return false
   }
   const { configureOrcadRemoteUpdater } = await import('./orcad-remote-updater')

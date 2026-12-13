@@ -115,11 +115,12 @@ export function getRemoteServerManualUpdateHelp(
   const support = entry.support
   const headless = support?.installMode === 'unsupported-headless-serve'
   if (support?.reason === 'updater-unavailable') {
-    // Mostly orcad, which has no updater; a headless desktop server reports it only before its updater starts.
+    // Older orcad servers lacked the remote updater; a headless desktop server reports it only before its updater starts.
     return headless
       ? t(
           'auto.components.settings.RemoteServerUpdateStatus.nodeServerHelp',
-          'Remote updates are off: this server runs Orca without its built-in updater, as Orca’s Node server (orcad) does. Install the newer Orca release on the server, then restart orca serve.'
+          'Remote updates are off: this server is too old to update remotely. Update {{name}} once by hand to get the Update button here.',
+          { name: entry.name }
         )
       : t(
           'auto.components.settings.RemoteServerUpdateStatus.updaterNotStartedHelp',
@@ -140,7 +141,8 @@ export function getRemoteServerManualUpdateHelp(
   if (support?.reason === 'pinned-update-unsupported') {
     return t(
       'auto.components.settings.RemoteServerUpdateStatus.pinnedUpdateUnsupportedHelp',
-      'Remote updates are off: this server is too old to enforce your team’s update policy. Update Orca on the server manually once to enable automatic updates.'
+      'Remote updates are off: this server is too old to enforce your team’s update policy. Update {{name}} once by hand to get the Update button here.',
+      { name: entry.name }
     )
   }
   if (support?.reason === 'updates-disabled-by-policy') {
@@ -163,6 +165,7 @@ export function getRemoteServerManualUpdateHelp(
   }
   return t(
     'auto.components.settings.RemoteServerUpdateStatus.legacyHelp',
-    'Remote updates are unavailable for this server. Update Orca on the server host.'
+    'Remote updates are unavailable for this server. Update {{name}} once by hand to get the Update button here.',
+    { name: entry.name }
   )
 }
