@@ -10,7 +10,10 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import { OrcaRuntimeWithSubscribeToTerminalResize } from '../layout/terminal-resize-listeners'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  HEADLESS_RUNTIME_WINDOW_ID,
+  type RuntimeMobileSessionTabsResult
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeTerminalOrphanAdoptionRequest,
   RuntimeTerminalOrphanAdoptionResult
@@ -165,7 +168,8 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     worktreeSelector?: string,
     options: { requireUnambiguous?: boolean } = {}
   ): Promise<string> {
-    if (this.graphStatus !== 'ready') {
+    // A headless host's ready graph has no window panes; its terminals are only in session tabs.
+    if (this.graphStatus !== 'ready' || this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID) {
       const targetWorktreeId = worktreeSelector
         ? (await this.resolveWorkspaceSelector(worktreeSelector)).id
         : null
