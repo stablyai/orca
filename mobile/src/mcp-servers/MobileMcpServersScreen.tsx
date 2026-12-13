@@ -269,6 +269,7 @@ export function MobileMcpServersScreen() {
                 data.applyServer(server)
                 open(server)
                 if (
+                  !server.keyMissing &&
                   server.signIn &&
                   server.signIn.state !== 'signed-in' &&
                   server.transport === 'http'

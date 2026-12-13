@@ -8,7 +8,7 @@ const WINDOWS_UNSAFE_WSL_PUNCTUATION = /[\\:*?"<>|]/
 const WINDOWS_RESERVED_DEVICE_NAME =
   /^(?:con|prn|aux|nul|(?:com|lpt)[1-9\u00b9\u00b2\u00b3])(?:\.|$)/i
 
-function toHostFsPath(filePath: string, wslDistro: string | undefined): string {
+export function toHostFsPath(filePath: string, wslDistro: string | undefined): string {
   return wslDistro && process.platform === 'win32'
     ? toWindowsWslUncPath(filePath, wslDistro)
     : filePath
@@ -175,11 +175,17 @@ export async function snapshotDirectoryTree(
   }
 }
 
+export function isHostPathContainedIn(rootPath: string, candidatePath: string): boolean {
+  const rel = path.relative(rootPath, candidatePath)
+  return rel === '' || (!path.isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`))
+}
+
 /** Fingerprint ancestor `.gitignore` and `.gitattributes` files from `hostRoot` down to `relPath`'s parent. */
 export async function snapshotPolicyFilesForPath(
   hostRoot: string,
   relPath: string,
-  gitInfoExcludePath?: string | null
+  gitInfoExcludePath?: string | null,
+  extraPolicyFiles?: readonly string[]
 ): Promise<string> {
   const dirs = ['']
   const parts = relPath.replace(/\/+$/, '').split('/')
@@ -195,6 +201,13 @@ export async function snapshotPolicyFilesForPath(
   for (const dir of dirs) {
     const base = dir ? path.join(hostRoot, dir) : hostRoot
     files.push(path.join(base, '.gitignore'), path.join(base, '.gitattributes'))
+  }
+  if (extraPolicyFiles) {
+    for (const file of extraPolicyFiles) {
+      if (file) {
+        files.push(file)
+      }
+    }
   }
   const partsOut = await Promise.all(
     files.map(async (file) => {

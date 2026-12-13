@@ -7,6 +7,7 @@ import {
   type DashboardCardWorkspaceKind
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import {
   getWorktreeExecutionHostId,
   parseExecutionHostId,
@@ -110,9 +111,7 @@ export function collectActiveDashboardWorkspaces(
     const label =
       hostLabels.get(executionHostId) ??
       (parsed.kind === 'ssh' ? parsed.targetId : parsed.environmentId)
-    return label.length > DASHBOARD_MAX_LABEL_LENGTH
-      ? label.slice(0, DASHBOARD_MAX_LABEL_LENGTH)
-      : label
+    return sliceAtCodeUnitLimit(label, DASHBOARD_MAX_LABEL_LENGTH)
   }
 
   for (const repo of state.repos ?? []) {

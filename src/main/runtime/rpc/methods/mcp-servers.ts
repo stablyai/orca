@@ -20,6 +20,7 @@ import {
   McpServersList
 } from '../../../../shared/rpc-contract/mcp-servers-params'
 import { botToolProblems } from '../../../bots/bot-tools-host'
+import { listProjectBoundBotHomeKeys } from '../../../bots/bot-project-session-context'
 import { botToolsEpoch } from '../../../bots/bot-tools-revision'
 import {
   cancelHostListHealthChecks,
@@ -42,10 +43,10 @@ import { addMcpServers } from '../../../mcp-servers/mcp-host-list-add'
 import { mcpHostListFolder } from '../../../mcp-servers/mcp-host-list-folder'
 import { withMcpAgentProblems } from '../../../mcp-servers/mcp-agent-problems'
 import { mcpServerConnection } from '../../../mcp-servers/mcp-server-connection'
-import { rpcCallerOperationKey } from '../callers/rpc-caller-identity'
 import { sharedMcpProcesses } from '../../../mcp-servers/shared-process/shared-mcp-processes'
 import { defineMethod, type RpcContext, notShared } from '../core'
 import { toolsHomeFor } from './bots-tools'
+import { problemsClient } from './problems-client'
 import { mcpServersOfPaste } from '../../../mcp-servers/mcp-server-paste'
 import {
   agentMcpImportHost,
@@ -89,22 +90,17 @@ export async function onHost<T>(
 
 export const changed = (server: McpServer) => ({ server })
 
-/** The asking window or connection, and the request it names, if any: cancelling with one drops
- *  only that request, so trays and Settings in one window don't end each other's checks. */
-function problemsClient(context: RpcContext, requestId?: string): string {
-  const client =
-    context.connectionId ??
-    (context.caller ? rpcCallerOperationKey(context.caller) : 'unidentified')
-  return requestId ? `${client}\0${requestId}` : client
-}
-
 export const MCP_SERVER_METHODS = [
   defineMethod({
     name: 'mcpServers.list',
     ...notShared('workspace'),
     params: McpServersList,
     handler: (_params, context) =>
-      onHost(context, async () => withMcpAgentProblems(await readMcpHostList()))
+      onHost(context, async () => {
+        const list = withMcpAgentProblems(await readMcpHostList())
+        const projectBoundBotHomeKeys = listProjectBoundBotHomeKeys(context.runtime)
+        return projectBoundBotHomeKeys.length > 0 ? { ...list, projectBoundBotHomeKeys } : list
+      })
   }),
   defineMethod({
     name: 'mcpServers.add',

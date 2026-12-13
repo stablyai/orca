@@ -3,7 +3,7 @@ import {
   type TerminalFitMetrics
 } from '@/lib/pane-manager/terminal-fit/terminal-grid-size-for-box'
 import { hasDeferredPaneMetricOptions } from '@/lib/pane-manager/terminal-fit/pane-metric-options-deferral'
-import { readTerminalStableCellSize } from '@/lib/pane-manager/terminal-fit/terminal-stable-cell-fit-addon'
+import { readTerminalStableCellSize } from '@/lib/pane-manager/terminal-fit/read-terminal-stable-cell-size'
 import { mountedTerminalTabEntries } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 
 type GridSize = { cols: number; rows: number }
@@ -12,16 +12,8 @@ function cssPixels(value: string | undefined): number {
   return Number.parseFloat(value ?? '') || 0
 }
 
-/** Height the pane header adds over a bare pane's top padding; split panes always reserve one. */
-function paneHeaderExtraHeight(host: HTMLElement): number {
-  const style = getComputedStyle(host)
-  const declaredPadding = Number.parseFloat(style.getPropertyValue('--pane-padding-y'))
-  const paddingY = Number.isFinite(declaredPadding) ? declaredPadding : 4
-  return (Number.parseFloat(style.marginTop) || 0) - paddingY
-}
-
 /** Metrics a new tab's pane will have, read from a mounted pane shaped like one: default font size,
- *  unzoomed (a zoomed pane drops its card), no deferred metric updates, no banner, and its header removed. */
+ *  unzoomed (a zoomed pane drops its card), no deferred metric updates, and no banner. */
 function readDefaultPaneFit(
   defaultFontSize: number
 ): { metrics: TerminalFitMetrics; inset: { width: number; height: number } } | null {
@@ -52,6 +44,9 @@ function readDefaultPaneFit(
       const style = getComputedStyle(terminal.element)
       const root = container.closest<HTMLElement>('.terminal-pane-root')
       const rootStyle = root ? getComputedStyle(root) : null
+      // The card border sits on the root, and flush groups overhang it with negative margins; both shape the host.
+      const rootFrame = (side: 'Top' | 'Right' | 'Bottom' | 'Left'): number =>
+        cssPixels(rootStyle?.[`border${side}Width`]) + cssPixels(rootStyle?.[`margin${side}`])
       return {
         metrics: {
           cell: { width: cell.width, height: cell.height },
@@ -64,19 +59,22 @@ function readDefaultPaneFit(
           scrollback: terminal.options.scrollback,
           scrollbar: terminal.options.scrollbar
         },
-        // The new tab's single pane keeps the card border and the root's card inset, but no header.
+        // The new tab's single pane keeps the card border, the root's card inset, and its pane header.
         inset: {
           width:
             paneRect.width -
             hostRect.width +
             cssPixels(rootStyle?.paddingLeft) +
-            cssPixels(rootStyle?.paddingRight),
+            cssPixels(rootStyle?.paddingRight) +
+            rootFrame('Left') +
+            rootFrame('Right'),
           height:
             paneRect.height -
-            hostRect.height -
-            paneHeaderExtraHeight(host) +
+            hostRect.height +
             cssPixels(rootStyle?.paddingTop) +
-            cssPixels(rootStyle?.paddingBottom)
+            cssPixels(rootStyle?.paddingBottom) +
+            rootFrame('Top') +
+            rootFrame('Bottom')
         }
       }
     }

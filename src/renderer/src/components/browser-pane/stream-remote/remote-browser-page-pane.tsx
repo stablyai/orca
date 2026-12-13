@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY,
+  BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY,
   BROWSER_GRAB_RUNTIME_CAPABILITY
 } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -140,6 +141,10 @@ export function RemoteBrowserPagePane({
     remotePageHandle?.environmentId,
     BROWSER_GRAB_RUNTIME_CAPABILITY
   )
+  const grabNavigateSupported = useRuntimeEnvironmentCapability(
+    remotePageHandle?.environmentId,
+    BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY
+  )
 
   // Stopped streams cannot clear paneBusy with frames; staged pages remain busy until creation. Stream notices outrank consequent RPC failures.
   const busy =
@@ -224,7 +229,7 @@ export function RemoteBrowserPagePane({
     setPaneBusy
   })
 
-  const { markup, pickerAvailable, annotateTools, annotateOverlays, pagePointerOwned } =
+  const { markup, pickerAvailable, onGrab, annotateTools, annotateOverlays, pagePointerOwned } =
     useRemoteBrowserPageAnnotate({
       browserTab,
       workspaceId,
@@ -236,6 +241,7 @@ export function RemoteBrowserPagePane({
       subscribeFrames: frameState.subscribeFrames,
       stagedPage,
       grabSupported,
+      grabNavigateSupported,
       imageRef,
       remoteViewportRef,
       markupPortalContainer,
@@ -260,6 +266,7 @@ export function RemoteBrowserPagePane({
     ...remotePageTarget,
     busy,
     pickerAvailable,
+    onGrabToggle: onGrab,
     pagePointerOwned,
     hostContextMenus: lifecycle.hostContextMenus,
     inputQueue,
@@ -320,7 +327,7 @@ export function RemoteBrowserPagePane({
       data-browser-annotate-page={browserTab.id}
       // Zoom chords follow this attribute to the page; hosts without browser.zoom keep Orca's zoom.
       data-browser-page-pane-id={zoom.requestZoom ? browserTab.id : undefined}
-      className="relative flex h-full min-h-0 flex-1 flex-col bg-background"
+      className="relative isolate flex h-full min-h-0 flex-1 flex-col bg-background"
     >
       {contextMenu ? (
         <RemoteBrowserPageContextMenu

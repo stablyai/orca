@@ -6,7 +6,7 @@ import {
   KEPT_TRANSCRIPTS_PER_TAB,
   useNativeChatViewMemory
 } from '../../pane/ownership/native-chat-view-memory'
-import { useOrcaWindowForegroundFocused } from '@/attention/use-orca-window-foreground-focused'
+import { useWindowActive } from '@/lib/window-activity/use-window-active'
 import { compareAgentJournalPositions } from '../../../../../../shared/agent-session/journal/agent-session-journal-position'
 import type { AgentJournalPosition } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { useAppStore } from '@/store'
@@ -136,9 +136,6 @@ export type NativeChatNewRowsMarkerPlacement = {
 }
 
 export type NativeChatNewRowsMarkerState = NativeChatNewRowsMarkerPlacement & {
-  /** The reader has just come back: bring the marker into view, once. */
-  arriving: boolean
-  onArrived: () => void
   onDismiss: () => void
 }
 
@@ -190,7 +187,6 @@ type Seen = {
   left: NativeChatLeftAt | null
   /** Stands until the reader answers. */
   missed: NativeChatMissedRows | null
-  arriving: boolean
 }
 
 /** The reader looks away: an unanswered marker whose row still stands is kept, as they may be midway through it. */
@@ -203,7 +199,11 @@ function leaving(
   const marked =
     nativeChatNewRowsMarkerPlacement([...slots, ...waitingSlots], seen.missed, expandedTurnKeys) !==
     undefined
-  return { ...seen, watching: false, left: marked ? null : nativeChatLeftAt(slots, waitingSlots) }
+  return {
+    ...seen,
+    watching: false,
+    left: marked ? null : nativeChatLeftAt(slots, waitingSlots)
+  }
 }
 
 export function useNativeChatNewRowsMarker(
@@ -225,20 +225,22 @@ export function useNativeChatNewRowsMarker(
 } {
   // Off tracks nothing, so nothing is ever marked.
   const enabled = useAppStore((state) => nativeChatMarksNewMessages(state.settings))
-  const focused = useOrcaWindowForegroundFocused(enabled && isShowingLatest)
-  const watching = !enabled || focused
+  // Why main's report: focus inside a browser pane's webview leaves the document without focus and
+  // fires no blur, so the document's own focus would count a reader still in Orca as away.
+  const active = useWindowActive(enabled && isShowingLatest)
+  const watching = !enabled || active
   const kept = useNativeChatViewMemory<Seen>(
     memoryKey === undefined ? undefined : `new-rows:${memoryKey}`,
     KEPT_TRANSCRIPTS_PER_TAB
   )
   const [seenState, setSeen] = useState<Seen>(
-    () => kept.saved ?? { watching, left: null, missed: null, arriving: false }
+    () => kept.saved ?? { watching, left: null, missed: null }
   )
   let seen = seenState
   // A transcript key that changes mid-view takes that transcript's own kept place, never this one's.
   const [seenKey, setSeenKey] = useState(memoryKey)
   if (seenKey !== memoryKey) {
-    seen = kept.saved ?? { watching, left: null, missed: null, arriving: false }
+    seen = kept.saved ?? { watching, left: null, missed: null }
     setSeenKey(memoryKey)
     setSeen(seen)
   }
@@ -268,13 +270,13 @@ export function useNativeChatNewRowsMarker(
   )
   if (!enabled) {
     if (!seen.watching || seen.left !== null || seen.missed !== null) {
-      setSeen({ watching, left: null, missed: null, arriving: false })
+      setSeen({ watching, left: null, missed: null })
     }
   } else if (seen.watching !== watching) {
     const all = [...slots, ...waitingSlots]
     if (watching) {
       const missed = seen.left ? nativeChatMissedRows(all, seen.left) : seen.missed
-      setSeen({ watching, left: null, missed, arriving: seen.left !== null && missed !== null })
+      setSeen({ watching, left: null, missed })
     } else {
       setSeen(leaving(seen, slots, waitingSlots, expandedTurnKeys))
     }
@@ -292,16 +294,10 @@ export function useNativeChatNewRowsMarker(
       held.missed === null && held.left === null ? held : { ...held, missed: null, left: null }
     )
   }, [])
-  const onArrived = useCallback(() => {
-    setSeen((held) => (held.arriving ? { ...held, arriving: false } : held))
-  }, [])
   const { key, place } = placement ?? {}
   const marker = useMemo(
-    () =>
-      key && place
-        ? { key, place, arriving: seen.arriving, onArrived, onDismiss: dismiss }
-        : undefined,
-    [key, place, seen.arriving, onArrived, dismiss]
+    () => (key && place ? { key, place, onDismiss: dismiss } : undefined),
+    [key, place, dismiss]
   )
   return { marker, index: nativeChatSlotIndexOf(slots, key), dismiss }
 }

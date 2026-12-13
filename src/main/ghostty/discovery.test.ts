@@ -23,6 +23,7 @@ vi.mock('node:fs/promises', async (importOriginal) => ({
 import { findGhosttyConfigPaths, getGhosttyConfigPaths } from './discovery'
 
 const LOCAL_CONFIG = 'C:\\Users\\me\\AppData\\Local\\ghostty\\config.ghostty'
+const LOCAL_LEGACY_CONFIG = 'C:\\Users\\me\\AppData\\Local\\ghostty\\config'
 const ROAMING_CONFIG = 'C:\\Users\\me\\AppData\\Roaming\\ghostty\\config.ghostty'
 
 function stubWindowsAppData(): void {
@@ -36,13 +37,10 @@ afterEach(() => {
   existingFiles.clear()
 })
 
-it('looks for the Windows config under LOCALAPPDATA, where Ghostty reads it', () => {
+it('looks under LOCALAPPDATA, legacy config first so config.ghostty overrides it, as in Ghostty', () => {
   stubWindowsAppData()
 
-  expect(getGhosttyConfigPaths()).toEqual([
-    LOCAL_CONFIG,
-    'C:\\Users\\me\\AppData\\Local\\ghostty\\config'
-  ])
+  expect(getGhosttyConfigPaths()).toEqual([LOCAL_LEGACY_CONFIG, LOCAL_CONFIG])
 })
 
 it('prefers XDG_CONFIG_HOME on Windows', () => {
@@ -50,8 +48,8 @@ it('prefers XDG_CONFIG_HOME on Windows', () => {
   vi.stubEnv('LOCALAPPDATA', 'C:\\Users\\me\\AppData\\Local')
 
   expect(getGhosttyConfigPaths()).toEqual([
-    'D:\\cfg\\ghostty\\config.ghostty',
-    'D:\\cfg\\ghostty\\config'
+    'D:\\cfg\\ghostty\\config',
+    'D:\\cfg\\ghostty\\config.ghostty'
   ])
 })
 

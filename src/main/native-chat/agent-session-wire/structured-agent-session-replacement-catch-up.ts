@@ -24,6 +24,7 @@ export function replacementOwingCatchUp(record: AgentSessionRecord | null | unde
   const created = chain?.findLast(({ origin }) => origin !== 'resumed')
   return created?.origin === 'created' &&
     (created.replaces?.reason === 'backend-changed' ||
+      created.replaces?.reason === 'mcp-servers-changed' ||
       created.replaces?.reason === 'poisoned' ||
       created.replaces?.reason === 'restore-failed-catch-up')
     ? created

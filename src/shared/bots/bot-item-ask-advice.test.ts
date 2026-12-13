@@ -27,6 +27,24 @@ describe('botItemAskAdvice', () => {
     const fused = { questions: [{ prompt: '合并 https://github.com/a/b/pull/1？', options }] }
     expect(botItemAskAdvice({ ask: fused })).toBeNull()
   })
+
+  it('skips hashes in paths written with either separator', () => {
+    const advise = (prompt: string) =>
+      botItemAskAdvice({ ask: { questions: [{ prompt, options }] } })
+    for (const path of [
+      './logs/run-3f9a2c7d1e4b.log',
+      '.\\logs\\run-3f9a2c7d1e4b.log',
+      '..\\out\\3f9a2c7d1e4b\\report.md',
+      '~\\run-3f9a2c7d1e4b.log',
+      'C:\\bots\\run-3f9a2c7d1e4b.log',
+      '\\\\server\\share\\run-3f9a2c7d1e4b.log'
+    ]) {
+      expect(advise(`Delete ${path} now?`)).toBeNull()
+    }
+    // Not paths: a bare relative name, and a markdown escape.
+    expect(advise('Delete logs/run-3f9a2c7d1e4b.log now?')?.codes).toEqual(['jargon'])
+    expect(advise('Ship \\*3f9a2c7d1e4b\\* now?')?.codes).toEqual(['jargon'])
+  })
 })
 
 describe('botItemAskAdviceWithout', () => {

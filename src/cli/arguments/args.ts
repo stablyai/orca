@@ -6,7 +6,8 @@ import {
   CLI_BOOLEAN_FLAGS,
   CLI_GLOBAL_FLAGS,
   CLI_GLOBAL_VALUE_FLAGS,
-  findCliCommandIndex
+  findCliCommandIndex,
+  isCliSwitchValueOn
 } from '../../shared/cli/cli-argument-boundary'
 
 export type ParsedArgs = {
@@ -19,6 +20,7 @@ const GLOBAL_FLAGS = CLI_GLOBAL_FLAGS
 const GLOBAL_VALUE_FLAGS = new Set(CLI_GLOBAL_VALUE_FLAGS)
 /** Global flags a local-only command offers; it still accepts the remote selectors, only to refuse them. */
 export const LOCAL_COMMAND_FLAGS = GLOBAL_FLAGS.filter((flag) => !GLOBAL_VALUE_FLAGS.has(flag))
+const GLOBAL_SWITCHES = new Set(LOCAL_COMMAND_FLAGS)
 const BOOLEAN_FLAGS = CLI_BOOLEAN_FLAGS
 
 export const REPEATED_FLAG_SEPARATOR = '\u0000'
@@ -88,7 +90,10 @@ export function parseArgs(
     // --flag=value permits values starting with -- without treating them as another flag.
     const equalsIndex = assignment.indexOf('=')
     if (equalsIndex !== -1) {
-      flagEntries.push([assignment.slice(0, equalsIndex), assignment.slice(equalsIndex + 1)])
+      const name = assignment.slice(0, equalsIndex)
+      const value = assignment.slice(equalsIndex + 1)
+      // Why: handlers test global switches with flags.has, so `--json=false` must clear the flag.
+      flagEntries.push([name, GLOBAL_SWITCHES.has(name) ? isCliSwitchValueOn(value) : value])
       continue
     }
 
@@ -118,8 +123,10 @@ export function parseArgs(
   for (const [name, value] of flagEntries) {
     if (typeof value === 'string') {
       setFlagValue(flags, name, value, repeatable)
+    } else if (value) {
+      flags.set(name, true)
     } else {
-      flags.set(name, value)
+      flags.delete(name)
     }
   }
   return { commandPath, flags }
@@ -264,7 +271,7 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
       )
     }
     // Why: handlers read `--enter=true` as absent and `--all=false` as present.
-    if (typeof value === 'string' && !isGlobalFlag && isBooleanFlag(flag, spec)) {
+    if (typeof value === 'string' && isBooleanFlag(flag, spec)) {
       throw new RuntimeClientError('invalid_argument', `--${flag} does not take a value.`)
     }
     if (repeatable.has(flag) && !BOOLEAN_FLAGS.has(flag) && typeof value !== 'string') {

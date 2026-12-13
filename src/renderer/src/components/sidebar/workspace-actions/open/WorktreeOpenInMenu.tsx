@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { ExternalLink, FolderOpen } from 'lucide-react'
 import {
   DropdownMenuItem,

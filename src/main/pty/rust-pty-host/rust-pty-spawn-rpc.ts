@@ -38,7 +38,6 @@ export async function spawnRustPtyOverRpc(params: {
     throw new Error('orca-terminal-host bridge is closed')
   }
   const startedAt = Date.now()
-  earlyEvents.set(ptyId, [])
   const spawnPayload = buildRustPtySpawnPayload({
     ptyId,
     file,
@@ -49,6 +48,7 @@ export async function spawnRustPtyOverRpc(params: {
     conptyDllPath,
     activeProcessLimit: process.platform === 'win32' ? getPtyActiveProcessLimit() : null
   })
+  earlyEvents.set(ptyId, [])
   const retireCancelled = (): Promise<void> =>
     params.isClosed()
       ? Promise.resolve()

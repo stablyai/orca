@@ -39,7 +39,7 @@ export function ShortcutBindingSubRow({
   onRemove
 }: ShortcutBindingSubRowProps): React.JSX.Element {
   return (
-    <div className="group/binding flex min-h-8 items-center gap-1 rounded-md py-0.5 pr-2 pl-5 transition-colors hover:bg-accent/30">
+    <div className="group/binding -mx-2 flex min-h-8 items-center gap-1 rounded-md py-0.5 pr-2 pl-7 transition-colors hover:bg-accent/30 @max-[416px]/shortcut-row:items-start @max-[416px]/shortcut-row:pl-2">
       <div className="min-w-0 flex-1" />
       {/* Reveal removal on hover/focus; reserve the append slot’s column to keep recorders aligned. */}
       {isAppendSlot ? (
@@ -54,7 +54,7 @@ export function ShortcutBindingSubRow({
           />
         </div>
       )}
-      <div className="shrink-0">
+      <div className="min-w-0 max-w-full shrink-0 @max-[416px]/shortcut-row:shrink">
         <ShortcutRecorderButton
           actionId={actionId}
           title={title}

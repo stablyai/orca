@@ -10,6 +10,7 @@ import {
   readAgentSessionFailureFact
 } from '../agent-session/failures/agent-session-failure'
 import type { AgentSessionAccountKind } from '../agent-session/failures/agent-session-availability'
+import { isUnansweredStructuredAgentSessionDispatch } from '../agent-session/requests/structured-agent-session-unanswered-dispatch'
 
 /** `failed`: the first turn ended without a word. `turn` is what it did, for its checklist.
  *  `refused`: why the host refused the kickoff before any turn opened (its agent did not start). */
@@ -71,7 +72,7 @@ export function nativeChatFirstScreen(
 export type KickoffSession = {
   isWorking: boolean
   latestTurn?: AgentSessionLatestTurn | null
-  submissions?: readonly Pick<AgentJournalSubmission, 'dispatchState' | 'reason' | 'rejection'>[]
+  submissions?: readonly AgentJournalSubmission[]
 }
 
 /** The host's reason when it refused the latest send before any turn opened; else null. */
@@ -110,8 +111,9 @@ export function nativeChatFirstScreenSignIn(
   return fact?.kind === 'notSignedIn' ? (fact.account ? { account: fact.account } : {}) : null
 }
 
-/** Ended once the host has a turn record that no longer runs, or refused the kickoff before any turn
- *  opened (its agent failed to start); before that the kickoff is still starting. */
+/** Ended once the host has a turn record that no longer runs, refused the kickoff before any turn
+ *  opened (its agent failed to start), or no longer owes it because its agent ended before taking it
+ *  (it exited, or Orca restarted); before that the kickoff is still starting. */
 export function nativeChatKickoffEnded(session: KickoffSession): boolean {
   if (session.isWorking) {
     return false
@@ -119,5 +121,9 @@ export function nativeChatKickoffEnded(session: KickoffSession): boolean {
   if (nativeChatKickoffRefusal(session) !== null) {
     return true
   }
-  return session.latestTurn != null && session.latestTurn.turn.state !== 'running'
+  if (session.latestTurn != null) {
+    return session.latestTurn.turn.state !== 'running'
+  }
+  const latest = session.submissions?.at(-1)
+  return latest?.dispatchState === 'unknown' && !isUnansweredStructuredAgentSessionDispatch(latest)
 }

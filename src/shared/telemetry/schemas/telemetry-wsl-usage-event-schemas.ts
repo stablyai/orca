@@ -54,7 +54,25 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       /** The cached remote WSL hosts policy applied at launch. Optional, for older builds. */
       wsl_hosts_policy: z.enum(['allow', 'block', 'missing']).optional(),
       /** With a block only: whether it asks for moved projects back. Optional, for older builds. */
-      wsl_hosts_moved_projects: z.enum(['keep', 'bring-back']).optional()
+      wsl_hosts_moved_projects: z.enum(['keep', 'bring-back']).optional(),
+      /** Stage 2 auto-move for this run; a percent rollout says whether it reaches this install. */
+      wsl_move_auto_move: z.enum(['off', 'on', 'rollout_in', 'rollout_out']).optional(),
+      /**
+       * Movable bridge projects (`\\wsl.localhost` paths run from Windows, not on `/mnt/<x>`).
+       * `bridge_projects` and the version and move-state buckets count unmoved ones only;
+       * `bridge_projects_moved` counts those a move took (by the move journal). Move state `none`
+       * is the set the move prompt is offered for. The move states are omitted while the move
+       * orchestrator isn't running. All optional, so older builds' payloads still validate.
+       */
+      bridge_projects: countBucketSchema.optional(),
+      bridge_projects_moved: countBucketSchema.optional(),
+      bridge_projects_wsl1: countBucketSchema.optional(),
+      bridge_projects_wsl2: countBucketSchema.optional(),
+      bridge_projects_move_none: countBucketSchema.optional(),
+      bridge_projects_move_in_progress: countBucketSchema.optional(),
+      bridge_projects_move_parked: countBucketSchema.optional(),
+      bridge_projects_move_declined: countBucketSchema.optional(),
+      bridge_projects_move_failed: countBucketSchema.optional()
     })
     .strict()
 )

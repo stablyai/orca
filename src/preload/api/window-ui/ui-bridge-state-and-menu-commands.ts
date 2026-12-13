@@ -30,6 +30,14 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('ui:openSettings', listener)
     return () => ipcRenderer.removeListener('ui:openSettings', listener)
   },
+  onOpenMobilePairing: (callback: (payload: { environmentId?: string }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: { environmentId?: string }) =>
+      callback(payload ?? {})
+    ipcRenderer.on('ui:openMobilePairing', listener)
+    return () => ipcRenderer.removeListener('ui:openMobilePairing', listener)
+  },
+  consumePendingOpenMobilePairing: (): Promise<{ environmentId?: string } | null> =>
+    ipcRenderer.invoke('ui:consumePendingOpenMobilePairing'),
   consumePendingOpenSettings: (): Promise<boolean> =>
     ipcRenderer.invoke('ui:consumePendingOpenSettings'),
   onQuitAndStopAllSessions: (callback: () => void): (() => void) => {
@@ -119,10 +127,10 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('ui:terminalShortcutCaptured', listener)
     return () => ipcRenderer.removeListener('ui:terminalShortcutCaptured', listener)
   },
-  onOpenQuickOpen: (callback: () => void): (() => void) => {
+  onToggleQuickOpen: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:openQuickOpen', listener)
-    return () => ipcRenderer.removeListener('ui:openQuickOpen', listener)
+    ipcRenderer.on('ui:toggleQuickOpen', listener)
+    return () => ipcRenderer.removeListener('ui:toggleQuickOpen', listener)
   },
   onToggleQuickCommandsMenu: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()

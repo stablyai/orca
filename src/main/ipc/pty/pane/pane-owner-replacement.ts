@@ -11,13 +11,14 @@ export async function stopReplacedPaneOwner(
   deps: {
     runtime?: OrcaRuntimeService
     store?: Store
-    stopReplacedPty: (id: string) => Promise<void>
+    stopReplacedPty: (id: string, options?: { resumesAgent?: boolean }) => Promise<void>
   },
   args: {
     replacesPtyId: string
     paneKey: string | null
     worktreeId: string | undefined
     connectionId: string | null | undefined
+    resumesAgent?: boolean
   }
 ): Promise<ReplacedPaneOwner> {
   const owner = resolveStablePaneOwner(
@@ -30,7 +31,7 @@ export async function stopReplacedPaneOwner(
   if (owner && owner.ptyId !== args.replacesPtyId) {
     throw new Error('terminal_pane_owner_changed')
   }
-  await deps.stopReplacedPty(args.replacesPtyId)
+  await deps.stopReplacedPty(args.replacesPtyId, { resumesAgent: args.resumesAgent })
   const pane = args.paneKey ? parsePaneKey(args.paneKey) : null
   return {
     ptyId: args.replacesPtyId,

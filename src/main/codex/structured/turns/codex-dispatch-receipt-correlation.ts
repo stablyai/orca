@@ -6,6 +6,21 @@ import { CODEX_USER_MESSAGE_ORDINAL } from '../journal/codex-turn-ordinals'
 export const MAX_CODEX_PENDING_DISPATCH_ECHOES = 256
 export const MAX_CODEX_RECORDED_TURN_ENDS = 64
 
+export function ensureDispatchEchoCapacity(
+  armed: ReadonlyMap<string, { turnEnded?: true }>,
+  forget: (id: string) => boolean
+): boolean {
+  if (armed.size < MAX_CODEX_PENDING_DISPATCH_ECHOES) {
+    return true
+  }
+  for (const [id, entry] of armed) {
+    if (entry.turnEnded) {
+      return forget(id)
+    }
+  }
+  return false
+}
+
 export type CodexExpectedDispatchReceipt = {
   threadId: string
   via: AgentJournalTurnJoin

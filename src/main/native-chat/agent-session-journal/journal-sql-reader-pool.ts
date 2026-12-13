@@ -36,6 +36,7 @@ import {
   retireJournalReaderSlot,
   shrinkIdleBurstReaders
 } from './journal-sql-reader-burst-shrink'
+import { JournalSqlReaderCoalescing } from './journal-sql-reader-coalescing'
 
 /** Four WAL readers isolate slow pages; each request executes entirely on its assigned connection. */
 export class JournalSqlReaderPool {
@@ -66,6 +67,10 @@ export class JournalSqlReaderPool {
   private forkSlot?: ReaderSlot
   private forkRelease?: PromiseWithResolvers<void>
   private readonly replyCredit = new JournalReaderReplyCredit()
+  private readonly coalescing = new JournalSqlReaderCoalescing(
+    (operation, options) => this.slot().request(operation, options),
+    () => this.assertPoolReadable()
+  )
   /** Lifetime totals of readers already replaced, so the pool's totals never go backwards. */
   private readonly replaced = { receivedBytes: 0, consumedBytes: 0, creditWaitsExpired: 0 }
 
@@ -143,29 +148,12 @@ export class JournalSqlReaderPool {
   }
 
   /** Aborting withdraws a read still waiting for admission. */
-  async domainHistoryFrame(
+  domainHistoryFrame(
     request: JournalDomainHistoryRequest,
     work?: JournalDomainHistoryWork,
     signal?: AbortSignal
   ): Promise<JournalDomainHistoryFrame> {
-    const response = await this.slot().request(
-      {
-        kind: 'domain-history',
-        request,
-        ...(work ? { work } : {})
-      },
-      { signal }
-    )
-    if (response.type !== 'page') {
-      throw new Error('journal reader returned no domain history page')
-    }
-    return {
-      result: response.result,
-      ...(response.work ? { work: response.work } : {}),
-      ...(response.acceptedUnopened === undefined
-        ? {}
-        : { acceptedUnopened: response.acceptedUnopened })
-    }
+    return this.coalescing.requestDomainHistoryFrame(request, work, signal)
   }
 
   async prepareConversion(sessionId: string): Promise<JournalSqlConversionReader | null> {
@@ -268,7 +256,7 @@ export class JournalSqlReaderPool {
 
   point(request: JournalSqlPointRead, options?: { signal?: AbortSignal }) {
     return requestJournalSqlPoint(
-      () => this.slot().request({ kind: 'point', request }, options),
+      () => this.coalescing.requestOperation({ kind: 'point', request }, options?.signal),
       request,
       options?.signal,
       this.cacheOutline,
@@ -276,13 +264,17 @@ export class JournalSqlReaderPool {
     )
   }
 
-  private slot(forFork = false, databaseRead?: JournalSqlDatabaseRead): ReaderSlot {
+  private assertPoolReadable(databaseRead?: JournalSqlDatabaseRead): void {
     if (this.closed) {
       throw new Error('journal SQL reader pool is closed')
     }
     if (databaseRead?.kind !== 'records') {
       this.assertReadable?.()
     }
+  }
+
+  private slot(forFork = false, databaseRead?: JournalSqlDatabaseRead): ReaderSlot {
+    this.assertPoolReadable(databaseRead)
     for (let index = this.slots.length - 1; index >= 0; index--) {
       if (this.slots[index]!.failed) {
         retireJournalReaderSlot(this.slots, index, this.replaced, this.retiring)
@@ -307,6 +299,7 @@ export class JournalSqlReaderPool {
 
   close(): Promise<void> {
     this.idleShrink.clear()
+    this.coalescing.clear()
     this.sourceLease?.abort()
     this.closed = true
     this.forkRelease?.resolve()
