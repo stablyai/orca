@@ -87,7 +87,6 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
   sessionId?: string
   onOpenWorker?: (row: WorkerDockRowView, opener: HTMLElement) => void
   expandedWorkerDetail?: WorkerDockExpandedDetail | null
-  onRetryWorkerOpen?: (row: WorkerDockRowView) => void
   onWorkerAction?: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
   onClearAll?: () => void
   loadWindow?: (anchor: string) => Promise<void>
@@ -213,7 +212,6 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
       expanded={liveProps.expanded}
       onExpandedChange={liveProps.onExpandedChange}
       expandedDetail={liveProps.expandedWorkerDetail}
-      onRetryOpen={liveProps.onRetryWorkerOpen}
       pending={
         new Set([
           ...props.stoppingTaskIds,

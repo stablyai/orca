@@ -89,7 +89,6 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   pending,
   expandedDetail,
   onOpen,
-  onRetryOpen,
   onAction
 }: {
   /** The identity's id, for a row whose details are still loading. */
@@ -100,7 +99,6 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   pending: boolean
   expandedDetail?: WorkerDockExpandedDetail | null
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
-  onRetryOpen?: (row: WorkerDockRowView) => void
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
 }) {
   const t = useTranslate()
@@ -242,18 +240,18 @@ export const WorkerDockRow = memo(function WorkerDockRow({
                 'opacity-0 group-[:hover]/worker:opacity-100 group-[:hover]/worker:[&>*:not(svg)]:pointer-events-auto group-focus-within/worker:opacity-100 group-focus-within/worker:[&>*:not(svg)]:pointer-events-auto [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:[&>*:not(svg)]:pointer-events-auto'
           )}
         >
-          {row ? <WorkerDockRowAction row={row} pending={pending} onAction={onAction} /> : null}
+          {row && !expandedDetail ? (
+            <WorkerDockRowAction row={row} pending={pending} onAction={onAction} />
+          ) : null}
         </div>
       </div>
       {expandedDetail && row ? (
         <WorkerDockRowDetail
           id={detailId}
           row={row}
-          ending={expandedDetail.ending}
-          reason={expandedDetail.reason}
+          detail={expandedDetail}
           pending={pending}
           onAction={onAction}
-          onRetry={onRetryOpen}
         />
       ) : null}
     </div>

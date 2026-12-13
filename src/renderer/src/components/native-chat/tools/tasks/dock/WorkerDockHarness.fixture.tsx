@@ -185,7 +185,7 @@ function Harness({
     target: LOCAL,
     resolveRow: (id) => {
       const row = rows.find((item) => item.id === id)
-      return row ? { row, reasonCurrent: true } : undefined
+      return row && { row, reasonCurrent: true }
     }
   })
   return (
@@ -222,14 +222,13 @@ function Harness({
         loadWindow={lazy ? loadWindow : undefined}
         onShowProviderDetails={details ? (row, opener) => setShown({ row, opener }) : undefined}
         workerIdentities={identities}
-        onOpenWorker={(row) => {
+        onOpenWorker={(row, opener) => {
           record({ action: 'open', id: row.id })
           if (realOpen) {
-            rowDetail.openOrToggle(row)
+            rowDetail.openOrToggle(row, opener)
           }
         }}
         expandedWorkerDetail={rowDetail.active}
-        onRetryWorkerOpen={realOpen ? rowDetail.retryOpen : undefined}
         onWorkerAction={owner.action}
         onClearAll={owner.clearAll}
       />

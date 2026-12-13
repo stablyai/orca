@@ -221,7 +221,6 @@ export function NativeChatStructuredSessionStatus(props: {
         workerIdentities={controlledWorkerIdentities}
         onOpenWorker={expandedDetail.openOrToggle}
         expandedWorkerDetail={expandedDetail.active}
-        onRetryWorkerOpen={expandedDetail.retryOpen}
         onWorkerAction={owner.action}
         onClearAll={owner.clearAll}
         loadWindow={feed.loadWindow}

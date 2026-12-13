@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatToolRunDrawnRow } from '../../runs/use-native-chat-tool-run-window'
 import { WorkerDockRow, type WorkerDockRowView } from './WorkerDockRow'
@@ -25,7 +26,6 @@ export function WorkerDockGroupedRows({
   pending,
   expandedDetail,
   onOpen,
-  onRetryOpen,
   onAction,
   elsewhere,
   divided,
@@ -47,7 +47,6 @@ export function WorkerDockGroupedRows({
   pending: ReadonlySet<string>
   expandedDetail?: WorkerDockExpandedDetail | null
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
-  onRetryOpen?: (row: WorkerDockRowView) => void
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
   /** The Other chats rows, after `items` in the list's index order. */
   elsewhere: readonly { id: string; entry: WorkerDockElsewhereEntry }[]
@@ -57,6 +56,15 @@ export function WorkerDockGroupedRows({
 }) {
   const t = useTranslate()
   const commandsLabel = t('components.native-chat.workerDock.commandsRegion', 'Background commands')
+  const openedSeq = expandedDetail?.seq ?? 0
+  const openedOpener = expandedDetail?.opener
+  useLayoutEffect(() => {
+    if (openedSeq && openedOpener?.isConnected) {
+      openedOpener
+        .closest<HTMLElement>('[data-worker-dock-row]')
+        ?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [openedSeq, openedOpener])
   const renderRow = (item: NativeChatToolRunDrawnRow) => {
     const other = elsewhere[item.index - items.length]
     if (other) {
@@ -95,7 +103,6 @@ export function WorkerDockGroupedRows({
           pending={row ? pending.has(row.id) : false}
           expandedDetail={expandedDetail?.id === identity.id ? expandedDetail : null}
           onOpen={onOpen}
-          onRetryOpen={onRetryOpen}
           onAction={onAction}
         />
       </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { openOrchestrationCrewAgent } from '@/lib/agent-session/open/open-agent-message-sender'
 import { translate } from '@/i18n/i18n'
@@ -14,7 +14,15 @@ export type WorkerDockExpandedDetail = {
   settlement: string | null
   ending: WorkerDockRowEnding
   reason: string | null
+  /** Monotonic per user expand so scroll-into-view runs once, not on virtualized remounts. */
+  seq: number
+  showFull: boolean
+  opener: HTMLElement | null
+  onToggleFull: () => void
+  onRetry: (row: WorkerDockRowView) => void
 }
+
+type StoredDetail = Omit<WorkerDockExpandedDetail, 'onToggleFull' | 'onRetry'>
 
 /** How the row's worker ended, or null while it may still run. 'saving' is a worker that succeeded
  *  and whose report is still being stored; an unsettled 'unexpected' row is a live worker whose
@@ -53,8 +61,9 @@ export function openWorkerDockRow(
   )
 }
 
-/** Tracks the ended row expanded inline when its host has no chat to open; clears automatically
- *  when the tray closes, the row leaves, or its dispatch/settlement changes. */
+/** Tracks the ended row expanded inline when its host has no chat to open; ignores late host
+ *  answers after the tray closes or another row is pressed, and clears when the row leaves or its
+ *  dispatch/settlement changes. */
 export function useWorkerDockExpandedDetail({
   expanded,
   target,
@@ -64,43 +73,61 @@ export function useWorkerDockExpandedDetail({
   target: RuntimeClientTarget
   resolveRow: (id: string) => { row: WorkerDockRowView; reasonCurrent: boolean } | undefined
 }) {
-  const [detail, setDetail] = useState<WorkerDockExpandedDetail | null>(null)
+  const [detail, setDetail] = useState<StoredDetail | null>(null)
+  const requestSeq = useRef(0)
+  const expandedRef = useRef(expanded)
+  expandedRef.current = expanded
   const resolved = expanded && detail ? resolveRow(detail.id)?.row : undefined
-  const active =
+  const valid =
     detail &&
     resolved &&
     resolved.dispatchId === detail.dispatchId &&
     resolved.settlement === detail.settlement
       ? detail
       : null
-  const openRow = (pressed: WorkerDockRowView) => {
+  const openRow = (pressed: WorkerDockRowView, opener: HTMLElement | null) => {
+    const seq = ++requestSeq.current
     const live = resolveRow(pressed.id)
     const row = live?.row ?? pressed
     const openTargetRow = live && !live.reasonCurrent ? { ...row, reason: null } : row
     openWorkerDockRow(openTargetRow, target, (endedRow, ending) => {
+      if (seq !== requestSeq.current || !expandedRef.current) {
+        return
+      }
       setDetail({
         id: endedRow.id,
         dispatchId: endedRow.dispatchId,
         settlement: endedRow.settlement,
         ending,
-        reason: endedRow.reason
+        reason: endedRow.reason,
+        seq,
+        showFull: false,
+        opener
       })
     })
   }
-  const openOrToggle = useLatestHandler((pressed: WorkerDockRowView) => {
-    if (active?.id === pressed.id) {
+  const openOrToggle = useLatestHandler((pressed: WorkerDockRowView, opener?: HTMLElement) => {
+    if (valid?.id === pressed.id) {
+      requestSeq.current++
       setDetail(null)
       return
     }
-    openRow(pressed)
+    openRow(pressed, opener ?? null)
   })
-  const retryOpen = useLatestHandler((pressed: WorkerDockRowView) => openRow(pressed))
-  return {
-    active,
-    clear: () => setDetail(null),
-    openOrToggle,
-    retryOpen
+  const retryOpen = useLatestHandler((pressed: WorkerDockRowView) =>
+    openRow(pressed, valid?.opener ?? null)
+  )
+  const toggleFull = useLatestHandler(() =>
+    setDetail((current) => (current ? { ...current, showFull: !current.showFull } : null))
+  )
+  const clear = () => {
+    requestSeq.current++
+    setDetail(null)
   }
+  const active: WorkerDockExpandedDetail | null = valid
+    ? { ...valid, onToggleFull: toggleFull, onRetry: retryOpen }
+    : null
+  return { active, clear, openOrToggle }
 }
 
 /** Opens the chat an Other chats row counts work in; one whose place is unknown says so in a toast. */

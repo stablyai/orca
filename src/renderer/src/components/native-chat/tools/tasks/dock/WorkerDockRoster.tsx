@@ -66,7 +66,6 @@ export function WorkerDockRoster(props: {
   pending: ReadonlySet<string>
   expandedDetail?: WorkerDockExpandedDetail | null
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
-  onRetryOpen?: (row: WorkerDockRowView) => void
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
   onClearAll: () => void
   loadWindow?: (anchor: string) => Promise<void>
@@ -121,9 +120,7 @@ export function WorkerDockRoster(props: {
     mounted
   })
   const listRows = listItems.length
-  const small = rowWindow.drawsEveryRow
-  const virtual = rowWindow.virtualizer
-  const visibleItems = rowWindow.drawn
+  const { drawsEveryRow: small, virtualizer: virtual, drawn: visibleItems } = rowWindow
   const [fade, setFade] = useState<string | undefined>(undefined)
   const refade = useLatestHandler(() =>
     setFade(viewport.current ? workerDockScrollFade(viewport.current) : undefined)
@@ -221,6 +218,7 @@ export function WorkerDockRoster(props: {
   })
   const chip = workerDockElsewhereChip(t, own, ownShown, elsewhere.running)
   const named = chip.named
+  const bulk = clearable >= 2 || Boolean(props.stopAll)
   return (
     <div
       ref={root}
@@ -329,17 +327,21 @@ export function WorkerDockRoster(props: {
               !props.expanded && 'pointer-events-none'
             )}
           >
-            <WorkerDockHeadActions
-              stopAll={props.stopAll}
-              stopAllScope={workerDockStopAllScope(items, props.rows)}
-              clearable={clearable}
-              namesWorkers={workerDockClearNamesWorkers(items, isCommand)}
-              clearing={clearing}
-              onClearAll={() => {
-                props.onClearAll()
-                pill.current?.focus()
-              }}
-            />
+            {bulk ? (
+              <div className="@container/dock-header flex justify-end border-b border-border px-1.5 py-1">
+                <WorkerDockHeadActions
+                  stopAll={props.stopAll}
+                  stopAllScope={workerDockStopAllScope(items, props.rows)}
+                  clearable={clearable}
+                  namesWorkers={workerDockClearNamesWorkers(items, isCommand)}
+                  clearing={clearing}
+                  onClearAll={() => {
+                    props.onClearAll()
+                    pill.current?.focus()
+                  }}
+                />
+              </div>
+            ) : null}
             <div className="flex flex-col p-1.5">
               {/* Above the scrolling list, so row positions there are the list's own. */}
               {unlisted || unread ? (
@@ -403,7 +405,6 @@ export function WorkerDockRoster(props: {
                     pending={props.pending}
                     expandedDetail={props.expandedDetail}
                     onOpen={onOpen}
-                    onRetryOpen={props.onRetryOpen}
                     onAction={onAction}
                     elsewhere={elsewhere.order}
                     divided={itemCounts.commands > 0}

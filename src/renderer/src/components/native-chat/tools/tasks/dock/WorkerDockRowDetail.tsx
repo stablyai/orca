@@ -4,45 +4,39 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import type { WorkerDockRowView } from './WorkerDockRow'
-import type { WorkerDockRowEnding } from './worker-dock-open'
+import type { WorkerDockExpandedDetail, WorkerDockRowEnding } from './worker-dock-open'
 
 export function workerDockRowDetailCopy(
   t: Translate,
   row: Pick<WorkerDockRowView, 'state'>,
   ending: WorkerDockRowEnding,
   reason: string | null
-): { reason: string | null; note: string } {
+): { text: string; isReason: boolean } {
   const trimmed = ending !== 'finished' ? reason?.trim() || null : null
   if (trimmed) {
-    return {
-      reason: trimmed,
-      note: t('components.native-chat.workerDock.endedNoChat', 'No chat is available.')
-    }
+    return { text: trimmed, isReason: true }
   }
   if (ending === 'failed' || ending === 'unexpected') {
     return {
-      reason: null,
-      note: t(
-        'components.native-chat.workerDock.endedNoDetails',
-        'No details were recorded, and no chat is available.'
-      )
+      text: t('components.native-chat.workerDock.endedNoDetails', 'No failure details available.'),
+      isReason: false
     }
   }
   if (row.state === 'saving') {
     return {
-      reason: null,
-      note: t(
+      text: t(
         'components.native-chat.workerDock.endedSavingNoChat',
-        'Still saving its result. Try again in a moment.'
-      )
+        'Still saving. Try again soon.'
+      ),
+      isReason: false
     }
   }
   return {
-    reason: null,
-    note: t(
+    text: t(
       'components.native-chat.workerDock.endedFinishedNoChat',
-      'This run has ended, and no chat is available.'
-    )
+      'Run ended; no chat available.'
+    ),
+    isReason: false
   }
 }
 
@@ -51,47 +45,31 @@ export function workerDockRowDetailAnnouncement(
   row: Pick<WorkerDockRowView, 'state'> | undefined,
   detail: { ending: WorkerDockRowEnding; reason: string | null } | null | undefined
 ): string {
-  if (!row || !detail) {
-    return ''
-  }
-  const copy = workerDockRowDetailCopy(t, row, detail.ending, detail.reason)
-  return [copy.reason, copy.note].filter(Boolean).join(' ')
+  return row && detail ? workerDockRowDetailCopy(t, row, detail.ending, detail.reason).text : ''
 }
 
 /** Inline detail shown under an ended worker row when its host has no chat to open. */
 export function WorkerDockRowDetail({
   id,
   row,
-  ending,
-  reason,
+  detail,
   pending,
-  onAction,
-  onRetry
+  onAction
 }: {
   id: string
   row: WorkerDockRowView
-  ending: WorkerDockRowEnding
-  reason: string | null
+  detail: WorkerDockExpandedDetail
   pending: boolean
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
-  onRetry?: (row: WorkerDockRowView) => void
 }) {
   const t = useTranslate()
-  const [expandedFull, setExpandedFull] = useState(false)
   const [overflows, setOverflows] = useState(false)
-  const detailRef = useRef<HTMLDivElement>(null)
   const reasonRef = useRef<HTMLParagraphElement>(null)
-  const copy = workerDockRowDetailCopy(t, row, ending, reason)
-
-  useLayoutEffect(() => {
-    detailRef.current
-      ?.closest<HTMLElement>('[data-worker-dock-row]')
-      ?.scrollIntoView({ block: 'nearest' })
-  }, [])
+  const copy = workerDockRowDetailCopy(t, row, detail.ending, detail.reason)
 
   useLayoutEffect(() => {
     const el = reasonRef.current
-    if (!el || expandedFull) {
+    if (!el || detail.showFull) {
       return
     }
     const measure = () => setOverflows(el.scrollHeight > el.clientHeight + 1)
@@ -102,33 +80,31 @@ export function WorkerDockRowDetail({
     const observer = new ResizeObserver(measure)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [copy.reason, expandedFull])
+  }, [copy.text, copy.isReason, detail.showFull])
 
   const canClear = !row.retired && workerDockClearable(row)
   // Retrying open only helps while a run is still saving its result; settled rows have no chat to open.
-  const canRetry = Boolean(onRetry) && row.state === 'saving'
-  const showToggle = Boolean(copy.reason) && (overflows || expandedFull)
+  const canRetry = row.state === 'saving'
+  const showToggle = copy.isReason && (overflows || detail.showFull)
   const showActions = showToggle || canRetry || canClear
 
   return (
-    <div ref={detailRef} id={id} data-worker-dock-row-detail="" className="min-w-0 pb-2 pl-8 pr-2">
-      {copy.reason ? (
-        <>
-          <p
-            ref={reasonRef}
-            data-worker-dock-row-reason=""
-            className={cn(
-              'select-text whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground',
-              !expandedFull && 'line-clamp-4'
-            )}
-          >
-            {copy.reason}
-          </p>
-          <p className="mt-0.5 text-2xs text-muted-foreground">{copy.note}</p>
-        </>
-      ) : (
-        <p className="text-xs leading-relaxed text-muted-foreground">{copy.note}</p>
-      )}
+    <div id={id} data-worker-dock-row-detail="" className="min-w-0 pb-2 pl-8 pr-2">
+      <p
+        ref={copy.isReason ? reasonRef : undefined}
+        data-worker-dock-row-reason={copy.isReason ? '' : undefined}
+        className={cn(
+          'text-xs leading-relaxed',
+          copy.isReason
+            ? cn(
+                'select-text whitespace-pre-wrap break-words text-foreground',
+                !detail.showFull && 'line-clamp-4'
+              )
+            : 'text-muted-foreground'
+        )}
+      >
+        {copy.text}
+      </p>
       {showActions ? (
         <div className="-ml-1.5 mt-1 flex flex-wrap items-center gap-1">
           {showToggle ? (
@@ -136,10 +112,10 @@ export function WorkerDockRowDetail({
               type="button"
               variant="ghost-muted-inset"
               size="xs-compact"
-              aria-expanded={expandedFull}
-              onClick={() => setExpandedFull((prev) => !prev)}
+              aria-expanded={detail.showFull}
+              onClick={detail.onToggleFull}
             >
-              {expandedFull
+              {detail.showFull
                 ? t('components.native-chat.workerDock.showLess', 'Show less')
                 : t('components.native-chat.workerDock.showMore', 'Show more')}
             </Button>
@@ -149,7 +125,7 @@ export function WorkerDockRowDetail({
               type="button"
               variant="ghost-muted-inset"
               size="xs-compact"
-              onClick={() => onRetry?.(row)}
+              onClick={() => detail.onRetry(row)}
             >
               {t('components.native-chat.workerDock.retry', 'Retry')}
             </Button>
@@ -159,8 +135,12 @@ export function WorkerDockRowDetail({
               type="button"
               variant="ghost-muted-inset"
               size="xs-compact"
-              disabled={pending}
-              onClick={() => onAction(row, 'clear')}
+              aria-disabled={pending}
+              onClick={() => {
+                if (!pending) {
+                  onAction(row, 'clear')
+                }
+              }}
             >
               {t('components.native-chat.workerDock.clear', 'Clear')}
             </Button>

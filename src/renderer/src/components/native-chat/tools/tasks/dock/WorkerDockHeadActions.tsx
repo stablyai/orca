@@ -85,40 +85,38 @@ export function WorkerDockHeadActions({
     return null
   }
   return (
-    <div className="@container/dock-header flex justify-end border-b border-border px-1.5 py-1">
-      <div
-        data-worker-dock-actions=""
-        className="flex min-w-0 shrink flex-nowrap items-center justify-end gap-1"
-      >
-        {showClear ? (
-          <Button
-            variant="ghost"
-            size="xs"
-            // Beside Stop in a panel too narrow for both labels, the bulk Clear steps aside: every
-            // failed row it would clear has its own Clear, and Stop's label is never cut. The width
-            // both labels need: the longer Clear label needs more.
-            className={
-              !stopAll
-                ? 'shrink-0'
-                : namesWorkers
-                  ? 'hidden shrink-0 @min-[22rem]/dock-header:inline-flex'
-                  : 'hidden shrink-0 @min-[18rem]/dock-header:inline-flex'
+    <div
+      data-worker-dock-actions=""
+      className="flex min-w-0 shrink flex-nowrap items-center justify-end gap-1"
+    >
+      {showClear ? (
+        <Button
+          variant="ghost"
+          size="xs"
+          // Beside Stop in a panel too narrow for both labels, the bulk Clear steps aside: every
+          // failed row it would clear has its own Clear, and Stop's label is never cut. The width
+          // both labels need: the longer Clear label needs more.
+          className={
+            !stopAll
+              ? 'shrink-0'
+              : namesWorkers
+                ? 'hidden shrink-0 @min-[22rem]/dock-header:inline-flex'
+                : 'hidden shrink-0 @min-[18rem]/dock-header:inline-flex'
+          }
+          aria-label={clearName}
+          aria-disabled={clearing}
+          onClick={() => {
+            if (!clearing) {
+              onClearAll()
             }
-            aria-label={clearName}
-            aria-disabled={clearing}
-            onClick={() => {
-              if (!clearing) {
-                onClearAll()
-              }
-            }}
-          >
-            {namesWorkers
-              ? t('components.native-chat.workerDock.clearFailedWorkers', 'Clear failed workers')
-              : t('components.native-chat.workerDock.clearFailed', 'Clear failed')}
-          </Button>
-        ) : null}
-        {stopAll ? <WorkerDockStopAll stopAll={stopAll} scope={stopAllScope} /> : null}
-      </div>
+          }}
+        >
+          {namesWorkers
+            ? t('components.native-chat.workerDock.clearFailedWorkers', 'Clear failed workers')
+            : t('components.native-chat.workerDock.clearFailed', 'Clear failed')}
+        </Button>
+      ) : null}
+      {stopAll ? <WorkerDockStopAll stopAll={stopAll} scope={stopAllScope} /> : null}
     </div>
   )
 }
