@@ -25,7 +25,9 @@ export async function fetchPairedServerEntry(
     hosts.call({ environmentId: entry.environmentId }, method, params, {
       // Readers consume cached rows, so use the normal transport deadline to accept slow answers while bounding hung calls.
       expected: entry.identity,
-      ...options
+      ...options,
+      // Read on contact, ready or a change, never by a person: never a wake of an idle-stopped host.
+      background: true
     })
   // Only on contact, ready, a replay or reposChanged, which every catalog write announces.
   const readCatalog = entry.catalogStale

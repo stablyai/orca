@@ -14,7 +14,10 @@ import type { WorktreeRow } from '../../../../shared/sidebar-list/row-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isActiveSidebarWorkspace } from '../../../../shared/sidebar-list/selection/active-workspace'
 import { getWorktreeLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
-import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  selectSidebarCycleOrigin,
+  useRowKeyboardPreview
+} from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-reveal-target'
 import { botLineLanes, lanesNeedingYouFirst } from '../../../../shared/bots/bot-line-lanes'
@@ -52,22 +55,19 @@ export function AttachedWorktreeCards({
   onOpen?: () => void
 }): React.JSX.Element {
   // Full-page Tasks/Activity views have no selected workspace card, as in the workspace list.
-  const activeWorktreeId = useAppStore((s) =>
-    s.activeView === 'tasks' || s.activeView === 'activity'
-      ? null
-      : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
-  )
-  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  const openWorktreeId = useAppStore(selectSidebarCycleOrigin)
+  const openHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
   const repos = useAppStore((s) => s.repos)
   const collapsedGroups = useAppStore((s) => s.collapsedGroups)
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const stableRoots = useSameItems(roots)
-  const { lanes, childLaneIds } = useMemo(() => {
+  const { lanes, childLaneIds, byId } = useMemo(() => {
     const found: Worktree[] = []
+    const byId = new Map<string, Worktree[]>()
     // Lines listed as some line's child: only their waiting state reorders siblings.
     const childIds: string[] = []
     if (!compactLine) {
-      return { lanes: found, childLaneIds: childIds }
+      return { lanes: found, childLaneIds: childIds, byId }
     }
     const seen = new Set<string>()
     const visit = (line: Worktree) => {
@@ -77,6 +77,9 @@ export function AttachedWorktreeCards({
       }
       seen.add(identity)
       found.push(line)
+      const copies = byId.get(line.id) ?? []
+      copies.push(line)
+      byId.set(line.id, copies)
       for (const child of lineageChildrenByParentIdentity.get(identity) ?? []) {
         childIds.push(child.id)
         visit(child)
@@ -85,8 +88,21 @@ export function AttachedWorktreeCards({
     for (const root of stableRoots) {
       visit(root)
     }
-    return { lanes: found, childLaneIds: childIds }
+    return { lanes: found, childLaneIds: childIds, byId }
   }, [compactLine, stableRoots, lineageChildrenByParentIdentity])
+  const preview = useRowKeyboardPreview(
+    compactLine
+      ? (current) =>
+          byId.get(current.worktreeId)?.some((line) =>
+            isActiveSidebarWorkspace(line, {
+              worktreeId: current.worktreeId,
+              hostId: current.executionHostId
+            })
+          ) ?? false
+      : null
+  )
+  const activeWorktreeId = preview ? preview.worktreeId : openWorktreeId
+  const activeHostId = preview ? preview.executionHostId : openHostId
   // Filesystem paths can include newlines, but no workspace path can contain NUL.
   const laneIdsKey = useMemo(() => lanes.map((line) => line.id).join('\0'), [lanes])
   const laneIds = useMemo(() => (laneIdsKey ? laneIdsKey.split('\0') : []), [laneIdsKey])

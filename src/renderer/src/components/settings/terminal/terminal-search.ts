@@ -74,18 +74,20 @@ export function getTerminalAppearanceSearchEntries(
 export function getTerminalPaneSearchEntries(
   platform: {
     isWindows: boolean
+    isLocalWindowsHost?: boolean
     isWindowsTerminalHost?: boolean
     isMac: boolean
   },
   t: Translate = translate
 ): SettingsSearchEntry[] {
-  const isWindowsTerminalHost = platform.isWindowsTerminalHost ?? platform.isWindows
+  const isLocalWindowsHost = platform.isLocalWindowsHost ?? platform.isWindows
+  const showWindowsShellSettings = isLocalWindowsHost || platform.isWindowsTerminalHost === true
   // Mirror visible platform controls so search cannot link to hidden options.
   return [
     ...getTerminalRenderingSearchEntries(),
     ...getTerminalPaneInteractionSearchEntries(),
     ...(platform.isWindows ? getTerminalWindowsAdministratorSearchEntry() : []),
-    ...(!isWindowsTerminalHost
+    ...(!isLocalWindowsHost
       ? [
           {
             title: t('auto.components.settings.terminal.search.1733ccd3e9', 'Terminal shell'),
@@ -164,7 +166,7 @@ export function getTerminalPaneSearchEntries(
           }
         ]
       : []),
-    ...(isWindowsTerminalHost
+    ...(showWindowsShellSettings
       ? [
           ...getTerminalWindowsShellSearchEntry(),
           ...getTerminalWindowsPowershellImplementationSearchEntry()

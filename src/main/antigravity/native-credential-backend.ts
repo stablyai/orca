@@ -99,9 +99,13 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   }
   const { revision } = keyring
   return {
-    automaticSelection: async () =>
-      process.platform !== 'darwin' ||
-      (await readAntigravityMacOSCredentialPresence()) !== 'locked',
+    automaticSelection: async () => {
+      if (process.platform !== 'darwin') {
+        return true
+      }
+      const presence = await readAntigravityMacOSCredentialPresence()
+      return presence === 'timeout' ? presence : presence !== 'locked'
+    },
     read,
     ...(revision
       ? {
