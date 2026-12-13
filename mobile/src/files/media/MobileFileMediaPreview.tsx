@@ -56,7 +56,8 @@ type Props = {
   title: string
   refreshTerminalArtifactSource?: (
     source: MobileTerminalArtifactPreviewSource,
-    refusal: RpcFailure['error']
+    refusal: RpcFailure['error'],
+    signal?: AbortSignal
   ) => Promise<MobileTerminalArtifactPreviewSource | null>
 }
 
@@ -115,13 +116,36 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
           }
           const refreshArtifact = async (
             source: MobileTerminalArtifactPreviewSource,
-            refusal: RpcFailure['error']
+            refusal: RpcFailure['error'],
+            refreshSignal?: AbortSignal
           ) => {
-            const refreshed = refreshRef.current ? await refreshRef.current(source, refusal) : null
-            if (refreshed && mediaRef.current.source === 'terminalArtifact') {
+            const refreshed = refreshRef.current
+              ? await refreshRef.current(source, refusal, refreshSignal)
+              : null
+            if (
+              refreshed &&
+              !refreshSignal?.aborted &&
+              !controller.signal.aborted &&
+              mediaRef.current.source === 'terminalArtifact'
+            ) {
               mediaRef.current = { ...mediaRef.current, artifact: refreshed }
             }
             return refreshed
+          }
+          const completeFromRangeSource = async (
+            source: MobileMediaRangeSource,
+            initialChunk0?: Uint8Array
+          ) => {
+            sink = createMobileMediaSink(mediaPath, mimeType)
+            const uri = await source.downloadAll(
+              sink,
+              controller.signal,
+              (bytes, total) => setState({ bytes, total }),
+              initialChunk0
+            )
+            if (!controller.signal.aborted) {
+              setState({ uri })
+            }
           }
           if (!forceFullDownload && !isImage && isProgressiveMp4Candidate(mimeType)) {
             const rangeSource = await openMobileFileMediaRangeSource(
@@ -134,15 +158,13 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
               setState({ bytes: 0, total: rangeSource.size })
             }
             let chunk0: Uint8Array | undefined
-            if (rangeSource.size > rangeSource.chunkSize * 2) {
-              chunk0 = await rangeSource.readChunk(0, rangeSource.chunkSize, controller.signal)
-              if (!controller.signal.aborted) {
-                setState({ bytes: chunk0.byteLength, total: rangeSource.size })
-              }
-            }
             let stream: MobileProgressiveMediaStream | null = null
-            if (chunk0) {
+            if (rangeSource.size > rangeSource.chunkSize * 2) {
               try {
+                chunk0 = await rangeSource.readChunk(0, rangeSource.chunkSize, controller.signal)
+                if (!controller.signal.aborted) {
+                  setState({ bytes: chunk0.byteLength, total: rangeSource.size })
+                }
                 stream = await prepareProgressiveMp4Stream({
                   fileSize: rangeSource.size,
                   chunkSize: rangeSource.chunkSize,
@@ -159,7 +181,7 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
                 ) {
                   throw probeError
                 }
-                // Transient tail-probe failure: fall through to downloadAll reusing stat + chunk 0.
+                // Transient probe failure: fall through to downloadAll reusing stat (and chunk 0 if read).
                 stream = null
               }
             }
@@ -178,33 +200,16 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
               setState({ stream })
               return
             }
-            sink = createMobileMediaSink(mediaPath, mimeType)
-            const uri = await rangeSource.downloadAll(
-              sink,
-              controller.signal,
-              (bytes, total) => setState({ bytes, total }),
-              chunk0
-            )
-            if (!controller.signal.aborted) {
-              setState({ uri })
-            }
+            await completeFromRangeSource(rangeSource, chunk0)
             return
           }
           const seed = fallbackSeedRef.current
           fallbackSeedRef.current = null
-          sink = createMobileMediaSink(mediaPath, mimeType)
           if (forceFullDownload && seed && seed.key === mediaKey && seed.client === client) {
-            const uri = await seed.source.downloadAll(
-              sink,
-              controller.signal,
-              (bytes, total) => setState({ bytes, total }),
-              seed.chunk0
-            )
-            if (!controller.signal.aborted) {
-              setState({ uri })
-            }
+            await completeFromRangeSource(seed.source, seed.chunk0)
             return
           }
+          sink = createMobileMediaSink(mediaPath, mimeType)
           const header: Uint8Array[] = []
           let headerBytes = 0
           const uri = await downloadMobileFileMedia(

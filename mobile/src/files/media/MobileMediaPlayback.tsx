@@ -15,6 +15,12 @@ export type MobileMediaPlaybackProps = {
   onRetry?: () => void
 }
 
+const unsupportedCodecMessage = (): string =>
+  translate(
+    'files.fileMediaPreview.unsupportedCodec',
+    'Unable to play this media file. Its codec may not be supported on this device.'
+  )
+
 export function MobileMediaPlayback({
   uri,
   stream,
@@ -61,12 +67,7 @@ export function MobileMediaPlayback({
         },
         onError: (error) =>
           failWith(
-            error instanceof Error && error.message
-              ? error.message
-              : translate(
-                  'files.fileMediaPreview.unsupportedCodec',
-                  'Unable to play this media file. Its codec may not be supported on this device.'
-                )
+            error instanceof Error && error.message ? error.message : unsupportedCodecMessage()
           )
       })
       detachRef.current = detach
@@ -102,22 +103,15 @@ export function MobileMediaPlayback({
       mediaRef.current = element
     },
     onError: (): void => {
-      if (stream && mediaRef.current && mediaRef.current.readyState < 2 && fallbackRef.current) {
-        detachRef.current?.()
-        detachRef.current = null
+      const shouldFallback =
+        stream !== undefined && mediaRef.current !== null && mediaRef.current.readyState < 2
+      detachRef.current?.()
+      detachRef.current = null
+      if (shouldFallback && fallbackRef.current) {
         fallbackRef.current()
         return
       }
-      detachRef.current?.()
-      detachRef.current = null
-      setFailure(
-        (current) =>
-          current ||
-          translate(
-            'files.fileMediaPreview.unsupportedCodec',
-            'Unable to play this media file. Its codec may not be supported on this device.'
-          )
-      )
+      setFailure((current) => current || unsupportedCodecMessage())
     }
   }
   if (isAudio) {

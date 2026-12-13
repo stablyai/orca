@@ -119,7 +119,8 @@ export type MobileMediaDownloadOptions = {
   /** Renew a stale terminal-artifact grant when stat refuses it. */
   refreshTerminalArtifactSource?: (
     source: MobileTerminalArtifactPreviewSource,
-    refusal: RpcFailure['error']
+    refusal: RpcFailure['error'],
+    signal?: AbortSignal
   ) => Promise<MobileTerminalArtifactPreviewSource | null>
 }
 
@@ -175,7 +176,8 @@ export async function downloadMobileFileMedia(
     if (!statReply.ok && activeArtifact && download.refreshTerminalArtifactSource) {
       const refreshed = await download.refreshTerminalArtifactSource(
         activeArtifact,
-        statReply.error
+        statReply.error,
+        signal
       )
       if (refreshed && !signal.aborted) {
         activeArtifact = refreshed

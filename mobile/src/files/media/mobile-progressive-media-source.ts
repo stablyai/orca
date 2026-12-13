@@ -102,6 +102,26 @@ export async function prepareProgressiveMp4Stream(args: {
         segments[nextSegIndex]!.startSec <= Math.max(0, media.currentTime) + AHEAD_BUFFER_SEC + 2 &&
         sbUtils.bufferedAheadOf(sourceBuffer, media.currentTime) < AHEAD_BUFFER_SEC
 
+      const appendBytes = (
+        sb: SourceBuffer,
+        bytes: Uint8Array<ArrayBuffer>,
+        fetchSignal?: AbortSignal,
+        allowProactiveEvict?: boolean
+      ) =>
+        sbUtils.appendWithQuotaEviction({
+          sb,
+          segments,
+          video: movie.video,
+          bytes,
+          media,
+          signal: lifecycle.signal,
+          fetchSignal,
+          isClosed,
+          allowProactiveEvict
+        })
+      const readSeg = (idx: number, segSeq: number, sig: AbortSignal, prefetch?: boolean) =>
+        fetchSegmentBytes(movie, segments[idx]!, segSeq, reader.readRange, sig, prefetch)
+
       const pump = (): void => {
         if (pumping || !shouldPump()) {
           return
@@ -112,28 +132,11 @@ export async function prepareProgressiveMp4Stream(args: {
           try {
             while (!isClosed() && !myAbort.signal.aborted && shouldPump()) {
               const segIdx = nextSegIndex
-              const bytes = await fetchSegmentBytes(
-                movie,
-                segments[segIdx]!,
-                seq++,
-                reader.readRange,
-                myAbort.signal,
-                true
-              )
+              const bytes = await readSeg(segIdx, seq++, myAbort.signal, true)
               if (isClosed() || myAbort.signal.aborted || !sourceBuffer) {
                 return
               }
-              const evicted = await sbUtils.appendWithQuotaEviction({
-                sb: sourceBuffer,
-                segments,
-                video: movie.video,
-                bytes,
-                media,
-                signal: lifecycle.signal,
-                fetchSignal: myAbort.signal,
-                isClosed,
-                allowProactiveEvict: true
-              })
+              const evicted = await appendBytes(sourceBuffer, bytes, myAbort.signal, true)
               lastAppendedSegIndex = myAbort.signal.aborted ? -1 : segIdx
               if (evicted || myAbort.signal.aborted) {
                 evictedWhilePumping = true
@@ -168,25 +171,21 @@ export async function prepareProgressiveMp4Stream(args: {
           return
         }
         const sb = sourceBuffer
-        const targetIndex = sbUtils.resolveSeekSegmentIndex(
+        const target = sbUtils.resolveSeekSegmentIndex(
           segments,
           sb,
           media.currentTime,
           lastAppendedSegIndex,
           movie.video
         )
-        if (targetIndex !== nextSegIndex) {
+        if (target !== nextSegIndex) {
           fetchAbort.abort()
           fetchAbort = new AbortController()
-          nextSegIndex = targetIndex
+          nextSegIndex = target
         }
         if (nextSegIndex >= segments.length) {
-          sbUtils.endMediaSourceWhenIdle(
-            mediaSource,
-            sb,
-            lifecycle.signal,
-            () => !isClosed() && nextSegIndex >= segments.length
-          )
+          const canEnd = () => !isClosed() && nextSegIndex >= segments.length
+          sbUtils.endMediaSourceWhenIdle(mediaSource, sb, lifecycle.signal, canEnd)
           return
         }
         pump()
@@ -209,19 +208,17 @@ export async function prepareProgressiveMp4Stream(args: {
 
       // WebKit ManagedSourceBuffer fires bufferedchange when iOS evicts buffered ranges under pressure.
       const onBufferedChange = (event: Event): void => {
-        if (
-          !sbUtils.hasRemovedBufferedRanges(event) ||
-          !hasAppendedFirst ||
-          isClosed() ||
-          seekTimer !== null
-        ) {
+        if (!hasAppendedFirst || isClosed() || seekTimer !== null) {
+          return
+        }
+        if (!sbUtils.hasRemovedBufferedRanges(event)) {
           return
         }
         if (pumping) {
           evictedWhilePumping = true
-          return
+        } else {
+          applySeek()
         }
-        applySeek()
       }
 
       const onSourceOpen = (): void => {
@@ -235,22 +232,11 @@ export async function prepareProgressiveMp4Stream(args: {
             sourceBuffer = sb
             sb.addEventListener('bufferedchange', onBufferedChange)
             const init = initSegment ?? buildFmp4InitSegment(movie)
-            const seg0 =
-              firstSegment ??
-              (await fetchSegmentBytes(movie, segments[0]!, 1, reader.readRange, lifecycle.signal))
+            const seg0 = firstSegment ?? (await readSeg(0, 1, lifecycle.signal))
             initSegment = null
             firstSegment = null
-            for (const bytes of [init, seg0]) {
-              await sbUtils.appendWithQuotaEviction({
-                sb,
-                segments,
-                video: movie.video,
-                bytes,
-                media,
-                signal: lifecycle.signal,
-                isClosed
-              })
-            }
+            await appendBytes(sb, init)
+            await appendBytes(sb, seg0)
             if (isClosed()) {
               return
             }

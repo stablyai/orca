@@ -180,33 +180,35 @@ function MobileChatAttachmentFilePreview({
         (kind === 'video' || kind === 'audio') &&
         isProgressiveMp4Candidate(mimeType)
       ) {
-        // First read learns size + snapshot and fetches chunk 0 in one round trip (no 1-byte probe).
-        const first = attachmentTextChunkSchema.parse(
-          await read({ path, offset: 0, length: ATTACHMENT_RANGE_CHUNK_BYTES }, controller.signal)
-        )
-        if (first.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-          throw new AttachmentOverSizeLimitError()
-        }
-        const firstBytes = decodeCanonicalBase64Bytes(first.contentBase64)
-        const expectedFirstBytes = Math.min(ATTACHMENT_RANGE_CHUNK_BYTES, first.size)
-        if (
-          !firstBytes ||
-          firstBytes.byteLength !== first.bytesRead ||
-          first.bytesRead !== expectedFirstBytes ||
-          first.eof !== (first.bytesRead === first.size)
-        ) {
-          throw new Error('Unreadable attachment reply. Try again.')
-        }
-        if (controller.signal.aborted) {
-          return null
-        }
-        if (first.eof) {
-          sink.append(firstBytes)
-          return { uri: sink.finish(), size: first.size }
-        }
-        setState({ status: 'loading', bytes: first.bytesRead, total: first.size })
+        let firstRead: { snapshot: string; size: number; firstBytes: Uint8Array } | null = null
         let stream: MobileProgressiveMediaStream | null = null
         try {
+          // First read learns size + snapshot and fetches chunk 0 in one round trip (no 1-byte probe).
+          const first = attachmentTextChunkSchema.parse(
+            await read({ path, offset: 0, length: ATTACHMENT_RANGE_CHUNK_BYTES }, controller.signal)
+          )
+          if (first.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+            throw new AttachmentOverSizeLimitError()
+          }
+          const firstBytes = decodeCanonicalBase64Bytes(first.contentBase64)
+          const expectedFirstBytes = Math.min(ATTACHMENT_RANGE_CHUNK_BYTES, first.size)
+          if (
+            !firstBytes ||
+            firstBytes.byteLength !== first.bytesRead ||
+            first.bytesRead !== expectedFirstBytes ||
+            first.eof !== (first.bytesRead === first.size)
+          ) {
+            throw new Error('Unreadable attachment reply. Try again.')
+          }
+          if (controller.signal.aborted) {
+            return null
+          }
+          if (first.eof) {
+            sink.append(firstBytes)
+            return { uri: sink.finish(), size: first.size }
+          }
+          firstRead = { snapshot: first.snapshot, size: first.size, firstBytes }
+          setState({ status: 'loading', bytes: first.bytesRead, total: first.size })
           stream = await prepareProgressiveMp4Stream({
             fileSize: first.size,
             chunkSize: ATTACHMENT_RANGE_CHUNK_BYTES,
@@ -219,6 +221,7 @@ function MobileChatAttachmentFilePreview({
           const msg = probeError instanceof Error ? probeError.message : ''
           if (
             controller.signal.aborted ||
+            probeError instanceof AttachmentOverSizeLimitError ||
             msg === TEXT_ATTACHMENT_HOST_UPDATE_ERROR ||
             msg.includes('changed')
           ) {
@@ -230,18 +233,14 @@ function MobileChatAttachmentFilePreview({
           stream?.dispose()
           return null
         }
-        if (stream) {
-          fallbackSeedRef.current = {
-            path,
-            read,
-            size: first.size,
-            snapshot: first.snapshot,
-            firstBytes
-          }
+        if (stream && firstRead) {
+          fallbackSeedRef.current = { path, read, ...firstRead }
           activeStream = stream
-          return { stream, size: first.size }
+          return { stream, size: firstRead.size }
         }
-        return finishFromSnapshot(first.snapshot, first.size, firstBytes)
+        if (firstRead) {
+          return finishFromSnapshot(firstRead.snapshot, firstRead.size, firstRead.firstBytes)
+        }
       }
       // An image's dimensions sit in its first bytes; only those are kept to check them.
       const header: Uint8Array[] = []
