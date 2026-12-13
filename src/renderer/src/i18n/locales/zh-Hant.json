@@ -34675,5 +34675,18 @@
     "detail": "已安裝的檔案與此視窗正在執行的組建不再相符。在重新啟動 Orca 之前，部分面板和檔案可能無法開啟。",
     "restart": "重新啟動 Orca",
     "later": "稍後"
+  },
+  "sidebarPill": {
+    "avail": "Orca 更新",
+    "cliDone": "{{product}} 已更新",
+    "cliMan": "{{product}} 更新",
+    "details": "詳細資訊",
+    "dl": "正在下載 {{p}}%",
+    "orcaFail": "Orca 更新失敗",
+    "prep": "正在準備…",
+    "prog": "正在更新 {{c}}/{{n}}…",
+    "ready": "Orca 已就緒",
+    "readyTitle": "Orca v{{v}} 已就緒",
+    "restart": "重新啟動"
   }
 }

@@ -35277,5 +35277,18 @@
     "detail": "Les fichiers installés ne correspondent plus à la version exécutée par cette fenêtre. Tant qu’Orca ne redémarre pas, certains panneaux et fichiers peuvent ne pas s’ouvrir.",
     "restart": "Redémarrer Orca",
     "later": "Plus tard"
+  },
+  "sidebarPill": {
+    "avail": "Mise à jour d’Orca",
+    "cliDone": "{{product}} mis à jour",
+    "cliMan": "Mise à jour de {{product}}",
+    "details": "Détails",
+    "dl": "Téléchargement à {{p}} %",
+    "orcaFail": "Échec de la mise à jour d’Orca",
+    "prep": "Préparation…",
+    "prog": "Mise à jour {{c}}/{{n}}…",
+    "ready": "Orca prêt",
+    "readyTitle": "Orca v{{v}} prêt",
+    "restart": "Redémarrer"
   }
 }

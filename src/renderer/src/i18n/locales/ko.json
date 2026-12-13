@@ -34675,5 +34675,18 @@
       "updateFromHostComputer": "이 WSL 호스트가 실행 중인 컴퓨터의 Orca에서 업데이트하세요.",
       "machineCantReach": "지금은 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 중지되어 있다면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요."
     }
+  },
+  "sidebarPill": {
+    "avail": "Orca 업데이트",
+    "cliDone": "{{product}} 업데이트 완료",
+    "cliMan": "{{product}} 업데이트",
+    "details": "세부 정보",
+    "dl": "다운로드 중 {{p}}%",
+    "orcaFail": "Orca 업데이트 실패",
+    "prep": "준비 중…",
+    "prog": "업데이트 중 {{c}}/{{n}}…",
+    "ready": "Orca 준비 완료",
+    "readyTitle": "Orca v{{v}} 준비 완료",
+    "restart": "다시 시작"
   }
 }

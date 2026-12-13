@@ -35277,5 +35277,18 @@
     "detail": "Os arquivos instalados não correspondem mais à versão em execução nesta janela. Até que o Orca reinicie, alguns painéis e arquivos podem falhar ao abrir.",
     "restart": "Reiniciar Orca",
     "later": "Depois"
+  },
+  "sidebarPill": {
+    "avail": "Atualização do Orca",
+    "cliDone": "{{product}} atualizado",
+    "cliMan": "Atualização do {{product}}",
+    "details": "Detalhes",
+    "dl": "Baixando {{p}}%",
+    "orcaFail": "Falha ao atualizar o Orca",
+    "prep": "Preparando…",
+    "prog": "Atualizando {{c}}/{{n}}…",
+    "ready": "Orca pronto",
+    "readyTitle": "Orca v{{v}} pronto",
+    "restart": "Reiniciar"
   }
 }

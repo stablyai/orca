@@ -34675,5 +34675,18 @@
     "detail": "Yüklü dosyalar artık bu pencerenin çalıştırdığı derlemeyle eşleşmiyor. Orca yeniden başlatılana kadar bazı paneller ve dosyalar açılmayabilir.",
     "restart": "Orca’yı yeniden başlat",
     "later": "Daha sonra"
+  },
+  "sidebarPill": {
+    "avail": "Orca güncellemesi",
+    "cliDone": "{{product}} güncellendi",
+    "cliMan": "{{product}} güncellemesi",
+    "details": "Ayrıntılar",
+    "dl": "İndiriliyor %{{p}}",
+    "orcaFail": "Orca güncellenemedi",
+    "prep": "Hazırlanıyor…",
+    "prog": "Güncelleniyor {{c}}/{{n}}…",
+    "ready": "Orca hazır",
+    "readyTitle": "Orca v{{v}} hazır",
+    "restart": "Yeniden başlat"
   }
 }

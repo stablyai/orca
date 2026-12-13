@@ -34672,5 +34672,18 @@
     "detail": "Die installierten Dateien stimmen nicht mehr mit dem Build überein, den dieses Fenster ausführt. Bis Orca neu gestartet wird, lassen sich manche Bereiche und Dateien möglicherweise nicht öffnen.",
     "restart": "Orca neu starten",
     "later": "Später"
+  },
+  "sidebarPill": {
+    "avail": "Orca-Update",
+    "cliDone": "{{product}} aktualisiert",
+    "cliMan": "Update für {{product}}",
+    "details": "Details",
+    "dl": "Download: {{p}} %",
+    "orcaFail": "Orca-Update fehlgeschlagen",
+    "prep": "Vorbereitung…",
+    "prog": "Aktualisierung {{c}}/{{n}}…",
+    "ready": "Orca bereit",
+    "readyTitle": "Orca v{{v}} bereit",
+    "restart": "Neu starten"
   }
 }

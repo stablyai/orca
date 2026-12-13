@@ -35277,5 +35277,18 @@
     "detail": "Los archivos instalados ya no coinciden con la compilación que ejecuta esta ventana. Hasta que se reinicie Orca, es posible que algunos paneles y archivos no se abran.",
     "restart": "Reiniciar Orca",
     "later": "Más tarde"
+  },
+  "sidebarPill": {
+    "avail": "Actualización de Orca",
+    "cliDone": "Se actualizó {{product}}",
+    "cliMan": "Actualización de {{product}}",
+    "details": "Detalles",
+    "dl": "Descargando {{p}} %",
+    "orcaFail": "Error al actualizar Orca",
+    "prep": "Preparando…",
+    "prog": "Actualizando {{c}}/{{n}}…",
+    "ready": "Orca listo",
+    "readyTitle": "Orca v{{v}} listo",
+    "restart": "Reiniciar"
   }
 }
