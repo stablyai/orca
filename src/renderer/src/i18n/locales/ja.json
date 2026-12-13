@@ -631,8 +631,8 @@
       "hideAgentDetails": "{{agent}} の詳細を非表示",
       "defaultSurfaceServerDescription": "{{host}} が自ら起動する Agent（CLI やオーケストレーションのワーカーからの起動など）のデフォルトです。このコンピュータから開く Agent は「このコンピュータ」の選択に従います。",
       "cliUpdateCheck": {
-        "title": "Agent CLI の更新を確認",
-        "description": "インストール済みのコーディング Agent CLI に新しいリリースがあるか定期的に確認します。",
+        "title": "Agent CLI の更新",
+        "description": "セッション間に対応するローカル CLI を更新",
         "keywordCli": "CLI",
         "keywordUpdate": "更新",
         "keywordUpdates": "アップデート",
@@ -34223,6 +34223,13 @@
     "pluginsDisabledCount_one": "{{count}} 件のコミュニティ翻訳にはプラグインの有効化が必要です。"
   },
   "agentCliUpdate": {
+    "offHelp": "Orca は CLI の更新を確認しません",
+    "remind": "更新通知",
+    "remindHelp": "更新があるときに通知",
+    "auto": "自動更新",
+    "policy": "更新はチームが管理しています",
+    "invite": "Agent CLI を自動更新しますか？",
+    "keep": "通知を継続",
     "updating": "更新中…",
     "tryAgain": "再試行",
     "update": "更新",

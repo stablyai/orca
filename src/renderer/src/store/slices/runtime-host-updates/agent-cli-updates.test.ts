@@ -43,6 +43,19 @@ describe('checkAgentCliUpdatesOnOpen', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  it('only signals a fresh check for a successful scheduled request', async () => {
+    const store = createTestStore()
+    const fresh = vi.fn()
+    callRuntimeRpc
+      .mockRejectedValueOnce(new Error('unavailable'))
+      .mockResolvedValue({ updates: [stale] })
+    await store.getState().checkAgentCliUpdates(LOCAL, fresh)
+    expect(fresh).not.toHaveBeenCalled()
+    await store.getState().checkAgentCliUpdates(LOCAL, fresh)
+    await store.getState().checkAgentCliUpdates(LOCAL, fresh)
+    expect(fresh).toHaveBeenCalledTimes(1)
+  })
+
   it('asks again within the periodic interval, at most once in ten seconds', async () => {
     callRuntimeRpc.mockResolvedValueOnce({ updates: [stale] })
     const store = createTestStore()

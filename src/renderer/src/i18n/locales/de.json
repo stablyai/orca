@@ -1614,8 +1614,8 @@
       "hideAgentDetails": "Details zu {{agent}} ausblenden",
       "defaultSurfaceServerDescription": "Der Standard für Agenten, die {{host}} selbst startet, etwa über seine CLI oder Orchestrierungs-Worker. Agenten, die du von diesem Computer aus öffnest, folgen der Auswahl für „Dieser Computer“.",
       "cliUpdateCheck": {
-        "title": "Nach Agent-CLI-Updates suchen",
-        "description": "Regelmäßig prüfen, ob für installierte Coding-Agent-CLIs neuere Versionen verfügbar sind.",
+        "title": "Agenten-CLI-Updates",
+        "description": "Unterstützte lokale CLIs zwischen Sitzungen aktualisieren",
         "keywordCli": "CLI",
         "keywordUpdate": "Update",
         "keywordUpdates": "Updates",
@@ -34220,6 +34220,13 @@
     "browseOnlineLabel": "Community-Übersetzungen auf orca.dev durchsuchen (öffnet sich im Browser)"
   },
   "agentCliUpdate": {
+    "offHelp": "Orca sucht nicht nach CLI-Updates",
+    "remind": "Update-Erinnerung",
+    "remindHelp": "An verfügbare Updates erinnern",
+    "auto": "Auto-Update",
+    "policy": "Dein Team verwaltet Updates",
+    "invite": "Agenten-CLIs automatisch aktualisieren?",
+    "keep": "Erinnerungen behalten",
     "updating": "Wird aktualisiert…",
     "tryAgain": "Erneut versuchen",
     "update": "Aktualisieren",

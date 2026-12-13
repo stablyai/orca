@@ -631,8 +631,8 @@
       "newAgentsTitle": "새 에이전트",
       "defaultSurfaceServerDescription": "{{host}}이(가) CLI나 오케스트레이션 워커 등으로 직접 시작하는 에이전트의 기본값입니다. 이 컴퓨터에서 여는 에이전트는 이 컴퓨터의 선택을 따릅니다.",
       "cliUpdateCheck": {
-        "title": "에이전트 CLI 업데이트 확인",
-        "description": "설치된 코딩 에이전트 CLI의 새 릴리스가 있는지 주기적으로 확인합니다.",
+        "title": "에이전트 CLI 업데이트",
+        "description": "세션 사이에 지원되는 로컬 CLI 업데이트",
         "keywordCli": "cli",
         "keywordUpdate": "업데이트",
         "keywordUpdates": "업데이트",
@@ -34231,6 +34231,13 @@
     "browseOnlineLabel": "orca.dev에서 커뮤니티 번역 둘러보기 (브라우저에서 열림)"
   },
   "agentCliUpdate": {
+    "offHelp": "Orca가 CLI 업데이트를 확인하지 않습니다",
+    "remind": "업데이트 알림",
+    "remindHelp": "업데이트가 있으면 알림 표시",
+    "auto": "자동 업데이트",
+    "policy": "팀에서 업데이트를 관리합니다",
+    "invite": "에이전트 CLI를 자동으로 업데이트할까요?",
+    "keep": "알림 유지",
     "updating": "업데이트 중…",
     "tryAgain": "다시 시도",
     "update": "업데이트",

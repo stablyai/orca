@@ -639,8 +639,8 @@
       "hideAgentDetails": "Ocultar detalles de {{agent}}",
       "defaultSurfaceServerDescription": "El valor predeterminado para los agentes que {{host}} inicia por sí mismo, como desde su CLI o los trabajadores de orquestación. Los agentes que abres desde este equipo siguen la elección de Este equipo.",
       "cliUpdateCheck": {
-        "title": "Buscar actualizaciones de las CLI de agentes",
-        "description": "Comprueba periódicamente si hay versiones más recientes de las CLI de agentes de programación instaladas.",
+        "title": "Actualizaciones de CLI de agentes",
+        "description": "Actualizar las CLI locales compatibles entre sesiones",
         "keywordCli": "cli",
         "keywordUpdate": "actualizar",
         "keywordUpdates": "actualizaciones",
@@ -34801,6 +34801,13 @@
     "browseOnlineLabel": "Explorar traducciones de la comunidad en orca.dev (se abre en tu navegador)"
   },
   "agentCliUpdate": {
+    "offHelp": "Orca no buscará actualizaciones de CLI",
+    "remind": "Recordatorio",
+    "remindHelp": "Avisar cuando haya actualizaciones",
+    "auto": "Actualización automática",
+    "policy": "Tu equipo gestiona las actualizaciones",
+    "invite": "¿Actualizar las CLI de agentes automáticamente?",
+    "keep": "Mantener avisos",
     "updating": "Actualizando…",
     "tryAgain": "Volver a intentarlo",
     "update": "Actualizar",

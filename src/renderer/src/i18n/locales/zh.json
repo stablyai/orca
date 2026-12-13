@@ -631,8 +631,8 @@
       "hideAgentDetails": "隐藏 {{agent}} 详情",
       "showAgentDetails": "显示 {{agent}} 详情",
       "cliUpdateCheck": {
-        "title": "检查智能体 CLI 更新",
-        "description": "定期检查已安装的编程智能体 CLI 是否有新版本",
+        "title": "智能体 CLI 更新",
+        "description": "在会话间隙更新受支持的本地 CLI",
         "keywordCli": "cli",
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
@@ -34223,6 +34223,13 @@
     "pluginsDisabledCount_one": "{{count}} 个社区翻译需要启用插件。"
   },
   "agentCliUpdate": {
+    "offHelp": "Orca 将不再检查 CLI 更新",
+    "remind": "更新提醒",
+    "remindHelp": "有可用更新时提醒",
+    "auto": "自动更新",
+    "policy": "更新由团队管理",
+    "invite": "自动更新智能体 CLI？",
+    "keep": "保留提醒",
     "updating": "正在更新…",
     "tryAgain": "重试",
     "update": "更新",

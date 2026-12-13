@@ -1614,8 +1614,8 @@
       "newAgentsTitle": "Yeni ajanlar",
       "defaultSurfaceServerDescription": "{{host}} cihazının CLI veya orkestrasyon işçileri üzerinden kendi başlattığı ajanlar için varsayılan ayar. Bu bilgisayardan açtığınız ajanlar, Bu bilgisayar seçeneğindeki ayarı kullanır.",
       "cliUpdateCheck": {
-        "title": "Ajan CLI güncellemelerini kontrol et",
-        "description": "Yüklü kodlama ajanı CLI'ları için daha yeni sürümlerin olup olmadığını düzenli aralıklarla kontrol edin.",
+        "title": "Ajan CLI güncellemeleri",
+        "description": "Desteklenen yerel CLI’ları oturumlar arasında güncelle",
         "keywordCli": "cli",
         "keywordUpdate": "güncelleme",
         "keywordUpdates": "güncellemeler",
@@ -34247,6 +34247,13 @@
     "sendReport": "Raporu gönder"
   },
   "agentCliUpdate": {
+    "offHelp": "Orca CLI güncellemelerini denetlemez",
+    "remind": "Güncelleme hatırlatıcısı",
+    "remindHelp": "Güncelleme olduğunda hatırlat",
+    "auto": "Otomatik güncelle",
+    "policy": "Güncellemeleri ekibiniz yönetiyor",
+    "invite": "Ajan CLI’ları otomatik güncellensin mi?",
+    "keep": "Hatırlatmaya devam et",
     "thisComputer": "Bu bilgisayar",
     "updating": "Güncelleniyor…",
     "tryAgain": "Yeniden deneyin",
