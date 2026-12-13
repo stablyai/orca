@@ -74,7 +74,11 @@ export function computeAccountWindowPool(
 
     if (member.resetsAt !== null && Number.isFinite(member.resetsAt)) {
       resets.push(member.resetsAt)
-      if (member.windowMinutes > 0) {
+      if (
+        member.windowMinutes > 0 &&
+        Number.isFinite(member.windowMinutes) &&
+        Number.isFinite(now)
+      ) {
         const elapsed = Math.max(
           0,
           Math.min(1, 1 - (member.resetsAt - now) / MINUTE_MS / member.windowMinutes)
@@ -103,7 +107,8 @@ export function computeAccountWindowPool(
     pooledRemainingPercent,
     displayedPercent,
     segments,
-    meanElapsedShare: elapsedCount > 0 ? elapsedSum / elapsedCount : null,
+    // Why: usage averages every member, so timing must too; a member without a reset leaves it unknown.
+    meanElapsedShare: elapsedCount > 0 && elapsedCount === count ? elapsedSum / elapsedCount : null,
     soonestResetAt,
     oldestUpdatedAt
   }
