@@ -20,7 +20,10 @@ import {
   MobileMediaHostOutdatedError,
   type MobileMediaSink
 } from './mobile-file-media-download'
-import { openMobileFileMediaRangeSource } from './mobile-file-media-range-source'
+import {
+  openMobileFileMediaRangeSource,
+  type MobileMediaRangeSource
+} from './mobile-file-media-range-source'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { createMobileMediaSink } from './mobile-media-preview-cache'
 import {
@@ -89,6 +92,12 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
   const [state, setState] = useState<State>({ bytes: 0, total: 0 })
   const [attempt, setAttempt] = useState(0)
   const [fullDownloadKey, setFullDownloadKey] = useState<string | null>(null)
+  const fallbackSeedRef = useRef<{
+    key: string
+    client: MobileFilePreviewRpcSender
+    source: MobileMediaRangeSource
+    chunk0: Uint8Array
+  } | null>(null)
   const forceFullDownload = fullDownloadKey === mediaKey
   useEffect(() => {
     const controller = new AbortController()
@@ -131,25 +140,44 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
                 setState({ bytes: chunk0.byteLength, total: rangeSource.size })
               }
             }
-            const stream = chunk0
-              ? await prepareProgressiveMp4Stream({
+            let stream: MobileProgressiveMediaStream | null = null
+            if (chunk0) {
+              try {
+                stream = await prepareProgressiveMp4Stream({
                   fileSize: rangeSource.size,
                   chunkSize: rangeSource.chunkSize,
                   initialChunk0: chunk0,
                   readChunk: rangeSource.readChunk,
                   signal: controller.signal
                 })
-              : null
+              } catch (probeError: unknown) {
+                const msg = probeError instanceof Error ? probeError.message : ''
+                if (
+                  controller.signal.aborted ||
+                  probeError instanceof MobileMediaHostOutdatedError ||
+                  msg.includes('changed')
+                ) {
+                  throw probeError
+                }
+                // Transient tail-probe failure: fall through to downloadAll reusing stat + chunk 0.
+                stream = null
+              }
+            }
             if (controller.signal.aborted) {
               stream?.dispose()
               return
             }
             if (stream) {
+              fallbackSeedRef.current = {
+                key: mediaKey,
+                client,
+                source: rangeSource,
+                chunk0: chunk0!
+              }
               activeStream = stream
               setState({ stream })
               return
             }
-            // Fallback reuses the already-verified stat and chunk 0 with zero duplicate RPCs.
             sink = createMobileMediaSink(mediaPath, mimeType)
             const uri = await rangeSource.downloadAll(
               sink,
@@ -162,7 +190,21 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
             }
             return
           }
+          const seed = fallbackSeedRef.current
+          fallbackSeedRef.current = null
           sink = createMobileMediaSink(mediaPath, mimeType)
+          if (forceFullDownload && seed && seed.key === mediaKey && seed.client === client) {
+            const uri = await seed.source.downloadAll(
+              sink,
+              controller.signal,
+              (bytes, total) => setState({ bytes, total }),
+              seed.chunk0
+            )
+            if (!controller.signal.aborted) {
+              setState({ uri })
+            }
+            return
+          }
           const header: Uint8Array[] = []
           let headerBytes = 0
           const uri = await downloadMobileFileMedia(

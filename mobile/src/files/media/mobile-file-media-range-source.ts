@@ -91,13 +91,16 @@ export async function openMobileFileMediaRangeSource(
   if (stat.size > MOBILE_MEDIA_MAX_BYTES) {
     throw new MobileMediaTooLargeError()
   }
-  const pinnedArtifact = activeArtifact
-  const verifyStatUnchanged = async (checkSignal: AbortSignal): Promise<void> => {
+  let pinnedArtifact = activeArtifact
+  const verifyStatUnchanged = async (
+    checkSignal: AbortSignal,
+    artifact = pinnedArtifact
+  ): Promise<void> => {
     const statOptions = { failWhenDisconnected: true, timeoutMs: 30_000, signal: checkSignal }
-    const latestReply = pinnedArtifact
-      ? await terminalArtifactStatRead.request(client, artifactParams(pinnedArtifact), statOptions)
+    const latestReply = artifact
+      ? await terminalArtifactStatRead.request(client, artifactParams(artifact), statOptions)
       : await statRead.request(client, worktreeParams!, statOptions)
-    const latest = pinnedArtifact
+    const latest = artifact
       ? terminalArtifactStatRead.interpret(latestReply)
       : statRead.interpret(latestReply)
     checkActive(checkSignal)
@@ -118,13 +121,24 @@ export async function openMobileFileMediaRangeSource(
   ): Promise<Uint8Array> => {
     checkActive(chunkSignal)
     const chunkOptions = { failWhenDisconnected: true, timeoutMs: 30_000, signal: chunkSignal }
-    const chunkReply = pinnedArtifact
-      ? await terminalArtifactChunkRead.request(
-          client,
-          { ...artifactParams(pinnedArtifact), offset, length },
-          chunkOptions
-        )
-      : await chunkRead.request(client, { ...worktreeParams!, offset, length }, chunkOptions)
+    const requestChunk = () =>
+      pinnedArtifact
+        ? terminalArtifactChunkRead.request(
+            client,
+            { ...artifactParams(pinnedArtifact), offset, length },
+            chunkOptions
+          )
+        : chunkRead.request(client, { ...worktreeParams!, offset, length }, chunkOptions)
+    let chunkReply = await requestChunk()
+    if (!chunkReply.ok && pinnedArtifact && refreshTerminalArtifactSource) {
+      const refreshed = await refreshTerminalArtifactSource(pinnedArtifact, chunkReply.error)
+      if (refreshed && !chunkSignal.aborted) {
+        await verifyStatUnchanged(chunkSignal, refreshed)
+        pinnedArtifact = refreshed
+        chunksSinceStat = 0
+        chunkReply = await requestChunk()
+      }
+    }
     if (
       !chunkReply.ok &&
       isMobileMethodUnavailableError(chunkReply.error.code, chunkReply.error.message)

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
@@ -110,6 +110,13 @@ function MobileChatAttachmentFilePreview({
   )
   const [attempt, setAttempt] = useState(0)
   const [fullDownloadPath, setFullDownloadPath] = useState<string | null>(null)
+  const fallbackSeedRef = useRef<{
+    path: string
+    read: typeof read
+    size: number
+    snapshot: string
+    firstBytes: Uint8Array
+  } | null>(null)
   const forceFullDownload = fullDownloadPath === path
   const [state, setState] = useState<State>({ status: 'loading', bytes: 0, total: 0 })
   useEffect(() => {
@@ -121,6 +128,53 @@ function MobileChatAttachmentFilePreview({
     let activeStream: MobileProgressiveMediaStream | null = null
     setState({ status: 'loading', bytes: 0, total: 0 })
     void (async () => {
+      const readSnapshotChunk = async (
+        snapshot: string,
+        offset: number,
+        length: number,
+        signal: AbortSignal
+      ): Promise<Uint8Array> => {
+        const reply = attachmentTextChunkSchema.parse(
+          await read({ path, offset, length, expectedSnapshot: snapshot }, signal)
+        )
+        const bytes = decodeCanonicalBase64Bytes(reply.contentBase64)
+        if (
+          reply.snapshot !== snapshot ||
+          !bytes ||
+          bytes.byteLength !== reply.bytesRead ||
+          reply.bytesRead !== length
+        ) {
+          throw new Error('Attachment changed while it was loading.')
+        }
+        return bytes
+      }
+      const finishFromSnapshot = async (
+        snapshot: string,
+        totalSize: number,
+        initialBytes: Uint8Array
+      ): Promise<{ uri: string; size: number } | null> => {
+        sink.append(initialBytes)
+        let offset = initialBytes.byteLength
+        if (!controller.signal.aborted) {
+          setState({ status: 'loading', bytes: offset, total: totalSize })
+        }
+        while (offset < totalSize) {
+          controller.signal.throwIfAborted()
+          const length = Math.min(ATTACHMENT_RANGE_CHUNK_BYTES, totalSize - offset)
+          const bytes = await readSnapshotChunk(snapshot, offset, length, controller.signal)
+          sink.append(bytes)
+          offset += bytes.byteLength
+          if (!controller.signal.aborted) {
+            setState({ status: 'loading', bytes: offset, total: totalSize })
+          }
+        }
+        return controller.signal.aborted ? null : { uri: sink.finish(), size: totalSize }
+      }
+      const savedSeed = fallbackSeedRef.current
+      fallbackSeedRef.current = null
+      if (forceFullDownload && savedSeed && savedSeed.path === path && savedSeed.read === read) {
+        return finishFromSnapshot(savedSeed.snapshot, savedSeed.size, savedSeed.firstBytes)
+      }
       if (
         !forceFullDownload &&
         (kind === 'video' || kind === 'audio') &&
@@ -151,57 +205,43 @@ function MobileChatAttachmentFilePreview({
           return { uri: sink.finish(), size: first.size }
         }
         setState({ status: 'loading', bytes: first.bytesRead, total: first.size })
-        const readSnapshotChunk = async (
-          offset: number,
-          length: number,
-          signal: AbortSignal
-        ): Promise<Uint8Array> => {
-          const reply = attachmentTextChunkSchema.parse(
-            await read({ path, offset, length, expectedSnapshot: first.snapshot }, signal)
-          )
-          const bytes = decodeCanonicalBase64Bytes(reply.contentBase64)
+        let stream: MobileProgressiveMediaStream | null = null
+        try {
+          stream = await prepareProgressiveMp4Stream({
+            fileSize: first.size,
+            chunkSize: ATTACHMENT_RANGE_CHUNK_BYTES,
+            initialChunk0: firstBytes,
+            signal: controller.signal,
+            readChunk: (offset, length, signal) =>
+              readSnapshotChunk(first.snapshot, offset, length, signal)
+          })
+        } catch (probeError: unknown) {
+          const msg = probeError instanceof Error ? probeError.message : ''
           if (
-            reply.snapshot !== first.snapshot ||
-            !bytes ||
-            bytes.byteLength !== reply.bytesRead ||
-            reply.bytesRead !== length
+            controller.signal.aborted ||
+            msg === TEXT_ATTACHMENT_HOST_UPDATE_ERROR ||
+            msg.includes('changed')
           ) {
-            throw new Error('Attachment changed while it was loading.')
+            throw probeError
           }
-          return bytes
+          stream = null
         }
-        const stream = await prepareProgressiveMp4Stream({
-          fileSize: first.size,
-          chunkSize: ATTACHMENT_RANGE_CHUNK_BYTES,
-          initialChunk0: firstBytes,
-          signal: controller.signal,
-          readChunk: readSnapshotChunk
-        })
         if (controller.signal.aborted) {
           stream?.dispose()
           return null
         }
         if (stream) {
+          fallbackSeedRef.current = {
+            path,
+            read,
+            size: first.size,
+            snapshot: first.snapshot,
+            firstBytes
+          }
           activeStream = stream
           return { stream, size: first.size }
         }
-        // Progressive unsupported (e.g. tiny/fragmented/unsupported codec): reuse chunk 0 without re-reading.
-        sink.append(firstBytes)
-        let offset = firstBytes.byteLength
-        while (offset < first.size) {
-          controller.signal.throwIfAborted()
-          const length = Math.min(ATTACHMENT_RANGE_CHUNK_BYTES, first.size - offset)
-          const bytes = await readSnapshotChunk(offset, length, controller.signal)
-          sink.append(bytes)
-          offset += bytes.byteLength
-          if (!controller.signal.aborted) {
-            setState({ status: 'loading', bytes: offset, total: first.size })
-          }
-        }
-        if (controller.signal.aborted) {
-          return null
-        }
-        return { uri: sink.finish(), size: first.size }
+        return finishFromSnapshot(first.snapshot, first.size, firstBytes)
       }
       // An image's dimensions sit in its first bytes; only those are kept to check them.
       const header: Uint8Array[] = []

@@ -1,11 +1,8 @@
 // Progressive MP4/MOV playback over ManagedMediaSource (iOS 17.1+ WKWebView) and MediaSource (Android/Chromium).
 
 import { buildFmp4InitSegment } from '../../../../src/shared/file-preview/mp4/mp4-fmp4-muxer'
-import {
-  fetchSegmentBytes,
-  probeProgressiveMp4,
-  type ProgressiveChunkRead
-} from './mobile-media-range-cache'
+import type { ProgressiveChunkRead } from './mobile-media-range-cache'
+import { fetchSegmentBytes, probeProgressiveMp4 } from './mobile-media-segment-probe'
 import * as sbUtils from './mobile-media-source-buffer'
 
 const PROGRESSIVE_MIME_TYPES = new Set(['video/mp4', 'video/quicktime', 'audio/mp4'])
@@ -132,10 +129,11 @@ export async function prepareProgressiveMp4Stream(args: {
                 bytes,
                 media,
                 signal: lifecycle.signal,
+                fetchSignal: myAbort.signal,
                 isClosed,
                 allowProactiveEvict: true
               })
-              lastAppendedSegIndex = segIdx
+              lastAppendedSegIndex = myAbort.signal.aborted ? -1 : segIdx
               if (evicted || myAbort.signal.aborted) {
                 evictedWhilePumping = true
               }
