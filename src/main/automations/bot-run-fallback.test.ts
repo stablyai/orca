@@ -126,3 +126,18 @@ it('requires fresh, clean, finite readings and refuses duplicate providers', () 
     )
   ).toBe('primary')
 })
+
+it('requires the selected model window and both windows on a partial Claude update', () => {
+  const fable = { ...claude, launch: { model: 'claude-fable-5-2' } }
+  let sample = reading('claude', 42)
+  const read = (agent: string) => (agent === 'claude' ? sample : reading('codex', 100))
+  expect(selectRunSetup(codex, fable, undefined, read, now)).toBe('primary')
+  sample = { ...sample, fableWeekly: windowAt(4) }
+  expect(selectRunSetup(codex, fable, undefined, read, now)).toBe(fable)
+  sample = { ...sample, usageMetadata: { source: 'live-session' } }
+  expect(selectRunSetup(codex, claude, undefined, read, now)).toBe('primary')
+  sample = { ...sample, weekly: windowAt(100) }
+  expect(selectRunSetup(codex, claude, undefined, read, now)).toBe('defer')
+  sample = { ...sample, weekly: windowAt(50), session: windowAt(7) }
+  expect(selectRunSetup(codex, claude, undefined, read, now)).toBe(claude)
+})

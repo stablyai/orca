@@ -61,13 +61,19 @@ function subscription(
   ) {
     return 'unknown'
   }
-  const bands = windows(reading, botStartOptions(() => settings, setup, true).model)
+  const model = botStartOptions(() => settings, setup, true).model
+  const bands = windows(reading, model)
   if (!bands.length) {
     return 'unknown'
   }
   let spent = false
-  // A partial status line may omit a spent weekly limit.
-  let incomplete = reading.provider === 'claude' && !reading.weekly
+  // A live status line can omit a spent window. A complete account response can
+  // legitimately have no active five-hour session. Fable has its own weekly cap.
+  let incomplete =
+    reading.provider === 'claude' &&
+    (!reading.weekly ||
+      (!reading.session && meta?.source === 'live-session') ||
+      (model?.toLowerCase().includes('fable') === true && !reading.fableWeekly))
   for (const w of bands) {
     const at = w.observedAt ?? reading.updatedAt
     const gemini = reading.provider === 'antigravity'
