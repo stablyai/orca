@@ -1,4 +1,5 @@
 import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
+import { HostCopyError } from '../../../../shared/host-copy/host-copy-error'
 import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { BotSessionRefusedError } from '../../../bots/bot-session-refused-error'
@@ -215,7 +216,8 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     error instanceof WslHostWindowsDriveRefusalError ||
     error instanceof StructuredSessionTeardownRefusedError ||
     error instanceof BotSessionRefusedError ||
-    error instanceof BotFailureError
+    error instanceof BotFailureError ||
+    error instanceof HostCopyError
   ) {
     // Keep the existing RPC code while preserving structured details.
     return errorResponse(id, meta, 'runtime_error', message, error.data)
@@ -235,21 +237,8 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     error instanceof Error &&
     'code' in error &&
     typeof (error as { code: unknown }).code === 'string' &&
-    (error as { code: string }).code.startsWith('LINEAGE_')
-  ) {
-    return errorResponse(
-      id,
-      meta,
-      (error as { code: string }).code,
-      message,
-      (error as { data?: unknown }).data
-    )
-  }
-  if (
-    error instanceof Error &&
-    'code' in error &&
-    typeof (error as { code: unknown }).code === 'string' &&
-    (LINEAR_PASSTHROUGH_CODES.has((error as { code: string }).code) ||
+    ((error as { code: string }).code.startsWith('LINEAGE_') ||
+      LINEAR_PASSTHROUGH_CODES.has((error as { code: string }).code) ||
       STRUCTURED_RUNTIME_PASSTHROUGH_CODES.has((error as { code: string }).code))
   ) {
     return errorResponse(

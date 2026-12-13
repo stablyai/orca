@@ -138,7 +138,10 @@ it.each([true, false])('Antigravity waits for follow-up (%s)', async (accepted) 
   const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
     hostAccount = 'agy-b'
     void paneMover.moveAfterSwitch('antigravity', terminal, 'agy-a')
-    return { ...req.cuts[0], movedTo: 'Agy B' }
+    // Another switch moved the host while this pane's own attempt waited on a busy service.
+    return accepted
+      ? { ...req.cuts[0], movedTo: 'Agy B' }
+      : { reasons: [], deferred: [...req.cuts] }
   })
   const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
     [

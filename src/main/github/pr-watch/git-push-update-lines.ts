@@ -1,6 +1,6 @@
-import { findGitSubcommandIndex } from '../../../shared/git/commands/git-command-classification'
 import {
   COMMAND_START,
+  gitPushIndex,
   shellCode,
   shellSegments,
   withoutShellRedirections
@@ -39,14 +39,6 @@ const TO_LINE =
 // `--dry-run`, or a short-option bundle with `n` before any value-taking `o` (`-n`, `-nv`, `-fn`).
 const DRY_RUN_WORD = /^(?:--dry-run|-[a-mp-zA-Z]*n[a-zA-Z]*)$/u
 
-/** Index of the `push` subcommand after a command's `git`, past its global options; -1 if none. */
-function gitPushIndex(words: readonly string[]): number {
-  const git = words.indexOf('git')
-  const offset = findGitSubcommandIndex(words.slice(git + 1))
-  const subcommand = git + 1 + offset
-  return offset !== -1 && words[subcommand] === 'push' ? subcommand : -1
-}
-
 /** The push's own words, quoted or bundled, say it is a dry run, which prints real-looking updates. */
 function isDryRun(words: readonly string[]): boolean {
   return words
@@ -54,13 +46,19 @@ function isDryRun(words: readonly string[]): boolean {
     .some((word) => word !== '--' && DRY_RUN_WORD.test(word))
 }
 
+/** Whether one command's shell code runs `git push`, as `git -C <dir> push` does. Quoted words
+ *  are already one `''` word there, so a quoted `-C` path with spaces still reads as one value. */
+function shellCodeRunsGitPush(code: string): boolean {
+  // The linear word scan goes first: GIT_RUN's COMMAND_START backtracks on long unbroken tokens.
+  return gitPushIndex(code.trim().split(WHITESPACE)) !== -1 && GIT_RUN.test(code)
+}
+
 /** A script that runs `git push` itself, not as text it carries, and not as a dry run. */
 export function runsGitPush(script: string): boolean {
   // Heredoc bodies go first, across the whole script: one body line alone can't show it is text.
-  const pushes = shellSegments(withoutHeredocBodyLines(script)).filter((segment) => {
-    const code = shellCode(segment)
-    return GIT_RUN.test(code) && gitPushIndex(code.trim().split(WHITESPACE)) !== -1
-  })
+  const pushes = shellSegments(withoutHeredocBodyLines(script)).filter((segment) =>
+    shellCodeRunsGitPush(shellCode(segment))
+  )
   return (
     pushes.length > 0 &&
     pushes.every((segment) => {

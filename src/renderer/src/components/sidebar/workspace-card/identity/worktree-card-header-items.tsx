@@ -290,10 +290,11 @@ export function WorktreeCardDeleteQuickAction({
         <button
           type="button"
           data-workspace-board-preserve-open=""
+          data-workspace-delete-quick-action=""
           onPointerDown={onPointerDown}
           onClick={onClick}
           className={cn(
-            'inline-flex size-4 items-center justify-center rounded bg-transparent opacity-0 transition-colors transition-opacity',
+            'absolute top-1/2 right-1.5 inline-flex size-4 -translate-y-1/2 items-center justify-center rounded bg-transparent opacity-0 transition-colors transition-opacity',
             'group-hover/worktree-card:opacity-100 group-focus-within/worktree-card:opacity-100 focus-visible:opacity-100',
             'text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive'
           )}
