@@ -9,6 +9,7 @@ import {
   useState
 } from 'react'
 import { createPortal } from 'react-dom'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { focusNativeChatPromptCard } from '../prompts/use-native-chat-prompt-card-focus'
 import {
   closeNativeChatSubagentOnEscape,
@@ -107,7 +108,7 @@ export function NativeChatSubagentSheetPromptSlot({
                 !inSheet ||
                 paneKey === undefined ||
                 event.key !== 'Escape' ||
-                event.nativeEvent.isComposing
+                isImeOwnedKeyboardEvent(event)
               ) {
                 return
               }

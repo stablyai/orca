@@ -624,9 +624,19 @@
       "reason": "Neden: ",
       "denyAndSend": "Reddet ve gönder",
       "sendAndKeepPlanning": "Gönder ve planlamaya devam et",
-      "declineWords": "Veya {{agent}} ajanına bunun yerine ne yapacağını söyleyin…",
+      "declineWords": "Bunun yerine {{agent}} ajanına söyle…",
       "declineWordsPlan": "Veya {{agent}} ajanına neyi değiştireceğini söyleyin…",
-      "declineWordsHint": "Notunuz {{option}} ile birlikte gönderilir"
+      "declineWordsHint": "Notunuz {{option}} ile birlikte gönderilir",
+      "runCommandTitle": "Bu komut çalıştırılsın mı?",
+      "allowForSession": "Oturum boyunca izin ver",
+      "denyAndStop": "Reddet ve durdur",
+      "showAll": "Tümünü göster",
+      "showMore": "Daha fazla",
+      "showLess": "Daha az",
+      "showMoreReason": "Tam nedeni göster",
+      "showLessReason": "Nedenin daha azını göster",
+      "declineWordsLabel": "Reddet ve {{agent}} ajanına bunun yerine ne yapacağını söyle",
+      "declineWordsPlanLabel": "Planlamaya devam et ve {{agent}} ajanına neyi değiştireceğini söyle"
     },
     "promptCard": {
       "queueLabel": "Bekleyen {{total}} öğe arasında {{position}}. sırada",
@@ -2450,6 +2460,7 @@
     "setup": {
       "alreadyActive": "Dikte şu anda bilgisayarda veya başka bir telefonda kullanılıyor. Aynı anda birden fazla cihazdan dikte etmek için bilgisayardaki Orca'yı güncelleyin.",
       "cloudModelNeedsKey": "OpenAI anahtarı gerekli",
+      "openAiCompatibleLabel": "OpenAI uyumlu",
       "inUseNeedsUpdate": "Dikte şu anda başka bir cihazda kullanılıyor. Her iki cihazdan da dikte etmek için {{update}}.",
       "deleteFailed": "Model silinemedi",
       "desktopUpdateRequired": "Mobil ses ayarlarını kullanmak için eşleştirilmiş bilgisayardaki Orca uygulamasını güncelleyin.",
@@ -2904,6 +2915,7 @@
       "failedPolicy": "Güncelleme politikanız bu güncellemeye izin vermiyor.",
       "failedServerPolicy": "Bu sunucunun yönetici ilkesi bu güncellemeye izin vermiyor.",
       "failedVersionMismatch": "İndirilen güncelleme, yüklenmeden önce değişti. Yeniden denemeden önce tekrar kontrol edin.",
+      "failedRuntimeChanged": "Orca son kontrolden bu yana yeniden başlatıldı. Yeniden denemeden önce tekrar kontrol edin.",
       "failedGone": "Bilgisayar artık bu güncellemeyi sunmuyor.",
       "failedDownload": "İndirme kesintiye uğradı.",
       "failedTimeout": "Bilgisayar güncellemeyle ilgili yanıt vermeyi bıraktı.",
@@ -4006,6 +4018,7 @@
       "showMoreHint": "Mesajın tamamını gösterir"
     },
     "queuedMessageCardRow": {
+      "automation": "Otomasyon",
       "images_one": "{{count}} görsel",
       "images_other": "{{count}} görsel",
       "moreActions": "Diğer işlemler",
@@ -4695,8 +4708,12 @@
       "chat": "Sohbet",
       "updateAvailable": "Güncelleme mevcut"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Ajan oturumlarını sohbette aç"
+    "defaultAgentView": {
+      "title": "Varsayılan ajan görünümü",
+      "chat": "Sohbet",
+      "tui": "TUI",
+      "chatDescription": "Biçimli mesajları ve kodu okuyun.",
+      "tuiDescription": "Ajanı terminalden yönetin."
     },
     "menuScreen": {
       "privacyPolicy": "Gizlilik politikası",
@@ -6455,6 +6472,7 @@
       "botsOffByTeam": "Botlar ekibiniz tarafından kapatıldığı için Orca bu çalıştırmayı atladı.",
       "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
       "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
+      "sessionBusy": "Oturum meşgul",
       "runCancelled": "Orca bitişini görmeden önce iptal edildi.",
       "botPaused": "{{bot}} duraklatıldığı için Orca bu çalıştırmayı atladı.",
       "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Orca bunu atladı.",
@@ -6585,7 +6603,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "{{server}} sunucusundan kullanım bilgisi yok",
-            "remoteOwnerNotConfigured": "{{server}} üzerinde yapılandırılmadı",
+            "remoteOwnerNotConfigured": "Yapılandırılmadı",
             "claudeUnknownOnHost": "{{server}} sunucusundan Claude kullanım bilgisi alınamıyor. Orada oturum açılmamış olabilir veya API anahtarıyla faturalandırma kullanılıyor olabilir.",
             "remoteOwnerSignInSavedHere": "Oturum açma bilgileri yalnızca bu bilgisayarda kayıtlı.",
             "f8b8dbed85": "Kullanım bilgisi yok",
@@ -7413,8 +7431,6 @@
       "folder": "Klasör",
       "copyPath": "Yolu kopyala",
       "pathCopied": "Yol kopyalandı",
-      "tidyNightLine": "Her gece saat 3'ten sonra",
-      "tidyWeekLine": "Haftada bir, saat 3'ten sonra",
       "withAccess": "{{service}}: erişimi olan {{people}}",
       "requests_one": "{{count}} istek",
       "requests_other": "{{count}} istek",
@@ -7455,7 +7471,9 @@
       "memoryFiles_other": "{{count}} dosya",
       "none": "Yok",
       "readFailed": "Yüklenemedi",
-      "usingChatDefault": "Sohbet varsayılanınız kullanılıyor."
+      "usingChatDefault": "Sohbet varsayılanınız kullanılıyor.",
+      "tidyEveryDayLine": "Her gün {{time}} sonrası",
+      "tidyEveryWeekLine": "Her 7 günde bir {{time}} sonrası"
     },
     "newHomeChat": {
       "action": "Yeni Ana sohbet",
@@ -8013,18 +8031,13 @@
       "title": "Bellek bakımı",
       "never": "Henüz toparlanmadı",
       "backToTidyUp": "Bellek bakımına dön",
-      "footerShort": "Yalnızca hafıza dosyalarını değiştirir. Ajan planınızı kullanır.",
       "undoNoteShort": "MEMORY.md dosyasını bu temizlikten önceki hâline geri getirir.",
       "nowRunning": "Hafıza zaten düzenleniyor.",
       "nowBusy": "Bir sohbet hâlâ çalışıyor. Bitince yeniden deneyin.",
       "nowFailed": "Hafıza temizliği başlatılamadı. Yeniden deneyin.",
       "undoSuperseded": "Bu temizlikten sonra hafıza değiştiği için olduğu gibi bırakıldı.",
       "undoFailed": "Hafıza temizliği geri alınamadı.",
-      "everyNight": "Her gece",
-      "everyWeek": "Haftada bir",
-      "on": "Belleği gece düzenle",
       "turnedOff": "Düzenleme art arda 10 kez başarısız olduğu için kapatıldı.",
-      "every": "Ne sıklıkla",
       "lastTidied": "Son temizlik",
       "tidying": "Hafıza düzenleniyor…",
       "now": "Şimdi temizle",
@@ -8043,7 +8056,16 @@
       "undone": "Geri alındı",
       "undoAll": "Bu hafıza temizliğini geri al",
       "summaryTitle": "Son hafıza temizliği",
-      "undoStale": "Arada daha yeni bir temizlik yapıldı. Geri almadan önce onu inceleyin."
+      "undoStale": "Arada daha yeni bir temizlik yapıldı. Geri almadan önce onu inceleyin.",
+      "everyDay": "Her gün",
+      "everySevenDays": "Her 7 günde bir",
+      "everyDayAfter": "Her gün {{time}} sonrası",
+      "everySevenDaysAfter": "Her 7 günde bir {{time}} sonrası",
+      "usesComputerClock": "Bilgisayar saatini kullanır.",
+      "onLabel": "Belleği düzenle",
+      "schedule": "Zamanlama",
+      "repeat": "Yinele",
+      "runAfter": "Şu saatten sonra çalıştır"
     },
     "search": {
       "pausedMatches_one": "{{count}} duraklatılmış eşleşme",
@@ -9118,7 +9140,9 @@
         "off": "Kapalı",
         "suggested": "Önerildi · {{when}}",
         "memoryIndex": "Paylaşılan notlarla birlikte botun bellek indeksi",
-        "flagIn": "{{where}} içinde {{flag}}"
+        "flagIn": "{{where}} içinde {{flag}}",
+        "files_one": "{{count}} dosya",
+        "files_other": "{{count}} dosya"
       },
       "lines": "{{count}} satır",
       "backToSharing": "Paylaşım ayarlarına dön",

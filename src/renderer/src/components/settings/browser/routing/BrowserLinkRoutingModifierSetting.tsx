@@ -5,6 +5,7 @@ import {
   getLinkRoutingModifierDescription,
   getLinkRoutingModifierTitle
 } from './browser-link-routing-copy'
+import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
 import { useTranslate } from '../../../../i18n/use-translate'
 
 type BrowserLinkRoutingModifierSettingProps = {
@@ -27,16 +28,7 @@ export function BrowserLinkRoutingModifierSetting({
     <SearchableSetting
       title={title}
       description={description}
-      keywords={[
-        'browser',
-        'links',
-        'routing',
-        'shift',
-        'modifier',
-        'invert',
-        'opposite',
-        isMac ? 'cmd' : 'ctrl'
-      ]}
+      keywords={getBrowserPaneSettingKeywords('linkRoutingModifier', { isMac })}
     >
       <div className="ml-4 border-l border-border pl-4">
         <SettingsSwitchRow

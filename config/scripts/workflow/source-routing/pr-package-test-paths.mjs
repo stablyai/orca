@@ -208,6 +208,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/windows-dpapi/current-user-unprotect.win32.test.ts',
   'src/main/daemon/provider-relay/testing/provider-relay-windows-exit.win32.test.ts',
   'src/main/git/worktrees/removal/worktree-removal-real-git.test.ts',
+  'src/main/git/worktrees/removal/detached-worktree-removal-real-git.test.ts',
   'src/main/cli/wsl/wsl-cli-powershell-boundary.test.ts',
   'src/main/orca-profiles/profile-index-store.test.ts',
   'src/shared/secure-storage/secure-path-windows-acl.win32.test.ts',

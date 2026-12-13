@@ -12,6 +12,7 @@ import type {
 import { BrowserError } from '../../../browser/browser-error'
 
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeBrowserUnavailableReason } from '../../../../shared/remote-runtime/protocol/runtime-capability-degradation'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../commands/browser-commands'
@@ -42,6 +43,8 @@ export type RuntimeBrowserCommandsFactoryOptions = {
   }
   /** Capabilities only the browser engine can serve; absent means none. */
   supportsEngineCapability?: (capability: string) => boolean
+  /** Streamable engine pages in a workspace (e.g. orcad's Electron sidecar). */
+  listEngineSessionTabs?: (worktreeId: string) => readonly RuntimeMobileSessionBrowserTab[]
   /** An engine process with its own identity setting; null while it can't serve one. */
   identity?: () => RuntimeBrowserIdentity | null
   /** Client pages live in this runtime's own registries, so they need no healthy engine. */
@@ -102,6 +105,68 @@ export function runtimeBrowserCommandsFactorySupportsEngineCapability(capability
     runtimeBrowserCommandsFactoryIsAvailable() &&
     currentOptions.supportsEngineCapability?.(capability) === true
   )
+}
+
+/** Streamable engine tabs for a workspace when the host has an out-of-process browser engine (orcad sidecar). */
+export function runtimeBrowserEngineSessionTabs(
+  worktreeId: string
+): readonly RuntimeMobileSessionBrowserTab[] {
+  return runtimeBrowserCommandsFactoryIsAvailable()
+    ? (currentOptions.listEngineSessionTabs?.(worktreeId) ?? [])
+    : []
+}
+
+/** True when an out-of-process engine owns any tab (or `browserPageId`) in `worktreeId`. */
+export function hasRuntimeBrowserEngineSessionTab(
+  worktreeId: string,
+  browserPageId?: string
+): boolean {
+  const tabs = runtimeBrowserEngineSessionTabs(worktreeId)
+  return browserPageId === undefined
+    ? tabs.length > 0
+    : tabs.some((tab) => tab.browserPageId === browserPageId)
+}
+
+/** True when an out-of-process engine host has live or previously published non-client engine rows to reconcile. */
+export function hasEngineBrowserRowsToReconcile(
+  worktreeId: string,
+  storedTabs?: readonly { type: string; placement?: { kind?: string } }[]
+): boolean {
+  if (!currentOptions.listEngineSessionTabs) {
+    return false
+  }
+  return (
+    hasRuntimeBrowserEngineSessionTab(worktreeId) ||
+    Boolean(storedTabs?.some((tab) => tab.type === 'browser' && tab.placement?.kind !== 'client'))
+  )
+}
+
+/** Closes an engine browser tab if present, propagating real RPC errors and returning true when handled. */
+export async function tryCloseRuntimeBrowserEngineTab(
+  runtime: {
+    browserTabClose(params: { worktree: string; page: string }): Promise<unknown>
+    retireRuntimeOwnedBrowserSessionTab(worktreeId: string, browserPageId: string): void
+  },
+  worktreeId: string,
+  browserPageId: string | null | undefined
+): Promise<boolean> {
+  if (!browserPageId || !hasRuntimeBrowserEngineSessionTab(worktreeId, browserPageId)) {
+    return false
+  }
+  await runtime
+    .browserTabClose({ worktree: `id:${worktreeId}`, page: browserPageId })
+    .catch((error: unknown) => {
+      if (
+        !(
+          error instanceof BrowserError &&
+          (error.code === 'browser_tab_not_found' || error.code === 'browser_tab_closed')
+        )
+      ) {
+        throw error
+      }
+    })
+  runtime.retireRuntimeOwnedBrowserSessionTab(worktreeId, browserPageId)
+  return true
 }
 
 /** Hosts without their own identity store (orcad) serve the browser engine's. */

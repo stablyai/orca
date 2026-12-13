@@ -8,7 +8,7 @@ import {
 } from '../network/proxy-settings'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
-import { fetchWithProxyLogin } from './electron-proxy-login-fetch'
+import { fetchWithElectronClientRequest } from './electron-client-request-fetch'
 
 function isHttpUrl(url: string): boolean {
   try {
@@ -35,11 +35,13 @@ async function fetchFromSession(
   url: string,
   init: RequestInit | undefined
 ): Promise<Response> {
+  // Electron's session.fetch rejects redirect:'manual'; ClientRequest exposes manual hops and answers proxy login.
   if (
     isHttpUrl(url) &&
-    (await hasConfiguredProxyCredentials(proxySession, init?.signal ?? undefined))
+    (init?.redirect === 'manual' ||
+      (await hasConfiguredProxyCredentials(proxySession, init?.signal ?? undefined)))
   ) {
-    return fetchWithProxyLogin(new Request(url, init), proxySession, init?.credentials)
+    return fetchWithElectronClientRequest(new Request(url, init), proxySession, init?.credentials)
   }
   return proxySession.fetch(url, init)
 }

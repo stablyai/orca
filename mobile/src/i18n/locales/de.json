@@ -630,9 +630,19 @@
       "reason": "Grund: ",
       "denyAndSend": "Ablehnen und senden",
       "sendAndKeepPlanning": "Senden und weiterplanen",
-      "declineWords": "Oder sag {{agent}}, was stattdessen zu tun ist…",
+      "declineWords": "Stattdessen {{agent}} schreiben…",
       "declineWordsPlan": "Oder sag {{agent}}, was geändert werden soll…",
-      "declineWordsHint": "Deine Notiz wird mit „{{option}}“ gesendet"
+      "declineWordsHint": "Deine Notiz wird mit „{{option}}“ gesendet",
+      "runCommandTitle": "Diesen Befehl ausführen?",
+      "allowForSession": "Für Sitzung erlauben",
+      "denyAndStop": "Ablehnen und stoppen",
+      "showAll": "Alle anzeigen",
+      "showMore": "Mehr",
+      "showLess": "Weniger",
+      "showMoreReason": "Vollständigen Grund anzeigen",
+      "showLessReason": "Weniger vom Grund anzeigen",
+      "declineWordsLabel": "Ablehnen und {{agent}} sagen, was stattdessen zu tun ist",
+      "declineWordsPlanLabel": "Weiter planen und {{agent}} sagen, was geändert werden soll"
     },
     "promptCard": {
       "answerInTerminal": "Im Terminal antworten",
@@ -2450,6 +2460,7 @@
     "setup": {
       "alreadyActive": "Auf dem Computer oder einem anderen Smartphone wird bereits diktiert. Orca auf dem Computer aktualisieren, um auf mehreren Geräten gleichzeitig zu diktieren.",
       "cloudModelNeedsKey": "OpenAI-Schlüssel erforderlich",
+      "openAiCompatibleLabel": "OpenAI-kompatibel",
       "inUseNeedsUpdate": "Auf einem anderen Gerät wird bereits diktiert. Zum Diktieren auf beiden Geräten Orca aktualisieren ({{update}}).",
       "deleteFailed": "Modell konnte nicht gelöscht werden",
       "desktopUpdateRequired": "Die gekoppelte Orca-Desktop-App aktualisieren, um die Spracheingabeeinstellungen auf dem Smartphone zu nutzen.",
@@ -2904,6 +2915,7 @@
       "failedPolicy": "Dieses Update ist durch deine Update-Richtlinie nicht erlaubt.",
       "failedServerPolicy": "Die Richtlinie des Administrators dieses Servers lässt dieses Update nicht zu.",
       "failedVersionMismatch": "Das heruntergeladene Update hat sich vor der Installation geändert. Prüfe erneut, bevor du es noch einmal versuchst.",
+      "failedRuntimeChanged": "Orca wurde seit der letzten Prüfung neu gestartet. Prüfe erneut, bevor du es noch einmal versuchst.",
       "failedGone": "Der Computer bietet dieses Update nicht mehr an.",
       "failedDownload": "Der Download wurde unterbrochen.",
       "failedTimeout": "Der Computer antwortet nicht mehr auf Anfragen zum Update.",
@@ -4012,6 +4024,7 @@
       "showMoreHint": "Zeigt die ganze Nachricht an"
     },
     "queuedMessageCardRow": {
+      "automation": "Automatisierung",
       "images_one": "{{count}} Bild",
       "images_other": "{{count}} Bilder",
       "moreActions": "Weitere Aktionen",
@@ -4695,8 +4708,12 @@
       "troubleshooting": "Fehlerbehebung",
       "voice": "Spracheingabe"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Agentensitzungen im Chat öffnen"
+    "defaultAgentView": {
+      "title": "Standardansicht für Agenten",
+      "chat": "Chat-UI",
+      "tui": "TUI",
+      "chatDescription": "Nachrichten und Code formatiert lesen.",
+      "tuiDescription": "Agenten im Terminal steuern."
     },
     "menuScreen": {
       "privacyPolicy": "Datenschutzerklärung",
@@ -6458,6 +6475,7 @@
       "botFolderMissing": "Der Ordner des Bots ist nicht mehr verfügbar.",
       "botPaused": "{{bot}} ist pausiert, daher hat Orca diesen Lauf übersprungen.",
       "earlierRunQueued": "Ein früherer geplanter Lauf wartete noch auf seinen Start, daher hat Orca diesen übersprungen.",
+      "sessionBusy": "Sitzung beschäftigt",
       "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
       "chatDidNotTakeRun": "Der Chat des Agenten hat diesen Lauf nicht innerhalb von {{seconds}} s angenommen.",
@@ -6585,7 +6603,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Keine Nutzungsdaten von {{server}}",
-            "remoteOwnerNotConfigured": "Auf {{server}} nicht konfiguriert",
+            "remoteOwnerNotConfigured": "Nicht konfiguriert",
             "claudeUnknownOnHost": "Die Claude-Nutzung ist von {{server}} nicht verfügbar. Claude ist dort möglicherweise nicht angemeldet oder verwendet die Abrechnung per API-Schlüssel.",
             "remoteOwnerSignInSavedHere": "Die Anmeldung ist nur auf diesem Computer gespeichert.",
             "f8b8dbed85": "Nutzung nicht verfügbar",
@@ -6897,8 +6915,6 @@
       "folder": "Ordner",
       "copyPath": "Pfad kopieren",
       "pathCopied": "Pfad kopiert",
-      "tidyNightLine": "Jede Nacht nach 3 Uhr",
-      "tidyWeekLine": "Einmal pro Woche, nach 3 Uhr",
       "withAccess": "{{service}}: {{people}} mit Zugriff",
       "requests_one": "{{count}} Anfrage",
       "requests_other": "{{count}} Anfragen",
@@ -6931,7 +6947,9 @@
       "copyFailed": "Kopieren fehlgeschlagen",
       "deleteDetailNoPath": "Sein Ordner bleibt auf {{host}}, mit Seele und Gedächtnis.",
       "backToAgent": "Zurück zu „Agent und Modell“",
-      "useChatDefaults": "Chat-Standardeinstellungen verwenden"
+      "useChatDefaults": "Chat-Standardeinstellungen verwenden",
+      "tidyEveryDayLine": "Jeden Tag nach {{time}}",
+      "tidyEveryWeekLine": "Alle 7 Tage nach {{time}}"
     },
     "newHomeChat": {
       "action": "Neuer Home-Chat",
@@ -7507,12 +7525,8 @@
       "nowFailed": "Das Aufräumen konnte nicht gestartet werden. Versuche es erneut.",
       "undoSuperseded": "Das Gedächtnis hat sich seit diesem Aufräumen geändert und blieb deshalb unverändert.",
       "undoFailed": "Das Aufräumen konnte nicht rückgängig gemacht werden.",
-      "everyNight": "Jede Nacht",
-      "everyWeek": "Einmal pro Woche",
       "title": "Gedächtnispflege",
-      "on": "Gedächtnis nachts aufräumen",
       "turnedOff": "Ausgeschaltet, nachdem 10 Aufräumvorgänge in Folge fehlgeschlagen sind.",
-      "every": "Wie oft",
       "lastTidied": "Zuletzt aufgeräumt",
       "never": "Noch nicht",
       "tidying": "Wird aufgeräumt…",
@@ -7534,8 +7548,16 @@
       "summaryTitle": "Letztes Aufräumen",
       "undoStale": "Seitdem wurde erneut aufgeräumt. Prüfe den neueren Vorgang, bevor du das Aufräumen rückgängig machst.",
       "backToTidyUp": "Zurück zur Gedächtnispflege",
-      "footerShort": "Ändert nur Gedächtnisdateien. Nutzt den Tarif deines Agenten.",
-      "undoNoteShort": "Setzt MEMORY.md auf den Stand vor diesem Aufräumen zurück."
+      "undoNoteShort": "Setzt MEMORY.md auf den Stand vor diesem Aufräumen zurück.",
+      "everyDay": "Jeden Tag",
+      "everySevenDays": "Alle 7 Tage",
+      "everyDayAfter": "Jeden Tag nach {{time}}",
+      "everySevenDaysAfter": "Alle 7 Tage nach {{time}}",
+      "usesComputerClock": "Verwendet die Uhr des Computers.",
+      "onLabel": "Gedächtnis aufräumen",
+      "schedule": "Zeitplan",
+      "repeat": "Wiederholen",
+      "runAfter": "Ausführen nach"
     },
     "items": {
       "chat": {
@@ -8723,7 +8745,9 @@
         "off": "Aus",
         "suggested": "Vorgeschlagen · {{when}}",
         "memoryIndex": "Sein Gedächtnisindex, mit den geteilten Notizen",
-        "flagIn": "{{flag}} in {{where}}"
+        "flagIn": "{{flag}} in {{where}}",
+        "files_one": "{{count}} Datei",
+        "files_other": "{{count}} Dateien"
       },
       "lines": "{{count}} Zeilen",
       "backToSharing": "Zurück zu „Teilen“",

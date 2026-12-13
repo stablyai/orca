@@ -39,5 +39,5 @@ export async function prepareInactiveRunner(
     onVersionRejected?.(version?.version ? 'old-agy' : 'failed')
     return null
   }
-  return isCancelled() ? null : runner
+  return isCancelled() ? null : { ...runner, verifiedVersion: version.version }
 }

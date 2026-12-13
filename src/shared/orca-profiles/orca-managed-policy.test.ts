@@ -75,6 +75,20 @@ describe('parseRawManagedPolicy', () => {
     expect(parseRawManagedPolicy('not-an-object', 'linux-etc').status).toBe('invalid')
   })
 
+  it('codes policy-value errors and keeps their English for RPC refusals', () => {
+    const state = parseRawManagedPolicy({ requireSignIn: true, offlineGraceHours: 0 }, 'macos-mdm')
+    expect(state).toEqual({
+      status: 'invalid',
+      source: 'macos-mdm',
+      error: 'offlineGraceHours must be an integer between 1 and 720.',
+      errorCode: 'invalid-offline-grace-hours'
+    })
+    expect(evaluateManagedAuthGate(state, { state: 'connected' })).toMatchObject({
+      error: 'offlineGraceHours must be an integer between 1 and 720.',
+      errorCode: 'invalid-offline-grace-hours'
+    })
+  })
+
   it('ignores unknown keys including removed update keys without error', () => {
     expect(
       parseRawManagedPolicy(

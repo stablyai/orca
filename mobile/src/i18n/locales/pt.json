@@ -638,9 +638,19 @@
       "reason": "Motivo: ",
       "denyAndSend": "Negar e enviar",
       "sendAndKeepPlanning": "Enviar e continuar planejando",
-      "declineWords": "Ou diga ao {{agent}} o que fazer em vez disso…",
+      "declineWords": "Dizer a {{agent}} em vez disso…",
       "declineWordsPlan": "Ou diga ao {{agent}} o que alterar…",
-      "declineWordsHint": "Sua nota vai junto com {{option}}"
+      "declineWordsHint": "Sua nota vai junto com {{option}}",
+      "runCommandTitle": "Executar este comando?",
+      "allowForSession": "Permitir nesta sessão",
+      "denyAndStop": "Negar e parar",
+      "showAll": "Mostrar tudo",
+      "showMore": "Mais",
+      "showLess": "Menos",
+      "showMoreReason": "Mostrar motivo completo",
+      "showLessReason": "Mostrar menos do motivo",
+      "declineWordsLabel": "Negar e dizer a {{agent}} o que fazer em vez disso",
+      "declineWordsPlanLabel": "Continuar planejando e dizer a {{agent}} o que alterar"
     },
     "promptCard": {
       "answerInTerminal": "Responder no terminal",
@@ -2511,6 +2521,7 @@
     "setup": {
       "alreadyActive": "O ditado já está em uso no computador ou em outro celular. Atualize o Orca no computador para ditar em vários dispositivos ao mesmo tempo.",
       "cloudModelNeedsKey": "Requer uma chave da OpenAI",
+      "openAiCompatibleLabel": "Compatível com OpenAI",
       "inUseNeedsUpdate": "O ditado já está em uso em outro dispositivo. Para ditar nos dois, atualize o Orca ({{update}}).",
       "deleteFailed": "Falha ao excluir o modelo",
       "desktopUpdateRequired": "Atualize o app Orca no desktop pareado para usar as configurações de voz do celular.",
@@ -2975,6 +2986,7 @@
       "failedPolicy": "Esta atualização não é permitida pela sua política de atualização.",
       "failedServerPolicy": "A política do administrador deste servidor não permite esta atualização.",
       "failedVersionMismatch": "A atualização baixada mudou antes da instalação. Verifique novamente antes de tentar outra vez.",
+      "failedRuntimeChanged": "O Orca reiniciou desde a última verificação. Verifique novamente antes de tentar outra vez.",
       "failedGone": "O computador não oferece mais esta atualização.",
       "failedDownload": "O download foi interrompido.",
       "failedTimeout": "O computador parou de responder sobre a atualização.",
@@ -4132,6 +4144,7 @@
     },
     "queuedMessageCardRow": {
       "images_many": "{{count}} imagens",
+      "automation": "Automação",
       "images_one": "{{count}} imagem",
       "images_other": "{{count}} imagens",
       "moreActions": "Mais ações",
@@ -4822,8 +4835,12 @@
       "troubleshooting": "Solução de problemas",
       "voice": "Voz"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Abrir sessões de agentes no chat"
+    "defaultAgentView": {
+      "title": "Visualização padrão do agente",
+      "chat": "Chat",
+      "tui": "TUI",
+      "chatDescription": "Leia mensagens e código formatados.",
+      "tuiDescription": "Controle o agente pelo terminal."
     },
     "menuScreen": {
       "privacyPolicy": "Política de privacidade",
@@ -6623,6 +6640,7 @@
       "botFolderMissing": "A pasta do bot não está mais disponível.",
       "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução.",
       "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Orca pulou esta.",
+      "sessionBusy": "Sessão ocupada",
       "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
       "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
       "chatDidNotTakeRun": "O chat do agente não recebeu esta execução em {{seconds}} s.",
@@ -6750,7 +6768,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Sem dados de uso de {{server}}",
-            "remoteOwnerNotConfigured": "Não configurado em {{server}}",
+            "remoteOwnerNotConfigured": "Não configurado",
             "claudeUnknownOnHost": "O uso do Claude não está disponível em {{server}}. Talvez não haja uma sessão iniciada lá ou a cobrança seja por chave de API.",
             "remoteOwnerSignInSavedHere": "O login dele está salvo apenas neste computador.",
             "f8b8dbed85": "Uso indisponível",
@@ -7063,8 +7081,6 @@
       "folder": "Pasta",
       "copyPath": "Copiar caminho",
       "pathCopied": "Caminho copiado",
-      "tidyNightLine": "Toda noite depois das 3h",
-      "tidyWeekLine": "Uma vez por semana, depois das 3h",
       "withAccess": "{{service}}: {{people}} com acesso",
       "requests_one": "{{count}} pedido",
       "requests_other": "{{count}} pedidos",
@@ -7099,7 +7115,9 @@
       "deleteDetailNoPath": "A pasta dele continua em {{host}}, com a alma e a memória.",
       "backToAgent": "Voltar para Agente e modelo",
       "useChatDefaults": "Usar os padrões dos chats",
-      "requests_many": "{{count}} pedidos"
+      "requests_many": "{{count}} pedidos",
+      "tidyEveryDayLine": "Todos os dias após {{time}}",
+      "tidyEveryWeekLine": "A cada 7 dias após {{time}}"
     },
     "newHomeChat": {
       "action": "Novo chat principal",
@@ -7682,12 +7700,8 @@
       "nowFailed": "Não foi possível iniciar uma arrumação. Tente novamente.",
       "undoSuperseded": "A memória mudou desde esta arrumação, então ela foi mantida como está.",
       "undoFailed": "Não foi possível desfazer a arrumação.",
-      "everyNight": "Toda noite",
-      "everyWeek": "Uma vez por semana",
       "title": "Manutenção da memória",
-      "on": "Arrumar a memória durante a noite",
       "turnedOff": "Desativada após 10 arrumações seguidas com falha.",
-      "every": "Com que frequência",
       "lastTidied": "Última arrumação",
       "never": "Ainda não",
       "tidying": "Arrumando…",
@@ -7713,8 +7727,16 @@
       "summaryTitle": "Última arrumação",
       "undoStale": "Uma arrumação mais recente foi executada depois desta. Revise-a antes de desfazer.",
       "backToTidyUp": "Voltar para Manutenção da memória",
-      "footerShort": "Altera apenas os arquivos de memória. Usa o plano do seu agente.",
-      "undoNoteShort": "Restaura o MEMORY.md como estava antes desta arrumação."
+      "undoNoteShort": "Restaura o MEMORY.md como estava antes desta arrumação.",
+      "everyDay": "Todos os dias",
+      "everySevenDays": "A cada 7 dias",
+      "everyDayAfter": "Todos os dias após {{time}}",
+      "everySevenDaysAfter": "A cada 7 dias após {{time}}",
+      "usesComputerClock": "Usa o relógio do computador.",
+      "onLabel": "Organizar memória",
+      "schedule": "Programação",
+      "repeat": "Repetir",
+      "runAfter": "Executar após"
     },
     "items": {
       "chat": {
@@ -8912,7 +8934,10 @@
         "off": "Desativada",
         "suggested": "Sugerido · {{when}}",
         "memoryIndex": "Seu índice de memória, com as notas compartilhadas",
-        "flagIn": "{{flag}} em {{where}}"
+        "flagIn": "{{flag}} em {{where}}",
+        "files_one": "{{count}} arquivo",
+        "files_many": "{{count}} arquivos",
+        "files_other": "{{count}} arquivos"
       },
       "lines": "{{count}} linhas",
       "backToSharing": "Voltar para Compartilhamento",

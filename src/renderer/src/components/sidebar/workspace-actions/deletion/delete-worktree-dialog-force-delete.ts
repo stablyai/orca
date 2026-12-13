@@ -9,6 +9,7 @@ import type { RemoveWorktreeOptions } from '@/store/slices/worktrees/teardown/wo
 import type { RendererRemoveWorktreeResult } from '@/store/slices/worktrees/teardown/renderer-remove-worktree-result'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
 import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
+import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 
 export function runDialogForceDelete(args: {
   worktreeId: string
@@ -36,6 +37,7 @@ export function runDialogForceDelete(args: {
     allowUnverifiedPtyStop: true,
     confirmedDiscards: args.confirmedDiscards
   })
+  leaveActiveWorktreeBeingDeleted([forceTarget])
   closeModal()
   deletePromise
     .then((result) => {

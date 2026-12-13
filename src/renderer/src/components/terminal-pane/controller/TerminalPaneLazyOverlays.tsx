@@ -136,6 +136,7 @@ export function TerminalPaneLazyOverlays({
             <Suspense fallback={null}>
               <TerminalErrorToast
                 error={visibleTerminalError.error}
+                sshReconnectOwned={visibleTerminalError.sshReconnectOwned}
                 agentId={activeAgentId}
                 paneOnClient={paneOnClient}
                 onDismiss={dismissTerminalError}

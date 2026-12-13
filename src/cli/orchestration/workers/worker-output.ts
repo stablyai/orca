@@ -1,6 +1,8 @@
 import type { RuntimeTerminalRead } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrchestrationWorkerReadResult } from '../../../shared/orchestration/workers/orchestration-worker-output'
 import { formatWorkerTranscriptMessage } from '../../../shared/native-chat/transcript/worker-transcript-text'
+import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 
 export type LegacyWorkerReadResult = {
   dispatchId: string
@@ -51,8 +53,10 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
   }
   if (value.lastError) {
     lines.push(`${value.failedStage ?? 'start'}: ${value.lastError}`)
-  } else if (value.warning) {
-    lines.push(`Warning: ${value.warning}`)
+  }
+  const warning = value.warning ? toSafeDisplayLine(stripAnsiEscapeSequences(value.warning)) : ''
+  if (warning) {
+    lines.push(`Warning: ${warning}`)
   }
   if (value.state !== 'ready' && (value.state === 'outcome_unknown' || value.effects?.length)) {
     lines.push(`Effects: ${JSON.stringify(value.effects ?? [])}`)

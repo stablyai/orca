@@ -638,9 +638,19 @@
       "reason": "Motif : ",
       "denyAndSend": "Refuser et envoyer",
       "sendAndKeepPlanning": "Envoyer et continuer à planifier",
-      "declineWords": "Ou indiquez à {{agent}} quoi faire à la place…",
+      "declineWords": "Dire plutôt à {{agent}}…",
       "declineWordsPlan": "Ou indiquez à {{agent}} quoi modifier…",
-      "declineWordsHint": "Votre note accompagne {{option}}"
+      "declineWordsHint": "Votre note accompagne {{option}}",
+      "runCommandTitle": "Exécuter cette commande ?",
+      "allowForSession": "Autoriser pour la session",
+      "denyAndStop": "Refuser et arrêter",
+      "showAll": "Tout afficher",
+      "showMore": "Plus",
+      "showLess": "Moins",
+      "showMoreReason": "Afficher la raison complète",
+      "showLessReason": "Afficher moins de la raison",
+      "declineWordsLabel": "Refuser et indiquer à {{agent}} quoi faire à la place",
+      "declineWordsPlanLabel": "Continuer à planifier et indiquer à {{agent}} quoi modifier"
     },
     "promptCard": {
       "answerInTerminal": "Répondre dans le terminal",
@@ -2511,6 +2521,7 @@
     "setup": {
       "alreadyActive": "La dictée est déjà utilisée sur l'ordinateur ou un autre téléphone. Mettez à jour Orca sur l'ordinateur pour dicter depuis plusieurs appareils à la fois.",
       "cloudModelNeedsKey": "Nécessite une clé OpenAI",
+      "openAiCompatibleLabel": "Compatible OpenAI",
       "inUseNeedsUpdate": "La dictée est déjà utilisée sur un autre appareil. Pour dicter depuis les deux, mettez à jour Orca ({{update}}).",
       "deleteFailed": "Impossible de supprimer le modèle",
       "desktopUpdateRequired": "Mettez à jour l'application Orca sur l'ordinateur appairé pour utiliser les paramètres vocaux du mobile.",
@@ -2975,6 +2986,7 @@
       "failedPolicy": "Cette mise à jour n’est pas autorisée par votre politique de mise à jour.",
       "failedServerPolicy": "La stratégie définie par l’administrateur de ce serveur n’autorise pas cette mise à jour.",
       "failedVersionMismatch": "La mise à jour téléchargée a changé avant l’installation. Revérifiez avant de réessayer.",
+      "failedRuntimeChanged": "Orca a redémarré depuis la dernière vérification. Revérifiez avant de réessayer.",
       "failedGone": "L'ordinateur ne propose plus cette mise à jour.",
       "failedDownload": "Le téléchargement a été interrompu.",
       "failedTimeout": "L'ordinateur ne donne plus de nouvelles de la mise à jour.",
@@ -4132,6 +4144,7 @@
     },
     "queuedMessageCardRow": {
       "images_many": "{{count}} images",
+      "automation": "Automatisation",
       "images_one": "{{count}} image",
       "images_other": "{{count}} images",
       "moreActions": "Plus d'actions",
@@ -4822,8 +4835,12 @@
       "troubleshooting": "Dépannage",
       "voice": "Voix"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Ouvrir les sessions d'agent dans le chat"
+    "defaultAgentView": {
+      "title": "Vue par défaut de l’agent",
+      "chat": "Chat",
+      "tui": "TUI",
+      "chatDescription": "Lisez les messages et le code formatés.",
+      "tuiDescription": "Pilotez l’agent dans le terminal."
     },
     "menuScreen": {
       "privacyPolicy": "Politique de confidentialité",
@@ -6623,6 +6640,7 @@
       "botFolderMissing": "Le dossier du bot n’est plus disponible.",
       "botPaused": "{{bot}} est en pause, donc Orca a ignoré cette exécution.",
       "earlierRunQueued": "Une exécution planifiée précédente attendait encore de démarrer, Orca a donc ignoré celle-ci.",
+      "sessionBusy": "Session occupée",
       "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",
       "newWorkspaceDidNotStart": "Le nouvel espace de travail et son agent n'ont pas démarré en {{seconds}} s.",
       "chatDidNotTakeRun": "Le chat de l'agent n'a pas pris cette exécution en {{seconds}} s.",
@@ -6750,7 +6768,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Aucun usage depuis {{server}}",
-            "remoteOwnerNotConfigured": "Non configuré sur {{server}}",
+            "remoteOwnerNotConfigured": "Non configuré",
             "claudeUnknownOnHost": "L’usage de Claude n’est pas disponible depuis {{server}}. Il n’y est peut-être pas connecté, ou il utilise peut-être la facturation par clé API.",
             "remoteOwnerSignInSavedHere": "Sa connexion est enregistrée uniquement sur cet ordinateur.",
             "f8b8dbed85": "Utilisation indisponible",
@@ -7063,8 +7081,6 @@
       "folder": "Dossier",
       "copyPath": "Copier le chemin",
       "pathCopied": "Chemin copié",
-      "tidyNightLine": "Chaque nuit après 3 h",
-      "tidyWeekLine": "Une fois par semaine, après 3 h",
       "withAccess": "{{service}} : {{people}} avec accès",
       "requests_one": "{{count}} demande",
       "requests_other": "{{count}} demandes",
@@ -7099,7 +7115,9 @@
       "deleteDetailNoPath": "Son dossier reste sur {{host}}, avec son âme et sa mémoire.",
       "backToAgent": "Retour à « Agent et modèle »",
       "useChatDefaults": "Utiliser les réglages par défaut du chat",
-      "requests_many": "{{count}} demandes"
+      "requests_many": "{{count}} demandes",
+      "tidyEveryDayLine": "Tous les jours après {{time}}",
+      "tidyEveryWeekLine": "Tous les 7 jours après {{time}}"
     },
     "newHomeChat": {
       "action": "Nouveau chat principal",
@@ -7682,12 +7700,8 @@
       "nowFailed": "Impossible de lancer un rangement. Réessayez.",
       "undoSuperseded": "La mémoire a changé depuis ce rangement, elle a donc été laissée telle quelle.",
       "undoFailed": "Impossible d’annuler le rangement.",
-      "everyNight": "Chaque nuit",
-      "everyWeek": "Une fois par semaine",
       "title": "Entretien de la mémoire",
-      "on": "Ranger la mémoire la nuit",
       "turnedOff": "Désactivé après 10 rangements consécutifs en échec.",
-      "every": "Fréquence",
       "lastTidied": "Dernier rangement",
       "never": "Pas encore",
       "tidying": "Rangement…",
@@ -7713,8 +7727,16 @@
       "summaryTitle": "Dernier rangement",
       "undoStale": "Un rangement plus récent a eu lieu depuis. Examinez-le avant d’annuler.",
       "backToTidyUp": "Retour à l’entretien de la mémoire",
-      "footerShort": "Modifie uniquement les fichiers de mémoire. Utilise le forfait de votre agent.",
-      "undoNoteShort": "Remet MEMORY.md tel qu’il était avant ce rangement."
+      "undoNoteShort": "Remet MEMORY.md tel qu’il était avant ce rangement.",
+      "everyDay": "Tous les jours",
+      "everySevenDays": "Tous les 7 jours",
+      "everyDayAfter": "Tous les jours après {{time}}",
+      "everySevenDaysAfter": "Tous les 7 jours après {{time}}",
+      "usesComputerClock": "Utilise l’horloge de l’ordinateur.",
+      "onLabel": "Ranger la mémoire",
+      "schedule": "Planification",
+      "repeat": "Fréquence",
+      "runAfter": "Exécuter après"
     },
     "items": {
       "chat": {
@@ -8912,7 +8934,10 @@
         "off": "Désactivé",
         "suggested": "Suggéré · {{when}}",
         "memoryIndex": "Son index de mémoire, avec les notes partagées",
-        "flagIn": "{{flag}} dans {{where}}"
+        "flagIn": "{{flag}} dans {{where}}",
+        "files_one": "{{count}} fichier",
+        "files_many": "{{count}} fichiers",
+        "files_other": "{{count}} fichiers"
       },
       "lines": "{{count}} lignes",
       "backToSharing": "Retour au partage",
