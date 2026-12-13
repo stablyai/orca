@@ -3867,6 +3867,50 @@ html.native-shell .app-layout {
   animation-play-state: paused;
 }
 
+/* Blur-covered surfaces suspend endless loops so Chromium does not re-filter them every frame while a modal is idle. */
+/* Specific rightmost classes keep modal-toggle invalidation off the rest of the DOM; finite animations still finish. */
+:root:not([data-reduce-effects])
+  body:is([data-modal-overlay-open], [data-onboarding-overlay-open])
+  .app-layout
+  > :not(.window-controls),
+:root:not([data-reduce-effects])
+  body
+  > :is(
+    [data-slot='dialog-content'],
+    [data-slot='command-dialog-content'],
+    [data-slot='sheet-content'],
+    [data-onboarding-overlay]
+  ):has(
+    ~ :is([data-slot='dialog-overlay'], [data-slot='sheet-overlay']):not([data-state='closed'])
+  ) {
+  &
+    :is(
+      .animate-spin,
+      .motion-safe\:animate-spin,
+      .animate-pulse,
+      .motion-safe\:animate-pulse,
+      .shimmer:not(.shimmer-once),
+      .animate-waveform,
+      .animate-cli-tip-caret,
+      .animate-cmd-j-tip-caret,
+      .feature-wall-marquee-track,
+      [data-workspace-board-trigger][data-workspace-board-preview='true']
+    ),
+  & .onboarding-launch-demo [data-demo],
+  & .palette-skeleton-bar::after,
+  & [data-composer-field-skeleton-bar]::after,
+  & .browser-agent-cursor-layer[data-agent-active]::before,
+  & .orca-contextual-tour-target-rings::before {
+    animation-play-state: paused;
+  }
+
+  /* Shared-clock indicators drop their animation so unblurring re-anchors their phase via animationstart. */
+  & :is(.agent-working-spinner, .agent-working-pulse, .loading-spinner, .stale-review-shimmer),
+  & .worker-dock-dot-grid > .worker-dock-dot-cell {
+    animation: none;
+  }
+}
+
 /* Generic spinners and pulses hold still under reduced motion even where a caller forgot motion-reduce:. */
 @media (prefers-reduced-motion: reduce) {
   .agent-working-spinner,

@@ -24,7 +24,11 @@ function WorkerDockDotGrid() {
       className="worker-dock-dot-grid grid grid-cols-[repeat(3,2px)] gap-px"
     >
       {DOT_GRID_CELLS.map((style, index) => (
-        <span key={index} style={style} className="block size-0.5 rounded-[1px] bg-agent-working" />
+        <span
+          key={index}
+          style={style}
+          className="worker-dock-dot-cell block size-0.5 rounded-[1px] bg-agent-working"
+        />
       ))}
     </span>
   )
