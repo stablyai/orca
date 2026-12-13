@@ -55,11 +55,20 @@ const CODEX_GLOBAL_FLAGS_WITH_VALUES = new Set([
   '-C',
   '--add-dir',
   '--ask-for-approval',
-  '-a'
+  '-a',
+  '--env'
 ])
 const CODEX_GLOBAL_BOOLEAN_FLAGS = new Set([
   '--oss',
   '--dangerously-bypass-approvals-and-sandbox',
+  '--full-auto', // Removed upstream; kept for older Codex installs.
+  '--yolo',
+  '--approve-for-me',
+  '--not-so-yolo',
+  '--dangerously-bypass-hook-trust',
+  '--worktree',
+  '--strict-config',
+  '--cloud',
   '--search',
   '--no-alt-screen',
   '--no-daemon',
