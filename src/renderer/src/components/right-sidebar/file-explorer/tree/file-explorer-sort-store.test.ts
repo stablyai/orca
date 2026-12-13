@@ -122,6 +122,61 @@ describe('file-explorer-sort-store', () => {
     rerender({ sortBy: 'name', dirCache: noMetaCache })
     rerender({ sortBy: 'modified', dirCache: noMetaCache })
     expect(refreshTree).toHaveBeenCalledTimes(2)
+
+    // Individual invalidated child timestamp in a partial listing also re-enables backfill.
+    const refilledPartialCache: Record<string, DirCache> = {
+      '/r': {
+        children: [
+          {
+            name: 'a.ts',
+            path: '/r/a.ts',
+            relativePath: 'a.ts',
+            isDirectory: false,
+            isSymlink: false,
+            mtimeMs: 10,
+            depth: 0
+          },
+          {
+            name: 'b.ts',
+            path: '/r/b.ts',
+            relativePath: 'b.ts',
+            isDirectory: false,
+            isSymlink: false,
+            mtimeMs: 20,
+            depth: 0
+          },
+          {
+            name: 'broken-link',
+            path: '/r/broken-link',
+            relativePath: 'broken-link',
+            isDirectory: false,
+            isSymlink: true,
+            depth: 0
+          }
+        ]
+      }
+    }
+    rerender({ sortBy: 'modified', dirCache: refilledPartialCache })
+    expect(refreshTree).toHaveBeenCalledTimes(2)
+
+    const singleInvalidatedCache: Record<string, DirCache> = {
+      '/r': {
+        children: [
+          {
+            name: 'a.ts',
+            path: '/r/a.ts',
+            relativePath: 'a.ts',
+            isDirectory: false,
+            isSymlink: false,
+            depth: 0
+          },
+          refilledPartialCache['/r'].children[1],
+          refilledPartialCache['/r'].children[2]
+        ]
+      }
+    }
+    rerender({ sortBy: 'modified', dirCache: singleInvalidatedCache })
+    expect(refreshTree).toHaveBeenCalledTimes(3)
     unmount()
   })
 })

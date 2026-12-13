@@ -153,13 +153,13 @@ export function useFileExplorerSortTimestampRefresh(
   refreshTree: () => Promise<unknown>
 ): void {
   const attemptedPathsRef = useRef<Set<string>>(new Set())
-  const hadTimestampsRef = useRef<Set<string>>(new Set())
+  const timestampedCountByDirRef = useRef<Map<string, number>>(new Map())
   const lastRootRef = useRef<string | null>(null)
   useEffect(() => {
     if (lastRootRef.current !== displayRootPath) {
       lastRootRef.current = displayRootPath
       attemptedPathsRef.current.clear()
-      hadTimestampsRef.current.clear()
+      timestampedCountByDirRef.current.clear()
     }
     if (!isTimeSortBy(sortBy) || !displayRootPath) {
       return
@@ -169,20 +169,20 @@ export function useFileExplorerSortTimestampRefresh(
       if (entry.children.length === 0) {
         continue
       }
-      const anyWithTimestamp = entry.children.some((child) =>
-        hasEffectiveSortTimestamp(child, sortBy)
-      )
-      const allWithTimestamp =
-        anyWithTimestamp &&
-        entry.children.every((child) => hasEffectiveSortTimestamp(child, sortBy))
-      if (anyWithTimestamp) {
-        hadTimestampsRef.current.add(dirPath)
-      } else if (hadTimestampsRef.current.has(dirPath)) {
-        // A metadata-free refresh replaced a timestamped/partial listing; allow backfilling again.
-        hadTimestampsRef.current.delete(dirPath)
+      let timestampedCount = 0
+      for (const child of entry.children) {
+        if (hasEffectiveSortTimestamp(child, sortBy)) {
+          timestampedCount += 1
+        }
+      }
+      const prevCount = timestampedCountByDirRef.current.get(dirPath) ?? 0
+      if (timestampedCount < prevCount) {
+        // Metadata-free refreshes or per-file mtime invalidations reduced timestamp coverage; allow re-backfill.
         attemptedPathsRef.current.delete(dirPath)
       }
-      if (allWithTimestamp) {
+      timestampedCountByDirRef.current.set(dirPath, timestampedCount)
+
+      if (timestampedCount === entry.children.length) {
         attemptedPathsRef.current.delete(dirPath)
       } else if (!attemptedPathsRef.current.has(dirPath)) {
         attemptedPathsRef.current.add(dirPath)
