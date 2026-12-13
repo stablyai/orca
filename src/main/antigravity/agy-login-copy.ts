@@ -94,7 +94,13 @@ async function settleCopiedSlot(
   }
   const stale = (['legacy', 'unified'] as const).filter((other) => other !== slot)
   await Promise.all(
-    stale.map((other) => rm(join(folder, antigravityTokenFileForSlot(other)), { force: true }))
+    stale.map((other) =>
+      rm(join(folder, antigravityTokenFileForSlot(other)), {
+        recursive: true,
+        force: true,
+        maxRetries: 3
+      })
+    )
   )
 }
 
