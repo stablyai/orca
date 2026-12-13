@@ -2209,7 +2209,7 @@
       "browse": "Parcourir les paramètres",
       "skip": "Aller au contenu des paramètres",
       "accounts": {
-        "description": "Changement de compte et suivi de l'utilisation facultatifs pour Claude, Codex, Antigravity, OpenCode Go, MiniMax et Grok."
+        "description": "Changement de compte et suivi de l'utilisation facultatifs pour Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax et Grok."
       }
     },
     "general": {
@@ -11051,7 +11051,7 @@
           "b900cd6282": "Aucune configuration MCP trouvée. Ajoutez une configuration d'espace de travail vide si vous voulez que ce dépôt définisse ses propres serveurs MCP.",
           "f34c152dc0": "Actualiser les configurations MCP",
           "6bac9ddfc6": "Les dépôts SSH sont lus via le système de fichiers distant. La création de starters est limitée à la configuration racine de l'espace de travail.",
-          "96f5609b04": "Inspectez les définitions de serveurs MCP utilisables par les agents travaillant dans ce dépôt.",
+          "96f5609b04": "Inspectez les définitions de serveurs MCP utilisables par les agents travaillant dans ce projet.",
           "9ee215caf6": ".mcp.json",
           "1f3665e35a": "Configuration MCP créée",
           "82436439eb": "Ajouter une configuration MCP",
@@ -11428,7 +11428,7 @@
           "lucideDescription": "Icône {{label}} avec la couleur du dépôt",
           "defaultIcon": "Par défaut",
           "cc76342291": "Utiliser l'avatar GitHub",
-          "43bf3709dd": "Icône du dépôt",
+          "43bf3709dd": "Icône du projet",
           "autoColor": "Couleur automatique (distincte des autres projets)",
           "lettersDescription": "Lettres « {{text}} »"
         },
@@ -13670,7 +13670,7 @@
             "githubAccountKeyword": "compte github",
             "ghAccount": "compte gh",
             "login": "se connecter",
-            "token": "token",
+            "token": "jeton",
             "waitForSetupBeforeAgent": "attendez la configuration avant de démarrer l'agent",
             "external": "externe",
             "visibility": "visibilité",
@@ -16969,8 +16969,8 @@
             "5acbcedc1a": "Créer {{value0}}",
             "aaf1451654": "Créer un brouillon de {{value0}}",
             "26511c22b4": "Création...",
-            "d7ae61269b": "Committé sur la branche",
-            "48a003c1b1": "Modifications stagées",
+            "d7ae61269b": "Committées",
+            "48a003c1b1": "Stagées",
             "d4ef4bafc5": "Modifications",
             "9339382454": "Déstager tout",
             "24d2598eff": "Stager tout",
@@ -19430,7 +19430,7 @@
           "21783df79f": "Réduire l'arborescence des fichiers",
           "481e63ca52": "Fichiers",
           "resizeFileTree": "Redimensionner l'arborescence des fichiers",
-          "39b6b9e4e4": "Committé sur la branche"
+          "39b6b9e4e4": "Committées"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "Effacer les notes",
@@ -21868,7 +21868,8 @@
         "statusConnectionIssue": "problème de connexion",
         "statusDisconnected": "déconnecté",
         "hostStatus": "{{host}} {{status}}",
-        "availabilityTitle": "Disponibilité : {{hosts}}"
+        "availabilityTitle": "Disponibilité : {{hosts}}",
+        "statusAsleep": "en veille"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "Appuyez deux fois sur {{value0}}"
@@ -22470,10 +22471,10 @@
         }
       },
       "agent-workspace-trust-decision": {
-        "trust-repository": "Faire confiance au dépôt",
+        "trust-repository": "Faire confiance au projet",
         "let-agents-ask": "Laisser les agents demander",
         "setting-title": "Confiance des dossiers pour les agents",
-        "setting-description": "Indique si les agents lancés par Orca dans les worktrees de ce dépôt ignorent leur question « Do you trust this folder? » et chargent tout de suite les paramètres et hooks d'agent du projet.",
+        "setting-description": "Indique si les agents lancés par Orca dans les espaces de travail de ce projet ignorent leur question « Do you trust this folder? » et chargent tout de suite les paramètres et hooks d'agent du projet.",
         "setting-global-off": "La confiance des dossiers est désactivée dans les paramètres Agents : les agents posent donc toujours la question.",
         "keyword-trust": "confiance",
         "keyword-hooks": "hooks"
@@ -25553,7 +25554,14 @@
           "lag": "décalage",
           "underline": "soulignement",
           "dim": "atténué",
-          "style": "style"
+          "style": "style",
+          "image": "image",
+          "images": "images",
+          "inline": "en ligne",
+          "picture": "photo",
+          "drop": "déposer",
+          "accessibility": "accessibilité",
+          "washedOut": "délavé"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code sur cet ordinateur utilise les couleurs de votre terminal et suit les changements de thème en direct, y compris en dehors d'Orca. Désactiver cette option restaure votre ancien thème Claude Code. Choisir un thème dans Claude Code arrête la synchronisation.",

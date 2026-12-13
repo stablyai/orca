@@ -6,13 +6,12 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { PageTitle, useCollapsingTitle } from '../components/nav-bar/PageTitle'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { useThemedStyles } from '../theme/themed-styles'
 import { hostScreenStylesSheet as stylesSheet } from './host-screen-styles'
 import { HostBottomBar } from './host-bottom-bar'
-import { HostConnectionStatus, HostScreenHeader } from './host-screen-header'
+import { HostScreenHeader } from './host-screen-header'
 import { HostScreenOverlays } from './host-screen-overlays'
 import { HostWorkspaceList } from './workspace-list/host-workspace-list'
 import type { HostScreenController } from './use-host-screen-controller'
@@ -112,13 +111,6 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
   const mountedCommander = commanderHost !== null && commanderHost === controller.hostId
   const showingCommander = mountedCommander && commanderOpen
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
-  const listRef = controller.activeWorktreeScroll.sectionListRef
-  const scrollTo = useCallback(
-    (offset: number) =>
-      listRef.current?.getScrollResponder()?.scrollTo({ y: offset, animated: true }),
-    [listRef]
-  )
-  const collapsingTitle = useCollapsingTitle(scrollTo)
   const botGroupEditor = useMobileBotGroupEditor(controller)
   return (
     <View style={styles.container}>
@@ -150,27 +142,13 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
         ) : (
           <>
             <SafeAreaView style={styles.topChromeSafeArea} edges={['top']}>
-              <HostScreenHeader
-                controller={controller}
-                collapsingTitle={collapsingTitle}
-                onOpenCommander={openCommander}
-              />
+              <HostScreenHeader controller={controller} onOpenCommander={openCommander} />
             </SafeAreaView>
             <HostWorkspaceListWhenVisible
               hidden={controller.hidden}
               botGroupEditor={botGroupEditor}
               controller={controller}
               bottomBarHeight={bottomBarHeight}
-              pageTitle={{
-                element: (
-                  <PageTitle
-                    title={controller.hostDisplay.title}
-                    subtitle={<HostConnectionStatus controller={controller} withReconnect />}
-                    onLayout={collapsingTitle.onTitleLayout}
-                  />
-                ),
-                collapsing: collapsingTitle
-              }}
             />
             <HostNoticeToast controller={controller} bottomBarHeight={bottomBarHeight} />
             <HostBottomBar controller={controller} onCoveredHeightChange={setBottomBarHeight} />

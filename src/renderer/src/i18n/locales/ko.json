@@ -3642,7 +3642,7 @@
         "chooseOrAddProjectBeforeWorkspace": "워크스페이스를 만들기 전에 프로젝트를 선택하거나 추가하세요.",
         "folderWorkspaceCreateFailedTitle": "폴더 워크스페이스를 만들지 못했습니다",
         "folderWorkspaceCreateFailedMessage": "폴더 워크스페이스를 만들 수 없습니다. 위의 오류 세부 정보를 확인한 뒤 다시 시도하세요.",
-        "setupAgentStartupPolicySaveFailed": "시작 동작 저장 실패",
+        "setupAgentStartupPolicySaveFailed": "설정 실행 시 에이전트 시작 시점을 저장하지 못했습니다.",
         "githubLinkUnresolvedForProject": "{{repository}}#{{number}}을(를) 불러올 수 없습니다. 항목이 존재하는지, 접근 권한이 있는지, 선택한 프로젝트의 origin 또는 upstream 저장소에 속하는지 확인하세요.",
         "githubItemUnresolved": "워크스페이스를 만들기 전에 GitHub 항목을 확인하지 못했습니다.",
         "5f3d2c8a1b": "MR의 기준 브랜치를 확인하지 못했습니다.",
@@ -4291,7 +4291,7 @@
         "runOn": "실행 위치",
         "notePasteTooLarge": "메모 필드에 붙여넣을 내용이 너무 큽니다.",
         "createMultiple": "더 만들기",
-        "waitForSetupBeforeAgent": "에이전트를 시작하기 전에 설정이 완료될 때까지 기다리세요.",
+        "waitForSetupBeforeAgent": "설정 완료 후 에이전트 시작",
         "destroyDisabled": "삭제 비활성화됨",
         "destroyConfigured": "삭제 명령 설정됨",
         "noDestroyConfigured": "삭제 명령 없음",
@@ -4341,9 +4341,9 @@
         "setupExitCode": "종료 코드 {{code}}",
         "localOnly": "로컬 전용",
         "needsGitRepo": "Git 저장소 필요",
-        "editingPreset": "프리셋 편집 중",
+        "editingPreset": "사전 설정 편집 중",
         "unsavedChanges": "저장되지 않은 변경 사항",
-        "unsavedPresetCreateHint": "저장되지 않은 프리셋 변경 사항이 있습니다. 만들려면 고급에서 저장하거나 취소하세요."
+        "unsavedPresetCreateHint": "저장되지 않은 사전 설정 변경 사항이 있습니다. 만들려면 고급에서 저장하거나 취소하세요."
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "워크트리 만들기",
@@ -7719,7 +7719,7 @@
           "11fd2a7db8": "Git 저장소",
           "5e97f0c4b9": "프로젝트가 생성되었습니다.",
           "2c12db1511": "프로젝트가 이미 추가되었습니다.",
-          "875dda0995": "서버 상위 경로를 입력하세요.",
+          "875dda0995": "호스트 상위 경로를 입력하세요.",
           "45b7c26034": "프로젝트 생성",
           "85085d74d2": "만드는 중…",
           "c7b9f94456": "새 프로젝트 만들기",
@@ -7727,9 +7727,9 @@
           "685b5eefe1": "{{parent}}의 {{kind}}",
           "2a762f3b19": "이 호스트에서 Git 확인 중...",
           "fe1e616c5b": "프로젝트를 만들려면 Git이 필요합니다.",
-          "c234df77f7": "만들기 전에 서버 상위 폴더를 선택하거나 입력하세요.",
+          "c234df77f7": "만들기 전에 호스트 상위 폴더를 선택하거나 입력하세요.",
           "3a13f6e88b": "위치가 선택되지 않음",
-          "6ed14c0281": "서버 폴더가 선택되지 않음"
+          "6ed14c0281": "호스트 폴더가 선택되지 않음"
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "저장소를 스캔하는 중입니다. 중지하려면 클릭하세요.",
@@ -7754,8 +7754,8 @@
           "serverDescription": "{{server}}이(가) 연결하는 SSH 호스트를 선택하고, 그 호스트의 Git 저장소 경로를 입력하세요.",
           "serverEmpty": "{{server}}에 아직 SSH 호스트가 없습니다.",
           "serverAddHost": "SSH 호스트 추가",
-          "91b93a90a4": "원격 프로젝트 열기",
-          "007651bdf9": "디렉터리로 이동한 후 선택을 클릭하여 선택합니다.",
+          "91b93a90a4": "SSH 호스트에서 프로젝트 열기",
+          "007651bdf9": "디렉터리로 이동한 후 ‘폴더 선택’을 클릭하세요.",
           "dd3ff65486": "원격 파일 시스템 찾아보기",
           "36d427bb66": "SSH 프로젝트 추가",
           "35831a7312": "추가 중..."
@@ -7764,22 +7764,22 @@
           "ae990c86a0": "옵션 추가로 돌아가기",
           "e1710bf831": "폴더로 열기",
           "8da4d1a5be": "Git 프로젝트 추가",
-          "ac66a3ed2d": "서버 파일 시스템 찾아보기",
+          "ac66a3ed2d": "호스트 파일 시스템 찾아보기",
           "92d25420a0": "/home/user/project",
-          "867692f505": "서버 경로",
+          "867692f505": "호스트 경로",
           "423b5d3d31": "선택한 호스트에 이미 있는 Git 저장소 또는 폴더를 추가하세요.",
           "3d0c035483": "호스트 프로젝트 열기",
           "438493f214": "호스트 경로 입력",
           "6b9958492a": "한 번에 여러 저장소를 가져오고 싶으신가요? 상위 폴더로 이동하세요.",
           "d40d751517": "새 저장소 또는 폴더",
-          "a81ffa0a99": "서버에서 생성",
+          "a81ffa0a99": "호스트에서 생성",
           "a2ea37d549": "원격 Git 저장소",
           "47759c9491": "URL에서 복제",
           "516187414c": "기존 프로젝트 또는 폴더",
-          "0adf083af7": "서버 찾아보기",
+          "0adf083af7": "호스트 찾아보기",
           "8efa930eb5": "선택한 호스트에서 다른 프로젝트를 추가하세요.",
           "39bd249b3a": "프로젝트 추가",
-          "0f8aba944c": "디렉터리로 이동한 후 선택을 클릭하여 선택합니다."
+          "0f8aba944c": "디렉터리로 이동한 후 ‘폴더 선택’을 클릭하세요."
         },
         "AddRepoStartSteps": {
           "acf895cb42": "Orca를 시작하려면 프로젝트를 추가하세요.",
@@ -7791,14 +7791,14 @@
         },
         "AddRepoSteps": {
           "569326d9cc": "폴더 선택",
-          "a93ef169b5": "서버 파일 시스템 찾아보기",
+          "a93ef169b5": "호스트 파일 시스템 찾아보기",
           "2ce3f6edf8": "/path/to/destination",
           "b698a4a29d": "https://github.com/user/repo.git",
           "3d4acbe693": "Git URL",
           "5b2ea674b1": "Git URL을 입력하고 복제할 위치를 선택하세요.",
           "c05f88a31f": "URL에서 복제",
-          "fe8e629fe3": "디렉터리로 이동한 후 선택을 클릭하여 선택합니다.",
-          "df8b0e6c22": "원격 프로젝트가 추가되었습니다.",
+          "fe8e629fe3": "디렉터리로 이동한 후 ‘폴더 선택’을 클릭하세요.",
+          "df8b0e6c22": "SSH 호스트에 프로젝트가 추가되었습니다.",
           "3e64e8a70d": "연결 실패",
           "32a7256d85": "복제",
           "69f5b5380d": "복제 중...",
@@ -7834,10 +7834,10 @@
           "95548e33bf": "상위 폴더 선택...",
           "632b456b1b": "변경",
           "afaf54f245": "상위 폴더 변경",
-          "f520f83a97": "서버 파일 시스템 찾아보기",
+          "f520f83a97": "호스트 파일 시스템 찾아보기",
           "2a20a603a3": "/home/user/projects",
           "134e37f711": "위치",
-          "b589b77997": "디렉터리로 이동한 후 선택을 클릭하여 선택합니다."
+          "b589b77997": "디렉터리로 이동한 후 ‘폴더 선택’을 클릭하세요."
         },
         "DeleteWorktreeDialog": {
           "4f6750ca7b": "워크스페이스를 삭제하지 못했습니다.",
@@ -8661,7 +8661,7 @@
         },
         "useAddRepoCloneFlow": {
           "4d0013cc93": "저장소가 복제되었습니다.",
-          "0dc4d1b657": "복제 대상의 서버 경로를 입력합니다."
+          "0dc4d1b657": "복제 대상의 호스트 경로를 입력하세요."
         },
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "원격 호스트에서 프로젝트를 추가하려면 호스트 경로를 사용하세요.",
@@ -12773,7 +12773,7 @@
             "githubAccountKeyword": "GitHub 계정",
             "ghAccount": "gh 계정",
             "login": "로그인",
-            "token": "token",
+            "token": "토큰",
             "externalWorktrees": "외부 워크트리",
             "externalWorktreesDescription": "이 프로젝트에서 Orca 외부 워크트리를 표시할지 재정의합니다.",
             "copy": "복사",
@@ -16105,8 +16105,8 @@
             "5acbcedc1a": "{{value0}} 만들기",
             "aaf1451654": "초안 {{value0}} 만들기",
             "26511c22b4": "만드는 중...",
-            "d7ae61269b": "브랜치에 커밋됨",
-            "48a003c1b1": "스테이징된 변경 사항",
+            "d7ae61269b": "커밋됨",
+            "48a003c1b1": "스테이징됨",
             "d4ef4bafc5": "변경 사항",
             "9339382454": "모두 언스테이징",
             "24d2598eff": "모두 스테이징",
@@ -18532,7 +18532,7 @@
           "21783df79f": "파일 트리 축소",
           "481e63ca52": "파일",
           "resizeFileTree": "파일 트리 크기 조정",
-          "39b6b9e4e4": "브랜치에 커밋됨"
+          "39b6b9e4e4": "커밋됨"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "메모 지우기",
@@ -20924,7 +20924,8 @@
         "unavailableCount_one": "{{count}}개 사용 불가",
         "statusProvisioning": "프로비저닝 중",
         "statusSuspended": "일시 중지됨",
-        "statusWaking": "깨우는 중"
+        "statusWaking": "깨우는 중",
+        "statusAsleep": "절전 중"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} 두 번 누르기"
@@ -24514,7 +24515,14 @@
           "lag": "지연",
           "underline": "밑줄",
           "dim": "흐리게",
-          "style": "스타일"
+          "style": "스타일",
+          "image": "이미지",
+          "images": "그림",
+          "inline": "인라인",
+          "picture": "사진",
+          "drop": "드롭",
+          "accessibility": "접근성",
+          "washedOut": "흐릿한"
         },
         "claudeCodeThemeSync": {
           "description": "이 컴퓨터의 Claude Code는 Orca 밖에서 실행할 때도 터미널 색상을 사용하고 테마 변경을 실시간으로 따라갑니다. 끄면 이전 Claude Code 테마로 복원됩니다. Claude Code에서 테마를 직접 고르면 동기화가 중단됩니다.",
@@ -28106,9 +28114,9 @@
       },
       "uncountedDirtyDetail": "커밋되지 않은 변경 사항 (파일 목록 사용 불가)",
       "grandchildPreservedShort": "상위 워크스페이스 아래에 유지됩니다.",
-      "notCheckedShort": "확인 불가",
-      "notCheckedCount_one": "확인 불가 {{count}}",
-      "notCheckedCount_other": "확인 불가 {{count}}",
+      "notCheckedShort": "미확인",
+      "notCheckedCount_one": "미확인 {{count}}",
+      "notCheckedCount_other": "미확인 {{count}}",
       "lockedWithReason": "Git에 의해 잠겨 있습니다({{reason}}). git worktree unlock <worktree-path>를 실행한 후 다시 시도하세요.",
       "lockedNoReason": "Git에 의해 잠겨 있습니다. git worktree unlock <worktree-path>를 실행한 후 다시 시도하세요.",
       "reason": {
@@ -28122,7 +28130,7 @@
       "deletedApproveTitle": "{{repo}}의 아카이브 스크립트를 승인하시겠습니까?",
       "deletedApproveBody": "아카이브 스크립트를 실행하지 않고 워크스페이스를 삭제했습니다. 승인하면 앞으로 워크스페이스를 삭제할 때 이 스크립트가 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 승인해 주시기 바랍니다.",
       "inspectionFailed": "승인에 필요한 orca.yaml을 불러오지 못했습니다.",
-      "inspectionFailedDescription": "저장소 호스트에 연결할 수 있는지, orca.yaml 파일이 올바른지 확인한 뒤 다시 시도할 수 있습니다."
+      "inspectionFailedDescription": "저장소 호스트에 연결할 수 있는지, orca.yaml 파일이 올바른지 확인한 뒤 다시 시도하세요."
     },
     "archiveWarning": {
       "failedExited": "삭제 전에 아카이브 스크립트 실행이 실패했습니다(종료 코드 {{exitCode}}).",
@@ -30175,14 +30183,14 @@
       "provisionCancelled": "프로비저닝이 취소되었습니다.",
       "startRefUnresolved": "프로비저닝된 루트의 시작 참조를 확인할 수 없습니다: {{ref}}",
       "defaultStartRefUnresolved": "프로비저닝된 루트의 기본 시작 참조를 확인할 수 없습니다.",
-      "recipeExited": "레시피가 코드 {{exitCode}}로 종료되었습니다.",
+      "recipeExited": "레시피가 코드 {{exitCode}}(으)로 종료되었습니다.",
       "recipeResultMissing": "레시피가 JSON 결과를 생성하지 않았습니다.",
       "recipeResultNotJsonObject": "레시피의 stdout은 하나의 JSON 객체여야 합니다.",
       "recipeResultPairingCodeInvalid": "레시피 결과의 pairingCode가 유효한 Orca 페어링 코드가 아닙니다.",
       "recipeResultProjectRootNotAbsolute": "레시피 결과의 projectRoot는 런타임 내의 절대 경로여야 합니다.",
       "provisionedRootResultRequired": "프로비저닝된 루트 레시피는 schemaVersion 2와 checkoutMode \"provisioned-root\"를 반환해야 합니다.",
       "provisionedRootNotConfigured": "레시피 결과가 프로비저닝된 루트 체크아웃을 요청하지만, 레시피는 이에 맞게 구성되지 않았습니다.",
-      "destroyExited": "삭제 작업이 코드 {{exitCode}}로 종료되었습니다.",
+      "destroyExited": "삭제 작업이 코드 {{exitCode}}(으)로 종료되었습니다.",
       "destroyFailed": "삭제에 실패했습니다.",
       "destroyDisabled": "이 레시피에서는 삭제가 비활성화되어 있습니다.",
       "cleanupStopped": "사용자가 정리를 중지했습니다.",

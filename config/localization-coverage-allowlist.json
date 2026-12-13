@@ -468,5 +468,305 @@
     "dynamic": false,
     "count": 1,
     "reason": "Shape of a Telegram bot token, not prose."
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/accounts/claude/accounts-pane-claude-section.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 5
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/accounts/claude/claude-oauth-usage-setting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 6
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/accounts/providers/accounts-pane-gemini-section.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 7
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/accounts/providers/accounts-pane-opencode-section.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 12
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/accounts/providers/GrokAccountsSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 10
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/accounts/running-session-switch-setting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 8
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/accounts/scope/accounts-pane-location-section.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 7
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/accounts/usage/accounts-pane-minimax-credentials.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 12
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/accounts/usage/accounts-pane-opencode-credentials.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 7
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/accounts/usage/MiniMaxAccountsSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 16
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/advanced/network/AdvancedNetworkSettingsSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 9
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/agents/behavior/AgentCacheTimerSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 4
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/agents/launch/ZcodeCliSetupSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 6
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/appearance/AppearanceInterfaceSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 23
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/appearance/AppearanceWindowSidebarSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 12
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/appearance/ReduceVisualEffectsSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 2
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/browser/BrowserDefaultZoomSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 7
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/browser/BrowserHomePageSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 7
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/browser/BrowserSearchEngineSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 11
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/browser/BrowserUserAgentSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 6
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/browser/profiles/BrowserSessionCookiesSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 9
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/browser/routing/BrowserClientHostedRemoteSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 10
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/browser/routing/BrowserLinkRoutingModifierSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 9
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/browser/routing/BrowserLinkRoutingSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 10
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/browser/routing/BrowserLocalhostWorktreeLabelsSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 7
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/browser/routing/BrowserSshWorkspaceRoutingSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 10
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/editor/DiffShowWhitespaceSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 6
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/editor/EditorFontFamilySetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 6
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/editor/EditorWordWrapSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 6
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/editor/GeneralEditorSettingsSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 31
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/editor/MarkdownDefaultViewSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 7
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/editor/RichMarkdownSpellcheckSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 5
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/floating-workspaces/FloatingWorkspacePane.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 9
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/general/GeneralPane.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 7
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/general/GeneralWorkspaceSettingsSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 30
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/general/WorkspaceDirectorySetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 6
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/input/InputPane.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 11
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/repository/hooks/OrcaYamlApprovalRow.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 7
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/repository/hooks/RepositoryHooksSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 35
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/repository/project/ProjectEnvVarsSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 6
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/repository/project/ProjectMembersSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 5
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/repository/project/ProjectSecretConnectorsSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 8
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/repository/project/ProjectSecretsSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 6
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/repository/RepositoryIdentitySearchRows.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 8
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/repository/RepositoryJiraProjectSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 2
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/repository/runtime/RepositoryWindowsRuntimeSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 7
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/repository/worktrees/RepositoryWorktreeDefaultsSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 11
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/repository/worktrees/WorktreeSymlinksSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 10
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/source-control/AutoRenameBranchFromWorkSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 10
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/source-control/BranchPrefixSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 3
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/source-control/CommitMessageAiPane.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 12
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/source-control/GitProviderApiBudgetPane.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 9
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/terminal/platform/TerminalMacKeyboardSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 22
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/terminal/TerminalAdvancedSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 18
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/terminal/TerminalInteractionSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 56
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/terminal/TerminalPredictiveEchoSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 15
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/updates/AutomaticUpdatesSetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 8
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/updates/GeneralRemoteServerUpdates.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 4
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/updates/GeneralUpdateSettingsSection.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 5
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/updates/UpdateDelaySetting.tsx",
+    "kind": "jsx-attribute:keywords",
+    "count": 8
   }
 ]

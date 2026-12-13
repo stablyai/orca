@@ -2136,7 +2136,7 @@
       "browse": "Ayarlara göz at",
       "skip": "Ayarlar içeriğine geç",
       "accounts": {
-        "description": "Claude, Codex, Antigravity, OpenCode Go, MiniMax ve Grok için isteğe bağlı hesap değiştirme ve kullanım ayarları."
+        "description": "Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax ve Grok için isteğe bağlı hesap değiştirme ve kullanım ayarları."
       }
     },
     "general": {
@@ -11226,7 +11226,7 @@
           "b900cd6282": "MCP yapılandırması bulunamadı. Bu reponun kendi MCP sunucularını tanımlamasını istediğinizde boş bir çalışma alanı yapılandırması ekleyin.",
           "f34c152dc0": "MCP yapılandırmalarını yenile",
           "6bac9ddfc6": "SSH repoları uzak dosya sistemi üzerinden okunur. Başlangıç yapılandırması yalnızca çalışma alanının kök dizininde oluşturulabilir.",
-          "96f5609b04": "Ajanların bu repoda çalışırken kullanabileceği MCP sunucu tanımlarını inceleyin.",
+          "96f5609b04": "Ajanların bu projede çalışırken kullanabileceği MCP sunucu tanımlarını inceleyin.",
           "9ee215caf6": ".mcp.json",
           "1f3665e35a": "MCP yapılandırması oluşturuldu",
           "82436439eb": "MCP yapılandırması ekle",
@@ -11595,7 +11595,7 @@
           "currentEmojiSelection": "Geçerli: {{value0}}",
           "searchEmojiPlaceholder": "Emoji ara",
           "cc76342291": "GitHub Avatarını Kullan",
-          "43bf3709dd": "Repo simgesi",
+          "43bf3709dd": "Proje simgesi",
           "autoColor": "Otomatik renk (diğer projelerden farklı tutulur)",
           "lettersDescription": "“{{text}}” harfleri",
           "custom": "Özel",
@@ -13841,7 +13841,7 @@
             "githubAccountKeyword": "github hesabı",
             "ghAccount": "gh hesabı",
             "login": "oturum açma",
-            "token": "token",
+            "token": "belirteç",
             "externalWorktrees": "Harici worktree'ler",
             "externalWorktreesDescription": "Orca dışında oluşturulan worktree'lerin bu proje için görünüp görünmeyeceğini geçersiz kılın.",
             "waitForSetupBeforeAgent": "ajanı başlatmadan önce kurulumu bekle",
@@ -17103,8 +17103,8 @@
             "5acbcedc1a": "{{value0}} Oluştur",
             "aaf1451654": "Taslak {{value0}} Oluştur",
             "26511c22b4": "Oluşturuluyor...",
-            "d7ae61269b": "Branch'e Commit Edildi",
-            "48a003c1b1": "Stage Edilen Değişiklikler",
+            "d7ae61269b": "Commit edilmiş",
+            "48a003c1b1": "Stage edilmiş",
             "d4ef4bafc5": "Değişiklikler",
             "9339382454": "Tümünü stage'den çıkar",
             "24d2598eff": "Tümünü stage'e ekle",
@@ -19530,7 +19530,7 @@
           "21783df79f": "Dosya ağacını daralt",
           "481e63ca52": "Dosyalar",
           "resizeFileTree": "Dosya ağacını yeniden boyutlandır",
-          "39b6b9e4e4": "Branch'e Commit'lendi"
+          "39b6b9e4e4": "Commit edilmiş"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "Notları Temizle",
@@ -21922,7 +21922,8 @@
         "availabilityTitle": "Kullanılabilirlik: {{hosts}}",
         "statusProvisioning": "hazırlanıyor",
         "statusSuspended": "askıya alındı",
-        "statusWaking": "uyandırılıyor"
+        "statusWaking": "uyandırılıyor",
+        "statusAsleep": "uyku modunda"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} tuşuna iki kez basın"
@@ -22514,10 +22515,10 @@
         }
       },
       "agent-workspace-trust-decision": {
-        "trust-repository": "Repository'ye güven",
+        "trust-repository": "Projeye güven",
         "let-agents-ask": "Ajanlar sorsun",
         "setting-title": "Ajan Klasör Güveni",
-        "setting-description": "Orca'nın bu repository'nin worktree'lerinde başlattığı ajanların \"Bu klasöre güveniyor musunuz?\" sorusunu atlayıp projenin ajan ayarlarını ve kancalarını hemen yükleyip yüklemeyeceği.",
+        "setting-description": "Orca'nın bu projenin çalışma alanlarında başlattığı ajanların \"Bu klasöre güveniyor musunuz?\" sorusunu atlayıp projenin ajan ayarlarını ve kancalarını hemen yükleyip yüklemeyeceği.",
         "setting-global-off": "Klasör güveni Ajanlar ayarlarında kapalı olduğundan ajanlar her zaman sorar.",
         "keyword-trust": "güven",
         "keyword-hooks": "kancalar"
@@ -25502,7 +25503,14 @@
           "lag": "gecikme",
           "underline": "altı çizili",
           "dim": "soluk",
-          "style": "stil"
+          "style": "stil",
+          "image": "görüntü",
+          "images": "görüntüler",
+          "inline": "satır içi",
+          "picture": "resim",
+          "drop": "bırak",
+          "accessibility": "erişilebilirlik",
+          "washedOut": "solgun"
         },
         "claudeCodeThemeSync": {
           "description": "Bu bilgisayardaki Claude Code, Orca dışında da terminalinizin renklerini kullanır ve tema değişikliklerini anında uygular. Bu seçeneği kapatırsanız önceki Claude Code temanız geri yüklenir. Claude Code içinden bir tema seçerseniz eşitleme durur.",

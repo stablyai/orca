@@ -1590,7 +1590,7 @@
       "browse": "Explorar ajustes",
       "skip": "Saltar al contenido de los ajustes",
       "accounts": {
-        "description": "Cambio de cuenta y configuración de uso opcionales para Claude, Codex, Antigravity, OpenCode Go, MiniMax y Grok."
+        "description": "Cambio de cuenta y configuración de uso opcionales para Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax y Grok."
       }
     },
     "general": {
@@ -10394,7 +10394,7 @@
           "b900cd6282": "No se encontró ninguna configuración de MCP. Agrega una configuración vacía de espacio de trabajo cuando quieras que este repositorio defina sus propios servidores MCP.",
           "f34c152dc0": "Actualizar configuraciones de MCP",
           "6bac9ddfc6": "Los repositorios SSH se leen a través del sistema de archivos remoto. La creación inicial se limita a la configuración raíz del espacio de trabajo.",
-          "96f5609b04": "Inspecciona las definiciones de servidores MCP que los agentes pueden usar mientras trabajan en este repositorio.",
+          "96f5609b04": "Inspecciona las definiciones de servidores MCP que los agentes pueden usar mientras trabajan en este proyecto.",
           "9ee215caf6": ".mcp.json",
           "1f3665e35a": "Configuración de MCP creada",
           "82436439eb": "Agregar configuración de MCP",
@@ -10759,7 +10759,7 @@
           "currentEmojiSelection": "Actual: {{value0}}",
           "searchEmojiPlaceholder": "Buscar emoji",
           "cc76342291": "Usar avatar de GitHub",
-          "43bf3709dd": "Icono del repositorio",
+          "43bf3709dd": "Icono del proyecto",
           "custom": "Personalizado",
           "githubAvatar": "Avatar de GitHub",
           "customImage": "Imagen personalizada",
@@ -16350,8 +16350,8 @@
             "5acbcedc1a": "Crear {{value0}}",
             "aaf1451654": "Crear borrador {{value0}}",
             "26511c22b4": "Creando...",
-            "d7ae61269b": "Commits en la rama",
-            "48a003c1b1": "Cambios preparados",
+            "d7ae61269b": "Confirmados",
+            "48a003c1b1": "Preparados",
             "d4ef4bafc5": "Cambios",
             "9339382454": "Quitar todo del stage",
             "24d2598eff": "Agregar todo al stage",
@@ -18811,7 +18811,7 @@
           "21783df79f": "Contraer árbol de archivos",
           "481e63ca52": "Archivos",
           "resizeFileTree": "Cambiar el tamaño del árbol de archivos",
-          "39b6b9e4e4": "Commits en la rama"
+          "39b6b9e4e4": "Confirmados"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "Borrar notas",
@@ -21249,7 +21249,8 @@
         "availabilityTitle": "Disponibilidad: {{hosts}}",
         "statusProvisioning": "aprovisionando",
         "statusSuspended": "suspendida",
-        "statusWaking": "activándose"
+        "statusWaking": "activándose",
+        "statusAsleep": "en reposo"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "Doble toque en {{value0}}"
@@ -21851,10 +21852,10 @@
         }
       },
       "agent-workspace-trust-decision": {
-        "trust-repository": "Confiar en el repositorio",
+        "trust-repository": "Confiar en el proyecto",
         "let-agents-ask": "Dejar que los agentes pregunten",
         "setting-title": "Confianza de carpetas para agentes",
-        "setting-description": "Indica si los agentes que Orca inicia en los worktrees de este repositorio omiten su pregunta \"Do you trust this folder?\" y cargan de inmediato los ajustes y hooks de agente del proyecto.",
+        "setting-description": "Indica si los agentes que Orca inicia en los espacios de trabajo de este proyecto omiten su pregunta \"Do you trust this folder?\" y cargan de inmediato los ajustes y hooks de agente del proyecto.",
         "setting-global-off": "La confianza de carpetas está desactivada en los ajustes de Agentes, así que los agentes siempre preguntan.",
         "keyword-trust": "confianza",
         "keyword-hooks": "hooks"
@@ -24869,7 +24870,14 @@
           "lag": "retraso",
           "underline": "subrayado",
           "dim": "atenuado",
-          "style": "estilo"
+          "style": "estilo",
+          "image": "imagen",
+          "images": "imágenes",
+          "inline": "en línea",
+          "picture": "foto",
+          "drop": "soltar",
+          "accessibility": "accesibilidad",
+          "washedOut": "descolorido"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code en este equipo usa los colores de tu terminal y sigue los cambios de tema en directo, también fuera de Orca. Al desactivarlo se restaura tu tema anterior de Claude Code. Elegir un tema en Claude Code detiene la sincronización.",

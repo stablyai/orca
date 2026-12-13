@@ -2701,7 +2701,7 @@
       "browse": "Einstellungen durchsuchen",
       "skip": "Zum Inhalt der Einstellungen springen",
       "accounts": {
-        "description": "Optionaler Kontowechsel und Nutzungseinrichtung für Claude, Codex, Antigravity, OpenCode Go, MiniMax und Grok."
+        "description": "Optionaler Kontowechsel und Nutzungseinrichtung für Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax und Grok."
       }
     },
     "updateDelay": {
@@ -11220,7 +11220,7 @@
           "b900cd6282": "Keine MCP-Konfiguration gefunden. Eine leere Arbeitsbereichskonfiguration hinzufügen, damit dieses Repository eigene MCP-Server definieren kann.",
           "f34c152dc0": "MCP-Konfigurationen aktualisieren",
           "6bac9ddfc6": "SSH-Repositorys werden über das entfernte Dateisystem gelesen. Eine Startkonfiguration kann nur im Stammverzeichnis des Arbeitsbereichs erstellt werden.",
-          "96f5609b04": "MCP-Serverdefinitionen prüfen, die Agenten bei der Arbeit in diesem Repository verwenden können.",
+          "96f5609b04": "MCP-Serverdefinitionen prüfen, die Agenten bei der Arbeit in diesem Projekt verwenden können.",
           "9ee215caf6": ".mcp.json",
           "1f3665e35a": "MCP-Konfiguration erstellt",
           "82436439eb": "MCP-Konfiguration hinzufügen",
@@ -11589,7 +11589,7 @@
           "currentEmojiSelection": "Aktuell: {{value0}}",
           "searchEmojiPlaceholder": "Emoji suchen",
           "cc76342291": "GitHub-Avatar verwenden",
-          "43bf3709dd": "Repository-Symbol",
+          "43bf3709dd": "Projektsymbol",
           "custom": "Benutzerdefiniert",
           "githubAvatar": "GitHub-Avatar",
           "customImage": "Eigenes Bild",
@@ -17100,8 +17100,8 @@
             "5acbcedc1a": "{{value0}} erstellen",
             "aaf1451654": "{{value0}} als Entwurf erstellen",
             "26511c22b4": "Wird erstellt…",
-            "d7ae61269b": "Auf Branch committet",
-            "48a003c1b1": "Vorgemerkte Änderungen",
+            "d7ae61269b": "Committet",
+            "48a003c1b1": "Vorgemerkt",
             "d4ef4bafc5": "Änderungen",
             "9339382454": "Alle Vormerkungen aufheben",
             "24d2598eff": "Alle vormerken",
@@ -19527,7 +19527,7 @@
           "21783df79f": "Dateibaum einklappen",
           "481e63ca52": "Dateien",
           "resizeFileTree": "Größe des Dateibaums ändern",
-          "39b6b9e4e4": "Auf Branch committet"
+          "39b6b9e4e4": "Committet"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "Notizen löschen",
@@ -21919,7 +21919,8 @@
         "availabilityTitle": "Verfügbarkeit: {{hosts}}",
         "statusProvisioning": "wird bereitgestellt",
         "statusSuspended": "angehalten",
-        "statusWaking": "wird aufgeweckt"
+        "statusWaking": "wird aufgeweckt",
+        "statusAsleep": "ruht"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} zweimal drücken"
@@ -22511,10 +22512,10 @@
         }
       },
       "agent-workspace-trust-decision": {
-        "trust-repository": "Dem Repository vertrauen",
+        "trust-repository": "Dem Projekt vertrauen",
         "let-agents-ask": "Agenten fragen lassen",
         "setting-title": "Ordnervertrauen für Agenten",
-        "setting-description": "Legt fest, ob von Orca gestartete Agenten in den Worktrees dieses Repositorys die Abfrage „Do you trust this folder?“ überspringen und die Agenten-Einstellungen und Hooks des Projekts sofort laden.",
+        "setting-description": "Legt fest, ob Agenten, die Orca in den Arbeitsbereichen dieses Projekts startet, die Abfrage „Do you trust this folder?“ überspringen und die Agenten-Einstellungen und Hooks des Projekts sofort laden.",
         "setting-global-off": "Das Ordnervertrauen ist in den Agenten-Einstellungen ausgeschaltet, daher fragen Agenten immer nach.",
         "keyword-trust": "vertrauen",
         "keyword-hooks": "Hooks"
@@ -25499,7 +25500,14 @@
           "lag": "Verzögerung",
           "underline": "Unterstreichung",
           "dim": "abgedunkelt",
-          "style": "Stil"
+          "style": "Stil",
+          "image": "Bild",
+          "images": "Bilder",
+          "inline": "eingebettet",
+          "picture": "Foto",
+          "drop": "ablegen",
+          "accessibility": "Barrierefreiheit",
+          "washedOut": "verblasst"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code auf diesem Computer verwendet deine Terminalfarben und folgt Designänderungen live, auch außerhalb von Orca. Beim Ausschalten wird dein vorheriges Claude-Code-Design wiederhergestellt. Wählst du in Claude Code ein Design, endet die Synchronisierung.",
