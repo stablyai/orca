@@ -111,6 +111,7 @@ export function configurePrivateKeyAuthentication(
       const continueAuthentication = (defer: boolean): void => {
         if (defer) {
           deferredKeyboardInteractive.add(config)
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ssh2 accepts false to end authentication, but its NextAuthHandler declaration omits that sentinel.
           next((queue.shift() ?? false) as Parameters<NextAuthHandler>[0])
         } else {
           offeredKeyboardInteractive.add(config)

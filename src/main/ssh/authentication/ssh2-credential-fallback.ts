@@ -3,7 +3,10 @@ import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import type { SkippedIdentityFiles } from './ssh-auth-resolution'
 import type { SshCredentialKind } from '../connection/ssh-connection-callbacks'
-import { buildConnectConfig } from '../connection/ssh-connect-config'
+import {
+  buildConnectConfig,
+  buildKeyboardInteractiveConnectConfig
+} from '../connection/ssh-connect-config'
 import type { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
 import {
   isAgentFallbackError,
@@ -82,9 +85,7 @@ async function promptPassphraseAndRetry(
     ) {
       throw error
     }
-    const challengeConfig = buildConnectConfig(host.target, resolved, {
-      keyboardInteractiveOnly: true
-    })
+    const challengeConfig = buildKeyboardInteractiveConnectConfig(host.target, resolved)
     host.respawnProxy(challengeConfig, effectiveProxy)
     await host.connect(challengeConfig)
   }
@@ -216,9 +217,7 @@ export async function recoverFailedSsh2Attempt(
     didDeferKeyboardInteractive(config) &&
     !didOfferKeyboardInteractive(credentialRetryConfig)
   ) {
-    const challengeConfig = buildConnectConfig(host.target, resolved, {
-      keyboardInteractiveOnly: true
-    })
+    const challengeConfig = buildKeyboardInteractiveConnectConfig(host.target, resolved)
     host.respawnProxy(challengeConfig, effectiveProxy)
     try {
       await host.connect(challengeConfig)
