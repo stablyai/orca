@@ -162,6 +162,22 @@ describe('mobile-media-source-buffer invariants', () => {
     )
     expect(resolveSeekSegmentIndex(midGop, sb, 1, 1)).toBe(2)
     expect(resolveSeekSegmentIndex(midGop, sb, 1, 4)).toBe(0)
+    // Negative ctts (-0.1s) shifts seg 1 [2..4s] to PTS [1.9..3.9s]; seeking inside [0..3.9s] must advance to seg 2.
+    const negDts = new Float64Array(300)
+    const negCtts = new Int32Array(300).fill(-100)
+    const negDurs = new Uint32Array(300).fill(33)
+    for (let s = 0; s < 5; s += 1) {
+      negDts[s * 60] = s * 2000
+    }
+    const shiftedSb = { buffered: { length: 1, start: () => 0, end: () => 3.9 } }
+    expect(
+      resolveSeekSegmentIndex(segments, shiftedSb, 1, 1, {
+        timescale: 1000,
+        sampleDts: negDts,
+        sampleCtts: negCtts,
+        sampleDurations: negDurs
+      })
+    ).toBe(2)
   })
 
   it('rejects waitSourceBufferUpdate immediately when AbortSignal is already aborted', async () => {
@@ -192,14 +208,19 @@ describe('mobile-media-source-buffer invariants', () => {
     expect(keyframeAlignedEvictEnd(longGop, 28, 10)).toBeCloseTo(16.699, 3)
     // Negative ctts (-0.1s) shifts the 16.7s keyframe's presentation time to 16.6s; cutoff must stay below 16.6s.
     const dts = new Float64Array(350)
-    dts[250] = 16700
+    for (const seg of longGop) {
+      dts[seg.videoStart] = Math.round(seg.startSec * 1000)
+      dts[seg.videoEnd - 1] = Math.round((seg.endSec - 0.067) * 1000)
+    }
     const ctts = new Int32Array(350)
     ctts[250] = -100
+    const durs = new Uint32Array(350).fill(67)
     expect(
       keyframeAlignedEvictEnd(longGop, 28, 10, {
         timescale: 1000,
         sampleDts: dts,
-        sampleCtts: ctts
+        sampleCtts: ctts,
+        sampleDurations: durs
       })
     ).toBeCloseTo(16.599, 3)
   })

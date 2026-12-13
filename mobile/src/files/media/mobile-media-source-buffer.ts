@@ -2,6 +2,8 @@
 
 import type { Mp4Segment, Mp4Track } from '../../../../src/shared/file-preview/mp4/mp4-movie-parser'
 export {
+  bindMediaStreamListeners,
+  hasRemovedBufferedRanges,
   resolveMediaSourceCtor,
   type ManagedMediaSourceLike,
   type MediaSourceConstructor
@@ -22,22 +24,27 @@ export function resolveSeekSegmentIndex(
   segments: readonly Mp4Segment[],
   sb: BufferedLike,
   currentTime: number,
-  lastAppendedSegIndex: number
+  lastAppendedSegIndex: number,
+  video?: KeyframePtsTrack | null
 ): number {
   const ahead = bufferedAheadOf(sb, currentTime)
   if (ahead > 0.25) {
     const bufferedEnd = currentTime + ahead
-    const next = segments.findIndex((s) => s.endSec > bufferedEnd + 0.05)
+    const next = segments.findIndex(
+      (_, i) => segmentEndPtsSec(segments, i, video) > bufferedEnd + 0.05
+    )
     if (next === -1) {
       return segments.length
     }
     const seg = segments[next]!
     const contiguous =
-      seg.startSec <= bufferedEnd + 0.05 &&
+      segmentPtsSec(seg, video) <= bufferedEnd + 0.05 &&
       (seg.startsWithKeyframe || next === lastAppendedSegIndex + 1)
     return contiguous ? next : seg.keyframeSegmentIndex
   }
-  const target = segments.find((s, i) => currentTime < s.endSec || i === segments.length - 1)
+  const target = segments.find(
+    (_, i) => currentTime < segmentEndPtsSec(segments, i, video) || i === segments.length - 1
+  )
   return target?.keyframeSegmentIndex ?? 0
 }
 
@@ -57,15 +64,6 @@ export function endMediaSourceWhenIdle(
   })().catch(() => {})
 }
 
-export function hasRemovedBufferedRanges(event: Event): boolean {
-  const removed: unknown = Reflect.get(event, 'removedRanges')
-  if (typeof removed !== 'object' || removed === null) {
-    return false
-  }
-  const len: unknown = Reflect.get(removed, 'length')
-  return typeof len === 'number' && len > 0
-}
-
 export function endMediaSourceIfOpen(mediaSource: MediaSource, sb: SourceBuffer): void {
   if (mediaSource.readyState === 'open' && !sb.updating) {
     try {
@@ -76,48 +74,35 @@ export function endMediaSourceIfOpen(mediaSource: MediaSource, sb: SourceBuffer)
   }
 }
 
-/** Binds paired MediaSource/HTMLMediaElement/document listeners and returns a single unbind fn. */
-export function bindMediaStreamListeners(
-  mediaSource: MediaSource,
-  media: HTMLMediaElement,
-  h: {
-    onSourceOpen: () => void
-    onStartStreaming: () => void
-    onEndStreaming: () => void
-    onActivity: () => void
-    onSeeking: () => void
-    onVisibility: () => void
-  }
-): () => void {
-  const bindings: [EventTarget, string, () => void][] = [
-    [mediaSource, 'sourceopen', h.onSourceOpen],
-    [mediaSource, 'startstreaming', h.onStartStreaming],
-    [mediaSource, 'endstreaming', h.onEndStreaming],
-    [media, 'play', h.onActivity],
-    [media, 'timeupdate', h.onActivity],
-    [media, 'seeking', h.onSeeking]
-  ]
-  if (typeof document !== 'undefined') {
-    bindings.push([document, 'visibilitychange', h.onVisibility])
-  }
-  for (const [target, event, fn] of bindings) {
-    target.addEventListener(event, fn)
-  }
-  return () => {
-    for (const [target, event, fn] of bindings) {
-      target.removeEventListener(event, fn)
-    }
-  }
-}
-
-type KeyframePtsTrack = Pick<Mp4Track, 'timescale' | 'sampleDts' | 'sampleCtts'>
+type KeyframePtsTrack = Pick<Mp4Track, 'timescale' | 'sampleDts' | 'sampleCtts' | 'sampleDurations'>
 
 function segmentPtsSec(seg: Mp4Segment, video?: KeyframePtsTrack | null): number {
   if (!video || seg.videoEnd <= seg.videoStart) {
     return seg.startSec
   }
-  const ctts = video.sampleCtts ? video.sampleCtts[seg.videoStart]! : 0
-  return (video.sampleDts[seg.videoStart]! + ctts) / video.timescale
+  return (
+    (video.sampleDts[seg.videoStart]! + (video.sampleCtts?.[seg.videoStart] ?? 0)) / video.timescale
+  )
+}
+
+function segmentEndPtsSec(
+  segments: readonly Mp4Segment[],
+  index: number,
+  video?: KeyframePtsTrack | null
+): number {
+  const seg = segments[index]!
+  if (!video || seg.videoEnd <= seg.videoStart) {
+    return seg.endSec
+  }
+  const next = segments[index + 1]
+  if (next && next.videoEnd > next.videoStart) {
+    return segmentPtsSec(next, video)
+  }
+  const last = seg.videoEnd - 1
+  return (
+    (video.sampleDts[last]! + (video.sampleCtts?.[last] ?? 0) + video.sampleDurations[last]!) /
+    video.timescale
+  )
 }
 
 /** Returns a presentation-time keyframe-aligned behind-eviction cutoff protecting the active GOP. */
@@ -128,7 +113,9 @@ export function keyframeAlignedEvictEnd(
   video?: KeyframePtsTrack | null
 ): number {
   const playheadSeg =
-    segments.find((s, i) => currentTime < s.endSec || i === segments.length - 1) ?? segments[0]
+    segments.find(
+      (_, i) => currentTime < segmentEndPtsSec(segments, i, video) || i === segments.length - 1
+    ) ?? segments[0]
   if (!playheadSeg) {
     return 0
   }

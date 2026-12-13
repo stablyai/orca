@@ -39,6 +39,49 @@ export function resolveMediaSourceCtor(): MediaSourceConstructor | null {
   return isMediaSourceCtor(standard) ? standard : null
 }
 
+export function hasRemovedBufferedRanges(event: Event): boolean {
+  const removed: unknown = Reflect.get(event, 'removedRanges')
+  if (typeof removed !== 'object' || removed === null) {
+    return false
+  }
+  const len: unknown = Reflect.get(removed, 'length')
+  return typeof len === 'number' && len > 0
+}
+
+/** Binds paired MediaSource/HTMLMediaElement/document listeners and returns a single unbind fn. */
+export function bindMediaStreamListeners(
+  mediaSource: MediaSource,
+  media: HTMLMediaElement,
+  h: {
+    onSourceOpen: () => void
+    onStartStreaming: () => void
+    onEndStreaming: () => void
+    onActivity: () => void
+    onSeeking: () => void
+    onVisibility: () => void
+  }
+): () => void {
+  const bindings: [EventTarget, string, () => void][] = [
+    [mediaSource, 'sourceopen', h.onSourceOpen],
+    [mediaSource, 'startstreaming', h.onStartStreaming],
+    [mediaSource, 'endstreaming', h.onEndStreaming],
+    [media, 'play', h.onActivity],
+    [media, 'timeupdate', h.onActivity],
+    [media, 'seeking', h.onSeeking]
+  ]
+  if (typeof document !== 'undefined') {
+    bindings.push([document, 'visibilitychange', h.onVisibility])
+  }
+  for (const [target, event, fn] of bindings) {
+    target.addEventListener(event, fn)
+  }
+  return () => {
+    for (const [target, event, fn] of bindings) {
+      target.removeEventListener(event, fn)
+    }
+  }
+}
+
 const SEGMENT_RETRY_DELAYS_MS = [400, 1200, 2500] as const
 
 function findEntryForOffset(
