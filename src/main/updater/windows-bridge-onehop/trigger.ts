@@ -256,7 +256,7 @@ export function validateOneHopUpdateInfo(
   return getUnsupportedSystemUpdate(info, currentVersion) ? 'unsupported-system' : null
 }
 
-export function invokeSilentInstallAndAwaitQuit(
+export function invokeInstallAndAwaitQuit(
   updater: { quitAndInstall: (isSilent?: boolean, isForceRunAfter?: boolean) => void },
   hooks: {
     subscribeBeforeQuit: (listener: () => void) => () => void
@@ -292,8 +292,8 @@ export function invokeSilentInstallAndAwaitQuit(
     hooks.setStartupUpdateInstallInProgress(true)
     hooks.armExitWatchdog()
     try {
-      // Silent (/S) + forceRunAfter (--force-run) so NSIS replaces B quietly and relaunches X.
-      updater.quitAndInstall(true, true)
+      // Non-silent (matches manual Update click) + forceRunAfter (--force-run) so NSIS shows progress and relaunches X.
+      updater.quitAndInstall(false, true)
     } catch (err) {
       error = errorDetail(err)
       finish(false)

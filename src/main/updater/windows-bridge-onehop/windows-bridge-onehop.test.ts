@@ -335,7 +335,11 @@ describe('runWindowsBridgeOneHop', () => {
       expect(h.updater.feedOptions).toMatchObject({ provider: 'generic', channel: expectedChannel })
       expect(h.updater.installDirectory).toBe('C:\\Users\\Alice\\AppData\\Local\\Programs\\Orca')
       expect(h.updater.receivedDownloadToken).toBe(h.token)
-      expect(h.updater.quitAndInstallCalls).toEqual([[true, true]])
+      expect(h.updater.quitAndInstallCalls).toEqual([[false, true]])
+      expect(h.fakeWindow.progress.at(-1)).toEqual({
+        detail: 'Installing… Orca will reopen in a moment',
+        percent: null
+      })
       expect(h.setStartupUpdateInstallInProgress).toHaveBeenCalledWith(true)
       expect(h.armExitWatchdog).toHaveBeenCalledTimes(1)
       expect(h.getStoredState()).toEqual({ bridgeVersion: '1.4.307', attempts: 1 })

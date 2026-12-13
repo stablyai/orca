@@ -14,7 +14,7 @@ import {
 import type { FinishingUpdateWindowHandle } from './finishing-window'
 import {
   evaluateOneHopEligibility,
-  invokeSilentInstallAndAwaitQuit,
+  invokeInstallAndAwaitQuit,
   validateOneHopUpdateInfo,
   type DefaultOneHopCancellationToken,
   type OneHopAutoUpdater,
@@ -282,8 +282,8 @@ export async function runWindowsBridgeOneHop<
     clearTimers()
     handedOffToInstaller = true
     getFinishingWindow()?.clearUserClosedListener()
-    getFinishingWindow()?.setProgress('Installing update…', null)
-    const handoff = await invokeSilentInstallAndAwaitQuit(
+    getFinishingWindow()?.setProgress('Installing… Orca will reopen in a moment', null)
+    const handoff = await invokeInstallAndAwaitQuit(
       updater,
       deps,
       installHandoffTimeoutMs,

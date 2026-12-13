@@ -24,7 +24,7 @@ export const WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_TIMEOUT_MS = 120_000
 /** Show the finishing window during check only if checking exceeds this delay (avoids flashing when up-to-date/offline). */
 export const WINDOWS_BRIDGE_ONEHOP_CHECK_WINDOW_DELAY_MS = 1_500
 
-/** Maximum wait for Electron `before-quit` after invoking `quitAndInstall(true, true)` before failing open. */
+/** Maximum wait for Electron `before-quit` after invoking `quitAndInstall(false, true)` before failing open. */
 export const WINDOWS_BRIDGE_ONEHOP_INSTALL_HANDOFF_TIMEOUT_MS = 3_000
 
 /** Written by NSIS customInstall on `--updated` installs with the replaced DisplayVersion (config/nsis/orca-installer-hooks.nsh). */
