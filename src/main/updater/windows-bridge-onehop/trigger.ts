@@ -1,45 +1,94 @@
+import type { AuthInfo } from 'electron'
+import type { UpdateInfo } from 'electron-updater'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isPerfPrereleaseAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
+import {
+  daemonProtocolDowngradeError,
+  readManifestDaemonProtocolVersion
+} from '../../../shared/updater/daemon-protocol-downgrade'
 import { getVersionChannel, hasDedicatedReleaseRepo } from '../../../shared/updater/release-channel'
+import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
+import type { ElectronAutoUpdater } from '../electron-updater-loader'
 import { compareVersions, isValidVersion } from '../releases/updater-fallback'
 import {
   isTeamUpdatesDisabled,
   requiredMinimumVersion,
+  teamAllowsUpdate,
   type TeamUpdatePolicy
 } from '../releases/updater-release-policy'
+import { getUnsupportedSystemUpdate } from '../releases/updater-system-requirement'
 import {
+  errorDetail,
   WINDOWS_BRIDGE_ONEHOP_MAX_ATTEMPTS,
   WINDOWS_BRIDGE_ONEHOP_STATE_FILENAME,
-  WINDOWS_SIGNING_BRIDGE_FLOOR,
-  WINDOWS_UPDATE_ORIGIN_FILENAME
+  WINDOWS_SIGNING_BRIDGE_FLOOR
 } from './config'
 
+export type WindowsBridgeOneHopState = {
+  bridgeVersion: string
+  attempts: number
+}
+
+export type OneHopProxyLoginListener = (
+  authInfo: AuthInfo,
+  callback: (username: string, password: string) => void
+) => void
+
+export type DefaultOneHopCancellationToken = NonNullable<
+  Parameters<ElectronAutoUpdater['downloadUpdate']>[0]
+>
+
+export type OneHopAutoUpdater<
+  TToken extends { cancel: () => void } = DefaultOneHopCancellationToken
+> = Pick<
+  ElectronAutoUpdater,
+  | 'autoDownload'
+  | 'allowDowngrade'
+  | 'disableDifferentialDownload'
+  | 'autoInstallOnAppQuit'
+  | 'autoRunAppAfterInstall'
+  | 'allowPrerelease'
+  | 'logger'
+  | 'setFeedURL'
+  | 'quitAndInstall'
+> & {
+  checkForUpdates: () => Promise<{
+    isUpdateAvailable?: boolean
+    updateInfo?: UpdateInfo
+    cancellationToken?: TToken
+  } | null>
+  downloadUpdate: (cancellationToken?: TToken) => Promise<string[]>
+  on: {
+    (event: 'download-progress', listener: (progress: { percent: number }) => void): unknown
+    (event: 'error', listener: (error: Error) => void): unknown
+    (event: 'login', listener: OneHopProxyLoginListener): unknown
+  }
+  off: {
+    (event: 'download-progress', listener: (progress: { percent: number }) => void): unknown
+    (event: 'error', listener: (error: Error) => void): unknown
+    (event: 'login', listener: OneHopProxyLoginListener): unknown
+  }
+}
+
 export type WindowsBridgeOneHopOutcome =
-  | 'started'
   | 'no-update'
   | 'offline-or-unavailable'
   | 'download-failed'
   | 'timeout'
   | 'user-closed'
-  | 'installing'
   | 'install-failed'
   | 'error'
 
-export type WindowsBridgeOneHopState = {
-  version: 1
-  bridgeVersion: string
-  fromVersion: string
-  attempts: number
-  lastAttemptAt: number
-  lastOutcome: WindowsBridgeOneHopOutcome
-}
+export type OneHopRunResult =
+  | { action: 'installing'; targetVersion: string }
+  | {
+      action: 'continue'
+      reason: OneHopSkipReason | WindowsBridgeOneHopOutcome | 'state-write-failed'
+    }
 
 export type OneHopSkipReason =
-  | 'disabled'
-  | 'non-windows'
-  | 'unpackaged'
   | 'non-desktop'
   | 'invalid-current-version'
   | 'dev-channel-build'
@@ -56,63 +105,18 @@ export type OneHopEligibilityDecision =
   | { eligible: false; reason: OneHopSkipReason }
 
 export type OneHopEligibilityInput = {
-  enabled: boolean
-  platform: NodeJS.Platform
-  isPackaged: boolean
-  isServeMode: boolean
   isOrcadSidecar: boolean
   currentVersion: string
   originVersion: string | null
   teamPolicy?: TeamUpdatePolicy
   automaticUpdateMode: AutomaticUpdateMode
   persistedState: WindowsBridgeOneHopState | null
-  bridgeFloor?: string
-  maxAttempts?: number
 }
 
-const MAX_ORIGIN_FILE_BYTES = 128
 const MAX_STATE_FILE_BYTES = 4_096
-
-export async function readWindowsUpdateOrigin(resourcesPath: string): Promise<string | null> {
-  if (!resourcesPath) {
-    return null
-  }
-  const originPath = join(resourcesPath, WINDOWS_UPDATE_ORIGIN_FILENAME)
-  try {
-    const raw = await readFile(originPath, 'utf8')
-    if (Buffer.byteLength(raw, 'utf8') > MAX_ORIGIN_FILE_BYTES) {
-      return null
-    }
-    const trimmed = raw.trim()
-    return isValidVersion(trimmed) ? trimmed : null
-  } catch {
-    return null
-  }
-}
 
 export function oneHopStateFilePath(userDataPath: string): string {
   return join(userDataPath, WINDOWS_BRIDGE_ONEHOP_STATE_FILENAME)
-}
-
-const VALID_OUTCOMES: ReadonlySet<WindowsBridgeOneHopOutcome> = new Set([
-  'started',
-  'no-update',
-  'offline-or-unavailable',
-  'download-failed',
-  'timeout',
-  'user-closed',
-  'installing',
-  'install-failed',
-  'error'
-])
-
-function isValidOutcome(value: unknown): value is WindowsBridgeOneHopOutcome {
-  for (const candidate of VALID_OUTCOMES) {
-    if (candidate === value) {
-      return true
-    }
-  }
-  return false
 }
 
 function parseOneHopState(raw: string): WindowsBridgeOneHopState | null {
@@ -120,33 +124,17 @@ function parseOneHopState(raw: string): WindowsBridgeOneHopState | null {
   if (typeof parsed !== 'object' || parsed === null) {
     return null
   }
-  const version: unknown = Reflect.get(parsed, 'version')
   const bridgeVersion: unknown = Reflect.get(parsed, 'bridgeVersion')
-  const fromVersion: unknown = Reflect.get(parsed, 'fromVersion')
   const attempts: unknown = Reflect.get(parsed, 'attempts')
-  const lastAttemptAt: unknown = Reflect.get(parsed, 'lastAttemptAt')
-  const lastOutcome: unknown = Reflect.get(parsed, 'lastOutcome')
   if (
-    version !== 1 ||
     typeof bridgeVersion !== 'string' ||
-    typeof fromVersion !== 'string' ||
     typeof attempts !== 'number' ||
     !Number.isInteger(attempts) ||
-    attempts < 0 ||
-    typeof lastAttemptAt !== 'number' ||
-    !Number.isFinite(lastAttemptAt) ||
-    !isValidOutcome(lastOutcome)
+    attempts < 0
   ) {
     return null
   }
-  return {
-    version: 1,
-    bridgeVersion,
-    fromVersion,
-    attempts,
-    lastAttemptAt,
-    lastOutcome
-  }
+  return { bridgeVersion, attempts }
 }
 
 export async function readOneHopState(
@@ -155,9 +143,8 @@ export async function readOneHopState(
   if (!userDataPath) {
     return null
   }
-  const filePath = oneHopStateFilePath(userDataPath)
   try {
-    const raw = await readFile(filePath, 'utf8')
+    const raw = await readFile(oneHopStateFilePath(userDataPath), 'utf8')
     if (Buffer.byteLength(raw, 'utf8') > MAX_STATE_FILE_BYTES) {
       return null
     }
@@ -191,19 +178,7 @@ export async function writeOneHopState(
 export function evaluateOneHopEligibility(
   input: OneHopEligibilityInput
 ): OneHopEligibilityDecision {
-  const bridgeFloor = input.bridgeFloor ?? WINDOWS_SIGNING_BRIDGE_FLOOR
-  const maxAttempts = input.maxAttempts ?? WINDOWS_BRIDGE_ONEHOP_MAX_ATTEMPTS
-
-  if (!input.enabled) {
-    return { eligible: false, reason: 'disabled' }
-  }
-  if (input.platform !== 'win32') {
-    return { eligible: false, reason: 'non-windows' }
-  }
-  if (!input.isPackaged) {
-    return { eligible: false, reason: 'unpackaged' }
-  }
-  if (input.isServeMode || input.isOrcadSidecar) {
+  if (input.isOrcadSidecar) {
     return { eligible: false, reason: 'non-desktop' }
   }
   if (!isValidVersion(input.currentVersion)) {
@@ -217,13 +192,13 @@ export function evaluateOneHopEligibility(
   ) {
     return { eligible: false, reason: 'dev-channel-build' }
   }
-  if (compareVersions(input.currentVersion, bridgeFloor) < 0) {
+  if (compareVersions(input.currentVersion, WINDOWS_SIGNING_BRIDGE_FLOOR) < 0) {
     return { eligible: false, reason: 'below-bridge-floor' }
   }
   if (!input.originVersion || !isValidVersion(input.originVersion)) {
     return { eligible: false, reason: 'no-origin' }
   }
-  if (compareVersions(input.originVersion, bridgeFloor) >= 0) {
+  if (compareVersions(input.originVersion, WINDOWS_SIGNING_BRIDGE_FLOOR) >= 0) {
     return { eligible: false, reason: 'origin-at-or-above-floor' }
   }
   if (compareVersions(input.originVersion, input.currentVersion) >= 0) {
@@ -239,16 +214,89 @@ export function evaluateOneHopEligibility(
     return { eligible: false, reason: 'updates-disabled' }
   }
   const priorAttempts =
-    input.persistedState && input.persistedState.bridgeVersion === input.currentVersion
-      ? input.persistedState.attempts
-      : 0
-  if (priorAttempts >= maxAttempts) {
+    input.persistedState?.bridgeVersion === input.currentVersion ? input.persistedState.attempts : 0
+  if (priorAttempts >= WINDOWS_BRIDGE_ONEHOP_MAX_ATTEMPTS) {
     return { eligible: false, reason: 'loop-guard' }
   }
+  return { eligible: true, fromVersion: input.originVersion, priorAttempts }
+}
 
-  return {
-    eligible: true,
-    fromVersion: input.originVersion,
-    priorAttempts
+export function validateOneHopUpdateInfo(
+  info: UpdateInfo,
+  currentVersion: string,
+  teamPolicy: TeamUpdatePolicy | undefined,
+  approvedTags: readonly string[]
+): string | null {
+  if (!info.version || !isValidVersion(info.version)) {
+    return 'invalid-target-version'
   }
+  if (compareVersions(info.version, currentVersion) <= 0) {
+    return 'not-newer'
+  }
+  if (
+    !teamAllowsUpdate(
+      teamPolicy,
+      { policy: teamPolicy, tags: approvedTags },
+      currentVersion,
+      info.version,
+      true
+    )
+  ) {
+    return 'team-policy-disallowed'
+  }
+  const daemonProtocolError = daemonProtocolDowngradeError({
+    runningVersion: currentVersion,
+    runningProtocol: PROTOCOL_VERSION,
+    targetVersion: info.version,
+    targetProtocol: readManifestDaemonProtocolVersion(info)
+  })
+  if (daemonProtocolError) {
+    return daemonProtocolError.message
+  }
+  return getUnsupportedSystemUpdate(info, currentVersion) ? 'unsupported-system' : null
+}
+
+export function invokeSilentInstallAndAwaitQuit(
+  updater: { quitAndInstall: (isSilent?: boolean, isForceRunAfter?: boolean) => void },
+  hooks: {
+    subscribeBeforeQuit: (listener: () => void) => () => void
+    setStartupUpdateInstallInProgress: (active: boolean) => void
+    armExitWatchdog: () => void
+  },
+  handoffTimeoutMs: number,
+  setErrorSink: (sink: ((message: string) => void) | null) => void
+): Promise<{ committed: boolean; error: string | null }> {
+  return new Promise((resolve) => {
+    let settled = false
+    let error: string | null = null
+    let handoffTimer: ReturnType<typeof setTimeout> | null = null
+    const unsubscribeBeforeQuit = hooks.subscribeBeforeQuit(() => finish(true))
+    const finish = (committed: boolean): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      setErrorSink(null)
+      unsubscribeBeforeQuit()
+      if (handoffTimer) {
+        clearTimeout(handoffTimer)
+      }
+      resolve({ committed, error })
+    }
+    setErrorSink((message) => {
+      error = message
+      finish(false)
+    })
+    handoffTimer = setTimeout(() => finish(false), handoffTimeoutMs)
+    handoffTimer.unref?.()
+    hooks.setStartupUpdateInstallInProgress(true)
+    hooks.armExitWatchdog()
+    try {
+      // Silent (/S) + forceRunAfter (--force-run) so NSIS replaces B quietly and relaunches X.
+      updater.quitAndInstall(true, true)
+    } catch (err) {
+      error = errorDetail(err)
+      finish(false)
+    }
+  })
 }

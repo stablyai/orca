@@ -131,8 +131,9 @@
   ; Why: Explorer caches the association list until told otherwise.
   System::Call "shell32::SHChangeNotify(i,i,i,i) (0x08000000, 0x1000, 0, 0)"
   !ifndef BUILD_UNINSTALLER
+    ; COMPAT(win-onehop-bridge): remove once SignPath->Azure switch completes and bridge release B is retired.
     ; Sync filename with WINDOWS_UPDATE_ORIGIN_FILENAME in src/main/updater/windows-bridge-onehop/config.ts.
-    Push $R9
+    Delete "$INSTDIR\resources\windows-update-origin.txt"
     ${if} ${isUpdated}
     ${andIf} $orcaPreviousDisplayVersion != ""
       Push $R0
@@ -145,7 +146,6 @@
       ClearErrors
       Pop $R0
     ${endIf}
-    Pop $R9
   !endif
   !insertmacro ORCA_REMOVE_INSTALL_LOCK
 !macroend

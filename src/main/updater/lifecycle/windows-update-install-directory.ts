@@ -1,5 +1,4 @@
-import { readdirSync, type Dirent } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { win32 } from 'node:path'
 
@@ -20,18 +19,6 @@ const INSTALL_FILES = new Set([
 // Electron upgrades add/rename runtime libraries and packs; only these binary types are matched by extension.
 const INSTALL_RUNTIME_BINARY = /\.(?:dll|pak)$/i
 
-function hasDedicatedOrcaInstallEntries(entries: readonly Dirent[]): boolean {
-  if (!entries.some((entry) => entry.isFile() && entry.name === UNINSTALLER_NAME)) {
-    return false
-  }
-  return entries.every((entry) =>
-    entry.isDirectory()
-      ? INSTALL_DIRECTORIES.has(entry.name.toLowerCase())
-      : entry.isFile() &&
-        (INSTALL_FILES.has(entry.name.toLowerCase()) || INSTALL_RUNTIME_BINARY.test(entry.name))
-  )
-}
-
 // The pinned folder becomes InstallLocation, which later updates and uninstalls wipe with RMDir /r;
 // pin only a folder holding nothing but an installed Orca layout so no unrelated files are ever deleted.
 function isDedicatedOrcaInstallDirectory(directory: string): boolean {
@@ -39,18 +26,16 @@ function isDedicatedOrcaInstallDirectory(directory: string): boolean {
     return false
   }
   try {
-    return hasDedicatedOrcaInstallEntries(readdirSync(directory, { withFileTypes: true }))
-  } catch {
-    return false
-  }
-}
-
-async function isDedicatedOrcaInstallDirectoryAsync(directory: string): Promise<boolean> {
-  if (win32.parse(directory).root === directory) {
-    return false
-  }
-  try {
-    return hasDedicatedOrcaInstallEntries(await readdir(directory, { withFileTypes: true }))
+    const entries = readdirSync(directory, { withFileTypes: true })
+    if (!entries.some((entry) => entry.isFile() && entry.name === UNINSTALLER_NAME)) {
+      return false
+    }
+    return entries.every((entry) =>
+      entry.isDirectory()
+        ? INSTALL_DIRECTORIES.has(entry.name.toLowerCase())
+        : entry.isFile() &&
+          (INSTALL_FILES.has(entry.name.toLowerCase()) || INSTALL_RUNTIME_BINARY.test(entry.name))
+    )
   } catch {
     return false
   }
@@ -120,25 +105,6 @@ export function resolveWindowsUpdateInstallDirectory(
     /\s/.test(installDirectory) ||
     isUninstallerStagingDirectory(installDirectory, tempRoots) ||
     !isDedicatedOrcaInstallDirectory(installDirectory)
-  ) {
-    return undefined
-  }
-  return installDirectory
-}
-
-export async function resolveWindowsUpdateInstallDirectoryAsync(
-  platform: NodeJS.Platform,
-  exePath: string,
-  tempRoots: readonly string[] = defaultWindowsTempRoots()
-): Promise<string | undefined> {
-  if (platform !== 'win32') {
-    return undefined
-  }
-  const installDirectory = win32.dirname(exePath)
-  if (
-    /\s/.test(installDirectory) ||
-    isUninstallerStagingDirectory(installDirectory, tempRoots) ||
-    !(await isDedicatedOrcaInstallDirectoryAsync(installDirectory))
   ) {
     return undefined
   }

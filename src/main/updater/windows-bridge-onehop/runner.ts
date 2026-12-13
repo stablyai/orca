@@ -1,80 +1,92 @@
+import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
+import type { ElectronAutoUpdater } from '../electron-updater-loader'
+import type { ResolvedDefaultReleaseFeed } from '../releases/resolve-default-release-feed'
+import type { TeamUpdatePolicy } from '../releases/updater-release-policy'
+import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 import {
+  errorDetail,
+  raceWithSignal,
+  WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS,
   WINDOWS_BRIDGE_ONEHOP_CHECK_WINDOW_DELAY_MS,
-  WINDOWS_BRIDGE_ONEHOP_INSTALL_HANDOFF_TIMEOUT_MS,
-  WINDOWS_BRIDGE_ONEHOP_MAX_ATTEMPTS,
-  WINDOWS_BRIDGE_ONEHOP_TIMEOUT_MS,
-  WINDOWS_SIGNING_BRIDGE_FLOOR
+  WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_TIMEOUT_MS,
+  WINDOWS_BRIDGE_ONEHOP_INSTALL_HANDOFF_TIMEOUT_MS
 } from './config'
-import { validateOneHopUpdateInfo } from './feed'
 import type { FinishingUpdateWindowHandle } from './finishing-window'
 import {
-  configureOneHopAutoUpdater,
-  errorDetail,
+  evaluateOneHopEligibility,
   invokeSilentInstallAndAwaitQuit,
-  raceWithSignal
-} from './install-handoff'
-import { evaluateOneHopEligibility, type WindowsBridgeOneHopOutcome } from './trigger'
-import type {
-  OneHopCancellationToken,
-  OneHopCheckResult,
-  OneHopRunnerDeps,
-  OneHopRunResult
-} from './types'
+  validateOneHopUpdateInfo,
+  type DefaultOneHopCancellationToken,
+  type OneHopAutoUpdater,
+  type OneHopProxyLoginListener,
+  type OneHopRunResult,
+  type WindowsBridgeOneHopOutcome,
+  type WindowsBridgeOneHopState
+} from './trigger'
 
-export type {
-  OneHopAutoUpdater,
-  OneHopCancellationToken,
-  OneHopCheckResult,
-  OneHopRunnerDeps,
-  OneHopRunResult
-} from './types'
+export type { OneHopAutoUpdater, OneHopRunResult, WindowsBridgeOneHopOutcome } from './trigger'
 
-export async function runWindowsBridgeOneHop(deps: OneHopRunnerDeps): Promise<OneHopRunResult> {
-  const now = deps.now ?? Date.now
-  const timeoutMs = deps.timeoutMs ?? WINDOWS_BRIDGE_ONEHOP_TIMEOUT_MS
+export type OneHopRunnerDeps<
+  TToken extends { cancel: () => void } = DefaultOneHopCancellationToken
+> = {
+  arch: string
+  isOrcadSidecar: boolean
+  currentVersion: string
+  originVersion: string | null
+  teamPolicy?: TeamUpdatePolicy
+  automaticUpdateMode: AutomaticUpdateMode
+  readState: () => WindowsBridgeOneHopState | null | Promise<WindowsBridgeOneHopState | null>
+  writeState: (state: WindowsBridgeOneHopState) => boolean | Promise<boolean>
+  prepareProxy: () => Promise<void>
+  resolveFeed: (signal: AbortSignal) => Promise<ResolvedDefaultReleaseFeed>
+  loadAutoUpdater: () => OneHopAutoUpdater<TToken>
+  createUpdaterLogger: () => ElectronAutoUpdater['logger']
+  resolveInstallDirectory: () => string | undefined
+  createFinishingWindow: () => FinishingUpdateWindowHandle
+  setStartupUpdateInstallInProgress: (active: boolean) => void
+  armExitWatchdog: () => void
+  disarmExitWatchdog: () => void
+  subscribeBeforeQuit: (listener: () => void) => () => void
+  onProxyLogin?: OneHopProxyLoginListener
+  recordLifecycle?: (
+    event: string,
+    data?: Record<string, string | number | boolean | null>,
+    options?: { level?: 'info' | 'warn' | 'error'; message?: string }
+  ) => void
+  checkTimeoutMs?: number
+  downloadTimeoutMs?: number
+  checkWindowDelayMs?: number
+  installHandoffTimeoutMs?: number
+}
+
+export async function runWindowsBridgeOneHop<
+  TToken extends { cancel: () => void } = DefaultOneHopCancellationToken
+>(deps: OneHopRunnerDeps<TToken>): Promise<OneHopRunResult> {
+  const checkTimeoutMs = deps.checkTimeoutMs ?? WINDOWS_BRIDGE_ONEHOP_CHECK_TIMEOUT_MS
+  const downloadTimeoutMs = deps.downloadTimeoutMs ?? WINDOWS_BRIDGE_ONEHOP_DOWNLOAD_TIMEOUT_MS
   const checkWindowDelayMs = deps.checkWindowDelayMs ?? WINDOWS_BRIDGE_ONEHOP_CHECK_WINDOW_DELAY_MS
   const installHandoffTimeoutMs =
     deps.installHandoffTimeoutMs ?? WINDOWS_BRIDGE_ONEHOP_INSTALL_HANDOFF_TIMEOUT_MS
-  const validateUpdateInfo = deps.validateUpdateInfo ?? validateOneHopUpdateInfo
 
   const eligibility = evaluateOneHopEligibility({
-    enabled: deps.enabled,
-    platform: deps.platform,
-    isPackaged: deps.isPackaged,
-    isServeMode: deps.isServeMode,
     isOrcadSidecar: deps.isOrcadSidecar,
     currentVersion: deps.currentVersion,
     originVersion: deps.originVersion,
     teamPolicy: deps.teamPolicy,
     automaticUpdateMode: deps.automaticUpdateMode,
-    persistedState: await deps.readState(),
-    bridgeFloor: deps.bridgeFloor ?? WINDOWS_SIGNING_BRIDGE_FLOOR,
-    maxAttempts: deps.maxAttempts ?? WINDOWS_BRIDGE_ONEHOP_MAX_ATTEMPTS
+    persistedState: await deps.readState()
   })
   if (!eligibility.eligible) {
     return { action: 'continue', reason: eligibility.reason }
   }
 
   const nextAttempts = eligibility.priorAttempts + 1
-  const persistOutcome = async (outcome: WindowsBridgeOneHopOutcome): Promise<boolean> =>
-    await deps.writeState({
-      version: 1,
-      bridgeVersion: deps.currentVersion,
-      fromVersion: eligibility.fromVersion,
-      attempts: nextAttempts,
-      lastAttemptAt: now(),
-      lastOutcome: outcome
-    })
-
   // Persist the loop guard BEFORE any network or install work; if disk is unwritable, fail open.
-  if (!(await persistOutcome('started'))) {
+  if (!(await deps.writeState({ bridgeVersion: deps.currentVersion, attempts: nextAttempts }))) {
     deps.recordLifecycle?.(
       'windows_bridge_onehop_skipped',
       { reason: 'state-write-failed', fromVersion: eligibility.fromVersion },
-      {
-        level: 'warn',
-        message: 'Skipped Windows bridge one-hop because loop guard could not persist'
-      }
+      { level: 'warn', message: 'Skipped Windows bridge one-hop because loop guard could not save' }
     )
     return { action: 'continue', reason: 'state-write-failed' }
   }
@@ -86,10 +98,10 @@ export async function runWindowsBridgeOneHop(deps: OneHopRunnerDeps): Promise<On
 
   const controller = new AbortController()
   let abortReason: 'timeout' | 'user-closed' | null = null
-  let downloadToken: OneHopCancellationToken | null = null
+  let downloadToken: { cancel: () => void } | null = null
   let finishingWindow: FinishingUpdateWindowHandle | null = null
   const getFinishingWindow = (): FinishingUpdateWindowHandle | null => finishingWindow
-  let overallTimer: ReturnType<typeof setTimeout> | null = null
+  let phaseTimer: ReturnType<typeof setTimeout> | null = null
   let checkWindowTimer: ReturnType<typeof setTimeout> | null = null
   const unsubscribers: (() => void)[] = []
   let handedOffToInstaller = false
@@ -106,6 +118,19 @@ export async function runWindowsBridgeOneHop(deps: OneHopRunnerDeps): Promise<On
       // Best-effort download cancellation.
     }
   }
+  const armPhaseTimer = (ms: number): void => {
+    if (phaseTimer) {
+      clearTimeout(phaseTimer)
+    }
+    phaseTimer = setTimeout(() => abort('timeout'), ms)
+    phaseTimer.unref?.()
+  }
+  const clearTimers = (): void => {
+    clearTimeout(phaseTimer ?? undefined)
+    clearTimeout(checkWindowTimer ?? undefined)
+    phaseTimer = null
+    checkWindowTimer = null
+  }
   const ensureFinishingWindow = (detail: string, percent: number | null): void => {
     if (!finishingWindow) {
       finishingWindow = deps.createFinishingWindow()
@@ -114,34 +139,21 @@ export async function runWindowsBridgeOneHop(deps: OneHopRunnerDeps): Promise<On
     finishingWindow.setProgress(detail, percent)
     finishingWindow.show()
   }
-  const detachAllListeners = (): void => {
+  const detachListeners = (): void => {
     for (const unsubscribe of unsubscribers.splice(0)) {
       try {
         unsubscribe()
-      } catch {
-        // Ignore teardown listener removal errors.
-      }
+      } catch {}
     }
   }
-  const clearTimers = (): void => {
-    if (overallTimer) {
-      clearTimeout(overallTimer)
-      overallTimer = null
-    }
-    if (checkWindowTimer) {
-      clearTimeout(checkWindowTimer)
-      checkWindowTimer = null
-    }
-  }
-  const failOpen = async (
+  const failOpen = (
     outcome: WindowsBridgeOneHopOutcome,
     extra?: Record<string, string | number | boolean | null>
-  ): Promise<OneHopRunResult> => {
+  ): OneHopRunResult => {
     clearTimers()
-    detachAllListeners()
+    detachListeners()
     finishingWindow?.closeQuietly()
     finishingWindow = null
-    await persistOutcome(outcome)
     deps.recordLifecycle?.(
       'windows_bridge_onehop_failed_open',
       {
@@ -159,12 +171,10 @@ export async function runWindowsBridgeOneHop(deps: OneHopRunnerDeps): Promise<On
   }
 
   try {
-    overallTimer = setTimeout(() => abort('timeout'), timeoutMs)
-    overallTimer.unref?.()
-
+    armPhaseTimer(checkTimeoutMs)
     await raceWithSignal(deps.prepareProxy(), controller.signal)
     if (abortReason) {
-      return await failOpen(abortReason)
+      return failOpen(abortReason)
     }
     if (checkWindowDelayMs > 0) {
       checkWindowTimer = setTimeout(() => {
@@ -176,91 +186,106 @@ export async function runWindowsBridgeOneHop(deps: OneHopRunnerDeps): Promise<On
       checkWindowTimer.unref?.()
     }
 
-    const feed = await raceWithSignal(
-      deps.resolveFeed({
-        currentVersion: deps.currentVersion,
-        teamPolicy: deps.teamPolicy,
-        releaseChannelOverride: deps.releaseChannelOverride,
-        updateDelayDays: deps.updateDelayDays,
-        signal: controller.signal
-      }),
-      controller.signal
-    )
-    if (abortReason) {
-      return await failOpen(abortReason)
+    let feed: ResolvedDefaultReleaseFeed
+    try {
+      feed = await raceWithSignal(deps.resolveFeed(controller.signal), controller.signal)
+    } catch (error) {
+      return failOpen(abortReason ?? 'offline-or-unavailable', { error: errorDetail(error) })
     }
-    if (feed.kind === 'no-update') {
-      return await failOpen('no-update')
-    }
-    if (feed.kind === 'unavailable') {
-      return await failOpen('offline-or-unavailable', { detail: feed.detail ?? null })
+    if (abortReason || feed.kind !== 'ready') {
+      return failOpen(
+        abortReason ?? (feed.kind === 'not-available' ? 'no-update' : 'offline-or-unavailable')
+      )
     }
 
-    const autoUpdater = await configureOneHopAutoUpdater(deps, feed.feedUrl, feed.includePrerelease)
-    if (autoUpdater.subscribeProxyLogin) {
-      unsubscribers.push(autoUpdater.subscribeProxyLogin())
+    const updater = deps.loadAutoUpdater()
+    const installDirectory = deps.resolveInstallDirectory()
+    Object.assign(updater, {
+      autoDownload: false,
+      allowDowngrade: false,
+      disableDifferentialDownload: false,
+      autoInstallOnAppQuit: false,
+      autoRunAppAfterInstall: true,
+      allowPrerelease: feed.includePrerelease,
+      logger: deps.createUpdaterLogger(),
+      ...(installDirectory ? { installDirectory } : {})
+    })
+    // Security: never override verifyUpdateCodeSignature; electron-updater's Authenticode check stays enforced.
+    updater.setFeedURL(
+      getGenericUpdateFeedOptions(feed.url, { platform: 'win32', arch: deps.arch })
+    )
+    if (deps.onProxyLogin) {
+      const loginHandler = deps.onProxyLogin
+      updater.on('login', loginHandler)
+      unsubscribers.push(() => updater.off('login', loginHandler))
     }
     let installErrorSink: ((message: string) => void) | null = null
-    unsubscribers.push(autoUpdater.subscribeError((err) => installErrorSink?.(errorDetail(err))))
+    const errorHandler = (err: Error): void => installErrorSink?.(errorDetail(err))
+    updater.on('error', errorHandler)
+    unsubscribers.push(() => updater.off('error', errorHandler))
 
-    const rawCheckPromise = autoUpdater.checkForUpdates()
-    rawCheckPromise.catch(() => {})
-    let checkResult: OneHopCheckResult | null
+    const rawCheck = updater.checkForUpdates()
+    rawCheck.catch(() => {})
+    let checkResult: Awaited<ReturnType<OneHopAutoUpdater<TToken>['checkForUpdates']>>
     try {
-      checkResult = await raceWithSignal(rawCheckPromise, controller.signal)
+      checkResult = await raceWithSignal(rawCheck, controller.signal)
     } catch (error) {
-      return await failOpen(abortReason ?? 'offline-or-unavailable', { error: errorDetail(error) })
+      return failOpen(abortReason ?? 'offline-or-unavailable', { error: errorDetail(error) })
     }
     if (abortReason) {
-      return await failOpen(abortReason)
+      return failOpen(abortReason)
     }
     if (!checkResult?.isUpdateAvailable || !checkResult.updateInfo) {
-      return await failOpen('no-update')
+      return failOpen('no-update')
     }
-    const invalidReason = validateUpdateInfo(checkResult.updateInfo, deps.currentVersion)
+    const invalidReason = validateOneHopUpdateInfo(
+      checkResult.updateInfo,
+      deps.currentVersion,
+      deps.teamPolicy,
+      feed.tags
+    )
     if (invalidReason) {
-      return await failOpen('no-update', { detail: invalidReason })
+      return failOpen('no-update', { detail: invalidReason })
     }
     const targetVersion = checkResult.updateInfo.version
 
-    if (checkWindowTimer) {
-      clearTimeout(checkWindowTimer)
-      checkWindowTimer = null
-    }
+    clearTimers()
+    armPhaseTimer(downloadTimeoutMs)
     ensureFinishingWindow('Downloading update…', 0)
-    unsubscribers.push(
-      autoUpdater.subscribeDownloadProgress((rawPercent) => {
-        if (controller.signal.aborted || handedOffToInstaller || !Number.isFinite(rawPercent)) {
-          return
-        }
+    const progressHandler = (progress: { percent: number }): void => {
+      if (
+        !controller.signal.aborted &&
+        !handedOffToInstaller &&
+        Number.isFinite(progress.percent)
+      ) {
         finishingWindow?.setProgress(
           'Downloading update…',
-          Math.max(0, Math.min(100, Math.round(rawPercent)))
+          Math.max(0, Math.min(100, Math.round(progress.percent)))
         )
-      })
-    )
+      }
+    }
+    updater.on('download-progress', progressHandler)
+    unsubscribers.push(() => updater.off('download-progress', progressHandler))
 
     downloadToken = checkResult.cancellationToken ?? null
-    const rawDownloadPromise = autoUpdater.downloadUpdate(downloadToken ?? undefined)
-    rawDownloadPromise.catch(() => {})
+    const rawDownload = updater.downloadUpdate(checkResult.cancellationToken)
+    rawDownload.catch(() => {})
     try {
-      await raceWithSignal(rawDownloadPromise, controller.signal)
+      await raceWithSignal(rawDownload, controller.signal)
     } catch (error) {
-      return await failOpen(abortReason ?? 'download-failed', { error: errorDetail(error) })
+      return failOpen(abortReason ?? 'download-failed', { error: errorDetail(error) })
     }
     if (abortReason) {
-      return await failOpen(abortReason)
+      return failOpen(abortReason)
     }
 
     clearTimers()
     handedOffToInstaller = true
     getFinishingWindow()?.clearUserClosedListener()
     getFinishingWindow()?.setProgress('Installing update…', null)
-    await persistOutcome('installing')
-
     const handoff = await invokeSilentInstallAndAwaitQuit(
+      updater,
       deps,
-      autoUpdater,
       installHandoffTimeoutMs,
       (sink) => {
         installErrorSink = sink
@@ -270,10 +295,10 @@ export async function runWindowsBridgeOneHop(deps: OneHopRunnerDeps): Promise<On
       handedOffToInstaller = false
       deps.disarmExitWatchdog()
       deps.setStartupUpdateInstallInProgress(false)
-      return await failOpen('install-failed', { error: handoff.error })
+      return failOpen('install-failed', { error: handoff.error })
     }
 
-    detachAllListeners()
+    detachListeners()
     getFinishingWindow()?.closeQuietly()
     finishingWindow = null
     deps.recordLifecycle?.('windows_bridge_onehop_installing', {
