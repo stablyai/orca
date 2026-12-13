@@ -50,6 +50,46 @@ describe('terminal file-link line suffix', () => {
   )
 
   it.each([
+    ['  "adder.v", 4: token is \'[\'', 5, 'adder.v', 4, null],
+    ['"/home/u/rtl/top.sv", 12: Instance not found', 14, '/home/u/rtl/top.sv', 12, null],
+    ['xmvlog: *E,NOTSTT (design.sv,132|7): expecting a statement', 22, 'design.sv', 132, 7],
+    [
+      'xmsim: *E,ASRTST (/home/u/tb/tb_top.sv,44|19): assertion failed',
+      26,
+      '/home/u/tb/tb_top.sv',
+      44,
+      19
+    ],
+    ["At line 5 of file app/main.f90 (unit = 5, file = 'stdin')", 21, 'app/main.f90', 5, null],
+    [
+      'At line 12 of file /home/u/src/solver.f90 (unit = 10)',
+      28,
+      '/home/u/src/solver.f90',
+      12,
+      null
+    ]
+  ])(
+    'reads the location VCS, Xcelium and the gfortran runtime print in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['  "adder.v", four tokens', 5, 'adder.v'],
+    ['xmvlog: *E,NOTSTT (design.sv,132) missing column', 22, 'design.sv']
+  ])(
+    'leaves a quoted path without a line colon and a Xcelium line without a column unread in %s',
+    (lineText, hoverColumn, pathText) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({
+        pathText,
+        line: null,
+        column: null
+      })
+    }
+  )
+
+  it.each([
     ['see src/main.ts, line 12 here', 8, 'src/main.ts', null, null],
     ['see src/lib.rs - the notes (line 12)', 8, 'src/lib.rs', null, null],
     ['PGF90-S-0034-Syntax error (src/main.c: 12)', 30, 'src/main.c', null, null]

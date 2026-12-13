@@ -17,19 +17,26 @@ function oneBasedColumnDigits(zeroBasedDigits: string | undefined): string | und
   return zeroBasedDigits === undefined ? undefined : String(Number(zeroBasedDigits) + 1)
 }
 
-// Apache httpd prints `Syntax error on line 12 of path`, naming the line before the config file.
-// Why sticky lookbehind: it reads only the text just before the link, not the whole line prefix per link.
-const HTTPD_CONFIG_LINE_PREFIX_REGEX = /(?<=Syntax error on line (\d+) of )/y
+// Apache httpd prints `Syntax error on line 12 of path` and gfortran's runtime library `At line 5 of file path`,
+// naming the line before the path. Synopsys VCS prints `"adder.v", 4: ...` and Cadence Xcelium
+// `(design.sv,132|7): ...` after it. Why sticky: each reads only the text against the link, not the whole line.
+const HTTPD_LINE_PREFIX_REGEX = /(?<=Syntax error on line (\d+) of )/y
+const GFORTRAN_LINE_PREFIX_REGEX = /(?<=At line (\d+) of file )/y
+const VCS_QUOTED_LINE_SUFFIX_REGEX = /["']?, ?(\d+)(?=:)/y
+const XCELIUM_LINE_SUFFIX_REGEX = /,(\d+)\|(\d+)\)(?=:)/y
 
-function withHttpdConfigLine(
+function withStickyLine(
   link: ParsedTerminalFileLink,
-  lineText: string
+  lineText: string,
+  regex: RegExp,
+  index: number
 ): ParsedTerminalFileLink {
   if (link.line !== null) {
     return link
   }
-  HTTPD_CONFIG_LINE_PREFIX_REGEX.lastIndex = link.startIndex
-  const location = parseLineColumn(HTTPD_CONFIG_LINE_PREFIX_REGEX.exec(lineText)?.[1], undefined)
+  regex.lastIndex = index
+  const match = regex.exec(lineText)
+  const location = parseLineColumn(match?.[1], match?.[2])
   return location.line === null ? link : { ...link, ...location }
 }
 
@@ -321,7 +328,10 @@ export function createTerminalLineSuffixReader(
   const lineEnd = readLineEndLocation(lineText)
   return (link) => {
     let resolved = withOdinLocationSuffix(link, lineText)
-    resolved = withHttpdConfigLine(resolved, lineText)
+    resolved = withStickyLine(resolved, lineText, HTTPD_LINE_PREFIX_REGEX, resolved.startIndex)
+    resolved = withStickyLine(resolved, lineText, GFORTRAN_LINE_PREFIX_REGEX, resolved.startIndex)
+    resolved = withStickyLine(resolved, lineText, VCS_QUOTED_LINE_SUFFIX_REGEX, resolved.endIndex)
+    resolved = withStickyLine(resolved, lineText, XCELIUM_LINE_SUFFIX_REGEX, resolved.endIndex)
     resolved = withQuotedLineSuffix(resolved, lineText)
     resolved = withEnclosedLineSuffix(
       resolved,
