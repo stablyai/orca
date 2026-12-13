@@ -47,6 +47,8 @@ import type { WorktreeVisibilityDefaults } from '../repository/repo-types'
 /** MiniMax account region used to select the quota endpoint. */
 export type MiniMaxEndpoint = 'overseas' | 'cn'
 
+export type WorktreeFolderPrefixStrategy = 'none' | 'project-name' | 'custom'
+
 export type GlobalSettings = GlobalSettingsBase & {
   workspaceDir: string
   /** Host-owned defaults used when a repository has no explicit visibility override. */
@@ -54,6 +56,9 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Per-host value is host override ?? client default, keyed by ExecutionHostId. */
   hostSettingOverrides?: Partial<Record<ExecutionHostId, HostSettingOverrides>>
   nestWorkspaces: boolean
+  /** Prepended to new workspace folder names (not branches); absent means none. */
+  worktreeFolderPrefix?: WorktreeFolderPrefixStrategy
+  worktreeFolderPrefixCustom?: string
   workspaceDirHistory?: OrcaWorkspaceLayout[]
   refreshLocalBaseRefOnWorktreeCreate: boolean
   /** Permanently dismisses the suggestion to enable local base refresh. */
