@@ -9,6 +9,7 @@ import {
   type PendingWorktreeRemovals
 } from '../../../workspaces/removal/worktree-removal-listing'
 import type { RpcContext } from '../core'
+import { preserveSortedWorktreePsRows } from '../../workspaces/process-listing/worktree-ps-row-identity'
 
 // Without negotiation, CLI/host readers act on rows; omit deleting checkouts they cannot use.
 export function readsWorktreeRemovalMarker(
@@ -64,7 +65,7 @@ export function projectWorktreePsRemovals(
     ? result
     : {
         ...result,
-        worktrees,
+        worktrees: preserveSortedWorktreePsRows(result.worktrees, worktrees),
         totalCount: result.totalCount - (result.worktrees.length - worktrees.length)
       }
 }

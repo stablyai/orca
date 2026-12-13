@@ -23,13 +23,16 @@ import {
 import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace-notification-mute'
 import { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
-import { worktreePsView } from './worktree-ps-viewer'
+import { createMutableWorktreePsView } from './worktree-ps-viewer'
 import { structuredHostBotChatSweeps } from './structured-host-bot-chat-sweeps'
+import { WorktreePsBaseRowMemo } from './worktree-ps-base-row-memo'
+import { markSortedWorktreePsRows } from './worktree-ps-row-identity'
 
 export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEvents {
   protected readonly workerAutoReleaseActivity = new WorkerAutoReleaseActivity(
     () => this._orchestrationDb
   )
+  private readonly psBaseRowMemo = new WorktreePsBaseRowMemo()
 
   /** The task each pane was dispatched, by pane key, as `worktree.ps` rows title it. */
   listAgentTasksByPaneKey = () => this.agentOrchestrationByPaneKey() ?? {}
@@ -79,10 +82,11 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       store: this.store,
       resolvedWorktrees,
       platformByRepoId,
-      worktreeId
+      worktreeId,
+      baseRowMemo: this.psBaseRowMemo
     })
     const ptysById = this.ptysVisibleTo(viewer)
-    const getSummary = worktreePsView(viewer, summaries, platformByRepoId)
+    const getSummary = createMutableWorktreePsView(viewer, summaries, platformByRepoId)
     const session = this.store?.getWorkspaceSession?.()
     const readStructuredSummary = getStructuredAgentSessionHost()?.readStatusSummary
     const countedPtyIds = new Set<string>()
@@ -141,6 +145,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       limit,
       withoutHiddenHosts(this.listKnownExecutionHostIds(), runtimeHiddenHostIds(this.store))
     )
+    markSortedWorktreePsRows(page.worktrees)
     return includeAgentWait ? attachRuntimeWorktreeAgentRowWaits(page, rowSources, this) : page
   }
 

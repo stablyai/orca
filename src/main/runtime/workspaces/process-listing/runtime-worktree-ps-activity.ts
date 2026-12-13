@@ -237,11 +237,14 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
       for (const tab of tabs) {
         mirroredWorktreeIdByTabId.set(tab.id, worktreeId)
       }
-      if (tabs.length === 0) {
+      if (
+        tabs.length === 0 ||
+        !tabs.some((tab) => tab.ptyId && args.ptysById.get(tab.ptyId)?.connected)
+      ) {
         continue
       }
       const summary = getSummary(worktreeId)
-      if (summary && tabs.some((tab) => tab.ptyId && args.ptysById.get(tab.ptyId)?.connected)) {
+      if (summary) {
         summary.hasHostSidebarActivity = true
       }
     }

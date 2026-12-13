@@ -122,6 +122,20 @@ export function getConnectedWorktreeLineageIds(
   return connected
 }
 
+function hasEmptyResolvedLineage<T extends Worktree>(
+  worktree: T
+): worktree is WorktreeWithResolvedLineage<T> {
+  return (
+    'parentWorktreeId' in worktree &&
+    worktree.parentWorktreeId === null &&
+    'childWorktreeIds' in worktree &&
+    Array.isArray(worktree.childWorktreeIds) &&
+    worktree.childWorktreeIds.length === 0 &&
+    'lineage' in worktree &&
+    worktree.lineage === null
+  )
+}
+
 export function projectResolvedWorktreeLineage<T extends Worktree>(
   worktrees: readonly T[],
   lineageById: Readonly<Record<string, WorktreeLineage>>,
@@ -140,12 +154,16 @@ export function projectResolvedWorktreeLineage<T extends Worktree>(
     }
   }
   if (!hasAnyLineage) {
-    return worktrees.map((worktree) => ({
-      ...worktree,
-      parentWorktreeId: null,
-      childWorktreeIds: [],
-      lineage: null
-    }))
+    return worktrees.map((worktree) =>
+      hasEmptyResolvedLineage(worktree)
+        ? worktree
+        : {
+            ...worktree,
+            parentWorktreeId: null,
+            childWorktreeIds: [],
+            lineage: null
+          }
+    )
   }
   const indicesById = new Map<string, number | number[]>()
   for (let index = 0; index < allWorktrees.length; index += 1) {
@@ -216,10 +234,14 @@ export function projectResolvedWorktreeLineage<T extends Worktree>(
 
   return worktrees.map((worktree, index) => {
     const lineage = validLineageByChildIndex.get(index) ?? null
+    const childWorktreeIds = childIdsByParentIndex.get(index)
+    if (lineage === null && childWorktreeIds === undefined && hasEmptyResolvedLineage(worktree)) {
+      return worktree
+    }
     return {
       ...worktree,
       parentWorktreeId: lineage?.parentWorktreeId ?? null,
-      childWorktreeIds: childIdsByParentIndex.get(index) ?? [],
+      childWorktreeIds: childWorktreeIds ?? [],
       lineage
     }
   })
