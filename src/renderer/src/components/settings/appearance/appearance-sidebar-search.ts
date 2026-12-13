@@ -119,6 +119,33 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getQuickFlipOnActiveClickEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('auto.components.settings.AppearancePane.quickFlip.title', 'Quick flip'),
+  description: translate(
+    'auto.components.settings.AppearancePane.quickFlip.description',
+    'Clicking the active workspace switches back to the previous one; click again to flip back.'
+  ),
+  keywords: [
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.quickFlip.quickFlip',
+      'quick flip'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.quickFlip.switchBack',
+      'switch back'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.quickFlip.previous',
+      'previous workspace'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.showPinnedWorktreesInGroups.workspace',
+      'workspace'
+    ),
+    ...translateSearchKeyword('auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar')
+  ]
+}))
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show tasks button'),
@@ -184,5 +211,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ]
   },
   getLeftSidebarAppearanceEntry(),
-  getShowPinnedWorktreesInGroupsEntry()
+  getShowPinnedWorktreesInGroupsEntry(),
+  getQuickFlipOnActiveClickEntry()
 ])

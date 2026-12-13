@@ -40,7 +40,7 @@ export async function activateWorktreeFromSidebar(
   activateAndRevealWorktree(worktreeId, {
     navigationIntent: 'user-open',
     showWorkspaceList: true,
-    revealInSidebar: false,
+    revealInSidebar: options?.revealInSidebar ?? false,
     ...(executionHostId ? { executionHostId } : {})
   })
 
