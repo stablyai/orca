@@ -138,13 +138,27 @@ async function resolveToolDirectory(
   return posix.join(parent, parts.slice(lastParent + 1).join('/'))
 }
 
+// A path can enter the home through an alias and leave again via '..'
+// or another link. The final target alone cannot show that dependency.
+async function traversesHome(path: string, realHome: string): Promise<boolean> {
+  let parent = posix.dirname(path)
+  while (parent !== '/') {
+    const resolved = await realpath(parent).catch(() => null)
+    if (resolved && within(resolved, realHome)) {
+      return true
+    }
+    parent = posix.dirname(parent)
+  }
+  return false
+}
+
 async function canonicalToolPaths(home: string, text: string): Promise<string> {
   if (process.platform === 'win32') {
     return text
   }
   const json = JSON.parse(rebasedTools(text, [], process.platform))
   const realHome = await realpath(home)
-  const prepare = async (value: string): Promise<string> => {
+  const prepare = async (value: string, executable = false): Promise<string> => {
     const equal = value.startsWith('--') ? value.indexOf('=') : -1
     const path = value.slice(equal + 1)
     const parts = path.split('/')
@@ -169,7 +183,18 @@ async function canonicalToolPaths(home: string, text: string): Promise<string> {
       }
       return value
     }
-    if (!within(physical, realHome)) {
+    // Directory options may name the alias itself. A trailing '/.' requires
+    // a directory and avoids dereferencing a final file symlink.
+    if (!executable && !within(physical, realHome)) {
+      const directory = await realpath(`${path}/.`).catch(() => null)
+      if (directory && within(directory, realHome)) {
+        physical = directory
+      }
+    }
+    if (
+      !within(physical, realHome) &&
+      (direct || physical === path || !(await traversesHome(path, realHome)))
+    ) {
       return value
     }
     return value.slice(0, equal + 1) + physical
@@ -179,8 +204,8 @@ async function canonicalToolPaths(home: string, text: string): Promise<string> {
     if (!('command' in parsed)) {
       continue
     }
-    server.command = await prepare(parsed.command)
-    server.args = await Promise.all(parsed.args.map(prepare))
+    server.command = await prepare(parsed.command, true)
+    server.args = await Promise.all(parsed.args.map((arg) => prepare(arg)))
     for (const [key, value] of Object.entries(parsed.env ?? {})) {
       server.env[key] = await prepare(value)
     }
