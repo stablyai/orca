@@ -72,29 +72,35 @@ export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel)
       setAppliedTaskSearch
     ]
   )
+  /** Runs a raw GitHub search query exactly as if it was typed and submitted. */
+  const applyGithubTaskQuery = useCallback(
+    (query: string): void => {
+      const scoped = scopeGitHubTaskSearch(query, activeGithubTaskKind)
+      filteredDraftResumeRef.current = null
+      setTaskSearchInput(scoped)
+      setAppliedTaskSearch(scoped)
+      setActiveTaskPreset(null)
+      setTaskResumeState({
+        githubItemsPreset: null,
+        githubItemsQuery: scoped
+      })
+      setTasksFiltering(true)
+      setTaskRefreshNonce((current) => current + 1)
+    },
+    [
+      activeGithubTaskKind,
+      filteredDraftResumeRef,
+      setTaskResumeState,
+      setTasksFiltering,
+      setTaskSearchInput,
+      setTaskRefreshNonce,
+      setAppliedTaskSearch,
+      setActiveTaskPreset
+    ]
+  )
   const handleApplyTaskSearch = useCallback((): void => {
-    const scoped = scopeGitHubTaskSearch(taskSearchInput, activeGithubTaskKind)
-    filteredDraftResumeRef.current = null
-    setTaskSearchInput(scoped)
-    setAppliedTaskSearch(scoped)
-    setActiveTaskPreset(null)
-    setTaskResumeState({
-      githubItemsPreset: null,
-      githubItemsQuery: scoped
-    })
-    setTasksFiltering(true)
-    setTaskRefreshNonce((current) => current + 1)
-  }, [
-    activeGithubTaskKind,
-    filteredDraftResumeRef,
-    setTaskResumeState,
-    taskSearchInput,
-    setTasksFiltering,
-    setTaskSearchInput,
-    setTaskRefreshNonce,
-    setAppliedTaskSearch,
-    setActiveTaskPreset
-  ])
+    applyGithubTaskQuery(taskSearchInput)
+  }, [applyGithubTaskQuery, taskSearchInput])
   const handleTaskSearchChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>): void => {
       const next = event.target.value
@@ -167,6 +173,7 @@ export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel)
   return {
     ...model,
     applyPRFilterChange,
+    applyGithubTaskQuery,
     handleApplyTaskSearch,
     handleTaskSearchChange,
     handleSetDefaultTaskPreset,

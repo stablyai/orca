@@ -50,6 +50,7 @@ import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import { settingsUpdateHookReconcile } from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
+import { normalizeGitHubSavedFilters } from '../../../../shared/work-items/github-saved-filters'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 
 /** Which Orca cloud services this host registered; headless hosts register none. */
@@ -107,6 +108,7 @@ export class RuntimeClientSettingsController {
       terminalWordSeparator: settings.terminalWordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR,
       defaultTaskSource: settings.defaultTaskSource ?? 'github',
       defaultTaskViewPreset: settings.defaultTaskViewPreset ?? 'issues',
+      githubSavedFilters: normalizeGitHubSavedFilters(settings.githubSavedFilters),
       visibleTaskProviders: settings.visibleTaskProviders ?? [...TASK_PROVIDERS],
       defaultRepoSelection: settings.defaultRepoSelection ?? null,
       // Persisted settings can violate the paired client's string-array contract.

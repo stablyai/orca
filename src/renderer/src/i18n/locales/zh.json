@@ -29209,7 +29209,14 @@
     "pasteImageFile": "请将图片作为文件粘贴，才能将其附加到 GitHub",
     "imageUploadFailed": "无法附加图片：{{message}}",
     "imageUploadError": "GitHub 无法上传此图片",
-    "waitForImageUploads": "请等待图片上传完成，然后重试创建 PR"
+    "waitForImageUploads": "请等待图片上传完成，然后重试创建 PR",
+    "savedFilters": {
+      "saveFailed": "无法保存 GitHub 筛选器",
+      "createTitle": "保存 GitHub 筛选器",
+      "editTitle": "编辑 GitHub 筛选器",
+      "description": "为此 GitHub 搜索查询命名，以便快速访问",
+      "queryLabel": "查询"
+    }
   },
   "agentPicker": {
     "refreshModels": "刷新模型",

@@ -29288,7 +29288,14 @@
     "pasteImageFile": "請將圖片以檔案形式貼上，才能附加到 GitHub。",
     "imageUploadFailed": "無法附加圖片：{{message}}",
     "imageUploadError": "GitHub 無法上傳此圖片。",
-    "waitForImageUploads": "請等待圖片上傳完成，然後重試「建立 PR」。"
+    "waitForImageUploads": "請等待圖片上傳完成，然後重試「建立 PR」。",
+    "savedFilters": {
+      "saveFailed": "無法儲存 GitHub 篩選器。",
+      "createTitle": "儲存 GitHub 篩選器",
+      "editTitle": "編輯 GitHub 篩選器",
+      "description": "為此 GitHub 搜尋查詢命名，以便快速存取。",
+      "queryLabel": "查詢"
+    }
   },
   "wslMove": {
     "entry": {

@@ -29288,7 +29288,14 @@
     "pasteImageFile": "GitHub に添付するには、画像をファイルとして貼り付けてください。",
     "imageUploadFailed": "画像を添付できませんでした: {{message}}",
     "imageUploadError": "GitHub はこの画像をアップロードできませんでした。",
-    "waitForImageUploads": "画像のアップロードが完了するまで待ってから、もう一度 [PR を作成] を実行してください。"
+    "waitForImageUploads": "画像のアップロードが完了するまで待ってから、もう一度 [PR を作成] を実行してください。",
+    "savedFilters": {
+      "saveFailed": "GitHubフィルターを保存できませんでした。",
+      "createTitle": "GitHub フィルターを保存",
+      "editTitle": "GitHub フィルターを編集",
+      "description": "すぐにアクセスできるよう、この GitHub 検索クエリに名前を付けてください。",
+      "queryLabel": "クエリ"
+    }
   },
   "agentPicker": {
     "refreshModels": "モデルを更新",

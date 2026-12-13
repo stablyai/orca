@@ -29288,7 +29288,14 @@
     "pasteImageFile": "이미지를 파일로 붙여넣어 GitHub에 첨부하세요.",
     "imageUploadFailed": "이미지를 첨부할 수 없습니다: {{message}}",
     "imageUploadError": "GitHub가 이 이미지를 업로드할 수 없습니다.",
-    "waitForImageUploads": "이미지 업로드가 끝날 때까지 기다린 뒤 PR 만들기를 다시 시도하세요."
+    "waitForImageUploads": "이미지 업로드가 끝날 때까지 기다린 뒤 PR 만들기를 다시 시도하세요.",
+    "savedFilters": {
+      "saveFailed": "GitHub 필터를 저장할 수 없습니다.",
+      "createTitle": "GitHub 필터 저장",
+      "editTitle": "GitHub 필터 편집",
+      "description": "빠른 액세스를 위해 이 GitHub 검색 쿼리에 이름을 지정합니다.",
+      "queryLabel": "쿼리"
+    }
   },
   "agentPicker": {
     "refreshModels": "모델 새로고침",

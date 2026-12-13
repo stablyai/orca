@@ -29209,7 +29209,14 @@
     "pasteImageFile": "GitHub’a eklemek için görseli dosya olarak yapıştırın.",
     "imageUploadFailed": "Görsel eklenemedi: {{message}}",
     "imageUploadError": "GitHub bu görseli yükleyemedi.",
-    "waitForImageUploads": "Görsellerin yüklenmesini bekleyin, ardından pull request oluşturmayı yeniden deneyin."
+    "waitForImageUploads": "Görsellerin yüklenmesini bekleyin, ardından pull request oluşturmayı yeniden deneyin.",
+    "savedFilters": {
+      "saveFailed": "GitHub filtreleri kaydedilemedi.",
+      "createTitle": "GitHub filtresini kaydet",
+      "editTitle": "GitHub filtresini düzenle",
+      "description": "Hızlı erişim için bu GitHub arama sorgusuna bir ad verin.",
+      "queryLabel": "Sorgu"
+    }
   },
   "wslMove": {
     "entry": {

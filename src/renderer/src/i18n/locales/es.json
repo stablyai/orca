@@ -29823,7 +29823,14 @@
     "pasteImageFile": "Pega la imagen como archivo para adjuntarla en GitHub.",
     "imageUploadFailed": "No se pudo adjuntar la imagen: {{message}}",
     "imageUploadError": "GitHub no pudo subir esta imagen.",
-    "waitForImageUploads": "Espera a que terminen de subirse las imágenes y vuelve a intentar Crear PR."
+    "waitForImageUploads": "Espera a que terminen de subirse las imágenes y vuelve a intentar Crear PR.",
+    "savedFilters": {
+      "saveFailed": "No se pudieron guardar los filtros de GitHub.",
+      "createTitle": "Guardar filtro de GitHub",
+      "editTitle": "Editar filtro de GitHub",
+      "description": "Asigne un nombre a esta consulta de búsqueda de GitHub para un acceso rápido.",
+      "queryLabel": "Consulta"
+    }
   },
   "agentPicker": {
     "refreshModels": "Actualizar modelos",

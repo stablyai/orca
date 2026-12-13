@@ -29823,7 +29823,14 @@
     "pasteImageFile": "Collez l'image en tant que fichier pour la joindre sur GitHub.",
     "imageUploadFailed": "Impossible de joindre l'image : {{message}}",
     "imageUploadError": "GitHub n'a pas pu envoyer cette image.",
-    "waitForImageUploads": "Attendez la fin de l'envoi des images, puis relancez Créer la PR."
+    "waitForImageUploads": "Attendez la fin de l'envoi des images, puis relancez Créer la PR.",
+    "savedFilters": {
+      "saveFailed": "Impossible d’enregistrer les filtres GitHub.",
+      "createTitle": "Enregistrer le filtre GitHub",
+      "editTitle": "Modifier le filtre GitHub",
+      "description": "Nommez cette requête de recherche GitHub pour y accéder rapidement.",
+      "queryLabel": "Requête"
+    }
   },
   "agentPicker": {
     "refreshModels": "Actualiser les modèles",

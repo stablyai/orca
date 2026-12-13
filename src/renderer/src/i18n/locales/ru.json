@@ -30358,7 +30358,14 @@
     "pasteImageFile": "Вставьте изображение как файл, чтобы прикрепить его в GitHub.",
     "imageUploadFailed": "Не удалось прикрепить изображение: {{message}}",
     "imageUploadError": "GitHub не удалось загрузить это изображение.",
-    "waitForImageUploads": "Дождитесь окончания загрузки изображений, затем повторите «Создать PR»."
+    "waitForImageUploads": "Дождитесь окончания загрузки изображений, затем повторите «Создать PR».",
+    "savedFilters": {
+      "saveFailed": "Не удалось сохранить фильтры GitHub.",
+      "createTitle": "Сохранить фильтр GitHub",
+      "editTitle": "Изменить фильтр GitHub",
+      "description": "Назовите этот поисковый запрос GitHub для быстрого доступа.",
+      "queryLabel": "Запрос"
+    }
   },
   "wslMove": {
     "entry": {

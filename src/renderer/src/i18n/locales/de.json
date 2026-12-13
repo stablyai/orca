@@ -29531,7 +29531,14 @@
     "pasteImageFile": "Füge das Bild als Datei ein, um es an GitHub anzuhängen.",
     "imageUploadFailed": "Bild konnte nicht angehängt werden: {{message}}",
     "imageUploadError": "GitHub konnte dieses Bild nicht hochladen.",
-    "waitForImageUploads": "Warte, bis die Bilder hochgeladen sind, und versuche dann erneut, den PR zu erstellen."
+    "waitForImageUploads": "Warte, bis die Bilder hochgeladen sind, und versuche dann erneut, den PR zu erstellen.",
+    "savedFilters": {
+      "saveFailed": "GitHub-Filter konnten nicht gespeichert werden.",
+      "createTitle": "GitHub-Filter speichern",
+      "editTitle": "GitHub-Filter bearbeiten",
+      "description": "Dieser GitHub-Suchabfrage einen Namen für den Schnellzugriff geben.",
+      "queryLabel": "Abfrage"
+    }
   },
   "automations": {
     "runFailures": {

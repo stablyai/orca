@@ -29556,7 +29556,14 @@
     "pasteImageFile": "Paste the image as a file to attach it to GitHub.",
     "imageUploadFailed": "Could not attach image: {{message}}",
     "imageUploadError": "GitHub could not upload this image.",
-    "waitForImageUploads": "Wait for images to finish uploading, then retry Create PR."
+    "waitForImageUploads": "Wait for images to finish uploading, then retry Create PR.",
+    "savedFilters": {
+      "saveFailed": "Could not save GitHub filters.",
+      "createTitle": "Save GitHub filter",
+      "editTitle": "Edit GitHub filter",
+      "description": "Give this GitHub search query a name for quick access.",
+      "queryLabel": "Query"
+    }
   },
   "agentPicker": {
     "refreshModels": "Refresh models",
