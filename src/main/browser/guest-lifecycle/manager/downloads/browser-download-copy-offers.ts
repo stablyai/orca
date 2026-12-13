@@ -23,6 +23,11 @@ type CopyOffer = {
 
 const offers = new Map<string, CopyOffer>()
 
+/** Whether this process offered the copy, so only a claim here can take it. */
+export function holdsBrowserDownloadCopy(copyId: string): boolean {
+  return offers.has(copyId)
+}
+
 /**
  * Offers the device that heard the download finish a one-time copy of the file this host saved.
  * Null when it is not a regular file here or is past the size cap.

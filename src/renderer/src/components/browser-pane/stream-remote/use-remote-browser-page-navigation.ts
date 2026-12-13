@@ -1,4 +1,5 @@
 import { runRemoteBrowserNavigationCommand } from './remote-browser-page-navigation-command'
+import { remoteTabInfoPageState } from './remote-browser-tab-info-load-error'
 import { clearRemoteBrowserPendingInitialOpen } from './remote-browser-initial-open'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
@@ -156,7 +157,7 @@ export function useRemoteBrowserPageNavigation({
 
   const applyRemoteTabInfo = useCallback(
     (tab: BrowserTabInfo): void => {
-      applyRemoteTabMetadata({ ...tab, loadError: tab.loadError ?? null })
+      applyRemoteTabMetadata(remoteTabInfoPageState(useAppStore.getState(), browserTab.id, tab))
       useAppStore
         .getState()
         .setBrowserPageCertificateFailure(browserTab.id, tab.certificateFailure ?? null)

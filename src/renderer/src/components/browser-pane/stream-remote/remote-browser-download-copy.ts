@@ -7,6 +7,8 @@ import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getLocalFileManager } from '@/lib/files/os-open/local-file-manager-label'
+import { downloadRemoteRuntimeFile } from '@/runtime/files/reads/runtime-remote-file-download'
+import { worktreeIdFromRuntimeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 
 // How long the toast offers the copy; the host holds it 2 min, and hovering pauses the toast.
 const OFFER_TOAST_MS = 10_000
@@ -16,20 +18,28 @@ const OFFER_BUTTON_MS = 100_000
 type DownloadCopyOffer = {
   toastId: string
   target: RuntimeClientTarget & { kind: 'environment' }
-  copyId: string
   // The server's finish line: "Saved to <path> on <host>".
   savedOnServer: string
   filename: string
-}
+} & (
+  | { copyId: string }
+  // A page another desktop renders saved its download into the server's workspace: read it there.
+  | { workspaceFile: { worktree: string; relativePath: string } }
+)
 
 /** The server's finish toast, with Save to this computer while the server holds the copy. */
 export function offerRemoteBrowserDownloadCopy(offer: DownloadCopyOffer): void {
-  const { toastId, target, copyId, savedOnServer } = offer
+  const { toastId, target, savedOnServer } = offer
+  const copyId = 'copyId' in offer ? offer.copyId : null
   // A copy id names a file only on the pairing that sent it; a re-paired host must not answer for it.
   const expectedEnvironmentPairingRevision = captureRuntimeEnvironmentRequestRevision(
     target.environmentId
   )
   const release = (): void => {
+    if (copyId === null) {
+      // The workspace keeps its file; nothing is held for this toast.
+      return
+    }
     void callRuntimeRpc(
       target,
       'browser.releaseDownloadCopy',
@@ -80,9 +90,11 @@ export function offerRemoteBrowserDownloadCopy(offer: DownloadCopyOffer): void {
 }
 
 async function copyHere(
-  { toastId, target, copyId, filename }: DownloadCopyOffer,
+  offer: DownloadCopyOffer,
   expectedEnvironmentPairingRevision: number | undefined
 ): Promise<void> {
+  const { toastId, target, filename } = offer
+  const copyId = 'copyId' in offer ? offer.copyId : null
   toast.loading(
     translate('browser.serverPage.download.copying', 'Downloading {{filename}} to this computer…', {
       filename
@@ -90,26 +102,41 @@ async function copyHere(
     {
       ...plainToast(toastId),
       closeButton: false,
-      action: {
-        label: translate('auto.components.browser.pane.BrowserPane.fa6ea61de3', 'Cancel'),
-        onClick: (event: ReactMouseEvent) => {
-          event.preventDefault()
-          // Main refuses it once the file is being moved into Downloads; the copy then ends as usual.
-          void window.api.browser.cancelServerDownloadCopy({ copyId })
-        }
-      }
+      action:
+        copyId === null
+          ? undefined
+          : {
+              label: translate('auto.components.browser.pane.BrowserPane.fa6ea61de3', 'Cancel'),
+              onClick: (event: ReactMouseEvent) => {
+                event.preventDefault()
+                // Main refuses it once the file is being moved into Downloads; the copy then ends as usual.
+                void window.api.browser.cancelServerDownloadCopy({ copyId })
+              }
+            }
     }
   )
   try {
-    // Main writes each slice straight to disk; no bytes pass through this window.
-    const result = await window.api.browser.copyServerDownload({
-      environmentId: target.environmentId,
-      copyId,
-      filename,
-      ...(expectedEnvironmentPairingRevision === undefined
-        ? {}
-        : { expectedEnvironmentPairingRevision })
-    })
+    const result =
+      'workspaceFile' in offer
+        ? // Paged from the server's workspace, as a file explorer download is.
+          await downloadRemoteRuntimeFile(
+            {
+              target,
+              worktreeId: worktreeIdFromRuntimeSelector(offer.workspaceFile.worktree) ?? '',
+              worktreeSelector: offer.workspaceFile.worktree,
+              relativePath: offer.workspaceFile.relativePath
+            },
+            filename
+          )
+        : // Main writes each slice straight to disk; no bytes pass through this window.
+          await window.api.browser.copyServerDownload({
+            environmentId: target.environmentId,
+            copyId: offer.copyId,
+            filename,
+            ...(expectedEnvironmentPairingRevision === undefined
+              ? {}
+              : { expectedEnvironmentPairingRevision })
+          })
     if (result.canceled) {
       // The server's copy stays; nothing was left here.
       toast.dismiss(toastId)

@@ -18,7 +18,8 @@ import {
  */
 export function showRemoteBrowserDownloadNotice(
   event: BrowserScreencastDownloadResult,
-  target: RuntimeClientTarget & { kind: 'environment' }
+  target: RuntimeClientTarget & { kind: 'environment' },
+  worktree: string
 ): void {
   const { download } = event
   const id = browserDownloadToastId(download.downloadId)
@@ -48,6 +49,19 @@ export function showRemoteBrowserDownloadNotice(
         hostLabel: host
       }),
       filename: savePath.split(/[\\/]/).pop() || 'download'
+    })
+    return
+  }
+  // A page another desktop renders for this server saved into the server's workspace.
+  const finished = event.type === 'downloadFinished' ? event.download : null
+  const workspaceFile = finished?.status === 'completed' ? finished.remoteDestination : undefined
+  if (!download.claimLabel && workspaceFile) {
+    offerRemoteBrowserDownloadCopy({
+      toastId: id,
+      target,
+      workspaceFile: { worktree, relativePath: workspaceFile.workspaceRelativePath },
+      savedOnServer: formatBrowserRemoteDownloadMessage(workspaceFile),
+      filename: workspaceFile.workspaceRelativePath.split(/[\\/]/).pop() || 'download'
     })
     return
   }

@@ -3,6 +3,7 @@
 // none of its WSL host's rows. Only the sound it sends beside them is taken.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
+import type { BrowserLoadError } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
@@ -100,7 +101,8 @@ function resetStore(hostEnvironmentId: string): void {
  *  and tells the window, its window publishes, and its main serves that to a desktop client. */
 function machineFrame(
   version: number,
-  sound: { audible?: true; audioMuted?: true }
+  sound: { audible?: true; audioMuted?: true },
+  loadError: BrowserLoadError | null = null
 ): RuntimeMobileSessionTabsResult {
   resetStore(WSL_HOST)
   apply(WSL_HOST, hostFrame(1))
@@ -108,6 +110,8 @@ function machineFrame(
     browserAudiblePageIds: sound.audible ? { [PAGE]: true } : {},
     browserAudioMutedTabIds: sound.audioMuted ? { [PAGE]: true } : {}
   })
+  // The machine's guest failed to load the page.
+  useAppStore.getState().updateBrowserPageState(PAGE, { loadError })
   const published = buildMobileSessionTabSnapshots(useAppStore.getState(), false).find(
     (snapshot) => snapshot.worktree === WT
   )
@@ -177,4 +181,33 @@ it('takes no sound from a machine that does not relay the WSL host', async () =>
   resetStore(RELAYED)
   await receive(RELAYED, hostFrame(1))
   expect(await receive(OTHER_MACHINE, frame)).toEqual({ audible: false, muted: false })
+})
+
+// QA: a relayed WSL host page that failed to load showed a blank page on the Mac, not the error page.
+it("shows a relayed WSL host page's load error from the machine that loads it", async () => {
+  const failure = {
+    code: -105,
+    description: 'ERR_NAME_NOT_RESOLVED',
+    validatedUrl: 'https://nowhere.invalid/'
+  }
+  const failed = machineFrame(1, {}, failure)
+  const loaded = machineFrame(2, {})
+  expect(failed.tabs).toEqual([])
+  expect(failed.hostedBrowserLoadErrors).toEqual({ [PAGE]: failure })
+  expect(loaded.hostedBrowserLoadErrors).toBeUndefined()
+  const pageLoadError = () => useAppStore.getState().browserPagesByWorkspace[PAGE]?.[0]?.loadError
+
+  resetStore(RELAYED)
+  await receive(RELAYED, hostFrame(1))
+  expect(pageLoadError()).toBeNull()
+  // Another machine's frame is not this host's.
+  await receive(OTHER_MACHINE, failed)
+  expect(pageLoadError()).toBeNull()
+  await receive(MACHINE, failed)
+  expect(pageLoadError()).toEqual(failure)
+  // The host's next row doesn't clear what only the machine knows.
+  await receive(RELAYED, hostFrame(2))
+  expect(pageLoadError()).toEqual(failure)
+  await receive(MACHINE, loaded)
+  expect(pageLoadError()).toBeNull()
 })

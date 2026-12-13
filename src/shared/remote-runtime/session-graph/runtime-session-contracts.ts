@@ -1,4 +1,5 @@
 import type { BrowserPageInventoryEntry } from '../../browser/runtime/browser-page-inventory'
+import type { BrowserLoadError } from '../../browser/workspaces/browser-workspace-types'
 import type {
   AgentSenderPublication,
   AgentSenderRevision
@@ -340,6 +341,8 @@ export type RuntimeMobileSessionTabsResult = {
   /** Sound of the pages this desktop plays for a server's rows a desktop client is not sent, keyed by
    *  page id; only pages with a flag set. That client may reach the server through this desktop. */
   hostedBrowserSound?: Record<string, { audible?: true; audioMuted?: true }>
+  /** Load errors of those pages, keyed by page id; only pages showing one. */
+  hostedBrowserLoadErrors?: Record<string, BrowserLoadError>
   /** Unreadable chat journals leave chat rows unverifiable while other rows remain authoritative. Preserve absent
    * chat tabs until host restore; no deadline because the chats remain durable on disk. */
   agentSessionsUnverifiable?: true

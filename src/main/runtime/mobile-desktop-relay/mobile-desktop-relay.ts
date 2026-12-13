@@ -18,7 +18,10 @@ import { DelegatedPhoneGrantCache, type ListRelayedPhones } from './delegated-ph
 import { RuntimeClientHostWatch } from './runtime-client-host-watch'
 import type { RelayedRuntimeClients } from './relayed-runtime-clients'
 import type { RelayedPhoneServers } from './relayed-phone-servers'
-import { localHostedBrowserPageRequest } from './hosted-browser-page-route'
+import {
+  localHostedBrowserPageRequest,
+  type HostedBrowserPageRefusal
+} from './hosted-browser-page-route'
 import {
   relayedStatusRewriter,
   type MobileDesktopRelayHost,
@@ -76,9 +79,12 @@ export class MobileDesktopRelay {
     this.grants.dispose()
   }
 
-  localRequestFor(request: RpcRequest, environmentId: string): RpcRequest | null {
-    const { hostsBrowserPage } = this.options.hosts
-    return localHostedBrowserPageRequest(request, environmentId, hostsBrowserPage)
+  localRequestFor(
+    request: RpcRequest,
+    environmentId: string,
+    pairedDeviceId?: string
+  ): RpcRequest | HostedBrowserPageRefusal | null {
+    return localHostedBrowserPageRequest(request, environmentId, this.options.hosts, pairedDeviceId)
   }
 
   async forward(

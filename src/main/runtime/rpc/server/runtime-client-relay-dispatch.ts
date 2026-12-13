@@ -71,8 +71,13 @@ export async function relayRuntimeClientCall(
     // This computer renders the host's client-placed pages; the host itself can't screencast them.
     // Only calls on the render are served here; the host owns the page's record.
     const hostedHere = isRenderedBrowserPageMethod(request.method)
-      ? relay.localRequestFor(request, admission.environmentId)
+      ? relay.localRequestFor(request, admission.environmentId, device.deviceId)
       : null
+    if (hostedHere && 'refused' in hostedHere) {
+      const { code, message } = hostedHere.refused
+      call.reply(JSON.stringify(deps.buildError(request.id, code, message)))
+      return null
+    }
     if (hostedHere) {
       return hostedHere
     }

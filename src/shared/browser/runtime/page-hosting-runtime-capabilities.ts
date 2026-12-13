@@ -30,14 +30,6 @@ export const PAGE_HOSTING_RUNTIME_CAPABILITIES = [
   BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY
 ] as const
 
-/** Not offered for a WSL host's pages a desktop renders. A prompt answer names no page, so it goes
- *  to the host, which never raised the prompt. Dropped files are staged in the WSL host as Linux
- *  paths the rendering desktop can't open. */
-export const RELAYED_HOST_UNSERVED_PAGE_CAPABILITIES: ReadonlySet<string> = new Set([
-  BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY,
-  BROWSER_DROP_FILES_RUNTIME_CAPABILITY
-])
-
 /** A host's status as read through a desktop that renders its pages: that desktop serves their
  *  screencast and page controls itself (hosted-browser-page-route), which a WSL host can't. */
 export function withRelayedHostedPageCapabilities<T>(
@@ -47,9 +39,6 @@ export function withRelayedHostedPageCapabilities<T>(
   const missing = [
     BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
     ...PAGE_HOSTING_RUNTIME_CAPABILITIES
-  ].filter(
-    (capability) =>
-      !advertised.has(capability) && !RELAYED_HOST_UNSERVED_PAGE_CAPABILITIES.has(capability)
-  )
+  ].filter((capability) => !advertised.has(capability))
   return missing.length > 0 ? [...capabilities, ...missing] : null
 }

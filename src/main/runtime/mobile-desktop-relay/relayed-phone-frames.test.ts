@@ -42,7 +42,7 @@ import {
 import { GitGenerateCommitMessage } from '../../../shared/rpc-contract/source-control/git-params'
 import { getDefaultSourceControlAiSettings } from '../../../shared/source-control/ai/settings/source-control-ai-settings'
 
-// Everything a call on a rendered page needs that names the page, so the machine serves it.
+// Every page control the machine serves itself: calls naming the page, and answers naming what its stream raised.
 const RENDERED_PAGE_CONTROLS = [
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
   BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
@@ -54,7 +54,9 @@ const RENDERED_PAGE_CONTROLS = [
   BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
   BROWSER_GRAB_RUNTIME_CAPABILITY,
   BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY,
-  BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY
+  BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY,
+  BROWSER_DROP_FILES_RUNTIME_CAPABILITY,
+  BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY
 ]
 const DESKTOP_TOKEN = 'a'.repeat(48)
 const HOST_TOKEN = 'b'.repeat(48)
@@ -188,9 +190,6 @@ describe('RelayedPhoneReplies', () => {
     relay.noteForwarded('elsewhere', { method: 'status.get', browserScreencast: () => false })
     const rendered = capabilitiesOf(relay.text(hostStatus('rendered')))
     expect(rendered).toEqual(['host.own', ...RENDERED_PAGE_CONTROLS].sort())
-    // A prompt answer names no page (so it reaches the host), and dropped files land as Linux paths.
-    expect(rendered).not.toContain(BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY)
-    expect(rendered).not.toContain(BROWSER_DROP_FILES_RUNTIME_CAPABILITY)
     expect(capabilitiesOf(relay.text(hostStatus('elsewhere')))).toEqual(['host.own'])
   })
 

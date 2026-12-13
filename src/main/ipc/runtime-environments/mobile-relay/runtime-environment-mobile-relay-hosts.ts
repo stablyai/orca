@@ -1,4 +1,6 @@
 import { describePairedServerHosts } from '../../../../shared/remote-runtime/host-catalog/paired-server-hosts'
+import { holdsBrowserPageAnswer } from '../../../browser/guest-lifecycle/prompts/browser-page-answer-holders'
+import { wslHostStagedFilePaths } from './wsl-host-staged-file-paths'
 import {
   pairedRuntimeBrowserClientHostId,
   pairedRuntimeBrowserClientHostsPage
@@ -219,6 +221,10 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       await recipeVmServerState(userDataPath, environmentId),
     userDisconnects: runtimeEnvironmentManualDisconnectCount,
     hostsBrowserPage: pairedRuntimeBrowserClientHostsPage,
+    holdsPageAnswer: holdsBrowserPageAnswer,
+    // Only on a person's drop or pick, and only while the host is ready, so its distro is running.
+    localStagedFilePaths: (environmentId, files) =>
+      wslHostStagedFilePaths(userDataPath, environmentId, files, { ready: wslHostReady }),
     browserHostClientId: pairedRuntimeBrowserClientHostId,
     prepareBrowserHost: (host, enabled) =>
       prepareRuntimeEnvironmentBrowserPlacement(userDataPath, {
@@ -290,4 +296,13 @@ function pairingRevision(environment: KnownRuntimeEnvironment): number {
 
 function relayHostFence(environment: KnownRuntimeEnvironment): string {
   return `${pairingRevision(environment)}\0${environment.runtimeId}`
+}
+
+/** The in-memory host status: ready only while its server runs, so its distro is running. */
+function wslHostReady(environmentId: string): boolean {
+  return (
+    getWslHostService()
+      ?.getStatuses()
+      .some((status) => status.environmentId === environmentId && status.state === 'ready') === true
+  )
 }

@@ -13,6 +13,9 @@ import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '../../../../shared/b
 import { isBrowserPagePromptQuiet, quietBrowserPagePrompts } from './browser-page-prompt-quiet'
 import {
   closeStreamedBrowserPagePrompt,
+  closeWindowBrowserPagePrompt,
+  holdWindowBrowserPagePrompt,
+  onceBrowserPagePromptDetails,
   mayAnswerStreamedBrowserPagePrompt,
   showStreamedBrowserPagePrompt
 } from './browser-page-prompt-viewers'
@@ -50,6 +53,11 @@ type PendingPrompt = {
 export type BrowserPagePromptOpening = 'prompting' | 'refused' | 'no-window'
 
 const pendingPrompts = new Map<string, PendingPrompt>()
+
+/** Whether this process raised the prompt, so only its answer here can settle it. */
+export function holdsBrowserPagePrompt(requestId: string): boolean {
+  return pendingPrompts.has(requestId)
+}
 
 export function browserPagePromptOrigin(rawUrl: string | null): string | null {
   if (!rawUrl) {
@@ -110,13 +118,7 @@ function closePrompt(requestId: string, quiet: boolean): void {
   if (!pending) {
     return
   }
-  try {
-    if (pending.renderer && !pending.renderer.isDestroyed()) {
-      pending.renderer.send('browser:page-prompt-closed', { requestId })
-    }
-  } catch {
-    // Renderer may be destroyed between the check and send.
-  }
+  closeWindowBrowserPagePrompt(pending.renderer, requestId)
   if (quiet) {
     quietBrowserPagePrompts(pending.requester)
   }
@@ -224,7 +226,7 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
     standaloneWindow: false,
     renderer: null,
     streamed,
-    details: args.details,
+    details: onceBrowserPagePromptDetails(args.details),
     parseAnswer: args.parseAnswer,
     settles: [bindSettle(args.parseAnswer, args.settle)],
     timer: args.waitsForAnswer
@@ -233,14 +235,23 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
     unwatch: [closeWhenGone(requestId, requester, { orNavigates: true })]
   }
   pendingPrompts.set(requestId, pending)
+  const toViewer = (): BrowserPagePromptRequest<BrowserStreamedPagePromptKind> =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: details() is typed by kind, and javascript-dialog never streams.
+    ({
+      requestId,
+      kind: args.kind,
+      details: pending.details()
+    }) as BrowserPagePromptRequest<BrowserStreamedPagePromptKind>
+  // A windowed page also asks its streaming client (a relayed WSL host's page), except what
+  // only this desktop can act on: the page's own dialogs and launching an app here.
+  const toViewers = streamed
+    ? showStreamedBrowserPagePrompt(requester.id, toViewer())
+    : args.kind !== 'javascript-dialog' &&
+      args.kind !== 'external-app' &&
+      holdWindowBrowserPagePrompt(requester.id, requestId, args.kind, toViewer)
   const shown = streamed
-    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: details() is typed by kind, and javascript-dialog never streams.
-      showStreamedBrowserPagePrompt(requester.id, {
-        requestId,
-        kind: args.kind,
-        details: args.details()
-      } as BrowserPagePromptRequest<BrowserStreamedPagePromptKind>)
-    : !context || showPrompt(requestId, pending, context)
+    ? toViewers
+    : !context || showPrompt(requestId, pending, context) || toViewers
   if (!shown) {
     takePending(requestId)
     return 'no-window'
@@ -301,6 +312,7 @@ async function answerPending(
     return 'rejected'
   }
   takePending(response.requestId)
+  closeWindowBrowserPagePrompt(pending.renderer, response.requestId)
   if (answer === null) {
     quietBrowserPagePrompts(pending.requester)
   }
