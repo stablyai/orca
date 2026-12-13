@@ -13,7 +13,6 @@ import googleLogo from '@/assets/connector-brands/google.svg'
 import granolaLogo from '@/assets/connector-brands/granola.svg'
 import granolaDarkLogo from '@/assets/connector-brands/granola-dark.svg'
 import intercomLogo from '@/assets/connector-brands/intercom.svg'
-import imessageLogo from '@/assets/connector-brands/imessage.svg'
 import larkLogo from '@/assets/connector-brands/lark.svg'
 import neonLogo from '@/assets/connector-brands/neon.svg'
 import netlifyLogo from '@/assets/connector-brands/netlify.svg'
@@ -57,7 +56,6 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   slack: { logo: slackLogo, Icon: SlackIcon },
   discord: { Icon: DiscordIcon },
   telegram: { logo: telegramLogo, Icon: TelegramIcon },
-  imessage: { logo: imessageLogo },
   lark: { logo: larkLogo, Icon: LarkIcon },
   google: { logo: googleLogo, Icon: GoogleIcon },
   linear: { Icon: LinearIcon },
