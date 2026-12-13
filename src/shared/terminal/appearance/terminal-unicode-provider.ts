@@ -14,6 +14,19 @@ type XtermTerminalWithUnicodeCore = {
 const ORCA_UNICODE_VERSION = 'orca-11-zwj'
 const UNICODE11_VERSION = '11'
 const ZERO_WIDTH_JOINER = 0x200d
+const FIRST_EMOJI_PRESENTATION = 0x231a
+const REGIONAL_INDICATOR_START = 0x1f1e6
+const REGIONAL_INDICATOR_END = 0x1f1ff
+const EMOJI_PRESENTATION = /\p{Emoji_Presentation}/u
+
+// Why: Unicode 11 tables predate emoji like U+1FAE8 (🫨), so xterm counts them as one cell while shells and TUIs budget two.
+function isPostUnicode11WideEmoji(codepoint: number): boolean {
+  return (
+    codepoint >= FIRST_EMOJI_PRESENTATION &&
+    !(codepoint >= REGIONAL_INDICATOR_START && codepoint <= REGIONAL_INDICATOR_END) &&
+    EMOJI_PRESENTATION.test(String.fromCodePoint(codepoint))
+  )
+}
 
 function extractWidth(properties: number): 0 | 1 | 2 {
   return ((properties >> 1) & 3) as 0 | 1 | 2
@@ -33,7 +46,8 @@ class OrcaUnicodeProvider implements IUnicodeVersionProvider {
   public constructor(private readonly baseProvider: IUnicodeVersionProvider) {}
 
   public wcwidth(codepoint: number): 0 | 1 | 2 {
-    return this.baseProvider.wcwidth(codepoint)
+    const width = this.baseProvider.wcwidth(codepoint)
+    return width === 1 && isPostUnicode11WideEmoji(codepoint) ? 2 : width
   }
 
   public charProperties(codepoint: number, preceding: number): number {
@@ -49,7 +63,11 @@ class OrcaUnicodeProvider implements IUnicodeVersionProvider {
       return createProperties(codepoint, precedingWidth, true)
     }
 
-    return this.baseProvider.charProperties(codepoint, preceding)
+    const properties = this.baseProvider.charProperties(codepoint, preceding)
+    if (extractWidth(properties) === 1 && this.wcwidth(codepoint) === 2) {
+      return createProperties(0, 2, false)
+    }
+    return properties
   }
 }
 
