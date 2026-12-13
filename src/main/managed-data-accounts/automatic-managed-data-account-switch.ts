@@ -206,10 +206,10 @@ export function createManagedDataSwitchAdapter(
         // Counted only when this switch made the move: a person who already picked the target
         // leaves `applied` false. A pause or switch-off that lands while it waits still wins.
         let applied = false
-        moving = true
         await service
           .select(provider, target.id, (current) => {
             applied = current === active.id && stillWanted()
+            moving = applied
             return applied
           })
           .finally(() => {
@@ -275,13 +275,13 @@ export function createManagedDataSwitchAdapter(
         return
       }
       let applied = false
-      moving = true
       await service
         .select(provider, next.id, (current) => {
           applied =
             onward === from &&
             current === from.to &&
             sameAutomaticSwitchSettings(provider, settings, deps.settings())
+          moving = applied
           return applied
         })
         .finally(() => {

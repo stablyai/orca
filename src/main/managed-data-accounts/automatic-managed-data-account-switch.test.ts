@@ -337,6 +337,25 @@ describe.skipIf(process.platform === 'win32')(
       expect(again.service.list('opencode').activeAccountId).toBe(C)
     })
 
+    it('forgets the profile it moved to when a person picks another one while a switch waits', async () => {
+      const { service, run, limited, adapter } = await harness('opencode', [
+        { id: A, label: 'Work', integrations: ['anthropic'] },
+        { id: C, label: 'Second', integrations: ['anthropic'] },
+        { id: D, label: 'Third', integrations: ['anthropic'] },
+        { id: E, label: 'Fourth', integrations: ['anthropic'] }
+      ])
+      await run(onProfile(A))
+      expect(service.list('opencode').activeAccountId).toBe(C)
+
+      const manual = service.select('opencode', E)
+      await run([limited(onProfile(C), 'anthropic/model', 'chat-2')])
+      await manual
+      await service.select('opencode', C)
+      await adapter.hopAfterSignOut(C)
+
+      expect(service.list('opencode').activeAccountId).toBe(C)
+    })
+
     it('marks a profile signed out only after a sign-in fails there, and clears it on the next sign-in', async () => {
       const profilesRoot = join(root, 'managed-data-accounts')
       mkdirSync(join(profilesRoot, 'opencode', C, 'data'), { recursive: true })
@@ -362,6 +381,10 @@ describe.skipIf(process.platform === 'win32')(
       expect(mark()).toBeUndefined()
       noteProfileSignIn('opencode2', env, false)
       await vi.waitFor(() => expect(mark()).toBeDefined())
+      noteProfileSignIn('opencode', env, true)
+      await vi.waitFor(() => expect(mark()).toBeUndefined())
+      // A mark written or cleared elsewhere is read again, not served from a stale copy.
+      await getManagedDataAccountService().markSignedOut('opencode', C, NOW)
       noteProfileSignIn('opencode', env, true)
       await vi.waitFor(() => expect(mark()).toBeUndefined())
 

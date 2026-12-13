@@ -60,16 +60,29 @@ export function onProfileSignIn(listener: SignInListener): void {
   signInListener = listener
 }
 
-// Profiles marked signed out, read once per provider; this process keeps it current after that.
-const markedProfiles = new Map<ManagedDataAccountProvider, Set<string>>()
-function marked(provider: ManagedDataAccountProvider): Set<string> {
-  let ids = markedProfiles.get(provider)
+// Profiles marked signed out, read once per provider and service, and again after any change.
+const markedProfiles = new WeakMap<
+  ManagedDataAccountService,
+  Map<ManagedDataAccountProvider, Set<string>>
+>()
+function marked(
+  service: ManagedDataAccountService,
+  provider: ManagedDataAccountProvider
+): Set<string> {
+  let byProvider = markedProfiles.get(service)
+  if (!byProvider) {
+    const fresh = new Map<ManagedDataAccountProvider, Set<string>>()
+    byProvider = fresh
+    markedProfiles.set(service, fresh)
+    service.onChanged(() => fresh.clear())
+  }
+  let ids = byProvider.get(provider)
   if (!ids) {
-    const accounts = getManagedDataAccountService().list(provider).accounts
+    const accounts = service.list(provider).accounts
     ids = new Set(
       accounts.filter((a) => a.signedOutAt !== undefined).map((a) => a.id.toLowerCase())
     )
-    markedProfiles.set(provider, ids)
+    byProvider.set(provider, ids)
   }
   return ids
 }
@@ -104,29 +117,27 @@ export function noteProfileSignIn(
 ): void {
   const provider = PROFILE_PROVIDERS[agent]
   const path = launchDataHome(agent, env, process.platform)
-  const root = resolve(getAppEnvironment().getPath('userData'), 'managed-data-accounts')
-  const id = provider && path ? profileOfDataHome(provider, path, root) : undefined
-  if (!provider || !id) {
+  if (!provider || !path) {
     return
   }
-  if (signedIn) {
-    signInListener?.(provider, id, true)
-  }
   try {
-    const ids = marked(provider)
-    if (ids.has(id) !== signedIn) {
+    const root = resolve(getAppEnvironment().getPath('userData'), 'managed-data-accounts')
+    const id = profileOfDataHome(provider, path, root)
+    if (!id) {
       return
     }
     if (signedIn) {
-      ids.delete(id)
-    } else {
-      ids.add(id)
+      signInListener?.(provider, id, true)
     }
-    void getManagedDataAccountService()
+    const service = getManagedDataAccountService()
+    if (marked(service, provider).has(id) !== signedIn) {
+      return
+    }
+    void service
       .markSignedOut(provider, id, signedIn ? undefined : Date.now())
       .then(() => (signedIn ? undefined : signInListener?.(provider, id, false)))
       .catch(() => {})
   } catch {
-    // An unreadable profile list marks nothing.
+    // A launch Orca can't place on a saved profile marks nothing.
   }
 }
