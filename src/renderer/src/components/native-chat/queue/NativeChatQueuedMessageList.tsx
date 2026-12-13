@@ -53,9 +53,10 @@ export function NativeChatQueuedMessageList({
   const { cards, pause, sendAll } = controller
   const limitHeld = useUsageLimitHoldsQueue()
   const { usageLimitCut, usageLimitAutoContinue } = useNativeChatOrcaStopView()
-  // The limit card below says why the queue waits, unless the person stopped it themselves.
+  // The limit card below says why the queue waits. The host already drops the limit's own pause, so a
+  // published pause is a person's Stop or another failure and keeps its Paused label.
   const limit =
-    !usageLimitCut || pause?.reason === 'stopped'
+    !usageLimitCut || pause !== null
       ? null
       : usageLimitAutoContinue?.kind === 'scheduled'
         ? 'autoResumes'

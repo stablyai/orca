@@ -10,6 +10,7 @@ import { NativeChatStructuredPromptCard } from '../prompts/NativeChatStructuredP
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
 import type { QueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { NativeChatOrcaStopContext } from '../messages/notices/native-chat-orca-stop-context'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 
 afterEach(() => {
@@ -421,4 +422,40 @@ it('keeps every control in a queued row a 24px target', () => {
       expect([...target.classList].some((name) => /^w-\d/.test(name))).toBe(false)
     }
   }
+})
+
+// A usage limit with automatic continue scheduled, past its reset so nothing is refused.
+const LIMITED_STOP_VIEW = {
+  hostLabel: null,
+  remoteHost: false,
+  continueAvailable: false,
+  offeredTurnItemId: null,
+  continueNow: () => {},
+  usageLimitTurnItemId: 'limited-turn',
+  usageLimitCut: { turnItemId: 'limited-turn' },
+  usageLimitAutoContinue: { kind: 'scheduled' as const, resetsAt: 1, cancel: () => {} },
+  continueUsageLimit: () => {}
+}
+
+it('labels the queue by the usage limit only while no pause is published', () => {
+  const show = (pause: StructuredAgentSessionQueuedMessagesController['pause']) =>
+    render(
+      <TooltipProvider>
+        <NativeChatOrcaStopContext.Provider value={LIMITED_STOP_VIEW}>
+          <NativeChatQueuedMessageList
+            controller={controller([card(1)], { pause })}
+            chatWorktreeId={null}
+          />
+        </NativeChatOrcaStopContext.Provider>
+      </TooltipProvider>
+    )
+  show(null)
+  expect(screen.getByText(/auto-resumes/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull()
+  cleanup()
+  // Another failure after the limit is a genuine pause: it keeps its label and Resume.
+  show({ reason: 'failed' })
+  expect(screen.getByText(/failed/)).toBeTruthy()
+  expect(screen.queryByText(/auto-resumes/)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy()
 })
