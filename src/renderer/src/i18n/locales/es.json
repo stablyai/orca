@@ -5607,7 +5607,7 @@
               "dc921c17ee": "Prompt",
               "5b3f634a55": "Agregar comando rápido",
               "f9b184fc16": "Editar comando rápido",
-              "command_label": "Dominio",
+              "command_label": "Comando",
               "agent_toolbar_hint": "Apoyos/objetivo, habilidades, caminos",
               "agent_footer_hint": "Las indicaciones de varias líneas están bien: manténgalas enfocadas.",
               "resize_hint": "Arrastra la esquina para cambiar el tamaño",
@@ -7467,7 +7467,7 @@
           "installed": "Instalado",
           "details": "Details",
           "needsAttention": "Review skill",
-          "checking": "De cheques...",
+          "checking": "Comprobando...",
           "checkFailed": "Verificación fallida",
           "updateServer": "Actualiza Orca en el servidor",
           "connectHost": "Conecta el host SSH"
@@ -7529,7 +7529,7 @@
           "651b7d8a57": "La copia local necesita una decisión",
           "66270286ac": "· Puedes volver a intentarlo de forma segura.",
           "157de228b4": "inspeccionar habilidad",
-          "69236de8d6": "De cheques…",
+          "69236de8d6": "Comprobando…",
           "66cff7a804": "https://app.orca.dev/skills/share/…",
           "93eb0fe8c7": "Enlace de habilidad de Orca",
           "releaseNotes": "Notas de la versión:",
@@ -9450,7 +9450,7 @@
           "stepRestart": "Reiniciar el servicio de terminal de Orca",
           "restartConsequence": "Las terminales abiertas y los agentes se reiniciarán.",
           "restarting": "Reiniciando…",
-          "restart": "Reanudar",
+          "restart": "Reiniciar",
           "restartFailed": "El reinicio falló. Vuelva a intentarlo desde Configuración → Terminal → Administrar sesiones.",
           "title": "Repara el acceso a tu {{folder}}",
           "lead": "macOS está bloqueando el servicio de terminal de Orca desde esta carpeta.",
@@ -11716,7 +11716,7 @@
             "yolo": "yolo",
             "manual": "manual",
             "skip": "saltar",
-            "checks": "cheques",
+            "checks": "comprobaciones",
             "1523c4190f": "Runtime del agente",
             "788559d398": "Permisos de agentes"
           }
@@ -12045,7 +12045,7 @@
               "userAgent": "agente de usuario",
               "native": "nativo",
               "cleaned": "limpiado",
-              "restart": "Reanudar"
+              "restart": "reiniciar"
             },
             "f0eb09ce09": "Enrutamiento de enlaces",
             "e2e32ba6da": "Etiquetas de localhost para worktrees",
@@ -12411,7 +12411,7 @@
             "sidebar": "barra lateral",
             "5250cf0e48": "alfiler",
             "running_terminal": "correr",
-            "command": "dominio",
+            "command": "comando",
             "confirm": "confirmar",
             "omp": "OMP",
             "nodeDistMirror": "espejo",
@@ -13251,7 +13251,7 @@
             "trackpad": "panel táctil",
             "a0c44061ee": "confirmar",
             "running": "correr",
-            "command": "dominio",
+            "command": "comando",
             "tui": "tui",
             "process": "proceso",
             "prompt": "inmediato",
@@ -14734,7 +14734,7 @@
           "offDescription": "Mantiene los colores del programa sin cambios, incluido el texto atenuado y los separadores Powerline.",
           "customDescription": "Elija cuánto desea aumentar el contraste entre el texto y su fondo.",
           "auto": "Automático",
-          "custom": "Costumbre",
+          "custom": "Personalizado",
           "targetDescription": "Los valores más altos aumentan el contraste siempre que sea posible. Los colores de fondo permanecen sin cambios.",
           "subtle": "Sutil",
           "strong": "Fuerte",
@@ -14772,7 +14772,7 @@
           "keyDescription": "Pegue la clave API de la página Claves API de la consola seleccionada. Almacenado localmente, cifrado cuando el sistema operativo lo admite y enviado únicamente a ese sitio para actualizaciones de uso.",
           "keyPlaceholder": "Pegue la clave API de su plan de codificación GLM",
           "replace": "Reemplazar",
-          "save": "Ahorrar",
+          "save": "Guardar",
           "keyHelp": "La misma clave que usan sus herramientas de codificación para el plan (por ejemplo, Claude Code con ANTHROPIC_BASE_URL apuntando al sitio). Cambiar el sitio anterior cambia qué host lo recibe.",
           "usageTitle": "Uso del plan",
           "usageDescription": "Ventanas de cuota activas para el plan de codificación vinculado, actualizadas con el ciclo de uso de la barra de estado.",
@@ -17116,7 +17116,7 @@
               "commit": {
                 "area": {
                   "cc5739bd1d": "Generando mensaje de confirmación…",
-                  "4cbd0cd9d2": "Compromiso en progreso...",
+                  "4cbd0cd9d2": "Commit en curso…",
                   "e7876a2bde": "Prepare al menos un archivo para generar un mensaje.",
                   "0904be2505": "Borre el mensaje para regenerar.",
                   "1ea9ba37aa": "Elija un agente en Configuración -> Git -> Source Control AI."
@@ -18043,7 +18043,7 @@
           "trigger-label": "Dirección de red para anunciar",
           "custom-option": "{{address}} (personalizada)",
           "add-custom": "Añadir dirección personalizada…",
-          "custom-section": "Costumbre",
+          "custom-section": "Personalizadas",
           "no-address-selected": "No se ha seleccionado ninguna dirección",
           "remove-custom": "Eliminar {{address}}"
         },
@@ -19708,8 +19708,8 @@
           "912e136cd9": "Enviar",
           "a743da52ff": "Ampliar detalles",
           "a41fb5376e": "Contraer detalles",
-          "5ae84475cc": "Despedir",
-          "b06e13fcf7": "Despedir agente",
+          "5ae84475cc": "Descartar",
+          "b06e13fcf7": "Descartar agente",
           "0272969e28": "Enviar a este agente",
           "justNow": "ahora mismo",
           "timeAgo": "hace {{duration}}",
@@ -19978,7 +19978,7 @@
       "browser": {
         "pane": {
           "BrowserFind": {
-            "c9d5f63fdc": "Cerca",
+            "c9d5f63fdc": "Cerrar",
             "5c0c02ae76": "Próximo partido",
             "ca7aebbd7f": "Partido anterior",
             "636a69cd66": "Buscar en la página...",
@@ -20153,7 +20153,7 @@
                 "annotation": {
                   "tray": {
                     "024467ceac": "Cancelar",
-                    "c16f932cb3": "Ahorrar",
+                    "c16f932cb3": "Guardar",
                     "09a7c1df70": "Editar anotación {{value0}}",
                     "449d2c2629": "Intención de la anotación",
                     "includePageDetails": "Incluir detalles de la página",
@@ -27882,7 +27882,7 @@
   },
   "sessionHistory": {
     "status": {
-      "checking": "De cheques…",
+      "checking": "Comprobando…",
       "error": "No se pudo comprobar el estado. Reintentando…",
       "unavailable": "La búsqueda no está disponible en esta computadora ahora mismo.",
       "searchable": "{{sessions}} sesiones · {{messages}} mensajes buscables",
@@ -27897,7 +27897,7 @@
       "roots_many": "No se pudieron comprobar {{count}} carpetas de sesiones."
     },
     "settings": {
-      "delete": "Claro",
+      "delete": "Borrar",
       "thisComputer": "esta computadora",
       "open": "Abierto",
       "updateServer": "Actualizar servidor",
