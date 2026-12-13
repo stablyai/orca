@@ -6249,6 +6249,7 @@
       "gitlabTodoKind": "Pendiente de {{target}}",
       "linearTicket": "Ticket de Linear",
       "openInGitLab": "Abrir en GitLab",
+      "openInGitea": "Abrir en Gitea",
       "openInJira": "Abrir en Jira",
       "openInLinear": "Abrir en Linear",
       "reopenIssue": "Reabrir issue",
