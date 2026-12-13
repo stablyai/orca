@@ -34289,7 +34289,9 @@
     "cliOnHost": "{{host}} 上的 {{cli}}",
     "openInstructions": "打开更新说明",
     "open": "打开",
-    "updateInstructions": "更新说明："
+    "updateInstructions": "更新说明：",
+    "waiting": "正在等待团队策略",
+    "managed": "由团队管理"
   },
   "backgroundWorkerPaused": {
     "title": "部分后台任务因反复崩溃已暂停",

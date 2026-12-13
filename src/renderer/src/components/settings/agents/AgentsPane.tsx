@@ -172,23 +172,21 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
   const veto = useAppStore((s) =>
     managesUpdates(getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy)
   )
-  const locked = paired || policy !== 'member'
+  const locked = policy !== 'member'
   const title = getAgentCliUpdateCheckTitle(t)
-  const mode = effectiveAgentCliUpdateMode(settings, paired ? 'pending' : policy)
+  const mode = effectiveAgentCliUpdateMode(settings, policy)
   const description = locked ? (
     <span className="inline-flex items-center gap-1">
       <Lock aria-hidden className="size-3" />
-      {paired
-        ? t('agentCliUpdate.unavailable', 'Team policy unavailable')
-        : policy === 'pending'
-          ? t('agentCliUpdate.waiting', 'Waiting for team policy')
-          : t('agentCliUpdate.managed', 'Managed by your team')}
+      {policy === 'pending'
+        ? t('agentCliUpdate.waiting', 'Waiting for team policy')
+        : t('agentCliUpdate.managed', 'Managed by your team')}
     </span>
   ) : veto ? (
     t('agentCliUpdate.policy', 'Your team manages updates')
   ) : mode === 'off' ? (
     t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
-  ) : mode === 'auto' ? (
+  ) : mode === 'auto' && !paired ? (
     getAgentCliUpdateCheckDescription(t)
   ) : (
     t('agentCliUpdate.remindHelp', 'Show a reminder when updates are available')
@@ -198,14 +196,17 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
     remind: t('agentCliUpdate.remind', 'Update reminder'),
     auto: t('agentCliUpdate.auto', 'Auto-update')
   }
-  const modes: AgentCliUpdateMode[] = ['off', 'remind', 'auto']
+  const modes: AgentCliUpdateMode[] =
+    paired && !locked ? ['off', 'remind'] : ['off', 'remind', 'auto']
   const select = async (next: AgentCliUpdateMode) => {
     if (locked || agentCliPolicy(useAppStore.getState().orcaProfileAuthStatus) !== 'member') {
       return
     }
     setSaving(true)
     try {
-      await appStoreActions.updateSettingsOrThrow(agentCliUpdateSettingsForMode(next))
+      await appStoreActions.updateSettingsOrThrow(
+        paired ? { checkAgentCliUpdates: next !== 'off' } : agentCliUpdateSettingsForMode(next)
+      )
     } catch {
       toast.error(t('settings.automaticUpdates.saveFailed', 'Could not save automatic updates.'))
     }
@@ -225,7 +226,7 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
             size="sm"
             wrap
             ariaLabel={title}
-            value={mode}
+            value={paired && !locked && mode === 'auto' ? 'remind' : mode}
             onChange={select}
             options={modes.map((value) => ({
               value,

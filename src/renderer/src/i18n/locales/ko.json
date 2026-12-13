@@ -34297,7 +34297,9 @@
     "cliOnHost": "{{host}}의 {{cli}}",
     "openInstructions": "업데이트 안내 열기",
     "open": "열기",
-    "updateInstructions": "업데이트 안내:"
+    "updateInstructions": "업데이트 안내:",
+    "waiting": "팀 정책을 기다리는 중",
+    "managed": "팀에서 관리함"
   },
   "backgroundWorkerPaused": {
     "title": "반복해서 중단된 일부 백그라운드 작업을 일시 중지했습니다",

@@ -34351,7 +34351,9 @@
     "modelSectionRequires": "Requires {{product}} {{version}}+",
     "modelSectionSwitchTarget": "Switch to {{target}}",
     "modelSectionChannelLag": "Requires {{product}} {{version}}+ (channel v{{latest}})",
-    "retry": "Retry"
+    "retry": "Retry",
+    "waiting": "Waiting for team policy",
+    "managed": "Managed by your team"
   },
   "backgroundWorkerPaused": {
     "title": "Some background work paused after crashing repeatedly",

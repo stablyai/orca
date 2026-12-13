@@ -34298,7 +34298,9 @@
     "cliOnHost": "{{host}} 上的 {{cli}}",
     "openInstructions": "開啟更新說明",
     "open": "開啟",
-    "updateInstructions": "更新說明："
+    "updateInstructions": "更新說明：",
+    "waiting": "正在等待團隊政策",
+    "managed": "由團隊管理"
   },
   "backgroundWorkerPaused": {
     "title": "部分背景工作在反覆當機後已暫停",

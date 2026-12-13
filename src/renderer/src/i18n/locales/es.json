@@ -34871,7 +34871,9 @@
     "cliOnHost": "{{cli}} en {{host}}",
     "openInstructions": "Abrir instrucciones de actualización",
     "open": "Abrir",
-    "updateInstructions": "Instrucciones de actualización:"
+    "updateInstructions": "Instrucciones de actualización:",
+    "waiting": "Esperando la política del equipo",
+    "managed": "Gestionado por tu equipo"
   },
   "backgroundWorkerPaused": {
     "title": "Parte del trabajo en segundo plano se pausó tras fallar repetidamente",

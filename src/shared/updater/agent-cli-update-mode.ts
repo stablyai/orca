@@ -19,6 +19,14 @@ export function agentCliPolicy(
   }
   const caps = getGoverningTeamCapabilities(auth.capabilities)
   if (!caps) {
+    if (
+      auth.capabilities?.flags?.team_settings ||
+      (auth.capabilities?.refreshedAtSource !== 'server' &&
+        auth.cloud.lastAgentCliLock &&
+        auth.cloud.lastAgentCliLock.mode !== 'not_governed')
+    ) {
+      return 'pending'
+    }
     return 'member'
   }
   const mode = caps.teamPolicy?.agentCliUpdateMode

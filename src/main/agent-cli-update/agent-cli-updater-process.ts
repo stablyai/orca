@@ -59,7 +59,9 @@ export async function runAgentCliUpdater(spec: {
             throw new Error('Update deferred')
           }
           const child = spawnProcess(launchSpec)
-          onStart()
+          if (child.pid !== undefined && child.pid > 0) {
+            onStart()
+          }
           child.stdout?.on('data', quiet)
           child.stderr?.on('data', quiet)
           child.once('exit', () => {

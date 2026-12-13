@@ -59,6 +59,10 @@ function assertNumber(value: unknown, field: string): number {
   return value
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
 function normalizeCapabilities(
   value: unknown,
   previous?: OrcaCloudCapabilities
@@ -66,17 +70,17 @@ function normalizeCapabilities(
   if (previous && value === undefined) {
     return previous
   }
-  if (!value || typeof value !== 'object') {
-    const receivedAt = Date.now()
-    return { flags: {}, refreshedAt: receivedAt, receivedAt, refreshedAtSource: 'fallback' }
-  }
-  const record = value as Record<string, unknown>
+  const record = isRecord(value) ? value : {}
   const rawFlags = record.flags
   const flags: Record<string, boolean> = {}
-  if (rawFlags && typeof rawFlags === 'object' && !Array.isArray(rawFlags)) {
+  let validFlags = false
+  if (isRecord(rawFlags)) {
+    validFlags = true
     for (const [key, flag] of Object.entries(rawFlags)) {
       if (typeof flag === 'boolean') {
         flags[key] = flag
+      } else if (key === ORCA_CLOUD_TEAM_SETTINGS) {
+        validFlags = false
       }
     }
   }
@@ -98,7 +102,8 @@ function normalizeCapabilities(
         ? previous.receivedAt
         : receivedAt,
     refreshedAt: trusted ? timestamp : receivedAt,
-    refreshedAtSource: trusted ? 'server' : 'fallback',
+    refreshedAtSource:
+      trusted && validFlags && teamPolicy?.success !== false ? 'server' : 'fallback',
     ...(consoleOrigin ? { consoleOrigin } : {}),
     ...(teamPolicy?.success ? { teamPolicy: teamPolicy.data } : {})
   }
@@ -109,12 +114,8 @@ function normalizeOrganizations(value: unknown): OrcaCloudOrgSummary[] | undefin
     return undefined
   }
   const organizations: OrcaCloudOrgSummary[] = []
-  for (const item of value) {
-    if (!item || typeof item !== 'object') {
-      continue
-    }
-    const record = item as Record<string, unknown>
-    if (typeof record.orgId !== 'string' || typeof record.name !== 'string') {
+  for (const record of value) {
+    if (!isRecord(record) || typeof record.orgId !== 'string' || typeof record.name !== 'string') {
       continue
     }
     const orgId = record.orgId.trim()

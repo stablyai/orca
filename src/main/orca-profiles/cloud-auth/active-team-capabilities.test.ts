@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
 import {
   isOrcaCloudTeamFeatureBlocked,
@@ -141,16 +141,21 @@ it('reads an account flag as off when the session has no flags', () => {
   expect(isActiveCloudFlagOn('relay.oneLink')).toBe(false)
 })
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 it('fences a rapid policy reversal synchronously but keeps an unchanged fresh receipt valid', () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 10_000 })
   const cloud = { userId: 'u', cloudProfileId: 'c', email: 'u@example.test', linkedAt: 1 }
   const profile = { ...createDefaultLocalOrcaProfile(1), cloud }
   initializeActiveTeamProfile('/scope', profile)
-  const apply = (agentCliUpdateMode: 'auto' | 'off', receivedAt = Date.now()) =>
+  const apply = (agentCliUpdateMode: 'auto' | 'off', receivedAt = 10_000) =>
     observeActiveTeamSession('/scope', profile.id, {
       identity: cloud,
       accessToken: 'a',
       refreshToken: 'r',
-      expiresAt: Date.now() + 10000,
+      expiresAt: 20_000,
       capabilities: {
         flags: { team_settings: true },
         refreshedAt: 1,
@@ -161,7 +166,7 @@ it('fences a rapid policy reversal synchronously but keeps an unchanged fresh re
     })
   apply('auto')
   const start = captureAgentCliPolicy()
-  apply('auto', Date.now() + 100)
+  apply('auto', 10_100)
   expect(captureAgentCliPolicy()).toBe(start)
   apply('off')
   apply('auto')
@@ -173,6 +178,7 @@ it('fences a rapid policy reversal synchronously but keeps an unchanged fresh re
 })
 
 it('publishes newly trusted CLI authority with unchanged flags and policy', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 10_000 })
   const onAuthMutation = vi.fn()
   const account = new OrcaAccountService({
     openBrowser: async () => {},
@@ -188,7 +194,7 @@ it('publishes newly trusted CLI authority with unchanged flags and policy', asyn
     capabilities: {
       flags: { team_settings: true },
       refreshedAt: 1,
-      receivedAt: Date.now(),
+      receivedAt: 10_000,
       refreshedAtSource: 'server' as const,
       teamPolicy: { orgIds: ['o'], agentCliUpdateMode: 'auto' as const }
     }

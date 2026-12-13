@@ -12,6 +12,7 @@ import {
   recordAgentCliAutoUpdateAttempt
 } from './agent-cli-auto-update-attempts'
 import * as attempts from './agent-cli-auto-update-attempts'
+import { runAgentCliUpdater } from './agent-cli-updater-process'
 import { runAgentCliUpdate } from './agent-cli-update-service'
 
 const { find, eligible, refresh, policy, pin, run } = vi.hoisted(() => ({
@@ -307,6 +308,31 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
     )
     expect(run).toHaveBeenCalledOnce()
     expect(settings.checkAgentCliUpdates).toBe(false)
+  })
+
+  it('releases a reserved attempt when spawn reports ENOENT without a PID', async () => {
+    const { runner } = setup()
+    let failure: unknown
+    vi.mocked(runAgentCliUpdate).mockImplementationOnce(async (_agent, _settings, auto) => {
+      if (auto && (await auto.admit(cli, '1.0.0'))) {
+        try {
+          await runAgentCliUpdater({
+            program: join(root, 'missing-updater'),
+            args: [],
+            cwd: root,
+            env: {},
+            valid: auto.valid,
+            onStart: auto.onStart
+          })
+        } catch (error) {
+          failure = error
+        }
+      }
+      return { ok: false, output: 'deferred' }
+    })
+    expect(await runner.autoRun(base)).toMatchObject({ outcome: 'deferred' })
+    expect(failure).toMatchObject({ code: 'ENOENT' })
+    expect(await readAgentCliAutoUpdateAttempt(install)).toBeUndefined()
   })
 
   it('drops a reversed policy during offer and releases the reserved remote attempt before spawn', async () => {

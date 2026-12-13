@@ -20,7 +20,10 @@ const {
   runProcess: vi.fn()
 }))
 
-vi.mock('@orca/process-host', () => ({ runProcess, spawnProcess: () => ({ once: vi.fn() }) }))
+vi.mock('@orca/process-host', () => ({
+  runProcess,
+  spawnProcess: () => ({ pid: 123, once: vi.fn() })
+}))
 vi.mock('./agent-cli-own-install', () => ({ findOwnAgentCli }))
 vi.mock('../agent-launch/preflight/agent-cli-version-probe', () => ({ readAgentCliVersion }))
 // The launcher file stays put while the version behind it changes.

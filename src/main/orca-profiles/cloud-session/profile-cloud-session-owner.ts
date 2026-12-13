@@ -4,7 +4,7 @@ import type {
   OrcaProfileCloudSummary,
   OrcaProfileListState
 } from '../../../shared/orca-profiles/orca-profiles'
-import { linkOrcaProfileToCloud, updateAgentCliLock } from '../cloud-auth/profile-cloud-index'
+import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
 import { loadOrCreateProfileIndex } from '../profile-index-store'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import {
@@ -266,7 +266,7 @@ function commitServerReply(
   if (reply.cloud) {
     return relink(owner, profileId, userDataPath, reply.cloud, reply.capabilities)
   }
-  return updateAgentCliLock(profileId, userDataPath, reply.capabilities)
+  return linkOrcaProfileToCloud(profileId, undefined, userDataPath, reply.capabilities)
 }
 
 /** Leave tokens untouched; an already-selected org still counts as committed. */

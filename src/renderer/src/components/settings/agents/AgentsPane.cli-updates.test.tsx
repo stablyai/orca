@@ -7,6 +7,7 @@ import { AgentCliUpdateCheckSetting } from './AgentsPane'
 
 const initial = useAppStore.getState()
 afterEach(() => {
+  vi.useRealTimers()
   cleanup()
   vi.unstubAllGlobals()
   useAppStore.setState(initial, true)
@@ -27,14 +28,16 @@ it('defaults to reminders and saves the compatible mode pair', async () => {
   fireEvent.click(screen.getByRole('radio', { name: 'Off' }))
   expect(save).toHaveBeenCalledWith({ agentCliUpdateMode: 'off', checkAgentCliUpdates: false })
 })
-it('locks all modes without paired host policy', () => {
+it('keeps the paired host reminder switch editable without a policy', () => {
   vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
   const save = show()
-  expect(screen.getByText('Team policy unavailable')).toBeTruthy()
+  expect(screen.queryByRole('radio', { name: 'Auto-update' })).toBeNull()
+  expect(screen.getByRole('radio', { name: 'Update reminder', checked: true })).toBeTruthy()
   fireEvent.click(screen.getByRole('radio', { name: 'Off' }))
-  expect(save).not.toHaveBeenCalled()
+  expect(save).toHaveBeenCalledWith({ checkAgentCliUpdates: false })
 })
 it.each([undefined, 'auto'] as const)('locks every team segment for %s', (agentCliUpdateMode) => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 10000 })
   useAppStore.setState({
     orcaProfileAuthStatus: {
       activeProfileId: 'a',
@@ -44,7 +47,7 @@ it.each([undefined, 'auto'] as const)('locks every team segment for %s', (agentC
       cloud: { cloudProfileId: 'a', userId: 'a', email: 'person@example.com', linkedAt: 0 },
       capabilities: {
         refreshedAt: 1,
-        receivedAt: Date.now(),
+        receivedAt: 10000,
         refreshedAtSource: 'server',
         flags: { team_settings: true },
         teamPolicy: { orgIds: ['a'], agentCliUpdateMode, updateDelayDays: 2 }

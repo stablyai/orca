@@ -34286,7 +34286,9 @@
     "cliOnHost": "{{cli}} auf {{host}}",
     "openInstructions": "Update-Anleitung öffnen",
     "open": "Öffnen",
-    "updateInstructions": "Update-Anleitung:"
+    "updateInstructions": "Update-Anleitung:",
+    "waiting": "Warten auf Teamrichtlinie",
+    "managed": "Von deinem Team verwaltet"
   },
   "backgroundWorkerPaused": {
     "title": "Einige Hintergrundarbeiten wurden nach wiederholten Abstürzen pausiert",

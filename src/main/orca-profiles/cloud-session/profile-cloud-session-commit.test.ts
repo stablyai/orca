@@ -6,6 +6,7 @@ import { setSecretStore, type SecretSealing } from '../../../shared/secure-stora
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
+import { refreshOrcaCloudCapabilities } from '../cloud-auth/profile-cloud-client'
 import type * as ProfileCloudClient from '../cloud-auth/profile-cloud-client'
 import type * as ArtifactCloudCleanup from '../cloud-auth/profile-artifact-cloud-cleanup'
 
@@ -139,6 +140,7 @@ describe('commitExchangedCloudSession', () => {
   })
 
   afterEach(() => {
+    vi.unstubAllGlobals()
     rmSync(userDataPath, { recursive: true, force: true })
   })
 
@@ -148,7 +150,7 @@ describe('commitExchangedCloudSession', () => {
       const capabilities = {
         flags: { team_settings: mode !== 'not_governed' },
         refreshedAt: 1,
-        receivedAt: Date.now(),
+        receivedAt: 10000,
         refreshedAtSource: 'server' as const,
         teamPolicy:
           mode === 'not_governed' ? undefined : { orgIds: ['o'], agentCliUpdateMode: mode }
@@ -172,6 +174,53 @@ describe('commitExchangedCloudSession', () => {
     }
   )
 
+  it.each([
+    {},
+    { capabilities: { flags: { team_settings: 'invalid' }, refreshedAt: 2 } },
+    { capabilities: { flags: { team_settings: true }, refreshedAt: 2, teamPolicy: { orgIds: [] } } }
+  ])('retains Off across an unavailable policy reply, rotation and expiry (%j)', async (body) => {
+    const ticket = () => takeCloudSessionTicket(profileId, userDataPath)
+    const exchange = exchangeFor('user-a', 'a-token')
+    const session = sessionFromExchange(exchange)
+    commitCloudSessionCapabilities(profileId, userDataPath, ticket(), {
+      capabilities: {
+        flags: { team_settings: true },
+        refreshedAt: 1,
+        receivedAt: 10000,
+        refreshedAtSource: 'server',
+        teamPolicy: { orgIds: ['o'], agentCliUpdateMode: 'off' }
+      }
+    })
+    vi.stubGlobal('fetch', async () => Response.json(body))
+    const reply = await refreshOrcaCloudCapabilities(
+      { ...config, capabilitiesEndpoint: 'https://auth.example.test/capabilities' },
+      session
+    )
+    expect(reply.capabilities.refreshedAtSource).toBe('fallback')
+    commitCloudSessionCapabilities(profileId, userDataPath, ticket(), reply)
+    const next = commitCloudSessionRotation(profileId, userDataPath, ticket(), session, {
+      ...exchange,
+      refreshToken: 'replacement',
+      capabilities: reply.capabilities
+    })
+    expect(next?.refreshToken).toBe('replacement')
+    const cloud = ensureActiveOrcaProfile(userDataPath).profile.cloud
+    expect(cloud?.lastAgentCliLock?.mode).toBe('off')
+    expect(agentCliPolicy({ state: 'connected', cloud, capabilities: next?.capabilities })).toBe(
+      'pending'
+    )
+    if (!next) {
+      throw new Error('Rotation failed')
+    }
+    signOutRevokedCloudSession(profileId, userDataPath, next)
+    expect(
+      agentCliPolicy({
+        state: 'reconnect-required',
+        cloud: ensureActiveOrcaProfile(userDataPath).profile.cloud
+      })
+    ).toBe('pending')
+  })
+
   it('keeps newer policy and spent-token replacements when older replies finish last', () => {
     const ticket = () => takeCloudSessionTicket(profileId, userDataPath)
     const rotation = ticket()
@@ -180,7 +229,7 @@ describe('commitExchangedCloudSession', () => {
     const caps = (agentCliUpdateMode: 'off' | 'auto') => ({
       flags: { team_settings: true },
       refreshedAt: 1,
-      receivedAt: Date.now(),
+      receivedAt: 10000,
       refreshedAtSource: 'server' as const,
       teamPolicy: { orgIds: ['o'], agentCliUpdateMode }
     })
