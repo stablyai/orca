@@ -50,6 +50,27 @@ describe('checkAgentCliUpdatesOnOpen', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  it('joins quiet checks on visibility changes and checks again after ten minutes', async () => {
+    vi.setSystemTime(0)
+    const store = createTestStore()
+    store.setState({ settings: createGlobalSettingsFixture({}) })
+    const check = store.getState().checkAgentCliUpdatePrompt
+    const first = Promise.withResolvers<{ updates: AgentCliUpdate[] }>()
+    callRuntimeRpc.mockReturnValueOnce(first.promise).mockResolvedValue({ updates: [stale] })
+    const pending = check()
+    expect(check()).toBe(pending)
+    first.resolve({ updates: [] })
+    await pending
+    vi.setSystemTime(599_999)
+    await check()
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(600_000)
+    await check()
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(2)
+    expect(store.getState().agentCliUpdatePromptPending).toBe(true)
+    expect(store.getState().agentCliUpdates.size).toBe(0)
+  })
+
   it('detects any local release without publishing sidebar or toast offers', async () => {
     const store = createTestStore()
     store.setState({ settings: createGlobalSettingsFixture({}) })

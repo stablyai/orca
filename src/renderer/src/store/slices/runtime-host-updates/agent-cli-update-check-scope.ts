@@ -56,23 +56,31 @@ function canCheckForPrompt(state: AppState): boolean {
 // The first check must never publish offers to the sidebar, status bar or reminder toast.
 export function createAgentCliUpdatePrompt(
   set: StoreApi<AppState>['setState'],
-  get: StoreApi<AppState>['getState']
+  get: StoreApi<AppState>['getState'],
+  interval: number
 ) {
+  let lastRun = -Infinity
+  let inFlight: Promise<void> | undefined
   return {
     agentCliUpdatePromptPending: false,
     dismissAgentCliUpdatePrompt: () => set({ agentCliUpdatePromptPending: false }),
-    checkAgentCliUpdatePrompt: async (): Promise<void> => {
-      if (!canCheckForPrompt(get())) {
-        return
+    checkAgentCliUpdatePrompt: (): Promise<void> => {
+      const now = Date.now()
+      if (!canCheckForPrompt(get()) || inFlight || now - lastRun < interval) {
+        return inFlight ?? Promise.resolve()
       }
-      try {
-        const { updates } = await requestAgentCliUpdates({ kind: 'local' }, AGENT_CLI_UPDATE_AGENTS)
-        if (updates.length && canCheckForPrompt(get())) {
-          set({ agentCliUpdatePromptPending: true })
-        }
-      } catch (error) {
-        console.warn('[agent-cli-update] check failed:', error)
-      }
+      lastRun = now
+      inFlight = requestAgentCliUpdates({ kind: 'local' }, AGENT_CLI_UPDATE_AGENTS)
+        .then(({ updates }) => {
+          if (updates.length && canCheckForPrompt(get())) {
+            set({ agentCliUpdatePromptPending: true })
+          }
+        })
+        .catch((error: unknown) => console.warn('[agent-cli-update] check failed:', error))
+        .finally(() => {
+          inFlight = undefined
+        })
+      return inFlight
     }
   }
 }

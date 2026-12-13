@@ -249,7 +249,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   }
 
   return {
-    ...createAgentCliUpdatePrompt(set, get),
+    ...createAgentCliUpdatePrompt(set, get, CHECK_INTERVAL_MS),
     agentCliUpdates: new Map(),
 
     checkAgentCliUpdates: (target, onFresh) =>
