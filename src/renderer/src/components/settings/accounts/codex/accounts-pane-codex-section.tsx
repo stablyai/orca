@@ -33,7 +33,7 @@ function CodexAccounts({
   intlLocale?: string
 }) {
   const name = 'Codex'
-  const { match } = useAccountFilter(name)
+  const { query, match } = useAccountFilter(name)
   const summary = managedProviderSummary(model, 'codex', t)
   const searchText = (account: AccountsPaneSectionModel['visibleCodexAccounts'][number]) => {
     const plan = getObservedCodexAccountPlan(
@@ -80,7 +80,12 @@ function CodexAccounts({
       count={summary.count}
       current={summary.current}
       limits={summary.limits}
-      matches={showSystem || visibleCodexAccounts.some((account) => match(searchText(account)))}
+      matches={showSystem}
+      matchedCount={
+        query
+          ? visibleCodexAccounts.filter((account) => match(searchText(account))).length
+          : undefined
+      }
       title={
         <span className="flex items-center gap-2">
           <OpenAIIcon size={16} />

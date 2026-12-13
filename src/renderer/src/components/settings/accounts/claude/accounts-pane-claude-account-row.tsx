@@ -172,6 +172,20 @@ export function renderClaudeAccountRow(
     </Button>
   )
 
+  const selectAccount = needsSignIn
+    ? undefined
+    : () => {
+        void runClaudeAccountAction(
+          `select:${account.id}`,
+          () =>
+            selectClaudeProviderAccount(accountOwner, {
+              accountId: account.id,
+              ...accountRuntimeView
+            }),
+          accountRuntimeView
+        )
+      }
+
   return (
     <AccountCard
       key={account.id}
@@ -195,6 +209,7 @@ export function renderClaudeAccountRow(
         )
       }
       orderHandle={orderHandle}
+      stackActions={needsSignIn}
       label={identity}
       selecting={claudeAction === `select:${account.id}`}
       tags={
@@ -235,21 +250,7 @@ export function renderClaudeAccountRow(
           />
         )
       }
-      onSelect={
-        needsSignIn
-          ? undefined
-          : () => {
-              void runClaudeAccountAction(
-                `select:${account.id}`,
-                () =>
-                  selectClaudeProviderAccount(accountOwner, {
-                    accountId: account.id,
-                    ...accountRuntimeView
-                  }),
-                accountRuntimeView
-              )
-            }
-      }
+      onSelect={selectAccount}
       selectDisabled={isBusy}
       actions={
         <>
@@ -269,6 +270,11 @@ export function renderClaudeAccountRow(
             )
           ) : null}
           <AccountRowMoreMenu
+            reapply={
+              isActive && selectAccount
+                ? { disabled: isBusy || isEditing, onSelect: selectAccount }
+                : undefined
+            }
             accountLabel={
               account.displayName || accountRuntimeView.runtime === 'wsl' || organization
                 ? identity

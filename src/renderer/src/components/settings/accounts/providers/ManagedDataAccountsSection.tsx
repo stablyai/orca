@@ -188,12 +188,23 @@ export function ManagedDataAccountsSection({
           </DropdownMenuItem>
         </AddAccountDropdown>
       }
-      current={current}
-      configured={accounts.length > 0}
-      matches={Boolean(
-        showSystem || showSetup || accounts.some((account) => match(accountSearchText(account)))
-      )}
+      current={
+        error && !state ? t('accounts.directory.loadError', 'Could not load accounts') : current
+      }
+      configured={accounts.length > 0 || Boolean(error)}
+      matches={Boolean(showSystem || showSetup)}
+      matchedCount={
+        query ? accounts.filter((account) => match(accountSearchText(account))).length : undefined
+      }
     >
+      {!state && !error && (
+        <p className="py-2 text-settings-detail text-muted-foreground">
+          {t(
+            'accounts.managedData.upgrade',
+            'If accounts do not appear, update or restart the Orca host.'
+          )}
+        </p>
+      )}
       {error && (
         <p role="alert" className="py-2 text-settings-detail text-destructive break-words">
           {error}

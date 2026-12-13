@@ -10386,7 +10386,8 @@
           "bd16d363ed": "Codex Hesapları",
           "4d274a02f0": "OpenCode Go Oturum Çerezi",
           "4d41177f74": "MiniMax Oturum Çerezi",
-          "109431f707": "OpenCode Go Çalışma Alanı Kimliği"
+          "109431f707": "OpenCode Go Çalışma Alanı Kimliği",
+          "340d6f7a85": "Her hesap, Orca içinde kendi yerel giriş bağlamını korur. Hesap kimlik doğrulaması bu cihazda kalır."
         },
         "AdvancedPane": {
           "40b29e0bf3": "Yeniden başlat",
@@ -27911,7 +27912,8 @@
     "search": {
       "noMatches": "“{{value0}}” ile eşleşen hesap yok",
       "clear": "Aramayı temizle",
-      "clearButton": "Temizle"
+      "clearButton": "Temizle",
+      "resultsStatus": "{{value1}} hesaptan {{value0}} tanesi"
     },
     "order": {
       "handle": "{{account}} hesabının sırasını değiştir",
@@ -27949,7 +27951,8 @@
       "unsupportedSignIn": "Kullanım yalnızca Google oturum açmalarında gösterilir",
       "oldAgy": "Bu hesabın kullanımını okumak için agy'yi güncelleyin",
       "notReadInactive": "Bu hesap etkinken güncellenir"
-    }
+    },
+    "remoteScopeAccountsAddHere": "{{value0}} tarafından yönetilen hesaplar gösteriliyor. Yeni hesaplar için oturum orada açılır; işlemi bu cihazın tarayıcısında tamamlarsınız."
   },
   "fileSearch": {
     "failed": "Arama başarısız oldu. Tekrar deneyin.",

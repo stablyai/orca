@@ -9370,7 +9370,8 @@
           "bd16d363ed": "Codex 账户",
           "4d274a02f0": "OpenCode Go 会话 Cookie",
           "4d41177f74": "MiniMax 会话 Cookie",
-          "109431f707": "OpenCode Go 工作区 ID"
+          "109431f707": "OpenCode Go 工作区 ID",
+          "340d6f7a85": "每个账户在 Orca 中都保留自己的本地登录上下文，账户身份验证保留在此设备上"
         },
         "AdvancedPane": {
           "40b29e0bf3": "重新启动",
@@ -27733,7 +27734,8 @@
     "search": {
       "noMatches": "没有与“{{value0}}”匹配的账户",
       "clear": "清除搜索",
-      "clearButton": "清除"
+      "clearButton": "清除",
+      "resultsStatus": "{{value1}} 个账户中的 {{value0}} 个"
     },
     "rowMenu": {
       "moreActions": "更多操作",
@@ -27747,7 +27749,8 @@
       "unsupportedSignIn": "仅 Google 登录会显示用量",
       "oldAgy": "请更新 agy 以读取此账号的用量",
       "notReadInactive": "此账号处于活跃状态时更新"
-    }
+    },
+    "remoteScopeAccountsAddHere": "当前显示由 {{value0}} 管理的账户。新账户将在那里登录，你需要在此设备的浏览器中完成操作"
   },
   "osDocumentOpen": {
     "failed": "无法打开文件"

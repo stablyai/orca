@@ -77,10 +77,12 @@ export function AntigravitySavedAccountCard({
   const renaming = rename?.pendingIds.has(account.id) === true
   const signInAgainLabel = t('accounts.antigravity.signInAgain', 'Sign in again')
   const menuSignInAgain = !expired && signInAgain
+  const current = active && !drifted && !adc && !expired
   const moreMenu =
-    rename || menuSignInAgain || onTogglePause || canRemove ? (
+    current || rename || menuSignInAgain || onTogglePause || canRemove ? (
       <AccountRowMoreMenu
         accountLabel={label}
+        reapply={current ? { disabled: busy || isEditing, onSelect } : undefined}
         t={t}
         rename={
           rename
@@ -111,6 +113,7 @@ export function AntigravitySavedAccountCard({
   return (
     <AccountCard
       orderHandle={orderHandle}
+      stackActions={expired}
       title={
         isEditing && rename ? (
           <AccountNameInlineEdit
@@ -124,7 +127,7 @@ export function AntigravitySavedAccountCard({
           title
         )
       }
-      active={active && !drifted && !adc && !expired}
+      active={current}
       label={label}
       usage={limits && <AccountUsageSummary limits={limits} />}
       info={limits && <AccountUsageDetails limits={limits} />}

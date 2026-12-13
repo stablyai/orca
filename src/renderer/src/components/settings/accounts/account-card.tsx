@@ -1,3 +1,4 @@
+import { AccountRowMoreMenu } from './account-row-more-menu'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '../../ui/badge'
@@ -56,6 +57,7 @@ export function AccountCard({
   info,
   usage,
   actions,
+  stackActions = false,
   onSelect,
   selecting = false,
   selectDisabled = false
@@ -73,6 +75,7 @@ export function AccountCard({
   info?: React.ReactNode
   usage?: React.ReactNode
   actions?: React.ReactNode
+  stackActions?: boolean
   onSelect?: () => void
   selecting?: boolean
   selectDisabled?: boolean
@@ -81,6 +84,11 @@ export function AccountCard({
   const identity = label ?? (typeof title === 'string' ? title : '')
   const currentText = t('accounts.directory.active', 'Active')
   const switchText = t('accounts.directory.switch', 'Switch')
+  const rowActions =
+    actions ??
+    (active && onSelect && !selectDisabled ? (
+      <AccountRowMoreMenu accountLabel={identity} reapply={{ disabled: !!selecting, onSelect }} />
+    ) : null)
   const name = (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
       <span className={cn('min-w-0 text-sm font-medium', renaming && 'opacity-60')}>{title}</span>
@@ -166,8 +174,11 @@ export function AccountCard({
           ) : null}
           <div
             className={cn(
-              'flex max-w-full flex-wrap items-center justify-end gap-2 empty:hidden @max-[460px]:col-start-2',
-              !editing && '@max-[460px]:row-start-1'
+              'flex max-w-full flex-wrap items-center justify-end gap-2 empty:hidden',
+              stackActions
+                ? '@max-[460px]:col-span-2 @max-[460px]:justify-start @max-[250px]:gap-1'
+                : '@max-[460px]:col-start-2',
+              !editing && !stackActions && '@max-[460px]:row-start-1'
             )}
           >
             {active ? (
@@ -201,8 +212,10 @@ export function AccountCard({
                 )}
               </Button>
             ) : null}
-            {actions}
-            {onSelect && !actions ? <span className="size-7 shrink-0" aria-hidden="true" /> : null}
+            {rowActions}
+            {onSelect && !rowActions ? (
+              <span className="size-7 shrink-0" aria-hidden="true" />
+            ) : null}
           </div>
         </div>
       </div>

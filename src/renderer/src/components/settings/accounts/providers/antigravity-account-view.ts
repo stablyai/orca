@@ -1,3 +1,5 @@
+import type { Translate } from '@/i18n/use-translate'
+import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits
@@ -11,6 +13,12 @@ export function agyAccountSearchText(account: AntigravityAccountSummary, fallbac
   return [account.displayName, account.email, account.subject, fallback, 'agy']
     .filter(Boolean)
     .join(' ')
+}
+
+export function usesUnifiedLogin(state: AntigravityAccountState | null): boolean {
+  return Boolean(
+    state?.agyUnifiedLogin && !state.currentAccount && state.chatUsesAgy && !state.chatAgySignedOut
+  )
 }
 
 export function agyAccountView(
@@ -58,4 +66,32 @@ export function agyAccountView(
     }
   }
   return { currentExpiredAt, launchesUse, launchAccount, readings }
+}
+
+export function agyCurrentLabel(
+  state: AntigravityAccountState | null,
+  view: ReturnType<typeof agyAccountView>,
+  listFailed: boolean,
+  t: Translate
+) {
+  if (!state) {
+    return listFailed
+      ? t('accounts.antigravity.loadFailed', "Couldn't load agy accounts")
+      : undefined
+  }
+  if (state.agyAdcAuth) {
+    return t('accounts.antigravity.adcTitle', 'gcloud credentials')
+  }
+  if (usesUnifiedLogin(state)) {
+    return t('accounts.antigravity.signedInUnread', 'agy is signed in')
+  }
+  if (!view.launchesUse && view.currentExpiredAt !== undefined) {
+    return t('accounts.antigravity.expired', 'Expired')
+  }
+  return view.launchAccount
+    ? getOptionalEmailAccountPrimaryLabel(
+        view.launchAccount,
+        t('accounts.antigravity.saved', 'Saved Google account')
+      )
+    : (state.currentAccount?.email ?? undefined)
 }

@@ -9595,7 +9595,8 @@
           "bd16d363ed": "Cuentas de Codex",
           "4d274a02f0": "Cookie de sesión de OpenCode Go",
           "4d41177f74": "Cookie de sesión de MiniMax",
-          "109431f707": "Workspace ID de OpenCode Go"
+          "109431f707": "Workspace ID de OpenCode Go",
+          "340d6f7a85": "Cada cuenta mantiene su propio contexto de inicio de sesión local en Orca. La autenticación de la cuenta permanece en este dispositivo."
         },
         "AdvancedPane": {
           "40b29e0bf3": "Reiniciar",
@@ -27400,7 +27401,8 @@
     "search": {
       "noMatches": "Ninguna cuenta coincide con «{{value0}}»",
       "clear": "Borrar búsqueda",
-      "clearButton": "Borrar"
+      "clearButton": "Borrar",
+      "resultsStatus": "{{value0}} de {{value1}} cuentas"
     },
     "order": {
       "handle": "Reordenar {{account}}",
@@ -27438,7 +27440,8 @@
       "unsupportedSignIn": "El uso solo se muestra para inicios de sesión de Google",
       "oldAgy": "Actualiza agy para leer el uso de esta cuenta",
       "notReadInactive": "Se actualiza cuando esta cuenta está activa"
-    }
+    },
+    "remoteScopeAccountsAddHere": "Mostrando cuentas administradas por {{value0}}. Las cuentas nuevas inician sesión allí; terminas en el navegador de este dispositivo."
   },
   "osDocumentOpen": {
     "failed": "No se pudo abrir el archivo."

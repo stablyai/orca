@@ -24,6 +24,7 @@ export function AccountProvider({
   title,
   current,
   count,
+  matchedCount,
   limits,
   usageOnly = false,
   configured = !usageOnly,
@@ -38,6 +39,7 @@ export function AccountProvider({
   title: ReactNode
   current?: string | null
   count?: number
+  matchedCount?: number
   limits?: ProviderRateLimits | null
   usageOnly?: boolean
   configured?: boolean
@@ -61,7 +63,7 @@ export function AccountProvider({
   const searching = Boolean(query || directory.searchingSettings)
   const open = searching || directory.expanded === id
   const setup = !configured && !limits?.updatedAt
-  const visible = !query || (matches ?? match())
+  const visible = !query || Boolean(matchedCount) || (matches ?? match())
   const listed = !setup || directory.all || open
   const panelId = `${id}-details`
   const summary = usageOnly ? t('accounts.directory.usageOnly', 'Usage only') : current
@@ -73,8 +75,18 @@ export function AccountProvider({
         </span>
         {count !== undefined && (
           <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground tabular-nums">
-            <UsersRound className="size-3" aria-hidden="true" />
-            {count}
+            <UsersRound
+              className={query ? 'size-3 @max-[250px]/providers:hidden' : 'size-3'}
+              aria-hidden="true"
+            />
+            <span aria-hidden={query ? true : undefined}>
+              {query && matchedCount !== undefined ? `${matchedCount}/${count}` : count}
+            </span>
+            <span role="status" aria-atomic="true" className="sr-only">
+              {query && matchedCount !== undefined
+                ? `${name} · ${t('accounts.search.resultsStatus', '{{value0}} of {{value1}} accounts', { value0: matchedCount, value1: count })}`
+                : null}
+            </span>
           </span>
         )}
       </span>

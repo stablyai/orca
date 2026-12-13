@@ -9370,7 +9370,8 @@
           "bd16d363ed": "Codex アカウント",
           "4d274a02f0": "OpenCode Go セッション Cookie",
           "4d41177f74": "MiniMax セッション Cookie",
-          "109431f707": "OpenCode Go ワークスペース ID"
+          "109431f707": "OpenCode Go ワークスペース ID",
+          "340d6f7a85": "各アカウントは、Orca で独自のローカルサインインコンテキストを保持します。アカウント認証はこのデバイスに残ります。"
         },
         "AdvancedPane": {
           "40b29e0bf3": "再起動",
@@ -27709,7 +27710,8 @@
     "search": {
       "noMatches": "「{{value0}}」に一致するアカウントはありません",
       "clear": "検索をクリア",
-      "clearButton": "クリア"
+      "clearButton": "クリア",
+      "resultsStatus": "{{value1}} 件中 {{value0}} 件のアカウント"
     },
     "order": {
       "handle": "{{account}} の順序を変更",
@@ -27747,7 +27749,8 @@
       "unsupportedSignIn": "使用量は Google サインインの場合のみ表示されます",
       "oldAgy": "このアカウントの使用量を読み取るには agy を更新してください",
       "notReadInactive": "このアカウントがアクティブなときに更新されます"
-    }
+    },
+    "remoteScopeAccountsAddHere": "{{value0}} によって管理されているアカウントを表示しています。新規アカウントはそこにサインインします。このデバイスのブラウザで完了します。"
   },
   "osDocumentOpen": {
     "failed": "ファイルを開けませんでした。"

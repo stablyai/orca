@@ -163,6 +163,21 @@ export function renderCodexAccountRow(
       getProviderAccountRuntime(account)
     )
 
+  const selectAccount =
+    rowNeedsSignIn && observedReading?.usageMetadata?.failureKind !== 'stale-token'
+      ? undefined
+      : () => {
+          void runCodexAccountAction(
+            `select:${account.id}`,
+            () =>
+              selectCodexProviderAccount(accountOwner, {
+                accountId: account.id,
+                ...accountRuntimeView
+              }),
+            accountRuntimeView
+          )
+        }
+
   return (
     <AccountCard
       key={account.id}
@@ -183,6 +198,7 @@ export function renderCodexAccountRow(
         )
       }
       orderHandle={orderHandle}
+      stackActions={rowNeedsSignIn}
       label={identity}
       selecting={codexAction === `select:${account.id}`}
       tags={
@@ -222,21 +238,7 @@ export function renderCodexAccountRow(
           />
         )
       }
-      onSelect={
-        rowNeedsSignIn
-          ? undefined
-          : () => {
-              void runCodexAccountAction(
-                `select:${account.id}`,
-                () =>
-                  selectCodexProviderAccount(accountOwner, {
-                    accountId: account.id,
-                    ...accountRuntimeView
-                  }),
-                accountRuntimeView
-              )
-            }
-      }
+      onSelect={selectAccount}
       selectDisabled={isBusy}
       actions={
         <>
@@ -252,11 +254,20 @@ export function renderCodexAccountRow(
                 void reauthenticate()
               }}
             >
-              {isReauthing ? <LoadingSpinner className="size-3.5" /> : <LogIn />}
+              {isReauthing ? (
+                <LoadingSpinner className="size-3.5" />
+              ) : (
+                <LogIn className="@max-[250px]:hidden" />
+              )}
               {signInAgainLabel}
             </Button>
           ) : null}
           <AccountRowMoreMenu
+            reapply={
+              isActive && selectAccount
+                ? { disabled: isBusy || isEditing, onSelect: selectAccount }
+                : undefined
+            }
             accountLabel={
               account.displayName || accountRuntimeView.runtime === 'wsl' || accountDetail
                 ? identity

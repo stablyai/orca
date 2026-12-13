@@ -9370,7 +9370,8 @@
           "bd16d363ed": "Codex 계정",
           "4d274a02f0": "OpenCode Go 세션 쿠키",
           "4d41177f74": "MiniMax 세션 쿠키",
-          "109431f707": "OpenCode Go 워크스페이스 ID"
+          "109431f707": "OpenCode Go 워크스페이스 ID",
+          "340d6f7a85": "각 계정은 Orca에서 자체 로컬 로그인 컨텍스트를 유지합니다. 계정 인증은 이 기기에 유지됩니다."
         },
         "AdvancedPane": {
           "40b29e0bf3": "다시 시작",
@@ -27709,7 +27710,8 @@
     "search": {
       "noMatches": "“{{value0}}”과(와) 일치하는 계정 없음",
       "clear": "검색 지우기",
-      "clearButton": "지우기"
+      "clearButton": "지우기",
+      "resultsStatus": "계정 {{value1}}개 중 {{value0}}개"
     },
     "order": {
       "handle": "{{account}} 순서 바꾸기",
@@ -27747,7 +27749,8 @@
       "unsupportedSignIn": "사용량은 Google 로그인에서만 표시됩니다",
       "oldAgy": "이 계정의 사용량을 읽으려면 agy를 업데이트하세요",
       "notReadInactive": "이 계정이 활성화되면 업데이트됩니다"
-    }
+    },
+    "remoteScopeAccountsAddHere": "{{value0}}에서 관리하는 계정을 표시합니다. 거기에 새 계정이 로그인됩니다. 이 기기의 브라우저에서 완료합니다."
   },
   "osDocumentOpen": {
     "failed": "파일을 열지 못했습니다."

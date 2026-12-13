@@ -1,7 +1,7 @@
 import { AlertCircle, LogIn, RefreshCw, Save, UserPlus } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { agyAccountSearchText, agyAccountView } from './antigravity-account-view'
+import { agyAccountSearchText, agyAccountView, usesUnifiedLogin } from './antigravity-account-view'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '../../../ui/button'
@@ -67,17 +67,18 @@ export function AntigravityAgyAccountRows({
     t('accounts.antigravity.expiredOn', 'Expired {{date}}', {
       date: new Date(at).toLocaleDateString(locale)
     })
-  const signInAgainButton = signIn ? (
-    <Button
-      size="xs"
-      variant="outline"
-      disabled={busy || signIn.signInDisabled}
-      onClick={signIn.addAccount}
-    >
-      <LogIn />
-      {t('accounts.antigravity.signInAgain', 'Sign in again')}
-    </Button>
-  ) : null
+  const signInAgainButton =
+    signIn && !adc ? (
+      <Button
+        size="xs"
+        variant="outline"
+        disabled={busy || signIn.signInDisabled}
+        onClick={signIn.addAccount}
+      >
+        <LogIn />
+        {t('accounts.antigravity.signInAgain', 'Sign in again')}
+      </Button>
+    ) : null
   const saveCurrent = (
     <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => run('AddCurrent')}>
       <Save />
@@ -104,7 +105,10 @@ export function AntigravityAgyAccountRows({
   const changedNote = <span className="text-status-warning-text">{changedText}</span>
   // An expired login already offers Sign in again on its row.
   const addsAccount =
-    Boolean(state?.currentAccount) && !signingIn && (currentExpiredAt === undefined || !signIn)
+    !adc &&
+    Boolean(state?.currentAccount) &&
+    !signingIn &&
+    (currentExpiredAt === undefined || !signIn)
   // An error about the current login shows on its card when there is one, else above the cards.
   const currentCard = Boolean(
     showCurrent &&
@@ -172,15 +176,7 @@ export function AntigravityAgyAccountRows({
     )
   }
   // A running sign-in takes the current login's place; its panel sits under the header.
-  if (
-    showCurrent &&
-    !signingIn &&
-    state &&
-    !state.currentAccount &&
-    state.agyUnifiedLogin &&
-    state.chatUsesAgy &&
-    !state.chatAgySignedOut
-  ) {
+  if (showCurrent && !signingIn && usesUnifiedLogin(state)) {
     cards.push(
       <AntigravityAgySignedInCard
         key="current"
@@ -188,7 +184,7 @@ export function AntigravityAgyAccountRows({
         note={changed ? changedNote : null}
       />
     )
-  } else if (showCurrent && !signingIn && state && !state.currentAccount) {
+  } else if (showCurrent && !adc && !signingIn && state && !state.currentAccount) {
     cards.push(
       <AccountCard
         key="signed-out"
@@ -335,7 +331,9 @@ export function AntigravityAgyAccountRows({
               busy={busy}
               rename={rename}
               signInAgain={
-                signIn && { disabled: signIn.signInDisabled, onClick: signIn.addAccount }
+                !adc && !usesUnifiedLogin(state) && signIn
+                  ? { disabled: signIn.signInDisabled, onClick: signIn.addAccount }
+                  : undefined
               }
               savedAccountFallback={savedAccountFallback}
               t={t}

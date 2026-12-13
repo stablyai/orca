@@ -21,7 +21,6 @@ import type {
   AntigravityAccountUsage,
   ProviderRateLimits
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AntigravityAccountSummary,
@@ -47,7 +46,12 @@ import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-accou
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
-import { agyAccountSearchText, agyAccountView } from './antigravity-account-view'
+import {
+  agyAccountSearchText,
+  agyAccountView,
+  agyCurrentLabel,
+  usesUnifiedLogin
+} from './antigravity-account-view'
 import {
   AntigravityAgyAccountRows,
   type AntigravityAccountAction,
@@ -277,18 +281,11 @@ export function AntigravityAccountsSection({
   const fallback = t('accounts.antigravity.saved', 'Saved Google account')
   const showSetup = !query || match('agy')
   const showCurrent = showSetup || Boolean(unsaved && match(login.email, login.subject))
-  const matches =
-    showCurrent || state?.accounts.some((account) => match(agyAccountSearchText(account, fallback)))
+  const unified = usesUnifiedLogin(state)
   const expired = !view.launchesUse && view.currentExpiredAt !== undefined
   const launch = view.launchAccount
-  const current = state?.agyAdcAuth
-    ? t('accounts.antigravity.adcTitle', 'gcloud credentials')
-    : expired
-      ? t('accounts.antigravity.expired', 'Expired')
-      : launch
-        ? getOptionalEmailAccountPrimaryLabel(launch, fallback)
-        : (login?.email ?? undefined)
-  const count = state ? state.accounts.length + (unsaved ? 1 : 0) : undefined
+  const current = agyCurrentLabel(state, view, Boolean(listError), t)
+  const count = state?.accounts.length
 
   return (
     <AccountProvider
@@ -330,9 +327,17 @@ export function AntigravityAccountsSection({
         </AddAccountDropdown>
       }
       current={current}
-      configured={Boolean(count || login || state?.agyAdcAuth || signIn.signingIn)}
+      configured={Boolean(
+        count || login || unified || listError || state?.agyAdcAuth || signIn.signingIn
+      )}
       limits={launch && !expired && !state?.agyAdcAuth ? view.readings.get(launch.id) : undefined}
-      matches={Boolean(matches)}
+      matches={showCurrent}
+      matchedCount={
+        query
+          ? state?.accounts.filter((account) => match(agyAccountSearchText(account, fallback)))
+              .length
+          : undefined
+      }
       description={showSetup && description}
       action={
         showSetup && (

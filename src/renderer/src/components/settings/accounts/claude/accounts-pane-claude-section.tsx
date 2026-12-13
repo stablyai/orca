@@ -40,7 +40,7 @@ function ClaudeAccounts({
   intlLocale?: string
 }) {
   const name = 'Claude'
-  const { match } = useAccountFilter(name)
+  const { query, match } = useAccountFilter(name)
   const summary = managedProviderSummary(model, 'claude', t)
   const searchText = (account: AccountsPaneSectionModel['visibleClaudeAccounts'][number]) => {
     const runtimeView = getProviderAccountRuntime(account)
@@ -105,7 +105,12 @@ function ClaudeAccounts({
       count={summary.count}
       current={summary.current}
       limits={summary.limits}
-      matches={showSystem || visibleClaudeAccounts.some((account) => match(searchText(account)))}
+      matches={showSystem}
+      matchedCount={
+        query
+          ? visibleClaudeAccounts.filter((account) => match(searchText(account))).length
+          : undefined
+      }
       title={
         <span className="flex items-center gap-2">
           <ClaudeIcon size={16} />

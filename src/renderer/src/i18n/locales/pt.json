@@ -7216,7 +7216,8 @@
           "bd16d363ed": "Contas do Codex",
           "4d274a02f0": "Cookie de Sessão do OpenCode Go",
           "4d41177f74": "Cookie de Sessão do MiniMax",
-          "109431f707": "ID do Espaço de Trabalho do OpenCode Go"
+          "109431f707": "ID do Espaço de Trabalho do OpenCode Go",
+          "340d6f7a85": "Cada conta mantém seu próprio contexto de login local no Orca. A autenticação da conta permanece neste dispositivo."
         },
         "appearance": {
           "search": {
@@ -28424,7 +28425,8 @@
     "search": {
       "noMatches": "Nenhuma conta corresponde a “{{value0}}”",
       "clear": "Limpar busca",
-      "clearButton": "Limpar"
+      "clearButton": "Limpar",
+      "resultsStatus": "{{value0}} de {{value1}} contas"
     },
     "order": {
       "handle": "Reordenar {{account}}",
@@ -28462,7 +28464,8 @@
       "unsupportedSignIn": "O uso aparece apenas para logins do Google",
       "oldAgy": "Atualize o agy para ler o uso desta conta",
       "notReadInactive": "Atualiza quando esta conta está ativa"
-    }
+    },
+    "remoteScopeAccountsAddHere": "Mostrando contas gerenciadas por {{value0}}. Novas contas são conectadas lá; você conclui no navegador deste dispositivo."
   },
   "fileSearch": {
     "failed": "A busca falhou. Tente novamente.",

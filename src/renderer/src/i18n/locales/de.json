@@ -10380,7 +10380,8 @@
           "bd16d363ed": "Codex-Konten",
           "4d274a02f0": "Sitzungs-Cookie für OpenCode Go",
           "4d41177f74": "MiniMax-Sitzungs-Cookie",
-          "109431f707": "Arbeitsbereichs-ID für OpenCode Go"
+          "109431f707": "Arbeitsbereichs-ID für OpenCode Go",
+          "340d6f7a85": "Jedes Konto behält seinen eigenen lokalen Anmeldekontext in Orca. Die Authentifizierungsdaten des Kontos bleiben auf diesem Gerät."
         },
         "AdvancedPane": {
           "40b29e0bf3": "Neu starten",
@@ -27908,7 +27909,8 @@
     "search": {
       "noMatches": "Keine Konten entsprechen „{{value0}}“",
       "clear": "Suche leeren",
-      "clearButton": "Leeren"
+      "clearButton": "Leeren",
+      "resultsStatus": "{{value0}} von {{value1}} Konten"
     },
     "order": {
       "handle": "{{account}} neu anordnen",
@@ -27946,7 +27948,8 @@
       "unsupportedSignIn": "Nutzung wird nur für Google-Anmeldungen angezeigt",
       "oldAgy": "Aktualisiere agy, um die Nutzung dieses Kontos zu lesen",
       "notReadInactive": "Wird aktualisiert, wenn dieses Konto aktiv ist"
-    }
+    },
+    "remoteScopeAccountsAddHere": "Angezeigt werden Konten, die von {{value0}} verwaltet werden. Neue Konten werden dort angemeldet; der Abschluss erfolgt im Browser dieses Geräts."
   },
   "fileSearch": {
     "failed": "Suche fehlgeschlagen. Erneut versuchen.",

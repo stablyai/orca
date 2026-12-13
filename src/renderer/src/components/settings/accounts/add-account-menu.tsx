@@ -28,8 +28,8 @@ export function AddAccountMenu({
   const t = useTranslate()
   const { accountOwner, accountRuntime, runClaudeAccountAction, runCodexAccountAction } = model
   const target = { runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }
-  const pending =
-    model.codexAction === 'adding' ? 'codex' : model.claudeAction === 'adding' ? 'claude' : null
+  const action = provider === 'codex' ? model.codexAction : model.claudeAction
+  const pending = action === 'adding'
   const unavailable = model.wslCapabilitiesLoading || model.accountRuntimeUnavailable
   const addClaude = (copyLink: boolean) => {
     reveal('accounts-claude')
@@ -51,15 +51,15 @@ export function AddAccountMenu({
       )
     )
   }
-  if (pending === provider && !accountAdditionShownInPrompt(pending, accountOwner)) {
+  if (pending && !accountAdditionShownInPrompt(provider, accountOwner)) {
     return (
       <AccountRowActionButton
         className="size-8"
         icon={<X />}
         label={t('auto.components.settings.AccountsPane.dbb9626ed1', 'Cancel')}
         onClick={() =>
-          void cancelAccountAddition(pending, () =>
-            pending === 'codex'
+          void cancelAccountAddition(provider, () =>
+            provider === 'codex'
               ? window.api.codexAccounts.cancelPendingLogin()
               : window.api.claudeAccounts.cancelPendingLogin()
           )
@@ -77,15 +77,29 @@ export function AddAccountMenu({
       : t('accounts.directory.noWsl', 'WSL is unavailable on this host.')
     : pending
       ? t('accounts.directory.pending', 'Finish or cancel the current sign-in first.')
-      : (provider === 'codex' ? model.codexAction : model.claudeAction) !== 'idle'
+      : action !== 'idle'
         ? t('accounts.directory.busy', 'Wait for the account update to finish.')
         : undefined
   return (
     <AddAccountDropdown
       provider={getAgentLabel(provider)}
       disabledReason={disabledReason}
-      pending={pending === provider}
+      pending={pending}
     >
+      {(accountOwner.kind === 'environment' || provider === 'codex') && (
+        <p className="w-64 max-w-full px-2 py-1.5 text-xs text-muted-foreground">
+          {accountOwner.kind === 'environment'
+            ? t(
+                'accounts.remoteScopeAccountsAddHere',
+                'Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser.',
+                { value0: model.accountRuntimeSentenceLabel }
+              )
+            : t(
+                'auto.components.settings.AccountsPane.340d6f7a85',
+                'Each account keeps its own local sign-in context in Orca. Account auth stays on this device.'
+              )}
+        </p>
+      )}
       {provider === 'codex' ? (
         <DropdownMenuItem onSelect={addCodex}>
           {t('accounts.directory.signInCodex', 'Sign in with Codex')}

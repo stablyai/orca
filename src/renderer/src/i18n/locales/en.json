@@ -10435,7 +10435,8 @@
           "bd16d363ed": "Codex accounts",
           "4d274a02f0": "OpenCode Go session cookie",
           "4d41177f74": "MiniMax session cookie",
-          "109431f707": "OpenCode Go workspace id"
+          "109431f707": "OpenCode Go workspace id",
+          "340d6f7a85": "Each account keeps its own local sign-in context in Orca. Account auth stays on this device."
         },
         "AdvancedPane": {
           "40b29e0bf3": "Restart",
@@ -27737,7 +27738,9 @@
       "noWsl": "WSL is unavailable on this host.",
       "pending": "Finish or cancel the current sign-in first.",
       "busy": "Wait for the account update to finish.",
-      "signInCodex": "Sign in with Codex"
+      "signInCodex": "Sign in with Codex",
+      "reapply": "Reapply account",
+      "loadError": "Could not load accounts"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
@@ -28046,7 +28049,8 @@
     "search": {
       "noMatches": "No accounts match “{{value0}}”",
       "clear": "Clear search",
-      "clearButton": "Clear"
+      "clearButton": "Clear",
+      "resultsStatus": "{{value0}} of {{value1}} accounts"
     },
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
@@ -28068,7 +28072,8 @@
       "unsupportedSignIn": "Usage shows only for Google sign-ins",
       "oldAgy": "Update agy to read this account's usage",
       "notReadInactive": "Updates when this account is active"
-    }
+    },
+    "remoteScopeAccountsAddHere": "Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser."
   },
   "fileSearch": {
     "failed": "Search failed. Try again.",

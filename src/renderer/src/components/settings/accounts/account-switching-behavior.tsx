@@ -1,3 +1,8 @@
+import { useState } from 'react'
+import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
+import { getCodexAccountDisplayDetail } from '../../../../../shared/agent-accounts/codex-account-display-label'
+import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
+import { joinAccountDetails } from './scope/accounts-pane-runtime'
 import { SlidersHorizontal } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { getProviderAccountRuntime } from '../../provider-accounts/provider-account-visibility'
@@ -68,22 +73,40 @@ export function ProviderSettings({
   const claude = provider === 'claude' && !isRemoteAccountScope
   const agy =
     provider === 'antigravity' && !isRemoteAccountScope && accountRuntime.runtime === 'host'
-  const rows = (
-    provider === 'codex'
-      ? model.visibleCodexAccounts
-      : provider === 'claude'
-        ? model.visibleClaudeAccounts
-        : []
-  ).filter((account) => getProviderAccountRuntime(account).runtime === 'host')
+  const [target, setTarget] = useState<'dialog' | 'terminals' | 'polling' | null>(null)
+  const terminals = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('terminals'))
+  const polling = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('polling'))
+  const rows =
+    !target || !pausedAccounts
+      ? []
+      : (provider === 'codex'
+          ? model.visibleCodexAccounts.map((account) => ({
+              account,
+              detail: getCodexAccountDisplayDetail(account, model.visibleCodexAccounts)
+            }))
+          : provider === 'claude'
+            ? model.visibleClaudeAccounts.map((account) => ({
+                account,
+                detail: getClaudeAccountOrganizationLabel(account, t)
+              }))
+            : []
+        ).filter(({ account }) => getProviderAccountRuntime(account).runtime === 'host')
   const label = t('accounts.directory.settings', '{{provider}} settings', {
     provider: getAgentLabel(provider)
   })
-  const auto = pausedAccounts && rows.length > 0
-  if (!claude && !agy && !auto && provider !== 'codex') {
+  const remoteClaudeInclusion =
+    provider === 'claude' &&
+    pausedAccounts &&
+    model.visibleClaudeAccounts.some(
+      (account) => getProviderAccountRuntime(account).runtime === 'host'
+    )
+  if (!claude && !agy && !remoteClaudeInclusion && provider !== 'codex') {
     return null
   }
   return (
-    <Dialog>
+    <Dialog open={target !== null} onOpenChange={(open) => setTarget(open ? 'dialog' : null)}>
+      {(claude || agy) && <span hidden id={`accounts-${provider}-terminals`} ref={terminals} />}
+      {claude && <span hidden id="accounts-claude-polling" ref={polling} />}
       <Tooltip>
         <TooltipTrigger asChild>
           <DialogTrigger asChild>
@@ -96,7 +119,24 @@ export function ProviderSettings({
           {label}
         </TooltipContent>
       </Tooltip>
-      <DialogContent scrollable className="sm:max-w-xl">
+      <DialogContent
+        scrollable
+        className="sm:max-w-xl"
+        onOpenAutoFocus={(event) => {
+          if (target !== 'polling' && target !== 'terminals') {
+            return
+          }
+          const control =
+            event.currentTarget instanceof HTMLElement &&
+            event.currentTarget.querySelector<HTMLElement>(
+              target === 'polling' ? '#claude-oauth-usage' : '[role="combobox"]'
+            )
+          if (control) {
+            event.preventDefault()
+            control.focus()
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{label}</DialogTitle>
           <DialogDescription>{accountRuntime.label}</DialogDescription>
@@ -133,27 +173,37 @@ export function ProviderSettings({
               }
             />
           )}
-          {auto && pausedAccounts && provider !== 'antigravity' && (
+          {rows.length > 0 && pausedAccounts && provider !== 'antigravity' && (
             <div className="space-y-3 py-3">
               <h3 className="text-sm font-medium">
                 {t('accounts.directory.include', 'Include in automatic switching')}
               </h3>
-              {rows.map((account) => (
-                <label className="flex items-center justify-between gap-3 text-sm" key={account.id}>
-                  <span className="min-w-0 [overflow-wrap:anywhere]">
-                    {getManagedAccountPrimaryLabel(account)}
-                    {account.email && account.email !== getManagedAccountPrimaryLabel(account) && (
-                      <span className="block text-settings-detail text-muted-foreground">
-                        {account.email}
-                      </span>
-                    )}
-                  </span>
-                  <Switch
-                    checked={!pausedAccounts.isPaused(provider, account.id)}
-                    onCheckedChange={() => pausedAccounts.toggle(provider, account.id)}
-                  />
-                </label>
-              ))}
+              {rows.map(({ account, detail }) => {
+                const primary = getManagedAccountPrimaryLabel(account)
+                const secondary = joinAccountDetails([
+                  account.email !== primary ? account.email : null,
+                  detail
+                ])
+                return (
+                  <label
+                    className="flex items-center justify-between gap-3 text-sm"
+                    key={account.id}
+                  >
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      {primary}
+                      {secondary && (
+                        <span className="block text-settings-detail text-muted-foreground">
+                          {secondary}
+                        </span>
+                      )}
+                    </span>
+                    <Switch
+                      checked={!pausedAccounts.isPaused(provider, account.id)}
+                      onCheckedChange={() => pausedAccounts.toggle(provider, account.id)}
+                    />
+                  </label>
+                )
+              })}
             </div>
           )}
         </div>

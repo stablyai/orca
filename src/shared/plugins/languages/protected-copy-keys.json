@@ -1,5 +1,6 @@
 {
   "keys": [
+    "accounts.directory.loadError",
     "accounts.managedData.add",
     "accounts.managedData.cancel",
     "accounts.managedData.copied",

@@ -10421,7 +10421,8 @@
           "bd16d363ed": "Codex 帳戶",
           "4d274a02f0": "OpenCode Go 工作階段 Cookie",
           "4d41177f74": "MiniMax 工作階段 Cookie",
-          "109431f707": "OpenCode Go 工作區 ID"
+          "109431f707": "OpenCode Go 工作區 ID",
+          "340d6f7a85": "每個帳戶在 Orca 中都保留自己的本機登入上下文。帳戶身分驗證資訊保留在此裝置上。"
         },
         "AdvancedPane": {
           "40b29e0bf3": "重新啟動",
@@ -27965,7 +27966,8 @@
     "search": {
       "noMatches": "沒有符合「{{value0}}」的帳戶",
       "clear": "清除搜尋",
-      "clearButton": "清除"
+      "clearButton": "清除",
+      "resultsStatus": "{{value1}} 個帳戶中的 {{value0}} 個"
     },
     "order": {
       "handle": "調整 {{account}} 的順序",
@@ -28003,7 +28005,8 @@
       "unsupportedSignIn": "僅 Google 登入會顯示用量",
       "oldAgy": "請更新 agy 以讀取此帳號的用量",
       "notReadInactive": "此帳號處於使用中狀態時更新"
-    }
+    },
+    "remoteScopeAccountsAddHere": "目前顯示由 {{value0}} 管理的帳戶。新帳戶會在該處登入；請在此裝置的瀏覽器中完成登入。"
   },
   "fileSearch": {
     "failed": "搜尋失敗。再試一次。",

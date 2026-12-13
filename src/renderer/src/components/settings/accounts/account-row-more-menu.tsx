@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Link, LogIn, MoreHorizontal, Pause, Pencil, Play, Trash2 } from 'lucide-react'
+import { Link, LogIn, MoreHorizontal, RotateCw, Pause, Pencil, Play, Trash2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
@@ -15,6 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 
 export function AccountRowMoreMenu({
   accountLabel,
+  reapply,
   rename,
   signInAgain,
   copySignInLink,
@@ -23,6 +24,7 @@ export function AccountRowMoreMenu({
   t = translate
 }: {
   accountLabel: string
+  reapply?: { disabled: boolean; onSelect: () => void }
   rename?: {
     disabled: boolean
     pending: boolean
@@ -54,11 +56,12 @@ export function AccountRowMoreMenu({
   // Prevent Radix from restoring focus to the trigger after Rename focuses the inline field.
   const openingRenameRef = useRef(false)
 
-  if (!rename && !signInAgain && !copySignInLink && !pause && !remove) {
+  if (!reapply && !rename && !signInAgain && !copySignInLink && !pause && !remove) {
     return null
   }
 
   const allDisabled =
+    (!reapply || reapply.disabled) &&
     (!rename || rename.disabled || rename.pending) &&
     (!signInAgain || signInAgain.disabled || signInAgain.pending) &&
     (!copySignInLink || copySignInLink.disabled) &&
@@ -76,7 +79,7 @@ export function AccountRowMoreMenu({
         setOpen(nextOpen)
       }}
     >
-      <Tooltip open={open ? false : undefined}>
+      <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
@@ -93,9 +96,11 @@ export function AccountRowMoreMenu({
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={4}>
-          {t('accounts.rowMenu.moreActions', 'More actions')}
-        </TooltipContent>
+        {!open && (
+          <TooltipContent side="top" sideOffset={4}>
+            {t('accounts.rowMenu.moreActions', 'More actions')}
+          </TooltipContent>
+        )}
       </Tooltip>
       <DropdownMenuContent
         align="end"
@@ -108,6 +113,12 @@ export function AccountRowMoreMenu({
           event.preventDefault()
         }}
       >
+        {reapply && (
+          <DropdownMenuItem disabled={reapply.disabled} onSelect={reapply.onSelect}>
+            <RotateCw />
+            {t('accounts.directory.reapply', 'Reapply account')}
+          </DropdownMenuItem>
+        )}
         {rename ? (
           <DropdownMenuItem
             disabled={rename.disabled || rename.pending}
@@ -147,7 +158,7 @@ export function AccountRowMoreMenu({
               : t('accounts.pause.pause', 'Pause account from auto switching')}
           </DropdownMenuItem>
         ) : null}
-        {(rename || signInAgain || copySignInLink || pause) && remove ? (
+        {(reapply || rename || signInAgain || copySignInLink || pause) && remove ? (
           <DropdownMenuSeparator />
         ) : null}
         {remove ? (
