@@ -188,7 +188,7 @@ function ItemLinkSurface({
 }
 
 const previousApiDescriptor = Object.getOwnPropertyDescriptor(window, 'api')
-let windowOpenSpy: ReturnType<typeof vi.spyOn> | null = null
+let windowOpenSpy: { mockRestore: () => void } | null = null
 
 beforeEach(() => {
   vi.clearAllMocks()
