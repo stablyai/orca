@@ -92,10 +92,10 @@ export class RemoteBrowserStreamLifecycle {
         if (!ensured || cancelled || !tokens.isCurrent(operationToken)) {
           return
         }
-        const { pageId, tab: initialTab } = ensured
+        const { pageId } = ensured
         const pageToken = { ...operationToken, remotePageId: pageId }
-        if (initialTab) {
-          this.session.captureTabInfoAdmission(pageToken).apply(initialTab)
+        if (ensured.tab) {
+          ensured.tabAdmission.apply(ensured.tab)
         } else {
           let readFailed = false
           await this.session.refreshTabInfo(pageToken, {

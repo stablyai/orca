@@ -27,8 +27,20 @@ import {
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useTranslate } from '@/i18n/use-translate'
 import { JiraConnectCredentialGuide } from './jira-connect-credential-guide'
+import type { JiraConnectArgs } from '../../../../../shared/jira/jira-types'
+import type { JiraConnectResult } from '@/runtime/jira/runtime-jira-client'
+import { appStoreActions } from '@/store/actions'
+
+/** An explicitly picked host that takes the credentials, in place of the default host. */
+export type JiraConnectDialogHost = {
+  label: string
+  remote: boolean
+  supportsScopedTokens: boolean
+  connect: (args: JiraConnectArgs) => Promise<JiraConnectResult>
+}
 
 type JiraConnectDialogProps = {
+  host?: JiraConnectDialogHost
   open: boolean
   onOpenChange: (open: boolean) => void
   onConnected?: () => void
@@ -42,6 +54,7 @@ type JiraInstanceType = 'cloud' | 'server'
 type ServerAuthMethod = 'pat' | 'basic'
 
 export function JiraConnectDialog({
+  host,
   open,
   onOpenChange,
   onConnected,
@@ -49,15 +62,16 @@ export function JiraConnectDialog({
   contentClassName
 }: JiraConnectDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const connectJira = useAppStore((s) => s.connectJira)
+  const connectJira = appStoreActions.connectJira
   const settings = useAppStore((s) => s.settings)
   const hostSupportsScopedTokens = useAppStore((s) => s.jiraStatus?.supportsScopedTokens === true)
   const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
   const providerRuntimeContextKey = getProviderRuntimeContextKey(settings)
   const remoteRuntime = isEnvironmentRuntimeContextKey(providerRuntimeContextKey)
-  const supportsScopedTokens =
-    !remoteRuntime ||
-    (jiraStatusContextKey === providerRuntimeContextKey && hostSupportsScopedTokens)
+  const supportsScopedTokens = host
+    ? host.supportsScopedTokens
+    : !remoteRuntime ||
+      (jiraStatusContextKey === providerRuntimeContextKey && hostSupportsScopedTokens)
   const mountedRef = useMountedRef()
   const siteUrlId = useId()
   const emailId = useId()
@@ -97,7 +111,11 @@ export function JiraConnectDialog({
     (!requiresIdentity || Boolean(email.trim())) &&
     Boolean(apiToken.trim()) &&
     connectState !== 'connecting'
-  const credentialStorageCopy = jiraCredentialStorageCopy(remoteRuntime, t)
+  const credentialStorageCopy = host?.remote
+    ? t('taskProviders.jira.hostTokenStorage', 'This token is stored on {{host}}.', {
+        host: host.label
+      })
+    : jiraCredentialStorageCopy(!host && remoteRuntime, t)
 
   const clearErrorOnEdit = (): void => {
     if (connectState === 'error') {
@@ -138,13 +156,14 @@ export function JiraConnectDialog({
     setConnectState('connecting')
     setConnectError(null)
     try {
-      const result = await connectJira({
+      const args: JiraConnectArgs = {
         siteUrl: trimmedSite,
         // PAT auth must not inherit a stale identity used to key or label the stored site.
         email: needsIdentity ? trimmedEmail : '',
         apiToken: trimmedToken,
         authType: instanceType
-      })
+      }
+      const result = await (host ? host.connect(args) : connectJira(args))
       if (!mountedRef.current) {
         return
       }

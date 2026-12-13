@@ -4,6 +4,11 @@ import type { Mode2031ReplyScanState } from '../../../../shared/terminal/protoco
 
 export type PendingPtyData = {
   data: string
+  /** When chunks are present, data is empty and totalChars counts the remaining output. */
+  chunks?: string[]
+  headIndex?: number
+  headOffset?: number
+  totalChars?: number
   startSeq?: number
   rawLength?: number
   transformed?: true

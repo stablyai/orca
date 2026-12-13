@@ -16,6 +16,8 @@ type ByBot<T> = Readonly<Record<string, T>>
 export type BotHostPerBotRead<T> = {
   /** The bot's value; undefined when none, or from a host without the method. */
   useValue: (bot: BotRef | null) => T | undefined
+  /** Every host's values, by host then bot id. */
+  useAll: () => ReadonlyMap<ExecutionHostId, ByBot<T>>
   /** Outside React and never reading: the bot's value only while it is current, else undefined. */
   peek: (bot: BotRef) => { value: T | undefined } | undefined
   /** Reads the host's values again now. */
@@ -169,6 +171,7 @@ export function createBotHostPerBotRead<T, Answer>(args: {
       const all = useSyncExternalStore(subscribe, snapshot, snapshot)
       return bot ? all.get(bot.hostId)?.[bot.id] : undefined
     },
+    useAll: () => useSyncExternalStore(subscribe, snapshot, snapshot),
     peek: (bot) => {
       const values = byHost.get(bot.hostId)
       // Current means answered, heard since (someone listens), not failed since, and no notice

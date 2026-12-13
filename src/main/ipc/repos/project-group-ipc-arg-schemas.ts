@@ -70,10 +70,100 @@ const LocalWindowsRuntimePreferenceIpcArgs = lazyZodSchema(() =>
   ])
 )
 
+const ProjectMemberIpcArgs = lazyZodSchema(() =>
+  z.object({
+    id: z.string().min(1),
+    displayName: z.string().min(1),
+    kind: z.enum(['git', 'folder']),
+    repoId: z.string().min(1).optional(),
+    sourcePath: z.string().min(1).optional(),
+    sourceHostId: IpcExecutionHostId.optional(),
+    gitRemoteIdentity: z
+      .object({
+        canonicalKey: z.string().min(1),
+        remoteName: z.string().min(1),
+        remoteUrl: z.string().min(1)
+      })
+      .optional(),
+    defaultRemote: z.string().trim().min(1).max(256).optional(),
+    defaultBaseBranch: z.string().trim().min(1).max(256).optional(),
+    relativePath: z.string().min(1).optional(),
+    description: z.string().optional()
+  })
+)
+
+const ProjectSecretDeclarationIpcArgs = lazyZodSchema(() =>
+  z.object({
+    name: z.string().min(1),
+    description: z.string().optional(),
+    required: z.boolean().optional(),
+    stage: z.enum(['build', 'runtime', 'both']).optional()
+  })
+)
+
+const ProjectSecretConnectorsIpcArgs = lazyZodSchema(() =>
+  z.object({
+    awsSecretsManager: z
+      .object({
+        enabled: z.boolean(),
+        roleArn: z.string().optional(),
+        region: z.string().min(1),
+        localProfile: z.string().optional()
+      })
+      .optional(),
+    onepassword: z
+      .object({
+        enabled: z.boolean(),
+        vault: z.string().optional(),
+        connectHost: z.string().optional(),
+        account: z.string().optional()
+      })
+      .optional()
+  })
+)
+
+const ProjectConfigIpcArgs = lazyZodSchema(() =>
+  z.object({
+    instructionsPath: z.string().optional(),
+    disabledSkills: z.record(z.string(), z.boolean()).optional(),
+    envVars: z.record(z.string(), z.string()).optional(),
+    secretDeclarations: z.array(ProjectSecretDeclarationIpcArgs).max(100).optional(),
+    secretConnectors: ProjectSecretConnectorsIpcArgs.optional(),
+    agentDefaults: z
+      .object({
+        agent: z.string().optional(),
+        model: z.string().optional(),
+        effort: z.string().optional(),
+        permissionMode: z.string().optional()
+      })
+      .optional(),
+    mcpServers: z
+      .record(
+        z.string(),
+        z.union([
+          z.boolean(),
+          z.object({
+            enabled: z.boolean().optional(),
+            url: z.string().optional(),
+            command: z.string().optional(),
+            args: z.array(z.string()).optional(),
+            envVarNames: z.array(z.string()).optional()
+          })
+        ])
+      )
+      .optional()
+  })
+)
+
 export const ProjectUpdateIpcArgs = lazyZodSchema(() =>
   z.object({
     projectId: z.string().min(1),
     updates: z.object({
+      displayName: z.string().min(1).optional(),
+      badgeColor: z.string().min(1).optional(),
+      shortCode: z.string().optional(),
+      members: z.array(ProjectMemberIpcArgs).max(128).optional(),
+      config: ProjectConfigIpcArgs.optional(),
       localWindowsRuntimePreference: LocalWindowsRuntimePreferenceIpcArgs.optional()
     })
   })

@@ -4,11 +4,12 @@ import type {
   HookCommandConfig,
   HooksConfig
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
-import { getManagedEventHook } from './claude-managed-event-hook'
+import { getManagedEventHook, getPosixManagedEventHook } from './claude-managed-event-hook'
 import { getClaudeManagedHookPlan } from './claude-managed-hook-events'
 import {
   applyManagedHooks,
   CLAUDE_HOOK_SETTINGS,
+  OPENCLAUDE_HOOK_SETTINGS,
   removeManagedHooks,
   type ClaudeCompatibleHookSettings
 } from './hook-settings'
@@ -71,6 +72,50 @@ describe('Windows Claude-compatible hook ownership', () => {
       }
       expect(removeManagedHooks(installed, scriptFileName).config.hooks).toEqual({
         PostToolUse: userDefinitions
+      })
+    }
+  )
+})
+
+describe('POSIX Claude-compatible async PermissionRequest ownership', () => {
+  beforeEach(() => Object.defineProperty(process, 'platform', { value: 'linux' }))
+  afterEach(() => hostPlatform && Object.defineProperty(process, 'platform', hostPlatform))
+
+  it.each(
+    [CLAUDE_HOOK_SETTINGS, OPENCLAUDE_HOOK_SETTINGS, QWEN_SETTINGS].flatMap((settings) =>
+      [true, false].map((remote) => ({ settings, remote }))
+    )
+  )(
+    'keeps the async opt-in in one entry and removes it: $settings.scriptBaseName, remote=$remote',
+    ({ settings, remote }) => {
+      const scriptFileName = `${settings.scriptBaseName}.sh`
+      const scriptPath = `/home/dev/.orca/agent-hooks/${scriptFileName}`
+      const hookFor = (eventName: string): HookCommandConfig =>
+        remote
+          ? getPosixManagedEventHook(eventName, scriptPath)
+          : getManagedEventHook(eventName, scriptPath, settings)
+      const install = (config: HooksConfig): HooksConfig =>
+        applyManagedHooks(config, hookFor, scriptFileName, plan, true)
+      const userDefinition = {
+        hooks: [{ type: 'command' as const, command: '/home/dev/bin/guard.sh' }]
+      }
+      const optedIn = { hooks: [{ ...hookFor('PermissionRequest'), async: true }] }
+
+      const installed = install(
+        install({ hooks: { PermissionRequest: [userDefinition, optedIn] } })
+      )
+
+      const hooks = installed.hooks?.PermissionRequest?.flatMap((d) => d.hooks ?? [])
+      expect(hooks).toEqual([
+        userDefinition.hooks[0],
+        expect.objectContaining({
+          command: expect.stringMatching(/^export ORCA_HOOK_ASYNC=1; /),
+          async: true,
+          timeout: 10
+        })
+      ])
+      expect(removeManagedHooks(installed, scriptFileName).config.hooks).toEqual({
+        PermissionRequest: [userDefinition]
       })
     }
   )

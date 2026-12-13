@@ -5,7 +5,6 @@ import { constants as fsConstants, type Dirent } from 'node:fs'
 import { open, readdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { app, crashReporter } from 'electron'
-import { installAppImageCrashpadHandlerExit } from './appimage-crashpad-handler-exit'
 import type { MinidumpCrashSignature } from '../minidumps/minidump-crash-signature'
 
 // Crashpad writes asynchronously after process-gone; poll briefly to avoid missing its dump.
@@ -57,7 +56,6 @@ export function startCrashpadCapture(options: CrashpadCaptureOptions = {}): bool
     console.error('[crash-reporting] Crashpad start failed:', error)
     return false
   }
-  installAppImageCrashpadHandlerExit()
   crashpadDumpDirectory = options.dumpDirectory ?? resolveDumpDirectory()
   // Prune immediately: repeated main-process crashes can outrun deferred cleanup.
   void pruneCrashpadDumps().catch((error) => {

@@ -53,6 +53,7 @@ export function NewWorktreeModalDrawers(props: {
   creating: boolean
   onSourceRepoChange: (repo: MobileWorkspaceRepo) => void
   onRepoChange: (repo: MobileWorkspaceRepo) => void
+  onRunTargetChange?: (repo: MobileWorkspaceRepo) => void
   onGroupChange: (group: NewWorkspaceGroupOption['group']) => void
   onAgentChange: (agent: NewWorktreeAgentOption) => void
   onTransitionToForm: () => void
@@ -91,9 +92,13 @@ export function NewWorktreeModalDrawers(props: {
         title={t('components.newWorktreeModalDrawers.project', 'Project')}
         items={[...props.projectPickerItems, ...props.groupPickerItems]}
         selectedId={props.selectedProjectId ?? ''}
-        onSelect={(item) =>
-          'group' in item ? props.onGroupChange(item.group) : props.onRepoChange(item.repo)
-        }
+        onSelect={(item) => {
+          if ('group' in item) {
+            props.onGroupChange(item.group)
+          } else if (item.id !== props.selectedProjectId) {
+            props.onRepoChange(item.repo)
+          }
+        }}
         onClose={props.onTransitionToForm}
         {...(props.onAddProject
           ? {
@@ -122,7 +127,7 @@ export function NewWorktreeModalDrawers(props: {
         title={t('components.newWorktreeModalDrawers.runOn', 'Run on')}
         items={props.runTargetPickerItems}
         selectedId={props.selectedRepo ? getRepoExecutionHostId(props.selectedRepo) : ''}
-        onSelect={(item) => props.onRepoChange(item.repo)}
+        onSelect={(item) => (props.onRunTargetChange ?? props.onRepoChange)(item.repo)}
         onClose={props.onTransitionToForm}
         renderIcon={(item) => <HostKindIcon hostId={item.hostId} size={18} />}
       />

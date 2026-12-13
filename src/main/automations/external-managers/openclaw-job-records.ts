@@ -4,6 +4,7 @@ import type {
   ExternalAutomationRun,
   ExternalAutomationRunStatus
 } from '../../../shared/automations/external/external-automation'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 type ExternalJobRecord = Record<string, unknown>
 
@@ -141,7 +142,7 @@ export function mapOpenClawJobs(managerId: string, rawJobs: unknown): ExternalAu
     const enabled = job.enabled !== false
     const state = isRecord(job.state) ? job.state : {}
     const prompt = openClawPrompt(job)
-    const preview = prompt.length > 120 ? `${prompt.slice(0, 117)}...` : prompt
+    const preview = prompt.length > 120 ? `${sliceAtCodeUnitLimit(prompt, 117)}...` : prompt
     const lastStatus = asString(state.lastRunStatus) ?? asString(state.lastStatus)
     return {
       id,

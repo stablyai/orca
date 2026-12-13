@@ -21,6 +21,7 @@ import {
 } from './mobile-e2ee-auth-validation'
 import {
   mobileE2EEReplyMethod,
+  resolveMobileE2EEReplyMethod,
   trackMobileE2EEOutboundBudgetClose,
   type MobileE2EEOutboundBudgetClose
 } from './mobile-e2ee-outbound-admission'
@@ -48,6 +49,12 @@ export type E2EEChannelOptions = {
   initialV2Session?: DesktopMobileE2EEV2Session
 }
 
+type E2EEMessageHandler = (
+  plaintext: string,
+  encryptedReply: (response: string, method?: string) => void,
+  encryptedBinaryReply: RpcBinary.RpcBinarySender
+) => void
+
 export class E2EEChannel {
   private state: 'awaiting_hello' | 'awaiting_auth' | 'ready' = 'awaiting_hello'
   private sharedKey: Uint8Array | null = null
@@ -66,13 +73,7 @@ export class E2EEChannel {
   private readonly outbound: MobileE2EEDesktopOutboundOwner
   private v2Session: DesktopMobileE2EEV2Session | null = null
   // Install the handler after readiness so its reply closure has encryption state.
-  private messageHandler:
-    | ((
-        plaintext: string,
-        encryptedReply: (response: string) => void,
-        encryptedBinaryReply: RpcBinary.RpcBinarySender
-      ) => void)
-    | null = null
+  private messageHandler: E2EEMessageHandler | null = null
   private binaryMessageHandler: ((plaintext: Uint8Array<ArrayBufferLike>) => void) | null = null
 
   deviceToken: string | null = null
@@ -110,13 +111,7 @@ export class E2EEChannel {
     }, PAIRED_E2EE_HANDSHAKE_DEADLINE_MS)
   }
 
-  onMessage(
-    handler: (
-      plaintext: string,
-      encryptedReply: (response: string) => void,
-      encryptedBinaryReply: RpcBinary.RpcBinarySender
-    ) => void
-  ): void {
+  onMessage(handler: E2EEMessageHandler): void {
     this.messageHandler = handler
   }
 
@@ -180,9 +175,15 @@ export class E2EEChannel {
   }
 
   private trackDecryptFailure(): void {
-    // A wrong key cannot recover on this socket; closing invokes the client's bounded auth retry.
     if (this.state === 'awaiting_auth') {
-      this.onError(4001, 'Unauthorized')
+      // V2 clients pin desktopPublicKeyB64 in e2ee_ready before sending auth, so a post-ready
+      // decrypt failure before credential evaluation is a corrupt/stale frame, not an auth rejection.
+      if (this.v2Session) {
+        this.onError(4003, 'Decryption failed before authentication')
+      } else {
+        // Legacy e2ee_ready omits the server key; a wrong key cannot recover and invokes auth retry.
+        this.onError(4001, 'Unauthorized')
+      }
     } else if (++this.consecutiveFailures >= MAX_CONSECUTIVE_DECRYPT_FAILURES) {
       this.onError(4003, 'Too many decryption failures')
     }
@@ -247,7 +248,7 @@ export class E2EEChannel {
     const authentication = authenticateMobileE2EE({
       plaintext,
       v2Session: this.v2Session,
-      v2TokenCapabilities: this.transportContext.transport === 'direct',
+      transport: this.transportContext.transport,
       resolveDevice: this.resolvers.resolveAuthenticatedDevice,
       resolveDeviceKey: this.resolvers.resolveAuthenticatedDeviceKey
     })
@@ -286,11 +287,15 @@ export class E2EEChannel {
       onBinary: (plaintext) => this.binaryMessageHandler?.(plaintext),
       onText: (plaintext) => {
         const method = mobileE2EEReplyMethod(plaintext)
+        const send = (
+          item: V2OutboundItem,
+          override?: string,
+          opt?: RpcBinary.RpcBinarySendOptions
+        ) => this.enqueueV2(item, resolveMobileE2EEReplyMethod(override, method), opt)
         this.messageHandler?.(
           plaintext,
-          (response) => this.enqueueV2({ kind: 'text', plaintext: response }, method),
-          (response, options) =>
-            this.enqueueV2({ kind: 'binary', plaintext: response }, method, options)
+          (res, replyMethod) => send({ kind: 'text', plaintext: res }, replyMethod),
+          (res, opt) => send({ kind: 'binary', plaintext: res }, opt?.method, opt)
         )
       },
       onProtocolError: () => this.onError(4001, 'Invalid binary message before authentication')

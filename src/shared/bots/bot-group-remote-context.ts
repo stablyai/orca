@@ -1,3 +1,4 @@
+import { sliceTailAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import { remoteMemberKey } from './bot-group-mentions'
 import type { BotGroupMessage } from './bot-group-schema'
 
@@ -16,7 +17,12 @@ export function remoteAnswerLines(message: BotGroupMessage, remoteKey: string | 
     const id = remoteMemberKey(ask)
     const name = `${ask.name} (${ask.computer})`
     return ask.reply?.kind === 'answer' && id !== remoteKey
-      ? [{ author: { kind: 'bot' as const, id, name }, text: ask.reply.text.slice(-16_000) }]
+      ? [
+          {
+            author: { kind: 'bot' as const, id, name },
+            text: sliceTailAtCodeUnitLimit(ask.reply.text, 16_000)
+          }
+        ]
       : []
   })
 }

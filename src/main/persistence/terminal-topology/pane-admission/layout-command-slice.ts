@@ -1,7 +1,7 @@
 // The ids a layout command names, so main loads only the workspaces it can read. Null keeps a whole-partition load:
 // a command that reads ids the slice does not tie (browser pages, renamed editor files, live terminals) or several workspaces.
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type {
@@ -112,7 +112,7 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
 
 /** Main-owned layouts load only the workspaces the command can read, so its cost does not grow with the partition. */
 export function loadLayoutCommand(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   command: LayoutCommand,
   context: WorkspaceLayoutLoadContext

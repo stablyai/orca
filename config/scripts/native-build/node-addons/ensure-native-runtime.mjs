@@ -34,6 +34,7 @@ const { assertNodePtyJobOwnership, nodePtyAddonPath } = require('./node-pty-job-
 const {
   assertWindowsProcessTreeCreationTime
 } = require('../windows/windows-process-tree-creation-time.cjs')
+const { probeWindowsRegistryModule } = require('../windows/windows-registry-contract.cjs')
 const scriptPath = import.meta.filename
 const projectDir = resolve(import.meta.dirname, '../../../..')
 const runtime = readRuntimeArg()
@@ -64,8 +65,9 @@ if (runtime === 'node') {
 } else if (runtime === 'electron') {
   ensureElectronRuntime()
   if (process.platform === 'darwin') {
-    ensureMacNativeAddon('macos-menu-dead-key', 'orca_menu_dead_key.node', 'menu-dead-key.m')
-    ensureMacNativeAddon('macos-notch-window', 'orca_notch_window.node', 'notch-window.m')
+    ensureMacNativeAddon('macos-menu-dead-key', 'menu-dead-key.m', 'orca_menu_dead_key.node')
+    ensureMacNativeAddon('macos-history-swipe', 'history-swipe-lift.m', 'orca_history_swipe.node')
+    ensureMacNativeAddon('macos-notch-window', 'notch-window.m', 'orca_notch_window.node')
   }
 } else {
   console.error(
@@ -76,12 +78,12 @@ if (runtime === 'node') {
 
 // Why: `pnpm dev` runs this on every launch; skip the multi-second node-gyp rebuild while the
 // addon is current, and keep dev usable without it because the app only warns when it is missing.
-function ensureMacNativeAddon(nativeDir, addonName, sourceFile) {
+function ensureMacNativeAddon(nativeDir, source, addonName) {
   const sourceDir = resolve(projectDir, 'native', nativeDir)
   const addon = resolve(projectDir, 'out/native', addonName)
   const expectedArch = process.arch === 'x64' ? 'x86_64' : process.arch
   const sourcesChangedAt = Math.max(
-    ...['binding.gyp', sourceFile].map((file) => statSync(resolve(sourceDir, file)).mtimeMs)
+    ...['binding.gyp', source].map((file) => statSync(resolve(sourceDir, file)).mtimeMs)
   )
   const current =
     existsSync(addon) &&
@@ -96,7 +98,7 @@ function ensureMacNativeAddon(nativeDir, addonName, sourceFile) {
     } = require('../../desktop-distribution/macos/build-macos-native-addon.cjs')
     buildMacNativeAddon(dirname(addon), process.arch, nativeDir, basename(addon))
   } catch (error) {
-    console.warn(`[native-runtime] Could not build ${nativeDir}:`, error)
+    console.warn(`[native-runtime] Could not build ${addonName}:`, error)
   }
 }
 
@@ -337,9 +339,7 @@ function loadNativeModule(moduleName) {
     return
   }
   if (moduleName === '@orca/windows-registry') {
-    const registry = require(moduleName)
-    // Why: the package defers loading its .node addon until the first registry call.
-    registry.getRegistryKey(registry.HK.CU, 'Environment')
+    probeWindowsRegistryModule(require, moduleName)
     return
   }
   if (moduleName === '@orca/windows-security') {
@@ -348,7 +348,8 @@ function loadNativeModule(moduleName) {
     if (
       !security.currentUserSid() ||
       !security.hasNativeExport('tcpClientOwnerAsync') ||
-      !security.hasNativeExport('compareAndWriteGenericCredential')
+      !security.hasNativeExport('compareAndWriteGenericCredential') ||
+      !security.hasNativeExport('dpapiUnprotectData')
     ) {
       throw new Error('stale build without the newest export; rebuild it')
     }

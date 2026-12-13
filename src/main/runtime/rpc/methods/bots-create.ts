@@ -13,6 +13,7 @@ import { defineMethod, InvalidArgumentError } from '../core'
 export const BOT_CREATE_METHOD = defineMethod({
   name: 'bots.create',
   permission: 'workspace',
+  share: 'not-shared',
   params: BotCreate,
   handler: async (
     { handOff, takingOver, fromOffer, fromShare, fromTemplate, ...params },
@@ -55,6 +56,9 @@ export const BOT_CREATE_METHOD = defineMethod({
     } else {
       bot = await runtime.bots.create(params)
     }
+    if (bot.projectId) {
+      runtime.notifyMcpServersChanged?.()
+    }
     // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
     if (takingOver) {
       return { bot }
@@ -64,6 +68,7 @@ export const BOT_CREATE_METHOD = defineMethod({
     // from a link, it says whose; made from a template, it says which.
     const first = runtimeBotChats(runtime).sendToChat(
       bot.id,
+      'owner',
       handOff ? botMadeForWorkspacesKickoff(handOff) : botFirstKickoff(bot),
       'bot-created'
     )

@@ -14,6 +14,8 @@ export type MobileNativeChatTurnRow = {
   turnDiff?: NativeChatTurnDiff
   turnStatus: NativeChatTurnStatus | null
   turnStatusAbove?: boolean
+  /** The live turn's line stands in for a bare "Working…" or "Waiting for <agent>…" live line under it, which is not drawn. */
+  turnStatusLive?: true
   turnExpanded: boolean
   turnKey?: string
   /** The row is the user message its turn starts from, whether or not the turn folds. */
@@ -29,6 +31,7 @@ export type MobileNativeChatTurnRow = {
   /** The sides where this activity row touches another, which sit close. */
   activityJoin?: NativeChatActivityJoin
   foldedAway?: boolean
+  hasReceipt?: boolean
   openReasoning?: ReadonlySet<string>
   mayStillGrow: boolean
   reasoningIsLive: boolean
@@ -40,7 +43,7 @@ export type MobileNativeChatTurnRow = {
 }
 
 /** The message and its derived render inputs share one reuse boundary. */
-export type MobileNativeChatRowProps = Omit<MobileNativeChatTurnRow, 'opensTurn'> & {
+export type MobileNativeChatRowProps = Omit<MobileNativeChatTurnRow, 'opensTurn' | 'hasReceipt'> & {
   message: NativeChatMessage
   rowKey: string
   previousTodoWrite: NativeChatToolCallBlock | undefined
@@ -75,7 +78,7 @@ export function resolveMobileNativeChatRowProps(
   lookups: MobileNativeChatRowLookups
 ): MobileNativeChatRowProps {
   const predecessors = lookups.taskListPredecessors.get(message.id)
-  const { opensTurn, ...turn } = lookups.resolveTurnRow(index, message)
+  const { opensTurn, hasReceipt: _hasReceipt, ...turn } = lookups.resolveTurnRow(index, message)
   const unsentNotice = message.unsent ? lookups.unsentNotices.get(message.id) : undefined
   // The phone nests no subagent sections; the chat's eligible ids still exclude other chats' rows.
   const rewindable = nativeChatRowOffersRewind(

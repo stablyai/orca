@@ -1,5 +1,5 @@
 import React from 'react'
-import { WORKSPACE_FILE_PATH_MIME } from '@/lib/files/drop/workspace-file-drag'
+import { hasWorkspaceFileDragType } from '@/lib/files/drop/workspace-file-drag'
 
 export function useComposerFileDragOver(): {
   isFileDragOver: boolean
@@ -20,7 +20,7 @@ export function useComposerFileDragOver(): {
     if (!event.dataTransfer.types.includes('Files')) {
       return
     }
-    if (event.dataTransfer.types.includes(WORKSPACE_FILE_PATH_MIME)) {
+    if (hasWorkspaceFileDragType(event.dataTransfer)) {
       return
     }
     dragCounterRef.current += 1
@@ -32,7 +32,7 @@ export function useComposerFileDragOver(): {
       if (!event.dataTransfer.types.includes('Files')) {
         return
       }
-      if (event.dataTransfer.types.includes(WORKSPACE_FILE_PATH_MIME)) {
+      if (hasWorkspaceFileDragType(event.dataTransfer)) {
         return
       }
       dragCounterRef.current -= 1

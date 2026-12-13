@@ -400,12 +400,47 @@ describe('useHostRepoIconDataUrls', () => {
     await flush()
     expect(batchesB).toHaveLength(2)
   })
+  it('loads catalogs larger than 512 ids without starvation or 60s poll churn', async () => {
+    const requestedBatches: string[][] = []
+    const { client } = makeFakeClient(async (_method, params) => {
+      const ids = readRequestedIds(params)
+      requestedBatches.push(ids)
+      return okIcons(ids.map((id) => ({ id, dataUrl: `data:image/png;base64,${id}` })))
+    })
+
+    const largeCatalog = Array.from({ length: 520 }, (_, index) => `icon-${index}`)
+    let latest: ReadonlyMap<string, string | null> = new Map()
+    function Harness({ ids }: { ids: readonly string[] }) {
+      latest = useHostRepoIconDataUrls(client, ids)
+      return null
+    }
+
+    await act(async () => {
+      renderer = create(createElement(Harness, { ids: largeCatalog }))
+    })
+    for (let step = 0; step < 40; step += 1) {
+      await flush()
+    }
+    expect(latest.size).toBe(520)
+    expect(latest.get('icon-0')).toBe('data:image/png;base64,icon-0')
+    expect(latest.get('icon-519')).toBe('data:image/png;base64,icon-519')
+    const initialRequests = requestedBatches.length
+
+    // Subsequent 60s poll with a new array reference does not re-fetch or evict active icons.
+    vi.advanceTimersByTime(60_000)
+    await act(async () => {
+      renderer!.update(createElement(Harness, { ids: [...largeCatalog] }))
+    })
+    await flush()
+    expect(requestedBatches).toHaveLength(initialRequests)
+    expect(latest.size).toBe(520)
+  })
 })
 
 describe('RepoIconFetchQueue cache bounds', () => {
-  it('caps tracked resolved and failure maps at maxTrackedIds', () => {
+  it('bounds inactive entries at maxTrackedIds while keeping active >maxTrackedIds catalogs intact', () => {
     const queue = new RepoIconFetchQueue({ batchSize: 2, maxTrackedIds: 3 })
-    queue.enqueue(['a', 'b', 'c', 'd'], 0)
+    queue.sync(['a', 'b', 'c', 'd'], 0)
     const first = queue.takeNextBatch()!
     expect(first.ids).toEqual(['a', 'b'])
     queue.settleBatch(
@@ -420,20 +455,27 @@ describe('RepoIconFetchQueue cache bounds', () => {
       0
     )
     const second = queue.takeNextBatch()!
-    expect(second.ids).toEqual(['c'])
+    expect(second.ids).toEqual(['c', 'd'])
     queue.settleBatch(
       second,
-      { kind: 'answered', icons: [{ id: 'c', dataUrl: 'data:image/png;base64,C' }] },
-      0
-    )
-    queue.enqueue(['d'], 0)
-    const third = queue.takeNextBatch()!
-    queue.settleBatch(
-      third,
-      { kind: 'answered', icons: [{ id: 'd', dataUrl: 'data:image/png;base64,D' }] },
+      {
+        kind: 'answered',
+        icons: [
+          { id: 'c', dataUrl: 'data:image/png;base64,C' },
+          { id: 'd', dataUrl: 'data:image/png;base64,D' }
+        ]
+      },
       0
     )
 
+    expect([...queue.snapshotResolved().keys()]).toEqual(['a', 'b', 'c', 'd'])
+
+    // Re-syncing the same >maxTrackedIds catalog enqueues nothing (no churn).
+    expect(queue.sync(['a', 'b', 'c', 'd'], 60_000)).toBe(false)
+    expect(queue.takeNextBatch()).toBeNull()
+
+    // Shrinking the active catalog trims inactive entries back down to maxTrackedIds.
+    expect(queue.sync(['b', 'c', 'd'], 120_000)).toBe(true)
     const resolved = queue.snapshotResolved()
     expect(resolved.size).toBe(3)
     expect(resolved.has('a')).toBe(false)

@@ -27,6 +27,14 @@ const darkColors = {
   composerControl: '#262626',
   // A floating card's hairline edge (the answer card), a step stronger than the composer's.
   floatingCardBorder: 'rgba(250, 250, 250, 0.16)',
+  // The approval card: a surface clearly off the chat, an inset for the command, filled answer rows,
+  // its quieter text, and a Deny label that keeps 4.5:1 on the row fill.
+  answerCardSurface: '#2e2e2e',
+  answerCardBorder: '#4d4d4d',
+  answerCardInset: '#1f1f1f',
+  answerCardRow: '#3c3c3c',
+  answerCardTextSecondary: '#cdcdcd',
+  answerCardDestructiveText: '#ff8080',
   // An unfilled choice's edge on a card, 3:1 against it (WCAG 1.4.11), and the faint fill of the picked one.
   choiceBorder: 'rgba(255, 255, 255, 0.34)',
   choiceSelectedFill: 'rgba(134, 239, 172, 0.08)',
@@ -137,6 +145,12 @@ const lightColors: MobilePalette = {
   composerBorder: 'rgba(10, 10, 10, 0.11)',
   composerControl: '#f5f5f5',
   floatingCardBorder: 'rgba(10, 10, 10, 0.14)',
+  answerCardSurface: '#ffffff',
+  answerCardBorder: 'rgba(10, 10, 10, 0.22)',
+  answerCardInset: '#f5f5f5',
+  answerCardRow: '#ececec',
+  answerCardTextSecondary: '#404040',
+  answerCardDestructiveText: '#c10012',
   choiceBorder: 'rgba(0, 0, 0, 0.44)',
   choiceSelectedFill: 'rgba(20, 118, 56, 0.06)',
   cardPillFill: 'rgba(120, 120, 128, 0.16)',
@@ -295,7 +309,9 @@ export const type = {
   meta: { fontSize: 12, lineHeight: 16, fontWeight: '400', fontVariant: ['tabular-nums'] },
   body: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
   chatBody: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
-  chatMeta: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
+  /** Update, mail, tool and working rows in a chat. */
+  chatRow: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
+  chatMeta: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
   /** Chat Markdown headings; `##` is detailTitle. */
   chatHeading1: { fontSize: 20, lineHeight: 26, fontWeight: '600', letterSpacing: -0.2 },
   chatHeading3: { fontSize: 16, lineHeight: 22, fontWeight: '600' },

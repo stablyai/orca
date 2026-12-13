@@ -564,7 +564,7 @@ describe('switch-on graph installs and title authority', () => {
         }
         tryGetWorkspaceSessionHostIdForWorktree: (worktreeId: string) => ExecutionHostId | null
       }
-      const touchSpy = vi.spyOn(runtime, 'touchMobileSessionTabsForWorktree')
+      const touchSpy = vi.spyOn(runtime, 'touchSessionTabList')
       const routeSpy = vi.spyOn(internal, 'tryGetWorkspaceSessionHostIdForWorktree')
 
       // Flip ownership off main without calling storeMobileSessionSnapshot (kills M2).
@@ -578,7 +578,7 @@ describe('switch-on graph installs and title authority', () => {
       expect(ownedAfterLeave.has(WORKTREE_ID)).toBe(false)
       scopedLeave.recordOwnershipChange(ownedBefore, ownedAfterLeave)
       scopedLeave.republish()
-      expect(touchSpy).toHaveBeenCalledWith(WORKTREE_ID)
+      expect(touchSpy).toHaveBeenCalledWith({ workspaceId: WORKTREE_ID, holder: undefined })
 
       // Flip ownership back onto main without calling storeMobileSessionSnapshot.
       touchSpy.mockClear()
@@ -589,7 +589,7 @@ describe('switch-on graph installs and title authority', () => {
       expect(ownedAfterEnter.has(WORKTREE_ID)).toBe(true)
       scopedEnter.recordOwnershipChange(ownedAfterLeave, ownedAfterEnter)
       scopedEnter.republish()
-      expect(touchSpy).toHaveBeenCalledWith(WORKTREE_ID)
+      expect(touchSpy).toHaveBeenCalledWith({ workspaceId: WORKTREE_ID, holder: undefined })
       routeSpy.mockRestore()
       touchSpy.mockRestore()
     }

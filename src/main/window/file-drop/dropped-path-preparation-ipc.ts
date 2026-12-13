@@ -68,6 +68,9 @@ export function registerDroppedPathPreparation(
         failures: [createRejectedNativeFileDropPayload(validation)]
       }
     }
+    const { approveUncPathsForSession } =
+      await import('../../ipc/filesystem/access/unc-host-approval')
+    approveUncPathsForSession(args.paths)
     const prepare = await getPreparer()
     return prepare(args)
   }

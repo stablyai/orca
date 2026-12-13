@@ -158,7 +158,7 @@ export class ClaudeChildWorkDecoder {
     }
     const invocation = selection.invocation
     const toolUseId = invocation.toolUseId
-    const awaitsAgents = this.agentWaits.take(toolUseId)
+    const orchestrationCommand = this.agentWaits.take(toolUseId)
     const existing = this.live.get(id)
     const ended = existing ? undefined : this.ended.get(id)
     const restart = ended !== undefined
@@ -167,7 +167,7 @@ export class ClaudeChildWorkDecoder {
       return
     }
     this.wake.confirmRunning(id, message)
-    const kind = claudeStartedTaskKind(message)
+    const kind = invocation.monitor ? 'monitor' : claudeStartedTaskKind(message)
     // A roster entry carries only id and status, so a start that revives an ended owner must
     // restore the saved task. Both cases reach it: a spent wake restores the ending before the
     // sweep sees it, so `existing` holds the task by now; a live wake leaves it in `ended`.
@@ -187,7 +187,7 @@ export class ClaudeChildWorkDecoder {
         description: taskDescription(message.description) ?? carried?.description,
         toolUseId: toolUseId ?? carried?.toolUseId,
         parentTaskId: invocation.parentTaskId,
-        ...tf.claudeCarriedMarks(existing, toolUseId, awaitsAgents)
+        ...tf.claudeCarriedMarks(existing, toolUseId, orchestrationCommand)
       },
       {},
       restart,
@@ -238,8 +238,11 @@ export class ClaudeChildWorkDecoder {
     if (!existing && this.ended.has(id)) {
       return
     }
-    const kind =
-      'task_type' in patch ? classifyClaudeBackgroundTaskKind(patch.task_type) : 'unknown'
+    const kind = this.taskInvocations.get(id, existing?.toolUseId)?.monitor
+      ? 'monitor'
+      : 'task_type' in patch
+        ? classifyClaudeBackgroundTaskKind(patch.task_type)
+        : 'unknown'
     const running = liveClaudeTaskRunState(patch.status) !== null
     const name = taskName(patch)
     const description = taskDescription(patch.description)

@@ -1,4 +1,12 @@
-import React, { useCallback, useImperativeHandle, useMemo, useState } from 'react'
+import React, {
+  useCallback,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { joinPath } from '@/lib/path'
 import { useFileExplorerNameFilter } from '../panel/use-file-explorer-name-filter'
 import { useClearNameFilterForReveal } from '../navigation/use-clear-name-filter-for-reveal'
@@ -18,8 +26,12 @@ import {
   type NameMatchResults
 } from './name-match-results'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
+import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 
-export type FileExplorerSearchControl = { clear: () => void }
+export type FileExplorerSearchControl = {
+  clear: () => void
+  open: (options?: OpenExplorerSearchOptions) => void
+}
 
 /** Show all can list thousands of names; only the first screenful is checked against .gitignore. */
 const IGNORE_CHECK_WINDOW = 50
@@ -49,6 +61,9 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   showGitIgnoredFiles,
   activeRepoSupportsGit,
   scopeLabel,
+  searchOpen,
+  searchRegionId,
+  onCloseSearch,
   rowActions,
   tree
 }: {
@@ -60,6 +75,9 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   showGitIgnoredFiles: boolean
   activeRepoSupportsGit: boolean
   scopeLabel?: string
+  searchOpen: boolean
+  searchRegionId?: string
+  onCloseSearch: (restoreFocus?: boolean) => void
   rowActions: NameMatchRowActions
   tree: React.ReactNode
 }): React.JSX.Element {
@@ -136,6 +154,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     [operationOwner, worktreePath]
   )
 
+  const dismissSearch = useCallback(() => onCloseSearch(true), [onCloseSearch])
   const search = useCombinedSearch({
     activeWorktreeId,
     worktreePath,
@@ -147,9 +166,56 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     namesError: nameFilterFiles.loadError,
     onOpenName: handleOpenName,
     onShowAllNames: showAllNameMatches,
+    onDismiss: dismissSearch,
     initial
   })
-  const { clearQuery, retireLatch, inputRef } = search
+  const { clearQuery, retireLatch, inputRef, field } = search
+  const { onQueryChange } = field
+  const pendingFocusRef = useRef<'focus' | 'select' | 'caret-end' | null>(null)
+  const focusSearchInput = useCallback(
+    (mode: 'focus' | 'select' | 'caret-end') => {
+      const el = inputRef.current
+      if (!el) {
+        return false
+      }
+      el.focus({ preventScroll: true })
+      if (mode === 'select') {
+        el.select()
+      } else if (mode === 'caret-end') {
+        el.setSelectionRange(el.value.length, el.value.length)
+      }
+      return true
+    },
+    [inputRef]
+  )
+  useLayoutEffect(() => {
+    if (!searchOpen || pendingFocusRef.current === null) {
+      return
+    }
+    const mode = pendingFocusRef.current
+    if (focusSearchInput(mode)) {
+      pendingFocusRef.current = null
+    }
+  }, [focusSearchInput, query, searchOpen])
+  const openSearch = useCallback(
+    (options?: OpenExplorerSearchOptions) => {
+      const seed = typeof options === 'string' ? options : undefined
+      const mode =
+        seed !== undefined
+          ? 'caret-end'
+          : typeof options === 'object' && options?.select
+            ? 'select'
+            : 'focus'
+      if (seed !== undefined) {
+        onQueryChange(seed)
+      }
+      pendingFocusRef.current = mode
+      if (searchOpen && seed === undefined && focusSearchInput(mode)) {
+        pendingFocusRef.current = null
+      }
+    },
+    [focusSearchInput, onQueryChange, searchOpen]
+  )
   // The row menu keeps focus where it was (the tree relies on that), so hand it back to the field.
   const restoreFieldFocus = useCallback(() => {
     requestAnimationFrame(() => {
@@ -158,17 +224,34 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
       }
     })
   }, [inputRef])
-  useImperativeHandle(controlRef, () => ({ clear: clearQuery }), [clearQuery])
-  useClearNameFilterForReveal({ activeWorktreeId, hasQuery, clearQuery, retireLatch })
+  useImperativeHandle(controlRef, () => ({ clear: clearQuery, open: openSearch }), [
+    clearQuery,
+    openSearch
+  ])
+  const clearAndCloseForReveal = useCallback(() => {
+    clearQuery()
+    onCloseSearch(false)
+  }, [clearQuery, onCloseSearch])
+  useClearNameFilterForReveal({
+    activeWorktreeId,
+    hasQuery,
+    clearQuery: clearAndCloseForReveal,
+    retireLatch
+  })
 
   return (
     <>
-      <CombinedSearchStrip
-        inputRef={search.inputRef}
-        field={search.field}
-        filters={search.filters}
-        worktreeId={activeWorktreeId}
-      />
+      <Collapsible open={searchOpen}>
+        <CollapsibleContent id={searchRegionId} animation="height">
+          <CombinedSearchStrip
+            inputRef={search.inputRef}
+            field={search.field}
+            filters={search.filters}
+            worktreeId={activeWorktreeId}
+            onClose={dismissSearch}
+          />
+        </CollapsibleContent>
+      </Collapsible>
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <div className="h-full" inert={hasQuery}>
           {tree}

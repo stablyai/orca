@@ -163,8 +163,15 @@ export function FoldRow({
           : { height: progress.interpolate({ inputRange: [0, 1], outputRange: [0, natural] }) }
       ]
     : null
+  const folding = phase === 'folding'
   return (
-    <Animated.View style={frameStyle}>
+    <Animated.View
+      style={frameStyle}
+      pointerEvents={folding ? 'none' : 'auto'}
+      accessibilityElementsHidden={folding}
+      importantForAccessibility={folding ? 'no-hide-descendants' : 'auto'}
+      aria-hidden={folding}
+    >
       <View
         onLayout={(event) => {
           const height = event.nativeEvent.layout.height

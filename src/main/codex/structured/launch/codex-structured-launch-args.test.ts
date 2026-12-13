@@ -20,6 +20,21 @@ describe('codexStructuredLaunchArgs', () => {
     ).toEqual(['-m', 'o3'])
   })
 
+  it('drops a permission override in every spelling Codex accepts for -c/--config', () => {
+    expect(
+      codexStructuredLaunchArgs([
+        '-c',
+        'approval_policy="never"',
+        '-csandbox_mode=danger-full-access',
+        '-c=approvals_reviewer=user',
+        '--config',
+        'sandbox_workspace_write.network_access=true',
+        '--config=approval_policy=never',
+        '-c=model="o3"'
+      ])
+    ).toEqual(['-c=model="o3"'])
+  })
+
   it('refuses a --remote with no address rather than swallowing the next option', () => {
     for (const tokens of [
       ['--remote', '--search'],

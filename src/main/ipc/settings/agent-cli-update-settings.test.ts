@@ -1,0 +1,58 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
+import { ProfileStateSqliteAuthority } from '../../persistence/profile-state/profile-state-sqlite-authority'
+import { handleSettingsSet } from './settings-set-handler'
+
+vi.mock('electron', () => ({ nativeTheme: {} }))
+vi.mock('./settings-update-side-effects', () => ({
+  applySettingsUpdateSideEffects: async () => {}
+}))
+
+beforeEach(() => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'cli-mode-'))
+})
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await closeTestStores()
+  rmSync(testState.dir, { recursive: true, force: true })
+})
+const event = { sender: { id: 7 } }
+
+it('persists both representations without accepting a renderer prompt claim', async () => {
+  const store = createStore()
+  const write = await handleSettingsSet(store, undefined, event, {
+    agentCliUpdateMode: 'auto',
+    agentCliAutoUpdatePromptSeen: true
+  })
+  expect(write.sanitizedArgs).toEqual({ agentCliUpdateMode: 'auto', checkAgentCliUpdates: true })
+  await closeTestStores()
+  const reopened = createStore()
+  expect(reopened.getSettings().agentCliUpdateMode).toBe('auto')
+  expect(reopened.getSettings().agentCliAutoUpdatePromptSeen).toBeUndefined()
+  await handleSettingsSet(reopened, undefined, event, { checkAgentCliUpdates: false })
+  expect(reopened.getSettings()).toMatchObject({
+    agentCliUpdateMode: 'off',
+    checkAgentCliUpdates: false
+  })
+  await handleSettingsSet(reopened, undefined, event, { checkAgentCliUpdates: true })
+  expect(reopened.getSettings().agentCliUpdateMode).toBe('remind')
+})
+
+it('rolls back the mode and legacy key together on durable write failure', async () => {
+  const store = createStore()
+  store.updateSettings({ checkAgentCliUpdates: false })
+  await store.flushPendingOrThrowAsync()
+  vi.spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains').mockImplementationOnce(
+    () => {
+      throw new Error('disk full')
+    }
+  )
+  await expect(
+    handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'auto' })
+  ).rejects.toThrow('disk full')
+  expect(store.getSettings().checkAgentCliUpdates).toBe(false)
+  expect(store.getSettings().agentCliUpdateMode).toBeUndefined()
+})

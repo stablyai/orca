@@ -5,14 +5,18 @@ import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 
 const RATE_LIMIT_IPC_CHANNELS = [
   'rateLimits:get',
+  'rateLimits:getReadings',
   'rateLimits:refresh',
   'rateLimits:refreshOnOwnerReturn',
   'rateLimits:refreshCodexForTarget',
   'rateLimits:consumeCodexResetCredit',
+  'rateLimits:useClaudeResetGrant',
   'rateLimits:refreshClaudeForTarget',
   'rateLimits:fetchInactiveClaudeAccounts',
   'rateLimits:fetchInactiveCodexAccounts',
+  'rateLimits:fetchInactiveAntigravityAccounts',
   'rateLimits:refreshGrok',
+  'rateLimits:refreshKimi',
   'rateLimits:refreshCursor',
   'rateLimits:refreshCopilot',
   'rateLimits:refreshOpenCodeGo',

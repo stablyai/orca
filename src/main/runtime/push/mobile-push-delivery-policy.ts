@@ -19,12 +19,25 @@ export function readMobilePushDeliveryMode(): MobilePushDeliveryMode {
   return 'disabled'
 }
 
+export const REDACTED_MOBILE_PUSH_NOTIFICATION_ID_PREFIX = 'redacted:'
+
 /**
  * Producer ids encode worktree paths, pane keys, hosts, and automation names; redacted pushes
  * carry an opaque digest instead. Deterministic so a dismiss push still matches its alert on the phone.
  */
 export function redactedMobilePushNotificationId(notificationId: string): string {
-  return `redacted:${createHash('sha256').update(notificationId).digest('hex')}`
+  return `${REDACTED_MOBILE_PUSH_NOTIFICATION_ID_PREFIX}${createHash('sha256').update(notificationId).digest('hex')}`
+}
+
+function redactedMobilePushBody(
+  content: Pick<PushSendNotification, 'source' | 'agentState'>
+): string {
+  if (content.source === 'agent-task-complete') {
+    return content.agentState === 'needs-input'
+      ? 'An agent needs your attention. Open Orca to view.'
+      : 'An agent finished. Open Orca to view.'
+  }
+  return 'New notification. Open Orca to view.'
 }
 
 /** Shapes the outbound push payload according to the host's privacy mode (redacted omits paths/output). */
@@ -48,10 +61,7 @@ export function buildMobilePushNotificationPayload(
         ? { notificationId: redactedMobilePushNotificationId(event.notificationId) }
         : {}),
       title: 'Orca',
-      body:
-        event.source === 'agent-task-complete'
-          ? 'An agent finished. Open Orca to view.'
-          : 'An agent needs your attention. Open Orca to view.'
+      body: redactedMobilePushBody(content)
     }
   }
   return {

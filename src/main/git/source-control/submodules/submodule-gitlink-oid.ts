@@ -6,6 +6,11 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { literalPathspec } from '../git-pathspec'
 
+/** The text `git diff` shows for a gitlink side. */
+export function subprojectCommitText(oid: string): string {
+  return `Subproject commit ${oid}\n`
+}
+
 export async function readGitlinkOidFromTree(
   worktreePath: string,
   ref: string,

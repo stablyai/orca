@@ -34,7 +34,7 @@ export function McpConfigSection({ repo }: McpConfigSectionProps): React.JSX.Ele
         <>
           {t(
             'auto.components.settings.McpConfigSection.96f5609b04',
-            'Inspect MCP server definitions that agents can use while working in this repo.'
+            'Inspect MCP server definitions that agents can use while working in this project.'
           )}
           {connectionId ? (
             <span className="block">

@@ -7,8 +7,22 @@ import {
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 
-/** The rail never draws more ticks than this; a longer thread is sampled, and past it with loaded rows, listed. */
+/** The rail never draws more ticks than this; a longer thread is sampled and listed. */
 export const NATIVE_CHAT_RAIL_MAX_TICKS = 20
+
+/** Each tick's hit height: 4.5px padding either side of a 2px mark. */
+export const NATIVE_CHAT_RAIL_TICK_PITCH_PX = 11
+const NATIVE_CHAT_RAIL_MIN_TICKS = 3
+/** The rail is centered in the list, so this share leaves room above and below it before the composer. */
+const NATIVE_CHAT_RAIL_MAX_HEIGHT_SHARE = 0.7
+
+/** Ticks that fit within 70% of the list pane's height, capped at the long-thread maximum. */
+export function nativeChatRailTickCapacity(listHeight: number): number {
+  const fit = Math.floor(
+    (listHeight * NATIVE_CHAT_RAIL_MAX_HEIGHT_SHARE) / NATIVE_CHAT_RAIL_TICK_PITCH_PX
+  )
+  return Math.min(NATIVE_CHAT_RAIL_MAX_TICKS, Math.max(NATIVE_CHAT_RAIL_MIN_TICKS, fit))
+}
 
 export type NativeChatRailItem = {
   id: string
@@ -26,13 +40,7 @@ export type NativeChatRailItem = {
 }
 
 /** A user message older than the loaded window, oldest first. */
-export type NativeChatRailOutlineEntry = {
-  id: string
-  text: string
-  hasImages: boolean
-  reply?: string
-  turnKey?: string
-}
+export type NativeChatRailOutlineEntry = NativeChatRailItem & { slotIndex: null; timestamp: null }
 
 /** Read turn rows before folding so hidden activity still supplies reply previews. */
 export type NativeChatRailTurnRows = {
@@ -142,12 +150,7 @@ export function mergeNativeChatRailOutline(
     return loaded
   }
   const loadedIds = new Set(loaded.map((item) => item.id))
-  const unloaded: NativeChatRailItem[] = []
-  for (const entry of outline) {
-    if (!loadedIds.has(entry.id)) {
-      unloaded.push({ ...entry, slotIndex: null, timestamp: null })
-    }
-  }
+  const unloaded = outline.filter((entry) => !loadedIds.has(entry.id))
   return unloaded.length === 0 ? loaded : [...unloaded, ...loaded]
 }
 

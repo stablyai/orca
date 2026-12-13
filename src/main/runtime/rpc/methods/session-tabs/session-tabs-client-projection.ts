@@ -6,7 +6,8 @@ import {
   projectSessionTabBrowserPlacements,
   type ClientHostedPageHosts
 } from './session-tab-browser-placement-projection'
-import { projectSessionTabFileHosts } from './session-tab-file-host-projection'
+import { projectSessionTabFileHosts } from '../../../../../shared/remote-runtime/session-graph/session-tab-file-host-projection'
+import { BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 
 function narrowSnapshotToAgentSessions(
   snapshot: RuntimeMobileSessionTabsResult
@@ -23,8 +24,14 @@ export function projectSessionTabsForClient(
   snapshot: RuntimeMobileSessionTabsResult,
   clientKind: 'mobile' | 'runtime' | undefined,
   clientCapabilities: Parameters<typeof projectSessionTabAgentStatus>[2],
-  hosts: ClientHostedPageHosts
+  hosts: ClientHostedPageHosts,
+  /** Another person's list: each of their pages is shown where it renders, never the page itself,
+   *  since it is on their computer. No client asked for `person` before this read did. */
+  watched = false
 ): RuntimeMobileSessionTabsResult {
+  if (watched && !clientCapabilities?.includes(BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY)) {
+    clientCapabilities = [...(clientCapabilities ?? []), BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY]
+  }
   return projectSessionTabBrowserPlacements(
     projectSessionTabFileHosts(
       projectSessionTabAgentStatus(snapshot, clientKind, clientCapabilities),

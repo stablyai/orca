@@ -6,6 +6,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   buildAiVaultSessionWorktreeMap,
+  createAiVaultSessionWorktreeResolver,
   type AiVaultSessionWorktreeInfo
 } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 
@@ -28,6 +29,19 @@ export function useAiVaultSessionOwnerWorkspaces(
   return useMemo(
     () => aiVaultSessionOwnerWorkspaces(worktrees, folderWorkspaces),
     [folderWorkspaces, worktrees]
+  )
+}
+
+export function useAiVaultSessionWorktreeResolver({
+  repos = [],
+  worktrees
+}: {
+  repos?: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]
+  worktrees: readonly Worktree[]
+}): (session: AiVaultSession) => AiVaultSessionWorktreeInfo | null {
+  return useMemo(
+    () => createAiVaultSessionWorktreeResolver({ repos, worktrees }),
+    [repos, worktrees]
   )
 }
 

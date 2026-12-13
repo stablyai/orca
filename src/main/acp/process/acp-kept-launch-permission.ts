@@ -1,7 +1,7 @@
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { readProcessCommandLine } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { acpLaunchPermission } from '../launch/acp-launch-permission-modes'
+import { acpLaunchGrantArgs, acpLaunchPermission } from '../launch/acp-launch-permission-modes'
 
 type Spec = Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args'>
 
@@ -38,8 +38,7 @@ async function keptLaunchFullAccess(
   note: string | undefined,
   readCommandLine: (pid: number) => Promise<string | undefined>
 ): Promise<boolean | null> {
-  const plain = new Set(spec.args({ fullAccess: false, pluginDirs: [] }))
-  const flags = spec.args({ fullAccess: true, pluginDirs: [] }).filter((arg) => !plain.has(arg))
+  const flags = acpLaunchGrantArgs(spec)
   if (flags.length === 0) {
     return null
   }

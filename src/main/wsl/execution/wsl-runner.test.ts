@@ -45,3 +45,19 @@ it('cancels a pending preferred loginPath probe without spawning wsl.exe when ab
   expect(runProcess).not.toHaveBeenCalled()
   resolveProbe?.(null)
 })
+
+it("signals its distro launched, so a background gate's held stopped answer ends", async () => {
+  const { onWslDistroLaunchSignal } = await import('../discovery/wsl-distro-launch-signal')
+  const launched: string[] = []
+  const stop = onWslDistroLaunchSignal((distro) => launched.push(distro))
+  vi.mocked(runProcess).mockResolvedValueOnce({
+    code: 0,
+    signal: null,
+    stdout: '',
+    stderr: '',
+    timedOut: false
+  })
+  await runWslProcess({ distro: 'Ubuntu', loginPath: 'none', script: 'true' })
+  stop()
+  expect(launched).toEqual(['Ubuntu'])
+})
