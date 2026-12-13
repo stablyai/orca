@@ -41,6 +41,11 @@ export function wslMoveScopeRefusalReason(reason: string, t: Translate = transla
         'wslMove.scopeRefused.hostPathConflict',
         'Its folder is already a different project on the WSL host, so it stays on this computer. Remove one of them, then Check again.'
       )
+    case 'move-path-duplicate':
+      return t(
+        'wslMove.scopeRefused.movePathDuplicate',
+        'Another project in this move uses the same folder, so it stays on this computer. Remove one of them, then Check again.'
+      )
     default:
       return t('wslMove.scopeRefused.other', 'It cannot move.')
   }

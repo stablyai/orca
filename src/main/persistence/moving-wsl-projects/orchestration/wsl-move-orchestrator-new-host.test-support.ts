@@ -38,7 +38,8 @@ const ENVIRONMENT_ID = 'wsl:Ubuntu'
 export const nothingHeld: WslMoveHostHolding = {
   repoIds: [],
   folderWorkspaceIds: [],
-  highestGeneration: 0
+  highestGeneration: 0,
+  repos: []
 }
 
 /** A finished move into the old distro, its manifest signed with the GUID it moved under. */

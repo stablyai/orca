@@ -30,6 +30,8 @@ export type WslMoveScopeRefusal =
   | 'mapped-drive-unverifiable'
   /** Its folder is already a different project on the host, which would refuse the whole move. */
   | 'host-path-conflict'
+  /** Another project of the same move names its folder first (a UNC path and a mapped drive). */
+  | 'move-path-duplicate'
 
 /** What the move learned about mapped drives before scoping. */
 export type WslMoveScopeDrives = {

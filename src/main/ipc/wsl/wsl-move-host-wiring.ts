@@ -10,7 +10,6 @@ import { wslHostBrowserRouteStorage } from '../../browser/routing/local-host-par
 import type { WslMoveHost } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { commitRemoteOrcadMigrationCatalog } from '../../managed-server/migration/catalog/orcad-migration-catalog-client'
 import { listRemoteOrcadRepositories } from '../../managed-server/migration/linking/orcad-server-repositories'
-import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
 import { stageRemoteOrcadMigrationBlobChunk } from '../../managed-server/migration/transfers/orcad-migration-chunk-client'
 import { listRemoteOrcadFolderCatalog } from '../../managed-server/migration/linking/orcad-server-folder-workspaces'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
@@ -21,6 +20,7 @@ import {
   wslMoveHostServerState,
   type WslMoveHostConnectMode
 } from './wsl-move-host-connect'
+import { wslMoveHostHolding } from './wsl-move-host-holding'
 
 export async function connectWslMoveHost(
   userDataPath: string,
@@ -64,14 +64,7 @@ export async function connectWslMoveHost(
         listRemoteOrcadRepositories(pairingCode, options),
         listRemoteOrcadFolderCatalog(pairingCode, options)
       ])
-      return {
-        repoIds: repositories.map((repo) => repo.id),
-        folderWorkspaceIds: folders.folderWorkspaces.map((folder) => folder.id),
-        // The host keeps no per-distro generation it can report yet.
-        highestGeneration: 0,
-        // As the host's commit checks them: rows on other hosts are different checkouts.
-        repos: repositories.filter(isRepoOnCatalogHost).map(({ id, path }) => ({ id, path }))
-      }
+      return wslMoveHostHolding(repositories, folders.folderWorkspaces)
     }
   }
 }

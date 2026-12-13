@@ -53,7 +53,7 @@ export type WslMoveHostHolding = {
   /** The highest source generation it has received for this distro; 0 for none. */
   highestGeneration: number
   /** Its own repositories' folders: a project whose folder is another one there stays here. */
-  repos?: readonly { id: string; path: string }[]
+  repos: readonly { id: string; path: string }[]
 }
 
 export type WslMovePlanRefusal =
@@ -187,18 +187,14 @@ export function planWslMove(
       const row = ref.kind === 'repo' ? rows.get(wslMoveRowKey(ref)) : undefined
       return row && 'path' in row ? [{ id: row.id, path: row.path }] : []
     }),
-    host.repos ?? [],
+    host.repos,
     distro,
     drives.mappedDrives ?? []
   )
   const moving = fresh.filter((ref) => ref.kind !== 'repo' || !conflicts.has(ref.id))
   const refused: WslMoveScope['refused'] = [
     ...scope.refused,
-    ...[...conflicts].map((id) => ({
-      kind: 'repo' as const,
-      id,
-      reason: 'host-path-conflict' as const
-    }))
+    ...[...conflicts].map(([id, reason]) => ({ kind: 'repo' as const, id, reason }))
   ]
   const removed: WslMoveRowRef[] = []
   for (const [key, { ref, owner }] of taken) {

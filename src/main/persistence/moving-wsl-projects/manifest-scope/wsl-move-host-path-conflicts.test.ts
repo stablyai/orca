@@ -56,7 +56,7 @@ describe('a move planned against the host it goes to', () => {
     expect(result).toMatchObject({ outcome: 'ready', plan: { repoIds: ['site'] } })
     expect(result.outcome === 'ready' && result.plan.refused).toEqual([
       { kind: 'repo', id: 'app', reason: 'host-path-conflict' },
-      { kind: 'repo', id: 'site-again', reason: 'host-path-conflict' }
+      { kind: 'repo', id: 'site-again', reason: 'move-path-duplicate' }
     ])
   })
 
@@ -73,7 +73,8 @@ describe('a move planned against the host it goes to', () => {
     })
   })
 
-  it('never counts the same project the host already holds as a conflict', () => {
+  it('lists a project the host already holds at its folder as held, not as a conflict', () => {
+    // A re-run after "Use on this computer again": the host's row at that folder is this project.
     const result = plan(
       [
         repo('app', '\\\\wsl.localhost\\Ubuntu\\home\\me\\app'),
