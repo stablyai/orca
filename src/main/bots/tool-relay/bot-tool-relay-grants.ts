@@ -79,6 +79,33 @@ export function relayToolPath(path: string): RelayToolPath | null {
   }
 }
 
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
+
+/**
+ * A server's headers as part of what the server is: a relay address's authorization is the run's
+ * key, whether named outright or by its variable, so it is left out.
+ */
+export function headersBesideRelayKey(
+  url: string,
+  headers: Readonly<Record<string, string>> | undefined
+): Readonly<Record<string, string>> | undefined {
+  let relayAddress = false
+  try {
+    const parsed = new URL(url)
+    relayAddress =
+      parsed.protocol === 'http:' &&
+      LOOPBACK_HOSTS.has(parsed.hostname) &&
+      relayToolPath(`${parsed.pathname}${parsed.search}`) !== null
+  } catch {
+    return headers
+  }
+  if (!relayAddress || !headers) {
+    return headers
+  }
+  const { authorization: _key, ...rest } = headers
+  return rest
+}
+
 const VERIFIED_HOST_FOLDERS = new WeakSet<RelayFolders>()
 
 /** Marks `folders` as verified against the current host config so `adopt` may keep its `host` reach. */
@@ -108,6 +135,8 @@ export class RelayGrants {
   private readonly identityOwners = new Map<string, string>()
   /** The identity key handed out with each relay key, both by hash. */
   private readonly identityOfToken = new Map<string, string>()
+  /** Owners revoked this run (deleted bots), which get no key again. */
+  private readonly revokedOwners = new Set<string>()
   /** Per-owner host MCP revocation state and monotonic generation to guard async grants. */
   private readonly hostRevocation = new Map<string, { gen: number; active: boolean }>()
 
@@ -131,6 +160,10 @@ export class RelayGrants {
     hostRevocationGeneration?: number,
     hostOnly = false
   ): RelayKeys {
+    if (this.revokedOwners.has(owner)) {
+      // A call that started before the bot's deletion finished mints nothing.
+      throw new Error('This bot was deleted.')
+    }
     const staleHostGrant =
       folders.host !== undefined &&
       hostRevocationGeneration !== undefined &&
@@ -218,8 +251,10 @@ export class RelayGrants {
 
   /**
    * A kept agent's token from an earlier run of Orca, reaching `folders` as the current config names
-   * them. It becomes the owner's current one when the owner has none yet, so new launches share it.
-   * Unverified bot grants drop `host` so a daemon's cache can never grant host MCP access blindly.
+   * them. With its identity key it becomes the owner's current pair when the owner has none yet, so
+   * new launches share it; one without (from before the keys were split) never does, since its
+   * agent's commands hold it. Unverified bot grants drop `host` so a daemon's cache can never grant
+   * host MCP access blindly.
    */
   adopt(owner: string, token: string, folders: RelayFolders, identity?: string): void {
     const safeFolders =
@@ -229,15 +264,13 @@ export class RelayGrants {
           : {}
         : folders
     this.set(hashToken(token), { owner, folders: resolvedFolders(safeFolders) })
-    const current = this.tokens.has(owner)
-    if (!current) {
-      this.tokens.set(owner, token)
+    if (identity === undefined) {
+      return
     }
-    if (identity !== undefined) {
-      this.pair(owner, token, identity)
-      if (!current && !this.identities.has(owner)) {
-        this.identities.set(owner, identity)
-      }
+    this.pair(owner, token, identity)
+    if (!this.tokens.has(owner)) {
+      this.tokens.set(owner, token)
+      this.identities.set(owner, identity)
     }
   }
 
@@ -265,6 +298,7 @@ export class RelayGrants {
 
   /** Every token of the owner stops working, kept agents' included. */
   revoke(owner: string): void {
+    this.revokedOwners.add(owner)
     // Advance generation instead of deleting so in-flight grants captured before revoke stay stale.
     this.hostRevocation.set(owner, { gen: this.hostRevocationGeneration(owner) + 1, active: true })
     for (const hash of this.hashesOf.get(owner) ?? []) {
@@ -286,6 +320,7 @@ export class RelayGrants {
     this.grants.clear()
     this.tokens.clear()
     this.hostTokens.clear()
+    this.revokedOwners.clear()
     this.hashesOf.clear()
     this.hostRevocation.clear()
     this.identities.clear()

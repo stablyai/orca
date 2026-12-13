@@ -8,6 +8,7 @@ import { changeBotToolCredentials, useBotToolCredentialsRoot } from '../bot-tool
 import { botToolCredentialSource } from '../tool-oauth/bot-tool-credential-source'
 import { readToolRelayFrontKept } from '../../daemon/tool-relay-front/daemon-tool-relay-kept-grants'
 import { DaemonClient } from '../../daemon/transport/client/daemon-client'
+import { launchProviderRelayFrontPin } from '../../provider-relay/provider-relay-front-pins'
 import { BotToolRelay, MCP_HOST_LIST_RELAY_OWNER } from './bot-tool-relay'
 import { RelayGrants } from './bot-tool-relay-grants'
 import {
@@ -313,6 +314,49 @@ describe("Orca's tool relay", () => {
     ])
     expect(relay.botOf('old-key')).toBe('other')
     expect(relay.botOf(identity)).toBe('scout')
+  })
+
+  it('never makes a kept relay key from before the split the key of new launches', () => {
+    const grants = new RelayGrants()
+    grants.adopt('scout', 'pre-split-key', { bot: '/bots/scout' })
+    const next = grants.grant('scout', { bot: '/bots/scout' })
+    expect(next.token).not.toBe('pre-split-key')
+    // The pre-split agent's own key still names its bot while its agent runs.
+    expect(grants.ownerOf('pre-split-key')).toBe('scout')
+  })
+
+  it('keeps one identity for a relay key handed back both with and without it', () => {
+    const grants = new RelayGrants()
+    grants.adopt('scout', 'kept-key', { bot: '/bots/scout' })
+    grants.adopt('scout', 'kept-key', { bot: '/bots/scout' }, 'kept-identity')
+    expect(grants.grant('scout', { bot: '/bots/scout' })).toEqual({
+      token: 'kept-key',
+      identity: 'kept-identity'
+    })
+  })
+
+  it('hands a launch’s keys to its daemon start through the staged front grant', async () => {
+    const tool = await upstream((_seen, res) => res.end('{}'))
+    const folder = toolsFolder(tool.url, 'cred-notion')
+    vi.spyOn(relay.kept.fronts, 'current').mockResolvedValue({
+      origin: 'http://127.0.0.1:4200',
+      daemonInstance: 'daemon-start-1'
+    } as never)
+    const keepFor = { chatKey: 'chat-1', cwd: folder }
+    const { token, identity, front } = await relay.grant('scout', { bot: folder }, { keepFor })
+    expect(front).toBe('daemon-start-1')
+    const pin = launchProviderRelayFrontPin({ chatKey: 'chat-1' }, {})
+    // What the spawn sends crosses to the daemon as JSON, which keeps what it reads.
+    const held = readToolRelayFrontKept(JSON.parse(JSON.stringify(pin?.kept)))
+    relay.close()
+    relay = new BotToolRelay((url, init) => fetch(url, init))
+    const client = new DaemonClient({ socketPath: '/nowhere.sock', tokenPath: '/nowhere.token' })
+    relay.kept.adopt(client, [{ relayId: 'r-1', chatKey: 'chat-1', ...held! }])
+    expect(relay.botOf(identity)).toBe('scout')
+    expect(relay.kept.of(identity)).toBeUndefined()
+    expect(relay.kept.of(token)?.owner).toBe('scout')
+    // The handed-back pair is the bot's for this run, so its next launch reuses both keys.
+    expect(await relay.grant('scout', { bot: folder })).toMatchObject({ token, identity })
   })
 
   it('lets a token reach only the folders its grant names and revokes bot host access immediately', async () => {

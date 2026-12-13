@@ -80,4 +80,33 @@ describe('orca mcp connect for a bot', () => {
     await relay.revoke('scout')
     expect(relay.kept.of(keys[0]!)).toBeUndefined()
   })
+
+  it('mints no key for a bot whose deletion is under way', async () => {
+    const hostFolder = tempDir('mcp-host-list-')
+    const sentry = { name: 'sentry', url: 'https://sentry.example/mcp', credential: 'cred-sentry' }
+    await changeBotToolEntries(hostFolder, () => [{ server: sentry, extras: { id: 'id-sentry' } }])
+    const bot = makeTestBot({
+      id: 'scout',
+      name: 'Scout',
+      folder: 'scout',
+      folderWorkspaceId: 'scout-home',
+      hostMcpServers: true
+    })
+    const runtime = {
+      bots: { enabled: () => true, list: () => [bot] },
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+    }
+    await relay.grant('scout', { bot: botHomeFolder(bot), host: hostFolder })
+    // The bot record stays listed until its revoke has finished.
+    const revoking = relay.revoke('scout')
+    const caller = { id: 'id-sentry', agent: 'claude', workspaceId: 'folder:scout-home' }
+    const answer = await mcpServerConnection(runtime, caller, { relay, folder: hostFolder }).catch(
+      (error: unknown) => error
+    )
+    await revoking
+    const header = 'headers' in Object(answer) ? JSON.stringify(answer) : ''
+    const key = /Bearer ([^"]+)/.exec(header)?.[1]
+    expect(key === undefined || relay.botOf(key) === null).toBe(true)
+    expect(key).toBeUndefined()
+  })
 })
