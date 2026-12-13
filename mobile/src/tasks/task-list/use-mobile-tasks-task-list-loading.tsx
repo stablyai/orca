@@ -56,8 +56,16 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
   const queryClient = useQueryClient()
   const unsettledLoadRef = useRef(0)
   const lastTodoSourceIdRef = useRef<string | null | undefined>(undefined)
-  const { begin, shown, settle, rememberPageCount, cancelRead, revalidating, rowsReadAt } =
-    useTaskListCache(model)
+  const {
+    begin,
+    shown,
+    settle,
+    cancelRead,
+    forgetLastList,
+    rememberPageCount,
+    revalidating,
+    rowsReadAt
+  } = useTaskListCache(model)
   const gitlabTodos = provider === 'gitlab' && gitlabView === 'todos'
   const selectedGitLabTodoRepoId = gitlabTodos ? (model.selectedGitLabTodoRepoId ?? null) : null
   const resolvedGitLabTodoSourceId = useMemo(
@@ -160,6 +168,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
                 setItems([])
                 resetGitHubItemsState()
                 if (gitlabTodos && selectedGitLabTodoRepoId !== null) {
+                  forgetLastList(provider)
                   setError(
                     translate(
                       'tasks.listErrors.gitlabInboxSourceUnavailable',
@@ -203,6 +212,10 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
               if (!isCurrent()) {
                 return
               }
+              if (gitlabTodos && lastTodoSourceIdRef.current === undefined) {
+                // Allow a later repo-list arrival to recover after an initial repo-list failure.
+                lastTodoSourceIdRef.current = null
+              }
               setItems([])
               resetGitHubItemsState()
               setError(
@@ -244,6 +257,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
       linearOrderBy,
       begin,
       cancelRead,
+      forgetLastList,
       queryClient,
       rememberPageCount,
       settle,
