@@ -8,8 +8,8 @@ import {
   requireStructuredCapability,
   requireStructuredCleanupHost
 } from '../creation/structured-agent-session-gate'
-import { runsForBot } from '../../../../../bots/bot-session-tabs'
-import { closeUserBotChat } from '../../../../../bots/bot-user-chat-close'
+import { botOfSession, runsForBot } from '../../../../../bots/bot-session-tabs'
+import { closeFinishedBotChat } from '../../../../../bots/bot-finished-chat-close'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { noteStructuredAgentSessionClose } from '../creation/structured-agent-session-close-before-create'
 import {
@@ -25,9 +25,10 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
   params: OptionsParams,
   handler: async (params, ctx) => {
     requireStructuredCapability(ctx)
-    const forBot = runsForBot(ctx.runtime.bots, params.sessionId)
+    // A bot's thread or run keeps working when its tab closes; it waits in the bot's Activity.
+    const keepRunning = runsForBot(ctx.runtime.bots, params.sessionId)
     // Record close before requiring host so even failed closes fence racing creates.
-    if (!forBot) {
+    if (!keepRunning) {
       noteStructuredAgentSessionClose(
         params.sessionId,
         (getStructuredAgentSessionHost()?.deps.store.getConversation(params.sessionId) ?? null) !==
@@ -44,37 +45,35 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
         })
       ).hostList
     ) {
-      if (!forBot) {
+      if (!keepRunning) {
         await host.close(params.sessionId, 'user-close')
       }
       return { ok: true as const }
     }
     const surface = captureStructuredSessionSurface(host, params.sessionId, ctx.runtime)
-    if (forBot) {
-      const result = await closeUserBotChat(
-        host,
-        params.sessionId,
-        'user-close',
-        surface,
-        ctx.runtime
-      )
-      if (result.error !== undefined) {
-        throw result.error
-      }
-      return { ok: true as const }
-    }
+    let committed = false
     try {
       const result = await retireCapturedStructuredSessionSurface(
         host,
         params.sessionId,
         surface,
-        ctx.runtime
+        ctx.runtime,
+        keepRunning
       )
       if (result.error !== undefined) {
         throw result.error
       }
+      committed = result.committed
     } finally {
-      await host.close(params.sessionId, 'user-close')
+      if (!keepRunning) {
+        await host.close(params.sessionId, 'user-close')
+      }
+    }
+    if (committed && keepRunning && ctx.callerScope?.kind !== 'bot-share') {
+      const bot = botOfSession(ctx.runtime.bots, params.sessionId, host)
+      if (bot) {
+        await closeFinishedBotChat(ctx.runtime, bot.id, params.sessionId, 'user')
+      }
     }
     return { ok: true as const }
   }

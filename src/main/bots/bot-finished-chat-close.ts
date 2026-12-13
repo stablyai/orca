@@ -29,6 +29,7 @@ import {
   resolveLineageRunningSession,
   type AgentSessionRecordReader
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { botChatRecordEmpty } from '../runtime/rpc/methods/bots-chats'
 import { isBotBackgroundRun } from './bot-background-run-records'
 import {
   hasQueuedRecoverableSubmission,
@@ -36,7 +37,7 @@ import {
 } from './bot-finished-chat-eligibility'
 import { sideChatOwesNoRunsOrAutomations } from './bot-side-chat-handover'
 
-export type FinishedBotChatCloseReason = 'task' | 'quiet'
+export type FinishedBotChatCloseReason = 'task' | 'quiet' | 'user'
 
 export const QUIET_BOT_CHAT_CLOSE_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -108,7 +109,10 @@ export function closeableBotChat(
     return null
   }
   const { record, sessionId } = resolved
-  if (!isOrcaSessionId(sessionId) || host.reads.subscriberCount(sessionId) > 0) {
+  if (
+    !isOrcaSessionId(sessionId) ||
+    (why !== 'user' && host.reads.subscriberCount(sessionId) > 0)
+  ) {
     return null
   }
   const rootId = canonicalOrcaSessionId(sessionId, store)
@@ -121,8 +125,11 @@ export function closeableBotChat(
     isBotGroupMemberSession(sessionId) ||
     isBotGroupMemberSession(rootId) ||
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
+    (why === 'user' &&
+      (botChatRecordEmpty(record) ||
+        Boolean(host.readStatusSummary(sessionId)?.usageLimitContinue))) ||
     (backgroundRun &&
-      (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
+      (why === 'task' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
     isHeldInChatTab(host.deps.store, sessionId, runtime, teammateTabs)
   ) {
     return null
@@ -257,7 +264,10 @@ export async function closeIdleFinishedChat(
       live.sessionId === sessionId &&
       // A reopen during the reads above keeps a task chat.
       (taskClosedAt === null || !reopenedSince(live.record, taskClosedAt)) &&
-      host.reads.subscriberCount(sessionId) === 0 &&
+      (why === 'user' || host.reads.subscriberCount(sessionId) === 0) &&
+      (why !== 'user' ||
+        (!botChatRecordEmpty(live.record) &&
+          !host.readStatusSummary(sessionId)?.usageLimitContinue)) &&
       (why !== 'quiet' ||
         hostNow(host) - botChatLastActivityAt(live.record) >= QUIET_BOT_CHAT_CLOSE_MS) &&
       (!backgroundRun ||

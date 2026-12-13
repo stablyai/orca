@@ -7,12 +7,20 @@ import {
   formatOrcaSessionAddress,
   type OrcaSessionId
 } from '../../shared/agent-session/identity/orca-session-address'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { isUsageLimitChatOpen } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_THREAD
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { appendUsageLimitedTurn } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { captureStructuredSessionSurface } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { closeCapturedStructuredSession } from '../runtime/agent-session/lifecycle/structured-session-captured-close'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
@@ -69,6 +77,7 @@ describe('user close of bot chats', () => {
     await eventually(() =>
       expect(r.host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase).toBe('ready')
     )
+    const taskEvents = r.providerEvents()
     await r.host.setSessionTabVisibility(sessionId, true)
     expect(await attachChat(r.host, HOME, 'thread-home')).toMatchObject({ ok: true })
     await r.host.setSessionTabVisibility(HOME, true)
@@ -129,6 +138,7 @@ describe('user close of bot chats', () => {
       STRUCTURED_AGENT_SESSION_CLOSE_METHOD.handler({ sessionId: id }, rpcContext)
     return {
       rig: r,
+      taskEvents,
       db: d,
       store,
       bot,
@@ -196,6 +206,59 @@ describe('user close of bot chats', () => {
     expect(s.rig.host.collaboratorsForTests().sessions.get(TASK_CHAT)?.child?.phase).toBe('ready')
     expect(placeOf(TASK_CHAT)).toBe('background')
     expect((await s.listChats(false)).some((chat) => chat.id === TASK_CHAT)).toBe(true)
+  })
+
+  it('keeps a bot side chat in background when stopped by a usage limit waiting to continue', async () => {
+    const s = await setup()
+    const { journal } = await s.rig.host.conversation(TASK_CHAT)
+    const fence = s.rig.store.getRecord(TASK_CHAT)!.lease.runtimeFence
+    await appendUsageLimitedTurn(journal, { fence, resetsAt: HOST_TEST_NOW + 60 * 60_000 })
+    s.rig.host.collaboratorsForTests().clientDelivery.publishStatus(TASK_CHAT)
+    await eventually(() =>
+      expect(s.rig.host.readStatusSummary(TASK_CHAT)?.usageLimitContinue).toBeDefined()
+    )
+    expect(s.rig.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle')
+
+    expect(await s.closeViaTab(TASK_CHAT)).toBe(true)
+
+    expect(s.rig.host.hasSession(TASK_CHAT)).toBe(true)
+    expect(placeOf(TASK_CHAT)).toBe('background')
+    expect(isUsageLimitChatOpen(s.rig.store, TASK_CHAT)).toBe(true)
+  })
+
+  it('keeps a bot side chat in background when an open question is awaiting an answer', async () => {
+    const s = await setup()
+    const turn = {
+      provider: 'codex' as const,
+      threadId: HOST_TEST_THREAD,
+      turnId: 'turn-question-1',
+      ordinal: 1
+    }
+    const events = s.taskEvents
+    events.appendItem(
+      turn,
+      { kind: 'turn', turnId: turn.turnId, state: 'completed' },
+      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    events.appendItem(
+      { ...turn, ordinal: 2 },
+      {
+        kind: 'question',
+        question: 'Proceed with deploy?',
+        options: [{ id: 'yes', label: 'Yes' }],
+        resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+      },
+      { turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(turn) } }
+    )
+    await s.rig.host.flushStreamedEvents(TASK_CHAT)
+    await eventually(() =>
+      expect(s.rig.host.readStatusSummary(TASK_CHAT)?.status).toBe('attention')
+    )
+
+    expect(await s.closeViaTab(TASK_CHAT)).toBe(true)
+
+    expect(s.rig.host.hasSession(TASK_CHAT)).toBe(true)
+    expect(placeOf(TASK_CHAT)).toBe('background')
   })
 
   it('keeps protected or work-holding bot chats in background instead of stopping them', async () => {
