@@ -41,8 +41,9 @@ ignored files such as agent tooling directories do not count, and an unreadable 
 Git failure counts as active). A temp cache that belongs to no listed worktree, such as one left
 by a checkout that has since been deleted, counts as active too. `--tests-stopped` acknowledges stopped
 tests and includes active worktrees and those caches; it does not detect running tests.
-Cache cleanup skips symlinks, malformed stamps, future formats, publication/copy locks, and temp
-caches another user owns or can write.
+Cache cleanup skips symlinks, malformed stamps, future formats, publication/copy locks, and a temp
+cache namespace or cache another user owns or can write; both are read again right before a removal
+under them.
 See [release source sharing](./release-source-sharing.md) for the cache and locking details.
 
 Vite dev servers record cache use at startup and shutdown. Cleanup retains recent caches,

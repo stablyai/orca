@@ -1,5 +1,16 @@
 import { execFile } from 'node:child_process'
-import { chmod, lstat, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { renameSync, symlinkSync } from 'node:fs'
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -252,31 +263,126 @@ it('reclaims checkouts kept in the temp cache as it does checkouts inside a work
   expect(await readFile(join(idleLocked, 'payload.txt'), 'utf8')).toBe('release-checkout-bytes')
 })
 
-it.skipIf(process.platform === 'win32')(
-  'leaves a temp cache that another user owns or can write',
-  async () => {
-    const root = await mkdtemp(join(tmpdir(), 'orca-release-reclaim-foreign-'))
-    roots.push(root)
-    const temporaryBase = join(root, 'temp')
-    const keyRoot = join(
-      temporaryBase,
-      crossVersionFixtureCacheNamespace(),
-      crossVersionFixtureCacheKey(join(root, 'gone'))
-    )
-    const old = join(keyRoot, 'v1.4.250', `${OLD_COMMIT}-format-${CHECKOUT_FORMAT}`)
-    await seedStampedCheckout(old, OLD_COMMIT, CHECKOUT_FORMAT, 45)
-    await chmod(keyRoot, 0o777)
+/** A temp cache under `temporaryBase` for a repository no worktree is, holding one old stamped
+ *  checkout per commit given under one release label. */
+async function seedTempCache(root, key, commits) {
+  const temporaryBase = join(root, 'temp')
+  const namespace = join(temporaryBase, crossVersionFixtureCacheNamespace())
+  const keyRoot = join(namespace, key)
+  const labelRoot = join(keyRoot, 'v1.4.250')
+  const checkouts = commits.map((commit) => `${join(labelRoot, commit)}-format-${CHECKOUT_FORMAT}`)
+  for (const [index, commit] of commits.entries()) {
+    await seedStampedCheckout(checkouts[index], commit, CHECKOUT_FORMAT, 45)
+  }
+  return {
+    temporaryBase,
+    namespace,
+    keyRoot,
+    checkouts,
+    reclaim: (report) =>
+      reclaimReleaseTestCaches({
+        targets: { commonDirectory: join(root, 'common'), worktrees: [] },
+        temporaryBase,
+        apply: true,
+        testsStopped: true,
+        report
+      })
+  }
+}
 
-    const result = await reclaimReleaseTestCaches({
-      targets: { commonDirectory: join(root, 'common'), worktrees: [] },
-      temporaryBase,
-      apply: true,
-      testsStopped: true,
-      report: () => {}
+/** How many of these checkouts still hold their payload. */
+async function payloadsLeft(checkouts) {
+  const left = await Promise.all(
+    checkouts.map((dir) =>
+      readFile(join(dir, 'payload.txt'), 'utf8').then(
+        () => 1,
+        () => 0
+      )
+    )
+  )
+  return left.reduce((total, count) => total + count, 0)
+}
+
+/** A removal from the temp cache goes through the namespace every key sits in and through the key's
+ *  own directory; neither may be another's, or become another, after it was read. */
+const THROUGH = [
+  { through: 'namespace', pathOf: (cache) => cache.namespace },
+  { through: 'cache', pathOf: (cache) => cache.keyRoot }
+]
+
+for (const { through, pathOf } of THROUGH) {
+  it.skipIf(process.platform === 'win32')(
+    `leaves a temp cache under a ${through} another user owns or can write`,
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), 'orca-release-reclaim-foreign-'))
+      roots.push(root)
+      const cache = await seedTempCache(root, UNLISTED_KEY, [OLD_COMMIT])
+      await chmod(pathOf(cache), 0o777)
+      const lines = []
+
+      const result = await cache.reclaim((line) => lines.push(line))
+
+      expect(result.entries).toBe(0)
+      expect(result.protected).toBe(1)
+      expect(lines).toContain(
+        `skip cache another user owns or can write ${JSON.stringify(await realpath(pathOf(cache)))}`
+      )
+      expect(await payloadsLeft(cache.checkouts)).toBe(1)
+    }
+  )
+}
+
+it.skipIf(process.platform === 'win32')(
+  'removes no further checkout once the namespace was replaced by a link after it was read',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-release-reclaim-relinked-'))
+    roots.push(root)
+    const cache = await seedTempCache(root, UNLISTED_KEY, [OLD_COMMIT, RECENT_COMMIT])
+    const moved = `${cache.namespace}-moved`
+    let replaced = false
+
+    const result = await cache.reclaim((line) => {
+      // One checkout is gone; a link to where the namespace moved takes its place.
+      if (!replaced && line.startsWith('removed')) {
+        replaced = true
+        renameSync(cache.namespace, moved)
+        symlinkSync(moved, cache.namespace, 'dir')
+      }
     })
 
-    expect(result.entries).toBe(0)
-    expect(result.protected).toBe(1)
-    expect(await readFile(join(old, 'payload.txt'), 'utf8')).toBe('release-checkout-bytes')
+    expect(result.entries).toBe(1)
+    expect(
+      await payloadsLeft(cache.checkouts.map((path) => path.replace(cache.namespace, moved)))
+    ).toBe(1)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'removes no further checkout once the cache was replaced by another directory after it was read',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-release-reclaim-replaced-'))
+    roots.push(root)
+    const commits = [OLD_COMMIT, RECENT_COMMIT]
+    const cache = await seedTempCache(root, UNLISTED_KEY, commits)
+    const other = await seedTempCache(root, '0fedcba987654321', commits)
+    const moved = `${cache.keyRoot}-moved`
+    let replaced = false
+
+    const result = await cache.reclaim((line) => {
+      // One checkout is gone; a directory holding the same ones takes the cache's place.
+      if (!replaced && line.startsWith('removed')) {
+        replaced = true
+        renameSync(cache.keyRoot, moved)
+        renameSync(other.keyRoot, cache.keyRoot)
+      }
+    })
+
+    expect(result.entries).toBe(1)
+    // The other checkout went nowhere with the cache that was read, and the directory that took its
+    // place kept both of its own.
+    expect(
+      (await payloadsLeft(cache.checkouts.map((path) => path.replace(cache.keyRoot, moved)))) +
+        (await payloadsLeft(cache.checkouts))
+    ).toBe(3)
   }
 )

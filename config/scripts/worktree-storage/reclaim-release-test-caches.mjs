@@ -145,6 +145,18 @@ async function descend(root, parts) {
   return path
 }
 
+/** Whether `seen` is still the directory it was read as, this user's alone. Read again right before a
+ *  removal under it: another directory put in its place was never the one checked. */
+async function sameOwnedDirectory(seen) {
+  const current = await directory(seen.path)
+  return (
+    current !== null &&
+    current.dev === seen.dev &&
+    current.ino === seen.ino &&
+    ownedByThisUser(current)
+  )
+}
+
 async function matchingStamp(path, commit, format) {
   try {
     const marker = join(path, 'checkout-stamp.json')
@@ -273,8 +285,9 @@ export async function reclaimReleaseTestCaches({
       return active
     }
   }
-  /** The stamped checkouts under one cache's release labels. */
-  const visitCheckouts = async (cache, isActive) => {
+  /** The stamped checkouts under one cache's release labels; `recheckRoot` re-reads the directories
+   *  the cache was found through, so a removal stays under those. */
+  const visitCheckouts = async (cache, isActive, recheckRoot = async () => true) => {
     for (const label of await readdir(cache, { withFileTypes: true })) {
       if (!label.isDirectory() || label.isSymbolicLink()) {
         continue
@@ -288,8 +301,11 @@ export async function reclaimReleaseTestCaches({
         if (await isActive()) {
           break
         }
-        await processEntry(join(labelRoot, entry.name), match[1], Number(match[2]), async () =>
-          Boolean(await descend(cache, [label.name]))
+        await processEntry(
+          join(labelRoot, entry.name),
+          match[1],
+          Number(match[2]),
+          async () => Boolean(await descend(cache, [label.name])) && recheckRoot()
         )
       }
     }
@@ -303,11 +319,26 @@ export async function reclaimReleaseTestCaches({
   }
 
   // The harness now extracts into a per-user cache under the temp directory, one key per repository.
+  // The temp directory is shared, so a removal goes only through directories read as this user's
+  // alone: the namespace, and the key's own. Each is read again right before a removal under it.
   const namespace = join(
     await realpath(temporaryBase ?? tmpdir()),
     crossVersionFixtureCacheNamespace()
   )
-  if (await directory(namespace)) {
+  const cacheRoot = async (path) => {
+    const info = await directory(path)
+    if (!info) {
+      return null
+    }
+    if (!ownedByThisUser(info)) {
+      result.protected += 1
+      report(`skip cache another user owns or can write ${JSON.stringify(path)}`)
+      return null
+    }
+    return { path, dev: info.dev, ino: info.ino }
+  }
+  const namespaceRoot = await cacheRoot(namespace)
+  if (namespaceRoot) {
     const worktreeByKey = new Map()
     for (const worktree of new Set(worktrees)) {
       // Git lists a worktree as registered; a harness may have read the same checkout by its real path.
@@ -316,25 +347,27 @@ export async function reclaimReleaseTestCaches({
       }
     }
     for (const key of await readdir(namespace, { withFileTypes: true })) {
-      const keyRoot = join(namespace, key.name)
-      const info = key.isDirectory() && !key.isSymbolicLink() ? await directory(keyRoot) : null
-      if (!info) {
+      if (!key.isDirectory() || key.isSymbolicLink()) {
         continue
       }
-      if (!ownedByThisUser(info)) {
-        result.protected += 1
-        report(`skip cache another user owns or can write ${JSON.stringify(keyRoot)}`)
+      const keyPath = join(namespace, key.name)
+      const keyRoot = await cacheRoot(keyPath)
+      if (!keyRoot) {
         continue
       }
       const worktree = worktreeByKey.get(key.name)
       if (!worktree && !testsStopped) {
         result.protected += 1
         report(
-          `skip cache of a repository no listed worktree is ${JSON.stringify(keyRoot)} (rerun with --tests-stopped)`
+          `skip cache of a repository no listed worktree is ${JSON.stringify(keyPath)} (rerun with --tests-stopped)`
         )
         continue
       }
-      await visitCheckouts(keyRoot, worktree ? idleOnly(worktree) : async () => false)
+      await visitCheckouts(
+        keyPath,
+        worktree ? idleOnly(worktree) : async () => false,
+        async () => (await sameOwnedDirectory(namespaceRoot)) && sameOwnedDirectory(keyRoot)
+      )
     }
   }
 
