@@ -13,7 +13,6 @@ import {
   createMiniMaxCredentialsApi
 } from './preload-api/agents/web-agent-accounts-api'
 import { createWebAgentStatusApi } from './preload-api/agents/web-agent-status-api'
-import { createWebAvenaPMApi } from './preload-api/web-avenapm-api'
 import { createWebTopoMcpApi } from './preload-api/web-topo-mcp-api'
 import { createWebHarnessApi } from './preload-api/web-harness-api'
 import { createWebAiVaultApi } from './preload-api/agents/web-ai-vault-api'
@@ -139,7 +138,6 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     rateLimits: createRateLimitsApi(),
     opencodeGoCredentials: createOpenCodeGoCredentialsApi(),
     minimaxCredentials: createMiniMaxCredentialsApi(),
-    avenapm: createWebAvenaPMApi(),
     topoMcp: createWebTopoMcpApi(),
     harness: createWebHarnessApi(),
     zcodePlanCredentials: createZcodePlanCredentialsApi(),

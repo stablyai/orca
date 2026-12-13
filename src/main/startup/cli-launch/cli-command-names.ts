@@ -7,7 +7,6 @@ export const CLI_COMMAND_NAMES = [
   'artifacts',
   'auth',
   'automations',
-  'avenapm',
   'back',
   'bot',
   'browser',

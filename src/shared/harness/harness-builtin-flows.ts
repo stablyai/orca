@@ -4,11 +4,6 @@ import {
   HARNESS_EXAMPLE_FLOW_ID,
   HARNESS_EXAMPLE_FLOW_VERSION
 } from './harness-example-flow'
-import {
-  createHarnessTicketFlow,
-  HARNESS_TICKET_FLOW_ID,
-  HARNESS_TICKET_FLOW_VERSION
-} from './harness-ticket-flow'
 
 export type HarnessBuiltinFlow = {
   id: string
@@ -22,10 +17,5 @@ export const HARNESS_BUILTIN_FLOWS: readonly HarnessBuiltinFlow[] = [
     id: HARNESS_EXAMPLE_FLOW_ID,
     version: HARNESS_EXAMPLE_FLOW_VERSION,
     create: createHarnessExampleFlow
-  },
-  {
-    id: HARNESS_TICKET_FLOW_ID,
-    version: HARNESS_TICKET_FLOW_VERSION,
-    create: createHarnessTicketFlow
   }
 ]

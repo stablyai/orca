@@ -24,7 +24,6 @@ import { HOSTED_REVIEW_METHODS } from './source-control/reviews/hosted-review'
 import { LINEAR_METHODS } from './integrations/linear/linear'
 import { LINEAR_AGENT_ACCESS_METHODS } from './integrations/linear/linear-agent-access'
 import { JIRA_METHODS } from './integrations/jira/jira'
-import { AVENAPM_METHODS } from './integrations/avenapm/avenapm'
 import { HARNESS_METHODS } from './harness/harness'
 import { HARNESS_FLOW_METHODS } from './harness/harness-flows'
 import { HARNESS_RUN_METHODS } from './harness/harness-runs'
@@ -157,7 +156,6 @@ const SERVICE_RPC_METHODS = [
   ...LINEAR_METHODS,
   ...LINEAR_AGENT_ACCESS_METHODS,
   ...JIRA_METHODS,
-  ...AVENAPM_METHODS,
   ...HARNESS_METHODS,
   ...HARNESS_FLOW_METHODS,
   ...HARNESS_RUN_METHODS,

@@ -1,6 +1,5 @@
 import type { GitHubWorkItem } from '../github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../gitlab/gitlab-types'
-import type { AvenaPMTask } from '../avenapm/avenapm-types'
 import type { JiraIssue } from '../jira/jira-types'
 import type { LinearIssue } from '../linear/issue-types'
 import type { LinearCollectionResult } from '../linear/workspace-types'
@@ -37,7 +36,6 @@ export type SmartWorkspaceSourceRow =
   | { kind: 'branch'; value: string; refName: string; localBranchName: string; label?: string }
   | { kind: 'linear'; value: string; issue: LinearIssue }
   | { kind: 'jira'; value: string; issue: JiraIssue }
-  | { kind: 'avenapm'; value: string; task: AvenaPMTask }
 
 type LinearIssueSourceInput = LinearIssue[] | LinearCollectionResult<LinearIssue> | null | undefined
 
@@ -48,7 +46,6 @@ const EMPTY_HINT_BY_MODE: Record<SmartNameMode, string> = {
   branches: 'No matching branches.',
   linear: 'Start typing to search Linear issues.',
   jira: 'Start typing to search Jira issues, or paste an issue URL.',
-  avenapm: 'Start typing to search AvenaPM tickets.',
   text: ''
 }
 
@@ -172,7 +169,6 @@ export function buildSmartWorkspaceSourceRows({
   jiraIntent = false,
   jiraIssue,
   jiraIssues = [],
-  avenapmTasks = [],
   linearAvailable,
   linearIssues,
   linearUrlIntentOwnsResults = false,
@@ -189,8 +185,6 @@ export function buildSmartWorkspaceSourceRows({
   jiraIntent?: boolean
   jiraIssue?: JiraIssue | null
   jiraIssues?: JiraIssue[]
-  /** Already matched to the query by the caller; AvenaPM has no server-side search. */
-  avenapmTasks?: AvenaPMTask[]
   linearAvailable: boolean
   linearIssues: LinearIssueSourceInput
   linearUrlIntentOwnsResults?: boolean
@@ -281,15 +275,6 @@ export function buildSmartWorkspaceSourceRows({
   }
   if (mode === 'jira') {
     nextRows.push(...jiraIssues.map(toJiraSourceRow))
-  }
-  if (mode === 'smart' || mode === 'avenapm') {
-    nextRows.push(
-      ...avenapmTasks.map((task) => ({
-        kind: 'avenapm' as const,
-        value: `avenapm-${task.id}`,
-        task
-      }))
-    )
   }
   return nextRows.slice(0, resultLimit + 1)
 }

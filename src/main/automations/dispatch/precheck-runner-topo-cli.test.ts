@@ -19,7 +19,7 @@ vi.mock('../../cli/launchers/topo-cli-child-path', () => ({
 let cwd = ''
 afterEach(() => rmSync(cwd, { recursive: true, force: true }))
 
-// Why: the Automatic ticket template's precheck runs `topo avenapm queue`, which needs the app's CLI.
+// Why: an automation template's precheck can shell out to `topo`, which needs the app's CLI.
 it('runs a local precheck with this app’s CLI on PATH', async () => {
   cwd = mkdtempSync(join(tmpdir(), 'topo-precheck-cli-'))
   const node = JSON.stringify(process.execPath)

@@ -1,7 +1,6 @@
 import type React from 'react'
 import { CaseSensitive, GitBranch, Github, Gitlab, Sparkles } from 'lucide-react'
 
-import { AvenaPMIcon } from '@/components/icons/AvenaPMIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -63,10 +62,6 @@ function getTaskProviderModes(t: Translate): Record<TaskProvider, ModeTab> {
     jira: {
       label: t('auto.components.new.workspace.SmartWorkspaceNameField.jiraMode', 'Jira'),
       Icon: JiraIcon
-    },
-    avenapm: {
-      label: t('auto.components.new.workspace.SmartWorkspaceNameField.avenapmMode', 'AvenaPM'),
-      Icon: AvenaPMIcon
     },
     gitlab: {
       label: t('auto.components.new.workspace.SmartWorkspaceNameField.2cfc6be192', 'GitLab'),

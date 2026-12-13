@@ -226,7 +226,7 @@ describe('harness start', () => {
     })
     await HARNESS_HANDLERS['harness start']({
       flags: new Map<string, string | boolean>([
-        ['flow', 'avenapm-ticket'],
+        ['flow', 'ticket-flow'],
         ['field', 'ticket=OP-142']
       ]),
       client,
@@ -236,7 +236,7 @@ describe('harness start', () => {
 
     expect(call).toHaveBeenCalledWith('harness.start', {
       sessionId: 'chat-7',
-      flowId: 'avenapm-ticket',
+      flowId: 'ticket-flow',
       fields: { ticket: 'OP-142' }
     })
     expect(String(log.mock.calls[0]?.[0])).toMatch(/^# Flujo de trabajo: Tickets/)

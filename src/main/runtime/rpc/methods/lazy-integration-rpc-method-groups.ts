@@ -61,10 +61,6 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] =
     async () => (await import('./integrations/jira/jira')).JIRA_METHODS,
     { streamingNames: ['jira.attachmentImage', 'jira.getIssueStream', 'jira.issueCommentsStream'] }
   ),
-  prefixRpcMethodGroup(
-    ['avenapm.'],
-    async () => (await import('./integrations/avenapm/avenapm')).AVENAPM_METHODS
-  ),
   prefixRpcMethodGroup(['harness.'], async () => {
     const [{ HARNESS_METHODS }, { HARNESS_FLOW_METHODS }, { HARNESS_RUN_METHODS }] =
       await Promise.all([

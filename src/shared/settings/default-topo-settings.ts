@@ -5,6 +5,5 @@ export const DEFAULT_TOPO_SETTINGS = {
   terminalThemeLight: 'Topo Light',
   topoMcpServers: [],
   reskinDefaultsMigrated: true,
-  visibleTaskProvidersDefaultedForAvenaPM: true,
   fanSmartFeedbackPrompts: true
 } satisfies Partial<GlobalSettings>

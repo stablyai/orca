@@ -10,7 +10,6 @@ export const LIMITED_ACCESS_FORBIDDEN_NAMESPACES: readonly string[] = [
   'aiVault',
   'artifacts',
   'automation',
-  'avenapm',
   'bitbucket',
   'bots',
   'brain',

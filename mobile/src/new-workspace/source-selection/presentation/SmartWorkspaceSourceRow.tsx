@@ -89,13 +89,6 @@ function resolveRowContent(row: SourceRow, t: Translate, colors: MobilePalette):
         subtitle: `${row.issue.key} · ${row.issue.project?.key ?? 'Jira'}`,
         status: row.issue.status?.name
       }
-    case 'avenapm':
-      return {
-        icon: <TaskProviderLogo provider="avenapm" size={18} color={colors.textSecondary} />,
-        title: row.task.title,
-        subtitle: row.task.shortId ?? 'AvenaPM',
-        status: row.task.status
-      }
   }
 }
 

@@ -401,15 +401,6 @@ TOPO harness start --flow <id> --field <key>=<value> --field <key>=<value>
   until the flow ends.
 - `harness_run_active` means this workspace already drives a flow; do not start another one.
 
-To see the AvenaPM operation queue (the account connected in Topo settings):
-
-```text
-TOPO avenapm queue --status por_hacer --unassigned --json
-```
-
-- `--require-any` exits with status 1 when no ticket matches; automation prechecks use it to skip
-  a run, and its new workspace, when there is nothing to take.
-
 ## Second Brain
 
 The owner keeps one memory shared by every agent Topo launches, on every host. Claude and Codex

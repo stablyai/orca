@@ -94,8 +94,7 @@ export function WorkspaceAttachmentSearch({
     githubSourceContext: contexts.github,
     linearSourceContext: contexts.linear,
     gitlabSourceContext: contexts.gitlab,
-    jiraSourceContext: contexts.jira,
-    avenapmEnabled: false
+    jiraSourceContext: contexts.jira
   })
   const toAttachment = controller.resolveRow
   const linked = (row: RowEntry): boolean => {

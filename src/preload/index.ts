@@ -94,7 +94,6 @@ import { runtimeEnvironmentsApi } from './api/runtime/runtime-environments-bridg
 import { rateLimitsApi } from './api/agent-usage/rate-limits-bridge'
 import { opencodeGoCredentialsApi } from './api/agent-accounts/opencode-go-credentials-bridge'
 import { minimaxCredentialsApi } from './api/agent-accounts/minimax-credentials-bridge'
-import { avenapmApi } from './api/avenapm-bridge'
 import { topoMcpApi } from './api/topo-mcp-bridge'
 import { harnessApi } from './api/harness-bridge'
 import { zcodePlanCredentialsApi } from './api/agent-accounts/zcode-plan-credentials-bridge'
@@ -219,7 +218,6 @@ const api = {
   rateLimits: rateLimitsApi,
   opencodeGoCredentials: opencodeGoCredentialsApi,
   minimaxCredentials: minimaxCredentialsApi,
-  avenapm: avenapmApi,
   topoMcp: topoMcpApi,
   harness: harnessApi,
   zcodePlanCredentials: zcodePlanCredentialsApi,

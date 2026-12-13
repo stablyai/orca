@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createHarnessTicketFlow } from '../../../../../shared/harness/harness-ticket-flow'
+import { createHarnessExampleFlow } from '../../../../../shared/harness/harness-example-flow'
 import type { HarnessRun } from '../../../../../shared/harness/harness-run-types'
 import { eraseRpcMethods, type RpcContext, type RpcMethod } from '../../core'
 import { HARNESS_RUN_METHODS } from './harness-runs'
@@ -15,7 +15,7 @@ vi.mock('../../../../harness/harness-run-registry', () => ({
   getHarnessRunService: () => mocks
 }))
 
-const flow = createHarnessTicketFlow(0)
+const flow = createHarnessExampleFlow(0)
 
 const context: RpcContext = {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run methods never read the runtime.

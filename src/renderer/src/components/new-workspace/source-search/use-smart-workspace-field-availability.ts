@@ -13,7 +13,6 @@ import {
 import { canUseGitLabSmartSource } from './smart-workspace-provider-availability'
 import type { useWorkItemSourceState } from './use-work-item-source-state'
 import { useTranslate } from '../../../i18n/use-translate'
-import { useAvenaPMComposerSource } from './use-avenapm-composer-source'
 
 type FieldState = ReturnType<typeof useWorkItemSourceState>
 
@@ -72,7 +71,6 @@ export function useSmartWorkspaceFieldAvailability({
   const t = useTranslate()
   const { disabled, textOnly, repoBackedSourcesDisabled, branchesEnabled, value } = props
   const { mode: storedMode, setMode, setDebouncedQuery } = state
-  const avenapmSource = useAvenaPMComposerSource(props, storedMode)
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
   const glabInstalled = preflightStatusCurrent ? preflightStatus?.glab?.installed : undefined
   useEffect(() => {
@@ -107,8 +105,7 @@ export function useSmartWorkspaceFieldAvailability({
     github: !repoBackedSourcesDisabled,
     gitlab: gitlabSourceAvailable,
     linear: linearAvailable,
-    jira: jiraSourceConnected,
-    avenapm: avenapmSource.avenapmConnected
+    jira: jiraSourceConnected
   }
   const availableModes = getSmartWorkspaceNameModes(t).filter((item) => {
     if (textOnly) {
@@ -166,7 +163,6 @@ export function useSmartWorkspaceFieldAvailability({
     gitlabSourceAvailable,
     linearAvailable,
     availableModes,
-    mrStateFilters,
-    ...avenapmSource
+    mrStateFilters
   }
 }

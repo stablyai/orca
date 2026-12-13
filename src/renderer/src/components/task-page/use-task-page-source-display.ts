@@ -51,7 +51,7 @@ export function useTaskPageSourceDisplay<Model extends TaskPageSourceDisplayInpu
         hostLabelById
       })
     }
-    if (taskSource === 'linear' || taskSource === 'jira' || taskSource === 'avenapm') {
+    if (taskSource === 'linear' || taskSource === 'jira') {
       return getTaskSourceContextSummary({
         provider: taskSource,
         providerLabel,
