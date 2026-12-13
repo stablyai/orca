@@ -2,6 +2,7 @@
 // left, shared by every agent whose terminals restart onto the selected account.
 
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { agentTurnEndedUncleanly } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { RuntimeTerminalAttention } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -91,6 +92,53 @@ type SwitchHostAttention = {
   runtimeLivenessRequiredWorktreeIds: readonly string[]
 }
 
+export type LocalPaneIdleState = 'idle' | 'busy' | 'uncertain'
+
+/** Classifies a pane from renderer-local status and draft input only (without host attention). */
+export function classifyPaneLocalIdleState(
+  state: Pick<AppState, 'agentStatusByPaneKey' | 'lastTerminalInputAtByPaneKey'>,
+  agent: AccountSwitchCopy['agent'] | 'codex',
+  paneKey: string
+): LocalPaneIdleState {
+  const entry = state.agentStatusByPaneKey.get(paneKey)
+  if (!entry || entry.agentType !== agent) {
+    return 'uncertain'
+  }
+  const localLastInputAt = state.lastTerminalInputAtByPaneKey[paneKey]
+  const hasLocalDraft =
+    localLastInputAt !== undefined && lastInputBlocksHibernation(entry, localLastInputAt)
+  if (
+    entry.state !== 'done' ||
+    agentTurnEndedUncleanly(entry) ||
+    Boolean(entry.subagents?.length) ||
+    hasUnsettledOrUnknownDispatch(entry) ||
+    hasLocalDraft
+  ) {
+    return 'busy'
+  }
+  return 'idle'
+}
+
+/** True when observed host attention shows remote viewing or an unsent draft after the agent finished. */
+export function isHostAttentionBusyForIdlePane(
+  state: Pick<AppState, 'agentStatusByPaneKey' | 'lastTerminalInputAtByPaneKey'>,
+  paneKey: string,
+  attention: RuntimeTerminalAttention
+): boolean {
+  if (attention.shownRemotely === true) {
+    return true
+  }
+  const entry = state.agentStatusByPaneKey.get(paneKey)
+  if (!entry) {
+    return false
+  }
+  const lastInputAt = latestFinite(
+    state.lastTerminalInputAtByPaneKey[paneKey],
+    attention.lastInputAt ?? undefined
+  )
+  return lastInputAt !== null && lastInputBlocksHibernation(entry, lastInputAt)
+}
+
 /** Splits outgoing sessions into safe (verified idle & resumable) vs. held (busy, unmonitored, draft, or new chat). */
 export function partitionSafeSwitchSessions<
   T extends AccountSwitchSessionCandidate & { reason?: string }
@@ -108,32 +156,18 @@ export function partitionSafeSwitchSessions<
   for (const session of sessions) {
     const fresh = Boolean(session.reason)
     const paneKey = makePaneKey(session.tabId, session.leafId)
-    const entry = store.agentStatusByPaneKey.get(paneKey)
     const worktreeAttention = hostAttention?.attentionByWorktreeId[session.worktreeId]
     const attention = worktreeAttention?.[toRuntimePtyId(session.ptyId)]
     const missingRemoteAttention = Boolean(
       hostAttention?.runtimeLivenessRequiredWorktreeIds.includes(session.worktreeId) &&
       attention === undefined
     )
-    // Match hibernation: include host attention.lastInputAt so remote/phone drafts are never dropped.
-    const lastInputAt = latestFinite(
-      store.lastTerminalInputAtByPaneKey[paneKey],
-      attention?.lastInputAt ?? undefined
-    )
-    const hasDraft =
-      entry !== undefined && lastInputAt !== null && lastInputBlocksHibernation(entry, lastInputAt)
     // Match hibernation safety: only auto-restart panes with confirmed clean idle state and no unsent draft.
     const verifiedIdle =
       !holdAll &&
-      entry !== undefined &&
-      entry.agentType === agent &&
-      entry.state === 'done' &&
-      !agentTurnEndedUncleanly(entry) &&
-      !entry.subagents?.length &&
-      !hasUnsettledOrUnknownDispatch(entry) &&
+      classifyPaneLocalIdleState(store, agent, paneKey) === 'idle' &&
       !missingRemoteAttention &&
-      attention?.shownRemotely !== true &&
-      !hasDraft
+      !(attention !== undefined && isHostAttentionBusyForIdlePane(store, paneKey, attention))
     const busy = !verifiedIdle
     if (busy || fresh) {
       held.push(session)
