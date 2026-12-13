@@ -188,14 +188,16 @@ describe.skipIf(process.platform === 'win32')('supervised server generations', (
 
     // The committed candidate is adopted as the serving generation with no further spawn.
     await vi.waitFor(
-      () => expect(existsSync(join(run.userDataPath, 'record-when-serving'))).toBe(true),
+      () => {
+        expect(existsSync(join(run.userDataPath, 'record-when-serving'))).toBe(true)
+        expect(existsSync(serveSupervisorBrakePath(run.userDataPath))).toBe(false)
+      },
       { timeout: 20_000 }
     )
     const committed = children.at(-1)!
     expect(committed.pid).not.toBe(second)
     expect(alive(committed.pid!)).toBe(true)
     expect(run.served).toEqual([ACTIVE, ACTIVE])
-    expect(existsSync(serveSupervisorBrakePath(run.userDataPath))).toBe(false)
     expect((await run.record()).active).toBe(CANDIDATE)
 
     process.kill(committed.pid!, 'SIGKILL')
