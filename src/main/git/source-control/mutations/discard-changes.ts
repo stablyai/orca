@@ -104,7 +104,8 @@ export async function bulkDiscardChanges(
     const trackedEntries = await listTrackedIndexEntries(worktreePath, filePaths, options)
     const { trackedPaths, untrackedPaths } = partitionTrackedPathSpecs(
       filePaths,
-      trackedEntries.paths
+      trackedEntries.paths,
+      (filePath) => gitReportedPath(filePath, worktreePath, options)
     )
     const intentToAddCandidates = trackedPaths.filter((filePath) =>
       trackedEntries.emptyBlobModes.has(gitReportedPath(filePath, worktreePath, options))

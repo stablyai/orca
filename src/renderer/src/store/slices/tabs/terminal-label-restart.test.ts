@@ -61,7 +61,7 @@ function restartWithAgentTitle(customTitle: string | null) {
   restarted.setState(catalog)
   restarted.getState().hydrateWorkspaceSession(parsed.value)
   restarted.getState().hydrateTabsSession(parsed.value)
-  restarted.getState().reconcileWorktreeTabModels([WORKTREE])
+  restarted.getState().reconcileWorktreeTabModel(WORKTREE)
   return restarted.getState()
 }
 

@@ -251,11 +251,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   return (
     <NativeChatAntigravityAuthProvider target={install.antigravityAuth}>
       <NativeChatSlackMirrorContext.Provider value={slackMirror}>
-        <NativeChatSurface
-          surface={surface}
-          working={controller.isWorking}
-          className="relative [container-type:size]"
-        >
+        <NativeChatSurface surface={surface} working={controller.isWorking} className="relative">
           <NativeChatSubagentSheetLayer {...subagents.layer}>
             {nativeChatPaneHeader(
               activeProps,

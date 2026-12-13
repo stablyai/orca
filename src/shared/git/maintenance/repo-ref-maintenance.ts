@@ -67,18 +67,14 @@ export class RepoRefMaintenance {
     const tracked: TrackedRepo = { target, timer: null, deferrals: existing?.deferrals ?? 0 }
     this.tracked.delete(target.key)
     while (this.tracked.size >= REF_MAINTENANCE_LIMITS.trackedRepos) {
-      const oldest = this.tracked.keys().next()
-      if (oldest.done) {
-        break
-      }
-      clearTimeout(this.tracked.get(oldest.value)?.timer ?? undefined)
-      this.tracked.delete(oldest.value)
+      const oldestKey = this.tracked.keys().next().value!
+      clearTimeout(this.tracked.get(oldestKey)?.timer ?? undefined)
+      this.tracked.delete(oldestKey)
     }
     this.tracked.set(target.key, tracked)
     this.schedule(target.key, tracked)
   }
 
-  /** Resolves once the attempt started by the most recent timer has settled. */
   whenAttemptSettled(): Promise<void> {
     return this.lastAttempt
   }
@@ -125,7 +121,9 @@ export class RepoRefMaintenance {
   }
 
   private isBusy(tracked: TrackedRepo): boolean {
-    return tracked.superseded || this.isAppBusy() || (tracked.target.isBusy?.() ?? false)
+    return (
+      this.isPackIndexBusy(tracked) || this.isAppBusy() || (tracked.target.isAgentBusy?.() ?? false)
+    )
   }
 
   private isPackIndexBusy(tracked: TrackedRepo): boolean {
@@ -178,10 +176,14 @@ export class RepoRefMaintenance {
       this.defer(key, tracked, 'waiting')
       return
     }
-    const canRunIdle =
-      (due.refDue || due.repackDue) && this.suspensions === 0 && !this.isBusy(tracked)
-    const canRunIndex = due.indexDue && this.suspensions === 0 && !this.isPackIndexBusy(tracked)
-    if (!canRunIdle && !canRunIndex) {
+    const canRun =
+      this.suspensions === 0 &&
+      this.phases.hasEligibleWork(
+        tracked.target,
+        !this.isBusy(tracked),
+        !this.isPackIndexBusy(tracked)
+      )
+    if (!canRun) {
       this.defer(key, tracked, 'activity')
       return
     }
@@ -217,10 +219,8 @@ export class RepoRefMaintenance {
     const canWrite = () => !signal.aborted && this.suspensions === 0 && !this.isBusy(tracked)
     const canWritePackIndex = () =>
       !signal.aborted && this.suspensions === 0 && !this.isPackIndexBusy(tracked)
-    const canWriteAny = () => {
-      const due = this.phases.dueSnapshot(tracked.target)
-      return (canWrite() && (due.refDue || due.repackDue)) || (due.indexDue && canWritePackIndex())
-    }
+    const canWriteAny = () =>
+      this.phases.hasEligibleWork(tracked.target, canWrite(), canWritePackIndex())
     // Probes are cancellable; admitted index, repack, and ref writers finish before releasing the slot.
     const optedOut = await this.phases.probeOptOut(tracked.target, signal, span, canWriteAny)
     if (signal.aborted) {
@@ -255,12 +255,12 @@ export class RepoRefMaintenance {
       if (repackOutcome === 'deferred' || (due.repackDue && !canWrite())) {
         return this.defer(key, tracked, 'activity')
       }
-      const fallbackAt = due.repackDue ? this.phases.refDueAt(key) : due.idleDueAt
-      return this.rearmAt(
-        key,
-        tracked,
-        Math.max(0, (retryFailedIndex ? due.nextDueAt : fallbackAt) - due.now)
-      )
+      const nextAt = retryFailedIndex
+        ? due.nextDueAt
+        : due.repackDue
+          ? this.phases.refDueAt(key)
+          : due.idleDueAt
+      return this.rearmAt(key, tracked, Math.max(0, nextAt - due.now))
     }
     const packYield = {
       duringRepack: false,
@@ -314,13 +314,10 @@ export class RepoRefMaintenance {
       return this.defer(key, tracked, 'activity')
     }
     if (signal.reason instanceof RefMaintenanceInterrupted && signal.reason.deadline) {
-      this.phases.settleDeadline(key, tracked.target, span, Boolean(packYield?.duringRepack))
-      const retry = Boolean(packYield?.needsIndexRetry || this.phases.hasPendingIndexRepair(key))
-      const repackStillDue = this.phases.dueSnapshot(tracked.target).repackDue
-      const delay = retry ? this.phases.indexDueAt(key) - this.now() : 0
-      if (delay > 0) {
-        this.rearmAt(key, tracked, delay)
-      } else if (retry || packYield?.repackDeferred || repackStillDue) {
+      const followUp = this.phases.planDeadlineFollowUp(key, tracked.target, span, packYield)
+      if (followUp.kind === 'rearm') {
+        this.rearmAt(key, tracked, followUp.delayMs)
+      } else if (followUp.kind === 'defer_activity') {
         this.defer(key, tracked, 'activity')
       }
       return

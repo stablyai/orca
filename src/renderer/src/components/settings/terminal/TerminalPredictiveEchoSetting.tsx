@@ -29,6 +29,7 @@ import { Button } from '../../ui/button'
 import { HostCombobox } from '../../host-picker/HostCombobox'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { searchKeywords } from '../search/settings-search-keywords'
 import {
   CLIENT_DEFAULT_SCOPE,
   isHostScope,
@@ -232,16 +233,19 @@ export function TerminalPredictiveEchoSetting({
           'components.settings.TerminalPredictiveEcho.searchDescription',
           'Show typed characters immediately in high-latency remote SSH and remote runtime terminals before the host echoes back.'
         )}
-        keywords={[
-          'predictive',
-          'local echo',
-          'remote',
-          'ssh',
-          'latency',
-          'lag',
-          'typing',
-          'terminal'
-        ]}
+        keywords={searchKeywords(
+          [
+            { key: 'components.settings.terminal.search.predictive', fallback: 'predictive' },
+            { key: 'components.settings.terminal.search.localEcho', fallback: 'local echo' },
+            { key: 'components.settings.terminal.search.remote', fallback: 'remote' },
+            { key: 'components.settings.terminal.search.ssh', fallback: 'ssh' },
+            { key: 'components.settings.terminal.search.latency', fallback: 'latency' },
+            { key: 'components.settings.terminal.search.lag', fallback: 'lag' },
+            { key: 'components.settings.terminal.search.typing', fallback: 'typing' },
+            { key: 'auto.components.settings.terminal.search.39ea7c0d28', fallback: 'terminal' }
+          ],
+          t
+        )}
       >
         <div data-settings-row="">
           {showScopePicker && (
@@ -309,7 +313,18 @@ export function TerminalPredictiveEchoSetting({
           'components.settings.TerminalPredictiveEcho.styleDescription',
           'How unconfirmed typed characters look on remote terminals until the host confirms them.'
         )}
-        keywords={['predictive', 'echo', 'underline', 'dim', 'style', 'remote', 'terminal']}
+        keywords={searchKeywords(
+          [
+            { key: 'components.settings.terminal.search.predictive', fallback: 'predictive' },
+            { key: 'components.settings.terminal.search.echo', fallback: 'echo' },
+            { key: 'components.settings.terminal.search.underline', fallback: 'underline' },
+            { key: 'components.settings.terminal.search.dim', fallback: 'dim' },
+            { key: 'components.settings.terminal.search.style', fallback: 'style' },
+            { key: 'components.settings.terminal.search.remote', fallback: 'remote' },
+            { key: 'auto.components.settings.terminal.search.39ea7c0d28', fallback: 'terminal' }
+          ],
+          t
+        )}
       >
         <SettingsRow
           label={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Predicted text style')}

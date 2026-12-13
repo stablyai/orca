@@ -54,6 +54,42 @@ describe('RelayedWslHostCatalog', () => {
     await catalog.refresh()
     expect(list).toHaveBeenCalledTimes(2)
   })
+
+  it('queues one fresh read behind an in-flight load on refreshFresh', async () => {
+    const first = Promise.withResolvers<RelayedWslHostMachine[]>()
+    let calls = 0
+    const catalog = new RelayedWslHostCatalog(
+      () => {
+        calls += 1
+        return calls === 1
+          ? first.promise
+          : Promise.resolve([
+              { pairedEnvironmentId: 'win', hosts: [{ ...view('win', 'Ubuntu'), stopped: true }] }
+            ])
+      },
+      () => {}
+    )
+    const inflight = catalog.refresh()
+    const fresh = catalog.refreshFresh()
+    first.resolve([{ pairedEnvironmentId: 'win', hosts: [view('win', 'Ubuntu')] }])
+    expect((await inflight)[0]?.stopped).toBeUndefined()
+    expect((await fresh)[0]?.stopped).toBe(true)
+    expect(calls).toBe(2)
+  })
+})
+
+it('tells a catalog load’s list read from one asked for because something changed', async () => {
+  const fresh: (boolean | undefined)[] = []
+  const catalog = new RelayedWslHostCatalog(
+    async () => [{ pairedEnvironmentId: 'win', hosts: [view('win', 'Ubuntu')] }],
+    (_views, _answered, _listed, _machineId, isFresh) => fresh.push(isFresh)
+  )
+  await catalog.refresh()
+  await catalog.refreshFresh('win')
+  // Queued behind a catalog load's read, it is still the fresh one.
+  const load = catalog.refresh()
+  await Promise.all([load, catalog.refreshFresh()])
+  expect(fresh).toEqual([false, true, false, true])
 })
 
 describe('RelayVouchWatch', () => {

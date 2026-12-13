@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { HOST_ACCOUNT_SIGN_IN_FAILURE_COPY } from '../../shared/agent-accounts/host-account-sign-in-types'
+import { HostCopyError } from '../../shared/host-copy/host-copy-error'
 import {
   settled,
   view,
@@ -18,6 +19,21 @@ const OWNER_SILENCE_MS = 90_000
 // Bound cancel response time; final login outcome remains authoritative.
 const CANCEL_WAIT_MS = 10_000
 const NOT_ACTIVE = 'This sign-in is no longer active in this client.'
+
+/** The policy's words for a failure; Orca's own copy keeps its code unless the policy cut or reworded it,
+ *  or coded it itself. */
+function describeFailure(
+  policy: Pick<CallerOwnedSignInPolicy<string, unknown>, 'describeFailure'>,
+  error: unknown,
+  message: string
+): Pick<SignInProgress<string, unknown>, 'error' | 'errorCode' | 'errorParams'> {
+  const described = policy.describeFailure(message)
+  if (!(error instanceof HostCopyError) || described.error !== message || described.errorCode) {
+    return described
+  }
+  const { code, params } = error.data.hostCopy
+  return { ...described, errorCode: code, ...(params ? { errorParams: params } : {}) }
+}
 
 type Flow<TProvider extends string, TPrompt, TCode, TResult extends object> = {
   owner: string
@@ -181,7 +197,7 @@ export class CallerOwnedSignInFlows<
                 ? { error: HOST_ACCOUNT_SIGN_IN_FAILURE_COPY.ownerSilent, errorCode: 'ownerSilent' }
                 : flow.stop === 'noPrompt'
                   ? { error: HOST_ACCOUNT_SIGN_IN_FAILURE_COPY.noPrompt, errorCode: 'noPrompt' }
-                  : this.policy.describeFailure(message))
+                  : describeFailure(this.policy, error, message))
             }
       )
     } finally {

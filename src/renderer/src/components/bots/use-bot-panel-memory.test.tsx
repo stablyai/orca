@@ -102,4 +102,44 @@ describe('useBotPanelMemory', () => {
     expect(useAppStore.getState().rightSidebarOpenBeforeBots).toBeNull()
     expect(pendingWrite()).toEqual({})
   })
+  it('does not auto-open or hijack right sidebar persistence in a popped-out tab window', () => {
+    vi.stubGlobal('api', {
+      ui: { set: async () => {} },
+      ownership: { windowKey: 'tab-bot-1', windowKind: 'tab' }
+    })
+
+    launch(makePersistedUI({ rightSidebarOpen: false }), BOT_HOME)
+    expect(useAppStore.getState().rightSidebarOpen).toBe(false)
+    expect(useAppStore.getState().rightSidebarOpenBeforeBots).toBeNull()
+    expect(pendingWrite()).toEqual({})
+
+    act(() => useAppStore.getState().toggleRightSidebar())
+    expect(useAppStore.getState().rightSidebarOpen).toBe(true)
+    expect(pendingWrite()).toEqual({ rightSidebarOpen: true })
+    expect(window.localStorage.getItem('orca.bots.panelClosed')).toBeNull()
+  })
+
+  it('keeps the workspace tab when a bot page tab is picked', () => {
+    launch(makePersistedUI({ rightSidebarOpen: true, rightSidebarTab: 'source-control' }), 'ws')
+    navigate(BOT_HOME)
+    act(() => useAppStore.getState().setRightSidebarTab('bot-connectors'))
+    expect(useAppStore.getState().rightSidebarTab).toBe('bot-connectors')
+    expect(pendingWrite()).toEqual({})
+
+    navigate('ws')
+    expect(useAppStore.getState().rightSidebarTab).toBe('source-control')
+    expect(useAppStore.getState().rightSidebarTabBeforeBots).toBeNull()
+    expect(pendingWrite()).toEqual({})
+  })
+
+  it('lets a sidebar route made with leaving bots win over the workspace tab', () => {
+    launch(makePersistedUI({ rightSidebarOpen: true, rightSidebarTab: 'source-control' }), 'ws')
+    navigate(BOT_HOME)
+    act(() => {
+      useAppStore.getState().setRightSidebarTab('checks')
+      useAppStore.setState({ activeWorktreeId: 'ws' })
+    })
+    expect(useAppStore.getState().rightSidebarTab).toBe('checks')
+    expect(pendingWrite()).toEqual({ rightSidebarTab: 'checks' })
+  })
 })
