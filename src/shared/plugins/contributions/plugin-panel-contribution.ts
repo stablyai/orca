@@ -159,7 +159,7 @@ export const pluginPanelContributionSchema = z
       .optional()
       .meta(
         pluginFieldDoc(
-          'Where Orca shows this panel. Defaults to `sidebar`. A `settings` panel appears under Settings > Integrations, must use `ui: "components"`, and is limited to one per plugin. It uses the plugin\'s existing worker, settings and storage.',
+          'Where Orca shows this panel. Defaults to `sidebar`. A `settings` panel appears under Settings > Integrations, must use `ui: "components"`, and is limited to one per plugin. It needs the `settings:own` capability, which is also how its code reads and writes settings, whether or not the plugin declares any. Like a sidebar panel it draws in the sandboxed UI and needs no worker; it uses the worker, settings and storage the plugin has.',
           PLUGIN_SETTINGS_PANEL_SINCE,
           ['settings']
         )
