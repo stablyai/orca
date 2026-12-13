@@ -218,7 +218,8 @@ export function buildEditableContextMenuTemplate(
   }
 ): Electron.MenuItemConstructorOptions[] {
   if (!params.isEditable) {
-    return []
+    // A non-editable rich-editor link, such as a citation, still gets its link section.
+    return options?.linkSection?.filter((item) => item.type !== 'separator') ?? []
   }
 
   const { suggestions, misspelledWord } = readContextMenuSpelling(params)

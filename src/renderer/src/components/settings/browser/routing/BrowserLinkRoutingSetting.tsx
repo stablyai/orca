@@ -13,6 +13,7 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { getBrowserLinkRoutingDescription } from './browser-link-routing-copy'
 import { useConfiguredExternalBrowserName } from './use-configured-external-browser'
 
@@ -53,12 +54,11 @@ export function BrowserLinkRoutingSetting({
 }: BrowserLinkRoutingSettingProps): React.JSX.Element {
   const t = useTranslate()
   const installedBrowsers = useAppStore((s) => s.installedBrowsers)
-  const loadInstalledBrowsers = useAppStore((s) => s.loadInstalledBrowsers)
   const externalBrowserName = useConfiguredExternalBrowserName()
   // Re-read so browsers installed or removed since startup show up in the picker.
   useEffect(() => {
-    void loadInstalledBrowsers({ forceRefresh: true })
-  }, [loadInstalledBrowsers])
+    void appStoreActions.loadInstalledBrowsers({ forceRefresh: true })
+  }, [])
 
   const title = t('auto.components.settings.BrowserPane.7a366a05e1', 'Link routing')
   const description = getBrowserLinkRoutingDescription(

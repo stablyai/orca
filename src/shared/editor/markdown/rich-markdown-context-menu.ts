@@ -30,6 +30,8 @@ export type RichMarkdownContextMenuCommand =
 export type RichMarkdownContextMenuCommandPayload = {
   command: RichMarkdownContextMenuCommand
   tableTargetId?: string
+  /** For link commands: the editor capture they answer, so only that editor opens the link. */
+  linkTargetId?: string
   /** For 'open-link-externally': the installed browser picked; absent uses the configured default. */
   browserId?: string
   x: number
@@ -45,6 +47,9 @@ export type RichMarkdownContextMenuTableTarget = {
 
 /** Sent before the native menu when the right-clicked rich-editor web link has a routable owner. */
 export type RichMarkdownContextMenuLinkTarget = {
+  targetId: string
+  /** The http(s) link, which a citation carries in its node rather than an anchor. */
+  url: string
   x: number
   y: number
   canOpenInOrca: boolean

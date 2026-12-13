@@ -15,6 +15,7 @@ import { translateMain } from '../../i18n/main-i18n'
 
 /** A right-clicked rich-editor web link the renderer confirmed it can route. */
 export type EditableContextMenuLink = {
+  targetId: string
   url: string
   canOpenInOrca: boolean
   browsers: readonly InstalledBrowser[]
@@ -26,30 +27,41 @@ function parseLinkTarget(value: unknown): RichMarkdownContextMenuLinkTarget | nu
   if (typeof value !== 'object' || value === null) {
     return null
   }
+  const targetId: unknown = Reflect.get(value, 'targetId')
+  const url: unknown = Reflect.get(value, 'url')
   const x: unknown = Reflect.get(value, 'x')
   const y: unknown = Reflect.get(value, 'y')
   const canOpenInOrca: unknown = Reflect.get(value, 'canOpenInOrca')
-  return typeof x === 'number' &&
+  return typeof targetId === 'string' &&
+    targetId.length > 0 &&
+    typeof url === 'string' &&
+    typeof x === 'number' &&
     Number.isFinite(x) &&
     typeof y === 'number' &&
     Number.isFinite(y) &&
     typeof canOpenInOrca === 'boolean'
-    ? { x, y, canOpenInOrca }
+    ? { targetId, url, x, y, canOpenInOrca }
     : null
+}
+
+// The renderer reports fractional CSS pixels; Electron reports the same point as integers.
+function isSamePoint(target: { x: number; y: number }, params: { x: number; y: number }): boolean {
+  return Math.abs(target.x - params.x) < 1 && Math.abs(target.y - params.y) < 1
 }
 
 /** The link only when the renderer reported this exact right-click; the native menu never waits on a scan. */
 export function resolveEditableContextMenuLink(
-  params: Pick<Electron.ContextMenuParams, 'x' | 'y' | 'isEditable' | 'linkURL'>,
+  params: Pick<Electron.ContextMenuParams, 'x' | 'y'>,
   rawTarget: unknown
 ): EditableContextMenuLink | undefined {
   const target = parseLinkTarget(rawTarget)
-  const url = parseHttpUrl(params.linkURL)
-  if (!target || !url || !params.isEditable || target.x !== params.x || target.y !== params.y) {
+  const url = parseHttpUrl(target?.url)
+  if (!target || !url || !isSamePoint(target, params)) {
     return undefined
   }
   const browsers = readInstalledBrowserSnapshot()
   return {
+    targetId: target.targetId,
     url,
     canOpenInOrca: target.canOpenInOrca,
     browsers,
@@ -74,6 +86,7 @@ export function buildEditableContextMenuLinkSection(
     const payload: RichMarkdownContextMenuCommandPayload = {
       command,
       ...point,
+      linkTargetId: link.targetId,
       ...(browserId ? { browserId } : {})
     }
     webContents.send(richMarkdownContextMenuCommandChannel, payload)

@@ -4045,7 +4045,8 @@
             "otherMachine": "Couldn't forward port {{port}}: this workspace doesn't run on {{host}} itself.",
             "useSshPorts": "Couldn't forward port {{port}} from {{host}}. Forward it in Ports, then try again.",
             "restoredMoved": "Forwarded port {{port}} from {{host}} to localhost:{{localPort}}",
-            "restoredMovedReason": "localhost:{{previousPort}} is in use on this computer."
+            "restoredMovedReason": "localhost:{{previousPort}} is in use on this computer.",
+            "openedAddress": "Opened {{address}}."
           },
           "forwardedUrl": {
             "openedIpv4": "Opened 127.0.0.1:{{port}} instead of localhost",
@@ -14866,7 +14867,8 @@
           "loadingBrowsers": "Loading browsers…",
           "systemDefaultBrowser": "System default browser",
           "unavailableBrowser": "Unavailable browser (using system default)",
-          "descriptionNamedBrowser": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages use your system browser, and {{shortcut}} always uses {{browser}}."
+          "descriptionNamedBrowser": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages open outside Orca, and {{shortcut}} always uses {{browser}}.",
+          "descriptionBaseNamedBrowser": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages still open outside Orca."
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Hold Shift to open in your web browser",

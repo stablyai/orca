@@ -19,6 +19,12 @@ export function getBrowserLinkRoutingDescription(
   t: Translate = translate,
   externalBrowserName: string | null = null
 ): string {
+  if (modifierInverts && externalBrowserName) {
+    return t(
+      'auto.components.settings.BrowserLinkRoutingSetting.descriptionBaseNamedBrowser',
+      'Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages still open outside Orca.'
+    )
+  }
   if (modifierInverts) {
     return t(
       'auto.components.settings.BrowserLinkRoutingSetting.descriptionBase',
@@ -28,7 +34,7 @@ export function getBrowserLinkRoutingDescription(
   if (externalBrowserName) {
     return t(
       'auto.components.settings.BrowserLinkRoutingSetting.descriptionNamedBrowser',
-      'Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages use your system browser, and {{shortcut}} always uses {{browser}}.',
+      'Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages open outside Orca, and {{shortcut}} always uses {{browser}}.',
       { shortcut: getBrowserLinkRoutingShortcutLabel(platform, t), browser: externalBrowserName }
     )
   }

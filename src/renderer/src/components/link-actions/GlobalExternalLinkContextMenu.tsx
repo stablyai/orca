@@ -6,6 +6,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { canWorkspaceBrowserHostLink } from '@/lib/browser/navigation/app-http-link-open'
+import { resolveNativeChatHttpLinkSourceOwner } from '@/components/native-chat/links/actions/native-chat-http-link-source-owner'
 import { useAppStore } from '@/store'
 import { ExternalLinkMenuItems } from './ExternalLinkMenuItems'
 import {
@@ -39,23 +40,28 @@ function isInsideEditable(element: Element): boolean {
   )
 }
 
-/** Routes as the link's own click does; null for an owner that routing refuses. */
+/** Routes by the link's owner: the one it publishes, else its workspace's; null when routing refuses it. */
 function linkMenuTarget(link: Element, url: string): ExternalLinkMenuTarget | null {
   const source = link.closest(`[${LINK_OWNER_ATTRIBUTE}], [${LINK_WORKTREE_ATTRIBUTE}]`)
   const worktreeId = source?.getAttribute(LINK_WORKTREE_ATTRIBUTE) || null
   const publishedOwner = source?.getAttribute(LINK_OWNER_ATTRIBUTE)
-  if (publishedOwner == null) {
-    return appExternalLinkTarget(url, worktreeId)
+  if (publishedOwner == null && !worktreeId) {
+    return appExternalLinkTarget(url, null)
   }
-  const sourceOwner = decodeLinkSourceOwner(publishedOwner)
+  const state = useAppStore.getState()
+  const sourceOwner =
+    publishedOwner == null
+      ? resolveNativeChatHttpLinkSourceOwner(state, worktreeId ?? '')
+      : decodeLinkSourceOwner(publishedOwner)
   if (sourceOwner.kind === 'unknown') {
-    return null
+    // A workspace whose owner is unresolved keeps the app-link route its click uses.
+    return publishedOwner == null ? appExternalLinkTarget(url, worktreeId) : null
   }
   return ownedExternalLinkTarget(url, {
     worktreeId,
     sourceOwner,
     canOpenOwnedBrowser: worktreeId
-      ? canWorkspaceBrowserHostLink(useAppStore.getState(), worktreeId, sourceOwner)
+      ? canWorkspaceBrowserHostLink(state, worktreeId, sourceOwner)
       : false
   })
 }

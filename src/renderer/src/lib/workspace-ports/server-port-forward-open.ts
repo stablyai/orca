@@ -251,11 +251,18 @@ async function openThroughEnsuredForward(
         { port, host }
       ),
       {
-        description: translate(
-          'auto.lib.workspace.ports.serverPortForward.opened',
-          'Opened {{address}} in your default browser.',
-          { address: new URL(opened).host }
-        )
+        // A browser picked for this link is not "your default browser".
+        description: browserId
+          ? translate(
+              'auto.lib.workspace.ports.serverPortForward.openedAddress',
+              'Opened {{address}}.',
+              { address: new URL(opened).host }
+            )
+          : translate(
+              'auto.lib.workspace.ports.serverPortForward.opened',
+              'Opened {{address}} in your default browser.',
+              { address: new URL(opened).host }
+            )
       }
     )
   }
