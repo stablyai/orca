@@ -1871,7 +1871,7 @@
       "runSetup": "설정 실행",
       "skip": "건너뛰기",
       "startAgentAfterSetup": "설정 후 에이전트 시작",
-      "waitForSetupSaveFailed": "시작 동작 저장 실패"
+      "waitForSetupSaveFailed": "설정 완료 후 에이전트를 시작할지 여부를 저장하지 못했습니다."
     },
     "newWorkspaceSshConnectionField": {
       "connect": "연결",
@@ -1982,7 +1982,7 @@
       "branchDiffersTitle": "이 워크스페이스의 브랜치에 다른 설정 명령이 있습니다",
       "branchDiffersDescription": "워크스페이스는 만들어졌지만 설정이 실행되지 않았습니다. 브랜치의 orca.yaml이 승인한 내용과 다릅니다. 이 저장소를 신뢰하는 경우에만 이 워크스페이스에서 실행하세요.",
       "branchSetupLabel": "브랜치의 설정 스크립트",
-      "archiveSharedFolderDescription": "이 프로젝트의 모든 워크스페이스는 폴더 {{folder}}를 공유합니다. 이 프로젝트의 orca.yaml 아카이브 스크립트는 워크스페이스가 삭제되기 전에 그 폴더에서 실행됩니다. 이 프로젝트를 신뢰하는 경우에만 실행하세요.",
+      "archiveSharedFolderDescription": "이 프로젝트의 모든 워크스페이스는 {{folder}} 폴더를 공유합니다. 이 프로젝트의 orca.yaml 아카이브 스크립트는 워크스페이스가 삭제되기 전에 그 폴더에서 실행됩니다. 이 프로젝트를 신뢰하는 경우에만 실행하세요.",
       "archiveSharedFolderUnnamedDescription": "이 프로젝트의 모든 워크스페이스는 하나의 폴더를 공유합니다. 이 프로젝트의 orca.yaml 아카이브 스크립트는 워크스페이스가 삭제되기 전에 그 폴더에서 실행됩니다. 이 프로젝트를 신뢰하는 경우에만 실행하세요."
     },
     "smartWorkspaceAdvancedFields": {
@@ -2696,11 +2696,11 @@
       "uploaded_other": "{{folder}}에 파일 {{count}}개를 업로드했습니다",
       "clashTitleSeveral_one": "파일 {{count}}개가 {{folder}}에 이미 있습니다",
       "clashTitleSeveral_other": "파일 {{count}}개가 {{folder}}에 이미 있습니다",
-      "lost_one": "파일 {{count}}개가 업로드되지 않았습니다. 휴대폰이 파일을 놓았습니다. 다시 선택하세요.",
-      "lost_other": "파일 {{count}}개가 업로드되지 않았습니다. 휴대폰이 파일을 놓았습니다. 다시 선택하세요.",
+      "lost_one": "파일 {{count}}개가 업로드되지 않았습니다. 기기에서 선택한 파일에 접근할 수 없게 되었습니다. 다시 선택하세요.",
+      "lost_other": "파일 {{count}}개가 업로드되지 않았습니다. 기기에서 선택한 파일에 접근할 수 없게 되었습니다. 다시 선택하세요.",
       "nameTaken": "이름이 이미 있음 · 탭하여 선택",
       "workspaceRoot": "워크스페이스 루트",
-      "lost": "파일 {{count}}개가 업로드되지 않았습니다. 휴대폰이 파일을 놓았습니다. 다시 선택하세요.",
+      "lost": "파일 {{count}}개가 업로드되지 않았습니다. 기기에서 선택한 파일에 접근할 수 없게 되었습니다. 다시 선택하세요.",
       "uploaded": "{{folder}}에 파일 {{count}}개를 업로드했습니다",
       "clashTitleSeveral": "파일 {{count}}개가 {{folder}}에 이미 있습니다",
       "unconfirmed": "업로드를 확인할 수 없습니다. 폴더를 확인하세요."
@@ -3684,7 +3684,7 @@
       "unreportedHint": "GitLab이 최종 병합 상태를 아직 보고하지 않았습니다",
       "mergeableChecksFailedHint": "GitLab에서는 이 MR을 병합할 수 있다고 표시하지만 일부 파이프라인 작업이 실패했습니다",
       "mergeableChecksPendingHint": "GitLab에서는 이 MR을 병합할 수 있다고 표시하지만 파이프라인이 아직 대기 중입니다",
-      "mergeableHint": "GitLab에서 이 MR을 병합할 수 있습니다",
+      "mergeableHint": "GitLab에서는 이 MR을 병합할 수 있다고 표시합니다",
       "mergeConfirmMessage": "!{{number}}을(를) 기준 브랜치에 병합합니다."
     },
     "gitlabActions": {
@@ -3912,7 +3912,7 @@
       "claudeSystemNotSignedIn": "Claude에 로그인되어 있지 않습니다. `{{loginCommand}}`을 실행하거나 Claude 계정 설정에서 계정을 선택하세요.",
       "cliMissing": "이 채팅을 실행하는 컴퓨터에서 {{agent}}을(를) 찾을 수 없습니다. 설치하거나 설정 → 에이전트에서 명령을 확인하세요.",
       "cliMissingInWslDistro": "WSL 배포판 {{distro}}에 {{agent}}이(가) 설치되어 있지 않습니다. {{distro}} 안에 설치하거나 설정 → 에이전트에서 명령을 확인하세요.",
-      "cliTooOld": "{{agent}} {{installedVersion}}은 채팅에 사용하기에는 너무 오래된 버전입니다. {{minimumVersion}} 이상으로 업데이트하세요.",
+      "cliTooOld": "{{agent}} {{installedVersion}} 버전은 채팅에 사용하기에는 너무 오래되었습니다. {{minimumVersion}} 이상으로 업데이트하세요.",
       "codexManagedNotSignedIn": "이 Codex 계정에 로그인하지 않았습니다. Codex 계정 설정에서 다시 로그인하세요.",
       "codexSystemNotSignedIn": "Codex에 로그인하지 않았습니다. `{{loginCommand}}`을 실행하세요.",
       "commandAfterAnswer": "에이전트의 질문이나 승인 요청에 응답한 다음 /{{command}}을(를) 실행하세요.",
@@ -5332,7 +5332,7 @@
       "pushMayNeedSync": "로컬 커밋을 푸시합니다. git에서 먼저 동기화가 필요할 수 있습니다",
       "pushToLinkedReview": "연결된 리뷰 브랜치에 업데이트 푸시",
       "rebaseChooseRemoteBase": "리베이스할 원격 기준 브랜치를 선택하세요",
-      "rebaseDirtyHint": "리베이스를 시도합니다. git에서 먼저 로컬 변경 사항을 커밋하거나 stash해야 할 수 있습니다",
+      "rebaseDirtyHint": "리베이스를 시도합니다. git에서 먼저 로컬 변경 사항을 커밋하거나 스태시해야 할 수 있습니다",
       "rebaseFromBase": "기준 브랜치에서 리베이스",
       "rebaseFromNamedBase": "{{baseRef}}에서 리베이스",
       "rebaseWithLatestFrom": "현재 브랜치를 {{baseRef}}의 최신 커밋으로 리베이스",
@@ -5588,6 +5588,10 @@
       "teams": "팀",
       "site": "사이트",
       "backToFilter": "필터로 돌아가기",
+      "gitlabInbox": "수신함 소스",
+      "gitlabInboxDefault": "기본 체크아웃",
+      "gitlabInboxScope": "선택한 계정의 모든 할 일",
+      "gitlabInboxUnavailable": "사용할 수 없음",
       "which": "범위",
       "show": "표시",
       "whichAfterSearch": "범위(변경하려면 검색어를 지우세요)"
@@ -5679,7 +5683,7 @@
       "teams_other": "팀 {{count}}개"
     },
     "githubProjectList": {
-      "browseProjects": "프로젝트 검색",
+      "browseProjects": "프로젝트 찾아보기",
       "chooseProject": "GitHub 프로젝트를 선택하세요.",
       "emptyField": "비어 있음",
       "issueSubtitle": "이슈 · {{repository}}{{number}}",
@@ -6173,6 +6177,7 @@
       "createLinearIssueFailed": "Linear 이슈를 만들지 못했습니다",
       "createProviderIssueFailed": "{{provider}} 이슈를 만들지 못했습니다",
       "createTaskFailed": "작업을 만들지 못했습니다",
+      "gitlabInboxSourceUnavailable": "선택한 수신함 소스를 사용할 수 없습니다.",
       "loadGitLabTasksFailed": "GitLab 작업을 불러오지 못했습니다",
       "loadGitHubTasksFailed": "GitHub 작업을 불러오지 못했습니다",
       "loadLinearContextFailed": "Linear 컨텍스트를 불러오지 못했습니다",
