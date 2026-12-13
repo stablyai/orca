@@ -43,7 +43,9 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   /** Per-page browser view mode choices from other pages, so mounted pages merge current choices. */
   'orca:browserViewModes',
   /** Groups left on Everywhere from other pages, so an open page adds to the current list. */
-  'orca:botGroupItemsEverywhere'
+  'orca:botGroupItemsEverywhere',
+  /** Whether a bot item keeps quick-reply choices collapsed until scrolled to the bottom. */
+  'orca:botItemRevealOptionsAtBottom'
 ] as const
 
 export const PAGE_STORAGE_EXACT_KEYS = [
@@ -84,7 +86,9 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   /** Task sources turned off in the Tasks filter. */
   'orca:hiddenTaskSources',
   /** Bot groups whose Items list was left on Everywhere. */
-  'orca:botGroupItemsEverywhere'
+  'orca:botGroupItemsEverywhere',
+  /** Whether a bot item keeps quick-reply choices collapsed until scrolled to the bottom. */
+  'orca:botItemRevealOptionsAtBottom'
 ] as const
 
 /**
@@ -107,6 +111,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:nativeChat:recentMentions',
   'orca:hiddenTaskSources',
   'orca:botGroupItemsEverywhere',
+  'orca:botItemRevealOptionsAtBottom',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 
