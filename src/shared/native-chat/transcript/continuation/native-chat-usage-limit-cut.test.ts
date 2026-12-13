@@ -5,8 +5,12 @@ import type { AgentJournalRenderItem } from '../../../agent-session/journal/agen
 import type { AgentSessionLatestTurn } from '../../../agent-session/agent-session-wire'
 import type { AgentJournalCardSubmission } from '../../../agent-session/requests/agent-session-queued-submission'
 import { structuredAgentSessionCommandTurn } from '../../../agent-session/view/structured-agent-session-command-turn-identity'
+import { readAgentJournalTurn } from '../../../agent-session/lifecycle/records/agent-session-turn-record'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { latestNativeChatOrcaStopCut } from './native-chat-orca-stop-cut'
+import {
+  latestNativeChatOrcaStopCut,
+  nativeChatTurnScanNeedsOlderRows
+} from './native-chat-orca-stop-cut'
 import {
   latestNativeChatTurnItemIdSinceSend,
   latestNativeChatUsageLimitCut,
@@ -212,4 +216,17 @@ it('keeps the usage-limit cut through a wake turn that holds only its task notic
   const answered = [...items, inWake('assistant', 203)]
   expect(latestNativeChatUsageLimitCut(answered, [])).toBeNull()
   expect(latestNativeChatTurnItemIdSinceSend(answered, [])).toBe('wake')
+
+  // A long limited turn's own row predates the loaded tail, and the host's newest turn is the
+  // wake turn, so only older rows can name the cut.
+  const wakeLatest: AgentSessionLatestTurn = {
+    itemId: 'wake',
+    observedAt: 2000,
+    turn: readAgentJournalTurn(wakeTurn.body)!
+  }
+  const pastWake = items.slice(1)
+  expect(latestNativeChatUsageLimitCut(pastWake, [], undefined, wakeLatest)).toBeNull()
+  expect(nativeChatTurnScanNeedsOlderRows(pastWake, [], wakeLatest)).toBe(true)
+  expect(nativeChatTurnScanNeedsOlderRows(items, [], wakeLatest)).toBe(false)
+  expect(nativeChatTurnScanNeedsOlderRows(answered.slice(1), [], wakeLatest)).toBe(false)
 })
