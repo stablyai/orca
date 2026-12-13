@@ -210,8 +210,11 @@ export function SourceControlChangeScopeMenuContent({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
-                // Keep menu typeahead from moving focus off the field while typing.
-                if (event.key !== 'Escape' && event.key !== 'Tab') {
+                // IME Escape cancels a candidate; keep it and typeahead from reaching the menu.
+                if (
+                  isImeOwnedKeyboardEvent(event) ||
+                  (event.key !== 'Escape' && event.key !== 'Tab')
+                ) {
                   event.stopPropagation()
                 }
               }}
