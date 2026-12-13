@@ -37,7 +37,7 @@ export function CodexRestartingOverlay({
       className="absolute inset-0 z-50 flex items-center justify-center p-3 outline-none"
     >
       <div className="pointer-events-auto flex w-full max-w-[24.5rem] items-center gap-2.5 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-xs animate-in fade-in duration-150 delay-150 fill-mode-backwards motion-reduce:animate-none">
-        <LoadingSpinner className="size-4 shrink-0 text-muted-foreground" />
+        <LoadingSpinner className="size-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">
           {t('terminal.codexRestart.restarting', 'Restarting…')}
         </span>
@@ -46,7 +46,7 @@ export function CodexRestartingOverlay({
             type="button"
             variant="ghost-muted"
             size="sm"
-            className="shrink-0 px-2"
+            className="shrink-0"
             title={t('auto.components.CodexRestartChip.6133594b12', 'Keep old account')}
             onClick={handleCancelPending}
           >

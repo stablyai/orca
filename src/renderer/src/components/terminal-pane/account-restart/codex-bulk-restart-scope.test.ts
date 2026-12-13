@@ -74,39 +74,49 @@ function makeDoneCodexStatus(
 
 describe('codex bulk restart scope and confirmation gate invariants', () => {
   beforeEach(() => {
+    const stubRepo = {
+      id: 'repo-1',
+      name: 'repo-1',
+      path: '/repo',
+      worktreeBasePath: '/repo-wt',
+      defaultBranch: 'main'
+    }
+    const stubWorktreeA = {
+      id: 'wt-a',
+      repoId: 'repo-1',
+      path: '/repo/wt-a',
+      branch: 'main',
+      isBare: false,
+      isMain: true
+    }
+    const stubWorktreeB = {
+      id: 'wt-b',
+      repoId: 'repo-1',
+      path: '/repo/wt-b',
+      branch: 'feat',
+      isBare: false,
+      isMain: false
+    }
+    const stubFolder = { id: 'folder-1', name: 'Folder', folderPath: '/tmp/folder-1' }
     useAppStore.setState({
       settings: getDefaultSettings('/tmp'),
       repos: [
-        {
-          id: 'repo-1',
-          name: 'repo-1',
-          path: '/repo',
-          worktreeBasePath: '/repo-wt',
-          defaultBranch: 'main'
-        } as never
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only repo fields read by bulk scope helpers.
+        stubRepo as never
       ],
       projects: [],
       worktreesByRepo: {
         'repo-1': [
-          {
-            id: 'wt-a',
-            repoId: 'repo-1',
-            path: '/repo/wt-a',
-            branch: 'main',
-            isBare: false,
-            isMain: true
-          } as never,
-          {
-            id: 'wt-b',
-            repoId: 'repo-1',
-            path: '/repo/wt-b',
-            branch: 'feat',
-            isBare: false,
-            isMain: false
-          } as never
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only worktree fields read by bulk scope helpers.
+          stubWorktreeA as never,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only worktree fields read by bulk scope helpers.
+          stubWorktreeB as never
         ]
       },
-      folderWorkspaces: [{ id: 'folder-1', name: 'Folder', folderPath: '/tmp/folder-1' } as never],
+      folderWorkspaces: [
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only folder fields read by bulk scope helpers.
+        stubFolder as never
+      ],
       tabsByWorktree: {},
       ptyIdsByTabId: {},
       terminalLayoutsByTabId: {},

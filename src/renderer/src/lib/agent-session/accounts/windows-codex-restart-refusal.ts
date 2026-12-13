@@ -60,11 +60,12 @@ async function restoreStaleCodexRestartNotice(ptyId: string): Promise<boolean> {
   if (!pane) {
     return false
   }
+  const emptyLanes: Record<string, string> = {}
   const [accountRoster, recordedLanes] = await Promise.all([
     api?.list?.().catch(() => null),
     typeof api?.listRecordedPaneLanes === 'function'
-      ? api.listRecordedPaneLanes({ ptyIds: [ptyId] }).catch(() => ({}) as Record<string, string>)
-      : Promise.resolve({} as Record<string, string>)
+      ? api.listRecordedPaneLanes({ ptyIds: [ptyId] }).catch(() => emptyLanes)
+      : Promise.resolve(emptyLanes)
   ])
   const accounts = accountRoster?.accounts ?? []
   if (!isPtyOpenInStore(ptyId)) {

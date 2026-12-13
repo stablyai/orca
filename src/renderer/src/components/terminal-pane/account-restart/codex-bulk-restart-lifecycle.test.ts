@@ -70,6 +70,21 @@ function makeDoneCodexStatus(
 describe('codex bulk restart lifecycle, consent binding, and retargeting invariants', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
+    const stubRepo = {
+      id: 'repo-1',
+      name: 'repo-1',
+      path: '/repo',
+      worktreeBasePath: '/repo-wt',
+      defaultBranch: 'main'
+    }
+    const stubWorktree = {
+      id: 'wt-a',
+      repoId: 'repo-1',
+      path: '/repo/wt-a',
+      branch: 'main',
+      isBare: false,
+      isMain: true
+    }
     useAppStore.setState({
       settings: {
         ...getDefaultSettings('/tmp'),
@@ -77,25 +92,14 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
         activeCodexManagedAccountIdsByRuntime: { host: 'acct-b', wsl: { Ubuntu: 'acct-b' } }
       },
       repos: [
-        {
-          id: 'repo-1',
-          name: 'repo-1',
-          path: '/repo',
-          worktreeBasePath: '/repo-wt',
-          defaultBranch: 'main'
-        } as never
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only repo fields read by restart startup helpers.
+        stubRepo as never
       ],
       projects: [],
       worktreesByRepo: {
         'repo-1': [
-          {
-            id: 'wt-a',
-            repoId: 'repo-1',
-            path: '/repo/wt-a',
-            branch: 'main',
-            isBare: false,
-            isMain: true
-          } as never
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only worktree fields read by restart startup helpers.
+          stubWorktree as never
         ]
       },
       tabsByWorktree: {
@@ -391,15 +395,17 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
 
     // Control inspection resolution order so pass B resolves AFTER pass C (C5).
     const resolvers: (() => void)[] = []
+    const stubProcessInspection = {
+      foregroundProcess: 'codex',
+      hasChildProcesses: true,
+      source: 'runtime'
+    }
     vi.spyOn(processInspection, 'inspectRuntimeTerminalProcess').mockImplementation(
       () =>
         new Promise((resolve) => {
           resolvers.push(() =>
-            resolve({
-              foregroundProcess: 'codex',
-              hasChildProcesses: true,
-              source: 'runtime'
-            } as never)
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only inspection fields read by markLiveCodexSessionsForRestart.
+            resolve(stubProcessInspection as never)
           )
         })
     )
@@ -462,7 +468,11 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     vi.spyOn(rendererPlatform, 'getRendererAppPlatform').mockReturnValue('win32')
     vi.spyOn(toast, 'error').mockImplementation(() => 'err-toast')
 
-    const listStalePanes = vi.fn(async () => [])
+    const listStalePanes = vi.fn<
+      () => Promise<
+        { ptyId: string; launchAccountId: string | null; activeAccountId: string | null }[]
+      >
+    >(async () => [])
     const listRecordedPaneLanes = vi.fn(async () => ({ 'pty-1': 'host' }))
     const list = vi.fn(async () => ({ accounts: [] }))
 
@@ -480,7 +490,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
 
     listStalePanes.mockResolvedValueOnce([
       { ptyId: 'pty-1', launchAccountId: 'acct-a', activeAccountId: 'acct-b' }
-    ] as never)
+    ])
     await expect(
       notifyWindowsCodexRestartKeptOldAccount('pty-1', 'codex', 'pty-old')
     ).resolves.toBe(true)

@@ -129,16 +129,26 @@ export const confirmMultiWorkspace = defineFixture({
   )
 })
 
+const restartingPendingStore = {
+  ...singleStore,
+  codexRestartNoticeByPtyId: {
+    'pty-1': makeHostNotice({ restartRequested: true })
+  },
+  pendingPaneAccountRestarts: { 'pty-1': 'codex' }
+}
+
+const restartingClaimedStore = {
+  ...singleStore,
+  codexRestartNoticeByPtyId: {
+    'pty-1': makeHostNotice({ restartRequested: true })
+  },
+  pendingPaneAccountRestarts: {}
+}
+
 export const restartingPending = defineFixture({
   width: 480,
-  store: {
-    ...singleStore,
-    codexRestartNoticeByPtyId: {
-      'pty-1': makeHostNotice({ restartRequested: true })
-    },
-    pendingPaneAccountRestarts: { 'pty-1': 'codex' }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture seeds only the slice fields CodexRestartChip reads.
-  } as never,
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture seeds only the slice fields CodexRestartChip reads.
+  store: restartingPendingStore as never,
   render: () => (
     <PaneStage>
       <CodexRestartChip ptyId="pty-1" onReturnFocus={() => {}} />
@@ -148,14 +158,8 @@ export const restartingPending = defineFixture({
 
 export const restartingClaimed = defineFixture({
   width: 480,
-  store: {
-    ...singleStore,
-    codexRestartNoticeByPtyId: {
-      'pty-1': makeHostNotice({ restartRequested: true })
-    },
-    pendingPaneAccountRestarts: {}
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture seeds only the slice fields CodexRestartChip reads.
-  } as never,
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture seeds only the slice fields CodexRestartChip reads.
+  store: restartingClaimedStore as never,
   render: () => (
     <PaneStage>
       <CodexRestartChip ptyId="pty-1" onReturnFocus={() => {}} />

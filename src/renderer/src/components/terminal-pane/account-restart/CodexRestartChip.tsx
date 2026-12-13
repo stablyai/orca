@@ -290,22 +290,10 @@ function LoudRestartOverlay({
               {confirmDetail}
             </div>
             <div className="flex items-center justify-end gap-1.5">
-              <Button
-                type="button"
-                variant="ghost-muted"
-                size="sm"
-                className="px-2.5"
-                onClick={handleCancelConfirm}
-              >
+              <Button type="button" variant="ghost-muted" size="sm" onClick={handleCancelConfirm}>
                 {t('terminal.codexRestart.cancel', 'Cancel')}
               </Button>
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                className="px-2.5"
-                onClick={handleConfirmRestartAll}
-              >
+              <Button type="button" variant="default" size="sm" onClick={handleConfirmRestartAll}>
                 {t('terminal.codexRestart.restartAllCount', 'Restart all ({{count}})', {
                   count: activeConfirmSnapshot.candidates.length
                 })}
@@ -333,7 +321,7 @@ function LoudRestartOverlay({
                 type="button"
                 variant="ghost-muted"
                 size="sm"
-                className="mr-auto px-2"
+                className="mr-auto"
                 title={t('auto.components.CodexRestartChip.6133594b12', 'Keep old account')}
                 onClick={handleDismissCurrent}
               >
@@ -345,7 +333,6 @@ function LoudRestartOverlay({
                     type="button"
                     variant="secondary"
                     size="sm"
-                    className="px-2.5"
                     disabled={checkingBulk}
                     onClick={handleRestartCurrent}
                   >
@@ -355,7 +342,6 @@ function LoudRestartOverlay({
                     type="button"
                     variant="default"
                     size="sm"
-                    className="px-2.5"
                     disabled={checkingBulk}
                     onClick={handleRequestRestartAll}
                   >
@@ -365,13 +351,7 @@ function LoudRestartOverlay({
                   </Button>
                 </>
               ) : (
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  className="px-2.5"
-                  onClick={handleRestartCurrent}
-                >
+                <Button type="button" variant="default" size="sm" onClick={handleRestartCurrent}>
                   {t('auto.components.CodexRestartChip.c72a5fb234', 'Restart')}
                 </Button>
               )}
