@@ -24,6 +24,7 @@ const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
 const C = '33333333-3333-4333-8333-333333333333'
 const D = '44444444-4444-4444-8444-444444444444'
+const E = '55555555-5555-4555-8555-555555555555'
 const NOW = 1_800_000_000_000
 const RESET = NOW + 3_600_000
 
@@ -298,6 +299,42 @@ describe.skipIf(process.platform === 'win32')(
       await service.markSignedOut('opencode', C, NOW)
       await adapter.hopAfterSignOut(C)
       expect(service.list('opencode').activeAccountId).toBe(D)
+    })
+
+    it('hops on once when two chats fail sign-in together, and keeps hopping from there', async () => {
+      const { service, run, adapter } = await harness('opencode', [
+        { id: A, label: 'Work', integrations: ['anthropic'] },
+        { id: C, label: 'Second', integrations: ['anthropic'] },
+        { id: D, label: 'Third', integrations: ['anthropic'] },
+        { id: E, label: 'Fourth', integrations: ['anthropic'] }
+      ])
+      await run(onProfile(A))
+      expect(service.list('opencode').activeAccountId).toBe(C)
+
+      await service.markSignedOut('opencode', C, NOW)
+      await Promise.all([adapter.hopAfterSignOut(C), adapter.hopAfterSignOut(C)])
+      expect(service.list('opencode').activeAccountId).toBe(D)
+
+      await service.markSignedOut('opencode', D, NOW)
+      await adapter.hopAfterSignOut(D)
+      expect(service.list('opencode').activeAccountId).toBe(E)
+    })
+
+    it('stops watching a profile once a chat there signs in or a person picks another one', async () => {
+      const { service, run, adapter } = await harness('opencode', openCodeProfiles)
+      await run(onProfile(A))
+      expect(service.list('opencode').activeAccountId).toBe(C)
+
+      adapter.signedIn(C)
+      await adapter.hopAfterSignOut(C)
+      expect(service.list('opencode').activeAccountId).toBe(C)
+
+      const again = await harness('opencode', openCodeProfiles)
+      await again.run(onProfile(A))
+      await again.service.select('opencode', A)
+      await again.service.select('opencode', C)
+      await again.adapter.hopAfterSignOut(C)
+      expect(again.service.list('opencode').activeAccountId).toBe(C)
     })
 
     it('marks a profile signed out only after a sign-in fails there, and clears it on the next sign-in', async () => {

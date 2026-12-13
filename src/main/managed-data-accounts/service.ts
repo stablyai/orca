@@ -125,11 +125,14 @@ export class ManagedDataAccountService {
   markSignedOut(provider: ManagedDataAccountProvider, id: string, at?: number): Promise<unknown> {
     return this.mutate(async () => {
       const state = this.list(provider)
-      const accounts = state.accounts.map(({ signedOutAt: prior, ...rest }) => {
-        const signedOutAt = rest.id === id ? at : prior
-        return signedOutAt === undefined ? rest : { ...rest, signedOutAt }
-      })
-      return this.persist(provider, { ...state, accounts })
+      const accounts: ManagedDataAccountsState['accounts'] = state.accounts.map(
+        ({ signedOutAt: prior, ...rest }) => {
+          const signedOutAt = rest.id.toLowerCase() === id.toLowerCase() ? at : prior
+          return signedOutAt === undefined ? rest : { ...rest, signedOutAt }
+        }
+      )
+      const changed = accounts.some((a, i) => a.signedOutAt !== state.accounts[i]?.signedOutAt)
+      return changed ? this.persist(provider, { ...state, accounts }) : state
     })
   }
 

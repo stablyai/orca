@@ -35,7 +35,7 @@ import {
 } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import { createManagedDataSwitchAdapter } from '../../../managed-data-accounts/automatic-managed-data-account-switch'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
-import { onProfileSignedOut } from '../../../managed-data-accounts/profile-sign-in-marks'
+import { onProfileSignIn } from '../../../managed-data-accounts/profile-sign-in-marks'
 import type { ManagedDataAccountProvider } from '../../../../shared/agent-accounts/managed-account-types'
 import {
   createCodexAutomaticTerminalAdapter,
@@ -243,8 +243,13 @@ export function createHostAutomaticSwitchAdapters(
   // OpenCode and OpenCode 2 share one profile pool, so one adapter decides both.
   const openCode = dataAdapter('opencode', 'OpenCode')
   const devin = dataAdapter('devin', 'Devin')
-  onProfileSignedOut((provider, id) => {
-    void (provider === 'opencode' ? openCode : devin).hopAfterSignOut(id).catch(() => {})
+  onProfileSignIn((provider, id, signedIn) => {
+    const adapter = provider === 'opencode' ? openCode : devin
+    if (signedIn) {
+      adapter.signedIn(id)
+    } else {
+      void adapter.hopAfterSignOut(id).catch(() => {})
+    }
   })
   return new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
     ...[

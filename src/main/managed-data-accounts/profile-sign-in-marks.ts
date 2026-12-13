@@ -7,6 +7,8 @@ import {
   type AgentSessionAccountHome
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { join, relative, resolve } from 'node:path'
 import { getManagedDataAccountService, type ManagedDataAccountService } from './service'
 
 /** Resolves the saved profile a chat's launch ran on, from one read of the profile list;
@@ -49,13 +51,39 @@ const PROFILE_PROVIDERS: Record<string, ManagedDataAccountProvider> = {
   devin: 'devin'
 }
 
-let signedOutListener: ((provider: ManagedDataAccountProvider, id: string) => void) | undefined
+type SignInListener = (provider: ManagedDataAccountProvider, id: string, signedIn: boolean) => void
+let signInListener: SignInListener | undefined
 
-/** The automatic switch hops onward when a profile it moved to turns out signed out. */
-export function onProfileSignedOut(
-  listener: (provider: ManagedDataAccountProvider, id: string) => void
-): void {
-  signedOutListener = listener
+/** The automatic switch hops on when a profile it moved to fails sign-in, and stops watching it
+ *  once a chat there signs in. */
+export function onProfileSignIn(listener: SignInListener): void {
+  signInListener = listener
+}
+
+// Profiles marked signed out, read once per provider; this process keeps it current after that.
+const markedProfiles = new Map<ManagedDataAccountProvider, Set<string>>()
+function marked(provider: ManagedDataAccountProvider): Set<string> {
+  let ids = markedProfiles.get(provider)
+  if (!ids) {
+    const accounts = getManagedDataAccountService().list(provider).accounts
+    ids = new Set(
+      accounts.filter((a) => a.signedOutAt !== undefined).map((a) => a.id.toLowerCase())
+    )
+    markedProfiles.set(provider, ids)
+  }
+  return ids
+}
+
+/** A saved profile's data folder is `<root>/<provider>/<id>/data`; nothing is read to find it. */
+export function profileOfDataHome(
+  provider: ManagedDataAccountProvider,
+  path: string,
+  root: string
+): string | undefined {
+  const inside = relative(join(root, provider), path).split(/[\\/]/)
+  return inside.length === 2 && inside[1] === 'data' && /^[0-9a-f-]{36}$/i.test(inside[0])
+    ? inside[0].toLowerCase()
+    : undefined
 }
 
 /** Devin on Windows reads its profile from %APPDATA%; everything else from XDG_DATA_HOME. */
@@ -76,22 +104,29 @@ export function noteProfileSignIn(
 ): void {
   const provider = PROFILE_PROVIDERS[agent]
   const path = launchDataHome(agent, env, process.platform)
-  if (!provider || !path) {
+  const root = resolve(getAppEnvironment().getPath('userData'), 'managed-data-accounts')
+  const id = provider && path ? profileOfDataHome(provider, path, root) : undefined
+  if (!provider || !id) {
     return
   }
+  if (signedIn) {
+    signInListener?.(provider, id, true)
+  }
   try {
-    const service = getManagedDataAccountService()
-    const state = service.list(provider)
-    const id = profileResolver(provider, state, service)({ variable: 'XDG_DATA_HOME', path })
-    const marked = state.accounts.find((account) => account.id === id)?.signedOutAt !== undefined
-    if (!id || marked !== signedIn) {
+    const ids = marked(provider)
+    if (ids.has(id) !== signedIn) {
       return
     }
-    void service
+    if (signedIn) {
+      ids.delete(id)
+    } else {
+      ids.add(id)
+    }
+    void getManagedDataAccountService()
       .markSignedOut(provider, id, signedIn ? undefined : Date.now())
-      .then(() => (signedIn ? undefined : signedOutListener?.(provider, id)))
+      .then(() => (signedIn ? undefined : signInListener?.(provider, id, false)))
       .catch(() => {})
   } catch {
-    // A launch Orca can't place on a saved profile marks nothing.
+    // An unreadable profile list marks nothing.
   }
 }
