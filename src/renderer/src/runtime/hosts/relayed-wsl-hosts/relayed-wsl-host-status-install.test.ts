@@ -32,7 +32,7 @@ const store = vi.hoisted(() => {
     }
   }
 })
-const catalog = vi.hoisted(() => ({ refreshFresh: vi.fn(async () => []) }))
+const catalog = vi.hoisted(() => ({ refreshFresh: vi.fn(async (_machineId?: string) => []) }))
 
 vi.mock('@/store/index', () => ({ useAppStore: store }))
 vi.mock('./relayed-wsl-host-catalog', () => ({
@@ -42,13 +42,13 @@ vi.mock('./relayed-wsl-host-catalog', () => ({
 
 import { installRelayedWslHostStatuses } from './relayed-wsl-host-status-install'
 
-const staleListeners = new Set<() => void>()
+const staleListeners = new Set<(pairedEnvironmentId: string) => void>()
 beforeEach(() => {
   catalog.refreshFresh.mockClear()
   vi.stubGlobal('window', {
     api: {
       runtimeEnvironments: {
-        onRelayedWslHostListStale: (listener: () => void) => {
+        onRelayedWslHostListStale: (listener: (pairedEnvironmentId: string) => void) => {
           staleListeners.add(listener)
           return () => staleListeners.delete(listener)
         }
@@ -94,7 +94,8 @@ it('stops following a machine’s hosts when the store loses it, and re-lists wh
   expect(catalog.refreshFresh).not.toHaveBeenCalled()
 
   store.setState(contact(true))
-  expect(catalog.refreshFresh).toHaveBeenCalledTimes(1)
+  // Only the machine that came back is listed again, never every paired machine.
+  expect(catalog.refreshFresh.mock.calls).toEqual([['win']])
   uninstall()
 
   // Uninstalled, contact changes reach nothing.
@@ -103,11 +104,11 @@ it('stops following a machine’s hosts when the store loses it, and re-lists wh
   expect(catalog.refreshFresh).toHaveBeenCalledTimes(1)
 })
 
-it('reads the list again each time a machine’s relayed-host socket is ready again', () => {
+it('reads only that machine’s list each time its relayed-host socket is ready again', () => {
   store.setState(contact(true))
   const uninstall = installRelayedWslHostStatuses()
-  staleListeners.forEach((listener) => listener())
-  expect(catalog.refreshFresh).toHaveBeenCalledTimes(1)
+  staleListeners.forEach((listener) => listener('win'))
+  expect(catalog.refreshFresh.mock.calls).toEqual([['win']])
   uninstall()
   expect(staleListeners.size).toBe(0)
 })
