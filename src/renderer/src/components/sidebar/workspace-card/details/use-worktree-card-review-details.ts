@@ -48,7 +48,10 @@ export function useWorktreeCardReviewDetails({
   // Why: without project groups a folder path is opt-in (Card display › Folder path), so hovers and
   // cards that never showed it keep hiding it until someone turns that row on.
   const folderPathIdentityDisplay =
-    isFolder && (hasProjectGroups || hasPathIdentityEnabled) && worktree.path.trim().length > 0
+    !hideGitDetails &&
+    isFolder &&
+    (hasProjectGroups || hasPathIdentityEnabled) &&
+    worktree.path.trim().length > 0
       ? worktree.path
       : undefined
   const identityDisplay = branchIdentityDisplay ?? folderPathIdentityDisplay

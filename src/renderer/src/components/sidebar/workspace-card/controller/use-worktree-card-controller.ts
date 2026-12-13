@@ -51,8 +51,9 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     ports: showPorts
   } = foundation.cardDetails
   // Why: PR focused (v1) draws the PR in its status lane, so the Status toggle owns its refresh.
+  // Hidden Git details never start hosted-review requests.
   const shouldRefreshHostedReview =
-    foundation.newCardStyle && !foundation.newCardStyleV2 ? showStatus : showPR
+    hiddenGit || (foundation.newCardStyle && !foundation.newCardStyleV2 ? showStatus : showPR)
   const detailsHoverControl = useWorktreeCardDetailsHoverControl()
   // Counted: a card's PR and Linear icon hovers each read reference details while open.
   const [openReferenceHovers, setOpenReferenceHovers] = useState(0)
