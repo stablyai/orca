@@ -7,6 +7,12 @@ import {
 import { clampUsedPercent, type UsagePercentageDisplay } from './usage-percentage-display'
 import { estimateWindowRunOut, type UsageRunOutEstimate } from './usage-run-out'
 import {
+  computeBucketBurn,
+  expandResets,
+  interpolateUsedAt,
+  type SeriesPoint
+} from './usage-trend-interpolation'
+import {
   computeUsageNextRefill,
   type UsagePaceBucket,
   type UsageTrendAccountInput,
@@ -35,56 +41,6 @@ function evenPaceAt(
   return Math.round((display === 'remaining' ? 1 - share : share) * 100)
 }
 
-function interpolateUsedAt(points: readonly [number, number][], tMs: number): number {
-  if (points.length === 0) {
-    return 0
-  }
-  if (tMs <= points[0][0]) {
-    return points[0][1]
-  }
-  const last = points.at(-1)
-  if (!last || tMs >= last[0]) {
-    return last ? last[1] : 0
-  }
-  for (let i = 1; i < points.length; i += 1) {
-    const prev = points[i - 1]
-    const next = points[i]
-    if (tMs <= next[0]) {
-      // A drop >= 25 points indicates a window reset rather than gradual negative burn.
-      if (next[1] < prev[1] - 25) {
-        return next[1]
-      }
-      const span = Math.max(1, next[0] - prev[0])
-      const ratio = (tMs - prev[0]) / span
-      return prev[1] + (next[1] - prev[1]) * ratio
-    }
-  }
-  return last[1]
-}
-
-function computeBucketBurn(
-  points: readonly [number, number][],
-  fromMs: number,
-  toMs: number
-): number {
-  if (points.length === 0 || toMs <= fromMs) {
-    return 0
-  }
-  const interior = points.filter(([t]) => t > fromMs && t < toMs)
-  const samples: number[] = [
-    interpolateUsedAt(points, fromMs),
-    ...interior.map(([, u]) => u),
-    interpolateUsedAt(points, toMs)
-  ]
-  let burn = 0
-  for (let i = 1; i < samples.length; i += 1) {
-    const prev = samples[i - 1]
-    const next = samples[i]
-    burn += next >= prev ? next - prev : next < prev - 10 ? next : 0
-  }
-  return burn
-}
-
 function resolveAccountSeries(
   account: UsageTrendAccountInput,
   hostId: string,
@@ -97,24 +53,37 @@ function resolveAccountSeries(
   const normalizedKey = normalizeUsageReadingAccountKey(account.id === 'system' ? null : account.id)
   const seriesKey = buildUsageReadingSeriesKey(hostId, provider, normalizedKey, readingWindowKey)
   const rawPoints: readonly UsageReadingPoint[] = readings?.series[seriesKey]?.points ?? []
-  const stored: [number, number][] = []
-  for (const [tSec, used] of rawPoints) {
+  const stored: SeriesPoint[] = []
+  for (const [tSec, used, resetsAtSec] of rawPoints) {
     const tMs = tSec * 1000
     if (tMs >= startMs && tMs <= nowMs) {
-      stored.push([tMs, clampUsedPercent(used)])
+      stored.push([tMs, clampUsedPercent(used), resetsAtSec !== null ? resetsAtSec * 1000 : null])
     }
   }
   const all = [...stored]
   if (account.usedPercent !== null) {
-    const liveUsed = clampUsedPercent(account.usedPercent)
+    const live: SeriesPoint = [nowMs, clampUsedPercent(account.usedPercent), account.resetsAt]
     const last = all.at(-1)
     if (!last || nowMs > last[0]) {
-      all.push([nowMs, liveUsed])
+      all.push(live)
     } else if (nowMs === last[0]) {
-      all[all.length - 1] = [nowMs, liveUsed]
+      all[all.length - 1] = live
     }
   }
-  return { stored, all }
+  return { stored: stored.map(([tMs, used]) => [tMs, used]), all: expandResets(all) }
+}
+
+/** Each account's own elapsed share, clamped and averaged, the same way the pooled ring does it. */
+function meanAccountElapsedShare(
+  accounts: readonly UsageTrendAccountInput[],
+  windowMs: number,
+  nowMs: number
+): number | null {
+  if (accounts.length === 0 || accounts.some((a) => a.resetsAt === null)) {
+    return null
+  }
+  const shares = accounts.map((a) => Math.max(0, Math.min(1, 1 - (a.resetsAt! - nowMs) / windowMs)))
+  return shares.reduce((sum, share) => sum + share, 0) / shares.length
 }
 
 export function buildUsageWindowTrend(input: {
@@ -214,7 +183,7 @@ export function buildUsageWindowTrend(input: {
     const meanElapsed =
       input.meanElapsedShare !== undefined
         ? input.meanElapsedShare
-        : Math.max(0, Math.min(1, (nowMs - startMs) / windowMs))
+        : meanAccountElapsedShare(activeAccounts, windowMs, nowMs)
     const estimate =
       input.estimate ??
       estimateWindowRunOut({

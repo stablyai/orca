@@ -3,6 +3,8 @@ const DAY_MINUTES = 24 * 60
 const MIN_ELAPSED_FOR_ESTIMATE = 0.1
 const MIN_USED_FOR_ESTIMATE = 1
 const LIMIT_REACHED_REMAINING = 0.5
+// Why: elapsed shares come from float math, so exact 10% or exactly-even usage must not flip.
+const SHARE_EPSILON = 1e-9
 
 export type UsageRunOutEstimate =
   | { kind: 'none' }
@@ -39,7 +41,7 @@ export function estimateWindowRunOut(input: UsageRunOutInput): UsageRunOutEstima
     !Number.isFinite(input.meanElapsedShare) ||
     !Number.isFinite(input.windowMinutes) ||
     input.windowMinutes <= 0 ||
-    input.meanElapsedShare < MIN_ELAPSED_FOR_ESTIMATE ||
+    input.meanElapsedShare < MIN_ELAPSED_FOR_ESTIMATE - SHARE_EPSILON ||
     used < MIN_USED_FOR_ESTIMATE
   ) {
     return { kind: 'early' }
@@ -49,7 +51,7 @@ export function estimateWindowRunOut(input: UsageRunOutInput): UsageRunOutEstima
   const outInMin = left / ratePerMin
   // Why: "runs out" must match the ring tick (used > time passed) exactly, without float drift.
   const meanResetMin = (1 - input.meanElapsedShare) * input.windowMinutes
-  if (used <= input.meanElapsedShare * 100) {
+  if (used <= (input.meanElapsedShare + SHARE_EPSILON) * 100) {
     return { kind: 'lasts' }
   }
 
