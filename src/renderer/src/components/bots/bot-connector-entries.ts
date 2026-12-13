@@ -8,6 +8,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useBotDiscord, type BotDiscordView } from '@/lib/bot-discord-state'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { useBotLark, type BotLarkView } from '@/lib/bot-lark-state'
+import { useBotDingTalk, type BotDingTalkView } from '@/lib/bot-dingtalk-state'
 import { useBotLinear } from '@/lib/bot-linear-state'
 import { useBotSlack } from '@/lib/bot-slack-state'
 import { useBotTelegram, type BotTelegramView } from '@/lib/bot-telegram-state'
@@ -27,6 +28,7 @@ import { discordCardFace } from './discord/use-discord-who-can-ask'
 import { gitHubCardFace } from './github/bot-github-card-face'
 import { useGoogleHost } from './google/google-connect-client'
 import { larkCardFace } from './lark/bot-lark-card-face'
+import { dingtalkCardFace } from './dingtalk/bot-dingtalk-card-face'
 import { linearCardFace } from './linear/bot-linear-card-face'
 import { slackCardFace } from './slack/bot-slack-card-face'
 import { telegramCardFace } from './telegram/bot-telegram-card-face'
@@ -45,6 +47,7 @@ export type BotConnectorSources = {
   discord?: BotDiscordView
   telegram?: BotTelegramView
   lark?: BotLarkView
+  dingtalk?: BotDingTalkView
   github: BotGitHubView
   google: GoogleHostView
   composio: ComposioBotView
@@ -84,6 +87,7 @@ export function useBotConnectorInventory(
   const imessage = supported && card?.botId === bot?.id ? card : null
   const telegram = useBotTelegram(hostId, shown)
   const lark = useBotLark(hostId, shown)
+  const dingtalk = useBotDingTalk(hostId, shown)
   const github = useBotGitHub(hostId, shown)
   // No bot shown (or one without Google) reads nothing, so the host it would read is only a placeholder.
   const google = useGoogleHost(bot ? botTarget(bot) : ownBotHost().target, bot?.google === true)
@@ -111,7 +115,7 @@ export function useBotConnectorInventory(
     }
     const entries = botConnectorEntries(
       bot,
-      { slack, linear, discord, telegram, lark, github, google, composio, tools },
+      { slack, linear, discord, telegram, lark, dingtalk, github, google, composio, tools },
       t
     )
     if (imessage) {
@@ -124,7 +128,21 @@ export function useBotConnectorInventory(
       })
     }
     return { entries, unresolved }
-  }, [bot, imessage, slack, linear, discord, telegram, lark, github, google, composio, tools, t])
+  }, [
+    bot,
+    imessage,
+    slack,
+    linear,
+    discord,
+    telegram,
+    lark,
+    dingtalk,
+    github,
+    google,
+    composio,
+    tools,
+    t
+  ])
 }
 
 /** The list itself, from the bot and its sources. */
@@ -136,6 +154,7 @@ export function botConnectorEntries(
     discord = { status: 'off' },
     telegram = { status: 'off' },
     lark = { status: 'off' },
+    dingtalk = { status: 'off' },
     github,
     google,
     composio,
@@ -165,6 +184,7 @@ export function botConnectorEntries(
       const tone = larkCardFace(app, lark).status?.tone
       return tone === 'attention' || tone === 'warning'
     },
+    dingtalkNeedsOwner: (app) => dingtalkCardFace(app, dingtalk).status?.tone === 'attention',
     github: {
       installations:
         github.status === 'ready' && github.github.account ? github.github.installations : [],

@@ -353,7 +353,7 @@ describe('DingTalk connector end-to-end (fake Stream gateway + OpenAPI)', () => 
     const texts = server
       .opsAt('/v1.0/robot/oToMessages/batchSend')
       .slice(before)
-      .map((op) => JSON.parse(String(op.body.msgParam)).text as string)
+      .map((op) => String(JSON.parse(String(op.body.msgParam)).text))
     expect(new Set(texts).size).toBe(texts.length)
     expect(texts).toHaveLength(8)
     expect(texts.at(-1)).toContain('Open Orca for the full reply')

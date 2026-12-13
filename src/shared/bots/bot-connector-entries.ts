@@ -3,6 +3,7 @@ import type { IMessageCard } from '../connector-imessage-contract'
 // Google, Webhooks, the apps it signed in to through Composio, and the apps it has as tools. The
 // desktop and the phone both list these rows, each from what its own reads say of every service.
 import {
+  botDingTalkApps,
   botDiscordServers,
   botLarkApps,
   botLinearWorkspaces,
@@ -10,6 +11,7 @@ import {
   botSlackApps,
   botTelegramBots,
   type Bot,
+  type BotDingTalkApp,
   type BotDiscordServer,
   type BotLarkApp,
   type BotLinear,
@@ -61,6 +63,7 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
   | { kind: 'imessage'; imessage: IMessageCard }
   | { kind: 'telegram'; telegram: BotTelegramLink }
   | { kind: 'lark'; lark: BotLarkApp }
+  | { kind: 'dingtalk'; dingtalk: BotDingTalkApp }
   | {
       kind: 'github'
       /** None: GitHub as a whole, until it is linked and installed. */ installation?: ConnectorGitHubInstallation
@@ -91,6 +94,7 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
   discordNeedsOwner?: (server: BotDiscordServer) => boolean
   telegramNeedsOwner?: (tg: BotTelegramLink) => boolean
   larkNeedsOwner?: (app: BotLarkApp) => boolean
+  dingtalkNeedsOwner?: (app: BotDingTalkApp) => boolean
   github: {
     /** The orgs Orca is installed in where the host is linked; none until read. */
     installations: readonly ConnectorGitHubInstallation[]
@@ -122,6 +126,7 @@ type ConnectorBot = Pick<
   | 'discordServers'
   | 'telegramBots'
   | 'larkApps'
+  | 'dingtalkApps'
   | 'members'
   | 'github'
   | 'google'
@@ -244,6 +249,15 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
       }
     )
   }
+  for (const app of botDingTalkApps(bot)) {
+    const needsOwner = facts.dingtalkNeedsOwner?.(app) ?? false
+    const hints = [app.robotName, app.clientId]
+    add(
+      { kind: 'dingtalk', key: `dingtalk:${app.clientId}`, dingtalk: app, needsOwner },
+      { service: 'DingTalk', place: app.robotName ?? null, hints }
+    )
+  }
+
   if (bot.github) {
     const removed = bot.github.removedInstallationIds ?? []
     const orgs = facts.github.installations.filter(

@@ -141,7 +141,7 @@ function connectorSummary(
   bots: readonly Bot[],
   googleConnected: boolean
 ): string {
-  if (id === 'discord' || id === 'telegram' || id === 'lark') {
+  if (id === 'discord' || id === 'telegram' || id === 'lark' || id === 'dingtalk') {
     return botsLinkSummary(bots, id)
   }
   const connected =
@@ -187,7 +187,7 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
       )}
       <ul className="divide-y divide-border rounded-md border border-border">
         {ACCOUNT_CONNECTORS.filter(
-          (c) => (c.id !== 'telegram' && c.id !== 'lark') || available(c)
+          (c) => (c.id !== 'telegram' && c.id !== 'lark' && c.id !== 'dingtalk') || available(c)
         ).map((connector) => (
           <li
             key={connector.id}
