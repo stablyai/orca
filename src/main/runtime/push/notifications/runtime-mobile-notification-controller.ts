@@ -5,7 +5,6 @@ import type {
 import type { MobilePushRegistrar } from './mobile-push-registrar'
 export type { MobilePushRegistrar } from './mobile-push-registrar'
 import type { LiveActivityRegistration } from '../../../../shared/notifications/live-activity-contract'
-import { agentSessionExecutionLocationsEqual } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   NotificationAttentionReadFrontiers,
   notificationWasAcknowledged
@@ -16,11 +15,8 @@ import {
   type NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import {
   structuredPromptNoLongerPending,
-  type StructuredAttentionOrigin,
   type StructuredAttentionState
 } from '../../../../shared/agent-session/view/agent-session-attention'
 import type {

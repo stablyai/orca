@@ -58,6 +58,7 @@ export const NOTIFICATION_METHODS = [
   defineMethod({
     name: 'notifications.resolveLiveActivitySession',
     permission: 'workspace',
+    share: 'not-shared',
     params: LiveActivitySessionParams,
     handler: async (params, { runtime, clientKind, pairedDeviceId }) => ({
       target:
@@ -73,6 +74,7 @@ export const NOTIFICATION_METHODS = [
   defineMethod({
     name: 'notifications.registerLiveActivity',
     permission: 'workspace',
+    share: 'not-shared',
     params: LiveActivityRegistrationParams,
     handler: async (params, { runtime, clientKind, pairedDeviceId }) => {
       if (clientKind !== 'mobile' || !pairedDeviceId) {
@@ -86,6 +88,7 @@ export const NOTIFICATION_METHODS = [
   defineMethod({
     name: 'notifications.unregisterLiveActivity',
     permission: 'workspace',
+    share: 'not-shared',
     params: LiveActivityRemovalParams,
     handler: async (params, { runtime, clientKind, pairedDeviceId }) => {
       if (clientKind !== 'mobile' || !pairedDeviceId) {
