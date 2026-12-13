@@ -114,7 +114,7 @@ function DockAsk({
   return (
     <div
       className={cn(
-        'flex flex-col gap-1.5 pb-1',
+        'flex flex-col gap-1.5 pb-0.5',
         // Under the name, clear of the picture.
         side === 'right' ? 'items-end pr-[42px] text-right' : 'items-start pl-[42px] text-left'
       )}
@@ -170,8 +170,17 @@ function DockBot({
 }): React.JSX.Element {
   const t = useTranslate()
   const state = stateText(bot, t)
+  const asking = expanded && bot.ask !== null
   return (
-    <div className="flex shrink-0 flex-col gap-1">
+    // A bot that asks something is drawn as its own block, so its question reads as its own and
+    // never as the next bot's. The block's 4px padding and 1px border sit in a matching negative
+    // margin, so its picture stays in line with the others.
+    <div
+      className={cn(
+        'flex shrink-0 flex-col gap-1',
+        asking && '-mx-[5px] rounded-xl border border-border bg-accent/40 p-1'
+      )}
+    >
       <button
         type="button"
         aria-label={t('components.botDock.open', 'Open {{bot}} · {{state}}', {
