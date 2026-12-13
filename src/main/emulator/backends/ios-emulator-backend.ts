@@ -3,12 +3,11 @@ import { EmulatorError } from '../emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import type { EmulatorSessionInfo } from '../emulator-types'
 import {
-  ensureSimulatorBooted,
   listSimulatorDevices,
   resolveSimulatorUdid,
-  shutdownSimulatorDevice,
   type SimulatorDevice
 } from '../simctl-simulator-devices'
+import { SimulatorBootOwnership } from '../simulator-boot-ownership'
 import {
   execServeSimCommand,
   parseServeSimCommandArgs,
@@ -34,7 +33,8 @@ import type {
   BackendAvailability,
   EmulatorBackend,
   EmulatorBackendCapabilities,
-  EmulatorDevice
+  EmulatorDevice,
+  EmulatorShutdownOptions
 } from './emulator-backend'
 
 export class IosEmulatorBackend implements EmulatorBackend {
@@ -50,6 +50,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
 
   private cachedServeSimExecutable: ServeSimExecutable | undefined
   private readonly hardwareKeyboardSync = new SimulatorHardwareKeyboardSync()
+  private readonly bootOwnership = new SimulatorBootOwnership()
   private readonly waitForEndpointReady: (endpoint: string) => Promise<boolean>
 
   constructor(
@@ -203,7 +204,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
 
   async startSession(deviceId: string): Promise<EmulatorSessionInfo> {
     const udid = await this.resolveDeviceId(deviceId)
-    await ensureSimulatorBooted(udid)
+    await this.bootOwnership.boot(udid)
     const startDetachedHelper = async (): Promise<EmulatorSessionInfo> => {
       const raw = await this.execServeSim(['--detach', '-q', udid], { json: true })
       return parseServeSimDetachedSession(raw, udid)
@@ -243,8 +244,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
           return throwPersistentMissingFramebuffer(error)
         }
         didRecycleWedgedBoot = true
-        await shutdownSimulatorDevice(udid)
-        await ensureSimulatorBooted(udid)
+        await this.bootOwnership.reboot(udid)
         try {
           return await startDetachedHelper()
         } catch (retryError) {
@@ -283,8 +283,8 @@ export class IosEmulatorBackend implements EmulatorBackend {
     await restoreKeyboardLayout
   }
 
-  async shutdownDevice(deviceId: string): Promise<void> {
-    await shutdownSimulatorDevice(deviceId)
+  async shutdownDevice(deviceId: string, options?: EmulatorShutdownOptions): Promise<void> {
+    await this.bootOwnership.shutdown(deviceId, options)
   }
 
   async isSessionReusable(info: EmulatorSessionInfo): Promise<boolean> {

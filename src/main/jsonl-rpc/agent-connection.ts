@@ -43,6 +43,12 @@ export class JsonlRpcAgentExitError extends Error {
   }
 }
 
+function isManagedProviderProcess(
+  value: ProviderProcessLaunch | ManagedProviderProcess
+): value is ManagedProviderProcess {
+  return 'child' in value && typeof value.onExit === 'function'
+}
+
 /** The owning runtime keeps process exit evidence separate from transport closure. */
 export class JsonlRpcAgentConnection {
   private readonly managed: ManagedProviderProcess
@@ -54,15 +60,17 @@ export class JsonlRpcAgentConnection {
   private inputEnded = false
 
   constructor(
-    launch: ProviderProcessLaunch,
+    launch: ProviderProcessLaunch | ManagedProviderProcess,
     private readonly options: JsonlRpcAgentConnectionOptions = {},
     spawnImpl: ProviderProcessSpawner = spawnProcess
   ) {
     const peerOptions = resolveJsonlRpcPeerOptions(options.peer)
-    this.managed = spawnManagedProviderProcess(launch, {
-      spawnImpl,
-      site: 'jsonl-rpc-agent-teardown'
-    })
+    this.managed = isManagedProviderProcess(launch)
+      ? launch
+      : spawnManagedProviderProcess(launch, {
+          spawnImpl,
+          site: 'jsonl-rpc-agent-teardown'
+        })
     const managed = this.managed
     this.peer = new JsonlRpcPeer(
       managed.child.stdout,
@@ -135,6 +143,7 @@ export class JsonlRpcAgentConnection {
         this.finishObservedExit = undefined
         this.peer.close(error)
         managed.child.removeListener('error', this.onError)
+        managed.child.stderr.removeListener('error', this.onError)
         try {
           options.onExit?.(error, { expected: this.closing, exit })
         } catch {
@@ -163,6 +172,9 @@ export class JsonlRpcAgentConnection {
   }
   get closed(): boolean {
     return this.peer.closed
+  }
+  get requestIdPrefix(): string {
+    return this.peer.requestIdPrefix
   }
   get rootVerdict(): ManagedProviderProcess['rootVerdict'] {
     return this.managed.rootVerdict

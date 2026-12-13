@@ -19,6 +19,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { wslHostEnvironmentLabel } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { appStoreActions } from '@/store/actions'
 
 const PENGUIN = <LinuxPenguinIcon className="size-3.5 shrink-0 text-muted-foreground" />
 const OFFLINE = <ServerOff className="size-3.5 shrink-0 text-destructive" />
@@ -40,24 +41,26 @@ export function BotComputerPicker({
   hostChoice,
   onAddHost,
   onManageHosts = openManageHostsSettings,
-  errorId
+  errorId,
+  disabled = false
 }: {
   hostChoice: BotCreateHostChoice
   onAddHost?: (mode: 'ssh' | 'server') => void
   onManageHosts?: () => void
   errorId?: string
+  disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { host, hosts } = hostChoice
   const remoteServerUpdates = useAppStore((s) => s.remoteServerUpdates)
-  const setUpdateDialogOpen = useAppStore((s) => s.setRemoteServerUpdateDialogOpen)
+  const setUpdateDialogOpen = appStoreActions.setRemoteServerUpdateDialogOpen
   const updatable = useServerUpdatable()
   const [readyAtOpen, setReadyAtOpen] = useState<ReadonlySet<ExecutionHostId> | null>(null)
   // Only an open list reads servers' accounts and update state (both go over the network); its rows are
   // built from what is already known, closed too, so a key that opens it arms the row it will show.
   const listOpen = readyAtOpen !== null
   const [reconnecting, setReconnecting] = useState<ReadonlySet<string>>(new Set())
-  const refreshUpdates = useAppStore((s) => s.refreshRemoteServerUpdates)
+  const refreshUpdates = appStoreActions.refreshRemoteServerUpdates
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const { setListing, wslSetup } = hostChoice
   useEffect(() => {
@@ -166,6 +169,7 @@ export function BotComputerPicker({
       onAddWslDistro={onAddHost ? wslSetup.start : undefined}
       onManageHosts={onManageHosts}
       truncateMiddle
+      disabled={disabled}
     />
   )
 }

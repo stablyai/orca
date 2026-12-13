@@ -21,7 +21,7 @@ export function BrowserPricingStoryboard(props: {
           cardRef={props.cardRef}
           ctaRef={props.ctaRef}
           label={t('auto.components.feature.wall.BrowserAnimatedVisual.59ae327405', 'Starter')}
-          cta="Try free"
+          cta={t('auto.components.feature.wall.BrowserAnimatedVisual.tryFree', 'Try free')}
           target
           ringActive={props.ringStarter}
           ctaHighlighted={props.ctaHighlighted}
@@ -29,7 +29,7 @@ export function BrowserPricingStoryboard(props: {
         />
         <PricingCard
           label={t('auto.components.feature.wall.BrowserAnimatedVisual.25f15c2219', 'Pro')}
-          cta="Get Pro"
+          cta={t('auto.components.feature.wall.BrowserAnimatedVisual.getPro', 'Get Pro')}
           highlighted
         />
       </div>

@@ -13,6 +13,7 @@ import { structuredSessionForegroundCommands } from '../../../../../../shared/ag
 import { useStructuredAgentTurnTiming } from '../../conversation/turns/use-structured-agent-turn-timing'
 import { agentSessionCurrentContextRows } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { awaitingCurrentRequestsAuthority } from '../../../../../../shared/agent-session/requests/agent-session-current-requests'
 
 const NO_JOURNAL_ITEMS: StructuredAgentSessionState['items'] = []
 const NO_SUBMISSIONS: StructuredAgentSessionState['submissions'] = []
@@ -90,6 +91,7 @@ export function useStructuredAgentSessionTransportState(
   return {
     journalItems,
     currentRequests: enabled ? state.currentRequests : undefined,
+    awaitingPromptAuthority: enabled && awaitingCurrentRequestsAuthority(state),
     latestTurn,
     actionablePromptIds,
     hostWork,

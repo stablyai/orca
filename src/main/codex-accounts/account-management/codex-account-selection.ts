@@ -98,6 +98,7 @@ export class CodexAccountSelection {
       null
     )
 
+    this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
     this.saveSettings({
       codexManagedAccounts: nextAccounts,
       activeCodexManagedAccountId: nextActiveId,
@@ -116,6 +117,7 @@ export class CodexAccountSelection {
 
     await this.dependencies.removeManagedHome(account.managedHomePath, account.id)
     this.dependencies.rateLimits.evictInactiveCodexCache(accountId)
+    this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
     try {
       await this.dependencies.discardResetAttempts(accountId)
     } catch (error) {
@@ -200,20 +202,23 @@ export class CodexAccountSelection {
       activeCodexManagedAccountIdsByRuntime: nextSelection
     }
     this.saveSettings(patch)
-    await this.dependencies.configMirror.safeSyncToManagedHomes()
-    this.dependencies.runtimeHome.syncForCurrentSelection(effectiveTarget)
-    if (
-      accountId === null &&
-      normalizeCodexAccountSelectionTarget(effectiveTarget).runtime === 'host'
-    ) {
-      this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
+    try {
+      await this.dependencies.configMirror.safeSyncToManagedHomes()
+      this.dependencies.runtimeHome.syncForCurrentSelection(effectiveTarget)
+      if (
+        accountId === null &&
+        normalizeCodexAccountSelectionTarget(effectiveTarget).runtime === 'host'
+      ) {
+        this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
+      }
+    } finally {
+      // The saved selection stands even if sync throws; its usage must not stay the old account's.
+      // Keep System default's last reading on its row, as an outgoing saved account's is kept.
+      this.startQuotaRefresh(
+        outgoingAccountId ?? hostSystemDefaultUsageId('codex', effectiveTarget),
+        effectiveTarget
+      )
     }
-
-    // Keep System default's last reading on its row, as an outgoing saved account's is kept.
-    this.startQuotaRefresh(
-      outgoingAccountId ?? hostSystemDefaultUsageId('codex', effectiveTarget),
-      effectiveTarget
-    )
     return this.snapshot()
   }
 
@@ -254,7 +259,7 @@ export class CodexAccountSelection {
       }
     })
     if (changed) {
-      this.dependencies.store.updateSettings({ codexManagedAccounts: accounts })
+      this.saveSettings({ codexManagedAccounts: accounts })
     }
   }
 

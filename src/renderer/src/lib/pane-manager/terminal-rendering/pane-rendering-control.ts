@@ -14,6 +14,11 @@ import {
   clearWebglTextureAtlas,
   resetWebglTextureAtlas
 } from './pane-webgl-renderer'
+import {
+  getTerminalWebglAutoDecision,
+  isWindowsRendererHost,
+  noteWindowsWebglContextLoss
+} from './terminal-webgl-auto-policy'
 import { presentPaneViewport } from './pane-viewport-present'
 import {
   clearPaneWebglContextLossForRetry,
@@ -105,8 +110,25 @@ function resumeSinglePaneRendering(pane: ManagedPaneInternal): void {
   // Reveal can retry before the next resume, so both paths share the bounded loss policy.
   clearPaneWebglContextLossForRetry(pane)
   pane.webglRebuildDeferred = false
-  if (pane.webglAddon && isPaneWebglContextLost(pane)) {
-    disposeWebgl(pane)
+  if (pane.webglAddon) {
+    const contextLost = isPaneWebglContextLost(pane)
+    if (contextLost) {
+      noteWindowsWebglContextLoss()
+    }
+    if (
+      pane.terminalGpuAcceleration === 'auto' &&
+      isWindowsRendererHost() &&
+      !getTerminalWebglAutoDecision().allowWebgl
+    ) {
+      disposeWebgl(pane, { refreshDimensions: true })
+      if (!pane.webglAddon) {
+        restoreDomRendererIfMissing(pane.terminal)
+      }
+      return
+    }
+    if (contextLost) {
+      disposeWebgl(pane)
+    }
   }
   if (rebuildDeferred && pane.webglAddon) {
     rebuildAttachedWebgl(pane)

@@ -28,6 +28,7 @@ const currentBindingStore = (): BrowserRoutePartitionBindingStore =>
 
 const bindingStore = {
   get: (partition: string): string | null => currentBindingStore().get(partition),
+  listBindings: () => currentBindingStore().listBindings(),
   set: (
     partition: string,
     fingerprint: string,

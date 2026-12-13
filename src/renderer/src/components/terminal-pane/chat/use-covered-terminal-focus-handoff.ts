@@ -8,8 +8,9 @@ import { isManagedPaneDisplayNone } from '@/lib/pane-manager/terminal-fit/pane-d
 import { flushDeferredPaneMetricOptionsIfMeasurable } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'
 import { restoreWebglAfterChatCover } from '@/lib/pane-manager/terminal-rendering/pane-rendering-control'
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
-import { isTerminalWebglAttached } from '@/lib/pane-manager/terminal-rendering/pane-webgl-renderer'
+import { isTerminalWebglAttached } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-memory-rebuild'
 import { repairPaneWebglCanvasDpr } from '@/lib/pane-manager/terminal-rendering/terminal-canvas-dpr-repair'
+import { setWebglChatCoverOccluded } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-hidden-canvas-release'
 import { focusNativeChatPromptCard } from '../../native-chat/prompts/use-native-chat-prompt-card-focus'
 
 export type CoveredTerminalPane = Pick<ManagedPane, 'container' | 'terminal'> | ManagedPane
@@ -35,6 +36,8 @@ function applyCoveredTerminalLifecycle(
   if (terminalElement) {
     terminalElement.inert = true
   }
+  // Mark occluded before display:none so the hidden-canvas releaser arms the 5s chat-cover delay instead of the 30s hidden delay.
+  setWebglChatCoverOccluded(terminal, true)
   const previousDisplay = xtermContainer?.style.display ?? ''
   if (xtermContainer) {
     xtermContainer.style.display = 'none'
@@ -48,6 +51,7 @@ function applyCoveredTerminalLifecycle(
     if (xtermContainer) {
       xtermContainer.style.display = previousDisplay
     }
+    setWebglChatCoverOccluded(terminal, false)
     resumeTerminalCursorBlink(terminal, 'chat-cover')
     restoreWebglAfterChatCover(terminal)
     const latestPane = getLatestPane()

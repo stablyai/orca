@@ -157,26 +157,3 @@ export function resolveEditorFileIdForOwner(
     ? buildOwnedEditorFileId(filePath, worktreeId, runtimeEnvironmentId)
     : filePath
 }
-
-export function getOpenedEditFileIdAfterOpen(
-  state: Pick<EditorSlice, 'openFiles' | 'activeFileIdByWorktree'>,
-  filePath: string,
-  worktreeId: string
-): string {
-  const activeFileId = state.activeFileIdByWorktree[worktreeId]
-  const activeFile = state.openFiles.find(
-    (file) =>
-      file.id === activeFileId &&
-      file.filePath === filePath &&
-      file.worktreeId === worktreeId &&
-      file.mode === 'edit'
-  )
-  if (activeFile) {
-    return activeFile.id
-  }
-  return (
-    state.openFiles.find(
-      (file) => file.filePath === filePath && file.worktreeId === worktreeId && file.mode === 'edit'
-    )?.id ?? filePath
-  )
-}

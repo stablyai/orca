@@ -39,10 +39,10 @@ export function publishBotViewChanges(
 }
 
 /** A changed title reaches what holds it in memory: an open chat host's naming feed and open tabs
- *  (the chats-tree index keys on the titles itself), and the device rows' name for older builds.
- *  Nothing is written for the title itself, and a closed chat host is never opened for it. */
+ *  (the chats-tree index keys on the titles itself). Nothing is written for the title itself, and
+ *  a closed chat host is never opened for it. */
 export function retitleTeammateHomes(
-  runtime: Pick<BotViewRuntime, 'botShareDevices' | 'refreshStructuredConversationTabTitle'>,
+  runtime: Pick<BotViewRuntime, 'refreshStructuredConversationTabTitle'>,
   { bot, sessionIds }: ShareNamesChange
 ): void {
   const host = getStructuredAgentSessionHost()
@@ -54,7 +54,4 @@ export function retitleTeammateHomes(
       runtime.refreshStructuredConversationTabTitle(folderWorkspaceKey(bot.folderWorkspaceId), live)
     }
   }
-  void runtime.botShareDevices
-    ?.syncBotShareDeviceNames()
-    .catch((error: unknown) => console.warn('[bots] share device names not rewritten:', error))
 }

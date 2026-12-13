@@ -11,6 +11,7 @@ import {
   writeAntigravityTranscript
 } from '../../scanner-fixtures/session-scanner-test-fixtures'
 import { createAntigravityWorkspaceResolver } from './session-scanner-antigravity-history'
+import { closeCachedAntigravitySummaryDb } from './session-scanner-antigravity-summaries-db-cache'
 import {
   antigravityHomePathsForScanRoot,
   antigravityMetadataWorkspaces,
@@ -37,6 +38,7 @@ vi.mock('../opencode/reader-transport/session-scanner-opencode-sqlite-shared-cli
 let tempRoots: string[] = []
 
 afterEach(async () => {
+  closeCachedAntigravitySummaryDb()
   await Promise.all(tempRoots.map((root) => rm(root, { recursive: true, force: true })))
   tempRoots = []
 })
@@ -44,6 +46,7 @@ afterEach(async () => {
 type SummaryRow = {
   conversation_id: string
   workspace_uris: string
+  title?: string | null
   parent_conversation_id?: string
   last_modified_time?: string
 }
@@ -58,18 +61,20 @@ function writeSummariesDb(dbPath: string, rows: SummaryRow[], options?: { wal?: 
       CREATE TABLE conversation_summaries (
         conversation_id TEXT PRIMARY KEY,
         workspace_uris TEXT NOT NULL,
+        title TEXT,
         parent_conversation_id TEXT NOT NULL DEFAULT '',
         last_modified_time DATETIME NOT NULL DEFAULT ''
       );
     `)
     const insert = db.prepare(
-      'INSERT INTO conversation_summaries (conversation_id, workspace_uris, parent_conversation_id, last_modified_time) VALUES (?, ?, ?, ?)'
+      'INSERT INTO conversation_summaries (conversation_id, workspace_uris, title, parent_conversation_id, last_modified_time) VALUES (?, ?, ?, ?, ?)'
     )
     db.exec('BEGIN')
     for (const row of rows) {
       insert.run(
         row.conversation_id,
         row.workspace_uris,
+        row.title ?? null,
         row.parent_conversation_id ?? '',
         row.last_modified_time ?? '2026-12-01T00:00:00Z'
       )
@@ -287,6 +292,54 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
     await expect(
       abortingResolver.enrich(baseSession, join(agHome, 'history.jsonl'))
     ).rejects.toThrow('cancelled')
+  })
+
+  it('renames a scanned row from conversation_summaries.title even when the transcript parse is reused', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-antigravity-summaries-rename-'))
+    tempRoots.push(root)
+    const agHome = join(root, '.gemini', 'antigravity-cli')
+    const brainDir = join(agHome, 'brain')
+    await mkdir(brainDir, { recursive: true })
+    const sessionId = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff'
+    await writeAntigravityTranscript(brainDir, sessionId, [
+      {
+        source: 'USER_EXPLICIT',
+        type: 'USER_INPUT',
+        content: '<USER_REQUEST>Investigate login timeout</USER_REQUEST>',
+        created_at: '2026-12-01T08:00:00.000Z'
+      }
+    ])
+    const dbPath = join(agHome, 'conversation_summaries.db')
+    writeSummariesDb(dbPath, [
+      { conversation_id: sessionId, workspace_uris: '[]', title: 'Remote Login Timeout Fix' }
+    ])
+    const options = { ...isolatedScanRoots(root), antigravityBrainDir: brainDir }
+    const expectTitle = async (title: string): Promise<void> => {
+      expect((await scanAiVaultSessions(options)).sessions).toEqual([
+        expect.objectContaining({ sessionId, title, titleKind: 'named' })
+      ])
+    }
+    const setTitle = (title: string): void => {
+      const db = new Database(dbPath)
+      try {
+        db.prepare('UPDATE conversation_summaries SET title = ? WHERE conversation_id = ?').run(
+          title,
+          sessionId
+        )
+      } finally {
+        db.close()
+      }
+    }
+
+    await expectTitle('Remote Login Timeout Fix')
+    setTitle('Remote Login Timeout Fix v2')
+    await expectTitle('Remote Login Timeout Fix v2')
+    await mkdir(join(agHome, 'cache'), { recursive: true })
+    const meta = { conversations: { [sessionId]: { summary: { Title: 'Stale Metadata Title' } } } }
+    await writeFile(join(agHome, 'cache', 'conversation_metadata.json'), JSON.stringify(meta))
+    await expectTitle('Remote Login Timeout Fix v2')
+    setTitle('   ')
+    await expectTitle('Stale Metadata Title')
   })
 
   it('resolves distant parents past 10k rows, bounds oversized URIs, and handles cycles/missing/corrupt DBs', async () => {

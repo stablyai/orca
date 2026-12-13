@@ -1,4 +1,5 @@
 import type { BrowserWindow, WebContents } from 'electron'
+import { isDebuggerHeldOnlyForViewport } from '../cdp/debugger/electron-debugger-lease'
 import type { AgentBrowserBridge } from '../agent-browser/agent-browser-bridge'
 import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
 import { getBrowserJavaScriptDialog } from '../guest-lifecycle/prompts/browser-javascript-dialogs'
@@ -36,7 +37,7 @@ export function mustKeepOffscreenPage(
     deps.bridge?.isRoutedPage(browserPageId) === true ||
     deps.bridge?.holdsPageNetworkState(browserPageId) === true ||
     getBrowserJavaScriptDialog(contents.id) !== null ||
-    contents.debugger.isAttached() ||
+    (contents.debugger.isAttached() && !isDebuggerHeldOnlyForViewport(contents)) ||
     readBrowserGuestDiscardAdmission(contents, true).protection !== 'discardable' ||
     deps.browserManager.getPopupPages().some((popup) => popup.openerBrowserPageId === browserPageId)
   )

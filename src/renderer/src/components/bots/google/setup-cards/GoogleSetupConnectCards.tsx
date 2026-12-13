@@ -46,7 +46,7 @@ export function GoogleSetupConnectCard({
   newest: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const signIn = useGoogleSignIn(botTarget(bot), bot, `setup-connect:${run.id}`)
+  const signIn = useGoogleSignIn(botTarget(bot), `setup-connect:${run.id}`)
   const host = useBotHostLabel(bot.hostId)
   // The account just signed in: the card then lists the accounts the bot may use, that one ticked. Kept with the
   // chat tab, so a sign-in that finishes while the chat is released still leads to the account step.
@@ -210,7 +210,7 @@ export function GoogleSetupConnectedCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const host = useGoogleHost(botTarget(bot))
-  const signIn = useGoogleSignIn(botTarget(bot), bot, `setup-ready:${run.id}`)
+  const signIn = useGoogleSignIn(botTarget(bot), `setup-ready:${run.id}`)
   const google = host.status === 'ready' ? host.google : null
   const account =
     google?.accounts.find((entry) => entry.email === run.account) ?? google?.accounts[0] ?? null

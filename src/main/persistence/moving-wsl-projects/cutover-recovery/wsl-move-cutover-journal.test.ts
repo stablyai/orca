@@ -57,4 +57,16 @@ describe('WSL move journal', () => {
     writeFileSync(journalPath('move-1'), JSON.stringify(edited))
     expect(() => listWslMoveCutovers(userDataPath)).toThrow('stay fenced')
   })
+
+  // Undo and host-health telemetry read who started the move from its record.
+  it('keeps the move initiator, and reads an unknown one as absent', () => {
+    writeWslMoveCutover(userDataPath, { ...cutover('move-1', 'prepared'), initiator: 'auto' })
+    expect(listWslMoveCutovers(userDataPath)[0]?.initiator).toBe('auto')
+    mkdirSync(wslMoveJournalDirectory(userDataPath), { recursive: true })
+    writeFileSync(
+      journalPath('move-1'),
+      JSON.stringify({ ...cutover('move-1', 'prepared'), initiator: 'robot' })
+    )
+    expect(listWslMoveCutovers(userDataPath)[0]?.initiator).toBeUndefined()
+  })
 })

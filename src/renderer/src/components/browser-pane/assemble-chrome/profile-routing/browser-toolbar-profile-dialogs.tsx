@@ -59,7 +59,7 @@ export function BrowserToolbarProfileDialogs({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => onPendingSwitchChange(false)}>
+            <Button variant="ghost" size="sm" onClick={() => onPendingSwitchChange(false)}>
               {t('auto.components.browser.pane.BrowserToolbarMenu.429ef481f9', 'Cancel')}
             </Button>
             <Button size="sm" onClick={onConfirmSwitch}>
@@ -97,7 +97,7 @@ export function BrowserToolbarProfileDialogs({
               className="mb-3"
             />
             <DialogFooter>
-              <Button type="button" variant="outline" size="sm" onClick={onCancelNewProfile}>
+              <Button type="button" variant="ghost" size="sm" onClick={onCancelNewProfile}>
                 {t('auto.components.browser.pane.BrowserToolbarMenu.429ef481f9', 'Cancel')}
               </Button>
               <Button

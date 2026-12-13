@@ -47,6 +47,7 @@ const lastOutputAt = new WeakMap<GlyphAtlas, number>()
 const frameRetryAt = new WeakMap<GlyphAtlas, number>()
 const frameRetries = new WeakMap<GlyphAtlas, number>()
 const attachedPanes = new Map<unknown, ManagedPaneInternal>()
+const attachedWebglTerminals = new WeakSet<ManagedPaneInternal['terminal']>()
 // Owners indexed per atlas, so an attempt visits only the due atlases' panes, never every terminal.
 const atlasOwners = new WeakMap<GlyphAtlas, Set<ManagedPaneInternal>>()
 const paneAtlases = new WeakMap<ManagedPaneInternal, GlyphAtlas>()
@@ -255,8 +256,14 @@ function scheduleRebuild(): void {
   rebuildTimer = setTimeout(rebuildDueAtlases, delay)
 }
 
+/** Reports whether a live WebGL addon is currently attached to this terminal on any platform. */
+export function isTerminalWebglAttached(terminal: ManagedPaneInternal['terminal']): boolean {
+  return attachedWebglTerminals.has(terminal)
+}
+
 /** Tracks an attached WebGL pane for the renderer's lifetime. */
 export function trackTerminalWebglAtlasPane(pane: ManagedPaneInternal): void {
+  attachedWebglTerminals.add(pane.terminal)
   coveredDetachedPanes.delete(pane.terminal)
   if (ATLAS_MEMORY_REBUILD_ENABLED) {
     attachedPanes.set(pane.terminal, pane)
@@ -275,6 +282,7 @@ export function takeCoveredDetachedPane(
 
 /** Forgets a detached pane so a closed pane is not kept alive. */
 export function untrackTerminalWebglAtlasPane(pane: ManagedPaneInternal): void {
+  attachedWebglTerminals.delete(pane.terminal)
   attachedPanes.delete(pane.terminal)
   forgetOwner(pane)
 }

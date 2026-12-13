@@ -1,8 +1,11 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { branchName } from '@/lib/source-control/branches/branch-name'
 import {
   hasPendingDisplayNamePersistence,
-  isDisplayNamePersistencePending
+  hasPendingManualOrderPersistence,
+  isDisplayNamePersistencePending,
+  isManualOrderPersistencePending
 } from '../metadata/worktree-meta-persist'
 
 function indexHostWorktreesById(
@@ -32,20 +35,32 @@ export function preserveConcurrentManualOrder<T extends Worktree>(
   current: readonly Worktree[] | undefined,
   matchesRefreshHost: (worktree: Worktree) => boolean
 ): T[] {
-  if (!requestStarted || !current || requestStarted === current) {
+  if (!requestStarted || !current) {
+    return incoming
+  }
+  const sameSnapshot = requestStarted === current
+  if (sameSnapshot && !hasPendingManualOrderPersistence()) {
     return incoming
   }
   const startedById = indexHostWorktreesById(requestStarted, matchesRefreshHost)
-  const currentById = indexHostWorktreesById(current, matchesRefreshHost)
+  const currentById = sameSnapshot
+    ? startedById
+    : indexHostWorktreesById(current, matchesRefreshHost)
   let next: T[] | null = null
   for (let index = 0; index < incoming.length; index++) {
     const worktree = incoming[index]
     const started = startedById.get(worktree.id)
     const latest = currentById.get(worktree.id)
-    if (!started || !latest || started.manualOrder === latest.manualOrder) {
+    if (!started || !latest || worktree.manualOrder === latest.manualOrder) {
       continue
     }
-    // Why: a refresh response may predate a completed drag; the renderer's optimistic rank is newer.
+    if (
+      started.manualOrder === latest.manualOrder &&
+      !isManualOrderPersistencePending(worktree.id, latest.hostId ?? LOCAL_EXECUTION_HOST_ID)
+    ) {
+      continue
+    }
+    // Why: a refresh response may predate a completed drag or an in-flight batch rank write; the renderer's optimistic rank is newer.
     next ??= [...incoming]
     next[index] = { ...worktree, manualOrder: latest.manualOrder }
   }

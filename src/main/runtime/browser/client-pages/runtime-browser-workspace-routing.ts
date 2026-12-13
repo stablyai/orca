@@ -30,6 +30,12 @@ import { canPlacePairedPage } from './browser-client-page-opening'
 import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import type { RpcContext } from '../../rpc/core'
 import { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../session-graph/session-graph-authority'
+import {
+  ownsBrowserTabBarWorkspace,
+  resolveBrowserHostWorkspaceSelector
+} from '../tabs/browser-host-workspaces'
+import { resolveBrowserPageReference } from '../tabs/browser-page-alias'
+import { readBrowserTabBar } from '../tabs/browser-tab-listing'
 
 export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntimeWithTransitionGraphReloadToTerminalState {
   async actOnClientPageInitialization(
@@ -83,6 +89,29 @@ export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntime
     }
   }
 
+  /** Map a copied workspace tab id (or browser workspace id) to its `browserPageId`, matching browser command resolution. */
+  async resolveBrowserPageReference(page: string, worktreeSelector?: string): Promise<string> {
+    const resolved = await resolveBrowserPageReference(
+      {
+        getAgentBrowserBridge: () => this.agentBrowserBridge,
+        getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(this),
+        resolveWorkspaceSelector: (selector) =>
+          resolveBrowserHostWorkspaceSelector(
+            selector,
+            (s) => this.resolveWorkspaceSelector(s),
+            this.mobileSessionTabsByWorktree
+          ),
+        readBrowserTabBar: (worktreeId) =>
+          readBrowserTabBar(this.mobileSessionTabsByWorktree, worktreeId, (id) =>
+            ownsBrowserTabBarWorkspace(this.store, id)
+          )
+      },
+      page,
+      worktreeSelector
+    )
+    return resolved ?? page
+  }
+
   routeClientHostedBrowserRpc(
     method: string,
     params: unknown,
@@ -108,7 +137,8 @@ export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntime
       resolveExecutionHostKey: (id) => this.resolveBrowserExecutionHostKeyForWorkspace(id),
       notifyPageList: (page) => this.notifyBrowserPageList(page),
       resolveWorkspace: (selector) =>
-        resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveBrowserWorkspace(selector)
+        resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveBrowserWorkspace(selector),
+      resolvePageAlias: (page, worktree) => this.resolveBrowserPageReference(page, worktree)
     })
   }
 

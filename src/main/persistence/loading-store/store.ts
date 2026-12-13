@@ -14,6 +14,7 @@ import {
   type StoreDomains,
   type StoreDomainOperations
 } from './store-domain-composition'
+import type { ReadonlyAutomationRun } from '../../../shared/automations/history/automation-run'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
@@ -22,17 +23,14 @@ import { trackIndexedWorktreeMetaRecord } from './worktree-metadata/worktree-met
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
+import { enqueuePrimaryStateOperation } from './profile-writing/primary-state-writes'
 import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
+import { initializeLoadedDurableSessionDomains } from './profile-writing/primary-state-write-runtime'
 import {
   migrateLegacyOpenCodeGoApiKey,
   type OpenCodeGoApiKeyTarget
 } from './profile-loading/legacy-opencode-go-api-key-migration'
-import {
-  enqueuePrimaryStateOperation,
-  writeToDiskAsync
-} from './profile-writing/primary-state-writes'
 import type { ProfileStateDatabaseQuarantine } from '../profile-state/recovery/profile-state-database-quarantine'
-import { writeVersionedProfileStateExport } from '../profile-state/legacy-json/profile-state-versioned-export'
 import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace'
 import { registerLoadedPaneIdentity } from './profile-loading/register-loaded-pane-identity'
 import {
@@ -42,7 +40,6 @@ import {
   type ProfileStateMaintenanceOptions
 } from './profile-writing/profile-state-maintenance'
 import type {
-  AsyncProfileStateAuthority,
   ProfileStateAuthorityInitialState,
   ProfileStateStartupPaneAlias,
   ProfileStatePersistenceAuthority,
@@ -167,16 +164,22 @@ export class Store {
         this.state.legacyPaneKeyAliasEntries = entries
         scheduleSave(this.domains.scheduling, ['legacyPaneKeyAliasEntries'])
       })
-      if (
+      const needsFullSave =
         normalized.changed ||
         this.runtime.loadNeedsSave ||
         adaptedProjectGroups ||
         sweptRepoIds.length > 0
-      ) {
+      if (needsFullSave) {
         scheduleFullProfileSave(this.domains.scheduling)
       } else if (movedReadMarks !== normalized.state) {
         scheduleSave(this.domains.scheduling, ['ui'])
       }
+      initializeLoadedDurableSessionDomains(
+        this.runtime,
+        loaded,
+        this.state,
+        profileDocumentExisted
+      )
     }
     trackIndexedWorktreeMetaRecord(this.state.worktreeMeta)
   }
@@ -208,18 +211,14 @@ export class Store {
     }
   }
 
-  writeProfileStateJsonExport(targetPath: string): number {
-    this.runtime.dirtyProfileStateDomains = null
-    this.flushOrThrow()
-    const authority = this.runtime.profileStateAuthority
-    if (authority?.asynchronous) {
-      throw new Error('Live profile exports require an awaited export')
-    }
-    if (authority?.writeJsonExport) {
-      return authority.writeJsonExport(targetPath)
-    }
-
-    throw new Error('Profile state exports require a SQLite profile-state authority')
+  verifyPersistedRevision(): Promise<void> {
+    return enqueuePrimaryStateOperation(this, async () => {
+      const authority = this.runtime.profileStateAuthority
+      if (!authority?.assertCurrentRevision || this.runtime.writesFrozen) {
+        throw new Error('Profile revision unavailable')
+      }
+      await authority.assertCurrentRevision()
+    })
   }
 
   peekWorktreeMetaForHost(
@@ -227,53 +226,6 @@ export class Store {
     executionHostId: ExecutionHostId
   ): WorktreeMeta | undefined {
     return peekWorktreeMetaForHostOperation(this.runtime, worktreeId, executionHostId)
-  }
-
-  writeLatestProfileStateJsonExport(): number | undefined {
-    const authority = this.runtime.profileStateAuthority
-    if (authority?.asynchronous) {
-      throw new Error('Live profile exports require an awaited export')
-    }
-    if (!authority?.writeJsonExport) {
-      return undefined
-    }
-    this.runtime.dirtyProfileStateDomains = null
-    this.flushOrThrow()
-
-    const writeExport = authority.writeJsonExport.bind(authority)
-    return writeVersionedProfileStateExport(this.runtime.dataFile, writeExport)
-  }
-
-  writeLatestProfileStateJsonExportAsync(): Promise<number | undefined> {
-    if (!this.runtime.profileStateAuthority?.asynchronous) {
-      return Promise.resolve(this.writeLatestProfileStateJsonExport())
-    }
-    return this.enqueueProfileExport((authority) =>
-      authority.writeLatestJsonExport(this.runtime.dataFile)
-    )
-  }
-
-  private enqueueProfileExport(
-    exportState: (authority: AsyncProfileStateAuthority) => Promise<number | undefined>
-  ): Promise<number | undefined> {
-    if (
-      this.runtime.writesFrozen ||
-      this.runtime.quitFlushStarted ||
-      this.runtime.profileMaintenancePending
-    ) {
-      return Promise.reject(new Error('Cannot export finalized profile persistence'))
-    }
-    const authority = this.runtime.profileStateAuthority
-    if (!authority?.asynchronous) {
-      return Promise.resolve(undefined)
-    }
-    return enqueuePrimaryStateOperation(this.domains.writes, async () => {
-      this.runtime.dirtyProfileStateDomains = null
-      if (!(await writeToDiskAsync(this.domains.writes, { wholeSessions: true }))) {
-        throw new Error('Profile state changed while preparing its export')
-      }
-      return exportState(authority)
-    })
   }
 
   quarantineProfileStateDatabase(
@@ -289,6 +241,15 @@ export class Store {
       throw new Error('SQLite profile-state quarantine is unavailable')
     }
     return authority.quarantineDatabase(quarantineRoot, reason)
+  }
+
+  /** Unsorted internal view. Run writes replace the array, so identity tracks history changes. */
+  getAutomationRunsSnapshot(): readonly ReadonlyAutomationRun[] {
+    return this.runtime.state.automationRuns
+  }
+
+  isAutomationStorageUnverified(): boolean {
+    return this.runtime.automationRunsChanges.isLoadUnverified()
   }
 
   freezeWrites(): void {
@@ -318,7 +279,7 @@ export class Store {
   }
 }
 
-// oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declaration merging derives Store's prototype API directly from the exact concrete domain classes installed below
+// oxlint-disable-next-line typescript-eslint/consistent-type-definitions, typescript/no-unsafe-declaration-merging -- declaration merging derives Store's prototype API directly from the exact concrete domain classes installed below
 export interface Store extends StoreDomainOperations {}
 
 for (const OperationClass of STORE_DOMAIN_OPERATION_CLASSES) {
