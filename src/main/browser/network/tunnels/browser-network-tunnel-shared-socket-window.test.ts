@@ -28,6 +28,7 @@ class BulkDestination extends EventEmitter implements BrowserNetworkTunnelSocket
   destroyed = false
   paused = false
   sent = 0
+  written = 0
   constructor(private readonly total: number) {
     super()
   }
@@ -42,7 +43,8 @@ class BulkDestination extends EventEmitter implements BrowserNetworkTunnelSocket
     this.paused = false
     return this
   }
-  write(_bytes: Uint8Array, callback?: () => void): boolean {
+  write(bytes: Uint8Array, callback?: () => void): boolean {
+    this.written += bytes.byteLength
     if (callback) {
       queueMicrotask(callback)
     }
@@ -63,6 +65,12 @@ class BulkDestination extends EventEmitter implements BrowserNetworkTunnelSocket
     }
   }
 }
+
+const dataBytes = (frames: Uint8Array<ArrayBufferLike>[]): number =>
+  frames.reduce((sum, bytes) => {
+    const frame = decodeBrowserNetworkTunnelFrame(bytes)
+    return frame?.opcode === BrowserNetworkTunnelOpcode.Data ? sum + frame.payload.byteLength : sum
+  }, 0)
 
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
@@ -132,12 +140,7 @@ async function peakInFlight(
   let peak = 0
   for (let round = 0; received < total && round < 20_000; round += 1) {
     destinations.forEach((destination) => destination.feed())
-    const inFlight = ends.link.reduce((sum, bytes) => {
-      const frame = decodeBrowserNetworkTunnelFrame(bytes)
-      return frame?.opcode === BrowserNetworkTunnelOpcode.Data
-        ? sum + frame.payload.byteLength
-        : sum
-    }, 0)
+    const inFlight = dataBytes(ends.link)
     if (received >= download.warmup) {
       peak = Math.max(peak, inFlight)
     }
@@ -275,5 +278,52 @@ describe('a tunnel on a shared socket', () => {
     expect(perStreamOnly).toBeGreaterThan(
       2 * BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_CONNECTION_WINDOW_BYTES
     )
+  })
+
+  it('uploads within the 2 MiB stream window the v2 host grants, past its own receive cap', async () => {
+    const link: Uint8Array<ArrayBufferLike>[] = []
+    const upLink: Uint8Array<ArrayBufferLike>[] = []
+    const host = hostSession(link, 0)
+    const lease = new BrowserNetworkTunnelOutboundMemoryBudgetRegistry().acquire('test')!
+    const closures: Error[] = []
+    const client = new BrowserNetworkTunnelClient({
+      tunnelGeneration: 1,
+      sendBinary: (bytes) => upLink.push(bytes) > 0,
+      outboundMemory: lease,
+      flowControl: BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_FLOW_CONTROL,
+      onClosed: (error) => closures.push(error)
+    })
+    const pump = (): void => {
+      upLink.splice(0).forEach((bytes) => host.session.handleBinary(bytes))
+      link.splice(0).forEach((bytes) => client.handleBinary(bytes))
+    }
+    const opening = client.open({ host: 'localhost', port: 3000 })
+    await settle()
+    pump()
+    host.destinations[0]!.emit('connect')
+    pump()
+    const duplex = await opening
+    let queued = 0
+    const writeMore = (): void => {
+      if (queued < TOTAL) {
+        queued += CHUNK
+        duplex.write(Buffer.alloc(CHUNK, 7), writeMore)
+      }
+    }
+    writeMore()
+    let peakUp = 0
+    for (let round = 0; host.destinations[0]!.written < TOTAL && round < 10_000; round += 1) {
+      peakUp = Math.max(peakUp, dataBytes(upLink))
+      pump()
+      await settle()
+    }
+
+    expect(closures).toEqual([])
+    expect(host.destinations[0]!.written).toBe(TOTAL)
+    // The receive cap holds back only what the host sends; uploads keep the host's v2 grants.
+    expect(peakUp).toBeGreaterThan(BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_STREAM_WINDOW_BYTES)
+    client.close(new Error('done'))
+    host.session.close()
+    lease.release()
   })
 })
