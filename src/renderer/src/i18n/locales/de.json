@@ -18561,7 +18561,8 @@
             "browseFolderHelp": "Einen vorhandenen Checkout oder Ordner auf diesem Host verwenden.",
             "cloneFromUrl": "Von URL klonen",
             "cloneFromUrlHelp": "Dieses Repository auf {{host}} klonen.",
-            "saveLocation": "Speicherort festlegen"
+            "saveLocation": "Speicherort festlegen",
+            "projectType": "Projekttyp"
           },
           "SmartWorkspaceNameField": {
             "e57c53727c": "Projekt hinzufügen…",

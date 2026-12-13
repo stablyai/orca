@@ -18564,7 +18564,8 @@
             "browseFolderHelp": "Bu host'ta mevcut bir checkout veya klasör kullanın.",
             "cloneFromUrl": "URL'den klonla",
             "cloneFromUrlHelp": "Bu repoyu {{host}} üzerine klonlayın.",
-            "saveLocation": "Konumu ayarla"
+            "saveLocation": "Konumu ayarla",
+            "projectType": "Proje türü"
           },
           "SmartWorkspaceNameField": {
             "e57c53727c": "Proje ekle...",

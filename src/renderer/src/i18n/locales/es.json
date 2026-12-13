@@ -17879,7 +17879,8 @@
             "browseFolderHelp": "Usa un checkout o una carpeta existente en este host.",
             "cloneFromUrl": "Clonar desde URL",
             "cloneFromUrlHelp": "Clona este repositorio en {{host}}.",
-            "saveLocation": "Establecer ubicación"
+            "saveLocation": "Establecer ubicación",
+            "projectType": "Tipo de proyecto"
           },
           "projectCombobox": {
             "recentHeading": "Recientes",

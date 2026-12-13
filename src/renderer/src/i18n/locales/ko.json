@@ -17598,7 +17598,8 @@
             "browseFolderHelp": "이 호스트의 기존 체크아웃 또는 폴더를 사용하세요.",
             "cloneFromUrl": "URL에서 복제",
             "cloneFromUrlHelp": "이 저장소를 {{host}}에 복제하세요.",
-            "saveLocation": "위치 설정"
+            "saveLocation": "위치 설정",
+            "projectType": "프로젝트 유형"
           },
           "projectCombobox": {
             "recentHeading": "최근",

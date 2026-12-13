@@ -21637,7 +21637,8 @@
             "browseFolderHelp": "Use um checkout ou pasta existente neste host.",
             "cloneFromUrl": "Clonar de URL",
             "cloneFromUrlHelp": "Clone este repositório em {{host}}.",
-            "saveLocation": "Definir local"
+            "saveLocation": "Definir local",
+            "projectType": "Tipo de projeto"
           },
           "SmartWorkspaceNameField": {
             "e57c53727c": "Adicionar projeto...",
