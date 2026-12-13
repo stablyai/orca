@@ -46,7 +46,16 @@ export function createOpenFileAction(
       }
       intent.register(scratch.editorItemFileId)
       // Why: a heading anchor belongs to the link open that armed it after this; a later open must not jump to it.
-      return { ...patch, pendingMarkdownAnchor: null }
+      // Likewise, a foreground non-focus open (e.g. Explorer preview) supersedes any earlier unconsumed focus handoff.
+      return {
+        ...patch,
+        pendingMarkdownAnchor: null,
+        ...(!options?.focusEditor &&
+        options?.selection !== 'none' &&
+        s.pendingEditorFocusRequest !== null
+          ? { pendingEditorFocusRequest: null }
+          : {})
+      }
     })
     if (scratch.refused) {
       intent.finish(null)

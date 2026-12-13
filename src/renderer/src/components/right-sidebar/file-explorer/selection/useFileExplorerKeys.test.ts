@@ -535,6 +535,30 @@ describe('useFileExplorerKeys arrow-key preview navigation', () => {
     expect(shouldFocus()).toBe(false)
   })
 
+  it('clears an earlier unconsumed pending editor focus request when opening a preview with focusEditor: false', () => {
+    useAppStore.setState({
+      pendingEditorFocusRequest: {
+        fileId: '/repo/a.ts',
+        worktreeId: 'wt-1',
+        viewStateId: 'pane-1',
+        focusedAtOpen: null,
+        expiresAt: Date.now() + 30_000,
+        token: 77
+      }
+    })
+    useAppStore.getState().openFile(
+      {
+        filePath: '/repo/b.ts',
+        relativePath: 'b.ts',
+        worktreeId: 'wt-1',
+        language: 'typescript',
+        mode: 'edit'
+      },
+      { preview: true, focusEditor: false }
+    )
+    expect(useAppStore.getState().pendingEditorFocusRequest).toBeNull()
+  })
+
   it('guards preview navigation on active open editor file and preview-tabs setting', () => {
     const baseState = {
       settings: getDefaultSettings('/fixture-home'),
