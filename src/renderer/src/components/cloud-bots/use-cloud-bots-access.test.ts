@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { OrcaProfileAuthStatus } from '../../../../shared/orca-profiles/orca-profiles'
-import { cloudBotsAccessFor, cloudBotsSignInNeededFor } from './use-cloud-bots-access'
+import { cloudBotsAccessFor, cloudBotsOfferGapFor } from './use-cloud-bots-access'
 
 function connected(flags: Record<string, boolean>): OrcaProfileAuthStatus {
   return {
@@ -24,7 +24,7 @@ describe('cloud bots access from auth capabilities', () => {
   })
 })
 
-describe('New bot Orca Cloud sign-in row', () => {
+describe('New bot Orca Cloud row before a bot can be placed there', () => {
   const signedOut = (over: Partial<OrcaProfileAuthStatus> = {}): OrcaProfileAuthStatus => ({
     activeProfileId: 'p1',
     configured: true,
@@ -35,17 +35,24 @@ describe('New bot Orca Cloud sign-in row', () => {
   })
 
   it('asks to sign in where Orca Cloud is shown and sign-in is set up, as Run on does', () => {
-    expect(cloudBotsSignInNeededFor(signedOut())).toBe(true)
-    expect(cloudBotsSignInNeededFor(signedOut({ state: 'reconnect-required' }))).toBe(true)
+    expect(cloudBotsOfferGapFor(signedOut())).toBe('sign-in')
+    expect(cloudBotsOfferGapFor(signedOut({ state: 'reconnect-required' }))).toBe('sign-in')
   })
 
-  it('stays hidden where Orca Cloud is off, sign-in is not set up, or someone is signed in', () => {
-    expect(cloudBotsSignInNeededFor(signedOut({ orcaCloudForced: undefined }))).toBe(false)
-    expect(cloudBotsSignInNeededFor(signedOut({ orcaCloudForced: false }))).toBe(false)
-    expect(cloudBotsSignInNeededFor(signedOut({ configured: false, state: 'unconfigured' }))).toBe(
-      false
-    )
-    expect(cloudBotsSignInNeededFor(connected({}))).toBe(false)
-    expect(cloudBotsSignInNeededFor(null)).toBe(false)
+  it('says cloud bots are not on for a signed-in account without cloud.bots', () => {
+    expect(cloudBotsOfferGapFor(connected({}))).toBe('not-on')
+    expect(cloudBotsOfferGapFor(connected({ 'cloud.bots.read': true }))).toBe('not-on')
+    expect(cloudBotsOfferGapFor(connected({ 'cloud.bots': true }))).toBeNull()
+  })
+
+  it('shows nothing where Orca Cloud is off or sign-in is not set up', () => {
+    expect(cloudBotsOfferGapFor(signedOut({ orcaCloudForced: undefined }))).toBeNull()
+    expect(cloudBotsOfferGapFor(signedOut({ orcaCloudForced: false }))).toBeNull()
+    expect(cloudBotsOfferGapFor(connected({ 'cloud.bots': true }))).toBeNull()
+    expect(
+      cloudBotsOfferGapFor({ ...connected({}), orcaCloudForced: undefined, capabilities: undefined })
+    ).toBeNull()
+    expect(cloudBotsOfferGapFor(signedOut({ configured: false, state: 'unconfigured' }))).toBeNull()
+    expect(cloudBotsOfferGapFor(null)).toBeNull()
   })
 })

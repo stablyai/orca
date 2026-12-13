@@ -24,11 +24,22 @@ export function cloudBotsAccessFor(auth: OrcaProfileAuthStatus | null): CloudBot
 }
 
 /**
- * Nobody is signed in where Orca Cloud is shown and sign-in is set up: New bot still offers Orca Cloud,
- * as Run on does (its `needs-sign-in`), with a row that signs in. `cloud.bots` is only known after.
+ * Why New bot shows Orca Cloud but can't place a bot there yet, where Orca Cloud is shown at all:
+ * - `sign-in`: nobody is signed in and sign-in is set up (Run on's `needs-sign-in`); the row signs in.
+ *   `cloud.bots` is only known after.
+ * - `not-on`: signed in, but the account doesn't have `cloud.bots`; the row says so, disabled.
+ * Null: Orca Cloud is placeable (`create`) or not shown at all.
  */
-export function cloudBotsSignInNeededFor(auth: OrcaProfileAuthStatus | null): boolean {
-  return auth?.configured === true && auth.state !== 'connected' && orcaCloudEnabledFor(auth)
+export type CloudBotsOfferGap = 'sign-in' | 'not-on'
+
+export function cloudBotsOfferGapFor(auth: OrcaProfileAuthStatus | null): CloudBotsOfferGap | null {
+  if (!auth || !orcaCloudEnabledFor(auth)) {
+    return null
+  }
+  if (auth.state === 'connected') {
+    return cloudBotsAccessFor(auth) === 'create' ? null : 'not-on'
+  }
+  return auth.configured ? 'sign-in' : null
 }
 
 // Fixtures pin the answers; null follows the account. A pinned access reads as a team admin unless
@@ -82,10 +93,10 @@ export function useCloudBotsAccess(): CloudBotsAccess {
   return pin ?? (bridged ? fromAccount : 'off')
 }
 
-/** Whether New bot's Orca Cloud row should ask to sign in (`cloudBotsSignInNeededFor`). */
-export function useCloudBotsSignInNeeded(): boolean {
-  const fromAccount = useAppStore((s) => cloudBotsSignInNeededFor(s.orcaProfileAuthStatus))
+/** New bot's Orca Cloud row when it can't place a bot yet (`cloudBotsOfferGapFor`). */
+export function useCloudBotsOfferGap(): CloudBotsOfferGap | null {
+  const fromAccount = useAppStore((s) => cloudBotsOfferGapFor(s.orcaProfileAuthStatus))
   const pinned = usePins().access !== null
   const bridged = typeof window !== 'undefined' && Boolean(window.api?.cloudBots)
-  return !pinned && bridged && fromAccount
+  return !pinned && bridged ? fromAccount : null
 }

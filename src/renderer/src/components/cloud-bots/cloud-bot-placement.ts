@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from 'react'
 import { ORCA_CLOUD_LABEL } from '@/components/new-workspace/run-target/run-target-options'
 import type { EphemeralVmRecipeOption } from '@/components/new-workspace/run-target/run-target-options'
 import { useAppStore } from '@/store'
-import { useCloudBotsAccess, useCloudBotsSignInNeeded } from './use-cloud-bots-access'
+import { useCloudBotsAccess, useCloudBotsOfferGap } from './use-cloud-bots-access'
 
 /**
  * The Computer list's Orca Cloud row, as the run-target list draws it. A label only: nothing runs
@@ -29,11 +29,13 @@ export type CloudBotPlacement = {
    * the account turns out to have `cloud.bots`.
    */
   signIn?: () => void
+  /** Signed in without `cloud.bots`: the row is shown disabled, saying cloud bots aren't on. */
+  notOn?: boolean
 }
 
 export function useCloudBotPlacement(): CloudBotPlacement {
   const offered = useCloudBotsAccess() === 'create'
-  const signInNeeded = useCloudBotsSignInNeeded()
+  const gap = useCloudBotsOfferGap()
   const [selected, setSelectedState] = useState(false)
   // Any pick (a computer, Orca Cloud) or the dialog's reset since sign-in started outranks the
   // pick that sign-in makes when it finishes, so a sign-in finished late never moves the field.
@@ -57,6 +59,7 @@ export function useCloudBotPlacement(): CloudBotPlacement {
     offered,
     selected: offered && selected,
     setSelected,
-    ...(signInNeeded && !offered ? { signIn } : {})
+    ...(!offered && gap === 'sign-in' ? { signIn } : {}),
+    ...(!offered && gap === 'not-on' ? { notOn: true } : {})
   }
 }

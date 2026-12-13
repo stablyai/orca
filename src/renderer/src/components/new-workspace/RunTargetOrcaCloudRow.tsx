@@ -138,7 +138,7 @@ function OrcaCloudDetail({ access }: { access: OrcaCloudRunTargetAccess }): Reac
         <>
           {t(
             'auto.components.new.workspace.RunTargetCombobox.orcaCloudSignInDetail',
-            'Sign in to start a sandbox'
+            'Sign in to run on Orca Cloud'
           )}
         </>
       )
@@ -332,7 +332,11 @@ export function RunTargetOrcaCloudRow({
       <RunTargetRow
         icon={<Cloud className="size-3.5 shrink-0 text-muted-foreground" />}
         label={recipe?.name ?? ORCA_CLOUD_LABEL}
-        detail={unavailableReason}
+        // Said on the row, not only in its tooltip: a disabled Orca Cloud with no visible reason
+        // reads as missing.
+        detail=""
+        detailNode={unavailableReason}
+        wrapDetail
         armed={armed}
         current={false}
         disabled
