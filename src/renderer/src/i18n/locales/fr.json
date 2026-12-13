@@ -2462,6 +2462,12 @@
         "on": "Activés dans ce dossier",
         "add": "Ajouter un serveur pour ce dossier",
         "files": "Issus des fichiers de ce dossier"
+      },
+      "search": {
+        "mcp": "mcp",
+        "protocol": "protocole de contexte de modèle",
+        "tools": "outils",
+        "servers": "serveurs"
       }
     },
     "pairedServerAccess": {

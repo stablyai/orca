@@ -2778,6 +2778,12 @@
         "on": "In diesem Ordner aktiviert",
         "add": "Server für diesen Ordner hinzufügen",
         "files": "Aus den Dateien dieses Ordners"
+      },
+      "search": {
+        "mcp": "mcp",
+        "protocol": "Model-Context-Protokoll",
+        "tools": "Werkzeuge",
+        "servers": "Server"
       }
     },
     "pairedServerAccess": {

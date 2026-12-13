@@ -1784,6 +1784,12 @@
         "on": "在此文件夹中已开启",
         "add": "为此文件夹添加服务器",
         "files": "来自此文件夹的文件"
+      },
+      "search": {
+        "mcp": "MCP",
+        "protocol": "模型上下文协议",
+        "tools": "工具",
+        "servers": "服务器"
       }
     },
     "navigation": {
