@@ -24359,7 +24359,8 @@
           "picture": "照片",
           "drop": "拖放",
           "accessibility": "无障碍",
-          "washedOut": "泛白"
+          "washedOut": "泛白",
+          "fastScroll": "快速滚动"
         },
         "claudeCodeThemeSync": {
           "description": "此计算机上的 Claude Code 会使用你的终端配色，并实时跟随主题变化（包括在 Orca 之外），关闭后将恢复你之前的 Claude Code 主题，在 Claude Code 中选择主题会停止同步",

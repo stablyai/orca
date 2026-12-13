@@ -25398,7 +25398,8 @@
           "picture": "photo",
           "drop": "déposer",
           "accessibility": "accessibilité",
-          "washedOut": "délavé"
+          "washedOut": "délavé",
+          "fastScroll": "défilement rapide"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code sur cet ordinateur utilise les couleurs de votre terminal et suit les changements de thème en direct, y compris en dehors d'Orca. Désactiver cette option restaure votre ancien thème Claude Code. Choisir un thème dans Claude Code arrête la synchronisation.",

@@ -24359,7 +24359,8 @@
           "picture": "写真",
           "drop": "ドロップ",
           "accessibility": "アクセシビリティ",
-          "washedOut": "色あせ"
+          "washedOut": "色あせ",
+          "fastScroll": "高速スクロール"
         },
         "claudeCodeThemeSync": {
           "description": "このコンピュータの Claude Code がターミナルの配色を使用し、Orca の外でもテーマの変更にリアルタイムで追従します。オフにすると、以前の Claude Code のテーマに戻ります。Claude Code でテーマを選ぶと同期は停止します。",
