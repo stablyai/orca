@@ -21,6 +21,9 @@ import {
  *  wanted, as when the user went elsewhere while a remembered click was handing off. */
 export type BotHomeOpenOptions = {
   draft?: string
+  destination?: 'composer'
+  isCurrent?: () => boolean
+  prepareDraft?: (sessionId: string) => () => void
   current?: () => boolean
   rpc?: Parameters<typeof callRuntimeRpc>[3]
 }

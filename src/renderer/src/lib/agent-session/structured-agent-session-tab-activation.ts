@@ -37,6 +37,7 @@ export function activateStructuredAgentSessionTab(args: {
   worktreeId: string
   tabId: string
   target?: RuntimeClientTarget
+  callerOnly?: boolean
   /** Rim-flash the chat's pane, as locating a terminal pane flashes it. */
   flashPane?: boolean
 }): boolean {
@@ -57,6 +58,7 @@ export function activateStructuredAgentSessionTab(args: {
   state.setActiveTabType('agent-session', args.worktreeId)
   requestNativeChatComposerFocus(tab.id)
   void activateStructuredAgentSessionTabOnOwner(args.worktreeId, tab.entityId, args.target, {
+    callerOnly: args.callerOnly,
     shownHere: true
   }).catch(() => undefined)
   if (args.flashPane) {
@@ -91,6 +93,7 @@ export function activateStructuredAgentSessionById(args: {
   worktreeId: string
   sessionId: string
   target?: RuntimeClientTarget
+  callerOnly?: boolean
 }): boolean {
   const tab = findStructuredAgentSessionTab(useAppStore.getState().unifiedTabsByWorktree, {
     workspaceId: args.worktreeId,
@@ -101,7 +104,8 @@ export function activateStructuredAgentSessionById(args: {
     ? activateStructuredAgentSessionTab({
         worktreeId: args.worktreeId,
         tabId: tab.id,
-        target: args.target
+        target: args.target,
+        callerOnly: args.callerOnly
       })
     : false
 }

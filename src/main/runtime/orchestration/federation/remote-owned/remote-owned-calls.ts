@@ -11,6 +11,9 @@ import {
   remoteServerPin,
   type RemoteRunLinkRow
 } from '../../db/remote-owned/remote-run-links'
+import { ORCHESTRATION_CONTRACT_PREFLIGHT_TIMEOUT_MS } from '../../../../../shared/orchestration/orchestration-timing-budgets'
+import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { getOrchestrationPeerCapabilityCache } from '../orchestration-peer-capability-cache'
 import { pairedRuntimeConnectionIdentity } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 
 export type RemoteOwnedRuntime = Pick<
@@ -23,6 +26,29 @@ export type RemoteOwnedRuntime = Pick<
   | 'notifyMessageArrived'
 > &
   Partial<Pick<OrcaRuntimeService, 'coordinatorApprovalsEnabled'>>
+
+export async function serverSupports(
+  runtime: OrcaRuntimeService,
+  server: OrchestrationWorkerServer,
+  capability: string
+): Promise<boolean> {
+  const decision = await getOrchestrationPeerCapabilityCache(runtime).resolve({
+    peerFingerprint: server.peerFingerprint,
+    expectedRuntimeEpoch: null,
+    capability,
+    probe: async () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus; the cache reads only its capabilities and runtime ID.
+      (await runtime.callOrchestrationWorkerServer(
+        server.environmentId,
+        'status.get',
+        undefined,
+        ORCHESTRATION_CONTRACT_PREFLIGHT_TIMEOUT_MS,
+        undefined,
+        { expectedEnvironmentPairingRevision: server.pairingRevision }
+      )) as RuntimeStatus
+  })
+  return decision.supported
+}
 
 /**
  * Every call this Orca makes about a Run it coordinates on a paired server: as that Run's

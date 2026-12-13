@@ -208,7 +208,7 @@ export async function prepareWorkerStart(
   })
   if (params.spec) {
     // Before the Run resolves, so a refused spec cannot leave a new Run bound.
-    await assertWorkerStartTaskSpecWithinPromptBudget(params.spec)
+    await assertWorkerStartTaskSpecWithinPromptBudget(params.spec, params.commander)
   }
   const taskDeps = parseTaskDeps(params.deps)
   const qualified = followUp
@@ -261,7 +261,7 @@ export async function prepareWorkerStart(
     })
   }
   if (existingTask) {
-    await assertWorkerStartTaskSpecWithinPromptBudget(existingTask.spec)
+    await assertWorkerStartTaskSpecWithinPromptBudget(existingTask.spec, params.commander)
   }
   if (followUp) {
     const placement = await followUp.place(() => {
@@ -292,7 +292,7 @@ export async function prepareWorkerStart(
       .join('\n\n')
     params = { ...params, worktree: `id:${worktreeId}`, ...launchPlacement, spec }
     followUp = { ...followUp, reopen, reopensTerminal, retainedChat, earlierWork }
-    await assertWorkerStartTaskSpecWithinPromptBudget(spec)
+    await assertWorkerStartTaskSpecWithinPromptBudget(spec, params.commander)
   } else {
     params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
     if (params.worktree === undefined && params.retryOf) {

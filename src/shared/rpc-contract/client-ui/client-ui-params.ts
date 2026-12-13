@@ -20,8 +20,7 @@ import {
   ACTIVITY_INBOX_STATUS_FILTER_VALUES,
   THREAD_READ_FILTER_VALUES
 } from '../../agent-status/presentation/agents-view-thread-filters'
-import { isReleaseChannel } from '../../updater/release-channel'
-import type { ReleaseChannel } from '../../updater/release-channel'
+import { isReleaseChannel, type ReleaseChannel } from '../../updater/release-channel'
 import { ClientUiWorkspaceFilterFields } from './client-ui-workspace-filter-fields-params'
 import { TaskResumeState } from './task-resume-state-params'
 import { WorkspaceCleanup } from '../workspace-cleanup/workspace-cleanup-ui-params'
@@ -116,6 +115,7 @@ export const TopLevelViewSchema = lazyZodSchema(() =>
       // Bot templates was a view before it became a dialog; an older peer can still send it.
       'botTemplates',
       'artifacts',
+      'commander',
       'mobile'
     ])
     .transform((view) => (view === 'botTemplates' ? 'terminal' : view))

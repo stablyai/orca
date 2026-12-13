@@ -9,7 +9,8 @@ import {
   PanelLeftClose,
   Server,
   SquareTerminal,
-  UserCircle
+  UserCircle,
+  Workflow
 } from 'lucide-react-native'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { hostDiagnosticsAction, hostEditAction } from '../host-list-action-sheet-actions'
@@ -125,7 +126,13 @@ export function HostConnectionStatus({
 const RECONNECT_TARGET = 44
 const RECONNECT_OVERHANG = -(RECONNECT_TARGET - type.navSubtitle.lineHeight) / 2
 
-export function HostScreenHeader({ controller }: { controller: HostScreenController }) {
+export function HostScreenHeader({
+  controller,
+  onOpenCommander
+}: {
+  controller: HostScreenController
+  onOpenCommander: () => void
+}) {
   const t = useMobileTranslation()
   const {
     actions,
@@ -156,6 +163,14 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
   const hostPath = `/h/${encodeURIComponent(hostId)}`
 
   const navigationGroup: ActionSheetAction[] = [
+    {
+      id: 'commander',
+      label: t('commander.title', 'Commander Center'),
+      icon: Workflow,
+      disabled: disconnected,
+      closeBeforePress: true,
+      onPress: onOpenCommander
+    },
     {
       id: 'tasks',
       label: t('hostScreen.hostScreenHeader.tasks', 'Tasks'),

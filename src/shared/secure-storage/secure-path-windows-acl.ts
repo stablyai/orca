@@ -17,6 +17,15 @@ export function restrictWindowsDirectory(dirPath: string): Promise<boolean> {
   return security ? restrictAsync(security, dirPath, true) : Promise.resolve(false)
 }
 
+/** Verify each staged credential path using the asynchronously resolved native addon. */
+export async function restrictStagedWindowsPath(
+  path: string,
+  directory: boolean
+): Promise<boolean> {
+  const security = await loadWindowsSecurityAsync()
+  return 'error' in security ? false : restrictAsync(security, path, directory)
+}
+
 async function restrictAsync(
   security: WindowsSecurity,
   targetPath: string,

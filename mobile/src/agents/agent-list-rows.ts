@@ -14,7 +14,11 @@ import {
   flattenAgentRowLineage,
   type AgentRowNode
 } from '../worktree/agent-lineage/agent-row-lineage'
-import type { HomeAgentEntry, HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
+import {
+  homeAgentRelayHostId,
+  type HomeAgentEntry,
+  type HostWorktreeInfo
+} from '../worktree/catalog/home-worktree-info'
 import { agentListTitle } from './agent-list-row-text'
 
 export type AgentStatusGroup = 'needs-you' | 'failed' | 'working' | 'done' | 'idle'
@@ -94,17 +98,17 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
   // Only this connection's own read may show states; anything else is what the agents last were.
   const liveAgents = connected && !info?.catalogUnavailable ? info?.agents : undefined
   const live = liveAgents !== undefined
-  // A WSL host's pane keys are its own, so they never meet the desktop's.
+  // A relayed server's pane keys are its own, so they never meet the desktop's.
   const rowKey = (server: string | undefined, paneKey: string) =>
     agentListRowKey(hostId, server ? `${server}:${paneKey}` : paneKey)
   const pending = (key: string) => input.pendingActivity?.[key]
   // Only what the desktop lists, less what the phone just cleared; a cleared agent's workers stay, as roots.
   const entries = (liveAgents ?? info?.lastSeenAgents ?? info?.agents ?? []).filter((entry) => {
-    const change = pending(rowKey(entry.executionHost?.id, entry.agent.paneKey))
+    const change = pending(rowKey(homeAgentRelayHostId(entry), entry.agent.paneKey))
     return entry.agent.activity?.listed !== false && !(change && 'cleared' in change)
   })
   const entryByKey = new Map(
-    entries.map((entry) => [rowKey(entry.executionHost?.id, entry.agent.paneKey), entry])
+    entries.map((entry) => [rowKey(homeAgentRelayHostId(entry), entry.agent.paneKey), entry])
   )
   const toRow = (
     node: AgentRowNode,
@@ -118,7 +122,7 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     }
     const { agent } = entry
     const verdict = listedAgentVerdict(agent)
-    // The desktop reads and clears only its own agents, so a WSL host's rows offer neither.
+    // The desktop reads and clears only its own agents, so a relayed server's rows offer neither.
     const liveVerdict = live && !server ? verdict : undefined
     const change = pending(key)
     const title = verdict?.title.trim() || agentListTitle(agent)
@@ -153,7 +157,7 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
   }
   const byServer = new Map<string | undefined, HomeAgentEntry[]>()
   for (const entry of entries) {
-    const server = entry.executionHost?.id
+    const server = homeAgentRelayHostId(entry)
     const group = byServer.get(server)
     if (group) {
       group.push(entry)
@@ -161,7 +165,8 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
       byServer.set(server, [entry])
     }
   }
-  // Lineage spans each host (workers often run in other workspaces); the host's own nesting wins.
+  // Lineage spans each host: a coordinator's workers often run in other workspaces. The host's
+  // own nesting wins where it gave a verdict.
   const roots = [...byServer].flatMap(([server, hostEntries]) => {
     const lineage = hostEntries.map(({ agent }) => {
       const verdict = listedAgentVerdict(agent)

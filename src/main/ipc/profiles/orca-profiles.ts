@@ -35,6 +35,19 @@ const ORCA_PROFILE_ACTION_IPC_CHANNELS = [
   'orcaProfiles:openCloudConsole'
 ] as const
 
+const COMMANDER_MEMORY_IPC_CHANNELS = [
+  'commanderMemory:recurringAnswers',
+  'commanderMemory:agentRecovery',
+  'commanderMemory:phoneSharing',
+  'commanderMemory:exportAgentGrant',
+  'commanderMemory:list',
+  'commanderMemory:index',
+  'commanderMemory:workerGuidance',
+  'commanderMemory:get',
+  'commanderMemory:save',
+  'commanderMemory:checkpoint'
+] as const
+
 const ORCA_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS = [
   'orcaProfiles:accountDeletionPreview',
   'orcaProfiles:accountDeletionStart'
@@ -66,6 +79,11 @@ export function registerOrcaProfileHandlers(
   registerLazyIpcHandleGroup(ORCA_PROFILE_ACTION_IPC_CHANNELS, async (ipc) => {
     const { registerOrcaProfileActionHandlers } = await import('./orca-profile-action-handlers')
     registerOrcaProfileActionHandlers(store, orcaAccount, options, ipc)
+  })
+
+  registerLazyIpcHandleGroup(COMMANDER_MEMORY_IPC_CHANNELS, async (ipc) => {
+    const { registerCommanderMemoryHandlers } = await import('./commander-memory-handlers')
+    registerCommanderMemoryHandlers(ipc)
   })
 
   registerLazyIpcHandleGroup(ORCA_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS, async (ipc) => {

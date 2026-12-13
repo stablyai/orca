@@ -188,6 +188,8 @@ export function navigateToHostStackRoute(
     hostParamMatches(focused.params?.hostId, hostId) &&
     isSameScreen(focused, target)
   ) {
+    const clearHandoff: Record<string, string> =
+      focused.params && 'goalHandoff' in focused.params ? { goalHandoff: '' } : {}
     navigation.dispatch({
       type: 'SET_PARAMS',
       target: hostState.key,
@@ -196,7 +198,7 @@ export function navigateToHostStackRoute(
       payload: {
         params:
           isSessionRoute(target) && target.params.paneKey
-            ? { botItem: '', ...target.params }
+            ? { botItem: '', ...clearHandoff, ...target.params }
             : target.params
       }
     })

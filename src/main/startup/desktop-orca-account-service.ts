@@ -36,6 +36,7 @@ export function createDesktopOrcaAccountService(
         mainProcessConnectorCloud()?.signOutFinished()
         refreshSharedBotHosts()
         redeclarePairedDesktopAccounts()
+        broadcastOrcaProfileAuthStatusChanged()
       }
     }
   })
