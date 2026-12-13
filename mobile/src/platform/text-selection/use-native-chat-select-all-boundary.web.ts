@@ -59,11 +59,37 @@ export function installNativeChatSelectAllBoundary(
     if (!selection) {
       return
     }
+    event.preventDefault()
+    const target = boundary
+    // Replacing the range dismisses Android's Copy menu. Scope Chromium's own
+    // command to the message and restore its read-only state before returning.
+    if (
+      target instanceof HTMLElement &&
+      !target.hasAttribute('contenteditable') &&
+      typeof doc.execCommand === 'function'
+    ) {
+      try {
+        target.contentEditable = 'true'
+        target.focus({ preventScroll: true })
+        if (
+          doc.activeElement === target &&
+          doc.execCommand('selectAll') &&
+          !selection.isCollapsed &&
+          target.contains(selection.anchorNode) &&
+          target.contains(selection.focusNode)
+        ) {
+          return
+        }
+      } catch {
+        // A WebView may expose the command but reject it. Keep the range fallback scoped.
+      } finally {
+        target.removeAttribute('contenteditable')
+      }
+    }
     const range = doc.createRange()
-    range.selectNodeContents(boundary)
+    range.selectNodeContents(target)
     selection.removeAllRanges()
     selection.addRange(range)
-    event.preventDefault()
   }
   setBoundary(null)
   doc.addEventListener('pointerdown', rememberPointerBoundary, true)

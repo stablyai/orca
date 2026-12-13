@@ -65,6 +65,41 @@ it('keeps Android Select all inside the message that started the selection', () 
   expect(copied).not.toContain('Write a message')
 })
 
+it('retains the selection owned by the Android menu and restores the read-only message', () => {
+  document.body.innerHTML =
+    '<article data-native-chat-select-all-boundary><p>First.</p><p>Second.</p></article><p>Next.</p>'
+  const article = document.querySelector('article')!
+  const selection = document.getSelection()!
+  const nativeRange = document.createRange()
+  nativeRange.selectNodeContents(article)
+  uninstall = installNativeChatSelectAllBoundary(document)
+  selectNode(article.querySelector('p')!.firstChild!)
+  // happy-dom has no editing command. Model the browser-owned range it installs.
+  Object.defineProperty(document, 'execCommand', {
+    configurable: true,
+    value: (command: string) => {
+      if (
+        command !== 'selectAll' ||
+        document.activeElement !== article ||
+        !article.isContentEditable
+      ) {
+        return false
+      }
+      selection.removeAllRanges()
+      selection.addRange(nativeRange)
+      return true
+    }
+  })
+  try {
+    document.dispatchEvent(new Event(NATIVE_CHAT_SELECT_ALL_EVENT, { cancelable: true }))
+    expect(selection.getRangeAt(0)).toBe(nativeRange)
+    expect(selection.toString()).toBe('First.Second.')
+    expect(article.hasAttribute('contenteditable')).toBe(false)
+  } finally {
+    Reflect.deleteProperty(document, 'execCommand')
+  }
+})
+
 it('does not clamp ordinary handle dragging or Select all in an input', () => {
   document.body.innerHTML = `
     <article data-native-chat-select-all-boundary><p>Message body.</p></article>
