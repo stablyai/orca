@@ -3064,7 +3064,8 @@
         "protocol": "model context protocol",
         "tools": "tools",
         "servers": "servers"
-      }
+      },
+      "noMatches": "No matching servers"
     },
     "pairedServerAccess": {
       "thisServer": "this server",
