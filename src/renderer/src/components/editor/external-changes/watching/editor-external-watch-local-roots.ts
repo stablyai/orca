@@ -31,6 +31,7 @@ export type HeldWatchRoots = Map<string, HeldWatchRoot>
 // share main's single per-sender listener with useEditorExternalWatch without tearing it down.
 const activeEditorWatchRoots = new Set<HeldWatchRoots>()
 const auxiliaryLocalWatchCounts = new Map<string, number>()
+const pendingHandOversByKey = new Map<string, ((payload: FsChangedPayload) => void)[]>()
 
 function isHeldByAnyEditorWatch(key: string): boolean {
   for (const roots of activeEditorWatchRoots) {
@@ -41,14 +42,53 @@ function isHeldByAnyEditorWatch(key: string): boolean {
   return false
 }
 
+function unwatchAndDeliverHandOvers(
+  target: WatchRootArgs,
+  key: string,
+  immediateHandOver?: (payload: FsChangedPayload) => void
+): void {
+  const deferred = pendingHandOversByKey.get(key)
+  if (deferred) {
+    pendingHandOversByKey.delete(key)
+  }
+  const callbacks = [...(deferred ?? []), ...(immediateHandOver ? [immediateHandOver] : [])]
+  void window.api.fs
+    .unwatchWorktree({
+      ...target,
+      ...(callbacks.length > 0 ? { handOver: true } : {})
+    })
+    .then(
+      (undelivered) => {
+        if (!undelivered) {
+          return
+        }
+        for (const callback of callbacks) {
+          callback(undelivered)
+        }
+      },
+      // Why: a failed unwatch has nothing to hand over.
+      () => undefined
+    )
+}
+
 /** Acquires a local watch root for an auxiliary UI consumer without duplicating or tearing down editor watches. */
 export function acquireSharedLocalWatchRoot(worktreePath: string): Promise<void> {
   const target = localWatchRoot(worktreePath)
   const key = getWatchRootKey(target)
   const prev = auxiliaryLocalWatchCounts.get(key) ?? 0
   auxiliaryLocalWatchCounts.set(key, prev + 1)
-  if (prev > 0 || isHeldByAnyEditorWatch(key)) {
+  if (prev > 0) {
     return Promise.resolve()
+  }
+  let revalidated: Promise<void> | undefined
+  for (const roots of activeEditorWatchRoots) {
+    if (roots.has(key)) {
+      revalidated = revalidateWatchRoot(roots, target, () => undefined) ?? roots.get(key)?.installed
+      break
+    }
+  }
+  if (revalidated) {
+    return revalidated.catch(() => undefined)
   }
   return window.api.fs
     .watchWorktree(target)
@@ -70,13 +110,14 @@ export function releaseSharedLocalWatchRoot(worktreePath: string): void {
   if (isHeldByAnyEditorWatch(key)) {
     return
   }
-  void window.api.fs.unwatchWorktree(target).catch(() => undefined)
+  unwatchAndDeliverHandOvers(target, key)
 }
 
 /** Resets auxiliary watch ref-counts between isolated unit tests. */
 export function resetSharedLocalWatchRootsForTests(): void {
   auxiliaryLocalWatchCounts.clear()
   activeEditorWatchRoots.clear()
+  pendingHandOversByKey.clear()
 }
 
 // Why: main keeps one listener per renderer and root, so two workspace ids on one directory must share one watch.
@@ -213,13 +254,14 @@ export function releaseWatchRoot(
   }
   forgetHeldLocalRoot(held)
   if (held.args.connectionId === undefined && (auxiliaryLocalWatchCounts.get(key) ?? 0) > 0) {
+    if (onHandOver) {
+      const existing = pendingHandOversByKey.get(key) ?? []
+      existing.push(onHandOver)
+      pendingHandOversByKey.set(key, existing)
+    }
     return
   }
-  void window.api.fs.unwatchWorktree({ ...held.args, handOver: onHandOver !== undefined }).then(
-    (undelivered) => undelivered && onHandOver?.(undelivered),
-    // Why: a failed unwatch has nothing to hand over.
-    () => undefined
-  )
+  unwatchAndDeliverHandOvers(held.args, key, onHandOver)
 }
 
 function forgetHeldLocalRoot(held: HeldWatchRoot): void {
@@ -239,7 +281,7 @@ export function releaseAllWatchRoots(roots: HeldWatchRoots): void {
     ) {
       continue
     }
-    void window.api.fs.unwatchWorktree(held.args)
+    unwatchAndDeliverHandOvers(held.args, key)
   }
   roots.clear()
 }

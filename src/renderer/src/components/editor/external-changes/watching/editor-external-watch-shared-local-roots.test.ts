@@ -27,19 +27,45 @@ describe('shared local watch roots ref-counting', () => {
     resetSharedLocalWatchRootsForTests()
   })
 
-  it('does not release an editor-held local root when an auxiliary consumer unmounts', async () => {
+  it('does not release an editor-held local root when an auxiliary consumer unmounts and revalidates on acquire', async () => {
     const editorRoots: HeldWatchRoots = new Map()
     await acquireWatchRoot(editorRoots, localWatchRoot('/repo'), () => {})
     expect(watchWorktree).toHaveBeenCalledTimes(1)
 
     await acquireSharedLocalWatchRoot('/repo')
-    expect(watchWorktree).toHaveBeenCalledTimes(1)
+    expect(watchWorktree).toHaveBeenCalledTimes(2)
 
     releaseSharedLocalWatchRoot('/repo')
     expect(unwatchWorktree).not.toHaveBeenCalled()
 
     releaseWatchRoot(editorRoots, localWatchRoot('/repo'))
     expect(unwatchWorktree).toHaveBeenCalledTimes(1)
+  })
+
+  it('delivers deferred handover events when the final auxiliary consumer releases a shared watch', async () => {
+    const queuedPayload = {
+      worktreePath: '/repo',
+      events: [{ kind: 'update' as const, absolutePath: '/repo/file.md' }]
+    }
+    unwatchWorktree.mockResolvedValueOnce(queuedPayload)
+
+    const editorRoots: HeldWatchRoots = new Map()
+    await acquireWatchRoot(editorRoots, localWatchRoot('/repo'), () => {})
+    await acquireSharedLocalWatchRoot('/repo')
+
+    const onHandOver = vi.fn()
+    releaseWatchRoot(editorRoots, localWatchRoot('/repo'), onHandOver)
+    expect(unwatchWorktree).not.toHaveBeenCalled()
+
+    releaseSharedLocalWatchRoot('/repo')
+    expect(unwatchWorktree).toHaveBeenCalledWith({
+      worktreePath: '/repo',
+      connectionId: undefined,
+      handOver: true
+    })
+    await vi.waitFor(() => {
+      expect(onHandOver).toHaveBeenCalledWith(queuedPayload)
+    })
   })
 
   it('keeps a shared local root watched until both editor and auxiliary consumers release it', async () => {
