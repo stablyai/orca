@@ -4,6 +4,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH } from '../agent-session/requests/prompts/agent-session-question-answer'
+import { MAX_JOURNAL_KEY_COMPONENT_CHARS } from '../agent-session/journal/agent-session-journal-item-key'
 import { BotAvatarColorSchema } from './bot-avatar-color'
 import { BotStoredOutfitSchema } from './bot-avatar-outfit'
 
@@ -27,10 +28,13 @@ export function botDockCollapsedHeight(botCount: number): number {
   return 20 + Math.max(1, botCount) * 40 - 8
 }
 
+/** An ask's id is bounded to this before it reaches the dock (boundJournalKeyComponent). */
+export const BOT_DOCK_ASK_ID_MAX_LENGTH = MAX_JOURNAL_KEY_COMPONENT_CHARS
+
 const BotDockAskSchema = lazyZodSchema(() =>
   z.object({
     /** The chat, the prompt and its revision: an answer to an older one is refused. */
-    id: z.string().min(1).max(400),
+    id: z.string().min(1).max(BOT_DOCK_ASK_ID_MAX_LENGTH),
     kind: z.enum(['question', 'approval']),
     text: z.string().max(500),
     detail: z.string().max(300).nullable(),
@@ -94,7 +98,7 @@ const BotDockOpenRequestSchema = lazyZodSchema(() =>
     hostId: z.string().min(1).max(200),
     id: z.string().min(1).max(200),
     /** Set from an ask: open the chat that asks it, not the bot's last tab. */
-    askId: z.string().min(1).max(400).optional()
+    askId: z.string().min(1).max(BOT_DOCK_ASK_ID_MAX_LENGTH).optional()
   })
 )
 
@@ -104,7 +108,7 @@ const BotDockAnswerSchema = lazyZodSchema(() =>
   z.object({
     hostId: z.string().min(1).max(200),
     id: z.string().min(1).max(200),
-    askId: z.string().min(1).max(400),
+    askId: z.string().min(1).max(BOT_DOCK_ASK_ID_MAX_LENGTH),
     optionId: z.string().min(1).max(AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH)
   })
 )

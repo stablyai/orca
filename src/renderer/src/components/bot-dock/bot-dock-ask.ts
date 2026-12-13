@@ -7,6 +7,7 @@ import {
   type AgentSessionPromptResponse
 } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { approvalDetailPreview } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
+import { boundJournalKeyComponent } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 
 const MAX_OPTIONS = 6
 
@@ -15,7 +16,8 @@ function clip(text: string, length: number): string {
 }
 
 export function botDockAsk(sessionId: string, prompt: StructuredPromptItem): BotDockAsk {
-  const id = `${sessionId}|${prompt.itemId}|${prompt.revision}`
+  // A Codex item id can carry a long encoded question id; past the bound it becomes a digest.
+  const id = boundJournalKeyComponent(`${sessionId}|${prompt.itemId}|${prompt.revision}`)
   const { body } = prompt
   if (body.kind === 'approval') {
     const options = body.options.slice(0, MAX_OPTIONS)
