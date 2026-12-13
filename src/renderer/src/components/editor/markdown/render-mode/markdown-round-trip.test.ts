@@ -117,6 +117,23 @@ describe('rich markdown round trip', () => {
     expect(markdown).toContain('Edited body')
   })
 
+  it('keeps a cleared first list item as an empty item after reopening', () => {
+    expect(roundTripMarkdown(markdownAfterTextReplace('- a\n- b\n', 'a', ''))).toBe('- \n- b')
+  })
+
+  it.each([
+    ['- \n- b', '- \n- b'],
+    ['* \n* b\n', '- \n- b'],
+    ['> - \n> - b\n', '> - \n> - b'],
+    ['- \n  - nested\n- b', '- \n  - nested\n- b'],
+    ['- \n  > q', '- \n  > q'],
+    ['- \n  text', '- text']
+  ])('keeps the list whose first line is blank in %j across two saves', (source, expected) => {
+    const once = roundTripMarkdown(source)
+    expect(once).toBe(expected)
+    expect(roundTripMarkdown(once)).toBe(expected)
+  })
+
   it('preserves a standalone image as its own block', () => {
     expect(roundTripMarkdown('Intro\n\n![shot](shot.png)\n\nOutro\n')).toBe(
       'Intro\n\n![shot](shot.png)\n\nOutro'

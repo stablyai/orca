@@ -11,6 +11,7 @@ import {
   isPathIgnored
 } from '../../../../../../shared/git/status/git-path-decoration'
 import { useFileExplorerIgnoredPaths } from './use-file-explorer-ignored-paths'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_RELATIVE_PATHS: string[] = []
 
@@ -141,7 +142,7 @@ export function useFileExplorerVisibleRowProjection(
   toggleGitIgnoredFiles: () => void
 } {
   const showGitIgnoredFiles = useAppStore((s) => s.settings?.showGitIgnoredFiles ?? true)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const rebuiltRelativePaths = useMemo(
     () =>
       activeRepoSupportsGit

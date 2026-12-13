@@ -31,6 +31,7 @@ import { resolveModifierRouting } from './http-link-modifier-routing'
 import type { WorkspacePortScanResult } from '../../../../../shared/workspace/ports/workspace-ports'
 import type { AppState } from '@/store/types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { opensLinksAsTab } from '../../../../../shared/browser/navigation/browser-link-opening-settings'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { OpenHttpLinkOptions, WorkspaceHttpLinkBrowserOpener } from './http-link-destinations'
 import { settleHttpLinkBrowserOpen } from './http-link-browser-completion'
@@ -49,6 +50,7 @@ export type HttpLinkStoreState = HttpLinkBrowserTabState & {
     Pick<
       GlobalSettings,
       | 'openLinksInAppInBackground'
+      | 'openLinksInAppPlacement'
       | 'openLinksInApp'
       | 'openLinksInAppModifierInverts'
       | 'activeRuntimeEnvironmentId'
@@ -116,9 +118,11 @@ export function canHttpLinkOpenInSourceGroup(
   sourceOwner?: HttpLinkSourceOwner
 ): boolean {
   const state = storeAccessor?.()
+  // A plain click already opens in the source group, so the explicit action would repeat it.
   if (
-    groupActionAvailability &&
-    !groupActionAvailability({ workspaceId, sourceTabId, url, sourceOwner })
+    opensLinksAsTab(state?.settings) ||
+    (groupActionAvailability &&
+      !groupActionAvailability({ workspaceId, sourceTabId, url, sourceOwner }))
   ) {
     return false
   }

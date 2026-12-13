@@ -2,7 +2,11 @@
 import { afterEach, expect, it } from 'vitest'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
-import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import {
+  annotateRelayedWslHosts,
+  setRelayedWslHosts
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
 import { useAppStore } from '@/store'
 import { selectExecutionHostDisplayLabel } from '../display/execution-host-display-label'
 import { loadableRelayedWslHostIds } from './relayed-wsl-host-catalog'
@@ -37,4 +41,41 @@ it('names a relayed WSL host after its distro and machine, as every host label r
 
 it('never reads a WSL host too old for relayed clients', () => {
   expect(loadableRelayedWslHostIds(views)).toEqual([views[0]!.environmentId])
+})
+
+it('shows a host its machine stopped idle as asleep, never as connected or disconnected', () => {
+  const asleep = { ...view('Ubuntu'), idle: true as const }
+  setRelayedWslHosts([asleep])
+  const hostId = toRuntimeExecutionHostId(asleep.environmentId)
+  const entry = (
+    id: ExecutionHostRegistryEntry['id'],
+    health: ExecutionHostRegistryEntry['health']
+  ) => ({ id, kind: 'runtime', label: id, detail: '', health }) satisfies ExecutionHostRegistryEntry
+  const hosts = new Map([
+    [toRuntimeExecutionHostId('win'), entry(toRuntimeExecutionHostId('win'), 'available')],
+    [hostId, entry(hostId, 'connecting')]
+  ])
+  annotateRelayedWslHosts(hosts)
+  expect(hosts.get(hostId)?.health).toBe('suspended')
+})
+
+it('shows a host asleep as its machine lists it, unrelayable until woken, while the machine can wake it', () => {
+  const asleep = { ...view('Ubuntu'), idle: true as const, relay: 'unavailable' as const }
+  setRelayedWslHosts([asleep])
+  const hostId = toRuntimeExecutionHostId(asleep.environmentId)
+  const machineId = toRuntimeExecutionHostId('win')
+  const annotated = (machineHealth: ExecutionHostRegistryEntry['health']) => {
+    const hosts = new Map<ExecutionHostRegistryEntry['id'], ExecutionHostRegistryEntry>([
+      [
+        machineId,
+        { id: machineId, kind: 'runtime', label: 'win', detail: '', health: machineHealth }
+      ],
+      [hostId, { id: hostId, kind: 'runtime', label: 'x', detail: '', health: 'connecting' }]
+    ])
+    annotateRelayedWslHosts(hosts)
+    return hosts.get(hostId)?.health
+  }
+  expect(annotated('available')).toBe('suspended')
+  // Its machine is away: nothing can wake it from here.
+  expect(annotated('disconnected')).toBe('disconnected')
 })

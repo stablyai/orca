@@ -13,7 +13,6 @@ import {
   TerminalSquare
 } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { BotAgentAvatar } from '@/components/bots/BotAgentAvatar'
 import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
 import { cn } from '@/lib/class-names'
 import {
@@ -327,12 +326,11 @@ function getActionPresentation(
     }
   }
   if (option.kind === 'agent' && option.option.botChat) {
-    const { bot, agent, home } = option.option.botChat
+    const { bot, agent } = option.option.botChat
     return {
-      // The bot's name stands in for the list's "Side chats with" heading, which a search hides.
-      detail:
-        option.option.reason ?? (home ? t('bots.newHomeChat.hint', 'starts fresh') : bot.name),
-      icon: <BotAgentAvatar bot={bot} agent={agent} />,
+      // The bot's name stands in for the list's "<bot> · Side chats" heading, which a search hides.
+      detail: option.option.reason ?? bot.name,
+      icon: <AgentIcon agent={agent} size={14} />,
       label: option.option.label,
       showDetail: true
     }

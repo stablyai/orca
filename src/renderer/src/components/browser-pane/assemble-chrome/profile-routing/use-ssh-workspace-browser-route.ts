@@ -10,6 +10,7 @@ import {
   sshWorkspaceBrowserRouteKey,
   verifiedPartitionByRoute
 } from './ssh-workspace-browser-verified-routes'
+import { appStoreActions } from '@/store/actions'
 
 export type SshWorkspaceBrowserRouteErrorKind = 'forwarding-blocked' | 'ssh-unavailable' | 'unknown'
 
@@ -78,7 +79,7 @@ export function useSshWorkspaceBrowserRoute(
   const probeSkippedTargetIds = useAppStore(
     (s) => s.settings?.browserSshWorkspaceRoutingProbeSkippedTargetIds
   )
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const routeEligibility = resolveSshWorkspaceBrowserRouteEligibility(
     executionHostId,
     { browserSshWorkspaceRoutingEnabled, browserSshWorkspaceRoutingDisabledTargetIds },
@@ -269,7 +270,7 @@ export function useSshWorkspaceProbeSkipRecheck(worktreeId: string): (() => void
   const probeSkippedTargetIds = useAppStore(
     (s) => s.settings?.browserSshWorkspaceRoutingProbeSkippedTargetIds
   )
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const targetId = useSshWorkspaceRouteTargetId(worktreeId)
   if (!targetId || probeSkippedTargetIds?.includes(targetId) !== true) {
     return null

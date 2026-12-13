@@ -3,7 +3,8 @@ import { access, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 import { BunAotDownloadError, downloadAndVerifyBunAotBinary } from './bun-aot-runtime-download'
 
 const PAYLOAD = Buffer.from('#!/bin/sh\necho ok\n')
@@ -46,6 +47,7 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
   const cleanups: (() => Promise<void>)[] = []
 
   afterEach(async () => {
+    setMainHttpClient(null)
     while (cleanups.length > 0) {
       await cleanups.pop()?.()
     }
@@ -146,12 +148,14 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
     expect(await exists(`${installPath}.download.tmp`)).toBe(false)
   })
 
-  it('installs the binary when .sha256 matches', async () => {
+  it('installs the binary when .sha256 matches, fetching both through the main HTTP client', async () => {
     const installPath = await makeInstallPath()
     const url = await mountServer((res) => {
       res.writeHead(200)
       res.end(`${PAYLOAD_SHA256}  orca-runtime\n`)
     })
+    const mainFetch = vi.fn(fetch)
+    setMainHttpClient({ fetch: mainFetch, proxySession: () => null })
     const result = await downloadAndVerifyBunAotBinary({
       url,
       installPath,
@@ -163,5 +167,6 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
     const installed = await readFile(installPath)
     expect(installed.byteLength).toBe(PAYLOAD.byteLength)
     expect(installed.equals(PAYLOAD)).toBe(true)
+    expect(mainFetch.mock.calls.map((call) => call[0])).toEqual([url, `${url}.sha256`])
   })
 })

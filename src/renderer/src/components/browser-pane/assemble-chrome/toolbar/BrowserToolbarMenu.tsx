@@ -33,6 +33,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { browserCookieImportPageSite } from '@/lib/browser/cookies/browser-cookie-import-page-site'
+import { appStoreActions } from '@/store/actions'
 
 const NO_PROFILES: BrowserSessionProfile[] = []
 
@@ -91,17 +92,17 @@ export function BrowserToolbarMenu({
   const showsCookieImport = !streamedPage
   const listedProfiles = useAppStore((s) => s.browserSessionProfilesByHostId[profileHostId])
   const browserSessionProfiles = listedProfiles ?? NO_PROFILES
-  const fetchBrowserSessionProfiles = useAppStore((s) => s.fetchBrowserSessionProfiles)
-  const switchBrowserTabProfile = useAppStore((s) => s.switchBrowserTabProfile)
-  const createBrowserSessionProfile = useAppStore((s) => s.createBrowserSessionProfile)
-  const importCookiesFromBrowser = useAppStore((s) => s.importCookiesFromBrowser)
+  const fetchBrowserSessionProfiles = appStoreActions.fetchBrowserSessionProfiles
+  const switchBrowserTabProfile = appStoreActions.switchBrowserTabProfile
+  const createBrowserSessionProfile = appStoreActions.createBrowserSessionProfile
+  const importCookiesFromBrowser = appStoreActions.importCookiesFromBrowser
   const readPageSite = (): string | null =>
     browserCookieImportPageSite(
       useAppStore
         .getState()
         .browserPagesByWorkspace[workspaceId]?.find((page) => page.id === browserPageId)?.url
     )
-  const importCookiesToProfile = useAppStore((s) => s.importCookiesToProfile)
+  const importCookiesToProfile = appStoreActions.importCookiesToProfile
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
   const browserCookieTourStepActive = useAppStore(
     (s) => s.activeContextualTourId === 'browser' && s.activeContextualTourStepIndex === 1
