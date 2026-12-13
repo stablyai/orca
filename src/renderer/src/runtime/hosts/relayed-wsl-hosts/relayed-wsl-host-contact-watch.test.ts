@@ -142,3 +142,33 @@ it('marks a machine lost when its hosts were listed after the last look', () => 
   expect(isFollowableRelayedWslHost(awake)).toBe(false)
   contact.stop()
 })
+
+it('lists only the machine that came back, not one that stayed in contact', () => {
+  const other: RelayedWslHostView = {
+    ...awake,
+    environmentId: 'relayed-wsl:mac:Debian',
+    pairedEnvironmentId: 'mac'
+  }
+  setRelayedWslHosts([awake, other])
+  const live = new Map([
+    ['win', true],
+    ['mac', true]
+  ])
+  let notify = () => {}
+  const relist = vi.fn()
+  const stop = watchRelayedWslMachineContact({
+    machineConnected: (machine) => live.get(machine) === true,
+    subscribe: (listener) => {
+      notify = listener
+      return () => {}
+    },
+    relist
+  })
+  live.set('win', false)
+  notify()
+  live.set('win', true)
+  notify()
+  expect(relist.mock.calls).toEqual([['win']])
+  expect(isFollowableRelayedWslHost(other)).toBe(true)
+  stop()
+})
