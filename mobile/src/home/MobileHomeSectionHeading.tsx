@@ -17,6 +17,8 @@ export function MobileHomeSectionHeading(props: {
   asideIcon?: LucideIcon
   /** Turns the aside into a link. */
   onAsidePress?: () => void
+  /** On the Feed, whose padding already lines the cards up with its title: start where they start. */
+  flush?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -41,7 +43,7 @@ export function MobileHomeSectionHeading(props: {
         </Text>
       </View>
     ) : undefined
-  return (
+  const header = (
     <SectionHeader
       title={props.title}
       count={props.count}
@@ -53,9 +55,12 @@ export function MobileHomeSectionHeading(props: {
       first={props.first}
     />
   )
+  // The header insets 16 pt for rows inside a card; on the Feed the card already starts there.
+  return props.flush ? <View style={styles.flush}>{header}</View> : header
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  flush: { marginHorizontal: -spacing.lg },
   link: { ...type.sectionHeader, color: colors.accentBlue },
   noteRow: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   note: { ...type.footnote, flexShrink: 1, color: colors.textMuted, fontVariant: ['tabular-nums'] }

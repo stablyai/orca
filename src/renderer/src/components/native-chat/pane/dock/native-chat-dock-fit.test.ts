@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 
 import { afterEach, expect, it, vi } from 'vitest'
-import { NATIVE_CHAT_DOCK_FIT_ATTRIBUTE, runNativeChatDockFit } from './native-chat-dock-fit'
+import {
+  NATIVE_CHAT_DOCK_FIT_ATTRIBUTE,
+  NATIVE_CHAT_DOCK_SCROLLS_ATTRIBUTE,
+  runNativeChatDockFit
+} from './native-chat-dock-fit'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -87,11 +91,17 @@ it('steps up one fallback at a time and back down when the pane has room again',
 })
 
 it('ends at the scrolling dock without measuring it when even the pinned parts cannot fit', () => {
-  const { root, dock } = dockOf(() => 120)
+  let pane = 120
+  const { root, dock } = dockOf(() => pane)
   expect(runNativeChatDockFit(root, dock)).toBe(5)
   expect(root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe(
     'queue composer card transcript dock'
   )
+  expect(dock.hasAttribute(NATIVE_CHAT_DOCK_SCROLLS_ATTRIBUTE)).toBe(true)
+  // Leaving level 5 clears the dock's own scrolls attribute synchronously before measuring lower levels.
+  pane = 340
+  expect(runNativeChatDockFit(root, dock)).toBe(3)
+  expect(dock.hasAttribute(NATIVE_CHAT_DOCK_SCROLLS_ATTRIBUTE)).toBe(false)
 })
 
 it('waits while a card animates its height, leaving the level as it was', () => {
@@ -134,4 +144,35 @@ it('steps up when a list scroller cannot show its first item whole', () => {
   expect(runNativeChatDockFit(root, dock)).toBe(5)
   height.client = 48
   expect(runNativeChatDockFit(root, dock)).toBe(0)
+})
+
+it('skips root attribute writes when starting from a fitting current level and still lifts the cap from 0', async () => {
+  let pane = 340
+  const { root, dock } = dockOf(() => pane)
+  expect(runNativeChatDockFit(root, dock)).toBe(3)
+  expect(root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe('queue composer card')
+
+  let writes = 0
+  const observer = new MutationObserver((records) => {
+    writes += records.length
+  })
+  observer.observe(root, { attributes: true, attributeFilter: [NATIVE_CHAT_DOCK_FIT_ATTRIBUTE] })
+
+  expect(runNativeChatDockFit(root, dock, 3)).toBe(3)
+  await Promise.resolve()
+  expect(writes).toBe(0)
+  expect(root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe('queue composer card')
+
+  // Growing beyond level 3 climbs directly from 4 without rewriting levels 0..3.
+  pane = 260
+  expect(runNativeChatDockFit(root, dock, 3)).toBe(4)
+  await Promise.resolve()
+  expect(writes).toBe(1)
+  expect(root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe('queue composer card transcript')
+
+  // Room returning with from=0 still lifts the cap.
+  pane = 700
+  expect(runNativeChatDockFit(root, dock, 0)).toBe(0)
+  expect(root.hasAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe(false)
+  observer.disconnect()
 })

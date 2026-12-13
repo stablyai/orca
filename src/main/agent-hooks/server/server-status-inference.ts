@@ -61,6 +61,9 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerQues
 
   observeClaudeTerminalEvidence(paneKey: string, evidence: ClaudeTerminalEvidence): void {
     if (evidence.kind === 'input') {
+      if (evidence.fromUser && evidence.data.length > 0) {
+        this.clearSystemSessionQueryEnding()
+      }
       this.programStatusFacets.noteInput(paneKey)
     }
     this.claudeTerminalInterrupts.observe(paneKey, evidence)

@@ -56,20 +56,6 @@ export function blobConversion(
   return { mode, hasDriver: hasTextconvDriver(worktreePath, filePath, options) }
 }
 
-export async function readUnstagedLeftBlob(
-  worktreePath: string,
-  filePath: string,
-  options: GitDiffReadOptions = {},
-  conversion?: BlobConversion
-): Promise<GitBlobReadResult> {
-  const indexBlob = await readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
-  if (indexBlob.exists || indexBlob.failed) {
-    return indexBlob
-  }
-
-  return readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
-}
-
 /** Omitting `conversion` looks up the path's driver and applies textconv. */
 export function readGitBlobAtIndexPath(
   worktreePath: string,

@@ -188,9 +188,14 @@ export function chatFoldSummary(t: BotChatTranslate, counts: ChatFoldCounts): st
 /** A manual fold; a chat with none starts folded. */
 export type BotChatFold = 'open' | 'folded'
 
+/** Prefix shared by every chat fold key of one bot on one host. */
+export function botChatFoldPrefix(hostId: string, botId: string): string {
+  return `${hostId}\u0000${botId}\u0000`
+}
+
 /** One chat of one bot on one host: bot ids are per host, chat ids per bot. */
 export function botChatFoldKey(hostId: string, botId: string, chatId: string): string {
-  return `${hostId}\u0000${botId}\u0000${chatId}`
+  return `${botChatFoldPrefix(hostId, botId)}${chatId}`
 }
 
 /** Folds kept; the oldest choices go first past this. */
@@ -223,7 +228,9 @@ export function normalizeBotChatFolds(value: unknown): Record<string, BotChatFol
  *  drops, and its workers move under Home Chat, where anything without a chat goes; every worker that
  *  waits on the owner keeps a row. With no Home Chat to take them, nothing moves. Finished workers
  *  past the room's shown page stay out: Home's Show more reads only Home's. */
-export function botOwnChatTree<T extends BotChatTreeRead>(tree: T): T {
+export function botOwnChatTree<
+  T extends { chats: BotChatTreeChat[]; workspaceChats: Readonly<Record<string, string>> }
+>(tree: T): T {
   const rooms = tree.chats.filter((chat) => isBotGroupMemberSession(chat.chatId))
   const home = tree.chats.find((chat) => chat.origin === 'home' && !chat.closed)
   if (rooms.length === 0 || !home) {
