@@ -164,6 +164,9 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   /** When the chat last got a tab after having none; restarts quiet-chat close and keeps a finished
    *  task chat open. */
   reopenedAt?: number
+  /** When the user last moved the chat to another project. Its transcript stays under the old
+   *  folder, so a search scoped to the new project asks for it by id. */
+  movedAt?: number
   /** Latest turn edge for lists that must not open conversation history. */
   lastTurn?: AgentSessionLastTurn
   launchArgs?: AgentSessionLaunchArgs

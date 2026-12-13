@@ -18,6 +18,8 @@ export type SessionSearchFilters = {
   agents?: readonly AiVaultAgent[]
   /** Only sessions whose cwd is that path or inside it. */
   scopePaths?: readonly string[]
+  /** Sessions inside the scope whatever their cwd: chats moved into it keep their old folder. */
+  scopeSessions?: readonly { agent: string; sessionId: string }[]
   /** ISO timestamp; only sessions updated at or after it. */
   since?: string
   sort?: SessionSearchSort

@@ -808,6 +808,9 @@ describe('workspace location rekey', () => {
     // A folder pinned in the old project would keep running and listing it there.
     expect(moved?.launchDirectory).toBeUndefined()
     expect(moved?.updatedAt).toBe(at)
+    // A search scoped to the new project asks for the moved chat by id, after a restart too.
+    expect(moved?.movedAt).toBe(at)
     expect(reopened.getRecord('session-stays')?.location).toEqual(NATIVE)
+    expect(reopened.getRecord('session-stays')?.movedAt).toBeUndefined()
   })
 })

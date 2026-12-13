@@ -20,8 +20,6 @@ import { isCursorAcpSessionRow } from '../../../shared/ai-vault/session-display/
 import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { historyRowFallsBackToChatLabel } from '../../../shared/agent-session/view/structured-chat-row-name'
 import type { AiVaultSearchResponse } from '../../../shared/ai-vault/search/ai-vault-search-types'
-import type { AiVaultSearchNamedSession } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
-import { historyRowsOfChatsNamed } from './structured-chat-name-search'
 import {
   redactForTransport,
   type SessionSearchTransport
@@ -138,6 +136,7 @@ export function projectStructuredAiVaultSearchResponse(
   if (!owner) {
     return finalizeUnprojectedSearchResponse(response, transport)
   }
+  const workspaceFolder = createOwnedRowWorkspaceFolder()
   const rows = response.hits.flatMap(
     (hit): HistoryRowWithOwner<(typeof response.hits)[number]>[] => {
       if (deleted?.(hit)) {
@@ -154,7 +153,12 @@ export function projectStructuredAiVaultSearchResponse(
         return []
       }
       const { resumeCommand: _resumeCommand, ...owned } = hit
-      const row = redactForTransport({ ...owned, ...ownedRow(hit.agent, ownership) }, transport)
+      // A moved chat's hit names its new folder, as its Session History row does.
+      const folder = workspaceFolder(hit, ownership, ownedLaunchDirectory(ownership.sessionId))
+      const row = redactForTransport(
+        { ...owned, ...ownedRow(hit.agent, ownership), ...(folder ? { cwd: folder.cwd } : {}) },
+        transport
+      )
       return [{ row, ownership, filePath }]
     }
   )
@@ -173,37 +177,6 @@ export function projectStructuredAiVaultSearchResponse(
         : hit
     )
   }
-}
-
-/** Keep search available when the chat host cannot install; return hits without ownership metadata. */
-export async function searchWithStructuredOwners(
-  /** Given this host's chats whose name matches the query: the index cannot see chat names. */
-  search: (chatNamed: AiVaultSearchNamedSession[]) => Promise<AiVaultSearchResponse>,
-  options: {
-    /** The query whose words chat names are matched against; absent when the caller matches names itself. */
-    query?: string
-    ensureHost?: (() => Promise<unknown>) | undefined
-    opensChat: StructuredChatOpener
-    transport?: SessionSearchTransport
-  }
-): Promise<AiVaultSearchResponse> {
-  const { ensureHost } = options
-  // Chat names are read from the host, so the search starts once it is known to be there.
-  const hostReady = ensureHost
-    ? await ensureStructuredAgentSessionHostUnlessRefused(ensureHost).then(
-        () => true,
-        (error: unknown) => {
-          console.warn('[ai-vault-search] returning hits without native chat owners', error)
-          return false
-        }
-      )
-    : true
-  const response = await search(
-    hostReady && options.query ? historyRowsOfChatsNamed(options.query) : []
-  )
-  return hostReady
-    ? projectStructuredAiVaultSearchResponse(response, options.opensChat, options.transport)
-    : finalizeUnprojectedSearchResponse(response, options.transport)
 }
 
 function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnership) {

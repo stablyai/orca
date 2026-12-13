@@ -29,9 +29,9 @@ import { describeAiVaultScanError } from '../../../../../shared/ai-vault/scannin
 import {
   assertLegacyAiVaultResumeAllowed,
   finalizeUnprojectedSearchResponse,
-  projectStructuredAiVaultSessions,
-  searchWithStructuredOwners
+  projectStructuredAiVaultSessions
 } from '../../../../ai-vault/structured-sessions/structured-session-ownership'
+import { searchWithStructuredOwners } from '../../../../ai-vault/structured-sessions/structured-session-search-owners'
 import {
   ensurePersistedStructuredAgentSessionHostUnlessRefused,
   tryEnsureStructuredAgentSessionHostForResume
@@ -58,8 +58,15 @@ export const AI_VAULT_METHODS = [
     params: AiVaultSearchRequestSchema,
     handler: async (params, context) => {
       const transport = sessionSearchTransportForClient(context.clientKind)
-      const search = (chatNamed?: AiVaultSearchNamedSession[]) =>
-        searchSessionService(params, transport, undefined, { redact: false, chatNamed })
+      const search = (
+        chatNamed?: AiVaultSearchNamedSession[],
+        movedChats?: () => readonly (AiVaultSearchNamedSession & { cwd: string })[]
+      ) =>
+        searchSessionService(params, transport, undefined, {
+          redact: false,
+          chatNamed,
+          movedChats
+        })
       // Suppress unowned journal hits before transport redaction strips source.filePath.
       return supportsStructuredAgentSessions(context)
         ? searchWithStructuredOwners(search, {
