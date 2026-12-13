@@ -32,10 +32,11 @@ function setup(hostIds: string[] = ['a']) {
   })
   const call = vi.fn()
   const uiSet = vi.fn(async () => {})
+  const getVersion = vi.fn(async () => '1.4.276')
   vi.stubGlobal('window', {
     api: {
       runtimeEnvironments: { list, getStatus, call },
-      updater: { getVersion: vi.fn(async () => '1.4.276') },
+      updater: { getVersion },
       ui: { set: uiSet }
     }
   })
@@ -48,7 +49,17 @@ function setup(hostIds: string[] = ['a']) {
       release()
     }
   }
-  return { state: store.getState, list, call, uiSet, readIds, hold, peak: () => peak }
+  return {
+    store,
+    state: store.getState,
+    list,
+    call,
+    uiSet,
+    getVersion,
+    readIds,
+    hold,
+    peak: () => peak
+  }
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -82,7 +93,7 @@ describe('fleet inspection', () => {
     expect(call).not.toHaveBeenCalled()
   })
 
-  it('keeps a trigger that arrives during a check and runs it once the check settles', async () => {
+  it('keeps a trigger that arrives during a check and reads it once the check settles', async () => {
     const { state, list, hold } = setup()
     const release = hold()
     const running = state().refreshRemoteServerUpdates()
@@ -94,23 +105,64 @@ describe('fleet inspection', () => {
 
     release()
     await running
-    // The check that was running began before the trigger, so the owed re-check covers it.
-    await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    // The running check began before the trigger, so the queued trigger reads on its own.
     await vi.waitFor(() =>
       expect(state().lastInspectedFleetKey).toEqual({ target: '1.4.276', hostSetKey: 'a' })
     )
+    expect(list).toHaveBeenCalledTimes(2)
     expect(state().pendingFleetInspection).toBeNull()
   })
 
-  it('reads only a host that joins an inspected set', async () => {
-    const { state, readIds } = setup(['a', 'b'])
+  it('reads once for concurrent launch triggers and only the joined host after a busy read', async () => {
+    const { state, readIds, getVersion, hold } = setup(['a', 'b'])
+    const release = hold()
+    const first = state().requestFleetInspection('a')
+    const duplicate = state().requestFleetInspection('a')
+    await vi.waitFor(() => expect(readIds()).toEqual(['a']))
+    await duplicate
+    await state().requestFleetInspection('a\nb')
+    release()
+    await first
+    await vi.waitFor(() =>
+      expect(state().lastInspectedFleetKey).toEqual({ target: '1.4.276', hostSetKey: 'a\nb' })
+    )
+    expect(readIds()).toEqual(['a', 'b'])
+    expect(getVersion).toHaveBeenCalledOnce()
+  })
+
+  it('reads only verified hosts, and only a host that joins an inspected set', async () => {
+    const { state, readIds } = setup(['a', 'b', 'unverified'])
     await state().requestFleetInspection('a')
-    expect(readIds().sort()).toEqual(['a', 'b'])
+    expect(readIds()).toEqual(['a'])
+    expect(state().remoteServerUpdates.has('unverified')).toBe(false)
 
     await state().requestFleetInspection('a\nb')
-    expect(readIds().sort()).toEqual(['a', 'b', 'b'])
+    expect(readIds()).toEqual(['a', 'b'])
     await state().requestFleetInspection('b')
-    expect(readIds()).toHaveLength(3)
+    expect(readIds()).toHaveLength(2)
+  })
+
+  it('reads a sole server again after it leaves and returns at the same target', async () => {
+    const { state, readIds } = setup()
+    await state().requestFleetInspection('a')
+    await state().requestFleetInspection('')
+    await state().requestFleetInspection('a')
+    expect(readIds()).toEqual(['a', 'a'])
+  })
+
+  it('lets a re-pair read in flight land while another server is read', async () => {
+    const { store, state, hold } = setup(['a', 'b'])
+    await state().refreshRemoteServerUpdates()
+    store.setState({
+      runtimeEnvironments: ['a', 'b'].map((id) => publicRuntimeEnvironment({ id }))
+    })
+    const release = hold()
+    state().forgetRemoteServerUpdates(['a'])
+    await vi.waitFor(() => expect(state().remoteServerUpdates.get('a')?.phase).toBe('checking'))
+    const reading = state().requestFleetInspection('b')
+    release()
+    await reading
+    await vi.waitFor(() => expect(state().remoteServerUpdates.get('a')?.phase).toBe('available'))
   })
 
   it('reads at most four servers at a time', async () => {

@@ -28,6 +28,7 @@ export {
   empty as useGlobalKeybindings,
   empty as usePersistedUIWriter,
   empty as useRuntimeGraphSync,
+  empty as useFleetInspectionTrigger,
   empty as useWindowVisibilityEffects,
   empty as runWslMoveRendererStoreRewrites,
   empty as runWslDriveUncRendererStoreRewrites,

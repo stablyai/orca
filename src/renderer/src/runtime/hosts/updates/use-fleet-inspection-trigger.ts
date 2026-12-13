@@ -20,8 +20,7 @@ export function useFleetInspectionTrigger(): void {
   )
   const target = useAppStore(selectFleetTarget)
   useEffect(() => {
-    if (hostSetKey !== '') {
-      void useAppStore.getState().requestFleetInspection(hostSetKey)
-    }
+    // An empty set is sent too, so a sole server that leaves and returns is read again.
+    void useAppStore.getState().requestFleetInspection(hostSetKey)
   }, [hostSetKey, target])
 }

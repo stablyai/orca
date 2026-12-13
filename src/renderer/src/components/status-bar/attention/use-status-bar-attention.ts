@@ -2,7 +2,8 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { selectFleetBehindKey } from '../../maintenance/update-card/fleet-update-model'
 import { useShallow } from '@/store/shallow'
 import { wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
@@ -125,7 +126,11 @@ export function useStatusBarAttention(): StatusBarAttention {
   const updateStatus = useAppStore((state) => state.updateStatus)
   const serverUpdates = useRemoteServerUpdates()
   const serversRunning = useAppStore((state) => state.remoteServerUpdatesRunning)
-  const fleetBehind = useAppStoreWithHostStatuses(selectFleetBehindKey)
+  const fleetBehind = useAppStoreWithHostStatusesWhen(
+    !isPairedWebClientWindow(),
+    selectFleetBehindKey,
+    ''
+  )
   const wslPendingHostIds = useAppStore(
     useShallow((state) => pendingWslRuntimeUpdateHostIds(state, wslHostsAvailable()))
   )

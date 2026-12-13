@@ -35881,7 +35881,12 @@
       "wslUpdatesDeferred_few": "Отложено {{count}} обновления",
       "wslUpdatesDeferred_many": "Отложено {{count}} обновлений",
       "wslUpdatesDeferred_other": "Отложено {{count}} обновления",
-      "wslUpdatesDeferredTooltip": "Откройте «Серверы WSL», чтобы узнать причину и выполнить обновление"
+      "wslUpdatesDeferredTooltip": "Откройте «Серверы WSL», чтобы узнать причину и выполнить обновление",
+      "serversBehind_one": "Устарел {{count}} сервер",
+      "serversBehind_few": "Устарело {{count}} сервера",
+      "serversBehind_many": "Устарело {{count}} серверов",
+      "serversBehind_other": "Устарело {{count}} сервера",
+      "serversBehindTooltip": "Откройте обновления удалённых серверов Orca, чтобы обновить их"
     },
     "plugins": {
       "unavailableOnPage": "Недоступно на этой странице"

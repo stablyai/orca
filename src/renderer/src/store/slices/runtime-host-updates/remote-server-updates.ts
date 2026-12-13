@@ -12,6 +12,7 @@ import {
 import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
 import { createTransport, ownsEntry, replaceOwnEntry } from './remote-server-update-store-transport'
 import { readFleetTarget, settleFleetInspection } from './fleet-inspection'
+import { refreshingRemoteServerRows } from './fleet-update-target'
 
 const MAX_CONCURRENT_REMOTE_SERVER_UPDATES = 2
 const MAX_CONCURRENT_REMOTE_SERVER_INSPECTIONS = 4
@@ -38,7 +39,7 @@ export type RemoteServerUpdatesSlice = {
   setRemoteServerUpdateDialogOpen: (open: boolean) => void
   /** For servers the catalog just dropped or re-paired: their entries described the old pairing. */
   forgetRemoteServerUpdates: (environmentIds: readonly string[]) => void
-  /** `onlyEnvironmentIds` re-reads just those servers (and any not yet read), keeping the other rows. */
+  /** `onlyEnvironmentIds` re-reads just those servers and leaves every other row as it is. */
   refreshRemoteServerUpdates: (
     options?: UpdateCheckOptions,
     onlyEnvironmentIds?: readonly string[]
@@ -61,13 +62,17 @@ type InFlight = {
 
 function runOwedRecheck(get: () => AppState, set: Parameters<SliceCreator>[0]): void {
   const state = get()
-  if (
-    state.remoteServerUpdatesRecheckOwed &&
-    !state.remoteServerUpdatesChecking &&
-    !state.remoteServerUpdatesRunning
-  ) {
+  if (state.remoteServerUpdatesChecking || state.remoteServerUpdatesRunning) {
+    return
+  }
+  const fleet = state.pendingFleetInspection
+  if (state.remoteServerUpdatesRecheckOwed) {
     set({ remoteServerUpdatesRecheckOwed: false })
     void state.refreshRemoteServerUpdates().catch(() => {})
+  } else if (fleet) {
+    // Re-queued so the trigger reads only what the finished check left uncovered.
+    set({ pendingFleetInspection: null })
+    void state.requestFleetInspection(fleet.hostSetKey)
   }
 }
 
@@ -132,24 +137,12 @@ const createSlice = (
       const environments = listed.filter(isListedRemoteServer)
       get().setRuntimeEnvironments(listed)
       const previous = get().remoteServerUpdates
-      const initial = new Map(
-        environments.map((environment) => {
-          const existing = previous.get(environment.id)
-          return [
-            environment.id,
-            existing
-              ? { ...existing, name: environment.name }
-              : checkingRemoteServerUpdateEntry(environment)
-          ]
-        })
-      )
+      const only = onlyEnvironmentIds && new Set(onlyEnvironmentIds)
+      const inspected = only ? environments.filter((item) => only.has(item.id)) : environments
+      const initial = refreshingRemoteServerRows(environments, previous, only)
       set({ remoteServerUpdates: initial })
       const clientVersion = await readFleetTarget(get, set)
       target = clientVersion
-      const only = onlyEnvironmentIds && new Set(onlyEnvironmentIds)
-      const inspected = environments.filter(
-        (environment) => !only || only.has(environment.id) || !previous.has(environment.id)
-      )
       await runRemoteServerUpdateBatch(
         inspected,
         MAX_CONCURRENT_REMOTE_SERVER_INSPECTIONS,
@@ -308,8 +301,10 @@ const createSlice = (
         const owned = restarted.filter(([, own]) => ownsEntry(get, own)())
         // Async, so a synchronous throw also rejects into each row's catch.
         const clientVersion = owned.length > 0 ? readFleetTarget(get, set) : undefined
-        await Promise.all(
-          owned.map(async ([environment, own]) => {
+        await runRemoteServerUpdateBatch(
+          owned,
+          MAX_CONCURRENT_REMOTE_SERVER_INSPECTIONS,
+          async ([environment, own]) => {
             let next: RemoteServerUpdateEntry
             try {
               next = await inspectRemoteServerUpdate(
@@ -327,7 +322,7 @@ const createSlice = (
               }
             }
             replaceOwnEntry(get, set, own, next)
-          })
+          }
         )
       })
       .catch(() => {})

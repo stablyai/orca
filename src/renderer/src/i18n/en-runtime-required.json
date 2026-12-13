@@ -3982,6 +3982,8 @@
       "needAttention_other": "{{count}} need attention",
       "resumed_one": "{{count}} resumed",
       "resumed_other": "{{count}} resumed",
+      "serversBehind_one": "{{count}} server behind",
+      "serversBehind_other": "{{count}} servers behind",
       "toCheck_one": "{{count}} to check",
       "toCheck_other": "{{count}} to check",
       "updatesCount_one": "{{count}} update",
