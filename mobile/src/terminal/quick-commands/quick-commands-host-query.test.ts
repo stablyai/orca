@@ -15,7 +15,14 @@ import {
 function upsert(id: string, command: string) {
   return {
     type: 'upsert' as const,
-    command: { id, label: id, action: 'terminal-command' as const, command, appendEnter: true }
+    command: {
+      id,
+      label: id,
+      action: 'terminal-command' as const,
+      command,
+      appendEnter: true,
+      scope: { type: 'global' as const }
+    }
   }
 }
 
@@ -63,6 +70,70 @@ it('a save through a new workspace route waits for the saves queued on the route
   const prompt = desktop.stored().find((command) => command.id === 'qc-prompt')
   expect(prompt && 'command' in prompt ? prompt.command : null).toBe('newer edit')
 })
+
+// Each route's save is held, then refused or stored as `outcomes` says, in send order.
+function desktopSettlingSaves(outcomes: readonly boolean[]) {
+  let stored: TerminalQuickCommand[] = []
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let saves = 0
+  const route = (): RpcClient => ({
+    ...createFakeRpcClient(),
+    sendRequest: async (_method, params) => {
+      const { mutation } = TerminalQuickCommandsUpdate.parse(params)
+      const ok = outcomes[saves]
+      saves += 1
+      await held
+      if (!ok) {
+        return {
+          id: `rpc-${saves}`,
+          ok: false,
+          error: { code: 'invalid_argument', message: 'Refused' },
+          _meta: { runtimeId: 'runtime-1' }
+        }
+      }
+      stored = applyTerminalQuickCommandMutation(stored, mutation)
+      return {
+        id: `rpc-${saves}`,
+        ok: true,
+        result: { terminalQuickCommands: stored },
+        _meta: { runtimeId: 'runtime-1' }
+      }
+    }
+  })
+  return { local: route(), server: route(), release, stored: () => stored }
+}
+
+it.each([
+  [true, true],
+  [true, false],
+  [false, true],
+  [false, false]
+])(
+  'saves split across a route change settle on the desktop list (first ok: %s, second ok: %s)',
+  async (...outcomes) => {
+    const queryClient = new QueryClient()
+    const key = quickCommandsQueryKey('host-1')
+    queryClient.setQueryData(key, [])
+    const desktop = desktopSettlingSaves(outcomes)
+    const saved = Promise.all([
+      saveQuickCommandMutation(
+        queryClient,
+        { hostId: 'host-1', client: desktop.local },
+        upsert('qc-a', 'pnpm a')
+      ),
+      saveQuickCommandMutation(
+        queryClient,
+        { hostId: 'host-1', client: desktop.server },
+        upsert('qc-b', 'pnpm b')
+      )
+    ])
+    desktop.release()
+    await saved
+
+    expect(queryClient.getQueryData(key)).toEqual(desktop.stored())
+  }
+)
 
 it('a refused setups read drops the project links an earlier answer gave', async () => {
   const refusing: RpcClient = {

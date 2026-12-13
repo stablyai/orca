@@ -10,7 +10,6 @@ import {
 import { defineHostQuery } from '../../query/host-query'
 import { markHostQueryStale } from '../../query/host-event-router'
 import { hostQueryKey, type HostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
-import { readViewBase } from '../../query/host-read-client'
 import { settingsSignal } from '../../query/settings-query-signal'
 import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -33,17 +32,15 @@ export function quickCommandsQueryKey(hostId: string): HostQueryKey {
 
 type PendingWrite = { id: number; mutation: TerminalQuickCommandMutation }
 
-// One per cache, host and client: each saved reply bumps `settled` so an older read can't replace it.
-type WriteLane = {
-  client: RpcClient
+// One per cache and host, whichever workspace route a save takes, since every route reaches the same desktop.
+// `confirmed` holds only host replies, and each saved reply bumps `settled` so an older read can't replace it.
+type HostWrites = {
   confirmed: TerminalQuickCommand[]
   pending: PendingWrite[]
   nextId: number
   settled: number
+  queue: Promise<void>
 }
-
-// The queue outlives the lane: a save through a new workspace route still reaches the desktop after older ones.
-type HostWrites = { lane: WriteLane | undefined; queue: Promise<void> }
 
 const hostWrites = new WeakMap<QueryClient, Map<string, HostWrites>>()
 
@@ -55,26 +52,18 @@ function writesOf(queryClient: QueryClient, hostId: string): HostWrites {
   }
   let writes = hosts.get(hostId)
   if (!writes) {
-    writes = { lane: undefined, queue: Promise.resolve() }
+    writes = { confirmed: [], pending: [], nextId: 0, settled: 0, queue: Promise.resolve() }
     hosts.set(hostId, writes)
   }
   return writes
 }
 
-// A replaced client's saves no longer speak for the list, so its lane is dropped; they still send first.
-function laneForClient(writes: HostWrites, client: RpcClient): WriteLane | undefined {
-  if (writes.lane && writes.lane.client !== readViewBase(client)) {
-    writes.lane = undefined
-  }
-  return writes.lane
-}
-
 const LOAD_CUTOVER_MAX_RETRIES = 5
 
-function withPending(lane: WriteLane): TerminalQuickCommand[] {
-  return lane.pending.reduce(
+function withPending(writes: HostWrites): TerminalQuickCommand[] {
+  return writes.pending.reduce(
     (current, write) => applyTerminalQuickCommandMutation(current, write.mutation),
-    lane.confirmed
+    writes.confirmed
   )
 }
 
@@ -132,24 +121,17 @@ export const quickCommandsQuery = defineHostQuery<
   signal: settingsSignal(['terminalQuickCommands']),
   fetch: async (client, _target, _input, _previous, { hostId, queryClient }) => {
     const writes = queryClient && writesOf(queryClient, hostId)
-    const lane = writes && laneForClient(writes, client)
     await writes?.queue
-    const settledBefore = lane?.settled ?? 0
+    const settledBefore = writes?.settled
     const response = await requestWithCutoverRetry(() => quickCommandsRead.request(client))
     const commands = parseQuickCommands(response, quickCommandsRead)
-    const current = writes?.lane
-    if (!current) {
+    if (!writes) {
       return commands
     }
-    // A newer client's lane outranks a read sent on the client it replaced.
-    if (current.client !== readViewBase(client)) {
-      return withPending(current)
+    if (writes.settled === settledBefore) {
+      writes.confirmed = commands
     }
-    const settledSinceRead = current === lane ? current.settled - settledBefore : current.settled
-    if (settledSinceRead === 0) {
-      current.confirmed = commands
-    }
-    return withPending(current)
+    return withPending(writes)
   }
 })
 
@@ -210,34 +192,30 @@ export async function saveQuickCommandMutation(
     return null
   }
   const writes = writesOf(queryClient, hostId)
-  let lane = laneForClient(writes, client)
-  if (!lane) {
-    lane = { client: readViewBase(client), confirmed: shown, pending: [], nextId: 0, settled: 0 }
-    writes.lane = lane
+  // With nothing pending the list shows only host data; with saves out, `shown` holds their optimistic edits.
+  if (writes.pending.length === 0) {
+    writes.confirmed = shown
   }
-  const owned = lane
-  const write: PendingWrite = { id: (owned.nextId += 1), mutation }
-  owned.pending.push(write)
-  showOnEntry(queryClient, entry, applyTerminalQuickCommandMutation(shown, mutation))
+  const write: PendingWrite = { id: (writes.nextId += 1), mutation }
+  writes.pending.push(write)
+  showOnEntry(queryClient, entry, withPending(writes))
 
   const send = async (): Promise<QuickCommandSaveOutcome> => {
     let outcome: Omit<QuickCommandSaveOutcome, 'superseded'>
     try {
-      owned.confirmed = parseQuickCommands(
+      writes.confirmed = parseQuickCommands(
         await quickCommandsWrite.request(client, { mutation }),
         quickCommandsWrite
       )
-      owned.settled += 1
+      writes.settled += 1
       outcome = { ok: true }
     } catch (error) {
       // Nothing new from the host, so a read already out still holds the freshest list.
       outcome = { ok: false, message: quickCommandsErrorText(error) }
     }
-    owned.pending = owned.pending.filter((pending) => pending.id !== write.id)
-    if (writes.lane === owned) {
-      showOnEntry(queryClient, entry, withPending(owned))
-    }
-    return { ...outcome, superseded: owned.pending.some((pending) => pending.id > write.id) }
+    writes.pending = writes.pending.filter((pending) => pending.id !== write.id)
+    showOnEntry(queryClient, entry, withPending(writes))
+    return { ...outcome, superseded: writes.pending.some((pending) => pending.id > write.id) }
   }
   const request = writes.queue.then(send, send)
   writes.queue = request.then(

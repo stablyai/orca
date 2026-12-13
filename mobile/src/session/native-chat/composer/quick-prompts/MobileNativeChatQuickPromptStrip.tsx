@@ -56,11 +56,13 @@ export function MobileNativeChatQuickPromptStrip({
     enabled: supported
   })
   // Kept after closing so the sheet keeps its text while it slides away.
-  const [preview, setPreview] = useState<QuickPromptChip | null>(null)
+  const [preview, setPreview] = useState<{ chip: QuickPromptChip; scope: string | null } | null>(
+    null
+  )
   const [previewOpen, setPreviewOpen] = useState(false)
-  // Hidden with the composer or offline; that ends the preview too, so Insert never writes out of sight.
+  // Hiding the composer, going offline or switching chats ends the preview: Insert writes only where it opened.
   const shown = useContext(QuickPromptsShownContext)
-  const canInsert = shown && supported && scope !== null
+  const canInsert = shown && supported && scope !== null && preview?.scope === scope
   if (previewOpen && !canInsert) {
     setPreviewOpen(false)
   }
@@ -68,14 +70,14 @@ export function MobileNativeChatQuickPromptStrip({
     return null
   }
   const openPreview = (chip: QuickPromptChip) => {
-    setPreview(chip)
+    setPreview({ chip, scope })
     setPreviewOpen(true)
   }
   const namesSave = ready && chips.length === 0
   const lastChipLabel = namesSave
     ? t('components.native-chat.quickPrompts.savePrompt', 'Save prompt')
     : t('components.native-chat.quickPrompts.openQuickCommands', 'Open Quick Commands')
-  const editing = preview ? commands.find((command) => command.id === preview.id) : undefined
+  const editing = preview ? commands.find((command) => command.id === preview.chip.id) : undefined
   return (
     <View ref={keepsFocus} testID="native-chat-quick-prompts">
       <ScrollView
@@ -156,7 +158,7 @@ export function MobileNativeChatQuickPromptStrip({
       <ActionSheetModal
         visible={previewOpen}
         centeredTitle
-        title={preview?.label}
+        title={preview?.chip.label}
         actions={[
           {
             id: 'insert',
@@ -164,7 +166,7 @@ export function MobileNativeChatQuickPromptStrip({
             icon: TextCursorInput,
             onPress: () => {
               if (preview && canInsert) {
-                void insert(preview.prompt)
+                void insert(preview.chip.prompt)
               }
             }
           },
@@ -185,7 +187,7 @@ export function MobileNativeChatQuickPromptStrip({
       >
         <View style={styles.promptBox}>
           <Text style={styles.promptText} selectable>
-            {preview?.prompt}
+            {preview?.chip.prompt}
           </Text>
         </View>
       </ActionSheetModal>
