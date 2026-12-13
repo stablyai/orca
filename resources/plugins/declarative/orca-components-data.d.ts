@@ -30,7 +30,9 @@ declare module 'orca' {
    */
   export type TableProps = Leaf & {
     label: string
+    /** At most 32 columns. */
     columns: readonly TableColumn[]
+    /** At most 5,000 rows per render; paginate or filter larger data sets. */
     rows: readonly TableRow[]
     sort?: TableSort
     selectionMode?: 'none' | 'single' | 'multiple'
@@ -59,6 +61,10 @@ declare module 'orca' {
   /** Arrow keys move, expand and collapse; Enter calls `onAction`. Keys are unique across levels. */
   export type TreeProps = Leaf & {
     label: string
+    /**
+     * At most 2,000 items across all levels, nested at most 16 levels deep (roots are level 1).
+     * Collapsed children still count; use `hasChildren` and `onToggle` to load children on demand.
+     */
     items: readonly TreeItem[]
     selected?: string
     defaultSelected?: string
