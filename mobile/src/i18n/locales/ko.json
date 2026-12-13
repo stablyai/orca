@@ -1741,7 +1741,7 @@
       "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "미전송 메모 {{count}}개",
       "unsentNotes_other": "미전송 메모 {{count}}개",
-      "mergeRequest": "병합 요청"
+      "mergeRequest": "MR"
     },
     "diffReviewFileSummary": {
       "changed": "변경됨",
@@ -1894,8 +1894,8 @@
       "notPermitted": "GitHub 계정이 연결되지 않아 접근이 허용되지 않습니다.",
       "retryLoading": "PR 로드 다시 시도",
       "notPermittedGitLab": "권한 없음 — GitLab 계정이 연결되어 있지 않습니다.",
-      "loadingMr": "병합 요청 불러오는 중…",
-      "retryLoadingMr": "병합 요청 다시 불러오기"
+      "loadingMr": "MR 불러오는 중…",
+      "retryLoadingMr": "MR 다시 불러오기"
     },
     "protocolBlockScreen": {
       "backToHosts": "호스트로 돌아가기",
@@ -3270,10 +3270,10 @@
       "reopenConfirmMessage": "#{{number}}을(를) 다시 엽니다.",
       "reopenConfirmTitle": "PR을 다시 여시겠습니까?",
       "unlinkButton": "연결 해제",
-      "mergeMrConfirmTitle": "병합 요청을 병합할까요?",
-      "closeMrConfirmTitle": "병합 요청을 닫을까요?",
+      "mergeMrConfirmTitle": "MR을 병합할까요?",
+      "closeMrConfirmTitle": "MR을 닫을까요?",
       "closeMrConfirmMessage": "!{{number}}이(가) 병합되지 않고 닫힙니다.",
-      "reopenMrConfirmTitle": "병합 요청을 다시 열까요?",
+      "reopenMrConfirmTitle": "MR을 다시 열까요?",
       "reopenMrConfirmMessage": "!{{number}}이(가) 다시 열립니다."
     },
     "prActionsState": {
@@ -3368,7 +3368,7 @@
       "branchNotLinkedMr": "{{branch}} 브랜치가 열린 MR에 연결되어 있지 않습니다.",
       "currentBranchNotLinkedMr": "현재 브랜치가 열린 MR에 연결되어 있지 않습니다.",
       "linkedMrUnavailable": "연결된 MR !{{number}}을(를) 사용할 수 없음",
-      "linkExistingMergeRequest": "병합 요청 연결"
+      "linkExistingMergeRequest": "MR 연결"
     },
     "prViewPanel": {
       "branchUnavailable": "현재 브랜치를 확인할 수 없습니다.",
@@ -3412,10 +3412,10 @@
       "edit": "편집",
       "showLess": "접기",
       "showMore": "더 보기",
-      "moreActionsMr": "병합 요청 추가 작업",
-      "unlinkMrConfirmTitle": "병합 요청 연결을 해제할까요?",
+      "moreActionsMr": "MR 추가 작업",
+      "unlinkMrConfirmTitle": "MR 연결을 해제할까요?",
       "unlinkMrConfirmMessage": "!{{number}}은(는) GitLab에 열린 상태로 유지되며 이 워크스페이스에서는 추적을 중지합니다.",
-      "createMergeRequest": "병합 요청 만들기"
+      "createMergeRequest": "MR 만들기"
     },
     "menu": {
       "refresh": "새로고침",
@@ -3428,8 +3428,8 @@
       "unlink": "워크스페이스에서 연결 해제",
       "close": "PR 닫기",
       "openOnGitLab": "GitLab에서 열기",
-      "closeMr": "병합 요청 닫기",
-      "reopenMr": "병합 요청 다시 열기"
+      "closeMr": "MR 닫기",
+      "reopenMr": "MR 다시 열기"
     },
     "mergeSheet": {
       "squashDetail": "{{base}}에 커밋 하나로 합침",
@@ -3522,7 +3522,7 @@
       "commitsReady_one": "{{branch}}의 커밋 {{count}}개를 {{base}}에 반영할 준비가 되었습니다.",
       "commitsReady_other": "{{branch}}의 커밋 {{count}}개를 {{base}}에 반영할 준비가 되었습니다.",
       "title": "아직 PR이 없습니다",
-      "titleMr": "아직 병합 요청 없음"
+      "titleMr": "아직 MR 없음"
     },
     "gates": {
       "checksUnavailable": "체크를 사용할 수 없음",
@@ -3565,19 +3565,19 @@
       "cancelled": "취소됨"
     },
     "gitlabMergeState": {
-      "mergedHint": "이 병합 요청은 이미 병합되었습니다",
-      "closedHint": "이 병합 요청은 닫혔습니다",
-      "draftHint": "이 병합 요청은 아직 초안 상태입니다",
+      "mergedHint": "이 MR은 이미 병합되었습니다",
+      "closedHint": "이 MR은 닫혔습니다",
+      "draftHint": "이 MR은 아직 초안 상태입니다",
       "conflictsHint": "GitLab에서 병합 충돌이 보고되었습니다",
       "approvalRequiredHint": "이 MR을 병합하려면 GitLab 승인이 필요합니다",
-      "changesRequestedHint": "검토자가 이 병합 요청에 변경 사항을 요청했습니다",
+      "changesRequestedHint": "리뷰어가 이 MR에 변경 사항을 요청했습니다",
       "unresolvedThreadsLabel": "미해결 스레드",
       "unresolvedThreadsHint": "병합하기 전에 미해결 토론을 모두 해결해야 합니다",
       "checksMustPassLabel": "체크 통과 필요",
       "checksMustPassHint": "이 MR을 병합하려면 파이프라인이 성공해야 합니다",
       "checksRunningHint": "파이프라인이 아직 실행 중입니다",
-      "checkingHint": "GitLab이 아직 이 병합 요청 상태를 계산 중입니다",
-      "blockedHint": "GitLab에서 이 병합 요청이 차단됨으로 보고되었습니다",
+      "checkingHint": "GitLab이 아직 이 MR 상태를 계산 중입니다",
+      "blockedHint": "GitLab에서 이 MR이 차단됨으로 보고되었습니다",
       "unreportedHint": "GitLab이 최종 병합 상태를 아직 보고하지 않았습니다",
       "mergeableChecksFailedHint": "GitLab에서는 이 MR을 병합할 수 있다고 표시하지만 일부 파이프라인 작업이 실패했습니다",
       "mergeableChecksPendingHint": "GitLab에서는 이 MR을 병합할 수 있다고 표시하지만 파이프라인이 아직 대기 중입니다",
@@ -3585,18 +3585,18 @@
       "mergeConfirmMessage": "!{{number}}을(를) 기준 브랜치에 병합합니다."
     },
     "gitlabActions": {
-      "reviewerIdMissing": "GitLab 검토자 사용자 ID를 확인할 수 없습니다.",
-      "autoMergeUnsupported": "GitLab 병합 요청에서는 자동 병합을 사용할 수 없습니다.",
-      "markDraftUnsupported": "GitLab 병합 요청에서는 초안 표시가 지원되지 않습니다.",
+      "reviewerIdMissing": "GitLab 리뷰어 사용자 ID를 확인할 수 없습니다.",
+      "autoMergeUnsupported": "GitLab MR에서는 자동 병합을 사용할 수 없습니다.",
+      "markDraftUnsupported": "GitLab MR에서는 초안 표시가 지원되지 않습니다.",
       "noRetryableJobs": "다시 시도할 수 있는 실패한 GitLab 작업이 없습니다.",
-      "commentActionUnsupported": "이 댓글 작업은 GitLab 병합 요청에서 지원되지 않습니다."
+      "commentActionUnsupported": "이 댓글 작업은 GitLab MR에서 지원되지 않습니다."
     },
     "linkMrForm": {
-      "title": "기존 병합 요청 연결",
+      "title": "기존 MR 연결",
       "referencePlaceholder": "!123 또는 https://gitlab.com/group/project/-/merge_requests/123",
       "referenceLabel": "MR 번호 또는 GitLab URL",
       "linkNumber": "!{{number}} 연결",
-      "linkButton": "병합 요청 연결"
+      "linkButton": "MR 연결"
     }
   },
   "session": {
@@ -4009,7 +4009,7 @@
     "prActionsEngine": {
       "mergeFailed": "PR을 병합하지 못했습니다.",
       "refreshFailed": "PR을 새로고침하지 못했습니다.",
-      "refreshFailedMr": "병합 요청을 새로고침하지 못했습니다."
+      "refreshFailedMr": "MR을 새로고침하지 못했습니다."
     },
     "prAiTriageLaunch": {
       "agentStarted": "에이전트 시작됨",
@@ -5061,7 +5061,7 @@
       "mrCopy": {
         "reviewLabel": "MR",
         "shortLabel": "MR",
-        "titleLabel": "머지 리퀘스트"
+        "titleLabel": "MR"
       },
       "prCopy": {
         "reviewLabel": "PR",
@@ -5107,7 +5107,7 @@
     "hubTab": {
       "changes": "변경 사항",
       "pullRequest": "PR",
-      "mergeRequest": "병합 요청"
+      "mergeRequest": "MR"
     },
     "loaders": {
       "loadFailed": "소스 제어를 로드할 수 없습니다.",
@@ -5445,9 +5445,9 @@
       "confirmGitHubMerge": "PR #{{number}}을(를) 병합하시겠습니까?",
       "confirmGitHubSquash": "PR #{{number}}의 커밋을 합쳐서 병합하시겠습니까?",
       "confirmGitHubRebase": "PR #{{number}}을(를) 리베이스한 후 병합하시겠습니까?",
-      "confirmGitLabMerge": "병합 요청 #{{number}}을(를) 병합하시겠습니까?",
-      "confirmGitLabSquash": "병합 요청 #{{number}}의 커밋을 합쳐서 병합하시겠습니까?",
-      "confirmGitLabRebase": "병합 요청 #{{number}}을(를) 리베이스한 후 병합하시겠습니까?"
+      "confirmGitLabMerge": "MR #{{number}}을(를) 병합하시겠습니까?",
+      "confirmGitLabSquash": "MR #{{number}}의 커밋을 합쳐서 병합하시겠습니까?",
+      "confirmGitLabRebase": "MR #{{number}}을(를) 리베이스한 후 병합하시겠습니까?"
     },
     "pagination": {
       "pageUnreachable": "{{page}}페이지는 GitHub 검색에서 반환할 수 있는 범위를 벗어났습니다.",
@@ -5683,7 +5683,7 @@
       "mergeMethodTitle": "병합 방식",
       "mergePullRequestTitle": "PR 병합",
       "mergeRequestMergeMessage": "이 MR의 병합 방식을 선택하세요.",
-      "mergeRequestTitle": "머지 리퀘스트",
+      "mergeRequestTitle": "MR 병합",
       "pullRequestMergeMessage": "이 PR의 병합 방식을 선택하세요.",
       "retryLoadingIssues": "{{source}}에서 이슈 로드 다시 시도",
       "retrying": "다시 시도 중…",
@@ -6084,10 +6084,10 @@
       "reopenPullRequestTitle": "PR 다시 열기",
       "reopenPrConfirm": "PR #{{number}}을(를) 다시 열까요?",
       "reopenPrLabel": "PR 다시 열기",
-      "closeMergeRequestTitle": "머지 리퀘스트 닫기",
+      "closeMergeRequestTitle": "MR 닫기",
       "closeMrConfirm": "MR #{{number}}을(를) 닫을까요?",
       "closeMrLabel": "MR 닫기",
-      "reopenMergeRequestTitle": "머지 리퀘스트 다시 열기",
+      "reopenMergeRequestTitle": "MR 다시 열기",
       "reopenMrConfirm": "MR #{{number}}을(를) 다시 열까요?",
       "reopenMrLabel": "MR 다시 열기",
       "closeIssueTitle": "이슈 닫기",
@@ -9091,7 +9091,7 @@
         "supabase": "데이터베이스 조회 및 프로젝트 관리",
         "neon": "SQL 실행 및 Postgres 브랜치 관리",
         "netlify": "사이트 배포 및 빌드 확인",
-        "gitlab": "이슈와 병합 요청 읽기 및 업데이트",
+        "gitlab": "이슈와 MR 읽기 및 업데이트",
         "context7": "코드 라이브러리의 최신 문서와 예제",
         "atlassian": "Jira 이슈와 Confluence 페이지",
         "notion": "페이지 검색, 읽기, 편집",
