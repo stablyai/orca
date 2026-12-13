@@ -29,8 +29,7 @@ const PKG_OLD = 'OpenAI.Codex_26.1201.5187.0_x64__2p2nqsd0c76g0'
 const tempDirs: string[] = []
 const makeTemp = () => {
   const dir = mkdtempSync(join(tmpdir(), 'orca-codex-app-'))
-  tempDirs.push(dir)
-  return dir
+  return (tempDirs.push(dir), dir)
 }
 const writeExe = (p: string) => {
   mkdirSync(dirname(p), { recursive: true })
@@ -119,16 +118,13 @@ describe('desktop-app Codex discovery', () => {
         ? { code: 0, stdout: `HKEY_CURRENT_USER\\...\\Families\\${FAMILY}\\${PKG_NEW}\r\n` }
         : { code: 1, stdout: '' }
     }
-    const absent = await readWindowsCodexAppBinDirectoriesAsync(home, {
-      env,
-      registryReader: { readHkcuKey: () => null },
-      regQuery
-    })
-    expect(absent).toEqual([])
+    const read = (extra: Parameters<typeof readWindowsCodexAppBinDirectoriesAsync>[1]) =>
+      readWindowsCodexAppBinDirectoriesAsync(home, { env, regQuery, ...extra })
+    expect(await read({ registryReader: { readHkcuKey: () => null } })).toEqual([])
     expect(regCalls).toBe(0)
 
     const customRoot = `D:\\StoreApps\\WindowsApps\\${PKG_NEW}`
-    const reader = {
+    const registryReader = {
       readHkcuKey: (k: string) =>
         k.endsWith(`Families\\${FAMILY}`)
           ? {}
@@ -136,13 +132,7 @@ describe('desktop-app Codex discovery', () => {
             ? { PackageRootFolder: { value: customRoot } }
             : null
     }
-    const fromReg = await readWindowsCodexAppBinDirectoriesAsync(home, {
-      env,
-      arch: 'x64',
-      registryReader: reader,
-      regQuery
-    })
-    expect(fromReg).toEqual([
+    expect(await read({ arch: 'x64', registryReader })).toEqual([
       `${customRoot}\\app\\resources`,
       `${customRoot}\\app\\resources\\codex-cli\\bin`
     ])
@@ -155,13 +145,9 @@ describe('desktop-app Codex discovery', () => {
         join(emptyPkg, 'app/ChatGPT.exe'),
         join(home, 'Local/Microsoft/WindowsApps/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/ChatGPT.exe')
       )
-      const fallback = await readWindowsCodexAppBinDirectoriesAsync(home, {
-        env,
-        arch: 'x64',
-        registryReader: null,
-        regQuery
-      })
-      expect(fallback).toContain(join(home, 'PF/WindowsApps', PKG_NEW, 'app/resources'))
+      expect(await read({ arch: 'x64', registryReader: null })).toContain(
+        join(home, 'PF/WindowsApps', PKG_NEW, 'app/resources')
+      )
 
       const pkgRoot = join(home, 'WindowsApps', PKG_NEW)
       writeExe(join(pkgRoot, 'app/Codex.exe'))
@@ -171,9 +157,7 @@ describe('desktop-app Codex discovery', () => {
         join(home, 'Local/Microsoft/WindowsApps', FAMILY, 'Codex.exe')
       )
       const before = regCalls
-      expect(
-        await readWindowsCodexAppBinDirectoriesAsync(home, { env, registryReader: null, regQuery })
-      ).toEqual([join(pkgRoot, 'app/resources')])
+      expect(await read({ registryReader: null })).toEqual([join(pkgRoot, 'app/resources')])
       expect(regCalls).toBe(before)
     }
   })

@@ -39,18 +39,14 @@ async function isRunnableBinary(
   }
 }
 
-const foundBinDirCache = createBoundedAsyncCache<{ platform: NodeJS.Platform; dir: string | null }>(
-  ({ platform, dir }) =>
-    dir === null ||
-    isRunnableBinary(
-      platform,
-      joinPackageSubpath(dir, platform === 'win32' ? 'codex.exe' : 'codex')
-    )
+const foundBinCache = createBoundedAsyncCache<string | null>(
+  (exePath) =>
+    exePath === null || isRunnableBinary(exePath.endsWith('.exe') ? 'win32' : 'darwin', exePath)
 )
 
 export function resetCodexAppDiscoveryCachesForTests(): void {
   clearWindowsCodexAppDirCache()
-  foundBinDirCache.clear()
+  foundBinCache.clear()
 }
 
 const macosAppDirs = (homePath: string): string[] => {
@@ -146,29 +142,27 @@ export async function findCodexAppBinDirectory(
   }
   options.signal?.throwIfAborted()
   const exe = platform === 'win32' ? 'codex.exe' : 'codex'
-  const probe = async (
-    signal?: AbortSignal
-  ): Promise<{ platform: NodeJS.Platform; dir: string | null }> => {
+  const probe = async (signal?: AbortSignal): Promise<string | null> => {
     for (const dir of await readCodexAppBinDirectoriesAsync(platform, homePath, {
       ...options,
       signal
     })) {
-      if (await isRunnableBinary(platform, joinPackageSubpath(dir, exe), signal)) {
-        return { platform, dir }
+      const candidate = joinPackageSubpath(dir, exe)
+      if (await isRunnableBinary(platform, candidate, signal)) {
+        return candidate
       }
     }
-    return { platform, dir: null }
+    return null
   }
   const useCache =
     !options.regQuery && options.registryReader === undefined && !options.env && !options.arch
-  return useCache
-    ? (
-        await foundBinDirCache.getOrLoad(
-          `${platform}\0${homePath}`,
-          () => probe(),
-          options.signal,
-          options.now
-        )
-      ).dir
-    : (await probe(options.signal)).dir
+  const found = useCache
+    ? await foundBinCache.getOrLoad(
+        `${platform}\0${homePath}`,
+        () => probe(),
+        options.signal,
+        options.now
+      )
+    : await probe(options.signal)
+  return found ? (platform === 'win32' ? win32 : posix).dirname(found) : null
 }

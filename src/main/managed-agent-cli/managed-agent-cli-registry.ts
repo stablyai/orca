@@ -162,17 +162,18 @@ export async function appendAgentFallbackDirsToChildPath(
   options: { includeCodexAppFallback?: boolean } = {}
 ): Promise<void> {
   delete env.ORCA_MANAGED_AGENT_PATH
-  // Opening a terminal isn't use of an agent, so this reads the folders without the use hook.
+  let codexAppBin: string | null = null
+  if (options.includeCodexAppFallback !== false && !installedFolders.has('codex')) {
+    const homePath = platform === 'win32' ? (env.USERPROFILE ?? env.HOME) : env.HOME
+    codexAppBin = await findCodexAppBinDirectory(platform, homePath).catch(() => null)
+  }
+  // Recollect after discovery so a managed Codex install that finished mid-await still takes precedence.
   const folders = MANAGED_AGENT_CLI_IDS.flatMap((agent) => {
     const folder = installedFolders.get(agent)
     return folder ? [dirname(MANAGED_AGENT_CLIS[agent].executable(folder))] : []
   })
-  if (options.includeCodexAppFallback !== false && !installedFolders.has('codex')) {
-    const homePath = platform === 'win32' ? (env.USERPROFILE ?? env.HOME) : env.HOME
-    const codexAppBin = await findCodexAppBinDirectory(platform, homePath).catch(() => null)
-    if (codexAppBin) {
-      folders.push(codexAppBin)
-    }
+  if (codexAppBin && !installedFolders.has('codex')) {
+    folders.push(codexAppBin)
   }
   if (folders.length === 0) {
     return
