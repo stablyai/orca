@@ -48,10 +48,10 @@ function withQuotedLineSuffix(
 // .NET prints `Program.cs:line 12`, bash `a.sh: line 12`, Perl `a.pl line 12`, PHP `a.php on line 12`,
 // JSHint `a.js: line 12, col 5`; Maven's javac prints `Foo.java:[12,5]` and kotlinc `A.kt: (12, 5)`
 // (as VS Code reads); webpack `ERROR in ./a.js 12:5-9` and Rollup `src/a.js (12:5)` count the column from 0,
-// so webpack's is skipped and Rollup's is shifted. Groovy prints `script.groovy: 5: message` and fish
-// `x.fish (line 12): message`.
+// so webpack's is skipped and Rollup's is shifted. Groovy prints `script.groovy: 5: message`, fish
+// `x.fish (line 12): message` and MATLAB `File: a.m Line: 3 Column: 5`.
 const TOOL_LINE_SUFFIX_REGEX =
-  /(?:: ?| on | )line (\d+)(?:,? col(?:umn)? (\d+))?(?!\w)|:\[(\d+)(?:,(\d+))?\]|: \((\d+), (\d+)\)| (\d+):\d+(?=[-\s]|$)|: (\d+)(?=:\s)| \((\d+):(\d+)\)| \(line (\d+)\):/y
+  /(?:: ?| on | )line (\d+)(?:,? col(?:umn)? (\d+))?(?!\w)|:\[(\d+)(?:,(\d+))?\]|: \((\d+), (\d+)\)| (\d+):\d+(?=[-\s]|$)|: (\d+)(?=:\s)| \((\d+):(\d+)\)| \(line (\d+)\):| Line: (\d+) Column: (\d+)(?!\w)/y
 const LINE_WORD = ':line'
 
 function withToolLineSuffix(
@@ -66,8 +66,15 @@ function withToolLineSuffix(
   TOOL_LINE_SUFFIX_REGEX.lastIndex = link.endIndex - swallowed
   const match = TOOL_LINE_SUFFIX_REGEX.exec(lineText)
   const location = parseLineColumn(
-    match?.[1] ?? match?.[3] ?? match?.[5] ?? match?.[7] ?? match?.[8] ?? match?.[9] ?? match?.[11],
-    match?.[2] ?? match?.[4] ?? match?.[6] ?? oneBasedColumnDigits(match?.[10])
+    match?.[1] ??
+      match?.[3] ??
+      match?.[5] ??
+      match?.[7] ??
+      match?.[8] ??
+      match?.[9] ??
+      match?.[11] ??
+      match?.[12],
+    match?.[2] ?? match?.[4] ?? match?.[6] ?? match?.[13] ?? oneBasedColumnDigits(match?.[10])
   )
   return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
 }
@@ -149,9 +156,12 @@ function withMessageLocationSuffix(
   return location.line === null ? link : { ...link, ...location }
 }
 
-// Haxe prints `path:12: characters 5-10` (or `character 5`) and PowerShell `path:12 char:5`, both counted from 1;
-// the path scanner already read the line.
+// Haxe prints `path:12: characters 5-10` (or `character 5`) and PowerShell `path:12 char:5`; Agda prints
+// `path:12.5-10` or `path:12.5-13.2` (before 2.8, `path:12,5-10`). All count from 1; the path scanner already
+// read the line. Why Agda's only for Agda sources: elsewhere `a.ts:12,15` names two lines, not a column.
 const TRAILING_COLUMN_SUFFIX_REGEX = /(?:: characters? | char:)(\d+)(?!\w)/y
+const AGDA_COLUMN_SUFFIX_REGEX = /[.,](\d+)(?!\w)/y
+const AGDA_PATH_REGEX = /\.(?:agda|lagda(?:\.(?:md|tex|rst|org|tree|typ))?)$/
 
 function withTrailingColumnSuffix(
   link: ParsedTerminalFileLink,
@@ -160,8 +170,11 @@ function withTrailingColumnSuffix(
   if (link.line === null || link.column !== null) {
     return link
   }
-  TRAILING_COLUMN_SUFFIX_REGEX.lastIndex = link.endIndex
-  const column = Number(TRAILING_COLUMN_SUFFIX_REGEX.exec(lineText)?.[1])
+  const regex = AGDA_PATH_REGEX.test(link.pathText)
+    ? AGDA_COLUMN_SUFFIX_REGEX
+    : TRAILING_COLUMN_SUFFIX_REGEX
+  regex.lastIndex = link.endIndex
+  const column = Number(regex.exec(lineText)?.[1])
   return isPositiveSafeInteger(column) ? { ...link, column } : link
 }
 
