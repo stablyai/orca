@@ -112,22 +112,78 @@ describe('the notice of what an automatic move left on this computer', () => {
     expect(orchestrator.list()[0]?.notice).toBeUndefined()
   })
 
-  it('settles quietly when only conflicts are left, arming nothing and telling nothing', async () => {
+  const nothingNew = (left: WslMoveRefusedProject[]) =>
     vi.mocked(ports.preview).mockResolvedValue({
       outcome: 'refused',
       code: 'wsl_move_nothing_new',
-      refused: refused.slice(0, 1)
+      refused: left
     })
+  const liveTimers = () => ports.timers.filter((timer) => !timer.cancelled)
+
+  it('settles quietly when nothing it left is a path conflict', async () => {
+    nothingNew(refused.slice(2))
     await orchestrator.trigger('Ubuntu', 'connect')
     const [settled] = orchestrator.list()
     expect(settled).toMatchObject({ state: { kind: 'idle' }, attempts: 0 })
     expect(settled?.notice).toBeUndefined()
-    expect(settled?.toldOf).toBeUndefined()
-    expect(ports.timers.filter((timer) => !timer.cancelled)).toHaveLength(0)
-    // A day of nothing: no timer re-runs the preview.
+    expect(liveTimers()).toHaveLength(0)
+  })
+
+  it('tells once when only conflicts are left, arming nothing', async () => {
+    nothingNew(refused)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    const [told] = orchestrator.list()
+    expect(told).toMatchObject({
+      state: { kind: 'idle' },
+      attempts: 0,
+      notice: {
+        kind: 'left-behind',
+        skipped: [
+          { id: 'app', reason: 'host-path-conflict' },
+          { id: 'site-again', reason: 'move-path-duplicate' }
+        ]
+      },
+      toldSkipped: ['app', 'site-again']
+    })
+    expect(told?.toldOf).toBeUndefined()
+    expect(liveTimers()).toHaveLength(0)
+    await orchestrator.userAction('Ubuntu', 'notice-seen')
+    // Later wakes find the same list: nothing told again, and no timer re-runs the preview.
+    await orchestrator.trigger('Ubuntu', 'connect')
     await ports.advance(24 * 60 * 60_000)
-    expect(ports.preview).toHaveBeenCalledTimes(1)
-    expect(ports.start).not.toHaveBeenCalled()
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.notice).toBeUndefined()
+    expect(ports.preview).toHaveBeenCalledTimes(3)
+    expect(liveTimers()).toHaveLength(0)
+  })
+
+  it('tells again when the list changes', async () => {
+    nothingNew(refused.slice(0, 1))
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await orchestrator.userAction('Ubuntu', 'notice-seen')
+    nothingNew(refused)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.notice).toMatchObject({
+      kind: 'left-behind',
+      skipped: [{ id: 'app' }, { id: 'site-again' }]
+    })
+  })
+
+  it('does not tell what a moved notice already listed', async () => {
+    startReturns(movedLeaving(refused))
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await orchestrator.userAction('Ubuntu', 'notice-seen')
+    nothingNew(refused)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.notice).toBeUndefined()
+  })
+
+  it('does not tell what the user’s own move showed them', async () => {
+    nothingNew(refused)
+    await orchestrator.trigger('Ubuntu', 'user')
+    expect(orchestrator.list()[0]?.notice).toBeUndefined()
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.notice).toBeUndefined()
   })
 })
 
@@ -140,7 +196,7 @@ describe('a skipped list in the sidecar', () => {
     rmSync(userDataPath, { recursive: true, force: true })
   })
 
-  const roundTrip = (notice: unknown): WslMoveOrchestratorRecord['notice'] => {
+  const readBack = (notice: unknown, extra: object = {}): WslMoveOrchestratorRecord | undefined => {
     const store = createWslMoveOrchestratorStore(userDataPath, () => 42)
     store.load()
     const record = {
@@ -150,15 +206,22 @@ describe('a skipped list in the sidecar', () => {
       appVersion: '1.0.0',
       updatedAt: 0,
       answer: null,
-      notice
+      notice,
+      ...extra
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a notice another build wrote, read back through the schema.
     store.save(new Map([[wslMoveJournalKey('Ubuntu'), record as WslMoveOrchestratorRecord]]))
     const read = createWslMoveOrchestratorStore(userDataPath, () => 42).load()
-    return read.kind === 'readable'
-      ? read.records.get(wslMoveJournalKey('Ubuntu'))?.notice
-      : undefined
+    return read.kind === 'readable' ? read.records.get(wslMoveJournalKey('Ubuntu')) : undefined
   }
+  const roundTrip = (notice: unknown) => readBack(notice)?.notice
+
+  it('reads back which skipped list the user last saw', () => {
+    expect(readBack(undefined, { toldSkipped: ['app', 'site'] })?.toldSkipped).toEqual([
+      'app',
+      'site'
+    ])
+  })
 
   it('reads back what it saved', () => {
     const notice = {
@@ -166,6 +229,14 @@ describe('a skipped list in the sidecar', () => {
       migrationId: 'm1',
       skipped: [{ id: 'app', reason: 'host-path-conflict' }],
       skippedMore: 2
+    }
+    expect(roundTrip(notice)).toEqual(notice)
+  })
+
+  it('reads back a left-behind notice', () => {
+    const notice = {
+      kind: 'left-behind',
+      skipped: [{ id: 'app', reason: 'move-path-duplicate' }]
     }
     expect(roundTrip(notice)).toEqual(notice)
   })

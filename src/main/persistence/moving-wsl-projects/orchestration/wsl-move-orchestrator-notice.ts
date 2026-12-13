@@ -3,6 +3,7 @@
  * it stopped for good and needs them. Kept on the record apart from its state, until dismissed.
  */
 import type {
+  WslMoveNoticeSkipped,
   WslMoveOrchestratorNotice,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger,
@@ -25,7 +26,11 @@ export function withWslMoveOwnMoveNotice(
   if (context.trigger === 'user' || record.userAsked) {
     // The user's own move got through: what Orca's own moves could not do is moot.
     if (outcome.next === 'done' || outcome.next === 'waiting') {
-      return withoutWslMoveNeedsAttention(next)
+      return withoutWslMoveNeedsAttention(withSkippedSeen(next, outcome))
+    }
+    if (outcome.next === 'idle') {
+      // Their dialog listed what stays: Orca's own moves don't tell it again.
+      return withSkippedSeen(next, outcome)
     }
     // A forever-park the user's own move reached: their dialog said why, so it is marked told,
     // and the stored-park notice never later reads it as Orca's own.
@@ -46,9 +51,27 @@ export function withWslMoveNotice(
   if (!notice) {
     return record
   }
-  return notice.kind === 'needs-attention'
-    ? { ...record, notice, toldOf: notice.reason }
-    : { ...record, notice }
+  if (notice.kind === 'needs-attention') {
+    return { ...record, notice, toldOf: notice.reason }
+  }
+  return withSkippedSeen({ ...record, notice }, notice)
+}
+
+/** The sorted ids of a skipped list, as `toldSkipped` keeps them. */
+function skippedIds(skipped: readonly WslMoveNoticeSkipped[] | undefined): string[] {
+  return (skipped ?? []).map(({ id }) => id).sort()
+}
+
+/** `record` marking `skipped` as what the user last saw listed; none listed clears the mark. */
+function withSkippedSeen(
+  record: WslMoveOrchestratorRecord,
+  { skipped }: { skipped?: WslMoveNoticeSkipped[] }
+): WslMoveOrchestratorRecord {
+  if (skipped?.length) {
+    return { ...record, toldSkipped: skippedIds(skipped) }
+  }
+  const { toldSkipped: _cleared, ...rest } = record
+  return record.toldSkipped ? rest : record
 }
 
 /**
@@ -100,6 +123,13 @@ function earnedNotice(
       ...(skipped ? { skipped } : {}),
       ...(skippedMore ? { skippedMore } : {})
     }
+  }
+  if (outcome.next === 'idle') {
+    // Nothing it could move, only projects that stay: told once per list, never on each wake.
+    const { skipped, skippedMore } = outcome
+    return skipped && skippedIds(skipped).join('\n') !== (record.toldSkipped ?? []).join('\n')
+      ? { kind: 'left-behind', skipped, ...(skippedMore ? { skippedMore } : {}) }
+      : null
   }
   return wslMoveNeedsAttention(record, next)
 }

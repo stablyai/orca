@@ -122,6 +122,24 @@ describe('the notice for what Orca moved on its own', () => {
     )
   })
 
+  it('says which projects stay when nothing could move', async () => {
+    const show = await load()
+    show(
+      [
+        record('Ubuntu', {
+          kind: 'left-behind',
+          skipped: [{ id: 'app', reason: 'host-path-conflict' }]
+        })
+      ],
+      () => 'app'
+    )
+    const [title, options] = toast.mock.calls.at(-1) ?? []
+    expect(title).toBe('Some Ubuntu projects stay on this computer.')
+    expect(options.description).toBe(
+      '1 project stayed on this computer because its folder is already a project on the WSL host: app. Remove the copy you don’t need; to move this computer’s copy, use Move on the Ubuntu host in Settings.'
+    )
+  })
+
   it('says only what moved when nothing was left', async () => {
     const show = await load()
     show([record('Ubuntu', { kind: 'moved', migrationId: 'm1' })])

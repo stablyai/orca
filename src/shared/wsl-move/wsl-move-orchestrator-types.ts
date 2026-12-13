@@ -144,6 +144,11 @@ export type WslMoveOrchestratorRecord = {
    * load and not again after they dismiss it.
    */
   toldOf?: WslMoveOrchestratorParkReason
+  /**
+   * The skipped repos (ids, sorted, at most WSL_MOVE_NOTICE_SKIPPED_MAX) the user last saw listed,
+   * by a notice or their own move's dialog, so the same list is not told again on every wake.
+   */
+  toldSkipped?: string[]
 }
 
 export type WslMoveOrchestratorNotice =
@@ -162,6 +167,11 @@ export type WslMoveOrchestratorNotice =
     }
   /** It stopped for good and needs the user. */
   | { kind: 'needs-attention'; reason: WslMoveOrchestratorParkReason }
+  /**
+   * It found nothing it could move: every project left is a repo whose folder is already a project
+   * on the host, or another's of this distro. Same shape as a moved notice's `skipped`.
+   */
+  | { kind: 'left-behind'; skipped: WslMoveNoticeSkipped[]; skippedMore?: number }
 
 /** The most skipped repos a moved notice keeps; the rest are only counted. */
 export const WSL_MOVE_NOTICE_SKIPPED_MAX = 20
