@@ -1,3 +1,4 @@
+import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 // A bot record's Telegram links and the people each lets ask: the cap, and Reconnect's swap.
 import {
   BOT_MAX_CONNECTOR_WORKSPACES,
@@ -60,7 +61,7 @@ export function telegramLinkEdit(
   saved: Bot,
   link: BotTelegramLink,
   replace: string | undefined
-): Partial<Bot> | null {
+): BotHostUpdates | null {
   const kept = telegramLinksAfter(saved, link.telegramBotId, replace)
   if (!kept) {
     return null
@@ -100,7 +101,7 @@ export function telegramOwnerEdit(
   saved: Bot,
   telegramBotId: string,
   owner: Pick<BotTelegramLink, 'ownerName' | 'ownerUsername'> & { ownerUserId: string }
-): Partial<Bot> {
+): BotHostUpdates {
   const links = botTelegramBots(saved)
   if (!links.some((b) => b.telegramBotId === telegramBotId)) {
     return {}
@@ -121,7 +122,7 @@ export function telegramOwnerEdit(
 
 /** The saved record's edit for a removed link: it and its people go. A grant with no link id applies
  *  to no Telegram bot (the router's rule), so those go too. */
-export function telegramUnlinkEdit(saved: Bot, telegramBotId: string): Partial<Bot> {
+export function telegramUnlinkEdit(saved: Bot, telegramBotId: string): BotHostUpdates {
   return {
     telegramBots: botTelegramBots(saved).filter((b) => b.telegramBotId !== telegramBotId),
     members: saved.members.filter(

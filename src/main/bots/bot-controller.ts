@@ -7,7 +7,6 @@ import {
   persistBotStore,
   requireBotStore,
   type BotHomeFollowChanges,
-  type BotHomeSave,
   saveHomePermissionFollowed,
   requireStoredBot,
   saveBotHomeChange

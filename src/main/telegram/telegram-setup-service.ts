@@ -1,3 +1,4 @@
+import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 // Setup service for Telegram one-tap pairing, webhook guard, privacy check, candidate people & disconnect.
 import type { Bot } from '../../shared/bot-types'
 import {
@@ -32,7 +33,10 @@ type ActivePairing = {
   inFlightPoll?: Promise<ConnectorTelegramPairingPollResult>
 }
 
-export type UpdateBotFn = (botId: string, updater: (saved: Bot) => Partial<Bot>) => Promise<unknown>
+export type UpdateBotFn = (
+  botId: string,
+  updater: (saved: Bot) => BotHostUpdates
+) => Promise<unknown>
 const activePairings = new Map<string, ActivePairing>()
 
 export function clearActiveTelegramPairings(): void {

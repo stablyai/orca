@@ -151,7 +151,9 @@ export function itemMarksChange(
   bot: Bot,
   marks: Record<string, BotItemActivityMark>,
   clearTo: number
-): Partial<Bot> | null {
+): Partial<
+  Pick<Bot, 'itemActivityMarksBy' | 'itemActivityMarks' | 'itemsClearedBy' | 'itemsCleared'>
+> | null {
   const cleared = itemsClearedOf(context, bot)
   if (sameBotItemActivityMarks(itemMarksOf(context, bot), marks) && clearTo <= cleared) {
     return null
