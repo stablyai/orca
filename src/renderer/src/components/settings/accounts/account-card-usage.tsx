@@ -5,7 +5,10 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import {
+  getProviderDisplayName,
+  getUsageWindowSections
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStore } from '../../../store/index'
 import {
@@ -17,6 +20,7 @@ import {
 import { CodexResetActionButton } from '../../status-bar/accounts/CodexResetCredits'
 import { canOfferReset, needsUsageRefresh } from '../../status-bar/usage/usage-row-actions'
 import {
+  getTopScopedSection,
   getUsageHeadlineSection,
   shortUsageLabel,
   type UsageSection,
@@ -162,13 +166,17 @@ export function AccountUsageSummary({
       </span>
     )
   }
+  // Antigravity shows its Gemini pool and its Claude/GPT pool, as Claude and Codex show two windows.
+  const scoped = limits.provider === 'antigravity' ? getTopScopedSection(limits, t) : null
   const windows =
-    limits.weekly && limits.session
+    limits.weekly && limits.session && limits.provider !== 'antigravity'
       ? [
           { window: limits.weekly, label: '' },
           { window: limits.session, label: '' }
         ]
-      : [headline]
+      : scoped
+        ? [headline, scoped]
+        : [headline]
   return (
     <span
       className={cn(
@@ -178,7 +186,9 @@ export function AccountUsageSummary({
     >
       {windows.map((section) => (
         <AccountLimit
-          key={section.window === limits.weekly ? 'weekly' : 'primary'}
+          key={
+            section === scoped ? 'scoped' : section.window === limits.weekly ? 'weekly' : 'primary'
+          }
           limits={limits}
           section={section}
           display={display}
@@ -209,7 +219,7 @@ function AccountLimit({
     limits.status === 'error' || !Number.isFinite(usedPercent) || (elapsed && usedPercent > 0)
   const tone = getUsageHealthTone(usedPercent)
   const period =
-    section.window === limits.weekly
+    section.window === limits.weekly && limits.provider !== 'antigravity'
       ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
       : shortUsageLabel(limits, section, false, t)
   return (
@@ -254,7 +264,7 @@ export function AccountCardUsage({
   reset,
   t = translate
 }: {
-  provider: 'claude' | 'codex'
+  provider: 'claude' | 'codex' | 'antigravity'
   reading: ProviderRateLimits | null
   isRefreshing: boolean
   onRefresh?: () => void
@@ -310,7 +320,7 @@ export function AccountCardUsage({
   const refreshLabel = t(
     'auto.components.status.bar.UsageRosterPanel.refreshProvider',
     'Refresh {{provider}} usage',
-    { provider: provider === 'claude' ? 'Claude' : 'Codex' }
+    { provider: getProviderDisplayName(provider) }
   )
 
   return (
