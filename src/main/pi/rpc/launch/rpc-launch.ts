@@ -14,7 +14,7 @@ import type { AgentCliVersionCheck } from '../../../agent-launch/preflight/agent
 import { AgentCliInstallationError } from '../../../native-chat/agent-launch/agent-cli-installation-error'
 import type { PiBackgroundWorkLaunch } from '../background-work/rpc-background-work-bridge'
 import { PI_BACKGROUND_WORK_DIR_ENV } from '../background-work/rpc-background-work-bridge-source'
-import { PI_BOT_TOOLS_ENV } from '../../../bots/bot-tools-pi'
+import { PI_BOT_TOOLS_FILE_ENV } from '../../../bots/bot-tools-pi'
 
 export type PiRpcLaunchOptions = {
   command: string
@@ -34,8 +34,11 @@ export type PiRpcLaunchOptions = {
   tools?: PiToolLimit
   /** Orca's background-work bridge for this launch; absent when it could not be prepared. */
   backgroundWork?: PiBackgroundWorkLaunch
-  /** The extension that registers a bot's own tools, and the servers it reads; absent: none. */
-  botTools?: { extension: string; servers: string }
+  /**
+   * The extension that registers a bot's own tools, the handoff file it reads them from, and the
+   * servers without the relay key, which key the launch; absent: none.
+   */
+  botTools?: { extension: string; handoff: string; servers: string }
 }
 
 const CALLER_ENV_TO_DELETE = [
@@ -208,7 +211,7 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
       ...(options.backgroundWork
         ? { [PI_BACKGROUND_WORK_DIR_ENV]: options.backgroundWork.directory }
         : {}),
-      ...(options.botTools ? { [PI_BOT_TOOLS_ENV]: options.botTools.servers } : {})
+      ...(options.botTools ? { [PI_BOT_TOOLS_FILE_ENV]: options.botTools.handoff } : {})
     },
     envToDelete: [...(options.envToDelete ?? [])]
   }

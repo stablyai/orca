@@ -44,12 +44,7 @@ import { linkedSkillsSection } from '../../../native-chat/native-chat-skill-root
 import { writeAcpInstructionsFile } from '../../../acp/launch/acp-instructions'
 import { deliverHostMcpServersBesideConfig } from '../../../mcp-servers/session-host-mcp-delivery'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
-import {
-  PI_BOT_TOOLS_EXTENSION_FILE,
-  PI_BOT_TOOLS_EXTENSION_SOURCE,
-  piBotToolsConfig
-} from '../../../bots/bot-tools-pi'
-import { writePiExtensionFile } from './pi-extension-file'
+import { piBotToolsLaunch } from './pi-bot-tools-launch'
 
 export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   previous: AgentSessionProviderHandleLink | null
@@ -58,6 +53,8 @@ export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   lineage?: readonly string[]
   /** Pi shrinks every image it is sent, including ones queued mid-turn. */
   shrinksImages?: true
+  /** What a start that spawns no Pi lets go of. */
+  release?: () => Promise<void>
 }
 export type PiRpcLaunchPartDeps = {
   resolveCommand?: typeof resolveCliCommand
@@ -219,7 +216,6 @@ export function piRpcLaunchPart(
     const tools = piToolLimit(basis.readOnly, launchVersion)
     // Pi registers each server beside its own; a host-list server named like one of them stays out.
     const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', { env, cwd })
-    const botServers = piBotToolsConfig(botTools)
     // Chat loads extensions from its agent dir, so subagent rows need the current status extension there.
     if (deps.managedExtensionsEnabled?.()) {
       piTitlebarExtensionService.installManagedExtensions(accountHome.path, 'pi')
@@ -250,18 +246,7 @@ export function piRpcLaunchPart(
         ...(instructionsFile ? { instructionsFile } : {}),
         ...(skillDirs.length > 0 ? { skillDirs } : {}),
         ...(tools ? { tools } : {}),
-        ...(botServers
-          ? {
-              botTools: {
-                extension: await writePiExtensionFile(
-                  deps.dataDirectory,
-                  PI_BOT_TOOLS_EXTENSION_FILE,
-                  PI_BOT_TOOLS_EXTENSION_SOURCE
-                ),
-                servers: botServers
-              }
-            }
-          : {}),
+        ...(await piBotToolsLaunch(deps.dataDirectory, botTools)),
         ...(launchVersion.status === 'ready' &&
         hasReachedAppVersion(launchVersion.version, PI_SHRINKS_EVERY_IMAGE_VERSION)
           ? { shrinksImages: true as const }
