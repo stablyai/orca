@@ -14,6 +14,7 @@ import {
   WORKTREE_ID
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => tmpdir()), isPackaged: false },
@@ -77,7 +78,7 @@ async function replacePaneWithNewProcess(
   nextPtyId: string,
   nextIncarnationId: string
 ): Promise<void> {
-  runtime.registerPty(nextPtyId, WORKTREE_ID, null, {
+  registerBoundPty(runtime, nextPtyId, WORKTREE_ID, null, {
     tabId: TAB_ID,
     leafId: LEAF_ID,
     incarnationId: nextIncarnationId,

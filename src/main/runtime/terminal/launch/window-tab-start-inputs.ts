@@ -1,5 +1,4 @@
 // Layout-owner build: a window tab's agent launch and startup draft, run by main as its pane would.
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   beginPaneAgentLaunch,
   endPaneAgentLaunch,
@@ -53,7 +52,7 @@ export async function writeWindowTab(
   pane: { worktreeId: string; tabId: string; leafId: string },
   tabCreate: CommandOf<'createTerminalTab'> | undefined
 ): Promise<void> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !tabCreate) {
+  if (!tabCreate) {
     return
   }
   if (
@@ -76,9 +75,6 @@ export async function writeWindowTab(
 export async function windowTabCreateReply(
   start: Promise<RuntimeTerminalCreate>
 ): Promise<WindowTabCreateReply> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return { terminal: await start }
-  }
   try {
     return { terminal: await start }
   } catch (error) {
@@ -120,9 +116,6 @@ export function windowTabStartOptions(
   | 'startupPromptCarry'
 > &
   WindowTabStartInputs {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return {}
-  }
   return {
     ...(params.telemetry ? { telemetry: params.telemetry } : {}),
     ...(params.agentLaunch !== undefined ? { agentLaunch: params.agentLaunch } : {}),
@@ -166,9 +159,6 @@ export async function startWindowTabWithInputs(
   }: WindowTabCreateOptions & WindowTabStartInputs,
   create: Create
 ): Promise<RuntimeTerminalCreate> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    throw new Error('host_not_owned')
-  }
   if (opts.startupAgent && opts.resumeProviderSession) {
     // As the window's own model start refuses it: a model launch cannot resume a session.
     return create({ ...opts, startFailure: new Error('capability_unsupported') })

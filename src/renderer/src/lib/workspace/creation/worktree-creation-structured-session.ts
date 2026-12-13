@@ -10,25 +10,20 @@ import {
   type WorktreeCreationRequest
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
-import { moveStructuredAgentLaunchDraft } from '@/lib/agent-session/launch/structured-agent-session-launch-draft'
-import { getStructuredAgentSessionLaunchOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
-import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
-import {
-  nativeChatComposerSelection,
-  waitForNativeChatComposerHandoff
-} from '@/components/native-chat/composer/focus/native-chat-composer-mount'
 import '@/components/native-chat/composer/focus/use-native-chat-composer-reveal-focus'
-import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
-import { openBackgroundDeclinedTerminal } from '@/lib/workspace/creation/worktree-creation-background-mount'
-import { settleAgentTabLaunch } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
+import { handOffWorktreeCreationChatDraft } from '@/lib/workspace/creation/worktree-creation-chat-draft-handoff'
+import {
+  openBackgroundDeclinedTerminal,
+  openLayoutRefusedWorktreeTerminalFallback
+} from '@/lib/workspace/creation/worktree-creation-background-mount'
 import {
   captureNativeChatStagedInput,
-  hasNativeChatStagedFiles
+  hasNativeChatStagedFiles,
+  stageNativeChatDraftFile
 } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
 import { capturePendingCreationQueuedChatMessages } from '@/lib/workspace/creation/worktree-creation-queued-chat-messages'
 import { nativeChatComposerHasUserContent } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
-
-const HANDOFF_READY_TIMEOUT_MS = 5000
+import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
 export type WorktreeCreationStructuredSessionResult = {
   accepted: boolean
@@ -47,6 +42,14 @@ type LaunchStructuredWorktreeSessionArgs = {
   shouldActivateOnCompletion: boolean
   activation: ActivateAndRevealResult | false
   primaryTabId: string | null
+  crossWindowHandoff?: {
+    readonly heldChatAttachments?: readonly {
+      readonly path: string
+      readonly connectionId?: string
+    }[]
+    readonly heldChatSkills?: readonly AgentJournalSkillRef[]
+    readonly stagedAttachmentPaths?: readonly string[]
+  }
 }
 
 export async function launchStructuredWorktreeSession(
@@ -55,33 +58,47 @@ export async function launchStructuredWorktreeSession(
   let { activation, primaryTabId } = args
   const settled = { accepted: true, cancelled: false }
   const { agent } = args.request
-  // The composer's route already asked the host whether it runs this agent as a chat.
+  const handoff = args.crossWindowHandoff
   if (!agent || args.agentLaunchRoute !== 'structured-native-chat') {
     return { ...settled, activation, primaryTabId }
   }
   const isCancelled = (): boolean =>
-    !useAppStore.getState().pendingWorktreeCreations[args.creationId]
+    !handoff && !useAppStore.getState().pendingWorktreeCreations[args.creationId]
   if (isCancelled()) {
     return { ...settled, cancelled: true, activation, primaryTabId }
   }
-  // Freeze the first send; unsent typing stays with the composer until its replacement is ready.
-  useAppStore.getState().updatePendingWorktreeCreation(args.creationId, {
-    worktreeId: args.worktreeId,
-    chatInputHandedOff: true,
-    chatHandedOffAt: Date.now()
-  })
-  const pending = useAppStore.getState().pendingWorktreeCreations[args.creationId]
-  const request = withPendingChatInput(pending, {
-    ...args.request,
-    ...(pending?.request.launchInputs
-      ? {
-          launchInputs: { ...args.request.launchInputs, ...pending.request.launchInputs }
-        }
-      : {})
-  })
+  if (!handoff) {
+    // Freeze the first send; unsent typing stays with the composer until its replacement is ready.
+    useAppStore.getState().updatePendingWorktreeCreation(args.creationId, {
+      worktreeId: args.worktreeId,
+      chatInputHandedOff: true,
+      chatHandedOffAt: Date.now()
+    })
+  }
+  const pending = handoff
+    ? undefined
+    : useAppStore.getState().pendingWorktreeCreations[args.creationId]
+  const request = handoff
+    ? args.request
+    : withPendingChatInput(pending, {
+        ...args.request,
+        ...(pending?.request.launchInputs
+          ? { launchInputs: { ...args.request.launchInputs, ...pending.request.launchInputs } }
+          : {})
+      })
+  const promptSkills = handoff?.heldChatSkills ?? pending?.heldChatSkills
   const sourceScope = pendingCreationChatDraftScopeKey(args.creationId)
+  for (const stagedPath of handoff?.stagedAttachmentPaths ?? []) {
+    stageNativeChatDraftFile(sourceScope, stagedPath)
+  }
   const queued = capturePendingCreationQueuedChatMessages(sourceScope, pending)
-  const promptAttachments = queued.heldAttachments
+  const promptAttachments = handoff?.heldChatAttachments
+    ? handoff.heldChatAttachments.map(({ path, connectionId }) => ({
+        path,
+        previewUri: '',
+        ...(connectionId ? { connectionId } : {})
+      }))
+    : queued.heldAttachments
   const prepareInput = captureNativeChatStagedInput(sourceScope, {
     text: request.launchDraftPrompt ?? request.quickPrompt,
     attachments: promptAttachments
@@ -89,12 +106,15 @@ export async function launchStructuredWorktreeSession(
   const needsChat = (): boolean =>
     Boolean(
       promptAttachments?.length ||
+      promptSkills?.length ||
       queued.count > 0 ||
-      pending?.heldChatSkills?.length ||
       nativeChatComposerHasUserContent(sourceScope) ||
       hasNativeChatStagedFiles(sourceScope)
     )
   const retainInput = (): WorktreeCreationStructuredSessionResult => {
+    if (handoff) {
+      return { accepted: false, cancelled: false, activation, primaryTabId }
+    }
     useAppStore.getState().updatePendingWorktreeCreation(args.creationId, {
       worktreeId: args.worktreeId,
       status: 'error',
@@ -109,7 +129,6 @@ export async function launchStructuredWorktreeSession(
   const plan = adoptAgentSessionLaunchVerdict({
     route: args.agentLaunchRoute,
     ...(needsChat() ? { requestedSurface: 'chat' as const } : {}),
-    // One create is one user action: a retry of it re-delivers the same request.
     requestId: args.creationId,
     agent,
     ...(request.launchInputs?.sessionOptions
@@ -120,7 +139,7 @@ export async function launchStructuredWorktreeSession(
       : {}),
     prompt: request.launchDraftPrompt ?? request.quickPrompt,
     promptAttachments,
-    promptSkills: pending?.heldChatSkills,
+    promptSkills,
     ...(hasNativeChatStagedFiles(sourceScope)
       ? {
           preparePrompt: async (sessionId, target) =>
@@ -128,7 +147,7 @@ export async function launchStructuredWorktreeSession(
               {
                 text: request.launchDraftPrompt ?? request.quickPrompt,
                 attachments: promptAttachments,
-                skills: pending?.heldChatSkills
+                skills: promptSkills
               },
               {
                 sessionId,
@@ -145,53 +164,27 @@ export async function launchStructuredWorktreeSession(
   const tabOpen = Promise.withResolvers<string | null>()
   const stopWaiting = (): void => tabOpen.resolve(null)
   abandoned.signal.addEventListener('abort', stopWaiting, { once: true })
-  const unsubscribe = useAppStore.subscribe((state) => {
-    if (state.activeView !== 'terminal' || state.activePendingCreationId !== args.creationId) {
-      revealAbandoned.abort()
-    }
-    if (!state.pendingWorktreeCreations[args.creationId]) {
-      abandoned.abort()
-      revealAbandoned.abort()
-    }
-  })
-  const handOffDraft = async (tabId: string | null): Promise<void> => {
-    const tab = tabId ? useAppStore.getState().getTab(tabId) : null
-    if (tab?.contentType !== 'agent-session') {
-      return
-    }
-    const state = useAppStore.getState()
-    if (
-      args.shouldActivateOnCompletion &&
-      state.activeView === 'terminal' &&
-      state.activePendingCreationId === args.creationId
-    ) {
-      requestBackgroundTerminalWorktreeMount({ worktreeId: args.worktreeId, tabIds: [tab.id] })
-      await waitForNativeChatComposerHandoff(
-        sourceScope,
-        tab.id,
-        revealAbandoned.signal,
-        HANDOFF_READY_TIMEOUT_MS
-      )
-    }
-    if (abandoned.signal.aborted) {
-      return
-    }
-    const selection = revealAbandoned.signal.aborted
-      ? undefined
-      : nativeChatComposerSelection(sourceScope)
-    if (selection) {
-      captureNativeChatComposerFocusIntent().request(tab.id)
-    }
-    const executionHostId =
-      tab.executionHostId ?? getStructuredAgentSessionLaunchOwner(tab.entityId)
-    if (executionHostId) {
-      moveStructuredAgentLaunchDraft(
-        { sessionId: tab.entityId, worktreeId: args.worktreeId, executionHostId },
-        sourceScope,
-        selection
-      )
-    }
-  }
+  const unsubscribe = handoff
+    ? () => {}
+    : useAppStore.subscribe((state) => {
+        if (state.activeView !== 'terminal' || state.activePendingCreationId !== args.creationId) {
+          revealAbandoned.abort()
+        }
+        if (!state.pendingWorktreeCreations[args.creationId]) {
+          abandoned.abort()
+          revealAbandoned.abort()
+        }
+      })
+  const handOffDraft = (tabId: string | null): Promise<void> =>
+    handOffWorktreeCreationChatDraft({
+      creationId: args.creationId,
+      worktreeId: args.worktreeId,
+      sourceScope,
+      tabId,
+      shouldActivateOnCompletion: args.shouldActivateOnCompletion,
+      abandonedSignal: abandoned.signal,
+      revealAbandonedSignal: revealAbandoned.signal
+    })
   // The surfaces that took the input: a published chat, or (plain text only) a terminal.
   let chatOpened = false
   let reached = false
@@ -203,7 +196,7 @@ export async function launchStructuredWorktreeSession(
       hooks: { signal: abandoned.signal },
       declinedTerminal: { agentArgs: args.request.launchInputs?.agentArgs },
       target: { worktreeId: args.worktreeId },
-      activate: args.shouldActivateOnCompletion,
+      activate: handoff ? true : args.shouldActivateOnCompletion,
       ...(args.shouldActivateOnCompletion
         ? {}
         : {
@@ -227,6 +220,9 @@ export async function launchStructuredWorktreeSession(
         )
       }
     })
+    if (!launch && handoff) {
+      return { accepted: false, cancelled: false, activation, primaryTabId }
+    }
     if (launch) {
       // Keep the pending chat until the layout owner's answering frame provides its replacement.
       primaryTabId = await tabOpen.promise
@@ -260,31 +256,22 @@ export async function launchStructuredWorktreeSession(
       layoutRefused &&
       !needsChat()
     ) {
-      const { launchAgentInNewTabWithOutcome } =
-        await import('@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab')
       if (abandoned.signal.aborted || isCancelled()) {
         launch.cancel()
         return { ...settled, cancelled: true, activation, primaryTabId }
       }
-      const fallback = launchAgentInNewTabWithOutcome({
-        agent,
-        ...request.launchInputs,
+      const fallback = await openLayoutRefusedWorktreeTerminalFallback({
+        creationId: args.creationId,
         worktreeId: args.worktreeId,
+        agent,
+        request,
         prompt: plan.prompt,
         promptDelivery: plan.promptDelivery,
-        activate: stillVisible(),
-        agentSessionLaunchPlan: adoptAgentSessionLaunchVerdict({
-          route: 'terminal-tui',
-          requestId: args.creationId,
-          agent,
-          worktreeId: args.worktreeId
-        })
+        activate: stillVisible()
       })
-      // A paired host accepts before it creates; only the created terminal holds the message.
-      const settledFallback = await settleAgentTabLaunch(fallback)
-      if (settledFallback.kind === 'terminal' && fallback && !('refused' in fallback)) {
+      if (fallback.reached) {
         reached = true
-        primaryTabId = fallback.surface.kind === 'local-terminal' ? fallback.surface.tabId : null
+        primaryTabId = fallback.primaryTabId
       }
     }
     if (inputLost() && !isCancelled()) {

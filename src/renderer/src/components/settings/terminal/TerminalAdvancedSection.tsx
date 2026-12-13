@@ -262,7 +262,7 @@ export function TerminalAdvancedSection({
                 ) : null}
               </div>
               {wordSeparatorDraft && !wordSeparatorDraft.includes(' ') ? (
-                <p className="text-xs text-status-warning">
+                <p className="text-xs text-status-warning-text">
                   {t(
                     'settings.terminal.wordSeparators.noSpaceHint',
                     'No space included — double-click will select across spaces.'

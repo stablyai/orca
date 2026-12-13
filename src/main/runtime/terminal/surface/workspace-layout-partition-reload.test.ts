@@ -1,6 +1,7 @@
 // Reloading only the written workspaces must give what a whole-partition load gives, or main publishes stale layout.
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -30,9 +31,12 @@ import {
   partialReloadKeysBetween
 } from './workspace-layout-partition-merge'
 
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
+beforeEach(() => {
+  vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 const CASES: [string, LayoutCommand][] = [
   ['a rename', { type: 'renameTab', workspace: key(3), tabId: 't3', kind: 'custom', title: 'x' }],
@@ -88,7 +92,7 @@ it('leaves the previous load’s partition order as it was when a reload falls b
   const load = loadWholePartition(LOCAL_EXECUTION_HOST_ID, session, nameBasedLoadContext())
   const rank = load.refs!.rank
   const order = [...rank]
-  // A new workspace listed first reorders the partition; a key the slice cannot load makes the reload bail.
+  // A new workspace listed first reorders the partition; an empty held chooser key makes the reload bail.
   const next = {
     ...session,
     openFilesByWorktree: { [key(50)]: [], ...session.openFilesByWorktree }
@@ -97,8 +101,8 @@ it('leaves the previous load’s partition order as it was when a reload falls b
     LOCAL_EXECUTION_HOST_ID,
     load,
     next,
-    new Set([key(50), 'no-such-workspace']),
-    nameBasedLoadContext()
+    new Set([key(50), 'held-chooser-workspace']),
+    { ...nameBasedLoadContext(), emptyGroupKeys: () => ['held-chooser-workspace'] }
   )
   expect(reloaded).toBeNull()
   expect(load.refs!.rank).toBe(rank)
@@ -177,13 +181,14 @@ it('matches a whole load across a multi-command sequence and preserves subsumed-
   }
 })
 
-it('keeps partial reload and session patch delta chains bounded after 40 writes', () => {
+it('keeps partial reload and session patch delta chains bounded after writes past the cap', () => {
   let session = fleet()
   let current = whole(session)
   const sessions: WorkspaceSessionState[] = [session]
   const loads = [current.loaded]
+  const totalSteps = MAX_PARTIAL_RELOAD_DELTA_CHAIN + 16
 
-  for (let step = 1; step <= 40; step++) {
+  for (let step = 1; step <= totalSteps; step++) {
     const idx = step % 12
     const change = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, {
       type: 'renameTab',
@@ -207,26 +212,28 @@ it('keeps partial reload and session patch delta chains bounded after 40 writes'
     loads.push(current.loaded)
   }
 
-  const latestLoad = loads[40]!
+  const latestLoad = loads[totalSteps]!
   expect(partialReloadDeltaLogSize(latestLoad)).toBe(MAX_PARTIAL_RELOAD_DELTA_CHAIN)
   expect(partialReloadKeysBetween(loads[0]!, latestLoad)).toBeNull()
   expect(
-    partialReloadKeysBetween(loads[40 - MAX_PARTIAL_RELOAD_DELTA_CHAIN - 1]!, latestLoad)
+    partialReloadKeysBetween(loads[totalSteps - MAX_PARTIAL_RELOAD_DELTA_CHAIN - 1]!, latestLoad)
   ).toBeNull()
   const recentKeys = partialReloadKeysBetween(
-    loads[40 - MAX_PARTIAL_RELOAD_DELTA_CHAIN]!,
+    loads[totalSteps - MAX_PARTIAL_RELOAD_DELTA_CHAIN]!,
     latestLoad
   )
   expect(recentKeys).not.toBeNull()
-  expect(recentKeys!.size).toBe(MAX_PARTIAL_RELOAD_DELTA_CHAIN)
+  expect(recentKeys!.size).toBe(Math.min(12, MAX_PARTIAL_RELOAD_DELTA_CHAIN))
 
   // Single-slot pending session patch delta never retains earlier sessions, and clears once consumed.
-  const latestSession = sessions[40]!
-  for (let i = 0; i < 40; i++) {
+  const latestSession = sessions[totalSteps]!
+  for (let i = 0; i < totalSteps; i++) {
     expect(hasPendingSessionPatchDeltaFor(sessions[i]!)).toBe(false)
   }
   expect(hasPendingSessionPatchDeltaFor(latestSession)).toBe(true)
-  expect(tieWorkspaces([latestSession], [key(40 % 12)], [])).not.toBeNull()
+  expect(
+    tieWorkspaces([latestSession], [key(totalSteps % 12)], [], LOCAL_EXECUTION_HOST_ID)
+  ).not.toBeNull()
   expect(hasPendingSessionPatchDeltaFor(latestSession)).toBe(false)
   // Two consecutive commands overwrite the single slot without chaining.
   const step41 = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, latestSession, {
@@ -246,7 +253,7 @@ it('keeps partial reload and session patch delta chains bounded after 40 writes'
   }).session!
   expect(hasPendingSessionPatchDeltaFor(step41)).toBe(false)
   expect(hasPendingSessionPatchDeltaFor(step42)).toBe(true)
-  expect(tieWorkspaces([step42], [key(4)], [])).not.toBeNull()
+  expect(tieWorkspaces([step42], [key(4)], [], LOCAL_EXECUTION_HOST_ID)).not.toBeNull()
   expect(hasPendingSessionPatchDeltaFor(step42)).toBe(false)
 })
 
@@ -517,5 +524,33 @@ describe('direct commit projection and deferred partition merge', () => {
     ).loaded
     expect(staleReloaded.load.loaded.layout.workspaces[key(2)]!.editorViews).toBeUndefined()
     expect(staleReloaded.load.loaded.layout.workspaces).toEqual(staleExpected.layout.workspaces)
+  })
+
+  it('orders a newly appended ranked workspace before unranked lone-chooser workspaces', () => {
+    const before = fleet()
+    const ctx = { ...nameBasedLoadContext(), emptyGroupKeys: () => ['lone-chooser'] }
+    const previous = loadWholePartition(LOCAL_EXECUTION_HOST_ID, before, ctx)
+    const keysBefore = Object.keys(previous.loaded.layout.workspaces)
+    expect(keysBefore.at(-1)).toBe('lone-chooser')
+
+    const change = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, before, {
+      type: 'createTerminalTab',
+      workspace: key(40),
+      tabId: 'n-ranked',
+      leafId: leaf(805)
+    })
+    expect(change.session).not.toBeNull()
+    const reloaded = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      previous,
+      change.session!,
+      new Set(change.workspaces ?? []),
+      ctx
+    )
+    expect(reloaded).not.toBeNull()
+    const expected = loadWholePartition(LOCAL_EXECUTION_HOST_ID, change.session!, ctx).loaded
+    const actualKeys = Object.keys(reloaded!.load.loaded.layout.workspaces)
+    expect(actualKeys).toEqual(Object.keys(expected.layout.workspaces))
+    expect(actualKeys.indexOf(key(40))).toBeLessThan(actualKeys.indexOf('lone-chooser'))
   })
 })

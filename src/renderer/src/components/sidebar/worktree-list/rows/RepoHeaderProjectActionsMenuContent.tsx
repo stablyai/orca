@@ -36,6 +36,10 @@ import {
 import { setProjectHidden } from '../../hidden-projects/set-project-hidden'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
+import {
+  RepoHeaderWindowMenuItems,
+  type ResolvedProjectWindowEntry
+} from './RepoHeaderWindowMenuItems'
 
 function getWorktreeVisibilityMenuLabel(
   repo: Repo,
@@ -63,20 +67,26 @@ export function RepoHeaderProjectActionsMenuContent({
   hostRepos,
   label,
   projectGroups,
-  actions
+  actions,
+  resolvedWindowEntries,
+  align = 'end',
+  sideOffset = 6
 }: {
   repo: Repo
   hostRepos?: ReadonlyMap<string, Repo>
   label: string
   projectGroups: readonly ProjectGroup[]
   actions: RepoHeaderProjectActions
+  resolvedWindowEntries: readonly ResolvedProjectWindowEntry[] | null
+  align?: 'start' | 'end'
+  sideOffset?: number
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <DropdownMenuContent
-      align="end"
+      align={align}
       side="bottom"
-      sideOffset={6}
+      sideOffset={sideOffset}
       // Why: Radix portals keep React bubbling through the project header; block menu events from arming row drag/collapse.
       onPointerDown={stopRepoHeaderMenuEvent}
       onMouseDown={stopRepoHeaderMenuEvent}
@@ -132,6 +142,7 @@ export function RepoHeaderProjectActionsMenuContent({
         </DropdownMenuItem>
       ) : null}
       <WslMoveProjectMenuItem repo={repo} />
+      <RepoHeaderWindowMenuItems resolvedEntries={resolvedWindowEntries} />
       <DropdownMenuSeparator />
       <DropdownMenuItem
         onSelect={() =>
