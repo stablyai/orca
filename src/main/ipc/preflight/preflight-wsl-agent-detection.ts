@@ -13,7 +13,8 @@ export type WslPreflightTarget = {
 
 export async function detectWslCommandsOnPath(
   wslTarget: WslPreflightTarget,
-  commands: readonly string[]
+  commands: readonly string[],
+  options?: { refreshLoginPath?: boolean }
 ): Promise<Set<string>> {
   const uniqueCommands = [...new Set(commands.filter(Boolean))]
   if (uniqueCommands.length === 0) {
@@ -39,21 +40,31 @@ export async function detectWslCommandsOnPath(
   ].join('\n')
 
   try {
-    // Use cached login PATH without shell startup banners.
+    // Use cached login PATH without shell startup banners, or refresh atomically for background revalidation.
     const result = await runWslProcess({
       distro: wslTarget.distro,
-      loginPath: 'preferred',
+      loginPath: options?.refreshLoginPath ? 'refresh' : 'preferred',
       script,
       // POSIX `command -v` loop; declared because the payload is opaque here.
       shell: 'sh',
       timeoutMs: WSL_AGENT_DETECTION_TIMEOUT_MS
     })
     // Timeout/nonzero results may contain partial stdout, not a complete inventory.
-    if (result.timedOut || result.code !== 0) {
+    if (
+      result.timedOut ||
+      result.code !== 0 ||
+      (options?.refreshLoginPath && !result.environmentResolved)
+    ) {
+      if (options?.refreshLoginPath) {
+        throw new Error('WSL background agent detection did not complete with login PATH')
+      }
       return new Set()
     }
     return parseWslDetectedCommands(result.stdout)
-  } catch {
+  } catch (error) {
+    if (options?.refreshLoginPath) {
+      throw error
+    }
     return new Set()
   }
 }
