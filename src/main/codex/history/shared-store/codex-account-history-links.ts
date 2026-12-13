@@ -1,4 +1,4 @@
-import { mkdir, unlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { basename, join, relative } from 'node:path'
 import {
   DirectoryLinkError,
@@ -87,6 +87,38 @@ export async function isCodexAccountHistoryLinked(
   return linked.every(Boolean)
 }
 
+const MEMORY_DIRECTORY = /^memories(?:_v\d+)?$/
+
+/** A stale memories link from an older build keeps one cooldown shared through the store and
+ *  makes Codex abort its memory pipeline; migrate it back to a real folder on a share pass. */
+async function migrateStaleMemoriesLink(
+  accountHome: string,
+  storeHome: string,
+  onWarning: (error: unknown) => void
+): Promise<void> {
+  for (const entry of await readEntries(accountHome)) {
+    if (!MEMORY_DIRECTORY.test(entry.name) || !entry.isSymbolicLink()) {
+      continue
+    }
+    const link = join(accountHome, entry.name)
+    try {
+      if (!(await isLinkedDirectory(link, join(storeHome, entry.name)))) {
+        continue
+      }
+      const migrated = join(accountHome, `${entry.name}.orca-memories-migration`)
+      await cp(await realpath(link), migrated, {
+        recursive: true,
+        force: false,
+        errorOnExist: true
+      })
+      await removeDirectoryLink(link)
+      await rename(migrated, link)
+    } catch (error) {
+      onWarning(error)
+    }
+  }
+}
+
 /**
  * Replaces the account home's folders with links into the store (the user's ~/.codex), moving
  * the home's own entries there first; the store's copy wins a name conflict and the home's copy
@@ -101,6 +133,7 @@ export async function shareCodexAccountHistory(
     // Linking the store into itself would park its history in a pending folder.
     return 'private'
   }
+  await migrateStaleMemoriesLink(args.accountHome, args.storeHome, args.onWarning)
   if (
     await isCodexAccountHistoryCleanlyLinked({
       accountHome: args.accountHome,
@@ -226,8 +259,7 @@ export async function unshareCodexAccountHistory(args: {
       !isSharedDirectoryName(entry.name) ||
       // Lock folders stay shared: swapping them could split a live writer's namespace.
       entry.name.endsWith('-locks') ||
-      // An older build's memories link keeps working; Codex rejects a fresh symlinked root.
-      /^memories(?:_v\d+)?$/.test(entry.name) ||
+      MEMORY_DIRECTORY.test(entry.name) ||
       !(await isLinkedDirectory(link, join(args.storeHome, entry.name)))
     ) {
       continue

@@ -121,22 +121,38 @@ describe('shareCodexAccountHistory', () => {
     expect(existsSync(join(f.account, 'app-server-control'))).toBe(false)
   })
 
-  it('leaves an already linked memories folder in place and keeps fresh ones real on the next pass', async () => {
+  it("migrates an older build's memories link back to a real folder on the next pass", async () => {
     const f = fixture()
     mkdirSync(join(f.account, 'memories'))
     writeFileSync(join(f.account, 'memories', 'note.md'), 'first pass\n')
     expect(await f.share()).toBe('shared')
-    // An older build linked memories into the store: sharing keeps it working, deleting nothing.
+    // An older build linked memories into the store: the next share pass migrates it home.
     renameSync(join(f.account, 'memories'), join(f.store, 'memories'))
     symlinkSync(join(f.store, 'memories'), join(f.account, 'memories'), 'junction')
 
     expect(await f.share()).toBe('shared')
 
-    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(true)
+    expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(false)
     expect(readFileSync(join(f.account, 'memories', 'note.md'), 'utf8')).toBe('first pass\n')
-    expect(realpathSync(join(f.account, 'memories'))).toBe(join(f.store, 'memories'))
+    expect(readFileSync(join(f.store, 'memories', 'note.md'), 'utf8')).toBe('first pass\n')
     expect(f.warnings).toEqual([])
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'leaves a memories folder that is not a link to the store alone',
+    async () => {
+      const f = fixture()
+      mkdirSync(join(f.account, 'memories'))
+      writeFileSync(join(f.account, 'memories', 'note.md'), 'own notes\n')
+
+      expect(await f.share()).toBe('shared')
+
+      expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(false)
+      expect(readFileSync(join(f.account, 'memories', 'note.md'), 'utf8')).toBe('own notes\n')
+      expect(existsSync(join(f.account, 'memories.orca-memories-migration'))).toBe(false)
+      expect(f.warnings).toEqual([])
+    }
+  )
 
   it('drops a hard-linked duplicate name but still owes the store its index row', async () => {
     const f = fixture()
