@@ -1,0 +1,50 @@
+// A client-event stream's `ready` is the host admitting it; a refusal is an ok:false response, never
+// a `ready`. Callers that read the host once it is admitted rely on the difference.
+import { afterEach, expect, it, vi } from 'vitest'
+import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { subscribeRuntimeClientEvents } from './runtime-client-events'
+
+const streams = vi.hoisted(
+  (): { onResponse: (response: RuntimeRpcResponse<unknown>) => void }[] => []
+)
+vi.mock('../environment-revisions/runtime-environment-pairing-refresh', () => ({
+  subscribeRuntimeEnvironment: async (
+    _args: unknown,
+    callbacks: { onResponse: (response: RuntimeRpcResponse<unknown>) => void }
+  ) => {
+    streams.push(callbacks)
+    return { unsubscribe: () => {} }
+  }
+}))
+
+afterEach(() => {
+  streams.length = 0
+  vi.unstubAllGlobals()
+})
+
+it('tells the caller the stream was admitted on its ready, never on a refusal', async () => {
+  // A ready also tells this window's pages the host's settings may have moved.
+  vi.stubGlobal('window', new EventTarget())
+  const onReady = vi.fn()
+  const onError = vi.fn()
+  await subscribeRuntimeClientEvents('relayed-wsl:win:Ubuntu', vi.fn(), onError, undefined, {
+    hostsBrowserPages: false,
+    onReady
+  })
+  const [stream] = streams
+  stream!.onResponse({
+    id: 'runtime.clientEvents.subscribe',
+    ok: false,
+    error: { code: 'remote_runtime_unavailable', message: 'asleep' }
+  })
+  expect(onError).toHaveBeenCalledTimes(1)
+  expect(onReady).not.toHaveBeenCalled()
+
+  stream!.onResponse({
+    id: 'runtime.clientEvents.subscribe',
+    ok: true,
+    result: { type: 'ready' },
+    _meta: { runtimeId: 'wsl-runtime' }
+  })
+  expect(onReady).toHaveBeenCalledTimes(1)
+})

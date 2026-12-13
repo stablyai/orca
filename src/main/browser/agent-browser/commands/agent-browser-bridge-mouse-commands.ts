@@ -1,6 +1,4 @@
-import { z } from 'zod'
-import { applyAgentViewport } from './agent-browser-viewport'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { AgentBrowserDevice, applyAgentViewport } from './agent-browser-viewport'
 import type { BrowserMouseModifier } from '../../cdp/input/cdp-pointer-targets'
 import { BrowserError } from '../../browser-error'
 import {
@@ -25,14 +23,10 @@ import { assertFinitePointerValues, cdpPointerStateFor } from '../../cdp/input/c
 import { activeRpcBrowserPagePicker } from '../session-routing/person-pick-hold'
 import { assertUploadFilesExist } from '../../cdp/input/browser-upload-files'
 import { noteInjectedRightPress } from '../../guest-lifecycle/input/browser-guest-context-menu-target'
-
-const AgentBrowserDevice = lazyZodSchema(() =>
-  z.object({
-    width: z.number().positive(),
-    height: z.number().positive(),
-    deviceScaleFactor: z.number().positive()
-  })
-)
+import {
+  beginActiveViewerClipboardCapture,
+  type StreamedBrowserClipboardCaptureOption
+} from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
 
 export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridgePointerCommands {
   async mouseClick(
@@ -42,7 +36,8 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
     worktreeId?: string,
     browserPageId?: string,
     radius?: number,
-    modifiers?: BrowserMouseModifier[]
+    modifiers?: BrowserMouseModifier[],
+    captureClipboard?: StreamedBrowserClipboardCaptureOption
   ): Promise<unknown> {
     return this.enqueuePageAction(
       worktreeId,
@@ -61,6 +56,9 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
         const cdpModifiers = cdpMouseModifierMask(modifiers)
         const lease = acquireElectronDebugger(wc)
         let releaseFocusGuard = (): void => {}
+        let clipboard: ReturnType<typeof beginActiveViewerClipboardCapture>
+        const clip = cdpButton === 'left' ? captureClipboard : undefined
+        let succeeded = false
         try {
           await this.waitForPagePaint(wc, target.webContentsId)
           await this.browserManager.showAgentPointer(wc, { type: 'mouseMoved', x, y })
@@ -86,6 +84,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
           }
           if (radius !== undefined) {
             creditClick()
+            clipboard = beginActiveViewerClipboardCapture(wc, clip)
           }
           const point =
             cdpButton === 'left'
@@ -97,6 +96,8 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
             // Mobile-emulated guests can ignore CDP clicks, so hit testing already activated the control.
             await this.browserManager.showAgentPointer(wc, pressPointer)
           } else {
+            // Keep preparatory mouseMoved outside clipboard capture so hover handlers cannot hijack clicks.
+            clipboard = (clipboard?.close({ grantAsyncCredit: false }), undefined)
             // Hit testing awaits the page; recheck the URL before sending the initial move.
             assertExpectedPageUrlForStep()
             await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
@@ -123,6 +124,8 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
             assertExpectedPageUrlForStep()
             if (cdpButton === 'right') {
               noteInjectedRightPress(wc, 'mousePressed')
+            } else {
+              clipboard = beginActiveViewerClipboardCapture(wc, clip)
             }
             await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
               type: 'mousePressed',
@@ -148,6 +151,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
                 clickCount: 1
               })
             } catch (error) {
+              clipboard = (clipboard?.close({ grantAsyncCredit: false }), undefined)
               // Cancel with button:'none' off-frame so a capturing button on the new route never fires click.
               if (cdpButton === 'right') {
                 noteInjectedRightPress(wc, 'mouseReleased')
@@ -181,6 +185,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
           }
           state.x = point.x
           state.y = point.y
+          succeeded = true
           return {
             clicked: {
               x: point.x,
@@ -188,9 +193,11 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
               button: cdpButton,
               adjusted: point.adjusted,
               handled: point.handled
-            }
+            },
+            ...clipboard?.result()
           }
         } finally {
+          clipboard?.close({ grantAsyncCredit: succeeded })
           releaseFocusGuard()
           lease.release()
         }
@@ -239,13 +246,9 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
-    const run = async (sessionName: string): Promise<unknown> => {
-      const args = ['find', locator, value, action]
-      if (text !== undefined) {
-        args.push(text)
-      }
-      return await this.execAgentBrowser(sessionName, args)
-    }
+    const args =
+      text !== undefined ? ['find', locator, value, action, text] : ['find', locator, value, action]
+    const run = (sessionName: string): Promise<unknown> => this.execAgentBrowser(sessionName, args)
     // `text` reads the element; every other find action acts on it.
     return action === 'text'
       ? this.enqueueTargetedCommand(worktreeId, browserPageId, run)
@@ -279,13 +282,9 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
   }
 
   async setOffline(state?: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const args = ['set', 'offline']
-      if (state) {
-        args.push(state)
-      }
-      return await this.execAgentBrowser(sessionName, args)
-    })
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName) =>
+      this.execAgentBrowser(sessionName, state ? ['set', 'offline', state] : ['set', 'offline'])
+    )
   }
 
   async setHeaders(
@@ -293,9 +292,9 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return await this.execAgentBrowser(sessionName, ['set', 'headers', headersJson])
-    })
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName) =>
+      this.execAgentBrowser(sessionName, ['set', 'headers', headersJson])
+    )
   }
 
   async setCredentials(
@@ -304,9 +303,9 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return await this.execAgentBrowser(sessionName, ['set', 'credentials', user, pass])
-    })
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName) =>
+      this.execAgentBrowser(sessionName, ['set', 'credentials', user, pass])
+    )
   }
 
   async setMedia(
@@ -316,8 +315,8 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
     browserPageId?: string
   ): Promise<unknown> {
     const args = agentBrowserSetMediaArguments(colorScheme, reducedMotion)
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return await this.execAgentBrowser(sessionName, args)
-    })
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName) =>
+      this.execAgentBrowser(sessionName, args)
+    )
   }
 }

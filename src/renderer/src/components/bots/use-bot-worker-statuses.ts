@@ -21,6 +21,11 @@ import { getBotWorkerWorktrees } from '../../../../shared/bots/bot-homes'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { botWorkerWorkspaceStatus } from '../../../../shared/bots/bot-sidebar-workspaces'
+import {
+  botLineLive,
+  EMPTY_LINE_LIVE,
+  type BotLineLive
+} from '../../../../shared/bots/bot-sidebar-chat-groups'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import { lineageStoreKeyOfRow } from '../../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -128,13 +133,29 @@ export function useBotWorkerWorkspaceStatuses(
 }
 
 /** Each workspace's status; a line whose own server is down shows no live work, whatever its bot's server does. */
-export function useLiveWorkspaceStatuses(workspaceIds: readonly string[]): WorktreeStatus[] {
+export function useLiveWorkspaceStatuses(
+  workspaceIds: readonly string[]
+): ReadonlyMap<string, WorktreeStatus> {
   const statusById = useBotWorkerWorkspaceStatuses(workspaceIds)
   const downIds = useAppStoreWithHostStatuses((s, statuses) =>
     workspaceIds.filter((id) => isWorktreeHostDisconnected(s, statuses, id)).join('\n')
   )
   return useMemo(() => {
     const down = new Set(downIds ? downIds.split('\n') : [])
-    return [...statusById].flatMap(([id, status]) => (down.has(id) ? [] : [status]))
+    return new Map([...statusById].filter(([id]) => !down.has(id)))
   }, [statusById, downIds])
+}
+
+/** The viewer's live lines (`botLineLive`), the same Map until which lines are live, or how, changes. */
+export function useBotLineLive(statuses: ReadonlyMap<string, WorktreeStatus>): BotLineLive {
+  // JSON keeps any id whole: worktree ids hold paths, which may hold any character.
+  const key = useMemo(
+    () =>
+      JSON.stringify([...botLineLive(statuses)].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
+    [statuses]
+  )
+  return useMemo(() => {
+    const entries: [string, 0 | 1][] = JSON.parse(key)
+    return entries.length === 0 ? EMPTY_LINE_LIVE : new Map(entries)
+  }, [key])
 }
