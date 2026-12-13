@@ -1,28 +1,52 @@
 // The relay judges each link by the request that opens it (wsl-host-phone-reach.ts): a status read
 // may wake a host Orca stopped idle only once per interval, a person's call always may. An explicit
 // CLI call must still wake the host after a status-only wake used up that allowance.
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import {
-  isWslHostIdleStopped,
-  noteWslHostIdleStop,
-  wakeWslHostAfterIdleStop
-} from './wsl-host-idle-stop'
 import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import { phoneWakeFor, WslHostPhoneGate } from './wsl-host-phone-reach'
-import { RuntimeClient } from '../../../cli/runtime/client'
+import { RuntimeClient } from '../client'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../shared/remote-runtime/protocol/protocol-version'
 
 const HOST = 'wsl:Ubuntu'
 
+// The desktop's real gate and idle-stop state. Loaded by path at run time: the CLI's type project
+// does not take in the desktop's module graph, which these modules reach.
+type Gate = { requireRunningWithoutStart: (environmentId: string, wake: unknown) => Promise<void> }
+type GateModule = {
+  phoneWakeFor: (method: string | undefined) => unknown
+  WslHostPhoneGate: new (host: {
+    statuses: () => readonly never[]
+    records: () => readonly { environmentId: string; distro: string }[]
+    connector: { get: () => unknown; reachability: () => Promise<string> }
+    isEnabled: () => boolean
+    hasServerFiles: () => boolean
+    wakeIdleStopped: (environmentId: string) => Promise<boolean>
+  }) => Gate
+}
+type IdleStopModule = {
+  isWslHostIdleStopped: (environmentId: string) => boolean
+  noteWslHostIdleStop: (environmentId: string) => void
+  wakeWslHostAfterIdleStop: (environmentId: string, connect: () => Promise<void>) => Promise<void>
+}
+const hostLifecycle = join(__dirname, '../../../main/wsl/host-lifecycle')
+async function loadDesktop(): Promise<[GateModule, IdleStopModule]> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shapes above are those modules' exports.
+  const gate = (await import(join(hostLifecycle, 'wsl-host-phone-reach.ts'))) as GateModule
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
+  const idle = (await import(join(hostLifecycle, 'wsl-host-idle-stop.ts'))) as IdleStopModule
+  return [gate, idle]
+}
+
 const { relay } = vi.hoisted(() => {
-  const state: {
-    gate: null | Pick<WslHostPhoneGate, 'requireRunningWithoutStart'>
-  } = { gate: null }
+  const state: { gate: null | Gate; wakeFor: (method: string) => unknown } = {
+    gate: null,
+    wakeFor: () => 'never'
+  }
   return { relay: state }
 })
 
-vi.mock('../../ipc/runtime-environments/status/runtime-environment-contact-loss', () => ({
+vi.mock('../../../main/ipc/runtime-environments/status/runtime-environment-contact-loss', () => ({
   clearRuntimeEnvironmentContactLoss: () => {}
 }))
 // Each CLI call is a socket of its own, so each relayed request opens its own link on the machine.
@@ -47,7 +71,7 @@ vi.mock('../../../shared/remote-runtime/requests/remote-runtime-request-socket',
     try {
       await relay.gate!.requireRunningWithoutStart(
         decodeURIComponent(envelope!.executionHost!.slice('runtime:'.length)),
-        phoneWakeFor(method)
+        relay.wakeFor(method)
       )
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -68,14 +92,14 @@ vi.mock('../../../shared/remote-runtime/requests/remote-runtime-request-socket',
     return { id: 'r', ok: true, result, _meta: { runtimeId: 'wsl-runtime' } }
   }
 }))
-vi.mock('../../../cli/runtime/pairing/runtime-remote-pairing', () => ({
+vi.mock('../pairing/runtime-remote-pairing', () => ({
   resolveRemoteConnection: async () => ({
     endpoint: 'ws://windows',
     credential: 'c',
     hostPublicKeyB64: 'k'
   })
 }))
-vi.mock('../../../cli/runtime/pairing/recipe-vm-wake-gate', () => ({
+vi.mock('../pairing/recipe-vm-wake-gate', () => ({
   prepareRecipeVmEnvironmentCall: async () => 'ready'
 }))
 vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-usage-record', () => ({
@@ -87,6 +111,9 @@ vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', (
 
 describe('a CLI command naming a relayed WSL host Orca stopped idle', () => {
   it('wakes it after a status-only wake used up that allowance, while `orca status` never does', async () => {
+    const [{ phoneWakeFor, WslHostPhoneGate }, idle] = await loadDesktop()
+    const { isWslHostIdleStopped, noteWslHostIdleStop, wakeWslHostAfterIdleStop } = idle
+    relay.wakeFor = phoneWakeFor
     const wakeIdleStopped = vi.fn(async (environmentId: string) => {
       await wakeWslHostAfterIdleStop(environmentId, async () => {})
       return true
@@ -96,8 +123,8 @@ describe('a CLI command naming a relayed WSL host Orca stopped idle', () => {
       records: () => [{ environmentId: HOST, distro: 'Ubuntu' }],
       // The host answers only while awake; an idle-stopped one only a wake can serve.
       connector: {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate only tests a bridge for presence before reading reachability.
-        get: () => (isWslHostIdleStopped(HOST) ? null : ({} as never)),
+        // The gate only tests a bridge for presence before reading reachability.
+        get: () => (isWslHostIdleStopped(HOST) ? null : {}),
         reachability: async () => (isWslHostIdleStopped(HOST) ? 'unreachable' : 'available')
       },
       isEnabled: () => true,
