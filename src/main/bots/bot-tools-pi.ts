@@ -3,7 +3,7 @@
 // Their config holds the bot's relay key, so it reaches Pi in a handoff file the extension reads once
 // and removes: the environment Pi starts with, which its commands can read, holds only the path.
 import { randomUUID } from 'node:crypto'
-import { chmod, lstat, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, open, readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { BotToolServer } from '../../shared/bot-tools'
 import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
@@ -100,20 +100,18 @@ export function piBotToolsKey(tools: SessionMcpTools): string {
 /** Each live handoff's bot, by path, so a deleted bot's go at once. */
 const liveHandoffs = new Map<string, string>()
 
-/** The handoff folder, made or kept owner-only; refused unless it is a real folder of this user's. */
-const HANDOFF_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.json$/
+/** A name the writer makes: a random (version 4) UUID. */
+const HANDOFF_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/
 
-/** `folder` when it is this user's own real folder, made owner-only; it throws otherwise. */
+/** `folder` when it is a real folder (not a link) of this user's own, made owner-only; it throws otherwise. */
 async function ownHandoffFolder(folder: string): Promise<string> {
-  // Windows has no POSIX modes; the folder lives in the user's own app data (see the PR's limits).
-  if (process.platform === 'win32') {
-    return folder
-  }
   const info = await lstat(folder)
-  if (!info.isDirectory() || info.uid !== process.getuid?.()) {
+  // Windows has no POSIX owner or modes; the folder lives in the user's own app data (see the PR's limits).
+  const windows = process.platform === 'win32'
+  if (!info.isDirectory() || (!windows && info.uid !== process.getuid?.())) {
     throw new Error("Orca won't hand a bot's tools to Pi through a folder that isn't its own.")
   }
-  if ((info.mode & 0o077) !== 0) {
+  if (!windows && (info.mode & 0o077) !== 0) {
     await chmod(folder, 0o700)
   }
   return folder
@@ -133,14 +131,21 @@ export async function writePiBotToolsHandoff(
   const folder = dirname(path)
   await mkdir(folder, { recursive: true, mode: 0o700 })
   await ownHandoffFolder(folder)
-  await writeFile(path, config, { mode: 0o600, flag: 'wx' })
+  const file = await open(path, 'wx', 0o600)
+  // Recorded once this start created it, so its removal never touches a file it didn't make.
   liveHandoffs.set(path, owner)
+  try {
+    await file.writeFile(config)
+  } finally {
+    await file.close()
+  }
 }
 
 /** A start is over (opened, failed, withdrawn, or spawned no Pi): its handoff goes. */
 export async function removePiBotToolsHandoff(path: string): Promise<void> {
-  liveHandoffs.delete(path)
-  await rm(path, { force: true })
+  if (liveHandoffs.delete(path)) {
+    await rm(path, { force: true })
+  }
 }
 
 /** The bot's grants ended: its handoffs go. */

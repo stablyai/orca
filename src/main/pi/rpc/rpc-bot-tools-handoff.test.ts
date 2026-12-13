@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   rmSync,
   statSync,
@@ -13,7 +14,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { recordingStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
@@ -28,6 +29,16 @@ import { piBotToolsLaunch } from './launch/pi-bot-tools-launch'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import { piScriptedChild } from './pi-scripted-child.test-fixture'
 import { PiRpcSessionAdapter, type PiRpcSessionAdapterDeps } from './rpc-session-adapter'
+
+// A relayed Pi start goes through the daemon; none is reachable here, so each call answers that.
+const relayedLaunches = vi.hoisted(() => ({ count: 0 }))
+vi.mock('../../provider-relay/app-provider-relays', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  launchRelayedProviderProcess: async () => {
+    relayedLaunches.count += 1
+    return null
+  }
+}))
 
 let root: string
 beforeEach(() => {
@@ -195,6 +206,46 @@ describe('a Pi start’s bot tools handoff', () => {
     expect(handoffs()).toHaveLength(1)
   })
 
+  it('starts no relayed Pi for a start withdrawn while its handoff is written', async () => {
+    const writing = Promise.withResolvers<void>()
+    const gate = Promise.withResolvers<void>()
+    const { adapter } = adapterWith({
+      // Without an injected transport the start goes through the relayed launch.
+      openConnection: undefined,
+      after: (launch) => ({
+        ...launch,
+        writeHandoff: async () => {
+          writing.resolve()
+          await gate.promise
+          await launch.writeHandoff?.()
+        }
+      })
+    })
+    relayedLaunches.count = 0
+    const abort = new AbortController()
+    const acquired = adapter.acquire(startInput(abort.signal))
+    await writing.promise
+    abort.abort()
+    gate.resolve()
+    await expect(acquired).rejects.toThrow()
+    expect(relayedLaunches.count).toBe(0)
+    expect(handoffs()).toEqual([])
+  })
+
+  it('leaves a file already at its path, which it did not write', async () => {
+    let path = ''
+    const { adapter } = adapterWith({
+      after: (launch) => {
+        path = launch.botTools!.handoff
+        mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+        writeFileSync(path, 'not this start’s')
+        return launch
+      }
+    })
+    await expect(adapter.acquire(startInput())).rejects.toThrow()
+    expect(readFileSync(path, 'utf8')).toBe('not this start’s')
+  })
+
   it('goes when its bot’s grants end, and an earlier run’s leftover goes at app start', async () => {
     const scout = await piBotToolsLaunch(root, await botTools('scout'))
     const other = await piBotToolsLaunch(root, await botTools('other'))
@@ -205,13 +256,17 @@ describe('a Pi start’s bot tools handoff', () => {
     expect(handoffs()).toEqual([basename(other.botTools!.handoff)])
     const leftover = join(root, 'pi-bot-tools', '0b5c2a64-3f0e-4c8e-9d1a-7e2f4b6c8a90.json')
     const notOurs = join(root, 'pi-bot-tools', 'notes.txt')
-    for (const path of [leftover, notOurs]) {
+    // A name the writer never makes: random UUIDs are version 4.
+    const notMade = join(root, 'pi-bot-tools', '00000000-0000-0000-0000-000000000000.json')
+    for (const path of [leftover, notOurs, notMade]) {
       writeFileSync(path, '{}')
       utimesSync(path, longAgo, longAgo)
     }
     await sweepPiBotToolsHandoffs(root)
     // A start of this run still holds its own, and a file no start wrote stays.
-    expect(handoffs().sort()).toEqual([basename(other.botTools!.handoff), 'notes.txt'].sort())
+    expect(handoffs().sort()).toEqual(
+      [basename(other.botTools!.handoff), 'notes.txt', basename(notMade)].sort()
+    )
     await other.release?.()
   })
 })
@@ -245,6 +300,15 @@ describe.skipIf(process.platform === 'win32')('the handoff folder', () => {
     }
     symlinkSync(elsewhere, join(root, 'pi-bot-tools'))
     await sweepPiBotToolsHandoffs(root)
+    expect(readdirSync(elsewhere).sort()).toEqual([...kept].sort())
+    // Windows has no owner or mode check, but a link (or junction) is still not Orca's folder.
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
+    try {
+      await sweepPiBotToolsHandoffs(root)
+    } finally {
+      Object.defineProperty(process, 'platform', platform)
+    }
     expect(readdirSync(elsewhere).sort()).toEqual([...kept].sort())
   })
 })

@@ -88,6 +88,9 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       }
       // Written only now, so from its first byte this start removes it, however the start ends.
       await launch.writeHandoff?.()
+      if (attempt.signal.aborted) {
+        throw new provider.AgentSessionPreSpawnError(new Error('Pi closed while starting'))
+      }
       ;({ relayed, releaseAdmission } = await piRelay.preparePiRelayOrAdmit(
         this.deps,
         input,
