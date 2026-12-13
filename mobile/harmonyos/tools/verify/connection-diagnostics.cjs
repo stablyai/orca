@@ -207,9 +207,15 @@ test('leaving diagnostics closes a late desktop socket and cannot settle a new r
   probes.cancel()
   assert.equal(await cancelled, false)
 
-  const current = probes.desktop('ws://second.invalid:6768')
+  let answered = false
+  const current = probes.desktop('ws://second.invalid:6768').finally(() => {
+    answered = true
+  })
   sockets[0].open()
   assert.equal(sockets[0].opened, false)
+  // The stale socket's late open settled nothing: the new probe still waits for a socket of its own.
+  await new Promise(setImmediate)
+  assert.equal(answered, false)
   sockets[1].open()
   assert.equal(await current, true)
   assert.equal(sockets[1].opened, false)
@@ -281,3 +287,4 @@ test('default-network recovery reacts to a new route and a return from offline, 
   flush()
   assert.deepEqual(changes, [4, 4, 4])
 })
+

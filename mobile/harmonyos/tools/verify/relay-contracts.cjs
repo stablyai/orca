@@ -242,11 +242,11 @@ test('a failed director lookup allows the next relay dial to use the saved cell'
     configureRelay() {
       this.relay = true
     }
-    async connect() {
+    async connect(url) {
       if (!this.relay) {
         throw new Error('Direct connection unavailable')
       }
-      dials.push('cell')
+      dials.push(url)
       if (!cellRedirected) {
         cellRedirected = true
         this.closeCode = 4409
@@ -279,7 +279,8 @@ test('a failed director lookup allows the next relay dial to use the saved cell'
       throw new RelayDirectorRefusedError()
     },
     directPath: () => 'lan',
-    relayConnectUrl: () => 'wss://cell.example',
+    // The dial's address comes from the cell it is given, as the real one's does.
+    relayConnectUrl: (cellUrl) => `wss://${new URL(cellUrl).host}`,
     settleRuntimeCapabilities: async () => {},
     fflateModule: {},
     LOG_LEVEL_INFO: 'info',
@@ -309,8 +310,8 @@ test('a failed director lookup allows the next relay dial to use the saved cell'
   await new Promise(setImmediate)
   assert.equal(session.getPhase(), 'connected')
   assert.equal(session.getActivePath(), 'relay')
-  // The 4409 went to the director before the second dial, which then used the saved cell.
-  assert.deepEqual(dials, ['cell', 'director', 'cell'])
+  // The 4409 went to the director before the second dial, which then used the saved cell again.
+  assert.deepEqual(dials, ['wss://cell.example', 'director', 'wss://cell.example'])
 })
 
 test('relay pairing authenticates the invite before any desktop credentials are sent', async () => {

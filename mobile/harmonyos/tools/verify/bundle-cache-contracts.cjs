@@ -337,6 +337,8 @@ test('an update fetches changed and damaged files and re-verifies matching files
   })
   const directory = await loader.ensureBundle(old)
   fs.writeFileSync(path.join(directory, 'b.js'), 'broken')
+  // The same length as what it replaces: only a hash tells reusing the damaged file from fetching it again.
+  assert.equal(Buffer.byteLength('broken'), Buffer.byteLength(bodies['b.js']))
   reads.length = 0
   bodies['index.html'] = 'updated page'
   const updated = manifest('updated page')
@@ -403,7 +405,18 @@ test('overlapping bundle updates stay within the desktop read budget and drain f
       }
     }
   })
-  const failed = assert.rejects(loader.ensureBundle(first), /sha256 mismatch/)
+  let firstAnswered = false
+  const firstInstall = loader.ensureBundle(first)
+  // Whether the first install has answered its caller, which its reads still being open says nothing about.
+  const answered = firstInstall.then(
+    () => {
+      firstAnswered = true
+    },
+    () => {
+      firstAnswered = true
+    }
+  )
+  const failed = assert.rejects(firstInstall, /sha256 mismatch/)
   const queued = loader.ensureBundle(second)
   await new Promise(setImmediate)
   failing.release()
@@ -412,8 +425,11 @@ test('overlapping bundle updates stay within the desktop read budget and drain f
   // read nothing.
   assert.ok(pendingFirst > 0)
   assert.equal(secondReads, 0)
+  // Nor has it told its caller it failed: the bad file is not reported while its siblings are outstanding.
+  assert.equal(firstAnswered, false)
   siblings.release()
   await failed
+  await answered
   await queued
   assert.ok(secondReads > 0)
   assert.equal(loader.completedDirectory(first), null)

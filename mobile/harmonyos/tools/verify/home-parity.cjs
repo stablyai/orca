@@ -85,25 +85,19 @@ test('agent activity sends local and delegated pane changes to their exact owner
     executionHost: owner,
     agent: { paneKey }
   })
+  const remote = 'runtime:server%2Fone'
   const local = entry('local-pane', '')
-  const delegated = entry('remote-pane', 'runtime:server%2Fone')
-  // A pane key the desktop shares with the relayed host goes to each on its own.
+  const delegated = entry('remote-pane', remote)
+  // Both owners of a pane key the desktop shares with the relayed host are selected: each is written to
+  // on its own, so neither batch may drop the key because the other has it.
   const sharedLocal = entry('shared-pane', '')
-  const sharedRemote = entry('twin-pane', 'runtime:server%2Fone')
+  const sharedRemote = entry('shared-pane', remote)
   const moved = entry('moved-pane', '')
   const row = (value) => ({ hostId: 'paired-desktop', unread: true, entry: value })
   const plan = planAgentActivity(
     [local, delegated, sharedLocal, sharedRemote, moved].map(row),
     true,
-    () => [
-      local,
-      delegated,
-      sharedLocal,
-      entry('shared-pane', 'runtime:server%2Fone'),
-      entry('twin-pane', ''),
-      sharedRemote,
-      entry('moved-pane', 'runtime:server%2Fone')
-    ]
+    () => [local, delegated, sharedLocal, sharedRemote, entry('moved-pane', remote)]
   )
   assert.equal(plan.unavailable, true)
 
@@ -127,7 +121,7 @@ test('agent activity sends local and delegated pane changes to their exact owner
       'paired-desktop:local-pane',
       'paired-desktop:shared-pane',
       'paired-desktop:runtime:server%2Fone:remote-pane',
-      'paired-desktop:runtime:server%2Fone:twin-pane'
+      'paired-desktop:runtime:server%2Fone:shared-pane'
     ])
     const sent = () =>
       peer.sent
@@ -135,7 +129,7 @@ test('agent activity sends local and delegated pane changes to their exact owner
         .filter((frame) => frame.method === 'agentActivity.setRead')
     for (const [index, paneKeys, executionHost] of [
       [0, ['local-pane', 'shared-pane'], undefined],
-      [1, ['remote-pane', 'twin-pane'], 'runtime:server%2Fone']
+      [1, ['remote-pane', 'shared-pane'], remote]
     ]) {
       await new Promise(setImmediate)
       const request = sent()[index]

@@ -455,10 +455,15 @@ test('the public microphone stop result contains the ring tail and overflow loss
   })
   const device = new NativeDevice({})
   await device.serve('native.audio.start', { sampleRate: 16000 })
-  read(new Uint8Array(170000).fill(65).buffer)
+  // The oldest 10,000 bytes overflow. They are not the bytes the rest are, so the tail kept can be told
+  // from the head dropped.
+  const heard = Buffer.alloc(170000, 65)
+  heard.fill(66, 10000)
+  const tail = Buffer.from(heard.subarray(10000))
+  read(heard.buffer)
   const result = await device.serve('native.audio.stop', {})
   assert.equal(result.droppedBytes, 10000)
-  assert.deepEqual(Buffer.from(result.base64, 'base64'), Buffer.alloc(160000, 65))
+  assert.deepEqual(Buffer.from(result.base64, 'base64'), tail)
   await device.dispose()
 })
 
@@ -718,7 +723,7 @@ test('the bridge offers preview links only from a granted user navigation', () =
   assert.deepEqual(opened, ['https://example.com/', 'mailto:review@example.com'])
 })
 
-test('a socket close reconnects the supervised session and stop cancels further retries', async (t) => {
+test('a socket close reconnects the supervised session, and stop clears a retry still waiting', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const peer = createRpcPeer()
   const { HostSession } = loadArkts('transport/HostSession.ets', ['HostSession'], {
@@ -748,7 +753,15 @@ test('a socket close reconnects the supervised session and stop cancels further 
   })
   t.mock.timers.tick(1000)
   await connection
+  // The replacement drops too, leaving a retry waiting on its timer when the session is stopped.
+  peer.close()
+  assert.equal(session.getPhase(), 'reconnecting')
+  assert.notEqual(session.reconnectTimer, -1)
   session.stop()
+  // The timer is cleared, not left to find a stopped session when it fires.
+  assert.equal(session.reconnectTimer, -1)
+  t.mock.timers.tick(10000)
+  await new Promise(setImmediate)
   assert.deepEqual(phases, [
     'connecting',
     'handshaking',
@@ -757,6 +770,7 @@ test('a socket close reconnects the supervised session and stop cancels further 
     'reconnecting',
     'handshaking',
     'connected',
+    'reconnecting',
     'stopped'
   ])
 })
@@ -847,13 +861,29 @@ test('an explicit 4401 refusal is published at once, but never over a latched si
   assert.equal(signedOut.current(), 'signed-out')
 })
 
-test('a Direct session opens while the Relay credential cannot be read, which is read again for Relay only', async (t) => {
-  const reads = []
+test('a Direct session opens while the Relay credential is still being read, which a Relay dial reads again', async (t) => {
+  let directAnswers = true
+  const dials = []
+  // How many credential reads had been made when the Relay dial took its credential.
+  let readsAtDial = -1
+  let reads = []
   class Client {
     setFflate() {}
     setLogSink() {}
     onSocketClosed() {}
-    async connect() {}
+    configureRelay(config) {
+      this.relay = config
+      readsAtDial = reads.length
+    }
+    async connect() {
+      if (!this.relay) {
+        if (!directAnswers) {
+          throw new Error('Direct connection unavailable')
+        }
+        return
+      }
+      dials.push(this.relay.credential)
+    }
     getRelayCloseCode() {
       return 0
     }
@@ -871,26 +901,58 @@ test('a Direct session opens while the Relay credential cannot be read, which is
     }
     close() {}
   }
+  const desktop = { ...meta, endpoint: 'ws://desktop.example', relay: relayCell }
+
+  // The read made ahead of a Relay fallback has not answered.
+  let answer
   const HostSession = sessionClass({
     SpikeRpcClient: Client,
     getDeviceToken: async () => 'device-token',
-    getRelayCredential: async () => {
+    getRelayCredential: () => {
       reads.push('read')
-      throw new Error('Relay credential storage is unavailable')
+      return new Promise((resolve, reject) => {
+        answer = { resolve, reject }
+      })
     }
   })
-  const session = new HostSession(
-    { ...meta, endpoint: 'ws://desktop.example', relay: relayCell },
-    'device-token',
-    undefined,
-    {}
-  )
+  const session = new HostSession(desktop, 'device-token', undefined, {})
   t.after(() => session.stop())
   session.start()
   await settledOn(session, 'connected')
   assert.equal(session.getActivePath(), 'lan')
-  // Only the read ahead of a Relay fallback ran, and its failure changed nothing.
   assert.deepEqual(reads, ['read'])
+  // A read that then fails leaves the credential unloaded, as an absent one is.
+  answer.reject(new Error('Relay credential storage is unavailable'))
+  for (let turn = 0; turn < 10; turn++) {
+    await new Promise(setImmediate)
+  }
+  assert.equal(session.credential, null)
+
+  // Direct fails under a credential loaded earlier: the Relay dial reads the stored one afresh.
+  reads.length = 0
+  directAnswers = false
+  const stored = { token: 'stored', version: 2, expiresAt: 4102444800000 }
+  const RelaySession = sessionClass({
+    SpikeRpcClient: Client,
+    getDeviceToken: async () => 'device-token',
+    getRelayCredential: async () => {
+      reads.push('read')
+      return { ...stored }
+    }
+  })
+  const relayed = new RelaySession(
+    desktop,
+    'device-token',
+    { ...stored, token: 'loaded earlier' },
+    {}
+  )
+  t.after(() => relayed.stop())
+  relayed.start()
+  await settledOn(relayed, 'connected')
+  assert.equal(relayed.getActivePath(), 'relay')
+  // Direct read none: the one read there was supplied the Relay dial, with what is stored now.
+  assert.equal(readsAtDial, 1)
+  assert.deepEqual(dials, ['stored'])
 })
 
 test('the connection log keeps a confirmed Relay refusal apart from a bare 4401 close', async (t) => {
