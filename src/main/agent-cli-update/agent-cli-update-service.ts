@@ -317,7 +317,7 @@ export function runAgentCliUpdate(
     return run.manual && !run.started ? updateAgentCli(agent, run.manual, run) : answer
   }).finally(() => {
     runs.delete(agent)
-    if (!auto || run.started) {
+    if (!run.auto) {
       notifyAgentCliUpdateFinished(agent)
     }
   })

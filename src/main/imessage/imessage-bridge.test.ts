@@ -65,6 +65,7 @@ it.each([true, false])(
     let linked = false
     const turns: string[] = []
     const answers: string[] = []
+    let reachable = false
     let emit: ConversationWatchListener = () => {}
     const deps: BridgeDeps = {
       bot: () => ({ id: 'scout', name: 'Scout', agent: 'claude', members: [], paused: false }),
@@ -97,6 +98,9 @@ it.each([true, false])(
           return { outcome: 'accepted' }
         },
         answer: async (_host, _key, _prompt, answer) => {
+          if (!reachable) {
+            return { outcome: 'refused', reason: 'agent_not_reachable' }
+          }
           answers.push(String(answer))
           return { outcome: 'accepted' }
         },
@@ -162,6 +166,9 @@ it.each([true, false])(
     add(`> 1 ${code}`, 0, now)
     add(`2 ${code}`, 0, now)
     add(`1 ${code}`, 0, now)
+    await bridge.poll()
+    expect(answers).toEqual([])
+    reachable = true
     await bridge.poll()
     expect(answers).toEqual(['deny'])
     rig.show([rig.message('m1'), ...rig.turn('item:t1', 'm1', 'completed', 'Done')])

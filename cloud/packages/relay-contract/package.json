@@ -8,9 +8,9 @@
   "scripts": {
     "build": "pnpm clean && tsc -p tsconfig.build.json",
     "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
-    "lint": "tsc -p tsconfig.json --noEmit",
+    "lint": "node ../../scripts/typecheck.mjs -p tsconfig.json",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json"
   },
   "dependencies": {
     "zod": "^4.6.7"

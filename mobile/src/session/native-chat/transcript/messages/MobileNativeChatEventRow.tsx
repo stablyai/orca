@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronRight, MessageCircleQuestion, X } from 'lucide-react-native'
+import { Check, ChevronRight, MessageCircleQuestion, X } from 'lucide-react-native'
 import { WorkingRing } from '../../../../agents/presentation/AgentStateDot'
 import {
   workerActivityBadgeLabel,
@@ -16,25 +16,27 @@ import {
   chatMetaType,
   chatRowType,
   TRANSCRIPT_GLYPH_SLOT,
-  TRANSCRIPT_TEXT_INDENT
+  TRANSCRIPT_TEXT_INDENT,
+  TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 
-const CHEVRON_SIZE = 13
 /** A row's glyph, centred in the transcript's icon column. */
 export const EVENT_GLYPH_SIZE = 16
 const ICON = EVENT_GLYPH_SIZE
 const BADGE_SPINNER_SIZE = 7
 
-export type MobileNativeChatEventBadge = WorkerActivityBadge | 'running' | 'failed'
+export type MobileNativeChatEventBadge = WorkerActivityBadge | 'running' | 'failed' | 'passed'
 
-/** The row's mark with its state in a badge at the bottom right: a spinner while it runs, a red ✕ when it failed. */
+/** The row's mark with its state in a badge at the bottom right: a spinner while it runs, a red ✕ when it failed, a green ✓ when it passed. */
 export function MobileNativeChatEventIcon({
   children,
-  badge
+  badge,
+  staticWorkingBadge = false
 }: {
   children: ReactNode
   badge?: MobileNativeChatEventBadge | null
+  staticWorkingBadge?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -44,11 +46,19 @@ export function MobileNativeChatEventIcon({
       {badge ? (
         <View style={styles.badge} testID={`event-badge-${badge}`} aria-hidden>
           {badge === 'running' || badge === 'working' ? (
-            <WorkingRing size={BADGE_SPINNER_SIZE} />
+            staticWorkingBadge ? (
+              <View style={styles.workingDot} />
+            ) : (
+              <WorkingRing size={BADGE_SPINNER_SIZE} />
+            )
           ) : badge === 'idle' ? (
             <View style={styles.idle} />
           ) : badge === 'coordinator' ? (
             <MessageCircleQuestion size={8} color={colors.textMuted} strokeWidth={2} />
+          ) : badge === 'passed' ? (
+            <View style={styles.passed}>
+              <Check size={6} color={colors.bgBase} strokeWidth={4} />
+            </View>
           ) : (
             <View style={styles.failed}>
               <X size={6} color={colors.bgBase} strokeWidth={4} />
@@ -68,6 +78,7 @@ export function MobileNativeChatEventIcon({
 export function MobileNativeChatEventRow({
   icon,
   badge,
+  staticWorkingBadge = false,
   children,
   preview,
   label,
@@ -84,6 +95,8 @@ export function MobileNativeChatEventRow({
   icon: ReactNode
   /** Its state on the mark; VoiceOver hears it with the row's words. */
   badge?: MobileNativeChatEventBadge | null
+  /** Render a static amber dot instead of a spinner for running/working badges. */
+  staticWorkingBadge?: boolean
   /** The row's words: the name in primary text, the rest muted; given whether its details are open. */
   children: ReactNode | ((open: boolean) => ReactNode)
   /** Muted words after the chevron, cut first; large text moves them into the details; given whether the details are open. */
@@ -112,9 +125,11 @@ export function MobileNativeChatEventRow({
       ? t('chat.eventRow.running', 'Running')
       : badge === 'failed'
         ? t('chat.eventRow.failed', 'Failed')
-        : badge
-          ? workerActivityBadgeLabel(badge, t)
-          : null
+        : badge === 'passed'
+          ? null
+          : badge
+            ? workerActivityBadgeLabel(badge, t)
+            : null
   const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false)
   const time = useMobileNativeChatMessageTimeLabel(timestamp, true)
   const previewWords = typeof preview === 'function' ? preview(open) : preview
@@ -130,7 +145,11 @@ export function MobileNativeChatEventRow({
       pointerEvents="none"
       style={[styles.icon, subtitle ? styles.trailing : line, open && styles.chevronOpen]}
     >
-      <ChevronRight size={CHEVRON_SIZE * fontScale} color={colors.textMuted} strokeWidth={2} />
+      <ChevronRight
+        size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+        color={colors.textMuted}
+        strokeWidth={2}
+      />
     </View>
   ) : null
   return (
@@ -155,7 +174,9 @@ export function MobileNativeChatEventRow({
           accessibilityLabel={!toggles && state ? state : undefined}
           style={[styles.icon, styles.glyphSlot, line]}
         >
-          <MobileNativeChatEventIcon badge={badge}>{icon}</MobileNativeChatEventIcon>
+          <MobileNativeChatEventIcon badge={badge} staticWorkingBadge={staticWorkingBadge}>
+            {icon}
+          </MobileNativeChatEventIcon>
         </View>
         {/* box-none keeps a subtitle's own buttons tappable over the row's button. */}
         <View pointerEvents="box-none" style={subtitle ? styles.stack : styles.wordsBox}>
@@ -273,6 +294,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderWidth: 1.5,
     borderColor: colors.textMuted
   },
+  workingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.agentWorking
+  },
   failed: {
     width: 8,
     height: 8,
@@ -280,5 +307,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.statusRed
+  },
+  passed: {
+    width: 8,
+    height: 8,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.statusGreen
   }
 }))
