@@ -4595,6 +4595,8 @@ private final class PermissionView: NSView {
         let checking = permissionStatus == nil
         let ready = !checking && missingPermissions.isEmpty
 
+        let subtitleWidth = max(1, (bounds.width > 0 ? bounds.width : 300) - 46)
+        let reservedHeights = reservedHeaderHeights(subtitleWidth: subtitleWidth)
         let titleText = checking
             ? copy.checkingTitle
             : (ready ? copy.readyTitle : copy.enableTitle)
@@ -4611,6 +4613,7 @@ private final class PermissionView: NSView {
         subtitle.textColor = PermissionPalette.secondaryText
         subtitle.alignment = .center
         subtitle.maximumNumberOfLines = 3
+        subtitle.preferredMaxLayoutWidth = subtitleWidth
 
         let appCard = DraggableAppTile(appURL: appURL, isDraggable: !checking && !ready)
         appCard.translatesAutoresizingMaskIntoConstraints = false
@@ -4623,7 +4626,9 @@ private final class PermissionView: NSView {
         stack.addArrangedSubview(header)
         NSLayoutConstraint.activate([
             header.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            title.heightAnchor.constraint(equalToConstant: reservedHeights.title),
             subtitle.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -10),
+            subtitle.heightAnchor.constraint(equalToConstant: reservedHeights.subtitle),
             appCard.widthAnchor.constraint(equalTo: header.widthAnchor),
             appCard.heightAnchor.constraint(equalToConstant: 42)
         ])
@@ -4745,6 +4750,26 @@ private final class PermissionView: NSView {
         button.widthAnchor.constraint(greaterThanOrEqualToConstant: 82).isActive = true
         button.heightAnchor.constraint(equalToConstant: 32).isActive = true
         return button
+    }
+
+    private func reservedHeaderHeights(subtitleWidth: CGFloat) -> (title: CGFloat, subtitle: CGFloat) {
+        let titles = [copy.checkingTitle, copy.readyTitle, copy.enableTitle]
+        let subtitles = [copy.checkingSubtitle, copy.readySubtitle, copy.permissionSubtitle]
+        let maxTitleHeight = titles.reduce(CGFloat(0)) { currentMax, text in
+            let candidate = label(text, size: 22, weight: .bold)
+            return max(currentMax, ceil(candidate.fittingSize.height))
+        }
+        let maxSubtitleHeight = subtitles.reduce(CGFloat(0)) { currentMax, text in
+            let candidate = label(text, size: 12, weight: .regular)
+            candidate.alignment = .center
+            candidate.maximumNumberOfLines = 3
+            candidate.preferredMaxLayoutWidth = subtitleWidth
+            let size = candidate.sizeThatFits(
+                NSSize(width: subtitleWidth, height: CGFloat.greatestFiniteMagnitude)
+            )
+            return max(currentMax, ceil(size.height))
+        }
+        return (maxTitleHeight, maxSubtitleHeight)
     }
 
     private func label(_ text: String, size: CGFloat, weight: NSFont.Weight) -> NSTextField {
