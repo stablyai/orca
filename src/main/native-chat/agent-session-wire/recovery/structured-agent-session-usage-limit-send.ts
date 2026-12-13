@@ -13,6 +13,11 @@ import {
   type UsageLimitContinueAttempt
 } from './structured-agent-session-usage-limit-disposition'
 
+/** Sends per 10 s pass; 64 limited chats freed by one reset start over about 5 minutes. */
+const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
+/** Pause cold auto-continue launches once this many provider children are starting or running a turn on this host. */
+export const USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS = 12
+
 export type UsageLimitContinueSendCut = HostUsageLimitCut & {
   resetsAt: number
   turnEndedAt: number
@@ -137,4 +142,30 @@ export async function sendUsageLimitContinue(args: {
     }
   }
   deps.publish(id)
+}
+
+/** Sends the oldest due continues, a few per pass; a chat with no live agent waits while the host is at its cap. */
+export async function sendDueUsageLimitContinues(args: {
+  due: { id: string; cut: UsageLimitContinueSendCut; at: number }[]
+  deps: Pick<UsageLimitContinueDeps, 'liveAgentCount' | 'hasLiveAgent'>
+  send: (id: string, cut: UsageLimitContinueSendCut) => Promise<void>
+}): Promise<void> {
+  const { due, deps, send } = args
+  due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
+  let sent = 0
+  let atCapacity = false
+  for (const next of due) {
+    if (sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
+      break
+    }
+    if (deps.liveAgentCount && !deps.hasLiveAgent?.(next.id)) {
+      atCapacity ||= deps.liveAgentCount() >= USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS
+      if (atCapacity) {
+        continue
+      }
+    }
+    await send(next.id, next.cut)
+    atCapacity = false
+    sent += 1
+  }
 }

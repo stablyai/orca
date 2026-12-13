@@ -1,5 +1,6 @@
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
+  cancelsCut,
   resolvePublishedUsageLimitState,
   type UsageLimitCutDisposition
 } from './structured-agent-session-usage-limit-disposition'
@@ -12,6 +13,7 @@ import {
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import {
+  sendDueUsageLimitContinues,
   sendUsageLimitContinue,
   type UsageLimitContinueSendCut as Cut,
   type UsageLimitTrackedAttempt as Attempt
@@ -28,7 +30,11 @@ export function resolveUsageLimitReadState(args: {
   const { deps, holds, attempts, id, active, eligible } = args
   const cut = active && !active.signedOut ? holds.withSwitchReset(id, active) : null
   const now = deps.now()
-  if (!cut || !holds.schedulable(id, cut, now)) {
+  if (
+    !cut ||
+    !holds.schedulable(id, cut, now) ||
+    deps.host.usageLimitAutoContinue?.isSupersededRun?.(id)
+  ) {
     return undefined
   }
   const record = deps.host.store.getRecord(id)
@@ -164,7 +170,6 @@ export async function runUsageLimitContinueSweep(args: {
   attempts: Map<string, Attempt>
   candidates: Iterable<string>
   scopedIds?: ReadonlySet<string>
-  sendsPerPass: number
   activeCut: (id: string, read: HostUsageLimitCut | null) => HostUsageLimitCut | null
   noteLimitReached?: (id: string, read: HostUsageLimitCut | null) => void
   noteLimitedCut: (id: string, read: HostUsageLimitCut | null) => void
@@ -179,7 +184,6 @@ export async function runUsageLimitContinueSweep(args: {
     attempts,
     candidates,
     scopedIds,
-    sendsPerPass,
     activeCut,
     noteLimitReached,
     noteLimitedCut,
@@ -216,6 +220,24 @@ export async function runUsageLimitContinueSweep(args: {
       attempts.delete(id)
     }
     const attempt = attempts.get(id)
+    if (cut && deps.host.usageLimitAutoContinue?.isSupersededRun?.(id) === true) {
+      const record = deps.host.store.getRecord(id)
+      if (record && !cancelsCut(record.usageLimitContinueCancel, cut)) {
+        try {
+          await deps.host.store.cancelUsageLimitContinue(id, {
+            turnItemId: cut.turnItemId,
+            resetsAt: cut.resetsAt ?? 0
+          })
+          deps.publish(id)
+        } catch (error) {
+          deps.host.logger.warn('failed to persist superseded automation usage-limit cancel', {
+            scope: 'usage-limit-continue',
+            sessionId: id,
+            error
+          })
+        }
+      }
+    }
     if (!cut || !continuable(id, cut) || attempt?.unconfirmed || (attempt?.count ?? 0) >= 5) {
       if (read && deps.accountSwitch?.isSwitchedPending(id, read)) {
         await deps.accountSwitch.releaseSwitched(
@@ -256,17 +278,11 @@ export async function runUsageLimitContinueSweep(args: {
   } else {
     await publishScheduled()
   }
-  due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
-  for (const next of due.slice(0, sendsPerPass)) {
-    await sendSwitchedUsageLimitContinue({
-      deps,
-      holds,
-      cold,
-      attempts,
-      eligible,
-      id: next.id,
-      cut: next.cut
-    })
-  }
+  await sendDueUsageLimitContinues({
+    due,
+    deps,
+    send: (id, cut) =>
+      sendSwitchedUsageLimitContinue({ deps, holds, cold, attempts, eligible, id, cut })
+  })
   return movedAny
 }
