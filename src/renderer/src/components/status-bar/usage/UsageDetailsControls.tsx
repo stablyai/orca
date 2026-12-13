@@ -8,6 +8,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
 import type { UsageDetailsWindowPool } from './usage-details-model'
+import { UsageMachineIcon } from './UsageMachineIcon'
+import { UsageOptionsMenu } from './UsageOptionsMenu'
+import type { UsageMachineView } from './use-usage-host-options'
 
 /** Pick the tightest measured window (lowest remaining %), falling back to the first pool. */
 export function pickTightestWindowPool(
@@ -158,13 +161,16 @@ export function UsageDetailsDialogHeader({
   onViewChange,
   hasCharts,
   lastUpdatedAt,
-  isUpdating
+  isUpdating,
+  machine
 }: {
   view: UsageDetailsView
   onViewChange: (view: UsageDetailsView) => void
   hasCharts: boolean
   lastUpdatedAt: number | null
   isUpdating?: boolean
+  /** The usage popover's machine choice; the same options menu changes it here. */
+  machine?: UsageMachineView
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -184,9 +190,11 @@ export function UsageDetailsDialogHeader({
             })}
           </span>
         ) : null}
+        {machine ? <UsageMachineIcon machine={machine} /> : null}
       </div>
       <div className="flex h-7 shrink-0 items-center gap-2">
         {hasCharts ? <UsageDetailsViewToggle view={view} onViewChange={onViewChange} /> : null}
+        <UsageOptionsMenu machine={machine} />
         <DialogClose asChild>
           <Button
             type="button"
