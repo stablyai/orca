@@ -723,6 +723,12 @@
         "FolderWorkspaceWorktreesPanel": {
           "attachedCount_one": "{{count}} attached worktree",
           "attachedCount_other": "{{count}} attached worktrees"
+        },
+        "checksPanel": {
+          "commentTime": {
+            "monthsAgo_one": "{{count}}mo ago",
+            "monthsAgo_other": "{{count}}mo ago"
+          }
         }
       },
       "settings": {

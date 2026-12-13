@@ -21756,7 +21756,8 @@
             "minutesAgo": "{{count}}m ago",
             "hoursAgo": "{{count}}h ago",
             "daysAgo": "{{count}}d ago",
-            "monthsAgo": "{{count}}mo ago",
+            "monthsAgo_one": "{{count}}mo ago",
+            "monthsAgo_other": "{{count}}mo ago",
             "yearsAgo": "{{count}}y ago"
           }
         }

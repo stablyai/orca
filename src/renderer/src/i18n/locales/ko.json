@@ -20744,7 +20744,8 @@
             "hoursAgo": "{{count}}시간 전",
             "justNow": "방금 전",
             "minutesAgo": "{{count}}분 전",
-            "monthsAgo": "{{count}}개월 전",
+            "monthsAgo_one": "{{count}}개월 전",
+            "monthsAgo_other": "{{count}}개월 전",
             "yearsAgo": "{{count}}년 전"
           }
         }
@@ -34156,7 +34157,7 @@
       "restart": "Orca 다시 시작",
       "unsure": "메시지를 열고 확인된 iMessage 이메일 주소로 로그인하세요.",
       "pick": "iMessage 주소 선택",
-      "owner": "내 iMessage 주소",
+      "owner": "내 iMessage 전화번호 또는 이메일",
       "risk": "자동화로 인해 이 계정이 위험에 노출될 수 있습니다. 허용된 메시지는 모델 제공업체로 전달될 수 있습니다.",
       "details": "권한 및 제한 사항",
       "limits": "전체 디스크 접근 권한은 다른 파일에도 적용됩니다. 메시지 자동화는 사용자 대신 메시지를 보낼 수 있습니다. Orca는 채팅 기록을 보관하며 7일간 메시지 ID를 추적합니다. 하나의 1:1 대화에서 텍스트만 지원됩니다.",

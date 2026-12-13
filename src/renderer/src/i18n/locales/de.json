@@ -21735,11 +21735,12 @@
         },
         "checksPanel": {
           "commentTime": {
-            "daysAgo": "vor {{count}} T.",
+            "daysAgo": "vor {{count}} Tg.",
             "hoursAgo": "vor {{count}} Std.",
             "justNow": "gerade eben",
             "minutesAgo": "vor {{count}} Min.",
-            "monthsAgo": "vor {{count}} Mon.",
+            "monthsAgo_one": "vor {{count}} Mon.",
+            "monthsAgo_other": "vor {{count}} Mon.",
             "yearsAgo": "vor {{count}} J."
           }
         }
@@ -34015,7 +34016,7 @@
       "restart": "Orca neu starten",
       "unsure": "Öffne Nachrichten und melde dich mit einer verifizierten iMessage-E-Mail-Adresse an.",
       "pick": "iMessage-Adresse auswählen",
-      "owner": "Deine iMessage-Adresse",
+      "owner": "Deine iMessage-Telefonnummer oder E-Mail-Adresse",
       "risk": "Die Automatisierung kann dieses Konto gefährden. Zugelassene Nachrichten können deinen Modellanbieter erreichen.",
       "details": "Berechtigungen und Einschränkungen",
       "limits": "Der Festplattenvollzugriff umfasst auch andere Dateien. Die Nachrichten-Automation kann in deinem Namen senden. Orca speichert das Chatprotokoll und verfolgt Nachrichten-IDs sieben Tage lang. Es wird nur Text in einer einzelnen Direktnachricht unterstützt.",
@@ -34075,7 +34076,7 @@
       "listens": "Empfängt Nachrichten, solange auf {{host}} kein Ruhezustand aktiv ist.",
       "ownerPlaceholder": "+1 415 555 0123 oder maya@example.com",
       "invalidOwner": "Gib eine E-Mail-Adresse oder eine Telefonnummer mit + und Landesvorwahl ein.",
-      "sameOwner": "Verwende eine andere Adresse als die Accounts auf diesem Mac."
+      "sameOwner": "Verwende eine andere Adresse als die Konten auf diesem Mac."
     }
   },
   "plugins": {
