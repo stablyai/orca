@@ -150,10 +150,16 @@ export async function applyWindowLayoutCommand(
   const { workspace, tabId, leafId } = command
   // Cancel pending launches in user-closed panes, as legacy close did.
   markAgentLaunchesClosedByUser(workspace, { kind: 'pane', tabId, leafId })
-  return store.applyLayoutCommand(
-    { type: 'closePane', workspace, tabId, leafId, userPaneClose: true },
-    holders
-  )
+  const closeCommand = {
+    type: 'closePane' as const,
+    workspace,
+    tabId,
+    leafId,
+    userPaneClose: true as const
+  }
+  return run
+    ? store.applyLayoutCommand(closeCommand, holders, run)
+    : store.applyLayoutCommand(closeCommand, holders)
 }
 
 /** Rename in each tab's routed partition in one durable write; untitled reports the same refusal codes as renameTab. */

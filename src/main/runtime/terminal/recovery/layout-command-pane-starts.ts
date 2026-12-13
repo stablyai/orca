@@ -2,8 +2,10 @@
 
 import type {
   LayoutEffects,
-  LayoutCommand
+  LayoutCommand,
+  LayoutStoppedPty
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { RestoredPane, StartedPty } from './restored-pane-start'
 import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
@@ -56,17 +58,59 @@ export function stopReplacedTerminals(
   return true
 }
 
-type ClosedTabPtyCleanupHost = {
+export type OrphanPtyStopHost = {
   owner: WeakKey
-  ptysById: ReadonlyMap<string, Pick<RuntimePtyWorktreeRecord, 'connected'>>
+  ptysById: ReadonlyMap<
+    string,
+    Pick<RuntimePtyWorktreeRecord, 'connected' | 'worktreeId' | 'incarnationId'>
+  >
   ptyController: { kill(ptyId: string): boolean } | null
   getLeavesForPty(ptyId: string): readonly unknown[]
-  forgetRestoredPaneStart(ptyId: string): void
+  forgetRestoredPaneStart?(ptyId: string): void
+  isPtyStopRequested(ptyId: string): boolean
+  markPtyStopRequested(ptyId: string): void
+  clearPtyStopRequest(ptyId: string): void
 }
 
-/** Stop live PTYs dropped by a window's user closeTabs when main bound them before the window learned their id. */
+export type OrphanPtyStopTarget = {
+  ptyId: string
+  worktreeId: string
+  incarnationId?: string | null
+  requireExactIncarnation?: boolean
+}
+
+/** Stop one live, unowned PTY matching workspace and incarnation at most once; clear the mark if dispatch fails. */
+export function stopUnownedPtyOnce(host: OrphanPtyStopHost, target: OrphanPtyStopTarget): boolean {
+  const { ptyId } = target
+  const pty = host.ptysById.get(ptyId)
+  if (!pty?.connected || !worktreeIdsEqual(pty.worktreeId, target.worktreeId)) {
+    return false
+  }
+  const incarnationMatches = target.requireExactIncarnation
+    ? (pty.incarnationId ?? null) === (target.incarnationId ?? null)
+    : target.incarnationId == null || pty.incarnationId === target.incarnationId
+  if (!incarnationMatches) {
+    return false
+  }
+  const surfaces = startedMainTerminalSurfaces(host.owner)
+  if (surfaces ? surfaces.findPaneForPty(ptyId) !== null : host.getLeavesForPty(ptyId).length > 0) {
+    return false
+  }
+  if (host.isPtyStopRequested(ptyId)) {
+    return false
+  }
+  host.forgetRestoredPaneStart?.(ptyId)
+  host.markPtyStopRequested(ptyId)
+  const dispatched = host.ptyController?.kill(ptyId) === true
+  if (!dispatched) {
+    host.clearPtyStopRequest(ptyId)
+  }
+  return dispatched
+}
+
+/** Stop live PTYs dropped by a window's user closeTabs or closePane when main bound them before the window learned their id. */
 export function withClosedTabPtyCleanup(
-  host: ClosedTabPtyCleanupHost,
+  host: OrphanPtyStopHost,
   command: WindowLayoutCommand,
   run:
     | Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'>
@@ -74,7 +118,10 @@ export function withClosedTabPtyCleanup(
 ):
   | Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'>
   | undefined {
-  if (command.type !== 'closeTabs' || command.recordClose !== 'user') {
+  if (
+    command.type !== 'closePane' &&
+    (command.type !== 'closeTabs' || command.recordClose !== 'user')
+  ) {
     return run
   }
   const previous = run?.onEffects
@@ -82,18 +129,11 @@ export function withClosedTabPtyCleanup(
     ...run,
     onEffects: (effects: LayoutEffects) => {
       previous?.(effects)
-      const surfaces = startedMainTerminalSurfaces(host.owner)
-      for (const ptyId of new Set(effects.stopPtyIds)) {
-        if (
-          (surfaces
-            ? surfaces.findPaneForPty(ptyId) !== null
-            : host.getLeavesForPty(ptyId).length > 0) ||
-          host.ptysById.get(ptyId)?.connected !== true
-        ) {
-          continue
-        }
-        host.forgetRestoredPaneStart(ptyId)
-        host.ptyController?.kill(ptyId)
+      const targets: readonly LayoutStoppedPty[] =
+        effects.stoppedPtys ??
+        effects.stopPtyIds.map((ptyId) => ({ ptyId, worktreeId: command.workspace }))
+      for (const target of targets) {
+        stopUnownedPtyOnce(host, target)
       }
     }
   }
