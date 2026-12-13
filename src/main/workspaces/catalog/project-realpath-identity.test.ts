@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { realpathMock } = vi.hoisted(() => ({ realpathMock: vi.fn() }))
+const { realpathMock, mappedDistroMock } = vi.hoisted(() => ({
+  realpathMock: vi.fn(),
+  mappedDistroMock: vi.fn()
+}))
 
 vi.mock('node:fs/promises', () => ({ realpath: realpathMock }))
+vi.mock('../../wsl/filesystem/wsl-mapped-drive-last-known-read', () => ({
+  wslMappedDriveDistroForPath: mappedDistroMock
+}))
 
 import { findProjectAtSameRealPath } from './project-realpath-identity'
 
@@ -10,6 +16,20 @@ describe('findProjectAtSameRealPath', () => {
   beforeEach(() => {
     realpathMock.mockReset()
     realpathMock.mockImplementation(async (path: string) => path)
+    mappedDistroMock.mockReset()
+    mappedDistroMock.mockReturnValue(null)
+  })
+
+  it('does not touch a project on a drive mapped into another distro', async () => {
+    const mapped = { path: 'Z:\\proj' }
+    mappedDistroMock.mockImplementation((path: string) => (path.startsWith('Z:') ? 'Debian' : null))
+
+    await expect(
+      findProjectAtSameRealPath([mapped], '\\\\wsl.localhost\\Ubuntu\\home\\me\\new')
+    ).resolves.toBeNull()
+    await expect(findProjectAtSameRealPath([mapped], 'C:\\code\\new')).resolves.toBeNull()
+
+    expect(realpathMock).not.toHaveBeenCalledWith(mapped.path)
   })
 
   it('does not touch WSL UNC projects when adding a Windows project', async () => {
