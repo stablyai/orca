@@ -3554,7 +3554,7 @@
       "browse": "Explorar configurações",
       "skip": "Pular para o conteúdo das configurações",
       "accounts": {
-        "description": "Troca de contas e configuração de uso opcionais para Claude, Codex, Antigravity, OpenCode Go, MiniMax e Grok."
+        "description": "Troca de contas e configuração de uso opcionais para Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax e Grok."
       }
     },
     "mcpServers": {
