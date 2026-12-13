@@ -145,6 +145,7 @@ export function useTaskListCache(view: TaskListView) {
       }
       const kept = key ? queryClient.getQueryData<TaskListSnapshot>(key) : undefined
       if (kept && key) {
+        view.setLoading(false)
         paintRows(key, kept, provider, true)
         return
       }
@@ -153,8 +154,10 @@ export function useTaskListCache(view: TaskListView) {
         shownProviderRef.current === provider &&
         (!key || shownListRef.current === hashKey(key))
       ) {
+        view.setLoading(false)
         setRevalidating(true)
       } else {
+        setRevalidating(false)
         view.setLoading(true)
       }
       if (key) {
@@ -171,6 +174,7 @@ export function useTaskListCache(view: TaskListView) {
     (provider: string, params: HostQueryParams): void => {
       awaitingStoredRef.current = null
       shownProviderRef.current = provider
+      queryClient.setQueryData(taskLastListKey(hostId, provider), params)
       const key = taskListKey(hostId, params)
       shownListRef.current = hashKey(key)
       setRowsReadAt(queryClient.getQueryState(key)?.dataUpdatedAt || null)

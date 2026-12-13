@@ -6191,6 +6191,10 @@
       "teams": "Teams",
       "site": "Site",
       "backToFilter": "Back to Filter",
+      "gitlabInbox": "Inbox source",
+      "gitlabInboxDefault": "Default checkout",
+      "gitlabInboxScope": "All todos for the selected account",
+      "gitlabInboxUnavailable": "Unavailable",
       "which": "Which",
       "show": "Show",
       "whichAfterSearch": "Which (clear the search to change)"
@@ -6287,6 +6291,7 @@
       "createLinearIssueFailed": "Failed to create Linear issue",
       "createProviderIssueFailed": "Failed to create {{provider}} issue",
       "createTaskFailed": "Failed to create task",
+      "gitlabInboxSourceUnavailable": "Selected inbox source is unavailable.",
       "loadGitLabTasksFailed": "Failed to load GitLab tasks",
       "loadGitHubTasksFailed": "Failed to load GitHub tasks",
       "loadLinearContextFailed": "Failed to load Linear context",
