@@ -126,6 +126,12 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     slashCommand: '/login',
     installCommand: 'npm install -g @tencent-ai/codebuddy-code'
   },
+  {
+    agent: 'qoder',
+    loginCommand: ['qodercli', 'login'],
+    installCommand: 'curl -fsSL https://qoder.com/install | bash',
+    windowsInstallScript: 'https://qoder.com/install.ps1'
+  },
   // `dsh web` opens the local Models & credentials UI; users can also set DEEPSEEK_API_KEY.
   {
     agent: 'dsh',

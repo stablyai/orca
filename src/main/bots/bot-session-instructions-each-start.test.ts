@@ -39,6 +39,7 @@ describe('standing instructions on every start', () => {
       'mimo-code': true,
       gemini: true,
       droid: true,
+      qoder: true,
       'qwen-code': true,
       cline: true,
       devin: false,
