@@ -305,6 +305,23 @@ describe('terminal path helpers', () => {
   )
 
   it.each([
+    ['./x.fish (line 12): Expected a command', 3, './x.fish', 12],
+    [
+      '~/.config/fish/config.fish (line 3): Unexpected end of string',
+      5,
+      '~/.config/fish/config.fish',
+      3
+    ],
+    ['see ./x.fish (line 12) later', 4, './x.fish', null],
+    ['see ./x.fish (line x):', 4, './x.fish', null]
+  ])(
+    'reads the line fish prints after a script path in %s',
+    (lineText, hoverColumn, pathText, line) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column: null })
+    }
+  )
+
+  it.each([
     ['boom at a.pl line 3.', 9, 'a.pl', 3],
     ['boom at /home/u/lib/Foo.pm line 42, <STDIN> line 1.', 12, '/home/u/lib/Foo.pm', 42],
     ['PHP Warning:  Undefined variable $y in /home/u/a.php on line 12', 41, '/home/u/a.php', 12],
