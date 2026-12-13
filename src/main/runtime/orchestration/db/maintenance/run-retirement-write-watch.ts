@@ -34,7 +34,8 @@ const WATCHED_TABLES = [
     'remote_run_links',
     'remote_placements',
     'remote_dispatches',
-    'remote_owned_questions'
+    'remote_owned_questions',
+    'shared_run_coordinators'
   ].map((name) => ({ table: name, mark: byRun('run_id') })),
   { table: 'legacy_adoptions', mark: byRun('adopted_run_id') },
   ...[
