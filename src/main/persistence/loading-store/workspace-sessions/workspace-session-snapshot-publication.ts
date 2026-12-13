@@ -35,6 +35,12 @@ import {
 import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { hasWslMoveFrozenSessions } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import {
+  verifyBindingReplayOracle,
+  verifyMembershipRebaseOracle,
+  verifyPaneNormalizationOracle,
+  verifyRowOrderOracle
+} from './session-save-scoping-oracle'
 
 export function setLocalWorkspaceSession(
   owner: SessionSnapshotOperations,
@@ -59,7 +65,23 @@ export function setLocalWorkspaceSession(
     undefined,
     rewrites?.worktreeIds
   )
-  session = sanitizeWorkspaceSessionTerminalRetirements(session, prior, rewrites)
+  const beforeSanitize = session
+  const sanitizeRewrites = rewrites
+    ? { worktreeIds: new Set<string>(), tabIds: new Set<string>(), whole: false }
+    : undefined
+  session = sanitizeWorkspaceSessionTerminalRetirements(session, prior, sanitizeRewrites)
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyMembershipRebaseOracle(beforeSanitize, prior, session, sanitizeRewrites)
+  }
+  if (rewrites && sanitizeRewrites) {
+    for (const worktreeId of sanitizeRewrites.worktreeIds) {
+      rewrites.worktreeIds.add(worktreeId)
+    }
+    for (const tabId of sanitizeRewrites.tabIds) {
+      rewrites.tabIds.add(tabId)
+    }
+    rewrites.whole ||= sanitizeRewrites.whole
+  }
   const afterFirstPrune = pruneScrollback(session)
   const tabsAfterFirstPrune = afterFirstPrune.tabsByWorktree
   const layoutsAfterFirstPrune = afterFirstPrune.terminalLayoutsByTabId
@@ -67,7 +89,22 @@ export function setLocalWorkspaceSession(
   session = pruneWorkspaceSessionBrowserHistory(afterFirstPrune)
 
   // Recover bindings from stale pre-spawn snapshots without reviving proven closes.
-  const normalized = normalizeWorkspaceSessionPaneIdentities(session, prior?.terminalLayoutsByTabId)
+  const sshLeases = context.runtime.state.sshRemotePtyLeases ?? []
+  const leaseTabIds =
+    sshLeases.length > 0
+      ? new Set(sshLeases.flatMap((lease) => (lease.tabId ? [lease.tabId] : [])))
+      : undefined
+  const normalized = normalizeWorkspaceSessionPaneIdentities(
+    session,
+    prior?.terminalLayoutsByTabId,
+    {
+      skipUnchangedNormalized: true,
+      remapTabIds: leaseTabIds
+    }
+  )
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyPaneNormalizationOracle(normalized, prior?.terminalLayoutsByTabId, leaseTabIds)
+  }
   for (const entry of normalized.migrationUnsupportedEntries) {
     setMigrationUnsupportedPty(entry)
   }
@@ -99,6 +136,9 @@ export function setLocalWorkspaceSession(
     prior,
     context.bindingRecovery
   )
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyBindingReplayOracle(session, prior, context.bindingRecovery, afterReplay)
+  }
   const bindingsReplayed = afterReplay !== session
   session = afterReplay
   // Re-prune only when pane normalization or binding recovery actually changed a prune input.
@@ -125,7 +165,17 @@ export function setLocalWorkspaceSession(
     )
   }
   // Apply group ordering after prior steps finish rebasing stored rows.
-  session = orderTerminalRowsByTabGroups(session, rewrites?.worktreeIds)
+  const beforeRowOrder = session
+  const rowReordered = rewrites ? new Set<string>() : undefined
+  session = orderTerminalRowsByTabGroups(session, rowReordered, prior)
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyRowOrderOracle(beforeRowOrder, session, rowReordered)
+  }
+  if (rewrites && rowReordered) {
+    for (const worktreeId of rowReordered) {
+      rewrites.worktreeIds.add(worktreeId)
+    }
+  }
   // Pane normalization rewrites only the layouts of the tabs it names.
   const saveScope =
     uiRemapped || remappedLeases.changed || pruned

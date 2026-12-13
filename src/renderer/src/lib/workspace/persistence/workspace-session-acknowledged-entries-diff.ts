@@ -40,6 +40,61 @@ export function seedAcknowledgedHostBaseline(session: WorkspaceSessionPatch): Ma
   return host
 }
 
+export type DrawnChatLabelPatch = {
+  readonly worktreeId: string
+  readonly tabId: string
+  readonly label: string
+}
+
+/** Return `unifiedTabs` with host-sourced `agent-session` labels mirrored, or `null` when unchanged. */
+export function patchUnifiedTabsWithHostDrawnChatLabels(
+  raw: unknown,
+  labels: readonly DrawnChatLabelPatch[],
+  mutateInPlace = false
+): Record<string, unknown> | null {
+  if (labels.length === 0 || !isWorkspaceSessionRecord(raw)) {
+    return null
+  }
+  const byWorktree = new Map<string, Map<string, string>>()
+  for (const { worktreeId, tabId, label } of labels) {
+    let tabs = byWorktree.get(worktreeId)
+    if (!tabs) {
+      tabs = new Map<string, string>()
+      byWorktree.set(worktreeId, tabs)
+    }
+    tabs.set(tabId, label)
+  }
+  let target: Record<string, unknown> | null = mutateInPlace ? raw : null
+  let changed = false
+  for (const [worktreeId, labelByTabId] of byWorktree) {
+    const bucket = Object.hasOwn(raw, worktreeId) ? raw[worktreeId] : undefined
+    if (!Array.isArray(bucket)) {
+      continue
+    }
+    let nextBucket: unknown[] | null = null
+    for (let i = 0; i < bucket.length; i += 1) {
+      const tab: unknown = bucket[i]
+      if (!isWorkspaceSessionRecord(tab)) {
+        continue
+      }
+      if (tab.contentType !== 'agent-session' || typeof tab.id !== 'string') {
+        continue
+      }
+      const nextLabel = labelByTabId.get(tab.id)
+      if (nextLabel !== undefined && tab.label !== nextLabel) {
+        nextBucket ??= [...bucket]
+        nextBucket[i] = { ...tab, label: nextLabel }
+      }
+    }
+    if (nextBucket) {
+      target ??= { ...raw }
+      target[worktreeId] = nextBucket
+      changed = true
+    }
+  }
+  return changed ? target : null
+}
+
 export function diffAcknowledgedEntries(
   state: KeyedDiffHostState,
   hostId: ExecutionHostId,

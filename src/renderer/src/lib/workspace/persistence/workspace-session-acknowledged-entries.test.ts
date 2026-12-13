@@ -84,3 +84,55 @@ it('forgetting an unrelated keyed field keeps an in-flight whole save valid', as
   await written
   expect(acknowledged.settledHosts(stubRouting, ['tabsByWorktree'])).toEqual(new Set(['local']))
 })
+
+it('acknowledgeDrawnChatLabels suppresses echo for host-titled chats without hiding other edits', () => {
+  const acknowledged = new AcknowledgedWorkspaceSessionEntries()
+  const chatTab = {
+    id: 'chat-1',
+    entityId: 'session-1',
+    contentType: 'agent-session' as const,
+    label: 'Old title',
+    customLabel: null,
+    color: null,
+    worktreeId: 'w',
+    groupId: 'g',
+    sortOrder: 0,
+    createdAt: 1,
+    isPinned: false
+  }
+  const termTab = {
+    id: 'term-1',
+    entityId: 'term-1',
+    contentType: 'terminal' as const,
+    label: 'Terminal',
+    customLabel: null,
+    color: null,
+    worktreeId: 'w',
+    groupId: 'g',
+    sortOrder: 1,
+    createdAt: 2,
+    isPinned: false
+  }
+  acknowledged.diff('local', { unifiedTabs: { w: [chatTab, termTab] } }).acknowledge()
+  acknowledged.acknowledgeDrawnChatLabels('local', [
+    { worktreeId: 'w', tabId: 'chat-1', label: 'Host title' },
+    { worktreeId: 'w', tabId: 'term-1', label: 'Ignored terminal rename' }
+  ])
+  const afterHostTitle = [{ ...chatTab, label: 'Host title' }, termTab]
+  expect(acknowledged.diff('local', { unifiedTabs: { w: afterHostTitle } }).patch).toEqual({
+    fields: {},
+    entries: {}
+  })
+  const afterUserRename = [{ ...chatTab, label: 'User title' }, termTab]
+  expect(acknowledged.diff('local', { unifiedTabs: { w: afterUserRename } }).patch.entries).toEqual(
+    {
+      unifiedTabs: { set: { w: afterUserRename }, remove: [] }
+    }
+  )
+  const afterTermRename = [afterHostTitle[0], { ...termTab, label: 'Ignored terminal rename' }]
+  expect(acknowledged.diff('local', { unifiedTabs: { w: afterTermRename } }).patch.entries).toEqual(
+    {
+      unifiedTabs: { set: { w: afterTermRename }, remove: [] }
+    }
+  )
+})

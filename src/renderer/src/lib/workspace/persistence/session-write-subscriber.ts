@@ -1,10 +1,5 @@
 import type { AppState } from '../../../store/types'
-import {
-  SESSION_RELEVANT_FIELDS,
-  shouldPersistWorkspaceSession,
-  type SessionRelevantField
-} from './workspace-session'
-import type { WorkspaceSessionKeyedWrite } from './workspace-session-keyed-write'
+import { SESSION_RELEVANT_FIELDS, shouldPersistWorkspaceSession } from './workspace-session'
 import {
   createTerminalSessionTabsProjection,
   createUnifiedSessionTabsProjection,
@@ -18,8 +13,7 @@ import {
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   createSessionWriteFlushRunner,
-  type PersistOutcome,
-  type PersistResult,
+  type SessionWriteFlushRunnerDeps,
   type WorkspaceSessionWrite
 } from './session-write-flush-runner'
 import { isFrozenPureClientOnlyFieldChange } from './pure-client-frozen-field-skip'
@@ -28,6 +22,8 @@ import {
   projectLastKnownRelayPtyIdForSession,
   projectPtyIdsByTabIdForSession
 } from './main-owned-terminal-layout-keyed'
+import { UNIFIED_TITLE_SCOPE } from './workspace-session-title-partitions'
+import { verifyUnifiedTabBaselineUpdateOracle } from './unified-tab-baseline-oracle'
 
 export type { WorkspaceSessionWrite }
 
@@ -37,26 +33,21 @@ type UnifiedTabsByWorktree = AppState['unifiedTabsByWorktree']
 const SEAM_PTY_IDS_SESSION_FIELDS = ['ptyIdsByTabId'] as const
 const [PTY_IDS_SESSION_FIELD] = SEAM_PTY_IDS_SESSION_FIELDS
 
-export type SessionWriteSubscriberDeps = {
+export type SessionWriteSubscriberDeps = Omit<
+  SessionWriteFlushRunnerDeps,
+  'store' | 'debounceMs' | 'evaluateState'
+> & {
   store: {
     subscribe: (listener: (state: AppState) => void) => () => void
     getState: () => AppState
   }
-  /** `pendingFields`: accepted but not applied yet (a fenced partition); kept for the next store wake. */
-  persist: (payload: WorkspaceSessionWrite) => PersistResult
-  persistKeyed?: (
-    fields: SessionRelevantField[],
-    build: () => WorkspaceSessionKeyedWrite | null
-  ) => PersistOutcome | null
-  onPersistError?: (error: unknown) => void
   onPureClientUnfrozen?: (environmentId: string) => void
   onReady?: (controls: {
     flushNow: () => Promise<void>
     resumeAfterHold: () => void
     runHydration: (apply: () => void) => void
+    runUnifiedTabBaselineUpdate: (apply: () => void) => void
   }) => void
-  isWriteHeld?: () => boolean
-  waitForWriteHold?: () => Promise<void>
   debounceMs?: number
 }
 
@@ -276,10 +267,32 @@ export function createSessionWriteSubscriber({
     }
   }
 
+  const runUnifiedTabBaselineUpdate = (apply: () => void): void => {
+    const beforeTabs = store.getState().unifiedTabsByWorktree
+    const canAdvance = !runner.isDisposed() && prev !== null && beforeTabs === prevUnifiedTabsSource
+    hydrating = true
+    try {
+      apply()
+      if (canAdvance && !runner.isDisposed() && prev !== null) {
+        const nextTabs = store.getState().unifiedTabsByWorktree
+        if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+          verifyUnifiedTabBaselineUpdateOracle(beforeTabs, nextTabs)
+        }
+        const unifiedTabs = unifiedTabsProjection.project(nextTabs)
+        prevUnifiedTabsSource = nextTabs
+        prevUnifiedTabs = unifiedTabs
+        prev = { ...prev, [UNIFIED_TITLE_SCOPE]: unifiedTabs }
+      }
+    } finally {
+      hydrating = false
+    }
+  }
+
   onReady?.({
     flushNow: runner.flushNow,
     resumeAfterHold: runner.resumeAfterHold,
-    runHydration
+    runHydration,
+    runUnifiedTabBaselineUpdate
   })
 
   // Seed the initial full write from current state when the gate is already open; unchanged catalogs no longer guarantee an incidental wake tick.

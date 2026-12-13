@@ -4,7 +4,25 @@ import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-r
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { syncHostDrawnChatLabelsInWindowLayoutCopy } from '../../lib/workspace/persistence/main-owned-session-saves'
+import { runWithUnifiedTabBaselineUpdate } from '../../lib/workspace/persistence/window-layout-copy-state'
+import { windowAcknowledgedSessionEntries } from '../../lib/workspace/persistence/workspace-session-acknowledged-entries'
+import { useAppStore } from '../../store'
+
 export type DrawnChatLabel = { worktreeId: string; tabId: string; label: string }
+
+/** Apply host-computed chat labels and mirror them into persistence baselines so startup reconciliation does not echo them back. */
+export function applyHostDrawnChatLabels(labels: readonly DrawnChatLabel[]): void {
+  if (labels.length === 0) {
+    return
+  }
+  runWithUnifiedTabBaselineUpdate(() => {
+    useAppStore.getState().setTabLabels(labels)
+  })
+  windowAcknowledgedSessionEntries.acknowledgeDrawnChatLabels(LOCAL_EXECUTION_HOST_ID, labels)
+  syncHostDrawnChatLabelsInWindowLayoutCopy(LOCAL_EXECUTION_HOST_ID, labels)
+}
 
 /** The host's chat titles that differ from the labels on the window's drawn chat tabs. */
 export function drawnChatLabelChanges(

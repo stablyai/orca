@@ -17,7 +17,10 @@ import {
   collectLegacyPaneKeyAliasesForTab,
   type PaneAliasNormalizationOptions
 } from './pane-identity-migration'
-import { normalizeTerminalLayoutSnapshotForPersistence } from './terminal-layout-normalization'
+import {
+  isNormalizedTerminalLayoutSnapshot,
+  normalizeTerminalLayoutSnapshotForPersistence
+} from './terminal-layout-normalization'
 import {
   legacyMigrationUnsupportedRowsToAliasEntries,
   legacyPaneKeyAliasEntriesEqual,
@@ -27,10 +30,16 @@ import {
 } from './pane-alias-normalization'
 import { remapActivityMarkPaneKeys } from './pane-key-remapping'
 
+const normalizedLayoutRecords = new WeakSet<Record<string, TerminalLayoutSnapshot>>()
+
 export function normalizeWorkspaceSessionPaneIdentities(
   session: WorkspaceSessionState,
   priorLayoutsByTabId: Record<string, TerminalLayoutSnapshot> = {},
-  options: PaneAliasNormalizationOptions & { skipAliasTabIds?: ReadonlySet<string> } = {}
+  options: PaneAliasNormalizationOptions & {
+    skipAliasTabIds?: ReadonlySet<string>
+    skipUnchangedNormalized?: boolean
+    remapTabIds?: ReadonlySet<string>
+  } = {}
 ): {
   session: WorkspaceSessionState
   changed: boolean
@@ -41,18 +50,37 @@ export function normalizeWorkspaceSessionPaneIdentities(
   migrationUnsupportedEntries: MigrationUnsupportedPtyEntry[]
   legacyPaneKeyAliasEntries: LegacyPaneKeyAliasEntry[]
 } {
+  const layoutsRecord = session.terminalLayoutsByTabId
   const changedTabIds: string[] = []
   const leafIdByInputLeafIdByTabId = new Map<string, Map<string, string>>()
   const leafIdByPtyIdByTabId = new Map<string, Map<string, string>>()
   const legacyPaneKeyAliasEntries: LegacyPaneKeyAliasEntry[] = []
-  const terminalLayoutsByTabId: Record<string, TerminalLayoutSnapshot> = {}
+  let terminalLayoutsByTabId: Record<string, TerminalLayoutSnapshot> | null = null
   let tabsById: ReturnType<typeof createLazyTerminalTabLookup> | null = null
-  for (const [tabId, layout] of Object.entries(session.terminalLayoutsByTabId ?? {})) {
+  const skipWholeRecord =
+    options.skipUnchangedNormalized &&
+    layoutsRecord &&
+    layoutsRecord === priorLayoutsByTabId &&
+    normalizedLayoutRecords.has(layoutsRecord) &&
+    !options.remapTabIds?.size
+  for (const [tabId, layout] of skipWholeRecord ? [] : Object.entries(layoutsRecord ?? {})) {
+    if (
+      options.skipUnchangedNormalized &&
+      layout === priorLayoutsByTabId[tabId] &&
+      isNormalizedTerminalLayoutSnapshot(layout) &&
+      !options.remapTabIds?.has(tabId)
+    ) {
+      continue
+    }
     const normalized = normalizeTerminalLayoutSnapshotForPersistence(
       layout,
       priorLayoutsByTabId[tabId]
     )
-    terminalLayoutsByTabId[tabId] = normalized.snapshot
+    if (normalized.changed) {
+      terminalLayoutsByTabId ??= { ...layoutsRecord }
+      terminalLayoutsByTabId[tabId] = normalized.snapshot
+      changedTabIds.push(tabId)
+    }
     leafIdByInputLeafIdByTabId.set(tabId, normalized.leafIdByInputLeafId)
     if (!options.skipAliasTabIds?.has(tabId)) {
       tabsById ??= createLazyTerminalTabLookup(session)
@@ -93,13 +121,15 @@ export function normalizeWorkspaceSessionPaneIdentities(
       leafIdByPtyId.set(ptyId, leafId)
     }
     leafIdByPtyIdByTabId.set(tabId, leafIdByPtyId)
-    if (normalized.changed) {
-      changedTabIds.push(tabId)
-    }
   }
   const changed = changedTabIds.length > 0
+  if (changed && terminalLayoutsByTabId) {
+    normalizedLayoutRecords.add(terminalLayoutsByTabId)
+  } else if (layoutsRecord) {
+    normalizedLayoutRecords.add(layoutsRecord)
+  }
   return {
-    session: changed ? { ...session, terminalLayoutsByTabId } : session,
+    session: changed && terminalLayoutsByTabId ? { ...session, terminalLayoutsByTabId } : session,
     changed,
     changedTabIds,
     leafIdByInputLeafIdByTabId,
