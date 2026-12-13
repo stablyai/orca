@@ -19316,7 +19316,7 @@
             "orcaCloudCapReached": "Spend cap reached",
             "orcaCloudTurnOnOverage": "Turn on overage",
             "currentSuffix": "(current)",
-            "orcaCloudSignInDetail": "Sign in to start a sandbox",
+            "orcaCloudSignInDetail": "Sign in to run on Orca Cloud",
             "orcaCloudChecking": "Checking your plan…",
             "orcaCloudOutOfHours": "Out of sandbox hours",
             "orcaCloudRaiseSpendCap": "Raise spend cap",
@@ -38392,7 +38392,8 @@
       "adminsOnly": "Ask a team admin to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
       "adminsOnlyTitle": "Team owners and admins create Orca Cloud bots",
       "adminsOnlyNamed": "Ask {{names}} to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
-      "projectOrEnvironment": "Project"
+      "projectOrEnvironment": "Project",
+      "notOnForTeam": "Cloud bots aren’t turned on for this team yet"
     },
     "page": {
       "runs": "Runs",

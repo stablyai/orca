@@ -196,7 +196,7 @@ describe('RunTargetCombobox', () => {
       availability: 'needs-sign-in'
     })
     press('ArrowDown')
-    expect(activeText()).toContain('Sign in to start a sandbox')
+    expect(activeText()).toContain('Sign in to run on Orca Cloud')
     press('Enter')
     expect(connect).toHaveBeenCalledTimes(1)
     expect(onRecipeChange).not.toHaveBeenCalled()
