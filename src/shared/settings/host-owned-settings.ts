@@ -9,6 +9,7 @@ import {
 } from './provider-account-order-schema'
 import { PausedAccountsSchema } from './paused-accounts'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
+import { AntigravityAutoCompactOverrideSchema } from '../native-chat/settings/antigravity-auto-compact-override'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
@@ -118,15 +119,11 @@ export function nextAutomaticAccountSwitchState(
 ): Pick<AutomaticAccountSwitchSettings, 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'> {
   const existing = settings.accountCooldowns?.[provider]
   const nextCooldowns: Record<string, number> = {}
-  for (const [key, until] of Object.entries(existing ?? {})) {
-    if (Number.isFinite(until) && until > now) {
-      nextCooldowns[key] = until
-    }
-  }
-  if (cooldownKey && Number.isFinite(resetAt) && resetAt > now) {
-    nextCooldowns[cooldownKey] = Math.max(nextCooldowns[cooldownKey] ?? 0, resetAt)
-  }
-  for (const [key, until] of Object.entries(extraCooldowns ?? {})) {
+  const entries = Object.entries(existing ?? {}).concat(
+    cooldownKey ? [[cooldownKey, resetAt]] : [],
+    Object.entries(extraCooldowns ?? {})
+  )
+  for (const [key, until] of entries) {
     if (Number.isFinite(until) && until > now) {
       nextCooldowns[key] = Math.max(nextCooldowns[key] ?? 0, until)
     }
@@ -163,6 +160,7 @@ const HostOwnedSettingsSchema = z.object({
   nativeChatIdleStopMinutes: z.number().min(0),
   nativeChatIdleCompaction: z.boolean(),
   nativeChatClaudeArtifactTool: z.boolean(),
+  antigravityAutoCompactOverride: AntigravityAutoCompactOverrideSchema,
   nativeChatInheritShellEnvironment: z.boolean(),
   // Names are filtered when a chat starts (normalizeNativeChatShellEnvironmentVariables).
   nativeChatShellEnvironmentVariables: z.array(z.string()),
@@ -206,6 +204,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatIdleCompaction: true,
   nativeChatClaudeArtifactTool: false,
+  antigravityAutoCompactOverride: null,
   nativeChatInheritShellEnvironment: true,
   nativeChatShellEnvironmentVariables: [],
   agentDefaultSurface: 'terminal',

@@ -43,6 +43,8 @@ export type AcpStructuredLaneDeps = {
   requestGeneration?: string
   providerSessionId: string
   dialect: AcpDialect
+  /** Launch environment passed to the ACP child process. */
+  launchEnv?: Readonly<Record<string, string>>
   logger: StructuredAgentSessionLogger
   /** First provider event confirms receipt of an Orca send. */
   onInputAccepted: (clientMessageId: string) => void
@@ -79,21 +81,20 @@ export class AcpStructuredLane {
 
   constructor(private readonly deps: AcpStructuredLaneDeps) {
     this.logger = neverThrowingStructuredAgentSessionLogger(deps.logger)
-    this.requestIdentity = createLegacyProviderTimelineIdentityScheme({
-      agent: deps.agent,
-      sessionId: deps.sessionId
-    })
+    const { agent, sessionId } = deps
+    this.requestIdentity = createLegacyProviderTimelineIdentityScheme({ agent, sessionId })
     this.translator = new AcpTimelineTranslator({
       sessionId: deps.providerSessionId,
       dialect: deps.dialect,
       agentName: deps.agentName,
       onTextDropped: (drop) => this.reportTextDrop(drop),
-      numbersMessages: deps.requestGeneration !== undefined
+      numbersMessages: deps.requestGeneration !== undefined,
+      ...(deps.launchEnv ? { launchEnv: deps.launchEnv } : {})
     })
     this.assembler = createProviderTimelineAssembler({
       sink: deps.sink,
-      sessionId: deps.sessionId,
-      agent: deps.agent,
+      sessionId,
+      agent,
       generation: deps.generation,
       ...(deps.requestGeneration ? { requestGeneration: deps.requestGeneration } : {}),
       namespace: deps.providerSessionId

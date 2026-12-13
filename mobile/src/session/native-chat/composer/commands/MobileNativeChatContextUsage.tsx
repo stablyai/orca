@@ -120,7 +120,7 @@ export function MobileNativeChatContextSection({
   if (!usage) {
     return null
   }
-  const { filled } = contextUsageRingReadout(usage)
+  const { filled, autoCompact } = contextUsageRingReadout(usage)
   return (
     <>
       <SectionHeader title={t('chat.contextUsage.title', 'Context')} />
@@ -130,6 +130,13 @@ export function MobileNativeChatContextSection({
           title={t('chat.contextUsage.used', '{{percent}}% used', {
             percent: String(Math.round(filled))
           })}
+          subtitle={
+            autoCompact
+              ? t('chat.contextUsage.compactsAt', 'Compacts at {{tokens}}', {
+                  tokens: autoCompact.tokens
+                })
+              : undefined
+          }
           detail={
             <View style={styles.track}>
               <View
@@ -138,6 +145,9 @@ export function MobileNativeChatContextSection({
                   { width: `${filled}%`, backgroundColor: contextTint(usage.percentage, colors) }
                 ]}
               />
+              {autoCompact ? (
+                <View style={[styles.tick, { left: `${autoCompact.percentage}%` }]} />
+              ) : null}
             </View>
           }
         />
@@ -179,6 +189,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontWeight: '500'
   },
   track: {
+    position: 'relative',
     height: 4,
     marginTop: spacing.sm,
     borderRadius: radii.pill,
@@ -188,5 +199,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
   fill: {
     height: '100%',
     borderRadius: radii.pill
+  },
+  tick: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 2,
+    marginLeft: -1,
+    backgroundColor: colors.textSecondary
   }
 }))

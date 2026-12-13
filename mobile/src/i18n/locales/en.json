@@ -3906,6 +3906,7 @@
       "title": "Context",
       "left": "{{percent}}% context left",
       "used": "{{percent}}% used",
+      "compactsAt": "Compacts at {{tokens}}",
       "compact": "Compact"
     },
     "composerAttachments": {

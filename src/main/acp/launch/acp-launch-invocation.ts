@@ -12,7 +12,7 @@ import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
 import type { AcpStructuredLaunchPartDeps } from './acp-structured-launch-resolution'
 
 export type AcpLaunchSettings = StructuredAgentCommandSettings &
-  Partial<Pick<GlobalSettings, 'antigravityChatAuth'>>
+  Partial<Pick<GlobalSettings, 'antigravityChatAuth' | 'antigravityAutoCompactOverride'>>
 
 export type AcpLaunchInvocationDeps = {
   operation?: StructuredAgentResolutionOperation

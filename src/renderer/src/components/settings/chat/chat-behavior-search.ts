@@ -1,3 +1,4 @@
+import { getAntigravityAutoCompactSearchEntry } from './chat-antigravity-auto-compact-search'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import type { Translate } from '@/i18n/use-translate'
@@ -109,6 +110,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       )
     ]
   },
+  antigravityAutoCompact: getAntigravityAutoCompactSearchEntry(),
   queueFollowUps: {
     targetSectionId: 'chat-queue-follow-ups',
     title: translate('components.settings.nativeChat.followUpBehaviorTitle', 'Queue follow-ups'),

@@ -7,6 +7,8 @@ export type NativeChatContextUsageSummary = {
   usedTokens: number | null
   windowTokens: number | null
   percentage: number
+  /** Where the provider compacts on its own, when known below `windowTokens`. */
+  autoCompactAtTokens?: number
   estimated: boolean
   /** Largest first, as a share of the window; empty rows are dropped, and deferred rows sit outside the used total. */
   rows: readonly { name: string; tokens: number; percentage: number; deferred?: true }[]
@@ -15,23 +17,47 @@ export type NativeChatContextUsageSummary = {
 /** Past this the window is nearly spent, so the ring turns red to say so. */
 const CRITICAL_PERCENTAGE = 90
 
-/** What a ring draws: its fill clamped to 0-100, the red state, and the token counts as shown. */
+/** What a ring draws: its fill clamped to 0-100, the red state, token counts, and any compaction threshold. */
 export function contextUsageRingReadout(usage: NativeChatContextUsageSummary): {
   filled: number
   critical: boolean
   /** Null when the provider states only a percentage. */
   tokens: { used: string; window: string } | null
+  /** Null when no auto-compaction threshold below the full window is known. */
+  autoCompact: { tokens: string; percentage: number } | null
 } {
+  const autoCompactAtTokens =
+    usage.autoCompactAtTokens !== undefined &&
+    usage.windowTokens !== null &&
+    usage.windowTokens > 0 &&
+    usage.autoCompactAtTokens > 0 &&
+    usage.autoCompactAtTokens < usage.windowTokens
+      ? usage.autoCompactAtTokens
+      : null
+  const nearAutoCompact =
+    autoCompactAtTokens !== null &&
+    usage.usedTokens !== null &&
+    (usage.usedTokens / autoCompactAtTokens) * 100 >= CRITICAL_PERCENTAGE
   return {
     filled: Math.min(Math.max(usage.percentage, 0), 100),
-    critical: usage.percentage >= CRITICAL_PERCENTAGE,
+    critical: usage.percentage >= CRITICAL_PERCENTAGE || nearAutoCompact,
     tokens:
       usage.usedTokens === null || usage.windowTokens === null
         ? null
         : {
             used: formatContextTokenCount(usage.usedTokens),
             window: formatContextTokenCount(usage.windowTokens)
+          },
+    autoCompact:
+      autoCompactAtTokens !== null && usage.windowTokens !== null
+        ? {
+            tokens: formatContextTokenCount(autoCompactAtTokens),
+            percentage: Math.min(
+              Math.max(Math.round((autoCompactAtTokens / usage.windowTokens) * 100), 1),
+              99
+            )
           }
+        : null
   }
 }
 
@@ -48,6 +74,9 @@ export function summarizeContextUsage(
     usedTokens: usage.usedTokens,
     windowTokens: usage.windowTokens,
     percentage: usage.percentage,
+    ...(usage.autoCompactAtTokens !== undefined
+      ? { autoCompactAtTokens: usage.autoCompactAtTokens }
+      : {}),
     estimated: usage.estimated,
     rows: usage.categories
       .filter((row) => row.tokens > 0)
