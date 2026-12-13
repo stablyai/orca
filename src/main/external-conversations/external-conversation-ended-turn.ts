@@ -7,6 +7,7 @@ import type {
 import {
   connectorReplyStampsOf,
   nonLiveSubmissionMessageIds,
+  startedSubmissionMessageIds,
   supersededEmptyConversations,
   type ConnectorReplyStamp
 } from '../../shared/agent-session/journal/journal-connector-reply-turn'
@@ -56,6 +57,8 @@ export type EndedChatTurn = {
   supersededEmpty?: ReadonlySet<string>
   /** Submission/card message ids in this window that are rejected or closed and will not run. */
   nonLiveMessageIds?: ReadonlySet<string>
+  /** Submission/card message ids in this window whose request has already begun to run. */
+  startedMessageIds?: ReadonlySet<string>
 }
 
 export async function endedTurn(
@@ -157,6 +160,7 @@ function outboxTurn(
   | 'typedByAnother'
   | 'supersededEmpty'
   | 'nonLiveMessageIds'
+  | 'startedMessageIds'
 > {
   const row = endedChatTurnRow(items, turnId)
   const turnItemId = row?.itemId
@@ -177,6 +181,7 @@ function outboxTurn(
   const nonLiveMessageIds = emptyCandidate
     ? nonLiveSubmissionMessageIds(fullJournal.submissions)
     : undefined
+  const startedMessageIds = emptyCandidate ? startedSubmissionMessageIds(fullJournal) : undefined
   const hasLocalSteer = answered.some(
     ({ itemId, body }) =>
       itemId !== opener?.itemId &&
@@ -199,7 +204,8 @@ function outboxTurn(
     ...(hasLocalSteer ? { turnHasLocalSteer: true as const } : {}),
     ...(answered.some(typedOnAnotherDevice) ? { typedByAnother: true as const } : {}),
     ...(supersededEmpty && supersededEmpty.size > 0 ? { supersededEmpty } : {}),
-    ...(nonLiveMessageIds && nonLiveMessageIds.size > 0 ? { nonLiveMessageIds } : {})
+    ...(nonLiveMessageIds && nonLiveMessageIds.size > 0 ? { nonLiveMessageIds } : {}),
+    ...(startedMessageIds && startedMessageIds.size > 0 ? { startedMessageIds } : {})
   }
 }
 

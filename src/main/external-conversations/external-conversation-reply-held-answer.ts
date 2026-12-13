@@ -5,6 +5,9 @@ import {
 import {
   connectorReplyConversationKey,
   connectorReplyTurnOutcome,
+  isLaterSubmission,
+  isQueuedSubmissionWaiting,
+  latestSubmissionForMessageId,
   supersededEmptyConversations
 } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import type {
@@ -51,19 +54,32 @@ export function supersededEmptyChecker(
   }
 }
 
-/** Conversations with a live open queued follow-up row waiting in journal_connector_replies. */
+export type QueuedSupersededView = {
+  snapshot: Pick<AgentJournalSnapshot, 'submissions'>
+  submissionOf: (row: JournalConnectorReplyRow) => AgentJournalSubmission | undefined
+  turnOpenedBy: (messageId: string) => unknown
+}
+
+/** Conversations with a live open queued follow-up row whose request has not yet begun to run. */
 export function queuedSupersededConversations(
   rows: readonly JournalConnectorReplyRow[],
-  submissionOf: (row: JournalConnectorReplyRow) => AgentJournalSubmission | undefined
+  view: QueuedSupersededView
 ): Set<string> {
   const conversations = new Set<string>()
   for (const row of rows) {
     if (!row.fill && !row.cut && row.claimMessageId === undefined && row.queued) {
-      const submission = submissionOf(row)
+      const byId = latestSubmissionForMessageId(view.snapshot.submissions, row.messageId)
+      const byDelivery = view.submissionOf(row)
+      const submission =
+        byId && byDelivery
+          ? isLaterSubmission(byId, byDelivery)
+            ? byId
+            : byDelivery
+          : (byId ?? byDelivery)
       if (
-        submission?.dispatchState !== 'rejected' &&
-        submission?.notAnswered === undefined &&
-        !(submission?.dispatchState === 'unknown' && submission.recovered === true)
+        submission === undefined ||
+        (isQueuedSubmissionWaiting(submission) &&
+          view.turnOpenedBy(submission.clientMessageId) === undefined)
       ) {
         conversations.add(connectorReplyConversationKey(row.account, row.conversation))
       }

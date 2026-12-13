@@ -6,6 +6,7 @@ import type { AgentJournalConnectorDelivery } from '../../shared/agent-session/j
 import {
   connectorReplyTurnStamps,
   nonLiveSubmissionMessageIds,
+  startedSubmissionMessageIds,
   supersededEmptyConversations
 } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import {
@@ -60,6 +61,7 @@ export async function fillRecoveredTurn(
     const nonLiveMessageIds = emptyCandidate
       ? nonLiveSubmissionMessageIds(snapshot.submissions)
       : undefined
+    const startedMessageIds = emptyCandidate ? startedSubmissionMessageIds(snapshot) : undefined
     await deps.fillTurn({
       sessionId,
       turnItemId: turn.itemId,
@@ -72,6 +74,7 @@ export async function fillRecoveredTurn(
       ...reply,
       ...(supersededEmpty && supersededEmpty.size > 0 ? { supersededEmpty } : {}),
       ...(nonLiveMessageIds && nonLiveMessageIds.size > 0 ? { nonLiveMessageIds } : {}),
+      ...(startedMessageIds && startedMessageIds.size > 0 ? { startedMessageIds } : {}),
       links: [],
       ...(outcome === 'failure'
         ? {

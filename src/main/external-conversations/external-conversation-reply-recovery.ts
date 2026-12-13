@@ -226,7 +226,7 @@ export class ConnectorReplyRecovery {
       idle,
       lastEnded,
       startedAt: this.startedAt,
-      queuedConversations: queuedSupersededConversations(left, view.submissionOf),
+      queuedConversations: queuedSupersededConversations(left, view),
       rejectionOf: (submission: AgentJournalSubmission) => this.rejectionOf(sessionId, submission)
     }
     const fills = left.flatMap((row) => {

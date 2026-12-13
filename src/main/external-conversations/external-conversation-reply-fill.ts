@@ -61,6 +61,8 @@ export type EndedTurnReplies = {
   supersededEmpty?: ReadonlySet<string>
   /** Submission/card message ids that are rejected or closed and should not suppress empty turns. */
   nonLiveMessageIds?: ReadonlySet<string>
+  /** Submission/card message ids whose request has already begun to run. */
+  startedMessageIds?: ReadonlySet<string>
 }
 
 /** What a fill did: the conversations its rows cover, and whether a usage-limit pause cut them
@@ -223,7 +225,8 @@ export function conversationReplyFill(
           row.claimMessageId === undefined &&
           row.queued &&
           !order.has(keyOf(row.account, row.deliveryId)) &&
-          !turn.nonLiveMessageIds?.has(row.messageId)
+          !turn.nonLiveMessageIds?.has(row.messageId) &&
+          !turn.startedMessageIds?.has(row.messageId)
         ) {
           superseded.add(connectorReplyConversationKey(row.account, row.conversation))
         }

@@ -113,21 +113,131 @@ export function connectorReplyConversationKey(
   return JSON.stringify([account, conversation.source, conversation.externalId])
 }
 
-/** Submission message ids (send and queued card) that will not run a later turn. */
+export function isLaterSubmission(
+  candidate: AgentJournalSubmission,
+  existing: AgentJournalSubmission
+): boolean {
+  if (
+    candidate.submittedSequence !== undefined &&
+    existing.submittedSequence !== undefined &&
+    candidate.submittedSequence !== existing.submittedSequence
+  ) {
+    return candidate.submittedSequence > existing.submittedSequence
+  }
+  if (candidate.submittedAt !== existing.submittedAt) {
+    return candidate.submittedAt > existing.submittedAt
+  }
+  return true
+}
+
+/** Whether a submission is terminal/dead and will not run a later turn. */
+export function isNonLiveSubmission(sub: AgentJournalSubmission): boolean {
+  return (
+    sub.dispatchState === 'rejected' ||
+    sub.notAnswered !== undefined ||
+    (sub.dispatchState === 'unknown' && sub.recovered === true)
+  )
+}
+
+/** Whether a queued submission has not yet begun to run (still waiting before handover). */
+export function isQueuedSubmissionWaiting(sub: AgentJournalSubmission): boolean {
+  return (
+    !isNonLiveSubmission(sub) &&
+    sub.dispatchState === 'pending' &&
+    sub.handoverRecorded === true &&
+    sub.handedOverAt === undefined &&
+    !sub.answeredInTurn
+  )
+}
+
+function latestSubmissionByCard(
+  submissions: readonly AgentJournalSubmission[]
+): Map<string, AgentJournalSubmission> {
+  const latest = new Map<string, AgentJournalSubmission>()
+  for (const sub of submissions) {
+    if (!sub.queuedMessageId) {
+      continue
+    }
+    const prev = latest.get(sub.queuedMessageId)
+    if (!prev || isLaterSubmission(sub, prev)) {
+      latest.set(sub.queuedMessageId, sub)
+    }
+  }
+  return latest
+}
+
+/** Latest submission attempt for a message/card id (by `queuedMessageId` or `clientMessageId`). */
+export function latestSubmissionForMessageId(
+  submissions: readonly AgentJournalSubmission[],
+  messageId: string
+): AgentJournalSubmission | undefined {
+  let latest: AgentJournalSubmission | undefined
+  for (const sub of submissions) {
+    if (sub.queuedMessageId !== messageId && sub.clientMessageId !== messageId) {
+      continue
+    }
+    if (!latest || isLaterSubmission(sub, latest)) {
+      latest = sub
+    }
+  }
+  return latest
+}
+
+/** Submission message ids (send and queued card) whose latest attempt will not run a later turn. */
 export function nonLiveSubmissionMessageIds(
   submissions: readonly AgentJournalSubmission[]
 ): Set<string> {
   const ids = new Set<string>()
   for (const sub of submissions) {
-    if (
-      sub.dispatchState === 'rejected' ||
-      sub.notAnswered !== undefined ||
-      (sub.dispatchState === 'unknown' && sub.recovered === true)
-    ) {
+    if (isNonLiveSubmission(sub)) {
       ids.add(sub.clientMessageId)
-      if (sub.queuedMessageId) {
-        ids.add(sub.queuedMessageId)
-      }
+    }
+  }
+  for (const [cardId, latest] of latestSubmissionByCard(submissions)) {
+    if (isNonLiveSubmission(latest)) {
+      ids.add(cardId)
+    }
+  }
+  return ids
+}
+
+/** Message/card ids whose latest attempt has already begun to run (handed over, accepted, or
+ *  opened a turn), so a stale `queued=1` reply row must not count as a waiting follow-up. */
+export function startedSubmissionMessageIds(
+  journal: {
+    items: readonly AgentJournalRenderItem[]
+    submissions: readonly AgentJournalSubmission[]
+  },
+  openerIds?: ReadonlyMap<string, string>
+): Set<string> {
+  const ids = new Set<string>()
+  const providerToItemId = new Map<string, string>()
+  for (const sub of journal.submissions) {
+    if (sub.providerItemId) {
+      providerToItemId.set(sub.providerItemId, agentJournalSubmissionKey(sub.clientMessageId))
+    }
+  }
+  const openedItemIds = new Set<string>()
+  for (const item of journal.items) {
+    const userItemId = readAgentJournalTurn(item.body)?.userItemId
+    if (userItemId) {
+      openedItemIds.add(
+        openerIds?.get(userItemId) ?? providerToItemId.get(userItemId) ?? userItemId
+      )
+    }
+  }
+  const hasBegun = (sub: AgentJournalSubmission): boolean =>
+    !isNonLiveSubmission(sub) &&
+    (!isQueuedSubmissionWaiting(sub) ||
+      openedItemIds.has(agentJournalSubmissionKey(sub.clientMessageId)))
+  for (const sub of journal.submissions) {
+    if (hasBegun(sub)) {
+      ids.add(sub.clientMessageId)
+    }
+  }
+  for (const [cardId, latest] of latestSubmissionByCard(journal.submissions)) {
+    if (hasBegun(latest)) {
+      ids.add(cardId)
     }
   }
   return ids
@@ -185,9 +295,7 @@ export function supersededEmptyConversations(
     ) {
       const sub = submissionByItemId.get(item.itemId)
       if (
-        sub?.dispatchState !== 'rejected' &&
-        sub?.notAnswered === undefined &&
-        !(sub?.dispatchState === 'unknown' && sub.recovered === true) &&
+        (!sub || !isNonLiveSubmission(sub)) &&
         sub?.answeredInTurn?.turnItemId !== canonicalTurnId
       ) {
         superseded.add(

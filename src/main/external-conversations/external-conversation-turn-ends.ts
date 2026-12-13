@@ -175,6 +175,7 @@ export async function endRepliedTurn(
     ...(turn.turnAnsweredOthers ? {} : retryAskerOf(turn.opener?.body, stamps)),
     ...(turn.supersededEmpty?.size ? { supersededEmpty: turn.supersededEmpty } : {}),
     ...(turn.nonLiveMessageIds?.size ? { nonLiveMessageIds: turn.nonLiveMessageIds } : {}),
+    ...(turn.startedMessageIds?.size ? { startedMessageIds: turn.startedMessageIds } : {}),
     bot: Boolean(link.bot),
     links: link.bot && !reportUsageLimit ? await links() : [],
     ...turnTimesOf(end.ended),
