@@ -1,5 +1,5 @@
 import React from 'react'
-import { FilePlus, FileText, Globe, Smartphone, TerminalSquare } from 'lucide-react'
+import { FilePlus, FileText, GitGraph, Globe, Smartphone, TerminalSquare } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { MobileEmulatorTabIntroCallout } from '../../emulator-pane/tab-intro/MobileEmulatorTabIntroCallout'
 import { NewTabMenuTipSlot } from '../menu-fit/NewTabMenuTipSlot'
@@ -17,10 +17,12 @@ import {
   type NewTabMenuSurface
 } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 import {
+  CREATE_ROW_GIT_GRAPH_ID,
   CREATE_ROW_MOBILE_EMULATOR_ID,
   CREATE_ROW_TERMINAL_ID,
   type TabBarCreateRowItem
 } from './tab-bar-create-row-item'
+import type { TabCreateMenuGitGraphState } from './tab-create-menu-git-graph'
 
 const ICON_CLASS = 'size-4'
 
@@ -35,11 +37,13 @@ export type TabBarStaticCreateMenuActions = Pick<
 > & {
   /** Which + menu this is; the floating panel leads with Markdown and keeps its own layout. */
   newTabMenuSurface?: NewTabMenuSurface
+  onOpenGitGraph?: () => void
 }
 
 export function TabBarStaticCreateMenu({
   groupId,
   terminalOnly,
+  gitGraph,
   mobileEmulatorEnabled,
   managedBrowserCreationEnabled,
   mobileEmulatorCreationEnabled,
@@ -53,6 +57,7 @@ export function TabBarStaticCreateMenu({
   props: TabBarStaticCreateMenuActions
   groupId: string
   terminalOnly: boolean
+  gitGraph?: TabCreateMenuGitGraphState
   mobileEmulatorEnabled: boolean
   managedBrowserCreationEnabled: boolean
   mobileEmulatorCreationEnabled: boolean
@@ -70,7 +75,8 @@ export function TabBarStaticCreateMenu({
     onNewBrowserTab,
     onNewSimulatorTab,
     onNewFileTab,
-    onOpenFileTab
+    onOpenFileTab,
+    onOpenGitGraph
   } = props
   const pluginNewFiles = usePluginNewFiles()
   // A teammate's emulator streams the host's simulator to their own tab, as a paired desktop's does.
@@ -156,6 +162,20 @@ export function TabBarStaticCreateMenu({
           }
         ]
       : []
+  const gitGraphItems: TabBarCreateRowItem[] =
+    !terminalOnly && newTabMenuSurface !== 'floating-panel' && gitGraph?.visible && onOpenGitGraph
+      ? [
+          {
+            id: CREATE_ROW_GIT_GRAPH_ID,
+            label: t('gitGraph.title', 'Git Graph'),
+            icon: <GitGraph className={ICON_CLASS} />,
+            actionId: 'tab.openGitGraph',
+            disabled: gitGraph.disabled,
+            disabledTooltip: gitGraph.disabledTooltip,
+            run: onOpenGitGraph
+          }
+        ]
+      : []
   const simulatorItems: TabBarCreateRowItem[] =
     onNewSimulatorTab && simulatorAvailable
       ? [
@@ -197,6 +217,7 @@ export function TabBarStaticCreateMenu({
           ...browserItems,
           ...markdownItems,
           ...openMarkdownItems,
+          ...gitGraphItems,
           ...simulatorItems
         ]
 

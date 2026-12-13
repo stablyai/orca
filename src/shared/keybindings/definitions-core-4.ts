@@ -185,6 +185,14 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'tab.openGitGraph',
+    title: 'Open Git Graph',
+    group: 'Tabs',
+    scope: 'tabs',
+    searchKeywords: ['shortcut', 'tab', 'git', 'graph', 'log', 'history', 'commits'],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'botItem.back',
     title: 'Back to Items',
     group: 'Bots',

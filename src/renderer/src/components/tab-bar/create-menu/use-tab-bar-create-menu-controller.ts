@@ -19,6 +19,7 @@ import type {
   resolveWindowsPowerShellImplementationSetting
 } from '../model/use-tab-bar-runtime-model'
 import type { TabBarCreateMenuController } from './tab-bar-create-menu-contract'
+import type { TabCreateMenuGitGraphState } from './tab-create-menu-git-graph'
 import type { TabBarCreateMenuShell } from './use-tab-bar-create-menu-shell'
 import { usePluginNewFileMenuOptions } from './use-plugin-new-file-menu-options'
 
@@ -27,6 +28,7 @@ export function useTabBarCreateMenuController({
   resolvedGroupId,
   newTabMenuOpen,
   terminalOnly,
+  gitGraph,
   showAgentLaunchItems = true,
   mobileEmulatorEnabled,
   managedBrowserCreationEnabled,
@@ -44,6 +46,7 @@ export function useTabBarCreateMenuController({
   onNewSimulatorTab,
   onNewFileTab,
   onOpenFileTab,
+  onOpenGitGraph,
   queueNewActiveTerminalFocusAfterNewTabMenuClose,
   queueTerminalTabFocusAfterNewTabMenuClose,
   queueFocusAfterNewTabMenuClose
@@ -52,6 +55,7 @@ export function useTabBarCreateMenuController({
   resolvedGroupId: string
   newTabMenuOpen: boolean
   terminalOnly: boolean
+  gitGraph?: TabCreateMenuGitGraphState
   showAgentLaunchItems?: boolean
   mobileEmulatorEnabled: boolean
   managedBrowserCreationEnabled: boolean
@@ -72,6 +76,7 @@ export function useTabBarCreateMenuController({
   onNewSimulatorTab?: () => void
   onNewFileTab?: () => void
   onOpenFileTab?: () => void
+  onOpenGitGraph?: () => void
 } & Pick<
   TabBarCreateMenuShell,
   | 'queueNewActiveTerminalFocusAfterNewTabMenuClose'
@@ -133,6 +138,9 @@ export function useTabBarCreateMenuController({
       buildTabCreateMenuOptions({
         terminalOnly,
         windowsShellEntries,
+        hasGitGraph: !terminalOnly && Boolean(gitGraph?.visible && onOpenGitGraph),
+        gitGraphDisabled: gitGraph?.disabled,
+        gitGraphDisabledReason: gitGraph?.disabledTooltip,
         hasNewBrowser: !terminalOnly && managedBrowserCreationEnabled,
         hasNewMarkdown: !terminalOnly && Boolean(onNewFileTab),
         hasOpenMarkdown: !terminalOnly && Boolean(onOpenFileTab),
@@ -144,12 +152,16 @@ export function useTabBarCreateMenuController({
         simulatorIsGoTo: workspaceHasSimulatorTab
       }),
     [
+      gitGraph?.disabled,
+      gitGraph?.disabledTooltip,
+      gitGraph?.visible,
       mobileEmulatorEnabled,
       managedBrowserCreationEnabled,
       mobileEmulatorCreationEnabled,
       onNewFileTab,
       onNewSimulatorTab,
       onOpenFileTab,
+      onOpenGitGraph,
       terminalOnly,
       windowsShellEntries,
       workspaceHasSimulatorTab
@@ -186,6 +198,11 @@ export function useTabBarCreateMenuController({
         break
       case 'open-markdown':
         onOpenFileTab?.()
+        break
+      case 'git-graph':
+        if (!option.disabled) {
+          onOpenGitGraph?.()
+        }
         break
       case 'new-simulator':
       case 'go-to-simulator':

@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { matchesGuestReboundWorktreeChord } from './browser-guest-tab-shortcut'
+import {
+  matchesGuestReboundWorktreeChord,
+  matchesGuestTabShortcut
+} from './browser-guest-tab-shortcut'
+
+describe('matchesGuestTabShortcut', () => {
+  it('hands a user-bound tab.openGitGraph chord back from a browser guest', () => {
+    const input = { key: 'g', code: 'KeyG', meta: true, shift: true }
+    expect(matchesGuestTabShortcut(input, 'darwin', {}, false)).toBe(false)
+    expect(
+      matchesGuestTabShortcut(input, 'darwin', { 'tab.openGitGraph': ['Mod+Shift+G'] }, false)
+    ).toBe(true)
+  })
+})
 
 describe('matchesGuestReboundWorktreeChord', () => {
   it('leaves a rebound chord that types a character with the page', () => {
