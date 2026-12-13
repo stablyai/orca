@@ -14,7 +14,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
 import { workspaceSessionPartitionHostId } from '../../../../shared/workspace-session/workspace-session-partition-owner'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
+import { workspaceTabPartitionOwners } from './workspace-tab-partition-owners'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { resolveTwinRepoSessionHostId, type CachedWorktreeHost } from './twin-repo-session-host'
 import {
@@ -183,17 +183,13 @@ export class RuntimeWorkspaceSessionController {
     if (!routedHostId) {
       return []
     }
-    const store = this.deps.getStore()
-    if (!store?.getWorkspaceSession) {
-      return options?.requireExactTab ? [] : [routedHostId]
-    }
-    const holders = [
-      ...new Set([routedHostId, ...(store.getWorkspaceSessionHostIds?.() ?? [])])
-    ].filter((hostId) => {
-      const session = store.getWorkspaceSession!(hostId)
-      return session ? workspaceSessionListsTerminalTab(session, worktreeId, tabId) : false
-    })
-    return holders.length > 0 || options?.requireExactTab ? holders : [routedHostId]
+    return workspaceTabPartitionOwners(
+      this.deps.getStore(),
+      routedHostId,
+      worktreeId,
+      tabId,
+      options
+    )
   }
 
   get(worktreeId: string): WorkspaceSessionState | null {
