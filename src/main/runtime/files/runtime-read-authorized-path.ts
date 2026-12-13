@@ -10,6 +10,8 @@ import { isWindowsReservedDeviceName } from '../../filesystem/windows-entry-name
 import { assertWslBridgePathOnline } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 
+export type ProjectAncestorAuthCache = Map<string, Promise<string | undefined>>
+
 /**
  * Authorizes a runtime read: tries normal workspace authorization first, then falls back to a
  * symlink whose own link sits inside a registered project/folder root (matching desktop's
@@ -17,7 +19,8 @@ import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
  */
 export async function resolveRuntimeReadAuthorizedPath(
   targetPath: string,
-  store: RuntimeStore
+  store: RuntimeStore,
+  ancestorAuthCache?: ProjectAncestorAuthCache
 ): Promise<string> {
   try {
     return await resolveRuntimeAuthorizedPath(targetPath, store)
@@ -25,10 +28,23 @@ export async function resolveRuntimeReadAuthorizedPath(
     if (!isPathOutsideAllowedDirectoriesError(containedError)) {
       throw containedError
     }
+    const authorizeProjectAncestor = async (path: string): Promise<string> => {
+      if (!ancestorAuthCache) {
+        return resolveAuthorizedPath(path, store)
+      }
+      let pending = ancestorAuthCache.get(path)
+      if (!pending) {
+        pending = resolveAuthorizedPath(path, store).catch(() => undefined)
+        ancestorAuthCache.set(path, pending)
+      }
+      const authorized = await pending
+      if (authorized === undefined) {
+        throw containedError
+      }
+      return authorized
+    }
     try {
-      const resolved = await resolveProjectFolderLinkPath(targetPath, (path) =>
-        resolveAuthorizedPath(path, store)
-      )
+      const resolved = await resolveProjectFolderLinkPath(targetPath, authorizeProjectAncestor)
       assertWslBridgePathOnline(resolved)
       if (
         isDeviceNamespacePath(resolved) ||

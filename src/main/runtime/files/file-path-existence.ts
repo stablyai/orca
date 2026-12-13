@@ -17,7 +17,15 @@ export async function readRuntimeFilePathExistence(
   if (targets.length === 0) {
     return []
   }
-  const provider = requireRuntimeReadFileProvider(targets[0], host, options)
+  // Reuse shared ancestor authorization across a batch without caching per-file symlink targets.
+  const ancestorAuthCache =
+    options.allowProjectFolderLinks === true
+      ? new Map<string, Promise<string | undefined>>()
+      : undefined
+  const provider = requireRuntimeReadFileProvider(targets[0], host, {
+    ...options,
+    ancestorAuthCache
+  })
   if (provider.pathsExist) {
     return provider.pathsExist(targets.map((target) => target.path))
   }

@@ -9,7 +9,10 @@ import {
   resolveFilesystemRouteForHost
 } from '../../providers/execution-host-provider-dispatch'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
-import { resolveRuntimeReadAuthorizedPath } from './runtime-read-authorized-path'
+import {
+  resolveRuntimeReadAuthorizedPath,
+  type ProjectAncestorAuthCache
+} from './runtime-read-authorized-path'
 import type {
   createLocalFilesystemProvider,
   LocalFilesystemProvider,
@@ -82,13 +85,18 @@ export type RuntimeReadFileProvider = Pick<
 export function requireRuntimeReadFileProvider(
   target: { executionHostId: ExecutionHostId },
   host: RuntimeLocalFileHost,
-  options: { allowProjectFolderLinks?: boolean } = {}
+  options: {
+    allowProjectFolderLinks?: boolean
+    ancestorAuthCache?: ProjectAncestorAuthCache
+  } = {}
 ): RuntimeReadFileProvider {
+  const { allowProjectFolderLinks, ancestorAuthCache } = options
   const provider = requireLocalRuntimeFileRoute(target).createProvider({
     requireStore: () => host.requireStore(),
     resolveAuthorizedPath:
-      options.allowProjectFolderLinks === true
-        ? resolveRuntimeReadAuthorizedPath
+      allowProjectFolderLinks === true
+        ? (targetPath, store) =>
+            resolveRuntimeReadAuthorizedPath(targetPath, store, ancestorAuthCache)
         : resolveRuntimeAuthorizedPath
   })
   return {

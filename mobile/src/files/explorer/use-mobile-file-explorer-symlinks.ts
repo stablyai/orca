@@ -4,7 +4,12 @@ import { triggerSelection } from '../../platform/haptics/haptics'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { canPreviewMobileFileRow } from '../preview/mobile-file-preview-navigation'
-import type { TreeNode } from './file-tree'
+import {
+  getMobileFileKind,
+  joinRelativePath,
+  type MobileDirEntry,
+  type TreeNode
+} from './file-tree'
 import { isPathOrDescendant } from './mobile-file-explorer-mutations'
 import { resolveSymlinkTargetKind } from './mobile-file-explorer-operations'
 
@@ -14,6 +19,30 @@ type OpenSymlinkHandlers = {
   filtering: boolean
   onToggleDirectory: (relativePath: string) => void
   previewFile: (relativePath: string, displayName: string) => void
+}
+
+// Without followSymlinks, re-reading a parent lists opened folder links as files (#61873).
+export function withOpenedSymlinkDirectories(
+  entries: MobileDirEntry[],
+  parentPath: string,
+  openedSymlinkDirs: ReadonlySet<string>
+): MobileDirEntry[] {
+  if (openedSymlinkDirs.size === 0) {
+    return entries
+  }
+  let next: MobileDirEntry[] | null = null
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index]
+    if (
+      !entry.isDirectory &&
+      entry.isSymlink &&
+      openedSymlinkDirs.has(joinRelativePath(parentPath, entry.name))
+    ) {
+      next ??= entries.slice()
+      next[index] = { ...entry, isDirectory: true }
+    }
+  }
+  return next ?? entries
 }
 
 function withSymlinkDirMoved(
@@ -65,6 +94,7 @@ export function useMobileFileExplorerSymlinks(args: {
 
   const onSymlinkPathMoved = useCallback(
     (from: string, to: string | null) => {
+      tapSeqRef.current += 1
       setScopedOpened((previous) => {
         if (previous.scope !== scope || previous.paths.size === 0) {
           return previous
@@ -77,9 +107,13 @@ export function useMobileFileExplorerSymlinks(args: {
   )
 
   const openSymlink = useCallback(
-    (node: TreeNode, handlersRef: { current: OpenSymlinkHandlers }) => {
+    (
+      node: Pick<TreeNode, 'relativePath' | 'name' | 'kind'>,
+      handlersRef: { current: OpenSymlinkHandlers },
+      options: { haptic?: boolean } = {}
+    ) => {
       const previewable = canPreviewMobileFileRow({
-        kind: node.kind === 'directory' ? 'text' : node.kind,
+        kind: node.kind === 'directory' ? getMobileFileKind(node.relativePath) : node.kind,
         relativePath: node.relativePath
       })
       if (!client || connStateRef.current !== 'connected') {
@@ -104,7 +138,9 @@ export function useMobileFileExplorerSymlinks(args: {
             return
           }
           if (kind === 'directory') {
-            triggerSelection()
+            if (options.haptic !== false) {
+              triggerSelection()
+            }
             setScopedOpened((previous) => {
               const current = previous.scope === sentScope ? previous.paths : new Set<string>()
               if (current.has(node.relativePath)) {
@@ -129,6 +165,14 @@ export function useMobileFileExplorerSymlinks(args: {
             }
             return
           }
+          // Target is no longer a directory: drop any remembered override (and descendants) before previewing.
+          setScopedOpened((previous) => {
+            if (previous.scope !== sentScope || previous.paths.size === 0) {
+              return previous
+            }
+            const next = withSymlinkDirMoved(previous.paths, node.relativePath, null)
+            return next ? { scope: sentScope, paths: next } : previous
+          })
           if (previewable) {
             handlersRef.current.previewFile(node.relativePath, node.name)
           }
@@ -142,5 +186,35 @@ export function useMobileFileExplorerSymlinks(args: {
     [client, refreshDirectory, scope, setExpanded, worktreeId]
   )
 
-  return { openedSymlinkDirs, openSymlink, cancelPendingSymlink, onSymlinkPathMoved }
+  const toggleDirectoryWithSymlinkRevalidation = useCallback(
+    (
+      relativePath: string,
+      expanded: ReadonlySet<string>,
+      handlersRef: { current: OpenSymlinkHandlers }
+    ) => {
+      if (
+        client &&
+        connStateRef.current === 'connected' &&
+        !expanded.has(relativePath) &&
+        openedSymlinkDirs.has(relativePath)
+      ) {
+        const name = relativePath.slice(relativePath.lastIndexOf('/') + 1)
+        openSymlink({ relativePath, name, kind: getMobileFileKind(relativePath) }, handlersRef, {
+          haptic: false
+        })
+        return
+      }
+      cancelPendingSymlink()
+      handlersRef.current.onToggleDirectory(relativePath)
+    },
+    [cancelPendingSymlink, client, openSymlink, openedSymlinkDirs]
+  )
+
+  return {
+    openedSymlinkDirs,
+    openSymlink,
+    toggleDirectoryWithSymlinkRevalidation,
+    cancelPendingSymlink,
+    onSymlinkPathMoved
+  }
 }

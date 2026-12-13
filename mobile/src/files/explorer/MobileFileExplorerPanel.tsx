@@ -20,12 +20,7 @@ import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
 import { getWorktreeLabel } from '../../worktree/row-presentation/worktree-label'
-import {
-  withOpenedSymlinkDirectories,
-  type DirectoryCache,
-  type DirectoryState,
-  type TreeNode
-} from './file-tree'
+import type { DirectoryCache, DirectoryState, TreeNode } from './file-tree'
 import { spacing } from '../../theme/mobile-theme'
 import { fileDirectoryQuery, type DirectoryRead } from './mobile-file-explorer-operations'
 import {
@@ -36,7 +31,10 @@ import {
   shownFolders,
   useListingsVersion
 } from './mobile-file-explorer-directory-cache'
-import { useMobileFileExplorerSymlinks } from './use-mobile-file-explorer-symlinks'
+import {
+  useMobileFileExplorerSymlinks,
+  withOpenedSymlinkDirectories
+} from './use-mobile-file-explorer-symlinks'
 import { fileExplorerStylesSheet } from './mobile-file-explorer-styles'
 import { useMobileFileExplorerRows } from './mobile-file-explorer-rows'
 import { useFileExplorerRowRenderer } from './mobile-file-explorer-row'
@@ -124,15 +122,20 @@ export function MobileFileExplorerPanel(props: {
       }),
     [hostId, queryClient, target]
   )
-  const { openedSymlinkDirs, openSymlink, cancelPendingSymlink, onSymlinkPathMoved } =
-    useMobileFileExplorerSymlinks({
-      scope,
-      client,
-      connState,
-      worktreeId,
-      setExpanded,
-      refreshDirectory
-    })
+  const {
+    openedSymlinkDirs,
+    openSymlink,
+    toggleDirectoryWithSymlinkRevalidation,
+    cancelPendingSymlink,
+    onSymlinkPathMoved
+  } = useMobileFileExplorerSymlinks({
+    scope,
+    client,
+    connState,
+    worktreeId,
+    setExpanded,
+    refreshDirectory
+  })
 
   const { folderPaging, showMore } = useMobileFileExplorerPaging({
     scope,
@@ -248,17 +251,15 @@ export function MobileFileExplorerPanel(props: {
     },
     [cancelPendingSymlink, embedded, hostId, name, onRequestClose, router, worktreeId]
   )
-  const handleToggleDirectory = useCallback(
-    (relativePath: string) => {
-      cancelPendingSymlink()
-      onToggleDirectory(relativePath)
-    },
-    [cancelPendingSymlink, onToggleDirectory]
-  )
   const symlinkHandlersRef = useRef({ filtering, onToggleDirectory, previewFile })
   useEffect(() => {
     symlinkHandlersRef.current = { filtering, onToggleDirectory, previewFile }
   }, [filtering, onToggleDirectory, previewFile])
+  const handleToggleDirectory = useCallback(
+    (relativePath: string) =>
+      toggleDirectoryWithSymlinkRevalidation(relativePath, expanded, symlinkHandlersRef),
+    [expanded, toggleDirectoryWithSymlinkRevalidation]
+  )
   const { openRowActions, rootMenuButton, newEntry, overlays } = useMobileFileExplorerActions({
     hostId,
     client,
