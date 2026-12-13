@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { useAppStore } from '@/store'
+import { cancelBotHostSignIn, startBotHostSignIn } from './bot-host-orca-account'
 import {
   isTerminalSignInWaitError,
   openBotHostApprovalPage,
@@ -203,5 +205,134 @@ describe('remote host Orca Cloud approval browser routing', () => {
       kind: 'fail',
       error: 'Couldn’t open your browser. Try again.'
     })
+  })
+
+  it('loads the configured staging origin when orcaProfileAuthStatus is still null at startup', async () => {
+    const openUrl = vi.fn().mockResolvedValue(undefined)
+    const authStatus = vi.fn().mockResolvedValue({
+      activeProfileId: 'local-default',
+      configured: true,
+      signInOrigin: 'https://auth-staging.onorca.dev',
+      state: 'local',
+      persistence: 'none'
+    })
+    vi.stubGlobal('api', { shell: { openUrl }, orcaProfiles: { authStatus } })
+    useAppStore.setState({ orcaProfileAuthStatus: null })
+
+    const stagingUrl = 'https://auth-staging.onorca.dev/v1/server-sign-in/verify?request=req-boot'
+    const action = await resolveWaitingSignInPrompt(
+      'runtime:headless-linux',
+      {
+        flowId: 'flow-boot',
+        provider: 'sign-in',
+        revision: 2,
+        phase: 'waiting',
+        prompt: {
+          kind: 'approve-in-browser',
+          verificationUrl: stagingUrl,
+          userCode: 'BOOT-1234',
+          machineLabel: 'linux-rig-box',
+          expiresAt: 1_700_000_000_000
+        }
+      },
+      false,
+      null
+    )
+    expect(authStatus).toHaveBeenCalledTimes(1)
+    expect(action.kind).toBe('show')
+    expect(openUrl).toHaveBeenCalledWith(stagingUrl)
+    expect(useAppStore.getState().orcaProfileAuthStatus?.signInOrigin).toBe(
+      'https://auth-staging.onorca.dev'
+    )
+
+    openUrl.mockClear()
+    const hostile = await openBotHostApprovalPage('https://evil.example/device')
+    expect(hostile.ok).toBe(false)
+    expect(openUrl).not.toHaveBeenCalled()
+  })
+
+  it('ignores a stale browser-open rejection when a newer start reused the same flowId', async () => {
+    const hostId = 'runtime:shared-flow-host' as const
+    const approvalUrl = 'https://login.onorca.dev/device?code=ABCD-1234'
+    const waitingFlow = {
+      flowId: 'shared-flow-1',
+      provider: 'sign-in' as const,
+      revision: 2,
+      phase: 'waiting' as const,
+      prompt: {
+        kind: 'approve-in-browser' as const,
+        verificationUrl: approvalUrl,
+        userCode: 'ABCD-1234',
+        machineLabel: 'ubuntu-vm',
+        expiresAt: 1_700_000_000_000
+      }
+    }
+    const firstLaunch = Promise.withResolvers<void>()
+    const waitCall = Promise.withResolvers<void>()
+    let openCount = 0
+    const openUrl = vi.fn().mockImplementation(() => {
+      openCount += 1
+      return openCount === 1 ? firstLaunch.promise : Promise.resolve(undefined)
+    })
+    const cancelledFlows: string[] = []
+    const call = vi
+      .fn()
+      .mockImplementation(async (req: { method: string; params?: { flowId?: string } }) => {
+        if (req.method === 'status.get') {
+          return createCompatibleRuntimeStatusResponse('shared-flow-host')
+        }
+        if (req.method === 'orcaAccount.signIn.start') {
+          return { id: '1', ok: true, result: waitingFlow }
+        }
+        if (req.method === 'orcaAccount.signIn.wait') {
+          await waitCall.promise
+          return { id: '2', ok: true, result: { ...waitingFlow, revision: 3, phase: 'cancelled' } }
+        }
+        if (req.method === 'orcaAccount.signIn.cancel') {
+          if (req.params?.flowId) {
+            cancelledFlows.push(req.params.flowId)
+          }
+          return { id: '3', ok: true, result: {} }
+        }
+        return { id: '4', ok: true, result: {} }
+      })
+    vi.stubGlobal('api', {
+      shell: { openUrl },
+      runtimeEnvironments: {
+        call,
+        getStatus: vi
+          .fn()
+          .mockResolvedValue(createCompatibleRuntimeStatusResponse('shared-flow-host'))
+      }
+    })
+    useAppStore.setState({
+      orcaProfileAuthStatus: {
+        activeProfileId: 'local-default',
+        configured: true,
+        signInOrigin: 'https://login.onorca.dev',
+        state: 'local',
+        persistence: 'none'
+      }
+    })
+
+    const startA = startBotHostSignIn(hostId)
+    await vi.waitFor(() => expect(openUrl).toHaveBeenCalledTimes(1))
+
+    const startB = startBotHostSignIn(hostId)
+    await vi.waitFor(() => expect(openUrl).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() =>
+      expect(call).toHaveBeenCalledWith(
+        expect.objectContaining({ method: 'orcaAccount.signIn.wait' })
+      )
+    )
+
+    firstLaunch.reject(new Error('Stale launch failed'))
+    await startA
+
+    expect(cancelledFlows).toEqual([])
+
+    cancelBotHostSignIn(hostId)
+    waitCall.resolve()
+    await startB
   })
 })

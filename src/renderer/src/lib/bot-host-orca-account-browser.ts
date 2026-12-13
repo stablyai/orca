@@ -49,9 +49,22 @@ export function validateBotHostApprovalUrl(
   return { ok: true }
 }
 
+async function loadConfiguredSignInOrigin(): Promise<string | undefined> {
+  const loaded = useAppStore.getState().orcaProfileAuthStatus
+  if (loaded) {
+    return loaded.signInOrigin
+  }
+  const authStatus = await window.api?.orcaProfiles?.authStatus?.().catch(() => null)
+  if (authStatus) {
+    useAppStore.setState({ orcaProfileAuthStatus: authStatus, orcaProfileAuthStatusError: null })
+    return authStatus.signInOrigin
+  }
+  return undefined
+}
+
 /** Opens a host's approve-in-browser URL in this computer's default browser after validating its origin. */
 export async function openBotHostApprovalPage(url: string): Promise<OpenApprovalPageResult> {
-  const check = validateBotHostApprovalUrl(url)
+  const check = validateBotHostApprovalUrl(url, await loadConfiguredSignInOrigin())
   if (!check.ok) {
     return check
   }
@@ -72,7 +85,7 @@ export async function ensureBotHostApprovalPrompt(
   url: string,
   opened: boolean
 ): Promise<OpenApprovalPageResult> {
-  const check = validateBotHostApprovalUrl(url)
+  const check = validateBotHostApprovalUrl(url, await loadConfiguredSignInOrigin())
   return !check.ok || opened ? check : await openBotHostApprovalPage(url)
 }
 

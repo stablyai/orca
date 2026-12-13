@@ -267,17 +267,21 @@ export async function startBotHostSignIn(hostId: ExecutionHostId, _bot?: BotRef)
     return
   }
   entry.flowId = flow.flowId
-  await follow(hostId, flow)
+  await follow(hostId, flow, attempt)
 }
 
 /** Follows the host's flow until it settles, opening its page once it has one. */
-async function follow(hostId: ExecutionHostId, from: OrcaAccountSignInStatus): Promise<void> {
+async function follow(
+  hostId: ExecutionHostId,
+  from: OrcaAccountSignInStatus,
+  attempt: number
+): Promise<void> {
   const entry = entryOf(hostId)
   const deadlineMs = Date.now() + MAX_SIGN_IN_FOLLOW_MS
   let flow = from
   let opened = false
   let lastPrompt: OrcaAccountApprovalPrompt | null = null
-  const isCurrent = (): boolean => entry.flowId === flow.flowId
+  const isCurrent = (): boolean => entry.startAttempt === attempt && entry.flowId === flow.flowId
   while (isCurrent()) {
     if (flow.phase === 'signedIn') {
       entry.flowId = null
