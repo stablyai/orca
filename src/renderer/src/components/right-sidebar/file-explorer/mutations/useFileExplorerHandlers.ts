@@ -32,6 +32,7 @@ type UseFileExplorerHandlersParams = {
 
 type UseFileExplorerHandlersReturn = {
   handleClick: (node: TreeNode) => void
+  handleKeyboardActivate: (node: TreeNode) => void
   handleDoubleClick: (node: TreeNode) => void
   handlePreviewNavigate: (node: TreeNode) => void
   handleWheelCapture: (e: React.WheelEvent<HTMLDivElement>) => void
@@ -187,6 +188,7 @@ export function useFileExplorerHandlers({
   )
 
   const handleClick = useCallback((node: TreeNode) => openNode(node, true, false), [openNode])
+  const handleKeyboardActivate = useCallback((node: TreeNode) => openNode(node, true, true), [openNode])
   const handleDoubleClick = useCallback(
     (node: TreeNode) => {
       if (!activeWorktreeId || node.isDirectory) {
@@ -241,5 +243,11 @@ export function useFileExplorerHandlers({
     [scrollRef]
   )
 
-  return { handleClick, handleDoubleClick, handlePreviewNavigate, handleWheelCapture }
+  return {
+    handleClick,
+    handleKeyboardActivate,
+    handleDoubleClick,
+    handlePreviewNavigate,
+    handleWheelCapture
+  }
 }

@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { toast } from 'sonner'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import type { AppState } from '@/store/types'
@@ -110,22 +111,32 @@ export function openFileExplorerFileNode(args: {
 const HELD_ARROW_PREVIEW_DEBOUNCE_MS = 80
 
 /** Immediate preview on single arrow taps; coalesces held arrow repeats to avoid file-read storms. */
-export function createFileExplorerPreviewScheduler(
+export function createFileExplorerPreviewScheduler(opts: {
   getPreview: () => ((node: TreeNode) => void) | undefined
-): {
+  getActiveWorktreeId: () => string | null
+  getSelectedPath: () => string | null
+}): {
   schedule: (node: TreeNode, options: { repeat: boolean }) => void
   cancel: () => void
+  cancelIfNotPath: (selectedPath: string | null) => void
 } {
   let timer: ReturnType<typeof setTimeout> | null = null
+  let pendingNodePath: string | null = null
   const cancel = (): void => {
     if (timer !== null) {
       clearTimeout(timer)
       timer = null
     }
+    pendingNodePath = null
+  }
+  const cancelIfNotPath = (selectedPath: string | null): void => {
+    if (pendingNodePath !== null && selectedPath !== pendingNodePath) {
+      cancel()
+    }
   }
   const schedule = (node: TreeNode, { repeat }: { repeat: boolean }): void => {
     cancel()
-    const preview = getPreview()
+    const preview = opts.getPreview()
     if (!preview || node.isDirectory || node.isSymlink) {
       return
     }
@@ -133,10 +144,89 @@ export function createFileExplorerPreviewScheduler(
       preview(node)
       return
     }
+    const scheduledWorktreeId = opts.getActiveWorktreeId()
+    const initialSelectedPath = opts.getSelectedPath()
+    pendingNodePath = node.path
     timer = setTimeout(() => {
       timer = null
-      getPreview()?.(node)
+      const expectedPath = pendingNodePath
+      pendingNodePath = null
+      if (opts.getActiveWorktreeId() !== scheduledWorktreeId) {
+        return
+      }
+      const currentSelectedPath = opts.getSelectedPath()
+      // If selection moved elsewhere after scheduling (e.g. pointer click), discard the stale preview.
+      if (
+        currentSelectedPath !== null &&
+        currentSelectedPath !== expectedPath &&
+        currentSelectedPath !== initialSelectedPath
+      ) {
+        return
+      }
+      opts.getPreview()?.(node)
     }, HELD_ARROW_PREVIEW_DEBOUNCE_MS)
   }
-  return { schedule, cancel }
+  return { schedule, cancel, cancelIfNotPath }
+}
+
+/** Manages debounced keyboard preview scheduling, cancelling on workspace switches, selection changes, or pointer clicks. */
+export function useFileExplorerPreviewScheduler(
+  opts: {
+    containerRef: RefObject<HTMLDivElement | null>
+    activeWorktreeId: string | null
+    selectedNode: TreeNode | null
+    previewNode?: (node: TreeNode) => void
+  },
+  active: boolean
+): {
+  schedule: (node: TreeNode, options: { repeat: boolean }) => void
+  cancel: () => void
+} {
+  const selectedPath = opts.selectedNode?.path ?? null
+  const previewNodeRef = useRef(opts.previewNode)
+  const activeWorktreeIdRef = useRef(opts.activeWorktreeId)
+  const selectedPathRef = useRef(selectedPath)
+  const schedulerRef = useRef<ReturnType<typeof createFileExplorerPreviewScheduler> | null>(null)
+  const schedule = useCallback((node: TreeNode, options: { repeat: boolean }) => {
+    schedulerRef.current ??= createFileExplorerPreviewScheduler({
+      getPreview: () => previewNodeRef.current,
+      getActiveWorktreeId: () => activeWorktreeIdRef.current,
+      getSelectedPath: () => selectedPathRef.current
+    })
+    schedulerRef.current.schedule(node, options)
+  }, [])
+  const cancel = useCallback(() => {
+    schedulerRef.current?.cancel()
+  }, [])
+
+  useLayoutEffect(() => {
+    if (activeWorktreeIdRef.current !== opts.activeWorktreeId) {
+      activeWorktreeIdRef.current = opts.activeWorktreeId
+      schedulerRef.current?.cancel()
+    }
+    previewNodeRef.current = opts.previewNode
+  }, [opts.activeWorktreeId, opts.previewNode])
+
+  useLayoutEffect(() => {
+    selectedPathRef.current = selectedPath
+    schedulerRef.current?.cancelIfNotPath(selectedPath)
+  }, [selectedPath])
+
+  useEffect(() => {
+    if (!active) {
+      schedulerRef.current?.cancel()
+    }
+  }, [active])
+
+  useEffect(() => {
+    const container = opts.containerRef.current
+    const onPointerDown = (): void => schedulerRef.current?.cancel()
+    container?.addEventListener('pointerdown', onPointerDown, true)
+    return () => {
+      schedulerRef.current?.cancel()
+      container?.removeEventListener('pointerdown', onPointerDown, true)
+    }
+  }, [opts.containerRef])
+
+  return useMemo(() => ({ schedule, cancel }), [schedule, cancel])
 }

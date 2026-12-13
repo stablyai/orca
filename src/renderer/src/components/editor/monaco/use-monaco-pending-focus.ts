@@ -45,7 +45,7 @@ export function resolveMonacoMountFocus(args: {
   suppressForReveal: boolean
 }): () => boolean {
   const focusRequest = useAppStore.getState().pendingEditorFocusRequest
-  const hasMatchingFocusRequest = Boolean(
+  const matchesFocusRequest = Boolean(
     focusRequest &&
     matchesPendingEditorFocusRequest(focusRequest, {
       fileId: args.fileId,
@@ -53,14 +53,15 @@ export function resolveMonacoMountFocus(args: {
       viewStateId: args.viewStateId
     })
   )
-  if (focusRequest && hasMatchingFocusRequest) {
+  const focusRequestExpiresAt = focusRequest && matchesFocusRequest ? focusRequest.expiresAt : null
+  if (focusRequest && matchesFocusRequest) {
     useAppStore.getState().consumeEditorFocusRequest(focusRequest.token)
   }
   return () => {
     if (args.suppressForReveal) {
       return false
     }
-    if (hasMatchingFocusRequest) {
+    if (focusRequestExpiresAt !== null && focusRequestExpiresAt > Date.now()) {
       return true
     }
     const active = document.activeElement

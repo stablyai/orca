@@ -6,6 +6,7 @@ import { getDefaultSettings } from '../../../../../../shared/orca-profiles/const
 import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { shouldPreviewFileExplorerNavigation } from './file-explorer-preview-navigation'
+import { resolveMonacoMountFocus } from '@/components/editor/monaco/use-monaco-pending-focus'
 import { useFileExplorerKeys } from './useFileExplorerKeys'
 
 const initialStoreState = useAppStore.getState()
@@ -465,6 +466,73 @@ describe('useFileExplorerKeys arrow-key preview navigation', () => {
     expect(previewNode).toHaveBeenCalledTimes(1)
     expect(previewNode).toHaveBeenLastCalledWith(rows[2])
     unmount()
+  })
+
+  it('cancels a pending repeated preview on pointer selection or workspace switch', () => {
+    vi.useFakeTimers()
+    const rows: TreeNode[] = [
+      { name: 'a.ts', path: '/repo/a.ts', relativePath: 'a.ts', isDirectory: false, depth: 0 },
+      { name: 'b.ts', path: '/repo/b.ts', relativePath: 'b.ts', isDirectory: false, depth: 0 },
+      { name: 'c.ts', path: '/repo/c.ts', relativePath: 'c.ts', isDirectory: false, depth: 0 }
+    ]
+    const { shell, buttons } = buildRowsDom(rows)
+    const previewW1 = vi.fn()
+    const previewW2 = vi.fn()
+    const { rerender, unmount } = renderExplorerKeys(shell, {
+      rowProjection: createFileExplorerRowProjection(rows),
+      selectedNode: rows[0],
+      activeWorktreeId: 'wt-1',
+      previewNode: previewW1
+    })
+
+    // Pointer click inside the explorer within 80ms cancels the pending repeated arrow preview.
+    buttons[0].focus()
+    dispatchKey(buttons[0], { key: 'ArrowDown', repeat: true })
+    buttons[2].dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    vi.advanceTimersByTime(80)
+    expect(previewW1).not.toHaveBeenCalled()
+
+    // Switching workspaces within 80ms cancels W1's pending preview before W2 installs its handler.
+    buttons[0].focus()
+    dispatchKey(buttons[0], { key: 'ArrowDown', repeat: true })
+    rerender({
+      rowProjection: createFileExplorerRowProjection(rows),
+      selectedNode: rows[0],
+      activeWorktreeId: 'wt-2',
+      previewNode: previewW2
+    })
+    vi.advanceTimersByTime(80)
+    expect(previewW1).not.toHaveBeenCalled()
+    expect(previewW2).not.toHaveBeenCalled()
+    unmount()
+  })
+
+  it('does not let expired pending editor focus requests override the Explorer focus guard', () => {
+    const shell = document.createElement('div')
+    shell.setAttribute('data-orca-explorer-shell', '')
+    const rowButton = document.createElement('button')
+    shell.appendChild(rowButton)
+    document.body.appendChild(shell)
+    rowButton.focus()
+
+    useAppStore.setState({
+      pendingEditorFocusRequest: {
+        fileId: '/repo/a.ts',
+        worktreeId: 'wt-1',
+        viewStateId: 'pane-1',
+        focusedAtOpen: null,
+        expiresAt: Date.now() - 1000,
+        token: 42
+      }
+    })
+    const shouldFocus = resolveMonacoMountFocus({
+      fileId: '/repo/a.ts',
+      worktreeId: 'wt-1',
+      viewStateId: 'pane-1',
+      suppressForReveal: false
+    })
+    expect(useAppStore.getState().pendingEditorFocusRequest).toBeNull()
+    expect(shouldFocus()).toBe(false)
   })
 
   it('guards preview navigation on active open editor file and preview-tabs setting', () => {
