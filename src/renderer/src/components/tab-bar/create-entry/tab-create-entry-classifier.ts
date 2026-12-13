@@ -197,10 +197,15 @@ export function getTabEntryOptions(
   }
 
   const hostUrl = classifyHostUrl(trimmed, undefined, t)
+  // Only a local workspace shares this computer's separators; a remote host may run another OS.
+  const entryPlatform = context.allowAbsolutePaths ? context.localPlatform : undefined
   let newFile: TabEntryActionClassification | null = null
   let pathError: unknown = null
   try {
-    newFile = { kind: 'new-file', relativePath: validateNewTabEntryRelativePath(trimmed, t) }
+    newFile = {
+      kind: 'new-file',
+      relativePath: validateNewTabEntryRelativePath(trimmed, entryPlatform, t)
+    }
   } catch (error) {
     pathError = error
   }

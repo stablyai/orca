@@ -5,6 +5,19 @@ import { isAbsolutePathLike } from '../../editor/view-mode/editor-panel-file-mod
 
 export type TabEntryLocalPlatform = 'posix' | 'windows'
 
+function isPosixEntryPlatform(localPlatform?: TabEntryLocalPlatform): boolean {
+  return localPlatform === 'posix'
+}
+
+/** Backslash is a literal name character on POSIX; only fold it for Windows-style input. */
+function splitEntryPathSegments(value: string, localPlatform?: TabEntryLocalPlatform): string[] {
+  return isPosixEntryPlatform(localPlatform) ? value.split('/') : value.split(/[\\/]/)
+}
+
+function endsWithEntryPathSeparator(value: string, localPlatform?: TabEntryLocalPlatform): boolean {
+  return isPosixEntryPlatform(localPlatform) ? value.endsWith('/') : /[\\/]$/.test(value)
+}
+
 export function isTabEntryAbsolutePathLike(query: string): boolean {
   return isAbsolutePathLike(query.trim())
 }
@@ -84,7 +97,11 @@ export function validateNewTabEntryAbsolutePath(
   return normalized.normalized
 }
 
-export function validateNewTabEntryRelativePath(query: string, t: Translate = translate): string {
+export function validateNewTabEntryRelativePath(
+  query: string,
+  localPlatform?: TabEntryLocalPlatform,
+  t: Translate = translate
+): string {
   // Keep new-file paths workspace-relative; absolute/home/traversal/UNC syntax follows separate routes.
   const trimmed = query.trim()
   if (!trimmed) {
@@ -128,7 +145,7 @@ export function validateNewTabEntryRelativePath(query: string, t: Translate = tr
       )
     )
   }
-  if (/[\\/]$/.test(trimmed)) {
+  if (endsWithEntryPathSeparator(trimmed, localPlatform)) {
     throw new Error(
       t(
         'auto.components.tab.bar.tabCreateEntryPath.enterAFilePathNotA',
@@ -136,7 +153,7 @@ export function validateNewTabEntryRelativePath(query: string, t: Translate = tr
       )
     )
   }
-  if (trimmed.split(/[\\/]/).some((segment) => segment.length === 0)) {
+  if (splitEntryPathSegments(trimmed, localPlatform).some((segment) => segment.length === 0)) {
     throw new Error(
       t(
         'auto.components.tab.bar.tabCreateEntryPath.filePathsCannotContainEmptySegments',
@@ -145,7 +162,7 @@ export function validateNewTabEntryRelativePath(query: string, t: Translate = tr
     )
   }
 
-  const normalized = trimmed.replace(/\\/g, '/')
+  const normalized = isPosixEntryPlatform(localPlatform) ? trimmed : trimmed.replace(/\\/g, '/')
   const segments = normalized.split('/')
   if (segments.some((segment) => segment === '.' || segment === '..')) {
     throw new Error(
