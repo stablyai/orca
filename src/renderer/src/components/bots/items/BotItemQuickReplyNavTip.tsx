@@ -39,10 +39,8 @@ export function dismissQuickReplyNavTip(): void {
 }
 
 export function BotItemQuickReplyNavTip({
-  isMac,
   visible
 }: {
-  isMac: boolean
   visible: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -78,7 +76,9 @@ export function BotItemQuickReplyNavTip({
       <span className="flex min-w-0 items-center gap-1.5">
         <span className="inline-flex shrink-0 items-center gap-[3px]">
           <kbd className={TIP_CAP}>{modKey}</kbd>
-          {!isMac ? <span className="text-[10px] opacity-75">+</span> : null}
+          <span aria-hidden="true" className="text-[10px] opacity-75">
+            +
+          </span>
           <kbd className={TIP_CAP}>↑</kbd>
           <kbd className={TIP_CAP}>↓</kbd>
         </span>

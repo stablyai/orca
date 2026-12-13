@@ -397,7 +397,7 @@ export function BotItemQuickReplyRows({
           </>
         )}
       </div>
-      <BotItemQuickReplyNavTip isMac={isMac} visible={replies.length > 0} />
+      <BotItemQuickReplyNavTip visible={replies.length > 0} />
     </>
   )
 }
