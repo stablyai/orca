@@ -8945,7 +8945,12 @@
         "PreservedBranchBatchReviewDialog": {
           "38c947f7c5": "모두 선택",
           "676db406fd": "헤드를 사용할 수 없음",
-          "285e1e4882": "취소"
+          "285e1e4882": "취소",
+          "deleteUnmergedBranchTitle": "병합되지 않은 브랜치 삭제",
+          "deleteUnmergedBranchesTitle": "병합되지 않은 브랜치 삭제",
+          "unmergedCommitsLost": "병합되지 않은 커밋이 손실됩니다.",
+          "selectedCount": "{{value0}}개 선택됨",
+          "deleteCount": "{{value0}}개 삭제"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "맨 위로 이동"
@@ -34181,7 +34186,34 @@
       "close": "닫기",
       "continue": "계속",
       "retry": "다시 시도",
-      "connect": "연결"
+      "connect": "연결",
+      "paused": "일시 중지됨",
+      "problemAccount": "메시지가 다른 계정을 사용하고 있습니다.",
+      "problemChat": "메시지 대화가 더 이상 일치하지 않습니다.",
+      "problemDatabase": "메시지 데이터베이스가 변경되었습니다.",
+      "problemNotReady": "메시지가 아직 준비되지 않았습니다.",
+      "pauseHint": "{{name}}은(는) 일시 중지된 동안 받은 메시지에 답장하지 않습니다.",
+      "resume": "재개",
+      "needsPermission": "권한 필요",
+      "permissionHint": "{{name}}이(가) 메시지를 읽고 답장하려면 {{host}}의 메시지 접근 권한이 필요합니다.",
+      "grant": "접근 허용",
+      "uncertain": "답장이 전달되지 않았을 수 있습니다. 재개하기 전에 메시지를 확인하세요.",
+      "signedOut": "로그아웃됨",
+      "open": "메시지 열기",
+      "remove": "iMessage 제거…",
+      "removeTitle": "iMessage를 제거할까요?",
+      "removeHint": "{{name}}은(는) {{host}}에서 읽기 및 답장을 중단합니다. 기존 메시지는 메시지 앱에 그대로 남습니다.",
+      "removeConfirm": "제거",
+      "actionError": "iMessage를 업데이트할 수 없습니다. 다시 시도하세요.",
+      "openIn": "메시지에서 열기",
+      "pause": "일시 중지",
+      "message": "{{name}}에게 메시지 보내기:",
+      "messageSelf": "나에게 메시지 보내기:",
+      "address": "<code>{{address}}</code>",
+      "copyAddress": "주소 복사",
+      "prefix": "답장은 <code>[{{name}}]</code>(으)로 시작합니다.",
+      "loginActive": "{{host}}을(를) 깨어 있게 유지하고 {{name}}의 Mac 로그인을 활성 상태로 두세요.",
+      "listens": "{{host}}이(가) 깨어 있는 동안 수신 대기합니다."
     }
   },
   "plugins": {

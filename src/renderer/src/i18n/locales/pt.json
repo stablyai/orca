@@ -15613,7 +15613,12 @@
         "PreservedBranchBatchReviewDialog": {
           "38c947f7c5": "Selecionar todas",
           "676db406fd": "Head indisponível",
-          "285e1e4882": "Cancelar"
+          "285e1e4882": "Cancelar",
+          "deleteUnmergedBranchTitle": "Excluir branch sem merge",
+          "deleteUnmergedBranchesTitle": "Excluir branches sem merge",
+          "unmergedCommitsLost": "Os commits sem merge serão perdidos.",
+          "selectedCount": "{{value0}} selecionada(s)",
+          "deleteCount": "Excluir {{value0}}"
         },
         "local": {
           "base": {
@@ -34688,7 +34693,34 @@
       "close": "Fechar",
       "continue": "Continuar",
       "retry": "Tentar novamente",
-      "connect": "Conectar"
+      "connect": "Conectar",
+      "paused": "Pausado",
+      "problemAccount": "O Mensagens está usando uma conta diferente.",
+      "problemChat": "A conversa do Mensagens não corresponde mais.",
+      "problemDatabase": "O banco de dados do Mensagens foi alterado.",
+      "problemNotReady": "O Mensagens ainda não está pronto.",
+      "pauseHint": "{{name}} não responderá a mensagens enviadas enquanto estiver pausado.",
+      "resume": "Retomar",
+      "needsPermission": "Precisa de permissão",
+      "permissionHint": "{{name}} precisa de acesso ao Mensagens em {{host}} para ler e responder.",
+      "grant": "Permitir acesso",
+      "uncertain": "Uma resposta pode não ter sido entregue. Verifique o Mensagens antes de retomar.",
+      "signedOut": "Desconectado",
+      "open": "Abrir Mensagens",
+      "remove": "Remover iMessage…",
+      "removeTitle": "Remover iMessage?",
+      "removeHint": "{{name}} deixará de ler e responder em {{host}}. Suas mensagens continuam no Mensagens.",
+      "removeConfirm": "Remover",
+      "actionError": "Não foi possível atualizar o iMessage. Tente novamente.",
+      "openIn": "Abrir no Mensagens",
+      "pause": "Pausar",
+      "message": "Envie uma mensagem para {{name}} em",
+      "messageSelf": "Envie uma mensagem para você mesmo em",
+      "address": "<code>{{address}}</code>",
+      "copyAddress": "Copiar endereço",
+      "prefix": "As respostas começam com <code>[{{name}}]</code>.",
+      "loginActive": "Mantenha {{host}} ativo e o login do Mac de {{name}} conectado.",
+      "listens": "Fica ouvindo enquanto {{host}} estiver ativo."
     }
   },
   "speechModelUpdate": {

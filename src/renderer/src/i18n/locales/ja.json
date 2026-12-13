@@ -8945,7 +8945,12 @@
         "PreservedBranchBatchReviewDialog": {
           "38c947f7c5": "すべて選択",
           "676db406fd": "ヘッドが使用不可",
-          "285e1e4882": "キャンセル"
+          "285e1e4882": "キャンセル",
+          "deleteUnmergedBranchTitle": "未マージのブランチを削除",
+          "deleteUnmergedBranchesTitle": "未マージのブランチを削除",
+          "unmergedCommitsLost": "未マージのコミットは失われます。",
+          "selectedCount": "{{value0}} 件を選択中",
+          "deleteCount": "{{value0}} 件を削除"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "先頭へジャンプ"
@@ -34239,7 +34244,34 @@
       "close": "閉じる",
       "continue": "続行",
       "retry": "再試行",
-      "connect": "接続"
+      "connect": "接続",
+      "paused": "一時停止中",
+      "problemAccount": "メッセージで別のアカウントが使用されています。",
+      "problemChat": "メッセージのチャットが一致しなくなりました。",
+      "problemDatabase": "メッセージのデータベースが変更されました。",
+      "problemNotReady": "メッセージの準備がまだできていません。",
+      "pauseHint": "{{name}} は一時停止中に届いたメッセージには返信しません。",
+      "resume": "再開",
+      "needsPermission": "許可が必要",
+      "permissionHint": "{{name}} が読み取りと返信を行うには、{{host}} のメッセージへのアクセスが必要です。",
+      "grant": "アクセスを許可",
+      "uncertain": "返信が配信されていない可能性があります。再開する前にメッセージを確認してください。",
+      "signedOut": "サインアウト済み",
+      "open": "メッセージを開く",
+      "remove": "iMessage を削除…",
+      "removeTitle": "iMessage を削除しますか？",
+      "removeHint": "{{name}} は {{host}} での読み取りと返信を停止します。メッセージはメッセージアプリに残ります。",
+      "removeConfirm": "削除",
+      "actionError": "iMessage を更新できませんでした。もう一度お試しください。",
+      "openIn": "メッセージで開く",
+      "pause": "一時停止",
+      "message": "{{name}} へのメッセージ送信先:",
+      "messageSelf": "自分へのメッセージ送信先:",
+      "address": "<code>{{address}}</code>",
+      "copyAddress": "アドレスをコピー",
+      "prefix": "返信は <code>[{{name}}]</code> で始まります。",
+      "loginActive": "{{host}} をスリープさせず、{{name}} の Mac ログインを有効にしておいてください。",
+      "listens": "{{host}} がスリープしていない間、待機します。"
     }
   },
   "speechModelUpdate": {

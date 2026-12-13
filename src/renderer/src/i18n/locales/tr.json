@@ -9915,7 +9915,12 @@
         "PreservedBranchBatchReviewDialog": {
           "38c947f7c5": "Tümünü seç",
           "676db406fd": "HEAD kullanılamıyor",
-          "285e1e4882": "İptal"
+          "285e1e4882": "İptal",
+          "deleteUnmergedBranchTitle": "Merge edilmemiş branch’i sil",
+          "deleteUnmergedBranchesTitle": "Merge edilmemiş branch’leri sil",
+          "unmergedCommitsLost": "Merge edilmemiş commit’ler kaybolacak.",
+          "selectedCount": "{{value0}} seçili",
+          "deleteCount": "Sil ({{value0}})"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "Başa git"
@@ -33964,7 +33969,34 @@
       "close": "Kapat",
       "continue": "Devam et",
       "retry": "Yeniden dene",
-      "connect": "Bağlan"
+      "connect": "Bağlan",
+      "paused": "Duraklatıldı",
+      "problemAccount": "Mesajlar farklı bir hesap kullanıyor.",
+      "problemChat": "Mesajlar sohbeti artık eşleşmiyor.",
+      "problemDatabase": "Mesajlar veritabanı değişti.",
+      "problemNotReady": "Mesajlar henüz hazır değil.",
+      "pauseHint": "{{name}}, duraklatıldığında gönderilen mesajları yanıtlamaz.",
+      "resume": "Devam ettir",
+      "needsPermission": "İzin gerekiyor",
+      "permissionHint": "{{name}}, okumak ve yanıtlamak için {{host}} üzerindeki Mesajlar’a erişime ihtiyaç duyar.",
+      "grant": "Erişime izin ver",
+      "uncertain": "Bir yanıt iletilmemiş olabilir. Devam ettirmeden önce Mesajlar’ı kontrol edin.",
+      "signedOut": "Oturum kapalı",
+      "open": "Mesajlar’ı aç",
+      "remove": "iMessage’ı kaldır…",
+      "removeTitle": "iMessage kaldırılsın mı?",
+      "removeHint": "{{name}}, {{host}} üzerinde okumayı ve yanıtlamayı durdurur. Mesajlarınız Mesajlar’da kalır.",
+      "removeConfirm": "Kaldır",
+      "actionError": "iMessage güncellenemedi. Tekrar deneyin.",
+      "openIn": "Mesajlar’da aç",
+      "pause": "Duraklat",
+      "message": "{{name}} için mesaj adresi:",
+      "messageSelf": "Kendinize mesaj gönderin:",
+      "address": "<code>{{address}}</code>",
+      "copyAddress": "Adresi kopyala",
+      "prefix": "Yanıtlar <code>[{{name}}]</code> ile başlar.",
+      "loginActive": "{{host}} aygıtını uyanık ve {{name}} için Mac oturumunu etkin tutun.",
+      "listens": "{{host}} uyanıkken dinler."
     }
   },
   "plugins": {

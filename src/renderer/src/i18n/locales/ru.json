@@ -10376,7 +10376,12 @@
         "PreservedBranchBatchReviewDialog": {
           "38c947f7c5": "Выбрать все",
           "676db406fd": "Вершина ветки недоступна",
-          "285e1e4882": "Отмена"
+          "285e1e4882": "Отмена",
+          "deleteUnmergedBranchTitle": "Удалить неслитую ветку",
+          "deleteUnmergedBranchesTitle": "Удалить неслитые ветки",
+          "unmergedCommitsLost": "Неслитые коммиты будут потеряны.",
+          "selectedCount": "Выбрано: {{value0}}",
+          "deleteCount": "Удалить ({{value0}})"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "Перейти в начало"
@@ -35211,7 +35216,34 @@
       "close": "Закрыть",
       "continue": "Продолжить",
       "retry": "Повторить попытку",
-      "connect": "Подключить"
+      "connect": "Подключить",
+      "paused": "Приостановлено",
+      "problemAccount": "В «Сообщениях» используется другая учётная запись.",
+      "problemChat": "Чат в «Сообщениях» больше не совпадает.",
+      "problemDatabase": "База данных «Сообщений» изменилась.",
+      "problemNotReady": "«Сообщения» ещё не готовы.",
+      "pauseHint": "{{name}} не будет отвечать на сообщения, отправленные во время паузы.",
+      "resume": "Продолжить",
+      "needsPermission": "Нужно разрешение",
+      "permissionHint": "{{name}} нужен доступ к «Сообщениям» на {{host}}, чтобы читать и отвечать.",
+      "grant": "Разрешить доступ",
+      "uncertain": "Возможно, ответ не был доставлен. Проверьте «Сообщения» перед продолжением.",
+      "signedOut": "Выполнен выход",
+      "open": "Открыть «Сообщения»",
+      "remove": "Удалить iMessage…",
+      "removeTitle": "Удалить iMessage?",
+      "removeHint": "{{name}} перестанет читать и отвечать на {{host}}. Ваши сообщения останутся в «Сообщениях».",
+      "removeConfirm": "Удалить",
+      "actionError": "Не удалось обновить iMessage. Попробуйте ещё раз.",
+      "openIn": "Открыть в «Сообщениях»",
+      "pause": "Приостановить",
+      "message": "Напишите {{name}} на",
+      "messageSelf": "Напишите себе на",
+      "address": "<code>{{address}}</code>",
+      "copyAddress": "Скопировать адрес",
+      "prefix": "Ответы начинаются с <code>[{{name}}]</code>.",
+      "loginActive": "Не переводите {{host}} в режим сна и держите вход {{name}} в Mac активным.",
+      "listens": "Принимает сообщения, пока {{host}} не в режиме сна."
     }
   },
   "plugins": {

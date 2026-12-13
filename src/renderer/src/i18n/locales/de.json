@@ -9917,7 +9917,12 @@
         "PreservedBranchBatchReviewDialog": {
           "38c947f7c5": "Alle auswählen",
           "676db406fd": "HEAD nicht verfügbar",
-          "285e1e4882": "Abbrechen"
+          "285e1e4882": "Abbrechen",
+          "deleteUnmergedBranchTitle": "Nicht gemergten Branch löschen",
+          "deleteUnmergedBranchesTitle": "Nicht gemergte Branches löschen",
+          "unmergedCommitsLost": "Nicht gemergte Commits gehen verloren.",
+          "selectedCount": "{{value0}} ausgewählt",
+          "deleteCount": "{{value0}} löschen"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "Nach oben springen"
@@ -34040,7 +34045,34 @@
       "close": "Schließen",
       "continue": "Weiter",
       "retry": "Erneut versuchen",
-      "connect": "Verbinden"
+      "connect": "Verbinden",
+      "paused": "Pausiert",
+      "problemAccount": "Nachrichten verwendet ein anderes Konto.",
+      "problemChat": "Der Chat in Nachrichten stimmt nicht mehr überein.",
+      "problemDatabase": "Die Datenbank von Nachrichten hat sich geändert.",
+      "problemNotReady": "Nachrichten ist noch nicht bereit.",
+      "pauseHint": "{{name}} beantwortet keine Nachrichten, die während der Pause gesendet werden.",
+      "resume": "Fortsetzen",
+      "needsPermission": "Berechtigung erforderlich",
+      "permissionHint": "{{name}} benötigt Zugriff auf Nachrichten auf {{host}}, um zu lesen und zu antworten.",
+      "grant": "Zugriff erlauben",
+      "uncertain": "Eine Antwort wurde möglicherweise nicht zugestellt. Prüfe Nachrichten vor dem Fortsetzen.",
+      "signedOut": "Abgemeldet",
+      "open": "Nachrichten öffnen",
+      "remove": "iMessage entfernen…",
+      "removeTitle": "iMessage entfernen?",
+      "removeHint": "{{name}} liest und antwortet auf {{host}} nicht mehr. Deine Nachrichten bleiben in Nachrichten erhalten.",
+      "removeConfirm": "Entfernen",
+      "actionError": "iMessage konnte nicht aktualisiert werden. Erneut versuchen.",
+      "openIn": "In Nachrichten öffnen",
+      "pause": "Pausieren",
+      "message": "Schreibe {{name}} an",
+      "messageSelf": "Schreibe dir selbst an",
+      "address": "<code>{{address}}</code>",
+      "copyAddress": "Adresse kopieren",
+      "prefix": "Antworten beginnen mit <code>[{{name}}]</code>.",
+      "loginActive": "Verhindere den Ruhezustand auf {{host}} und halte die Mac-Anmeldung von {{name}} aktiv.",
+      "listens": "Lauscht, solange {{host}} aktiv ist."
     }
   },
   "plugins": {
