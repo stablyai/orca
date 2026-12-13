@@ -108,7 +108,7 @@ export async function startConnectorConnect(
   setConnectorTrip(trip, { status: 'waiting' })
   const { bot, destination } = options
   let pairedReturn: PairedConnectorReturn | undefined
-  if (bot && destination === 'regular' && hostId !== LOCAL_EXECUTION_HOST_ID) {
+  if (destination === 'regular' && hostId !== LOCAL_EXECUTION_HOST_ID) {
     try {
       const host = parseRoutableExecutionHostId(hostId)
       if (host?.kind !== 'runtime') {
@@ -161,7 +161,7 @@ export async function startConnectorConnect(
     return
   }
   let opened: HttpLinkDestination | 'unrouted'
-  if (bot && destination) {
+  if (destination && (bot || destination === 'regular')) {
     if (request !== trip.latest) {
       return
     }
@@ -178,7 +178,7 @@ export async function startConnectorConnect(
     const unsubscribe = subscribeToConnectorTrips(abortIfReplaced)
     const opening = openConnectorPageIn(
       destination,
-      bot,
+      bot ?? null,
       started.value.authorizeUrl,
       controller.signal,
       { keepView: source === 'linear' || source === 'discord' }
@@ -198,7 +198,7 @@ export async function startConnectorConnect(
     void calls.cancel()
     // The host's last bot may have gone mid-trip: then no reconnect helps, a bot does.
     const error =
-      bot && (destination === 'regular' || destination === 'local')
+      destination === 'regular' || (bot && destination === 'local')
         ? FAILED.error
         : botHostHasPageBot(hostId)
           ? CONNECT_NOT_ROUTED

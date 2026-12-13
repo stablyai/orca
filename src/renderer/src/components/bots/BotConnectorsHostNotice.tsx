@@ -16,7 +16,6 @@ import {
   type BotHostSignInView
 } from '@/lib/bot-host-orca-account'
 import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
-import { useIsManagedWslExecutionHost } from '@/lib/bot-host-orca-account-browser'
 import { useAppStore } from '@/store'
 import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { botHasConnector, type Bot } from '../../../../shared/bot-types'
@@ -202,7 +201,6 @@ export function BotHostSignInControl({
   firstSignIn: boolean
 }): React.JSX.Element {
   const signIn = useBotHostSignIn(hostId)
-  const openInSystemBrowser = useIsManagedWslExecutionHost(hostId)
   if (signIn.phase === 'waiting') {
     return (
       <SignInWaiting
@@ -210,7 +208,7 @@ export function BotHostSignInControl({
         view={signIn}
         firstSignIn={firstSignIn}
         host={host}
-        openInSystemBrowser={openInSystemBrowser}
+        openInSystemBrowser
       />
     )
   }
@@ -223,9 +221,6 @@ export function BotHostSignInControl({
         className="self-start"
         disabled={signIn.phase === 'starting'}
         onClick={() => {
-          if (!openInSystemBrowser) {
-            showSignInBesidePage(hostId, bot)
-          }
           void startBotHostSignIn(hostId, bot ?? undefined)
         }}
       >

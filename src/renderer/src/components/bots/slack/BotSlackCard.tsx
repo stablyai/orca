@@ -6,7 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { refreshBotSlack, slackTeamState, useBotSlack } from '@/lib/bot-slack-state'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import { useBotHostHas } from '@/lib/bot-host-status'
-import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { connectorAddAccessLabel } from '../bot-connectors'
@@ -130,10 +130,7 @@ export function BotSlackCard({
           ? {
               label: t('bots.slack.connection.appSettings', 'Slack app settings'),
               onClick: () =>
-                openBotHostPageOrSay(bot.hostId, slackAppSettingsUrl(installed.appId), {
-                  bot,
-                  local: 'system'
-                })
+                void openConnectorPageByDefault('cloud', bot, slackAppSettingsUrl(installed.appId))
             }
           : null
       }

@@ -2,7 +2,7 @@ import React from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   slackAppMessagesUrl,
@@ -13,8 +13,7 @@ import {
  *  Nothing while the app isn't installed. */
 export function SlackOpenAppButton({
   bot,
-  slack,
-  onOpenedInOrca
+  slack
 }: {
   bot: Pick<Bot, 'id' | 'name' | 'hostId'>
   slack: ConnectorBotSlackState | null | undefined
@@ -28,16 +27,13 @@ export function SlackOpenAppButton({
   return (
     <Button
       variant="outline"
-      onClick={() => {
-        const opened = openBotHostPageOrSay(
-          bot.hostId,
-          slackAppMessagesUrl(slack.appId, slack.teamId),
-          { bot, local: 'system' }
+      onClick={() =>
+        void openConnectorPageByDefault(
+          'cloud',
+          bot,
+          slackAppMessagesUrl(slack.appId, slack.teamId)
         )
-        if (opened === 'orca-browser') {
-          onOpenedInOrca?.()
-        }
-      }}
+      }
     >
       {t('bots.slack.setup.openInSlack', 'Message it in Slack')}
       <ExternalLink />

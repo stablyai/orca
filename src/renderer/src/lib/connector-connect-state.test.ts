@@ -104,6 +104,35 @@ it('returns a paired trip from the regular browser to the host that started it',
   )
 })
 
+it('runs a paired regular-browser trip without a bot workspace and returns only to that host', async () => {
+  await startConnectorConnect(bot.hostId, 'github', { destination: 'regular' })
+
+  expect(rpc).toHaveBeenCalledWith(
+    target,
+    'bots.connect.start',
+    {
+      source: 'github',
+      switchAccount: false,
+      returnTo: 'client'
+    },
+    { timeoutMs: undefined, expectedEnvironmentPairingRevision: 4 }
+  )
+  expect(openUrl).toHaveBeenCalledWith(url)
+  expect(openPairedPage).not.toHaveBeenCalled()
+  expect(openHostPage).not.toHaveBeenCalled()
+
+  expect(await redeemConnectorLink('github', 'result')).toEqual({ ok: true, value: link })
+  expect(rpc).toHaveBeenCalledWith(
+    target,
+    'bots.connect.redeem',
+    {
+      source: 'github',
+      result: 'result'
+    },
+    { timeoutMs: undefined, expectedEnvironmentPairingRevision: 4 }
+  )
+})
+
 it.each(['current', 're-paired', 'expired', 'removed'] as const)(
   'recovers only a current paired return after reloading (%s)',
   async (status) => {

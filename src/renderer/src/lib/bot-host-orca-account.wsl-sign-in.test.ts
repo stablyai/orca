@@ -1,10 +1,18 @@
-import { describe, expect, it } from 'vitest'
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   isTerminalSignInWaitError,
+  openBotHostApprovalPage,
+  resolveWaitingSignInPrompt,
   signInWaitRetryDelayMs,
+  validateBotHostApprovalUrl,
   validateManagedWslApprovalUrl
 } from './bot-host-orca-account-browser'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe('validateManagedWslApprovalUrl', () => {
   it('accepts Orca Cloud approval pages and rejects non-Orca or spoofed URLs', () => {
@@ -60,5 +68,44 @@ describe('sign-in wait retry bounds', () => {
     expect(signInWaitRetryDelayMs(2)).toBe(4_000)
     expect(signInWaitRetryDelayMs(3)).toBe(8_000)
     expect(signInWaitRetryDelayMs(4)).toBeNull()
+  })
+})
+
+describe('remote host Orca Cloud approval browser routing', () => {
+  it('opens Orca Cloud approval links in the desktop browser for SSH and headless hosts and blocks hostile origins', () => {
+    const openUrl = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('api', { shell: { openUrl } })
+    const approvalUrl = 'https://login.onorca.dev/device?code=ABCD-1234'
+
+    for (const hostId of ['runtime:ubuntu-ssh', 'ssh:ubuntu-ssh'] as const) {
+      openUrl.mockClear()
+      const action = resolveWaitingSignInPrompt(
+        hostId,
+        {
+          flowId: 'flow-1',
+          provider: 'sign-in',
+          revision: 1,
+          phase: 'waiting',
+          prompt: {
+            kind: 'approve-in-browser',
+            verificationUrl: approvalUrl,
+            userCode: 'ABCD-1234',
+            machineLabel: 'ubuntu-vm',
+            expiresAt: Date.now() + 60_000
+          }
+        },
+        undefined,
+        false,
+        null
+      )
+      expect(action.kind).toBe('show')
+      expect(openUrl).toHaveBeenCalledWith(approvalUrl)
+
+      openUrl.mockClear()
+      const rejected = openBotHostApprovalPage(hostId, 'https://evil.example/device')
+      expect(rejected.ok).toBe(false)
+      expect(validateBotHostApprovalUrl(hostId, 'https://evil.example/device').ok).toBe(false)
+      expect(openUrl).not.toHaveBeenCalled()
+    }
   })
 })

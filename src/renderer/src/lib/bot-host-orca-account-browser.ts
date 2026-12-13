@@ -1,6 +1,5 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
-  parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import {
@@ -9,16 +8,12 @@ import {
   type OrcaAccountApprovalPrompt,
   type OrcaAccountSignInStatus
 } from '../../../shared/orca-account-server-sign-in'
-import {
-  isWslHostRuntimeEnvironment,
-  type PublicKnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
-import { openBotHostPage, openBotHostPageOrSay } from './bot-host-page'
+import { openBotHostPage } from './bot-host-page'
 import { botHostTarget, type BotRef } from './bot-hosts'
 
 const TERMINAL_WAIT_ERROR_CODES = new Set([
@@ -37,32 +32,9 @@ const MAX_WAIT_FAILURES = 3
 // Local elapsed ceiling for following a sign-in flow; avoids comparing against remote host clocks.
 export const MAX_SIGN_IN_FOLLOW_MS = 15 * 60_000
 
-function matchesManagedWslHost(
-  runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[],
-  hostId: ExecutionHostId
-): boolean {
-  const parsed = parseRoutableExecutionHostId(hostId)
-  if (parsed?.kind !== 'runtime') {
-    return false
-  }
-  return runtimeEnvironments.some(
-    (env) => env.id === parsed.environmentId && isWslHostRuntimeEnvironment(env)
-  )
-}
-
-/** Whether `hostId` is a managed WSL host on this Windows machine (shares this computer's browser). */
-export function isManagedWslExecutionHost(hostId: ExecutionHostId): boolean {
-  return matchesManagedWslHost(useAppStore.getState().runtimeEnvironments, hostId)
-}
-
-/** Reactive equivalent of `isManagedWslExecutionHost`, so UI copy and page routing always agree. */
-export function useIsManagedWslExecutionHost(hostId: ExecutionHostId): boolean {
-  return useAppStore((state) => matchesManagedWslHost(state.runtimeEnvironments, hostId))
-}
-
 export type OpenApprovalPageResult = { ok: true } | { ok: false; error: string | null }
 
-/** Only Orca Cloud's own page may open in the Windows default browser for a managed WSL host. */
+/** Only Orca Cloud's own page may open in this computer's default browser for a remote host. */
 export function validateManagedWslApprovalUrl(url: string): OpenApprovalPageResult {
   if (!isOrcaCloudSignInPage(url)) {
     return {
@@ -78,30 +50,24 @@ export function validateManagedWslApprovalUrl(url: string): OpenApprovalPageResu
 
 /** Validates a host-supplied approval URL before showing or opening it. */
 export function validateBotHostApprovalUrl(
-  hostId: ExecutionHostId,
+  _hostId: ExecutionHostId,
   url: string
 ): OpenApprovalPageResult {
-  return isManagedWslExecutionHost(hostId) ? validateManagedWslApprovalUrl(url) : { ok: true }
+  return validateManagedWslApprovalUrl(url)
 }
 
-/** Opens a host's approve-in-browser URL: Windows browser for managed WSL hosts, host browser otherwise. */
+/** Opens a host's approve-in-browser URL in this computer's default browser after validating its origin. */
 export function openBotHostApprovalPage(
   hostId: ExecutionHostId,
   url: string,
-  bot: BotRef | undefined
+  _bot?: BotRef
 ): OpenApprovalPageResult {
-  if (isManagedWslExecutionHost(hostId)) {
-    const check = validateManagedWslApprovalUrl(url)
-    if (!check.ok) {
-      return check
-    }
-    openBotHostPage(LOCAL_EXECUTION_HOST_ID, url, { local: 'system' })
-    return { ok: true }
+  const check = validateBotHostApprovalUrl(hostId, url)
+  if (!check.ok) {
+    return check
   }
-  // Only the server's own session: this computer's browser has this computer's logins.
-  return openBotHostPageOrSay(hostId, url, { bot, local: 'system' }) === 'unrouted'
-    ? { ok: false, error: null }
-    : { ok: true }
+  openBotHostPage(LOCAL_EXECUTION_HOST_ID, url, { local: 'system' })
+  return { ok: true }
 }
 
 /** Validates a waiting approval URL on every revision, and opens the browser on the first. */
