@@ -6,7 +6,10 @@ import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, type Fake } from './wsl-move-orchestrator.test-support'
-import { WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS } from './wsl-move-orchestrator-away'
+import {
+  WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS,
+  WslMoveOrchestratorAwayWaits
+} from './wsl-move-orchestrator-away'
 import {
   WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS,
   WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS
@@ -80,6 +83,27 @@ describe("Stage 2's away re-check and stored parks", () => {
     expect(ports.prepareHost).not.toHaveBeenCalled()
     await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
     expect(ports.prepareHost).toHaveBeenCalledTimes(1)
+  })
+
+  it('re-arms nothing for a re-check still in flight when the orchestrator is disposed', async () => {
+    let settle = (): void => {}
+    // The wake the re-check fires is absorbed (it never takes the mark) and settles after dispose.
+    const fire = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          settle = resolve
+        })
+    )
+    const waits = new WslMoveOrchestratorAwayWaits(ports, fire)
+    const key = wslMoveJournalKey('Ubuntu')
+    waits.afterStep(key, record({}), { away: 'active' }, false)
+    await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
+    expect(fire).toHaveBeenCalledTimes(1)
+    waits.cancelAll()
+    settle()
+    await ports.advance(24 * 60 * MIN)
+    expect(fire).toHaveBeenCalledTimes(1)
+    expect(ports.timers.filter((timer) => !timer.cancelled)).toHaveLength(0)
   })
 
   it('restarts the unverified backoff once the user came back and stepped away again', async () => {
