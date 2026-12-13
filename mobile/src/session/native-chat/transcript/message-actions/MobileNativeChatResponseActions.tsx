@@ -9,7 +9,11 @@ import {
   chatActionStart,
   MobileSourceCopyButton
 } from '../../../../components/code-presentation/MobileSourceCopyButton'
-import { MobileNativeChatForkResponseButton } from './MobileNativeChatForkResponseButton'
+import {
+  isMobileNativeChatForkShown,
+  MobileNativeChatForkResponseButton,
+  useMobileNativeChatForkOffer
+} from './MobileNativeChatForkResponseButton'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -26,21 +30,25 @@ export function MobileNativeChatResponseActions({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
+  const forkOffer = useMobileNativeChatForkOffer(message)
+  const forkShown = isMobileNativeChatForkShown(forkOffer)
+  const hasCopy = copyText.length > 0
   return (
     <>
-      <MobileNativeChatForkResponseButton message={message} />
-      {copyText.length > 0 ? (
+      <MobileNativeChatForkResponseButton message={message} offer={forkOffer} />
+      {hasCopy ? (
         <MobileSourceCopyButton
           key={message.id}
           text={copyText}
           chatAction
+          chatActionFirst={!forkShown}
           accessibilityLabel={t('chat.message.copyMessage', 'Copy message')}
         />
       ) : null}
       <Pressable
         style={({ pressed }) => [
           chatActionButton,
-          copyText.length === 0 && chatActionStart,
+          !forkShown && !hasCopy && chatActionStart,
           chatActionEnd,
           pressed && pressedStyle
         ]}

@@ -18,21 +18,34 @@ import {
 
 const NO_SUBSCRIBE = () => () => {}
 
-/** Fork, first on a finished reply's icon column; ⋯ lists it too. */
+/** Whether a finished reply offers Fork; the row reads it to know which action comes first. */
+export function useMobileNativeChatForkOffer(
+  message: NativeChatMessage
+): MobileNativeChatForkOffer {
+  const fork = useContext(MobileNativeChatForkContext)
+  return useSyncExternalStore(
+    fork?.subscribe ?? NO_SUBSCRIBE,
+    (): MobileNativeChatForkOffer => fork?.offerFor(message) ?? 'hidden'
+  )
+}
+
+export function isMobileNativeChatForkShown(offer: MobileNativeChatForkOffer): boolean {
+  return offer === 'available' || offer === 'disabled'
+}
+
+/** Fork, first under a finished reply; ⋯ lists it too. */
 export function MobileNativeChatForkResponseButton({
-  message
+  message,
+  offer
 }: {
   message: NativeChatMessage
+  offer: MobileNativeChatForkOffer
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const fork = useContext(MobileNativeChatForkContext)
-  const offer = useSyncExternalStore(
-    fork?.subscribe ?? NO_SUBSCRIBE,
-    (): MobileNativeChatForkOffer => fork?.offerFor(message) ?? 'hidden'
-  )
-  if (!fork || (offer !== 'available' && offer !== 'disabled')) {
+  if (!fork || !isMobileNativeChatForkShown(offer)) {
     return null
   }
   // Disabled while the host is still asked, or while a fork from this chat opens.
