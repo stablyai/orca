@@ -112,8 +112,9 @@ const createSlice = (
     if (get().remoteServerUpdatesChecking || get().remoteServerUpdatesRunning) {
       return
     }
-    const fleet = get().pendingFleetInspection
+    const fleet = get().activeFleetInspection
     let target: string | null = null
+    let completed = false
     const checkOptions = options
       ? {
           includePrerelease: Boolean(options.includePrerelease),
@@ -179,6 +180,7 @@ const createSlice = (
         // After a default check, the dialog must dispatch for the targets it now displays.
         ...(checkOptions ? {} : { remoteServerUpdateCheckOptions: null })
       })
+      completed = true
       return { revision, options: checkOptions }
     } catch (error) {
       // A failed check kept the old targets. Restore their track unless the dialog cleared it.
@@ -188,7 +190,10 @@ const createSlice = (
       throw error
     } finally {
       inFlight.runningCheck = undefined
-      set({ remoteServerUpdatesChecking: false, ...settleFleetInspection(get(), fleet, target) })
+      set({
+        remoteServerUpdatesChecking: false,
+        ...settleFleetInspection(get(), fleet, target, completed)
+      })
       runOwedRecheck(get, set)
     }
   },

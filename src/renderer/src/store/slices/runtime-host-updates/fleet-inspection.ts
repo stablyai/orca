@@ -13,8 +13,10 @@ export type FleetInspectionSlice = {
   fleetTargetLatch: string | null
   /** This app's version, read once; null until the first read lands. */
   runningAppVersion: string | null
-  /** The latest trigger's inspection, queued or being read, until a check covers it. */
+  /** A trigger queued behind busy work; drained when that work settles. */
   pendingFleetInspection: FleetInspection | null
+  /** The inspection being read; it stands for coverage until it settles. */
+  activeFleetInspection: FleetInspection | null
   /** What a finished check covered; never written on a busy early return. */
   lastInspectedFleetKey: FleetInspection | null
   /** Status-only reads of verified servers against the fleet target, once per target and host set. */
@@ -51,22 +53,22 @@ export async function readFleetTarget(get: () => AppState, set: Set): Promise<st
   return deriveFleetTarget(get().updateStatus, get().fleetTargetLatch, running) ?? running
 }
 
-/** After a check: record what it covered, keeping a newer trigger queued. */
+/**
+ * After a fleet read: credit its coverage only if it completed at its own target and is still the
+ * active read (an emptied host set drops it). A failed read is consumed, not re-queued; the next
+ * edge retries it.
+ */
 export function settleFleetInspection(
   state: AppState,
-  covered: FleetInspection | null,
-  target: string | null
+  active: FleetInspection | null,
+  target: string | null,
+  completed: boolean
 ): Partial<FleetInspectionSlice> {
-  const pending = state.pendingFleetInspection
-  // No pending trigger means the verified set emptied mid-read; a moved target means the
-  // pending trigger still has to read at the new one.
-  if (!covered || !pending || target !== covered.target) {
+  if (!active) {
     return {}
   }
-  return {
-    lastInspectedFleetKey: covered,
-    pendingFleetInspection: sameFleetInspection(pending, covered) ? null : pending
-  }
+  const covered = completed && state.activeFleetInspection === active && target === active.target
+  return { activeFleetInspection: null, ...(covered ? { lastInspectedFleetKey: active } : {}) }
 }
 
 export const createFleetInspectionSlice: StateCreator<AppState, [], [], FleetInspectionSlice> = (
@@ -76,6 +78,7 @@ export const createFleetInspectionSlice: StateCreator<AppState, [], [], FleetIns
   fleetTargetLatch: null,
   runningAppVersion: null,
   pendingFleetInspection: null,
+  activeFleetInspection: null,
   lastInspectedFleetKey: null,
 
   requestFleetInspection: async (hostSetKey) => {
@@ -83,8 +86,12 @@ export const createFleetInspectionSlice: StateCreator<AppState, [], [], FleetIns
       return
     }
     if (hostSetKey === '') {
-      // With no verified server left, one that returns is read again, even at the same target.
-      set({ pendingFleetInspection: null, lastInspectedFleetKey: null })
+      // Forgets coverage and any read in flight, so a server that returns is read again.
+      set({
+        pendingFleetInspection: null,
+        activeFleetInspection: null,
+        lastInspectedFleetKey: null
+      })
       return
     }
     const target = await readFleetTarget(get, set).catch(() => null)
@@ -93,24 +100,21 @@ export const createFleetInspectionSlice: StateCreator<AppState, [], [], FleetIns
     }
     const next = { target, hostSetKey }
     const state = get()
-    const last = state.lastInspectedFleetKey
-    if (sameFleetInspection(last, next)) {
+    if (sameFleetInspection(state.activeFleetInspection ?? state.lastInspectedFleetKey, next)) {
       set({ pendingFleetInspection: null })
       return
     }
-    if (sameFleetInspection(state.pendingFleetInspection, next)) {
-      return
-    }
-    set({ pendingFleetInspection: next })
     // Busy work drains the queued trigger when it settles, against what was covered by then.
     if (state.remoteServerUpdatesChecking || state.remoteServerUpdatesRunning) {
+      set({ pendingFleetInspection: next })
       return
     }
-    const ids = joinedFleetHostIds(last, next) ?? hostSetKey.split('\n')
+    const ids = joinedFleetHostIds(state.lastInspectedFleetKey, next) ?? hostSetKey.split('\n')
     if (ids.length === 0) {
       set({ pendingFleetInspection: null, lastInspectedFleetKey: next })
       return
     }
+    set({ pendingFleetInspection: null, activeFleetInspection: next })
     await state.refreshRemoteServerUpdates(undefined, ids).catch(() => {})
   }
 })

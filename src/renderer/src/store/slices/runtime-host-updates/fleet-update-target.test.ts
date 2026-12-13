@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import type {
+  RuntimeEnvironmentStatus,
+  RuntimeHostStatusSnapshot
+} from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import type { RuntimeStatuses } from '../runtime-status/views/runtime-host-status-entry'
@@ -9,8 +13,27 @@ import {
   verifiedFleetHostSetKey
 } from './fleet-update-target'
 
-const available = (version: string, extra: Partial<UpdateStatus> = {}): UpdateStatus =>
-  ({ state: 'available', version, changelog: null, ...extra }) as UpdateStatus
+const available = (
+  version: string,
+  extra: { source?: 'local'; externallyManaged?: boolean } = {}
+): UpdateStatus => ({ state: 'available', version, changelog: null, ...extra })
+
+const statusEntry = (
+  environmentId: string,
+  verification: RuntimeHostStatusSnapshot['verification']
+): RuntimeEnvironmentStatus => ({
+  status: null,
+  checkedAt: 1,
+  snapshot: {
+    environmentId,
+    pairingRevision: 1,
+    sequence: 1,
+    checkedAt: 1,
+    status: null,
+    verification,
+    transport: 'ready'
+  }
+})
 
 describe('reduceFleetTargetLatch', () => {
   it('holds the offer through a background check and its errors, then releases it', () => {
@@ -56,11 +79,11 @@ describe('reduceFleetTargetLatch', () => {
 
 describe('fleet host sets', () => {
   it('keys only listed servers this pairing verified, sorted', () => {
-    const statuses = new Map([
-      ['b', { status: null, checkedAt: 1, snapshot: { verification: 'verified' } }],
-      ['a', { status: null, checkedAt: 1, snapshot: { verification: 'verified' } }],
-      ['c', { status: null, checkedAt: 1, snapshot: { verification: 'unavailable' } }]
-    ]) as unknown as RuntimeStatuses
+    const statuses: RuntimeStatuses = new Map([
+      ['b', statusEntry('b', 'verified')],
+      ['a', statusEntry('a', 'verified')],
+      ['c', statusEntry('c', 'unavailable')]
+    ])
     const environments = ['b', 'c', 'a'].map((id) => publicRuntimeEnvironment({ id }))
     expect(verifiedFleetHostSetKey(environments, statuses)).toBe('a\nb')
   })

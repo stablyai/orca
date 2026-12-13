@@ -142,6 +142,54 @@ describe('fleet inspection', () => {
     expect(readIds()).toHaveLength(2)
   })
 
+  it('stops after one failed catalog read, crediting nothing and re-queuing nothing', async () => {
+    const { state, list } = setup()
+    list.mockRejectedValueOnce(new Error('Fixture catalog unavailable'))
+    await state().requestFleetInspection('a')
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(list).toHaveBeenCalledOnce()
+    expect(state().lastInspectedFleetKey).toBeNull()
+    expect(state().pendingFleetInspection).toBeNull()
+    expect(state().activeFleetInspection).toBeNull()
+
+    // The next edge retries it.
+    await state().requestFleetInspection('a')
+    expect(list).toHaveBeenCalledTimes(2)
+  })
+
+  it('re-reads at the first target when it returns while the second is being read', async () => {
+    const { state, readIds, hold } = setup()
+    await state().requestFleetInspection('a')
+    const release = hold()
+    state().setUpdateStatus({ state: 'available', version: '1.4.280', changelog: null })
+    const second = state().requestFleetInspection('a')
+    await vi.waitFor(() => expect(readIds()).toHaveLength(2))
+    state().setUpdateStatus({ state: 'not-available' })
+    await state().requestFleetInspection('a')
+    release()
+    await second
+    await vi.waitFor(() =>
+      expect(state().lastInspectedFleetKey).toEqual({ target: '1.4.276', hostSetKey: 'a' })
+    )
+    expect(readIds()).toHaveLength(3)
+    expect(state().remoteServerUpdates.get('a')?.targetVersion).toBe('1.4.276')
+  })
+
+  it('reads a server again that returns while its earlier read is still in flight', async () => {
+    const { state, readIds, hold } = setup()
+    const release = hold()
+    const first = state().requestFleetInspection('a')
+    await vi.waitFor(() => expect(readIds()).toHaveLength(1))
+    await state().requestFleetInspection('')
+    await state().requestFleetInspection('a')
+    release()
+    await first
+    await vi.waitFor(() =>
+      expect(state().lastInspectedFleetKey).toEqual({ target: '1.4.276', hostSetKey: 'a' })
+    )
+    expect(readIds()).toEqual(['a', 'a'])
+  })
+
   it('reads a sole server again after it leaves and returns at the same target', async () => {
     const { state, readIds } = setup()
     await state().requestFleetInspection('a')

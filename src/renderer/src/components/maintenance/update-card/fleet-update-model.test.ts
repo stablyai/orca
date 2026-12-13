@@ -6,6 +6,7 @@ import {
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-host-status-entry'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { classifyRemoteFleetMachine, fleetBehindKey, sortFleetRows } from './fleet-update-model'
 
 const REMOTE_CONTROL = [REMOTE_SERVER_UPDATE_CAPABILITY]
@@ -31,16 +32,27 @@ const entry = (
 })
 
 const hostStatus = (
-  capabilities: string[],
+  capabilities: readonly string[],
   blockedReason?: 'access-revoked'
-): RuntimeEnvironmentStatus =>
-  ({
-    status: { capabilities },
+): RuntimeEnvironmentStatus => {
+  const status = {
+    ...createCompatibleRuntimeStatusResponse().result,
+    capabilities: [...capabilities]
+  }
+  return {
+    status,
     checkedAt: 1,
-    snapshot: blockedReason
-      ? { verification: 'blocked', blockedReason, status: { capabilities } }
-      : { verification: 'verified', status: { capabilities } }
-  }) as unknown as RuntimeEnvironmentStatus
+    snapshot: {
+      environmentId: 'h',
+      pairingRevision: 1,
+      sequence: 1,
+      checkedAt: 1,
+      status,
+      transport: 'ready',
+      ...(blockedReason ? { verification: 'blocked', blockedReason } : { verification: 'verified' })
+    }
+  }
+}
 
 afterEach(() => vi.unstubAllGlobals())
 
