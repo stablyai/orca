@@ -6,6 +6,7 @@ import { useAppStore } from '@/store'
 import {
   clearFileExplorerUndoHistory,
   commitFileExplorerOp,
+  getFileExplorerHistoryMark,
   fileExplorerHasUndo,
   undoFileExplorer
 } from './fileExplorerUndoRedo'
@@ -46,7 +47,7 @@ it('keeps Undo from reverting an older change after a duplicate, which records n
     })
   )
 
-  commitFileExplorerOp({ undo: olderUndo, redo: async () => {} })
+  commitFileExplorerOp(getFileExplorerHistoryMark(), { undo: olderUndo, redo: async () => {} })
   await act(async () => {
     result.current(fileNode('x.ts'))
     await vi.waitFor(() => expect(fileExplorerHasUndo()).toBe(false))

@@ -42,6 +42,8 @@ export type AcpStructuredTurnsDeps = {
   agentName: string
   dialect?: AcpDialect
   compactCommand?: string
+  /** Compacts outside the prompt when the agent's ACP cannot; an abort stops it. */
+  compactSession?: (signal: AbortSignal) => Promise<void>
   now: () => number
   settle: (settlement: AcpDispatchSettlement) => void
   /** Replace the child so the next send reopens the session. */

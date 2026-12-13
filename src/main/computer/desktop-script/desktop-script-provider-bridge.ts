@@ -3,7 +3,7 @@ import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
 import { isExecutableFile } from '../../cli/command-paths/cli-install-path-format'
 import { reportComputerDiagnostic } from '../sidecar-transport/computer-sidecar-diagnostics'
 import { RuntimeClientError } from '../runtime-client-error'
-import type { DesktopScriptPlatform } from './desktop-script-provider-paths'
+import type { DesktopScriptPlatform } from './desktop-script-provider-layout'
 import {
   FALLBACK_WINDOWS_EXECUTION_POLICY,
   PREFERRED_WINDOWS_EXECUTION_POLICY,
