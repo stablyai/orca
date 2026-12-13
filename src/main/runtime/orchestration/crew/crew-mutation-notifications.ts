@@ -2,11 +2,14 @@ import { scopedCrewChange, type CrewInvalidation } from './crew-changes'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import {
   collectDispatchWrites,
+  crewMutationNotice,
   createdDispatchParties,
   dispatchMutations,
+  dispatchTopologyChange,
   dispatchOf,
   noticedMutations,
   progressMutations,
+  releasedWorkerTopologyChange,
   runCoordinatorParties
 } from './crew-mutation-scopes'
 
@@ -144,9 +147,7 @@ export function attachCrewMutationNotifications(ctor: { prototype: CrewMutationP
     prototype.requestWorkerTerminalRelease = function (this: OrchestrationDb, dispatchId, options) {
       const result = request.call(this, dispatchId, options)
       if (result.disposition === 'released') {
-        this.crewChanges.notify(
-          scopedCrewChange(['topology'], { dispatchIds: new Set([dispatchId]) })
-        )
+        this.crewChanges.notify(dispatchTopologyChange(dispatchId))
       }
       return result
     }
@@ -158,7 +159,7 @@ export function attachCrewMutationNotifications(ctor: { prototype: CrewMutationP
       const before = this.getWorkerTerminalResource(resourceId)?.release_state
       const result = release.call(this, resourceId, owner)
       if (before !== result.release_state) {
-        this.crewChanges.notify(new Set(['topology']))
+        this.crewChanges.notify(releasedWorkerTopologyChange(result.owner_dispatch_id))
       }
       return result
     }
@@ -169,7 +170,7 @@ export function attachCrewMutationNotifications(ctor: { prototype: CrewMutationP
       const before = this.getWorkerTerminalResource(params.resourceId)?.release_state
       const result = release.call(this, params)
       if (before !== result.resource.release_state) {
-        this.crewChanges.notify(new Set(['topology']))
+        this.crewChanges.notify(releasedWorkerTopologyChange(result.resource.owner_dispatch_id))
       }
       return result
     }
@@ -261,9 +262,7 @@ export function attachCrewMutationNotifications(ctor: { prototype: CrewMutationP
         }
         const mailboxes = mailboxScopes[name]?.(args, result)
         const notify = (change: CrewInvalidation) =>
-          this.crewChanges.notify(
-            mailboxes ? Object.assign(change, { trafficAddresses: new Set(mailboxes) }) : change
-          )
+          this.crewChanges.notify(crewMutationNotice(name, change, mailboxes))
         const runParties = name === 'createRun' ? runCoordinatorParties(args[0]) : null
         if (scoped && written) {
           written.dispatchIds.add(scoped)

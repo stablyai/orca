@@ -535,6 +535,7 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         onClientEvent: () => () => {},
+        getCrewReadModelHost: () => ({ orchestrationDbChanges: { subscribe: () => () => {} } }),
         getWorktreePs: async () => {
           await psGate
           return { truncated: false, worktrees: [] }

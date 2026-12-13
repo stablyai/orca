@@ -2,6 +2,27 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { OrchestrationDb } from '../db/orchestration-db'
+import { scopedCrewChange, type CrewInvalidation } from './crew-changes'
+
+export function dispatchTopologyChange(id: string): CrewInvalidation {
+  return scopedCrewChange(['topology'], { dispatchIds: new Set([id]) })
+}
+
+export function releasedWorkerTopologyChange(id: string): CrewInvalidation {
+  return Object.assign(new Set(['topology'] as const), { cleanupDispatchIds: new Set([id]) })
+}
+
+export function crewMutationNotice(
+  name: keyof OrchestrationDb,
+  change: CrewInvalidation,
+  mailboxes?: readonly string[]
+): CrewInvalidation {
+  const notice =
+    name === 'settleDeadWorkerTerminalReleases'
+      ? Object.assign(new Set(change), { cleanupDispatchIds: change.dispatchIds })
+      : change
+  return mailboxes ? Object.assign(notice, { trafficAddresses: new Set(mailboxes) }) : notice
+}
 
 export const dispatchOf = (value: unknown): string | undefined =>
   typeof value === 'string'
@@ -60,7 +81,8 @@ export const noticedMutations: ReadonlySet<keyof OrchestrationDb> = new Set([
   'transitionLifecycle',
   'createWorkerTerminalResourceStatement',
   'transferWorkerTerminalResourceStatement',
-  'rekeyWorkerTerminalResourcePaneKey'
+  'rekeyWorkerTerminalResourcePaneKey',
+  'settleDeadWorkerTerminalReleases'
 ])
 
 type DispatchWrites = { dispatchIds: Set<string>; created: Set<string> }

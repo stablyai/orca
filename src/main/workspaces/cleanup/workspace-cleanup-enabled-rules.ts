@@ -191,7 +191,8 @@ export function createWorkspaceCleanupRunRecorder(
   let lastNotableKey: string | null | undefined
   return async (run, allRows) => {
     const completeRows = allRows ?? run.rows
-    const isScheduled = run.trigger === 'startup' || run.trigger === 'hourly'
+    const isScheduled =
+      run.trigger === 'startup' || run.trigger === 'hourly' || run.trigger === 'work-settled'
     const keptOnly = isKeptOnlyWorkspaceCleanupRun(run)
     const key = keptOnly ? notableKeptReceiptKey(completeRows) : ''
     if (isScheduled && keptOnly && !hasEnabledGeneralWorkspaceCleanupRules(store)) {

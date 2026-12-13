@@ -121,6 +121,7 @@ it('releases the hourly cleanup schedule when a Codex fork check never replies',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no worktree rule is enabled; the runtime only provides run events.
     runtime: {
       onClientEvent: () => () => {},
+      getCrewReadModelHost: () => ({ orchestrationDbChanges: { subscribe: () => () => {} } }),
       notifyWorkspaceCleanupRunFinished: (run: WorkspaceCleanupRunFinishedEvent['run']) => {
         if (run.trigger === 'startup') {
           first.resolve(run)

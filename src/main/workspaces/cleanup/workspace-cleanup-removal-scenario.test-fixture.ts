@@ -33,7 +33,7 @@ export function git(cwd: string, args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 }
 
-function createRepoWithSquashedFeature(branch: string): {
+export function createRepoWithSquashedFeature(branch: string): {
   repo: Repo
   worktreeId: string
   worktreePath: string
@@ -75,7 +75,11 @@ function createRepoWithSquashedFeature(branch: string): {
 const NOW = 2_000_000_000_000
 const OLD_ACTIVITY = NOW - 2 * 60 * 60 * 1000
 
-function seedSettledBotWorker(db: OrchestrationDb, dispatchId: string, worktreeId: string): void {
+export function seedSettledBotWorker(
+  db: OrchestrationDb,
+  dispatchId: string,
+  worktreeId: string
+): void {
   db.db.prepare(`INSERT OR IGNORE INTO runs (id, objective) VALUES ('run-1', 'bot work')`).run()
   db.db
     .prepare(

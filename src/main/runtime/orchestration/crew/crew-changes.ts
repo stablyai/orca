@@ -24,6 +24,8 @@ export type CrewInvalidation = ReadonlySet<CrewFacet> & {
   readonly sessionIds?: ReadonlySet<string>
   /** A topology or assignments change about these dispatches only; dispatches no crew row shows are skipped. */
   readonly dispatchIds?: ReadonlySet<string>
+  /** Cleanup targets on a resource release; Crew readers still receive the original broad invalidation. */
+  readonly cleanupDispatchIds?: ReadonlySet<string>
   /** With topology: parties (session, handle or pane) a new Dispatch or Run names; a crew showing one reads it. */
   readonly parties?: ReadonlySet<string>
 }
