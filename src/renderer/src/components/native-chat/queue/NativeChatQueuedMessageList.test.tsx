@@ -459,3 +459,9 @@ it('labels the queue by the usage limit only while no pause is published', () =>
   expect(screen.queryByText(/auto-resumes/)).toBeNull()
   expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy()
 })
+
+it('keeps a Stop over agent mail alone as a Paused bar with Resume', () => {
+  renderQueue(controller([], { pause: { reason: 'stopped' } }))
+  expect(screen.getByText(/stopped/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy()
+})

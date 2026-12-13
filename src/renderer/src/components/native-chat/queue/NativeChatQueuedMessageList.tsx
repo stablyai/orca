@@ -210,7 +210,9 @@ export function NativeChatQueuedMessageList({
     >
       {/* One chat-spacing unit, measured so row caps and the short-pane test scale with the chat's text size. */}
       <span ref={unitRef} aria-hidden className="pointer-events-none absolute h-1 w-0" />
-      {cards.length > 0 ? (
+      {/* A paused queue holding only agent mail, which the transcript draws, still offers Resume; the
+          host never publishes a usage limit's own pause, so a limit alone draws no bar. */}
+      {cards.length > 0 || pause ? (
         <div ref={queueRef} className="@container shrink-0 bg-chat-pane px-3 pt-2 sm:px-4">
           <div className="mx-auto w-full max-w-(--chat-content-max-width) rounded-lg border border-border bg-muted/50 text-xs text-muted-foreground shadow-xs">
             <NativeChatQueueHeader
