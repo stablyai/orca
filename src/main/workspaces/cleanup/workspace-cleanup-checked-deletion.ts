@@ -184,7 +184,11 @@ export async function deleteCheckedWorkspace(args: {
     }
     // A terminal can resume while removal waits for its turn and does its Git checks; read it again last.
     const beforePtyStop = async (): Promise<void> => {
-      const reviewHeadBlocker = await readWorkspaceCleanupReviewHeadBlocker(store, workspace, signal)
+      const reviewHeadBlocker = await readWorkspaceCleanupReviewHeadBlocker(
+        store,
+        workspace,
+        signal
+      )
       assertCleanupRunning(signal)
       if (reviewHeadBlocker) {
         throw new WorkspaceCleanupHold(reviewHeadBlocker)
