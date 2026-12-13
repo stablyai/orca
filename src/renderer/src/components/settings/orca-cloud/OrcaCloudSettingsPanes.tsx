@@ -10,7 +10,6 @@ import {
   useOrcaCloudEnvironmentsAvailability
 } from '../../cloud-environment/CloudEnvironmentSection'
 import { CloudSecretsSection } from '../cloud-secrets/CloudSecretsSection'
-import { CloudPredictiveWakeSetting } from './CloudPredictiveWakeSetting'
 import { OrcaCloudLocalCommandsPane } from './OrcaCloudLocalCommandsPane'
 import { OrcaCloudSkillsPane } from './cloud-skills/OrcaCloudSkillsPane'
 import { TeamWorkspacesSettings } from '../cloud-workspaces/TeamWorkspacesSettings'
@@ -103,7 +102,6 @@ export function OrcaCloudEnvironmentsPane(): React.JSX.Element {
               )}
             />
           )}
-          {account.sandbox ? <CloudPredictiveWakeSetting /> : null}
         </div>
       )}
     </OrcaCloudAccountGate>

@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   Cloud,
   FolderGit2,
   GitBranch,
@@ -30,6 +31,7 @@ export type ProjectSettingsSubpage =
   | 'orca-cloud'
   | 'agents'
   | 'mcp'
+  | 'skills'
   | 'source-control'
 
 export function resolveProjectSubPage(
@@ -40,6 +42,13 @@ export function resolveProjectSubPage(
   }
   if (sectionId === 'project-secrets') {
     return 'secrets'
+  }
+  if (sectionId === 'project-skills') {
+    return 'skills'
+  }
+  // Old Cloud environments links (orca-cloud-environments-move.ts).
+  if (sectionId === 'project-orca-cloud') {
+    return 'orca-cloud'
   }
   if (sectionId.endsWith('-local-commands') || sectionId.includes('hook')) {
     return 'hooks'
@@ -76,6 +85,8 @@ export function getProjectSubPageTitle(subpage: ProjectSettingsSubpage, t: Trans
       return t('settings.project.hub.agents', 'Agent trust & browser')
     case 'mcp':
       return t('settings.project.hub.mcp', 'MCP servers')
+    case 'skills':
+      return t('settings.project.hub.skills', 'Skills')
     case 'source-control':
       return t('settings.project.hub.sourceControl', 'Source Control & GitHub')
   }
@@ -186,6 +197,18 @@ export function ProjectSettingsHub({
             )}
             onClick={() => onOpenSubpage('mcp')}
           />
+          {/* The project's skills and which ones its bots load (config.disabledSkills). */}
+          {project && !isFolder ? (
+            <SettingsNavigationRow
+              icon={<BookOpen className="size-4" />}
+              title={t('settings.project.hub.skills', 'Skills')}
+              description={t(
+                'settings.project.hub.skillsDesc',
+                'Skills in this project and which ones its bots load'
+              )}
+              onClick={() => onOpenSubpage('skills')}
+            />
+          ) : null}
           {hooksSupported ? (
             <SettingsNavigationRow
               icon={<Terminal className="size-4" />}

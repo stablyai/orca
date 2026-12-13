@@ -26,7 +26,7 @@ import { cloudAgentPanelRows } from './cloud-agents-panel-model'
 import type { AgentHostCapabilities } from './agent-host-capabilities'
 import type { AgentHostPanelFocus } from './agent-host-panel-store'
 import type { ResolvedAgentHost } from './use-agent-host'
-import { openAgentHostSettings } from './open-agent-host-settings'
+import { openAgentApiKeysOrcaCloud, openAgentHostSettings } from './open-agent-host-settings'
 
 type WorkspaceSources =
   | { kind: 'loading' }
@@ -164,8 +164,8 @@ export function useCloudHostPanelBody(
       <>
         <CloudAgentKeysSection
           load={sections.load}
-          onEdit={() => openAgentHostSettings('cloudSecrets')}
-          onManage={() => openAgentHostSettings('cloudSecrets')}
+          onEdit={openAgentApiKeysOrcaCloud}
+          onManage={openAgentApiKeysOrcaCloud}
           onRetry={sections.reload}
           extraRows={
             desktopKeys.length > 0 ? (

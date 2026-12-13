@@ -36,10 +36,9 @@ import {
 } from './settings-navigation-capability-sections'
 import {
   buildOrcaCloudSettingsSections,
-  gatherOrcaCloudSettingsGroup,
-  hasOrcaBillingAccount,
-  labelAccountBilling
+  gatherOrcaCloudSettingsGroup
 } from '../../../hooks/settings-navigation-orca-cloud-sections'
+import { useOrcaCloudNavSections } from '../orca-cloud/use-orca-cloud-nav-sections'
 import { buildInterfaceSettingsSections } from './settings-navigation-interface-sections'
 import {
   buildBotSettingsSections,
@@ -304,7 +303,6 @@ export function useSettingsNavigationMetadata(
       enabled
     ]
   )
-  // Orca Cloud: "Account & billing" only when there is billing to show.
-  const hasOrcaBilling = useAppStore(hasOrcaBillingAccount)
-  return useMemo(() => labelAccountBilling(sections, hasOrcaBilling), [sections, hasOrcaBilling])
+  // Orca Cloud: "Account & billing" only with billing to show; Cloud environments live in projects.
+  return useOrcaCloudNavSections(sections)
 }

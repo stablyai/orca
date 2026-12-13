@@ -58,8 +58,10 @@ export const RunBoard = z.looseObject({
 })
 export type RunBoard = z.infer<typeof RunBoard>
 
-// GET /v1/cloud-bots/repo-options. Environments with `hasSecrets` are shown but can't be selected
-// (`environment_has_secrets`). `installUrl` is offered when the publisher App needs installing.
+// GET /v1/cloud-bots/repo-options. An environment with `hasSecrets` runs a bot only when the policy's
+// `environment.secretGrants` cover every name in `secretNames` and the server counts grants
+// (`secretGrants: true`); otherwise `environment_has_secrets`. `installUrl` is offered when the publisher
+// App needs installing. Older servers send neither `secretNames` nor `secretGrants`.
 export const ListRepoOptionsResponse = z.looseObject({
   repos: z.array(
     z.looseObject({
@@ -73,10 +75,12 @@ export const ListRepoOptionsResponse = z.looseObject({
           name: z.string(),
           activeBuildId: z.string().nullable(),
           machineSize: openEnum(['standard', 'large']),
-          hasSecrets: z.boolean()
+          hasSecrets: z.boolean(),
+          secretNames: z.array(z.string()).optional()
         })
       )
     })
   ),
-  installUrl: z.url().optional()
+  installUrl: z.url().optional(),
+  secretGrants: z.literal(true).optional()
 })

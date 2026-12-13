@@ -64,8 +64,8 @@ function statusCopy(row: CloudAgentPanelRow, t: Translate): { line: string; deta
           agent
         }),
         detail: t(
-          'agentHostPanel.cloud.expiredDetailCloudSignIns',
-          'Renew it once in Cloud agent sign-ins.'
+          'agentHostPanel.cloud.expiredDetailAgentAccounts',
+          'Renew it once in Agent accounts → Orca Cloud.'
         )
       }
     case 'sharedUnavailable':

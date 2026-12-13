@@ -2538,10 +2538,10 @@
       "teamRequired": "Required by your team"
     },
     "agentApiKeys": {
-      "descriptionCloudSecretsLink": "Keys here work on this computer and your SSH and paired hosts. To use a key in cloud workspaces, save it to your Orca account in <secrets>Cloud secrets</secrets>.",
       "searchTitle": "Agent API keys",
       "title": "Agent API keys",
-      "descriptionCloudSecrets": "Keys here work on this computer and your SSH and paired hosts. To use a key in cloud workspaces, save it to your Orca account in Cloud secrets."
+      "descriptionCloudSecrets": "Keys here work on this computer and your SSH and paired hosts. To use a key in cloud workspaces, save it to your Orca account in Cloud secrets.",
+      "descriptionCloudPart": "Keys for this computer and your SSH and paired hosts, and below, the keys Orca Cloud gives agents in cloud workspaces."
     },
     "orcaCloud": {
       "mcp": {
@@ -2654,8 +2654,12 @@
       "selectedHost": "Selected host",
       "hostsTitle": "Hosts",
       "jumpLabel": "Parts of this page",
-      "cloudSignInsMoved": "Orca Cloud sign-ins live in Orca Cloud settings",
-      "hubSearchDescriptionHosts": "Where Claude and Codex are signed in on this computer and your hosts."
+      "hubSearchDescriptionHosts": "Where Claude and Codex are signed in on this computer and your hosts.",
+      "useInCloud": {
+        "action": "Use in Orca Cloud",
+        "started": "Sign in to {{agent}} for Orca Cloud",
+        "notCopied": "Your sign-in on this computer isn’t copied. Finish in your browser; progress shows under Orca Cloud below."
+      }
     },
     "accountBilling": {
       "account": "Account",
@@ -2711,14 +2715,14 @@
       "signInFailed": "Couldn’t sign you in to the console",
       "signInFailedDetail": "Your browser opened it anyway. Sign in there to continue.",
       "api": {
-        "title": "API keys & connected apps",
         "description": "Create and revoke keys, and disconnect apps.",
         "navDescription": "Keys for the Orca CLI and MCP clients, and the apps connected to your account. Managed in your browser.",
         "searchDescription": "Create and revoke Orca API keys and disconnect MCP apps in your browser.",
         "keywordApiKey": "api key",
         "keywordToken": "token",
         "keywordMcp": "mcp",
-        "keywordCli": "cli"
+        "keywordCli": "cli",
+        "orcaKeysTitle": "Orca API keys"
       }
     },
     "mobile": {
@@ -2999,13 +3003,12 @@
       }
     },
     "cloudAgentSignIns": {
-      "searchTitle": "Cloud agent sign-ins",
       "searchDescription": "Set up Claude and Codex once for every cloud workspace: your Claude subscription or ChatGPT sign-in.",
       "search": {
         "renew": "renew",
         "agentAccounts": "agent accounts"
       },
-      "title": "Cloud agent sign-ins"
+      "searchTitleOrcaCloud": "Orca Cloud sign-ins"
     },
     "pairedServerAccess": {
       "thisServer": "this server",
@@ -3358,7 +3361,9 @@
         "orcaCloud": "Orca Cloud",
         "orcaCloudDesc": "Run this project in Orca Cloud with the same setup",
         "orcaCloudOff": "Off",
-        "orcaCloudOn": "On"
+        "orcaCloudOn": "On",
+        "skills": "Skills",
+        "skillsDesc": "Skills in this project and which ones its bots load"
       },
       "general": {
         "identityDesc": "Name, icon, and project-wide defaults."
@@ -3410,7 +3415,11 @@
         "minePlaceholder": "Your value",
         "secretsHostDetail": "Values Orca Cloud keeps for this project’s cloud workspaces and bots",
         "secretsDescriptionScopes": "Values are write-only. A workspace uses the closest value: one set for that workspace, then yours, then the project’s shared value. Bots get only shared values you grant them.",
-        "externalProviders": "Orca Cloud doesn’t read AWS Secrets Manager or 1Password. Set these here: {{names}}"
+        "externalProviders": "Orca Cloud doesn’t read AWS Secrets Manager or 1Password. Set these here: {{names}}",
+        "environment": {
+          "title": "Setup on Orca Cloud",
+          "description": "The install script and machine size, built once so every cloud workspace starts with dependencies installed."
+        }
       },
       "search": {
         "connector": "connector",
@@ -3420,6 +3429,14 @@
         "members": "members",
         "repositories": "repositories",
         "folders": "folders"
+      },
+      "skills": {
+        "saveFailed": "Couldn’t save the change. Try again.",
+        "title": "Skills",
+        "description": "Skills in this project’s folder. Bots that use this project load the ones that are on.",
+        "loading": "Reading this project’s skills…",
+        "notHere": "Skills are read on this computer; this project’s folder isn’t here.",
+        "none": "No skills in this project. Add them under .agents/skills or .claude/skills."
       }
     },
     "projectGroup": {
@@ -3498,6 +3515,10 @@
       "project": "Project",
       "cloudTeam": "Orca Cloud · Team",
       "cloudYou": "Orca Cloud · You"
+    },
+    "skills": {
+      "oneTitle": "Skills",
+      "oneDescription": "Share skills with an unlisted link, and choose which of this computer’s skills reach your cloud workspaces."
     }
   },
   "menu": {
@@ -27366,7 +27387,11 @@
         "openLater2": "Your cloud workspace started, but this computer couldn’t open it yet. Try again, or open it later from Open cloud workspace…",
         "branchFailed": "Couldn’t create a branch for this workspace, so no agent was started."
       },
-      "agentLabel": "Agent"
+      "agentLabel": "Agent",
+      "orcaCloudLaunchFacts": {
+        "sleepsDetached": "Sleeps after {{idle}} min idle, or {{detached}} min once Orca is closed",
+        "sleeps": "Sleeps after {{idle}} min idle"
+      }
     },
     "JiraIssueWorkspace": {
       "pendingChange": "Another issue change is in progress."
@@ -36577,13 +36602,13 @@
     },
     "option": {
       "signIn": "Subscription",
-      "signInDialog": "Sign in inside each cloud workspace. That sign-in stays on its sandbox’s disk, including through sleep. To set up Claude or Codex once for every workspace, use Cloud agent sign-ins.",
       "apiKey": "Agent key",
       "apiKeyDetail": "An Anthropic or OpenAI API key, billed by usage.",
       "gateway": "AI Gateway",
       "gatewayDetail": "One Vercel AI Gateway key runs both Claude and Codex.",
       "custom": "Custom provider",
-      "customDetail": "Any Anthropic-compatible endpoint, for Claude."
+      "customDetail": "Any Anthropic-compatible endpoint, for Claude.",
+      "signInDialogAgentAccounts": "Sign in inside each cloud workspace. That sign-in stays on its sandbox’s disk, including through sleep. To set up Claude or Codex once for every workspace, use Agent accounts → Orca Cloud."
     },
     "notSaved": "Couldn’t reach Orca Cloud. Your key wasn’t saved. Try again.",
     "signIn": {
@@ -36685,8 +36710,8 @@
       "noProject": "No project",
       "noProjectsTitle": "No projects on GitHub yet",
       "noProjectsDetail": "Project secrets follow the project’s GitHub repository. Add a project with a GitHub remote to set them.",
-      "projectDescription": "Cloud workspaces of this project get these, for whoever starts them. A project on Orca Cloud also sets them in Project Settings → Secrets & environment.",
-      "projectEmptyTitle": "No secrets for this project"
+      "projectEmptyTitle": "No secrets for this project",
+      "savedPerRepository": "Saved per repository before projects ran on Orca Cloud. Its cloud workspaces still get these, for whoever starts them."
     },
     "readOnly": {
       "team": "Ask an owner or admin to change team secrets.",
@@ -36704,8 +36729,8 @@
     "org": {
       "description": "Everyone on your team gets these in their Orca Cloud workspaces.",
       "emptyTitle": "Your team shares no secrets yet",
-      "emptyDetailAdmin": "Share an agent key here and every teammate’s Claude or Codex works with no setup.",
-      "emptyDetailMember": "An owner or admin can share agent keys and variables with the whole team."
+      "emptyDetailAdminVariables": "Add a variable here and every teammate’s cloud workspaces get it.",
+      "emptyDetailMemberVariables": "An owner or admin can share variables with the whole team."
     },
     "paste": {
       "nameLabel": "Name, line {{line}}",
@@ -36767,7 +36792,7 @@
       "unknown": "Something went wrong in Orca Cloud. Nothing was changed. Try again.",
       "notSwappable": "A workspace would get this key in full, so Orca doesn’t save it from here. Add it in Cloud secrets if you accept that.",
       "desktopKeyConflict": "Another agent’s key is saved in your Orca account under this name. Save this one to replace it.",
-      "subscriptionTokenCloudSignIns": "This is a Claude or ChatGPT subscription token, so it can’t be saved as a secret. Set up Claude once in Settings → Cloud agent sign-ins instead."
+      "subscriptionTokenAgentAccounts": "This is a Claude or ChatGPT subscription token, so it can’t be saved as a secret. Set up Claude once in Settings → Agent accounts → Orca Cloud instead."
     },
     "vm": {
       "badge": "Real value in sandbox",
@@ -36776,7 +36801,13 @@
     },
     "loading": "Loading cloud secrets…",
     "unavailable": "Cloud secrets aren’t available for this account yet.",
-    "descriptionEdge": "Model keys and agent sign-ins never enter the workspace. Other secrets become environment variables any code there can read."
+    "projects": {
+      "description": "A project on Orca Cloud sets its variables in its own settings, under Secrets & environment with Orca Cloud as the host.",
+      "none": "No project runs on Orca Cloud yet. Turn it on in a project’s settings, under Orca Cloud.",
+      "open": "Open secrets"
+    },
+    "descriptionVariables": "Variables for your cloud workspaces: yours, your team’s, and per project. Any code in a workspace can read them.",
+    "agentKeysMoved": "Agent model keys (Anthropic, OpenAI and others) are in Settings → Agent API keys, under Orca Cloud."
   },
   "cloudMcpSync": {
     "appliesEverywhere": "Applies to every cloud workspace",
@@ -37204,8 +37235,8 @@
       "failed": "Couldn’t load your agent accounts.",
       "sharedUnavailable": "Not available in shared workspaces",
       "sharedUnavailableDetail": "Personal accounts aren’t used in shared workspaces. Ask an owner or admin to add a team key.",
-      "expiredDetailCloudSignIns": "Renew it once in Cloud agent sign-ins.",
-      "signsInHereChosen": "Orca doesn’t store this sign-in"
+      "signsInHereChosen": "Orca doesn’t store this sign-in",
+      "expiredDetailAgentAccounts": "Renew it once in Agent accounts → Orca Cloud."
     },
     "kind": {
       "local": "This computer",
@@ -37412,7 +37443,19 @@
         "shell": "Shell environment"
       }
     },
-    "promiseAccount": "Keys are sealed on this computer. When you’re signed in to Orca, they’re also saved in your Orca account for cloud workspaces. On SSH hosts and paired machines, Orca passes a key for that run only and never writes it there."
+    "promiseAccount": "Keys are sealed on this computer. When you’re signed in to Orca, they’re also saved in your Orca account for cloud workspaces. On SSH hosts and paired machines, Orca passes a key for that run only and never writes it there.",
+    "cloudPart": {
+      "teamTitle": "Your team’s keys",
+      "youTitle": "Your keys",
+      "teamDescription": "Everyone on your team gets these in their cloud workspaces. Agents get a stand-in; the key never enters the sandbox.",
+      "youDescription": "Only you get these, in cloud workspaces you haven’t shared. Yours win over the team’s.",
+      "teamEmpty": "Your team shares no agent keys",
+      "youEmpty": "No agent keys in your Orca account",
+      "teamEmptyMember": "An owner or admin can share one.",
+      "emptyDetail": "Add a key or set up an agent. Keys saved above for every host are added here too.",
+      "title": "Orca Cloud",
+      "description": "Keys Orca Cloud gives agents in cloud workspaces, routines and bots. Write-only: you won’t see a value again after saving."
+    }
   },
   "orcaCloudAgentRow": {
     "fromAccount": "{{agent}} · from your Orca account",
@@ -37425,10 +37468,10 @@
     "tryAgain": "Try again",
     "label": "Agent",
     "checking": "Checking {{agent}}",
-    "notSetUpCloudSignIns": "{{agent}} isn’t set up for Orca Cloud yet. Set it up once in Settings → Cloud agent sign-ins.",
-    "expiredCloudSignIns": "Your {{agent}} sign-in for Orca Cloud expired. Renew it once in Settings → Cloud agent sign-ins.",
-    "signedOutCloudSignIns": "{{agent}}: set up once in Settings → Cloud agent sign-ins after you sign in",
-    "inWorkspace": "{{agent}} · signs in inside the workspace"
+    "inWorkspace": "{{agent}} · signs in inside the workspace",
+    "notSetUpAgentAccounts": "{{agent}} isn’t set up for Orca Cloud yet. Set it up once in Settings → Agent accounts → Orca Cloud.",
+    "expiredAgentAccounts": "Your {{agent}} sign-in for Orca Cloud expired. Renew it once in Settings → Agent accounts → Orca Cloud.",
+    "signedOutAgentAccounts": "{{agent}}: set up once in Settings → Agent accounts → Orca Cloud after you sign in"
   },
   "orcaCloudAccounts": {
     "paste": {
@@ -38412,6 +38455,9 @@
       "pickRepo": "Pick a repository",
       "noRepoMatch": "No repositories match",
       "environmentSecretsHint": "Environments with secret env vars can’t be used by bots.",
+      "environmentSecretsUnavailable": "Built with secrets ({{names}}). Bots on this Orca Cloud can’t be granted secrets yet.",
+      "secretGrantsDetail": "This build was made with secrets. Turn on each one it needs: the bot’s workers get the project’s shared value for it. Anyone who can message this bot can get those values.",
+      "secretGrantsMissing": "Turn on {{names}} to create the bot here.",
       "adminsOnly": "Ask a team admin to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
       "adminsOnlyTitle": "Team owners and admins create Orca Cloud bots",
       "adminsOnlyNamed": "Ask {{names}} to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
@@ -38448,7 +38494,9 @@
       "rebase": "Rebase",
       "mergeDetail2": "Orca merges once {{branch}}’s required checks and reviews pass. Changes to workflow or policy files always wait for a person.",
       "chatMerges": "Teammates can ask it to merge",
-      "chatMergesDetail": "Someone with the Merge permission can ask for a merge in the thread."
+      "chatMergesDetail": "Someone with the Merge permission can ask for a merge in the thread.",
+      "mergeAfterCreate": "Turn this on in the bot’s settings once it exists. It needs a GitHub admin of the repository.",
+      "mergePermissionHint": "Merging needs the Orca GitHub App to read this repository’s branch rules (“Administration: read”). Until it can, the bot opens pull requests and merging stays off."
     },
     "diff": {
       "noPatch": "No text changes to show (binary or too large).",
@@ -38546,7 +38594,16 @@
       "projectSecrets": "Project secrets",
       "projectSecretsProject": "Project",
       "secretBuildStage": "Used during setup: the bot runs on a build made with it only when it’s on.",
-      "projectSecretsGrantDetail": "Off by default. Its workers get the project’s shared value for each secret you turn on. Anyone who can message this bot can get those values. Changes apply to new runs."
+      "projectSecretsGrantDetail": "Off by default. Its workers get the project’s shared value for each secret you turn on. Anyone who can message this bot can get those values. Changes apply to new runs.",
+      "mcpServers": "MCP servers",
+      "mcpServersTitle": "Team servers",
+      "mcpServersDetail": "Off by default. Its workers can call the tools of each team server you turn on, with the team’s sign-in. Anyone who can message this bot can use them. Changes apply to new runs.",
+      "mcpOtherProject": "For another project. Runs skip it.",
+      "mcpNeedsSignIn": "Needs a sign-in in Settings → MCP servers. Runs skip it until then.",
+      "mcpRemoved": "No longer a team server for this project. Runs skip it.",
+      "mcpPersonal": "Only yours. Bots never get a member’s own servers.",
+      "mcpRemovedName": "Removed server",
+      "mcpPersonalTitle": "Your own servers ({{count}})"
     },
     "setup": {
       "repoAccess": "Repository access",
@@ -38874,6 +38931,75 @@
       "removeTeamOn": "Everyone on the team can still ask {{bot}}, so they keep that until you turn it off.",
       "removeTeamOff": "They can no longer ask {{bot}} or see its runs.",
       "remove": "Remove"
+    },
+    "schedules": {
+      "noFires": "It hasn’t run yet.",
+      "fire": {
+        "byHand": "By hand: {{outcome}}",
+        "joined": "Joined the run already open",
+        "started": "Started a run",
+        "overlap": "Skipped: the last run from this schedule was still open",
+        "capacity": "Skipped: Orca Cloud had no room for bot work then",
+        "botOff": "Not run: the bot was off or paused",
+        "refusedWhy": "Not run: {{reason}}",
+        "refused": "Not run",
+        "missed": "Missed: Orca Cloud was too late for this time to count",
+        "other": "Handled"
+      },
+      "loadingFires": "Loading runs…",
+      "repeat": "Repeats",
+      "day": "Day",
+      "minute": "Minute",
+      "time": "Time",
+      "cron": "Cron rule (minute hour day month weekday)",
+      "zone": "Time zone",
+      "conversation": "Each run",
+      "modeNew": "Starts a new conversation",
+      "modeSingle": "Continues one conversation",
+      "paused": "Paused",
+      "next": "Next {{when}}",
+      "noNext": "No more runs",
+      "runNow": "Run now",
+      "edit": "Edit schedule",
+      "on": "On",
+      "stopConfirm": "Stop for good",
+      "keep": "Keep it",
+      "stop": "Stop schedule…",
+      "title": "Schedules",
+      "add": "New schedule",
+      "foot": "Times follow each schedule’s time zone through daylight saving. Runs are at least {{minutes}} minutes apart, and a time is skipped while the last run is still open. Turning one off pauses it until you turn it back on; stopping ends it for good.",
+      "loadFailed": "Couldn’t load schedules.",
+      "loading": "Loading…",
+      "none": "No schedules",
+      "noneDetail": "Run this bot on a repeating time, such as every weekday morning.",
+      "tooFrequent": "Runs can be at most every {{minutes}} minutes.",
+      "badZone": "That time zone isn’t one Orca Cloud knows.",
+      "badCron": "That isn’t a five-field cron rule (minute hour day month weekday).",
+      "previewing": "Checking the rule…",
+      "never": "This rule never runs again.",
+      "editTitle": "Edit schedule",
+      "newTitle": "New schedule",
+      "editorDetail": "The bot gets this request on each run, even with every Orca app closed.",
+      "name": "Name",
+      "namePlaceholder": "Weekly dependency check",
+      "prompt": "Request",
+      "promptPlaceholder": "What the bot should do each time",
+      "nextRuns": "Next runs on your clock",
+      "create": "Create schedule",
+      "ruleIn": "{{rule}}, {{zone}} time",
+      "stoppedLine": "{{rule}} · Stopped: it won’t run again",
+      "nextYours": "Next {{when}} your time",
+      "setUpAgain": "Set up again",
+      "rule": {
+        "everyMinutes": "Every {{count}} minutes",
+        "everyHours": "Every {{count}} hours at :{{minute}}",
+        "daily": "Every day at {{times}}",
+        "weekdays": "Every {{days}} at {{times}}",
+        "monthDay": "Day {{days}} of each month at {{times}}",
+        "monthDays": "Days {{days}} of each month at {{times}}"
+      },
+      "zoneSearch": "Search cities or zones…",
+      "zoneNone": "No time zones found."
     }
   },
   "auth": {

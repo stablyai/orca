@@ -161,6 +161,31 @@ export function CloudBotSettingsContainer({
             }
           : undefined
       }
+      mcpServers={
+        configure
+          ? {
+              saving: runner.pending.has('mcpServers'),
+              // A new policy revision with only the team MCP servers changed, against the revision read.
+              save: (ids) =>
+                void runner.run('mcpServers', 'patchBot', (requestId) => ({
+                  botId: id,
+                  body: {
+                    v,
+                    requestId,
+                    expectedPolicyRev: value.bot.activePolicyRev,
+                    policy: policyInputFrom(
+                      value.policy,
+                      publishPolicyInput(
+                        publishDraftOf(value.policy.publish),
+                        value.policy.repo.baseBranch
+                      ),
+                      { mcpServerIds: ids }
+                    )
+                  }
+                }))
+            }
+          : undefined
+      }
       slack={
         configure ? (
           <CloudBotSlackMount botId={id} routes={value.routes} reloadBot={bot.reload} />

@@ -6,6 +6,9 @@ import { useEffect, useState } from 'react'
 /** Policy environment.secretGrants: accepted, and kept across a PATCH that leaves it out (D5). */
 export const SECRET_GRANTS_FEATURE = 'secret-grants'
 
+/** Policy environment.mcpServerIds: the bot's team MCP servers, kept across a PATCH that leaves it out. */
+export const MCP_SERVERS_FEATURE = 'mcp-servers'
+
 /** Null until main answers, or before the connector has answered anything. */
 export function useCloudBotsFeatures(): ReadonlySet<string> | null {
   const [features, setFeatures] = useState<ReadonlySet<string> | null>(null)

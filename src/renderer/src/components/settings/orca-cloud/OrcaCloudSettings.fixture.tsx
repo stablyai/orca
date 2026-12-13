@@ -167,11 +167,11 @@ export const apiKeysPage = defineFixture({
   render: () => (
     <Page
       id="cloud-api-keys"
-      title="API keys & connected apps"
+      title="Orca API keys"
       description="Keys for the Orca CLI and MCP clients, and the apps connected to your account. Managed in your browser."
     >
       <CloudConsoleLinkRowView
-        label="API keys & connected apps"
+        label="Orca API keys"
         description="Create and revoke keys, and disconnect apps."
         busy={false}
         onOpen={noop}
@@ -259,14 +259,14 @@ export const sessionExpiredNarrow = defineFixture({
   )
 })
 
-/** Settings › Agent API keys header: desktop keys are not for Orca Cloud; link to Cloud secrets. */
+/** Settings › Agent API keys header in an Orca Cloud build: this computer's keys, then Orca Cloud's. */
 export const agentApiKeysHeader = defineFixture({
   width: 784,
   render: () => (
     <Page
       id="agent-api-keys"
       title="Agent API keys"
-      description={<AgentApiKeysCloudDescription onOpenCloudSecrets={noop} />}
+      description={<AgentApiKeysCloudDescription />}
     />
   )
 })
