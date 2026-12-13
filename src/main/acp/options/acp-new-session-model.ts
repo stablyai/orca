@@ -133,16 +133,31 @@ export function acpConfiguredSelection(
   listed: readonly AgentSessionModelOption[],
   effort?: string
 ): Readonly<{ model?: string; effort?: string }> | undefined {
-  const modelId = configured
-    ? available?.find((model) => model.modelId === configured || model.name === configured)?.modelId
-    : undefined
+  // Agents that list models only through config options (DSH) name a listed id directly.
+  const modelId =
+    configured && available?.length
+      ? available.find((model) => model.modelId === configured || model.name === configured)
+          ?.modelId
+      : configured
   if (!modelId) {
     return undefined
   }
-  return listed.some((model) => model.id === modelId)
-    ? { model: modelId }
-    : (dialect.listedSelection?.({ model: modelId, ...(effort ? { effort } : {}) }, listed) ??
-        undefined)
+  const entry = listed.find((model) => model.id === modelId)
+  if (entry) {
+    if (
+      effort !== undefined &&
+      entry.effortsKnown !== false &&
+      entry.efforts.length > 0 &&
+      !entry.efforts.some((choice) => choice.value === effort)
+    ) {
+      return undefined
+    }
+    return { model: modelId }
+  }
+  return (
+    dialect.listedSelection?.({ model: modelId, ...(effort ? { effort } : {}) }, listed) ??
+    undefined
+  )
 }
 
 /** A new chat with no model of its own starts on the model the agent's own settings name, which its

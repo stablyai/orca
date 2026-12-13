@@ -7,6 +7,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import {
   getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
@@ -52,8 +53,8 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
     const value = getRequiredStringFlagAllowingEmpty(flags, 'value')
     const params: Record<string, unknown> = { name, value }
     const domain = getPresentStringFlag(flags, 'domain')
-    const path = getOptionalStringFlag(flags, 'path')
-    const sameSite = getOptionalStringFlag(flags, 'sameSite')
+    const path = getPresentNonBlankStringFlag(flags, 'path')
+    const sameSite = getPresentNonBlankStringFlag(flags, 'sameSite')
     const expires = getOptionalCookieExpiry(flags)
     if (domain) {
       params.domain = domain
@@ -92,8 +93,13 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
     }
     Object.assign(params, await getBrowserCommandTarget(flags, cwd, client))
     const result = await client.call<BrowserCookieDeleteResult>('browser.cookie.delete', params)
-    printResult(result, json, (v) =>
-      v.deleted === false ? `No cookie "${name}" found` : `Cookie "${name}" deleted`
+    const deleted = result.result.deleted !== false
+    printResult(result, json, () =>
+      deleted ? `Cookie "${name}" deleted` : `No cookie "${name}" found`
     )
+    // No matching cookie means nothing was deleted, so `cookie delete && next` stops.
+    if (!deleted) {
+      process.exitCode = 1
+    }
   }
 }

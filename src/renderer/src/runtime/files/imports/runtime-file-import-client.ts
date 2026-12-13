@@ -170,7 +170,8 @@ export async function importExternalPathsToRuntime(
             relativePath: createdDirectoryImportRoot,
             recursive: true
           }),
-          15_000
+          15_000,
+          { background: true }
         ).catch(() => {})
       }
       results.push({

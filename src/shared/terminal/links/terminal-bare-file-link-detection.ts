@@ -6,6 +6,7 @@ import {
   trimGluedNonAsciiProse,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
+import { readFortranColumnSuffix } from './terminal-file-link-line-suffix'
 import type { ParsedTerminalFileLink, TerminalFileLinkReadings } from './terminal-links'
 
 // Match VS Code separators except colon, which belongs to the existing line/column suffix parser.
@@ -13,6 +14,7 @@ const WORD_TOKEN_REGEX = /[^\s()[\]{}'",;<>|`]+/g
 
 const BARE_FILENAME_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._+-]*$/
 const BARE_LOCATION_BEFORE_CONTENT = /^([^:]+:\d+(?::\d+)?):/
+const BARE_LINE_BEFORE_DOT_COLUMN = /^([^:]+):\d+(?=\.)/
 const MAX_BARE_FILENAME_TOKEN_LENGTH = 120
 
 function looksLikeFilename(token: string): boolean {
@@ -36,13 +38,28 @@ function readBareFilenameLink(range: DetectedTerminalFileLinkRange): ParsedTermi
   return link && looksLikeFilename(link.pathText) ? link : null
 }
 
-// grep prints `file:line:match`; test only the prefix against other paths in the match text.
+function readBareFortranLinePrefix(
+  token: string,
+  lineText: string,
+  tokenStartIndex: number
+): string | undefined {
+  const match = BARE_LINE_BEFORE_DOT_COLUMN.exec(token)
+  return match &&
+    readFortranColumnSuffix(match[1], lineText, tokenStartIndex + match[0].length) !== null
+    ? match[0]
+    : undefined
+}
+
+// grep prints `file:line:match` and gfortran before 5.0 `file:line.column:`; test only the prefix against
+// other paths.
 function readBareLocationPrefix(
-  range: DetectedTerminalFileLinkRange
+  range: DetectedTerminalFileLinkRange,
+  lineText: string
 ): DetectedTerminalFileLinkRange | null {
-  const location = BARE_LOCATION_BEFORE_CONTENT.exec(
-    range.text.slice(0, MAX_BARE_FILENAME_TOKEN_LENGTH + 1)
-  )?.[1]
+  const token = range.text.slice(0, MAX_BARE_FILENAME_TOKEN_LENGTH + 1)
+  const location =
+    BARE_LOCATION_BEFORE_CONTENT.exec(token)?.[1] ??
+    readBareFortranLinePrefix(token, lineText, range.startIndex)
   return location
     ? { text: location, startIndex: range.startIndex, endIndex: range.startIndex + location.length }
     : null
@@ -76,7 +93,7 @@ export function detectBareFilenameLinks(
       }
     }
 
-    const prefix = readBareLocationPrefix(range)
+    const prefix = readBareLocationPrefix(range, lineText)
     if (!prefix || (claimed && terminalFileLinkRangesOverlap(prefix, claimedRanges))) {
       continue
     }

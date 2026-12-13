@@ -23,6 +23,7 @@ import {
   MobileSessionTabSummariesContext,
   useMobileSessionTabSummaryChannel
 } from './tabs/use-mobile-session-tab-summaries'
+import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { useReleasedSideInset } from '../layout/released-side-inset'
 import { sideStripPadding } from './session-side-strip-inset'
@@ -44,10 +45,10 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
   const sidebar = useMobileSessionSidebar(layout.isWideLayout)
   const summaries = useMobileSessionTabSummaryChannel()
   // A notification naming a tab here lands on that tab, not behind the sidebar.
-  const paneRequest = useSessionRouteRequest('paneKey')
+  const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const { open: sidebarOpen, docked: sidebarDocked, close: closeSidebar } = sidebar
   useEffect(() => {
-    if (paneRequest && sidebarOpen && !sidebarDocked) {
+    if (paneRequest?.value && sidebarOpen && !sidebarDocked) {
       closeSidebar()
     }
   }, [paneRequest])
