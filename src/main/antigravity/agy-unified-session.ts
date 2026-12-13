@@ -73,7 +73,7 @@ async function createFlag(path: string): Promise<void> {
       await (await open(path, 'wx', 0o600)).close()
       return
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
         throw error
       }
       if ((await lstat(path)).isFile()) {

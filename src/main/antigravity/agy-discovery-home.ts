@@ -20,7 +20,7 @@ import {
   waitForAntigravityCredentialSwitchSettlement
 } from './native-file-credential-switch-wait'
 import { reconcileAbandonedAntigravityCredentialSwitch } from './native-file-credentials'
-import { syncAgyUnifiedSessionFlag } from './agy-unified-session'
+import { AGY_UNIFIED_SESSION_FLAG, syncAgyUnifiedSessionFlag } from './agy-unified-session'
 
 // A crashed host's stdio child can briefly outlive it while its supervisor drains.
 const CRASH_GRACE_MS = 5 * 60_000
@@ -150,15 +150,14 @@ export async function agyDiscoveryHomeArgs(
       }
       ignoreMissing(error)
     })
-    if (appData === 'antigravity-cli') {
-      // agy reads its unified keychain login only where this folder holds the session flag.
-      await syncAgyUnifiedSessionFlag(
-        target,
-        dirname(sourceHome),
-        true,
-        options?.env ?? process.env
-      )
-    }
+    // agy reads its unified keychain login only where this folder holds the session flag, which
+    // an Orca home already had staged when the chat on it was prepared.
+    await (appData === 'antigravity-cli'
+      ? syncAgyUnifiedSessionFlag(target, dirname(sourceHome), true, options?.env ?? process.env)
+      : copyFile(
+          join(from, AGY_UNIFIED_SESSION_FLAG),
+          join(target, AGY_UNIFIED_SESSION_FLAG)
+        ).catch(ignoreMissing))
     // Copy gateway config for personal homes (defaulting to ~/.gemini unless callers explicitly opt in/out).
     const includeGateway = options?.includeUserGatewayConfig ?? basename(sourceHome) === '.gemini'
     if (includeGateway) {

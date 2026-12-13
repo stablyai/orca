@@ -278,7 +278,7 @@ export async function antigravityAgySignIn(
  *  latest answer, read once per login where a live-session proof stood in for the sign-in check.
  *  Null when the keychain didn't answer. */
 export async function antigravityAgyUnifiedLogin(
-  input: AcpHostBackendInput
+  input: Pick<AcpHostBackendInput, 'env' | 'envToDelete'>
 ): Promise<boolean | null> {
   if (lastAgyUnified !== null) {
     return lastAgyUnified

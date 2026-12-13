@@ -98,7 +98,7 @@ it('asks the keychain nothing without the flag, on a file-store launch, or in a 
   await writeFile(marker, '')
   expect(await agyKeychainUnifiedLogin(home, clean)).toBe('inactive')
   // agy returns to the keychain once the marker is an hour old.
-  const old = new Date(Date.now() - 2 * 60 * 60_000)
+  const old = new Date(0)
   await utimes(marker, old, old)
   expect(await agyKeychainUnifiedLogin(home, clean)).toBe('active')
   vi.mocked(runProcess).mockClear()
@@ -185,6 +185,13 @@ it('stages the flag, with no token file, into each folder Orca runs agy with', a
     AGY_UNIFIED_SESSION_FLAG
   )
 
+  const fromOrcaHome = join(home, 'discovery-orca-home')
+  await mkdir(fromOrcaHome)
+  await agyDiscoveryHomeArgs(fromOrcaHome, naming, { env: clean })
+  expect(await readdir(join(fromOrcaHome, 'agy-home', 'antigravity-acp'))).toContain(
+    AGY_UNIFIED_SESSION_FLAG
+  )
+
   keychain.accounts = new Set()
   const signedOut = join(home, 'discovery-signed-out')
   await mkdir(signedOut)
@@ -201,7 +208,7 @@ it('strips the flag from a slot at rest that holds nothing else of the login', a
 })
 
 it('reads which login agy holds once per login when a live session vouched for the sign-in', async () => {
-  const input = { env: { HOME: home }, envToDelete: [] } as never
+  const input = { env: { HOME: home }, envToDelete: [] }
   noteAntigravityAgySignedIn({ antigravityChatAuth: { method: 'oauth-personal' } })
   expect(await antigravityAgyUnifiedLogin(input)).toBe(true)
   vi.mocked(runProcess).mockClear()
