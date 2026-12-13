@@ -12,7 +12,12 @@ import { quitTeardownStartGate } from './quit-teardown-start-gate'
 import { disposeUnreadDockBadge, setUnreadDockBadgeCount } from '../../dock/unread-badge'
 import { destroySystemTray } from '../../tray/system-tray'
 import { waitForMacMenuBarRetirement } from '../../tray/mac-menu-bar-tray'
-import { applyTeamPolicyBeforeQuit, isQuittingForUpdate } from '../../updater/updater-service-slot'
+import {
+  applyTeamPolicyBeforeQuit,
+  isNativeUpdateInstallUnderWay,
+  isQuittingForUpdate
+} from '../../updater/updater-service-slot'
+import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { recordUpdaterLifecycle } from '../../updater/updater-lifecycle-diagnostics'
 import { stopTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
 import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
@@ -21,6 +26,7 @@ import { clearExpectedRendererReload } from '../main-window/main-window-lifecycl
 import { isDevParentShutdownRequested } from '../configure-process'
 import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
+import { quitAttemptCoordinator } from '../../window/quit-attempt-coordinator'
 import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { stopQuitService } from './quit-service-stop'
 
@@ -29,6 +35,7 @@ let daemonDisconnectDone = false
 
 export function abortMainProcessQuit(): void {
   state.isQuitting = false
+  quitAttemptCoordinator.abortAttempt()
   clearExpectedRendererReload()
   appWindowList.resumeAfterQuitAborted()
   state.core.runtime?.windowOwnership?.resumeAfterQuitAborted()
@@ -47,6 +54,11 @@ function installBeforeQuitHandler(): void {
       })
     }
     state.isQuitting = true
+    if (isNativeUpdateInstallUnderWay() || isSystemSessionEnding()) {
+      quitAttemptCoordinator.clearActiveAttempt()
+    } else {
+      quitAttemptCoordinator.beginAttempt()
+    }
     appWindowList.freezeAndFlushForQuit()
     state.core.runtime?.windowOwnership?.freezeForQuit()
     state.store?.markQuitPending?.()

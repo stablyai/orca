@@ -101,7 +101,6 @@ function harness(options?: { isQuitting?: () => boolean }) {
     open,
     stream,
     flush,
-    notifyWritten: () => written!(HOST, new Set([WS])),
     setSession: (edit: () => void) => {
       session = structuredClone(session)
       edit()
@@ -613,11 +612,13 @@ describe('window layout subscriptions drawing part of a workspace', () => {
     expectParts(observer, windows, h.shares)
   })
 
-  it('delivers explicit replyAfterCommit frames during quit while keeping background updates suppressed', async () => {
+  it('delivers explicit replyAfterCommit frames during quit while keeping background updates and commit notifications deferred', async () => {
     let quitting = false
     const h = harness({ isQuitting: () => quitting })
     h.shares.set('popout', { kind: 'all' })
     const popout = h.open('popout')
+    const commits: { hostIds: readonly string[] | null }[] = []
+    h.stream.onLayoutOperationCommitted((event) => commits.push(event))
     expect(popout.events).toEqual([])
 
     quitting = true
@@ -626,7 +627,8 @@ describe('window layout subscriptions drawing part of a workspace', () => {
     await Promise.resolve()
     expect(popout.events).toEqual([])
 
-    // Explicit layout RPCs (e.g. closing an editor tab after Save in a Quit prompt) still flush their answering frame.
+    // Explicit layout RPCs (e.g. closing an editor tab after Save in a Quit prompt) still flush their answering frame,
+    // while keeping commit notifications deferred until ownership unfreezes after cancel.
     const reply = await h.stream.replyAfterCommit(async () => {
       h.setSession(() => {
         h.session.tabGroups![WS]![0]!.tabOrder = ['t1']
@@ -641,14 +643,17 @@ describe('window layout subscriptions drawing part of a workspace', () => {
     expect(reply.frameSeq).toBe(1)
     expect(popout.events).toHaveLength(1)
     expect(replay(popout)!.tabs.map((tab) => tab.id)).toEqual(['t1', 't3'])
+    expect(commits).toEqual([])
 
-    // Background updates queued during quit flush once quit is aborted.
+    // Background updates and deferred commit notifications flush once quit is aborted.
     h.setTitleOnly(1, 'after-cancel')
     await Promise.resolve()
     expect(popout.events).toHaveLength(1)
+    expect(commits).toEqual([])
 
     quitting = false
     h.stream.resumeAfterQuitAborted()
     expect(popout.events).toHaveLength(2)
+    expect(commits).toEqual([{ hostIds: [HOST] }])
   })
 })

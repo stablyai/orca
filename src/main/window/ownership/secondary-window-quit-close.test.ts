@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import type { BrowserWindow } from 'electron'
+import type { BrowserWindow, WebContents } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QUIT_RENDERER_ACK_TIMEOUT_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 
@@ -28,6 +28,12 @@ const mocks = await vi.hoisted(async () => {
       clear: vi.fn(),
       mark: vi.fn(),
       matches: vi.fn(() => false)
+    },
+    updaterFlags: {
+      nativeUpdateInstallUnderWay: false
+    },
+    systemSessionEnding: {
+      value: false
     }
   }
 })
@@ -38,8 +44,21 @@ class FakeWebContents extends EventEmitter {
   destroyed = false
   crashed = false
   sent: { channel: string; payload: unknown }[] = []
+  frameSent: { channel: string; args: unknown[] }[] = []
+  reloadCalls = 0
+  readonly mainFrame = {
+    send: (channel: string, ...args: unknown[]): void => {
+      this.frameSent.push({ channel, args })
+    }
+  }
   isDestroyed = (): boolean => this.destroyed
   isCrashed = (): boolean => this.crashed
+  reload = (): void => {
+    this.reloadCalls += 1
+  }
+  reloadIgnoringCache = (): void => {
+    this.reloadCalls += 1
+  }
   send = (channel: string, payload?: unknown): void => {
     this.sent.push({ channel, payload })
   }
@@ -85,6 +104,11 @@ class FakeWindow extends EventEmitter {
 function asBrowserWindow(win: FakeWindow): BrowserWindow {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise only the BrowserWindow subset on FakeWindow
   return win as unknown as BrowserWindow
+}
+
+function asWebContents(wc: FakeWebContents): WebContents {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise only the WebContents subset on FakeWebContents
+  return wc as unknown as WebContents
 }
 
 vi.mock('electron', () => ({
@@ -134,8 +158,11 @@ vi.mock('../../macos-permissions/macos-tcc-prompt-notice', () => ({
 vi.mock('../../startup/configure-process', () => ({ isDevParentShutdownRequested: () => false }))
 vi.mock('../../updater/updater-service-slot', () => ({
   applyTeamPolicyBeforeQuit: vi.fn(),
-  isQuittingForUpdate: () => false,
-  isNativeUpdateInstallUnderWay: () => false
+  isQuittingForUpdate: () => mocks.updaterFlags.nativeUpdateInstallUnderWay,
+  isNativeUpdateInstallUnderWay: () => mocks.updaterFlags.nativeUpdateInstallUnderWay
+}))
+vi.mock('../../crash-reporting/process-exits/expected-teardown-state', () => ({
+  isSystemSessionEnding: () => mocks.systemSessionEnding.value
 }))
 vi.mock('../../updater/updater-lifecycle-diagnostics', () => ({
   recordUpdaterLifecycle: vi.fn()
@@ -164,6 +191,13 @@ import {
   installMainProcessQuitHandlers
 } from '../../startup/quit/main-process-quit'
 import { installMainWindowCloseLifecycle } from '../main-window/main-window-close-lifecycle'
+import { markUserQuitWindowClose } from '../main-window/user-quit-window-close'
+import { quitAttemptCoordinator } from '../quit-attempt-coordinator'
+import {
+  getWindowCloseInFlight,
+  installNativeUnloadCoordinator,
+  reloadWithRendererCheckpoint
+} from '../renderer-relays/native-unload-coordinator'
 import { createSecondaryFullWindowOpener } from './secondary-full-window-opener'
 
 function latestCloseRequest(win: FakeWindow): { isQuitting: boolean; requestId: number } {
@@ -183,7 +217,10 @@ describe('secondary full window quit and cancel lifecycle', () => {
     mocks.app.removeAllListeners()
     mocks.ipcMain.removeAllListeners()
     mocks.fakeWindows.length = 0
+    mocks.updaterFlags.nativeUpdateInstallUnderWay = false
+    mocks.systemSessionEnding.value = false
     mainProcessState.isQuitting = false
+    quitAttemptCoordinator.resetForTests()
     installMainProcessQuitHandlers()
   })
 
@@ -194,9 +231,36 @@ describe('secondary full window quit and cancel lifecycle', () => {
         win.destroy()
       }
     }
+    quitAttemptCoordinator.resetForTests()
     mocks.app.removeAllListeners()
     mocks.ipcMain.removeAllListeners()
   })
+
+  function openMain(): {
+    mainWin: FakeWindow
+    freezeBoundsOnQuit: ReturnType<typeof vi.fn>
+    resumeBoundsPersistence: ReturnType<typeof vi.fn>
+  } {
+    const mainWin = new FakeWindow()
+    mocks.fakeWindows.push(mainWin)
+    const freezeBoundsOnQuit = vi.fn()
+    const resumeBoundsPersistence = vi.fn()
+    const lifecycle = installMainWindowCloseLifecycle({
+      mainWindow: asBrowserWindow(mainWin),
+      rendererWebContentsId: mainWin.webContents.id,
+      nativeSettings: null,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: close lifecycle only calls isRendererProcessGone
+      focus: { isRendererProcessGone: () => false } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: close lifecycle only calls bounds hooks
+      state: { freezeBoundsOnQuit, resumeBoundsPersistence } as never,
+      opts: {
+        getIsQuitting: () => mainProcessState.isQuitting,
+        onQuitAborted: abortMainProcessQuit
+      }
+    })
+    mainWin.once('closed', () => lifecycle.dispose())
+    return { mainWin, freezeBoundsOnQuit, resumeBoundsPersistence }
+  }
 
   function openSecondary(windowKey = 'win-sec-1'): FakeWindow {
     const open = createSecondaryFullWindowOpener({
@@ -343,7 +407,8 @@ describe('secondary full window quit and cancel lifecycle', () => {
     expect(sec.webContents.sent.some((msg) => msg.channel === 'window:unload-prevented')).toBe(true)
   })
 
-  it('ignores late confirm-close after another window already aborted quit', () => {
+  it('rejects late quit confirmations in both directions, sends window:unload-prevented, and lets the next Quit succeed', () => {
+    // Direction 1: two dirty pop-outs — sec1 cancels, then sec2 finishes Save and sends confirm-close
     const sec1 = openSecondary('win-sec-1')
     const sec2 = openSecondary('win-sec-2')
 
@@ -364,13 +429,176 @@ describe('secondary full window quit and cancel lifecycle', () => {
       req2.requestId
     )
 
-    // sec1 cancels the quit
     mocks.ipcMain.emit('window:close-cancelled', { sender: sec1.webContents })
     expect(mainProcessState.isQuitting).toBe(false)
+    // Abort cleared in-flight close tracking on both windows so reloads are not blocked.
+    expect(getWindowCloseInFlight(asWebContents(sec1.webContents))).toBeUndefined()
+    expect(getWindowCloseInFlight(asWebContents(sec2.webContents))).toBeUndefined()
 
-    // sec2 sends confirm-close from its stale quit dialog -> must not close sec2 now that quit is aborted
+    // sec2's late confirm-close is rejected and triggers window:unload-prevented to reset its checkpoint guard.
     mocks.ipcMain.emit('window:confirm-close', { sender: sec2.webContents })
     expect(sec2.isDestroyed()).toBe(false)
+    expect(
+      sec2.webContents.sent.filter((m) => m.channel === 'window:unload-prevented')
+    ).toHaveLength(1)
+
+    // Direction 2: dirty main + dirty pop-out — pop-out cancels, then main finishes Save and sends confirm-close
+    const { mainWin, resumeBoundsPersistence } = openMain()
+    triggerBeforeQuit()
+    mainWin.close()
+    sec2.close()
+
+    const mainReq = latestCloseRequest(mainWin)
+    const sec2RetryReq = latestCloseRequest(sec2)
+    mocks.ipcMain.emit(
+      'window:close-request-received',
+      { sender: mainWin.webContents },
+      mainReq.requestId
+    )
+    mocks.ipcMain.emit(
+      'window:close-request-received',
+      { sender: sec2.webContents },
+      sec2RetryReq.requestId
+    )
+
+    // Pop-out cancels -> main's bounds persistence resumes and its in-flight close clears.
+    mocks.ipcMain.emit('window:close-cancelled', { sender: sec2.webContents })
+    expect(mainProcessState.isQuitting).toBe(false)
+    expect(resumeBoundsPersistence).toHaveBeenCalledTimes(1)
+    expect(getWindowCloseInFlight(asWebContents(mainWin.webContents))).toBeUndefined()
+
+    // Main's late confirm-close from the aborted quit is rejected and sends window:unload-prevented.
+    mocks.ipcMain.emit('window:confirm-close', { sender: mainWin.webContents })
+    expect(mainWin.isDestroyed()).toBe(false)
+    expect(
+      mainWin.webContents.sent.filter((m) => m.channel === 'window:unload-prevented')
+    ).toHaveLength(1)
+
+    // A subsequent Quit succeeds cleanly for both main and sec2.
+    triggerBeforeQuit()
+    mainWin.close()
+    sec2.close()
+    mocks.ipcMain.emit('window:confirm-close', { sender: mainWin.webContents })
+    mocks.ipcMain.emit('window:confirm-close', { sender: sec2.webContents })
+    expect(mainWin.isDestroyed()).toBe(true)
+    expect(sec2.isDestroyed()).toBe(true)
+  })
+
+  it('keeps ordinary non-quit close and serve-mode user quit working on main after an aborted quit', () => {
+    const { mainWin } = openMain()
+    const sec = openSecondary('win-sec-ordinary')
+
+    triggerBeforeQuit()
+    mainWin.close()
+    sec.close()
+    const secReq = latestCloseRequest(sec)
+    mocks.ipcMain.emit(
+      'window:close-request-received',
+      { sender: sec.webContents },
+      secReq.requestId
+    )
+    mocks.ipcMain.emit('window:close-cancelled', { sender: sec.webContents })
+    expect(mainProcessState.isQuitting).toBe(false)
+
+    // Ordinary close on main (not quitting) still confirms and closes cleanly.
+    mainWin.close()
+    const ordinaryReq = latestCloseRequest(mainWin)
+    expect(ordinaryReq.isQuitting).toBe(false)
+    mocks.ipcMain.emit('window:confirm-close', { sender: mainWin.webContents })
+    expect(mainWin.isDestroyed()).toBe(true)
+
+    // Serve-mode userQuitClose (isQuitting === false) still confirms and closes cleanly.
+    const { mainWin: serveMain } = openMain()
+    markUserQuitWindowClose(asBrowserWindow(serveMain))
+    serveMain.close()
+    const serveReq = latestCloseRequest(serveMain)
+    expect(serveReq.isQuitting).toBe(false)
+    mocks.ipcMain.emit('window:confirm-close', { sender: serveMain.webContents })
+    expect(serveMain.isDestroyed()).toBe(true)
+  })
+
+  it('clears sibling and main watchdogs on abort and starts a fresh deadline on retry just before the old deadline', () => {
+    vi.useFakeTimers()
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { mainWin } = openMain()
+      const secA = openSecondary('win-sec-a')
+      const secB = openSecondary('win-sec-b')
+
+      // Attempt 1 at t = 0: main and secB are busy (never ack); secA acks and cancels at t = 9000ms.
+      triggerBeforeQuit()
+      mainWin.close()
+      secA.close()
+      secB.close()
+      const reqA = latestCloseRequest(secA)
+      mocks.ipcMain.emit(
+        'window:close-request-received',
+        { sender: secA.webContents },
+        reqA.requestId
+      )
+
+      vi.advanceTimersByTime(QUIT_RENDERER_ACK_TIMEOUT_MS - 1_000)
+      mocks.ipcMain.emit('window:close-cancelled', { sender: secA.webContents })
+      expect(mainProcessState.isQuitting).toBe(false)
+      expect(getWindowCloseInFlight(asWebContents(mainWin.webContents))).toBeUndefined()
+      expect(getWindowCloseInFlight(asWebContents(secB.webContents))).toBeUndefined()
+
+      // Advancing right up to 1ms before the original 10s deadline never destroys main or secB.
+      vi.advanceTimersByTime(999)
+      expect(mainWin.isDestroyed()).toBe(false)
+      expect(secB.isDestroyed()).toBe(false)
+
+      // Attempt 2 starts 1ms before the old 10s deadline would have fired.
+      triggerBeforeQuit()
+      mainWin.close()
+      secB.close()
+
+      // Passing the old 10s deadline (1ms into attempt 2) must NOT destroy either window.
+      vi.advanceTimersByTime(500)
+      expect(mainWin.isDestroyed()).toBe(false)
+      expect(secB.isDestroyed()).toBe(false)
+
+      // Still alive 1ms before attempt 2's fresh deadline; destroyed only once the fresh deadline expires.
+      vi.advanceTimersByTime(QUIT_RENDERER_ACK_TIMEOUT_MS - 501)
+      expect(mainWin.isDestroyed()).toBe(false)
+      expect(secB.isDestroyed()).toBe(false)
+
+      vi.advanceTimersByTime(1)
+      expect(mainWin.isDestroyed()).toBe(true)
+      expect(secB.isDestroyed()).toBe(true)
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  it('does not thaw global quit state on secondary will-prevent-unload outside an active cancelable quit', () => {
+    const sec = openSecondary('win-sec-gated')
+
+    // Case 1: unrelated unload while not quitting (e.g. installer-owned freeze or Windows session-end).
+    sec.webContents.emit('will-prevent-unload')
+    expect(mocks.appWindowList.resumeAfterQuitAborted).not.toHaveBeenCalled()
+    expect(mocks.windowOwnership.resumeAfterQuitAborted).not.toHaveBeenCalled()
+    expect(mocks.store.resumeAfterQuitAborted).not.toHaveBeenCalled()
+    expect(sec.webContents.sent.some((m) => m.channel === 'window:unload-prevented')).toBe(true)
+
+    // Case 2: committed native update install (before-quit fires with isNativeUpdateInstallUnderWay === true).
+    mocks.updaterFlags.nativeUpdateInstallUnderWay = true
+    triggerBeforeQuit()
+    expect(mainProcessState.isQuitting).toBe(true)
+    sec.webContents.emit('will-prevent-unload')
+    expect(mainProcessState.isQuitting).toBe(true)
+    expect(mocks.appWindowList.resumeAfterQuitAborted).not.toHaveBeenCalled()
+    expect(mocks.windowOwnership.resumeAfterQuitAborted).not.toHaveBeenCalled()
+    expect(mocks.store.resumeAfterQuitAborted).not.toHaveBeenCalled()
+
+    // Case 3: Windows system session end (non-cancelable shutdown).
+    mocks.updaterFlags.nativeUpdateInstallUnderWay = false
+    mocks.systemSessionEnding.value = true
+    mainProcessState.isQuitting = false
+    triggerBeforeQuit()
+    sec.webContents.emit('will-prevent-unload')
+    expect(mainProcessState.isQuitting).toBe(true)
+    expect(mocks.appWindowList.resumeAfterQuitAborted).not.toHaveBeenCalled()
   })
 
   it('destroys an unresponsive secondary window if it never acknowledges quit, and destroys on crash during quit', () => {
@@ -395,6 +623,59 @@ describe('secondary full window quit and cancel lifecycle', () => {
     } finally {
       warnSpy.mockRestore()
     }
+  })
+
+  it('invalidates in-flight preparation callbacks on abort and does not block reload after abort', async () => {
+    const { mainWin } = openMain()
+    installNativeUnloadCoordinator(asBrowserWindow(mainWin))
+    const sec = openSecondary('win-sec-prep')
+
+    // Start a reload preparation on main before Quit arrives.
+    const firstReload = reloadWithRendererCheckpoint(asWebContents(mainWin.webContents))
+    const prepSend = mainWin.webContents.frameSent.find(
+      (m) => m.channel === 'app:prepare-native-unload'
+    )
+    expect(prepSend).toBeDefined()
+    const prepRequestId = prepSend!.args[0]
+
+    // Quit attempt 1 starts while main's reload preparation is pending; sec cancels before prep finishes.
+    triggerBeforeQuit()
+    mainWin.close()
+    sec.close()
+    const secReq = latestCloseRequest(sec)
+    mocks.ipcMain.emit(
+      'window:close-request-received',
+      { sender: sec.webContents },
+      secReq.requestId
+    )
+    mocks.ipcMain.emit('window:close-cancelled', { sender: sec.webContents })
+    expect(mainProcessState.isQuitting).toBe(false)
+
+    // Preparation finishes after abort -> stale quit callback must NOT send window:close-requested.
+    mocks.ipcMain.emit(
+      'app:native-unload-prepared',
+      { sender: mainWin.webContents, senderFrame: mainWin.webContents.mainFrame },
+      { requestId: prepRequestId, ok: true }
+    )
+    await firstReload
+    await Promise.resolve()
+    expect(
+      mainWin.webContents.sent.filter((m) => m.channel === 'window:close-requested')
+    ).toHaveLength(0)
+
+    // A new reload after abort is NOT blocked by stale close-in-flight tracking.
+    const secondReload = reloadWithRendererCheckpoint(asWebContents(mainWin.webContents))
+    const secondPrep = mainWin.webContents.frameSent.findLast(
+      (m) => m.channel === 'app:prepare-native-unload'
+    )
+    expect(secondPrep).toBeDefined()
+    mocks.ipcMain.emit(
+      'app:native-unload-prepared',
+      { sender: mainWin.webContents, senderFrame: mainWin.webContents.mainFrame },
+      { requestId: secondPrep!.args[0], ok: true }
+    )
+    await secondReload
+    expect(mainWin.webContents.reloadCalls).toBe(1)
   })
 
   it('does not destroy secondary window if quit was aborted before ack timeout fires', () => {

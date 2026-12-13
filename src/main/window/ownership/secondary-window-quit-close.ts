@@ -1,6 +1,7 @@
 import { ipcMain, type BrowserWindow, type Event, type IpcMainEvent } from 'electron'
 import { QUIT_RENDERER_ACK_TIMEOUT_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { resolveWindowCloseAction } from '../main-window/window-close-decision'
+import { createQuitRendererAckWatchdog, quitAttemptCoordinator } from '../quit-attempt-coordinator'
 import {
   getWindowCloseInFlight,
   settleRendererPreparationBeforeClose,
@@ -28,27 +29,13 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
   let rendererProcessGone = false
   let closeRequestSequence = 0
   let lastAcknowledgedRequestId = 0
-  let quitRendererAckRequestId: number | null = null
-  let quitRendererAckTimer: ReturnType<typeof setTimeout> | null = null
+  let pendingQuitAttemptId: number | null = null
   let disposed = false
 
-  const clearQuitRendererAckTimer = (): void => {
-    quitRendererAckRequestId = null
-    if (quitRendererAckTimer) {
-      clearTimeout(quitRendererAckTimer)
-      quitRendererAckTimer = null
-    }
-  }
-
-  const armQuitRendererAckTimer = (requestId: number): void => {
-    quitRendererAckRequestId = requestId
-    if (quitRendererAckTimer) {
-      return
-    }
-    // will-quit waits for window close; bound frozen-renderer acknowledgement so Quit remains usable.
-    quitRendererAckTimer = setTimeout(() => {
-      quitRendererAckTimer = null
-      quitRendererAckRequestId = null
+  // will-quit waits for window close; bound frozen-renderer acknowledgement so Quit remains usable.
+  const quitAckWatchdog = createQuitRendererAckWatchdog({
+    timeoutMs: QUIT_RENDERER_ACK_TIMEOUT_MS,
+    onTimeout: () => {
       if (disposed || window.isDestroyed() || !isQuitting()) {
         return
       }
@@ -56,28 +43,44 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
         '[window] Secondary renderer did not acknowledge quit; destroying unresponsive window'
       )
       window.destroy()
-    }, QUIT_RENDERER_ACK_TIMEOUT_MS)
-    quitRendererAckTimer.unref?.()
-  }
+    }
+  })
 
   const abortQuit = (): void => {
     setWindowCloseInFlight(rendererWebContents, null)
-    clearQuitRendererAckTimer()
+    quitAckWatchdog.clear()
     quitCloseConfirmed = false
+    pendingQuitAttemptId = null
     onQuitAborted?.()
+    quitAttemptCoordinator.abortAttempt()
   }
 
-  const sendQuitCloseRequest = (): void => {
-    if (disposed || window.isDestroyed() || rendererWebContents.isDestroyed() || !isQuitting()) {
+  const unregisterQuitParticipant = quitAttemptCoordinator.registerParticipant({
+    onQuitAttemptAborted: () => {
+      quitAckWatchdog.clear()
+      setWindowCloseInFlight(rendererWebContents, null)
+      quitCloseConfirmed = false
+    }
+  })
+
+  const sendQuitCloseRequest = (attemptId: number): void => {
+    if (
+      disposed ||
+      window.isDestroyed() ||
+      rendererWebContents.isDestroyed() ||
+      !isQuitting() ||
+      !quitAttemptCoordinator.isAttemptActive(attemptId)
+    ) {
       return
     }
     if (rendererProcessGone || (rendererWebContents.isCrashed?.() ?? false)) {
       window.close()
       return
     }
+    pendingQuitAttemptId = attemptId
     const requestId = ++closeRequestSequence
     setWindowCloseInFlight(rendererWebContents, { quitting: true })
-    armQuitRendererAckTimer(requestId)
+    quitAckWatchdog.arm(requestId, attemptId)
     rendererWebContents.send('window:close-requested', {
       isQuitting: true,
       requestId
@@ -99,13 +102,14 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
       return
     }
     event.preventDefault()
+    const attemptId = quitAttemptCoordinator.beginAttempt()
     const preparation = settleRendererPreparationBeforeClose(rendererWebContents)
     if (!preparation) {
-      sendQuitCloseRequest()
+      sendQuitCloseRequest(attemptId)
       return
     }
     void preparation.then(() => {
-      sendQuitCloseRequest()
+      sendQuitCloseRequest(attemptId)
     })
   }
 
@@ -116,9 +120,7 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
     if (typeof requestId === 'number' && requestId > lastAcknowledgedRequestId) {
       lastAcknowledgedRequestId = requestId
     }
-    if (requestId === quitRendererAckRequestId) {
-      clearQuitRendererAckTimer()
-    }
+    quitAckWatchdog.acknowledge(requestId)
   }
 
   const onConfirmClose = (event: IpcMainEvent): void => {
@@ -126,8 +128,17 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
       return
     }
     setWindowCloseInFlight(rendererWebContents, null)
-    clearQuitRendererAckTimer()
-    if (!isQuitting() || window.isDestroyed()) {
+    quitAckWatchdog.clear()
+    const confirmAttemptId = pendingQuitAttemptId
+    pendingQuitAttemptId = null
+    if (!isQuitting() || !quitAttemptCoordinator.isAttemptActive(confirmAttemptId)) {
+      // Reset the renderer's shutdown checkpoint latch so the next Quit captures fresh state.
+      if (!window.isDestroyed() && !rendererWebContents.isDestroyed()) {
+        rendererWebContents.send('window:unload-prevented')
+      }
+      return
+    }
+    if (window.isDestroyed()) {
       return
     }
     quitCloseConfirmed = true
@@ -143,7 +154,8 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
       return
     }
     setWindowCloseInFlight(rendererWebContents, null)
-    if (isQuitting()) {
+    pendingQuitAttemptId = null
+    if (isQuitting() && quitAttemptCoordinator.hasActiveAttempt()) {
       abortQuit()
     }
   }
@@ -151,11 +163,16 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
   const onRenderProcessGone = (): void => {
     rendererProcessGone = true
     const close = getWindowCloseInFlight(rendererWebContents)
-    if (!close?.quitting || !isQuitting() || window.isDestroyed()) {
+    if (
+      !close?.quitting ||
+      !isQuitting() ||
+      !quitAttemptCoordinator.isAttemptActive(pendingQuitAttemptId) ||
+      window.isDestroyed()
+    ) {
       return
     }
     setWindowCloseInFlight(rendererWebContents, null)
-    clearQuitRendererAckTimer()
+    quitAckWatchdog.clear()
     console.warn('[window] Secondary renderer exited during a quit request; destroying window')
     window.destroy()
   }
@@ -165,7 +182,14 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
   }
 
   const onWillPreventUnload = (): void => {
-    abortQuit()
+    setWindowCloseInFlight(rendererWebContents, null)
+    quitAckWatchdog.clear()
+    quitCloseConfirmed = false
+    pendingQuitAttemptId = null
+    // Gate global quit thaw on an active cancelable quit so unrelated unloads (installer release, session end) cannot thaw frozen state.
+    if (isQuitting() && quitAttemptCoordinator.hasActiveAttempt()) {
+      abortQuit()
+    }
     if (!window.isDestroyed() && !rendererWebContents.isDestroyed()) {
       rendererWebContents.send('window:unload-prevented')
     }
@@ -186,7 +210,8 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
       return
     }
     disposed = true
-    clearQuitRendererAckTimer()
+    unregisterQuitParticipant()
+    quitAckWatchdog.clear()
     setWindowCloseInFlight(rendererWebContents, null)
     if (hasIpcMain && typeof ipcMain?.removeListener === 'function') {
       ipcMain.removeListener(confirmCloseChannel, onConfirmClose)

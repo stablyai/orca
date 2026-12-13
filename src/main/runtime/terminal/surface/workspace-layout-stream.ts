@@ -264,12 +264,17 @@ export class WorkspaceLayoutStream {
   }
 
   private flush(options?: { forceDuringQuit?: boolean }): void {
-    if (this.isSuppressedForQuit() && options?.forceDuringQuit !== true) {
+    const suppressedForQuit = this.isSuppressedForQuit()
+    if (suppressedForQuit && options?.forceDuringQuit !== true) {
       return
     }
-    const { dirty, touched, liveRefs } = this
+    const { dirty, liveRefs } = this
+    // Keep commit notifications deferred while ownership is frozen for quit so cancel replays them after thaw.
+    const touched = suppressedForQuit ? null : this.touched
     const remoteDirty = this.remotePool.takeDirty()
-    this.touched = null
+    if (!suppressedForQuit) {
+      this.touched = null
+    }
     let recheckAll = false
     if (dirty || liveRefs.size > 0) {
       this.dirty = false
