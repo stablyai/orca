@@ -2,6 +2,10 @@
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 import { wslMoveOrchestratorTimerDelay } from './wsl-move-orchestrator-transitions'
+import {
+  WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS,
+  type WslMoveOrchestratorStepEnd
+} from './wsl-move-orchestrator-step'
 
 export class WslMoveOrchestratorTimers {
   private readonly timers = new Map<string, () => void>()
@@ -15,14 +19,34 @@ export class WslMoveOrchestratorTimers {
   scheduleFor(key: string, record: WslMoveOrchestratorRecord, disposed: boolean): void {
     this.cancel(key)
     const delay = wslMoveOrchestratorTimerDelay(record, this.ports.now())
-    if (delay === null || disposed) {
+    if (delay !== null) {
+      this.scheduleIn(key, record.distro, delay, disposed)
+    }
+  }
+
+  /** A step that waited for the user to step away checks again later. */
+  scheduleAfterStep(
+    key: string,
+    distro: string,
+    end: WslMoveOrchestratorStepEnd,
+    disposed: boolean
+  ): void {
+    if (end === 'away') {
+      this.scheduleIn(key, distro, WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS, disposed)
+    }
+  }
+
+  /** Re-arms the distro's timer for a fixed delay, replacing any it had. */
+  scheduleIn(key: string, distro: string, delay: number, disposed: boolean): void {
+    this.cancel(key)
+    if (disposed) {
       return
     }
     this.timers.set(
       key,
       this.ports.schedule(delay, () => {
         this.timers.delete(key)
-        this.fire(record.distro)
+        this.fire(distro)
       })
     )
   }

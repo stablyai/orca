@@ -40,6 +40,11 @@ export type WslMoveOrchestratorParkReason =
   | 'stuck'
   /** An earlier move committed on the host; the next start, or the user's Move, finishes it here. */
   | 'finish-pending'
+  /**
+   * The host already lists a different project at a path this move carries (`conflictPath`). No
+   * retry or new build fixes that; only the user's Check again tries once they removed one.
+   */
+  | 'path-conflict'
 
 export type WslMoveOrchestratorState =
   /** Nothing of the distro left to move. */
@@ -62,12 +67,15 @@ export type WslMoveOrchestratorState =
       cause?: WslMoveOrchestratorDeclineCause
       /** Held because Orca set aside an unreadable record that may have held the user's decline. */
       stateLost?: true
+      /** For `path-conflict`: the path the host already lists under another project. */
+      conflictPath?: string
     }
   /**
    * `nextCheckAt` / `waits` while a newer preview waits on this move to finish settling:
    * new projects may be queued behind it, so the wait is re-checked and capped like a backoff.
    */
-  | { kind: 'done'; migrationId: string; nextCheckAt?: number; waits?: number }
+  /** `auto`: Orca moved it on its own (Stage 2); the window tells the user until they dismiss it. */
+  | { kind: 'done'; migrationId: string; nextCheckAt?: number; waits?: number; auto?: true }
   /** R38: a finished move's distro is registered under neither its name nor its recorded GUID. */
   | { kind: 'distro-gone' }
   /**
@@ -155,6 +163,8 @@ export type WslMoveOrchestratorUserAction =
   | 'remove-not-found'
   /** The renderer added these present projects' folders on the host (`projects`: kind:id keys). */
   | 'added-on-host'
+  /** The user dismissed the notice of a move Orca made on its own. */
+  | 'notice-seen'
 
 export const WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL = 'wslMoveOrchestrator:status'
 /** Main asks the window for its slept-pane bindings before an automatic start. */

@@ -55,6 +55,8 @@ function parkReason(reason: WslMoveOrchestratorParkReason): Props['park_reason']
       return 'stuck'
     case 'finish-pending':
       return 'finish_pending'
+    case 'path-conflict':
+      return 'path_conflict'
   }
 }
 

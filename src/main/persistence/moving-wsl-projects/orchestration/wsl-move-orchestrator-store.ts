@@ -67,17 +67,20 @@ const stateSchema = lazyZodSchema(() =>
         'declined',
         'removal-pending',
         'stuck',
-        'finish-pending'
+        'finish-pending',
+        'path-conflict'
       ]),
       until: z.number().optional(),
       cause: z.enum(['released-here', 'removed', 'not-asked']).optional(),
-      stateLost: z.literal(true).optional()
+      stateLost: z.literal(true).optional(),
+      conflictPath: z.string().max(4_096).optional().catch(undefined)
     }),
     z.object({
       kind: z.literal('done'),
       migrationId: z.string(),
       nextCheckAt: z.number().optional(),
-      waits: z.number().int().nonnegative().optional()
+      waits: z.number().int().nonnegative().optional(),
+      auto: z.literal(true).optional().catch(undefined)
     }),
     z.object({ kind: z.literal('distro-gone') }),
     z.object({

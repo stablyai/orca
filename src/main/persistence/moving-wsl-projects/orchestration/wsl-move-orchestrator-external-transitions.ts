@@ -182,6 +182,14 @@ export function applyWslMoveUserAction(
   if (record.state.kind === 'moving') {
     return record
   }
+  if (action === 'notice-seen') {
+    const { state } = record
+    if (state.kind !== 'done' || !state.auto) {
+      return record
+    }
+    const { auto: _seen, ...seen } = state
+    return withWslMoveOrchestratorState(record, seen, now)
+  }
   if (action === 'not-now') {
     if (notAsked(record)) {
       return record

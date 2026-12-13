@@ -6,18 +6,24 @@ import type {
 
 export function parkedMayStart(
   state: Extract<WslMoveOrchestratorState, { kind: 'parked' }>,
-  newBuild: boolean
+  newBuild: boolean,
+  /** False once the distro spent its automatic attempts: no build re-arms them, only the user. */
+  attemptsLeft: boolean
 ): boolean {
   switch (state.reason) {
-    // A new build may carry the fix for whatever kept failing, or the host's update. An export
-    // refusal can be passing state too (a run in flight before builds that wait on it, a slept
-    // pane's history unreadable once): park it, but try once more on the next build.
-    case 'attempts-exhausted':
+    // A new build may carry the host's update, or settle what kept an earlier move from settling.
+    // An export refusal can be passing state too (a run in flight before builds that wait on it, a
+    // slept pane's history unreadable once). All refuse before any terminal sleeps: park them, but
+    // try once more on the next build while attempts are left.
     case 'host-update-required':
     case 'stuck':
     case 'export-incomplete':
-      return newBuild
-    // The user answered: a lapsed Not now brings the prompt back, never a move of its own.
+      return newBuild && attemptsLeft
+    // Failed moves sleep the user's terminals each time, so their count is for good, not per build.
+    // A path the host lists under another project only the user can settle. And the user answered
+    // the rest: a lapsed Not now brings the prompt back, never a move of its own.
+    case 'attempts-exhausted':
+    case 'path-conflict':
     case 'not-now':
     case 'manifest-too-large':
     case 'declined':
@@ -29,7 +35,8 @@ export function parkedMayStart(
 
 /**
  * `next` after a park a new build may retry once: whatever the retry led to, it was this build's
- * one try, so the record names this build (with its fresh count) and later wakes leave it parked.
+ * one try, so the record names this build and later wakes leave it parked. The attempt count
+ * stays: it counts every automatic attempt since the last success or user Retry.
  */
 export function withNewBuildRetrySpent(
   record: WslMoveOrchestratorRecord,
@@ -39,5 +46,5 @@ export function withNewBuildRetrySpent(
   if (record.state.kind !== 'parked' || record.appVersion === appVersion) {
     return next
   }
-  return next.appVersion === appVersion ? next : { ...next, appVersion, attempts: 0 }
+  return next.appVersion === appVersion ? next : { ...next, appVersion }
 }

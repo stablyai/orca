@@ -53,6 +53,11 @@ export type WslMoveOrchestratorPorts = {
   hasHost: (distro: string) => boolean | Promise<boolean>
   /** Whether the distro's host connection is ready now; never connects. Gates timer steps. */
   isHostReady: (distro: string) => boolean
+  /**
+   * Whether the user is away (idle a while, or the window hidden): Orca's own move sleeps their
+   * terminals, so it starts only then. Cheap, no subprocess: it is asked on every automatic step.
+   */
+  userAway: () => boolean
   /** `userAsked`: the user's own step may finish a committed earlier move now, reloading the window. */
   preview: (distro: string, userAsked: boolean) => Promise<WslMovePreview>
   /**

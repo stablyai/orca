@@ -47,7 +47,11 @@ describe('the Stage 2 flip', () => {
     // Connected without booting, and the move counts as Orca's own, not the user's.
     expect(h.connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true })
     expect(vi.mocked(h.ports.start).mock.calls.map((call) => call[3])).toEqual(['auto'])
-    expect(stateOf(h.orchestrator(), 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1' })
+    expect(stateOf(h.orchestrator(), 'Ubuntu')).toEqual({
+      kind: 'done',
+      migrationId: 'm1',
+      auto: true
+    })
   })
 
   it("never moves a distro the user said Don't ask again for", async () => {
@@ -137,19 +141,15 @@ describe('the Stage 2 flip', () => {
     expect(h.ports.start).not.toHaveBeenCalled()
   })
 
-  it("gives a new build's retry of an exhausted park a fresh count", async () => {
-    vi.mocked(h.ports.start).mockResolvedValueOnce({
-      outcome: 'refused',
-      code: 'wsl_move_pause_failed'
-    })
+  it('never re-arms an exhausted park on a new build', async () => {
     h.restartWith({
       ...h.saved({ kind: 'parked', reason: 'attempts-exhausted' }, null),
       attempts: WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
       appVersion: '1.0.0'
     })
     await h.orchestrator().trigger('Ubuntu', 'connect')
-    expect(h.ports.start).toHaveBeenCalledTimes(1)
-    expect(stateOf(h.orchestrator(), 'Ubuntu')).toMatchObject({ kind: 'backoff' })
+    h.expectNoMove()
+    expect(stateOf(h.orchestrator(), 'Ubuntu')).toMatchObject({ reason: 'attempts-exhausted' })
   })
 
   it('waits on an automation run that started after the preview, then moves once it ends', async () => {
@@ -161,7 +161,11 @@ describe('the Stage 2 flip', () => {
     await h.orchestrator().trigger('Ubuntu', 'connect')
     expect(stateOf(h.orchestrator(), 'Ubuntu')).toMatchObject({ kind: 'deferred' })
     await h.ports.advance(DAY)
-    expect(stateOf(h.orchestrator(), 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1' })
+    expect(stateOf(h.orchestrator(), 'Ubuntu')).toEqual({
+      kind: 'done',
+      migrationId: 'm1',
+      auto: true
+    })
   })
 
   it('asks again after a lapsed Not now, and never moves on its own', async () => {

@@ -307,6 +307,7 @@ export class WslMoveOrchestrator {
   }
 
   private step(key: string, distro: string, trigger: WslMoveOrchestratorTrigger): Promise<void> {
+    // A step that waited for the user to step away checks again on a timer, which never connects.
     return runWslMoveOrchestratorStep(
       {
         ports: this.ports,
@@ -319,7 +320,7 @@ export class WslMoveOrchestrator {
       },
       distro,
       trigger
-    )
+    ).then((end) => this.timers.scheduleAfterStep(key, distro, end, this.disposed))
   }
 
   /** The user's own move from a project's menu finished: a parked choice no longer hides R38. */

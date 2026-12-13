@@ -30,11 +30,8 @@ import type {
   WslMoveHostReadiness,
   WslMoveOrchestratorPorts
 } from './wsl-move-orchestrator-ports'
-import {
-  applyWslMoveOutcome,
-  classifyWslMoveOutcome,
-  mayStartWslMove
-} from './wsl-move-orchestrator-transitions'
+import { applyWslMoveOutcome, mayStartWslMove } from './wsl-move-orchestrator-transitions'
+import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 
 export type WslMoveOrchestratorStepContext = {
   ports: WslMoveOrchestratorPorts
@@ -95,11 +92,20 @@ async function settle<T extends WslMovePreview | WslMoveResult>(
   }
 }
 
+/** Ms between checks while Orca's own move waits for the user to step away. */
+export const WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS = 5 * 60_000
+
+/**
+ * `away`: Orca's own move was due but the user is at the computer; nothing was touched or spent,
+ * and the caller checks again later.
+ */
+export type WslMoveOrchestratorStepEnd = 'away' | undefined
+
 export async function runWslMoveOrchestratorStep(
   context: WslMoveOrchestratorStepContext,
   distro: string,
   trigger: WslMoveOrchestratorTrigger
-): Promise<void> {
+): Promise<WslMoveOrchestratorStepEnd> {
   const { ports, changedUnder } = context
   // The user's Remove and Add on host marks, made during this step, stay on what it stores.
   const commit: WslMoveOrchestratorStepContext['commit'] = (next, cause, retakeSettled) =>
@@ -192,11 +198,16 @@ export async function runWslMoveOrchestratorStep(
   }
   // A1: only an explicit user action may wake a distro; every other step needs it running.
   // A timer step never connects either: connecting can hold a running distro up.
-  if (trigger === 'timer') {
-    if (!ports.isHostReady(distro)) {
-      return
-    }
-  } else if (trigger !== 'user') {
+  if (trigger === 'timer' && !ports.isHostReady(distro)) {
+    return
+  }
+  // Orca's own move sleeps the user's terminals: never while they are at the computer. Before the
+  // host is touched or an attempt is spent; the caller checks again while the host stays ready.
+  const own = trigger !== 'user' && !record.userAsked
+  if (own && !ports.userAway()) {
+    return 'away'
+  }
+  if (trigger !== 'user' && trigger !== 'timer') {
     const seen = record
     const readiness = await ports
       .prepareHost(distro, () => !changedUnder(seen))
@@ -208,6 +219,10 @@ export async function runWslMoveOrchestratorStep(
   const preview = await settle(() => ports.preview(distro, trigger === 'user'))
   if (changedUnder(record)) {
     return
+  }
+  // The user came back during the preview: it changed nothing, so it is simply dropped.
+  if (own && preview.outcome === 'ready' && !ports.userAway()) {
+    return 'away'
   }
   const previewed = apply(record, preview)
   // The answer goes only once a move really starts; mayStart allowed it only for the user's ask.
@@ -248,6 +263,7 @@ export async function runWslMoveOrchestratorStep(
     const { retakeAutomations: _turnedOn, ...settled } = next
     commit(prepared ? settled : next, result, prepared)
   }
+  return undefined
 }
 
 const FAILURES: Record<string, WslMoveNewHostFailure> = {

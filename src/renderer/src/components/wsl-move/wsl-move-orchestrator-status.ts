@@ -9,6 +9,7 @@ import { translate } from '@/i18n/i18n'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorParkedToast } from './wsl-move-orchestrator-copy'
 import { refreshWslMoveHostCatalogs } from './wsl-move-host-catalog-refresh'
+import { isWslAutoMoveUnseen, showWslAutoMoveNotices } from './wsl-move-auto-move-notice'
 
 /** `choicesLoaded`: main read the saved choices, so a missing record means none, not one unread. */
 type StatusState = { records: Record<string, WslMoveOrchestratorRecord>; choicesLoaded: boolean }
@@ -49,7 +50,8 @@ function announce(
     if (record.state.kind === before) {
       continue
     }
-    if (record.state.kind === 'done') {
+    // Orca's own move has a notice that stays until dismissed instead.
+    if (record.state.kind === 'done' && !isWslAutoMoveUnseen(record)) {
       toast.success(
         translate('wslMove.orchestrator.doneToast', 'Projects moved to the {{distro}} host', {
           distro: record.distro
@@ -80,6 +82,7 @@ export function followWslMoveOrchestratorStatus(): () => void {
     }
     loaded = true
     useWslMoveOrchestratorStatus.setState({ records: next, choicesLoaded })
+    showWslAutoMoveNotices(list)
   })
   void window.api.wslMove.listOrchestrator().then((list) => {
     // A live update that arrived first is newer; null means main's first publish is the snapshot.
@@ -87,6 +90,7 @@ export function followWslMoveOrchestratorStatus(): () => void {
       loaded = true
       // Main answers a list only once the saved choices are read.
       useWslMoveOrchestratorStatus.setState({ records: byDistro(list), choicesLoaded: true })
+      showWslAutoMoveNotices(list)
     }
   })
   return () => {

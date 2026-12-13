@@ -117,7 +117,8 @@ export const WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES = [
   'declined',
   'removal_pending',
   'stuck',
-  'finish_pending'
+  'finish_pending',
+  'path_conflict'
 ] as const
 
 export const WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS = ['0', '1', '2_3', 'gte_4'] as const
