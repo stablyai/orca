@@ -3,16 +3,23 @@ import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-na
 // Paths and names differ at the end, so the end stays: "C:\Users\aleksandra.wisn…\source\repos".
 const MAX_TAIL = 24
 
-const graphemeSegmenter =
-  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
-    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-    : null
+let cachedSegmenterCtor: typeof Intl.Segmenter | undefined
+let cachedGraphemeSegmenter: Intl.Segmenter | null = null
 
-function splitGraphemes(text: string): string[] {
-  if (!graphemeSegmenter) {
-    return Array.from(text)
+function getGraphemeSegmenter(): Intl.Segmenter | null {
+  const SegmenterCtor = typeof Intl !== 'undefined' ? Intl.Segmenter : undefined
+  if (typeof SegmenterCtor !== 'function') {
+    return null
   }
-  return Array.from(graphemeSegmenter.segment(text), (part) => part.segment)
+  if (cachedSegmenterCtor !== SegmenterCtor || !cachedGraphemeSegmenter) {
+    cachedSegmenterCtor = SegmenterCtor
+    cachedGraphemeSegmenter = new SegmenterCtor(undefined, { granularity: 'grapheme' })
+  }
+  return cachedGraphemeSegmenter
+}
+
+function segmentGraphemes(segmenter: Intl.Segmenter, text: string): string[] {
+  return Array.from(segmenter.segment(text), (part) => part.segment)
 }
 
 function middleClipSplitParts(parts: readonly string[]): number {
@@ -32,7 +39,11 @@ function middleClipSplitParts(parts: readonly string[]): number {
 
 /** Where the kept end starts, in grapheme clusters: the last path segment when short, else the last few graphemes. */
 export function middleClipSplit(text: string): number {
-  return middleClipSplitParts(splitGraphemes(text))
+  const segmenter = getGraphemeSegmenter()
+  if (!segmenter) {
+    return 0
+  }
+  return middleClipSplitParts(segmentGraphemes(segmenter, text))
 }
 
 /** One line cut in the middle (the page ignores ellipsizeMode="middle"): the start shrinks, the end stays. */
@@ -43,8 +54,18 @@ export function MiddleClippedText({
   style: StyleProp<TextStyle>
   children: string
 }) {
+  const segmenter = getGraphemeSegmenter()
+  if (!segmenter) {
+    return (
+      <View style={styles.frame} accessible accessibilityLabel={children}>
+        <Text style={[style, styles.head]} numberOfLines={1} ellipsizeMode="middle">
+          {children}
+        </Text>
+      </View>
+    )
+  }
   // Grapheme clusters, so an emoji, flag, or combining sequence is never split across Text nodes.
-  const parts = splitGraphemes(children)
+  const parts = segmentGraphemes(segmenter, children)
   const split = middleClipSplitParts(parts)
   return (
     <View style={styles.frame} accessible accessibilityLabel={children}>

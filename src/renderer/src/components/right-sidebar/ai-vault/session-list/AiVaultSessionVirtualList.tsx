@@ -27,16 +27,18 @@ import type {
 } from '../session-actions/ai-vault-session-resume'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import {
+  buildVaultListRows,
   estimateVaultRowSize,
   extractVaultVirtualRowIndexes,
   getVaultRowKey,
   getVaultStickyHeaderIndexes,
+  getVaultStickyHeaderTrackHeight,
   scrollVaultRowIntoView,
   syncVaultStickyScrollPadding,
   VAULT_GROUP_HEADER_ROW_HEIGHT
 } from './ai-vault-virtual-rows'
 import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'
-import { AiVaultVirtualRow, type AiVaultListRow } from './AiVaultVirtualRow'
+import { AiVaultVirtualRow } from './AiVaultVirtualRow'
 import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
 import {
   resolveAiVaultSessionRowChatActions,
@@ -154,21 +156,10 @@ export function AiVaultSessionVirtualList({
     listScrollRef.current?.scrollTo({ top: 0 })
   }, [resultsKey])
 
-  const vaultRows = useMemo(() => {
-    const rows: AiVaultListRow[] = []
-    for (const sessionGroup of groups) {
-      const label = sessionGroup.label
-      if (label !== null) {
-        rows.push({ type: 'group', group: { ...sessionGroup, label } })
-      }
-      if (label === null || !collapsedGroups.has(sessionGroup.key)) {
-        for (const session of sessionGroup.sessions) {
-          rows.push({ type: 'session', groupKey: sessionGroup.key, session })
-        }
-      }
-    }
-    return rows
-  }, [collapsedGroups, groups])
+  const vaultRows = useMemo(
+    () => buildVaultListRows(groups, collapsedGroups),
+    [collapsedGroups, groups]
+  )
 
   const stickyHeaderIndexes = useMemo(() => getVaultStickyHeaderIndexes(vaultRows), [vaultRows])
   const selection = useAiVaultSessionSelection(
@@ -278,7 +269,6 @@ export function AiVaultSessionVirtualList({
     scrollVaultRowIntoView({
       virtualizer,
       stickyHeaderIndexes,
-      activeStickyHeaderIndex: activeStickyHeaderIndexRef.current,
       index
     })
   // Enter resumes the row in the chat; a row that can't shows its details instead.
@@ -314,6 +304,11 @@ export function AiVaultSessionVirtualList({
     stickyHeaderIndexes,
     virtualItems
   })
+  const activeStickyTrackHeight = getVaultStickyHeaderTrackHeight(
+    virtualizer,
+    stickyHeaderIndexes,
+    activeStickyHeaderIndexRef.current
+  )
   useLayoutEffect(() => {
     syncVaultStickyScrollPadding(virtualizer, activeStickyHeaderIndexRef.current)
   })
@@ -362,15 +357,16 @@ export function AiVaultSessionVirtualList({
           >
             {virtualItems.map((virtualRow) => {
               const row = vaultRows[virtualRow.index]
+              const isActiveStickyHeader =
+                row?.type === 'group' && virtualRow.index === activeStickyHeaderIndexRef.current
               return (
                 <AiVaultVirtualRow
                   key={virtualRow.key}
                   row={row}
                   index={virtualRow.index}
                   start={virtualRow.start}
-                  activeStickyHeader={
-                    row?.type === 'group' && virtualRow.index === activeStickyHeaderIndexRef.current
-                  }
+                  activeStickyHeader={isActiveStickyHeader}
+                  stickyTrackHeight={isActiveStickyHeader ? activeStickyTrackHeight : undefined}
                   measureElement={virtualizer.measureElement}
                   groupCollapsed={row?.type === 'group' && collapsedGroups.has(row.group.key)}
                   detailsExpanded={
