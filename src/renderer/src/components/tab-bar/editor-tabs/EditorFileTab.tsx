@@ -25,6 +25,7 @@ import { LazyEditorFileTabContextMenu } from './editor-file-tab-context-menu-laz
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
+import { TabStripSlotResizeHandle } from '../strip/TabStripSlotResizeHandle'
 import { EditorFileTabStatusSlot } from './EditorFileTabCloseButton'
 import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
@@ -353,6 +354,7 @@ export default function EditorFileTab({
               {tabRoot}
             </TabHoverCard>
           )}
+          <TabStripSlotResizeHandle tabId={file.tabId ?? file.id} />
         </div>
       </ContextMenuTrigger>
 
