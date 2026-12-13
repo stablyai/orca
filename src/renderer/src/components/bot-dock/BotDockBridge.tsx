@@ -1,7 +1,7 @@
 // Feeds the Bot Dock from the main window while its setting is on: each bot the Bots sidebar lists,
 // in the sidebar's order and with the state the sidebar shows, plus the uploaded pictures, and opens a
 // bot the dock is clicked on as a click on its sidebar row would.
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { parseBotAvatar } from '../../../../shared/bot-avatar'
 import {
@@ -49,15 +49,24 @@ export default function BotDockBridge(): null {
   // Facts rebuild on unrelated changes; the dock hears only a real one.
   const serialized = JSON.stringify(snapshot)
 
+  const publishedSnapshot = useRef<string | null>(null)
+  const requestedUploads = useRef<string | null>(null)
   useEffect(() => {
     void window.api.botDock?.open()
-    return () => void window.api.botDock?.close()
+    return () => {
+      // A closed dock forgets what it was fed, so the next one is fed again.
+      publishedSnapshot.current = null
+      requestedUploads.current = null
+      void window.api.botDock?.close()
+    }
   }, [])
 
   useEffect(() => {
-    void window.api.botDock?.publishSnapshot(snapshot)
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed by content, not identity.
-  }, [serialized])
+    if (serialized !== publishedSnapshot.current) {
+      publishedSnapshot.current = serialized
+      void window.api.botDock?.publishSnapshot(snapshot)
+    }
+  }, [serialized, snapshot])
 
   // The dock has no bot list of its own to read an uploaded picture with, so it gets them from here.
   const uploads = useMemo(
@@ -69,15 +78,19 @@ export default function BotDockBridge(): null {
     [facts]
   )
   const uploadKeys = uploads.map(({ bot }) => botDockPictureKey(bot)).join('\n')
+  // Only the newest set of pictures is published, however its reads finish.
   useEffect(() => {
-    let live = true
+    if (uploadKeys === requestedUploads.current) {
+      return
+    }
+    requestedUploads.current = uploadKeys
     void Promise.all(
       uploads.map(async ({ bot, version }) => {
         const src = await readBotUploadSrc(bot, version)
         return [botDockPictureKey(bot), src] as const
       })
     ).then((entries) => {
-      if (!live) {
+      if (requestedUploads.current !== uploadKeys) {
         return
       }
       const pictures: Record<string, string> = {}
@@ -88,11 +101,7 @@ export default function BotDockBridge(): null {
       }
       void window.api.botDock?.publishPictures(pictures)
     })
-    return () => {
-      live = false
-    }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed by which pictures, not identity.
-  }, [uploadKeys])
+  }, [uploads, uploadKeys])
 
   useEffect(
     () =>

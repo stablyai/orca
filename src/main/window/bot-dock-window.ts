@@ -1,18 +1,22 @@
 // The Bot Dock: a slim, non-focusable strip of bots at a screen edge that stays above other apps.
-// It is painted edge to edge, so it never sits on clicks meant for the app behind it; hovering it
-// widens it inward to name each bot. It never takes focus, and a background launch never shows it.
+// Hovering it widens its card inward to name each bot. On macOS and Windows the window is as wide as
+// the widened card and lets clicks outside the card through to the app behind it, so the card can
+// widen at once in CSS; Linux can't pass clicks through while still seeing the pointer, so there the
+// window itself widens. It never takes focus, and a background launch never shows it.
 import { app, BrowserWindow, screen, type Rectangle, type WebContents } from 'electron'
-import type { BotDockSide } from '../../shared/bots/bot-dock-snapshot'
+import {
+  BOT_DOCK_COLLAPSED_WIDTH,
+  BOT_DOCK_EXPANDED_WIDTH,
+  type BotDockSide
+} from '../../shared/bots/bot-dock-snapshot'
 import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
 import { showWindowWithoutStealingFocus } from './activation/foreground-activation-policy'
 import { installPrivilegedWindowNavigationPolicy } from './security/privileged-window-navigation'
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 
 const BOT_DOCK_PARTITION = 'orca-bot-dock'
-/** One 32px picture and its padding. */
-const COLLAPSED_WIDTH = 52
-/** Room for a name and its state beside each picture. */
-const EXPANDED_WIDTH = 236
+/** `setIgnoreMouseEvents`'s `forward` is macOS and Windows only. */
+const RESIZES_ON_HOVER = process.platform === 'linux'
 /** A 32px picture and the 8px gap under it; the last picture has no gap. */
 const SLOT_HEIGHT = 40
 const ROW_GAP = 8
@@ -51,7 +55,7 @@ export function isBotDockSupported(): boolean {
 /** Centered on the primary display's free area, against the chosen edge. */
 function dockBounds(): Rectangle {
   const area = screen.getPrimaryDisplay().workArea
-  const width = expanded ? EXPANDED_WIDTH : COLLAPSED_WIDTH
+  const width = RESIZES_ON_HOVER && !expanded ? BOT_DOCK_COLLAPSED_WIDTH : BOT_DOCK_EXPANDED_WIDTH
   const height = Math.min(
     Math.round(area.height * MAX_HEIGHT_SHARE),
     PADDING * 2 + Math.max(1, botCount) * SLOT_HEIGHT - ROW_GAP
@@ -115,6 +119,10 @@ function createDock(): BrowserWindow {
   // Without visibleOnFullScreen: that option turns Orca into an accessory app on macOS, which drops
   // its Dock tile and its place in Cmd+Tab. The dock follows Spaces but not full-screen apps.
   window.setVisibleOnAllWorkspaces(true)
+  if (!RESIZES_ON_HOVER) {
+    // Clicks pass through until the pointer is on the card; `forward` still lets the card see it come.
+    window.setIgnoreMouseEvents(true, { forward: true })
+  }
   window.once('ready-to-show', () => {
     if (!window.isDestroyed()) {
       showWindowWithoutStealingFocus(window)
@@ -178,11 +186,17 @@ export function setBotDockBotCount(count: number): void {
   }
 }
 
+/** The pointer is on the dock's card: it takes clicks, and on Linux its window widens. */
 export function setBotDockExpanded(next: boolean): void {
-  if (next !== expanded) {
-    expanded = next
-    place()
+  if (next === expanded) {
+    return
   }
+  expanded = next
+  if (RESIZES_ON_HOVER) {
+    place()
+    return
+  }
+  getBotDockWindow()?.setIgnoreMouseEvents(!next, { forward: true })
 }
 
 /** Hides, then destroys: macOS ends the whole process when a visible transparent panel is destroyed. */

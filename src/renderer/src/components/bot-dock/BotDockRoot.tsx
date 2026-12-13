@@ -1,6 +1,6 @@
 // The Bot Dock: each bot's picture with the state the Bots sidebar shows (a spinner while it works,
-// a ring when it needs you, a dot for an unread reply, dimmed when paused). Hovering the dock widens
-// it to name each bot and its state; clicking a bot opens it in Orca.
+// a ring when it needs you, a dot for an unread reply, dimmed when paused). Hovering the card widens
+// it from the screen edge to name each bot and its state; clicking a bot opens it in Orca.
 import { useEffect, useState } from 'react'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -10,6 +10,8 @@ import { parseBotAvatar } from '../../../../shared/bot-avatar'
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import { wornBotOutfit } from '../../../../shared/bots/bot-avatar-outfit'
 import {
+  BOT_DOCK_COLLAPSED_WIDTH,
+  BOT_DOCK_EXPANDED_WIDTH,
   botDockPictureKey,
   type BotDockBot,
   type BotDockPictures,
@@ -107,12 +109,16 @@ function DockBot({
       )}
     >
       <DockFace bot={bot} picture={picture} />
-      {expanded ? (
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-xs leading-4 font-medium">{bot.name}</span>
-          <span className="block truncate text-2xs leading-4 text-muted-foreground">{state}</span>
-        </span>
-      ) : null}
+      {/* Always laid out, so widening the card reveals it without moving the pictures. */}
+      <span
+        className={cn(
+          'min-w-0 flex-1 transition-opacity duration-150 ease-out motion-reduce:transition-none',
+          expanded ? 'opacity-100' : 'opacity-0'
+        )}
+      >
+        <span className="block truncate text-xs leading-4 font-medium">{bot.name}</span>
+        <span className="block truncate text-2xs leading-4 text-muted-foreground">{state}</span>
+      </span>
     </button>
   )
 }
@@ -141,21 +147,27 @@ export function BotDockRoot(): React.JSX.Element {
     void window.api.botDock?.setExpanded(next)
   }
   return (
-    <nav
-      aria-label={t('components.botDock.label', 'Bot Dock')}
-      onPointerEnter={() => hover(true)}
-      onPointerLeave={() => hover(false)}
-      className="flex h-screen w-screen flex-col gap-2 scrollbar-sleek overflow-x-hidden overflow-y-auto rounded-2xl border border-border bg-popover p-[9px] text-popover-foreground"
+    // Only the card is painted; outside it the window lets clicks through to the app behind it.
+    <div
+      className={cn('flex h-screen w-screen', side === 'right' ? 'justify-end' : 'justify-start')}
     >
-      {snapshot.bots.map((bot) => (
-        <DockBot
-          key={`${bot.hostId}/${bot.id}`}
-          bot={bot}
-          picture={pictures[botDockPictureKey(bot)] ?? null}
-          expanded={expanded}
-          side={side}
-        />
-      ))}
-    </nav>
+      <nav
+        aria-label={t('components.botDock.label', 'Bot Dock')}
+        onPointerEnter={() => hover(true)}
+        onPointerLeave={() => hover(false)}
+        style={{ width: expanded ? BOT_DOCK_EXPANDED_WIDTH : BOT_DOCK_COLLAPSED_WIDTH }}
+        className="flex h-full shrink-0 flex-col gap-2 scrollbar-sleek overflow-x-hidden overflow-y-auto rounded-2xl border border-border bg-popover p-[9px] text-popover-foreground transition-[width] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+      >
+        {snapshot.bots.map((bot) => (
+          <DockBot
+            key={`${bot.hostId}/${bot.id}`}
+            bot={bot}
+            picture={pictures[botDockPictureKey(bot)] ?? null}
+            expanded={expanded}
+            side={side}
+          />
+        ))}
+      </nav>
+    </div>
   )
 }

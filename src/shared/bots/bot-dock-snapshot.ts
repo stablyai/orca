@@ -14,6 +14,10 @@ export const BOT_DOCK_MAX_PICTURE_LENGTH = 512 * 1024
 
 export type BotDockSide = 'left' | 'right'
 
+/** Collapsed, the dock is one 32px picture and its padding wide; hovered, it has room for a name. */
+export const BOT_DOCK_COLLAPSED_WIDTH = 52
+export const BOT_DOCK_EXPANDED_WIDTH = 236
+
 const BotDockBotSchema = lazyZodSchema(() =>
   z.object({
     hostId: z.string().min(1).max(200),
