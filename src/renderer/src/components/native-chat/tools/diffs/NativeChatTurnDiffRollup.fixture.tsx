@@ -66,7 +66,7 @@ export const opened = defineFixture({
   width: 560,
   render: () => <NativeChatTurnDiffRollup diff={diff} />,
   interact: (frame) => {
-    frame.querySelector<HTMLButtonElement>('button')?.click()
+    frame.querySelector<HTMLButtonElement>('button[aria-label^="Show diff"]')?.click()
   }
 })
 export const hideShown = defineFixture({
@@ -124,3 +124,36 @@ export const completedTranscriptOpened = defineFixture({
   }
 })
 export const liveTranscript = defineFixture({ width: 560, render: () => <Transcript working /> })
+const manyFilesMessages: NativeChatMessage[] = [
+  {
+    id: 'many-edits',
+    role: 'assistant',
+    source: 'transcript',
+    timestamp: 1,
+    blocks: Array.from({ length: 24 }, (_, index) => [
+      {
+        type: 'tool-call' as const,
+        name: 'Edit',
+        state: 'completed' as const,
+        input: {
+          file_path: `/Users/alice/orca/workspaces/orca/feature-x/src/components/panel-${index + 1}.ts`,
+          old_string: 'return "Hello"',
+          new_string: 'return `Hello, ${name}`'
+        }
+      },
+      { type: 'tool-result' as const, output: 'The file was updated successfully.' }
+    ]).flat()
+  }
+]
+const manyFilesDiff = nativeChatTurnDiffs(manyFilesMessages, ['turn']).get('turn')!
+export const manyFiles = defineFixture({
+  width: 560,
+  render: () => <NativeChatTurnDiffRollup diff={manyFilesDiff} />
+})
+export const manyFilesCollapsed = defineFixture({
+  width: 560,
+  render: () => <NativeChatTurnDiffRollup diff={manyFilesDiff} />,
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button')?.click()
+  }
+})
