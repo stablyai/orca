@@ -10,13 +10,22 @@ import {
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Project } from '../../../../../../shared/project/project-types'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { useSettingsHostLabel } from '../../host-scope/use-host-setting'
 import { useMcpCapabilityStatus } from '../../mcp-servers/use-mcp-capability-status'
 import { McpConfigSection } from './McpConfigSection'
 import { McpRepoServersSection } from './McpRepoServersSection'
+import { McpProjectEffectiveGroups } from './McpProjectEffectiveGroups'
 
-export function RepositoryMcpSection({ repo }: { repo: Repo }): React.JSX.Element {
+export function RepositoryMcpSection({
+  repo,
+  project = null
+}: {
+  repo: Repo
+  /** The repo's project, for what it sets itself and the Orca Cloud servers it gets. */
+  project?: Project | null
+}): React.JSX.Element {
   const t = useTranslate()
   // A repo on a legacy SSH relay or nested SSH connection drops host MCP servers at launch, so it
   // shows file-level MCP configs instead of host switches.
@@ -65,9 +74,14 @@ export function RepositoryMcpSection({ repo }: { repo: Repo }): React.JSX.Elemen
       </SettingsGroup>
     )
   }
-  return target && support === 'supported' ? (
-    <McpRepoServersSection repo={repo} target={target} />
-  ) : (
-    <McpConfigSection repo={repo} />
+  return (
+    <>
+      {target && support === 'supported' ? (
+        <McpRepoServersSection repo={repo} target={target} />
+      ) : (
+        <McpConfigSection repo={repo} />
+      )}
+      <McpProjectEffectiveGroups project={project} />
+    </>
   )
 }

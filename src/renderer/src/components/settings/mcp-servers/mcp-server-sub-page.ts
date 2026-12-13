@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SettingsNavigationTarget } from '../navigation/settings-navigation-types'
+import { MCP_SERVERS_ORCA_CLOUD_ANCHOR } from '../orca-cloud/orca-cloud-settings-anchors'
 
 /**
  * Settings › MCP servers › one server's page, on the host it was opened for (its environment id, null
@@ -20,7 +21,8 @@ export function mcpServerSubPageFromNavigation(
   fallbackHost: RuntimeClientTarget
 ): McpServerSubPage | null {
   const id = target.sectionId
-  if (!id) {
+  // The Orca Cloud part's anchor is a place on the list, not a server.
+  if (!id || id === MCP_SERVERS_ORCA_CLOUD_ANCHOR) {
     return null
   }
   return {

@@ -2,6 +2,7 @@ import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll
 import { resolveProjectSubPage } from '../repository/project/ProjectSettingsHub'
 import { useOrcaCloudProjectsAvailable } from '../repository/project/orca-cloud/use-orca-cloud-project'
 import { resolveCloudEnvironmentsTarget } from '../orca-cloud/orca-cloud-environments-move'
+import { MCP_SERVERS_ORCA_CLOUD_ANCHOR } from '../orca-cloud/orca-cloud-settings-anchors'
 import { resolveGeneralSubPage } from '../general/general-sub-pages'
 import { mcpServerSubPageFromNavigation } from '../mcp-servers/mcp-server-sub-page'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -202,8 +203,11 @@ export function useSettingsPageEffects(
     // A newer navigation supersedes any focus an earlier deep link is still waiting to give.
     cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
     pendingNavSectionRef.current = paneSectionId
+    // An MCP server id opens that server's page; only the Orca Cloud part's anchor is a scroll target.
     pendingScrollTargetRef.current =
-      settingsNavigationTarget.pane === 'bots' || settingsNavigationTarget.pane === 'mcp-servers'
+      settingsNavigationTarget.pane === 'bots' ||
+      (settingsNavigationTarget.pane === 'mcp-servers' &&
+        settingsNavigationTarget.sectionId !== MCP_SERVERS_ORCA_CLOUD_ANCHOR)
         ? paneSectionId
         : (settingsNavigationTarget.sectionId ?? paneSectionId)
     if (settingsNavigationTarget.focusFirstControl && settingsNavigationTarget.sectionId) {
