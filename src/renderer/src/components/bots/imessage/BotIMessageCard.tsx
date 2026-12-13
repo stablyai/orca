@@ -30,9 +30,14 @@ function noticeFor(t: Translate, card: IMessageCard, host: string, name: string)
     case 'paused':
       return {
         status: { label: t('bots.imessage.paused', 'Paused'), tone: 'neutral' },
-        detail: t('bots.imessage.pauseHint', '{{name}} won’t answer messages sent while paused.', {
-          name
-        }),
+        detail: card.deliveryUnknown
+          ? t(
+              'bots.imessage.uncertain',
+              'A reply may not have been delivered. Check Messages before resuming.'
+            )
+          : t('bots.imessage.pauseHint', '{{name}} won’t answer messages sent while paused.', {
+              name
+            }),
         action: t('bots.imessage.resume', 'Resume'),
         operation: 'resume'
       } as const
@@ -48,22 +53,12 @@ function noticeFor(t: Translate, card: IMessageCard, host: string, name: string)
         operation: 'allow'
       } as const
     case 'signed-out':
-    case 'closed':
       return {
-        status: {
-          label:
-            card.status === 'closed'
-              ? t('bots.imessage.notRunning', 'Messages closed')
-              : t('bots.imessage.signedOut', 'Signed out'),
-          tone: 'attention'
-        },
-        detail:
-          card.status === 'closed'
-            ? t('bots.imessage.closed', 'Open Messages on this Mac, then return to Orca.')
-            : t('bots.imessage.signIn', 'Sign in to Messages as {{name}} on {{host}}.', {
-                name: card.address,
-                host
-              }),
+        status: { label: t('bots.imessage.signedOut', 'Signed out'), tone: 'attention' },
+        detail: t('bots.imessage.signIn', 'Sign in to Messages as {{name}} on {{host}}.', {
+          name: card.address,
+          host
+        }),
         action: t('bots.imessage.open', 'Open Messages'),
         operation: 'open'
       } as const

@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { scan, verifySendTarget, type Reader, type SelfRow } from './chat-db-reader'
-import { connectionKey, transaction, type SelfChat } from './imessage-state'
+import { DELIVERY_UNKNOWN, connectionKey, transaction, type SelfChat } from './imessage-state'
 import { retryRead } from './imessage-retry'
 import { requireIMessageHost } from './imessage-switch'
 
@@ -198,7 +198,9 @@ export async function attemptReply(
     await send(target, text)
     return 'submitted'
   } catch {
-    state.prepare('UPDATE checkpoint SET paused=1 WHERE generation=?').run(connection.generation)
+    state
+      .prepare('UPDATE checkpoint SET paused=? WHERE generation=?')
+      .run(DELIVERY_UNKNOWN, connection.generation)
     return 'unknown'
   }
 }

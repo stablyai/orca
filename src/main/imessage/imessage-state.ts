@@ -5,6 +5,8 @@ import { DatabaseSync } from 'node:sqlite'
 import type { IMessageConnection } from '../../shared/connector-imessage-contract'
 import { requireIMessageHost } from './imessage-switch'
 
+export const DELIVERY_UNKNOWN = 3
+
 export type SelfChat = Readonly<{
   address: string
   chatGuid: string

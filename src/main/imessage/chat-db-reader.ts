@@ -36,14 +36,22 @@ export function connect(
   path: string,
   target: SelfChat,
   now: number,
-  replacing?: IMessageConnection
+  resuming?: IMessageConnection
 ): IMessageConnection {
   return transaction(state, () =>
     snapshot(path, target, ({ high, file }) => {
-      if (replacing) {
-        connectionKey(state, replacing, target)
-        state.exec('DELETE FROM missing_join')
-        state.prepare('DELETE FROM connection WHERE generation=?').run(replacing.generation)
+      if (resuming) {
+        connectionKey(state, resuming, target)
+        // Skip paused inputs without deleting the conversation, admitted requests or send ledger.
+        state.exec('DELETE FROM missing_join; DELETE FROM pending')
+        const reset = state
+          .prepare(`UPDATE checkpoint SET baseline=?, cursor=?, connected=?, paused=0
+          WHERE generation=? AND paused<>0 AND file=? AND cursor<=?`)
+          .run(high, high, now, resuming.generation, file, high)
+        if (!reset.changes) {
+          throw new Error('IMESSAGE_DATABASE_CHANGED')
+        }
+        return resuming
       }
       const connection = createConnection(state, target)
       state

@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { connect, recoverPending, type Reader } from './chat-db-reader'
-import { connectionKey, disconnect } from './imessage-state'
+import { DELIVERY_UNKNOWN, connectionKey, disconnect } from './imessage-state'
 import { requireIMessageHost } from './imessage-switch'
 import { retryRead } from './imessage-retry'
 import type { Command, Result } from './imessage-transport'
@@ -79,6 +79,7 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
           dedicated: dedicated !== null,
           address: target.dedicatedAccount ?? owner,
           accountId: account,
+          deliveryUnknown: binding.paused === DELIVERY_UNKNOWN,
           pause:
             binding.paused === 0 ? null : binding.paused === WAIT_FOR_ACCESS ? 'access' : 'manual'
         }

@@ -4,6 +4,12 @@ import {
   type IMessageManagement
 } from '../../shared/rpc-contract/bots-connector-setup-params'
 import type { IMessageAccess } from '../../shared/connector-imessage-contract'
+import {
+  admit,
+  installReplyMatrix,
+  start as openJournal
+} from '../external-conversations/connector-reply-matrix.test-fixture'
+import { messagesAccounts } from './imessage-permissions'
 import { fixture, start } from './self-chat.test-fixture'
 import { disconnect } from './imessage-state'
 import { workerCommands } from './imessage-worker'
@@ -13,11 +19,15 @@ vi.mock('./imessage-switch', () => ({ requireIMessageHost: () => {} }))
 const launches = vi.hoisted((): string[][] => [])
 vi.mock('@orca/process-host', () => ({
   runProcess: async ({ program, args }: { program: string; args: string[] }) => {
+    if (program === '/usr/bin/osascript') {
+      return { code: null, timedOut: true, stdout: '', stderr: '' }
+    }
     launches.push([program, ...args])
     return { code: 0, timedOut: false }
   }
 }))
 
+installReplyMatrix()
 async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
   const { reader, writer, add, restart } = fixture()
   disconnect(reader.state, reader.connection, reader.target)
@@ -39,12 +49,19 @@ async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
   const access: { automation: IMessageAccess['automation']; signedIn: boolean; readable: boolean } =
     { automation: 'allowed', signedIn: true, readable: true }
   const turns: string[] = []
+  const rig = openJournal({ bot: true })
+  const replies: string[] = []
+  const conversations: string[] = []
+  let fail = false
   const commands = () =>
     workerCommands(
       reader.state,
       reader.path,
-      async () => {
-        throw new Error('unexpected reply')
+      async (_, text) => {
+        replies.push(text)
+        if (fail) {
+          throw new Error('send interrupted')
+        }
       },
       () => start
     )
@@ -69,23 +86,35 @@ async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
       seam: {
         signal: new AbortController().signal,
         watch: () => () => {},
-        linkedChat: () => null,
-        start: async (_, conversation, _id, input) => {
+        linkedChat: (key) =>
+          conversations.includes(key.externalId)
+            ? { worktreeId: 'workspace', sessionId: 'chat-1' }
+            : null,
+        start: async (_, conversation, deliveryId, input) => {
+          conversations.push(conversation.externalId)
+          admit(rig.db, 'm1', {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'text', text: input.prompt }],
+            connectorDelivery: { conversation, deliveryId, account: input.reply!.account }
+          })
           turns.push(input.prompt)
           return { conversation, initial: { outcome: 'accepted' } }
         },
         answer: async () => {
           throw new Error('unexpected answer')
         },
-        send: async () => {
-          throw new Error('unexpected continuation')
+        send: async (_, key, _id, msg) => {
+          expect(key.externalId).toBe(conversations[0])
+          turns.push(msg.text)
+          return { outcome: 'accepted' }
         },
         cancel: async () => {
           throw new Error('unexpected cancellation')
         }
       },
       host: () => ({}),
-      journal: () => null,
+      journal: () => rig.journal,
       call,
       now: () => start
     })
@@ -111,6 +140,13 @@ async function harness(dedicated = false, beforeCheck?: () => Promise<void>) {
     add,
     access,
     turns,
+    replies,
+    conversations,
+    async complete(shouldFail = false) {
+      fail = shouldFail
+      rig.show([rig.message('m1'), ...rig.turn('item:t1', 'm1', 'completed', 'Done')])
+      await rig.recovery.boot()
+    },
     reboot,
     poll: () => session.poll(),
     restore: () => call({ kind: 'open' })
@@ -206,15 +242,68 @@ it('discards a scanned request if paused during account verification', async () 
   expect(h.turns).toEqual([])
 })
 
-it('keeps a manual pause through a focus change and distinguishes a closed app from sign-out', async () => {
+it('continues reading with Messages closed and respects a manual pause', async () => {
   const h = await harness()
-  await h.manage('pause')
   h.access.automation = 'closed'
+  h.access.signedIn = false
+  h.add('still listening', 0)
+  await h.poll()
+  expect(h.turns).toEqual(['still listening'])
+  await h.manage('pause')
   await h.manage('refresh')
   expect(h.state().status).toBe('paused')
   await h.manage('resume')
-  expect(h.state().status).toBe('closed')
-  h.access.automation = 'allowed'
-  await h.manage('refresh')
   expect(h.state().status).toBe('connected')
+})
+
+it.each([false, true])(
+  'keeps an admitted turn, its answer and its conversation over pause, separate=%s',
+  async (dedicated) => {
+    const h = await harness(dedicated)
+    h.add('first', 0)
+    await h.poll()
+    await h.manage('pause')
+    await h.complete()
+    await h.poll()
+    expect(h.replies).toEqual([])
+    await h.reboot()
+    await h.manage('resume')
+    await h.poll()
+    h.add('follow up', 0)
+    await h.poll()
+    expect(h.turns).toEqual(['first', 'follow up'])
+    expect(h.conversations).toHaveLength(1)
+    expect(h.replies).toEqual([dedicated ? 'Done' : '[Scout] Done'])
+  }
+)
+
+it('reports uncertain delivery durably and does not double send on resume', async () => {
+  const h = await harness()
+  h.add('question', 0)
+  await h.poll()
+  await h.complete(true)
+  await h.poll()
+  await h.reboot()
+  expect(h.state()).toMatchObject({ status: 'paused', deliveryUnknown: true })
+  await h.manage('resume')
+  await h.poll()
+  expect(h.replies).toEqual(['[Scout] Done'])
+})
+
+it('recovers a scanned request and unread rows after an account preflight timeout', async () => {
+  let fail = false
+  const h = await harness(true, async () => {
+    if (fail) {
+      await messagesAccounts(false)
+    }
+  })
+  await h.poll()
+  h.add('in flight', 0)
+  fail = true
+  await expect(h.poll()).rejects.toThrow('IMESSAGE_CHECK_FAILED')
+  h.add('during timeout', 0)
+  fail = false
+  await h.poll()
+  await h.poll()
+  expect(h.turns).toEqual(['in flight', 'during timeout'])
 })

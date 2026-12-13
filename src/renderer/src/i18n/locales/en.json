@@ -34053,7 +34053,7 @@
       "needsPermission": "Needs permission",
       "permissionHint": "{{name}} needs access to Messages on {{host}} to read and reply.",
       "grant": "Allow access",
-      "notRunning": "Messages closed",
+      "uncertain": "A reply may not have been delivered. Check Messages before resuming.",
       "signedOut": "Signed out",
       "open": "Open Messages",
       "remove": "Remove iMessage…",

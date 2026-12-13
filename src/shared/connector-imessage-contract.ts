@@ -22,6 +22,7 @@ export type IMessageCard = {
   generation: string
   address: string
   dedicated: boolean
-  status: 'connected' | 'paused' | 'permission' | 'signed-out' | 'closed'
+  status: 'connected' | 'paused' | 'permission' | 'signed-out'
+  deliveryUnknown: boolean
   machineName: string
 }

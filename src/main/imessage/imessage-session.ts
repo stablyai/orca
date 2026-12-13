@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { runProcess } from '@orca/process-host'
 import type { IMessageCard } from '../../shared/connector-imessage-contract'
 import type { IMessageManagement } from '../../shared/rpc-contract/bots-connector-setup-params'
@@ -30,6 +31,8 @@ export async function openMessages(recipient?: string) {
 
 export function createIMessageSession(initial: Binding, deps: Deps) {
   let binding = initial
+  // Action tokens rotate on resume. Journal and conversation IDs live until removal.
+  let actionToken = randomUUID()
   let status: IMessageCard['status'] = binding.pause ? 'paused' : 'connected'
   let bridge: ReturnType<typeof createIMessageBridge> | undefined
   let stopped = false
@@ -40,7 +43,8 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
     address: binding.address,
     dedicated: binding.dedicated,
     botId: binding.botId,
-    generation: binding.generation,
+    generation: actionToken,
+    deliveryUnknown: binding.deliveryUnknown,
     status,
     machineName
   })
@@ -69,7 +73,11 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
       !readable || automation === 'denied' || automation === 'ask'
         ? 'permission'
         : automation === 'closed'
-          ? 'closed'
+          ? binding.pause === 'access'
+            ? status === 'signed-out'
+              ? 'signed-out'
+              : 'permission'
+            : 'connected'
           : accounts.some((a) => a.id === binding.accountId && a.address === binding.address)
             ? 'connected'
             : 'signed-out'
@@ -97,7 +105,13 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
     if (!active() || (result.rows?.length && !(await verify()))) {
       return {}
     }
-    if (result.outcome === 'unknown' || result.outcome === 'paused') {
+    if (result.outcome === 'unknown') {
+      // The sender reserved this attempt before invoking Messages. Never resend blindly.
+      fence()
+      binding.deliveryUnknown = true
+      binding.pause = 'manual'
+      publish('paused')
+    } else if (result.outcome === 'paused') {
       await suspend('paused')
     }
     return result
@@ -132,6 +146,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
         throw new Error('IMESSAGE_RESUME_FAILED')
       }
       binding = next.binding
+      actionToken = randomUUID()
       if (stopped || before !== revision) {
         return
       }
@@ -173,14 +188,12 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
       if (changing && binding.pause) {
         await changing
       }
-      if (stopped || action.generation !== binding.generation || action.botId !== binding.botId) {
+      if (stopped || action.generation !== actionToken || action.botId !== binding.botId) {
         throw new Error('IMESSAGE_CONNECTION_CHANGED')
       }
       switch (action.operation) {
         case 'open':
-          return deps.openMessages(
-            status === 'signed-out' || status === 'closed' ? undefined : binding.owner
-          )
+          return deps.openMessages(status === 'signed-out' ? undefined : binding.owner)
         case 'pause':
           return suspend('paused')
         case 'remove':

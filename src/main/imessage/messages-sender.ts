@@ -12,6 +12,7 @@ on run
   set targetChatGuid to (payload's objectForKey:"chatGuid") as text
   set bodyText to (payload's objectForKey:"text") as text
   tell application "Messages"
+    if not running then launch
     considering case, diacriticals, hyphens, punctuation, white space
       set exactChats to (every chat whose id is targetChatGuid)
       if (count of exactChats) is not 1 then error number 1001

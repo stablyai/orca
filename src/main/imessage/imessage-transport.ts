@@ -10,6 +10,7 @@ export type Binding = {
   dedicated: boolean
   address: string
   accountId: string
+  deliveryUnknown: boolean
   pause: 'access' | 'manual' | null
 }
 export type Claim = { file: string; baseline: number; issued: number; code: string }
