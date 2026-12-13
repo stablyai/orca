@@ -185,7 +185,7 @@ export function createPluginFrameRequestHandler(
           : PLUGIN_FRAME_CHECKED_MAX_BYTES
       )
       // Why per file: the tree check ran before this read; these must be the bytes it covered.
-      if (!matchesVerifiedDigest(digests, relativePath, bytes)) {
+      if (!(await matchesVerifiedDigest(plugin.rootDir, digests, relativePath, bytes))) {
         throw new Error('changed since the plugin tree was verified')
       }
       if (isSourceModule && !isDocument) {

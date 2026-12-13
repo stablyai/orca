@@ -1,6 +1,6 @@
 import { posix } from 'node:path'
 import { resolveContainedPluginArtifact } from '../../artifacts/plugin-contained-artifact'
-import type { PluginFrameFileDigests } from './plugin-frame-integrity'
+import { findVerifiedPluginPath, type PluginFrameFileDigests } from './plugin-frame-integrity'
 import type { PluginFileExists } from './plugin-frame-module-resolution'
 
 /** Imports resolve against the verified file list; a mutable dev tree has none, so ask the disk. */
@@ -9,7 +9,8 @@ export function pluginFileExistsIn(
   digests: PluginFrameFileDigests
 ): PluginFileExists {
   if (digests !== null) {
-    return async (relativePath) => digests.has(relativePath)
+    return async (relativePath) =>
+      (await findVerifiedPluginPath(rootDir, digests, relativePath)) !== null
   }
   return async (relativePath) =>
     resolveContainedPluginArtifact(rootDir, relativePath).then(

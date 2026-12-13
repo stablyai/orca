@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto'
+import { realpath } from 'node:fs/promises'
+import { pathInsidePluginRoot } from '../../../../shared/plugins/artifacts/plugin-root-containment'
+import { resolveContainedPluginArtifact } from '../../artifacts/plugin-contained-artifact'
 import { pluginTreeHashMatches } from '../../artifacts/plugin-content-integrity'
 import { hashPluginTree } from '../../artifacts/plugin-content-hash'
 import type { ValidDiscoveredPlugin } from '../../discovery/plugin-discovery'
@@ -60,15 +63,38 @@ export function createPluginFrameIntegrity(
   }
 }
 
+/** The verified tree's name for the file the disk opens for `relativePath`, or null. */
+export async function findVerifiedPluginPath(
+  rootDir: string,
+  digests: ReadonlyMap<string, string>,
+  relativePath: string
+): Promise<string | null> {
+  if (digests.has(relativePath)) {
+    return relativePath
+  }
+  // Why the disk, not case folding: only it knows which spellings open a file on this volume.
+  try {
+    const [rootReal, fileReal] = await Promise.all([
+      realpath(rootDir),
+      resolveContainedPluginArtifact(rootDir, relativePath)
+    ])
+    const onDisk = pathInsidePluginRoot(rootReal, fileReal)?.replaceAll('\\', '/')
+    return onDisk !== undefined && digests.has(onDisk) ? onDisk : null
+  } catch {
+    return null
+  }
+}
+
 /** Served bytes must be the bytes the tree hash covered; a missing digest means a new file. */
-export function matchesVerifiedDigest(
+export async function matchesVerifiedDigest(
+  rootDir: string,
   digests: PluginFrameFileDigests,
   relativePath: string,
   bytes: Uint8Array
-): boolean {
+): Promise<boolean> {
   if (digests === null) {
     return true
   }
-  const expected = digests.get(relativePath)
-  return expected !== undefined && createHash('sha256').update(bytes).digest('hex') === expected
+  const path = await findVerifiedPluginPath(rootDir, digests, relativePath)
+  return path !== null && createHash('sha256').update(bytes).digest('hex') === digests.get(path)
 }
