@@ -9,12 +9,24 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { toRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
+// callRuntimeEnvironment(userDataPath, selector, method, params, timeout, revision, envelope, options)
+type OwnSocketCall = [
+  string,
+  string,
+  string,
+  unknown,
+  unknown,
+  unknown,
+  unknown,
+  { wake?: boolean; background?: boolean } | undefined
+]
+
 const { handlers, snapshots, disconnected, relayed, ownSocket } = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, args: unknown) => Promise<unknown>>(),
   snapshots: new Map<string, unknown>(),
   disconnected: new Set<string>(),
   relayed: new Array<{ method: string; params: unknown; envelope: unknown; send: unknown }>(),
-  ownSocket: new Array<unknown[]>()
+  ownSocket: new Array<OwnSocketCall>()
 }))
 
 vi.mock('electron', () => ({
@@ -54,7 +66,7 @@ vi.mock('../runtime-environments/relayed-wsl/relayed-wsl-host-connection', () =>
 }))
 // The machine's own socket: a relayed host's call must never land here.
 vi.mock('../runtime-environments/requests/runtime-environment-transport-routing', () => ({
-  callRuntimeEnvironment: async (...args: unknown[]) => {
+  callRuntimeEnvironment: async (...args: OwnSocketCall) => {
     ownSocket.push(args)
     return { id: 'r', ok: true, result: {} }
   }
@@ -85,10 +97,10 @@ const source = join(dir, 'photo.png')
 writeFileSync(source, 'png bytes')
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
-function request() {
+function request(id = environmentId) {
   const stat = statSync(source)
   return {
-    environmentId,
+    environmentId: id,
     sourceRootPath: source,
     entryRelativePath: '',
     expected: {
@@ -105,8 +117,8 @@ function request() {
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the upload handler never reads the store.
 registerFilesystemMutationHandlers({} as never)
-const upload = () =>
-  handlers.get('fs:uploadExternalFileToRuntime')!({ sender: new EventEmitter() }, request())
+const upload = (id = environmentId) =>
+  handlers.get('fs:uploadExternalFileToRuntime')!({ sender: new EventEmitter() }, request(id))
 
 beforeEach(() => {
   snapshots.clear()
@@ -170,5 +182,44 @@ describe('an upload to a WSL host relayed through a paired machine', () => {
       })
     }
     expect(ownSocket).toEqual([])
+  })
+})
+
+describe('an upload to a host this computer paired with itself', () => {
+  const sent = () =>
+    ownSocket.map((args) => ({
+      selector: args[1],
+      method: args[2],
+      options: args[7] ?? {}
+    }))
+
+  it('goes on its own socket, and the person’s upload may wake an idle WSL host (#46567)', async () => {
+    await expect(upload('windows')).resolves.toEqual({ byteLength: 9 })
+    expect(sent()).toEqual([
+      {
+        selector: 'windows',
+        method: 'files.writeBase64Chunk',
+        options: expect.objectContaining({ wake: true, background: undefined })
+      }
+    ])
+    expect(relayed).toEqual([])
+  })
+
+  it('sweeps an abandoned temp file only in the background', async () => {
+    await sweepAbandonedRuntimeUploadTempPath('/data', request('windows'))
+    expect(sent()).toEqual([
+      expect.objectContaining({
+        method: 'files.delete',
+        options: expect.objectContaining({ background: true })
+      }),
+      expect.objectContaining({
+        method: 'files.delete',
+        options: expect.objectContaining({ background: true })
+      })
+    ])
+    for (const { options } of sent()) {
+      expect(options.wake).not.toBe(true)
+    }
+    expect(relayed).toEqual([])
   })
 })
