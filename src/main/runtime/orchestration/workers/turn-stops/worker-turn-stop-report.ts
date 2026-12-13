@@ -52,6 +52,8 @@ export type WorkerTurnStop = {
   turnStartedAfterSequence?: number
   /** Why the worker went away, for an `exited`, `lost` or `start-failed` stop. */
   cause?: string
+  /** Optional sanitized warning attached to a `start-failed` stop. */
+  warning?: string
   /** An exited chat: mail starts it again, keeping its history. */
   restartsOnMail?: true
   /** What the worker left behind, such as the workspace of a start that failed. */
@@ -95,6 +97,8 @@ export type WorkerRequestError = {
   detail?: string
   /** The shared failure kind, when the failure was typed. */
   kind?: string
+  /** Minimum CLI release from `modelUnavailableUpdate`, when the error sentence already advises updating. */
+  agentUpdate?: string
   /** A usage limit's reset and, when Orca continues the worker by itself, when (epoch ms). */
   usageLimit?: UsageLimitFacts
   /** Orca automatically continued this worker once after the error; normal status notice, not an action alert. */
@@ -159,10 +163,8 @@ export function isDeliberateRest(
   if (stop.requestError && !stop.requestError.heldByWaits) {
     return false
   }
-  if (stop.reason === 'background-wait') {
-    return true
-  }
   return (
+    stop.reason === 'background-wait' ||
     deps.isWaitingForMail(`dispatch:${dispatchId}`) ||
     (stop.reason === 'finished' &&
       (db.awaitsAnswerToLatestQuestion(dispatchId) ||

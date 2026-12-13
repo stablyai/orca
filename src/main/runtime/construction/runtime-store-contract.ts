@@ -115,6 +115,7 @@ export type RuntimeStore = {
   assertAutomationOwnerFence?: Store['assertAutomationOwnerFence']
   automationOwnerPrecondition?: Store['automationOwnerPrecondition']
   automationChangeSelector?: Store['automationChangeSelector']
+  getAutomationRunsSnapshot?: Store['getAutomationRunsSnapshot']
   listAutomationRuns?: Store['listAutomationRuns']
   isAutomationStorageUnverified?: Store['isAutomationStorageUnverified']
   listAutomationRunsByAutomation?: Store['listAutomationRunsByAutomation']
@@ -136,6 +137,9 @@ export type RuntimeStore = {
   getMobileClientTabSelections?: Store['getMobileClientTabSelections']
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
   getSettings(): {
+    agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
+    checkAgentCliUpdates?: boolean
+    agentCliAutoUpdatePromptSeen?: boolean
     telemetry?: GlobalSettings['telemetry']
     browserClientHostedRemoteEnabled?: GlobalSettings['browserClientHostedRemoteEnabled']
     autoRenameBranchFromWork?: GlobalSettings['autoRenameBranchFromWork']

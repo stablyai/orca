@@ -35,11 +35,7 @@ import { selectHomeUsageSections, type HomeUsageCard } from './home-usage-cards'
 import { MobileHomeUsageMeter } from './MobileHomeUsageMeter'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { useHomeTabHost } from './home-tab-host'
-import {
-  MobileHomeTabHeader,
-  MobileHomeTabTitle,
-  useMobileHomeTabTitle
-} from './MobileHomeTabHeader'
+import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
 import { getManagedAccountPrimaryLabel } from '../../../../src/shared/agent-accounts/managed-account-display-names'
 import { getProviderDisplayName } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
@@ -152,7 +148,6 @@ export function MobileHomeUsageTab(props: {
           isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
         ]}
       >
-        <MobileHomeTabTitle title={title} tabTitle={tabTitle} computer={host ? computer : null} />
         <View style={styles.content}>
           {props.stats ? <MobileHomeStats stats={props.stats} first /> : null}
           {loading ? (

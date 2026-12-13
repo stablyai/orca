@@ -34,15 +34,15 @@ export const CHECK_ICON: Record<string, React.ComponentType<{ className?: string
 }
 
 export const CHECK_COLOR: Record<string, string> = {
-  gitlabAllowedFailure: 'text-amber-500',
-  success: 'text-emerald-500',
-  failure: 'text-rose-500',
-  pending: 'text-amber-500',
+  gitlabAllowedFailure: 'text-status-warning-text',
+  success: 'text-status-success',
+  failure: 'text-destructive',
+  pending: 'text-status-warning-text',
   cancelled: 'text-muted-foreground/60',
   skipped: 'text-muted-foreground/60',
   neutral: 'text-muted-foreground',
-  timed_out: 'text-rose-500',
-  action_required: 'text-amber-500',
+  timed_out: 'text-destructive',
+  action_required: 'text-status-warning-text',
   stale: 'text-muted-foreground'
 }
 

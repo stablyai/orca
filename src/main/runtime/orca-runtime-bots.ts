@@ -5,8 +5,8 @@ import type { Bot } from '../../shared/bot-types'
 import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/contracts/agent-status-types'
 import type { BotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-github-installations'
-import type { TelegramHostService } from '../telegram/telegram-host-service'
-import type { LarkHostService } from '../lark/lark-host-service'
+import type { InstalledTelegramHost, TelegramHostService } from '../telegram/telegram-host-install'
+import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
@@ -35,8 +35,7 @@ import { watchBotSettingsChangeSources } from '../bots/bot-settings-change-sourc
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import type { BotChatTreeIndex } from '../bots/bot-chat-tree-index'
 import { BotChatTreeWorkerCache } from '../bots/bot-chat-tree-worker-cache'
-import { pairedBotRosterCache } from '../bots/paired-bot-rosters'
-import { keepHostBotCopy } from '../bots/host-bot-copies/host-bot-copy-read'
+import { pairedBotRosterCacheKeepingCopies } from '../bots/host-bot-copies/host-bot-copy-read'
 import type { DispatchRowChange } from './orchestration/db/worker-status-notice'
 import { runtimeBotItems } from '../bots/runtime-bot-items'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
@@ -63,10 +62,10 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track'> | null = null
   /** Local Telegram host lifecycle manager; lazily initialized once configured or setup starts. */
   telegramHost: TelegramHostService | null = null
-  /** Lazily boots telegramHost on demand when setup or a bot action runs. */
-  ensureTelegramHost: (() => Promise<TelegramHostService | null>) | null = null
-  /** Local Feishu/Lark host lifecycle manager; dark until the cloud allowlist flag is on. */
+  telegramHostLifecycle: Omit<InstalledTelegramHost, 'stop'> | null = null
+  /** Local Feishu/Lark host lifecycle manager; lazily initialized once a bot has a Lark app or setup starts. */
   larkHost: LarkHostService | null = null
+  larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
   private lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
@@ -141,7 +140,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       void (
         this.telegramHost
           ? this.telegramHost.forgetBot(botId)
-          : this.ensureTelegramHost?.().then((host) => host?.forgetBot(botId))
+          : this.telegramHostLifecycle?.startIfConfigured().then((h) => h?.forgetBot(botId))
       )?.catch(() => undefined)
       void this.larkHost?.forgetBot(botId).catch(() => undefined)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
@@ -207,7 +206,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   }
 
   /** The paired servers' rosters as last read, for an `@` pick and a send that misses here. */
-  readonly pairedBotRosters = pairedBotRosterCache(this, (roster) => keepHostBotCopy(this, roster))
+  readonly pairedBotRosters = pairedBotRosterCacheKeepingCopies(this)
 
   /** What the work record reads: orchestration, worktrees and the conversation store. */
   private readonly botWorkRuntime: BotWorkRuntime = {

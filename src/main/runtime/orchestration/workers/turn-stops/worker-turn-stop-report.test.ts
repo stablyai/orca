@@ -15,6 +15,7 @@ import { observeWorker } from './worker-presence-report'
 import { decideAttachedRest } from '../attach/attached-rest-report'
 import { recordWorkerAttachment } from '../../db/worker-dispatch/worker-attachment-store'
 import { approvalReportId, reportWorkerApprovalClosed } from './worker-turn-stop-report'
+import { describeStop } from './worker-turn-stop-wording'
 
 const WORKER_SESSION = createOrcaSessionId(() => '11111111-1111-4111-8111-111111111111')
 const COORDINATOR_SESSION = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
@@ -741,5 +742,36 @@ describe('attached teammates idle while their worker runs', () => {
     expect(sent[0].body).toContain('Its Dispatch is closed as failed.')
     expect(sent[0].body).not.toContain('still open')
     db.close()
+  })
+})
+
+describe('modelUnavailable CLI update guidance in describeStop', () => {
+  const ctx = { task: 'investigate', taskId: 'task_1', dispatchId: 'ctx_1' }
+  const stopFor = (facts: Record<string, unknown>, agentUpdate?: string) =>
+    describeStop(
+      {
+        from: 'structworker_1',
+        reason: 'errored',
+        lastOutput: undefined,
+        requestError: {
+          text: "Agent couldn't use the selected model.",
+          kind: 'modelUnavailable',
+          ...(agentUpdate ? { agentUpdate } : {}),
+          facts
+        }
+      },
+      ctx
+    )
+
+  it('adds agent-named or generic CLI warning and skips duplicates when agentUpdate is set', () => {
+    expect(stopFor({ agent: 'claude' })).toContain(
+      'Warning: The user may need to update their Claude CLI to use this model.'
+    )
+    expect(stopFor({ agent: 42 })).toContain(
+      'Warning: The user may need to update their CLI to use this model.'
+    )
+    expect(stopFor({ agent: 'omp' }, '18.1.9')).not.toContain(
+      'Warning: The user may need to update'
+    )
   })
 })

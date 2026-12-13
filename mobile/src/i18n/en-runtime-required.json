@@ -488,6 +488,13 @@
       "requests_one": "{{count}} request",
       "requests_other": "{{count}} requests"
     },
+    "share": {
+      "review": {
+        "files": "{{count}} files",
+        "files_one": "{{count}} file",
+        "files_other": "{{count}} files"
+      }
+    },
     "skills": {
       "count_one": "{{count}} skill",
       "count_other": "{{count}} skills"
@@ -704,7 +711,7 @@
     "diffReviewDrawers": {
       "notes_one": "{{count}} note",
       "notes_other": "{{count}} notes",
-      "unsentNotes_one": "{{count}} unsent notes",
+      "unsentNotes_one": "{{count}} unsent note",
       "unsentNotes_other": "{{count}} unsent notes",
       "viewedFiles_one": "{{count}} file viewed",
       "viewedFiles_other": "{{count}} files viewed"

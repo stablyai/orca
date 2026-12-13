@@ -15,7 +15,6 @@ import {
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { hostDiagnosticsAction, hostEditAction } from '../host-list-action-sheet-actions'
 import { NavBar, NavBarSubtitleText } from '../components/nav-bar/NavBar'
-import type { CollapsingTitle } from '../components/nav-bar/PageTitle'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { StatusDot } from '../components/feedback/StatusDot'
@@ -38,6 +37,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/exec
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
 import { FLEET_DASHBOARD_RUNTIME_CAPABILITY } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
+import { useHostFleetTitlePress } from './use-host-fleet-title-press'
 
 function isErrorVerdict(v: ConnectionVerdict): boolean {
   return isConnectionOutage(v) || v.kind === 'auth-failed'
@@ -128,14 +128,7 @@ export function HostConnectionStatus({
 const RECONNECT_TARGET = 44
 const RECONNECT_OVERHANG = -(RECONNECT_TARGET - type.navSubtitle.lineHeight) / 2
 
-export function HostScreenHeader({
-  controller,
-  collapsingTitle
-}: {
-  controller: HostScreenController
-  /** Set when the list shows the host name as its PageTitle; the bar then shows it only once scrolled. */
-  collapsingTitle?: CollapsingTitle
-}) {
+export function HostScreenHeader({ controller }: { controller: HostScreenController }) {
   const t = useMobileTranslation()
   const {
     actions,
@@ -149,6 +142,7 @@ export function HostScreenHeader({
     router
   } = controller
   const moreRef = useRef<HostInstance>(null)
+  const openFleet = useHostFleetTitlePress(controller)
   const [menuOpen, setMenuOpen] = useState(false)
   const [sharedLinksOpen, setSharedLinksOpen] = useState(false)
   if (hidden && (menuOpen || sharedLinksOpen)) {
@@ -266,10 +260,17 @@ export function HostScreenHeader({
           </>
         }
         title={hostDisplay.title}
-        subtitle={<HostConnectionStatus controller={controller} />}
+        onTitlePress={openFleet}
+        titleAccessibilityHint={
+          openFleet
+            ? t(
+                'hostScreen.hostScreenHeader.openFleetHint',
+                "Opens this computer's Fleet: its resources and workers"
+              )
+            : undefined
+        }
+        subtitle={<HostConnectionStatus controller={controller} withReconnect />}
         refreshing={showRefreshLine}
-        titleOpacity={collapsingTitle?.barTitleOpacity}
-        dividerOpacity={collapsingTitle?.barDividerOpacity}
         trailing={
           <NavBarButton
             ref={moreRef}

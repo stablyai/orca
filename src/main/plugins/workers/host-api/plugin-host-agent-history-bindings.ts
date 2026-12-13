@@ -93,11 +93,11 @@ function publicSession(
 ) {
   return {
     sessionId: session.sessionId,
-    agent: session.agent.slice(0, 128),
+    agent: sliceAtCodeUnitLimit(session.agent, 128),
     title: sessionTitle(session.title),
     workspaceId,
     hostId: session.hostId,
-    branch: session.branch?.replace(/^refs\/heads\//, '').slice(0, 512) || null,
+    branch: sliceAtCodeUnitLimit(session.branch?.replace(/^refs\/heads\//, '') ?? '', 512) || null,
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
     messageCount: session.messageCount,

@@ -1,4 +1,9 @@
 import { countAgentTuiInputLines } from './agent-tui-input-clear'
+import { sanitizeAgentPromptText } from './agent-prompt-sanitize'
+import {
+  isClaudePastedTextChipDraft,
+  PASTED_TEXT_LINES_PLACEHOLDER
+} from './claude-pasted-text-chip'
 import { terminalDisplayWidth } from '../../terminal/display-width/terminal-display-width'
 import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../orchestration/orchestration-timing-budgets'
 import {
@@ -106,9 +111,6 @@ const HELD_PROMPT_TEXT_MIN_CHARS = 32
 const OPENCODE_PASTED_LINES_PLACEHOLDER = /^\[Pasted ~(\d+) lines\]$/
 // Copilot collapses multi-line pastes into `[Paste #1 - N lines]` (#44248); require #1 so an earlier user paste is never submitted.
 const COPILOT_PASTED_LINES_PLACEHOLDER = /^\[Paste #1 - (\d+) lines?\]$/
-// Antigravity collapses >=20-line pastes into `[Pasted text #1 +N lines]` and long single-line pastes into `[Pasted text #1 N chars]`.
-// Claude (2.1.346) draws it too, N its line breaks (a trailing one counts), without ` +N lines` when there are none.
-export const PASTED_TEXT_LINES_PLACEHOLDER = /^\[Pasted text #\d+(?: \+(\d+) lines?)?\]$/
 const ANTIGRAVITY_PASTED_CHARS_PLACEHOLDER = /^\[Pasted text #\d+ (\d+) chars?\]$/
 const OPENCODE_PASTE_COLLAPSE_MIN_LINES = 3
 const OPENCODE_PASTE_COLLAPSE_OVER_CHARS = 150
@@ -263,6 +265,9 @@ export function isHeldAgentPromptDraft(
   if (openCodeLines !== undefined) {
     return Number(openCodeLines) === countAgentTuiInputLines(openCodePasteText(prompt))
   }
+  if (isClaudePastedTextChipDraft(trimmedDraft, prompt)) {
+    return true
+  }
   const expected = sanitizeAgentPromptText(prompt).replace(/\r\n?/g, '\n')
   const pastedLines =
     COPILOT_PASTED_LINES_PLACEHOLDER.exec(trimmedDraft)?.[1] ??
@@ -334,25 +339,6 @@ export function resolveAgentPromptSubmitDelayForAgent(
       lineCount: countAgentTuiInputLines(prompt)
     }
   )
-}
-
-const ESCAPE = '\x1b'
-const INERT_ESCAPE = '<ESC>'
-
-export function sanitizeAgentPromptText(text: string): string {
-  let escapeIndex = text.indexOf(ESCAPE)
-  if (escapeIndex === -1) {
-    return text
-  }
-
-  let sanitized = ''
-  let start = 0
-  while (escapeIndex !== -1) {
-    sanitized += `${text.slice(start, escapeIndex)}${INERT_ESCAPE}`
-    start = escapeIndex + ESCAPE.length
-    escapeIndex = text.indexOf(ESCAPE, start)
-  }
-  return sanitized + text.slice(start)
 }
 
 /** `leadLine` is typed, not pasted; folded to one line so it cannot submit. */

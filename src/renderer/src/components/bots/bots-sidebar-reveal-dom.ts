@@ -21,7 +21,7 @@ function escapeAttribute(value: string): string {
 /** The row each depth names, inside the bot's own entry. */
 export function findBotsRevealElement(
   container: HTMLElement,
-  target: SidebarBotsRevealTarget,
+  target: Pick<SidebarBotsRevealTarget, 'entryKey' | 'chatId' | 'worker'>,
   depth: 1 | 2 | 3
 ): HTMLElement | null {
   const entry = container.querySelector<HTMLElement>(

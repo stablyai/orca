@@ -1,7 +1,7 @@
 export { workerDockSession } from './worker-dock-source'
 import { workerDockSession } from './worker-dock-source'
 export { acknowledgeWorkerDock } from './worker-dock-acknowledgment'
-export { readWorkerDockReasons, readWorkerDockResult } from './worker-dock-result'
+export { readWorkerDockResult } from './worker-dock-result'
 import { readWorkerDockSnapshot } from './worker-dock-read-snapshot'
 import { epoch, launchOptions } from './worker-dock-row-values'
 import {

@@ -2,6 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { workerDockRowTitle, type WorkerDockRowView } from './WorkerDockRow'
+import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import { WorkerDockGroupedRows } from './WorkerDockGroupedRows'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'
@@ -63,6 +64,7 @@ export function WorkerDockRoster(props: {
   expanded: boolean
   onExpandedChange: (value: boolean) => void
   pending: ReadonlySet<string>
+  expandedDetail?: WorkerDockExpandedDetail | null
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
   onClearAll: () => void
@@ -118,9 +120,7 @@ export function WorkerDockRoster(props: {
     mounted
   })
   const listRows = listItems.length
-  const small = rowWindow.drawsEveryRow
-  const virtual = rowWindow.virtualizer
-  const visibleItems = rowWindow.drawn
+  const { drawsEveryRow: small, virtualizer: virtual, drawn: visibleItems } = rowWindow
   const [fade, setFade] = useState<string | undefined>(undefined)
   const refade = useLatestHandler(() =>
     setFade(viewport.current ? workerDockScrollFade(viewport.current) : undefined)
@@ -138,9 +138,10 @@ export function WorkerDockRoster(props: {
   })
   // Re-read after the list's size changes (rows also change height in place); scrolling re-reads
   // it from onScroll.
+  const { expanded, rows, expandedDetail } = props
   useLayoutEffect(
     () => refade(),
-    [refade, props.expanded, listRows, budget, props.rows, rowWindow.totalSize]
+    [refade, expanded, listRows, budget, rows, rowWindow.totalSize, expandedDetail]
   )
   // The leaving rows keep their order until they are gone.
   if (holding && !mounted) {
@@ -397,6 +398,7 @@ export function WorkerDockRoster(props: {
                     mixed={mixed}
                     visible={props.visible}
                     pending={props.pending}
+                    expandedDetail={props.expandedDetail}
                     onOpen={onOpen}
                     onAction={onAction}
                     elsewhere={elsewhere.order}

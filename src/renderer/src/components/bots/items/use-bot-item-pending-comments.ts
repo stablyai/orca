@@ -32,6 +32,7 @@ import {
 } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
 import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import { botItemClearDeliveredAnswers, botItemHeldAnswersScope } from './bot-item-held-answers'
+import { botItemClearDeliveredOtherDrafts, botItemOtherDraftsScope } from './bot-item-other-drafts'
 import { rereadBotItemView } from './use-bot-item-view'
 
 const usePendingComments = createBotItemPendingCommentsHook({ useEffect, useSyncExternalStore })
@@ -157,15 +158,19 @@ export function useBotItemPendingComments(
     // The host has a question the item's view hasn't read: the view open now (maybe not the one this
     // was sent from, after Back and the item again) reads it, so its box stops naming the old one.
     refresh: () => rereadBotItemView(bot, uid),
-    // Its answers leave the ask's held picks: the host has them.
+    // Its answers leave the ask's held picks and Other… words: the host has them.
     delivered: ({ intent }) => {
-      if (intent && intent.shape.decisions.length > 1) {
+      if (!intent) {
+        return
+      }
+      if (intent.shape.decisions.length > 1) {
         botItemClearDeliveredAnswers(
           botItemHeldAnswersScope(bot, uid, intent.askId),
           intent,
           scopeKey
         )
       }
+      botItemClearDeliveredOtherDrafts(botItemOtherDraftsScope(bot, uid, intent.askId), intent)
     },
     requestIds: botHostTakes(bot, BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY),
     questionIds: botHostTakes(bot, BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY),
