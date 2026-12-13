@@ -64,6 +64,9 @@ function forwardedPath(
   distro: string,
   forwarded: ReadonlyMap<string, string>
 ): string | null | undefined {
+  if (key === 'OPENCODE_CONFIG_DIR' && value.startsWith('/')) {
+    return absoluteGuestConfigPath(value)
+  }
   const flags = forwarded.get(key)
   if (flags?.includes('w')) {
     return undefined
@@ -79,12 +82,7 @@ function forwardedPath(
       absoluteGuestConfigPath(value)
     )
   }
-  if (
-    flags !== undefined ||
-    key === 'CLAUDE_CONFIG_DIR' ||
-    key === 'CODEX_HOME' ||
-    (key === 'OPENCODE_CONFIG_DIR' && value.startsWith('/'))
-  ) {
+  if (flags !== undefined || key === 'CLAUDE_CONFIG_DIR' || key === 'CODEX_HOME') {
     return absoluteGuestConfigPath(value)
   }
   return undefined
