@@ -1,5 +1,7 @@
 // Keep filters in shared for mobile: Metro watches mobile and src/shared, never renderer. This shared leaf must not import renderer modules.
 import {
+  collapseRuntimePathSlashes,
+  isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison,
   normalizeRuntimePathSeparators
 } from '../../file-access/cross-platform-path'
@@ -144,8 +146,11 @@ export function folderLabel(pathValue: string | null): string {
     return 'Unknown location'
   }
   // NFC so one folder renders the same header whichever spelling (macOS NFD vs
-  // agent-recorded NFC) reaches the group first.
-  return normalizeRuntimePathSeparators(pathValue.normalize('NFC'))
+  // agent-recorded NFC) reaches the group first; fold backslashes only for Windows/UNC paths.
+  const nfc = pathValue.normalize('NFC')
+  return isWindowsAbsolutePathLike(nfc)
+    ? normalizeRuntimePathSeparators(nfc)
+    : collapseRuntimePathSlashes(nfc)
 }
 
 /** Normalize trailing separators and NFD/NFC without folding distinct POSIX case-sensitive folders. Match folder: project keys so fallback and project grouping agree. */

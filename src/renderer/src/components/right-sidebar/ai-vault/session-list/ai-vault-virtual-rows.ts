@@ -44,3 +44,54 @@ export function extractVaultVirtualRowIndexes(args: {
     ])
   ).sort((a, b) => a - b)
 }
+
+export function getVaultRowKey(
+  row:
+    | { type: 'group'; group: { key: string } }
+    | { type: 'session'; session: { id: string } }
+    | undefined,
+  index: number
+): string {
+  if (!row) {
+    return `missing:${index}`
+  }
+  return row.type === 'group' ? `group:${row.group.key}` : `session:${row.session.id}`
+}
+
+export type VaultRowScrollTarget = {
+  measurementsCache: readonly { start: number; end: number; size: number }[]
+  scrollOffset: number | null
+  scrollRect: { height: number } | null
+  scrollToIndex: (index: number, options?: { align?: 'auto' | 'start' | 'end' }) => void
+  scrollToOffset: (offset: number, options?: { align?: 'auto' | 'start' | 'end' }) => void
+}
+
+/** Scroll a row into view below its measured sticky header so wrapped headers never cover it. */
+export function scrollVaultRowIntoView(args: {
+  virtualizer: VaultRowScrollTarget
+  stickyHeaderIndexes: readonly number[]
+  activeStickyHeaderIndex: number | null
+  index: number
+}): void {
+  const { virtualizer, stickyHeaderIndexes, activeStickyHeaderIndex, index } = args
+  const item = virtualizer.measurementsCache[index]
+  const viewportHeight = virtualizer.scrollRect?.height ?? 0
+  if (!item || viewportHeight <= 0) {
+    virtualizer.scrollToIndex(index)
+    return
+  }
+  const scrollOffset = virtualizer.scrollOffset ?? 0
+  if (item.end >= scrollOffset + viewportHeight) {
+    virtualizer.scrollToIndex(index, { align: 'end' })
+    return
+  }
+  const headerHeight = (headerIndex: number | null): number =>
+    headerIndex === null
+      ? 0
+      : (virtualizer.measurementsCache[headerIndex]?.size ?? VAULT_GROUP_HEADER_ROW_HEIGHT)
+  const ownerHeaderHeight = headerHeight(getActiveStickyHeaderIndex(stickyHeaderIndexes, index))
+  const pinnedHeaderHeight = Math.max(ownerHeaderHeight, headerHeight(activeStickyHeaderIndex))
+  if (item.start < scrollOffset + pinnedHeaderHeight) {
+    virtualizer.scrollToOffset(Math.max(0, item.start - ownerHeaderHeight), { align: 'start' })
+  }
+}

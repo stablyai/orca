@@ -3,14 +3,36 @@ import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-na
 // Paths and names differ at the end, so the end stays: "C:\Users\aleksandra.wisn…\source\repos".
 const MAX_TAIL = 24
 
-/** Where the kept end starts, in code points: the last path segment when short, else the last few characters. */
-export function middleClipSplit(text: string): number {
-  const chars = Array.from(text)
-  const separator = Math.max(chars.lastIndexOf('/'), chars.lastIndexOf('\\'))
-  if (separator > 0 && chars.length - separator <= MAX_TAIL) {
+const graphemeSegmenter =
+  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : null
+
+function splitGraphemes(text: string): string[] {
+  if (!graphemeSegmenter) {
+    return Array.from(text)
+  }
+  return Array.from(graphemeSegmenter.segment(text), (part) => part.segment)
+}
+
+function middleClipSplitParts(parts: readonly string[]): number {
+  let trimmedEnd = parts.length
+  while (trimmedEnd > 1 && (parts[trimmedEnd - 1] === '/' || parts[trimmedEnd - 1] === '\\')) {
+    trimmedEnd -= 1
+  }
+  const separator = Math.max(
+    parts.lastIndexOf('/', trimmedEnd - 1),
+    parts.lastIndexOf('\\', trimmedEnd - 1)
+  )
+  if (separator > 0 && parts.length - separator <= MAX_TAIL) {
     return separator
   }
-  return chars.length - Math.min(MAX_TAIL / 2, Math.floor(chars.length / 2))
+  return parts.length - Math.min(MAX_TAIL / 2, Math.floor(parts.length / 2))
+}
+
+/** Where the kept end starts, in grapheme clusters: the last path segment when short, else the last few graphemes. */
+export function middleClipSplit(text: string): number {
+  return middleClipSplitParts(splitGraphemes(text))
 }
 
 /** One line cut in the middle (the page ignores ellipsizeMode="middle"): the start shrinks, the end stays. */
@@ -21,16 +43,16 @@ export function MiddleClippedText({
   style: StyleProp<TextStyle>
   children: string
 }) {
-  // Code points, so an emoji or other astral character is never cut in half.
-  const chars = Array.from(children)
-  const split = middleClipSplit(children)
+  // Grapheme clusters, so an emoji, flag, or combining sequence is never split across Text nodes.
+  const parts = splitGraphemes(children)
+  const split = middleClipSplitParts(parts)
   return (
     <View style={styles.frame} accessible accessibilityLabel={children}>
       <Text style={[style, styles.head]} numberOfLines={1}>
-        {chars.slice(0, split).join('')}
+        {parts.slice(0, split).join('')}
       </Text>
       <Text style={[style, styles.tail]} numberOfLines={1}>
-        {chars.slice(split).join('')}
+        {parts.slice(split).join('')}
       </Text>
     </View>
   )

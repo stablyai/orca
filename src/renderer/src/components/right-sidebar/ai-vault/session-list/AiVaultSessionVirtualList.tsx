@@ -28,7 +28,9 @@ import type {
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import {
   extractVaultVirtualRowIndexes,
+  getVaultRowKey,
   getVaultStickyHeaderIndexes,
+  scrollVaultRowIntoView,
   VAULT_GROUP_HEADER_ROW_HEIGHT,
   VAULT_SESSION_ROW_HEIGHT
 } from './ai-vault-virtual-rows'
@@ -202,16 +204,7 @@ export function AiVaultSessionVirtualList({
       [stickyHeaderIndexes]
     ),
     // A new key function makes the virtualizer re-measure every row, so keep it until the rows change.
-    getItemKey: useCallback(
-      (index: number) => {
-        const row = vaultRows[index]
-        if (!row) {
-          return `missing:${index}`
-        }
-        return row.type === 'group' ? `group:${row.group.key}` : `session:${row.session.id}`
-      },
-      [vaultRows]
-    )
+    getItemKey: useCallback((index: number) => getVaultRowKey(vaultRows[index], index), [vaultRows])
   })
 
   const toggleSessionDetails = useCallback((sessionId: string) => {
@@ -290,6 +283,13 @@ export function AiVaultSessionVirtualList({
   }
   const expandSessionDetails = (sessionId: string): void =>
     setExpandedSessionIds((current) => new Set(current).add(sessionId))
+  const scrollRowIntoView = (index: number): void =>
+    scrollVaultRowIntoView({
+      virtualizer,
+      stickyHeaderIndexes,
+      activeStickyHeaderIndex: activeStickyHeaderIndexRef.current,
+      index
+    })
   // Enter resumes the row in the chat; a row that can't shows its details instead.
   const activateSession = (session: AiVaultSession, index: number): void => {
     // A stale row answers an older query, so Enter waits for the current one.
@@ -299,7 +299,7 @@ export function AiVaultSessionVirtualList({
     pickOrPreview(session, (afterWait) => {
       expandSessionDetails(session.id)
       if (!afterWait) {
-        virtualizer.scrollToIndex(index)
+        scrollRowIntoView(index)
       }
     })
   }
@@ -312,7 +312,7 @@ export function AiVaultSessionVirtualList({
   useAiVaultSessionListKeyboard(keyboardRef, {
     rows: vaultRows,
     selection,
-    scrollToIndex: (index) => virtualizer.scrollToIndex(index),
+    scrollToIndex: scrollRowIntoView,
     activate: activateSession
   })
 
