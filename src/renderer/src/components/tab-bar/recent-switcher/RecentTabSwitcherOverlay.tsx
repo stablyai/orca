@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { FileText, GitCompare, GitGraph, Globe2, MessageSquare, TerminalSquare } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -69,16 +69,29 @@ export function getSwitchTabShortcutLabel(): string {
   )
 }
 
+export type PointerTracker = { current: { x: number; y: number } | null }
+
+export function didPointerMove(tracker: PointerTracker, event: PointerEvent): boolean {
+  if (event.pointerType !== 'mouse') {
+    return false
+  }
+  const prev = tracker.current
+  tracker.current = { x: event.clientX, y: event.clientY }
+  return prev !== null && (prev.x !== event.clientX || prev.y !== event.clientY)
+}
+
 export function TabSwitcherRow({
   item,
   selected,
   isActive,
+  pointerTracker,
   onHover,
   onSelect
 }: {
   item: RecentTabSwitcherItem
   selected: boolean
   isActive?: boolean
+  pointerTracker: PointerTracker
   onHover: () => void
   onSelect: () => void
 }): React.JSX.Element {
@@ -96,7 +109,11 @@ export function TabSwitcherRow({
       type="button"
       role="option"
       aria-selected={selected}
-      onMouseEnter={onHover}
+      onPointerMove={(event) => {
+        if (didPointerMove(pointerTracker, event)) {
+          onHover()
+        }
+      }}
       onClick={onSelect}
       className={cn(
         'flex h-7.5 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-xs transition-colors',
@@ -134,6 +151,7 @@ export function RecentTabSwitcherOverlay({
 }): React.JSX.Element {
   const t = useTranslate()
   const shortcut = getSwitchTabShortcutLabel()
+  const pointerTracker = useRef<{ x: number; y: number } | null>(null)
 
   return createPortal(
     <div
@@ -161,6 +179,7 @@ export function RecentTabSwitcherOverlay({
                 item={item}
                 selected={index === selectedIndex}
                 isActive={activeKey != null && item.key === activeKey}
+                pointerTracker={pointerTracker}
                 onHover={() => onSelectIndex(index)}
                 onSelect={() => onCommitIndex(index)}
               />
@@ -174,7 +193,11 @@ export function RecentTabSwitcherOverlay({
               'Click or release to switch'
             )}
           </span>
-          <span className="font-mono">{shortcut} · Esc</span>
+          <span className="font-mono">
+            {t('auto.components.tab.bar.RecentTabSwitcher.shortcutEscHint', '{{shortcut}} · Esc', {
+              shortcut
+            })}
+          </span>
         </div>
       </div>
     </div>,

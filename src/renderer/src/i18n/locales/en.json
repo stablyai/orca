@@ -6909,7 +6909,15 @@
           },
           "RecentTabSwitcher": {
             "329638ff6f": "Switch Tab",
-            "07ad4cd0b7": "Switch tabs"
+            "07ad4cd0b7": "Switch tabs",
+            "clickOrRelease": "Click or release to switch",
+            "shortcutEscHint": "{{shortcut}} · Esc",
+            "filterPlaceholder": "Filter open tabs…",
+            "recentTabsHeading": "Recent tabs",
+            "filteredCount": "{{shown}} of {{total}}",
+            "noMatches": "No matching tabs",
+            "clickOrEnter": "Click or Enter to switch",
+            "quickFlipEscHint": "{{shortcut}} quick flip · Esc"
           },
           "SortableTab": {
             "ab19f603eb": "Rename tab {{value0}}",

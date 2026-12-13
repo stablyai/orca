@@ -20,6 +20,24 @@ import {
 
 const EMPTY_ITEMS: readonly RecentTabSwitcherItem[] = []
 
+function readSwitcherModel(worktreeId: string) {
+  const store = useAppStore.getState()
+  return buildRecentTabSwitcherModel(
+    store,
+    worktreeId,
+    normalizeCtrlTabOrderMode(store.settings?.ctrlTabOrderMode)
+  )
+}
+
+function activateSwitcherItem(worktreeId: string, item: RecentTabSwitcherItem): void {
+  const store = useAppStore.getState()
+  if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+    activateFloatingWorkspaceCyclableTab(store, item)
+  } else {
+    activateCyclableTab(store, item)
+  }
+}
+
 export function TabBarSwitchPopoverContent({
   worktreeId,
   onClose
@@ -31,15 +49,10 @@ export function TabBarSwitchPopoverContent({
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+  const committedRef = useRef(false)
+  const pointerTracker = useRef<{ x: number; y: number } | null>(null)
 
-  const model = useMemo(() => {
-    const store = useAppStore.getState()
-    return buildRecentTabSwitcherModel(
-      store,
-      worktreeId,
-      normalizeCtrlTabOrderMode(store.settings?.ctrlTabOrderMode)
-    )
-  }, [worktreeId])
+  const model = useMemo(() => readSwitcherModel(worktreeId), [worktreeId])
 
   const items = model?.items ?? EMPTY_ITEMS
   const activeKey = model ? (model.items[model.activeIndex]?.key ?? null) : null
@@ -61,13 +74,9 @@ export function TabBarSwitchPopoverContent({
     filteredItems.length === 0 ? -1 : Math.min(selectedIndex, filteredItems.length - 1)
 
   const commitItem = (item: RecentTabSwitcherItem): void => {
+    committedRef.current = true
     onClose()
-    const store = useAppStore.getState()
-    if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
-      activateFloatingWorkspaceCyclableTab(store, item)
-    } else {
-      activateCyclableTab(store, item)
-    }
+    activateSwitcherItem(worktreeId, item)
   }
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
@@ -103,13 +112,19 @@ export function TabBarSwitchPopoverContent({
       align="end"
       sideOffset={6}
       tone="panel"
-      className="w-[min(19.5rem,calc(100vw-1rem))] p-1.5"
+      className="w-[min(19.5rem,calc(100vw-1rem))]"
       onOpenAutoFocus={(event) => {
         event.preventDefault()
         inputRef.current?.focus()
       }}
+      onCloseAutoFocus={(event) => {
+        // Why: keep focus on the newly activated tab instead of returning it to the trigger button.
+        if (committedRef.current) {
+          event.preventDefault()
+        }
+      }}
     >
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-1.5 p-1.5">
         <div className="flex h-8 items-center gap-2 rounded-md bg-muted/60 px-2.5">
           <Search className="size-3.5 shrink-0 text-muted-foreground" />
           <input
@@ -139,7 +154,14 @@ export function TabBarSwitchPopoverContent({
             {t('auto.components.tab.bar.RecentTabSwitcher.recentTabsHeading', 'Recent tabs')}
           </span>
           <span>
-            {filteredItems.length} of {items.length}
+            {t(
+              'auto.components.tab.bar.RecentTabSwitcher.filteredCount',
+              '{{shown}} of {{total}}',
+              {
+                shown: filteredItems.length,
+                total: items.length
+              }
+            )}
           </span>
         </div>
 
@@ -156,6 +178,7 @@ export function TabBarSwitchPopoverContent({
                   item={item}
                   selected={index === clampedIndex}
                   isActive={activeKey != null && item.key === activeKey}
+                  pointerTracker={pointerTracker}
                   onHover={() => setSelectedIndex(index)}
                   onSelect={() => commitItem(item)}
                 />
@@ -175,7 +198,13 @@ export function TabBarSwitchPopoverContent({
               'Click or Enter to switch'
             )}
           </span>
-          <span className="font-mono">{shortcut} quick flip · Esc</span>
+          <span className="font-mono">
+            {t(
+              'auto.components.tab.bar.RecentTabSwitcher.quickFlipEscHint',
+              '{{shortcut}} quick flip · Esc',
+              { shortcut }
+            )}
+          </span>
         </div>
       </div>
     </PopoverContent>
