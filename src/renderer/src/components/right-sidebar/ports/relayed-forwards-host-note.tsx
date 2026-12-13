@@ -1,0 +1,58 @@
+import React, { useSyncExternalStore } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import {
+  relayedWslHostOf,
+  subscribeRelayedWslHosts
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { isRelayedWslMachineLive } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-statuses'
+
+/** Why a relayed WSL host's forwards answer nothing now: its machine is offline, or the machine
+ *  lists the host stopped. Their listeners stay up and work again on their own once it is back, so
+ *  without this a connection to one just closes empty. Reads only what the window already holds. */
+export function RelayedForwardsHostNote({
+  environmentId
+}: {
+  environmentId: string
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const target = parseRelayedWslHostEnvironmentId(environmentId)
+  const hostId = toRuntimeExecutionHostId(environmentId)
+  const host = useSyncExternalStore(
+    subscribeRelayedWslHosts,
+    () => relayedWslHostOf(hostId),
+    () => relayedWslHostOf(hostId)
+  )
+  const machineLive = useAppStore((state) =>
+    target ? isRelayedWslMachineLive(state, target.pairedEnvironmentId) : true
+  )
+  const machineName = useAppStore((state) =>
+    target
+      ? (host?.pairedName ??
+        state.runtimeEnvironments?.find((entry) => entry.id === target.pairedEnvironmentId)?.name ??
+        null)
+      : null
+  )
+  const machine =
+    machineName ?? t('ports.relayedForwards.thisComputer', 'The computer this WSL host runs on')
+  const message = !machineLive
+    ? t(
+        'ports.relayedForwards.machineOffline',
+        '{{machine}} is offline. These forwards work again once it reconnects.',
+        { machine }
+      )
+    : host?.stopped
+      ? t(
+          'ports.relayedForwards.hostStopped',
+          '{{host}} is stopped. Start it on {{machine}} to use these forwards.',
+          { host: host.label, machine }
+        )
+      : null
+  return message ? (
+    <div role="status" className="border-b border-border px-3 py-2 text-xs text-muted-foreground">
+      {message}
+    </div>
+  ) : null
+}
