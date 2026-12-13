@@ -27472,6 +27472,7 @@
       "loginNow": "현재 agy 로그인",
       "signedInUnread": "agy에 로그인되어 있습니다",
       "unreadDetail": "어떤 계정인지 보려면 계정을 표시하세요. macOS가 키체인 접근 허용을 요청할 수 있습니다.",
+      "unifiedLoginDetail": "agy login으로 로그인되어 있습니다. 계정을 변경하려면 터미널에서 agy login을 실행하세요.",
       "showAccount": "계정 표시",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · v{{latest}} 사용 가능",

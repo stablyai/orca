@@ -1,5 +1,5 @@
 import { copyFile, mkdir, mkdtemp, stat, symlink, writeFile } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { copyPath } from '../../shared/copy-path'
 import {
   fileTooLargeError,
@@ -20,6 +20,7 @@ import {
   waitForAntigravityCredentialSwitchSettlement
 } from './native-file-credential-switch-wait'
 import { reconcileAbandonedAntigravityCredentialSwitch } from './native-file-credentials'
+import { syncAgyUnifiedSessionFlag } from './agy-unified-session'
 
 // A crashed host's stdio child can briefly outlive it while its supervisor drains.
 const CRASH_GRACE_MS = 5 * 60_000
@@ -92,7 +93,7 @@ async function copyBoundedRegularFile(source: string, destination: string): Prom
 export async function agyDiscoveryHomeArgs(
   folder: string,
   sourceHome?: string,
-  options?: { includeUserGatewayConfig?: boolean }
+  options?: { includeUserGatewayConfig?: boolean; env?: NodeJS.ProcessEnv }
 ): Promise<string[]> {
   const home = join(folder, 'agy-home')
   const appData =
@@ -149,6 +150,15 @@ export async function agyDiscoveryHomeArgs(
       }
       ignoreMissing(error)
     })
+    if (appData === 'antigravity-cli') {
+      // agy reads its unified keychain login only where this folder holds the session flag.
+      await syncAgyUnifiedSessionFlag(
+        target,
+        dirname(sourceHome),
+        true,
+        options?.env ?? process.env
+      )
+    }
     // Copy gateway config for personal homes (defaulting to ~/.gemini unless callers explicitly opt in/out).
     const includeGateway = options?.includeUserGatewayConfig ?? basename(sourceHome) === '.gemini'
     if (includeGateway) {
