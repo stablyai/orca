@@ -1,3 +1,4 @@
+import { isAutomationCoordinatorAddress } from '../../../../../shared/orchestration/automation-coordinator'
 /** Resolve structured coordinators through session authority, as pane/incarnation getters do.
  * showTerminal requires a real PTY; fabricating its writable fields would break terminal verbs for chat workers. */
 
@@ -14,6 +15,10 @@ export async function resolveDispatchCallerWorktreeId(
   if (callerSession?.kind === 'peer') {
     return PEER_COORDINATOR_HAS_NO_WORKSPACE
   }
+  // A headless automation caller has no terminal, so it has no workspace either.
+  if (!callerSession && isAutomationCoordinatorAddress(callerHandle)) {
+    return AUTOMATION_COORDINATOR_HAS_NO_WORKSPACE
+  }
   // A session caller's workspace is on its record, whichever owner (chat or terminal) holds it.
   if (callerSession) {
     return callerSession.workspaceId
@@ -28,3 +33,4 @@ export async function resolveDispatchCallerWorktreeId(
 }
 
 const PEER_COORDINATOR_HAS_NO_WORKSPACE = 'peer-coordinator-has-no-workspace'
+const AUTOMATION_COORDINATOR_HAS_NO_WORKSPACE = 'automation-coordinator-has-no-workspace'

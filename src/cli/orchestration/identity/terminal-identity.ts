@@ -10,6 +10,10 @@ import {
   readInjectedAgentSessionId
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { sessionAddressForHost } from './session-caller-flags'
+import {
+  AUTOMATION_COORDINATOR_PREFIX,
+  isAutomationCoordinatorAddress
+} from '../../../shared/orchestration/automation-coordinator'
 
 // --worktree/--terminal name the command's target, possibly on another host; only the caller's cwd scopes inference.
 const callerScopeFlags = (): Map<string, string | boolean> => new Map()
@@ -25,6 +29,9 @@ export async function resolveOrchestrationTerminalHandle(
   // CLI entry already fences caller flags using the command spec.
   const explicit = getPresentNonBlankStringFlag(flags, flagName)
   const sessionId = readInjectedAgentSessionId()
+  if (explicit?.startsWith(AUTOMATION_COORDINATOR_PREFIX)) {
+    return automationCallerOutsideOrca(explicit, flagName, sessionId)
+  }
   if (sessionId) {
     return explicit ? sessionAddressForHost(explicit, sessionId) : undefined
   }
@@ -157,6 +164,34 @@ function getClientErrorMessage(err: unknown): string | undefined {
   return typeof message === 'string' ? message : undefined
 }
 
+/** automation:<id> is for processes with no Orca terminal or chat; anything inside Orca must use its own identity. */
+function automationCallerOutsideOrca(
+  address: string,
+  flagName: 'from' | 'terminal',
+  sessionId: string | undefined
+): string {
+  if (
+    sessionId ||
+    process.env.ORCA_TERMINAL_HANDLE ||
+    readCallerPaneKey(process.env) ||
+    hasStructuredSessionMarker()
+  ) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--${flagName} ${address} is only for a process with no Orca terminal or chat (a systemd unit, cron job or ` +
+        'script). This command runs inside Orca, so omit it and act as yourself. No effects were applied.'
+    )
+  }
+  if (!isAutomationCoordinatorAddress(address)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--${flagName} ${address} is not a valid automation caller: use automation:<id>, where <id> is 1-64 ` +
+        "letters, digits, '.', '_' or '-' and starts with a letter. No effects were applied."
+    )
+  }
+  return address
+}
+
 export function orchestrationCallerLabel(handle: string | undefined): string {
   return handle ?? injectedSessionAddress() ?? 'unknown'
 }
@@ -240,6 +275,8 @@ export function throwNoActiveSenderTerminal(flagName: 'from' | 'terminal' = 'fro
     'no_active_sender_terminal',
     'Could not determine the calling terminal for this orchestration command. ' +
       `Pass --${flagName} with your own terminal's handle — another pane's handle would act on its mailbox — ` +
-      'or run the command inside a live Orca terminal with ORCA_TERMINAL_HANDLE set.'
+      'or run the command inside a live Orca terminal with ORCA_TERMINAL_HANDLE set. ' +
+      `A process with no Orca terminal (a systemd unit, cron job or script) can pass --${flagName} automation:<id> ` +
+      'to coordinate Runs whose mail stays in their inbox.'
   )
 }

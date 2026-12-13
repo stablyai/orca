@@ -84,9 +84,15 @@ export function withWorkerStartNext(
   return { ...ready.data, next }
 }
 
+/** A headless automation coordinator has no pane for Orca to wake, so it waits on its Run inbox. */
+export function automationAwaitReports(address: string): string {
+  return `Orca cannot wake ${address}; wait for worker reports with \`orchestration check --terminal ${address} --wait\`.`
+}
+
 export async function withRunCheckNext(
   runtime: OrcaRuntimeService,
-  result: unknown
+  result: unknown,
+  automationCaller?: string
 ): Promise<unknown> {
   // A batch is capped, so a take that leaves unread mail behind is the one case that needs another check.
   const taken = TakenRunCheck.safeParse(result)
@@ -95,7 +101,10 @@ export async function withRunCheckNext(
   }
   const empty = EmptyRunCheck.safeParse(result)
   return empty.success && (await awaitsWorkerReports(runtime, empty.data.runId))
-    ? { ...empty.data, next: AWAIT_WORKER_REPORTS }
+    ? {
+        ...empty.data,
+        next: automationCaller ? automationAwaitReports(automationCaller) : AWAIT_WORKER_REPORTS
+      }
     : result
 }
 

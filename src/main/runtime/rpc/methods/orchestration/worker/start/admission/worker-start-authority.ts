@@ -1,3 +1,4 @@
+import { assertAutomationWorkerPlacement } from '../automation-coordinator-start'
 import type { WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import { createWorkerFollowUpQualification } from '../../follow-up/worker-follow-up-admission'
 import { liveDispatchCreatorEvaluation } from '../../../../../../orchestration/db/dispatch-depth'
@@ -119,9 +120,10 @@ function fenced(message: string): OrchestrationError {
 export function assertPeerWorkerPlacement(
   orchestrationCaller: OrchestrationEntryCaller | undefined,
   followUp: unknown,
-  params: { terminal?: string; crossStoreParent?: unknown },
+  params: { from: string; terminal?: string; retryOf?: string; crossStoreParent?: unknown },
   placement: string
 ): void {
+  assertAutomationWorkerPlacement(params, placement, orchestrationCaller, followUp)
   if (
     orchestrationCaller?.kind === 'peer' &&
     !followUp &&

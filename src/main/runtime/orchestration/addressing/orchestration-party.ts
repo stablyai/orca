@@ -17,6 +17,7 @@ import type { SessionPartyReader } from './session-party-reader'
 import { mailboxAddressOf } from './orchestration-caller-identity'
 import type { OrchestrationPartyIdentity as OrchestrationParty } from '../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import { OrchestrationError } from '../orchestration-error'
+import { isMalformedAutomationCoordinatorAddress } from '../../../../shared/orchestration/automation-coordinator'
 
 /** A party named by an Orca session id: a structured worker, or a chat. */
 export type OrchestrationSessionParty = OrchestrationParty &
@@ -111,6 +112,13 @@ export function resolveDeclaredCallerParty(
   address: string,
   db: OrchestrationDb | null | undefined
 ): OrchestrationParty {
+  if (isMalformedAutomationCoordinatorAddress(address)) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      `${address} is not a valid automation caller: use automation:<id>, where <id> is 1-64 letters, digits, '.', '_' or '-' and starts with a letter. No effects were applied.`,
+      NO_EFFECTS
+    )
+  }
   const party = resolveOrchestrationParty(address, db)
   if (party.terminalHandle === null) {
     throw new OrchestrationError(
