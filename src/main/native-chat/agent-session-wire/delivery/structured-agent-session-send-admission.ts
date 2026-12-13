@@ -33,7 +33,10 @@ import {
   providerDisplayName,
   queuedPickApprovalRefusal
 } from '../operations/structured-agent-session-provider-handoff'
-import { hostSupportsTargetAgent } from '../operations/structured-agent-session-provider-switch-commit'
+import {
+  hostSupportsTargetAgent,
+  sessionProviderSwitchOwedWorkBlock
+} from '../operations/structured-agent-session-provider-switch-commit'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
@@ -193,6 +196,14 @@ export async function admitStructuredAgentSessionSend(
     : params.body.from
       ? AGENT_MESSAGE_SOURCE
       : undefined
+  const session = switchesAgent && !queueOnly ? context.sessions.get(ctx.sessionId) : undefined
+  // Queue a cross-agent send when persistent owed work would park handover past turn end.
+  const switchOwesWork =
+    switchesAgent && !queueOnly && record
+      ? session
+        ? (await sessionProviderSwitchOwedWorkBlock(context, ctx.sessionId, session)) !== null
+        : context.deps.hasOpenDispatch?.(record) === true
+      : false
   let refused: { error: unknown } | undefined
   try {
     const commit = await ctx.journal.write(
@@ -220,9 +231,7 @@ export async function admitStructuredAgentSessionSend(
           targetAgent: targetSelection?.agent,
           currentAgent: record?.provider
         }),
-        ...(switchesAgent && !queueOnly && record && context.deps.hasOpenDispatch?.(record)
-          ? { owesWork: true as const }
-          : {}),
+        ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
           ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }
