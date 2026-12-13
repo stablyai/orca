@@ -52,3 +52,18 @@ describe('checkAgentLaunchModelPreferences for the Codex effort ladder', () => {
     }
   })
 })
+
+describe('checkAgentLaunchModelPreferences for Grok', () => {
+  it('accepts max for a custom model and keeps the seeded models below it', () => {
+    expect(
+      checkAgentLaunchModelPreferences({ agent: 'grok', model: 'deepseek-flash', effort: 'max' })
+    ).toEqual({ preferences: { model: 'deepseek-flash', effort: 'max' } })
+
+    const rejected = checkAgentLaunchModelPreferences({
+      agent: 'grok',
+      model: 'grok-4.7',
+      effort: 'max'
+    })
+    expect('refusal' in rejected && rejected.refusal.code).toBe('invalid_argument')
+  })
+})
