@@ -5,7 +5,7 @@ import type {
 } from '../../../shared/native-chat/native-chat-types'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { isInlineDataUrl } from '../../../shared/native-chat/attachments/native-chat-inline-data-url'
-import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-markdown'
 import {
   sliceAtCodeUnitLimit,
   sliceTailAtCodeUnitLimit

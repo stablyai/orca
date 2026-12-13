@@ -10,7 +10,7 @@ import { formatToolInputPreview } from '../tools/native-chat-tool-summary'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { MAX_CONTEXT_CHARS } from '../../agent-session/requests/agent-session-context-budget'
 import { agentJournalToolCallLifecycle } from '../../agent-session/journal/agent-journal-tool-call-lifecycle'
-import { withoutNativeChatVisualDirectiveLines } from '../visuals/native-chat-visual-directive'
+import { withoutNativeChatVisualDirectiveLines } from '../visuals/native-chat-visual-markdown'
 import { workerTranscriptBlockFallbacks } from './worker-transcript-text'
 import { isInlineDataUrl } from '../attachments/native-chat-inline-data-url'
 

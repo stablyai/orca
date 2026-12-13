@@ -44,6 +44,24 @@ const answered = (prose: string) => ({ outcome: 'answered', prose })
 const quiet = { outcome: 'quiet' }
 
 describe('structuredAgentSessionTurnReply bot answer', () => {
+  it('omits a visual after an HTML block and keeps a split webhook key intact for redaction', () => {
+    const message: AgentJournalItemBody = {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [
+        { type: 'text', text: '<div>Summary</div>' },
+        { type: 'text', text: '::orca-visual{file="chart.html"}' },
+        { type: 'text', text: 'Key: orca' },
+        { type: 'text', text: 'wh_0123' },
+        { type: 'text', text: '456789abcdef.' },
+        { type: 'text', text: 'Done' }
+      ]
+    }
+    expect(botReply([message])).toEqual(
+      answered('<div>Summary</div>\nKey: orcawh_0123456789abcdef.\nDone')
+    )
+  })
+
   // A bot wrote its answer, then ended with a separate message of only NO_REPLY: the thread
   // never got the answer.
   it.each([

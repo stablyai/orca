@@ -211,7 +211,11 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-shared`)
         } else if (sessionScannerIds.has(id) && daemonIds.has(id)) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`)
-        } else if (sessionScannerIds.has(id) && zodFreeWorkerIds.has(id)) {
+        } else if (
+          sessionScannerIds.has(id) &&
+          (zodFreeWorkerIds.has(id) || (isMainStatic && cliIds.has(id)))
+        ) {
+          // Keep shared CLI helpers from pulling the scanner's Markdown parser into profile-index-store.
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`)
         } else if (sessionScannerIds.has(id)) {
           chunkNameByModuleId.set(
