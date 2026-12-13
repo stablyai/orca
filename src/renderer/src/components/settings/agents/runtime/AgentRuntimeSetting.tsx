@@ -6,6 +6,15 @@ import {
 } from '../../../../../../shared/execution-host/project-runtime-preference'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
+import { useState } from 'react'
+import {
+  defaultLeavesWslForGood,
+  defaultRuntimeOffersWsl,
+  wslRuntimeLeaveCopy,
+  wslRuntimeRetiredHint
+} from '../../general/project-runtime/wsl-runtime-retired-choices'
+import { useWslRuntimeRetired } from '../../general/project-runtime/use-wsl-runtime-retired'
+import { RuntimeChangeConfirm } from '../../general/project-runtime/RuntimeChangeConfirm'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -40,11 +49,15 @@ export function AgentRuntimeSetting({
   wslCapabilitiesLoading = false
 }: AgentRuntimeSettingProps): React.JSX.Element | null {
   const t = useTranslate()
+  const retired = useWslRuntimeRetired()
+  const [confirmingLeave, setConfirmingLeave] = useState(false)
   if (!wslSupportedPlatform) {
     return null
   }
 
   const runtimeDefault = normalizeGlobalWindowsRuntimeDefault(settings.localWindowsRuntimeDefault)
+  // Why: WSL runtimes are retired for new choices; a saved WSL default keeps showing.
+  const offersWsl = defaultRuntimeOffersWsl(runtimeDefault, retired)
   const nextWslDistro = getNextWslDistro(runtimeDefault, wslDistros)
   const distroOptions = getVisibleDistroOptions(runtimeDefault, wslDistros)
   const updateAgentRuntime = (updates: Partial<GlobalSettings>): void => {
@@ -52,6 +65,10 @@ export function AgentRuntimeSetting({
   }
   const handleRuntimeChange = (value: AgentRuntimeSegment): void => {
     if (value === 'windows-host') {
+      if (defaultLeavesWslForGood(runtimeDefault, value, retired)) {
+        setConfirmingLeave(true)
+        return
+      }
       updateAgentRuntime({ localWindowsRuntimeDefault: { kind: 'windows-host' } })
       return
     }
@@ -63,73 +80,94 @@ export function AgentRuntimeSetting({
   }
 
   return (
-    <SettingsRow
-      label={t('auto.components.settings.AgentRuntimeSetting.label', 'Agent runtime')}
-      alignTop
-      description={getDescription(runtimeDefault, wslAvailable, wslCapabilitiesLoading, t)}
-      control={
-        <div className="flex w-52 flex-col items-stretch gap-2">
-          <SettingsSegmentedControl<AgentRuntimeSegment>
-            ariaLabel={t('auto.components.settings.AgentRuntimeSetting.label', 'Agent runtime')}
-            value={runtimeDefault.kind}
-            onChange={handleRuntimeChange}
-            equalWidth
-            options={[
-              {
-                value: 'windows-host',
-                label: getHostRuntimeLabel(t)
-              },
-              {
-                value: 'wsl',
-                label: t('auto.components.settings.AgentRuntimeSetting.wsl', 'WSL'),
-                disabled: wslCapabilitiesLoading || !wslAvailable || !nextWslDistro
-              }
-            ]}
-          />
-          {runtimeDefault.kind === 'wsl' ? (
-            <Select
-              value={runtimeDefault.distro ?? NO_DISTRO_VALUE}
-              onValueChange={(distro) => {
-                if (distro !== NO_DISTRO_VALUE) {
-                  updateAgentRuntime({
-                    localWindowsRuntimeDefault: { kind: 'wsl', distro }
-                  })
+    <>
+      <SettingsRow
+        label={t('auto.components.settings.AgentRuntimeSetting.label', 'Agent runtime')}
+        alignTop
+        description={getDescription(
+          runtimeDefault,
+          wslAvailable,
+          wslCapabilitiesLoading,
+          retired,
+          t
+        )}
+        control={
+          <div className="flex w-52 flex-col items-stretch gap-2">
+            <SettingsSegmentedControl<AgentRuntimeSegment>
+              ariaLabel={t('auto.components.settings.AgentRuntimeSetting.label', 'Agent runtime')}
+              value={runtimeDefault.kind}
+              onChange={handleRuntimeChange}
+              equalWidth
+              options={[
+                {
+                  value: 'windows-host' as const,
+                  label: getHostRuntimeLabel(t)
+                },
+                {
+                  value: 'wsl' as const,
+                  label: t('auto.components.settings.AgentRuntimeSetting.wsl', 'WSL'),
+                  disabled: wslCapabilitiesLoading || !wslAvailable || !nextWslDistro
                 }
-              }}
-              disabled={wslCapabilitiesLoading || !wslAvailable}
-            >
-              <SelectTrigger size="sm" className="w-full min-w-52">
-                <SelectValue
-                  placeholder={
-                    wslCapabilitiesLoading
-                      ? t('auto.components.settings.AgentRuntimeSetting.loadingWsl', 'Loading WSL')
-                      : t(
-                          'auto.components.settings.AgentRuntimeSetting.selectDistro',
-                          'Select distro'
-                        )
+              ].filter((option) => option.value !== 'wsl' || offersWsl)}
+            />
+            {runtimeDefault.kind === 'wsl' ? (
+              <Select
+                value={runtimeDefault.distro ?? NO_DISTRO_VALUE}
+                onValueChange={(distro) => {
+                  if (distro !== NO_DISTRO_VALUE) {
+                    updateAgentRuntime({
+                      localWindowsRuntimeDefault: { kind: 'wsl', distro }
+                    })
                   }
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {!runtimeDefault.distro ? (
-                  <SelectItem value={NO_DISTRO_VALUE}>
-                    {t(
-                      'auto.components.settings.AgentRuntimeSetting.selectDistro',
-                      'Select distro'
-                    )}
-                  </SelectItem>
-                ) : null}
-                {distroOptions.map((distro) => (
-                  <SelectItem key={distro} value={distro}>
-                    {distro}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null}
-        </div>
-      }
-    />
+                }}
+                disabled={wslCapabilitiesLoading || !wslAvailable}
+              >
+                <SelectTrigger size="sm" className="w-full min-w-52">
+                  <SelectValue
+                    placeholder={
+                      wslCapabilitiesLoading
+                        ? t(
+                            'auto.components.settings.AgentRuntimeSetting.loadingWsl',
+                            'Loading WSL'
+                          )
+                        : t(
+                            'auto.components.settings.AgentRuntimeSetting.selectDistro',
+                            'Select distro'
+                          )
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {!runtimeDefault.distro ? (
+                    <SelectItem value={NO_DISTRO_VALUE}>
+                      {t(
+                        'auto.components.settings.AgentRuntimeSetting.selectDistro',
+                        'Select distro'
+                      )}
+                    </SelectItem>
+                  ) : null}
+                  {distroOptions.map((distro) => (
+                    <SelectItem key={distro} value={distro}>
+                      {distro}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : null}
+          </div>
+        }
+      />
+      {confirmingLeave ? (
+        <RuntimeChangeConfirm
+          message={wslRuntimeLeaveCopy('default', t)}
+          onApply={() => {
+            setConfirmingLeave(false)
+            updateAgentRuntime({ localWindowsRuntimeDefault: { kind: 'windows-host' } })
+          }}
+          onCancel={() => setConfirmingLeave(false)}
+        />
+      ) : null}
+    </>
   )
 }
 
@@ -162,13 +200,15 @@ function getDescription(
   runtimeDefault: GlobalWindowsRuntimeDefault,
   wslAvailable: boolean,
   wslCapabilitiesLoading: boolean,
+  retired: boolean,
   t: Translate = translate
 ): string {
   if (runtimeDefault.kind === 'windows-host') {
-    return t(
+    const windows = t(
       'auto.components.settings.AgentRuntimeSetting.windowsDescription',
       'Detect and launch agents on Windows for projects that do not override their runtime.'
     )
+    return retired ? `${windows} ${wslRuntimeRetiredHint(t)}` : windows
   }
   if (!wslAvailable && !wslCapabilitiesLoading) {
     return t(

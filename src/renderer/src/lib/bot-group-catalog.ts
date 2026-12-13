@@ -35,11 +35,12 @@ function showRoomTab(workspace: string, tabId: string): void {
   state.setActiveTabType('agent-session', workspace)
 }
 
-/** Opens the group's home and focuses its room tab there, adding the tab the first time. */
-export async function openBotGroup(group: BotGroup): Promise<void> {
+/** Opens the group's home and focuses one room's tab there, the original room's unless a thread is
+ *  named, adding the tab the first time. */
+export async function openBotGroup(group: BotGroup, threadId?: string): Promise<void> {
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
-  await openBotGroupRoom(group, group.id, group.name)
+  await openBotGroupRoom(group, threadId ?? group.id, botGroupRoomLabel(group, threadId))
 }
 
 /** A new thread in the group, opened in its own room tab beside the others. */

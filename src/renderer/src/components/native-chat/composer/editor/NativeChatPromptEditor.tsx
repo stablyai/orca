@@ -10,7 +10,7 @@ import { subscribeToNativeChatComposerDraft } from '../../drafts/native-chat-com
 
 import { TextSelection } from '@tiptap/pm/state'
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { EditorContent } from '@tiptap/react'
 import {
   isNativeChatComposerEditorDisposed,

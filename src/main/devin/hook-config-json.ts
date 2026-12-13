@@ -1,21 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  readCrashNulFilledHookConfigBackup,
+  toHookConfigSource
+} from '../agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 
 /** Devin documents config.json as JSONC; stock JSON.parse rejects comments. */
 export function readDevinHooksConfig(configPath: string): HooksConfig | null {
-  if (!existsSync(configPath)) {
-    return {}
-  }
-
-  try {
-    const text = readFileSync(configPath, 'utf-8')
-    return parseDevinHooksConfigText(text, 'Devin config.json')
-  } catch {
-    return null
-  }
+  return readDevinHooksSource(configPath)?.config ?? null
 }
 
 export function readDevinHooksSource(
@@ -31,8 +26,11 @@ export function readDevinHooksSource(
   } catch {
     return null
   }
-  const config = parseDevinHooksConfigText(text, 'Devin config.json')
-  return config === null ? null : { text, config }
+  return (
+    readCrashNulFilledHookConfigBackup(configPath, text, (backupText) =>
+      parseDevinHooksConfigText(backupText, 'Devin config.json.bak')
+    ) ?? toHookConfigSource(text, parseDevinHooksConfigText(text, 'Devin config.json'))
+  )
 }
 
 /** Edit JSONC in place to preserve user comments, key order, and formatting. */

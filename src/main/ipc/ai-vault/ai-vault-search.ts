@@ -150,10 +150,14 @@ async function searchByExecutionHostScope(
 }
 
 async function searchLocalSessions(request: AiVaultSearchRequest): Promise<AiVaultSearchResponse> {
-  return searchWithStructuredOwners(searchSessionService(request, 'ipc'), {
-    ensureHost: handlerOptions.ensureStructuredSessionOwnership,
-    opensChat: OPENS_EVERY_STRUCTURED_CHAT
-  })
+  return searchWithStructuredOwners(
+    (chatNamed) => searchSessionService(request, 'ipc', undefined, { chatNamed }),
+    {
+      query: request.titles === false ? undefined : request.query,
+      ensureHost: handlerOptions.ensureStructuredSessionOwnership,
+      opensChat: OPENS_EVERY_STRUCTURED_CHAT
+    }
+  )
 }
 
 /** One leg per list-visible host; broken enumeration loses only its own host class. */

@@ -9,7 +9,8 @@ import { clearJavaSiblingDirCache } from './package-sibling-resolver'
 import {
   findCppLocalSymbolCandidates,
   findJavaLocalSymbolImport,
-  findPythonAbsoluteSymbolImport
+  findPythonAbsoluteSymbolImport,
+  stripPythonTripleQuotedStrings
 } from './polyglot-import-resolvers'
 import {
   clearDefinitionResolutionCache,
@@ -17,6 +18,7 @@ import {
   type DefinitionSearchHost
 } from './symbol-definition-resolver'
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
+import { findAllDefinitionsInText } from './tree-sitter-document-queries'
 
 describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgrep)', () => {
   beforeEach(() => {
@@ -397,14 +399,17 @@ describe('Co-worker review regression invariants', () => {
 
     // Python docstring `from wrong import charge` is ignored; `pkg/__init__.py` precedes submodule; `import app.billing` binds `app`.
     const pyDoc = findPythonAbsoluteSymbolImport(
-      `"""\nfrom wrong import charge\n"""\nfrom pkg import thing\n`,
+      stripPythonTripleQuotedStrings(`"""\nfrom wrong import charge\n"""\nfrom pkg import thing\n`),
       'thing'
     )
     expect(pyDoc?.candidates.indexOf('pkg/__init__.py')).toBeLessThan(
       pyDoc?.candidates.indexOf('pkg/thing.py') ?? -1
     )
     expect(
-      findPythonAbsoluteSymbolImport(`"""\nfrom wrong import charge\n"""\n`, 'charge')
+      findPythonAbsoluteSymbolImport(
+        stripPythonTripleQuotedStrings(`"""\nfrom wrong import charge\n"""\n`),
+        'charge'
+      )
     ).toBeNull()
     const pyDotted = findPythonAbsoluteSymbolImport(`import app.billing\n`, 'app')
     expect(pyDotted?.candidates).toContain('app/__init__.py')
@@ -469,5 +474,36 @@ describe('Co-worker review regression invariants', () => {
       jHost
     )
     expect(unnamedRejected).toEqual([])
+  })
+
+  it('classifies decorated Python class methods as method, not function', async () => {
+    const pySrc = [
+      '@cache',
+      'def top_helper():',
+      '    return 1',
+      '',
+      '@dataclass',
+      'class Service:',
+      '    @property',
+      '    def status(self):',
+      '        @wrap',
+      '        def inner_helper():',
+      '            return 2',
+      '        return inner_helper()',
+      '',
+      '    @trace',
+      '    @classmethod',
+      '    async def fetch(cls):',
+      '        return cls()',
+      ''
+    ].join('\n')
+
+    const symbols = await findAllDefinitionsInText('python', pySrc)
+    const kinds = new Map(symbols.map((s) => [s.name, s.kind]))
+    expect(kinds.get('Service')).toBe('class')
+    expect(kinds.get('status')).toBe('method')
+    expect(kinds.get('fetch')).toBe('method')
+    expect(kinds.get('top_helper')).toBe('function')
+    expect(kinds.get('inner_helper')).toBe('function')
   })
 })
