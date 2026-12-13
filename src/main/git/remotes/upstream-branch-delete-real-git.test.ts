@@ -1,0 +1,82 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { gitDeleteUpstreamBranch } from './upstream-branch-delete'
+
+describe('gitDeleteUpstreamBranch (real Git)', () => {
+  const tempPaths: string[] = []
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    for (const path of tempPaths.splice(0)) {
+      rmSync(path, { recursive: true, force: true })
+    }
+  })
+
+  function createRepoWithOrigin() {
+    const root = mkdtempSync(join(tmpdir(), 'orca-upstream-branch-delete-'))
+    tempPaths.push(root)
+    const repoPath = join(root, 'repo')
+    const originPath = join(root, 'origin.git')
+    const noGlobalConfig = join(root, 'no-global-gitconfig')
+    vi.stubEnv('GIT_CONFIG_GLOBAL', noGlobalConfig)
+    vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+    const env = { ...process.env, HOME: root }
+    const gitIn = (cwd: string, ...args: string[]): string =>
+      execFileSync('git', args, { cwd, encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const git = (...args: string[]): string => gitIn(repoPath, ...args)
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', originPath], { env })
+    execFileSync('git', ['init', '-q', '-b', 'main', repoPath], { env })
+    git('config', 'user.name', 'Orca Test')
+    git('config', 'user.email', 'orca@example.test')
+    git('config', 'commit.gpgSign', 'false')
+    git('commit', '-q', '--allow-empty', '-m', 'init')
+    git('remote', 'add', 'origin', originPath)
+    git('push', '-q', '-u', 'origin', 'main')
+    const originHeads = (): string => gitIn(originPath, 'for-each-ref', '--format=%(refname)')
+    return { repoPath, git, originHeads }
+  }
+
+  it('deletes the merged branch upstream and reports a second delete as already done', async () => {
+    const { repoPath, git, originHeads } = createRepoWithOrigin()
+    git('switch', '-q', '-c', 'feature')
+    git('commit', '-q', '--allow-empty', '-m', 'feature')
+    git('push', '-q', '-u', 'origin', 'feature')
+
+    await expect(
+      gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature', baseBranch: 'main' })
+    ).resolves.toEqual({ status: 'deleted', remoteName: 'origin', branchName: 'feature' })
+    expect(originHeads()).toBe('refs/heads/main\n')
+
+    git('update-ref', 'refs/remotes/origin/feature', 'HEAD')
+    await expect(gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature' })).resolves.toEqual({
+      status: 'already-deleted',
+      remoteName: 'origin',
+      branchName: 'feature'
+    })
+  })
+
+  it('never deletes the base branch a legacy branch still tracks', async () => {
+    const { repoPath, git, originHeads } = createRepoWithOrigin()
+    git('switch', '-q', '-c', 'feature', '--track', 'origin/main')
+
+    await expect(
+      gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature', baseBranch: 'main' })
+    ).rejects.toThrow('base branch')
+    expect(originHeads()).toBe('refs/heads/main\n')
+  })
+
+  it('refuses when the checked-out branch is not the one the caller saw', async () => {
+    const { repoPath, git, originHeads } = createRepoWithOrigin()
+    git('switch', '-q', '-c', 'feature')
+    git('push', '-q', '-u', 'origin', 'feature')
+    git('switch', '-q', 'main')
+
+    await expect(gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature' })).rejects.toThrow(
+      'checked-out branch changed'
+    )
+    expect(originHeads()).toBe('refs/heads/feature\nrefs/heads/main\n')
+  })
+})

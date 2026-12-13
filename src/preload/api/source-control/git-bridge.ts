@@ -24,6 +24,10 @@ import type {
 import type { ConflictResolution } from '../../../shared/source-control/listing/source-control-entry-actions'
 import type { GitPushTarget } from '../../../shared/worktree/types'
 import type { GitUpstreamDivergedProbeMode } from '../../../shared/git/remotes/git-upstream-status'
+import type {
+  GitDeleteUpstreamBranchRequest,
+  GitDeleteUpstreamBranchResult
+} from '../../../shared/git/remotes/git-upstream-branch-delete'
 import type { WorktreeAtRiskLocalFiles } from '../../../shared/worktree/removal/at-risk-local-files'
 import type { GitStageWorktreeScope } from '../../../shared/git/paths/git-stage-worktree-scope'
 import type {
@@ -136,6 +140,9 @@ export const gitApi = {
     connectionId?: string
     pushTarget?: unknown
   }): Promise<void> => ipcRenderer.invoke('git:push', args),
+  deleteUpstreamBranch: (
+    args: { worktreePath: string; connectionId?: string } & GitDeleteUpstreamBranchRequest
+  ): Promise<GitDeleteUpstreamBranchResult> => ipcRenderer.invoke('git:deleteUpstreamBranch', args),
   pull: (args: {
     worktreePath: string
     worktreeId?: string

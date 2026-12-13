@@ -18,6 +18,10 @@ import type {
 } from '../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
 import type { GitCommitOutcome } from '../../../shared/host-copy/host-copy'
+import type {
+  GitDeleteUpstreamBranchRequest,
+  GitDeleteUpstreamBranchResult
+} from '../../../shared/git/remotes/git-upstream-branch-delete'
 import type { GitStageWorktreeScope } from '../../../shared/git/paths/git-stage-worktree-scope'
 import type { ConflictResolution } from '../../../shared/source-control/listing/source-control-entry-actions'
 import type { HostedReviewProvider } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
@@ -59,6 +63,9 @@ export type GitOperationApi = {
     connectionId?: string
     pushTarget?: GitPushTarget
   }) => Promise<void>
+  deleteUpstreamBranch: (
+    args: { worktreePath: string; connectionId?: string } & GitDeleteUpstreamBranchRequest
+  ) => Promise<GitDeleteUpstreamBranchResult>
   pull: (args: {
     worktreePath: string
     connectionId?: string

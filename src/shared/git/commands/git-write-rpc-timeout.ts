@@ -6,7 +6,8 @@ export const GIT_NETWORK_RPC_METHODS: ReadonlySet<string> = new Set([
   'git.fetch',
   'git.pull',
   'git.fastForward',
-  'git.push'
+  'git.push',
+  'git.deleteUpstreamBranch'
 ])
 
 export const GIT_WRITE_RPC_METHODS: ReadonlySet<string> = new Set([

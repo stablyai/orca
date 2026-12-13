@@ -78,6 +78,7 @@ const FILESYSTEM_GIT_REMOTE_CHANNELS = [
   'git:fetch',
   'git:syncFork',
   'git:push',
+  'git:deleteUpstreamBranch',
   'git:pull',
   'git:fastForward',
   'git:rebaseFromBase'

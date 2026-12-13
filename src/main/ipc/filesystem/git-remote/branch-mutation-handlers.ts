@@ -2,6 +2,11 @@ import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import { gitFastForward, gitPull, gitPush } from '../../../git/remotes/remote'
+import { gitDeleteUpstreamBranch } from '../../../git/remotes/upstream-branch-delete'
+import type {
+  GitDeleteUpstreamBranchRequest,
+  GitDeleteUpstreamBranchResult
+} from '../../../../shared/git/remotes/git-upstream-branch-delete'
 import { gitPullRebaseFromBase } from '../../../git/remotes/remote-rebase'
 import type {
   GitPullResult,
@@ -67,6 +72,27 @@ export function registerGitRemoteBranchMutationHandlers(
         ...gitOptions,
         admissionTier: 'interactive'
       })
+    }
+  )
+
+  ipc.handle(
+    'git:deleteUpstreamBranch',
+    async (
+      _event,
+      args: { worktreePath: string; connectionId?: string } & GitDeleteUpstreamBranchRequest
+    ): Promise<GitDeleteUpstreamBranchResult> => {
+      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
+      const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
+      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
+        store,
+        args.worktreePath,
+        worktreePath
+      )
+      return gitDeleteUpstreamBranch(
+        worktreePath,
+        { localBranch: args.localBranch, baseBranch: args.baseBranch },
+        { ...gitOptions, admissionTier: 'interactive' }
+      )
     }
   )
 
