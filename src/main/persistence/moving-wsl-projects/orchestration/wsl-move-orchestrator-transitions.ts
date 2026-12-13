@@ -12,6 +12,7 @@ import type {
 import { parkedMayStart, withNewBuildRetrySpent } from './wsl-move-orchestrator-park'
 import {
   failedAttempt,
+  wslMoveMovingFrom,
   WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS,
   WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
   WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS
@@ -152,7 +153,7 @@ function outcomeRecord(
   const { now, appVersion } = context
   switch (outcome.next) {
     case 'start':
-      return withWslMoveOrchestratorState(record, { kind: 'moving' }, now)
+      return withWslMoveOrchestratorState(record, wslMoveMovingFrom(record.state), now)
     case 'stay':
       // Another run of this process owns the move; this one must not stay marked running.
       return record.state.kind === 'moving'

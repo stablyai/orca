@@ -89,10 +89,15 @@ describe("Stage 2's own moves", () => {
     expect(ports.start).toHaveBeenCalledTimes(1)
   })
 
-  it('wait for a wake, not a timer, for a distro that last found nothing to move', async () => {
-    restartAs('1.0.0', record({ state: { kind: 'idle' } }))
-    await orchestrator.trigger('Ubuntu', 'connect')
+  it('move the new projects of a distro moved before once the user steps away', async () => {
+    restartAs('1.0.0', record({ state: { kind: 'done', migrationId: 'm0' } }))
+    await orchestrator.trigger('Ubuntu', 'project-opened')
+    expect(ports.preview).not.toHaveBeenCalled()
     away = true
+    await ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
+    expect(ports.start).toHaveBeenCalledTimes(1)
+    // Done again: nothing waits for the user any more, so no re-check stays armed.
+    vi.mocked(ports.preview).mockClear()
     await ports.advance(DAY)
     expect(ports.preview).not.toHaveBeenCalled()
   })

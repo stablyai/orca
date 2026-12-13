@@ -37,6 +37,24 @@ export const WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT =
 const UNCOUNTED_FAILURES = new Set(['wsl_move_window_unavailable', 'wsl_move_already_in_flight'])
 
 type Backoff = Extract<WslMoveOrchestratorState, { kind: 'backoff' }>
+type Moving = Extract<WslMoveOrchestratorState, { kind: 'moving' }>
+
+/** The move starting from `state`, keeping its failure counts for a failure to start. */
+export function wslMoveMovingFrom(state: WslMoveOrchestratorState): Moving {
+  const waits = state.kind === 'backoff' || state.kind === 'done' ? state.waits : undefined
+  const retries = state.kind === 'backoff' ? state.retries : undefined
+  return {
+    kind: 'moving',
+    ...(waits === undefined ? {} : { waits }),
+    ...(retries === undefined ? {} : { retries })
+  }
+}
+
+/** Uncounted waits so far, read through a move that was starting. */
+function waitsOf(state: WslMoveOrchestratorState): number {
+  const counted = state.kind === 'backoff' || state.kind === 'done' || state.kind === 'moving'
+  return (counted ? state.waits : undefined) ?? 0
+}
 
 /** Waiting costs no attempt, but it is re-checked and capped, so a stuck move cannot hide. */
 function uncountedWait(
@@ -45,10 +63,7 @@ function uncountedWait(
   now: number
 ): WslMoveOrchestratorRecord {
   const { state } = record
-  const waits =
-    ((state.kind === 'backoff' || state.kind === 'done') && state.waits !== undefined
-      ? state.waits
-      : 0) + 1
+  const waits = waitsOf(state) + 1
   if (waits >= WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT) {
     return withWslMoveOrchestratorState(record, { kind: 'parked', reason: 'stuck' }, now)
   }
@@ -88,7 +103,7 @@ export function failedAttempt(
     )
   }
   if (!paused) {
-    const retries = state.kind === 'backoff' ? (state.retries ?? 0) : 0
+    const retries = (state.kind === 'backoff' || state.kind === 'moving' ? state.retries : 0) ?? 0
     const delay =
       WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS[
         Math.min(retries, WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS.length - 1)

@@ -14,7 +14,7 @@ export class WslMoveOrchestratorTimers {
 
   constructor(
     private readonly ports: Pick<WslMoveOrchestratorPorts, 'now' | 'schedule' | 'track'>,
-    private readonly fire: (distro: string) => void
+    private readonly fire: (distro: string) => Promise<void> | void
   ) {
     this.away = new WslMoveOrchestratorAwayWaits(ports, fire)
   }
@@ -28,7 +28,7 @@ export class WslMoveOrchestratorTimers {
         key,
         this.ports.schedule(delay, () => {
           this.timers.delete(key)
-          this.fire(record.distro)
+          void this.fire(record.distro)
         })
       )
     }

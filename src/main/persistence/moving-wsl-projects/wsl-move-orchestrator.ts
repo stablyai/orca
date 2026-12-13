@@ -25,7 +25,7 @@ import {
 } from './orchestration/wsl-move-orchestrator-record-compare'
 import { turnOnDroppedWslMoveRetake } from './orchestration/wsl-move-orchestrator-retake'
 import { WslMoveOrchestratorTimers } from './orchestration/wsl-move-orchestrator-timers'
-import { trackWslMoveCommit } from './orchestration/wsl-move-orchestrator-notice'
+import { trackWslMoveCommit, trackWslMoveSeen } from './orchestration/wsl-move-orchestrator-notice'
 import {
   applyWslMoveHostAddedByUser,
   applyWslMoveReleasedByUser,
@@ -58,10 +58,7 @@ export class WslMoveOrchestrator {
 
   constructor(private readonly ports: WslMoveOrchestratorPorts) {
     this.sidecar = new WslMoveOrchestratorSidecar(ports)
-    this.timers = new WslMoveOrchestratorTimers(
-      ports,
-      (distro) => void this.trigger(distro, 'timer')
-    )
+    this.timers = new WslMoveOrchestratorTimers(ports, (distro) => this.trigger(distro, 'timer'))
     this.adopt()
     this.holdListedDistros()
     void this.prune().catch((error: unknown) =>
@@ -253,7 +250,10 @@ export class WslMoveOrchestrator {
     const key = wslMoveJournalKey(distro)
     const current = this.recordFor(key, distro)
     // A choice that only records lands mid-step too: every step re-reads, so the user's wins.
-    if (this.busy.has(key) && action === 'retry') {
+    // A notice seen for a distro with no record (pruned since) has nothing to clear.
+    const ignored =
+      action === 'retry' ? this.busy.has(key) : action === 'notice-seen' && !this.records.has(key)
+    if (ignored) {
       return { record: current }
     }
     if (action === 'retry' && current.state.kind === 'distro-replaced') {
@@ -261,7 +261,8 @@ export class WslMoveOrchestrator {
     }
     const act = (record: WslMoveOrchestratorRecord) =>
       applyWslMoveUserAction(record, action, this.ports.now(), this.ports.appVersion, keys)
-    this.commit(key, 'user', act(current), undefined, act)
+    const next = this.commit(key, 'user', act(current), undefined, act)
+    trackWslMoveSeen(this.ports, action, current, next)
     if (action === 'retry') {
       // The reply carries the new state; the move itself reports through status events.
       void this.trigger(distro, 'user')

@@ -77,15 +77,21 @@ export function showWslAutoMoveNotices(records: Iterable<WslMoveOrchestratorReco
         label: translate('wslMove.orchestrator.autoMovedNoticeOk', 'OK'),
         onClick: () => seen(distro)
       },
-      onDismiss: () => seen(distro)
+      // Only the user's dismissal: one this window makes (main cleared it) has nothing to report.
+      onDismiss: () => {
+        if (shown.has(id)) {
+          seen(distro)
+        }
+      }
     })
   }
   for (const id of shown) {
     if (!current.has(id)) {
+      // Forgotten first, so its onDismiss knows the user did not dismiss it.
+      shown.delete(id)
       toast.dismiss(id)
     }
   }
-  shown.clear()
   for (const id of current) {
     shown.add(id)
   }

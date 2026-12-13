@@ -107,7 +107,14 @@ async function settle<T extends WslMovePreview | WslMoveResult>(
  * `away`: Orca's own move was due but the user is at the computer (why); nothing was touched or
  * spent, and the caller checks again later.
  */
-export type WslMoveOrchestratorStepEnd = { away: Exclude<WslMovePresence, 'away'> } | undefined
+/**
+ * Why Orca's own step stopped short, to check again soon: the user was at the computer (`away`
+ * names how present), or its re-check could not tell whether the distro runs (`unverified`).
+ */
+export type WslMoveOrchestratorStepEnd =
+  | { away: Exclude<WslMovePresence, 'away'> }
+  | { unverified: true }
+  | undefined
 
 export async function runWslMoveOrchestratorStep(
   context: WslMoveOrchestratorStepContext,
@@ -236,7 +243,11 @@ export async function runWslMoveOrchestratorStep(
       .prepareHost(distro, () => !changedUnder(seen))
       .catch((): WslMoveHostReadiness => 'unverifiable')
     if (readiness !== 'ready' || changedUnder(record)) {
-      return
+      // Back at the computer during the read, or no answer yet: either way, the re-check stays.
+      const back = own ? userPresent(ports) : undefined
+      return (
+        back ?? (awayRecheck && readiness === 'unverifiable' ? { unverified: true } : undefined)
+      )
     }
   }
   const preview = await settle(() => ports.preview(distro, trigger === 'user'))

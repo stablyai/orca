@@ -21,7 +21,7 @@ import {
   WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS,
   withWslMoveOrchestratorState
 } from './wsl-move-orchestrator-transitions'
-import { wslMoveNeedsAttention } from './wsl-move-orchestrator-notice'
+import { withoutWslMoveNeedsAttention, wslMoveNeedsAttention } from './wsl-move-orchestrator-notice'
 import {
   wslMoveOrchestratorAnsweredState,
   wslMoveOrchestratorAnswerOf
@@ -145,9 +145,11 @@ export function applyWslMoveNewHostReleased(
  * kept as Don't ask again. Every other state, and a pending host Remove, is left as it is.
  */
 export function applyWslMoveMenuMove(
-  record: WslMoveOrchestratorRecord,
+  moved: WslMoveOrchestratorRecord,
   now: number
 ): WslMoveOrchestratorRecord {
+  // The user moved the distro's projects themselves: what Orca's own moves could not do is moot.
+  const record = withoutWslMoveNeedsAttention(moved)
   const { state } = record
   const choice =
     state.kind === 'parked' &&

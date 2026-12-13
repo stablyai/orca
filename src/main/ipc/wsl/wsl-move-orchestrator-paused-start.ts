@@ -6,6 +6,9 @@ import type { WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-typ
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import type { WslMoveStartResult } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 
+/** The failure a run that threw after its pause reads as: a failed attempt like any other. */
+const THREW = 'threw-after-pause'
+
 /** The pause's own refusals before it slept anything (its gate, or panes that changed). */
 function sleptAny(result: WslMoveResult): boolean {
   return !(
@@ -20,12 +23,23 @@ export async function runWslMoveNotingPause<D extends Pick<WslMoveDriverDeps, 'p
   run: (deps: D) => Promise<WslMoveResult>
 ): Promise<WslMoveStartResult> {
   let paused = false
-  const result = await run({
-    ...deps,
-    progress: (event) => {
-      paused ||= event.step === 'pausing-terminals'
-      deps.progress(event)
+  let result: WslMoveResult
+  try {
+    result = await run({
+      ...deps,
+      progress: (event) => {
+        // Noted before the window hears of it, so a throw from there on still counts.
+        paused ||= event.step === 'pausing-terminals'
+        deps.progress(event)
+      }
+    })
+  } catch (error) {
+    if (!paused) {
+      throw error
     }
-  })
+    // The run's own telemetry has the throw; what counts here is that it came after the pause.
+    console.warn("[wsl-move] Orca's move failed after pausing terminals:", error)
+    return { outcome: 'refused', code: 'wsl_move_pause_failed', detail: THREW, paused: true }
+  }
   return paused && sleptAny(result) ? { ...result, paused: true } : result
 }

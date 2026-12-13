@@ -39,6 +39,21 @@ function namesDistro(value: unknown): boolean {
   return typeof distro === 'string' && distro.length > 0
 }
 
+/** Built inside the lazy schemas that use it. */
+const parkReason = () =>
+  z.enum([
+    'export-incomplete',
+    'manifest-too-large',
+    'host-update-required',
+    'attempts-exhausted',
+    'not-now',
+    'declined',
+    'removal-pending',
+    'stuck',
+    'finish-pending',
+    'path-conflict'
+  ])
+
 const stateSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('idle') }),
@@ -48,7 +63,11 @@ const stateSchema = lazyZodSchema(() =>
       blockers: z.array(blockerSchema),
       rechecks: z.number().int().nonnegative().default(0)
     }),
-    z.object({ kind: z.literal('moving') }),
+    z.object({
+      kind: z.literal('moving'),
+      waits: z.number().int().nonnegative().optional().catch(undefined),
+      retries: z.number().int().nonnegative().optional().catch(undefined)
+    }),
     z.object({ kind: z.literal('waiting-for-host'), migrationId: z.string() }),
     z.object({
       kind: z.literal('backoff'),
@@ -59,18 +78,7 @@ const stateSchema = lazyZodSchema(() =>
     }),
     z.object({
       kind: z.literal('parked'),
-      reason: z.enum([
-        'export-incomplete',
-        'manifest-too-large',
-        'host-update-required',
-        'attempts-exhausted',
-        'not-now',
-        'declined',
-        'removal-pending',
-        'stuck',
-        'finish-pending',
-        'path-conflict'
-      ]),
+      reason: parkReason(),
       until: z.number().optional(),
       cause: z.enum(['released-here', 'removed', 'not-asked']).optional(),
       stateLost: z.literal(true).optional(),
@@ -132,7 +140,7 @@ const recordSchema = lazyZodSchema(() =>
         }),
         z.object({
           kind: z.literal('needs-attention'),
-          reason: z.enum(['attempts-exhausted', 'path-conflict'])
+          reason: parkReason()
         })
       ])
       .optional()

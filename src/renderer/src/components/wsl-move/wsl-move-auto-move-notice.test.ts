@@ -47,12 +47,15 @@ describe('the notice for what Orca moved on its own', () => {
     expect(userAction).toHaveBeenCalledWith({ distro: 'Ubuntu', action: 'notice-seen' })
   })
 
-  it('takes the toast down once main clears the notice', async () => {
+  it('takes the toast down once main clears the notice, reporting nothing', async () => {
     const show = await load()
     show([record('Ubuntu', { kind: 'needs-attention', reason: 'path-conflict' })])
+    // Sonner reports a dismissal this window makes through onDismiss too.
+    toast.dismiss.mockImplementation(() => toast.mock.calls[0][1].onDismiss())
     show([record('Ubuntu', undefined)])
     expect(toast.dismiss).toHaveBeenCalledWith('wsl-move-auto-notice:ubuntu')
     expect(toast).toHaveBeenCalledTimes(1)
+    expect(userAction).not.toHaveBeenCalled()
   })
 
   it('shows nothing for a move still waiting to be confirmed', async () => {

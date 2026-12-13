@@ -54,7 +54,8 @@ export type WslMoveOrchestratorState =
   /** "Finishing your move": the move waits on busy terminals, automations or dispatches. */
   /** `rechecks` counts timer re-checks; after the last one, only a user action or wake re-checks. */
   | { kind: 'deferred'; blockers: WslMoveBlocker[]; rechecks: number }
-  | { kind: 'moving' }
+  /** Carries the `waits` and `retries` of the state it started from, so a failure to start counts on. */
+  | { kind: 'moving'; waits?: number; retries?: number }
   /** The move may have reached the host; it resumes when the host answers. */
   | { kind: 'waiting-for-host'; migrationId: string }
   /** `waits`: uncounted checks so far (an earlier move still settling), for their cap. */
@@ -144,7 +145,7 @@ export type WslMoveOrchestratorNotice =
   /** It moved the distro's projects. `pending`: it may have reached the host; shown once committed. */
   | { kind: 'moved'; migrationId: string; pending?: true }
   /** It stopped for good and needs the user. */
-  | { kind: 'needs-attention'; reason: 'attempts-exhausted' | 'path-conflict' }
+  | { kind: 'needs-attention'; reason: WslMoveOrchestratorParkReason }
 
 /** One moved project a replaced distro's host could not re-take. */
 export type WslMoveNewDistroProject = {
