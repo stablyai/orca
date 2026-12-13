@@ -1,13 +1,12 @@
 import { fetchMobileWebBundle } from '../../transport/web-bundle/mobile-web-bundle-fetch'
 import { mobileWebBundleStreamBytes } from '../../transport/web-bundle/mobile-web-bundle-window-reader'
-import { mobileWebBundleManifestRead } from '../../transport/web-bundle/mobile-web-bundle-operations'
+import { fetchMobileWebBundleManifest } from '../../transport/web-bundle/mobile-web-bundle-operations'
 import {
   shellDownloadedAssets,
   type MobileWebBundleManifestRead,
   type MobileWebBundleManifestReply
 } from '../../transport/web-bundle/mobile-web-bundle-reply-schemas'
 import type { MobileWebBundleCompatManifest } from '../../transport/web-bundle/mobile-web-bundle-compat'
-import { runRpcOperation } from '../../transport/rpc/rpc-operation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { GenerationStore, StagedGeneration } from '../generations/generation-store'
 import type { createShellPageDeadline } from './shell-page-deadline'
@@ -68,25 +67,35 @@ const CACHE_WRITE_FAILED: MobileWebShellUpdateFailureCause = {
 }
 
 // Keep the reply before reporting it: the download the report starts reads windows from it instead of asking again.
-export async function readManifest(
-  client: RpcClient | null,
-  flow: number,
-  send: (event: MobileWebShellSessionEvent) => void,
-  keep: (opened: MobileWebBundleManifestReply) => void
-): Promise<void> {
+async function readManifest(context: ShellEffectContext): Promise<void> {
+  const { client, flow, send, downloads } = context
   if (client === null) {
     send({ type: 'download-failed', flow, cause: NO_CONNECTION })
     return
   }
+  const controller = new AbortController()
+  downloads.add(controller)
   let opened: MobileWebBundleManifestReply
   try {
-    opened = await runRpcOperation(client, mobileWebBundleManifestRead, null)
+    opened = await fetchMobileWebBundleManifest(client, controller.signal)
   } catch (error) {
-    send({ type: 'download-failed', flow, cause: updateFailureCauseOf(error) })
+    if (!controller.signal.aborted) {
+      send({ type: 'download-failed', flow, cause: updateFailureCauseOf(error) })
+    }
+    return
+  } finally {
+    downloads.delete(controller)
+  }
+  if (controller.signal.aborted) {
     return
   }
   const manifest = opened.manifest
-  keep(opened)
+  const kept = { flow, opened }
+  context.manifest.current = kept
+  // A superseded read's reply is not kept, so it leaves a pending Reconnect refresh to the read that replaced it.
+  if (context.manifest.current === kept) {
+    clearHostBundleRefresh(context.hostId)
+  }
   send({
     type: 'manifest-read',
     flow,
@@ -244,7 +253,7 @@ export async function runShellEffect(
   effect: MobileWebShellSessionEffect,
   context: ShellEffectContext
 ): Promise<void> {
-  const { store, client, hostId, hostKey, runtime, flow, send } = context
+  const { store, hostId, hostKey, runtime, flow, send } = context
   const held = context.manifest.current
   const opened = held?.flow === flow ? held.opened : undefined
   switch (effect.kind) {
@@ -268,15 +277,7 @@ export async function runShellEffect(
       })
       return
     case 'read-manifest':
-      await readManifest(client, flow, send, (reply) => {
-        const kept = { flow, opened: reply }
-        context.manifest.current = kept
-        // A superseded read's reply is not kept, so it leaves a pending Reconnect refresh to the read that replaced it.
-        if (context.manifest.current === kept) {
-          clearHostBundleRefresh(hostId)
-        }
-      })
-      return
+      return readManifest(context)
     case 'download':
     case 'stage-update':
       // The reply has served its one download; a long-lived page should not keep its asset list.

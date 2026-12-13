@@ -9,11 +9,13 @@ import {
 import {
   MobileWebBundleBrotliRangeReplySchema,
   MobileWebBundleChunkReplySchema,
+  type MobileWebBundleManifestReply,
   MobileWebBundleManifestReplySchema,
   MobileWebBundleRangeReplySchema
 } from './mobile-web-bundle-reply-schemas'
 import { isRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
-import { defineRpcOperation } from '../rpc/rpc-operation'
+import type { RpcClient } from '../rpc/rpc-client-contract'
+import { defineRpcOperation, runRpcOperation } from '../rpc/rpc-operation'
 import { isLogicalClientCutoverError } from '../connection/logical-client-cutover-error'
 import { rpcResultVariant } from '../rpc/rpc-operation-result-reader'
 
@@ -52,6 +54,39 @@ export const mobileWebBundleBrotliRangeRead = defineRpcOperation({
   barrier: 'on-settle',
   read: rpcResultVariant('mobile-web-bundle-brotli-range', MobileWebBundleBrotliRangeReplySchema)
 })
+
+export async function readBundleAcrossCutover<Result>(
+  client: RpcClient,
+  read: () => Promise<Result>,
+  signal?: AbortSignal,
+  stopped?: AbortSignal
+): Promise<Result> {
+  try {
+    return await read()
+  } catch (error) {
+    if (
+      !isLogicalClientCutoverError(error) ||
+      client.getState() !== 'connected' ||
+      signal?.aborted ||
+      stopped?.aborted
+    ) {
+      throw error
+    }
+    return read()
+  }
+}
+
+export function fetchMobileWebBundleManifest(
+  client: RpcClient,
+  signal?: AbortSignal
+): Promise<MobileWebBundleManifestReply> {
+  return readBundleAcrossCutover(
+    client,
+    () =>
+      runRpcOperation(client, mobileWebBundleManifestRead, null, signal ? { signal } : undefined),
+    signal
+  )
+}
 
 /** A code is a bare snake_case token, so only the two positions one can occupy are read. */
 const LEADING_CODE_TOKEN = /^[a-z][a-z0-9_]*/
