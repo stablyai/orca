@@ -85,7 +85,7 @@ async function observeHostAgent(
     : { agent, state: 'unknown' }
 }
 
-/** Resolve chat program without spawn; bare names miss unless relative PATH entries require workspace resolution. */
+/** Resolve chat program, spawning only to tell a namesake apart; bare names miss unless relative PATH entries require workspace resolution. */
 async function observeChatProgram(
   { definition: { agent }, chatProgram, supportsLocation }: StructuredAgentRuntimeMetadata,
   runtime: HealthRuntime,
@@ -99,20 +99,23 @@ async function observeChatProgram(
   try {
     settings = runtime.requireStore().getSettings()
     shellEnv = await resolveHostStructuredAgentLaunchEnvironment(agent, settings, cachedOnly)
-    const { command, env } = await chatProgram.resolve(shellEnv, settings)
+    const launch = await chatProgram.resolve(shellEnv, settings)
+    const { command, env } = launch
     const { delimiter, isAbsolute } = process.platform === 'win32' ? win32 : posix
-    if (isAbsolute(command)) {
+    const found = isAbsolute(command)
+    if (found && !(await chatProgram.isAnotherProgram?.(launch))) {
       return 'available'
     }
     const path = (env.PATH ?? env.Path ?? '').split(delimiter)
     // A literal `~` entry (e.g. macOS /etc/paths.d/dotnet-cli-tools) practically never names a
     // workspace dir: execvp/libuv never expand it.
     if (
-      /[\\/]/.test(command) ||
-      path.some((rawEntry) => {
-        const entry = normalizePathEntry(process.platform, rawEntry.trim())
-        return entry && !isAbsolute(entry) && !/^~(?:[\\/]|$)/.test(entry)
-      })
+      !found &&
+      (/[\\/]/.test(command) ||
+        path.some((rawEntry) => {
+          const entry = normalizePathEntry(process.platform, rawEntry.trim())
+          return entry && !isAbsolute(entry) && !/^~(?:[\\/]|$)/.test(entry)
+        }))
     ) {
       return 'unknown'
     }
@@ -174,7 +177,7 @@ export async function structuredAgentChatProgramInstalled(
   return metadata ? isChatProgramAvailableOnHost(metadata, runtime) : false
 }
 
-/** One-shot check of installed structured chat programs without spawning or starting the shared monitor. */
+/** One-shot check of installed structured chat programs without starting the shared monitor; spawns only to tell a namesake apart. */
 export async function installedStructuredChatAgents(
   runtime: HealthRuntime,
   options?: { onlyAgent?: string; skipAgents?: ReadonlySet<string> }

@@ -109,6 +109,8 @@ export type StructuredAgentLaunchCheck = {
   minimumVersions: AgentCliMinimumVersionPolicy
   /** Arguments before `--version`. */
   versionArgs?: readonly string[]
+  /** A binary that refuses `--version` is another tool by this name; see `AcpLaunchSpec`. */
+  refusedVersionIsAnotherProgram?: true
 }
 
 export type StructuredAgentChatProgram = {
@@ -123,6 +125,10 @@ export type StructuredAgentChatProgram = {
   ) => Promise<boolean>
   /** Whether no release Orca can install runs here, so chats start only on `hostAlternative`. */
   onlyHostAlternative?: () => boolean
+  /** Whether the resolved binary is another tool that shares this program's name; may run it once per file. */
+  isAnotherProgram?: (
+    launch: Awaited<ReturnType<StructuredAgentLaunchCheck['resolveLaunch']>>
+  ) => Promise<boolean>
 }
 
 export type StructuredAgentRuntimeMetadata = StructuredAgentCliConversations & {

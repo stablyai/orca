@@ -1,4 +1,6 @@
+import { homedir } from 'node:os'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { agentCliRefusesVersion } from '../../../agent-launch/preflight/agent-cli-version-probe'
 import { applyStructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { ACP_LAUNCH_SPECS } from '../../../acp/launch/acp-launch-registry'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
@@ -56,6 +58,18 @@ function acpChatProgram(spec: AcpLaunchSpec): StructuredAgentChatProgram {
     ...(managedRuntime ? { installable: () => managedRuntime.pin() !== null } : {}),
     // Hosts without the user's own install can install Orca's copy.
     ...(isManagedAgentCli(agent) ? { installable: () => managedAgentCli(agent).available() } : {}),
+    ...(spec.refusedVersionIsAnotherProgram
+      ? {
+          isAnotherProgram: ({ command, prefixArgs, env }) =>
+            agentCliRefusesVersion({
+              program: command,
+              prefixArgs: [...prefixArgs, ...(spec.versionArgs ?? [])],
+              cwd: homedir(),
+              env
+              // A probe that cannot answer must not hide an installed agent.
+            }).catch(() => false)
+        }
+      : {}),
     ...(spec.hostBackend
       ? {
           hostAlternative: (shellEnv, settings) =>
@@ -109,7 +123,10 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
               return { ...invocation, env }
             },
             minimumVersions,
-            ...(spec.versionArgs ? { versionArgs: spec.versionArgs } : {})
+            ...(spec.versionArgs ? { versionArgs: spec.versionArgs } : {}),
+            ...(spec.refusedVersionIsAnotherProgram
+              ? { refusedVersionIsAnotherProgram: true as const }
+              : {})
           }
         }
       : {}),

@@ -82,7 +82,9 @@ export async function observeStructuredAgentLaunch(
       cwd: await once(),
       env: launch.env
     },
-    check.minimumVersions
+    check.minimumVersions,
+    undefined,
+    check.refusedVersionIsAnotherProgram
   )
 }
 
