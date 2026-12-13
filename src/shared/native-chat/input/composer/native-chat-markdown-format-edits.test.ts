@@ -37,6 +37,7 @@ describe('composer Markdown format edits', () => {
       '****«one\\`****\n**plain**\n****two`»****'
     )
     expect(format('**«one\n\\``a**b`»**', 'bold')).toBe('«one\n\\``a**b`»')
+    expect(format('**«one `a``\n\n**two`»**', 'bold')).toBe('****«one `a``**\n\n****two`»****')
     expect(format('**«one**\nplain\n**two»**', 'bold')).toBe(
       '****«one****\n**plain**\n****two»****'
     )
