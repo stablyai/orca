@@ -17990,7 +17990,8 @@
             "currentProjectLower": "current project",
             "project": "Project",
             "hostScopeAriaLabel": "Session History host: {{value0}}",
-            "host": "Host"
+            "host": "Host",
+            "otherConfiguredHosts": "Other configured hosts"
           },
           "AiVaultSessionDetails": {
             "latestTurns": "Latest turns",

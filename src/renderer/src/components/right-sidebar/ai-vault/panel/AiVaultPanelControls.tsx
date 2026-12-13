@@ -30,6 +30,7 @@ import {
   type AiVaultScope
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostScope } from '../../../../../../shared/execution-host/execution-host'
+import { AiVaultOtherHostsSubmenu } from './AiVaultOtherHostsSubmenu'
 import '../session-list/ai-vault-session-filters'
 import {
   agentLabel,
@@ -163,14 +164,18 @@ export function VaultScopeSwitch({
 export function VaultHostScopeMenu({
   executionHostScope,
   hostOptions,
+  otherHostOptions,
   onExecutionHostScopeChange
 }: {
   executionHostScope: ExecutionHostScope
   hostOptions: readonly AiVaultHostScopeOption[]
+  otherHostOptions?: readonly AiVaultHostScopeOption[]
   onExecutionHostScopeChange: (scope: ExecutionHostScope) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const selectedOption = hostOptions.find((option) => option.id === executionHostScope)
+  const selectedOption =
+    hostOptions.find((option) => option.id === executionHostScope) ??
+    otherHostOptions?.find((option) => option.id === executionHostScope)
   const label = selectedOption
     ? aiVaultHostScopeLabel(selectedOption, t)
     : getTranslatedExecutionHostLabel(executionHostScope, t)
@@ -200,7 +205,7 @@ export function VaultHostScopeMenu({
           <span className="min-w-0 truncate @max-[340px]/ai-vault:hidden">{label}</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={6} className="w-44">
+      <DropdownMenuContent align="end" sideOffset={6} className="min-w-44 max-w-64">
         <DropdownMenuLabel>
           {t('auto.components.right.sidebar.AiVaultPanelControls.host', 'Host')}
         </DropdownMenuLabel>
@@ -210,10 +215,17 @@ export function VaultHostScopeMenu({
         >
           {hostOptions.map((option) => (
             <DropdownMenuRadioItem key={option.id} value={option.id}>
-              {aiVaultHostScopeLabel(option, t)}
+              <span className="min-w-0 truncate">{aiVaultHostScopeLabel(option, t)}</span>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        {otherHostOptions && otherHostOptions.length > 0 ? (
+          <AiVaultOtherHostsSubmenu
+            executionHostScope={executionHostScope}
+            options={otherHostOptions}
+            onExecutionHostScopeChange={onExecutionHostScopeChange}
+          />
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )
