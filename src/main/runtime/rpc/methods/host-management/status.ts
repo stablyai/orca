@@ -1,5 +1,6 @@
+import { isConsentDesktop } from './agent-cli-update'
 import { SHARE_SCOPED } from '../../../../../shared/bots/bot-share-rpc-methods'
-import { defineMethod } from '../../core'
+import { defineMethod, type RpcContext } from '../../core'
 import { hostIncarnationField } from '../../../hosts/runtime-status-fleet'
 import { readHostResources } from '../../../hosts/host-resources'
 import {
@@ -18,6 +19,11 @@ import { warmGitBashAvailabilityWithin } from '../../../../pty/shell-startup/git
 import { sessionTabsHideAllAgentSessions } from '../session-tabs/session-tab-agent-status-projection'
 import { isWorkerFleetOn } from '../../../orchestration/federation/worker-fleet-switch'
 import { readOwnComputerUse } from '../../../hosts/host-computer-use'
+
+export function receiptStatus(context: RpcContext) {
+  const token = isConsentDesktop(context) && context.runtime.agentCliAutoUpdate().loaded?.token()
+  return token ? { agentCliReceiptToken: token } : {}
+}
 
 export const STATUS_METHODS = [
   defineMethod({
@@ -80,6 +86,7 @@ export const STATUS_METHODS = [
       return {
         ...runtime.getStatus(),
         ...hostIncarnationField(),
+        ...receiptStatus(context),
         ...(hostDescriptor ? { hostDescriptor } : {}),
         ...(hostMachine ? { hostMachine } : {}),
         ...(hostResources ? { hostResources } : {}),

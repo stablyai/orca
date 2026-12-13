@@ -66,7 +66,7 @@ export function ExperimentalPane({
   )
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup>
         {showAgentDashboard ? (
           <AgentDashboardExperimentalSetting settings={settings} updateSettings={updateSettings} />

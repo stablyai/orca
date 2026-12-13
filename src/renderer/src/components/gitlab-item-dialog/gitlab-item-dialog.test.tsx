@@ -130,3 +130,18 @@ it('sends only the edited fields after a failed save rereads a teammate change',
     removeLabels: ['ready']
   })
 })
+
+it('names the editable title, description and labels fields', async () => {
+  api.workItemDetails.mockResolvedValueOnce({
+    item: { ...mergeRequest(2), labels: ['bug'] },
+    body: 'Body text',
+    comments: []
+  })
+  render(dialog(mergeRequest(2)))
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+  expect(screen.getByLabelText<HTMLInputElement>('Title', { selector: 'input' }).value).toBe('MR 2')
+  expect(
+    screen.getByLabelText<HTMLTextAreaElement>('Description', { selector: 'textarea' }).value
+  ).toBe('Body text')
+  expect(screen.getByLabelText<HTMLInputElement>('Labels', { selector: 'input' }).value).toBe('bug')
+})

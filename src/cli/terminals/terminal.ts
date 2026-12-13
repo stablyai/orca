@@ -75,7 +75,7 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       // Omit topology from JSON unless requested to keep agent responses small.
       includeVisualLayouts: !json || flags.has('include-visual-layouts')
     })
-    await annotateOmittedHostScope(result.result)
+    await annotateOmittedHostScope(result.result, client.environmentSelector)
     const terminals = seenFromCaller(result.result.terminals, client.isRemote)
     printResult({ ...result, result: { ...result.result, terminals } }, json, formatTerminalList)
   },

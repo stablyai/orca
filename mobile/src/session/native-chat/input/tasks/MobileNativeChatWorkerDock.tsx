@@ -39,8 +39,8 @@ import {
   useNativeChatTextSettings
 } from '../../preferences/native-chat-text-settings'
 import {
+  scaledTranscriptGlyphSize,
   scaledType,
-  TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT
 } from '../../transcript/messages/mobile-native-chat-message-styles'
 
@@ -342,6 +342,7 @@ function MobileNativeChatWorkerDockImpl({
     </BottomDrawer>
   )
   const line = shown.length > 0 ? summary(t, shown) : null
+  const statusSize = scaledTranscriptGlyphSize(fontScale, WORKER_DOCK_STATUS_SIZE)
   return (
     <>
       {line === null ? null : (
@@ -358,7 +359,7 @@ function MobileNativeChatWorkerDockImpl({
               }}
             >
               <View style={styles.dotSlot}>
-                <AgentStateDot state={dotState(shown[0].state)} decorative />
+                <AgentStateDot state={dotState(shown[0].state)} size={statusSize} decorative />
               </View>
               <Text
                 style={[styles.line, scaledType(LINE_SIZE, fontScale, 5)]}
@@ -381,15 +382,21 @@ function MobileNativeChatWorkerDockImpl({
 export const MobileNativeChatWorkerDock = memo(MobileNativeChatWorkerDockImpl)
 
 const LINE_SIZE = 17
+const WORKER_DOCK_STATUS_SIZE = 14
+// Symmetric inset + gap around the status mark so the label stays on the transcript's text column.
+const WORKER_DOCK_EDGE_INSET = (TRANSCRIPT_TEXT_INDENT - WORKER_DOCK_STATUS_SIZE) / 2
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  // The dot centres on the transcript's icon column and the words start on its text column.
   header: {
     minHeight: 44,
-    paddingLeft: 0,
-    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT
+    paddingLeft: WORKER_DOCK_EDGE_INSET,
+    gap: WORKER_DOCK_EDGE_INSET
   },
-  dotSlot: { width: TRANSCRIPT_GLYPH_SLOT, alignItems: 'center' },
+  dotSlot: {
+    minWidth: WORKER_DOCK_STATUS_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
   line: {
     flex: 1,
     minWidth: 0,

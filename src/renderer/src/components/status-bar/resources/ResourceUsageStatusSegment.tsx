@@ -1,5 +1,5 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Activity, Terminal } from 'lucide-react'
+import { Activity, Sparkles, Terminal } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ResourcePtyPanel, type ResourcePtyEndAllConfirmation } from './pty/ResourcePtyPanel'
 import React, { useMemo, useRef, useState } from 'react'
@@ -23,19 +23,15 @@ import {
   renderResourceUsagePopoverHeaderActions,
   renderResourceUsageSummary
 } from './popover/resource-usage-popover-summary'
+import { renderResourceUsagePopoverBody } from './popover/resource-usage-popover-body'
 import {
-  renderResourceUsagePopoverBody,
-  renderResourceUsagePopoverFooter
-} from './popover/resource-usage-popover-body'
+  OrphanTerminalsBanner,
+  ResourceUsageCleanupPanel
+} from './popover/resource-usage-cleanup-panel'
 import { renderResourceUsageKillDialog } from './popover/resource-usage-kill-dialog'
-import { WorkspaceSpaceCompactPanel } from '../workspace-storage/WorkspaceSpaceCompactPanel'
-import { AppSection } from './popover/resource-usage-metrics'
-import { ResourceHostPickerRow } from './popover/resource-usage-host-picker-row'
 import { useResourceFleets } from './fleet/use-resource-fleets'
-import { fleetWorkerHosts, resourceFleetPicks } from './fleet/resource-fleet-picks'
-import { ResourceFleetUsage } from './fleet/ResourceFleetUsage'
-import { coordinatorLabel, localHostLabel } from './fleet/resource-host-options'
-import { ResourceAppLeakHint } from './popover/resource-usage-app-leak-hint'
+import { resourceFleetPicks } from './fleet/resource-fleet-picks'
+import { ResourceUsageHostOverview } from './popover/resource-usage-host-overview'
 import { useResourcePickedHost } from './use-resource-picked-host'
 
 export const ResourceUsageStatusSegment = React.memo(
@@ -89,16 +85,16 @@ export const ResourceUsageStatusSegment = React.memo(
       handleOpenWorkspaceCleanup,
       handleKillSession,
       handleKillOrphans,
+      endingOrphans,
       runKillConfirmed,
       openSpaceResults
     } = controller
     const fleets = useResourceFleets(open)
     const picks = useMemo(() => resourceFleetPicks(fleets), [fleets])
-    const { hostGroup, selectedHostId, chooseHost, isLocal, pick, fleet } = useResourcePickedHost(
-      hostGroups,
-      fleets,
-      picks
-    )
+    const picked = useResourcePickedHost(hostGroups, fleets, picks)
+    const { hostGroup, isLocal } = picked
+    // Terminals with no tab are this computer's daemon's.
+    const localOrphanCount = isLocal ? orphanCount : 0
 
     return (
       <Popover
@@ -167,6 +163,17 @@ export const ResourceUsageStatusSegment = React.memo(
                       </span>
                     )}
                   </TabsTrigger>
+                  <TabsTrigger value="cleanup">
+                    <Sparkles aria-hidden="true" className="size-3" />
+                    {t('resourceManager.cleanup.tab', 'Cleanup')}
+                    {localOrphanCount > 0 ? (
+                      <span className="rounded-full bg-status-warning-background px-1.5 py-0.5 text-[10px] leading-none font-semibold text-status-warning-text tabular-nums">
+                        {localOrphanCount}
+                      </span>
+                    ) : spaceScanReady ? (
+                      <span className="size-1.5 rounded-full bg-theme-accent" aria-hidden />
+                    ) : null}
+                  </TabsTrigger>
                 </TabsList>
                 <div className="min-w-0 flex-1" />
                 <div className="flex items-center">
@@ -174,7 +181,8 @@ export const ResourceUsageStatusSegment = React.memo(
                     {
                       daemonActions,
                       stale:
-                        controller.selectedTab === 'resources' &&
+                        (controller.selectedTab === 'resources' ||
+                          controller.selectedTab === 'cleanup') &&
                         !daemonUnreachable &&
                         sessionsOnlyError,
                       staleSince:
@@ -184,7 +192,9 @@ export const ResourceUsageStatusSegment = React.memo(
                       onRefresh:
                         controller.selectedTab === 'ptys'
                           ? () => void controller.localPtyInventory.refreshSessions()
-                          : controller.refreshResources
+                          : controller.selectedTab === 'cleanup'
+                            ? controller.refreshCleanupSessions
+                            : controller.refreshResources
                     },
                     t
                   )}
@@ -200,36 +210,16 @@ export const ResourceUsageStatusSegment = React.memo(
                   </p>
                 )}
                 {daemonUnreachable && renderDaemonUnreachableBanner({ daemonActions }, t)}
-                {resourceSnapshot && (
-                  <div className="shrink-0 border-b border-border p-1">
-                    <AppSection
-                      app={resourceSnapshot.app}
-                      isCollapsed={appCollapsed}
-                      onToggle={() => setAppCollapsed((v) => !v)}
-                    />
-                    <ResourceAppLeakHint
-                      appMemory={resourceSnapshot.app.memory}
-                      localAgentMemory={ownerSplit?.agents.memory ?? 0}
-                    />
-                  </div>
-                )}
-                <div className="shrink-0 px-1 pt-1">
-                  <ResourceHostPickerRow
-                    groups={hostGroups}
-                    fleets={fleets}
-                    picks={picks}
-                    pick={pick}
-                    selectedHostId={selectedHostId}
-                    onChoose={chooseHost}
-                  />
-                </div>
-                {fleet ? (
-                  <ResourceFleetUsage
-                    coordinatorLabel={coordinatorLabel(fleet, localHostLabel(t))}
-                    workers={fleetWorkerHosts(picks, fleet)}
-                    pick={pick}
-                  />
-                ) : null}
+                <ResourceUsageHostOverview
+                  app={resourceSnapshot?.app ?? null}
+                  appCollapsed={appCollapsed}
+                  onToggleApp={() => setAppCollapsed((v) => !v)}
+                  localAgentMemory={ownerSplit?.agents.memory ?? 0}
+                  groups={hostGroups}
+                  fleets={fleets}
+                  picks={picks}
+                  picked={picked}
+                />
                 {isLocal && ownerSplit && (
                   <div className="min-h-0 max-h-[40%] overflow-y-auto scrollbar-sleek">
                     {renderResourceUsageSummary(
@@ -243,6 +233,13 @@ export const ResourceUsageStatusSegment = React.memo(
                     )}
                   </div>
                 )}
+                <OrphanTerminalsBanner
+                  orphanCount={localOrphanCount}
+                  endingOrphans={endingOrphans}
+                  onEndOrphans={handleKillOrphans}
+                  onOpenCleanup={() => controller.setSelectedTab('cleanup')}
+                  t={t}
+                />
                 {renderResourceUsagePopoverBody(
                   {
                     setPopoverBodyNode,
@@ -269,18 +266,6 @@ export const ResourceUsageStatusSegment = React.memo(
                   },
                   t
                 )}
-                <div className="shrink-0 border-t border-border p-1">
-                  {renderResourceUsagePopoverFooter(
-                    {
-                      handleOpenWorkspaceCleanup,
-                      // Terminals with no tab are this computer's daemon's.
-                      orphanCount: isLocal ? orphanCount : 0,
-                      handleKillOrphans
-                    },
-                    t
-                  )}
-                  <WorkspaceSpaceCompactPanel onOpenFullPage={openSpaceResults} />
-                </div>
               </TabsContent>
               <TabsContent value="ptys" className="min-h-0 data-[state=inactive]:hidden">
                 {isLocal ? (
@@ -307,6 +292,20 @@ export const ResourceUsageStatusSegment = React.memo(
                     )}
                   </p>
                 )}
+              </TabsContent>
+              <TabsContent
+                value="cleanup"
+                className="flex min-h-0 flex-col data-[state=inactive]:hidden"
+              >
+                <ResourceUsageCleanupPanel
+                  orphanCount={localOrphanCount}
+                  endingOrphans={endingOrphans}
+                  actionError={controller.actionError}
+                  onEndOrphans={handleKillOrphans}
+                  onOpenWorkspaceCleanup={handleOpenWorkspaceCleanup}
+                  onOpenSpaceResults={openSpaceResults}
+                  t={t}
+                />
               </TabsContent>
             </div>
           </Tabs>

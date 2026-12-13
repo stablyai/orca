@@ -148,9 +148,10 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const supportsFloatingWorkspaceBrowser = hasRenderer
       ? floatingWorkspaceEnabled
       : hasOffscreen || hasHeadlessCommands || canHostClientPages
+    const consent = host.agentCliConsentOwner(this) !== undefined
     const autoUpdate = host.supportsAgentCliAutoUpdate()
     const capabilitiesMask =
-      (autoUpdate ? 1 << 27 : 0) |
+      host.cliCapabilityMask(consent, autoUpdate) |
       (hasRenderer ? 1 : 0) |
       (hasOffscreen ? 1 << 1 : 0) |
       (hasHeadlessCommands ? 1 << 2 : 0) |
@@ -178,7 +179,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       (floatingWorkspaceEnabled ? 1 << 24 : 0) |
       (supportsEngineScreencast ? 1 << 25 : 0) |
       (localStreamSidecar ? 1 << 26 : 0) |
-      (fleetCapabilitiesMask(settings) << 27)
+      (fleetCapabilitiesMask(settings) << 30)
 
     let capabilities = this.cachedCapabilities
     if (capabilities === null || capabilitiesMask !== this.cachedCapabilitiesMask) {
@@ -215,7 +216,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
       )
       capabilities.push(
-        ...(autoUpdate ? [host.AGENT_CLI_AUTO_UPDATE_CAPABILITY] : []),
+        ...host.cliRuntimeCapabilities(consent, autoUpdate),
         BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY,
         ...(hasOffscreen || hasHeadlessCommands ? [BROWSER_HEADLESS_RUNTIME_CAPABILITY] : []),
         // Only initialized identity stores can serve this process-wide, pre-ready mode; orcad serves its engine's.
@@ -285,11 +286,9 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     }
     const gitBashAvailable =
       process.platform === 'win32' ? readCachedGitBashAvailability() : undefined
+    const configuredShell = settings?.terminalWindowsShell ?? null
     const terminalWindowsShell =
-      resolveAvailableWindowsTerminalShell(
-        settings?.terminalWindowsShell ?? null,
-        gitBashAvailable
-      ) ?? null
+      resolveAvailableWindowsTerminalShell(configuredShell, gitBashAvailable) ?? null
     return {
       runtimeId: this.runtimeId,
       rendererGraphEpoch: this.rendererGraphEpoch,

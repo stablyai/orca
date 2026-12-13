@@ -1,32 +1,41 @@
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
   type AutomationRunFailureCode
 } from '../../../../../shared/automations/history/automation-run-failure-copy'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import { FLEET_RUN_FAILURE_COPY } from './automation-run-fleet-error-copy'
 
 // One whole sentence per non-ready setup state; unknown states keep the stored English.
-const SETUP_STATE_COPY: Record<string, () => string> = {
-  'not-set-up': () =>
-    translate(
+const SETUP_STATE_COPY: Record<string, (t: Translate) => string> = {
+  'not-set-up': (t) =>
+    t(
       'automations.runFailures.projectSetupState.notSetUp',
       'The project is not set up on the selected automation host.'
     ),
-  'setting-up': () =>
-    translate(
+  'setting-up': (t) =>
+    t(
       'automations.runFailures.projectSetupState.settingUp',
       'The project is still being set up on the selected automation host.'
     ),
-  error: () =>
-    translate(
+  error: (t) =>
+    t(
       'automations.runFailures.projectSetupState.error',
       'Project setup failed on the selected automation host.'
     ),
-  unsupported: () =>
-    translate(
+  unsupported: (t) =>
+    t(
       'automations.runFailures.projectSetupState.unsupported',
       'The selected automation host does not support this project.'
     )
+}
+
+export function projectHostSetupStateCopy(
+  setupState: string,
+  t: Translate = translate
+): string | null {
+  return Object.hasOwn(SETUP_STATE_COPY, setupState) ? SETUP_STATE_COPY[setupState](t) : null
 }
 
 // null = unusable params; caller shows the stored English `error`.
@@ -48,30 +57,7 @@ const COPY: Record<
       ? translate('automations.runFailures.managedHostServer', EN.managedHostServer, { host })
       : null
   },
-  fleetNeedsProject: () =>
-    translate('automations.runFailures.fleetNeedsProject', EN.fleetNeedsProject),
-  fleetNotPlaced: (params) => {
-    const reason = params?.reason
-    return typeof reason === 'string'
-      ? translate('automations.runFailures.fleetNotPlaced', EN.fleetNotPlaced, { reason })
-      : null
-  },
-  fleetWorkerLost: (params) => {
-    const host = params?.host
-    return typeof host === 'string'
-      ? translate('automations.runFailures.fleetWorkerLost', EN.fleetWorkerLost, { host })
-      : null
-  },
-  fleetWorkerFailed: (params) => {
-    const host = params?.host
-    const reason = params?.reason
-    return typeof host === 'string' && typeof reason === 'string'
-      ? translate('automations.runFailures.fleetWorkerFailed', EN.fleetWorkerFailed, {
-          host,
-          reason
-        })
-      : null
-  },
+  ...FLEET_RUN_FAILURE_COPY,
   missedGraceWindow: () =>
     translate('automations.runFailures.missedGraceWindow', EN.missedGraceWindow),
   targetMissing: () => translate('automations.runFailures.targetMissing', EN.targetMissing),
@@ -90,9 +76,7 @@ const COPY: Record<
     translate('automations.runFailures.projectSetupMissing', EN.projectSetupMissing),
   projectSetupNotReady: (params) => {
     const state = params?.setupState
-    return typeof state === 'string' && Object.hasOwn(SETUP_STATE_COPY, state)
-      ? SETUP_STATE_COPY[state]()
-      : null
+    return typeof state === 'string' ? projectHostSetupStateCopy(state) : null
   },
   targetSetupMismatch: () =>
     translate('automations.runFailures.targetSetupMismatch', EN.targetSetupMismatch),
@@ -112,6 +96,86 @@ const COPY: Record<
     translate('automations.runFailures.agentNoCompletion', EN.agentNoCompletion),
   agentInterrupted: () =>
     translate('automations.runFailures.agentInterrupted', EN.agentInterrupted),
+  agentDidNotReceiveQueuedPrompt: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate(
+        'automations.runFailures.agentDidNotReceiveQueuedPrompt',
+        EN.agentDidNotReceiveQueuedPrompt,
+        { agent }
+      )
+    ),
+  agentCouldNotConfirmPromptOpenChatRunningItAgain: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate(
+        'automations.runFailures.agentCouldNotConfirmPromptOpenChatRunningItAgain',
+        EN.agentCouldNotConfirmPromptOpenChatRunningItAgain,
+        { agent }
+      )
+    ),
+  agentCouldNotConfirmPromptOpenChat: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate(
+        'automations.runFailures.agentCouldNotConfirmPromptOpenChat',
+        EN.agentCouldNotConfirmPromptOpenChat,
+        { agent }
+      )
+    ),
+  agentCouldNotConfirmPromptOpenRun: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate(
+        'automations.runFailures.agentCouldNotConfirmPromptOpenRun',
+        EN.agentCouldNotConfirmPromptOpenRun,
+        { agent }
+      )
+    ),
+  agentInterruptedOpenChat: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate('automations.runFailures.agentInterruptedOpenChat', EN.agentInterruptedOpenChat, {
+        agent
+      })
+    ),
+  agentDidNotComplete: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate('automations.runFailures.agentDidNotComplete', EN.agentDidNotComplete, { agent })
+    ),
+  agentDidNotStartSlept: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate('automations.runFailures.agentDidNotStartSlept', EN.agentDidNotStartSlept, {
+        agent
+      })
+    ),
+  agentResultNotRecorded: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate('automations.runFailures.agentResultNotRecorded', EN.agentResultNotRecorded, {
+        agent
+      })
+    ),
+  agentNoResultWithin6h: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate('automations.runFailures.agentNoResultWithin6h', EN.agentNoResultWithin6h, {
+        agent
+      })
+    ),
+  agentUnconfirmedAfterRestart: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate(
+        'automations.runFailures.agentUnconfirmedAfterRestart',
+        EN.agentUnconfirmedAfterRestart,
+        { agent }
+      )
+    ),
+  agentStoppedReporting: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate('automations.runFailures.agentStoppedReporting', EN.agentStoppedReporting, {
+        agent
+      })
+    ),
+  agentCommandMissing: (params) =>
+    withParam(params, 'missingCommandLine', (missingCommandLine) =>
+      translate('automations.runFailures.agentCommandMissing', EN.agentCommandMissing, {
+        missingCommandLine
+      })
+    ),
   watchTimedOut: () => translate('automations.runFailures.watchTimedOut', EN.watchTimedOut),
   wslDistroStopped: (params) => {
     const distro = params?.distro
@@ -166,6 +230,16 @@ function withSeconds(
 ): string | null {
   const seconds = params?.seconds
   return typeof seconds === 'string' ? copy(seconds) : null
+}
+
+/** A named param from the run; without it the caller shows the stored English `error`. */
+function withParam(
+  params: AutomationRun['errorParams'],
+  name: 'agent' | 'missingCommandLine',
+  copy: (value: string) => string
+): string | null {
+  const value = params?.[name]
+  return typeof value === 'string' ? copy(value) : null
 }
 
 function isAutomationRunFailureCode(code: unknown): code is AutomationRunFailureCode {
