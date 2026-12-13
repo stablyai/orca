@@ -26,7 +26,7 @@ const mediaChunkSchema = z.looseObject({
   eof: z.boolean()
 })
 
-const statRead = bindDeferredRpcOperation(
+export const statRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.media-preview-stat',
     method: 'files.stat',
@@ -35,7 +35,7 @@ const statRead = bindDeferredRpcOperation(
     read: rpcResultVariant('media-file-stat', mediaStatSchema)
   })
 )
-const chunkRead = bindDeferredRpcOperation(
+export const chunkRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.media-preview-chunk',
     method: 'files.readChunk',
@@ -44,7 +44,7 @@ const chunkRead = bindDeferredRpcOperation(
     read: rpcResultVariant('media-file-chunk', mediaChunkSchema)
   })
 )
-const terminalArtifactStatRead = bindDeferredRpcOperation(
+export const terminalArtifactStatRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.terminal-artifact-media-stat',
     method: 'files.statTerminalArtifact',
@@ -53,7 +53,7 @@ const terminalArtifactStatRead = bindDeferredRpcOperation(
     read: rpcResultVariant('media-file-stat', mediaStatSchema)
   })
 )
-const terminalArtifactChunkRead = bindDeferredRpcOperation(
+export const terminalArtifactChunkRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.terminal-artifact-media-chunk',
     method: 'files.readTerminalArtifactChunk',
@@ -275,7 +275,7 @@ export async function downloadMobileFileMedia(
   }
 }
 
-function decodeChunkBase64(value: string): Uint8Array {
+export function decodeChunkBase64(value: string): Uint8Array {
   const native = pairedE2EENativeCodec()
   const bytes = native ? native.decodeBase64(value) : decodeCanonicalBase64Bytes(value)
   if (!bytes) {

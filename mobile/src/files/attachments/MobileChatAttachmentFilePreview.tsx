@@ -21,6 +21,11 @@ import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
 import { isOfficeDocumentMime, mobileFileMediaMime } from '../media/mobile-file-media'
 import { createMobileMediaSink } from '../media/mobile-media-preview-cache'
 import {
+  isProgressiveMp4Candidate,
+  prepareProgressiveMp4Stream,
+  type MobileProgressiveMediaStream
+} from '../media/mobile-progressive-media-source'
+import {
   createMobileChatAttachmentReader,
   TEXT_ATTACHMENT_HOST_UPDATE_ERROR
 } from './mobile-chat-attachment-read'
@@ -28,6 +33,8 @@ import {
   attachmentBase64Ranges,
   AttachmentOverSizeLimitError
 } from '../../../../src/shared/agent-session/agent-session-attachment-paged-read'
+import { attachmentTextChunkSchema } from '../../../../src/shared/attachment-text/attachment-text-source'
+import { MAX_FILE_RANGE_READ_BYTES } from '../../../../src/shared/file-content/file-range-read'
 import {
   assertRasterImagePreviewWithinLimits,
   RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES
@@ -47,9 +54,11 @@ import { isMarkdownPath } from '../explorer/file-tree'
 import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 
+const ATTACHMENT_RANGE_CHUNK_BYTES = Math.floor(MAX_FILE_RANGE_READ_BYTES / 3) * 3
+
 type State =
   | { status: 'loading'; bytes: number; total: number }
-  | { status: 'ready'; uri: string; size: number }
+  | { status: 'ready'; uri?: string; stream?: MobileProgressiveMediaStream; size: number }
   | { status: 'error'; error: unknown }
 
 export function MobileChatAttachmentRoute({ params }: { params: MobileFilePreviewRouteParams }) {
@@ -100,6 +109,8 @@ function MobileChatAttachmentFilePreview({
     [client, connectedAt, generation, clientState]
   )
   const [attempt, setAttempt] = useState(0)
+  const [fullDownloadPath, setFullDownloadPath] = useState<string | null>(null)
+  const forceFullDownload = fullDownloadPath === path
   const [state, setState] = useState<State>({ status: 'loading', bytes: 0, total: 0 })
   useEffect(() => {
     if (!viewable) {
@@ -107,8 +118,91 @@ function MobileChatAttachmentFilePreview({
     }
     const controller = new AbortController()
     const sink = createMobileMediaSink(path, mimeType)
+    let activeStream: MobileProgressiveMediaStream | null = null
     setState({ status: 'loading', bytes: 0, total: 0 })
     void (async () => {
+      if (
+        !forceFullDownload &&
+        (kind === 'video' || kind === 'audio') &&
+        isProgressiveMp4Candidate(mimeType)
+      ) {
+        // First read learns size + snapshot and fetches chunk 0 in one round trip (no 1-byte probe).
+        const first = attachmentTextChunkSchema.parse(
+          await read({ path, offset: 0, length: ATTACHMENT_RANGE_CHUNK_BYTES }, controller.signal)
+        )
+        if (first.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+          throw new AttachmentOverSizeLimitError()
+        }
+        const firstBytes = decodeCanonicalBase64Bytes(first.contentBase64)
+        const expectedFirstBytes = Math.min(ATTACHMENT_RANGE_CHUNK_BYTES, first.size)
+        if (
+          !firstBytes ||
+          firstBytes.byteLength !== first.bytesRead ||
+          first.bytesRead !== expectedFirstBytes ||
+          first.eof !== (first.bytesRead === first.size)
+        ) {
+          throw new Error('Unreadable attachment reply. Try again.')
+        }
+        if (controller.signal.aborted) {
+          return null
+        }
+        if (first.eof) {
+          sink.append(firstBytes)
+          return { uri: sink.finish(), size: first.size }
+        }
+        setState({ status: 'loading', bytes: first.bytesRead, total: first.size })
+        const readSnapshotChunk = async (
+          offset: number,
+          length: number,
+          signal: AbortSignal
+        ): Promise<Uint8Array> => {
+          const reply = attachmentTextChunkSchema.parse(
+            await read({ path, offset, length, expectedSnapshot: first.snapshot }, signal)
+          )
+          const bytes = decodeCanonicalBase64Bytes(reply.contentBase64)
+          if (
+            reply.snapshot !== first.snapshot ||
+            !bytes ||
+            bytes.byteLength !== reply.bytesRead ||
+            reply.bytesRead !== length
+          ) {
+            throw new Error('Attachment changed while it was loading.')
+          }
+          return bytes
+        }
+        const stream = await prepareProgressiveMp4Stream({
+          fileSize: first.size,
+          chunkSize: ATTACHMENT_RANGE_CHUNK_BYTES,
+          initialChunk0: firstBytes,
+          signal: controller.signal,
+          readChunk: readSnapshotChunk
+        })
+        if (controller.signal.aborted) {
+          stream?.dispose()
+          return null
+        }
+        if (stream) {
+          activeStream = stream
+          return { stream, size: first.size }
+        }
+        // Progressive unsupported (e.g. tiny/fragmented/unsupported codec): reuse chunk 0 without re-reading.
+        sink.append(firstBytes)
+        let offset = firstBytes.byteLength
+        while (offset < first.size) {
+          controller.signal.throwIfAborted()
+          const length = Math.min(ATTACHMENT_RANGE_CHUNK_BYTES, first.size - offset)
+          const bytes = await readSnapshotChunk(offset, length, controller.signal)
+          sink.append(bytes)
+          offset += bytes.byteLength
+          if (!controller.signal.aborted) {
+            setState({ status: 'loading', bytes: offset, total: first.size })
+          }
+        }
+        if (controller.signal.aborted) {
+          return null
+        }
+        return { uri: sink.finish(), size: first.size }
+      }
       // An image's dimensions sit in its first bytes; only those are kept to check them.
       const header: Uint8Array[] = []
       let headerBytes = 0
@@ -143,17 +237,25 @@ function MobileChatAttachmentFilePreview({
         }
         assertRasterImagePreviewWithinLimits(joined, mimeType)
       }
-      return size
+      if (controller.signal.aborted) {
+        return null
+      }
+      return { uri: sink.finish(), size }
     })().then(
-      (size) =>
-        !controller.signal.aborted && setState({ status: 'ready', uri: sink.finish(), size }),
-      (error: unknown) => !controller.signal.aborted && setState({ status: 'error', error })
+      (ready) => ready && !controller.signal.aborted && setState({ status: 'ready', ...ready }),
+      (error: unknown) => {
+        sink.dispose()
+        if (!controller.signal.aborted) {
+          setState({ status: 'error', error })
+        }
+      }
     )
     return () => {
       controller.abort()
+      activeStream?.dispose()
       sink.dispose()
     }
-  }, [attempt, kind, mimeType, path, read, viewable])
+  }, [attempt, forceFullDownload, kind, mimeType, path, read, viewable])
 
   const size = state.status === 'ready' ? state.size : state.status === 'loading' ? state.total : 0
   const type = (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1] ?? 'file').toUpperCase()
@@ -200,7 +302,7 @@ function MobileChatAttachmentFilePreview({
       )
   } else if (state.status === 'ready') {
     body =
-      kind === 'image' ? (
+      kind === 'image' && state.uri ? (
         <View style={styles.imageContainer}>
           <MobilePanZoomImage
             uri={state.uri}
@@ -214,7 +316,15 @@ function MobileChatAttachmentFilePreview({
           />
         </View>
       ) : (
-        <MobileMediaPlayback key={state.uri} uri={state.uri} mimeType={mimeType} title={name} />
+        <MobileMediaPlayback
+          key={state.uri ?? `stream-${attempt}`}
+          uri={state.uri}
+          stream={state.stream}
+          mimeType={mimeType}
+          title={name}
+          onStreamFallback={() => setFullDownloadPath(path)}
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
       )
   } else {
     const progressPercent =
