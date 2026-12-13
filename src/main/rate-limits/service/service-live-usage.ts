@@ -184,6 +184,8 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       previous?.status === 'ok' &&
       previous.usageMetadata?.source === 'live-session' &&
       (cacheId || now - previous.updatedAt < LIVE_CLAUDE_INGEST_DEDUPE_MS) &&
+      !(freshSession && previous.session?.observedAt !== undefined) &&
+      !(freshWeekly && previous.weekly?.observedAt !== undefined) &&
       isSameClaudeUsageWindow(previous.session, session) &&
       isSameClaudeUsageWindow(previous.weekly, weekly)
     ) {

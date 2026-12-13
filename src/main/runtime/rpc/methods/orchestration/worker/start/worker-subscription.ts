@@ -1,3 +1,7 @@
+import {
+  isWslShellName,
+  resolveLocalWindowsTerminalRuntimeOptions
+} from '../../../../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { isWslUncPath } from '../../../../../../../shared/file-access/wsl-paths'
 import {
   getRepoExecutionHostId,
@@ -59,9 +63,21 @@ async function workerUsesHostSubscriptions(
     return false
   }
   const project = resolveLocalLaunchScopeRuntime(store, scope)
-  return project
-    ? project.status === 'resolved' && project.runtime.kind !== 'wsl'
-    : process.platform !== 'win32'
+  if (project) {
+    return project.status === 'resolved' && project.runtime.kind !== 'wsl'
+  }
+  if (process.platform !== 'win32') {
+    return true
+  }
+  if (scope.repo) {
+    return false
+  }
+  const { shellOverride } = resolveLocalWindowsTerminalRuntimeOptions({
+    projectRuntime: undefined,
+    requestedShellOverride: undefined,
+    settings: store.getSettings()
+  })
+  return !isWslShellName(shellOverride)
 }
 
 function refuse(message: string): never {

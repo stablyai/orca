@@ -66,7 +66,8 @@ function subscription(
     return 'unknown'
   }
   let spent = false
-  let incomplete = false
+  // A partial status line may omit a spent weekly limit.
+  let incomplete = reading.provider === 'claude' && !reading.weekly
   for (const w of bands) {
     const at = w.observedAt ?? reading.updatedAt
     const gemini = reading.provider === 'antigravity'
