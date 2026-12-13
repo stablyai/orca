@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
 import {
-  describeLatestToolCall,
+  describeActiveToolCall,
   selectActiveToolCall
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
 import { useCodexWorkerPreviewHistory } from './use-codex-worker-preview-history'
@@ -18,7 +18,8 @@ import { projectStructuredItemToNativeChat } from '../../../../../../shared/agen
 import {
   isSubagentGroupBlock,
   type NativeChatMessage,
-  type NativeChatSubagentEntry
+  type NativeChatSubagentEntry,
+  type NativeChatSubagentOperation
 } from '../../../../../../shared/native-chat/native-chat-types'
 import { nativeChatProseToMarkdown } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-prose'
 import type { NativeChatPreviewWorker } from '../../subagents/native-chat-open-subagent'
@@ -33,7 +34,7 @@ export function codexWorkerSubagentEntry(
   return {
     id: worker.dispatchId,
     label: worker.title,
-    agentType: 'Codex',
+    agentType: 'general-purpose',
     model: options?.model,
     effort: options?.effort,
     tokens,
@@ -129,19 +130,17 @@ export function codexWorkerDispatchJournal(
   }
 }
 
-export function codexWorkerActivity(
-  rows: ReturnType<typeof codexWorkerTranscriptRows>,
-  working: boolean
-): string | undefined {
-  if (working) {
-    for (let i = rows.length - 1; i >= 0; i--) {
-      const call = selectActiveToolCall(rows[i].tools, {})
-      if (call) {
-        return describeLatestToolCall(call)
-      }
+export function codexWorkerOperation(
+  rows: ReturnType<typeof codexWorkerTranscriptRows>
+): NativeChatSubagentOperation | undefined {
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const call = selectActiveToolCall(rows[i].tools, { activeTurnIsWorking: true })
+    if (call) {
+      const { toolName, preview, isCommand } = describeActiveToolCall(call)
+      return { toolName: isCommand ? 'Bash' : toolName, input: preview || undefined }
     }
   }
-  return rows.findLast((row) => row.text)?.text
+  return undefined
 }
 
 export function codexWorkerTranscriptRows(messages: readonly NativeChatMessage[]) {

@@ -14,7 +14,7 @@ export type NativeChatCodexWorkerStart = {
   worker: OrchestrationSessionWorker
   prompt: string
   receipt?: NativeChatMessage
-  report?: { messageIds: string[]; text: string }
+  report?: { messageIds: string[]; subject: string; text: string }
 }
 
 type Placement = { index: number; turnKey: string | undefined }
@@ -51,6 +51,7 @@ function foldWorkerReport(
   }
   start.report = {
     messageIds: [message.id, ...(message.mergedEvents ?? []).map((event) => event.id)],
+    subject: report.subject,
     text: report.text
   }
   return true

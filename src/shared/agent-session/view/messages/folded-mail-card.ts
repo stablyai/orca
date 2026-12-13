@@ -146,7 +146,14 @@ export function successfulWorkerMailReport(
   blocks: readonly NativeChatBlock[],
   from: AgentMessageSource,
   shortened: boolean
-): { dispatchId: string; taskId: string; runId: string; from: string; text: string } | null {
+): {
+  dispatchId: string
+  taskId: string
+  runId: string
+  from: string
+  subject: string
+  text: string
+} | null {
   const notice = from.orchestration
   const block = blocks[0]
   if (
@@ -171,7 +178,7 @@ export function successfulWorkerMailReport(
   const completion = parseWorkerMailPayload(type, payload, mail, true)
   if (subject && body && completion?.outcome === 'succeeded') {
     const { dispatchId, taskId, runId, from: sender } = completion
-    return { dispatchId, taskId, runId, from: sender, text: `${subject}\n\n${body}` }
+    return { dispatchId, taskId, runId, from: sender, subject, text: body }
   }
   return null
 }

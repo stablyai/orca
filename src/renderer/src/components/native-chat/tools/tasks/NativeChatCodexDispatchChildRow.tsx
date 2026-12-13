@@ -8,6 +8,7 @@ import {
 import { NativeChatSubagentRun } from '../../subagents/NativeChatSubagentRun'
 import { NativeChatSubagentSheetHost } from '../../subagents/NativeChatSubagentSheetLayer'
 import {
+  codexWorkerOperation,
   codexWorkerSubagentEntry,
   useCodexWorkerDispatchJournal
 } from './native-chat-codex-worker-journal'
@@ -46,7 +47,12 @@ export function NativeChatCodexDispatchChildRow({
           block={{
             type: 'subagent-group',
             groupId: rowId,
-            agents: [codexWorkerSubagentEntry(current, journal.options, journal.tokens)]
+            agents: [
+              {
+                ...codexWorkerSubagentEntry(current, journal.options, journal.tokens),
+                operation: journal.working ? codexWorkerOperation(journal.rows) : undefined
+              }
+            ]
           }}
           onOpenSubagent={
             host

@@ -112,7 +112,8 @@ it('extracts a complete report only from single successful worker mail', () => {
     dispatchId: 'd1',
     runId: 'run_1',
     from: 'term_worker',
-    text: 'Story ready\n\nHere is the full story.'
+    subject: 'Story ready',
+    text: 'Here is the full story.'
   })
   expect(read([report], true)).toBeNull()
   expect(read([report, { ...report, id: 'm2', type: 'question' }])).toBeNull()

@@ -6,18 +6,16 @@ import { openOrchestrationDispatch } from '@/lib/agent-session/open/open-agent-m
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatCodexWorkerStart } from '../../conversation/slots/native-chat-codex-worker-slots'
 import {
-  NativeChatSubagentFacts,
+  NativeChatSubagentDetails,
   NativeChatSubagentRun
 } from '../../subagents/NativeChatSubagentRun'
 import { NativeChatSubagentSheetHost } from '../../subagents/NativeChatSubagentSheetLayer'
 import { openNativeChatWorkerPreview } from '../../subagents/native-chat-open-subagent'
 import { NativeChatVisualOwnerContext } from '../../media/visuals/native-chat-visual-owner'
 import { NativeChatCodexWorkerInlineChildren } from './NativeChatCodexWorkerInlineChildren'
-import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { structuredReadOwnerKey } from '../../session/structured/read/structured-agent-session-read-owner-registry'
-import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import {
-  codexWorkerActivity,
+  codexWorkerOperation,
   codexWorkerSubagentEntry,
   useCodexWorkerDispatchJournal,
   useCodexWorkerDispatchTokens,
@@ -68,35 +66,31 @@ function WorkerJournalDetail({
   return (
     <WorkerDetailText
       report={report}
-      activity={report ? undefined : codexWorkerActivity(rows, working)}
-      entry={codexWorkerSubagentEntry(worker, options, tokens)}
+      entry={{
+        ...codexWorkerSubagentEntry(worker, options, tokens),
+        operation: working ? codexWorkerOperation(rows) : undefined
+      }}
+      reply={rows.findLast((row) => row.text)?.text}
     />
   )
 }
 
 function WorkerDetailText({
-  activity,
+  reply,
   report,
   entry
 }: {
-  activity?: string
+  reply?: string
   report?: NativeChatCodexWorkerStart['report']
   entry: NativeChatSubagentEntry
 }): React.JSX.Element {
-  const content = report?.text ?? activity ?? entry.lastMessage
+  const { findActive } = useContext(NativeChatToolRunWindowContext)
+  const result = report && (findActive ? `${report.subject}\n\n${report.text}` : report.text)
   return (
-    <>
-      {content ? (
-        <NativeChatMarkdown
-          data-native-chat-find-entry={report?.messageIds[0]}
-          content={content}
-          variant="document"
-          renderCodeBlock={NativeChatCodeBlock}
-          className="text-sm"
-        />
-      ) : null}
-      <NativeChatSubagentFacts agent={entry} />
-    </>
+    <NativeChatSubagentDetails
+      agent={{ ...entry, lastMessage: result ?? reply ?? entry.lastMessage }}
+      resultEntryId={report?.messageIds[0]}
+    />
   )
 }
 
@@ -218,7 +212,10 @@ export function NativeChatCodexWorkerRun({
             return <WorkerDetail start={start} target={target} />
           }
           return start?.report ? (
-            <p data-native-chat-find-entry={start.report.messageIds[0]}>{start.report.text}</p>
+            <WorkerDetailText
+              report={start.report}
+              entry={codexWorkerSubagentEntry(start.worker)}
+            />
           ) : undefined
         }}
         renderChildren={(id) => {

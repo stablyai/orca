@@ -53,9 +53,46 @@ function subagentFacts(agent: NativeChatSubagentEntry, t: Translate): string {
     .join(' · ')
 }
 
-export function NativeChatSubagentFacts({ agent }: { agent: NativeChatSubagentEntry }) {
-  const facts = subagentFacts(agent, useTranslate())
-  return facts ? <p className="text-xs text-chat-foreground-faint">{facts}</p> : null
+function subagentDetails(agent: NativeChatSubagentEntry, t: Translate) {
+  const working = normalizeSubagentState(agent.state) === 'working'
+  const text = working ? subagentEntryDetail(agent) : null
+  const result = working ? null : agent.lastMessage?.trim()
+  const facts = subagentFacts(agent, t)
+  return text || result || facts ? { text, result, facts } : null
+}
+
+function SubagentDetailContent({
+  text,
+  result,
+  facts,
+  resultEntryId
+}: NonNullable<ReturnType<typeof subagentDetails>> & { resultEntryId?: string }) {
+  return (
+    <>
+      {text ? <p>{text}</p> : null}
+      {result ? (
+        <NativeChatMarkdown
+          data-native-chat-find-entry={resultEntryId}
+          content={result}
+          variant="document"
+          renderCodeBlock={NativeChatCodeBlock}
+          className="text-sm"
+        />
+      ) : null}
+      {facts ? <p className="text-xs text-chat-foreground-faint">{facts}</p> : null}
+    </>
+  )
+}
+
+export function NativeChatSubagentDetails({
+  agent,
+  resultEntryId
+}: {
+  agent: NativeChatSubagentEntry
+  resultEntryId?: string
+}) {
+  const details = subagentDetails(agent, useTranslate())
+  return details ? <SubagentDetailContent {...details} resultEntryId={resultEntryId} /> : null
 }
 
 /** One subagent as a status row: the agent mark with a static working dot while it works and a red ✕
@@ -73,9 +110,7 @@ function NativeChatSubagentRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const state = normalizeSubagentState(agent.state)
-  const text = state === 'working' ? subagentEntryDetail(agent) : null
-  const result = state === 'working' ? null : agent.lastMessage?.trim()
-  const facts = subagentFacts(agent, t)
+  const details = subagentDetails(agent, t)
   return (
     <NativeChatEventRow
       icon={<Bot aria-hidden className="size-3.5" />}
@@ -95,21 +130,7 @@ function NativeChatSubagentRow({
       timestamp={agent.startedAt ?? null}
       disclosureKey={disclosureKey}
       details={
-        renderDetails?.(agent.id) ??
-        (text || result || facts ? (
-          <>
-            {text ? <p>{text}</p> : null}
-            {result ? (
-              <NativeChatMarkdown
-                content={result}
-                variant="document"
-                renderCodeBlock={NativeChatCodeBlock}
-                className="text-sm"
-              />
-            ) : null}
-            {facts ? <p className="text-xs text-chat-foreground-faint">{facts}</p> : null}
-          </>
-        ) : null)
+        renderDetails?.(agent.id) ?? (details ? <SubagentDetailContent {...details} /> : null)
       }
     >
       <span className="text-chat-foreground">{agent.label}</span>
