@@ -7,10 +7,11 @@ import {
 import type { ContextMenuSpelling } from '../../../shared/browser/guest-lifecycle/browser-guest-events'
 import { translateMain } from '../../i18n/main-i18n'
 import { editableContextMenuLabels } from './editable-context-menu-labels'
+import { macLookUpMenuItem } from './mac-look-up-menu-item'
 
 type EditableContextMenuWebContents = Pick<
   Electron.WebContents,
-  'replaceMisspelling' | 'send' | 'session'
+  'replaceMisspelling' | 'send' | 'session' | 'showDefinitionForSelection'
 >
 
 function markdownCommandItem(
@@ -212,8 +213,15 @@ export function buildEditableContextMenuTemplate(
   webContents: EditableContextMenuWebContents,
   options?: { tableTarget?: RichMarkdownContextMenuTableTarget | null; plainText?: boolean }
 ): Electron.MenuItemConstructorOptions[] {
+  const lookUpItem = macLookUpMenuItem(params.selectionText, webContents)
   if (!params.isEditable) {
-    return []
+    return lookUpItem
+      ? [
+          lookUpItem,
+          { type: 'separator' },
+          { role: 'copy', label: translateMain('menu.copy', 'Copy') }
+        ]
+      : []
   }
 
   const { suggestions, misspelledWord } = readContextMenuSpelling(params)
@@ -233,6 +241,13 @@ export function buildEditableContextMenuTemplate(
         webContents.session.addWordToSpellCheckerDictionary(misspelledWord)
       }
     })
+  }
+
+  if (lookUpItem) {
+    if (template.length > 0) {
+      template.push({ type: 'separator' })
+    }
+    template.push(lookUpItem)
   }
 
   if (template.length > 0) {

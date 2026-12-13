@@ -22,6 +22,33 @@ import { useTranslate } from '@/i18n/use-translate'
 import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
 import type { NativeChatContextMenuTarget } from './native-chat-context-menu-target'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
+import { LookUpSelectionMenuItem } from '@/components/clipboard/LookUpSelectionMenuItem'
+import { lookUpSelectionText } from '@/lib/text-input/macos-look-up-selection'
+import { isMacPlatform } from '../routing/native-chat-shortcut'
+
+export function NativeChatSelectionMenuItems({
+  selectedText,
+  point
+}: {
+  selectedText: string
+  point: { x: number; y: number }
+}): React.JSX.Element {
+  const t = useTranslate()
+  const copyShortcut = isMacPlatform() ? '⌘C' : 'Ctrl+C'
+  return (
+    <>
+      <LookUpSelectionMenuItem
+        text={selectedText}
+        onSelect={() => void lookUpSelectionText(selectedText, point)}
+      />
+      <DropdownMenuItem onSelect={() => void window.api.ui.writeClipboardText(selectedText)}>
+        <Copy />
+        {t('auto.components.nativeChat.contextMenu.copy', 'Copy')}
+        <DropdownMenuShortcut>{copyShortcut}</DropdownMenuShortcut>
+      </DropdownMenuItem>
+    </>
+  )
+}
 
 function copyText(text: string): void {
   // Best-effort, as the row Copy buttons are: the clipboard can reject when unfocused.

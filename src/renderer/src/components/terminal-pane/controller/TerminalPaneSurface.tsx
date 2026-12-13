@@ -27,6 +27,8 @@ import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/wo
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
 import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
+import { readTerminalClipboardSelection } from '../clipboard/terminal-clipboard-selection-text'
+import { canUseMacLookUp } from '@/lib/text-input/macos-look-up-selection'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -223,6 +225,12 @@ export function TerminalPaneSurface({
             onOpenChange={contextMenu.setOpen}
             onRestoreTerminalFocus={contextMenu.onRestoreTerminalFocus}
             menuPoint={contextMenu.point}
+            menuClientPoint={contextMenu.clientPoint}
+            lookUpSelection={
+              canUseMacLookUp && contextMenu.open && contextMenu.menuPane
+                ? readTerminalClipboardSelection(contextMenu.menuPane.terminal)
+                : ''
+            }
             menuOpenedAtRef={contextMenu.menuOpenedAtRef}
             canClosePane={canCloseTerminalPane({
               paneCount: contextMenu.paneCount,

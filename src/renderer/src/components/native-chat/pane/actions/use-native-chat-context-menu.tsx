@@ -13,7 +13,7 @@ import {
   shadowTreeSelection
 } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { readNativeChatTranscriptSelection } from '../../selection-quotes/native-chat-transcript-selection'
-import { Clipboard, Copy, Image as ImageIcon, SquareTerminal } from 'lucide-react'
+import { Clipboard, Image as ImageIcon, SquareTerminal } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,7 +48,8 @@ import {
 } from './native-chat-context-menu-target'
 import {
   NativeChatContextMenuTargetItems,
-  NativeChatFindMenuItem
+  NativeChatFindMenuItem,
+  NativeChatSelectionMenuItems
 } from './NativeChatContextMenuItems'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
@@ -293,13 +294,7 @@ export function useNativeChatContextMenu({
             </DropdownMenuItem>
           ) : null}
           {hasSelection ? (
-            <DropdownMenuItem
-              onSelect={() => void window.api.ui.writeClipboardText(state.selectedText)}
-            >
-              <Copy />
-              {t('auto.components.nativeChat.contextMenu.copy', 'Copy')}
-              <DropdownMenuShortcut>{isMacPlatform() ? '⌘C' : 'Ctrl+C'}</DropdownMenuShortcut>
-            </DropdownMenuItem>
+            <NativeChatSelectionMenuItems selectedText={state.selectedText} point={state.point} />
           ) : null}
           <NativeChatContextMenuTargetItems
             target={target}

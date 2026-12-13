@@ -20,6 +20,7 @@ type TerminalMenuState = {
   open: boolean
   setOpen: React.Dispatch<React.SetStateAction<boolean>>
   point: { x: number; y: number }
+  clientPoint: { x: number; y: number }
   menuOpenedAtRef: React.RefObject<number>
   paneCount: number
   menuPaneId: number | null
@@ -101,6 +102,7 @@ export function useTerminalPaneContextMenu({
     open,
     setOpen,
     point,
+    clientPoint,
     menuOpenedAtRef,
     onContextMenuCapture,
     onMouseDownCapture,
@@ -206,6 +208,7 @@ export function useTerminalPaneContextMenu({
     open,
     setOpen,
     point,
+    clientPoint,
     menuOpenedAtRef,
     paneCount,
     menuPaneId,
