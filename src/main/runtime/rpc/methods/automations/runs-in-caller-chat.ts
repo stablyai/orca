@@ -90,7 +90,8 @@ export async function targetInCallerChat(
     : target.runsIn === 'new' &&
       target.resultsTo !== 'thread' &&
       !target.agentSetup &&
-      !target.fallbackSetup
+      !target.fallbackSetup &&
+      !target.secondFallbackSetup
   if (!caller || target.chat || !movable) {
     return target
   }

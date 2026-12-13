@@ -1,49 +1,102 @@
 import { expect, it } from 'vitest'
 import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
-import { shouldUseAutomationFallback } from './bot-run-fallback'
+import { selectRunSetup } from '../providers/accounts/subscription-fallback'
 
 const now = 5_000_000
-function reading(provider: 'claude' | 'codex', usedPercent: number): ProviderRateLimits {
+const claude = { agent: 'claude' as const }
+const codex = { agent: 'codex' as const }
+const gemini = { agent: 'antigravity' as const, launch: { model: 'gemini-example' } }
+const windowAt = (usedPercent: number) => ({
+  usedPercent,
+  windowMinutes: 300,
+  resetsAt: now + 1000,
+  resetDescription: null
+})
+function reading(
+  provider: ProviderRateLimits['provider'],
+  usedPercent: number
+): ProviderRateLimits {
   return {
     provider,
     status: 'ok',
     error: null,
     updatedAt: now,
     session: null,
-    weekly: { usedPercent, windowMinutes: 10080, resetsAt: now + 1_000, resetDescription: null }
+    weekly: windowAt(usedPercent)
   }
 }
 
-it('uses only the selected backup during a confirmed spent window and never cascades', () => {
-  const claude = { agent: 'claude' as const }
-  const codex = { agent: 'codex' as const }
-  const usage = { claude: reading('claude', 100), codex: reading('codex', 25) }
-  const read = (key: keyof typeof usage) => usage[key]
-  expect(shouldUseAutomationFallback(claude, codex, read, now)).toBe(true)
-  expect(shouldUseAutomationFallback(claude, codex, read, now + 1_000)).toBe(false)
-  usage.codex = reading('codex', 100)
-  expect(shouldUseAutomationFallback(claude, codex, read, now)).toBe(false)
-  usage.claude = reading('claude', 34)
-  expect(shouldUseAutomationFallback(codex, claude, read, now)).toBe(true)
-  usage.claude.updatedAt = 1
-  expect(shouldUseAutomationFallback(codex, claude, read, now)).toBe(false)
-  usage.claude = { ...reading('claude', 0), status: 'error' }
-  expect(shouldUseAutomationFallback(codex, claude, read, now)).toBe(false)
-  expect(shouldUseAutomationFallback(codex, claude, () => null, now)).toBe(false)
+it('rechecks both directions on every run, including inherited model limits', () => {
+  const usage = new Map<string, ProviderRateLimits>([
+    ['claude', reading('claude', 100)],
+    ['codex', reading('codex', 25)]
+  ])
+  const read = (agent: string) => usage.get(agent) ?? null
+  expect(selectRunSetup(claude, codex, undefined, read, now)).toBe(codex)
+  expect(selectRunSetup(claude, codex, undefined, read, now + 1000)).toBe('primary')
+  usage.set('codex', reading('codex', 100))
+  usage.set('claude', { ...reading('claude', 25), fableWeekly: windowAt(100) })
+  const settings = { agentLaunchChoices: { claude: { model: 'claude-fable-5-2' } } }
+  expect(selectRunSetup(codex, claude, undefined, read, now, settings)).toBe('defer')
+  const override = { ...claude, launch: { model: 'claude-sonnet-4-6' } }
+  expect(selectRunSetup(codex, override, undefined, read, now, settings)).toBe(override)
+  usage.set('codex', reading('codex', 10))
+  expect(selectRunSetup(claude, codex, undefined, read, now, settings)).toBe(codex)
+  expect(selectRunSetup(override, codex, undefined, read, now, settings)).toBe('primary')
 })
 
-it('checks the model-specific window for inherited background models and respects overrides', () => {
-  const claude = { agent: 'claude' as const }
-  const codex = { agent: 'codex' as const }
-  const settings = { agentLaunchChoices: { claude: { model: 'claude-fable-5-2' } } }
-  const usage = {
-    claude: { ...reading('claude', 25), fableWeekly: reading('claude', 100).weekly },
-    codex: reading('codex', 100)
+it('uses the first available backup, checking only Gemini buckets on Antigravity', () => {
+  const usage = new Map<string, ProviderRateLimits>([
+    ['claude', reading('claude', 100)],
+    ['codex', reading('codex', 100)]
+  ])
+  const read = (agent: string) => usage.get(agent) ?? null
+  const choose = () => selectRunSetup(claude, codex, gemini, read, now)
+  const buckets = ['gemini-weekly', 'gemini-5h', '3p-weekly'].map((id) => ({
+    id,
+    name: id,
+    ...windowAt(id === '3p-weekly' ? 100 : 25)
+  }))
+  usage.set('antigravity', { ...reading('antigravity', 100), buckets })
+  expect(choose()).toBe(gemini)
+  usage.set('codex', reading('codex', 5))
+  expect(choose()).toBe(codex)
+  usage.set('codex', reading('codex', 100))
+  buckets[1].usedPercent = 100
+  expect(choose()).toBe('defer')
+  buckets.splice(1, 1)
+  expect(choose()).toBe('primary')
+  usage.set('claude', reading('claude', 12))
+  expect(choose()).toBe('primary')
+})
+
+it('requires fresh, clean, finite readings and refuses duplicate providers', () => {
+  for (const extra of [
+    { status: 'error' as const },
+    { updatedAt: 1 },
+    { error: 'failed' },
+    { usageMetadata: { apiKeyBilling: true as const } },
+    { weekly: windowAt(Number.NaN) },
+    { weekly: windowAt(101) },
+    { weekly: { ...windowAt(99), resetsAt: null } }
+  ]) {
+    for (const provider of ['codex', 'claude']) {
+      const read = (p: string) => ({
+        ...reading(p === 'codex' ? 'codex' : 'claude', p === 'codex' ? 5 : 100),
+        ...(provider === p ? extra : {})
+      })
+      expect(selectRunSetup(claude, codex, undefined, read, now)).toBe('primary')
+    }
   }
-  const read = (key: keyof typeof usage) => usage[key]
-  expect(shouldUseAutomationFallback(codex, claude, read, now, settings)).toBe(false)
-  const override = { ...claude, launch: { model: 'claude-sonnet-4-6' } }
-  expect(shouldUseAutomationFallback(codex, override, read, now, settings)).toBe(true)
-  usage.codex = reading('codex', 10)
-  expect(shouldUseAutomationFallback(claude, codex, read, now, settings)).toBe(true)
+  expect(
+    selectRunSetup(
+      claude,
+      codex,
+      claude,
+      () => {
+        throw new Error('unreachable')
+      },
+      now
+    )
+  ).toBe('primary')
 })

@@ -1,3 +1,4 @@
+import { chooseWorkerLaunch } from './start/worker-subscription'
 import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { z } from 'zod'
@@ -84,11 +85,9 @@ export async function startWorker(
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
       : undefined
-  const prepared = await prepareWorkerStart(
-    checked ? { ...startParams, origin: checked.origin } : startParams,
-    ctx,
-    startFollowUp
-  )
+  const selected = chooseWorkerLaunch(runtime, startParams, parentPermission, !!startFollowUp)
+  const input = checked ? { ...selected, origin: checked.origin } : selected
+  const prepared = await prepareWorkerStart(input, ctx, startFollowUp)
   const { params, followUp, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     prepared
   const db = runtime.getOrchestrationDb()

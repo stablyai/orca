@@ -1,4 +1,4 @@
-import { withRunFallback } from './bot-run-fallback'
+import { deferForQuota, withRunFallback } from './bot-run-fallback'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AutomationService } from './automation-service'
@@ -75,6 +75,8 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
   )
   return {
     botDispatcher,
+    deferForQuota: (automation: Parameters<AutomationBotLauncher>[0]['automation']) =>
+      deferForQuota(runtime, automation),
     onRunRefused: runtimeBotRunRefusals(runtime),
     onRunNotLaunched: runtimeBotRunsNotLaunched(runtime)
   }

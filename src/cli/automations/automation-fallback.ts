@@ -11,23 +11,42 @@ export function describeAgent(setup: BotAgentSetup): string {
   ].filter(Boolean)
   return [setup.agent, ...choices].join(' · ')
 }
-export function fallbackEdit(
-  flags: Map<string, string | boolean>
-): Pick<AutomationBotTarget, 'fallbackSetup'> {
-  const agent = getPresentStringFlag(flags, 'fallback-agent')
-  const model = getPresentStringFlag(flags, 'fallback-model')
-  const effort = getPresentStringFlag(flags, 'fallback-effort')
-  if (agent === undefined && model === undefined && effort === undefined) {
-    return {}
+
+function readChoice(flags: Map<string, string | boolean>, prefix: 'fallback' | 'second-fallback') {
+  const agent = getPresentStringFlag(flags, `${prefix}-agent`)
+  const model = getPresentStringFlag(flags, `${prefix}-model`)
+  const effort = getPresentStringFlag(flags, `${prefix}-effort`)
+  if (model === undefined && effort === undefined) {
+    if (agent === undefined) {
+      return undefined
+    }
+    if (agent === 'none') {
+      return null
+    }
   }
-  if (agent === 'none' && model === undefined && effort === undefined) {
-    return { fallbackSetup: undefined }
-  }
-  if (agent !== 'claude' && agent !== 'codex') {
+  if (
+    agent !== 'claude' &&
+    agent !== 'codex' &&
+    !(agent === 'antigravity' && model?.startsWith('gemini-'))
+  ) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Set --fallback-agent claude|codex with optional --fallback-model and --fallback-effort, or none to clear.'
+      `Set --${prefix}-agent claude|codex|antigravity (Gemini model required), or none to clear.`
     )
   }
-  return { fallbackSetup: applyBotAgentSetupEdit({ agent }, { kind: 'set', agent, model, effort }) }
+  return applyBotAgentSetupEdit({ agent }, { kind: 'set', agent, model, effort })
+}
+
+export function fallbackEdit(
+  flags: Map<string, string | boolean>
+): Pick<AutomationBotTarget, 'fallbackSetup' | 'secondFallbackSetup'> {
+  const first = readChoice(flags, 'fallback')
+  const second = readChoice(flags, 'second-fallback')
+  if (first === null && second) {
+    throw new RuntimeClientError('invalid_argument', 'A second fallback needs a first fallback.')
+  }
+  return {
+    ...(first !== undefined ? { fallbackSetup: first ?? undefined } : {}),
+    ...(second !== undefined || first === null ? { secondFallbackSetup: second ?? undefined } : {})
+  }
 }

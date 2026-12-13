@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BotAgentSetupSchema } from '../../bots/bot-agent-setup'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 import {
@@ -35,6 +36,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       setup: z.enum(['run', 'skip', 'inherit']).optional(),
       terminal: OptionalString,
       agent: OptionalString,
+      fallbackSetup: BotAgentSetupSchema.optional(),
+      secondFallbackSetup: BotAgentSetupSchema.optional(),
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
       retryOf: OptionalString,

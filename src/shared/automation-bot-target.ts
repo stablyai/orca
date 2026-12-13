@@ -40,6 +40,7 @@ export type AutomationBotTarget = {
   agentSetup?: BotAgentSetup
   /** Optional backup for a fresh run when the selected account has spent its quota. */
   fallbackSetup?: BotAgentSetup
+  secondFallbackSetup?: BotAgentSetup
   /** Whose Home Chat its "chat" runs and results use, and whom its runs act for: a teammate's account
    *  id; absent is the owner. Host-set only. Older hosts drop it. */
   home?: string

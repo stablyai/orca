@@ -62,12 +62,12 @@ export function AutomationBotTargetFields({
           onValueChange={(next: AutomationBotTarget['runsIn'] | typeof RUNS_IN_SAVED_CHAT) => {
             if (next !== RUNS_IN_SAVED_CHAT) {
               // A run in a chat stays on that chat's agent, so its own agent goes.
-              const { agentSetup, fallbackSetup, ...rest } = target
+              const { agentSetup, fallbackSetup, secondFallbackSetup, ...rest } = target
               onChange({
                 ...rest,
                 runsIn: next,
                 chat: undefined,
-                ...(next === 'new' ? { agentSetup, fallbackSetup } : {})
+                ...(next === 'new' ? { agentSetup, fallbackSetup, secondFallbackSetup } : {})
               })
             }
           }}

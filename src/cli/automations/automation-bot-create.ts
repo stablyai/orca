@@ -107,6 +107,9 @@ function withAgentSetup(
       delete next.agentSetup
     }
   }
+  if (next.secondFallbackSetup && !next.fallbackSetup) {
+    throw new RuntimeClientError('invalid_argument', 'Set a first fallback before the second.')
+  }
   if (next.fallbackSetup && next.runsIn !== 'new') {
     throw new RuntimeClientError('invalid_argument', '--fallback-agent requires --runs-in new.')
   }
@@ -177,7 +180,7 @@ export async function getBotTargetFlags(
   const agentEdit = getBotAgentSetupEdit(flags)
   const fallback = fallbackEdit(flags)
   if (!selector) {
-    if ('fallbackSetup' in fallback) {
+    if ('fallbackSetup' in fallback || 'secondFallbackSetup' in fallback) {
       throw new RuntimeClientError('invalid_argument', '--fallback-agent needs --bot.')
     }
     // Only a bot's automations start on events.
@@ -236,7 +239,12 @@ export async function getBotTargetFlags(
 /** What an edit's --runs-in and --results-to change; parsed before any host call, so a bad one fails first. */
 export function getBotTargetEditFlags(
   flags: Map<string, string | boolean>
-): Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'fallbackSetup'>> {
+): Partial<
+  Pick<
+    AutomationBotTarget,
+    'runsIn' | 'chat' | 'resultsTo' | 'fallbackSetup' | 'secondFallbackSetup'
+  >
+> {
   return {
     ...fallbackEdit(flags),
     // A new --runs-in replaces the saved chat, so one without chat:<id> clears it.
@@ -260,7 +268,12 @@ export function editNeedsBot(
 /** The saved bot target with an edit's changes; undefined when the edit changes none of them. */
 export function editedBotTarget(
   automation: Pick<Automation, 'bot'>,
-  edits: Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'fallbackSetup'>>,
+  edits: Partial<
+    Pick<
+      AutomationBotTarget,
+      'runsIn' | 'chat' | 'resultsTo' | 'fallbackSetup' | 'secondFallbackSetup'
+    >
+  >,
   agentEdit?: BotAgentSetupEdit,
   bot?: Pick<Bot, 'agent' | 'launch'>
 ): AutomationBotTarget | undefined {
@@ -268,6 +281,7 @@ export function editedBotTarget(
     edits.runsIn === undefined &&
     edits.resultsTo === undefined &&
     !('fallbackSetup' in edits) &&
+    !('secondFallbackSetup' in edits) &&
     !agentEdit
   ) {
     return undefined

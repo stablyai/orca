@@ -82,6 +82,26 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
   private usageMutationRevision = 0
   private lastSwitchState: readonly unknown[] = []
 
+  cachedHostGeminiUsage() {
+    const target = this.antigravityFetchTarget
+    if (
+      !this.providerUsageGate.isEnabled('antigravity', this.usageViewers > 0) ||
+      target.runtime !== 'host' ||
+      target.wslDistro
+    ) {
+      return null
+    }
+    const current = this.state.antigravity
+    const meta = current?.usageMetadata
+    return meta?.source === 'cli' &&
+      meta.credentialSource === 'antigravity-cli' &&
+      meta.authProvenance === 'host' &&
+      !meta.account?.id &&
+      !this.antigravityAccounts?.length
+      ? current
+      : null
+  }
+
   cachedAntigravityAccounts() {
     return this.antigravityAccounts
   }

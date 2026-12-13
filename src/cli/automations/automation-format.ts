@@ -81,9 +81,13 @@ function formatBotAgent(target: NonNullable<Automation['bot']>): string {
   }
   const setup = target.agentSetup
   const primary = setup ? `agent: ${describeAgent(setup)} (own)` : "agent: the bot's"
-  return target.fallbackSetup
-    ? `${primary} · fallback ${describeAgent(target.fallbackSetup)}`
-    : primary
+  return [
+    primary,
+    target.fallbackSetup && describeAgent(target.fallbackSetup),
+    target.secondFallbackSetup && describeAgent(target.secondFallbackSetup)
+  ]
+    .filter(Boolean)
+    .join(' · fallback ')
 }
 
 // An event-only automation keeps a schedule no Orca reaches; show what starts it instead.

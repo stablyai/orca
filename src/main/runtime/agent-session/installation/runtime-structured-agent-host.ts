@@ -62,8 +62,7 @@ type CreateSupport = OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe' | 'phaseOf'>
-  cachedSubscriptionUsage = (provider: 'codex' | 'claude') =>
-    this.accounts.usageRateLimits()?.cachedAccountUsage(provider)
+  subscriptionReadings = () => this.accounts.usageRateLimits()
   private cachedAutomaticSwitch?: ReturnType<
     RuntimeStructuredAgentHost['buildAutomaticSwitchRuntime']
   >

@@ -84,7 +84,10 @@ function describeUsageLimitNextStep(
   context: StopContext
 ): string[] {
   const at = (ms: number) => new Date(ms).toISOString()
-  const move = `stop the worker with your Orca CLI's \`orchestration worker-stop --dispatch ${context.dispatchId}\` and retry the task on another agent with \`orchestration worker-start --task ${context.taskId} --retry-of ${context.dispatchId} --agent <other>\``
+  if (limit?.cancelled) {
+    return ['A person cancelled its automatic continue. Keep this worker stopped.']
+  }
+  const move = `check its completed work and outstanding effects, choose an approved agent with room, then stop the worker with your Orca CLI's \`orchestration worker-stop --dispatch ${context.dispatchId}\` and confirm it stopped. Resume only unfinished work. If repeating the entire task is safe, retry it with \`orchestration worker-start --task ${context.taskId} --retry-of ${context.dispatchId} --agent <other>\``
   if (limit?.stalledSince !== undefined) {
     const expected =
       limit.promisedAt !== undefined
@@ -94,16 +97,15 @@ function describeUsageLimitNextStep(
       more
         ? 'if it is still stopped 15 minutes after that, Orca tells you once more.'
         : 'Orca sends no further reminder.'
-    const now = limit.cancelled
-      ? 'A person cancelled its automatic continue, so Orca will not continue it and sends no further reminder.'
-      : limit.continuesAt !== undefined
+    const now =
+      limit.continuesAt !== undefined
         ? `It now plans to continue it at ${at(limit.continuesAt)}; ${once(limit.remindAt !== undefined)}`
         : limit.unconfirmed
           ? 'Orca could not confirm a later continue for it, and sends no further reminder.'
           : 'It has not been able to, and sends no further reminder while this limit holds.'
     return [
       `It stopped on its usage limit at ${at(limit.stalledSince)}. ${expected}, but it is still stopped. ${now}`,
-      `Stop and retry it on another agent, or wait. To retry, ${move}.`
+      `To hand it off, ${move}.`
     ]
   }
   if (limit?.continues) {
@@ -113,7 +115,7 @@ function describeUsageLimitNextStep(
         : `once its account has room again (${limit.resetsAt !== undefined ? `the limit reported a reset at ${at(limit.resetsAt)}` : 'the agent gave no reset time'})`
     const check = limit.continuesAt !== undefined ? `after ${at(limit.continuesAt)}` : 'later'
     return [
-      `Orca continues this worker by itself ${when}. If it is still stopped ${check}, ${move}.`
+      `Orca continues this worker by itself ${when}. To hand it off now, ${move}. Otherwise check again ${check}.`
     ]
   }
   const reset =
@@ -121,7 +123,7 @@ function describeUsageLimitNextStep(
       ? `the limit resets at ${at(limit.resetsAt)}`
       : 'the agent gave no reset time'
   return [
-    `Orca has not scheduled a continue for this worker (${reset}). To move the task, ${move}, or wait until the limit resets.`
+    `Orca has not scheduled a continue for this worker (${reset}). You can wait until the limit resets. To hand it off now, ${move}.`
   ]
 }
 

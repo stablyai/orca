@@ -105,7 +105,8 @@ export function isSameBotTarget(
     resultsKey(left) === resultsKey(right) &&
     Boolean(left.letBotReact) === Boolean(right.letBotReact) &&
     sameBotAgentSetup(left.agentSetup, right.agentSetup) &&
-    sameBotAgentSetup(left.fallbackSetup, right.fallbackSetup)
+    sameBotAgentSetup(left.fallbackSetup, right.fallbackSetup) &&
+    sameBotAgentSetup(left.secondFallbackSetup, right.secondFallbackSetup)
   )
 }
 
