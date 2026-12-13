@@ -13,18 +13,7 @@ import {
   resolveTerminalFileLink,
   toWorktreeRelativePath
 } from './terminal-links'
-
-// Every reading a host that checks files is offered.
-function allReadings(lineText: string) {
-  const { links, guesses } = extractTerminalFileLinkReadings(lineText)
-  return [...links, ...guesses]
-}
-
-function readingsAt(lineText: string, column: number) {
-  return allReadings(lineText)
-    .filter((link) => column >= link.startIndex && column < link.endIndex)
-    .map(({ pathText, line, column }) => ({ pathText, line, column }))
-}
+import { allReadings, readingsAt } from './terminal-file-link-readings.test-support'
 
 function pathTexts(lineText: string): string[] {
   return allReadings(lineText).map((link) => link.pathText)
@@ -276,6 +265,51 @@ describe('terminal path helpers', () => {
   )
 
   it.each([
+    ['src/main.vala:12.5-12.9: error: bad', 3, 'src/main.vala', 12, 5],
+    ['C:\\src\\Main.vala:3.2-3.5: error', 5, 'C:\\src\\Main.vala', 3, 2],
+    ['src/parser.y:12.5-14: error: unexpected', 3, 'src/parser.y', 12, 5],
+    ['/home/u/app/grammar.yy:3.1-4.9: error', 10, '/home/u/app/grammar.yy', 3, 1],
+    ['see src/a.ts:12.5 here', 5, 'src/a.ts', 12, null],
+    ['src/main.vala:12,15: error', 3, 'src/main.vala', 12, null],
+    ['src/parser.y:12,15: error', 3, 'src/parser.y', 12, null]
+  ])(
+    'reads the column Vala and Bison print after the line in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['  src/a.scss 12:3  root stylesheet', 3, 'src/a.scss', 12, 3],
+    ['  src/a.sass 7:1  root stylesheet', 3, 'src/a.sass', 7, 1],
+    ['  src/a.ts 12:3  elsewhere', 3, 'src/a.ts', 12, null],
+    ['src/a.scss 12:3  root stylesheet'.padEnd(100), 3, 'src/a.scss', 12, 3],
+    ['ERROR in ./src/a.css 12:5'.padEnd(100), 12, './src/a.css', 12, null]
+  ])(
+    'reads the column Dart Sass prints after the line in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['  At Foo.java:[line 12]', 6, 'Foo.java', 12, null],
+    [
+      'H C NP: Possible null pointer  At /home/u/app/Foo.java:[lines 12-14]',
+      48,
+      '/home/u/app/Foo.java',
+      12,
+      null
+    ],
+    ['  At Foo.java:[line x]', 6, 'Foo.java', null, null]
+  ])(
+    'reads the line SpotBugs prints after the path in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
     ['[ERROR] /home/u/app/A.kt: (12, 5) Unresolved reference: x', 12, '/home/u/app/A.kt', 12, 5],
     ['e: C:\\src\\app\\A.kt: (3, 14): Unresolved reference: x', 8, 'C:\\src\\app\\A.kt', 3, 14],
     ['Changed src/a.ts: (12) files', 9, 'src/a.ts', null, null],
@@ -329,7 +363,11 @@ describe('terminal path helpers', () => {
     ['src/Main.hx:12: character 5 : error', 2, 'src/Main.hx', 12, 5],
     ['At C:\\src\\a.ps1:12 char:5', 5, 'C:\\src\\a.ps1', 12, 5],
     ['see src/a.ts:12: characters are cool', 5, 'src/a.ts', 12, null],
-    ['see src/a.ts:12 char:x', 5, 'src/a.ts', 12, null]
+    ['see src/a.ts:12 char:x', 5, 'src/a.ts', 12, null],
+    ['res/style.css:12: characters 5-10', 3, 'res/style.css', 12, 5],
+    ['At src/style.scss:12 char:5', 5, 'src/style.scss', 12, 5],
+    ['src/main.vala:12: characters 5-10', 3, 'src/main.vala', 12, 5],
+    ['src/parser.y:12 char:5', 3, 'src/parser.y', 12, 5]
   ])(
     'reads the column Haxe and PowerShell print after the line in %s',
     (lineText, hoverColumn, pathText, line, column) => {

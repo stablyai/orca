@@ -45,13 +45,18 @@ function withQuotedLineSuffix(
   return { ...link, ...location }
 }
 
+// TSLint's verbose formatter prints `path[line, column]: message`. Brackets are valid path characters, so the path
+// scanner keeps `[line` (`app/[slug]/page.tsx[3`); read from the bracket and require `]:`.
+const BRACKET_LINE_SWALLOWED_REGEX = /\[\d+$/
+const BRACKET_LINE_SUFFIX_REGEX = /\[(\d+), (\d+)\]:/y
+
 // .NET prints `Program.cs:line 12`, bash `a.sh: line 12`, Perl `a.pl line 12`, PHP `a.php on line 12`,
-// JSHint `a.js: line 12, col 5`; Maven's javac prints `Foo.java:[12,5]` and kotlinc `A.kt: (12, 5)`
-// (as VS Code reads); webpack `ERROR in ./a.js 12:5-9` and Rollup `src/a.js (12:5)` count the column from 0,
-// so webpack's is skipped and Rollup's is shifted. Groovy prints `script.groovy: 5: message`, fish
-// `x.fish (line 12): message` and MATLAB `File: a.m Line: 3 Column: 5`.
+// JSHint `a.js: line 12, col 5`; Maven's javac prints `Foo.java:[12,5]`, SpotBugs `Foo.java:[lines 12-14]`
+// and kotlinc `A.kt: (12, 5)` (as VS Code reads); webpack `ERROR in ./a.js 12:5-9` and Rollup `src/a.js (12:5)`
+// count the column from 0, so webpack's is skipped and Rollup's is shifted. Groovy prints `script.groovy: 5: message`,
+// fish `x.fish (line 12): message` and MATLAB `File: a.m Line: 3 Column: 5`.
 const TOOL_LINE_SUFFIX_REGEX =
-  /(?:: ?| on | )line (\d+)(?:,? col(?:umn)? (\d+))?(?!\w)|:\[(\d+)(?:,(\d+))?\]|: \((\d+), (\d+)\)| (\d+):\d+(?=[-\s]|$)|: (\d+)(?=:\s)| \((\d+):(\d+)\)| \(line (\d+)\):| Line: (\d+) Column: (\d+)(?!\w)/y
+  /(?:: ?| on | )line (\d+)(?:,? col(?:umn)? (\d+))?(?!\w)|:\[(?:lines? )?(\d+)(?:,(\d+)|-\d+)?\]|: \((\d+), (\d+)\)| (\d+):\d+(?=[-\s]|$)|: (\d+)(?=:\s)| \((\d+):(\d+)\)| \(line (\d+)\):| Line: (\d+) Column: (\d+)(?!\w)/y
 const LINE_WORD = ':line'
 
 function withToolLineSuffix(
@@ -95,16 +100,18 @@ function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): Parsed
 const PAREN_LINE_SWALLOWED_REGEX = /\(\d+$/
 const PAREN_LINE_SUFFIX_REGEX = /:?\((\d+)(?:, ?(\d+))?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\))/y
 
-function withParenLineSuffix(
+function withEnclosedLineSuffix(
   link: ParsedTerminalFileLink,
-  lineText: string
+  lineText: string,
+  swallowedRegex: RegExp,
+  suffixRegex: RegExp
 ): ParsedTerminalFileLink {
   if (link.line !== null) {
     return link
   }
-  const swallowed = PAREN_LINE_SWALLOWED_REGEX.exec(link.pathText)?.[0].length ?? 0
-  PAREN_LINE_SUFFIX_REGEX.lastIndex = link.endIndex - swallowed
-  const match = PAREN_LINE_SUFFIX_REGEX.exec(lineText)
+  const swallowed = swallowedRegex.exec(link.pathText)?.[0].length ?? 0
+  suffixRegex.lastIndex = link.endIndex - swallowed
+  const match = suffixRegex.exec(lineText)
   const location = parseLineColumn(match?.[1], match?.[2])
   return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
 }
@@ -157,11 +164,58 @@ function withMessageLocationSuffix(
 }
 
 // Haxe prints `path:12: characters 5-10` (or `character 5`) and PowerShell `path:12 char:5`; Agda prints
-// `path:12.5-10` or `path:12.5-13.2` (before 2.8, `path:12,5-10`). All count from 1; the path scanner already
-// read the line. Why Agda's only for Agda sources: elsewhere `a.ts:12,15` names two lines, not a column.
+// `path:12.5-10` (before 2.8, `path:12,5-10`), Vala and Bison only `path:12.5-14`. All count from 1; the path
+// scanner already read the line. Why the comma is Agda's alone: elsewhere `a.ts:12,15` names two lines.
 const TRAILING_COLUMN_SUFFIX_REGEX = /(?:: characters? | char:)(\d+)(?!\w)/y
 const AGDA_COLUMN_SUFFIX_REGEX = /[.,](\d+)(?!\w)/y
 const AGDA_PATH_REGEX = /\.(?:agda|lagda(?:\.(?:md|tex|rst|org|tree|typ))?)$/
+const DOT_COLUMN_SUFFIX_REGEX = /\.(\d+)(?!\w)/y
+const DOT_COLUMN_PATH_REGEX = /\.(?:vala|ypp|yy|y)$/
+
+// Dart Sass ends with `path 12:3  root stylesheet`; its column counts from 1, unlike webpack's 0-based range.
+const STYLESHEET_PATH_REGEX = /\.(?:s[ac]ss|css)$/
+const STYLESHEET_COLUMN_SUFFIX_REGEX = / \d+:(\d+)(?=  +\S)/y
+
+// gfortran before 5.0 prints `path:12.4:` (a second locus on the line adds `-15`) with the column counted
+// from 0, and no column at the first character; later versions use the colon form the path scanner already reads.
+const FORTRAN_PATH_REGEX = /\.(?:f|for|f90|f95|f03|f08|fpp|ftn)$/i
+const FORTRAN_COLUMN_SUFFIX_REGEX = /\.(\d+)(?:-\d+)?:/y
+
+function readColumnSuffix(regex: RegExp, lineText: string, index: number): number | null {
+  regex.lastIndex = index
+  const column = Number(regex.exec(lineText)?.[1])
+  return isPositiveSafeInteger(column) ? column : null
+}
+
+export function readFortranColumnSuffix(
+  pathText: string,
+  lineText: string,
+  index: number
+): number | null {
+  if (!FORTRAN_PATH_REGEX.test(pathText)) {
+    return null
+  }
+  const zeroBasedColumn = readColumnSuffix(FORTRAN_COLUMN_SUFFIX_REGEX, lineText, index)
+  return zeroBasedColumn === null ? null : zeroBasedColumn + 1
+}
+
+function readPathColumnSuffix(pathText: string, lineText: string, index: number): number | null {
+  const fortranColumn = readFortranColumnSuffix(pathText, lineText, index)
+  if (fortranColumn !== null) {
+    return fortranColumn
+  }
+  const columnRegex = AGDA_PATH_REGEX.test(pathText)
+    ? AGDA_COLUMN_SUFFIX_REGEX
+    : STYLESHEET_PATH_REGEX.test(pathText)
+      ? STYLESHEET_COLUMN_SUFFIX_REGEX
+      : DOT_COLUMN_PATH_REGEX.test(pathText)
+        ? DOT_COLUMN_SUFFIX_REGEX
+        : null
+  return (
+    (columnRegex && readColumnSuffix(columnRegex, lineText, index)) ??
+    readColumnSuffix(TRAILING_COLUMN_SUFFIX_REGEX, lineText, index)
+  )
+}
 
 function withTrailingColumnSuffix(
   link: ParsedTerminalFileLink,
@@ -170,12 +224,8 @@ function withTrailingColumnSuffix(
   if (link.line === null || link.column !== null) {
     return link
   }
-  const regex = AGDA_PATH_REGEX.test(link.pathText)
-    ? AGDA_COLUMN_SUFFIX_REGEX
-    : TRAILING_COLUMN_SUFFIX_REGEX
-  regex.lastIndex = link.endIndex
-  const column = Number(regex.exec(lineText)?.[1])
-  return isPositiveSafeInteger(column) ? { ...link, column } : link
+  const column = readPathColumnSuffix(link.pathText, lineText, link.endIndex)
+  return column === null ? link : { ...link, column }
 }
 
 /** Reads the line and column a tool prints right after a link path in `lineText`, when the path itself carried none. */
@@ -185,7 +235,18 @@ export function createTerminalLineSuffixReader(
   const lineEnd = readLineEndLocation(lineText)
   return (link) => {
     let resolved = withQuotedLineSuffix(link, lineText)
-    resolved = withParenLineSuffix(resolved, lineText)
+    resolved = withEnclosedLineSuffix(
+      resolved,
+      lineText,
+      BRACKET_LINE_SWALLOWED_REGEX,
+      BRACKET_LINE_SUFFIX_REGEX
+    )
+    resolved = withEnclosedLineSuffix(
+      resolved,
+      lineText,
+      PAREN_LINE_SWALLOWED_REGEX,
+      PAREN_LINE_SUFFIX_REGEX
+    )
     resolved = withToolLineSuffix(resolved, lineText)
     resolved = withMessageLocationSuffix(resolved, lineText, lineEnd)
     return withTrailingColumnSuffix(resolved, lineText)

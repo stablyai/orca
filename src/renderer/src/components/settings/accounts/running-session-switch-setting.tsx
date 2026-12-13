@@ -1,10 +1,10 @@
+import { getRunningSessionSwitchSearchEntries } from './running-session-switch-search'
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { getRunningSessionSwitchSearchEntries } from './running-session-switch-search'
 
 const POLICIES: readonly ClaudeAccountSwitchRunningSessions[] = ['ask', 'restart', 'keep']
 
@@ -25,16 +25,29 @@ export function RunningSessionSwitchSetting({
 }): React.JSX.Element {
   const t = useTranslate()
   const title = copy.settingTitle
-  const description = copy.settingDescription
-  const keywords = getRunningSessionSwitchSearchEntries()[copy.agent].keywords
+  const description =
+    value === 'keep'
+      ? t('accounts.directory.keep', 'Running sessions stay on the previous account.')
+      : value === 'restart'
+        ? copy.agent === 'antigravity'
+          ? t(
+              'accounts.directory.restartAgy',
+              'Busy sessions stop their work and restart. Sessions without a saved chat start a new one.'
+            )
+          : t(
+              'accounts.directory.restart',
+              'Eligible sessions restart on the new account, interrupting any work in progress.'
+            )
+        : copy.settingDescription
   return (
     <SearchableSetting
+      forceVisible
       title={title}
       description={description}
-      keywords={keywords}
-      className="flex items-center justify-between gap-4 py-3"
+      keywords={getRunningSessionSwitchSearchEntries()[copy.agent].keywords}
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
     >
-      <div className="min-w-0 flex-1 space-y-0.5">
+      <div className="min-w-0 flex-1 basis-64 space-y-0.5">
         <Label>{title}</Label>
         <p className="text-xs text-muted-foreground">{description}</p>
       </div>
@@ -46,7 +59,7 @@ export function RunningSessionSwitchSetting({
           }
         }}
       >
-        <SelectTrigger size="sm" className="w-[176px]" aria-label={title}>
+        <SelectTrigger size="sm" className="min-w-52 max-w-full" aria-label={title}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

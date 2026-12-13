@@ -2,15 +2,17 @@
 // admin downloads (a "Desktop app" client), and what `orca google client export` hands a teammate.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { hostCopyEnglish, type HostCopyCode } from '../../shared/host-copy/host-copy'
 import {
   GOOGLE_CLIENT_FILE_MAX_BYTES,
   GOOGLE_CREDENTIALS_PAGE,
   type GoogleClientConfig
 } from '../../shared/google/google-client-config'
 
-const DESKTOP_CLIENT_STEPS = `In Google Cloud Console, open Credentials (${GOOGLE_CREDENTIALS_PAGE}), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the "OAuth client created" dialog.`
-
-const NO_SECRET = `This Desktop app client file has no client secret. Google includes it only in the file you download right after creating a client. ${DESKTOP_CLIENT_STEPS}`
+// Sent beside each refusal, so its English reads whole; readers put in their own steps.
+const DESKTOP_CLIENT_STEPS = hostCopyEnglish('desktopClientSteps', {
+  page: GOOGLE_CREDENTIALS_PAGE
+})
 
 const InstalledClient = lazyZodSchema(() =>
   z.object({
@@ -25,9 +27,18 @@ const InstalledClient = lazyZodSchema(() =>
 
 export type ParsedGoogleClient =
   | { ok: true; clientId: string; clientSecret: string; projectId?: string }
-  | { ok: false; message: string }
+  /** `message` is the English; `messageCode` and `messageParams` let a client show it in its own language. */
+  | { ok: false; message: string; messageCode: HostCopyCode; messageParams: Record<string, string> }
 
-const refuse = (message: string): ParsedGoogleClient => ({ ok: false, message })
+function refuse(messageCode: HostCopyCode): ParsedGoogleClient {
+  const messageParams = { steps: DESKTOP_CLIENT_STEPS }
+  return {
+    ok: false,
+    message: hostCopyEnglish(messageCode, messageParams),
+    messageCode,
+    messageParams
+  }
+}
 
 function lacksClientSecret(installed: unknown): boolean {
   if (typeof installed !== 'object' || installed === null) {
@@ -40,40 +51,34 @@ function lacksClientSecret(installed: unknown): boolean {
 /** Reads a client file downloaded from Google, saying what it is instead when it's the wrong kind. */
 export function parseGoogleClientFile(text: string): ParsedGoogleClient {
   if (text.length > GOOGLE_CLIENT_FILE_MAX_BYTES) {
-    return refuse(`This file is too large to be a Google client file. ${DESKTOP_CLIENT_STEPS}`)
+    return refuse('googleClientFileTooLarge')
   }
   let json: unknown
   try {
     json = JSON.parse(text)
   } catch {
-    return refuse(`This isn't a Google client file (it isn't JSON). ${DESKTOP_CLIENT_STEPS}`)
+    return refuse('googleClientFileNotJson')
   }
   if (typeof json !== 'object' || json === null || Array.isArray(json)) {
-    return refuse(`This isn't a Google client file. ${DESKTOP_CLIENT_STEPS}`)
+    return refuse('googleClientFileNotClient')
   }
   const type = 'type' in json ? json.type : undefined
   if (type === 'service_account') {
-    return refuse(
-      `This is a service-account key, which can't sign a person in. Choose a Desktop app client instead. ${DESKTOP_CLIENT_STEPS}`
-    )
+    return refuse('googleClientFileServiceAccount')
   }
   if (type === 'authorized_user' || 'refresh_token' in json || 'access_token' in json) {
-    return refuse(
-      `This is a saved Google sign-in, not a client file. Don't share it; Orca signs you in itself. ${DESKTOP_CLIENT_STEPS}`
-    )
+    return refuse('googleClientFileSavedSignIn')
   }
   if ('web' in json) {
-    return refuse(`This is a Web app client. Choose a Desktop app client. ${DESKTOP_CLIENT_STEPS}`)
+    return refuse('googleClientFileWebClient')
   }
   if (!('installed' in json)) {
-    return refuse(`This isn't a Google OAuth client file. ${DESKTOP_CLIENT_STEPS}`)
+    return refuse('googleClientFileNotOAuth')
   }
   const installed = InstalledClient.safeParse(json.installed)
   if (!installed.success) {
     return refuse(
-      lacksClientSecret(json.installed)
-        ? NO_SECRET
-        : `This Desktop app client file is damaged. ${DESKTOP_CLIENT_STEPS}`
+      lacksClientSecret(json.installed) ? 'googleClientFileNoSecret' : 'googleClientFileDamaged'
     )
   }
   const { client_id: clientId, client_secret: clientSecret, project_id: projectId } = installed.data

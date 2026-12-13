@@ -9,7 +9,6 @@ import {
 import { Search, SearchX, X } from 'lucide-react'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
-import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import { cn } from '@/lib/class-names'
 import { RepoIconGlyph } from '../../repo/repo-icon'
@@ -44,12 +43,11 @@ export function SettingsSearchField({
   onKeyDown
 }: SettingsSearchFieldProps): React.JSX.Element {
   const t = useTranslate()
-  const searchShortcutCombos = useShortcutKeyComboDetails('settings.search')
   // The focus Settings opens with gets no ring; focus that comes back later from the keyboard does.
   const [showFocusRing, setShowFocusRing] = useState(!searchAutoFocus)
 
   return (
-    <div className="px-3 pt-1 pb-2">
+    <div className="px-3 pt-1 pb-3">
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -61,7 +59,7 @@ export function SettingsSearchField({
           variant="sidebarSearch"
           className="h-8"
           inset="sidebarSearchIcon"
-          adornment={query === '' ? 'shortcutStatic' : 'clearButton'}
+          adornment={query === '' ? 'none' : 'clearButton'}
           focusFeedback={showFocusRing ? 'default' : 'border'}
           onPointerDown={() => setShowFocusRing(false)}
           // Leaving the app also blurs the field; coming back is not a new keyboard focus.
@@ -78,19 +76,7 @@ export function SettingsSearchField({
           aria-controls={expanded ? listboxId : undefined}
           aria-activedescendant={activeOptionId}
         />
-        {query === '' ? (
-          <span className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center">
-            {searchShortcutCombos.map((combo) => (
-              <ShortcutKeyCombo
-                key={combo.keys.join('-')}
-                keys={combo.keys}
-                doubleTap={combo.doubleTap}
-                size="compact"
-                className="inline-flex gap-0.5"
-              />
-            ))}
-          </span>
-        ) : (
+        {query !== '' ? (
           <Button
             type="button"
             variant="ghost"
@@ -106,7 +92,7 @@ export function SettingsSearchField({
           >
             <X />
           </Button>
-        )}
+        ) : null}
       </div>
     </div>
   )

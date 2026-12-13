@@ -20,6 +20,7 @@ import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storag
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   antigravityAgySignIn,
+  antigravityAgyUnifiedLogin,
   savedChatAuthIsPersonal,
   savedChatAuthUsesAgyLogin
 } from '../../../../antigravity/antigravity-chat-route'
@@ -127,9 +128,10 @@ export async function withAntigravityChatBackend(
   )
   const installed = input ? { agyInstalled: isAbsolute(input.command) } : {}
   // A cold agy check takes seconds; the rows don't wait for it, and a later refresh shows it.
-  const [route, adc] = await Promise.all([
+  const routeRead = hostChatRoute(runtime, input ?? undefined)
+  const [route, adc, unified] = await Promise.all([
     withTimeout(
-      hostChatRoute(runtime, input ?? undefined).catch(() => ({
+      routeRead.catch(() => ({
         agy: 'unknown' as const,
         orcaHome: false
       })),
@@ -138,6 +140,18 @@ export async function withAntigravityChatBackend(
     ),
     withTimeout(
       agyLaunchUsesAdc(runtime).catch(() => false),
+      CHAT_BACKEND_WAIT_MS,
+      false
+    ),
+    // A login these rows can't read may be agy's unified one, asked after the route's own read.
+    withTimeout(
+      routeRead
+        .then((found) =>
+          input && !found.orcaHome && state.currentAccount === null
+            ? antigravityAgyUnifiedLogin(input)
+            : false
+        )
+        .catch(() => false),
       CHAT_BACKEND_WAIT_MS,
       false
     )
@@ -153,6 +167,7 @@ export async function withAntigravityChatBackend(
     ...installed,
     chatUsesAgy: agy === 'signedIn',
     chatAgySignedOut: agy === 'signedOut',
+    ...(unified ? { agyUnifiedLogin: true } : {}),
     ...(route.orcaHome ? { chatKeyOnAgy: true } : {}),
     ...(version ? { chatAgyVersion: version } : {})
   }
