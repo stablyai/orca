@@ -56,3 +56,43 @@ describe('parseResumeInvocations for qwen-code', () => {
     expect(targets(command)).toEqual(expected)
   })
 })
+
+describe('parseResumeInvocations for Claude and CodeBuddy --fork-session and --session-id', () => {
+  it('treats --fork-session without --session-id as a new conversation', () => {
+    expect(targets('claude --resume sess-1 --fork-session')).toEqual([])
+    expect(targets('claude --continue --fork-session')).toEqual([])
+    expect(targets('claude --fork-session --resume sess-1')).toEqual([])
+  })
+
+  it('targets --session-id instead of the resumed source when forking', () => {
+    expect(targets('claude --resume sess-1 --fork-session --session-id sess-2')).toEqual([
+      { provider: 'claude', target: 'sess-2' }
+    ])
+    expect(targets('claude --resume sess-1 --fork-session --session-id=sess-2')).toEqual([
+      { provider: 'claude', target: 'sess-2' }
+    ])
+    expect(targets('claude --continue --fork-session --session-id sess-2')).toEqual([
+      { provider: 'claude', target: 'sess-2' }
+    ])
+    expect(targets('codebuddy --resume sess-1 --fork-session --session-id sess-2')).toEqual([
+      { provider: 'codebuddy', target: 'sess-2' }
+    ])
+  })
+
+  it('treats a CodeBuddy fork without a --resume ID as a new conversation', () => {
+    expect(targets('codebuddy --continue --fork-session --session-id=sess-2')).toEqual([])
+    expect(targets('codebuddy --session-id sess-2 --fork-session')).toEqual([])
+  })
+
+  it('targets standalone --session-id invocations', () => {
+    expect(targets('claude --session-id sess-2')).toEqual([
+      { provider: 'claude', target: 'sess-2' }
+    ])
+    expect(targets('codebuddy --session-id sess-2')).toEqual([
+      { provider: 'codebuddy', target: 'sess-2' }
+    ])
+    expect(targets('codebuddy -r sess-1 --session-id sess-2')).toEqual([
+      { provider: 'codebuddy', target: 'sess-2' }
+    ])
+  })
+})
