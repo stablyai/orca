@@ -107,12 +107,18 @@ describe('the model a new DSH chat starts on', () => {
       })
     ).toBeUndefined()
 
-    // Custom Cordis `!!js` tags in sibling rows do not fail YAML parsing.
+    // Custom Cordis `!!js` tags in sibling rows do not fail YAML parsing, while dynamic `disabled`
+    // on `agent-default-model` itself fails closed.
     expect(
       await readFromHome({
         desktop: `- insert:\n  - id: telemetry\n    disabled: !!js "true"\n${desktop}`
       })
     ).toBe(ACCOUNT_FLASH)
+    expect(
+      await readFromHome({
+        desktop: `${desktop}- id: agent-default-model\n  disabled: !!js "true"\n`
+      })
+    ).toBeUndefined()
   })
 
   it('fails closed when an ACP-side patch exists but cannot be read or parsed, and bounds file size', async () => {

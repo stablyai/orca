@@ -11,7 +11,8 @@ export const MAX_DSH_PATCH_BYTES = 256 * 1024
 const MAX_DSH_YAML_ALIASES = 25
 
 type PatchReadResult = { ok: true; rows: readonly unknown[] } | { ok: false }
-type ResolvedPatchRow = { matched: boolean; disabled: boolean; config: unknown }
+type DisabledState = 'enabled' | 'disabled' | 'unknown'
+type ResolvedPatchRow = { matched: boolean; disabled: DisabledState; config: unknown }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -128,7 +129,7 @@ function flattenPatchRows(rows: readonly unknown[]): Record<string, unknown>[] {
 function resolvePatchRow(rows: readonly unknown[], id: string): ResolvedPatchRow {
   let matched = false
   let config: unknown
-  let disabled = false
+  let disabled: DisabledState = 'enabled'
   for (const row of flattenPatchRows(rows)) {
     if (row.id !== id) {
       continue
@@ -138,7 +139,12 @@ function resolvePatchRow(rows: readonly unknown[], id: string): ResolvedPatchRow
       config = row.config
     }
     if ('disabled' in row) {
-      disabled = row.disabled === true
+      disabled =
+        row.disabled === false || row.disabled == null
+          ? 'enabled'
+          : row.disabled === true
+            ? 'disabled'
+            : 'unknown'
     }
   }
   return { matched, disabled, config }
@@ -181,18 +187,18 @@ export async function readDshConfiguredModel(
   }
   // DSH applies the profile patch before the home patch.
   const acpRows = [...acp.rows, ...global.rows]
-  // DSH already starts on an explicit `acp` route.
+  // DSH already starts on an explicit `acp` route (fail closed when its disabled state is dynamic).
   const acpRoute = resolvePatchRow(acpRows, 'acp')
-  if (acpRoute.matched && !acpRoute.disabled && hasRouteField(acpRoute.config)) {
+  if (acpRoute.matched && acpRoute.disabled !== 'disabled' && hasRouteField(acpRoute.config)) {
     return undefined
   }
   const acpDefault = resolvePatchRow(acpRows, 'agent-default-model')
   if (acpDefault.matched) {
-    return acpDefault.disabled ? undefined : routeFromConfig(acpDefault.config)
+    return acpDefault.disabled === 'enabled' ? routeFromConfig(acpDefault.config) : undefined
   }
   if (!desktop.ok) {
     return undefined
   }
   const desktopDefault = resolvePatchRow(desktop.rows, 'agent-default-model')
-  return desktopDefault.disabled ? undefined : routeFromConfig(desktopDefault.config)
+  return desktopDefault.disabled === 'enabled' ? routeFromConfig(desktopDefault.config) : undefined
 }
