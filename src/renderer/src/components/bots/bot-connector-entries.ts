@@ -1,9 +1,6 @@
 // The desktop's reads of a bot's connectors, as the shared list (src/shared/bots/bot-connector-entries). Settings
 // and the bot page's Connectors tab list these rows; Needs you and the tab count the ones that need the owner.
-import { useEffect, useMemo } from 'react'
-import { useIMessageSupported } from './bot-connectors'
-import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import { imessageState } from '@/lib/bot-imessage-state'
+import { useMemo } from 'react'
 import { botTarget, ownBotHost } from '@/lib/bot-hosts'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useBotDiscord, type BotDiscordView } from '@/lib/bot-discord-state'
@@ -80,17 +77,6 @@ export function useBotConnectorInventory(
   const hostId = bot?.hostId ?? ownBotHost().hostId
   const linear = useBotLinear(hostId, shown)
   const discord = useBotDiscord(hostId, shown)
-  const supported = useIMessageSupported(hostId)
-  const card = imessageState.useView(hostId, shown && supported)
-  useEffect(() => {
-    if (!shown || !supported || appsCheck !== 'apps') {
-      return
-    }
-    return onBotsChanged(() => void imessageState.refresh(hostId), hostId, {
-      kinds: ['settings']
-    })
-  }, [shown, supported, hostId, appsCheck])
-  const imessage = supported && card?.botId === bot?.id ? card : null
   const telegram = useBotTelegram(hostId, shown)
   const lark = useBotLark(hostId, shown)
   const github = useBotGitHub(hostId, shown)
@@ -118,22 +104,15 @@ export function useBotConnectorInventory(
     if (tools.status !== 'ready') {
       unresolved.push('app')
     }
-    const entries = botConnectorEntries(
-      bot,
-      { slack, linear, discord, telegram, lark, github, google, composio, tools },
-      t
-    )
-    if (imessage) {
-      entries.push({
-        kind: 'imessage',
-        key: 'imessage',
-        imessage,
-        needsOwner: imessage.status !== 'connected' && imessage.status !== 'paused',
-        title: { service: t('bots.imessage.name', 'iMessage'), name: null }
-      })
+    return {
+      entries: botConnectorEntries(
+        bot,
+        { slack, linear, discord, telegram, lark, github, google, composio, tools },
+        t
+      ),
+      unresolved
     }
-    return { entries, unresolved }
-  }, [bot, imessage, slack, linear, discord, telegram, lark, github, google, composio, tools, t])
+  }, [bot, slack, linear, discord, telegram, lark, github, google, composio, tools, t])
 }
 
 /** The list itself, from the bot and its sources. */

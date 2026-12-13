@@ -1,9 +1,6 @@
 import { messagesAccounts } from './imessage-permissions'
 import { createIMessageSetup } from './imessage-setup'
-import type {
-  IMessageAction,
-  IMessageManagement
-} from '../../shared/rpc-contract/bots-connector-setup-params'
+import type { IMessageAction } from '../../shared/rpc-contract/bots-connector-setup-params'
 import type { IMessageSetupView } from '../../shared/connector-imessage-contract'
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -16,7 +13,7 @@ import {
 } from '../worker-threads/worker-thread-entry-path'
 import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
-import { createIMessageSession, openMessages } from './imessage-session'
+import { createIMessageBridge } from './imessage-bridge'
 import { imessageWorkerData, imessageConnectorOn } from './imessage-switch'
 import type { Probe, Command, Result, Setup, Transport } from './imessage-transport'
 
@@ -56,7 +53,7 @@ export function installIMessageHost({
   isFenced
 }: ConnectorHostOptions) {
   let queue: ReturnType<typeof worker> | undefined
-  let bridge: ReturnType<typeof createIMessageSession> | undefined
+  let bridge: ReturnType<typeof createIMessageBridge> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
   let opening = false
@@ -146,21 +143,7 @@ export function installIMessageHost({
         return
       }
       connectedId = binding.botId
-      bridge = createIMessageSession(binding, {
-        accounts: messagesAccounts,
-        openMessages,
-        changed: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
-        readable: async () => {
-          try {
-            await probe({ kind: 'probe' })
-            return true
-          } catch (error) {
-            if (error instanceof Error && error.message === 'busy') {
-              throw error
-            }
-            return false
-          }
-        },
+      bridge = createIMessageBridge(binding, {
         seam,
         call,
         now: Date.now,
@@ -171,7 +154,6 @@ export function installIMessageHost({
             : undefined,
         journal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
       })
-      runtime.notifyBotsChanged({ kinds: ['settings'] })
       void poll()
       return binding
     } catch (error) {
@@ -182,17 +164,6 @@ export function installIMessageHost({
     }
   }
   let checks: ReturnType<typeof worker> | undefined
-  async function probe(command: Probe) {
-    if (!enabled()) {
-      throw new Error('IMESSAGE_UNAVAILABLE')
-    }
-    const reader = queue ?? (checks ??= worker(userDataPath, 10_000))
-    const { evidence, error } = await reader.dispatch((id) => ({ id, command }), 10000)
-    if (!evidence) {
-      throw new Error(error ?? 'IMESSAGE_UNAVAILABLE')
-    }
-    return evidence
-  }
   const setup = createIMessageSetup({
     now: Date.now,
     accounts: messagesAccounts,
@@ -201,7 +172,17 @@ export function installIMessageHost({
         throw new Error('IMESSAGE_UNAVAILABLE')
       }
     },
-    probe
+    probe: async (command) => {
+      if (!enabled()) {
+        throw new Error('IMESSAGE_UNAVAILABLE')
+      }
+      checks ??= worker(userDataPath, 10_000)
+      const { evidence } = await checks.dispatch((id) => ({ id, command }), 10000)
+      if (!evidence) {
+        throw new Error('IMESSAGE_UNAVAILABLE')
+      }
+      return evidence
+    }
   })
   const unwatch = runtime.onBotsWritten(() => {
     if (connectedId && !store.getBots().some((bot) => bot.id === connectedId)) {
@@ -210,22 +191,9 @@ export function installIMessageHost({
   })
   const restored = open().catch(() => {})
   return {
-    async card() {
+    async connectedBot() {
       await restored
-      return enabled() ? (bridge?.state(store.getSettings().machineName ?? '') ?? null) : null
-    },
-    async manage(action: IMessageManagement) {
-      await restored
-      const current = bridge
-      if (!enabled() || !current || connectedId !== action.botId) {
-        throw new Error('IMESSAGE_UNAVAILABLE')
-      }
-      const result = await current.manage(action)
-      if (action.operation === 'remove' && bridge === current) {
-        release()
-        runtime.notifyBotsChanged({ kinds: ['settings'] })
-      }
-      return result
+      return enabled() ? (connectedId ?? null) : null
     },
     async setup(action: IMessageAction): Promise<IMessageSetupView> {
       if (!enabled() || !store.getBots().some((b) => b.id === action.botId)) {

@@ -213,15 +213,9 @@ it.each([4 * 60_000, 9 * 86400_000])(
     expect(r.poll()).toEqual([])
     r.pair('OK')
     const [next] = r.poll()
-    const recovered = offline === 4 * 60_000 ? 2 : 0
-    expect(r.counts()).toEqual({
-      turns: ['question', 'OK'],
-      replies: ['OK'],
-      rows: 4 + recovered,
-      echoes: recovered
-    })
+    expect(r.counts()).toEqual({ turns: ['question', 'OK'], replies: ['OK'], rows: 4, echoes: 0 })
     expect(await r.reply(next, 'OK', (body) => r.pair(body))).toBe('submitted')
     expect(r.poll()).toEqual([])
-    expect(r.counts().echoes).toBe(2 + recovered)
+    expect(r.counts().echoes).toBe(2)
   }
 )

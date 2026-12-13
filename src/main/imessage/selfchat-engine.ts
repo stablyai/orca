@@ -1,9 +1,8 @@
-import type { IMessageProblem } from '../../shared/connector-imessage-contract'
 import { createHmac } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { scan, verifySendTarget, type Reader, type SelfRow } from './chat-db-reader'
-import { DELIVERY_UNKNOWN, connectionKey, transaction, type SelfChat } from './imessage-state'
-import { readProblem, retryRead } from './imessage-retry'
+import { connectionKey, transaction, type SelfChat } from './imessage-state'
+import { retryRead } from './imessage-retry'
 import { requireIMessageHost } from './imessage-switch'
 
 const ECHO_TTL_MS = 3 * 60_000
@@ -118,10 +117,7 @@ export function readSelfChat(reader: Reader, now: number, signature: string) {
 }
 
 export type Reply = { request: string; id: string; text: string }
-export type Send = (
-  target: SelfChat,
-  text: string
-) => Promise<void | IMessageProblem | 'permission'>
+export type Send = (target: SelfChat, text: string) => Promise<void>
 
 export async function attemptReply(
   reader: Reader,
@@ -183,7 +179,8 @@ export async function attemptReply(
       if (error instanceof Error && error.message === 'IMESSAGE_BUSY') {
         return 'deferred'
       }
-      return readProblem(error) ?? 'database'
+      state.prepare('UPDATE checkpoint SET paused=1 WHERE generation=?').run(connection.generation)
+      return 'paused'
     }
     state.prepare('INSERT INTO attempt VALUES(?,?,?,?,NULL,NULL)').run(id, request, hash, now)
     state
@@ -198,21 +195,10 @@ export async function attemptReply(
   }
   try {
     requireIMessageHost()
-    const refused = await send(target, text)
-    if (refused) {
-      transaction(state, () => {
-        state.prepare('DELETE FROM attempt WHERE reply=?').run(id)
-        state
-          .prepare('UPDATE send_budget SET used=used-1 WHERE generation=?')
-          .run(connection.generation)
-      })
-      return refused
-    }
+    await send(target, text)
     return 'submitted'
   } catch {
-    state
-      .prepare('UPDATE checkpoint SET paused=? WHERE generation=?')
-      .run(DELIVERY_UNKNOWN, connection.generation)
+    state.prepare('UPDATE checkpoint SET paused=1 WHERE generation=?').run(connection.generation)
     return 'unknown'
   }
 }
