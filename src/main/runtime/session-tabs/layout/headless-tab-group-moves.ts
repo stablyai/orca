@@ -92,6 +92,7 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
       throw new Error('tab_not_found')
     }
     this.requireHeadlessTargetGroup(snapshot, move.targetGroupId)
+    this.requireHeadlessGroupedTab(snapshot, hostTabId)
     const split = buildHeadlessTabGroupSplit({
       groups: snapshot.tabGroups ?? [],
       layout: snapshot.tabGroupLayout,
@@ -132,6 +133,7 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
       throw new Error('tab_not_found')
     }
     this.requireHeadlessTargetGroup(snapshot, move.targetGroupId)
+    this.requireHeadlessGroupedTab(snapshot, hostTabId)
     const moved = buildHeadlessTabGroupMove({
       groups: snapshot.tabGroups ?? [],
       layout: snapshot.tabGroupLayout,
@@ -171,6 +173,17 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
       throw new Error('target_group_not_found')
     }
     return targetGroup
+  }
+
+  // A row no group lists (e.g. a desktop-drawn browser tab) has no place to move from;
+  // the builders return null for it too, so refuse it instead of answering a no-op.
+  protected requireHeadlessGroupedTab(
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    hostTabId: string
+  ): void {
+    if (!(snapshot.tabGroups ?? []).some((group) => group.tabOrder.includes(hostTabId))) {
+      throw new Error('tab_not_found')
+    }
   }
 
   // Persist headless groups across rebuilds; obsolete when group moves become layout commands.
