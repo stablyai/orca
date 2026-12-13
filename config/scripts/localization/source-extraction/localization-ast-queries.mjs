@@ -84,7 +84,10 @@ export function isInsideConditionalConditionOrElementKey(node, isVisibleCall = (
   let child = node
   let current = node.parent
   while (current) {
-    if (ts.isFunctionLike(current) && current.name !== child) {
+    if (
+      (ts.isParameter(current) && !ts.isDecorator(child)) ||
+      (ts.isFunctionLike(current) && current.body === child)
+    ) {
       return false
     }
     if (ts.isElementAccessExpression(current) && current.argumentExpression === child) {

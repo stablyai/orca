@@ -226,8 +226,9 @@ describe('localization coverage audit', () => {
       "  const nestedConfirm = (() => confirm('Proceed?'))() ? 'yes' : 'no'",
       "  const nestedElement = flags[getKey(() => ({ label: 'Element callback label' }))]",
       "  const computedMethod = flags[keyOf({ [keyOf({ title: 'Computed name title' })]() { return { label: 'Method body label' } } })]",
+      "  const decoratedClass = flags[keyOf(class { @register({ title: 'Internal decorator title' }) method(@register({ title: 'Param decorator title' }) x = { title: 'Param default title' }) { return { label: 'Decorated method body' } } })]",
       "  const innerCondition = check(() => (flags['innerKey'] ? { title: 'Inner branch' } : null)) ? 'yes' : 'no'",
-      '  return [directCondition, direct, nestedTernary, nestedConfirm, nestedElement, computedMethod, innerCondition]',
+      '  return [directCondition, direct, nestedTernary, nestedConfirm, nestedElement, computedMethod, decoratedClass, innerCondition]',
       '}'
     ].join('\n')
     expect(scan('src/renderer/src/components/settings/Evaluate.ts', source)).toEqual([
@@ -236,6 +237,8 @@ describe('localization coverage audit', () => {
       'user-visible-call: Proceed?',
       'object-property:label: Element callback label',
       'object-property:label: Method body label',
+      'object-property:title: Param default title',
+      'object-property:label: Decorated method body',
       'object-property:title: Inner branch'
     ])
   })
