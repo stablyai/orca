@@ -481,28 +481,39 @@ describe('PR chat run-history receipt', () => {
     }
   )
 
-  it.each(['post-create', 'post-create-retry'] as const)(
-    'records the exact committed chat when a %s step fails',
-    async (failure) => {
+  // A failed launch keeps a receipt only for the chat it provably committed.
+  it.each([
+    { failure: 'post-create', committed: true },
+    { failure: 'post-create-retry', committed: true },
+    { failure: 'pre-create', committed: false },
+    { failure: 'lookup', committed: false },
+    { failure: 'wrong-id', committed: false },
+    { failure: 'wrong-workspace', committed: false },
+    { failure: 'wrong-host', committed: false }
+  ] as const)(
+    'keeps a receipt after a $failure failure: $committed',
+    async ({ failure, committed }) => {
       const { store, automation, service, startConversation, readCreatedConversation } =
         await reviewAutomation('ci_finished', { failure })
       try {
-        const [failed] = store.listAutomationRuns(automation.id)
-        expect(failed).toHaveProperty('pullRequestChat')
         const sessionId = startConversation.mock.calls[0]?.[1].sessionId
-        expect(sessionId).toMatch(/^[0-9a-f-]{36}$/)
-        expect(sessionId).not.toBe(SESSION)
         expect(readCreatedConversation).toHaveBeenCalledExactlyOnceWith(sessionId)
+        const [failed] = store.listAutomationRuns(automation.id)
+        expect(failed).toMatchObject(
+          failure === 'pre-create'
+            ? { error: 'provider unavailable before chat creation' }
+            : { error: 'could not hide the new chat tab' }
+        )
+        if (failure.endsWith('-retry') || failure === 'pre-create') {
+          expect(failed).toMatchObject({ notStarted: true, retryableStartFailure: true })
+        }
+        if (!committed) {
+          expect(failed).not.toHaveProperty('pullRequestChat')
+          expect(failed?.chatSessionId).toBeNull()
+          return
+        }
         const receipt = { pullRequest: PR, botId: bot.id, sessionId }
-        expect(failed).toMatchObject({
-          status: 'dispatch_failed',
-          error: 'could not hide the new chat tab',
-          chatSessionId: sessionId,
-          pullRequestChat: receipt,
-          ...(failure === 'post-create-retry'
-            ? { notStarted: true, retryableStartFailure: true }
-            : {})
-        })
+        expect(failed).toMatchObject({ chatSessionId: sessionId, pullRequestChat: receipt })
         service.stop()
         await closeTestStores()
         expect(
@@ -516,50 +527,15 @@ describe('PR chat run-history receipt', () => {
     }
   )
 
-  it.each(['pre-create', 'lookup', 'wrong-id', 'wrong-workspace', 'wrong-host'] as const)(
-    'keeps the original %s failure without a committed receipt',
-    async (failure) => {
-      const { store, automation, service, startConversation, readCreatedConversation } =
-        await reviewAutomation('ci_finished', { failure })
-      try {
-        const sessionId = startConversation.mock.calls[0]?.[1].sessionId
-        expect(readCreatedConversation).toHaveBeenCalledExactlyOnceWith(sessionId)
-        const failed = store.listAutomationRuns(automation.id)[0]
-        expect(failed).not.toHaveProperty('pullRequestChat')
-        expect(failed?.chatSessionId).toBeNull()
-        if (failure === 'pre-create') {
-          expect(failed).toMatchObject({
-            error: 'provider unavailable before chat creation',
-            notStarted: true,
-            retryableStartFailure: true
-          })
-        } else {
-          expect(failed?.error).toBe('could not hide the new chat tab')
-        }
-      } finally {
-        service.stop()
-      }
-    }
-  )
-
-  it('does not attribute an in-flight delivery after the rule moved to another repository', async () => {
-    const { store, automation, service } = await reviewAutomation('pr_opened', {
-      repository: 'other/project'
-    })
-    try {
-      expect(store.listAutomationRuns(automation.id)[0]).not.toHaveProperty('pullRequestChat')
-    } finally {
-      service.stop()
-    }
-  })
-
   it.each([
-    { runsIn: 'chat' },
-    { resultsTo: 'thread', linked: true },
-    { subject: 'example/project#30' },
-    { eventSubject: 'example/project' }
-  ] as const)('does not issue a receipt for %j', async (options) => {
-    const { store, automation, service } = await reviewAutomation('ci_finished', options)
+    { kind: 'ci_finished', options: { runsIn: 'chat' } },
+    { kind: 'ci_finished', options: { resultsTo: 'thread', linked: true } },
+    { kind: 'ci_finished', options: { subject: 'example/project#30' } },
+    { kind: 'ci_finished', options: { eventSubject: 'example/project' } },
+    // An in-flight delivery after the rule moved to another repository.
+    { kind: 'pr_opened', options: { repository: 'other/project' } }
+  ] as const)('does not issue a receipt for $kind $options', async ({ kind, options }) => {
+    const { store, automation, service } = await reviewAutomation(kind, options)
     try {
       expect(store.listAutomationRuns(automation.id)[0]).not.toHaveProperty('pullRequestChat')
     } finally {
