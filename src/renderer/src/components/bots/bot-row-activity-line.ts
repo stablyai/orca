@@ -2,6 +2,8 @@
 // agent rows, as a workspace's agent row says them.
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import type { Translate } from '@/i18n/use-translate'
+import { agentStateLabel } from '@/components/agent/status/AgentStateDot'
+import { agentRowDisplayDotState } from '../../../../shared/agent-row-dot-state'
 import {
   getCompactAgentStatus,
   getCompactAgentTimestamp
@@ -27,7 +29,10 @@ function desktopRows(t: Translate): BotRowLineReader<DashboardAgentRow> {
     live: (row) => row.state === 'working' || row.state === 'blocked' || row.state === 'waiting',
     needsYou: (row) => row.state === 'blocked' || row.state === 'waiting',
     updatedAt: (row) => row.entry.updatedAt,
-    status: (row, now) => getCompactAgentStatus(row, now, undefined, undefined, t),
+    // Why: a monitoring row has no status text of its own, but on a bot row null reads as "Replying".
+    status: (row, now) =>
+      getCompactAgentStatus(row, now, undefined, undefined, t) ??
+      (agentRowDisplayDotState(row) === 'monitoring' ? agentStateLabel('monitoring', t) : null),
     at: (row) => getCompactAgentTimestamp(row)
   }
 }

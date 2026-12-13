@@ -194,7 +194,7 @@ function AgentEntryRow({
 }: RowProps<'agent'> & { onOpenThread: (thread: AgentPaneThread) => void }): React.JSX.Element {
   const { thread, bot } = entry
   const t = useTranslate()
-  const { taskTitle, statusLine, workspaceLabel } = activityThreadRowCopy(thread, t)
+  const { taskTitle, statusLine, statusKind, workspaceLabel } = activityThreadRowCopy(thread, t)
   const where = bot ? taskTitle : workspaceLabel
   const controls = useActivityInboxRowControls(entry)
   return (
@@ -205,9 +205,19 @@ function AgentEntryRow({
       avatar={bot ? botAvatar(bot) : <AgentTypeIcon agentType={thread.agentType} size={14} />}
       title={bot ? bot.name : taskTitle}
       timestamp={thread.latestTimestamp}
-      line={statusLine === null ? null : plainLine(statusLine)}
+      // Why: the state fallback for a monitoring row duplicates the pulse icon; real response previews stay.
+      line={
+        statusLine === null ||
+        (statusKind === 'state' && activityThreadStatusId(thread) === 'monitoring')
+          ? null
+          : plainLine(statusLine)
+      }
       contextIcon={<AgentStateDot state={activityThreadStatusId(thread)} size="sm" />}
-      context={`${threadAgentStateLabel(thread, t)} · ${where}`}
+      context={
+        activityThreadStatusId(thread) === 'monitoring'
+          ? where
+          : `${threadAgentStateLabel(thread, t)} · ${where}`
+      }
       badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
       selected={selected}
       onOpen={() => {

@@ -119,6 +119,7 @@ export function sessionWorkerRestingLabel(look: SessionWorkerLook, coordinator: 
       return translate('bots.activity.idle', 'Idle')
     case 'failed':
     case 'working':
-      return getWorktreeStatusLabel(look.status)
+      // Why: the pulse icon already says monitoring; the row reads as plain Working.
+      return getWorktreeStatusLabel(look.status === 'monitoring' ? 'working' : look.status)
   }
 }
