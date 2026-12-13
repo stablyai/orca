@@ -26684,7 +26684,9 @@
         "dock": "dock",
         "alwaysOnTop": "toujours au premier plan",
         "desktop": "bureau"
-      }
+      },
+      "openInOrca": "Ouvrir dans Orca",
+      "sending": "Envoi…"
     }
   },
   "dashboardPopout": {

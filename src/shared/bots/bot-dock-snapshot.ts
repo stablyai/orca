@@ -18,6 +18,29 @@ export type BotDockSide = 'left' | 'right'
 export const BOT_DOCK_COLLAPSED_WIDTH = 52
 export const BOT_DOCK_EXPANDED_WIDTH = 236
 
+/** The card's height with no question open: a 32px row per bot, 8px between them, and its 9px padding
+ *  and 1px border at each end. */
+export function botDockCollapsedHeight(botCount: number): number {
+  return 20 + Math.max(1, botCount) * 40 - 8
+}
+
+const BotDockAskSchema = lazyZodSchema(() =>
+  z.object({
+    /** The chat, the prompt and its revision: an answer to an older one is refused. */
+    id: z.string().min(1).max(400),
+    kind: z.enum(['question', 'approval']),
+    text: z.string().max(500),
+    detail: z.string().max(300).nullable(),
+    options: z
+      .array(z.object({ id: z.string().min(1).max(200), label: z.string().max(120) }))
+      .max(6),
+    /** False when one click can't answer it (several questions or picks): the dock opens Orca. */
+    oneClick: z.boolean()
+  })
+)
+
+export type BotDockAsk = z.infer<typeof BotDockAskSchema>
+
 const BotDockBotSchema = lazyZodSchema(() =>
   z.object({
     hostId: z.string().min(1).max(200),
@@ -30,7 +53,9 @@ const BotDockBotSchema = lazyZodSchema(() =>
     /** The sidebar's signal: attention (Needs you, a permission or a paired server's ask), unread
      *  replies, or working; null when quiet. */
     signal: z.enum(['attention', 'unread', 'working']).nullable(),
-    paused: z.boolean()
+    paused: z.boolean(),
+    /** What one of its chats waits on the owner for, which the dock can answer. */
+    ask: BotDockAskSchema.nullable().catch(null)
   })
 )
 
@@ -60,6 +85,17 @@ const BotDockOpenRequestSchema = lazyZodSchema(() =>
 
 export type BotDockOpenRequest = z.infer<typeof BotDockOpenRequestSchema>
 
+const BotDockAnswerSchema = lazyZodSchema(() =>
+  z.object({
+    hostId: z.string().min(1).max(200),
+    id: z.string().min(1).max(200),
+    askId: z.string().min(1).max(400),
+    optionId: z.string().min(1).max(200)
+  })
+)
+
+export type BotDockAnswer = z.infer<typeof BotDockAnswerSchema>
+
 /** A bot's picture is bound to its host, the bot and the picture's version. */
 export function botDockPictureKey(bot: Pick<BotDockBot, 'hostId' | 'id' | 'avatar'>): string {
   return `${bot.hostId}/${bot.id}|${bot.avatar ?? ''}`
@@ -75,4 +111,8 @@ export function admitBotDockPictures(value: unknown): BotDockPictures | null {
 
 export function admitBotDockOpenRequest(value: unknown): BotDockOpenRequest | null {
   return BotDockOpenRequestSchema.safeParse(value).data ?? null
+}
+
+export function admitBotDockAnswer(value: unknown): BotDockAnswer | null {
+  return BotDockAnswerSchema.safeParse(value).data ?? null
 }

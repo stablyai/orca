@@ -26601,7 +26601,9 @@
         "dock": "停駐列",
         "alwaysOnTop": "最上層",
         "desktop": "桌面"
-      }
+      },
+      "openInOrca": "在 Orca 中開啟",
+      "sending": "傳送中…"
     }
   },
   "dashboardPopout": {

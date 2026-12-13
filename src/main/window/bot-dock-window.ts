@@ -1,12 +1,14 @@
 // The Bot Dock: a slim, non-focusable strip of bots at a screen edge that stays above other apps.
-// Hovering it widens its card inward to name each bot. On macOS and Windows the window is as wide as
-// the widened card and lets clicks outside the card through to the app behind it, so the card can
-// widen at once in CSS; Linux can't pass clicks through while still seeing the pointer, so there the
-// window itself widens. It never takes focus, and a background launch never shows it.
+// Hovering it widens its card inward to name each bot and opens what a waiting bot asks. On macOS and
+// Windows the window always has room for that and lets clicks outside the card through to the app
+// behind it, so the card changes at once in CSS; Linux can't pass clicks through while still seeing
+// the pointer, so there the window itself grows. It never takes focus, and a background launch never
+// shows it.
 import { app, BrowserWindow, screen, type Rectangle, type WebContents } from 'electron'
 import {
   BOT_DOCK_COLLAPSED_WIDTH,
   BOT_DOCK_EXPANDED_WIDTH,
+  botDockCollapsedHeight,
   type BotDockPictures,
   type BotDockSide,
   type BotDockSnapshot
@@ -23,11 +25,6 @@ import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 const BOT_DOCK_PARTITION = 'orca-bot-dock'
 /** `setIgnoreMouseEvents`'s `forward` is macOS and Windows only. */
 const RESIZES_ON_HOVER = process.platform === 'linux'
-/** A 32px picture and the 8px gap under it; the last picture has no gap. */
-const SLOT_HEIGHT = 40
-const ROW_GAP = 8
-/** The card's 9px padding and 1px border on each side. */
-const PADDING = 10
 const EDGE_GAP = 6
 /** The dock leaves the top and bottom of the screen free; more bots scroll inside it. */
 const MAX_HEIGHT_SHARE = 0.8
@@ -58,14 +55,15 @@ export function isBotDockSupported(): boolean {
   return !isCurrentLinuxWaylandSession()
 }
 
-/** Centered on the primary display's free area, against the chosen edge. */
+/** Centered on the primary display's free area, against the chosen edge. On macOS and Windows the
+ *  window always has room for the card to widen and for a question to open under a bot, and lets
+ *  clicks through outside the card; on Linux it is as small as the card until the pointer is on it. */
 function dockBounds(): Rectangle {
   const area = screen.getPrimaryDisplay().workArea
-  const width = RESIZES_ON_HOVER && !expanded ? BOT_DOCK_COLLAPSED_WIDTH : BOT_DOCK_EXPANDED_WIDTH
-  const height = Math.min(
-    Math.round(area.height * MAX_HEIGHT_SHARE),
-    PADDING * 2 + Math.max(1, botCount) * SLOT_HEIGHT - ROW_GAP
-  )
+  const roomy = !RESIZES_ON_HOVER || expanded
+  const width = roomy ? BOT_DOCK_EXPANDED_WIDTH : BOT_DOCK_COLLAPSED_WIDTH
+  const tallest = Math.round(area.height * MAX_HEIGHT_SHARE)
+  const height = roomy ? tallest : Math.min(tallest, botDockCollapsedHeight(botCount))
   return {
     x: side === 'left' ? area.x + EDGE_GAP : area.x + area.width - EDGE_GAP - width,
     y: area.y + Math.round((area.height - height) / 2),

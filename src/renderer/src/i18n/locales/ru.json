@@ -27571,7 +27571,9 @@
         "dock": "док",
         "alwaysOnTop": "поверх окон",
         "desktop": "рабочий стол"
-      }
+      },
+      "openInOrca": "Открыть в Orca",
+      "sending": "Отправка…"
     }
   },
   "dashboardPopout": {

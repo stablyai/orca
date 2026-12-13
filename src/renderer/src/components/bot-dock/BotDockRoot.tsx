@@ -1,7 +1,9 @@
 // The Bot Dock: each bot's picture with the state the Bots sidebar shows (a spinner while it works,
 // a ring when it needs you, a dot for an unread reply, dimmed when paused). Hovering the card widens
-// it from the screen edge to name each bot and its state; clicking a bot opens it in Orca.
-import { useEffect, useState } from 'react'
+// it from the screen edge to name each bot and its state, and opens what a waiting bot asks under
+// it, to answer in one click; clicking a bot opens it in Orca.
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { Button } from '@/components/ui/button'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -12,7 +14,9 @@ import { wornBotOutfit } from '../../../../shared/bots/bot-avatar-outfit'
 import {
   BOT_DOCK_COLLAPSED_WIDTH,
   BOT_DOCK_EXPANDED_WIDTH,
+  botDockCollapsedHeight,
   botDockPictureKey,
+  type BotDockAsk,
   type BotDockBot,
   type BotDockPictures,
   type BotDockSide,
@@ -81,6 +85,78 @@ function DockFace({
   )
 }
 
+/** An answer gets this long to close the ask before the dock offers it again. */
+const ANSWER_TIMEOUT_MS = 10_000
+
+function DockAsk({
+  bot,
+  ask,
+  side
+}: {
+  bot: BotDockBot
+  ask: BotDockAsk
+  side: BotDockSide
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [sentAskId, setSentAskId] = useState<string | null>(null)
+  const sending = sentAskId === ask.id
+  useEffect(() => {
+    if (!sending) {
+      return
+    }
+    const timer = setTimeout(() => setSentAskId(null), ANSWER_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+  }, [sending])
+  const answer = (optionId: string): void => {
+    setSentAskId(ask.id)
+    void window.api.botDock?.answer?.({ hostId: bot.hostId, id: bot.id, askId: ask.id, optionId })
+  }
+  return (
+    <div
+      className={cn(
+        'flex flex-col gap-1.5 pb-1',
+        // Under the name, clear of the picture.
+        side === 'right' ? 'items-end pr-[42px] text-right' : 'items-start pl-[42px] text-left'
+      )}
+    >
+      <p className="line-clamp-3 text-xs leading-4 [overflow-wrap:anywhere]">{ask.text}</p>
+      {ask.detail ? (
+        <p className="line-clamp-1 font-mono text-2xs text-muted-foreground">{ask.detail}</p>
+      ) : null}
+      <div className={cn('flex flex-wrap gap-1', side === 'right' && 'justify-end')}>
+        {ask.oneClick ? (
+          ask.options.map((option) => (
+            <Button
+              key={option.id}
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={sending}
+              onClick={() => answer(option.id)}
+            >
+              {option.label}
+            </Button>
+          ))
+        ) : (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => void window.api.botDock?.openBot({ hostId: bot.hostId, id: bot.id })}
+          >
+            {t('components.botDock.openInOrca', 'Open in Orca')}
+          </Button>
+        )}
+      </div>
+      {sending ? (
+        <p className="text-2xs text-muted-foreground">
+          {t('components.botDock.sending', 'Sending…')}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
 function DockBot({
   bot,
   picture,
@@ -95,33 +171,43 @@ function DockBot({
   const t = useTranslate()
   const state = stateText(bot, t)
   return (
-    <button
-      type="button"
-      aria-label={t('components.botDock.open', 'Open {{bot}} · {{state}}', {
-        bot: bot.name,
-        state
-      })}
-      onClick={() => void window.api.botDock?.openBot({ hostId: bot.hostId, id: bot.id })}
-      className={cn(
-        'flex h-8 w-full shrink-0 items-center gap-2.5 rounded-lg outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
-        side === 'right' ? 'flex-row-reverse text-right' : 'text-left',
-        bot.paused && 'opacity-55'
-      )}
-    >
-      <DockFace bot={bot} picture={picture} />
-      {/* Always laid out, so widening the card reveals it without moving the pictures. */}
-      <span
+    <div className="flex shrink-0 flex-col gap-1">
+      <button
+        type="button"
+        aria-label={t('components.botDock.open', 'Open {{bot}} · {{state}}', {
+          bot: bot.name,
+          state
+        })}
+        onClick={() => void window.api.botDock?.openBot({ hostId: bot.hostId, id: bot.id })}
         className={cn(
-          'min-w-0 flex-1 transition-opacity duration-150 ease-out motion-reduce:transition-none',
-          expanded ? 'opacity-100' : 'opacity-0'
+          'flex h-8 w-full shrink-0 items-center gap-2.5 rounded-lg outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+          side === 'right' ? 'flex-row-reverse text-right' : 'text-left',
+          bot.paused && 'opacity-55'
         )}
       >
-        <span className="block truncate text-xs leading-4 font-medium">{bot.name}</span>
-        <span className="block truncate text-2xs leading-4 text-muted-foreground">{state}</span>
-      </span>
-    </button>
+        <DockFace bot={bot} picture={picture} />
+        {/* Always laid out, so widening the card reveals it without moving the pictures. */}
+        <span
+          className={cn(
+            'min-w-0 flex-1 transition-opacity duration-150 ease-out motion-reduce:transition-none',
+            expanded ? 'opacity-100' : 'opacity-0'
+          )}
+        >
+          <span className="block truncate text-xs leading-4 font-medium">{bot.name}</span>
+          <span className="block truncate text-2xs leading-4 text-muted-foreground">{state}</span>
+        </span>
+      </button>
+      {expanded && bot.ask ? <DockAsk bot={bot} ask={bot.ask} side={side} /> : null}
+    </div>
   )
 }
+
+function subscribeToResize(listener: () => void): () => void {
+  window.addEventListener('resize', listener)
+  return () => window.removeEventListener('resize', listener)
+}
+
+const readWindowHeight = (): number => window.innerHeight
 
 export function BotDockRoot(): React.JSX.Element {
   const t = useTranslate()
@@ -146,17 +232,26 @@ export function BotDockRoot(): React.JSX.Element {
     setExpanded(next)
     void window.api.botDock?.setExpanded(next)
   }
+  const windowHeight = useSyncExternalStore(subscribeToResize, readWindowHeight)
+  // The card keeps the place it has folded, centered in the window, and an open question grows it
+  // downward, so the pictures never move under the pointer.
+  const top = Math.max(0, (windowHeight - botDockCollapsedHeight(snapshot.bots.length)) / 2)
   return (
     // Only the card is painted; outside it the window lets clicks through to the app behind it.
-    <div
-      className={cn('flex h-screen w-screen', side === 'right' ? 'justify-end' : 'justify-start')}
-    >
+    <div className="relative h-screen w-screen">
       <nav
         aria-label={t('components.botDock.label', 'Bot Dock')}
         onPointerEnter={() => hover(true)}
         onPointerLeave={() => hover(false)}
-        style={{ width: expanded ? BOT_DOCK_EXPANDED_WIDTH : BOT_DOCK_COLLAPSED_WIDTH }}
-        className="flex h-full shrink-0 flex-col gap-2 scrollbar-sleek overflow-x-hidden overflow-y-auto rounded-2xl border border-border bg-popover p-[9px] text-popover-foreground transition-[width] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+        style={{
+          top,
+          maxHeight: windowHeight - top,
+          width: expanded ? BOT_DOCK_EXPANDED_WIDTH : BOT_DOCK_COLLAPSED_WIDTH
+        }}
+        className={cn(
+          'absolute flex flex-col gap-2 scrollbar-sleek overflow-x-hidden overflow-y-auto rounded-2xl border border-border bg-popover p-[9px] text-popover-foreground transition-[width] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none',
+          side === 'right' ? 'right-0' : 'left-0'
+        )}
       >
         {snapshot.bots.map((bot) => (
           <DockBot

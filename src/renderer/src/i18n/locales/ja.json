@@ -25618,7 +25618,9 @@
         "dock": "ドック",
         "alwaysOnTop": "常に手前",
         "desktop": "デスクトップ"
-      }
+      },
+      "openInOrca": "Orca で開く",
+      "sending": "送信中…"
     }
   },
   "dashboardPopout": {

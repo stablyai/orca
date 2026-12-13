@@ -20,7 +20,7 @@ export function BotDockExperimentalSetting({
   const [supported, setSupported] = useState(true)
   useEffect(() => {
     let live = true
-    void window.api.botDock?.supported().then((next) => {
+    void window.api.botDock?.supported?.().then((next) => {
       if (live) {
         setSupported(next)
       }

@@ -27915,7 +27915,9 @@
         "dock": "dock",
         "alwaysOnTop": "sempre visível",
         "desktop": "área de trabalho"
-      }
+      },
+      "openInOrca": "Abrir no Orca",
+      "sending": "Enviando…"
     }
   },
   "csv": {

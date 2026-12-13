@@ -1,5 +1,6 @@
 import { ipcRenderer } from 'electron'
 import type {
+  BotDockAnswer,
   BotDockOpenRequest,
   BotDockPictures,
   BotDockSnapshot
@@ -30,5 +31,8 @@ export const botDockApi = {
     ipcRenderer.invoke('botDock:setExpanded', expanded),
   openBot: (request: BotDockOpenRequest): Promise<void> =>
     ipcRenderer.invoke('botDock:openBot', request),
-  supported: (): Promise<boolean> => ipcRenderer.invoke('botDock:supported')
+  supported: (): Promise<boolean> => ipcRenderer.invoke('botDock:supported'),
+  answer: (answer: BotDockAnswer): Promise<void> => ipcRenderer.invoke('botDock:answer', answer),
+  onAnswer: (callback: (answer: BotDockAnswer) => void): (() => void) =>
+    listen('ui:answerFromDock', callback)
 } satisfies BotDockApi

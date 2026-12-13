@@ -1,4 +1,5 @@
 import type {
+  BotDockAnswer,
   BotDockOpenRequest,
   BotDockPictures,
   BotDockSnapshot
@@ -20,6 +21,10 @@ export type BotDockApi = {
   /** Dock: widen to show names while the pointer is on it. */
   setExpanded: (expanded: boolean) => Promise<void>
   openBot: (request: BotDockOpenRequest) => Promise<void>
+  /** Dock: answer what a bot waits on. */
+  answer: (answer: BotDockAnswer) => Promise<void>
+  /** Main window: answer what the dock relays. */
+  onAnswer: (callback: (answer: BotDockAnswer) => void) => () => void
   /** False where Orca can't keep a window at a screen edge (Linux on Wayland). */
   supported: () => Promise<boolean>
 }

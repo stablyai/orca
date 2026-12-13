@@ -25618,7 +25618,9 @@
         "dock": "停靠栏",
         "alwaysOnTop": "置顶",
         "desktop": "桌面"
-      }
+      },
+      "openInOrca": "在 Orca 中打开",
+      "sending": "发送中…"
     }
   },
   "dashboardPopout": {

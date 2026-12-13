@@ -26601,7 +26601,9 @@
         "dock": "dock",
         "alwaysOnTop": "her zaman üstte",
         "desktop": "masaüstü"
-      }
+      },
+      "openInOrca": "Orca'da aç",
+      "sending": "Gönderiliyor…"
     }
   },
   "dashboardPopout": {

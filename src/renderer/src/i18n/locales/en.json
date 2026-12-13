@@ -26616,7 +26616,9 @@
         "dock": "dock",
         "alwaysOnTop": "always on top",
         "desktop": "desktop"
-      }
+      },
+      "openInOrca": "Open in Orca",
+      "sending": "Sending…"
     }
   },
   "dashboardPopout": {

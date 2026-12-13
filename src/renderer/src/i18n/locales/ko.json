@@ -25618,7 +25618,9 @@
         "dock": "독",
         "alwaysOnTop": "항상 위",
         "desktop": "데스크톱"
-      }
+      },
+      "openInOrca": "Orca에서 열기",
+      "sending": "보내는 중…"
     }
   },
   "dashboardPopout": {

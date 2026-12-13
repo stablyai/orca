@@ -4,6 +4,7 @@ import { app, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import {
+  admitBotDockAnswer,
   admitBotDockOpenRequest,
   admitBotDockPictures,
   admitBotDockSnapshot,
@@ -96,6 +97,15 @@ export function registerBotDockHandlers(store: Store, ipc: IpcHandleRegistrar = 
     if (isBotDockRenderer(event.sender) && typeof expanded === 'boolean') {
       setBotDockExpanded(expanded)
     }
+  })
+
+  // An answer from the dock leaves the owner in the app they're in: the main window answers unseen.
+  ipc.handle('botDock:answer', (event, raw: unknown): void => {
+    const answer = admitBotDockAnswer(raw)
+    if (!isBotDockRenderer(event.sender) || !isEnabled(store) || !answer) {
+      return
+    }
+    getTrustedUIRendererWindow()?.webContents.send('ui:answerFromDock', answer)
   })
 
   // A click on a bot is the owner choosing it, so the main window comes forward as for a notification.
