@@ -1,12 +1,11 @@
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionCloseCause } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import { runsForBot } from '../../../bots/bot-session-tabs'
+import { closeUserBotChat, type BotUserChatCloseRuntime } from '../../../bots/bot-user-chat-close'
 import {
   retireCapturedStructuredSessionSurface,
   structuredSessionSurfaceIsCurrent,
-  type StructuredSessionSurface,
-  type StructuredSessionSurfaceRuntime
+  type StructuredSessionSurface
 } from './structured-agent-session-close'
 
 /** Phone closes and cancelled creates admit the captured surface before stopping its provider. */
@@ -15,29 +14,21 @@ export async function closeCapturedStructuredSession(
   sessionId: string,
   cause: StructuredAgentSessionCloseCause,
   surface: StructuredSessionSurface | null,
-  runtime: StructuredSessionSurfaceRuntime & Partial<Pick<OrcaRuntimeService, 'bots'>>
+  runtime: BotUserChatCloseRuntime
 ): Promise<boolean> {
   if (surface && !structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime)) {
     return false
   }
-  // A bot's thread or run keeps working when its tab closes; it waits in the bot's Activity.
-  const keepRunning =
-    cause === 'user-close' && runtime.bots !== undefined && runsForBot(runtime.bots, sessionId)
-  const result = await retireCapturedStructuredSessionSurface(
-    host,
-    sessionId,
-    surface,
-    runtime,
-    keepRunning
-  )
+  if (cause === 'user-close' && runtime.bots !== undefined && runsForBot(runtime.bots, sessionId)) {
+    return (await closeUserBotChat(host, sessionId, cause, surface, runtime)).committed
+  }
+  const result = await retireCapturedStructuredSessionSurface(host, sessionId, surface, runtime)
   if (
     surface &&
     !structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime, result.committed)
   ) {
     return false
   }
-  if (!keepRunning) {
-    await host.close(sessionId, cause)
-  }
+  await host.close(sessionId, cause)
   return result.committed
 }
