@@ -35,8 +35,11 @@ function sanitizeSegment(name: string): string {
   return cleaned || 'member'
 }
 
-function normalizeRelativeSegments(raw: string): string | null {
-  const normalized = raw.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
+function normalizeRelativeSegments(raw: string, isWin32: boolean): string | null {
+  // Why: a backslash is a file-name character on POSIX; only Windows separates on it.
+  const normalized = (isWin32 ? raw.replace(/\\/g, '/') : raw)
+    .replace(/^\.\//, '')
+    .replace(/\/+$/, '')
   if (!normalized || normalized.startsWith('/') || /^[a-zA-Z]:/.test(normalized)) {
     return null
   }
@@ -61,7 +64,7 @@ function splitPathForComparison(
   const parsed = pathOps.parse(normalized)
   const root = isWin32 ? parsed.root.toLowerCase() : parsed.root
   const rest = normalized.slice(parsed.root.length)
-  const segments = rest ? rest.split(/[\\/]+/).filter(Boolean) : []
+  const segments = rest ? rest.split(isWin32 ? /[\\/]+/ : /\/+/).filter(Boolean) : []
   const compareSegments = isWin32 ? segments.map((s) => s.toLowerCase()) : segments
   return { root, segments, compareSegments }
 }
@@ -151,10 +154,10 @@ export function planTaskFolderLayout(
   for (const member of members) {
     let desiredRel: string | null = null
     if (member.relativePath) {
-      desiredRel = normalizeRelativeSegments(member.relativePath)
+      desiredRel = normalizeRelativeSegments(member.relativePath, isWin32)
     } else if (anchorPath) {
       const rel = pathOps.relative(anchorPath, pathOps.normalize(member.sourcePath))
-      desiredRel = normalizeRelativeSegments(rel)
+      desiredRel = normalizeRelativeSegments(rel, isWin32)
     }
     const baseRel =
       desiredRel ?? sanitizeSegment(member.displayName || pathOps.basename(member.sourcePath))

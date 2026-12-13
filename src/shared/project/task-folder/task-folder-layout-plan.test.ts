@@ -70,4 +70,59 @@ describe('planTaskFolderLayout', () => {
     expect(plan?.anchorPath).toBeNull()
     expect(plan?.members.map((m) => m.relativePath)).toEqual(['root-repo', 'sub-repo'])
   })
+
+  it('keeps a literal backslash in POSIX repo folders when mirroring the common ancestor', () => {
+    const plan = planTaskFolderLayout({
+      taskRootPath: '/tmp/tf/feat',
+      members: [
+        {
+          memberId: 'm1',
+          displayName: 'api',
+          kind: 'git',
+          sourcePath: '/code/acme/odd\\dir/services/api'
+        },
+        {
+          memberId: 'm2',
+          displayName: 'web',
+          kind: 'git',
+          sourcePath: '/code/acme/odd\\dir/apps/web'
+        }
+      ],
+      pathFlavor: 'posix'
+    })
+
+    expect(plan?.anchorPath).toBe('/code/acme/odd\\dir')
+    expect(plan?.members.map((m) => [m.relativePath, m.checkoutPath])).toEqual([
+      ['services/api', '/tmp/tf/feat/services/api'],
+      ['apps/web', '/tmp/tf/feat/apps/web']
+    ])
+  })
+
+  it('still folds backslashes into separators for Windows relative paths', () => {
+    const plan = planTaskFolderLayout({
+      taskRootPath: 'C:\\tf\\feat',
+      members: [
+        {
+          memberId: 'm1',
+          displayName: 'api',
+          kind: 'git',
+          sourcePath: 'C:\\work\\api',
+          relativePath: 'svc\\api'
+        },
+        {
+          memberId: 'm2',
+          displayName: 'web',
+          kind: 'git',
+          sourcePath: 'C:\\work\\web',
+          relativePath: 'app\\web'
+        }
+      ],
+      pathFlavor: 'win32'
+    })
+
+    expect(plan?.members.map((m) => [m.relativePath, m.checkoutPath])).toEqual([
+      ['svc/api', 'C:\\tf\\feat\\svc\\api'],
+      ['app/web', 'C:\\tf\\feat\\app\\web']
+    ])
+  })
 })
