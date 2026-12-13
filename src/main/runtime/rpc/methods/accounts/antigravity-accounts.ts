@@ -19,7 +19,6 @@ import { antigravityAccountRenameMethod } from './antigravity-account-rename'
 import { antigravityAccountReorderMethod } from './antigravity-account-reorder'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../../agent-session/launch/structured-agent-launch-support'
-import * as chatStop from '../../../agent-session/lifecycle/structured-agent-chat-stop'
 import * as chatAuth from '../../../../antigravity/antigravity-chat-auth-settings'
 import * as chatApiKey from '../../../../antigravity/antigravity-chat-api-key'
 import { detectAntigravityChatAuth } from '../../../../antigravity/antigravity-chat-auth-detect'
@@ -29,10 +28,10 @@ import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storag
 import { ANTIGRAVITY_LOGIN_METHODS } from './antigravity-login-methods'
 import { agyGoogleSignInEnv } from '../../../../antigravity/antigravity-chat-credential'
 
-const stopLiveChats = () => chatStop.stopStructuredAgentChats('antigravity', 'Antigravity')
-const restartLiveKeyChats = (runtime: OrcaRuntimeService): Promise<void> =>
+const releaseIdleAuthChats = () => chatBackend.releaseIdleAntigravityChats('auth settings')
+const restartIdleKeyChats = (runtime: OrcaRuntimeService): Promise<void> =>
   chatRoute.savedChatAuthUsesGeminiApiKey(runtime.requireStore().getSettings().antigravityChatAuth)
-    ? stopLiveChats().catch((e: unknown) => console.warn('[antigravity] chats kept old key:', e))
+    ? chatBackend.releaseIdleAntigravityChats('key')
     : Promise.resolve()
 const chatLaunchEnv = (runtime: OrcaRuntimeService) => () =>
   resolveHostStructuredAgentLaunchEnvironment('antigravity', runtime.requireStore().getSettings())
@@ -49,7 +48,6 @@ function detectChatAuth(runtime: OrcaRuntimeService) {
     config: () => chatAuth.readAntigravityChatAuthConfig(runtime.requireStore()),
     launchEnv,
     apiKeyStatus: () => chatApiKey.readAntigravityChatApiKeyStatus(launchEnv),
-    liveChats: () => chatStop.countStructuredAgentChats('antigravity'),
     agyVersion: readyAntigravityHostAcpVersion,
     agySignedOut: chatRoute.lastAntigravityAgySignedOut
   })
@@ -149,7 +147,7 @@ async function applyApiKeyChange(
   } else {
     antigravityChatSignIn.set({ ...current, invalidation: (current.invalidation ?? 0) + 1 })
   }
-  await restartLiveKeyChats(runtime)
+  await restartIdleKeyChats(runtime)
   return apiKeyStatus(runtime)
 }
 
@@ -290,7 +288,11 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     ...notShared('accounts-admin'),
     params: AntigravityChatAuthConfigSchema,
     handler: (config, ctx) =>
-      chatAuth.applyAntigravityChatAuthConfig(ctx.runtime.requireStore(), config, stopLiveChats)
+      chatAuth.applyAntigravityChatAuthConfig(
+        ctx.runtime.requireStore(),
+        config,
+        releaseIdleAuthChats
+      )
   }),
   defineMethod({
     name: 'accounts.antigravityChatApiKeyStatus',

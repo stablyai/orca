@@ -754,6 +754,7 @@
       "noEffortLevels": "Aucun niveau d’effort disponible",
       "toggleOption": "Basculer {{value0}}",
       "ultra": "Ultra",
+      "persistent": "Persistant",
       "xhigh": "Extra élevé",
       "xhighShort": "Extra"
     },

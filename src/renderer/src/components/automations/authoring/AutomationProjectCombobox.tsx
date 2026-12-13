@@ -237,6 +237,7 @@ export default function AutomationProjectCombobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          aria-label={placeholder}
           className={cn(
             'h-8 min-w-[184px] justify-between px-3 text-xs font-normal',
             triggerClassName

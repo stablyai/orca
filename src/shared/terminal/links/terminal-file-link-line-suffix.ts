@@ -1,18 +1,39 @@
 import { parseLineColumn } from '../../file-links/file-link-location'
 import { isPositiveSafeInteger } from '../../validation/positive-safe-integer'
 import type { ParsedTerminalFileLink } from './terminal-links'
+import { withFileLabelLocation } from './terminal-file-link-file-label-location'
 
 // Python `File "path", line 42`; PyYAML `in "path", line 12, column 5`; Ansible `in 'path': line 12, column 5`;
+// VCS `"path", 12:`;
 // OCaml/Reason/Coq `..., characters 5-10` (counted from 0); Gradle `Build file 'path' line: 6`; others `"path":12:4`.
-// OCaml prints a location that spans lines as `lines 5-7`, which opens at its first line.
+// OCaml spans lines as `lines 5-7`, opened at the first line; IBM XL writes a 1-based `line 12.5:` column.
+// Nu Html Checker prints `"file:/path":5.9-10.5:`, `:12-14:` or `:7.2:`, opened at the first line and column.
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
 const QUOTED_LINE_SUFFIX_REGEX =
-  /["'](?:(?:, lines? | line: |: line )(\d+)(?:-\d+)?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
+  /["'](?:(?:, lines? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$))|:(\d+)(?:\.(\d+)(?:-\d+\.\d+)?|-\d+):(?=\s)|, (\d+):(?=\s|$))/y
 const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 
 function oneBasedColumnDigits(zeroBasedDigits: string | undefined): string | undefined {
   return zeroBasedDigits === undefined ? undefined : String(Number(zeroBasedDigits) + 1)
+}
+
+// Apache httpd prints `Syntax error on line 12 of path` and gfortran runtime prints `At line 12 of file path`,
+// naming the line before the path.
+// Why sticky lookbehind: it reads only the text just before the link, not the whole line prefix per link.
+const LINE_BEFORE_PATH_PREFIX_REGEX = /(?<=Syntax error on line (\d+) of |At line (\d+) of file )/y
+
+function withLineBeforePath(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  LINE_BEFORE_PATH_PREFIX_REGEX.lastIndex = link.startIndex
+  const match = LINE_BEFORE_PATH_PREFIX_REGEX.exec(lineText)
+  const location = parseLineColumn(match?.[1] ?? match?.[2], undefined)
+  return location.line === null ? link : { ...link, ...location }
 }
 
 function withQuotedLineSuffix(
@@ -28,15 +49,15 @@ function withQuotedLineSuffix(
     return link
   }
   const location = parseLineColumn(
-    match[1] ?? match[4],
-    match[2] ?? oneBasedColumnDigits(match[3]) ?? match[5]
+    match[1] ?? match[5] ?? match[7] ?? match[9],
+    match[2] ?? match[3] ?? oneBasedColumnDigits(match[4]) ?? match[6] ?? match[8]
   )
   if (location.line === null) {
     return link
   }
   // Why: spaced JSON (`{"src/a.ts":95, "dist/b.js":4}`) has a single `:number` after `{` or `,`, not a file line.
   if (
-    match[4] !== undefined &&
+    match[5] !== undefined &&
     location.column === null &&
     JSON_KEY_OPEN_PREFIX_REGEX.test(lineText.slice(0, Math.max(0, link.startIndex - 1))) &&
     JSON_VALUE_AFTER_NUMBER_REGEX.test(lineText.slice(QUOTED_LINE_SUFFIX_REGEX.lastIndex))
@@ -44,6 +65,36 @@ function withQuotedLineSuffix(
     return link
   }
   return { ...link, ...location }
+}
+
+// Odin prints `path(line:column)`. The path scanner keeps `(line` of an unspaced path and reads `:column` as the line.
+const ODIN_PATH_REGEX = /\.odin$/i
+const ODIN_LINE_SWALLOWED_REGEX = /(?<=\.odin)\(\d+$/i
+const ODIN_LOCATION_SUFFIX_REGEX = /\((\d+):(\d+)\)/y
+
+function withOdinLocationSuffix(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  const swallowed = ODIN_LINE_SWALLOWED_REGEX.exec(link.pathText)
+  if (!swallowed && (link.line !== null || !ODIN_PATH_REGEX.test(link.pathText))) {
+    return link
+  }
+  const pathText = swallowed ? link.pathText.slice(0, swallowed.index) : link.pathText
+  const endIndex = swallowed ? link.startIndex + pathText.length : link.endIndex
+  ODIN_LOCATION_SUFFIX_REGEX.lastIndex = endIndex
+  const match = ODIN_LOCATION_SUFFIX_REGEX.exec(lineText)
+  const location = parseLineColumn(match?.[1], match?.[2])
+  if (location.line === null) {
+    return link
+  }
+  return {
+    ...link,
+    ...location,
+    pathText,
+    endIndex,
+    displayText: link.displayText.slice(0, endIndex - link.startIndex)
+  }
 }
 
 // TSLint's verbose formatter prints `path[line, column]: message`. Brackets are valid path characters, so the path
@@ -105,9 +156,10 @@ function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): Parsed
 // MSBuild/MSVC/dotnet print `path(l):`, `path(l,c):`, and MSBuild ranges `(l-L)`, `(l,c-C)`, `(l-L,c)` or
 // `(l,c,L,C)`, opened at their start; VB/Bicep `) :`, Nim/FreePascal `) Error:`, GHC `:(l,c)-(l,c)`. The path
 // scanner may keep `(line` or `(line-line`, so read from the paren and require the anchor these tools print.
+// Cadence Xcelium prints `(path,l|c):`.
 const PAREN_LINE_SWALLOWED_REGEX = /\(\d+(?:-\d+)?$/
 const PAREN_LINE_SUFFIX_REGEX =
-  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\))/y
+  /:?\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)(?: ?:| (?=[A-Z][a-z]+:)|-\(\d+,\d+\))|,(\d+)\|(\d+)\):/y
 
 function withEnclosedLineSuffix(
   link: ParsedTerminalFileLink,
@@ -121,28 +173,8 @@ function withEnclosedLineSuffix(
   const swallowed = swallowedRegex.exec(link.pathText)?.[0].length ?? 0
   suffixRegex.lastIndex = link.endIndex - swallowed
   const match = suffixRegex.exec(lineText)
-  const location = parseLineColumn(match?.[1], match?.[2])
+  const location = parseLineColumn(match?.[1] ?? match?.[3], match?.[2] ?? match?.[4])
   return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
-}
-
-// Puppet prints `(file: <path>, line: <line>[, column: <column>])`; the labels follow the path.
-const PUPPET_FILE_PREFIX = '(file: '
-const PUPPET_LOCATION_SUFFIX_REGEX = /, line: (\d+)(?:, column: (\d+))?\)/y
-
-function withPuppetLocationSuffix(
-  link: ParsedTerminalFileLink,
-  lineText: string
-): ParsedTerminalFileLink {
-  if (link.line !== null) {
-    return link
-  }
-  if (!lineText.endsWith(PUPPET_FILE_PREFIX, link.startIndex)) {
-    return link
-  }
-  PUPPET_LOCATION_SUFFIX_REGEX.lastIndex = link.endIndex
-  const match = PUPPET_LOCATION_SUFFIX_REGEX.exec(lineText)
-  const location = parseLineColumn(match?.[1], match?.[2])
-  return location.line === null ? link : { ...link, ...location }
 }
 
 // Babel prints `SyntaxError: path: <message> (<line>:<col>)` with a 0-based column; Prettier prints
@@ -286,13 +318,15 @@ function withTrailingColumnSuffix(
   return column === null ? link : { ...link, column }
 }
 
-/** Reads the line and column a tool prints right after a link path in `lineText`, when the path itself carried none. */
+/** Reads the line and column a tool prints before or after a link path in `lineText`, when the path itself carried none. */
 export function createTerminalLineSuffixReader(
   lineText: string
 ): (link: ParsedTerminalFileLink) => ParsedTerminalFileLink {
   const lineEnd = readLineEndLocation(lineText)
   return (link) => {
-    let resolved = withQuotedLineSuffix(link, lineText)
+    let resolved = withOdinLocationSuffix(link, lineText)
+    resolved = withLineBeforePath(resolved, lineText)
+    resolved = withQuotedLineSuffix(resolved, lineText)
     resolved = withEnclosedLineSuffix(
       resolved,
       lineText,
@@ -306,7 +340,7 @@ export function createTerminalLineSuffixReader(
       PAREN_LINE_SUFFIX_REGEX
     )
     resolved = withToolLineSuffix(resolved, lineText)
-    resolved = withPuppetLocationSuffix(resolved, lineText)
+    resolved = withFileLabelLocation(resolved, lineText)
     resolved = withMessageLocationSuffix(resolved, lineText, lineEnd)
     resolved = withRustDoctestLine(resolved, lineText)
     resolved = withFortranLine(resolved, lineText)
