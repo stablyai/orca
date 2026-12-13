@@ -4008,7 +4008,7 @@
     },
     "prActionsEngine": {
       "mergeFailed": "PR을 병합하지 못했습니다.",
-      "refreshFailed": "PR을 새로 고치지 못했습니다.",
+      "refreshFailed": "PR을 새로고침하지 못했습니다.",
       "refreshFailedMr": "병합 요청을 새로고침하지 못했습니다."
     },
     "prAiTriageLaunch": {
@@ -6353,7 +6353,7 @@
       "enterAValidTimeZoneSuchAsAmericaLosAngeles": "America/Los_Angeles와 같은 유효한 시간대를 입력하세요.",
       "missedRunGraceMustBeZeroOrAPositiveNumberOfMinutes": "유예 시간은 0 또는 양수의 분이어야 합니다.",
       "precheckTimeoutRange": "사전 검사 제한 시간은 1~{{maximum}}초여야 합니다.",
-      "outcomeUnknown": "호스트가 이 작업을 적용했을 수 있습니다. 다시 시도하기 전에 새로 고쳐 확인하세요.",
+      "outcomeUnknown": "호스트가 이 작업을 적용했을 수 있습니다. 다시 시도하기 전에 새로고침해 확인하세요.",
       "ownerChanged": "이 자동화의 호스트가 변경되었습니다. 계속하기 전에 다시 불러오세요.",
       "targetRemoved": "이 자동화의 SSH 호스트가 제거되어 실행할 수 없습니다. 자동화를 삭제하거나 해당 호스트를 다시 추가하세요.",
       "fencingRequired": "이 자동화는 SSH 호스트에 고정되어 있으므로 요청에 예상 호스트를 지정해야 합니다.",
@@ -6361,8 +6361,8 @@
       "agentDiscoveryUnavailable": "이 프로젝트 호스트에서 에이전트 검색을 사용할 수 없습니다. 저장된 선택은 유지됩니다.",
       "agentVerificationUnavailable": "이 호스트는 이 프로젝트의 에이전트를 확인할 수 없습니다. 호스트를 업데이트하고 다시 시도하세요.",
       "hostUnavailable": "이 호스트에서 자동화를 사용할 수 없습니다. 해당 호스트의 Orca를 업데이트하고 다시 연결하세요.",
-      "hostUnreachable": "이 호스트에 연결하지 못했습니다. 다시 연결한 후 새로 고쳐 현재 상태를 확인하세요.",
-      "actionFailed": "호스트에서 이 작업을 완료하지 못했습니다. 새로 고친 후 다시 시도하세요.",
+      "hostUnreachable": "이 호스트에 연결하지 못했습니다. 다시 연결한 후 새로고침해 현재 상태를 확인하세요.",
+      "actionFailed": "호스트에서 이 작업을 완료하지 못했습니다. 새로고침한 후 다시 시도하세요.",
       "dispatched": "전송됨",
       "skippedPrecheck": "건너뜀 · 사전 검사",
       "skippedMissedSchedule": "건너뜀 · 예약 시간 지남",
@@ -6609,7 +6609,7 @@
             "claudeUnknownOnHost": "{{server}}에서 Claude 사용량을 가져올 수 없습니다. 그곳에서 로그인하지 않았거나 API 키 결제를 사용 중일 수 있습니다.",
             "remoteOwnerSignInSavedHere": "로그인 정보는 이 컴퓨터에만 저장되어 있습니다.",
             "f8b8dbed85": "사용량을 확인할 수 없음",
-            "e2c6a4f917": "Grok을 실행하여 새로 고침",
+            "e2c6a4f917": "Grok을 실행하여 새로고침",
             "f90b3d7a16": "새로고침하려면 Kimi를 실행하세요.",
             "0d8d7cfe15": "Claude 세션 대기 중",
             "claude": {
@@ -6624,7 +6624,7 @@
                 "message": "Codex 사용량은 다음에 Codex를 실행할 때 업데이트됩니다."
               }
             },
-            "1804cd8c3f": "로그인 새로 고치는 중",
+            "1804cd8c3f": "로그인 새로고침 중",
             "bf2e739f18": "로그인할 수 없음",
             "f8f0f9d8cc": "네트워크 문제",
             "minimax": {
@@ -6646,16 +6646,16 @@
               }
             },
             "7ad719c4bf": "제한됨",
-            "e740f92596": "새로 고침 실패",
+            "e740f92596": "새로고침 실패",
             "2c35eca8d4": "사용량을 가져올 수 없습니다.",
             "d1b7f509ac": "Orca를 실행하는 컴퓨터의 터미널에서 grok을 실행하고 시작될 때까지 기다리세요. 메시지가 표시되면 로그인을 완료한 후 사용량 조회를 다시 시도하세요. 채팅 메시지를 보낼 필요는 없습니다.",
             "a37e8c15d4": "Orca를 실행하는 컴퓨터의 터미널에서 kimi를 실행하고 시작될 때까지 기다린 후 사용량 조회를 다시 시도하세요.",
-            "3d3c9c0c1f": "실시간 Claude 터미널이 자격 증명을 교체한 후 Claude 사용량이 새로 고쳐집니다.",
-            "42fdd4da1d": "Claude 로그인을 새로 고치는 중입니다. 에이전트 세션은 여전히 로그인되어 있을 수 있습니다.",
-            "c06c1d215d": "네트워크 요청 실패로 Claude 사용량을 새로 고칠 수 없습니다.",
+            "3d3c9c0c1f": "실시간 Claude 터미널이 자격 증명을 교체한 후 Claude 사용량이 새로고침됩니다.",
+            "42fdd4da1d": "Claude 로그인을 새로고침 중입니다. 에이전트 세션은 여전히 로그인되어 있을 수 있습니다.",
+            "c06c1d215d": "네트워크 요청 실패로 Claude 사용량을 새로고침할 수 없습니다.",
             "cabdc2a9e0": "Claude 로그인 자격 증명을 읽을 수 없습니다.",
             "a7517cccb6": "현재 Claude 사용량을 사용할 수 없습니다.",
-            "8418ec448d": "{{value0}} 사용량을 새로 고칠 수 없습니다. 에이전트 세션은 여전히 로그인되어 있을 수 있습니다.",
+            "8418ec448d": "{{value0}} 사용량을 새로고침할 수 없습니다. 에이전트 세션은 여전히 로그인되어 있을 수 있습니다.",
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API 키가 거부되었습니다. 설정에서 교체하세요."
@@ -6706,7 +6706,7 @@
           "codexNotSignedIn": "Codex에 로그인하지 않았습니다",
           "codexHomeUnavailable": "Codex 홈을 사용할 수 없습니다",
           "wslCodexHomeUnavailable": "{{distro}}의 WSL Codex 홈을 사용할 수 없습니다",
-          "codexRebuildingIndex": "Codex가 세션 색인을 다시 만드는 중입니다. 복구가 끝나면 사용량을 새로 고칩니다",
+          "codexRebuildingIndex": "Codex가 세션 색인을 다시 만드는 중입니다. 복구가 끝나면 사용량을 새로고침합니다",
           "chatgptAuthRequired": "사용량 한도를 읽으려면 ChatGPT 인증이 필요합니다",
           "claudeRateLimited": "지금은 Claude 사용량 요청이 제한되어 있습니다.",
           "claudeUsageUnavailable": "현재 Claude 사용량을 확인할 수 없습니다.",
@@ -6743,7 +6743,7 @@
           "codexResetUnknownOutcome": "Codex 초기화 결과를 알 수 없습니다",
           "codexResetIdempotencyRequired": "Codex 초기화에는 멱등성 키가 필요합니다",
           "noSubscriptionApiKeyBilling": "구독 플랜 없음 — API 키 과금",
-          "claudeWaitingCredentialRotate": "실행 중인 Claude 터미널이 자격 증명을 교체할 때까지 Claude 사용량 새로 고침을 기다립니다.",
+          "claudeWaitingCredentialRotate": "실행 중인 Claude 터미널이 자격 증명을 교체할 때까지 Claude 사용량 새로고침을 기다립니다.",
           "unknown": "알 수 없는 오류",
           "geminiOauthDisabled": "설정에서 Gemini CLI OAuth가 비활성화되어 있습니다",
           "geminiCredentialsNotFound": "Gemini CLI 자격 증명을 찾을 수 없습니다",

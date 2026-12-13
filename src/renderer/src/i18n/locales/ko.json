@@ -3471,7 +3471,7 @@
           "rpcTimeout": "RPC 시간 초과",
           "sessionCookieNotConfigured": "세션 쿠키가 설정되지 않았습니다",
           "signInWithChatgpt": "ChatGPT로 로그인",
-          "tokenRefreshFailed": "토큰을 새로 고치지 못했습니다",
+          "tokenRefreshFailed": "토큰을 새로고침하지 못했습니다",
           "unknown": "알 수 없는 오류",
           "usagePageFetchFailed": "사용량 페이지를 가져오지 못했습니다 ({{status}})",
           "waitingForClaudeSession": "Claude 세션 대기 중",
@@ -14468,13 +14468,13 @@
           "statusLoadFailed": "Copilot CLI 로그인 정보를 읽을 수 없습니다",
           "aicRemaining": "남은 AI 크레딧",
           "noAllowance": "Copilot이 이 계정에 할당된 AI 크레딧이 없다고 보고했습니다.",
-          "refreshUsage": "사용량 새로 고침",
+          "refreshUsage": "사용량 새로고침",
           "resets": "초기화: {{when}}",
           "usageDescription": "상태 표시줄에 남은 AI 크레딧이 표시됩니다. 사용량 세부 정보에 Chat과 Completions가 표시됩니다.",
           "usageLabel": "사용량",
           "usageTitle": "AI 크레딧",
           "ghMismatch": "GitHub CLI에 @{{ghLogin}} 계정으로 로그인되어 있습니다. @{{copilotLogin}} 계정의 Copilot CLI 캐시를 사용합니다.",
-          "staleUsage": "마지막으로 확인된 사용량입니다. 최신 새로 고침에 실패했습니다({{reason}})",
+          "staleUsage": "마지막으로 확인된 사용량입니다. 최신 새로고침에 실패했습니다({{reason}})",
           "signedIn": "로그인됨",
           "signedInFrom": "로그인되었습니다. Orca는 {{source}}에서 AI 크레딧을 읽습니다.",
           "signedInGeneric": "이 컴퓨터에서 Copilot CLI를 통해 로그인했습니다.",
@@ -16149,7 +16149,7 @@
             "operationAbortConfirm": "다시 선택하면 중단됩니다",
             "operationRunChangedTitle": "중단된 작업이 없습니다",
             "operationRunChangedDescription": "중단을 선택한 후 작업이 바뀌었습니다. 현재 상태를 확인하고 다시 시도하세요.",
-            "operationRunUnknown": "일시 중지된 실행을 확인할 수 없어 여기서는 중단할 수 없습니다. 소스 제어를 새로 고치거나 터미널에서 중단하세요.",
+            "operationRunUnknown": "일시 중지된 실행을 확인할 수 없어 여기서는 중단할 수 없습니다. 소스 제어를 새로고침하거나 터미널에서 중단하세요.",
             "generateCommitFailed": "커밋 메시지를 생성하지 못했습니다",
             "loadCommitsFailed": "커밋을 불러오지 못했습니다"
           },
@@ -25835,7 +25835,7 @@
         "pageChanged": "가져오는 동안 이 페이지가 닫혔거나 프로필이 변경되었습니다. 다시 시도하세요.",
         "noCookiesForSites": "{{sites}}의 쿠키를 찾을 수 없습니다.",
         "serverCantImportSites": "선택한 사이트를 가져오려면 이 서버의 Orca를 업데이트하세요.",
-        "noRefreshSource": "이 프로필에 새로 고칠 브라우저 가져오기가 없습니다."
+        "noRefreshSource": "이 프로필에 새로고침할 브라우저 가져오기가 없습니다."
       },
       "notice": {
         "failed": "쿠키를 가져오지 못했습니다: {{reason}}",
@@ -26542,7 +26542,7 @@
       "verbs": {
         "reloadFile": "파일 다시 불러오기",
         "reloadFromDisk": "디스크에서 다시 불러오기",
-        "refreshFile": "파일 새로 고침",
+        "refreshFile": "파일 새로고침",
         "revertFile": "파일 되돌리기"
       }
     },
@@ -26771,7 +26771,7 @@
     "multiRepo": {
       "heading": "워크스페이스 저장소 ({{count}}개)",
       "updateHost": "이 작업 폴더의 모든 저장소를 보려면 {{host}} 및 해당 호스트에 연결할 때 거치는 컴퓨터의 Orca를 업데이트해야 합니다.",
-      "statusReadFailed": "이 작업 폴더의 저장소 정보를 읽지 못했습니다. 새로 고침에 성공하면 커밋과 푸시를 다시 사용할 수 있습니다.",
+      "statusReadFailed": "이 작업 폴더의 저장소 정보를 읽지 못했습니다. 새로고침에 성공하면 커밋과 푸시를 다시 사용할 수 있습니다.",
       "otherReposUnreadable": "이 작업 폴더의 다른 저장소를 읽지 못했습니다: {{reason}}",
       "clean": "작업 트리에 변경 사항 없음",
       "emptyDiff": "표시할 텍스트 변경 사항 없음",
@@ -26780,14 +26780,14 @@
       "pushPr": "푸시 및 PR",
       "loadingDiff": "변경 사항을 불러오는 중…",
       "allRepos": "모든 저장소",
-      "refresh": "저장소 새로 고침",
+      "refresh": "저장소 새로고침",
       "prSummaryTooltip": "저장소 전체의 PR",
       "prCountSummary": "PR {{open}}/{{total}}",
       "prPopoverTitle": "PR",
-      "refreshPrs": "PR 새로 고침",
+      "refreshPrs": "PR 새로고침",
       "createPrShort": "PR 만들기",
       "noPr": "PR 없음",
-      "prRefreshFailed": "PR 상태를 새로 고치지 못했습니다.",
+      "prRefreshFailed": "PR 상태를 새로고침하지 못했습니다.",
       "committed": "{{name}}에 커밋했습니다({{hash}}).",
       "pushed": "{{name}}에서 {{remote}}의 {{branch}} 브랜치로 푸시했습니다.",
       "batchCommitted": "커밋 완료 ({{summary}})",
@@ -28992,7 +28992,7 @@
   "wslHostWindowsDriveFolder": {
     "choice": "{{drive}}에 두고 {{distro}}에서 에이전트 실행",
     "updateHost": "Windows 드라이브의 폴더에서 에이전트를 실행하려면 {{distro}}의 Orca를 업데이트하세요.",
-    "warning": "에이전트와 터미널 전용입니다. 소스 제어, 워크트리, 브랜치는 Windows 항목에 남습니다. Windows에서 한 편집은 새로 고칠 때 나타납니다. 큰 폴더에서는 검색과 빠른 열기가 느리거나 시간 초과될 수 있습니다. 에이전트가 그곳에서 직접 실행하는 Git은 잘못된 줄 끝 변경을 보고하거나 느릴 수 있습니다."
+    "warning": "에이전트와 터미널 전용입니다. 소스 제어, 워크트리, 브랜치는 Windows 항목에 남습니다. Windows에서 한 편집은 새로고침할 때 나타납니다. 큰 폴더에서는 검색과 빠른 열기가 느리거나 시간 초과될 수 있습니다. 에이전트가 그곳에서 직접 실행하는 Git은 잘못된 줄 끝 변경을 보고하거나 느릴 수 있습니다."
   },
   "wslRuntimeRetired": {
     "hint": "WSL에서 에이전트를 실행하려면 대신 해당 WSL 호스트에 프로젝트를 추가하세요.",
