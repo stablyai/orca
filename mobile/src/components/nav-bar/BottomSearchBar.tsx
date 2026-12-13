@@ -16,7 +16,7 @@ import { hexToRgb } from '../../../../src/shared/color/rgba-contrast'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
+import { feedback, layout, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BOTTOM_DRAWER_EASING } from '../bottom-drawer/bottom-drawer-constants'
@@ -77,6 +77,8 @@ type BottomSearchBarProps = {
   inSheet?: boolean
   /** Over a grouped page (grey under white groups): the fade is the page's grey. */
   grouped?: boolean
+  /** On a wide window, the field and its buttons keep to the content column; the fade still spans the window. */
+  contentMaxWidth?: number
   /** True while kept mounted inside a display:none container (e.g. collapsed embedded sidebar). */
   hidden?: boolean
 }
@@ -99,6 +101,7 @@ export function BottomSearchBar({
   accessibilityLabel,
   inSheet = false,
   grouped = false,
+  contentMaxWidth,
   hidden = false
 }: BottomSearchBarProps) {
   const colors = useMobileColors()
@@ -144,7 +147,8 @@ export function BottomSearchBar({
           ? styles.barInSheet
           : keyboardUp
             ? { bottom: keyboardHeight, paddingBottom: spacing.sm }
-            : { paddingBottom: Math.max(bottomInset, spacing.lg) }
+            : { paddingBottom: Math.max(bottomInset, spacing.lg) },
+        contentMaxWidth !== undefined && styles.barColumned
       ]}
       onLayout={(event) => {
         const nextHeight = event.nativeEvent.layout.height
@@ -179,7 +183,12 @@ export function BottomSearchBar({
           <View style={[styles.scrimSolid, { backgroundColor: fadeColor }]} />
         </View>
       )}
-      <View style={styles.row}>
+      <View
+        style={[
+          styles.row,
+          contentMaxWidth !== undefined && [styles.rowColumned, { maxWidth: contentMaxWidth }]
+        ]}
+      >
         {leading ? (
           <LeadingSlot
             button={leading}
@@ -305,6 +314,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm
   },
+  // The column's own inset, so the field's edges meet the cards' under it.
+  barColumned: { paddingHorizontal: 0 },
+  rowColumned: { width: '100%', alignSelf: 'center', paddingHorizontal: layout.screenInset },
   // The slot carries its own gap, so the row's gap is cancelled once it folds to zero.
   leadingSlot: {
     marginRight: -spacing.sm

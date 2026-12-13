@@ -16,8 +16,7 @@ import { layout, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { HomeBotRow, HomeBots, HomeBotsUnavailable } from '../bots/home-bot-rows'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { homeBotRowsByComputer, MobileHomeBotRows, spansComputers } from '../bots/MobileHomeBotRow'
-import { homeListStylesSheet } from '../home-list-styles'
+import { homeBotRowsByComputer, spansComputers } from '../bots/MobileHomeBotRow'
 import { useHomeNewGroup } from '../bots/use-home-new-group'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import {
@@ -31,6 +30,8 @@ import {
   homeBotsFilterCount,
   MobileHomeBotsBottomBar
 } from './MobileHomeBotsBottomBar'
+import { homeBotsColumnCount } from './home-bots-columns'
+import { HomeBotsGroup, ReadableWidth } from './HomeBotsGroup'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import {
   MobileHomeTabHeader,
@@ -53,9 +54,8 @@ export function MobileHomeBotsTab(props: {
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
-  const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
+  const { isWideLayout, width } = useResponsiveLayout()
   const { data } = props
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.bots', 'Bots')
@@ -184,14 +184,8 @@ export function MobileHomeBotsTab(props: {
     )
   }
   const narrowed = query.trim() !== '' || homeBotsFilterCount(filter) > 0
-  const listStyle = [
-    { paddingBottom: searchable ? barHeight + spacing.sm : props.bottomInset },
-    isWideLayout && {
-      maxWidth: contentMaxWidth,
-      width: '100%' as const,
-      alignSelf: 'center' as const
-    }
-  ]
+  const listStyle = { paddingBottom: searchable ? barHeight + spacing.sm : props.bottomInset }
+  const columns = isWideLayout ? homeBotsColumnCount(width) : undefined
   return (
     <>
       {header}
@@ -214,7 +208,9 @@ export function MobileHomeBotsTab(props: {
         <ScrollAnimated.ScrollView {...tabTitle.scrollProps} contentContainerStyle={listStyle}>
           {pageTitle}
           <View style={styles.content}>
-            <HomeBotsUpdateRows entries={notice.entries} />
+            <ReadableWidth>
+              <HomeBotsUpdateRows entries={notice.entries} />
+            </ReadableWidth>
           </View>
         </ScrollAnimated.ScrollView>
       ) : (
@@ -226,19 +222,23 @@ export function MobileHomeBotsTab(props: {
         >
           {pageTitle}
           <View style={styles.content}>
-            <MobileSharedAgentRequestRows requests={requests} />
+            <ReadableWidth>
+              <MobileSharedAgentRequestRows requests={requests} />
+            </ReadableWidth>
             {shown.length === 0 && narrowed ? (
-              <MobileNoMatchState
-                onClear={() => {
-                  setQuery('')
-                  setFilter(DEFAULT_HOME_BOTS_FILTER)
-                }}
-                clearLabel={
-                  homeBotsFilterCount(filter) > 0
-                    ? t('home.bots.clearSearchAndFilters', 'Clear search and filters')
-                    : undefined
-                }
-              />
+              <ReadableWidth centered>
+                <MobileNoMatchState
+                  onClear={() => {
+                    setQuery('')
+                    setFilter(DEFAULT_HOME_BOTS_FILTER)
+                  }}
+                  clearLabel={
+                    homeBotsFilterCount(filter) > 0
+                      ? t('home.bots.clearSearchAndFilters', 'Clear search and filters')
+                      : undefined
+                  }
+                />
+              </ReadableWidth>
             ) : grouped ? (
               computers.map((computer, index) => (
                 <View key={computer.placeKey}>
@@ -247,27 +247,28 @@ export function MobileHomeBotsTab(props: {
                     count={computer.rows.length}
                     first={index === 0}
                   />
-                  <View style={list.group}>
-                    <MobileHomeBotRows rows={computer.rows} grouped onOpen={props.onOpenBot} />
-                  </View>
+                  <HomeBotsGroup rows={computer.rows} columns={columns} onOpen={props.onOpenBot} />
                 </View>
               ))
             ) : shown.length > 0 ? (
-              <View style={[list.group, styles.onlyGroup]}>
-                <MobileHomeBotRows rows={shown} grouped onOpen={props.onOpenBot} />
-              </View>
+              <HomeBotsGroup
+                rows={shown}
+                columns={columns}
+                style={styles.onlyGroup}
+                onOpen={props.onOpenBot}
+              />
             ) : null}
             {narrowed ? null : notice.kind === 'waiting' ? (
               <View style={styles.connecting}>
                 <ActivityIndicator size="small" color={colors.textSecondary} />
               </View>
             ) : (
-              <>
+              <ReadableWidth>
                 {notice.lines.length > 0 ? (
                   <MobileBotsListEnd lines={notice.lines} underRows={rows.length > 0} />
                 ) : null}
                 {notice.updates.length > 0 ? <HomeBotsUpdateRows entries={notice.updates} /> : null}
-              </>
+              </ReadableWidth>
             )}
           </View>
         </ScrollAnimated.ScrollView>

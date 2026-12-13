@@ -14,6 +14,7 @@ import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { SwitchRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { spacing } from '../../theme/mobile-theme'
 
 type FilterProps = {
@@ -47,6 +48,7 @@ export function MobileHomeAgentsBottomBar({
   onNewWorkspace?: () => void
 }) {
   const t = useMobileTranslation()
+  const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const [showFilters, setShowFilters] = useState(false)
   const count = agentsFilterCount(filters.view)
   return (
@@ -57,6 +59,9 @@ export function MobileHomeAgentsBottomBar({
         placeholder={t('agents.search.placeholder', 'Search agents')}
         // The tab bar under it already keeps clear of the home indicator.
         bottomInset={0}
+        // Home's tabs sit on the grouped grey page.
+        grouped
+        contentMaxWidth={isWideLayout ? contentMaxWidth : undefined}
         leading={{
           icon: SlidersHorizontal,
           accessibilityLabel:
