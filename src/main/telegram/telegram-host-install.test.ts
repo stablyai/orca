@@ -3,6 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
+import { BOT_TELEGRAM_OFF } from '../../shared/connector-bot-telegram-contract'
+import type { RpcContext } from '../runtime/rpc/core'
+import { BOT_TELEGRAM_METHODS } from '../runtime/rpc/methods/bots-telegram'
 import { installTelegramHost } from './telegram-host-install'
 import type { TelegramHostService } from './telegram-host-service'
 
@@ -120,5 +123,61 @@ describe('installTelegramHost', () => {
       reason: 'host_start_failed'
     })
     expect(stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('is ON by default with zero startup load when unconfigured, and stays OFF when explicitly disabled', async () => {
+    const prev = process.env.ORCA_TELEGRAM_CONNECTOR
+    const stateRpc = BOT_TELEGRAM_METHODS.find((m) => m.name === 'bots.telegram.state')!
+    const runState = (lifecycle: ReturnType<typeof installTelegramHost>) =>
+      stateRpc.handler(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null-param RPC invocation in test
+        undefined as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime stub for real bots.telegram.state wiring test
+        {
+          runtime: { telegramHost: null, telegramHostLifecycle: lifecycle }
+        } as unknown as RpcContext
+      )
+
+    try {
+      delete process.env.ORCA_TELEGRAM_CONNECTOR
+      const defaultLoad = vi.fn()
+      const defaultInstalled = installTelegramHost({
+        deps: {
+          userDataPath: makeDir(),
+          getBots: () => [bot(false)],
+          seam: () => null,
+          host: () => ({})
+        },
+        onInstance: vi.fn(),
+        loadService: defaultLoad
+      })
+      expect(await runState(defaultInstalled)).toEqual({ ok: true, value: { bots: [] } })
+      expect(defaultLoad).not.toHaveBeenCalled()
+      defaultInstalled.stop()
+
+      for (const offValue of ['0', 'false']) {
+        process.env.ORCA_TELEGRAM_CONNECTOR = offValue
+        const offLoad = vi.fn()
+        const offInstalled = installTelegramHost({
+          deps: {
+            userDataPath: makeDir(),
+            getBots: () => [bot(true)],
+            seam: () => null,
+            host: () => ({})
+          },
+          onInstance: vi.fn(),
+          loadService: offLoad
+        })
+        expect(await runState(offInstalled)).toEqual({ ok: false, error: BOT_TELEGRAM_OFF })
+        expect(offLoad).not.toHaveBeenCalled()
+        offInstalled.stop()
+      }
+    } finally {
+      if (prev !== undefined) {
+        process.env.ORCA_TELEGRAM_CONNECTOR = prev
+      } else {
+        delete process.env.ORCA_TELEGRAM_CONNECTOR
+      }
+    }
   })
 })
