@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 // The only channel registered here returns a summary.
-const handlers = new Map<string, (_event: unknown, args?: unknown) => RecipeForwardedEnvSummary>()
+const handlers = new Map<
+  string,
+  (_event: unknown, args?: unknown) => Promise<RecipeForwardedEnvSummary>
+>()
 const { listRuntimesMock, recipeContextMock } = vi.hoisted(() => ({
   listRuntimesMock: vi.fn(),
   recipeContextMock: vi.fn()
@@ -27,12 +30,12 @@ import type { RecipeForwardedEnvSummary } from '../../shared/ephemeral-vm-recipe
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler hands the store to the mocked recipe context only
 const store = {} as never
 
-function summarize(args?: unknown): RecipeForwardedEnvSummary {
+async function summarize(args?: unknown): Promise<RecipeForwardedEnvSummary> {
   const handler = handlers.get('ephemeralVm:forwardedEnvSummary')
   if (!handler) {
     throw new Error('handler not registered')
   }
-  return handler({}, args)
+  return await handler({}, args)
 }
 
 beforeEach(() => {
@@ -51,26 +54,26 @@ afterEach(() => {
   handlers.clear()
 })
 
-it("applies the recipe's own passEnv, looked up from the host's runtime", () => {
-  const summary = summarize({ environmentId: 'env-recipe' })
+it("applies the recipe's own passEnv, looked up from the host's runtime", async () => {
+  const summary = await summarize({ environmentId: 'env-recipe' })
   expect(recipeContextMock).toHaveBeenCalledWith(store, '/tmp/orca-user-data', 'runtime-1')
   expect(summary.narrowed).toBe(true)
   expect(summary.keyLike).toContain('AWS_SECRET_ACCESS_KEY')
   expect(summary.keyLike).not.toContain('OPENAI_API_KEY')
 })
 
-it('ignores a passEnv sent from the renderer', () => {
-  const summary = summarize({ environmentId: 'env-recipe', passEnv: ['OPENAI_*'] })
+it('ignores a passEnv sent from the renderer', async () => {
+  const summary = await summarize({ environmentId: 'env-recipe', passEnv: ['OPENAI_*'] })
   expect(summary.keyLike).toContain('AWS_SECRET_ACCESS_KEY')
   expect(summary.keyLike).not.toContain('OPENAI_API_KEY')
 
-  const withoutHost = summarize({ passEnv: ['AWS_*'] })
+  const withoutHost = await summarize({ passEnv: ['AWS_*'] })
   expect(withoutHost.narrowed).toBe(false)
   expect(withoutHost.keyLike).toContain('OPENAI_API_KEY')
 })
 
-it('falls back to the whole env for an unknown host or an unresolvable recipe', () => {
-  const unknown = summarize({ environmentId: 'env-missing' })
+it('falls back to the whole env for an unknown host or an unresolvable recipe', async () => {
+  const unknown = await summarize({ environmentId: 'env-missing' })
   expect(recipeContextMock).not.toHaveBeenCalled()
   expect(unknown.narrowed).toBe(false)
   expect(unknown.keyLike).toEqual(
@@ -80,14 +83,14 @@ it('falls back to the whole env for an unknown host or an unresolvable recipe', 
   recipeContextMock.mockImplementation(() => {
     throw new Error('recipe not found')
   })
-  const unresolved = summarize({ environmentId: 'env-recipe' })
+  const unresolved = await summarize({ environmentId: 'env-recipe' })
   expect(unresolved.narrowed).toBe(false)
   expect(unresolved.keyLike).toContain('OPENAI_API_KEY')
 })
 
-it('summarizes the whole env when the recipe sets no passEnv', () => {
+it('summarizes the whole env when the recipe sets no passEnv', async () => {
   recipeContextMock.mockReturnValue({ recipe: { id: 'aws' } })
-  const summary = summarize({ environmentId: 'env-recipe' })
+  const summary = await summarize({ environmentId: 'env-recipe' })
   expect(summary.narrowed).toBe(false)
   expect(summary.keyLike).toEqual(
     expect.arrayContaining(['AWS_SECRET_ACCESS_KEY', 'OPENAI_API_KEY'])

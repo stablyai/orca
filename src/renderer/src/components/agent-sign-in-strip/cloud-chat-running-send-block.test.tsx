@@ -152,7 +152,7 @@ describe('a running idle chat whose strip is expired holds Send with its hint', 
           agent: 'claude'
         }),
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the install slot reads only target/agent/isVisible/sessionId/tabId and the layout tag
-        slot: useNativeChatInstallSlot(props as never, 'Claude', 'pane' as never)
+        slot: useNativeChatInstallSlot(props as never, 'pane' as never, false, null)
       }))
       // Active: nothing holds the composer.
       expect(result.current.strip).toBeNull()

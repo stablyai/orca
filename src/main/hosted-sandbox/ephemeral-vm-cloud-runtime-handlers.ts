@@ -41,7 +41,7 @@ export function registerEphemeralVmCloudRuntimeHandlers(store: Store): void {
         return { ok: false, error: 'Not a sandbox waiting on its create.' }
       }
       try {
-        const context = getRuntimeRecipeContext(store, userDataPath, runtimeId)
+        const context = await getRuntimeRecipeContext(store, userDataPath, runtimeId)
         const result = await suspendEphemeralVmRuntime({
           userDataPath,
           repoPath: context.repoPath,

@@ -51,7 +51,9 @@ const REMOTE_PLACEMENT_COLUMNS = everyColumnOf<RemotePlacementRow>()([
   'creator_pane_key',
   'creator_handle',
   'creator_turn_source',
-  'asker_unproven'
+  'asker_unproven',
+  // Orca Cloud: a cloud delegation's placement (cloud-bots/delegation).
+  'peer_kind'
 ])
 
 export function getRemotePlacement(

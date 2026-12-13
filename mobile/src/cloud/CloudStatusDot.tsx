@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Animated, Easing, View } from 'react-native'
-import { useReducedMotionEnabled } from '../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { radii } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { CloudWorkspaceStatus } from './cloud-control-plane-client'
@@ -18,7 +18,7 @@ export function CloudStatusDot({
   warn?: boolean
 }) {
   const colors = useMobileColors()
-  const reducedMotion = useReducedMotionEnabled() !== false
+  const reducedMotion = useReduceMotion()
   const pulse = useRef(new Animated.Value(1)).current
   const moving = isCloudStatusTransitional(status) && !reducedMotion && !warn
   useEffect(() => {

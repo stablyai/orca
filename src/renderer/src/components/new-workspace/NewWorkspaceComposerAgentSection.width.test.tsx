@@ -26,6 +26,7 @@ describe('composer Agent menu width', () => {
           quickAgent="claude"
           agentSurfaceRows={rows}
           agentSetupDisabled={false}
+          detectedAgentIds={null}
           onQuickAgentChange={noop}
           onOpenAgentSettings={noop}
           createDisabled={false}

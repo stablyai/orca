@@ -66,7 +66,7 @@ it('lets a chat whose agent is missing send to an installed pick', async () => {
       transportEnabled: true
     })
     const install = useNativeChatInstallSlot(
-      { target, agent: 'omp', isVisible: true, sessionId: 'session' },
+      { target, agent: 'omp', isVisible: true, sessionId: 'session', tabId: 'tab' },
       'strip',
       false,
       harnessSwitch
