@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { removeAgyLoginFromAppDataDir } from './agy-login-copy'
 import { AGY_NO_LOGIN_MARKER } from './agy-stranded-login'
 import { AGY_UNIFIED_SESSION_FLAG } from './agy-unified-session'
+import { ANTIGRAVITY_PLUGIN_BIN_DIR, isAntigravityPluginBinBackup } from './antigravity-plugin-bin'
 import {
   antigravitySessionSlotDir,
   resolveAntigravitySessionSlot,
@@ -66,7 +67,30 @@ export function stripAntigravitySessionSlotDir(
     const mcpStat = names.includes(MCP_TOKENS_FILE) ? await lstatSafe(mcpPath) : null
     const stripMcp = Boolean(mcpStat && (mcpStat.isSymbolicLink() || mcpStat.nlink > 1))
     const hasBin = names.includes('bin')
-    if (!hasLoginToken && !stripMcp && !hasBin) {
+    const pluginBinPath = join(slotDir, ANTIGRAVITY_PLUGIN_BIN_DIR)
+    const pluginBinStat = names.includes(ANTIGRAVITY_PLUGIN_BIN_DIR)
+      ? await lstatSafe(pluginBinPath)
+      : null
+    // Strip slot-local plugin_bin copies from older builds or link fallbacks, keeping shared links.
+    const stripPluginBin = Boolean(pluginBinStat && !pluginBinStat.isSymbolicLink())
+    const pluginBinBackups: string[] = []
+    for (const name of names) {
+      if (!isAntigravityPluginBinBackup(name)) {
+        continue
+      }
+      const backupPath = join(slotDir, name)
+      const st = await lstatSafe(backupPath)
+      if (st && !st.isSymbolicLink()) {
+        pluginBinBackups.push(backupPath)
+      }
+    }
+    if (
+      !hasLoginToken &&
+      !stripMcp &&
+      !hasBin &&
+      !stripPluginBin &&
+      pluginBinBackups.length === 0
+    ) {
       return false
     }
     // Secrets go first so a locked bin/ on Windows still leaves no credentials behind.
@@ -78,6 +102,12 @@ export function stripAntigravitySessionSlotDir(
     }
     if (hasBin) {
       await fs.rm(join(slotDir, 'bin'), { recursive: true, force: true, maxRetries: 3 })
+    }
+    if (stripPluginBin) {
+      await fs.rm(pluginBinPath, { recursive: true, force: true, maxRetries: 3 })
+    }
+    for (const backupPath of pluginBinBackups) {
+      await fs.rm(backupPath, { recursive: true, force: true, maxRetries: 3 })
     }
     return true
   })
