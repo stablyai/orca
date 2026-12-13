@@ -154,10 +154,18 @@ async function readPresence(
       }
     }
     const file = await tokenFile()
-    // A chat's agy may have moved the login into its slot and deleted the keychain item.
-    return file === 'absent' && (await strandedLoginPublished(homePath, 'absent'))
+    if (file !== 'absent') {
+      // As with a keychain item: agy has a login every chat reads.
+      if (file === 'present') {
+        void strandedLoginPublished(homePath, 'present')
+      }
+      return file
+    }
+    // A chat's agy may have moved the login into its slot and deleted the keychain item. Read
+    // again after: a check at the same moment may have been the one to publish it.
+    return (await strandedLoginPublished(homePath, 'absent')) || (await exists(tokenPath))
       ? 'present'
-      : file
+      : 'absent'
   }
   if (process.platform === 'win32') {
     const found = await hasAntigravityWindowsCredential().then(

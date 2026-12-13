@@ -112,8 +112,11 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     await startChat('chat-d')
     await agyStrandsLoginIn('chat-c')
 
-    // Orca's sign-in check, as at the next chat start.
-    expect(await agyCredentialPresence(home)).toBe('present')
+    // Orca's sign-in check, as at the next chat start: two at once.
+    expect(await Promise.all([agyCredentialPresence(home), agyCredentialPresence(home)])).toEqual([
+      'present',
+      'present'
+    ])
     expect(await readFile(agyLogin(), 'utf8')).toBe(LOGIN)
     expect(await readFile(slotLogin('chat-c'), 'utf8')).toBe(LOGIN)
 
@@ -176,6 +179,18 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     await writeFile(slotLogin('chat-c'), LOGIN, { mode: 0o600 })
 
     expect(await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)).toBe(true)
+    expect(await present(agyLogin())).toBe(false)
+  })
+
+  it('is not published after a sign-out once agy had its login in its own token file', async () => {
+    await agyStrandsLoginIn('chat-c')
+    // A terminal agy's own fallback wrote the login where every agy reads it.
+    await writeFile(agyLogin(), LOGIN, { mode: 0o600 })
+    expect(await agyCredentialPresence(home)).toBe('present')
+
+    // `agy logout` in a terminal.
+    await rm(agyLogin())
+    expect(await agyCredentialPresence(home)).toBe('absent')
     expect(await present(agyLogin())).toBe(false)
   })
 
