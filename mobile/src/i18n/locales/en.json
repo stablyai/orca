@@ -5639,6 +5639,10 @@
       "connectionChanged": "The Orca server connection changed. Try again.",
       "targetCheckTimedOut": "Timed out confirming the executing Orca server.",
       "desktopUpdateRequired": "Update Orca desktop to edit this item or load its repository options."
+    },
+    "createReviewFailure": {
+      "baseAndTitleRequired": "base branch and title are required.",
+      "withDetail": "Create {{shortLabel}} failed: {{detail}}"
     }
   },
   "newWorkspace": {
@@ -9852,6 +9856,8 @@
     "antigravityKeychainDenied": "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
     "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
     "orcaAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
-    "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization."
+    "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
+    "gitAmInProgress": "Finish or abort the git am in progress before committing.",
+    "noMergeInProgress": "There is no merge in progress."
   }
 }

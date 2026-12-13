@@ -17,11 +17,17 @@ export type MobileGenerateCommitMessageResult =
 const gitCommitOutcomeSchema = z
   .object({
     success: z.boolean().optional(),
-    error: z.unknown().optional()
+    error: z.unknown().optional(),
+    // Absent from older hosts; a malformed code is dropped so the English still shows.
+    errorCode: z.string().optional().catch(undefined)
   })
 
   .nullish()
-  .transform((value) => ({ success: value?.success, error: value?.error }))
+  .transform((value) => ({
+    success: value?.success,
+    error: value?.error,
+    errorCode: value?.errorCode
+  }))
 
 export const gitCommitRun = bindDeferredRpcOperation(
   defineRpcOperation({

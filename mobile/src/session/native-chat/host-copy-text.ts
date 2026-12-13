@@ -52,3 +52,19 @@ export function hostCopyCodeText(
       return null
   }
 }
+
+/** A host result's coded sentence in the phone's language; no code or an unknown one keeps the host's English. */
+export function hostCopyCodedText(
+  code: unknown,
+  english: string,
+  t: Translate = translate
+): string {
+  switch (code) {
+    case 'gitAmInProgress':
+      return t('hostCopy.gitAmInProgress', HOST_COPY.gitAmInProgress)
+    case 'noMergeInProgress':
+      return t('hostCopy.noMergeInProgress', HOST_COPY.noMergeInProgress)
+    default:
+      return english
+  }
+}
