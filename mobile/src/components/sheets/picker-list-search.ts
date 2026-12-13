@@ -1,22 +1,38 @@
-// About one screenful: shorter lists are faster to scan than to search.
-export const PICKER_SEARCH_MIN_ITEMS = 7
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../src/shared/quick-open/quick-open-path-search'
 
-type SearchablePickerItem = { label: string; detail?: string }
+/** Below this count a picker fits on screen without search chrome. */
+export const PICKER_SEARCH_MIN_ITEMS = 6
 
-/** Keeps items whose label or detail contains every typed word, in any order; label matches come first. */
-export function filterPickerItems<T extends SearchablePickerItem>(
+export type PickerListItem = { id: string; label: string; detail?: string }
+
+/** Multi-word, NFC/NFD-aware search; items whose label matches every word rank above detail-only matches. */
+export function filterPickerItems<T extends PickerListItem>(
   items: readonly T[],
   query: string
 ): T[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  if (words.length === 0) {
+  const trimmed = query.trim()
+  if (trimmed.length === 0) {
     return [...items]
   }
-  const containsEveryWord = (text: string) =>
-    words.every((word) => text.toLowerCase().includes(word))
-  const matches = items.filter((item) => containsEveryWord(`${item.label} ${item.detail ?? ''}`))
-  return [
-    ...matches.filter((item) => containsEveryWord(item.label)),
-    ...matches.filter((item) => !containsEveryWord(item.label))
-  ]
+  const tokens = trimmed
+    .toLocaleLowerCase()
+    .split(/\s+/)
+    .map((token) => toComposedSearchQuery(token))
+  const labelMatches: T[] = []
+  const detailMatches: T[] = []
+  for (const item of items) {
+    const label = item.label.toLocaleLowerCase()
+    if (tokens.every((token) => includesComposedSearchText(label, token))) {
+      labelMatches.push(item)
+      continue
+    }
+    const combined = item.detail ? `${label} ${item.detail.toLocaleLowerCase()}` : label
+    if (tokens.every((token) => includesComposedSearchText(combined, token))) {
+      detailMatches.push(item)
+    }
+  }
+  return [...labelMatches, ...detailMatches]
 }

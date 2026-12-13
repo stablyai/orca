@@ -11,9 +11,11 @@ import { BOTTOM_DRAWER_HIDE_DURATION_MS } from '../bottom-drawer/bottom-drawer-c
 import { MobileSearchField } from '../controls/MobileSearchField'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListGroup, ListRow } from '../list/ListGroup'
 import { SheetHeader } from '../nav-bar/SheetHeader'
-import { PICKER_SEARCH_MIN_ITEMS, filterPickerItems } from './picker-list-search'
-
-type PickerListItem = { id: string; label: string; detail?: string }
+import {
+  PICKER_SEARCH_MIN_ITEMS,
+  filterPickerItems,
+  type PickerListItem
+} from './picker-list-search'
 
 // Shows ~5 rows above the fold while keeping the search field anchored above the keyboard.
 const COMPACT_SEARCH_LIST_HEIGHT = 336
