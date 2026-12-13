@@ -1,17 +1,44 @@
 import {
   antigravityAssistantsMatch,
   antigravityUserPromptsMatch,
-  withoutUnrecordedAntigravitySteers,
+  findAntigravityReconcileMatchedPrefix,
   type AntigravityJournalTurn,
   type AntigravityTranscriptTurn
 } from './antigravity-transcript-turn-matching'
 
-/** Keep failed attempts in the journal, but do not let an unrecorded attempt consume a retry. */
+/** Judge missing steers after aligning failures, or a recorded steer can look like an extra turn. */
 export function alignAntigravityJournalAttempts(
   turns: readonly AntigravityJournalTurn[],
   transcriptTurns: readonly AntigravityTranscriptTurn[]
 ): readonly AntigravityJournalTurn[] {
-  const journalTurns = withoutUnrecordedAntigravitySteers(turns, transcriptTurns)
+  let kept = turns
+  let aligned = withoutUnrecordedFailedAttempts(kept, transcriptTurns)
+  const steers = turns.filter((turn) => turn.unansweredSteer)
+  const rewound = (candidate: readonly AntigravityJournalTurn[]): number =>
+    candidate.length - findAntigravityReconcileMatchedPrefix(candidate, transcriptTurns)
+  let keptRewound = steers.length > 0 ? rewound(aligned) : 0
+  for (const steer of steers) {
+    if (keptRewound === 0) {
+      break
+    }
+    const without = kept.filter((turn) => turn !== steer)
+    // A missing steer can itself separate the failed attempt from its successful retry.
+    const withoutAligned = withoutUnrecordedFailedAttempts(without, transcriptTurns)
+    const withoutRewound = rewound(withoutAligned)
+    if (withoutRewound < keptRewound) {
+      kept = without
+      aligned = withoutAligned
+      keptRewound = withoutRewound
+    }
+  }
+  return aligned
+}
+
+/** Keep failed attempts in the journal, but do not let an unrecorded attempt consume a retry. */
+function withoutUnrecordedFailedAttempts(
+  journalTurns: readonly AntigravityJournalTurn[],
+  transcriptTurns: readonly AntigravityTranscriptTurn[]
+): readonly AntigravityJournalTurn[] {
   let kept: AntigravityJournalTurn[] | undefined
   let failureEnd = 0
   let transcriptIndex = 0

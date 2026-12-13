@@ -2,6 +2,7 @@ import { afterEach, expect, it } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   cleanupAntigravityReconcileHarnesses,
+  seedCancelledNativeTurn,
   seedCompletedNativeTurn,
   setupAntigravityReconcileHarness,
   TEST_NOW,
@@ -21,10 +22,10 @@ function transcriptLine(step: number, role: 'user' | 'assistant', text: string):
   })
 }
 
-it('preserves an identical successful retry after an unrecorded failure, while still importing continuation and honoring an actual rewind', async () => {
-  const sessionId = 'agy-failed-opener-retry'
-  const harness = await setupAntigravityReconcileHarness(sessionId)
-  const live = await harness.openForWrite()
+async function seedExecutorFailure(
+  live: Parameters<typeof seedCompletedNativeTurn>[0],
+  sessionId: string
+) {
   const failedUser = await live.appendItem(
     { provider: 'orca', clientMessageId: 'failed' },
     { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Inspect the build' }] },
@@ -54,6 +55,14 @@ it('preserves an identical successful retry after an unrecorded failure, while s
     { kind: 'status', text: 'failed to construct executor: plan model not specified' },
     { fence: 1, turnScope: { kind: 'turn', turnItemId: failedTurn.itemId } }
   )
+  return failedTurn
+}
+
+it('preserves an identical successful retry after an unrecorded failure, while still importing continuation and honoring an actual rewind', async () => {
+  const sessionId = 'agy-failed-opener-retry'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+  const live = await harness.openForWrite()
+  await seedExecutorFailure(live, sessionId)
   await seedCompletedNativeTurn(live, {
     sessionId,
     clientMessageId: 'retry',
@@ -115,4 +124,62 @@ it('preserves an identical successful retry after an unrecorded failure, while s
   expect(
     (await harness.readItems(reopened.journal)).filter((item) => item.body.kind === 'tool-call')
   ).toHaveLength(0)
+})
+
+it('aligns a failed retry before deciding which steers the provider omitted, preserving following native tools', async () => {
+  const sessionId = 'agy-failed-retry-recorded-steer'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+  const live = await harness.openForWrite()
+  const failed = await seedExecutorFailure(live, sessionId)
+  await live.appendItem(
+    { provider: 'orca', clientMessageId: 'unrecorded-steer' },
+    { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Use the current checkout' }] },
+    { fence: 1, turnScope: { kind: 'turn', turnItemId: failed.itemId } }
+  )
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'retry',
+    prompt: 'Inspect the build',
+    reply: 'The build passes.',
+    turnIndex: 2
+  })
+  const stopped = await seedCancelledNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'stopped',
+    prompt: 'Inspect the docs',
+    turnIndex: 3
+  })
+  await live.appendItem(
+    { provider: 'orca', clientMessageId: 'recorded-steer' },
+    { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Check the examples too' }] },
+    { fence: 1, turnScope: { kind: 'turn', turnItemId: stopped.turnItem.itemId } }
+  )
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'following',
+    prompt: 'Inspect the tests',
+    reply: 'The tests pass.',
+    toolCall: { id: 'following-check', name: 'run_command' },
+    turnIndex: 4
+  })
+  const before = live.cursor()
+  await live.close()
+  await harness.writeTranscript(
+    [
+      transcriptLine(0, 'user', 'Inspect the build'),
+      transcriptLine(1, 'assistant', 'The build passes.'),
+      transcriptLine(2, 'user', 'Inspect the docs'),
+      transcriptLine(3, 'user', 'Check the examples too'),
+      transcriptLine(4, 'user', 'Inspect the tests'),
+      transcriptLine(5, 'assistant', 'The tests pass.')
+    ],
+    10
+  )
+  const reopened = await harness.openAtRest()
+  expect(
+    (await harness.readItems(reopened.journal)).flatMap((item) =>
+      item.body.kind === 'tool-call' ? [item.body.callId] : []
+    )
+  ).toEqual(['following-check'])
+  expect(reopened.journal.cursor()).toEqual(before)
 })
