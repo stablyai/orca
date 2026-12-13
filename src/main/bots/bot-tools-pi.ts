@@ -4,7 +4,7 @@
 // and removes: the environment Pi starts with, which its commands can read, holds only the path.
 import { randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { BotToolServer } from '../../shared/bot-tools'
 import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import { headersBesideRelayKey } from './tool-relay/bot-tool-relay-grants'
@@ -101,9 +101,10 @@ export function piBotToolsKey(tools: SessionMcpTools): string {
 const liveHandoffs = new Map<string, string>()
 
 /** The handoff folder, made or kept owner-only; refused unless it is a real folder of this user's. */
-async function handoffFolder(dataDirectory: string): Promise<string> {
-  const folder = join(dataDirectory, HANDOFF_FOLDER)
-  await mkdir(folder, { recursive: true, mode: 0o700 })
+const HANDOFF_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.json$/
+
+/** `folder` when it is this user's own real folder, made owner-only; it throws otherwise. */
+async function ownHandoffFolder(folder: string): Promise<string> {
   // Windows has no POSIX modes; the folder lives in the user's own app data (see the PR's limits).
   if (process.platform === 'win32') {
     return folder
@@ -118,16 +119,22 @@ async function handoffFolder(dataDirectory: string): Promise<string> {
   return folder
 }
 
-/** Writes `config` to a new handoff file only this user can read, for `owner`'s launch; its path. */
+/** Where a launch's handoff will be; nothing is there until its start writes it. */
+export function piBotToolsHandoffPath(dataDirectory: string): string {
+  return join(dataDirectory, HANDOFF_FOLDER, `${randomUUID()}.json`)
+}
+
+/** Writes `config` to the new handoff file at `path`, which only this user can read, for `owner`. */
 export async function writePiBotToolsHandoff(
-  dataDirectory: string,
+  path: string,
   config: string,
   owner: string
-): Promise<string> {
-  const path = join(await handoffFolder(dataDirectory), `${randomUUID()}.json`)
+): Promise<void> {
+  const folder = dirname(path)
+  await mkdir(folder, { recursive: true, mode: 0o700 })
+  await ownHandoffFolder(folder)
   await writeFile(path, config, { mode: 0o600, flag: 'wx' })
   liveHandoffs.set(path, owner)
-  return path
 }
 
 /** A start is over (opened, failed, withdrawn, or spawned no Pi): its handoff goes. */
@@ -147,11 +154,16 @@ export async function sweepPiBotToolsHandoffs(
   dataDirectory: string,
   before = Date.now()
 ): Promise<void> {
-  const folder = join(dataDirectory, HANDOFF_FOLDER)
-  for (const name of await readdir(folder).catch(() => [])) {
+  // A missing, linked or foreign folder holds nothing of Orca's to sweep.
+  const folder = await ownHandoffFolder(join(dataDirectory, HANDOFF_FOLDER)).catch(() => null)
+  if (!folder) {
+    return
+  }
+  const names = (await readdir(folder).catch(() => [])).filter((name) => HANDOFF_NAME.test(name))
+  for (const name of names) {
     const path = join(folder, name)
     const written = await lstat(path).then(
-      (info) => info.mtimeMs,
+      (info) => (info.isFile() ? info.mtimeMs : Infinity),
       () => Infinity
     )
     if (written <= before && !liveHandoffs.has(path)) {

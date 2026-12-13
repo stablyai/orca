@@ -30,6 +30,8 @@ export async function closePiRpcSession(
   if (!session) {
     return true
   }
+  // A start closed before it opened never needs its bot tools handoff again.
+  await session.resolvedLaunch.release?.().catch(() => {})
   const result = await session.close(requested)
   if (session.connection.outcomeLost) {
     observeClose?.({ outcomeLost: true })

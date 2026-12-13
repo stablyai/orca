@@ -28,13 +28,8 @@ export async function resolvePiStartLaunch(
   try {
     launch = await waitForPromiseWithSignal(resolving, signal)
   } catch (error) {
-    // A launch that resolves after its start was withdrawn never spawns: what it holds goes.
-    void resolving
-      .then(
-        (late) => late.release?.(),
-        () => {}
-      )
-      .catch(() => {})
+    // A launch that resolves after its start was withdrawn holds nothing: only a start writes its handoff.
+    void resolving.catch(() => {})
     // A start withdrawn while resolving is a close, not a failed preparation.
     throw signal.aborted ? new AgentSessionPreSpawnError(error) : launchPreparationFailure(error)
   }
@@ -70,13 +65,14 @@ export async function openPiStart(
   endings: AgentSessionStartEndings,
   input: StructuredAgentSessionProviderOpenInput
 ): ReturnType<NonNullable<StructuredAgentSessionAdapter['open']>> {
-  const session = sessions.get(input.sessionId)
+  const current = sessions.get(input.sessionId)
+  // Only this start's own session is opened, or lets go of what it holds.
+  const session =
+    current?.input.fence === input.fence && current.generation === input.acquisitionGeneration
+      ? current
+      : undefined
   try {
-    if (
-      !session ||
-      session.input.fence !== input.fence ||
-      session.generation !== input.acquisitionGeneration
-    ) {
+    if (!session) {
       throw (
         endings.get(input.sessionId, input.acquisitionGeneration) ??
         new Error('Pi child changed before it opened')

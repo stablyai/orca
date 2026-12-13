@@ -157,6 +157,9 @@ describe('a bot launch’s keys, in each agent’s real launch', () => {
     // The extension Pi loads reads the handoff once, removes it, and registers the servers.
     const handoff = spawned.env?.ORCA_PI_BOT_TOOLS_FILE
     expect(handoff).toBeDefined()
+    // Resolving writes nothing; the start that owns the launch writes the handoff.
+    await expect(readFile(handoff!, 'utf8')).rejects.toThrow()
+    await resolved.launch.writeHandoff?.()
     if (process.platform !== 'win32') {
       expect(statSync(handoff!).mode & 0o077).toBe(0)
     }
@@ -200,6 +203,7 @@ describe('a bot launch’s keys, in each agent’s real launch', () => {
     const handoff = buildPiRpcLaunch({ ...resolved.launch, cwd: root, env: resolved.env }).env
       ?.ORCA_PI_BOT_TOOLS_FILE
     expect(handoff).toBeDefined()
+    await resolved.launch.writeHandoff?.()
     await resolved.launch.release?.()
     await expect(readFile(handoff!, 'utf8')).rejects.toThrow()
   })

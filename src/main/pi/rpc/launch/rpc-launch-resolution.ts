@@ -53,6 +53,8 @@ export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   lineage?: readonly string[]
   /** Pi shrinks every image it is sent, including ones queued mid-turn. */
   shrinksImages?: true
+  /** Writes the bot tools handoff; only the start that owns this launch calls it. */
+  writeHandoff?: () => Promise<void>
   /** What a start that spawns no Pi lets go of. */
   release?: () => Promise<void>
 }
