@@ -29672,6 +29672,16 @@
       "removedOne": "1 caractere oculto removido ({{kinds}}). Caracteres ocultos podem conter instruções que você não consegue ver.",
       "removedMany": "{{count}} caracteres ocultos removidos ({{kinds}}). Caracteres ocultos podem conter instruções que você não consegue ver.",
       "listSeparator": ", "
+    },
+    "attachments": {
+      "upload": {
+        "hostStoppedReceiving": "O host parou de receber o anexo.",
+        "connectionChanged": "A conexão com o host mudou durante o envio do anexo.",
+        "connectionClosed": "A conexão com o host foi fechada durante o envio do anexo.",
+        "unexpectedReply": "O host enviou uma resposta inesperada durante o envio do anexo.",
+        "hostRestarted": "O host reiniciou durante o envio do anexo.",
+        "overLimit": "'{{fileName}}' tem {{fileSize}} e excede o limite de {{limit}} para anexos no chat"
+      }
     }
   },
   "wslRuntimeRetired": {

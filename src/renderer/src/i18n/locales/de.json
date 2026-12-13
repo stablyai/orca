@@ -29114,6 +29114,16 @@
       "removedOne": "1 verstecktes Zeichen entfernt ({{kinds}}). Versteckte Zeichen können unsichtbare Anweisungen enthalten.",
       "removedMany": "{{count}} versteckte Zeichen entfernt ({{kinds}}). Versteckte Zeichen können unsichtbare Anweisungen enthalten.",
       "listSeparator": ", "
+    },
+    "attachments": {
+      "upload": {
+        "hostStoppedReceiving": "Der Host empfängt den Anhang nicht mehr.",
+        "connectionChanged": "Die Verbindung zum Host hat sich während des Hochladens des Anhangs geändert.",
+        "connectionClosed": "Die Verbindung zum Host wurde während des Hochladens des Anhangs geschlossen.",
+        "unexpectedReply": "Der Host hat eine unerwartete Antwort beim Hochladen des Anhangs gesendet.",
+        "hostRestarted": "Der Host wurde während des Hochladens des Anhangs neu gestartet.",
+        "overLimit": "„{{fileName}}“ ist {{fileSize}} groß und überschreitet das Limit von {{limit}} für Chat-Anhänge"
+      }
     }
   },
   "quitAndStopAllSessions": {
