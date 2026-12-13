@@ -125,11 +125,13 @@ export const BOT_SLACK_METHODS = [
           const state = await withHostCloudClient(context, (client) =>
             client.slackState(botId, teamId)
           )
-          if (
-            !accountChanged() &&
-            state.ok &&
-            slackTeamState(state.value, teamId).state !== 'installed'
-          ) {
+          if (accountChanged()) {
+            return { ok: true as const, value: undefined }
+          }
+          if (!state.ok) {
+            return state
+          }
+          if (slackTeamState(state.value, teamId).state !== 'installed') {
             return recordSlack(context.runtime, botId, {
               remove: teamId,
               expected,
