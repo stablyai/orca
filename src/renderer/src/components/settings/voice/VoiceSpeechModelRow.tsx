@@ -24,7 +24,7 @@ type VoiceSpeechModelRowProps = VoiceSpeechModelRowActions & {
   recommended: boolean
   setUpPending: boolean
   deletePending: boolean
-  preparationPending: boolean
+  preparationPending?: boolean
 }
 
 // Columns shared with the header through subgrid, so every row's button gets the widest label's width.
