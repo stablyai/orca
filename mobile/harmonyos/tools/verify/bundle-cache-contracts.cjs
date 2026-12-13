@@ -355,30 +355,42 @@ test('overlapping bundle updates stay within the desktop read budget and drain f
   const baseAsset = first.assets[0]
   first.assets.push(...['a.js', 'b.js', 'c.js', 'd.js'].map((path) => ({ ...baseAsset, path })))
   const second = { ...first, buildId: 'other-generation' }
-  let release
-  const pause = new Promise((resolve) => {
-    release = resolve
-  })
+  // The asset that fails and the other reads of its generation wait on separate gates. Only then can the
+  // test tell a loader that waits for outstanding reads from one that fails fast and reads on.
+  const gate = () => {
+    let release
+    const opened = new Promise((resolve) => {
+      release = resolve
+    })
+    return { opened, release }
+  }
+  const failing = gate()
+  const siblings = gate()
   let active = 0
   let pendingFirst = 0
+  let secondReads = 0
   let corrupt = true
   const loader = fetcher(root, 'content', {
     async window(_method, request) {
       active++
       const firstGeneration = request.buildId === first.buildId
-      const overtookFirst = !firstGeneration && pendingFirst > 0
+      const fails = firstGeneration && request.path === 'index.html'
       if (firstGeneration) {
         pendingFirst++
+      } else {
+        secondReads++
       }
       try {
         if (active > 4) {
           throw new Error('desktop refused excess concurrent reads')
         }
-        await pause
-        if (overtookFirst) {
+        if (firstGeneration) {
+          await (fails ? failing.opened : siblings.opened)
+        }
+        if (!firstGeneration && pendingFirst > 0) {
           throw new Error('previous generation still has outstanding reads')
         }
-        const bad = corrupt && firstGeneration && request.path === 'index.html'
+        const bad = corrupt && fails
         return {
           ...request,
           dataBase64: Buffer.from(bad ? 'invalid' : 'content').toString('base64')
@@ -394,9 +406,16 @@ test('overlapping bundle updates stay within the desktop read budget and drain f
   const failed = assert.rejects(loader.ensureBundle(first), /sha256 mismatch/)
   const queued = loader.ensureBundle(second)
   await new Promise(setImmediate)
-  release()
+  failing.release()
+  await new Promise(setImmediate)
+  // The bad asset is back and its siblings are not: the first install is still open, so the second has
+  // read nothing.
+  assert.ok(pendingFirst > 0)
+  assert.equal(secondReads, 0)
+  siblings.release()
   await failed
   await queued
+  assert.ok(secondReads > 0)
   assert.equal(loader.completedDirectory(first), null)
   corrupt = false
   await loader.ensureBundle(first)
