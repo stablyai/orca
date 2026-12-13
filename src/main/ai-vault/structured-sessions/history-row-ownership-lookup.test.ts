@@ -39,3 +39,20 @@ describe('parseResumeInvocations at the `--` terminator', () => {
     ])
   })
 })
+
+describe('parseResumeInvocations for qwen-code', () => {
+  const uuid = '0b6f3c1e-2d4a-4f8b-9c7e-1a2b3c4d5e6f'
+
+  it.each([
+    [`qwen --resume ${uuid}`, [{ provider: 'qwen-code', target: uuid }]],
+    [`qwen -r ${uuid}`, [{ provider: 'qwen-code', target: uuid }]],
+    [`qwen --resume=${uuid}`, [{ provider: 'qwen-code', target: uuid }]],
+    ['qwen --continue', [{ provider: 'qwen-code', target: null }]],
+    ['qwen -c', [{ provider: 'qwen-code', target: null }]],
+    ['qwen --resume "release notes"', [{ provider: 'qwen-code', target: null }]],
+    [`qwen -r ${uuid} --fork-session`, []],
+    ['qwen --acp', []]
+  ])('reads `%s`', (command, expected) => {
+    expect(targets(command)).toEqual(expected)
+  })
+})

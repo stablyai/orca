@@ -1,14 +1,13 @@
-import { memo, useCallback, useEffect, useState, type ComponentProps } from 'react'
+import { memo, useEffect, useState, type ComponentProps } from 'react'
 import { AccessibilityInfo, View } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { TransientToast } from '../components/feedback/TransientToast'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { PageTitle, useCollapsingTitle } from '../components/nav-bar/PageTitle'
 import { hostScreenStylesSheet as stylesSheet } from './host-screen-styles'
 import { HostBottomBar } from './host-bottom-bar'
-import { HostConnectionStatus, HostScreenHeader } from './host-screen-header'
+import { HostScreenHeader } from './host-screen-header'
 import { HostScreenOverlays } from './host-screen-overlays'
 import { HostWorkspaceList } from './workspace-list/host-workspace-list'
 import type { HostScreenController } from './use-host-screen-controller'
@@ -75,13 +74,6 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
-  const listRef = controller.activeWorktreeScroll.sectionListRef
-  const scrollTo = useCallback(
-    (offset: number) =>
-      listRef.current?.getScrollResponder()?.scrollTo({ y: offset, animated: true }),
-    [listRef]
-  )
-  const collapsingTitle = useCollapsingTitle(scrollTo)
   const botGroupEditor = useMobileBotGroupEditor(controller)
   const botLinkActions = useMobileBotLinkActions(controller)
   if (controller.state.error) {
@@ -99,7 +91,7 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
   return (
     <View style={styles.container}>
       <SafeAreaView style={styles.topChromeSafeArea} edges={['top']}>
-        <HostScreenHeader controller={controller} collapsingTitle={collapsingTitle} />
+        <HostScreenHeader controller={controller} />
       </SafeAreaView>
       <HostWorkspaceListWhenVisible
         hidden={controller.hidden}
@@ -107,16 +99,6 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
         botGroupEditor={botGroupEditor}
         botLinkActions={botLinkActions}
         bottomBarHeight={bottomBarHeight}
-        pageTitle={{
-          element: (
-            <PageTitle
-              title={controller.hostDisplay.title}
-              subtitle={<HostConnectionStatus controller={controller} withReconnect />}
-              onLayout={collapsingTitle.onTitleLayout}
-            />
-          ),
-          collapsing: collapsingTitle
-        }}
       />
       <HostNoticeToast controller={controller} bottomBarHeight={bottomBarHeight} />
       <HostBottomBar controller={controller} onCoveredHeightChange={setBottomBarHeight} />

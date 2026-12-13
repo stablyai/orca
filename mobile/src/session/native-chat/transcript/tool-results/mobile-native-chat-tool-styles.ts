@@ -1,7 +1,8 @@
 import { StyleSheet } from 'react-native'
 import { radii, spacing, typography } from '../../../../theme/mobile-theme'
 import {
-  scaledType,
+  chatMetaType,
+  chatRowType,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
   TURN_LINE_HEIGHT,
@@ -9,20 +10,20 @@ import {
 } from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
-/** Tool lines read as the chat's update rows: 17/22 words, 15/20 numbers and code. */
+/** Tool lines read as the chat's update rows: 14/20 words, 13/18 numbers and code. */
 export function toolType(fontScale: number) {
   return {
-    row: scaledType(17, fontScale, 5),
-    code: scaledType(15, fontScale, 5),
-    meta: scaledType(15, fontScale, 5)
+    row: chatRowType(fontScale),
+    code: chatMetaType(fontScale),
+    meta: chatMetaType(fontScale)
   }
 }
 
-/** One tool line's height: a 22 pt line with 5 pt above and below. */
+/** One tool line's height: a 20 pt line with 6 pt above and below. */
 export const TOOL_ROW_HEIGHT = TURN_LINE_HEIGHT
 
-/** A tool line's glyph, centred in the transcript's 24 pt glyph slot. */
-export const TOOL_GLYPH_SIZE = 18
+/** A tool line's glyph, centred in the transcript's glyph slot. */
+export const TOOL_GLYPH_SIZE = 16
 
 const DIFF_GUTTER_PADDING_RIGHT = 6
 const DIFF_GUTTER_CHAR_WIDTH_RATIO = 0.62
@@ -42,7 +43,8 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
-    marginTop: spacing.xs
+    marginTop: spacing.xs,
+    marginLeft: TRANSCRIPT_TEXT_INDENT
   },
   // 32 pt like the reasoning toggle and live line: dense, with the whole width as the target.
   header: {
@@ -51,7 +53,7 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.xsm,
     ...turnLineHit
   },
-  // The 24 pt glyph slot: with the header's 6 pt gap, words start on the text column.
+  // With the header's 6 pt gap, words start on the text column.
   glyphSlot: {
     width: TRANSCRIPT_GLYPH_SLOT,
     marginRight: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT - spacing.xsm,

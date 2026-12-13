@@ -191,46 +191,48 @@ export function BotGroupPanelHeader({
           }
         </BotPanelHostLine>
       </div>
-      {filter}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={settingsLabel}
-            onClick={() => setManaging(true)}
-          >
-            <Settings />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={4}>
-          {settingsLabel}
-        </TooltipContent>
-      </Tooltip>
-      <DropdownMenu>
+      <div className="flex shrink-0 items-center gap-1">
+        {filter}
         <Tooltip>
           <TooltipTrigger asChild>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label={moreLabel}>
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
+            <Button
+              variant="ghost-muted"
+              size="icon-xs"
+              aria-label={settingsLabel}
+              onClick={() => setManaging(true)}
+            >
+              <Settings className="size-3.5" />
+            </Button>
           </TooltipTrigger>
           <TooltipContent side="bottom" sideOffset={4}>
-            {moreLabel}
+            {settingsLabel}
           </TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setManaging(true)}>
-            <Users />
-            {t('bots.groups.manageMembersMenu', 'Manage members…')}
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onSelect={() => void deleteGroup(group)}>
-            <Trash2 />
-            {t('bots.groups.deleteGroupMenu', 'Delete group chat…')}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        <DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost-muted" size="icon-xs" aria-label={moreLabel}>
+                  <MoreHorizontal className="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {moreLabel}
+            </TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => setManaging(true)}>
+              <Users />
+              {t('bots.groups.manageMembersMenu', 'Manage members…')}
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onSelect={() => void deleteGroup(group)}>
+              <Trash2 />
+              {t('bots.groups.deleteGroupMenu', 'Delete group chat…')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
       {managing ? (
         <Suspense fallback={null}>
           <LazyBotGroupMembersDialog group={group} onClose={() => setManaging(false)} />

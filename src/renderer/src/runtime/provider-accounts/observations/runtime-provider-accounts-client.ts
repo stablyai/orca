@@ -120,11 +120,12 @@ export function watchProviderAccounts(
   let closed = false
   let unsubscribe: (() => void) | null = null
   let receivedSnapshot = false
+  let failed = false
   let latest: ProviderAccountsSnapshot | undefined
   let rosterRevision: number | undefined
   // Missing first snapshot otherwise looks perpetually loading; surface an error.
   const firstSnapshotTimer = window.setTimeout(() => {
-    if (!closed && !receivedSnapshot) {
+    if (!closed && !receivedSnapshot && !failed) {
       handlers.onError(new Error('Timed out waiting for remote provider accounts.'))
     }
   }, REMOTE_ACCOUNTS_FIRST_SNAPSHOT_TIMEOUT_MS)
@@ -143,6 +144,7 @@ export function watchProviderAccounts(
           }
           const typed = response as RuntimeRpcResponse<ProviderAccountsSubscriptionMessage>
           if (typed.ok === false) {
+            failed = true
             handlers.onError(new RuntimeRpcCallError(typed))
             return
           }
@@ -177,7 +179,9 @@ export function watchProviderAccounts(
             return
           }
           if (!receivedSnapshot) {
-            handlers.onError(new Error('Remote provider account subscription closed.'))
+            if (!failed) {
+              handlers.onError(new Error('Remote provider account subscription closed.'))
+            }
           } else {
             handlers.onClosedAfterSnapshot?.()
           }

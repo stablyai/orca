@@ -49,6 +49,27 @@ function configFor(currentValue: string, models: readonly string[]) {
   ]
 }
 
+function answerWithNeon(agent: AcpScriptedAgent) {
+  const configOptions = configFor(NEON, [HYDROGEN, NEON])
+  agent.on('session/new', (frame) => agent.reply(frame, { sessionId: SESSION, configOptions }))
+  agent.on('session/resume', (frame) => agent.reply(frame, { configOptions }))
+  agent.on('session/set_config_option', (frame) => agent.reply(frame, { configOptions }))
+}
+
+function notifyMissingPlanModel(agent: AcpScriptedAgent, messageId: string) {
+  agent.notify('session/update', {
+    sessionId: SESSION,
+    update: {
+      sessionUpdate: 'agent_message_chunk',
+      messageId,
+      content: {
+        type: 'text',
+        text: '\n⚠ failed to construct executor: plan model not specified; you must specify a valid model\n'
+      }
+    }
+  })
+}
+
 async function openAntigravityChat(configure: (agent: AcpScriptedAgent, index: number) => void) {
   const spec = { ...acpLaunchSpecFor('antigravity')!, resumePreference: 'resume' as const }
   const agents: AcpScriptedAgent[] = []
@@ -327,5 +348,108 @@ describe('Antigravity degraded model list recovery', () => {
         params: expect.objectContaining({ configId: 'model', value: COLON_HIGH })
       })
     )
+  })
+
+  it('retires a wedged child when an unprompted reactive-wakeup turn settles a missing plan model notice', async () => {
+    const chat = await openAntigravityChat(answerWithNeon)
+
+    const initial = chat.send('Start bot.', NEON)
+    expect(await initial.result).toMatchObject({ ok: true })
+    await chat.finishTurn(chat.agents[0]!, initial.id)
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      notifyMissingPlanModel(chat.agents[0]!, 'step-9')
+      vi.advanceTimersByTime(20_000)
+    } finally {
+      vi.useRealTimers()
+    }
+
+    await eventually(() => {
+      expect(chat.children[0]!.exited).toBe(true)
+    })
+
+    const next = chat.send('Continue after wakeup failure.', NEON)
+    expect(await next.result).toMatchObject({ ok: true })
+    await eventually(async () => {
+      expect(await chat.rig.submission(next.id)).toMatchObject({
+        dispatchState: 'accepted'
+      })
+    })
+    expect(chat.agents).toHaveLength(2)
+    await chat.finishTurn(chat.agents[1]!, next.id)
+  })
+
+  it('retires the wedged child without writing a prompt if a send arrives before wakeup quiet expires', async () => {
+    const chat = await openAntigravityChat(answerWithNeon)
+
+    const initial = chat.send('Start bot.', NEON)
+    expect(await initial.result).toMatchObject({ ok: true })
+    await chat.finishTurn(chat.agents[0]!, initial.id)
+
+    notifyMissingPlanModel(chat.agents[0]!, 'step-10')
+    await eventually(async () => {
+      const history = await chat.rig.host.history({
+        sessionId: HOST_TEST_SESSION,
+        direction: 'tail'
+      })
+      expect(
+        history.ok &&
+          history.page.items.some(
+            (item) => item.body.kind === 'turn' && item.body.state === 'running'
+          )
+      ).toBe(true)
+    })
+
+    const promptsBefore = chat.agents[0]!.frames.filter(({ method }) => method === PROMPT).length
+    const interrupted = chat.send('Send while wakeup failure pending.', NEON)
+    expect(await interrupted.result).toMatchObject({ ok: true })
+
+    await eventually(() => {
+      expect(chat.children[0]!.exited).toBe(true)
+    })
+    await eventually(async () => {
+      const history = await chat.rig.host.history({
+        sessionId: HOST_TEST_SESSION,
+        direction: 'tail'
+      })
+      expect(
+        history.ok &&
+          history.page.queuedMessages?.some(
+            (card) => card.messageId === interrupted.id && card.state === 'returned'
+          )
+      ).toBe(true)
+    })
+    expect(chat.agents[0]!.frames.filter(({ method }) => method === PROMPT)).toHaveLength(
+      promptsBefore
+    )
+
+    // Retrying the returned message spawns a fresh child and delivers it cleanly.
+    expect(await chat.rig.sendNow(interrupted.id)).toMatchObject({ ok: true })
+    await eventually(() => {
+      expect(chat.agents).toHaveLength(2)
+    })
+    const prompt = await chat.request(chat.agents[1]!, PROMPT)
+    expect(prompt.params).toMatchObject({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Send while wakeup failure pending.' }]
+    })
+    chat.agents[1]!.reply(prompt, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      const history = await chat.rig.host.history({
+        sessionId: HOST_TEST_SESSION,
+        direction: 'tail'
+      })
+      expect(
+        history.ok &&
+          history.page.items.some(
+            (item) =>
+              item.body.kind === 'turn' &&
+              item.body.state === 'completed' &&
+              item.body.outcome === 'success' &&
+              item.body.userItemId !== agentJournalSubmissionKey(initial.id)
+          )
+      ).toBe(true)
+    })
   })
 })

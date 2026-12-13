@@ -1,5 +1,4 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
@@ -49,12 +48,14 @@ import { getBotSidebarGroupFoldKey } from '../../../../shared/bots/bot-sidebar-g
 import { useBotSidebarFolderRows } from './use-bot-sidebar-folder-rows'
 import { getBotSidebarFolderGroupKey } from '../../../../shared/bots/bot-sidebar-folders'
 import { unfoldBotSidebarEntry } from './unfold-bot-sidebar-folders'
-import { changeSidebarGroupMembership } from './bot-sidebar-group-membership'
 import { BotGroupLinkRemoveDialog } from './BotGroupLinkRemoveDialog'
-import { botErrorText } from './bot-presentation'
 import { useBotSidebarDragging } from './use-bot-sidebar-interactions'
 import { BOT_SIDEBAR_LEAVE_GROUP_TARGET } from './bot-sidebar-drop-targets'
 import { useBotSidebarSelection } from './use-bot-sidebar-selection'
+import {
+  useBotsActiveHome,
+  useBotsKeyboardCyclePublication
+} from './bots-keyboard-cycle-publication'
 
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSection({
@@ -95,25 +96,6 @@ export function SidebarBotsSection({
   const [removingLink, setRemovingLink] = useState<{ group: BotGroup; bot: Bot } | null>(null)
   const [folderDialog, setFolderDialog] = useState<BotFolderDialogState | null>(null)
   const [pendingRenameKey, setPendingRenameKey] = useState<string | null>(null)
-  const removeGroupLink = async (group: BotGroup, bot: Bot): Promise<void> => {
-    await changeSidebarGroupMembership(group, bot, false)
-    toast.success(
-      t('bots.groups.removedLinkToast', 'Removed {{name}} from “{{group}}”', {
-        name: bot.name,
-        group: group.name
-      }),
-      {
-        action: {
-          label: t('bots.groups.undoRemoveLink', 'Undo'),
-          onClick: () => {
-            void changeSidebarGroupMembership(group, bot, true).catch((error: unknown) =>
-              toast.error(botErrorText(error))
-            )
-          }
-        }
-      }
-    )
-  }
   // Bots and groups share one list and one order; the folded header shows bots only.
   const savedEntries = useMemo(
     () => getHostKeyedBotSidebarEntries(bots, groups, folderWorkspaces),
@@ -185,6 +167,15 @@ export function SidebarBotsSection({
   const preview = summarizeBotPreview(facts)
   const listShown = !collapsed && treeRows.length > 0
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
+  const visibleBots = useMemo(
+    () =>
+      treeRows.flatMap((row) =>
+        row.kind === 'entry' && row.entry.kind === 'bot' ? [row.entry] : []
+      ),
+    [treeRows]
+  )
+  useBotsKeyboardCyclePublication({ entries: visibleBots, listRef, listShown, onOpenBot })
+  const { keyboardPreview, isActiveHome } = useBotsActiveHome(activeWorkspaceId, visibleBots)
   const handleRenameFromPreview = useCallback((entryKey: string) => {
     setPendingRenameKey(entryKey)
     unfoldBotSidebarEntry(entryKey)
@@ -329,6 +320,7 @@ export function SidebarBotsSection({
                   draggingId={entryDrag.state.draggingGroupId ?? folderDrag.state.draggingGroupId}
                   revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
                   groupEndIndices={manualOrder ? groupEndIndices : undefined}
+                  previewId={keyboardPreview?.botEntryKey}
                   renderEntry={(row, _index, sectionBottom) => (
                     <BotSidebarTreeEntry
                       row={row}
@@ -342,8 +334,8 @@ export function SidebarBotsSection({
                       onDeleteGroup={(group) => void deleteGroup(group)}
                       groupsByKey={groupsByKey}
                       membersByGroup={membersByGroup}
-                      activeGroupId={activeGroupId}
-                      activeWorkspaceId={activeWorkspaceId}
+                      activeGroupId={keyboardPreview ? null : activeGroupId}
+                      isActiveHome={isActiveHome}
                       pendingRenameKey={pendingRenameKey}
                       onRenameConsumed={(id) =>
                         setPendingRenameKey((current) => (current === id ? null : current))
@@ -396,7 +388,6 @@ export function SidebarBotsSection({
               setRemovingLink(null)
             }
           }}
-          onConfirm={() => removeGroupLink(removingLink.group, removingLink.bot)}
         />
       ) : null}
       {editingGroup ? (

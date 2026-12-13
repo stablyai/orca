@@ -12,7 +12,6 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotSidebarEntry as Entry } from '../../../../shared/bots/bot-sidebar-entries'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { BotFolderDialogState } from './BotFolderDialogs'
 import { BotAvatar } from './BotAvatar'
 import { BotGroupRow } from './BotGroupRow'
@@ -40,7 +39,7 @@ export function BotSidebarTreeEntry({
   groupsByKey,
   membersByGroup,
   activeGroupId,
-  activeWorkspaceId,
+  isActiveHome,
   pendingRenameKey,
   onRenameConsumed,
   folderSummaries,
@@ -64,7 +63,7 @@ export function BotSidebarTreeEntry({
   groupsByKey: ReadonlyMap<string, BotGroup>
   membersByGroup: ReadonlyMap<string, readonly Bot[]>
   activeGroupId: string | null
-  activeWorkspaceId: string | null
+  isActiveHome: (bot: Bot, homeId: string) => boolean
   pendingRenameKey: string | null
   onRenameConsumed: (id: string) => void
   folderSummaries: ReadonlyMap<string, BotSidebarFolderSummary>
@@ -199,7 +198,7 @@ export function BotSidebarTreeEntry({
       <BotSidebarEntry
         bot={entry.bot}
         home={entry.home}
-        isActive={activeWorkspaceId === folderWorkspaceKey(entry.home.id)}
+        isActive={isActiveHome(entry.bot, entry.home.id)}
         onOpen={onOpen}
         drag={drag}
         dropTarget={dropTarget}

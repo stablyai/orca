@@ -77,7 +77,7 @@ const ACTION_KEY_LIST = [
   'fetchReposForAllHosts fetchRuntimeEnvironmentRepos fetchSettings fetchSparsePresets',
   'fetchStatsSummary fetchUpstreamStatus fetchWorkItems fetchWorkItemsAcrossRepos',
   'fetchWorkItemsNextPage fetchWorktreeLineage fetchWorktrees fetchWslMovedProjects',
-  'findTabForEntityInGroup focusBrowserTabInWorktree focusGroup forceDeletePreservedBranch',
+  'findTabForEntityInGroup focusBrowserTabInWorktree focusGroup followAgentCliAutoUpdate forceDeletePreservedBranch',
   'forgetAgentCliUpdateHosts forgetRemoteServerUpdates getActiveTab',
   'getAgentLaunchConfigForStatusEntry getCachedLinearCustomViews getCachedLinearIssues',
   'getCachedLinearProjects getCachedLinearTeams getCachedWorkItems getDiffComments',
@@ -253,7 +253,7 @@ const ACTION_KEY_LIST = [
   'updateProject updateProjectFieldValue updateProjectGroup updateProjectGroups',
   'updateProjectHostSetup updatePullRequestGenerationRecord updateRepo updateSettings',
   'updateSettingsOrThrow updateTabPtyId updateTabTitle updateTabTitles',
-  'updateWorkspaceCleanupBrowseState updateWorktreeBaseStatus updateWorktreeGitIdentity',
+  'updateWorktreeBaseStatus updateWorktreeGitIdentity',
   'updateWorktreeLineage updateWorktreeMeta updateWorktreeRemoteBranchConflict',
   'updateWorktreesMeta upsertTerminalQuickCommand'
 ]

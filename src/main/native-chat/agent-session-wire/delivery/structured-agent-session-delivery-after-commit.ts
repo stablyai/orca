@@ -15,15 +15,16 @@ export function createHostDeliveryAfterCommit(input: {
   deliveryOrder: StructuredAgentSessionDeliveryOrder
   wakeLoop: (sessionId: string) => void
 }) {
-  const wakesQueued = new Set<string>()
-  return (sessionId: string, journal: AgentSessionJournal): void => {
-    if (wakesQueued.has(sessionId)) {
+  const pending = new Map<string, { queued: boolean }>()
+  const afterCommit = (sessionId: string, journal: AgentSessionJournal): void => {
+    if (pending.get(sessionId)?.queued) {
       return
     }
-    wakesQueued.add(sessionId)
+    const wake = { queued: true }
+    pending.set(sessionId, wake)
     void input
       .serialize(sessionId, async () => {
-        wakesQueued.delete(sessionId)
+        wake.queued = false
         await input.deliveryOrder.reconcile(sessionId, journal)
         const work = await hostStructuredAgentSessionCurrentWork(
           { store: input.deps.store, sessions: input.sessions },
@@ -38,12 +39,18 @@ export function createHostDeliveryAfterCommit(input: {
         }
       })
       .catch((error: unknown) => {
-        wakesQueued.delete(sessionId)
         input.deps.logger.warn('waking the delivery loop after a commit failed', {
           scope: 'delivery-wake',
           sessionId,
           error
         })
       })
+      .finally(() => {
+        // Another commit can queue a successor during reconciliation.
+        if (pending.get(sessionId) === wake) {
+          pending.delete(sessionId)
+        }
+      })
   }
+  return { afterCommit, hasPendingWake: (id: string) => pending.has(id) }
 }

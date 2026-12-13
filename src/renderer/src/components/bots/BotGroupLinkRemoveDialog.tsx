@@ -1,4 +1,5 @@
 import React from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -11,7 +12,11 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { canRemoveSidebarGroupMember } from './bot-sidebar-group-membership'
+import {
+  canRemoveSidebarGroupMember,
+  changeSidebarGroupMembership
+} from './bot-sidebar-group-membership'
+import { botErrorText } from './bot-presentation'
 import { useBotFolderSave } from './use-bot-folder-save'
 
 /** Removes only this group chat's link; the bot, its other groups and its folders stay. */
@@ -19,18 +24,35 @@ export function BotGroupLinkRemoveDialog({
   open,
   group,
   bot,
-  onOpenChange,
-  onConfirm
+  onOpenChange
 }: {
   open: boolean
   group: BotGroup
   bot: Bot
   onOpenChange: (open: boolean) => void
-  onConfirm: () => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const { save, saving, error } = useBotFolderSave(onOpenChange)
   const canRemove = canRemoveSidebarGroupMember(group, bot)
+  const removeLink = async (): Promise<void> => {
+    await changeSidebarGroupMembership(group, bot, false)
+    toast.success(
+      t('bots.groups.removedLinkToast', 'Removed {{name}} from “{{group}}”', {
+        name: bot.name,
+        group: group.name
+      }),
+      {
+        action: {
+          label: t('bots.groups.undoRemoveLink', 'Undo'),
+          onClick: () => {
+            void changeSidebarGroupMembership(group, bot, true).catch((error: unknown) =>
+              toast.error(botErrorText(error))
+            )
+          }
+        }
+      }
+    )
+  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="compact" busy={saving}>
@@ -68,7 +90,7 @@ export function BotGroupLinkRemoveDialog({
             type="button"
             size="sm"
             disabled={saving || !canRemove}
-            onClick={() => void save(onConfirm)}
+            onClick={() => void save(removeLink)}
           >
             {t('bots.groups.removeLinkConfirm', 'Remove from group chat')}
           </Button>

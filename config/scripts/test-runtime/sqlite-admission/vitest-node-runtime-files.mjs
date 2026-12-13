@@ -62,6 +62,10 @@ const NODE_RUNTIME_INCLUDE = [
   // Bun on macOS fails its read-only directory case with ENOTEMPTY; Node passes it.
   ...(process.platform === 'darwin'
     ? ['config/scripts/worktree-storage/reclaim-worktree-generated-files.test.mjs']
+    : []),
+  // Bun on Windows turns `file:////host/share` into `\host\share`; Electron main's Node rejects it.
+  ...(process.platform === 'win32'
+    ? ['src/main/ipc/filesystem/access/local-file-access-resolution-network-path.test.ts']
     : [])
 ]
 

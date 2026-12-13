@@ -2,7 +2,12 @@
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import { deliverLarkAnswer, type LarkDeliveryTarget } from './lark-bridge-delivery'
+import {
+  deliverLarkAnswer,
+  deliverLarkMessage,
+  type LarkDeliveryTarget
+} from './lark-bridge-delivery'
+import { buildNoteCard } from './lark-cards'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
@@ -179,6 +184,19 @@ export class LarkReplyDrainer {
     }
     const target = this.resolveTarget(appId, externalId)
     if (!target) {
+      return
+    }
+    if (outcome === 'no_answer') {
+      await deliverLarkMessage(
+        client,
+        target,
+        'interactive',
+        buildNoteCard(outcomeSentence(outcome, 'Orca', toolsRan)),
+        {
+          replyInThreadDisabled: this.deps.replyInThreadDisabled,
+          uuid: answerDeliveryId
+        }
+      )
       return
     }
     const markdown =

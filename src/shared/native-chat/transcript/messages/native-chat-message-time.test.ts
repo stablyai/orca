@@ -8,6 +8,13 @@ describe('formatCompact', () => {
   const formatter = getNativeChatMessageTimeFormatter('en-US')
   const now = new Date(2026, 10, 21, 15, 0)
 
+  it('names the day before when given a word for it', () => {
+    const at = (day: number) =>
+      formatter.formatCompact(new Date(2026, 10, day, 23, 59), now, 'Yesterday')
+    expect(at(20)).toBe('Yesterday')
+    expect(at(19)).toBe('Nov 19')
+  })
+
   it("shows only the time for today's messages", () => {
     const time = formatter.formatCompact(new Date(2026, 10, 21, 3, 53), now)
     expect(time.replace(/\s/g, ' ')).toBe('3:53 AM')

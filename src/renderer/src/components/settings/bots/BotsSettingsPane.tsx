@@ -85,19 +85,6 @@ export function BotsSettingsPane({
     <div className="space-y-8">
       <div>
         {enableRow}
-        {enabled ? (
-          <SettingsSwitchRow
-            label={t('settings.bots.askNewHomeChat', 'Ask before a new Home Chat')}
-            description={t(
-              'settings.bots.askNewHomeChatDescription',
-              'Confirm before New Home Chat replaces the conversation a bot carries.'
-            )}
-            checked={!settings.skipNewHomeChatConfirm}
-            onChange={() =>
-              updateSettings({ skipNewHomeChatConfirm: !settings.skipNewHomeChatConfirm })
-            }
-          />
-        ) : null}
         {!blocked && (enabled || hostScope.target.kind === 'environment') ? (
           <SettingsSwitchRow
             label={t('settings.bots.groupCliAccess', 'Allow CLI access to group chats')}
