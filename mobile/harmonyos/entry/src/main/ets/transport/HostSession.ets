@@ -119,7 +119,8 @@ export class HostSession {
     this.useRelayNext = false; this.pendingPath = useRelay ? 'relay' : directPath(this.directEndpoint);
     this.dialStartedAt = Date.now();
     // A Direct attempt group opens its budget once; each endpoint after the first spends what is left of it.
-    if (!useRelay && this.attemptedDirect.size === 0) { this.directDeadlineAt = Date.now() + DIRECT_DIAL_BUDGET_MS; }
+    // One whose budget is spent is over, whatever came next: a Relay dial, an upgrade attempt, a stop.
+    if (!useRelay && (this.attemptedDirect.size === 0 || this.directDeadlineAt <= Date.now())) { this.openDirectGroup(); }
     let budget = useRelay ? RELAY_DIAL_TIMEOUT_MS : Math.max(1, this.directDeadlineAt - Date.now());
     let client = new SpikeRpcClient(budget); this.client = client;
     client.setFflate(fflateModule); client.setLogSink((line: string): void => this.log(line));
@@ -153,6 +154,12 @@ export class HostSession {
       this.meta.directAlternatives = endpoints;
       await updateDirectAlternatives(context, this.meta, endpoints, current);
     }).catch(() => {});
+  }
+
+  /** Every Direct endpoint in turn, the primary first, sharing one budget. */
+  private openDirectGroup(): void {
+    this.attemptedDirect.clear(); this.directEndpoint = this.meta.endpoint;
+    this.directDeadlineAt = Date.now() + DIRECT_DIAL_BUDGET_MS;
   }
 
   private nextDirect(): boolean {
@@ -243,9 +250,13 @@ export class HostSession {
     let relay = this.meta.relay;
     let canRelay = relay && this.credential && (this.credential.expiresAt > Date.now() || (this.credential.graceExpiresAt ?? 0) > Date.now());
     let delay = Math.min(10000, 1000 * Math.pow(2, Math.min(this.attempt - 1, 4)));
-    if (!wasRelay && Date.now() < this.directDeadlineAt && this.nextDirect()) { delay = 0; }
+    let withinBudget = Date.now() < this.directDeadlineAt;
+    if (!wasRelay && withinBudget && this.nextDirect()) { delay = 0; }
     else if (!wasRelay && canRelay) { this.useRelayNext = true; delay = 0; }
-    else if (!wasRelay) { this.attemptedDirect.clear(); }
+    else if (!wasRelay && !withinBudget && this.nextDirect()) {
+      // No Relay to fall back on: an endpoint not tried yet gets the next budget.
+      this.directDeadlineAt = Date.now() + DIRECT_DIAL_BUDGET_MS; delay = 0;
+    } else if (!wasRelay) { this.attemptedDirect.clear(); }
     else if (wasRelay && canRelay && code === 4401 && this.credential!.graceToken && (this.credential!.graceExpiresAt ?? 0) > Date.now() && !this.usingGrace) {
       this.useRelayNext = true; this.graceNext = true; delay = 1000;
     } else if (wasRelay && canRelay && !usedDirector && [0, 1006, 4409, 4503].includes(code)) {

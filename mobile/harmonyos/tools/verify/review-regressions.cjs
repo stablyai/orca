@@ -957,12 +957,10 @@ test('the connection log keeps a confirmed Relay refusal apart from a bare 4401 
   }
 })
 
-test('every Direct endpoint of one attempt group shares a deadline before Relay is tried', async (t) => {
-  let now = 1_000_000
-  const dials = []
-  let silent = new Set()
-  let refused = new Set()
-  class Client {
+/** A session client that records each dial with its budget and answers it as `answer` says. A Relay dial
+ *  reports `relayCloseCode`, which 0 leaves to a director retry and any other code ends. */
+function dialRecorder(dials, answer) {
+  return class {
     constructor(timeout) {
       this.timeout = timeout
     }
@@ -973,7 +971,7 @@ test('every Direct endpoint of one attempt group shares a deadline before Relay 
       this.relay = true
     }
     getRelayCloseCode() {
-      return 0
+      return this.relayCloseCode ?? 0
     }
     getRelayCloseReason() {
       return ''
@@ -989,21 +987,44 @@ test('every Direct endpoint of one attempt group shares a deadline before Relay 
     }
     close() {}
     async connect(endpoint) {
-      dials.push({ path: this.relay ? 'relay' : endpoint, timeout: this.timeout })
-      if (this.relay) {
-        return
-      }
-      if (silent.has(endpoint)) {
-        now += this.timeout
-        this.timedOut = true
-        throw new Error('deadline')
-      }
-      if (refused.has(endpoint)) {
-        now += 500
-        throw new Error('connection refused')
-      }
+      const dial = { path: this.relay ? 'relay' : endpoint, timeout: this.timeout }
+      dials.push(dial)
+      await answer(dial, this)
     }
   }
+}
+
+/** Lets the dial in flight fail and arm its timer, runs that timer, `ms` of it, and lets the dial it
+ *  starts settle. */
+async function nextDial(t, ms = 0) {
+  for (let turn = 0; turn < 4; turn++) {
+    await new Promise(setImmediate)
+  }
+  t.mock.timers.tick(ms)
+  for (let turn = 0; turn < 4; turn++) {
+    await new Promise(setImmediate)
+  }
+}
+
+test('every Direct endpoint of one attempt group shares a deadline before Relay is tried', async (t) => {
+  let now = 1_000_000
+  const dials = []
+  let silent = new Set()
+  let refused = new Set()
+  const Client = dialRecorder(dials, async (dial, client) => {
+    if (dial.path === 'relay') {
+      return
+    }
+    if (silent.has(dial.path)) {
+      now += dial.timeout
+      client.timedOut = true
+      throw new Error('deadline')
+    }
+    if (refused.has(dial.path)) {
+      now += 500
+      throw new Error('connection refused')
+    }
+  })
   const HostSession = sessionClass({ SpikeRpcClient: Client, Date: { now: () => now } })
   const desktop = {
     ...meta,
@@ -1040,6 +1061,90 @@ test('every Direct endpoint of one attempt group shares a deadline before Relay 
     { path: 'ws://desk-b.example', timeout: 9500 },
     { path: 'relay', timeout: 30000 }
   ])
+})
+
+test('a Direct group that Relay took over from is over once Relay fails: the next has a budget of its own', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let now = 1_000_000
+  const dials = []
+  const Client = dialRecorder(dials, async (dial, client) => {
+    if (dial.path === 'relay') {
+      // A close that is neither retried through the director nor a refusal.
+      client.relayCloseCode = 1008
+      now += 1000
+      throw new Error('Relay closed the dial')
+    }
+    if (dial.path === 'ws://desk-a.example') {
+      now += 500
+      throw new Error('connection refused')
+    }
+    now += dial.timeout
+    client.timedOut = true
+    throw new Error('deadline')
+  })
+  const HostSession = sessionClass({ SpikeRpcClient: Client, Date: { now: () => now } })
+  const desktop = {
+    ...meta,
+    endpoint: 'ws://desk-a.example',
+    directAlternatives: ['ws://desk-b.example'],
+    relay: relayCell
+  }
+  const credential = { token: 'resume', version: 1, expiresAt: now + 365 * 86400000 }
+  const session = new HostSession(desktop, 'device-token', credential)
+  t.after(() => session.stop())
+  session.start()
+  await nextDial(t)
+  await nextDial(t)
+  assert.deepEqual(dials, [
+    { path: 'ws://desk-a.example', timeout: 10000 },
+    { path: 'ws://desk-b.example', timeout: 9500 },
+    { path: 'relay', timeout: 30000 }
+  ])
+
+  // The group's budget was spent before Relay was tried. Direct comes back after the backoff, from the
+  // primary endpoint, and is given ten seconds again: not the millisecond the spent budget left.
+  await nextDial(t, 4000)
+  assert.deepEqual(dials[3], { path: 'ws://desk-a.example', timeout: 10000 })
+})
+
+test('without a Relay to fall back on, an endpoint whose budget ran out gives way to the next one', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let now = 1_000_000
+  const dials = []
+  const Client = dialRecorder(dials, async (dial, client) => {
+    if (dials.length >= 4) {
+      return
+    }
+    if (dial.path === 'ws://desk-a.example') {
+      now += 500
+      throw new Error('connection refused')
+    }
+    now += dial.timeout
+    client.timedOut = true
+    throw new Error('deadline')
+  })
+  const HostSession = sessionClass({ SpikeRpcClient: Client, Date: { now: () => now } })
+  const desktop = {
+    ...meta,
+    endpoint: 'ws://desk-a.example',
+    directAlternatives: ['ws://desk-b.example', 'ws://desk-c.example']
+  }
+  const session = new HostSession(desktop, 'device-token')
+  t.after(() => session.stop())
+  session.start()
+  await nextDial(t)
+  await nextDial(t)
+  // The primary's refusal leaves its budget to the next endpoint. Once that budget is spent, the endpoint
+  // after it is not skipped for the primary: it gets a budget of its own.
+  assert.deepEqual(dials, [
+    { path: 'ws://desk-a.example', timeout: 10000 },
+    { path: 'ws://desk-b.example', timeout: 9500 },
+    { path: 'ws://desk-c.example', timeout: 10000 }
+  ])
+
+  // Each has had one: the group starts over from the primary, after the backoff.
+  await nextDial(t, 4000)
+  assert.deepEqual(dials[3], { path: 'ws://desk-a.example', timeout: 10000 })
 })
 
 test('a rotation that finishes after its socket closed is adopted with its cell', async (t) => {
@@ -1120,3 +1225,4 @@ test('the shortcut editor cannot save a Tab with Ctrl or an Enter with two modif
     assert.equal(saved(key, held.split('+')), null, refused)
   }
 })
+
