@@ -1,67 +1,49 @@
 import { describe, expect, it, vi } from 'vitest'
-import type {
-  WslMoveProgressEvent,
-  WslMoveProgressStep,
-  WslMoveResult
-} from '../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
 import { runWslMoveNotingPause } from './wsl-move-orchestrator-paused-start'
 
-const transient: WslMoveResult = { outcome: 'refused', code: 'wsl_move_host_unavailable' }
+type Slept = { failedWorktreeIds: string[] }
 
-function runWith(steps: WslMoveProgressStep[], result: WslMoveResult) {
-  const progress = vi.fn()
-  const run = runWslMoveNotingPause({ progress }, async (wrapped) => {
-    for (const step of steps) {
-      wrapped.progress({ distro: 'Ubuntu', step })
-    }
-    return result
-  })
-  return { run, progress }
+const blocked: WslMoveResult = { outcome: 'refused', code: 'wsl_move_terminals_blocked' }
+
+function deps(
+  sleep = vi.fn(async (_ids: readonly string[]): Promise<Slept> => ({ failedWorktreeIds: [] }))
+) {
+  return { quiesce: { sleepWorkspaces: sleep } }
 }
 
 describe("which of Orca's moves spend an attempt", () => {
-  it('marks a failure after the move paused the terminals, and still forwards progress', async () => {
-    const { run, progress } = runWith(['preparing', 'pausing-terminals'], transient)
-    expect(await run).toEqual({ ...transient, paused: true })
-    expect(progress).toHaveBeenCalledTimes(2)
+  it('counts a refusal once the terminals were put to sleep (an automation started since the gate)', async () => {
+    const sleep = vi.fn(async (_ids: readonly string[]): Promise<Slept> => ({
+      failedWorktreeIds: []
+    }))
+    const result = await runWslMoveNotingPause(deps(sleep), async (wrapped) => {
+      await wrapped.quiesce.sleepWorkspaces(['w1'])
+      return blocked
+    })
+    expect(result).toEqual({ ...blocked, paused: true })
+    expect(sleep).toHaveBeenCalledWith(['w1'])
   })
 
-  it('leaves unmarked a failure before any pause', async () => {
-    const { run } = runWith(['preparing'], transient)
-    expect(await run).toEqual(transient)
+  it("leaves unmarked a refusal before anything slept (the pause's own gate)", async () => {
+    expect(await runWslMoveNotingPause(deps(), async () => blocked)).toEqual(blocked)
   })
 
-  it("leaves unmarked the pause's own refusal before it slept anything", async () => {
-    const blocked: WslMoveResult = { outcome: 'refused', code: 'wsl_move_terminals_blocked' }
-    const { run } = runWith(['pausing-terminals'], blocked)
-    expect(await run).toEqual(blocked)
-  })
-
-  it('counts a run that threw after the pause, and lets a throw before it through', async () => {
-    const threw = (steps: WslMoveProgressStep[]) =>
-      runWslMoveNotingPause({ progress: vi.fn() }, async (wrapped) => {
-        for (const step of steps) {
-          wrapped.progress({ distro: 'Ubuntu', step })
-        }
+  it('counts a run that threw once the sleep began, and lets a throw before it through', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failing = vi.fn(async (_ids: readonly string[]): Promise<Slept> => {
+      throw new Error('sleep threw')
+    })
+    await expect(
+      runWslMoveNotingPause(deps(failing), async (wrapped) => {
+        await wrapped.quiesce.sleepWorkspaces(['w1'])
+        return blocked
+      })
+    ).resolves.toMatchObject({ outcome: 'refused', paused: true })
+    await expect(
+      runWslMoveNotingPause(deps(), async () => {
         throw new Error('boom')
       })
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await expect(threw(['pausing-terminals', 'copying'])).resolves.toMatchObject({
-      outcome: 'refused',
-      paused: true
-    })
-    await expect(threw(['preparing'])).rejects.toThrow('boom')
-  })
-
-  it('counts a run whose window update threw once the pause began', async () => {
-    const progress = vi.fn((_event: WslMoveProgressEvent) => {
-      throw new Error('window gone')
-    })
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const result = await runWslMoveNotingPause({ progress }, async (wrapped) => {
-      wrapped.progress({ distro: 'Ubuntu', step: 'pausing-terminals' })
-      return transient
-    })
-    expect(result).toMatchObject({ paused: true })
+    ).rejects.toThrow('boom')
   })
 })

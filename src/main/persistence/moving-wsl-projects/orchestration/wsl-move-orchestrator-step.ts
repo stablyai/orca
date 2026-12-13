@@ -284,8 +284,9 @@ export async function runWslMoveOrchestratorStep(
         prepared = true
       }
     : undefined
-  // The port asks this just before the driver claims the run: a kill switch that landed during
-  // the preview or the pane wait still stops Orca's own move there, and so does the user's return.
+  // The port asks this just before the driver claims the run, and the driver again right before it
+  // pauses anything: a kill switch that landed during the preview, the pane wait or the driver's
+  // preparation still stops Orca's own move there, and so does the user's return.
   let cameBack: WslMoveOrchestratorStepEnd
   const stillWanted = (): boolean => {
     if (changedUnder(started) || (initiator === 'auto' && !ports.autoMovesBridgeProjects())) {
@@ -301,7 +302,10 @@ export async function runWslMoveOrchestratorStep(
   if (cameBack && result.outcome === 'refused' && result.code === 'wsl_move_cancelled') {
     const current = context.current()
     if (current?.state.kind === 'moving') {
-      commit(withWslMoveOrchestratorState(current, waiting.state, now()))
+      // The driver's own check comes after the re-take's automations went back on: kept on.
+      const back = withWslMoveOrchestratorState(current, waiting.state, now())
+      const { retakeAutomations: _turnedOn, ...settled } = back
+      commit(prepared ? settled : back, undefined, prepared)
     }
     return cameBack
   }

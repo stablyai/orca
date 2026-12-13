@@ -8,7 +8,7 @@ import type {
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveResult } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
-import { fakePorts, type Fake } from './wsl-move-orchestrator.test-support'
+import { fakePorts, moved, type Fake } from './wsl-move-orchestrator.test-support'
 import { WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS } from './wsl-move-orchestrator-away'
 import {
   WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
@@ -197,6 +197,24 @@ describe("Stage 2's own failures", () => {
       expect(seen).toHaveLength(0)
     }
   )
+
+  it('sleep nothing when the user comes back while the driver prepares, keeping re-taken automations on', async () => {
+    startWith(record({ retakeAutomations: ['auto-1'] }))
+    // The port's check passes; the driver asks again once prepared, right before its pause.
+    vi.mocked(ports.start).mockImplementationOnce(
+      async (_distro, stillWanted, _fromPreview, _initiator, prepare) => {
+        expect(stillWanted()).toBe(true)
+        await prepare?.()
+        away = false
+        return stillWanted() ? moved : { outcome: 'refused', code: 'wsl_move_cancelled' }
+      }
+    )
+    await orchestrator.trigger('Ubuntu', 'connect')
+    const [after] = orchestrator.list()
+    expect(after).toMatchObject({ state: { kind: 'pending' }, attempts: 0 })
+    expect(after?.retakeAutomations).toBeUndefined()
+    expect(ports.turnOnRetakeAutomations).toHaveBeenCalledTimes(1)
+  })
 
   it('ignore a notice seen for a distro it holds no record of', async () => {
     await orchestrator.userAction('Debian', 'notice-seen')

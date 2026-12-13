@@ -181,7 +181,8 @@ function createOrchestrator(
         return { outcome: 'refused', code: 'wsl_move_cancelled' }
       }
       await prepare?.()
-      return runWslMoveNotingPause(driverDeps(), (deps) =>
+      // Asked again once the move is prepared, right before it pauses anything.
+      return runWslMoveNotingPause({ ...driverDeps(), mayPause: stillWanted }, (deps) =>
         runTrackedWslMove(deps, initiator, (tracked) =>
           moveProjectsToWslHost(tracked, { distro, sleptPanes, ...fromPreview })
         )
