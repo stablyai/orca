@@ -34,6 +34,7 @@ import {
   queuedPickApprovalRefusal
 } from '../operations/structured-agent-session-provider-handoff'
 import { hostSupportsTargetAgent } from '../operations/structured-agent-session-provider-switch-commit'
+import { resolveAdmittedTargetSelection } from '../operations/structured-agent-session-target-selection'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
@@ -102,7 +103,7 @@ export async function admitStructuredAgentSessionSend(
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
-  let targetSelection = params.targetSelection
+  let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(params, record)
   if (
     targetSelection &&
     !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
@@ -115,13 +116,16 @@ export async function admitStructuredAgentSessionSend(
     targetSelection = undefined
   }
   // Refused now, with a reason the composer words, rather than as a card that can never send.
+  // Staged targets inherited by non-composer wakes defer refusal to handover so failSwitch
+  // records the typed agentSwitchFailed card and clears the stale staged pick.
   const switchesAgent = structuredAgentSessionSendSwitchesAgent(
     targetSelection?.agent,
     record?.provider
   )
-  const approvalRefusal = switchesAgent
-    ? queuedPickApprovalRefusal(targetSelection!.agent, record!)
-    : undefined
+  const approvalRefusal =
+    switchesAgent && !inheritedFromStaged
+      ? queuedPickApprovalRefusal(targetSelection!.agent, record!)
+      : undefined
   if (approvalRefusal) {
     return {
       ok: false as const,
@@ -134,6 +138,7 @@ export async function admitStructuredAgentSessionSend(
   }
   if (
     switchesAgent &&
+    !inheritedFromStaged &&
     record &&
     targetSelection &&
     !hostSupportsTargetAgent(context.deps, record, targetSelection.agent)

@@ -1,0 +1,177 @@
+import type {
+  AgentSessionMutationEnvelope,
+  AgentSessionMutationResult,
+  AgentSessionTargetSelectionResult
+} from '../../../../shared/agent-session/agent-session-wire'
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureSentence } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
+import {
+  mutateStructuredAgentSession,
+  type StructuredAgentSessionMutationContext
+} from './structured-agent-session-mutation-context'
+import { openForWrite } from './structured-agent-session-send-preparation'
+import { setTargetSelectionPlan } from './structured-agent-session-mutation-plans'
+import {
+  filterSupportedSwitchOptions,
+  providerDisplayName,
+  queuedPickApprovalRefusal
+} from './structured-agent-session-provider-handoff'
+import { hostSupportsTargetAgent } from './structured-agent-session-provider-switch-commit'
+
+export function resolveAdmittedTargetSelection(
+  params: {
+    targetSelection?: StructuredAgentSessionTargetSelection
+    usageLimitContinuation?: unknown
+    usageLimitContinuationOfTurnItemId?: string
+    failedTurnContinuationOfTurnItemId?: string
+  },
+  record: { stagedTargetSelection?: StructuredAgentSessionTargetSelection } | null | undefined
+): {
+  targetSelection: StructuredAgentSessionTargetSelection | undefined
+  inheritedFromStaged: boolean
+} {
+  const inheritedFromStaged =
+    params.targetSelection === undefined &&
+    !params.usageLimitContinuation &&
+    params.usageLimitContinuationOfTurnItemId === undefined &&
+    params.failedTurnContinuationOfTurnItemId === undefined &&
+    record?.stagedTargetSelection !== undefined
+  return {
+    targetSelection:
+      params.targetSelection ?? (inheritedFromStaged ? record.stagedTargetSelection : undefined),
+    inheritedFromStaged
+  }
+}
+
+export async function clearMatchingStagedTargetOnSwitchFailure(
+  ctx: Pick<StructuredAgentSessionMutationContext, 'deps' | 'publishWorkChanged' | 'now'>,
+  sessionId: string,
+  record: { stagedTargetSelection?: StructuredAgentSessionTargetSelection },
+  toAgent: string
+): Promise<void> {
+  if (record.stagedTargetSelection?.agent !== toAgent) {
+    return
+  }
+  await ctx.deps.store.updateRecord(sessionId, {
+    kind: 'staged-target-selection',
+    targetSelection: null,
+    onlyIfAgent: toAgent,
+    now: ctx.now()
+  })
+  ctx.publishWorkChanged(sessionId)
+}
+
+export async function setStructuredAgentSessionTargetSelection(
+  context: StructuredAgentSessionMutationContext,
+  caller: StructuredAgentSessionCaller,
+  params: {
+    envelope: AgentSessionMutationEnvelope
+    targetSelection: StructuredAgentSessionTargetSelection | null
+  }
+): Promise<AgentSessionMutationResult<AgentSessionTargetSelectionResult>> {
+  const plan = setTargetSelectionPlan(params)
+  return mutateStructuredAgentSession(
+    context,
+    caller,
+    params.envelope,
+    {
+      ...plan,
+      run: async (ctx) => {
+        if (
+          !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+        ) {
+          return {
+            ok: false as const,
+            refusal: refuse(
+              'structured_agent_session_unsupported',
+              { reason: 'hostDisabled' },
+              'In-chat agent switching is not enabled.'
+            )
+          }
+        }
+        const record = context.deps.store.getRecord(ctx.sessionId)
+        if (!record) {
+          return {
+            ok: false as const,
+            refusal: refuse(
+              'agent_session_identity_required',
+              { reason: 'recordMissing' },
+              'Session not found.'
+            )
+          }
+        }
+        const target = params.targetSelection
+        if (target === null || target.agent === record.provider) {
+          await context.deps.store.updateRecord(ctx.sessionId, {
+            kind: 'staged-target-selection',
+            targetSelection: null,
+            now: ctx.now()
+          })
+          ctx.publish()
+          context.publishWorkChanged(ctx.sessionId)
+          return { ok: true as const, value: { stagedTargetSelection: null } }
+        }
+        const approvalRefusal = queuedPickApprovalRefusal(target.agent, record)
+        if (approvalRefusal) {
+          return {
+            ok: false as const,
+            refusal: refuse(
+              'agent_session_operation_invalid',
+              { reason: 'pickDropsApprovals' },
+              approvalRefusal
+            )
+          }
+        }
+        if (!hostSupportsTargetAgent(context.deps, record, target.agent)) {
+          const agent = isTuiAgent(record.provider) ? record.provider : undefined
+          const targetAgent = isTuiAgent(target.agent) ? target.agent : undefined
+          const agentName =
+            tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
+          return {
+            ok: false as const,
+            refusal: refuse(
+              'agent_session_operation_invalid',
+              {
+                reason: 'pickUnavailable',
+                ...(agent ? { agent } : {}),
+                ...(targetAgent ? { targetAgent } : {})
+              },
+              agentSessionFailureSentence(
+                agentSessionFailureFact('agentSwitchFailed', {
+                  agentSwitch: { toAgent: target.agent, cause: 'unavailable' }
+                }),
+                'rejection',
+                { agentName }
+              )
+            )
+          }
+        }
+        const filteredOptions = filterSupportedSwitchOptions(
+          context.deps.agents,
+          target.agent,
+          target.options
+        )
+        const staged: StructuredAgentSessionTargetSelection = {
+          agent: target.agent,
+          ...(filteredOptions ? { options: filteredOptions } : {}),
+          ...(target.permissionMode ? { permissionMode: target.permissionMode } : {})
+        }
+        await context.deps.store.updateRecord(ctx.sessionId, {
+          kind: 'staged-target-selection',
+          targetSelection: staged,
+          now: ctx.now()
+        })
+        ctx.publish()
+        context.publishWorkChanged(ctx.sessionId)
+        return { ok: true as const, value: { stagedTargetSelection: staged } }
+      }
+    },
+    openForWrite(context, params.envelope)
+  )
+}

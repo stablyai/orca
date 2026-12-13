@@ -1,7 +1,20 @@
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
+  AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY
+} from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type {
+  AgentSessionMutationResult,
+  AgentSessionTargetSelectionResult
+} from '../../../../../../../shared/agent-session/agent-session-wire'
+import {
+  createStructuredAgentSessionOperationId,
+  structuredAgentSessionPayloadFingerprint
+} from '../../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { NativeChatComposerPickedSwitch } from '../controls/native-chat-harness-switcher-options'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -61,20 +74,38 @@ export function useNativeChatHarnessSwitch(args: {
   sessionId: string
   target: RuntimeClientTarget
   activeAgent: string
+  fence?: number | null
+  stagedTargetSelection?: StructuredAgentSessionTargetSelection | null
   worktreeId?: string
   transportEnabled: boolean
   queuedCards?: readonly QueuedMessageCard[]
   onSwitched?: () => void
 }): NativeChatHarnessSwitchControl | null {
-  const { sessionId, target, activeAgent, worktreeId, transportEnabled, queuedCards } = args
+  const {
+    sessionId,
+    target,
+    activeAgent,
+    fence,
+    stagedTargetSelection,
+    worktreeId,
+    transportEnabled,
+    queuedCards
+  } = args
   // Pass requireCurrentContact=true so closed remote chats read existing host status with 0 probes.
   const remoteCapability = useStructuredAgentSessionHostCapabilityState(
     target.kind === 'local' ? null : target,
     AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
     true
   )
+  const stagedTargetCapability = useStructuredAgentSessionHostCapabilityState(
+    target.kind === 'local' ? null : target,
+    AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
+    true
+  )
   const released = isAgentSessionProviderSwitchReleased()
   const supported = target.kind === 'local' || remoteCapability === 'supported'
+  const stagedTargetSupported =
+    supported && (target.kind === 'local' || stagedTargetCapability === 'supported')
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const unavailable = useMemo<NativeChatHarnessSwitchUnavailable | undefined>(() => {
     if (!released || environmentId === null || remoteCapability === 'supported') {
@@ -110,6 +141,22 @@ export function useNativeChatHarnessSwitch(args: {
     }
   }, [activeAgent, picked, scopeKey, watchesPick])
 
+  const prevHostStagedRef = useRef(stagedTargetSelection ?? null)
+  useEffect(() => {
+    const prev = prevHostStagedRef.current
+    prevHostStagedRef.current = stagedTargetSelection ?? null
+    if (
+      stagedTargetSupported &&
+      prev &&
+      stagedTargetSelection === null &&
+      picked?.agent === prev.agent
+    ) {
+      if (readNativeChatComposerDraft(scopeKey).targetSelection === picked) {
+        setNativeChatComposerTargetSelection(scopeKey, undefined)
+      }
+    }
+  }, [stagedTargetSupported, stagedTargetSelection, picked, scopeKey])
+
   const switchTo = useCallback(
     async (
       agent: string,
@@ -122,9 +169,8 @@ export function useNativeChatHarnessSwitch(args: {
       if (!transportEnabled || !isAgentSessionProviderSwitchReleased()) {
         return false
       }
-      // A pick of the running agent clears the stored pick; every send carries { agent: activeAgent } by default.
-      return setNativeChatComposerTargetSelection(
-        scopeKey,
+      const previousPicked = readNativeChatComposerDraft(scopeKey).targetSelection
+      const nextDraft =
         agent === activeAgent
           ? undefined
           : {
@@ -133,9 +179,52 @@ export function useNativeChatHarnessSwitch(args: {
               ...(modelLabel ? { modelLabel } : {}),
               pickedFromAgent: activeAgent
             }
-      )
+      // A pick of the running agent clears the stored pick; every send carries { agent: activeAgent } by default.
+      const saved = setNativeChatComposerTargetSelection(scopeKey, nextDraft)
+      if (!saved) {
+        return false
+      }
+      if (!stagedTargetSupported) {
+        return true
+      }
+      const nextTargetSelection: StructuredAgentSessionTargetSelection | null =
+        agent === activeAgent ? null : { agent, ...(options ? { options } : {}) }
+      try {
+        const result = await callStructuredAgentSession<
+          AgentSessionMutationResult<AgentSessionTargetSelectionResult>
+        >(target, 'agentSession.setTargetSelection', {
+          envelope: {
+            sessionId,
+            clientOperationId: createStructuredAgentSessionOperationId(createBrowserUuid),
+            expectedRuntimeFence: fence ?? null,
+            payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+              method: 'agentSession.setTargetSelection',
+              sessionId,
+              fields: { targetSelection: nextTargetSelection }
+            })
+          },
+          targetSelection: nextTargetSelection
+        })
+        if (!result.ok) {
+          setNativeChatComposerTargetSelection(scopeKey, previousPicked)
+          return false
+        }
+        return true
+      } catch {
+        setNativeChatComposerTargetSelection(scopeKey, previousPicked)
+        return false
+      }
     },
-    [activeAgent, scopeKey, unavailable, transportEnabled]
+    [
+      activeAgent,
+      fence,
+      scopeKey,
+      sessionId,
+      stagedTargetSupported,
+      target,
+      transportEnabled,
+      unavailable
+    ]
   )
 
   const queuedSwitchAgent = queuedCards ? (queuedAgentSwitch(queuedCards)?.agent ?? null) : null
@@ -157,10 +246,27 @@ export function useNativeChatHarnessSwitch(args: {
       return null
     }
     // Only picks stamped against the current agent apply; once the chat moves, stale picks stop applying.
-    const current =
+    const localCurrent =
       picked && picked.agent !== activeAgent && picked.pickedFromAgent === activeAgent
         ? picked
         : undefined
+    const hostStaged =
+      stagedTargetSupported && stagedTargetSelection && stagedTargetSelection.agent !== activeAgent
+        ? stagedTargetSelection
+        : undefined
+    const current: NativeChatComposerTargetSelection | undefined = hostStaged
+      ? {
+          agent: hostStaged.agent,
+          ...(hostStaged.options ? { options: hostStaged.options } : {}),
+          ...(hostStaged.permissionMode ? { permissionMode: hostStaged.permissionMode } : {}),
+          ...(localCurrent?.agent === hostStaged.agent &&
+          localCurrent.options?.model === hostStaged.options?.model &&
+          localCurrent.modelLabel
+            ? { modelLabel: localCurrent.modelLabel }
+            : {}),
+          pickedFromAgent: activeAgent
+        }
+      : localCurrent
     const sendReleased = transportEnabled && released
     return {
       activeAgent,
@@ -189,6 +295,8 @@ export function useNativeChatHarnessSwitch(args: {
     released,
     activeAgent,
     picked,
+    stagedTargetSelection,
+    stagedTargetSupported,
     queuedSwitchAgent,
     target,
     worktreeId,

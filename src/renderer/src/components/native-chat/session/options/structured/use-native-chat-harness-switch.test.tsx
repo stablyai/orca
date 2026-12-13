@@ -21,12 +21,24 @@ import {
   resetNativeChatComposerDraftLoadForTests
 } from '../../../drafts/native-chat-composer-draft-load'
 
-const { released, remoteCapability, hostStatusSelector, clientVersion } = vi.hoisted(() => ({
-  released: vi.fn(() => true),
-  remoteCapability: vi.fn<() => 'supported' | 'unsupported' | 'unknown'>(() => 'unknown'),
-  hostStatusSelector: vi.fn(() => null),
-  clientVersion: vi.fn<() => Promise<string>>(() => Promise.resolve('1.4.295'))
-}))
+import {
+  AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
+  AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY
+} from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+
+const { released, remoteCapability, callSession, hostStatusSelector, clientVersion } = vi.hoisted(
+  () => ({
+    released: vi.fn(() => true),
+    remoteCapability: vi.fn<
+      (target: unknown, capability: string) => 'supported' | 'unsupported' | 'unknown'
+    >(() => 'unknown'),
+    callSession: vi.fn<
+      (target: unknown, method: string, params?: unknown) => Promise<{ ok: boolean }>
+    >(() => Promise.resolve({ ok: true })),
+    hostStatusSelector: vi.fn(() => null),
+    clientVersion: vi.fn<() => Promise<string>>(() => Promise.resolve('1.4.295'))
+  })
+)
 
 vi.mock(
   '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
@@ -37,6 +49,10 @@ vi.mock(
 
 vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability', () => ({
   useStructuredAgentSessionHostCapabilityState: remoteCapability
+}))
+
+vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
+  callStructuredAgentSession: callSession
 }))
 
 vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', () => ({
@@ -68,7 +84,10 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup()
   released.mockReturnValue(true)
+  remoteCapability.mockReset()
   remoteCapability.mockReturnValue('unknown')
+  callSession.mockReset()
+  callSession.mockResolvedValue({ ok: true })
   hostStatusSelector.mockClear()
   clientVersion.mockReset()
   clientVersion.mockResolvedValue('1.4.295')
@@ -285,4 +304,56 @@ it('returns null on a remote host when the release flag is off', () => {
   released.mockReturnValue(false)
   const gated = renderHook(() => useNativeChatHarnessSwitch(remoteArgs))
   expect(gated.result.current).toBeNull()
+})
+
+it('calls agentSession.setTargetSelection on capable hosts and reverts optimistic pick on refusal', async () => {
+  const hook = renderHook(() => useNativeChatHarnessSwitch(args))
+  await act(async () => {
+    expect(await hook.result.current?.switchTo('codex', CODEX.options, 'GPT-6.2 Sol')).toBe(true)
+  })
+  expect(callSession).toHaveBeenCalledWith(
+    args.target,
+    'agentSession.setTargetSelection',
+    expect.objectContaining({
+      targetSelection: CODEX
+    })
+  )
+
+  callSession.mockResolvedValueOnce({ ok: false })
+  await act(async () => {
+    expect(await hook.result.current?.switchTo('antigravity')).toBe(false)
+  })
+  // Reverted back to the previous pick when the host refused.
+  expect(hook.result.current?.selectedAgent).toBe('codex')
+  expect(hook.result.current?.targetSelection).toEqual(CODEX)
+})
+
+it('derives pendingSwitch from statusSummary.stagedTargetSelection across windows/reloads', () => {
+  const hook = renderHook(() =>
+    useNativeChatHarnessSwitch({
+      ...args,
+      stagedTargetSelection: { agent: 'antigravity', options: { model: 'gemini-4-neon-medium' } }
+    })
+  )
+  expect(hook.result.current?.pendingSwitch).toEqual({
+    agent: 'antigravity',
+    model: 'gemini-4-neon-medium'
+  })
+  expect(hook.result.current?.selectedAgent).toBe('antigravity')
+})
+
+it('falls back to local draft without calling setTargetSelection on older .v2 remote hosts', async () => {
+  remoteCapability.mockImplementation((_target, capability) =>
+    capability === AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY
+      ? 'supported'
+      : capability === AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY
+        ? 'unsupported'
+        : 'unknown'
+  )
+  const hook = renderHook(() => useNativeChatHarnessSwitch(remoteArgs))
+  await act(async () => {
+    expect(await hook.result.current?.switchTo('codex', CODEX.options, 'GPT-6.2 Sol')).toBe(true)
+  })
+  expect(callSession).not.toHaveBeenCalled()
+  expect(hook.result.current?.targetSelection).toEqual(CODEX)
 })
