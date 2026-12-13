@@ -258,13 +258,30 @@ export function useNativeChatComposerEditor(
     const view = mountedEditorView(entry.editor)
     if (view?.composing) {
       // Defer TipTap's setOptions/updateState until composition ends so Linux IBus/Fcitx5 preedit is not cut (#63011).
-      const flush = (): void => {
-        if (!isNativeChatComposerEditorDisposed(entry.editor) && !entry.editor.isDestroyed) {
-          entry.editor.setOptions({ editorProps: entry.options.editorProps })
+      // Each settle waits past `selectionchange`: a frame can run in the same millisecond as
+      // compositionend, before the DOM selection lands, and re-selects the committed text (#66451).
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const settle = (): void => {
+        clearTimeout(timer)
+        timer = setTimeout(() => {
+          timer = undefined
+          if (
+            !isNativeChatComposerEditorDisposed(entry.editor) &&
+            !entry.editor.isDestroyed &&
+            !view.composing
+          ) {
+            view.dom.removeEventListener('compositionend', settle)
+            entry.editor.setOptions({ editorProps: entry.options.editorProps })
+          }
+        })
+      }
+      view.dom.addEventListener('compositionend', settle)
+      return () => {
+        view.dom.removeEventListener('compositionend', settle)
+        if (timer) {
+          clearTimeout(timer)
         }
       }
-      view.dom.addEventListener('compositionend', flush, { once: true })
-      return () => view.dom.removeEventListener('compositionend', flush)
     }
     entry.editor.setOptions({ editorProps: entry.options.editorProps })
     return undefined
