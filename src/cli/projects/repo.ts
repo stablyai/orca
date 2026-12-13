@@ -148,5 +148,10 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
       limit: getOptionalPositiveIntegerFlag(flags, 'limit')
     })
     printResult(result, json, formatRepoRefs)
+  },
+  'repo rm': async ({ flags, client, json }) => {
+    const repo = getRequiredStringFlag(flags, 'repo')
+    const result = await client.call<{ removed: true }>('repo.rm', { repo })
+    printResult(result, json, () => `Removed ${repo} from Orca.`)
   }
 }
