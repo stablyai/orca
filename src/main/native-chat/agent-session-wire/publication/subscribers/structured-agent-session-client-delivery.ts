@@ -185,7 +185,8 @@ export class StructuredAgentSessionClientDelivery {
 
   readCommandDetail = (id: string, child: string) => this.statusFeed.readCommandDetail(id, child)
 
-  childWorkOpen = (sessionId: string): boolean => this.statusFeed.childWorkOpen(sessionId)
+  childWorkOpen = (sessionId: string, filter?: 'non-agent'): boolean =>
+    this.statusFeed.childWorkOpen(sessionId, filter)
 
   captureChildWorkStops = (id: string, handleIds: readonly string[]): CapturedChildWorkStops =>
     this.statusFeed.captureChildWorkStops(id, handleIds)
