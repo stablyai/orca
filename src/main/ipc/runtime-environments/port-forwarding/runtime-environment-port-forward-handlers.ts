@@ -20,6 +20,7 @@ import {
   pairedPortForwardEnvironmentIds,
   removePairedPortForward,
   resetPairedPortForwardTunnel,
+  restorePairedPortForwards,
   updatePairedPortForward
 } from '../../../ports/paired-forwards/paired-port-forwards'
 import { wslHostSharesLoopback } from '../../../ports/paired-forwards/wsl-host-shared-loopback'
@@ -40,6 +41,13 @@ import {
   runtimeEnvironmentManualDisconnectReason
 } from '../connectivity/runtime-environment-manual-disconnect'
 import { onRuntimeEnvironmentTransportGenerationRetired } from '../connections/runtime-environment-transport-generation'
+import { trackRuntimeEnvironmentVerifiedTransitions } from '../status/runtime-environment-verified-transitions'
+import {
+  forwardHostKnown,
+  relayedWslForwardHostsOf,
+  relayedWslForwardMachine,
+  relayedWslForwardSubscribe
+} from '../relayed-wsl/relayed-wsl-port-forward-route'
 
 const Port = lazyZodSchema(() => z.number().int().min(1).max(65_535))
 const EnvironmentId = lazyZodSchema(() => z.string().trim().min(1).max(256))
@@ -61,14 +69,32 @@ let pairedHostKey = async (_environmentId: string): Promise<string> => {
   throw new Error('Port forwarding is not ready')
 }
 
-// A person's disconnect stops the server's forwards; a transport swap only redials them.
+// A person's disconnect stops the server's forwards; a transport swap only redials them. Its own
+// WSL hosts' forwards ride it, so they go the same way.
 onRuntimeEnvironmentTransportGenerationRetired((environmentId) => {
-  if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
-    void closePairedPortForwards(environmentId)
-    return
+  const hosts = [
+    environmentId,
+    ...relayedWslForwardHostsOf(environmentId, pairedPortForwardEnvironmentIds())
+  ]
+  const disconnected = isRuntimeEnvironmentManuallyDisconnected(environmentId)
+  for (const id of hosts) {
+    if (disconnected) {
+      void closePairedPortForwards(id)
+    } else {
+      resetPairedPortForwardTunnel(id)
+    }
   }
-  resetPairedPortForwardTunnel(environmentId)
 })
+
+// A relayed WSL host has no status of its own here: its saved forwards listen again (never dialing)
+// once its machine is back.
+onRuntimeEnvironmentStatusPublished(
+  trackRuntimeEnvironmentVerifiedTransitions((environmentId) => {
+    for (const id of relayedWslForwardHostsOf(environmentId, pairedPortForwardEnvironmentIds())) {
+      void restorePairedPortForwards(id)
+    }
+  })
+)
 
 onRuntimeEnvironmentStatusPublished(
   restorePairedPortForwardsWhenVerified({
@@ -85,10 +111,15 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
   pairedHostKey = async (environmentId) =>
     runtimeHostKeyFingerprint(
       getPreferredPairedRuntimeConnection(
-        await resolveEnvironment(options.getUserDataPath(), environmentId)
+        await resolveEnvironment(
+          options.getUserDataPath(),
+          relayedWslForwardMachine(environmentId) ?? environmentId
+        )
       ).hostPublicKeyB64
     )
-  sharesLoopback = (environmentId) =>
+  // A relayed WSL host runs on another computer, so it never shares this one's loopback.
+  sharesLoopback = async (environmentId) =>
+    !relayedWslForwardMachine(environmentId) &&
     wslHostSharesLoopback({
       platform: process.platform,
       loadEnvironment: () => resolveEnvironment(options.getUserDataPath(), environmentId),
@@ -96,6 +127,18 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
     })
   configurePairedPortForwards({
     resolveConnection: async (environmentId, resolveOptions) => {
+      // A relayed WSL host's forwards dial its machine, which relays them on to the host.
+      const machine = relayedWslForwardMachine(environmentId)
+      if (machine) {
+        const connection = getPreferredPairedRuntimeConnection(
+          await resolveEnvironment(options.getUserDataPath(), machine)
+        )
+        const background = resolveOptions?.background ?? true
+        return {
+          connection,
+          subscribe: relayedWslForwardSubscribe(environmentId, connection, { background })
+        }
+      }
       if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
         throw new Error(runtimeEnvironmentManualDisconnectReason(environmentId))
       }
@@ -108,7 +151,7 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
             'network.portForward'
           )
         : await resolveEnvironment(options.getUserDataPath(), environmentId)
-      return getPreferredPairedRuntimeConnection(environment)
+      return { connection: getPreferredPairedRuntimeConnection(environment) }
     },
     onChanged: publishPortForwardsChanged,
     saved: {
@@ -162,7 +205,7 @@ export async function forgetPortForwardsOfRemovedEnvironments(
   if (!known) {
     return
   }
-  const removed = pairedPortForwardEnvironmentIds().filter((id) => !known.has(id))
+  const removed = pairedPortForwardEnvironmentIds().filter((id) => !forwardHostKnown(id, known))
   await Promise.all(removed.map((id) => forgetPairedPortForwards(id))).catch((error: unknown) => {
     console.warn("[runtime-environments] Forgetting removed servers' forwards failed:", error)
   })

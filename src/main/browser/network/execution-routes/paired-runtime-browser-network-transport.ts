@@ -4,6 +4,7 @@ import '../../../../shared/remote-runtime/requests/remote-runtime-request-socket
 import { subscribePreparedRemoteRuntimeTransport } from '../../../ipc/runtime-environments/shared-host-folder-scope'
 import type {
   RemoteRuntimeTransportSubscription,
+  RemoteRuntimeTransportSubscriptionCallbacks,
   RemoteRuntimeSubscriptionOptions
 } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
@@ -28,9 +29,19 @@ export type PairedRuntimeTunnelAttach = {
   expectedRuntimeId?: string
 }
 
+/** Opens the attach stream; by default on a socket of its own to `connection`. */
+export type PairedRuntimeTunnelSubscribe = (
+  method: string,
+  params: unknown,
+  timeoutMs: number,
+  callbacks: RemoteRuntimeTransportSubscriptionCallbacks,
+  options: RemoteRuntimeSubscriptionOptions
+) => Promise<RemoteRuntimeTransportSubscription>
+
 type PairedRuntimeBrowserNetworkTransportOptions = {
   environmentId?: string
   connection: PairedRuntimeConnection
+  subscribe?: PairedRuntimeTunnelSubscribe
   attach: PairedRuntimeTunnelAttach
   timeoutMs: number
   subscription?: RemoteRuntimeSubscriptionOptions
@@ -105,9 +116,15 @@ export class PairedRuntimeBrowserNetworkTransport {
     this.rejectReady = rejectReady
     let readyTimeout: ReturnType<typeof setTimeout> | null = null
     try {
-      const subscription = await subscribePreparedRemoteRuntimeTransport(
-        this.options.environmentId ?? '',
-        this.options.connection,
+      const subscribe: PairedRuntimeTunnelSubscribe =
+        this.options.subscribe ??
+        ((...args) =>
+          subscribePreparedRemoteRuntimeTransport(
+            this.options.environmentId ?? '',
+            this.options.connection,
+            ...args
+          ))
+      const subscription = await subscribe(
         this.options.attach.method,
         this.options.attach.params,
         this.options.timeoutMs,

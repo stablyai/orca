@@ -1,0 +1,211 @@
+// A paired machine's own WSL host forwards its ports through that machine's relay, naming the host,
+// so the forward reaches the guest's loopback; its forwards live and die with the machine.
+import { connect, createServer, type Server } from 'node:net'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
+import { useVouchingSocketOwnerHelper } from '../../../browser/network/tunnels/darwin-socket-owner-helper.test-fixture'
+
+type Answer = 'ready' | 'stopped'
+const state = vi.hoisted(() => {
+  const relayed: { method: string; options: Record<string, unknown> }[] = []
+  const ownSocketDials: string[] = []
+  const answers: Answer[] = []
+  const retired: ((environmentId: string) => void)[] = []
+  return {
+    handlers: new Map<string, (event: unknown, input: unknown) => unknown>(),
+    snapshots: new Map<string, unknown>(),
+    disconnected: new Set<string>(),
+    relayed,
+    ownSocketDials,
+    answers,
+    retired
+  }
+})
+
+vi.mock('electron', () => ({
+  ipcMain: {
+    handle: (channel: string, handler: (event: unknown, input: unknown) => unknown) =>
+      state.handlers.set(channel, handler)
+  },
+  BrowserWindow: { getAllWindows: () => [] }
+}))
+vi.mock('../connections/runtime-environment-request-connections', () => ({
+  getRuntimeEnvironmentStatusSnapshot: (id: string) => state.snapshots.get(id) ?? null
+}))
+vi.mock('../connectivity/runtime-environment-manual-disconnect', () => ({
+  isRuntimeEnvironmentManuallyDisconnected: (id: string) => state.disconnected.has(id),
+  runtimeEnvironmentManualDisconnectReason: () => 'disconnected'
+}))
+vi.mock('../connections/runtime-environment-transport-generation', () => ({
+  onRuntimeEnvironmentTransportGenerationRetired: (listener: (id: string) => void) =>
+    state.retired.push(listener)
+}))
+vi.mock('../status/runtime-environment-status-owner', () => ({
+  onRuntimeEnvironmentStatusPublished: () => {}
+}))
+vi.mock('../managed-orcad/runtime-environment-managed-tunnel', () => ({
+  resolveManagedRuntimeEnvironment: async (_path: string, id: string) => {
+    throw new Error(`Unknown environment: ${id}`)
+  }
+}))
+// The store knows this machine and the servers paired with it, never a relayed WSL host.
+vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+  resolveEnvironment: async (_path: string, id: string) => {
+    if (id !== 'windows') {
+      throw new Error(`Unknown environment: ${id}`)
+    }
+    return { id, name: 'Windows', runtimeId: 'windows-runtime' }
+  }
+}))
+vi.mock('../../../../shared/remote-runtime/host-catalog/runtime-environments', async (actual) => ({
+  ...(await actual<object>()),
+  getPreferredPairedRuntimeConnection: () => ({
+    endpoint: 'ws://127.0.0.1:9',
+    hostPublicKeyB64: 'windows-key',
+    credential: { kind: 'token', deviceToken: 'device-token' }
+  })
+}))
+// A forward on its own socket would land on the machine itself, never on its WSL host.
+vi.mock('../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport', () => ({
+  subscribeRemoteRuntimeTransport: async (_connection: unknown, method: string) => {
+    state.ownSocketDials.push(method)
+    throw new Error('dialed the machine itself')
+  }
+}))
+vi.mock('../relayed-wsl/relayed-wsl-host-connection', () => ({
+  relayedWslHostConnection: () => ({
+    subscribe: async (
+      method: string,
+      _params: unknown,
+      _timeoutMs: number,
+      callbacks: { onResponse: (response: unknown) => void },
+      _signal: unknown,
+      options: Record<string, unknown>
+    ) => {
+      state.relayed.push({ method, options })
+      const answer = state.answers.shift() ?? 'ready'
+      setImmediate(() =>
+        callbacks.onResponse(
+          answer === 'ready'
+            ? { id: 'r', ok: true, result: { type: 'ready', tunnelGeneration: 1 }, _meta: {} }
+            : {
+                id: 'r',
+                ok: false,
+                error: { code: 'remote_runtime_unavailable', message: 'stopped' },
+                _meta: {}
+              }
+        )
+      )
+      return { requestId: 'r', close: () => {}, sendBinary: () => true }
+    }
+  })
+}))
+
+const { registerRuntimeEnvironmentPortForwardHandlers, forgetPortForwardsOfRemovedEnvironments } =
+  await import('./runtime-environment-port-forward-handlers')
+const { closeAllPairedPortForwards, listPairedPortForwards } =
+  await import('../../../ports/paired-forwards/paired-port-forwards')
+
+const HOST = 'relayed-wsl:windows:wsl%3AUbuntu'
+
+async function freePort(): Promise<number> {
+  const server: Server = createServer()
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  await new Promise<void>((resolve) => server.close(() => resolve()))
+  if (!address || typeof address === 'string') {
+    throw new Error('no port')
+  }
+  return address.port
+}
+
+const ensure = (remotePort: number): Promise<unknown> =>
+  Promise.resolve(
+    state.handlers.get('runtimeEnvironments:ensurePortForward')!(
+      {},
+      { environmentId: HOST, remotePort, verify: true }
+    )
+  )
+
+const retire = (environmentId: string): void => state.retired.forEach((fn) => fn(environmentId))
+
+describe('a relayed WSL host’s port forwards', () => {
+  let restoreOwnerHelper = async (): Promise<void> => {}
+  beforeAll(async () => {
+    restoreOwnerHelper = (await useVouchingSocketOwnerHelper()).restore
+  })
+  afterAll(() => restoreOwnerHelper())
+
+  beforeEach(() => {
+    state.snapshots.set('windows', {
+      verification: 'verified',
+      status: { capabilities: [RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY] }
+    })
+    state.disconnected.clear()
+    state.relayed.length = 0
+    state.ownSocketDials.length = 0
+    state.answers.length = 0
+    registerRuntimeEnvironmentPortForwardHandlers({
+      getUserDataPath: () => '/tmp/orca-test',
+      store: { getPairedPortForwards: () => ({}), setPairedPortForwards: () => {} }
+    })
+  })
+  afterEach(() => closeAllPairedPortForwards())
+
+  it('dial the WSL host through its machine’s relay, naming the host, on the person’s Forward', async () => {
+    const remotePort = await freePort()
+
+    await ensure(remotePort)
+
+    expect(state.ownSocketDials).toEqual([])
+    expect(state.relayed).toHaveLength(1)
+    const [dial] = state.relayed
+    expect(dial.method).toBe('network.portForward')
+    expect(dial.options).toMatchObject({
+      executionHost: 'runtime:wsl%3AUbuntu',
+      idlePassive: false
+    })
+    expect(dial.options.channelCapabilities).toContain(NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY)
+    expect(listPairedPortForwards(HOST).map((entry) => entry.remotePort)).toEqual([remotePort])
+  })
+
+  it('never dial the machine at all when it can’t relay to its WSL host', async () => {
+    state.snapshots.set('windows', { verification: 'verified', status: { capabilities: [] } })
+
+    await expect(ensure(await freePort())).rejects.toThrow(/needs an Orca update/)
+    expect(state.relayed).toEqual([])
+    expect(state.ownSocketDials).toEqual([])
+    expect(listPairedPortForwards(HOST)).toEqual([])
+  })
+
+  it('redial passively after the machine’s transport is replaced, so a stopped host is not woken', async () => {
+    const remotePort = await freePort()
+    await ensure(remotePort)
+    const [entry] = listPairedPortForwards(HOST)
+
+    retire('windows')
+    state.answers.push('stopped')
+    const socket = connect(entry.localPort, '127.0.0.1')
+    socket.on('error', () => {})
+    await vi.waitFor(() => expect(state.relayed).toHaveLength(2))
+    socket.destroy()
+
+    expect(state.relayed[1].options).toMatchObject({
+      executionHost: 'runtime:wsl%3AUbuntu',
+      idlePassive: true
+    })
+    expect(state.ownSocketDials).toEqual([])
+  })
+
+  it('stop when a person disconnects the machine, and survive a registry read that knows it', async () => {
+    await ensure(await freePort())
+
+    await forgetPortForwardsOfRemovedEnvironments(new Set(['windows']))
+    expect(listPairedPortForwards(HOST)).toHaveLength(1)
+
+    state.disconnected.add('windows')
+    retire('windows')
+    await vi.waitFor(() => expect(listPairedPortForwards(HOST)).toEqual([]))
+  })
+})

@@ -16,6 +16,7 @@ import {
   relayedWslHostRuntimeMatches
 } from './relayed-wsl-host-runtime-ids'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
+import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type {
@@ -203,6 +204,8 @@ export function subscribeRelayedWslHost(
     callbacks: SharedControlSubscriptionCallbacks<unknown>
     idlePassive?: boolean
     signal?: AbortSignal
+    /** What the stream's own socket would add, as a port forward's attach declares its tunnel. */
+    channelCapabilities?: readonly RuntimeCapability[]
   }
 ): Promise<RemoteRuntimeSharedSubscription> {
   return relayedWslHostConnection(pairedEnvironmentId, pairedConnection).subscribe(
@@ -214,9 +217,10 @@ export function subscribeRelayedWslHost(
     {
       binaryChannel: true,
       executionHost,
-      channelCapabilities: remoteRuntimeClientCapabilities(
-        desktopRuntimeClientCapabilities(pairedEnvironmentId)
-      ),
+      channelCapabilities: remoteRuntimeClientCapabilities([
+        ...desktopRuntimeClientCapabilities(pairedEnvironmentId),
+        ...(stream.channelCapabilities ?? [])
+      ]),
       idlePassive: stream.idlePassive
     }
   )
