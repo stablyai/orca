@@ -15,6 +15,10 @@ export const AGENT_CHAT_PERMISSION_MODES = [
   'full-access'
 ] as const satisfies readonly AgentChatPermissionMode[]
 
+export function accessRank(mode: AgentChatPermissionMode): number {
+  return AGENT_CHAT_PERMISSION_MODES.indexOf(mode)
+}
+
 export function isAgentChatPermissionMode(value: unknown): value is AgentChatPermissionMode {
   return AGENT_CHAT_PERMISSION_MODES.some((mode) => mode === value)
 }

@@ -23,11 +23,17 @@ export const MobileNativeChatPromptCardHeaderContext =
 export function MobileNativeChatPromptCardTitle({
   icon,
   children,
+  trailing,
+  flush = false,
   onFold,
   foldDisabled = false
 }: {
-  icon: ReactNode
+  icon?: ReactNode
   children: ReactNode
+  /** Trailing action beside the title (e.g. an overflow menu button). */
+  trailing?: ReactNode
+  /** Aligns title and asker row flush with the card's own padding. */
+  flush?: boolean
   /** Folds the card into its strip; absent on cards that cannot fold. */
   onFold?: () => void
   foldDisabled?: boolean
@@ -37,10 +43,11 @@ export function MobileNativeChatPromptCardTitle({
   const t = useMobileTranslation()
   return (
     <>
-      <PromptCardAskerLine />
-      <View style={styles.titleRow}>
-        <View style={styles.titleMark}>{icon}</View>
+      <PromptCardAskerLine flush={flush} />
+      <View style={[styles.titleRow, flush && styles.titleRowFlush]}>
+        {icon !== undefined && icon !== null ? <View style={styles.titleMark}>{icon}</View> : null}
         <View style={styles.titleText}>{children}</View>
+        {trailing}
         {onFold ? (
           <Pressable
             testID="prompt-card-fold"
@@ -64,7 +71,7 @@ export function MobileNativeChatPromptCardTitle({
   )
 }
 
-function PromptCardAskerLine(): React.JSX.Element | null {
+function PromptCardAskerLine({ flush }: { flush: boolean }): React.JSX.Element | null {
   const header = useContext(MobileNativeChatPromptCardHeaderContext)
   const styles = useThemedStyles(headerStylesSheet)
   const colors = useMobileColors()
@@ -74,7 +81,7 @@ function PromptCardAskerLine(): React.JSX.Element | null {
     return null
   }
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, flush && styles.rowFlush]}>
       {asker ? (
         <>
           <View style={styles.face}>{asker.face}</View>
@@ -195,6 +202,9 @@ const headerStylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.md,
     minHeight: ROW_HEIGHT,
     paddingHorizontal: LIST_ROW_PADDING
+  },
+  rowFlush: {
+    paddingHorizontal: 0
   },
   face: {
     width: PROMPT_CARD_MARK_SLOT,
