@@ -6,6 +6,23 @@ import { requestNativeChatCoverPaste } from '../input/paste/native-chat-cover-pa
 import { setWebglChatCoverOccluded } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-hidden-canvas-release'
 import { restoreWebglAfterChatCover } from '@/lib/pane-manager/terminal-rendering/pane-webgl-reattach'
 
+function setNativeChatPaneCovered(
+  container: ManagedPane['container'],
+  cover: HTMLElement | null,
+  covered: boolean
+): void {
+  if (covered) {
+    container.setAttribute('data-native-chat-covered', '')
+    return
+  }
+  const hasOtherCover = Array.from(container.children).some(
+    (child) => child !== cover && child.classList.contains('native-chat-pane-shell')
+  )
+  if (!hasOtherCover) {
+    container.removeAttribute('data-native-chat-covered')
+  }
+}
+
 /** The cover owns focus and paste for its pane until a chat input can take them. */
 export function NativeChatPaneCover({
   pane,
@@ -16,14 +33,19 @@ export function NativeChatPaneCover({
 }): React.JSX.Element {
   const coverRef = useRef<HTMLDivElement>(null)
   useCoveredTerminalFocusHandoff(coverRef, pane.terminal)
-  // Collapse the occluded WebGL backing/atlas while covered (keeping the context alive) and restore synchronously when the terminal shows again.
+  // Collapse the occluded WebGL backing/atlas while covered (keeping the context alive) and mark
+  // the pane so terminal.css hides covered xterm canvases without broad :has() invalidation.
   useLayoutEffect(() => {
+    const cover = coverRef.current
+    const container = pane.container
+    setNativeChatPaneCovered(container, cover, true)
     setWebglChatCoverOccluded(pane.terminal, true)
     return () => {
+      setNativeChatPaneCovered(container, cover, false)
       setWebglChatCoverOccluded(pane.terminal, false)
       restoreWebglAfterChatCover(pane.terminal)
     }
-  }, [pane.terminal])
+  }, [pane.container, pane.terminal])
   return (
     <div
       ref={coverRef}

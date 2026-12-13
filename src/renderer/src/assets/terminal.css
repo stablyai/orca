@@ -69,6 +69,24 @@
   visibility: hidden;
 }
 
+/* macOS Chromium can composite xterm's WebGL canvas and z-index 2 link layer above z-10 chat and
+   session overlays and hit-test them even when inert or display:none; visibility keeps layout
+   boxes intact and leaves .xterm-helper-textarea focusable for unmount focus handoffs. */
+.pane[data-native-chat-covered] > .xterm,
+.pane[data-native-chat-covered] > :not(.native-chat-pane-shell) .xterm,
+[data-retained-pane-host][inert] .xterm,
+[data-retained-pane-host][data-retained-pane-covered] .xterm {
+  pointer-events: none;
+}
+
+.pane[data-native-chat-covered] > .xterm canvas,
+.pane[data-native-chat-covered] > :not(.native-chat-pane-shell) .xterm canvas,
+[data-retained-pane-host][inert] .xterm canvas,
+[data-retained-pane-host][data-retained-pane-covered] .xterm canvas {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* Divider (pre-E′ look): a line between split terminal panes, drawn by ::after so that setting
    `background` on the element never hides it. Settings own the color (--orca-terminal-divider-color, set on
    the terminal container) and thickness (--orca-terminal-divider-thickness, set on the pane root); the values

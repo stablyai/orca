@@ -1,5 +1,18 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { SYNC_FIT_PANES_EVENT } from '@/constants/terminal'
+import {
+  isRetainedPaneGroupCoveredByOverlay,
+  registerVisibleCoveringOverlay,
+  retainedPaneCoverageKey,
+  subscribeRetainedPaneOverlayCoverage
+} from './retained-pane-overlay-coverage'
 import { tabGroupBodyAnchorName } from './tab-group-body-anchor'
 import { subscribeTabGroupBodyRect, type TabGroupBodyRect } from './tab-group-body-geometry'
 import { useTabGroupOverlayFrame } from './use-tab-group-overlay-frame'
@@ -11,6 +24,8 @@ const HAS_CSS_ANCHOR_POSITIONING =
   CSS.supports('width', 'anchor-size(--orca-terminal-overlay-probe width)')
 const MIN_OVERLAY_FIT_WIDTH_PX = 48
 const MIN_OVERLAY_FIT_HEIGHT_PX = 24
+const noopUnsubscribe = (): void => undefined
+const getFalseSnapshot = (): boolean => false
 
 function shouldUseCssAnchorPositioning(): boolean {
   return (
@@ -33,6 +48,7 @@ type RetainedPaneHostProps = {
   children: React.ReactNode
   'data-terminal-overlay-tab-id'?: string
   'data-structured-agent-session-overlay-tab-id'?: string
+  'data-room-overlay-tab-id'?: string
 }
 
 export function RetainedPaneHost({
@@ -150,6 +166,37 @@ export function RetainedPaneHost({
   }, [groupId, onFocusOwningGroup])
 
   const paneFrame = useTabGroupOverlayFrame(worktreeId, groupId)
+  const coverageKey = groupId !== undefined ? retainedPaneCoverageKey(worktreeId, groupId) : null
+  const isCoveringOverlay = Boolean(
+    identity['data-structured-agent-session-overlay-tab-id'] || identity['data-room-overlay-tab-id']
+  )
+
+  useLayoutEffect(() => {
+    if (!isCoveringOverlay || !isVisible || coverageKey === null) {
+      return
+    }
+    return registerVisibleCoveringOverlay(coverageKey)
+  }, [coverageKey, isCoveringOverlay, isVisible])
+
+  const subscribeCoverage = useCallback(
+    (listener: () => void) =>
+      !isCoveringOverlay && coverageKey !== null
+        ? subscribeRetainedPaneOverlayCoverage(coverageKey, listener)
+        : noopUnsubscribe,
+    [coverageKey, isCoveringOverlay]
+  )
+  const getCoverageSnapshot = useCallback(
+    () =>
+      !isCoveringOverlay && coverageKey !== null
+        ? isRetainedPaneGroupCoveredByOverlay(coverageKey)
+        : false,
+    [coverageKey, isCoveringOverlay]
+  )
+  const coveredByOverlay = useSyncExternalStore(
+    subscribeCoverage,
+    getCoverageSnapshot,
+    getFalseSnapshot
+  )
 
   return (
     <div
@@ -158,6 +205,7 @@ export function RetainedPaneHost({
       // Pane-local layers cannot compete with app notifications or escape their split rectangle.
       className="isolate z-10 min-h-0 min-w-0 overflow-hidden"
       data-retained-pane-host=""
+      data-retained-pane-covered={coveredByOverlay ? '' : undefined}
       data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
       {...paneFrame}
       {...identity}
