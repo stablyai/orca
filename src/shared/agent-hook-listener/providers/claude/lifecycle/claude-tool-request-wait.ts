@@ -55,13 +55,16 @@ export function claudeWaitRequest(
   isAskUserQuestionWait: boolean,
   eventToolUseId: string | undefined,
   previousLead: ClaudeLeadTurnState | undefined
-): Pick<ClaudeLeadTurnState, 'waitingToolUseId'> {
+): Pick<ClaudeLeadTurnState, 'waitingToolUseId' | 'permissionWait'> {
   const waitingToolUseId = isAskUserQuestionWait
     ? (eventToolUseId ?? previousLead?.waitingToolUseId)
     : eventName === 'PermissionRequest'
       ? eventToolUseId
       : undefined
-  return waitingToolUseId !== undefined ? { waitingToolUseId } : {}
+  return {
+    ...(waitingToolUseId !== undefined ? { waitingToolUseId } : {}),
+    ...(eventName === 'PermissionRequest' && !isAskUserQuestionWait ? { permissionWait: true } : {})
+  }
 }
 
 /** Stashes the displaced lead state for child, elicitation, or plugin-tool waits so clearing them never invents work. */

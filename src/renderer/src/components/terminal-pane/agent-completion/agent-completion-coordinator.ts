@@ -264,7 +264,7 @@ export function createAgentCompletionCoordinator(
     establishAgentEvidence,
     recordPaneActivity,
     clearPendingHookDone,
-    clearPendingAuthAttention: notification.clearPendingAuthAttention,
+    clearPendingAttention: notification.clearPendingAttention,
     dispatchAttention,
     dispatchCompletion: (source, title, override) =>
       dispatchCompletion(
@@ -293,7 +293,7 @@ export function createAgentCompletionCoordinator(
     processState,
     identityScope,
     clearPendingHookDone,
-    clearPendingAuthAttention: notification.clearPendingAuthAttention,
+    clearPendingAttention: notification.clearPendingAttention,
     dropPendingTitle,
     clearWorkingBoundary,
     incrementGeneration: () => processMonitor.incrementGeneration(),
