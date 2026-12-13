@@ -1,7 +1,8 @@
 // Shared helpers for the Windows signing-bridge one-hop E2E cases.
 
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import {
   buildFreshProfile,
@@ -28,7 +29,12 @@ import {
   makeReleaseEntry,
   manifestNamesForArch
 } from './scenario-runner.mjs'
-import { isCanonicalCiUserDataDir, removeDirWithRetrySync } from './win-install-utils.mjs'
+import {
+  isCanonicalCiUserDataDir,
+  killPidTree,
+  listOrcaProcesses,
+  removeDirWithRetrySync
+} from './win-install-utils.mjs'
 
 export const FINISHING_WINDOW_TITLE = 'Finishing update…'
 export const ONEHOP_STATE_FILE = 'windows-bridge-onehop-state.json'
@@ -187,41 +193,84 @@ export async function triggerPreBridgeToBridgeUpgrade({
   }
 }
 
-export async function waitForAndCloseFinishingWindow({ timeoutMs = 90_000 } = {}) {
-  const psScript = `
+export async function stopRelaunchedRuntime(runtime) {
+  killPidTree(runtime.pid)
+  for (const proc of listOrcaProcesses()) {
+    killPidTree(proc.ProcessId)
+  }
+  await sleep(1_000)
+}
+
+// ASCII-only prefix match: avoids PowerShell 5.1 codepage issues with the title's ellipsis.
+const FINISHING_WINDOW_PS = `
+$ErrorActionPreference = 'Stop'
 Add-Type @"
 using System;
+using System.Text;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 public static class OrcaE2EWin32 {
+  public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")]
+  public static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-  public static extern IntPtr FindWindowW(string lpClassName, string lpWindowName);
+  public static extern int GetWindowTextW(IntPtr hWnd, StringBuilder sb, int max);
+  [DllImport("user32.dll")]
+  public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll")]
+  public static extern bool IsWindowVisible(IntPtr hWnd);
   [DllImport("user32.dll")]
   public static extern bool PostMessageW(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+  public static List<string[]> List() {
+    var rows = new List<string[]>();
+    EnumWindows((h, l) => {
+      var sb = new StringBuilder(512);
+      GetWindowTextW(h, sb, 512);
+      uint pid;
+      GetWindowThreadProcessId(h, out pid);
+      rows.Add(new string[] { h.ToInt64().ToString(), pid.ToString(), IsWindowVisible(h) ? "1" : "0", sb.ToString() });
+      return true;
+    }, IntPtr.Zero);
+    return rows;
+  }
 }
 "@
-$hwnd = [OrcaE2EWin32]::FindWindowW($null, ${JSON.stringify(FINISHING_WINDOW_TITLE)})
-if ($hwnd -ne [IntPtr]::Zero) {
-  [void][OrcaE2EWin32]::PostMessageW($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
-  Write-Output "CLOSED:$($hwnd.ToInt64())"
-} else {
-  Write-Output "NOT_FOUND"
+$orca = @(Get-Process -Name Orca -ErrorAction SilentlyContinue)
+$orcaPids = @($orca | ForEach-Object { [uint32]$_.Id })
+$wins = @([OrcaE2EWin32]::List() | Where-Object { $orcaPids -contains [uint32]$_[1] -and $_[3] -ne '' })
+$hit = $wins | Where-Object { $_[3] -like 'Finishing update*' } | Select-Object -First 1
+$closed = $false
+if ($hit) {
+  $closed = [OrcaE2EWin32]::PostMessageW([IntPtr][int64]$hit[0], 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
 }
+[pscustomobject]@{
+  closed = [bool]$closed
+  hwnd = if ($hit) { $hit[0] } else { $null }
+  visible = if ($hit) { $hit[2] -eq '1' } else { $null }
+  selfSession = (Get-Process -Id $PID).SessionId
+  orcaProcs = @($orca | ForEach-Object { "$($_.Id):s$($_.SessionId)" })
+  orcaWindows = @($wins | ForEach-Object { "pid=$($_[1]) visible=$($_[2]) titleLen=$($_[3].Length) title=$(($_[3] -replace '[^\\x20-\\x7E]', '?'))" })
+} | ConvertTo-Json -Compress -Depth 4
 `
+
+export async function waitForAndCloseFinishingWindow({ timeoutMs = 90_000 } = {}) {
+  const scriptPath = path.join(os.tmpdir(), `orca-e2e-finishing-window-${process.pid}.ps1`)
+  writeFileSync(scriptPath, FINISHING_WINDOW_PS, 'ascii')
   const deadline = Date.now() + timeoutMs
+  let last = null
   while (Date.now() < deadline) {
     const out = execFileSync(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', psScript],
-      {
-        encoding: 'utf8',
-        timeout: 10_000,
-        env: { ...process.env, PSModulePath: '' }
-      }
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
+      { encoding: 'utf8', timeout: 30_000, env: { ...process.env, PSModulePath: '' } }
     ).trim()
-    if (out.startsWith('CLOSED:')) {
-      return out
+    last = JSON.parse(out)
+    if (last.closed) {
+      return last
     }
     await sleep(300)
   }
-  throw new Error(`Timed out waiting for '${FINISHING_WINDOW_TITLE}' window after ${timeoutMs}ms`)
+  throw new Error(
+    `Timed out waiting for '${FINISHING_WINDOW_TITLE}' window after ${timeoutMs}ms; last probe: ${JSON.stringify(last)}`
+  )
 }

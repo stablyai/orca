@@ -28,6 +28,7 @@ import {
   ONEHOP_STATE_FILE,
   readInstalledOriginVersion,
   readOneHopStateFile,
+  stopRelaunchedRuntime,
   triggerPreBridgeToBridgeUpgrade,
   waitForAndCloseFinishingWindow
 } from './onehop-helpers.mjs'
@@ -132,7 +133,7 @@ export async function runOneHopCases({
           isPidAlive,
           timeoutMs: 240_000
         })
-        await runtime.stopRelaunched()
+        await stopRelaunchedRuntime(runtime)
 
         const reqs = proxy.getRequests()
         assertHopFetchedManifest(reqs, {
@@ -198,7 +199,7 @@ export async function runOneHopCases({
           isPidAlive,
           timeoutMs: 180_000
         })
-        await runtime.stopRelaunched()
+        await stopRelaunchedRuntime(runtime)
 
         const state = readOneHopStateFile(userDataDir)
         assert(
@@ -224,7 +225,11 @@ export async function runOneHopCases({
         const controlDir = path.join(caseDir, 'wrong-publisher-control')
         mkdirSync(controlDir, { recursive: true })
         const tamperedExe = path.join(controlDir, exe)
-        signWithWrongPublisherCert(targetBuild.installerPath, tamperedExe, proxy.certs)
+        signWithWrongPublisherCert({
+          srcExe: targetBuild.installerPath,
+          destExe: tamperedExe,
+          certs: proxy.certs
+        })
         const tamperedSha512 = createHash('sha512')
           .update(readFileSync(tamperedExe))
           .digest('base64')
@@ -279,7 +284,7 @@ export async function runOneHopCases({
           isPidAlive,
           timeoutMs: 180_000
         })
-        await runtime.stopRelaunched()
+        await stopRelaunchedRuntime(runtime)
 
         const state = readOneHopStateFile(userDataDir)
         assert(
@@ -339,7 +344,7 @@ export async function runOneHopCases({
           isPidAlive,
           timeoutMs: 120_000
         })
-        await runtime.stopRelaunched()
+        await stopRelaunchedRuntime(runtime)
 
         const state = readOneHopStateFile(userDataDir)
         assert(
@@ -391,7 +396,7 @@ export async function runOneHopCases({
           timeoutMs: 240_000
         })
         const elapsedMs = Date.now() - startedAt
-        await runtime.stopRelaunched()
+        await stopRelaunchedRuntime(runtime)
 
         const state = readOneHopStateFile(userDataDir)
         assert(
@@ -440,7 +445,7 @@ export async function runOneHopCases({
         })
         const firstPid = firstRuntime.pid
         const firstRuntimeId = firstRuntime.runtimeId
-        await firstRuntime.stopRelaunched()
+        await stopRelaunchedRuntime(firstRuntime)
 
         const statePath = path.join(userDataDir, ONEHOP_STATE_FILE)
         writeFileSync(
@@ -475,12 +480,19 @@ export async function runOneHopCases({
           isPidAlive,
           timeoutMs: 120_000
         })
-        await secondRuntime.stopRelaunched()
+        await stopRelaunchedRuntime(secondRuntime)
 
         const finalState = readOneHopStateFile(userDataDir)
         assert(
-          finalState?.attempts === 1 && finalState?.lastOutcome === 'install-failed',
+          finalState?.bridgeVersion === bridgeBuild.version && finalState?.attempts === 1,
           `Loop guard should not have re-attempted one-hop: ${JSON.stringify(finalState)}`
+        )
+        const guardedExeDownloads = proxy
+          .getRequests()
+          .filter((r) => r.method === 'GET' && String(r.pathname).endsWith(`/${exe}`))
+        assert(
+          guardedExeDownloads.length === 0,
+          `Loop-guarded launch must not download the target installer: ${JSON.stringify(guardedExeDownloads)}`
         )
         assert(
           readInstalledVersion(installDir) === bridgeBuild.version,
