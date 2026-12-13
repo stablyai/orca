@@ -1614,8 +1614,8 @@
       "hideAgentDetails": "Details zu {{agent}} ausblenden",
       "defaultSurfaceServerDescription": "Der Standard für Agenten, die {{host}} selbst startet, etwa über seine CLI oder Orchestrierungs-Worker. Agenten, die du von diesem Computer aus öffnest, folgen der Auswahl für „Dieser Computer“.",
       "cliUpdateCheck": {
-        "title": "Nach Agent-CLI-Updates suchen",
-        "description": "Regelmäßig prüfen, ob für installierte Coding-Agent-CLIs neuere Versionen verfügbar sind.",
+        "title": "Agenten-CLI-Updates",
+        "description": "Unterstützte lokale CLIs zwischen Sitzungen aktualisieren",
         "keywordCli": "CLI",
         "keywordUpdate": "Update",
         "keywordUpdates": "Updates",
@@ -2264,21 +2264,13 @@
         "nowFailed": "Das Aufräumen konnte nicht gestartet werden. Versuche es erneut.",
         "undoSuperseded": "Das Gedächtnis hat sich seit diesem Aufräumen geändert und blieb deshalb unverändert.",
         "undoFailed": "Das Aufräumen konnte nicht rückgängig gemacht werden.",
-        "everyNight": "Jede Nacht nach 3 Uhr",
-        "everyWeek": "Einmal pro Woche, nach 3 Uhr",
-        "everyNightLine": "Jede Nacht nach 3 Uhr oder sobald dieser Computer wach ist",
-        "everyWeekLine": "Einmal pro Woche nach 3 Uhr oder sobald dieser Computer wach ist",
         "title": "Gedächtnispflege",
         "turnedOff": "Ausgeschaltet, nachdem 10 Aufräumvorgänge in Folge fehlgeschlagen sind. Zuletzt: {{error}}",
         "onDescription": "Führt Wiederholungen zusammen, markiert geänderte Fakten, sortiert Details in Themendateien und verschiebt alte Zeilen nach memory/archive.md. Ändert nur Gedächtnisdateien; es kann nichts posten und keine Projekte anfassen.",
-        "every": "Wie oft",
-        "everyDescriptionAwake": "Schläft dieser Computer zu dieser Zeit, läuft es, sobald er wach ist. Nur nach Nächten mit neuen Chats. Jedes Aufräumen nutzt deinen {{agent}}-Tarif wie ein kurzer Chat.",
         "lastTidied": "Zuletzt aufgeräumt",
         "changes_one": "{{count}} Änderung",
         "changes_other": "{{count}} Änderungen",
         "review": "Prüfen",
-        "never": "Noch nicht. Das erste Aufräumen erfolgt nach einer Nacht mit neuen Chats.",
-        "whileRunning": "Orca muss auf diesem Computer laufen.",
         "tidying": "Wird aufgeräumt…",
         "now": "Jetzt aufräumen",
         "undoStale": "Seitdem wurde erneut aufgeräumt. Prüfe den neueren Vorgang, bevor du das Aufräumen rückgängig machst.",
@@ -2546,7 +2538,7 @@
       "browse": "Einstellungen durchsuchen",
       "skip": "Zum Inhalt der Einstellungen springen",
       "accounts": {
-        "description": "Optionaler Kontowechsel und Nutzungseinrichtung für Claude, Codex, Antigravity, OpenCode Go, MiniMax und Grok."
+        "description": "Optionaler Kontowechsel und Nutzungseinrichtung für Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax und Grok."
       }
     },
     "updateDelay": {
@@ -2778,6 +2770,12 @@
         "on": "In diesem Ordner aktiviert",
         "add": "Server für diesen Ordner hinzufügen",
         "files": "Aus den Dateien dieses Ordners"
+      },
+      "search": {
+        "mcp": "mcp",
+        "protocol": "Model-Context-Protokoll",
+        "tools": "Werkzeuge",
+        "servers": "Server"
       }
     },
     "pairedServerAccess": {
@@ -7167,9 +7165,9 @@
             "cd9d7b40ff": "{{value0}} Sitzungen neu starten",
             "6cd6650b4c": "Sitzung neu starten",
             "25d8bbde69": "Zurücksetzung wird verwendet…",
-            "e159fc1fd7": "Jetzt zurücksetzen",
-            "972a1ff497": "Codex-Limits zurücksetzen?",
-            "6d1042aa6f": "Dabei wird ein Credit zur Zurücksetzung des Codex-Ratenlimits für das aktive Konto verbraucht und alle berechtigten Nutzungszeitfenster werden sofort zurückgesetzt.",
+            "e159fc1fd7": "Zurücksetzung nutzen",
+            "972a1ff497": "Codex-Limit zurücksetzen?",
+            "6d1042aa6f": "Für das aktive Konto wird ein Credit zum Zurücksetzen des Codex-Ratenlimits verbraucht. Das aktuelle Nutzungslimit wird sofort zurückgesetzt.",
             "f077f586db": "Nicht erneut fragen",
             "c0e972d726": "Abbrechen",
             "3bbf140864": "MiniMax-Nutzung",
@@ -7188,7 +7186,7 @@
             "rateLimitResetsAvailable_other": "{{count}} Ratenlimit-Zurücksetzungen verfügbar",
             "staleCodexSessions_one": "{{count}} Codex-Sitzung verwendet noch das alte Konto.",
             "staleCodexSessions_other": "{{count}} Codex-Sitzungen verwenden noch das alte Konto.",
-            "confirmHostReset": "Dies verbraucht ein Codex-Guthaben zum Zurücksetzen des Ratenlimits für {{account}} auf {{host}} und setzt alle berechtigten Nutzungsfenster sofort zurück.",
+            "confirmHostReset": "Für {{account}} auf {{host}} wird ein Credit zum Zurücksetzen des Codex-Ratenlimits verbraucht. Das aktuelle Nutzungslimit wird sofort zurückgesetzt.",
             "4025a6f62f": "Unbegrenzt",
             "a95969101f": "{{value0}} Credits",
             "signedOutAccounts": "Abgemeldet",
@@ -11059,7 +11057,7 @@
           "b900cd6282": "Keine MCP-Konfiguration gefunden. Eine leere Arbeitsbereichskonfiguration hinzufügen, damit dieses Repository eigene MCP-Server definieren kann.",
           "f34c152dc0": "MCP-Konfigurationen aktualisieren",
           "6bac9ddfc6": "SSH-Repositorys werden über das entfernte Dateisystem gelesen. Eine Startkonfiguration kann nur im Stammverzeichnis des Arbeitsbereichs erstellt werden.",
-          "96f5609b04": "MCP-Serverdefinitionen prüfen, die Agenten bei der Arbeit in diesem Repository verwenden können.",
+          "96f5609b04": "MCP-Serverdefinitionen prüfen, die Agenten bei der Arbeit in diesem Projekt verwenden können.",
           "9ee215caf6": ".mcp.json",
           "1f3665e35a": "MCP-Konfiguration erstellt",
           "82436439eb": "MCP-Konfiguration hinzufügen",
@@ -11428,7 +11426,7 @@
           "currentEmojiSelection": "Aktuell: {{value0}}",
           "searchEmojiPlaceholder": "Emoji suchen",
           "cc76342291": "GitHub-Avatar verwenden",
-          "43bf3709dd": "Repository-Symbol",
+          "43bf3709dd": "Projektsymbol",
           "custom": "Benutzerdefiniert",
           "githubAvatar": "GitHub-Avatar",
           "customImage": "Eigenes Bild",
@@ -11483,7 +11481,8 @@
             "error": "Host-Verbindung erfordert Aufmerksamkeit",
             "provisioning": "VM wird noch bereitgestellt",
             "suspended": "Reaktiviere diese VM, um Projekte einzurichten",
-            "waking": "VM wird aufgeweckt"
+            "waking": "VM wird aufgeweckt",
+            "asleepWsl": "Dieser WSL-Host schläft. Wecke ihn auf, um Projekte einzurichten."
           }
         },
         "RepositorySourceControlAiActionRows": {
@@ -16938,8 +16937,8 @@
             "5acbcedc1a": "{{value0}} erstellen",
             "aaf1451654": "{{value0}} als Entwurf erstellen",
             "26511c22b4": "Wird erstellt…",
-            "d7ae61269b": "Auf Branch committet",
-            "48a003c1b1": "Vorgemerkte Änderungen",
+            "d7ae61269b": "Committet",
+            "48a003c1b1": "Vorgemerkt",
             "d4ef4bafc5": "Änderungen",
             "9339382454": "Alle Vormerkungen aufheben",
             "24d2598eff": "Alle vormerken",
@@ -17560,6 +17559,7 @@
                   "blockedPushFirst": "Zuerst pushen",
                   "blockedForcePushFirst": "Zuerst Push erzwingen",
                   "blockedSyncFirst": "Zuerst synchronisieren",
+                  "blockedPullFirst": "Zuerst pullen",
                   "blockedUnsupportedProvider": "Nicht unterstützter Anbieter",
                   "blockedExistingReview": "Ein {{reviewLabel}} existiert bereits",
                   "blockedForkHeadUnsupported": "Fork-Head nicht unterstützt",
@@ -19364,7 +19364,7 @@
           "21783df79f": "Dateibaum einklappen",
           "481e63ca52": "Dateien",
           "resizeFileTree": "Größe des Dateibaums ändern",
-          "39b6b9e4e4": "Auf Branch committet"
+          "39b6b9e4e4": "Committet"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "Notizen löschen",
@@ -21756,7 +21756,8 @@
         "availabilityTitle": "Verfügbarkeit: {{hosts}}",
         "statusProvisioning": "wird bereitgestellt",
         "statusSuspended": "angehalten",
-        "statusWaking": "wird aufgeweckt"
+        "statusWaking": "wird aufgeweckt",
+        "statusAsleep": "ruht"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} zweimal drücken"
@@ -22348,10 +22349,10 @@
         }
       },
       "agent-workspace-trust-decision": {
-        "trust-repository": "Dem Repository vertrauen",
+        "trust-repository": "Dem Projekt vertrauen",
         "let-agents-ask": "Agenten fragen lassen",
         "setting-title": "Ordnervertrauen für Agenten",
-        "setting-description": "Legt fest, ob von Orca gestartete Agenten in den Worktrees dieses Repositorys die Abfrage „Do you trust this folder?“ überspringen und die Agenten-Einstellungen und Hooks des Projekts sofort laden.",
+        "setting-description": "Legt fest, ob Agenten, die Orca in den Arbeitsbereichen dieses Projekts startet, die Abfrage „Do you trust this folder?“ überspringen und die Agenten-Einstellungen und Hooks des Projekts sofort laden.",
         "setting-global-off": "Das Ordnervertrauen ist in den Agenten-Einstellungen ausgeschaltet, daher fragen Agenten immer nach.",
         "keyword-trust": "vertrauen",
         "keyword-hooks": "Hooks"
@@ -24243,7 +24244,7 @@
         "account": "Von diesem Chat verwendetes Konto",
         "retry": "Erneut versuchen",
         "resetFailed": "Die Codex-Limits konnten nicht zurückgesetzt werden. Erneut versuchen.",
-        "confirmReset": "Dadurch wird ein Codex-Credit zum Zurücksetzen des Ratenlimits für {{account}} verbraucht und alle infrage kommenden Nutzungsfenster werden sofort zurückgesetzt.",
+        "confirmReset": "Für {{account}} wird ein Credit zum Zurücksetzen des Codex-Ratenlimits verbraucht. Das aktuelle Nutzungslimit wird sofort zurückgesetzt.",
         "sharedAccount": "Aktuell geteiltes Konto",
         "outcome": {
           "reset": "Die Codex-Limits wurden zurückgesetzt.",
@@ -25336,7 +25337,15 @@
           "lag": "Verzögerung",
           "underline": "Unterstreichung",
           "dim": "abgedunkelt",
-          "style": "Stil"
+          "style": "Stil",
+          "image": "Bild",
+          "images": "Bilder",
+          "inline": "eingebettet",
+          "picture": "Foto",
+          "drop": "ablegen",
+          "accessibility": "Barrierefreiheit",
+          "washedOut": "verblasst",
+          "fastScroll": "schnelles Scrollen"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code auf diesem Computer verwendet deine Terminalfarben und folgt Designänderungen live, auch außerhalb von Orca. Beim Ausschalten wird dein vorheriges Claude-Code-Design wiederhergestellt. Wählst du in Claude Code ein Design, endet die Synchronisierung.",
@@ -26808,6 +26817,8 @@
       "noUpstream": "Zuerst diesen Branch veröffentlichen und dann {{reviewLabel}} erstellen.",
       "needsPush": "Zuerst diesen Branch pushen und dann {{reviewLabel}} erstellen.",
       "needsSync": "Zuerst diesen Branch synchronisieren und dann {{reviewLabel}} erstellen.",
+      "needsForcePush": "Zuerst für den rebasten Branch Push erzwingen und dann {{reviewLabel}} erstellen.",
+      "needsPull": "Zuerst die neuesten Commits pullen und dann {{reviewLabel}} erstellen.",
       "refreshStatus": "Den Status der Quellcodeverwaltung aktualisieren und erneut versuchen.",
       "namedBaseNotOnRemote": "Der Basis-Branch „{{base}}“ wurde noch nicht zum Remote gepusht. Einen bereits gepushten Basis-Branch auswählen oder ihn zuerst pushen.",
       "baseNotOnRemote": "Der Basis-Branch wurde noch nicht zum Remote gepusht. Einen bereits gepushten Basis-Branch auswählen oder ihn zuerst pushen.",
@@ -29360,7 +29371,8 @@
       "setupFailed": "Einrichtung fehlgeschlagen",
       "provisioning": "Wird bereitgestellt",
       "suspended": "Angehalten",
-      "waking": "Wird aufgeweckt"
+      "waking": "Wird aufgeweckt",
+      "asleep": "Im Ruhezustand"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Ungültiger Kopplungscode. Eine URL im Format orca://pair?... oder reine Kopplungsdaten erwartet.",
@@ -30390,8 +30402,6 @@
     },
     "upcoming": {
       "empty": "Bitte {{name}} im Chat, etwas nach Zeitplan oder bei einem Ereignis auszuführen.",
-      "tidyNightAfter": "Jede Nacht ab {{from}} oder sobald dieser Computer wach ist",
-      "tidyWeekAfter": "Einmal pro Woche ab {{from}} oder sobald dieser Computer wach ist",
       "lookFirst": "Nach deinem ersten Chat · danach {{every}}",
       "tidyUp": "Gedächtnis aufräumen",
       "today": "Heute um {{time}}",
@@ -32150,7 +32160,8 @@
       "howToAsk": "So fragst du",
       "titleSeparator": " · ",
       "removeFrom": "Aus {{place}} entfernen…",
-      "actions": "Aktionen für {{name}}"
+      "actions": "Aktionen für {{name}}",
+      "reconnecting": "Verbindung wird wiederhergestellt…"
     },
     "webhooks": {
       "hookCount": "{{count}} Hooks",
@@ -33066,10 +33077,6 @@
         "twiceDaily": "Zweimal täglich",
         "mornings": "Morgens"
       },
-      "tidyUpShort": {
-        "night": "Jede Nacht",
-        "week": "Wöchentlich"
-      },
       "youAndOthers_one": "Du und {{count}} weitere Person",
       "youAndOthers_other": "Du und {{count}} weitere Personen",
       "shareAction": "Teilen",
@@ -33763,7 +33770,11 @@
         "connectBotTitle": "{{name}} mit {{service}} verbinden",
         "scanLead": "Mit der {{service}}-App scannen oder im Browser öffnen.",
         "waitingShort": "Warten auf Scan…",
-        "copyLink": "Link kopieren"
+        "copyLink": "Link kopieren",
+        "getNewCode": "Neuen Code anfordern",
+        "linkExpired": "Link abgelaufen.",
+        "waitingCountdown": "Warten auf Scan · läuft in {{time}} ab",
+        "updateCredentialsTitle": "{{service}}-Zugangsdaten aktualisieren"
       },
       "service": {
         "feishu": "Feishu",
@@ -33784,7 +33795,10 @@
         "connect": "Verbinden",
         "copyPairingCode": "Kopplungsnachricht kopieren",
         "appIdPlaceholder": "cli_…",
-        "pairingPrompt": "Sende diese Nachricht als Direktnachricht an {{name}} in {{service}}, damit Orca weiß, dass dir die App gehört."
+        "pairingPrompt": "Sende diese Nachricht als Direktnachricht an {{name}} in {{service}}, damit Orca weiß, dass dir die App gehört.",
+        "updateStorageNote": "Auf {{host}} gespeichert. Wird niemals an Orca Cloud gesendet.",
+        "saveAndReconnect": "Speichern & neu verbinden",
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong> und füge dann das neue <strong>App Secret</strong> unten ein. Um eine andere App zu verwenden, entferne diesen Connector und richte ihn erneut ein."
       },
       "manualFinish": {
         "title": "In {{service}} abschließen",
@@ -33809,7 +33823,9 @@
       "error": {
         "generic": "Verbindung zu {{service}} fehlgeschlagen. Versuche es erneut oder richte es manuell ein.",
         "invalidCredentials": "Diese Zugangsdaten wurden von {{service}} nicht akzeptiert. Prüfe App ID, App Secret und Region.",
-        "denied": "Anmeldung in {{service}} abgebrochen. Scanne erneut oder richte es manuell ein."
+        "denied": "Anmeldung in {{service}} abgebrochen. Scanne erneut oder richte es manuell ein.",
+        "qrDenied": "Anmeldung in {{service}} abgebrochen.",
+        "qrGeneric": "Verbindung zu {{service}} fehlgeschlagen."
       },
       "whoCanAsk": {
         "searchIn": "Personen in {{org}} suchen",
@@ -33838,7 +33854,10 @@
         "checkFailed": "Genehmigungsstatus für {{service}} konnte nicht geprüft werden.",
         "diagnosticsFailed": "{{service}}-Diagnosedaten konnten nicht exportiert werden.",
         "diagnosticsCopyFailed": "Diagnosedaten konnten nicht in die Zwischenablage kopiert werden",
-        "removeFailed": "{{service}} konnte nicht entfernt werden. Erneut versuchen."
+        "removeFailed": "{{service}} konnte nicht entfernt werden. Erneut versuchen.",
+        "updateCredentials": "Zugangsdaten aktualisieren",
+        "failedDetail": "{{service}} hat die gespeicherten Zugangsdaten abgelehnt. Die App wurde möglicherweise gelöscht oder ihr App Secret wurde geändert.",
+        "disconnectedRetrying": "Getrennt, neuer Versuch"
       }
     },
     "toolOauth": {
@@ -34188,6 +34207,13 @@
     "browseOnlineLabel": "Community-Übersetzungen auf orca.dev durchsuchen (öffnet sich im Browser)"
   },
   "agentCliUpdate": {
+    "offHelp": "Orca sucht nicht nach CLI-Updates",
+    "remind": "Update-Erinnerung",
+    "remindHelp": "An verfügbare Updates erinnern",
+    "auto": "Auto-Update",
+    "policy": "Dein Team verwaltet Updates",
+    "invite": "Agenten-CLIs automatisch aktualisieren?",
+    "keep": "Erinnerungen behalten",
     "updating": "Wird aktualisiert…",
     "tryAgain": "Erneut versuchen",
     "update": "Aktualisieren",
@@ -34538,7 +34564,12 @@
   "hosts": {
     "relayedWsl": {
       "label": "{{distro}} auf {{machine}}",
-      "needsUpdate": "Aktualisiere Orca auf {{distro}}, um dessen Projekte hier zu öffnen"
+      "needsUpdate": "Aktualisiere Orca auf {{distro}}, um dessen Projekte hier zu öffnen",
+      "asleep": "Im Ruhezustand auf {{machine}}",
+      "asleepShort": "Im Ruhezustand",
+      "wake": "Aufwecken",
+      "wakeFailed": "{{distro}} auf {{machine}} konnte nicht aufgeweckt werden. Prüfe es in Orca auf {{machine}}.",
+      "stopped": "Gestoppt. Starte es in Orca auf {{machine}}"
     }
   },
   "shell": {
@@ -34624,5 +34655,13 @@
       "updateFromHostComputer": "Aktualisiere diesen WSL-Host über Orca auf dem Computer, auf dem er läuft.",
       "machineCantReach": "{{machine}} kann diesen WSL-Host derzeit nicht erreichen. Falls er gestoppt ist, starte ihn in Orca auf {{machine}} und versuche es erneut."
     }
+  },
+  "installedBundleReplaced": {
+    "title": "Orca wurde auf der Festplatte aktualisiert",
+    "message": "Orca wurde auf diesem Computer aktualisiert, während es lief.",
+    "detailWithVersions": "Version {{installedVersion}} ist jetzt installiert, aber dieses Fenster führt noch {{runningVersion}} aus. Bis Orca neu gestartet wird, lassen sich manche Bereiche und Dateien möglicherweise nicht öffnen.",
+    "detail": "Die installierten Dateien stimmen nicht mehr mit dem Build überein, den dieses Fenster ausführt. Bis Orca neu gestartet wird, lassen sich manche Bereiche und Dateien möglicherweise nicht öffnen.",
+    "restart": "Orca neu starten",
+    "later": "Später"
   }
 }

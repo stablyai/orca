@@ -81,7 +81,9 @@ function checkChrome({ drawn, zoom }) {
       Math.abs(left - boundary - index * buttonWidth) < 0.1 &&
         Math.abs(width - buttonWidth) < 0.1 &&
         top === 0 &&
-        Math.abs(height - 36) < 1,
+        // The overlay stops above the header's 1px bottom line.
+        height <= 36 &&
+        height >= 35,
       `Incorrect caption bounds: ${labels[index]}`
     )
   }
@@ -107,7 +109,8 @@ function checkChrome({ drawn, zoom }) {
     }
   }
   if (overlay) {
-    const surface = getComputedStyle(bar).backgroundColor
+    // The title bar is transparent over the shell frame.
+    const surface = getComputedStyle(bar.closest('[data-shell-card]')).backgroundColor
     const color = getComputedStyle(overlay).backgroundColor
     check(color === surface, `Caption background ${color} differs from title bar ${surface}`)
   }

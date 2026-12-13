@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createStore } from 'zustand/vanilla'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { toRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
@@ -169,27 +170,43 @@ describe('a WSL host’s kept bots across restarts', () => {
     vi.unstubAllGlobals()
   })
 
+  function startListing(
+    webClient: boolean,
+    runtimeEnvironments: AppState['runtimeEnvironments'] = [machine]
+  ) {
+    const store = createStore<BotHostListingInput>(() => ({
+      runtimeEnvironments,
+      runtimeEnvironmentCatalogHydrated: false,
+      folderWorkspaces: [],
+      runtimeStatusByEnvironmentId: new Map()
+    }))
+    stops.push(installBotHostListing(store, webClient))
+    return store
+  }
+
   const install = async (runtimeEnvironments: AppState['runtimeEnvironments']) => {
     stops.push(installSharedBotHostCatalog())
     await vi.waitFor(() => expect(sharedBotHostsHydrated()).toBe(true))
-    stops.push(
-      installBotHostListing(
-        {
-          getState: () => ({
-            runtimeEnvironments,
-            runtimeEnvironmentCatalogHydrated: true,
-            folderWorkspaces: [],
-            runtimeStatusByEnvironmentId: new Map()
-          }),
-          subscribe: () => () => {}
-        },
-        false
-      )
-    )
+    startListing(false, runtimeEnvironments).setState({ runtimeEnvironmentCatalogHydrated: true })
   }
 
-  it('keeps them and lists the host offline while its machine stays paired and away', async () => {
-    await install([machine])
+  it('skips storage enumeration on paired web across runtime status updates', () => {
+    const key = vi.spyOn(localStorage, 'key')
+    const store = startListing(true)
+    store.setState({ runtimeEnvironmentCatalogHydrated: true })
+    store.setState({ runtimeStatusByEnvironmentId: statuses(null) })
+    store.setState({ runtimeStatusByEnvironmentId: statuses(null, false) })
+    expect(key).not.toHaveBeenCalled()
+  })
+
+  it('waits for both catalogs before restoring a paired machine’s offline host', async () => {
+    const key = vi.spyOn(localStorage, 'key')
+    stops.push(installSharedBotHostCatalog())
+    const store = startListing(false)
+    await vi.waitFor(() => expect(sharedBotHostsHydrated()).toBe(true))
+    expect(key).not.toHaveBeenCalled()
+    store.setState({ runtimeEnvironmentCatalogHydrated: true })
+    expect(key).toHaveBeenCalled()
     expect(saved.has(KEY)).toBe(true)
     expect(readBotHostState(HOST)).toBe('offline')
   })

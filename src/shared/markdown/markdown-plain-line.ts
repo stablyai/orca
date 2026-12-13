@@ -18,8 +18,69 @@ const SINGLE_UNDERSCORE_EMPHASIS =
 const DOUBLE_UNDERSCORE_EMPHASIS =
   /(?<![\p{L}\p{N}_])__(?=\S)((?:(?!__).)+?)(?<=\S)__(?!_*[\p{L}\p{N}])/gu
 
-function plainEmphasis(line: string): string {
-  return line
+const WHITESPACE = /\s/
+
+// A link's destination may hold escapes, a quoted title and one level of balanced parentheses, as wiki
+// links do. An unbalanced one, or one starting inside an earlier scan, ends at its first `)`.
+function plainLinks(line: string): string {
+  let plain = ''
+  let copied = 0
+  let from = 0
+  let scanned = 0
+  while (true) {
+    const open = line.indexOf('[', from)
+    const labelEnd = open === -1 ? -1 : line.indexOf(']', open + 1)
+    if (labelEnd === -1) {
+      return plain + line.slice(copied)
+    }
+    from = labelEnd + 1
+    if (line[from] !== '(') {
+      continue
+    }
+    let close = -1
+    if (from >= scanned) {
+      let depth = 0
+      let quote = ''
+      let i = from + 1
+      for (; i < line.length; i++) {
+        const ch = line[i]
+        if (ch === '\\') {
+          i++
+        } else if (quote) {
+          if (ch === quote) {
+            quote = ''
+          }
+        } else if (ch === '(') {
+          if (depth !== 0) {
+            break
+          }
+          depth = 1
+        } else if (ch === ')') {
+          if (depth === 0) {
+            close = i
+            break
+          }
+          depth = 0
+        } else if ((ch === '"' || ch === "'") && depth === 0 && WHITESPACE.test(line[i - 1])) {
+          quote = ch
+        }
+      }
+      scanned = i
+    }
+    if (close === -1) {
+      close = line.indexOf(')', from + 1)
+    }
+    if (close === -1) {
+      return plain + line.slice(copied)
+    }
+    plain += line.slice(copied, line[open - 1] === '!' ? open - 1 : open)
+    plain += line.slice(open + 1, labelEnd)
+    copied = from = close + 1
+  }
+}
+
+function plainInline(line: string): string {
+  return plainLinks(line)
     .replace(/\*\*(.+?)\*\*/g, '$1')
     .replace(DOUBLE_UNDERSCORE_EMPHASIS, '$1')
     .replace(SINGLE_UNDERSCORE_EMPHASIS, '$1')
@@ -29,10 +90,10 @@ function plainEmphasis(line: string): string {
 /** One line of Markdown as plain words: no `**`, `#`, list marks, code ticks or link syntax. Code
  *  spans keep their contents as written. */
 export function markdownPlainLine(line: string): string {
-  return plainLine(line, plainEmphasis)
+  return plainLine(line, plainInline)
 }
 
-function plainLine(line: string, emphasis: (line: string) => string): string {
+function plainLine(line: string, inline: (line: string) => string): string {
   const spans: string[] = []
   // The delimiters are dropped from the input first, so only real code spans become placeholders.
   const unmarked = line
@@ -40,26 +101,25 @@ function plainLine(line: string, emphasis: (line: string) => string): string {
     .replace(/`([^`]*)`/g, (_, code: string) => `${OPEN}${spans.push(code) - 1}${CLOSE}`)
     .trim()
     .replace(/^(#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$)/, '')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-  return emphasis(unmarked)
+  return inline(unmarked)
     .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
     .trim()
 }
 
 /** The first line of `text` with words, as plain words, or ''. `lineLimit` bounds the Markdown pass on one
- *  huge line; `skipLine` passes over lines that hold only structure; `emphasis` replaces the `**`, `__`,
+ *  huge line; `skipLine` passes over lines that hold only structure; `inline` replaces the link, `**`, `__`,
  *  single `*` and `_` pass. */
 export function firstMarkdownPlainLine(
   text: string,
   {
     lineLimit,
     skipLine,
-    emphasis = plainEmphasis
-  }: { lineLimit?: number; skipLine?: RegExp; emphasis?: (line: string) => string } = {}
+    inline = plainInline
+  }: { lineLimit?: number; skipLine?: RegExp; inline?: (line: string) => string } = {}
 ): string {
   // plainLine trims a CRLF's '\r'.
   for (const line of text.split('\n')) {
-    const plain = skipLine?.test(line) ? '' : plainLine(line.slice(0, lineLimit), emphasis)
+    const plain = skipLine?.test(line) ? '' : plainLine(line.slice(0, lineLimit), inline)
     if (plain) {
       return plain
     }

@@ -104,8 +104,10 @@ describe('AgentAwakeService', () => {
     })
     expect(service.getMaintenanceActiveWorktreeIds()).toEqual(['repo-a::/repos/a'])
 
-    // After 10m with no fresh hook activity, the pane becomes pseudo-inactive for maintenance while keep-awake stays active.
-    vi.advanceTimersByTime(AGENT_MAINTENANCE_ACTIVE_AFTER_MS + 1)
+    // Still active at 59m; after 60m with no fresh hook activity, the pane becomes pseudo-inactive for maintenance while keep-awake stays active.
+    vi.advanceTimersByTime(AGENT_MAINTENANCE_ACTIVE_AFTER_MS - 60_000)
+    expect(service.getMaintenanceActiveWorktreeIds()).toEqual(['repo-a::/repos/a'])
+    vi.advanceTimersByTime(60_001)
     expect(service.getMaintenanceActiveWorktreeIds()).toEqual([])
     expect(service.getStatus()).toEqual({ mode: 'auto', active: true })
     service.dispose()

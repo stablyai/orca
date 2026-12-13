@@ -163,6 +163,47 @@ describe('a relayed WSL host’s list changing while the window stays open', () 
     expect(botsHost().detail).toContain('asleep on Desk PC')
   })
 
+  it('updates only the sender while a full list waits for a slow peer', async () => {
+    const peers = ['B', 'C'].map((pairedEnvironmentId) => ({
+      pairedEnvironmentId,
+      hosts: [
+        {
+          ...ready,
+          pairedEnvironmentId,
+          environmentId: toRelayedWslHostEnvironmentId({
+            pairedEnvironmentId,
+            hostEnvironmentId: 'wsl:bots1'
+          })
+        }
+      ]
+    }))
+    const original = [{ pairedEnvironmentId: MACHINE, hosts: machineListing }, ...peers]
+    const slow = Promise.withResolvers<typeof original>()
+    const list = vi
+      .fn(async (id?: string) =>
+        id === MACHINE ? [{ pairedEnvironmentId: MACHINE, hosts: [ready] }] : slow.promise
+      )
+      .mockResolvedValueOnce(original)
+    const call = vi.fn(async () => ({ ok: false }))
+    vi.stubGlobal('window', { api: { runtimeEnvironments: { listRelayedWslHosts: list, call } } })
+    await refreshRelayedWslHosts()
+    const full = refreshRelayedWslHosts()
+    list.mockClear()
+    call.mockClear()
+    emitRuntimeClientWindowEvent(MACHINE, { type: 'relayHostsChanged' })
+    const expected = [ready, ...peers.flatMap((peer) => peer.hosts)]
+    try {
+      await vi.waitFor(() => expect(readRelayedWslHosts()).toEqual(expected))
+      expect(list.mock.calls).toEqual([[MACHINE]])
+      expect(call.mock.calls).toEqual([[expect.objectContaining({ selector: RELAYED })]])
+    } finally {
+      list.mockResolvedValue([])
+      slow.resolve(original)
+      await full
+    }
+    expect(readRelayedWslHosts()).toEqual(expected)
+  })
+
   it('re-reads only for a machine the user paired, never a relayed or managed host', async () => {
     // Nothing still out from the launch read can answer after the check below.
     await refreshRelayedWslHosts()

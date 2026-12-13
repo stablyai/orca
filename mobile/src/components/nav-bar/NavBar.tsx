@@ -40,9 +40,6 @@ type NavBarProps = {
   style?: StyleProp<ViewStyle>
   /** On a grouped page (grey under white groups): the bar takes the page's grey, and its buttons a fill that reads on it. */
   grouped?: boolean
-  /** From useCollapsingTitle: the title waits until the list's PageTitle has scrolled under the bar. */
-  titleOpacity?: Animated.AnimatedInterpolation<number>
-  dividerOpacity?: Animated.AnimatedInterpolation<number>
   /** From useRefreshHint: shown data is refreshing in the background. */
   refreshing?: boolean
 }
@@ -59,25 +56,16 @@ export function NavBar({
   accessory,
   style,
   grouped = false,
-  titleOpacity,
-  dividerOpacity,
   refreshing = false
 }: NavBarProps) {
   const styles = useThemedStyles(stylesSheet)
   const onSheet = useContext(NavBarButtonOnSheetContext)
   return (
     <NavBarButtonOnSheetContext value={grouped || onSheet}>
-      <View
-        style={[
-          styles.chrome,
-          grouped && styles.chromeGrouped,
-          dividerOpacity && styles.chromeWithoutDivider,
-          style
-        ]}
-      >
+      <View style={[styles.chrome, grouped && styles.chromeGrouped, style]}>
         <View style={styles.bar}>
           <View style={[styles.side, styles.leading]}>{leading}</View>
-          <Animated.View style={[styles.center, titleOpacity && { opacity: titleOpacity }]}>
+          <View style={styles.center}>
             {center ?? (
               <>
                 {title !== undefined && titleLeading ? (
@@ -109,17 +97,11 @@ export function NavBar({
                 ) : null}
               </>
             )}
-          </Animated.View>
+          </View>
           <View style={[styles.side, styles.trailing]}>{trailing}</View>
         </View>
         {accessory !== undefined && accessory !== null ? (
           <View style={styles.accessory}>{accessory}</View>
-        ) : null}
-        {dividerOpacity ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.divider, { opacity: dividerOpacity }]}
-          />
         ) : null}
         {refreshing ? <NavBarRefreshLine /> : null}
       </View>
@@ -242,17 +224,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   chromeGrouped: {
     backgroundColor: colors.groupedPage
-  },
-  chromeWithoutDivider: {
-    borderBottomColor: 'transparent'
-  },
-  divider: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: -StyleSheet.hairlineWidth,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle
   },
   refreshTrack: {
     position: 'absolute',

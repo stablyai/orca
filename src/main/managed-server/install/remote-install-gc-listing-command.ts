@@ -16,11 +16,15 @@ export function listRemoteInstallBaseDirsCommand(
 ): string {
   const namePattern = remoteInstallListingRegexSource(model)
   if (!isWindowsRemoteHost(host)) {
-    const statusPrefix = '__ORCA_RELAY_GC_FIND_STATUS__'
+    // No awk: minimal distros ship none (#65477). A failed find lists nothing, so GC keeps everything.
     return [
       `base=${quotePosixShell(baseDir)}; [ -d "$base" ] || exit 0;`,
-      `{ find "$base" -mindepth 1 -maxdepth 1 -type d -name '${model.dirPrefix}-*' -print; status=$?; printf '\n${statusPrefix}%s\n' "$status"; } |`,
-      String.raw`awk 'BEGIN { count=0; status=-1 } /^${statusPrefix}[0-9]+$/ { status=substr($0, ${statusPrefix.length + 1}); next } { name=$0; sub(/^.*\//, "", name); if (name ~ /${namePattern}/ && count < ${MAX_REMOTE_INSTALL_GC_LISTING_ENTRIES}) { entries[count++]=name } } END { if (status != 0) exit 1; for (i=0; i<count; i++) print entries[i] }'`
+      `found=$(find "$base" -mindepth 1 -maxdepth 1 -type d -name '${model.dirPrefix}-*' -print) || exit 1;`,
+      `names=$(printf '%s\\n' "$found" | while IFS= read -r name; do [ -z "$name" ] || printf '%s\\n' "\${name##*/}"; done |`,
+      `LC_ALL=C grep -E -- '${namePattern}'); [ "$?" -le 1 ] || exit 1;`,
+      `count=0; printf '%s\\n' "$names" | while IFS= read -r name; do`,
+      `[ -n "$name" ] || continue; [ "$count" -lt ${MAX_REMOTE_INSTALL_GC_LISTING_ENTRIES} ] || break;`,
+      `printf '%s\\n' "$name"; count=$((count + 1)); done`
     ].join(' ')
   }
   return powerShellCommand(
