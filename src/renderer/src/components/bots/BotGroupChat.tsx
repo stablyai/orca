@@ -171,7 +171,6 @@ export function BotGroupChat({
     [messages]
   )
   const ownerRowList = useMemo(() => [...ownerRows.values()], [ownerRows])
-  useBotGroupTranscriptRows(rows, 'room', ownerRowList)
   const follow = useBotTranscriptFollow({
     messageCopyText: rows.messageCopyText,
     itemCount: messages.reduce(
@@ -203,6 +202,7 @@ export function BotGroupChat({
     },
     sessionHistory: 'workspace'
   })
+  useBotGroupTranscriptRows(rows, 'room', ownerRowList, surface.rootRef)
   const { onLinkClick } = surface
   const roomLinks = useMemo<BotGroupRoomLinks>(
     () => ({ onLinkClick, request: surface.requestLinkActions, rootRef: surface.rootRef }),

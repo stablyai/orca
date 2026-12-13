@@ -174,7 +174,6 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       ),
     [projected.conversation, turn.operationId, turn.answer, turn.reply]
   )
-  useBotGroupTranscriptRows(roomRows, turn.operationId, quiet ? noItems : messages)
   // Each room turn opens its subagents in place, as a chat pane does, keyed to this turn.
   const subagentKey = `bot-group-turn:${turn.operationId}`
   const openId = useNativeChatOpenSubagent(subagentKey)?.agentId ?? null
@@ -199,6 +198,12 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   })
   const subagentOpen = scope.agentId !== null
   const scopeMessages = scope.messages
+  useBotGroupTranscriptRows(
+    roomRows,
+    turn.operationId,
+    quiet ? noItems : scopeMessages,
+    roomLinks.rootRef
+  )
   const subagentHeads = scope.heads
   const expandedKeys = useMemo(
     () => (expanded ? new Set([turn.operationId]) : new Set<string>()),
