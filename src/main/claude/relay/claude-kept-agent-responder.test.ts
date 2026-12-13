@@ -3,6 +3,7 @@ import { PassThrough } from 'node:stream'
 import type { HookCallback, Options } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
 import { ClaudeKeptAgentResponder, claudeHookCallbacksById } from './claude-kept-agent-responder'
+import { CLAUDE_AGENT_ENDED_ABORT } from '../claude-agent-ended-abort'
 
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 
@@ -125,5 +126,32 @@ describe('ClaudeKeptAgentResponder', () => {
       }
     ])
     expect(responder.observe({ type: 'assistant' })).toBe(false)
+  })
+
+  it('tells a request the agent ended apart from one Claude withdrew', () => {
+    const signals: AbortSignal[] = []
+    const responder = new ClaudeKeptAgentResponder(
+      {
+        canUseTool: (_tool, _input, { signal }) => {
+          signals.push(signal)
+          return new Promise(() => {})
+        }
+      },
+      undefined,
+      () => {}
+    )
+    const ask = (id: string) => ({
+      type: 'control_request',
+      request_id: id,
+      request: { subtype: 'can_use_tool', tool_name: 'Bash', input: {}, tool_use_id: `tu-${id}` }
+    })
+    responder.observe(ask('withdrawn'))
+    responder.observe(ask('ended'))
+    responder.observe({ type: 'control_cancel_request', request_id: 'withdrawn' })
+    responder.dispose()
+    expect(signals.map((signal) => signal.reason === CLAUDE_AGENT_ENDED_ABORT)).toEqual([
+      false,
+      true
+    ])
   })
 })

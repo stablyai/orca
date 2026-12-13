@@ -50,6 +50,7 @@ export async function localBranchHasNoUnmergedChanges(args: {
       return gitExecFileAsync(argv, {
         ...execOptionsForCwd,
         ...(execOptions?.stdin !== undefined ? { stdin: execOptions.stdin } : {}),
+        ...(execOptions?.encoding ? { encoding: execOptions.encoding } : {}),
         ...(env ? { env } : {}),
         ...(observeQuarantinedTermination
           ? {

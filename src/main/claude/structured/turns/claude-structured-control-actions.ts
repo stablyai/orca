@@ -21,6 +21,22 @@ export function supportsClaudeQueuedInterruptCancellation(session: ClaudeSession
 
 export type ClaudeTurnCancellationGuard = () => boolean | Promise<boolean>
 
+/** A card Claude drops after Orca's interrupt records that its turn ended, unless Claude refused. */
+async function interruptMarkingOpenCards<T>(
+  session: ClaudeSession,
+  interrupt: () => Promise<T>
+): Promise<T> {
+  const unmark = session.translator?.journalPrompts.markTurnStopped()
+  try {
+    return await interrupt()
+  } catch (error) {
+    if (error instanceof ClaudeControlRequestError) {
+      unmark?.()
+    }
+    throw error
+  }
+}
+
 /** Turn-only interrupt via the Agent SDK query's own interrupt(), keeping queued sends and the process. */
 export async function interruptClaudeTurnOnly(
   request: { sessionId: string; turnId: string; fence: number },
@@ -37,7 +53,9 @@ export async function interruptClaudeTurnOnly(
   }
   const boundedTimeoutMs = Math.min(timeoutMs ?? CLAUDE_STOP_GRACE_MS, CLAUDE_STOP_GRACE_MS)
   try {
-    await session.connection.interrupt({ timeoutMs: boundedTimeoutMs })
+    await interruptMarkingOpenCards(session, () =>
+      session.connection.interrupt({ timeoutMs: boundedTimeoutMs })
+    )
     return { cancelled: true, turnId: request.turnId }
   } catch (error) {
     if (error instanceof ClaudeControlRequestError) {
@@ -67,10 +85,12 @@ export async function cancelClaudeTurn(
   }
   const cancelQueued = supportsClaudeQueuedInterruptCancellation(session)
   try {
-    const receipt = await session.connection.interrupt({
-      ...(cancelQueued ? { cancelQueued: true } : {}),
-      timeoutMs: interruptTimeout
-    })
+    const receipt = await interruptMarkingOpenCards(session, () =>
+      session.connection.interrupt({
+        ...(cancelQueued ? { cancelQueued: true } : {}),
+        timeoutMs: interruptTimeout
+      })
+    )
     if (cancelQueued) {
       settleCancelledClaudeDispatchWaiters(session, receipt?.cancelled ?? [], onDispatchSettledLate)
     } else {

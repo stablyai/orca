@@ -51,6 +51,8 @@ import {
   ORCAD_PARCEL_WATCHER_NATIVE,
   ORCAD_PROVIDER_EXEC_FILENAME,
   ORCAD_PROVIDER_EXEC_SLOT_FILE,
+  ORCAD_TERMINAL_HOST_FILENAME,
+  ORCAD_TERMINAL_HOST_SLOT_FILE,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME,
   orcadNodePtySlotFiles,
@@ -61,7 +63,11 @@ import {
   NODE_RUNTIME_ASSETS,
   NODE_RUNTIME_PIN
 } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
-import { findSlotProblems, readManifest } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
+import {
+  findSlotProblems,
+  readManifest,
+  slotNeedsTerminalHost
+} from '../prebuilds/orcad-prebuild-slot-contents.mjs'
 import {
   agentBrowserDependencyBinaryPath,
   orcadAgentBrowserNativeName
@@ -151,9 +157,11 @@ function stagePrebuildSlot(target) {
   const slotFiles = Object.keys(readManifest(PREBUILDS_DIR).slots[target].files).sort()
   const expected = orcadNodePtySlotFiles(target).sort()
   const providerExec = targetIsWindows ? [] : [ORCAD_PROVIDER_EXEC_SLOT_FILE]
-  if (slotFiles.join('\0') !== [...expected, ...providerExec].sort().join('\0')) {
+  const terminalHost = slotNeedsTerminalHost(target) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : []
+  const expectedAll = [...expected, ...providerExec, ...terminalHost].sort()
+  if (slotFiles.join('\0') !== expectedAll.join('\0')) {
     throw new Error(
-      `[build-orcad] ${target} prebuild ships ${slotFiles.join(', ')}; orcad-artifacts.ts expects ${[...expected, ...providerExec].join(', ')}`
+      `[build-orcad] ${target} prebuild ships ${slotFiles.join(', ')}; orcad-artifacts.ts expects ${expectedAll.join(', ')}`
     )
   }
   const sourceDir = dirname(createRequire(import.meta.url).resolve('node-pty/package.json'))
@@ -173,6 +181,12 @@ function stagePrebuildSlot(target) {
   // Beside the server entry: the server execs every POSIX provider CLI through it.
   for (const file of providerExec) {
     const destination = join(OUT_DIR, ...ORCAD_PROVIDER_EXEC_FILENAME.split('/'))
+    mkdirSync(dirname(destination), { recursive: true })
+    copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
+    chmodSync(destination, 0o755)
+  }
+  for (const file of terminalHost) {
+    const destination = join(OUT_DIR, ...ORCAD_TERMINAL_HOST_FILENAME.split('/'))
     mkdirSync(dirname(destination), { recursive: true })
     copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
     chmodSync(destination, 0o755)

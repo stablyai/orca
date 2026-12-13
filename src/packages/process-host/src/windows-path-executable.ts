@@ -1,6 +1,6 @@
 import { lstatSync, statSync } from 'node:fs'
 import { win32 } from 'node:path'
-import { windowsSystem32Binary } from './windows-system-binary'
+import { windowsSystem32Binary, windowsSystemRoot } from './windows-system-binary'
 
 // Match libuv uv__search_path: only native .com/.exe binaries (never .bat/.cmd, which Node rejects without a shell).
 const LIBUV_WINDOWS_EXTENSIONS = ['.com', '.exe'] as const
@@ -119,8 +119,7 @@ export function resolveWindowsPathExecutableIfPresent(
   const fallbackPathKey = pathKey ? undefined : firstEnvKey(process.env, 'PATH')
   const pathValue =
     (pathKey ? env[pathKey] : fallbackPathKey ? process.env[fallbackPathKey] : undefined) ?? ''
-  const systemRootKey = firstEnvKey(env, 'SystemRoot') ?? firstEnvKey(env, 'windir')
-  const systemRootValue = (systemRootKey ? env[systemRootKey] : undefined) ?? ''
+  const systemRootValue = windowsSystemRoot(env)
 
   const useCache = options?.cache ?? isFile === defaultIsFile
   const now = useCache ? (options?.now ? options.now() : Date.now()) : 0

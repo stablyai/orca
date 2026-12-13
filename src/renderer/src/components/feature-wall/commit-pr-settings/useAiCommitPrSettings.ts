@@ -27,6 +27,7 @@ import {
   resolveCommitMessageSelectedThinking,
   seedCommitMessageAiEnablePatch
 } from './commit-message-settings-selection'
+import { appStoreActions } from '@/store/actions'
 
 export type AiCommitPrSettingsViewModel = {
   config: CommitMessageAiSettings
@@ -49,7 +50,7 @@ const EMPTY_SOURCE_CONTROL_AI = getDefaultSourceControlAiSettings()
 
 export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
   const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const [selectPortalRoot, setSelectPortalRoot] = useState<HTMLElement | null>(null)
   const setSelectPortalHost = useCallback((node: HTMLDivElement | null) => {
     setSelectPortalRoot(

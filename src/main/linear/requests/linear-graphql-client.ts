@@ -1,6 +1,8 @@
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import {
   AuthenticationLinearError,
   LinearError,
+  ResponseUnreadableLinearError,
   isAuthFailurePayload,
   isRecord,
   normalizeGraphQLErrors,
@@ -106,7 +108,7 @@ export class LinearGraphQLClient {
     }
     let response: Response
     try {
-      response = await fetch(this.apiUrl, {
+      response = await mainSessionFetch(this.apiUrl, {
         ...this.requestInit,
         method: this.requestInit.method ?? 'POST',
         headers: mergedHeaders,
@@ -125,7 +127,7 @@ export class LinearGraphQLClient {
     } catch (parseError) {
       if (response.ok) {
         const message = parseError instanceof Error ? parseError.message : String(parseError)
-        throw new LinearError(`Linear API response parse failed: ${message}`, {
+        throw new ResponseUnreadableLinearError(`Linear API response parse failed: ${message}`, {
           status: response.status,
           cause: parseError
         })

@@ -34,8 +34,12 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
   /** The first grid of a terminal this process starts in `pane`, from what its windows last measured. */
   protected firstPaneSize(pane: FirstSizePane): FirstSize {
     return firstSizeFor(this.getWorkspaceSessionForWorktree(pane.workspaceId), pane, {
-      byGroupId: this.terminalGroupGridSizes,
-      singleGroup: this.singleGroupWorkspaceGridSize
+      byGroupId: this.windowPublishers.grids.byGroupId ?? this.terminalGroupGridSizes,
+      singleGroup:
+        this.windowPublishers.grids.singleGroupFor(
+          this.windowPublishers.views.windowIdFor(pane.workspaceId),
+          this.authoritativeWindowId
+        ) ?? this.singleGroupWorkspaceGridSize
     })
   }
 }

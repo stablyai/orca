@@ -32,6 +32,7 @@ import {
 } from '../FeatureWallSetupWorkflowActions'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import type { OnboardingFeatureSetupRuntimeContext } from '../../../onboarding/onboarding-feature-setup-runtime'
+import { appStoreActions } from '@/store/actions'
 
 export function BrowserAction(props: { done: boolean }): React.JSX.Element {
   const t = useTranslate()
@@ -41,11 +42,9 @@ export function BrowserAction(props: { done: boolean }): React.JSX.Element {
       getClientCreationActionPolicy(state, targetWorktree?.id ?? null, statuses)['managed-browser']
         .state === 'enabled'
   )
-  const openModal = useAppStore((s) => s.openModal)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const openNewBrowserTabInActiveWorkspace = useAppStore(
-    (s) => s.openNewBrowserTabInActiveWorkspace
-  )
+  const openModal = appStoreActions.openModal
+  const closeModal = appStoreActions.closeModal
+  const openNewBrowserTabInActiveWorkspace = appStoreActions.openNewBrowserTabInActiveWorkspace
 
   const handleTryIt = useCallback(() => {
     if (!targetWorktree) {
@@ -111,7 +110,7 @@ function BrowserSkillInstallForRuntime({
   activeRuntime: ReturnType<typeof useOnboardingSkillRuntime>
 }): React.JSX.Element {
   const t = useTranslate()
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [busy, setBusy] = useState(false)
   const [wslSetup, setWslSetup] = useState<{
     command: string
