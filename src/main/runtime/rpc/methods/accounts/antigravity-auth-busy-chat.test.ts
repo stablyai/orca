@@ -53,6 +53,7 @@ vi.mock('../../../../antigravity/antigravity-chat-api-key', () => ({
 }))
 
 const { ANTIGRAVITY_ACCOUNT_METHODS } = await import('./antigravity-accounts')
+const { restartIdleAgyChats } = await import('./antigravity-chat-backend')
 
 const erasedMethods = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS)
 const findMethod = (name: string) => {
@@ -509,5 +510,82 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
       expect(await chat.turns()).toHaveLength(2)
     })
     expect(chat.agents).toHaveLength(1)
+  })
+
+  it('does not relaunch a Google-account chat when the Google-account switch is stuck, while keyless chats still relaunch', async () => {
+    const googleChat = await openAntigravityRpcHarness({
+      auth: { method: 'oauth-personal' },
+      selectedAccountId: 'sample-account-a'
+    })
+
+    expect(await googleChat.sendMessage('Google task 1.')).toMatchObject({ ok: true })
+    const firstGooglePrompt = await googleChat.waitForPrompt(0)
+    await eventually(async () => {
+      expect(await googleChat.turns()).toMatchObject([{ state: 'running' }])
+    })
+    expect(googleChat.rig.host.reads.childAccountKey(HOST_TEST_SESSION)).toBe('sample-account-a')
+
+    // Switch to account B while busy, then mark the switch stuck so target() returns null.
+    AGY_HOST_SELECTION.note({
+      selectedAccountId: 'sample-account-b',
+      accounts: [
+        { id: 'sample-account-a', email: 'alpha@example.invalid' },
+        { id: 'sample-account-b', email: 'beta@example.invalid' }
+      ]
+    })
+    restartIdleAgyChats({ runtime: 'host' })
+    AGY_HOST_SELECTION.prepared({
+      key: 'sample-account-a',
+      target: 'sample-account-b',
+      failure: 'sample keychain locked'
+    })
+    expect(AGY_HOST_SELECTION.target()).toBeNull()
+
+    googleChat.agents[0]!.reply(firstGooglePrompt, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await googleChat.turns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
+    })
+
+    // Next send must keep the working child instead of relaunching into a stuck switch.
+    expect(await googleChat.sendMessage('Google task 2.')).toMatchObject({ ok: true })
+    const secondGooglePrompt = await googleChat.waitForPrompt(0, 1)
+    expect(googleChat.children[0]?.closed).toBe(false)
+    expect(googleChat.agents).toHaveLength(1)
+    googleChat.agents[0]!.reply(secondGooglePrompt, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await googleChat.turns()).toHaveLength(2)
+    })
+
+    // Keyless API-key chats still relaunch on key save even while target() is null.
+    const keyChat = await openAntigravityRpcHarness({
+      auth: { method: 'gemini-api-key' },
+      apiKey: 'sample-key-stuck-1',
+      selectedAccountId: 'sample-account-b'
+    })
+    AGY_HOST_SELECTION.prepared({
+      key: 'sample-account-a',
+      target: 'sample-account-b',
+      failure: 'sample keychain locked'
+    })
+    expect(AGY_HOST_SELECTION.target()).toBeNull()
+
+    expect(await keyChat.sendMessage('Key task 1.')).toMatchObject({ ok: true })
+    const firstKeyPrompt = await keyChat.waitForPrompt(0)
+    await eventually(async () => {
+      expect(await keyChat.turns()).toMatchObject([{ state: 'running' }])
+    })
+    await saveApiKeyMethod.handler({ apiKey: 'sample-key-stuck-2' }, keyChat.rpcContext)
+    keyChat.agents[0]!.reply(firstKeyPrompt, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await keyChat.turns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
+    })
+
+    expect(await keyChat.sendMessage('Key task 2.')).toMatchObject({ ok: true })
+    const secondKeyPrompt = await keyChat.waitForPrompt(1)
+    expect(keyChat.spawnedEnvs[1]?.GEMINI_API_KEY).toBe('sample-key-stuck-2')
+    keyChat.agents[1]!.reply(secondKeyPrompt, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await keyChat.turns()).toHaveLength(2)
+    })
   })
 })

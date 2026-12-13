@@ -71,7 +71,8 @@ function picksNewLaunchModel(
 export async function launchedUnderOtherAccount(
   child: OutgrownChildReading['child'],
   current: (() => Promise<AgentSessionAccountHome | null>) | undefined,
-  currentKey: (() => string | null) | undefined
+  currentKey: (() => string | null) | undefined,
+  authRetired?: () => boolean
 ): Promise<boolean> {
   if (!child || child.phase === 'starting' || child.close) {
     return false
@@ -82,10 +83,10 @@ export async function launchedUnderOtherAccount(
       return true
     }
   }
-  const key = currentKey?.() ?? null
   if (child.accountKey === undefined) {
-    return key !== null && key.endsWith('\0retired')
+    return authRetired?.() === true
   }
+  const key = currentKey?.() ?? null
   return key !== null && key !== child.accountKey
 }
 
@@ -112,6 +113,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchPermission?: () => Promise<AgentChatPermissionChoice | null>
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
+    launchAuthRetired?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
     next?: AgentJournalSubmission
@@ -136,7 +138,14 @@ export async function retireOutgrownStructuredAgentSessionChild(
   const { accountSwitch } = deps
   if (accountSwitch) {
     // The account first: its lookup can wait on files while the provider opens work.
-    if (!(await launchedUnderOtherAccount(child, deps.launchAccountHome, deps.launchAccountKey))) {
+    if (
+      !(await launchedUnderOtherAccount(
+        child,
+        deps.launchAccountHome,
+        deps.launchAccountKey,
+        deps.launchAuthRetired
+      ))
+    ) {
       return
     }
     const unchanged = unchangedStructuredAgentSessionChild(session, child)
@@ -179,7 +188,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
               : (await launchedUnderOtherAccount(
                     session.child,
                     deps.launchAccountHome,
-                    deps.launchAccountKey
+                    deps.launchAccountKey,
+                    deps.launchAuthRetired
                   ))
                 ? 'account'
                 : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
