@@ -224,7 +224,8 @@ export const REPO_OPTIONS = ListRepoOptionsResponse.parse({
           name: 'payments-staging',
           activeBuildId: 'bld_2',
           machineSize: 'standard',
-          hasSecrets: true
+          hasSecrets: true,
+          secretNames: ['NPM_TOKEN']
         }
       ]
     },
