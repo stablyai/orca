@@ -6,6 +6,7 @@ import {
   rpcSuccess
 } from '../../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { markRpcDeliveryUnknown } from '../../../../transport/rpc/rpc-delivery-ambiguity'
+import type * as ClipboardImage from '../../../../files/attachments/mobile-clipboard-image'
 import { saveMobileClipboardImageAsTempFile } from '../../../../files/attachments/mobile-clipboard-image'
 import { publishPageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
 import {
@@ -35,10 +36,13 @@ vi.mock('../../../../files/attachments/mobile-agent-image-fit', async (original)
   ...(await original()),
   fitMobileAgentImages: fit
 }))
-vi.mock('../../../../files/attachments/mobile-clipboard-image', async (original) => ({
-  ...(await original()),
-  saveMobileClipboardImageAsTempFile: vi.fn()
-}))
+vi.mock('../../../../files/attachments/mobile-clipboard-image', async (original) => {
+  const actual = await original<typeof ClipboardImage>()
+  return {
+    ...actual,
+    saveMobileClipboardImageAsTempFile: vi.fn(actual.saveMobileClipboardImageAsTempFile)
+  }
+})
 vi.mock('../../../../i18n/mobile-i18n', () => ({ translate: (_key: string, copy: string) => copy }))
 const save = vi.mocked(saveMobileClipboardImageAsTempFile)
 const client = createFakeRpcClient()
@@ -92,10 +96,6 @@ it('stages Photos and clipboard images without a client or handle, reporting onl
   expect(showToast.mock.calls).toEqual([["Couldn't save image", 3000]])
 })
 it('replays an interrupted append before React commits the connected state', async () => {
-  const real = await vi.importActual<
-    typeof import('../../../../files/attachments/mobile-clipboard-image')
-  >('../../../../files/attachments/mobile-clipboard-image')
-  save.mockImplementationOnce(real.saveMobileClipboardImageAsTempFile)
   let connected = true
   const host = createFakeRpcClient({ getState: () => (connected ? 'connected' : 'reconnecting') })
   let starts = 0
