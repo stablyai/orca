@@ -39,24 +39,29 @@ function statusWithAhead(ahead: number): GitStatusResult {
   }
 }
 
+function startStatusPoll(store: ReturnType<typeof createEditorStore>, worktreeId: string) {
+  const { promise, resolve: finishStatus } = Promise.withResolvers<GitStatusResult>()
+  getStatus.mockReturnValueOnce(promise)
+  const setGitStatus = vi.fn()
+  const poll = refreshGitStatusForWorktree({
+    target,
+    ownerHostId: null,
+    worktreeId,
+    worktreePath: '/repo',
+    deps: {
+      setGitStatus,
+      updateWorktreeGitIdentity: vi.fn(),
+      setUpstreamStatus: store.getState().setUpstreamStatus,
+      fetchUpstreamStatus: store.getState().fetchUpstreamStatus
+    }
+  })
+  return { poll, finishStatus, setGitStatus }
+}
+
 describe('upstream refresh after a remote mutation', () => {
   it('keeps the post-push ahead count when a poll that started before the push lands last', async () => {
     const store = createEditorStore()
-    let finishStatus: (status: GitStatusResult) => void = () => {}
-    getStatus.mockReturnValueOnce(new Promise((resolve) => (finishStatus = resolve)))
-    const setGitStatus = vi.fn()
-    const poll = refreshGitStatusForWorktree({
-      target,
-      ownerHostId: null,
-      worktreeId: 'wt-1',
-      worktreePath: '/repo',
-      deps: {
-        setGitStatus,
-        updateWorktreeGitIdentity: vi.fn(),
-        setUpstreamStatus: store.getState().setUpstreamStatus,
-        fetchUpstreamStatus: store.getState().fetchUpstreamStatus
-      }
-    })
+    const { poll, finishStatus, setGitStatus } = startStatusPoll(store, 'wt-1')
     push.mockResolvedValue(undefined)
     getUpstream.mockResolvedValue(upstream(0))
 
@@ -74,12 +79,14 @@ describe('upstream refresh after a remote mutation', () => {
     expect(setGitStatus).toHaveBeenCalledWith('wt-1', statusWithAhead(1))
   })
 
-  it('stops ordinary sync when a fetch reveals patch-equivalent diverged histories', async () => {
+  it('stops sync and keeps the diverged comparison even when an older poll lands last', async () => {
     const store = createEditorStore()
     const worktreeId = 'wt-diverged'
-    store.getState().setUpstreamStatus(worktreeId, { ...upstream(0), behind: 1 })
+    const previous = { ...upstream(0), behind: 1 }
+    store.getState().setUpstreamStatus(worktreeId, previous)
+    const { poll, finishStatus, setGitStatus } = startStatusPoll(store, worktreeId)
     const diverged = { ...upstream(1), behind: 1, behindCommitsArePatchEquivalent: true }
-    getUpstream.mockResolvedValue(diverged)
+    getUpstream.mockResolvedValueOnce(diverged).mockRejectedValue(new Error('Remote unavailable'))
     push.mockClear()
     pull.mockClear()
 
@@ -93,5 +100,11 @@ describe('upstream refresh after a remote mutation', () => {
     expect(push).not.toHaveBeenCalled()
     expect(store.getState().remoteStatusesByWorktree[worktreeId]).toEqual(diverged)
     expect(store.getState().isRemoteOperationActive).toBe(false)
+
+    const stale = { ...statusWithAhead(0), upstreamStatus: previous }
+    finishStatus(stale)
+    await poll
+    expect(setGitStatus).toHaveBeenCalledWith(worktreeId, stale)
+    expect(store.getState().remoteStatusesByWorktree[worktreeId]).toEqual(diverged)
   })
 })

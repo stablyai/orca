@@ -3,6 +3,7 @@ import type { EditorSlice } from '../types/editor-slice'
 import { gitOperationExecutionHostId, resolveGitOperationTarget } from './git-operation-target'
 import { toast } from 'sonner'
 import { refreshUpstreamAfterRemoteMutation } from './git-remote-mutation-upstream-refresh'
+import { beginRemoteMutationUpstreamRefresh } from '@/components/right-sidebar/source-control/sync/git-status-refresh-ordering'
 import { translate } from '@/i18n/i18n'
 import type { RebaseFromBaseResult } from '../../../../../../shared/git/status/git-status-types'
 import {
@@ -26,24 +27,16 @@ export function createGitRemoteSync(
   return {
     syncBranch: async (worktreeId, worktreePath, connectionId, pushTarget, options) => {
       const runtimeTarget = resolveGitOperationTarget(get(), worktreeId, options)
-      // Why: like pushBranch — fire-and-forget the post-op upstream refresh so the primary button label rotates immediately.
       const endRemoteOperation = get().beginRemoteOperation('sync', worktreeId)
-      const refreshUpstream = () =>
-        refreshUpstreamAfterRemoteMutation(get, {
-          runtimeTarget,
-          worktreeId,
-          worktreePath,
-          connectionId,
-          pushTarget
-        })
       let inPushStage = false
       try {
         const context = { target: runtimeTarget, worktreeId, worktreePath, connectionId }
         await fetchRuntimeGit(context, pushTarget)
         const upstreamStatusBeforePull = await getRuntimeGitUpstreamStatus(context, pushTarget)
         if (shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull)) {
-          // Commit or fetch can invalidate the menu decision. Only an explicit Force Push may rewrite history.
-          void refreshUpstream()
+          // Keep the comparison that stopped Sync even if a pre-fetch poll finishes later.
+          beginRemoteMutationUpstreamRefresh(worktreeId)
+          get().setUpstreamStatus(worktreeId, upstreamStatusBeforePull)
           throw new SyncRequiresReviewError()
         }
         await pullRuntimeGit(context, pushTarget)
@@ -61,7 +54,13 @@ export function createGitRemoteSync(
       } finally {
         endRemoteOperation()
       }
-      void refreshUpstream()
+      void refreshUpstreamAfterRemoteMutation(get, {
+        runtimeTarget,
+        worktreeId,
+        worktreePath,
+        connectionId,
+        pushTarget
+      })
       if (inPushStage) {
         const refreshGitHubForWorktree = get().refreshGitHubForWorktree
         if (typeof refreshGitHubForWorktree === 'function') {
