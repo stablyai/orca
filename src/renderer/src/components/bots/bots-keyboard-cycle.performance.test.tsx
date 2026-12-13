@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // #65205 made a cold step copy every group per bot and held steps redraw unrelated bot rows.
 import { act, cleanup, render, renderHook } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -15,9 +15,14 @@ import { useBotsActiveHome } from './bots-keyboard-cycle-publication'
 const card = vi.hoisted(() => vi.fn(() => null))
 vi.mock('@/components/sidebar/workspace-card/surface/WorktreeCard', () => ({ default: card }))
 
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+
 afterEach(() => {
   cleanup()
   setSidebarKeyboardPreview(null)
+  vi.useRealTimers()
 })
 
 it('indexes groups once for cold home lookups and reuses them on repeat', () => {
