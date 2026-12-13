@@ -1,4 +1,5 @@
 import type * as Monaco from 'monaco-editor'
+import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
 import { useAppStore } from '@/store/index'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { findIndexedFolderWorkspaceOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
@@ -79,7 +80,10 @@ export function buildNavigationTargetUri(
   worktreeId: string,
   runtimeEnvironmentId: string | null
 ): Monaco.Uri {
-  const normalizedPath = filePath.replace(/\\/g, '/')
+  // Why: a POSIX name may contain a backslash, which must not alias a nested path's URI.
+  const normalizedPath = isWindowsAbsolutePathLike(filePath)
+    ? filePath.replace(/\\/g, '/')
+    : filePath
   const leadingPath = normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`
   const scopeQuery = `wt=${encodeURIComponent(worktreeId)}&env=${encodeURIComponent(runtimeEnvironmentId ?? 'local')}`
   return monaco.Uri.from({
