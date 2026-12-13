@@ -94,7 +94,11 @@ function subagentTranscriptPathOnExecutionHost(
   return toSshTranscriptPath(row.connectionId, remotePath)
 }
 
-function rowAttestsSubagentPath(row: HookRow, subagentId: string, requestedPath: string): boolean {
+export function rowAttestsSubagentPath(
+  row: HookRow,
+  subagentId: string,
+  requestedPath: string
+): boolean {
   if (
     row.subagents?.some(
       (entry) =>

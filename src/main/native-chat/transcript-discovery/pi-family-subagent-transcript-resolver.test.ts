@@ -8,7 +8,11 @@ import { encodeSubagentTranscriptSessionId } from '../../../shared/agent-session
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 import { resolveSessionFilePath } from '../session-file-resolver'
-import { nativeChatTranscriptDistro, openNativeChatTranscript } from './native-chat-open-wake'
+import {
+  nativeChatSubagentWslDistro,
+  nativeChatTranscriptDistro,
+  openNativeChatTranscript
+} from './native-chat-open-wake'
 import { toSshTranscriptPath } from '../transcript-filesystem/ssh-transcript-path'
 import { readNativeChatTranscript } from '../transcript-reader'
 import { readNativeChatTranscriptTail } from '../transcript-tail-reader'
@@ -614,6 +618,108 @@ describe('pi-family subagent transcript resolution and decoding', () => {
         wslDistro: 'Ubuntu',
         waking: null
       })
+
+      // Host-local Windows paths must not wake or pin a shared-parentId WSL relay row.
+      const localHostRow = makeStatusRow({
+        connectionId: null,
+        agentType: 'pi',
+        providerSession: {
+          key: 'session_id',
+          id: parentId,
+          transcriptPath: 'C:\\sessions\\parent.jsonl'
+        }
+      })
+      const wslDebianRow = makeStatusRow({
+        connectionId: wslHookRelayConnectionId('Debian'),
+        agentType: 'pi',
+        providerSession: {
+          key: 'session_id',
+          id: parentId,
+          transcriptPath: '/home/other/.pi/agent/sessions/parent.jsonl'
+        }
+      })
+      expect(
+        nativeChatTranscriptDistro([wslRow, localHostRow], parentId, 'C:\\sessions\\parent.jsonl')
+      ).toBeNull()
+      expect(
+        nativeChatTranscriptDistro([wslRow, localHostRow], parentId, '/C:/sessions/parent.jsonl')
+      ).toBeNull()
+      expect(
+        nativeChatTranscriptDistro(
+          [wslRow, localHostRow],
+          parentId,
+          '\\\\fileserver\\share\\parent.jsonl'
+        )
+      ).toBeNull()
+
+      rowsSpy.mockReturnValue([wslRow, localHostRow])
+      expect(
+        openNativeChatTranscript(encodedId, 'C:\\sessions\\parent\\FixP4.jsonl', true)
+      ).toEqual({
+        transcriptPath: 'C:\\sessions\\parent\\FixP4.jsonl',
+        waking: null
+      })
+      expect(
+        openNativeChatTranscript(encodedId, '\\\\fileserver\\share\\parent\\FixP4.jsonl', true)
+      ).toEqual({
+        transcriptPath: '\\\\fileserver\\share\\parent\\FixP4.jsonl',
+        waking: null
+      })
+
+      // WSL UNC paths (including extended-length UNC) and POSIX guest paths still resolve to their distro.
+      expect(
+        nativeChatSubagentWslDistro(
+          [localHostRow],
+          encodedId,
+          '\\\\?\\UNC\\wsl.localhost\\Ubuntu\\home\\dev\\parent\\FixP4.jsonl'
+        )
+      ).toBe('Ubuntu')
+      expect(
+        nativeChatSubagentWslDistro(
+          [wslDebianRow, wslRow],
+          encodedId,
+          '/home/dev/.pi/agent/sessions/parent/FixP4.jsonl'
+        )
+      ).toBe('Ubuntu')
+      expect(
+        nativeChatSubagentWslDistro(
+          [localHostRow, wslRow],
+          encodedId,
+          '/home/dev/.pi/agent/sessions/stale.jsonl'
+        )
+      ).toBe('Ubuntu')
+
+      // Missing hint prefers an explicit owner row and avoids pinning WSL when host-local shares parentId.
+      expect(nativeChatSubagentWslDistro([wslRow], encodedId, undefined)).toBe('Ubuntu')
+      expect(
+        nativeChatSubagentWslDistro([wslRow, localHostRow], encodedId, undefined)
+      ).toBeUndefined()
+      expect(
+        nativeChatSubagentWslDistro(
+          [
+            wslRow,
+            {
+              ...localHostRow,
+              subagents: [{ id: 'FixP4', state: 'working', startedAt: 1 }]
+            }
+          ],
+          encodedId,
+          undefined
+        )
+      ).toBeUndefined()
+      expect(
+        nativeChatSubagentWslDistro(
+          [
+            localHostRow,
+            {
+              ...wslRow,
+              subagents: [{ id: 'FixP4', state: 'working', startedAt: 1 }]
+            }
+          ],
+          encodedId,
+          undefined
+        )
+      ).toBe('Ubuntu')
     } finally {
       platformSpy.mockRestore()
     }
