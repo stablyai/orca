@@ -5,6 +5,7 @@ import { printResult } from '../output/command-result-output'
 import { parseHostFlag } from './execution-host-flag'
 import {
   fetchSshTargetSummaries,
+  formatSavedEnvironmentSelector,
   listSshTargets,
   LOCAL_HOST_LIST_NAME,
   type SshTargetSummary
@@ -27,7 +28,6 @@ import {
 } from '../runtime/pairing/environments'
 import { exchangeCliPairingCode } from '../runtime/pairing/environment-pairing-exchange'
 import { refuseReservedEnvironmentName } from './local-environment-selector'
-import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 
 export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
@@ -89,7 +89,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       kind: 'environment' as const,
       name: environment.name,
       id: environment.id,
-      selector: `--environment ${quoteCliCommandArgument(environment.name)}`
+      selector: formatSavedEnvironmentSelector(environment)
     }))
     const hosts = [
       {
