@@ -3897,7 +3897,8 @@
         "chatOpenDismiss": "Ignorer",
         "chatOpenRetry": "Réessayer",
         "chatOpenShowDetails": "Afficher les détails",
-        "chatOpenHideDetails": "Masquer les détails"
+        "chatOpenHideDetails": "Masquer les détails",
+        "permissionDenied": "Autorisation refusée."
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "Cet arbre de travail est masqué par les filtres de la barre latérale. L'espace de travail a été ouvert, mais il n'est pas affiché dans Spaces."
@@ -25626,7 +25627,12 @@
         "composerMarkdownTitle": "Mettre en forme le Markdown pendant la saisie",
         "composerMarkdownCopy": "Affiche le gras, les listes, les titres et les blocs de code mis en forme dans la zone de message. L’agent reçoit toujours exactement le Markdown que vous avez saisi.",
         "composerMarkdownSearchMarkdown": "markdown",
-        "composerMarkdownSearchRichText": "texte enrichi"
+        "composerMarkdownSearchRichText": "texte enrichi",
+        "claudeArtifactToolCopy": "Permet à Claude de publier des pages sur claude.ai depuis une discussion. L’outil ajoute du contexte à chaque requête, ce qui est décompté de votre utilisation Claude. S’applique au prochain démarrage de l’agent de la discussion.",
+        "claudeArtifactToolSearchArtifacts": "artefacts",
+        "claudeArtifactToolSearchPublish": "publier",
+        "claudeArtifactToolSearchTokens": "jetons",
+        "claudeArtifactToolTitle": "Outil Artifact de Claude"
       },
       "voice": {
         "dictationLanguage": {
@@ -28141,7 +28147,13 @@
         "accountsLoadFailed": "Impossible de charger les comptes Antigravity.",
         "incompleteAuthConfig": "Les paramètres du compte Antigravity sont incomplets. Choisissez un type de compte et saisissez un projet et un emplacement Google Cloud pour Gemini Enterprise.",
         "missingGcpFields": "Saisissez un projet et un emplacement Google Cloud."
-      }
+      },
+      "addAdc": "Cet hôte utilise gcloud. Supprimez la variable AGY_ADC_AUTH pour ajouter un compte Google.",
+      "addCheck": "Vérification de la disponibilité de la connexion Antigravity…",
+      "addExpired": "Reconnectez-vous d’abord au compte expiré.",
+      "addInstall": "Installez la CLI agy sur cet hôte pour ajouter un compte.",
+      "addPlatform": "Utilisez agy dans un terminal pour vous connecter sur cet hôte.",
+      "addWsl": "Connectez-vous avec agy dans votre terminal WSL pour ajouter un compte."
     },
     "claude": {
       "added": "Compte ajouté. Sélectionnez-le pour l'utiliser pour le prochain Claude que vous démarrez.",
@@ -28312,7 +28324,41 @@
       "oldAgy": "Mettez à jour agy pour lire l'utilisation de ce compte",
       "notReadInactive": "Se met à jour lorsque ce compte est actif"
     },
-    "remoteScopeAccountsAddHere": "Affichage des comptes gérés par {{value0}}. Les nouveaux comptes s'y connectent ; vous terminez dans le navigateur de cet appareil."
+    "remoteScopeAccountsAddHere": "Affichage des comptes gérés par {{value0}}. Les nouveaux comptes s'y connectent ; vous terminez dans le navigateur de cet appareil.",
+    "directory": {
+      "active": "Actif",
+      "addProvider": "Ajouter un compte {{provider}}",
+      "auto": "Essayer le compte éligible suivant lorsqu’une limite d’utilisation est atteinte.",
+      "autoShort": "Basculement auto",
+      "busy": "Attendez la fin de la mise à jour du compte.",
+      "checkWsl": "Vérification de la disponibilité de WSL…",
+      "codexSessions": "Les nouvelles sessions Codex utilisent le compte sélectionné. Les sessions en cours conservent leur connexion d’origine.",
+      "copyClaude": "Copier le lien de connexion Claude",
+      "details": "Détails",
+      "done": "Terminé",
+      "include": "Inclure dans le basculement automatique",
+      "keep": "Les sessions en cours restent sur le compte précédent.",
+      "loadError": "Impossible de charger les comptes",
+      "loading": "Chargement des comptes…",
+      "more": "Plus de fournisseurs",
+      "multiple": "{{value0}} actifs",
+      "noWsl": "WSL n’est pas disponible sur cet hôte.",
+      "order": "Faites glisser les comptes enregistrés par ordre de priorité. Les comptes en pause restent disponibles pour un basculement manuel.",
+      "pending": "Terminez ou annulez d’abord la connexion en cours.",
+      "reapply": "Réappliquer le compte",
+      "refresh": "Actualiser l’utilisation de Claude et Codex",
+      "restart": "Les sessions éligibles redémarrent sur le nouveau compte, ce qui interrompt tout travail en cours.",
+      "restartAgy": "Les sessions occupées arrêtent leur travail et redémarrent. Les sessions sans discussion enregistrée en ouvrent une nouvelle.",
+      "retry": "Réessayer",
+      "search": "Rechercher parmi tous les fournisseurs et comptes",
+      "searchShort": "Rechercher des comptes",
+      "selected": "Comptes actuels",
+      "settings": "Paramètres {{provider}}",
+      "signInClaude": "Se connecter avec Claude",
+      "signInCodex": "Se connecter avec Codex",
+      "switch": "Basculer",
+      "usageOnly": "Utilisation uniquement"
+    }
   },
   "osDocumentOpen": {
     "failed": "Échec de l'ouverture du fichier."
@@ -28578,7 +28624,19 @@
     "endTerminalsWithNoTab_one": "Arrêter {{count}} terminal sans onglet",
     "endTerminalsWithNoTab_other": "Arrêter {{count}} terminaux sans onglet",
     "endTerminalsWithNoTab_many": "Arrêter {{count}} terminaux sans onglet",
-    "killAllSessionsMenu": "Forcer l’arrêt de toutes les sessions…"
+    "killAllSessionsMenu": "Forcer l’arrêt de toutes les sessions…",
+    "cleanup": {
+      "cleanUpAction": "Nettoyer",
+      "orphanActiveSub": "En cours sans onglet ouvert",
+      "orphanCount_one": "{{count}} terminal orphelin",
+      "orphanCount_many": "{{count}} terminaux orphelins",
+      "orphanCount_other": "{{count}} terminaux orphelins",
+      "orphanEmptySub": "Aucun terminal orphelin",
+      "orphanTitle": "Terminaux orphelins",
+      "tab": "Nettoyage",
+      "workspacesSub": "Supprimer les worktrees fusionnés ou obsolètes",
+      "workspacesTitle": "Espaces de travail"
+    }
   },
   "csv": {
     "detectingDelimiter": "Détection du délimiteur…",
@@ -30196,7 +30254,9 @@
       "windowsGitWorktrees": "Git for Windows a enregistré certains worktrees du projet, et Git sur l’hôte WSL ne peut pas utiliser ces enregistrements. Sélectionnez « Repair » pour faire pointer les worktrees vers des chemins Linux. Les worktrees qui ne peuvent pas être réparés sont listés par nom.",
       "windowsGitDir": "Le dossier Git est lié par un chemin Windows que Git sur l’hôte WSL ne peut pas suivre. Git for Windows a configuré ce lien pour un worktree ou pour un dossier Git distinct. S’il s’agit d’un worktree, exécutez git worktree repair depuis son projet principal dans WSL en indiquant le dossier du worktree en argument. S’il s’agit d’un dossier Git distinct, remplacez le chemin dans son fichier .git par un chemin Linux. Puis vérifiez à nouveau.",
       "gitUnreadable": "Orca n'a pas pu lire ses détails Git à temps pour les vérifier, il reste donc sur cet ordinateur. Vérifiez à nouveau dans un instant.",
-      "mappedDriveUnverifiable": "Orca n’a pas pu vérifier vers quel emplacement pointe la lettre de lecteur du projet. Ouvrez le lecteur dans File Explorer pour que Windows le reconnecte, puis sélectionnez « Revérifier »."
+      "mappedDriveUnverifiable": "Orca n’a pas pu vérifier vers quel emplacement pointe la lettre de lecteur du projet. Ouvrez le lecteur dans File Explorer pour que Windows le reconnecte, puis sélectionnez « Revérifier ».",
+      "hostPathConflict": "Son dossier correspond déjà à un autre projet sur l’hôte WSL, il reste donc sur cet ordinateur. Supprimez l’un des deux, puis cliquez sur Revérifier.",
+      "movePathDuplicate": "Un autre projet de ce déplacement utilise le même dossier, il reste donc sur cet ordinateur. Supprimez l’un des deux, puis cliquez sur Revérifier."
     },
     "reloadToast": {
       "title": "Rechargez pour terminer le déplacement"
@@ -32293,7 +32353,9 @@
         "change": "Modifier",
         "answeredSkippedCount": "Réponses : {{count}}, ignorées : {{skipped}}",
         "skip": "Ignorer",
-        "skipQuestion": "Ignorer cette question"
+        "skipQuestion": "Ignorer cette question",
+        "gotIt": "Compris",
+        "navigateTip": "Naviguer"
       },
       "readMoreClosedFailed": "Impossible de lire plus d’éléments fermés",
       "link": {

@@ -3215,7 +3215,8 @@
         "chatOpenDismiss": "非表示",
         "chatOpenRetry": "再試行",
         "chatOpenShowDetails": "詳細を表示",
-        "chatOpenHideDetails": "詳細を非表示"
+        "chatOpenHideDetails": "詳細を非表示",
+        "permissionDenied": "権限が拒否されました。"
       },
       "ephemeralVmWorktreeCreation": {
         "sparseCheckoutUnsupported": "プロビジョニングされたルートレシピはスパースチェックアウトをサポートしません。",
@@ -24580,7 +24581,12 @@
         "composerMarkdownTitle": "入力中に Markdown を書式設定",
         "composerMarkdownCopy": "メッセージ欄で太字、リスト、見出し、コードブロックを書式付きで表示します。Agent には入力した通りの Markdown が送信されます。",
         "composerMarkdownSearchMarkdown": "markdown",
-        "composerMarkdownSearchRichText": "リッチテキスト"
+        "composerMarkdownSearchRichText": "リッチテキスト",
+        "claudeArtifactToolCopy": "チャットから claude.ai にページを公開できるようにします。このツールはすべてのリクエストにコンテキストを追加するため、Claude の使用量に含まれます。次にチャットの Agent が起動するときに適用されます。",
+        "claudeArtifactToolSearchArtifacts": "アーティファクト",
+        "claudeArtifactToolSearchPublish": "公開",
+        "claudeArtifactToolSearchTokens": "トークン",
+        "claudeArtifactToolTitle": "Claude の Artifact ツール"
       },
       "voice": {
         "dictationLanguage": {
@@ -27637,7 +27643,13 @@
         "accountsLoadFailed": "Antigravity アカウントを読み込めませんでした。",
         "incompleteAuthConfig": "Antigravity アカウントの設定が不完全です。アカウントの種類を選択し、Gemini Enterprise 用の Google Cloud プロジェクトとロケーションを入力してください。",
         "missingGcpFields": "Google Cloud プロジェクトとロケーションを入力してください。"
-      }
+      },
+      "addAdc": "このホストでは gcloud が使用されています。Google アカウントを追加するには AGY_ADC_AUTH を解除してください。",
+      "addCheck": "Antigravity のサインイン利用可否を確認しています…",
+      "addExpired": "先に期限切れのアカウントに再度サインインしてください。",
+      "addInstall": "アカウントを追加するには、このホストに agy CLI をインストールしてください。",
+      "addPlatform": "このホストでサインインするには、ターミナルで agy を使用してください。",
+      "addWsl": "アカウントを追加するには、WSL ターミナルで agy を使ってサインインしてください。"
     },
     "claude": {
       "added": "アカウントを追加しました。次に起動する Claude で使用するには、これを選択してください。",
@@ -27805,7 +27817,41 @@
       "oldAgy": "このアカウントの使用量を読み取るには agy を更新してください",
       "notReadInactive": "このアカウントがアクティブなときに更新されます"
     },
-    "remoteScopeAccountsAddHere": "{{value0}} によって管理されているアカウントを表示しています。新規アカウントはそこにサインインします。このデバイスのブラウザで完了します。"
+    "remoteScopeAccountsAddHere": "{{value0}} によって管理されているアカウントを表示しています。新規アカウントはそこにサインインします。このデバイスのブラウザで完了します。",
+    "directory": {
+      "active": "アクティブ",
+      "addProvider": "{{provider}} アカウントを追加",
+      "auto": "使用量上限に達したら、次に利用可能なアカウントを試します。",
+      "autoShort": "自動切替",
+      "busy": "アカウントの更新が完了するまでお待ちください。",
+      "checkWsl": "WSL の利用可否を確認しています…",
+      "codexSessions": "新しい Codex セッションでは選択したアカウントが使用されます。実行中のセッションは元のログインを維持します。",
+      "copyClaude": "Claude サインインリンクをコピー",
+      "details": "詳細",
+      "done": "完了",
+      "include": "自動切替の対象に含める",
+      "keep": "実行中のセッションは以前のアカウントのままになります。",
+      "loadError": "アカウントを読み込めませんでした",
+      "loading": "アカウントを読み込んでいます…",
+      "more": "その他のプロバイダー",
+      "multiple": "{{value0}} 件アクティブ",
+      "noWsl": "このホストでは WSL を利用できません。",
+      "order": "保存済みアカウントをドラッグして優先順位を設定します。一時停止中のアカウントも手動切替では利用できます。",
+      "pending": "現在のサインインを完了またはキャンセルしてください。",
+      "reapply": "アカウントを再適用",
+      "refresh": "Claude と Codex の使用量を更新",
+      "restart": "対象のセッションは新しいアカウントで再起動され、進行中の作業は中断されます。",
+      "restartAgy": "処理中のセッションは作業を停止して再起動します。保存済みチャットがないセッションは新しく開始されます。",
+      "retry": "再試行",
+      "search": "すべてのプロバイダーとアカウントを検索",
+      "searchShort": "アカウントを検索",
+      "selected": "現在のアカウント",
+      "settings": "{{provider}} の設定",
+      "signInClaude": "Claude でサインイン",
+      "signInCodex": "Codex でサインイン",
+      "switch": "切り替え",
+      "usageOnly": "使用量のみ"
+    }
   },
   "osDocumentOpen": {
     "failed": "ファイルを開けませんでした。"
@@ -28732,7 +28778,18 @@
     "killAllSessionsMenu": "すべてのセッションを強制終了…",
     "noWorkspacesRunning": "実行中のワークスペースや Agent はありません",
     "endTerminalsWithNoTab_one": "タブのない {{count}} 個のターミナルを終了",
-    "terminalsNotMeasured_one": "未計測のターミナル {{count}} 個"
+    "terminalsNotMeasured_one": "未計測のターミナル {{count}} 個",
+    "cleanup": {
+      "cleanUpAction": "クリーンアップ",
+      "orphanActiveSub": "開いているタブなしで実行中",
+      "orphanCount_one": "孤立したターミナル {{count}} 件",
+      "orphanCount_other": "孤立したターミナル {{count}} 件",
+      "orphanEmptySub": "孤立したターミナルはありません",
+      "orphanTitle": "孤立したターミナル",
+      "tab": "クリーンアップ",
+      "workspacesSub": "マージ済みまたは古い worktree を削除",
+      "workspacesTitle": "ワークスペース"
+    }
   },
   "workspaceSpace": {
     "table": {
@@ -29654,7 +29711,9 @@
       "windowsGitWorktrees": "Git for Windows がこのプロジェクトの一部のワークツリーを記録しており、WSL ホスト上の Git ではその記録を使用できません。「Repair」を選ぶと、参照先が Linux のパスに変わります。修復できないワークツリーがあれば、その名前が表示されます。",
       "windowsGitDir": "Git フォルダーは Windows のパスでリンクされており、WSL ホスト上の Git ではそのパスをたどれません。Git for Windows が設定したワークツリーまたは別の Git フォルダーへのリンクです。ワークツリーの場合は、WSL で元のプロジェクトから、ワークツリーのフォルダーを引数に指定して git worktree repair を実行してください。別の Git フォルダーの場合は、.git ファイル内のパスを Linux のパスに変更してください。その後、もう一度確認してください。",
       "gitUnreadable": "Orca は確認に必要な Git の詳細を時間内に読み取れなかったため、このコンピュータに残します。しばらくしてからもう一度確認してください。",
-      "mappedDriveUnverifiable": "Orca はドライブ文字の参照先を確認できませんでした。File Explorer でドライブを開いて Windows に再接続させてから、「再確認」を選んでください。"
+      "mappedDriveUnverifiable": "Orca はドライブ文字の参照先を確認できませんでした。File Explorer でドライブを開いて Windows に再接続させてから、「再確認」を選んでください。",
+      "hostPathConflict": "このフォルダーは WSL ホスト上の別のプロジェクトで既に使用されているため、このコンピューターに残ります。どちらかを削除してから「再確認」してください。",
+      "movePathDuplicate": "今回の移動に含まれる別のプロジェクトが同じフォルダーを使用しているため、このコンピューターに残ります。どちらかを削除してから「再確認」してください。"
     },
     "reloadToast": {
       "title": "再読み込みして移動を完了"
@@ -32046,7 +32105,9 @@
         "change": "変更",
         "answeredSkippedCount": "{{count}} 件回答済み、{{skipped}} 件スキップ",
         "skip": "スキップ",
-        "skipQuestion": "この質問をスキップ"
+        "skipQuestion": "この質問をスキップ",
+        "gotIt": "了解",
+        "navigateTip": "移動"
       },
       "readMoreClosedFailed": "クローズ済みの項目をさらに読み込めませんでした",
       "wait": {

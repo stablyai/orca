@@ -5447,7 +5447,8 @@
         "chatOpenDismiss": "Descartar",
         "chatOpenRetry": "Tentar novamente",
         "chatOpenShowDetails": "Mostrar detalhes",
-        "chatOpenHideDetails": "Ocultar detalhes"
+        "chatOpenHideDetails": "Ocultar detalhes",
+        "permissionDenied": "Permissão negada."
       },
       "ephemeralVmWorktreeCreation": {
         "sparseCheckoutUnsupported": "Receitas de raiz provisionada não suportam sparse checkout.",
@@ -26857,7 +26858,12 @@
         "composerMarkdownTitle": "Formatar Markdown ao digitar",
         "composerMarkdownCopy": "Mostra negrito, listas, títulos e blocos de código estilizados na caixa de mensagem. O agente ainda recebe exatamente o Markdown que você digitou.",
         "composerMarkdownSearchMarkdown": "markdown",
-        "composerMarkdownSearchRichText": "texto formatado"
+        "composerMarkdownSearchRichText": "texto formatado",
+        "claudeArtifactToolCopy": "Permite que o Claude publique páginas no claude.ai a partir de um chat. A ferramenta adiciona contexto a cada solicitação, o que conta para o seu uso do Claude. Entra em vigor na próxima vez que o agente do chat iniciar.",
+        "claudeArtifactToolSearchArtifacts": "artefatos",
+        "claudeArtifactToolSearchPublish": "publicar",
+        "claudeArtifactToolSearchTokens": "tokens",
+        "claudeArtifactToolTitle": "Ferramenta Artifact do Claude"
       },
       "voice": {
         "dictationLanguage": {
@@ -28337,7 +28343,13 @@
         "accountsLoadFailed": "Não foi possível carregar as contas do Antigravity.",
         "incompleteAuthConfig": "As configurações da conta Antigravity estão incompletas. Escolha um tipo de conta e insira um projeto e uma localização do Google Cloud para o Gemini Enterprise.",
         "missingGcpFields": "Insira um projeto e uma localização do Google Cloud."
-      }
+      },
+      "addAdc": "Este host usa gcloud. Remova a variável AGY_ADC_AUTH para adicionar uma conta do Google.",
+      "addCheck": "Verificando disponibilidade de login do Antigravity…",
+      "addExpired": "Faça login novamente na conta expirada primeiro.",
+      "addInstall": "Instale a CLI agy neste host para adicionar uma conta.",
+      "addPlatform": "Use agy em um terminal para fazer login neste host.",
+      "addWsl": "Faça login com agy no seu terminal WSL para adicionar uma conta."
     },
     "claude": {
       "added": "Conta adicionada. Selecione-a para usar no próximo Claude que iniciar.",
@@ -28520,7 +28532,41 @@
       "oldAgy": "Atualize o agy para ler o uso desta conta",
       "notReadInactive": "Atualiza quando esta conta está ativa"
     },
-    "remoteScopeAccountsAddHere": "Mostrando contas gerenciadas por {{value0}}. Novas contas são conectadas lá; você conclui no navegador deste dispositivo."
+    "remoteScopeAccountsAddHere": "Mostrando contas gerenciadas por {{value0}}. Novas contas são conectadas lá; você conclui no navegador deste dispositivo.",
+    "directory": {
+      "active": "Ativa",
+      "addProvider": "Adicionar conta {{provider}}",
+      "auto": "Tentar a próxima conta elegível quando um limite de uso for atingido.",
+      "autoShort": "Troca automática",
+      "busy": "Aguarde a conclusão da atualização da conta.",
+      "checkWsl": "Verificando disponibilidade do WSL…",
+      "codexSessions": "Novas sessões do Codex usam a conta selecionada. Sessões em execução mantêm o login original.",
+      "copyClaude": "Copiar link de login do Claude",
+      "details": "Detalhes",
+      "done": "Concluído",
+      "include": "Incluir na troca automática",
+      "keep": "As sessões em execução permanecem na conta anterior.",
+      "loadError": "Não foi possível carregar as contas",
+      "loading": "Carregando contas…",
+      "more": "Mais provedores",
+      "multiple": "{{value0}} ativas",
+      "noWsl": "O WSL não está disponível neste host.",
+      "order": "Arraste as contas salvas para definir a ordem de prioridade. Contas pausadas continuam disponíveis para troca manual.",
+      "pending": "Conclua ou cancele o login atual primeiro.",
+      "reapply": "Reaplicar conta",
+      "refresh": "Atualizar uso do Claude e do Codex",
+      "restart": "As sessões elegíveis são reiniciadas na nova conta, interrompendo qualquer trabalho em andamento.",
+      "restartAgy": "Sessões ocupadas interrompem o trabalho e reiniciam. Sessões sem um chat salvo iniciam um novo.",
+      "retry": "Tentar novamente",
+      "search": "Pesquisar todos os provedores e contas",
+      "searchShort": "Pesquisar contas",
+      "selected": "Contas atuais",
+      "settings": "Configurações de {{provider}}",
+      "signInClaude": "Entrar com Claude",
+      "signInCodex": "Entrar com Codex",
+      "switch": "Trocar",
+      "usageOnly": "Somente uso"
+    }
   },
   "fileSearch": {
     "failed": "A busca falhou. Tente novamente.",
@@ -29328,7 +29374,19 @@
     "endTerminalsWithNoTab_one": "Encerrar {{count}} terminal sem aba",
     "endTerminalsWithNoTab_other": "Encerrar {{count}} terminais sem aba",
     "endTerminalsWithNoTab_many": "Encerrar {{count}} terminais sem aba",
-    "killAllSessionsMenu": "Encerrar todas as sessões…"
+    "killAllSessionsMenu": "Encerrar todas as sessões…",
+    "cleanup": {
+      "cleanUpAction": "Limpar",
+      "orphanActiveSub": "Em execução sem aba aberta",
+      "orphanCount_one": "{{count}} terminal órfão",
+      "orphanCount_many": "{{count}} terminais órfãos",
+      "orphanCount_other": "{{count}} terminais órfãos",
+      "orphanEmptySub": "Nenhum terminal órfão",
+      "orphanTitle": "Terminais órfãos",
+      "tab": "Limpeza",
+      "workspacesSub": "Remover worktrees mesclados ou obsoletos",
+      "workspacesTitle": "Workspaces"
+    }
   },
   "browserTab": {
     "agentDriving": "Um agente está usando esta página",
@@ -30119,7 +30177,9 @@
       "windowsGitWorktrees": "O Git for Windows registrou algumas worktrees deste projeto, e o Git no host WSL não consegue usar esses registros. Selecione “Repair” para que as worktrees apontem para caminhos do Linux. Os nomes das worktrees que não puderem ser reparadas serão exibidos.",
       "windowsGitDir": "A pasta Git está vinculada por um caminho do Windows que o Git no host WSL não consegue seguir. O Git for Windows configurou esse vínculo para uma worktree ou uma pasta Git separada. Se for uma worktree, execute git worktree repair a partir do projeto principal no WSL, passando a pasta da worktree como argumento. Se for uma pasta Git separada, troque o caminho no arquivo .git por um caminho do Linux. Depois, verifique novamente.",
       "gitUnreadable": "O Orca não conseguiu ler os detalhes do Git dele a tempo de verificá-los, então ele permanece neste computador. Verifique novamente em instantes.",
-      "mappedDriveUnverifiable": "O Orca não conseguiu verificar para onde aponta a letra da unidade do projeto. Abra a unidade no File Explorer para que o Windows a reconecte e selecione “Verificar novamente”."
+      "mappedDriveUnverifiable": "O Orca não conseguiu verificar para onde aponta a letra da unidade do projeto. Abra a unidade no File Explorer para que o Windows a reconecte e selecione “Verificar novamente”.",
+      "hostPathConflict": "A pasta já pertence a outro projeto no host WSL, portanto permanece neste computador. Remova um deles e escolha Verificar novamente.",
+      "movePathDuplicate": "Outro projeto nesta movimentação usa a mesma pasta, portanto permanece neste computador. Remova um deles e escolha Verificar novamente."
     },
     "reloadToast": {
       "title": "Recarregue para concluir a movimentação"
@@ -32063,7 +32123,9 @@
         "change": "Alterar",
         "answeredSkippedCount": "Respondidas: {{count}}, puladas: {{skipped}}",
         "skip": "Pular",
-        "skipQuestion": "Pular esta pergunta"
+        "skipQuestion": "Pular esta pergunta",
+        "gotIt": "Entendi",
+        "navigateTip": "Navegar"
       },
       "chat": {
         "moreItems": "+{{count}} a mais",
