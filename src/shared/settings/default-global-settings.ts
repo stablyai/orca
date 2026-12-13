@@ -39,6 +39,7 @@ export function buildDefaultSettings(args: {
   return {
     workspaceDir: args.workspaceDir,
     worktreeVisibilityDefaults: { external: 'hide' },
+    // New profiles only; saved profiles without a choice keep botWorkspaces off (keepBotWorkspacesCleanupOffForExistingProfiles).
     workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules(),
     nestWorkspaces: true,
     workspaceDirHistory: [],

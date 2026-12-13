@@ -112,6 +112,12 @@ describe('project transfer into a profile keeps its floating workspace choice', 
     expect([loaded.experimentalAppRail, loaded.experimentalActivityCenter]).toEqual([false, false])
   })
 
+  it('leaves an existing target without a workspace cleanup policy to the loader, which keeps bot workspace cleanup off', async () => {
+    const { persisted, loaded } = await transferThenLoad(existingTarget({}))
+    expect(Object.hasOwn(persisted, 'workspaceCleanupPolicy')).toBe(false)
+    expect(loaded.workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(false)
+  })
+
   it("keeps an existing target's saved Mobile item choice", async () => {
     const { loaded } = await transferThenLoad(existingTarget({ showMobileButton: false }))
     expect(loaded.showMobileButton).toBe(false)
@@ -152,6 +158,7 @@ describe('project transfer into a profile keeps its floating workspace choice', 
       floatingWorkspaceInSettings: false,
       floatingTerminalEnabled: false
     })
+    expect(loaded.workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(true)
     expect(ui).toMatchObject({
       worktreeCardsIntroNoticeSeen: true,
       worktreeCardsUpdateNoticeSeen: true,
