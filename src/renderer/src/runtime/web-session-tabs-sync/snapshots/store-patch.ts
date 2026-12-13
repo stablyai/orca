@@ -35,6 +35,7 @@ import {
   type HostSessionMirrorSettle
 } from '../hydration/mirror-settle'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
+import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 
 /** Commit a reconciliation patch and return a receipt for its host evidence. */
 export function applyWebSessionTabsStorePatch(
@@ -237,4 +238,33 @@ export function applyWebSessionTabsStorePatch(
     console.warn('[web-session-tabs-sync] post-patch bookkeeping failed:', error)
   }
   return settleHostMirror
+}
+
+/** Drop committed-slept remote PTYs from mirrored live-activity state for one workspace. */
+export function dropSleptRemoteMirroredPtyIds(
+  worktreeId: string,
+  committedPtyIds: readonly string[]
+): void {
+  if (committedPtyIds.length === 0) {
+    return
+  }
+  const slept = new Set(committedPtyIds)
+  useAppStore.setState((current) => {
+    const scopedTabs = current.tabsByWorktree[worktreeId]
+    if (!scopedTabs || scopedTabs.length === 0) {
+      return current
+    }
+    const draft = recordDraft(current.ptyIdsByTabId)
+    for (const tab of scopedTabs) {
+      const ptyIds = current.ptyIdsByTabId[tab.id]
+      if (ptyIds?.some((id) => slept.has(id))) {
+        draft.set(
+          tab.id,
+          ptyIds.filter((id) => !slept.has(id))
+        )
+      }
+    }
+    const next = draft.finish()
+    return next === current.ptyIdsByTabId ? current : { ptyIdsByTabId: next }
+  })
 }
