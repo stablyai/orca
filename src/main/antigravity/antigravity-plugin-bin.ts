@@ -3,7 +3,10 @@
 
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
-import { isAbsolute, join, relative } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative } from 'node:path'
+import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { ANTIGRAVITY_AGY_CHAT_HOME_FOLDER } from './antigravity-agy-orca-home'
+import { ANTIGRAVITY_CHAT_HOME_FOLDER } from './antigravity-chat-home'
 import { linkAntigravityFolder } from './antigravity-chat-user-skills'
 
 export const ANTIGRAVITY_PLUGIN_BIN_DIR = 'plugin_bin'
@@ -26,23 +29,52 @@ function targetIsOutsideSlot(slotReal: string, targetReal: string, plat: NodeJS.
   return rel === '..' || rel.startsWith('../') || rel.startsWith('..\\') || isAbsolute(rel)
 }
 
-/** True when canonical's `plugin_bin` resolves to or inside `slotPluginBin` (never delete it).
- *  Fails closed on unexpected realpath errors so cleanup still strips secrets and never deletes an unreadable alias. */
+/** True when any shared `plugin_bin` folder (host canonical, Orca-owned homes, or Orca fallback)
+ *  resolves to or inside `slotPluginBin`. Fails closed on unexpected realpath errors so cleanup
+ *  still strips secrets and never deletes an unreadable alias. */
 export async function isCanonicalPluginBinAliasedInSlot(
   slotPluginBin: string,
   userHome: string,
+  dataDir?: string,
   platform: NodeJS.Platform = process.platform
 ): Promise<boolean> {
-  if (!userHome) {
+  const slotDir = dirname(slotPluginBin)
+  const slotsParent = dirname(slotDir)
+  const resolvedDataDir =
+    dataDir ?? (basename(slotsParent) === 'agy-sessions' ? dirname(slotsParent) : undefined)
+  const candidates: string[] = []
+  if (userHome) {
+    candidates.push(join(userHome, '.gemini', 'antigravity-cli', ANTIGRAVITY_PLUGIN_BIN_DIR))
+  }
+  if (resolvedDataDir) {
+    candidates.push(
+      join(resolvedDataDir, ORCA_FALLBACK_PLUGIN_BIN_DIR),
+      join(
+        resolvedDataDir,
+        ANTIGRAVITY_AGY_CHAT_HOME_FOLDER,
+        ANTIGRAVITY_ACP_HOME,
+        ANTIGRAVITY_PLUGIN_BIN_DIR
+      ),
+      join(
+        resolvedDataDir,
+        ANTIGRAVITY_CHAT_HOME_FOLDER,
+        ANTIGRAVITY_ACP_HOME,
+        ANTIGRAVITY_PLUGIN_BIN_DIR
+      )
+    )
+  }
+  if (candidates.length === 0) {
     return false
   }
-  const canonicalTarget = join(userHome, '.gemini', 'antigravity-cli', ANTIGRAVITY_PLUGIN_BIN_DIR)
   try {
-    const [slotReal, targetReal] = await Promise.all([
-      statSafe(fs.realpath(slotPluginBin)),
-      statSafe(fs.realpath(canonicalTarget))
-    ])
-    return Boolean(slotReal && targetReal && !targetIsOutsideSlot(slotReal, targetReal, platform))
+    const slotReal = await statSafe(fs.realpath(slotPluginBin))
+    if (!slotReal) {
+      return false
+    }
+    const targetReals = await Promise.all(candidates.map((c) => statSafe(fs.realpath(c))))
+    return targetReals.some(
+      (targetReal) => targetReal !== null && !targetIsOutsideSlot(slotReal, targetReal, platform)
+    )
   } catch {
     return true
   }

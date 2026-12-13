@@ -46,7 +46,8 @@ function antigravitySlotDirsForSession(
  *  Returns true only when at least one file or folder was removed. */
 export function stripAntigravitySessionSlotDir(
   slotDir: string,
-  userHome = homedir()
+  userHome = homedir(),
+  dataDir?: string
 ): Promise<boolean> {
   return withAntigravitySlotTurn(slotDir, async () => {
     const rootStat = await lstatSafe(slotDir)
@@ -80,7 +81,7 @@ export function stripAntigravitySessionSlotDir(
     const stripPluginBin = Boolean(
       pluginBinStat &&
       !pluginBinStat.isSymbolicLink() &&
-      !(await isCanonicalPluginBinAliasedInSlot(pluginBinPath, userHome))
+      !(await isCanonicalPluginBinAliasedInSlot(pluginBinPath, userHome, dataDir))
     )
     const pluginBinBackups: string[] = []
     for (const name of names) {
@@ -129,7 +130,7 @@ export async function stripAntigravitySessionSlot(
 ): Promise<boolean> {
   let stripped = false
   for (const dir of antigravitySlotDirsForSession(dataDir, sessionId, options)) {
-    if (await stripAntigravitySessionSlotDir(dir, options?.userHome)) {
+    if (await stripAntigravitySessionSlotDir(dir, options?.userHome, dataDir)) {
       stripped = true
     }
   }

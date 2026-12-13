@@ -710,6 +710,18 @@ describe('antigravity per-chat session store', () => {
       expect((await lstat(join(emptyAliasSlot, 'plugin_bin'))).isDirectory()).toBe(true)
       expect((await lstat(join(emptyAliasSlot, 'plugin_bin'))).isSymbolicLink()).toBe(false)
       await rm(join(canonical, 'plugin_bin'), { force: true })
+
+      // Same alias protection holds for Orca-owned homes during idle strip.
+      const orcaHomeCanon = join(dataDir, 'antigravity-agy-chat', 'antigravity-acp')
+      await mkdir(orcaHomeCanon, { recursive: true })
+      const orcaAliasedSlot = antigravitySessionSlotDir(dataDir, 'chat-orca-aliased')
+      const orcaNested = join(orcaAliasedSlot, 'plugin_bin', 'nested')
+      await mkdir(orcaNested, { recursive: true })
+      await writeFile(join(orcaNested, 'keep'), 'orca-precious')
+      await symlink(orcaNested, join(orcaHomeCanon, 'plugin_bin'))
+      expect(await stripAntigravitySessionSlotDir(orcaAliasedSlot, userHome)).toBe(false)
+      expect(await readFile(join(orcaNested, 'keep'), 'utf8')).toBe('orca-precious')
+      await rm(join(orcaHomeCanon, 'plugin_bin'), { force: true })
     }
 
     // Strip at rest keeps shared symlinks (no churn) and removes real copies plus swap backups.
