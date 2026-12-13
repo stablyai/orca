@@ -125,6 +125,26 @@ function withEnclosedLineSuffix(
   return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
 }
 
+// Puppet prints `(file: <path>, line: <line>[, column: <column>])`; the labels follow the path.
+const PUPPET_FILE_PREFIX = '(file: '
+const PUPPET_LOCATION_SUFFIX_REGEX = /, line: (\d+)(?:, column: (\d+))?\)/y
+
+function withPuppetLocationSuffix(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  if (!lineText.endsWith(PUPPET_FILE_PREFIX, link.startIndex)) {
+    return link
+  }
+  PUPPET_LOCATION_SUFFIX_REGEX.lastIndex = link.endIndex
+  const match = PUPPET_LOCATION_SUFFIX_REGEX.exec(lineText)
+  const location = parseLineColumn(match?.[1], match?.[2])
+  return location.line === null ? link : { ...link, ...location }
+}
+
 // Babel prints `SyntaxError: path: <message> (<line>:<col>)` with a 0-based column; Prettier prints
 // `path: SyntaxError: <message> (<line>:<col>)` with a 1-based one. Only a location ending the line counts, so
 // prose that merely mentions a range is not read as one.
@@ -257,6 +277,7 @@ export function createTerminalLineSuffixReader(
       PAREN_LINE_SUFFIX_REGEX
     )
     resolved = withToolLineSuffix(resolved, lineText)
+    resolved = withPuppetLocationSuffix(resolved, lineText)
     resolved = withMessageLocationSuffix(resolved, lineText, lineEnd)
     return withTrailingColumnSuffix(resolved, lineText)
   }
