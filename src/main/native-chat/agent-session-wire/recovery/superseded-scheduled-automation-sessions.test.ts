@@ -92,5 +92,12 @@ describe('createSupersededRunCheck', () => {
     at += 1
     expect(isSuperseded('s1', 150)).toBe(false)
     expect(reads).toBe(3)
+    runs = [
+      run({ automationId: 'a1', createdAt: 100, chatSessionId: 's1' }),
+      run({ automationId: 'a1', createdAt: 200, chatSessionId: 's2' })
+    ]
+    expect(isSuperseded('s1', 150, 'refresh')).toBe(true)
+    expect(isSuperseded('s1', 150)).toBe(true)
+    expect(reads).toBe(4)
   })
 })
