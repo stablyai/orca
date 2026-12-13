@@ -148,10 +148,7 @@ export function buildFmp4InitSegment(movie: Mp4Movie): Uint8Array<ArrayBuffer> {
   return out
 }
 
-export type SegmentByteSpan = {
-  offset: number
-  length: number
-}
+export type SegmentByteSpan = { offset: number; length: number }
 
 /** Computes coalesced byte spans needed from the source file to build one fMP4 segment. */
 export function segmentByteSpans(
@@ -195,12 +192,7 @@ export function segmentByteSpans(
   return merged
 }
 
-type TrackFragment = {
-  track: Mp4Track
-  startIdx: number
-  endIdx: number
-  payloadBytes: number
-}
+type TrackFragment = { track: Mp4Track; startIdx: number; endIdx: number; payloadBytes: number }
 
 /** First index in sorted `arr` whose value >= `target` (O(log K), zero allocations). */
 function lowerBound(arr: Uint32Array, target: number): number {
@@ -217,13 +209,10 @@ function lowerBound(arr: Uint32Array, target: number): number {
   return lo
 }
 
-function trafByteLength(fragment: TrackFragment): number {
-  const count = fragment.endIdx - fragment.startIdx
-  const hasFlags = fragment.track.kind === 'video'
-  const hasCtts = fragment.track.sampleCtts !== null
-  const fieldsPerSample = 2 + (hasFlags ? 1 : 0) + (hasCtts ? 1 : 0)
+function trafByteLength({ track, startIdx, endIdx }: TrackFragment): number {
+  const fieldsPerSample = 2 + (track.kind === 'video' ? 1 : 0) + (track.sampleCtts !== null ? 1 : 0)
   // traf header(8) + tfhd(16) + tfdt v1(20) + trun(12 + 8 + count * fieldsPerSample * 4)
-  return 8 + 16 + 20 + 20 + count * fieldsPerSample * 4
+  return 64 + (endIdx - startIdx) * fieldsPerSample * 4
 }
 
 function buildTraf(fragment: TrackFragment, dataOffset: number): Uint8Array {
@@ -302,6 +291,10 @@ export function buildFmp4MediaSegment(
 
   // Compute exact moof byte size arithmetically so moof is constructed once.
   const moofSize = 8 + mfhd.byteLength + fragments.reduce((sum, f) => sum + trafByteLength(f), 0)
+  const totalMdatPayload = fragments.reduce((sum, f) => sum + f.payloadBytes, 0)
+  if (moofSize + 8 + totalMdatPayload > 0x7fffffff) {
+    throw new Error('Media segment exceeds 32-bit MP4 offset limit.')
+  }
   let mdatCursor = moofSize + 8
   const moof = box(
     'moof',
@@ -312,7 +305,6 @@ export function buildFmp4MediaSegment(
       return traf
     })
   )
-  const totalMdatPayload = fragments.reduce((sum, f) => sum + f.payloadBytes, 0)
   const out = new Uint8Array(moof.byteLength + 8 + totalMdatPayload)
   out.set(moof, 0)
   new DataView(out.buffer).setUint32(moof.byteLength, 8 + totalMdatPayload, false)
