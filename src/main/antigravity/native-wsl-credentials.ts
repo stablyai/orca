@@ -28,12 +28,15 @@ if [ "$unified" = 1 ] && [ -e "$flag" ]; then f="$cli/antigravity-oauth-token-un
 // login; put the aside copy back first. Stale temp files from killed runs are dropped too.
 const HEAL = `
 b=\${f##*/}
-for d in "\${f%/*}"/."$b".displaced.*; do
-  [ -f "$d" ] && [ ! -L "$d" ] || continue
-  if [ ! -e "$f" ] && [ ! -L "$f" ] && [ -s "$d" ]; then ln -T -- "$d" "$f" 2>/dev/null || continue; fi
-  rm -f -- "$d"
+for hb in antigravity-oauth-token antigravity-oauth-token-unified; do
+  hf="\${f%/*}/$hb"
+  for d in "\${f%/*}"/."$hb".displaced.*; do
+    [ -f "$d" ] && [ ! -L "$d" ] || continue
+    if [ ! -e "$hf" ] && [ ! -L "$hf" ] && [ -s "$d" ]; then ln -T -- "$d" "$hf" 2>/dev/null || continue; fi
+    rm -f -- "$d"
+  done
 done
-find "\${f%/*}" -maxdepth 1 -type f \\( -name ".$b.?*" -o -name '.antigravity-oauth-token-unified-session.?*' \\) ! -name '*.displaced.*' -mmin +1 -exec rm -f -- {} + 2>/dev/null || true
+find "\${f%/*}" -maxdepth 1 -type f \\( -name '.antigravity-oauth-token.?*' -o -name '.antigravity-oauth-token-unified.?*' -o -name '.antigravity-oauth-token-unified-session.?*' \\) ! -name '*.displaced.*' -mmin +1 -exec rm -f -- {} + 2>/dev/null || true
 `
 
 // Same safety bar as the host file reader: a private regular file no larger than 64 KiB.
@@ -70,22 +73,44 @@ check_src() {
   fi
   [ "$current" = "$expected" ] || exit ${CONFLICT_EXIT}
 }
+if [ "$3" = unified ]; then [ "$unified" = 1 ] || exit 1; dst="$cli/antigravity-oauth-token-unified"; else dst="$cli/antigravity-oauth-token"; fi
+dst_before=-
+if [ "$dst" != "$f" ]; then
+  if [ -L "$dst" ] || { [ -e "$dst" ] && [ ! -f "$dst" ]; }; then
+    dst_before=nonfile
+  elif [ -f "$dst" ]; then
+    dst_before=$(digest "$dst")
+  fi
+fi
 check_src
 umask 077
 dir=$(dirname -- "$f")
 mkdir -p -- "$dir"
-if [ "$3" = unified ]; then [ "$unified" = 1 ] || exit 1; dst="$cli/antigravity-oauth-token-unified"; else dst="$cli/antigravity-oauth-token"; fi
 if [ "$dst" != "$f" ]; then
-  # Why: agy reads only the flagged slot, so its file is replaced outright and the flag publishes it;
-  # -T fails on a directory there instead of moving the login inside it.
+  # Why: capture destination baseline before validating source, publish without overwriting a
+  # destination created/updated during staging, then publish via the session flag.
   tmp=$(mktemp "$dir/.\${dst##*/}.XXXXXX")
   tmpflag=
-  trap 'rm -f -- "$tmp" "$tmpflag"' EXIT
+  displaced=
+  moved=
+  published=
+  trap 'rm -f -- "$tmp" "$tmpflag"; if [ -n "$displaced" ]; then if [ -n "$published" ] || { [ -z "$moved" ] && [ ! -s "$displaced" ]; } || ln -T -- "$displaced" "$dst" 2>/dev/null || [ -e "$dst" ] || [ -L "$dst" ]; then rm -f -- "$displaced"; fi; fi' EXIT
   trap 'exit 130' HUP INT TERM
   cat > "$tmp"
   [ "$(digest "$tmp")" = "$2" ] || exit 1
   chmod 600 "$tmp"
-  mv -fT -- "$tmp" "$dst"
+  if [ "$dst_before" = - ]; then
+    ln -T -- "$tmp" "$dst" 2>/dev/null || exit ${CONFLICT_EXIT}
+  elif [ "$dst_before" = nonfile ]; then
+    mv -fT -- "$tmp" "$dst"
+  else
+    displaced=$(mktemp "$dir/.\${dst##*/}.displaced.XXXXXX")
+    mv -f -- "$dst" "$displaced" || exit ${CONFLICT_EXIT}
+    moved=1
+    [ "$(digest "$displaced")" = "$dst_before" ] || exit ${CONFLICT_EXIT}
+    ln -T -- "$tmp" "$dst" 2>/dev/null || exit ${CONFLICT_EXIT}
+    published=1
+  fi
   check_src ${PUBLISHED_CONFLICT_EXIT}
   if [ "$3" = unified ]; then
     tmpflag=$(mktemp "$dir/.antigravity-oauth-token-unified-session.XXXXXX")
@@ -94,6 +119,12 @@ if [ "$dst" != "$f" ]; then
   else
     rm -f -- "$flag"
   fi
+  post_src=-
+  if [ -e "$f" ] || [ -L "$f" ]; then
+    if [ -L "$f" ] || [ ! -f "$f" ]; then exit ${PUBLISHED_CONFLICT_EXIT}; fi
+    post_src=$(digest "$f")
+  fi
+  [ "$post_src" = "$expected" ] || exit ${PUBLISHED_CONFLICT_EXIT}
   exit 0
 fi
 tmp=$(mktemp "$dir/.$b.XXXXXX")

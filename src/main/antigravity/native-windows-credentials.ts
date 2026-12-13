@@ -238,6 +238,16 @@ export function createAntigravityWindowsCredentialBackend(
       const fileHost = isFileHost(process.env)
       const addon = fileHost ? undefined : await security()
       let sourceSlot: AntigravityCredentialSlot | undefined
+      let targetBaseline: { current: string | null } | { error: unknown } | undefined
+      const verifySource = async () => {
+        if (
+          sourceSlot &&
+          ((await effectiveWith(sourceSlot, addon, fileHost)).current?.contents ?? null) !==
+            expected
+        ) {
+          throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+        }
+      }
       await writeSlottedAntigravityCredential({
         contents,
         expected,
@@ -249,49 +259,55 @@ export function createAntigravityWindowsCredentialBackend(
         activeSlot,
         readActive: read,
         writeSameSlot,
-        async targetMedium(target, source) {
+        prepareCrossSlot: async (source, target) => {
           sourceSlot = source
+          if (fileHost || !addon) {
+            return
+          }
+          const native = readNativeEffective(addon, target)
+          targetBaseline = native.ok
+            ? { current: native.current.contents }
+            : native.nativeError
+              ? { error: native.nativeError }
+              : { current: null }
+        },
+        async targetMedium(target, source) {
           if (fileHost || !addon) {
             return fileSlotMedium(files[target])
           }
           return chooseAntigravitySlotMedium<AntigravitySlotMedium>({
             sourceInKeyring: async () => readNativeEffective(addon, source).ok,
             targetInKeyring: async () => {
-              const native = readNativeEffective(addon, target)
-              if (native.ok) {
-                return true
+              if (!targetBaseline) {
+                return false
               }
-              if (native.nativeError) {
-                if (await files[target].read()) {
-                  return false
-                }
-                throw native.nativeError
+              if ('current' in targetBaseline) {
+                return targetBaseline.current !== null
               }
-              return false
+              if (await files[target].read()) {
+                return false
+              }
+              throw targetBaseline.error
             },
             file: fileSlotMedium(files[target]),
             keyring: {
               write: async (next) => {
-                const native = readNativeEffective(addon, target)
-                if (!native.ok && native.nativeError) {
-                  throw native.nativeError
+                if (targetBaseline && 'error' in targetBaseline) {
+                  throw targetBaseline.error
                 }
-                const current = native.ok ? native.current.contents : null
-                const slot = windowsCredentialTargetForSlot(target)
-                compareAndWriteNativeWith(addon, next, current, slot)
+                const current = targetBaseline ? targetBaseline.current : null
+                compareAndWriteNativeWith(
+                  addon,
+                  next,
+                  current,
+                  windowsCredentialTargetForSlot(target)
+                )
               }
             }
           })
         },
-        verifyBeforeFlip: async () => {
-          if (
-            sourceSlot &&
-            ((await effectiveWith(sourceSlot, addon, fileHost)).current?.contents ?? null) !==
-              expected
-          ) {
-            throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
-          }
-        }
+        verifyBeforeFlip: verifySource,
+        verifyAfterFlip: verifySource
       })
     }
   }
