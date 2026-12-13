@@ -3,9 +3,14 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Translate } from '@/i18n/use-translate'
 import { HOST_COPY, skillSourceLabel } from '../../../../shared/host-copy/host-copy'
+import { ANTIGRAVITY_HOST_COPY } from '../../../../shared/host-copy/antigravity-host-copy'
+import { HostCopyError } from '../../../../shared/host-copy/host-copy-error'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { SkillDiscoverySource } from '../../../../shared/skills/discovery/skills'
 import {
+  hostCopyCodeText,
   hostCopyMessageText,
+  hostRpcErrorText,
   skillSourceLabelText,
   skillSourceLabelsByEnglish
 } from './host-copy-text'
@@ -19,6 +24,7 @@ function englishHostCopy(catalog: string): unknown {
 
 const zhHant: Record<string, string> = {
   'hostCopy.transcriptUnavailable': '無法取得對話紀錄',
+  'hostCopy.antigravityKeychainDenied': 'Orca 遭拒存取鑰匙圈中 agy 的登入資訊。',
   'hostCopy.skillSourceClaudePlugin': 'Claude 外掛 {{plugin}}',
   'hostCopy.skillSourceClaudePlugins': 'Claude 外掛'
 }
@@ -45,7 +51,8 @@ describe('host copy readers', () => {
     expect(englishHostCopy('src/renderer/src/i18n/locales/en.json')).toEqual(HOST_COPY)
     expect(englishHostCopy('mobile/src/i18n/locales/en.json')).toEqual({
       transcriptUnavailable: HOST_COPY.transcriptUnavailable,
-      mcpServerRemoved: HOST_COPY.mcpServerRemoved
+      mcpServerRemoved: HOST_COPY.mcpServerRemoved,
+      ...ANTIGRAVITY_HOST_COPY
     })
   })
 
@@ -71,5 +78,33 @@ describe('host copy readers', () => {
     expect(skillSourceLabelsByEnglish([coded, source({ label: 'Codex home' })], t)).toEqual(
       new Map([['Claude plugin docs', 'Claude 外掛 docs']])
     )
+  })
+})
+
+describe('hostRpcErrorText', () => {
+  function refused(data?: unknown): RuntimeRpcCallError {
+    const message = HOST_COPY.antigravityKeychainDenied
+    return new RuntimeRpcCallError({
+      id: '1',
+      ok: false,
+      error:
+        data === undefined
+          ? { code: 'runtime_error', message }
+          : { code: 'runtime_error', message, data }
+    })
+  }
+
+  it('translates a host error by its data.hostCopy code', () => {
+    const { data } = new HostCopyError('antigravityKeychainDenied')
+    expect(hostRpcErrorText(refused(data), t)).toBe('Orca 遭拒存取鑰匙圈中 agy 的登入資訊。')
+  })
+
+  it("keeps the host's English from an older host, an unknown code or a non-RPC error", () => {
+    const english = HOST_COPY.antigravityKeychainDenied
+    expect(hostRpcErrorText(refused(), t)).toBe(english)
+    expect(hostRpcErrorText(refused({ hostCopy: { code: 'newerHostCode' } }), t)).toBe(english)
+    expect(hostRpcErrorText(refused({ hostCopy: 'malformed' }), t)).toBe(english)
+    expect(hostRpcErrorText(new Error('offline'), t)).toBe('offline')
+    expect(hostCopyCodeText(undefined, t)).toBeNull()
   })
 })
