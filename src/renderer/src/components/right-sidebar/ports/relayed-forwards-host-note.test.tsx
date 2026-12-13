@@ -50,7 +50,19 @@ function machine(verification: 'verified' | 'unavailable'): void {
   })
 }
 
-beforeEach(() => listHost())
+function forwardsListed(count: number): void {
+  useAppStore.setState({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the note reads only how many there are.
+    portForwardsByConnection: {
+      [HOST]: Array.from({ length: count }, (_, index) => ({ id: `f${index}` }))
+    } as unknown as AppState['portForwardsByConnection']
+  })
+}
+
+beforeEach(() => {
+  listHost()
+  forwardsListed(1)
+})
 afterEach(() => {
   cleanup()
   setRelayedWslHosts([])
@@ -81,6 +93,22 @@ it('says how to wake a host its machine stopped idle, without waking it', () => 
     "Ubuntu is asleep. These forwards work again once it's woken. Open a terminal or click Forward to wake it."
   )
   expect(screen.queryByRole('button')).toBeNull()
+})
+
+it('says where to update an out-of-date host', () => {
+  machine('verified')
+  listHost({ needsUpdate: true })
+  render(<RelayedForwardsHostNote environmentId={HOST} />)
+  expect(screen.getByRole('status').textContent).toBe(
+    'Ubuntu needs an update on Windows PC before these forwards work.'
+  )
+})
+
+it('says nothing with no forward listed, even with the machine offline', () => {
+  machine('unavailable')
+  forwardsListed(0)
+  render(<RelayedForwardsHostNote environmentId={HOST} />)
+  expect(screen.queryByRole('status')).toBeNull()
 })
 
 it('says nothing while the machine is up and the host runs', () => {
