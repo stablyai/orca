@@ -1,0 +1,177 @@
+import { access } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { ConnectorHostOptions } from '../connector-cloud/connector-host-install'
+import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  currentWorkerEntryLayout,
+  resolveWorkerThreadEntryPath
+} from '../worker-threads/worker-thread-entry-path'
+import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
+import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
+import { createIMessageBridge } from './imessage-bridge'
+import { imessageWorkerData, imessageConnectorOn } from './imessage-switch'
+import type { Command, Result, Setup, Transport } from './imessage-transport'
+
+function worker(userData: string) {
+  const unavailable = () => 'IMESSAGE_UNAVAILABLE'
+  return new WorkerThreadRequestQueue<{ id: number; command: Command }, Result & { id: number }>({
+    factory: () => {
+      const workerData = imessageWorkerData(userData)
+      if (!workerData) {
+        throw new Error(unavailable())
+      }
+      const path = resolveWorkerThreadEntryPath(
+        currentWorkerEntryLayout(__dirname),
+        'imessage-worker-entry.js'
+      )
+      return spawnWorkerThread(path, { name: 'orca-imessage', workerData })
+    },
+    maxConsecutiveDeaths: 1,
+    idleTeardownMs: 2_147_483_647,
+    awaitRetirement: true,
+    queueCap: { maxQueuedCalls: 8, describeFull: unavailable },
+    createUnavailableError: () => new Error(unavailable()),
+    describeTimeout: unavailable,
+    describeExit: unavailable,
+    describeCrashLoop: unavailable,
+    onUnavailable: () => {}
+  })
+}
+
+export function installIMessageHost({
+  runtime,
+  store,
+  userDataPath,
+  isFenced
+}: ConnectorHostOptions) {
+  let queue: ReturnType<typeof worker> | undefined
+  let bridge: ReturnType<typeof createIMessageBridge> | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let stopped = false
+  let opening = false
+  let connectedId: string | undefined
+  const enabled = () => !stopped && !isFenced() && imessageConnectorOn()
+  const call: Transport = async (command) => {
+    if (!enabled() || !queue) {
+      throw new Error('IMESSAGE_UNAVAILABLE')
+    }
+    const result = await queue.dispatch((id) => ({ id, command }), 20_000)
+    if (result.error) {
+      throw new Error(result.error)
+    }
+    return result
+  }
+  function release() {
+    clearTimeout(timer)
+    bridge?.stop()
+    bridge = undefined
+    connectedId = undefined
+    queue?.dispose()
+    queue = undefined
+  }
+  async function disconnect() {
+    const current = bridge
+    if (!current) {
+      return
+    }
+    clearTimeout(timer)
+    bridge = undefined
+    try {
+      await current.disconnect()
+    } finally {
+      release()
+    }
+  }
+  async function poll() {
+    const current = bridge
+    if (!current) {
+      return
+    }
+    if (!enabled()) {
+      release()
+      return
+    }
+    try {
+      await current.poll()
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        ['unavailable', 'IMESSAGE_UNAVAILABLE', 'locked'].includes(error.message)
+      ) {
+        console.warn('[imessage] stopping connector', error.message)
+        if (current === bridge) {
+          release()
+        }
+        return
+      }
+    }
+    if (current === bridge) {
+      timer = setTimeout(() => void poll(), 2000)
+      timer.unref()
+    }
+  }
+  async function open(setup?: Setup) {
+    if (!enabled() || opening || queue) {
+      throw new Error('IMESSAGE_UNAVAILABLE')
+    }
+    opening = true
+    try {
+      if (!setup) {
+        await access(join(userDataPath, 'imessage', 'state.sqlite'))
+      }
+      if (!enabled()) {
+        return
+      }
+      queue = worker(userDataPath)
+      const { binding } = await call({ kind: 'open', setup })
+      if (!binding || !enabled()) {
+        release()
+        return
+      }
+      await runtime.ensureStructuredAgentSessionHost()
+      const seam = runtime.getExternalConversationSeam()
+      if (!seam || !enabled()) {
+        release()
+        return
+      }
+      connectedId = binding.botId
+      bridge = createIMessageBridge(binding, {
+        seam,
+        call,
+        now: Date.now,
+        host: () => runtimeConversationHost(runtime),
+        bot: () =>
+          enabled() && runtime.bots.enabled()
+            ? store.getBots().find((b) => b.id === binding.botId)
+            : undefined,
+        journal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
+      })
+      void poll()
+      return binding
+    } catch (error) {
+      release()
+      throw error
+    } finally {
+      opening = false
+    }
+  }
+  const unwatch = runtime.onBotsWritten(() => {
+    if (connectedId && !store.getBots().some((bot) => bot.id === connectedId)) {
+      void disconnect().catch(() => {})
+    }
+  })
+  void open().catch(() => {})
+  return {
+    open,
+    disconnect,
+
+    stop() {
+      stopped = true
+      unwatch()
+      release()
+    }
+  }
+}
+
+export type IMessageHost = ReturnType<typeof installIMessageHost>
