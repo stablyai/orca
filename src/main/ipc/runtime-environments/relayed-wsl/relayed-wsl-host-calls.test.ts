@@ -130,7 +130,8 @@ describe('relayed WSL host calls', () => {
         15_000,
         { executionHost: 'runtime:wsl%3AUbuntu' },
         undefined,
-        { idlePassive: undefined }
+        // Untagged and not listed idle: the machine counts it as use of the host.
+        { idlePassive: false }
       ]
     ])
   })

@@ -13,8 +13,13 @@ import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-envi
 import { relayedWslHostConnection } from './relayed-wsl-host-connection'
 import {
   noteRelayedWslHostAnswer,
+  relayedWslHostRuntimeId,
   relayedWslHostRuntimeMatches
 } from './relayed-wsl-host-runtime-ids'
+import {
+  clearRelayedWslHostIdleMark,
+  isRelayedWslHostListedIdle
+} from './relayed-wsl-host-idle-marks'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -102,6 +107,8 @@ type RelayedCall = {
   /** Refused unless it names the runtime this host last answered with. */
   expectedEnvironmentRuntimeId?: string
   background?: boolean
+  /** A person asked for it: the one call that may reach a host its machine listed idle. */
+  wake?: boolean
   orchestrationRequestId?: string
   signal?: AbortSignal
 }
@@ -148,6 +155,10 @@ export async function callRelayedWslHost<TResult = unknown>(
     environment.id,
     getPreferredPairedRuntimeConnection(environment)
   )
+  // A caller that forgot to tag its call still can't wake a host listed idle: only a person's may.
+  const idlePassive =
+    call.background === true || (call.wake !== true && isRelayedWslHostListedIdle(target))
+  const knownHostRuntimeId = relayedWslHostRuntimeId(target)
   const response = await connection.request<TResult>(
     method,
     call.params,
@@ -157,8 +168,19 @@ export async function callRelayedWslHost<TResult = unknown>(
       ...(orchestrationRequestId ? { orchestrationRequestId } : {})
     },
     call.signal,
-    { idlePassive: call.background, responseTimeoutMs: call.responseTimeoutMs }
+    { idlePassive, responseTimeoutMs: call.responseTimeoutMs }
   )
+  // Conservative: only an ok answer from the host's own known runtime proves it runs; the
+  // machine's own answer, or an unknown runtime, waits for the next list instead.
+  const answeredBy = response._meta?.runtimeId
+  if (
+    response.ok &&
+    answeredBy &&
+    answeredBy !== environment.runtimeId &&
+    answeredBy === knownHostRuntimeId
+  ) {
+    clearRelayedWslHostIdleMark(target)
+  }
   noteRelayedWslHostAnswer(target, environment.runtimeId, method, response)
   return machineRefusalForThisClient(response, environment)
 }
