@@ -69,7 +69,11 @@ export function applySharedBotMine(
   const goneUnread = store.unreadShareIds().filter((shareId) => !listed.has(shareId))
   const remove = new Set([...gone.map((entry) => entry.shareId), ...goneUnread])
   const changed = new Map<string, SharedBotHostEntry>()
+  const order = new Set<string>()
+  // Pure loop: nothing here writes to the store, so the batch commits one snapshot.
   for (const share of shares.filter((candidate) => kept(store, candidate))) {
+    order.delete(share.shareId)
+    order.add(share.shareId)
     const existing = changed.get(share.shareId) ?? store.get(share.shareId)
     const entry = existing ?? newSharedBotHostEntry(share)
     const { hostKey: _hostKey, ...rest } = entry
@@ -87,7 +91,7 @@ export function applySharedBotMine(
       changed.set(share.shareId, next)
     }
   }
-  store.update({ remove, put: [...changed.values()] })
+  store.update({ remove, put: [...changed.values()], order: [...order] })
   return gone
 }
 

@@ -236,4 +236,75 @@ describe('applying a share-list refresh to the recipient store', () => {
       'share-4'
     ])
   })
+
+  it('keeps entry order identical to the cloud list when a middle share changes', async () => {
+    const dir = tempDir()
+    const initial: MineShare[] = [
+      makeShare('share-1', 'Kestrel', 'Maren'),
+      makeShare('share-2', 'Lantern', 'Devon'),
+      makeShare('share-3', 'Compass', 'Priya'),
+      makeShare('share-4', 'Beacon', 'Toby')
+    ]
+    const entries = initial.map((share) => newSharedBotHostEntry(share))
+    writeFileSync(
+      join(dir, SHARED_BOT_HOSTS_FILENAME),
+      JSON.stringify({ v: 1, shares: entries, declined: [] })
+    )
+
+    const store = new SharedBotHostStore(dir)
+    await store.load()
+
+    const writeSpy = vi.spyOn(secureWrite, 'writeSecureFileAsync')
+    const refreshed = initial.map((share) =>
+      share.shareId === 'share-2' ? { ...share, botName: 'Sundial' } : share
+    )
+    applySharedBotMine({ store, held: keepAllHeld, closeLink: () => {} }, refreshed, 1)
+    await store.flushed()
+
+    expect(writeSpy).toHaveBeenCalledTimes(1)
+    expect(store.list().map((entry) => entry.shareId)).toEqual([
+      'share-1',
+      'share-2',
+      'share-3',
+      'share-4'
+    ])
+    expect(readDisk(dir).shares.map((entry) => entry.shareId)).toEqual([
+      'share-1',
+      'share-2',
+      'share-3',
+      'share-4'
+    ])
+  })
+
+  it('preserves a put between two refreshes without losing it or reordering the store', async () => {
+    const dir = tempDir()
+    const shares: MineShare[] = [
+      makeShare('share-1', 'Kestrel', 'Maren'),
+      makeShare('share-2', 'Lantern', 'Devon'),
+      makeShare('share-3', 'Compass', 'Priya')
+    ]
+    const entries = shares.map((share) => newSharedBotHostEntry(share))
+    writeFileSync(
+      join(dir, SHARED_BOT_HOSTS_FILENAME),
+      JSON.stringify({ v: 1, shares: entries, declined: [] })
+    )
+
+    const store = new SharedBotHostStore(dir)
+    await store.load()
+
+    const writeSpy = vi.spyOn(secureWrite, 'writeSecureFileAsync')
+    applySharedBotMine({ store, held: keepAllHeld, closeLink: () => {} }, shares, 1)
+    store.put({ ...store.get('share-1')!, acceptedAt: 500 })
+    applySharedBotMine({ store, held: keepAllHeld, closeLink: () => {} }, shares, 2)
+    await store.flushed()
+
+    expect(writeSpy).toHaveBeenCalledTimes(1)
+    expect(store.get('share-1')?.acceptedAt).toBe(500)
+    expect(store.list().map((entry) => entry.shareId)).toEqual(['share-1', 'share-2', 'share-3'])
+
+    const reloaded = new SharedBotHostStore(dir)
+    await reloaded.load()
+    expect(reloaded.get('share-1')?.acceptedAt).toBe(500)
+    expect(reloaded.list().map((entry) => entry.shareId)).toEqual(['share-1', 'share-2', 'share-3'])
+  })
 })
