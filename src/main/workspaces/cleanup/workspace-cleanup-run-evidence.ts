@@ -50,8 +50,10 @@ import {
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
 import { workspaceCleanupPaneAgentStates } from './workspace-cleanup-terminal-activity'
-import { readWorkspaceCleanupGiteaReviews } from './workspace-cleanup-gitea-backfill'
-import type { WorkspaceCleanupGiteaReviews } from './workspace-cleanup-gitea-review'
+import {
+  createWorkspaceCleanupHostedReviewReader,
+  type WorkspaceCleanupHostedReviewReader
+} from '../../ipc/workspace-cleanup/workspace-cleanup-hosted-review'
 
 export { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-host-evidence'
 
@@ -66,7 +68,7 @@ async function scanTargets(
   signal: AbortSignal | undefined,
   readAutomationIndex: () => BotAutomationIndex,
   gitEvidenceReuse: WorkspaceCleanupGitEvidencePass | undefined,
-  giteaReviews: WorkspaceCleanupGiteaReviews
+  readHostedReview: WorkspaceCleanupHostedReviewReader
 ): Promise<Map<string, WorkspaceCleanupCandidate>> {
   const candidates = new Map<string, WorkspaceCleanupCandidate>()
   for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
@@ -84,7 +86,7 @@ async function scanTargets(
           return runRead.status === 'ok' ? runRead.run : undefined
         },
         gitEvidenceReuse,
-        giteaReviews
+        readHostedReview
       }
     )
     for (const candidate of result.candidates) {
@@ -224,13 +226,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         )
       )
       .map((summary) => summary.worktreeId)
-    const giteaReviews = await readWorkspaceCleanupGiteaReviews({
-      store,
-      runtime,
-      worktreeIds: gitTargets,
-      rotate: !isRecheck,
-      signal
-    })
+    const readHostedReview = createWorkspaceCleanupHostedReviewReader({ store, runtime, signal })
     const candidates = await scanTargets(
       store,
       runtime,
@@ -238,7 +234,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       signal,
       readAutomationIndex,
       args.gitEvidenceReuse,
-      giteaReviews
+      readHostedReview
     )
     // Fresh scan reads Git directly, so catch branch switches or HEAD detachments inside getWorktreePs's short cache window.
     const freshSummaries = summaries.map((summary) => {
@@ -256,7 +252,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       summaries: freshSummaries,
       anyGeneralRuleEnabled,
       preGit,
-      giteaReviews
+      candidates
     })
 
     const dirtyEditors = dirtyEditorWorktreeIds(store, runtime)
@@ -302,7 +298,6 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         repo,
         policy: policies.get(summary.repoId)!,
         input,
-        giteaReviews,
         paneAgentStates: workspaceCleanupPaneAgentStates(summary),
         removing: summary.removing === true,
         identity: summaryIdentity(summary),

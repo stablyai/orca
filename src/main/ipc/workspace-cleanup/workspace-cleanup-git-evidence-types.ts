@@ -1,5 +1,6 @@
 import type {
   WorkspaceCleanupBlocker,
+  WorkspaceCleanupHostedReviewEvidence,
   WorkspaceCleanupMergeEvidence
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import type { WorktreeAtRiskLocalFiles } from '../../../shared/worktree/removal/at-risk-local-files'
@@ -48,7 +49,10 @@ export type WorkspaceCleanupGitEvidenceHalves = {
 export type WorkspaceCleanupGitEvidenceParts = {
   /** Null when status could not be read. */
   readLocal: () => Promise<WorkspaceCleanupLocalGitEvidence | null>
-  readRefs: (local: WorkspaceCleanupLocalGitEvidence) => Promise<WorkspaceCleanupRefGitEvidence>
+  readRefs: (
+    local: WorkspaceCleanupLocalGitEvidence,
+    knownIdentity?: WorkspaceCleanupHostedReviewEvidence
+  ) => Promise<WorkspaceCleanupRefGitEvidence>
 }
 
 /** `'deferred'`: a budgeted pass left this row's read for later, so it has no evidence yet. */

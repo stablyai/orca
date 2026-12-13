@@ -8,7 +8,10 @@ import {
   workspaceLifecycleKey
 } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
 import { keptCheckoutCertainty } from '../../../shared/worktree/create-types'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
@@ -33,7 +36,8 @@ import {
   evaluateWithCleanupBlocker,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
-import { readWorkspaceCleanupGiteaReview } from './workspace-cleanup-gitea-review'
+import { readWorkspaceCleanupHostedReview } from '../../ipc/workspace-cleanup/workspace-cleanup-hosted-review'
+import { isPositiveHostedReviewNumber } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { readLocalWorktreeMeta } from './workspace-cleanup-bot-ownership'
 
 export function describeRemovalError(error: unknown): string {
@@ -117,24 +121,26 @@ export async function deleteCheckedWorkspace(args: {
   const selector = `id:${worktreeId}`
   // Cleanup only collects checkouts owned by this execution host.
   const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
-  const hadGiteaReview = workspace.giteaReviews?.has(worktreeIdentityKey(worktreeId)) === true
-  const assertGiteaReview = (at = now()) => {
+  const hostedReview = workspace.input.git.merge?.hostedReview
+  const assertHostedReviewIdentity = () => {
+    const meta = readLocalWorktreeMeta(store, worktreeId)
+    if (!hostedReview && !isPositiveHostedReviewNumber(meta?.linkedGiteaPR)) {
+      return
+    }
+    const owners = store.getRepos().filter((repo) => repo.id === repoId)
     if (
-      hadGiteaReview &&
-      !readWorkspaceCleanupGiteaReview(
-        { ...readLocalWorktreeMeta(store, worktreeId), id: worktreeId, hostId },
-        workspace.repo,
-        workspace.giteaReviews,
-        at
-      )
+      hostedReview?.identityUnverified ||
+      owners.length !== 1 ||
+      owners[0]?.path !== workspace.repo.path ||
+      getRepoExecutionHostId(owners[0]) !== LOCAL_EXECUTION_HOST_ID ||
+      !readWorkspaceCleanupHostedReview({ ...meta, hostId }, workspace.repo, hostedReview)
     ) {
       throw new WorkspaceCleanupHold('bot-storage-unverified')
     }
   }
   const run = async (): Promise<RemovalOutcome> => {
     assertCleanupRunning(signal)
-    const giteaReviewAt = now()
-    assertGiteaReview(giteaReviewAt)
+    assertHostedReviewIdentity()
     const readOrchestration = () =>
       readBotOrchestrationSnapshot({
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
@@ -146,9 +152,7 @@ export async function deleteCheckedWorkspace(args: {
       collectWorktreeBotItemsCleanupQuery({
         store,
         prCache: store.getGitHubCache().pr,
-        giteaReviews: workspace.giteaReviews,
-        giteaReviewAt,
-        worktrees: [workspace.ref],
+        worktrees: [{ ...workspace.ref, git: workspace.input.git }],
         repos: new Map([[repoId, workspace.repo]]),
         orchestrationSnapshot
       })
@@ -163,7 +167,7 @@ export async function deleteCheckedWorkspace(args: {
       existingStore: itemHost ? () => itemHost.existingStore(false) : undefined
     })
     assertCleanupRunning(signal)
-    assertGiteaReview()
+    assertHostedReviewIdentity()
     if (items.status === 'unverified') {
       throw new WorkspaceCleanupHold('bot-storage-unverified')
     }
@@ -197,7 +201,7 @@ export async function deleteCheckedWorkspace(args: {
     const beforePtyStop = async (): Promise<void> => {
       const evidence = await readWorkspaceCleanupRemovalEvidence(runtime, worktreeId)
       assertCleanupRunning(signal)
-      assertGiteaReview()
+      assertHostedReviewIdentity()
       if (!evidence) {
         throw new WorkspaceCleanupHold('terminal-unknown')
       }

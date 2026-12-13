@@ -42,14 +42,13 @@ import {
   type WorkspaceCleanupPRBackfillRuntime
 } from './workspace-cleanup-pr-backfill'
 import { throwIfWorkspaceCleanupScanAborted } from './workspace-cleanup-scan-primitives'
-import type { WorkspaceCleanupGiteaRuntime } from '../../workspaces/cleanup/workspace-cleanup-gitea-backfill'
 import {
-  readWorkspaceCleanupGiteaReview,
-  type WorkspaceCleanupGiteaReviews
-} from '../../workspaces/cleanup/workspace-cleanup-gitea-review'
+  readWorkspaceCleanupHostedReview,
+  type WorkspaceCleanupHostedReviewRuntime
+} from './workspace-cleanup-hosted-review'
 
 export type WorkspaceCleanupBotHoldsRuntime = WorkspaceCleanupPRBackfillRuntime &
-  WorkspaceCleanupGiteaRuntime & {
+  WorkspaceCleanupHostedReviewRuntime & {
     botItems?: OrcaRuntimeService['botItems']
     readStoreInstallationId?: OrcaRuntimeService['readStoreInstallationId']
     getExistingOrchestrationDb?: OrcaRuntimeService['getExistingOrchestrationDb']
@@ -106,10 +105,8 @@ export async function collectManualScanBotHoldsSnapshot(args: {
   scannedAt: number
   signal?: AbortSignal
   shared?: ManualScanBotHoldsSharedState
-  giteaReviews?: WorkspaceCleanupGiteaReviews
 }): Promise<ManualScanBotHoldsSnapshot | null> {
   const { store, runtime, prCache, scannedAt, signal, shared } = args
-  const giteaReviewAt = Date.now()
   const localReposById = new Map<string, Repo>()
   const localEntries = args.entries.filter(({ repo }) => {
     if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
@@ -156,9 +153,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
     prCache,
     worktrees: summaries,
     repos: localReposById,
-    orchestrationSnapshot,
-    giteaReviews: args.giteaReviews,
-    giteaReviewAt
+    orchestrationSnapshot
   })
   const queriedPrsLower = new Set(initialQuery.prs.map((pr) => pr.toLowerCase()))
   const existingStore = shared
@@ -186,7 +181,11 @@ export async function collectManualScanBotHoldsSnapshot(args: {
     branch: string,
     prNumber: number
   ) => readWorkspaceCleanupPRVerifiedAt({ store, runtime, repo: targetRepo, branch, prNumber })
-  const resolveDeltaPrHolds = async (repo: Repo, summary: RuntimeWorktreePsSummary) => {
+  const resolveDeltaPrHolds = async (
+    repo: Repo,
+    summary: RuntimeWorktreePsSummary,
+    candidate: WorkspaceCleanupCandidate
+  ) => {
     if (sharedHolds.status !== 'ok') {
       return sharedHolds
     }
@@ -197,11 +196,10 @@ export async function collectManualScanBotHoldsSnapshot(args: {
       toWorktreeReviewView(summary.branch, meta),
       repo,
       prCache,
-      readWorkspaceCleanupGiteaReview(
-        { ...meta, id: summary.worktreeId, hostId: summary.hostId },
+      readWorkspaceCleanupHostedReview(
+        { ...meta, hostId: summary.hostId },
         repo,
-        args.giteaReviews,
-        giteaReviewAt
+        candidate.git.merge?.hostedReview
       )
     )
     const pending = new Set<Promise<void>>()
@@ -269,7 +267,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
         crossStoreLineage
       )
       // Revalidate bot-item PR holds only if live Git revealed a PR ref absent from the up-front discovery snapshot.
-      const effectiveHolds = await resolveDeltaPrHolds(repo, summary)
+      const effectiveHolds = await resolveDeltaPrHolds(repo, summary, candidate)
       const { blockers } = evaluateBotWorkspaceEvidence({
         summary,
         repo,
@@ -284,9 +282,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
         isSharedFolderMember: false,
         ownInstallationId,
         now: scannedAt,
-        readPrVerifiedAt,
-        giteaReviews: args.giteaReviews,
-        giteaReviewAt
+        readPrVerifiedAt
       })
       const effective =
         isFolderRepo(repo) || summary.isMainWorktree

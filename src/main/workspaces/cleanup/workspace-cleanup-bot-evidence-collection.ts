@@ -35,10 +35,8 @@ import {
   type BotItemsCleanupHolds
 } from './workspace-cleanup-bot-holds'
 import { readLocalWorktreeMeta } from './workspace-cleanup-bot-ownership'
-import {
-  readWorkspaceCleanupGiteaReview,
-  type WorkspaceCleanupGiteaReviews
-} from './workspace-cleanup-gitea-review'
+import { readWorkspaceCleanupHostedReview } from '../../ipc/workspace-cleanup/workspace-cleanup-hosted-review'
+import type { WorkspaceCleanupCandidate } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { readWorkspaceCleanupPRVerifiedAt } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
 import {
   buildHeldFileWorktreeIds,
@@ -96,8 +94,6 @@ export function applyBotWorkspaceEvidence(args: {
     store,
     input: hostInput,
     prCache: botCtx.prCache,
-    giteaReviews: botCtx.giteaReviews,
-    giteaReviewAt: botCtx.giteaReviewAt,
     botHomeKeys: botCtx.botHomeKeys,
     automationIndex: botCtx.automationIndex,
     orchestrationSnapshot: botCtx.orchestrationSnapshot,
@@ -125,11 +121,10 @@ export function applyBotWorkspaceEvidence(args: {
         toWorktreeReviewView(summary.branch, meta),
         repo,
         botCtx.prCache,
-        readWorkspaceCleanupGiteaReview(
-          { ...meta, id: summary.worktreeId, hostId: summary.hostId },
+        readWorkspaceCleanupHostedReview(
+          { ...meta, hostId: summary.hostId },
           repo,
-          botCtx.giteaReviews,
-          botCtx.giteaReviewAt
+          hostInput.git.merge?.hostedReview
         )
       ).some((ref) => items.prsLower.has(ref.toLowerCase())))
   const recurringBotTargets = botCtx.automationIndex.recurringBotTargetWorktreeIds
@@ -173,8 +168,6 @@ export type BotCleanupPreGitContext = {
 
 export type BotCleanupPostGitContext = BotCleanupPreGitContext & {
   prCache: PRCacheView<PRInfo>
-  giteaReviews?: WorkspaceCleanupGiteaReviews
-  giteaReviewAt: number
   botItemsHolds: BotItemsCleanupHolds
   heldFileWorktreeIds: ReadonlySet<string>
 }
@@ -239,18 +232,15 @@ export async function collectBotCleanupPostGitContext(args: {
   summaries: readonly RuntimeWorktreePsSummary[]
   anyGeneralRuleEnabled: boolean
   preGit: BotCleanupPreGitContext
-  giteaReviews?: WorkspaceCleanupGiteaReviews
+  candidates?: ReadonlyMap<string, WorkspaceCleanupCandidate>
 }): Promise<BotCleanupPostGitContext> {
   const { store, runtime, repos, summaries, anyGeneralRuleEnabled, preGit } = args
-  const giteaReviewAt = Date.now()
   const prCache = store.getGitHubCache().pr
   const shouldReadBotItems = anyGeneralRuleEnabled || preGit.potentialBotIds.size > 0
   if (!shouldReadBotItems) {
     return {
       ...preGit,
       prCache,
-      giteaReviews: args.giteaReviews,
-      giteaReviewAt,
       botItemsHolds: { status: 'absent' },
       heldFileWorktreeIds: new Set()
     }
@@ -259,9 +249,10 @@ export async function collectBotCleanupPostGitContext(args: {
     store,
     runtime,
     prCache,
-    giteaReviews: args.giteaReviews,
-    giteaReviewAt,
-    worktrees: summaries,
+    worktrees: summaries.map((summary) => ({
+      ...summary,
+      git: args.candidates?.get(summary.worktreeId)?.git
+    })),
     repos,
     orchestrationSnapshot: preGit.orchestrationSnapshot
   })
@@ -281,8 +272,6 @@ export async function collectBotCleanupPostGitContext(args: {
   return {
     ...preGit,
     prCache,
-    giteaReviews: args.giteaReviews,
-    giteaReviewAt,
     botItemsHolds,
     heldFileWorktreeIds
   }

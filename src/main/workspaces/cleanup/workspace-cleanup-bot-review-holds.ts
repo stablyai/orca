@@ -15,8 +15,8 @@ import { getReadonlyWorkspaceAttachments } from '../../../shared/workspace-attac
 import { isGitHubPRSuppressed } from '../../../shared/worktree/hosted-review/github-pr-suppression'
 import type { WorkspaceAttachment } from '../../../shared/worktree/types'
 import type { WorktreeReviewView } from './workspace-cleanup-review-view'
-import type { HostedReviewInfo } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { isSettledGiteaCleanupAttachment } from './workspace-cleanup-gitea-review'
+import type { WorkspaceCleanupHostedReviewEvidence } from '../../../shared/workspace-cleanup/workspace-cleanup'
+import { matchesWorkspaceCleanupHostedReview } from '../../ipc/workspace-cleanup/workspace-cleanup-hosted-review'
 import { HOST_PR_BACKFILL_TTL_MS } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
 import { cachedGitHubPRUrl } from '../../github/pull-requests/refresh/host-pr-cache-read'
 import {
@@ -147,7 +147,7 @@ export function hasOpenOrUnverifiedReviewHold(args: {
   prCache: PRCacheView<PRInfo>
   now?: number
   readPrVerifiedAt?: ReadPrVerifiedAt
-  giteaReview?: HostedReviewInfo
+  hostedReview?: WorkspaceCleanupHostedReviewEvidence
 }): boolean {
   const { worktree, repo, prCache } = args
   const cachedEntry = readCachedReviewPREntry(worktree, repo, prCache)
@@ -188,7 +188,10 @@ export function hasOpenOrUnverifiedReviewHold(args: {
     (item) => item.type === 'pr' || item.type === 'mr'
   )
   for (const attachment of reviewAttachments) {
-    if (isSettledGiteaCleanupAttachment(attachment, repo, args.giteaReview)) {
+    if (
+      args.hostedReview?.state === 'merged' &&
+      matchesWorkspaceCleanupHostedReview(attachment, repo, args.hostedReview)
+    ) {
       continue
     }
     if (attachment.provider !== 'github') {
@@ -261,15 +264,15 @@ export function collectWorktreePrItemRefs(
   worktree: WorktreeReviewView,
   repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
   prCache: PRCacheView<PRInfo>,
-  giteaReview?: HostedReviewInfo
+  hostedReview?: Pick<WorkspaceCleanupHostedReviewEvidence, 'url'>
 ): string[] {
   const refs = new Set<string>()
   const pr = readWorkspaceReviewPR(worktree, repo, prCache)
   if (pr?.url) {
     addPrUrlAndCanonicalRef(refs, pr.url)
   }
-  if (giteaReview?.url) {
-    addPrUrlAndCanonicalRef(refs, giteaReview.url)
+  if (hostedReview?.url) {
+    addPrUrlAndCanonicalRef(refs, hostedReview.url)
   }
   for (const attachment of getReadonlyWorkspaceAttachments(worktree)) {
     if (attachment.type !== 'pr' && attachment.type !== 'mr') {

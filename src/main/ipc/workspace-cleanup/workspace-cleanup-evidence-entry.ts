@@ -3,7 +3,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { WorkspaceCleanupGitEvidenceHalves } from './workspace-cleanup-git-evidence'
 
 /** Saved across launches and app updates: bump when a field of the entry changes meaning. */
-export const WORKSPACE_CLEANUP_EVIDENCE_VERSION = 1
+export const WORKSPACE_CLEANUP_EVIDENCE_VERSION = 2
 
 export type WorkspaceCleanupEvidenceKeys = {
   /** Checkout, HEAD, activity, index and its own remote-tracking refs: what status and ls-files see. */
@@ -33,7 +33,7 @@ export const WorkspaceCleanupEvidenceRowSchema = lazyZodSchema(
   (): z.ZodType<WorkspaceCleanupEvidenceRow> => {
     const text = z.string().max(8_192)
     const count = z.number().int().nonnegative()
-    const review = z.object({ number: count, provider: z.enum(['github', 'gitea']) })
+    const review = z.object({ number: count, provider: z.literal('github') })
     return z.object({
       id: text,
       servedAt: z.number().nonnegative(),
@@ -58,6 +58,16 @@ export const WorkspaceCleanupEvidenceRowSchema = lazyZodSchema(
           refs: z.object({
             merge: z
               .object({
+                hostedReview: z
+                  .object({
+                    provider: z.literal('gitea'),
+                    repoId: text,
+                    repoPath: text,
+                    number: count,
+                    url: text,
+                    identityUnverified: z.literal(true).optional()
+                  })
+                  .optional(),
                 mergedReview: review
                   .extend({ containsHead: z.boolean(), headOid: text.optional() })
                   .optional(),

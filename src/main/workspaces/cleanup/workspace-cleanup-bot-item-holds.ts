@@ -15,10 +15,8 @@ import {
 } from './workspace-cleanup-bot-review-holds'
 import type { BotItemsRemote } from '../../bots/bot-items-ops'
 import type { BotItemsCleanupHolds } from './workspace-cleanup-bot-holds'
-import {
-  readWorkspaceCleanupGiteaReview,
-  type WorkspaceCleanupGiteaReviews
-} from './workspace-cleanup-gitea-review'
+import { readWorkspaceCleanupHostedReview } from '../../ipc/workspace-cleanup/workspace-cleanup-hosted-review'
+import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 
 /** Queries bot-items active holds strictly from `active_item_links`; fails closed on error or missing table. */
 export async function readBotItemsCleanupHolds(args: {
@@ -87,12 +85,10 @@ export async function readBotItemsCleanupHolds(args: {
 export function collectWorktreeBotItemsCleanupQuery(args: {
   store: RuntimeStore
   prCache: PRCacheView<PRInfo>
-  giteaReviews?: WorkspaceCleanupGiteaReviews
-  giteaReviewAt?: number
   worktrees: readonly (Pick<
     RuntimeWorktreePsSummary,
     'worktreeId' | 'repoId' | 'branch' | 'path' | 'hostId'
-  > & { executionHostId?: ExecutionHostId })[]
+  > & { executionHostId?: ExecutionHostId; git?: WorkspaceCleanupEvaluationInput['git'] })[]
   repos: ReadonlyMap<string, Repo>
   orchestrationSnapshot: BotOrchestrationSnapshot
 }) {
@@ -116,11 +112,10 @@ export function collectWorktreeBotItemsCleanupQuery(args: {
       toWorktreeReviewView(summary.branch, meta),
       repo,
       prCache,
-      readWorkspaceCleanupGiteaReview(
-        { ...meta, id: summary.worktreeId, hostId },
+      readWorkspaceCleanupHostedReview(
+        { ...meta, hostId },
         repo,
-        args.giteaReviews,
-        args.giteaReviewAt
+        summary.git?.merge?.hostedReview
       )
     )) {
       prs.add(prRef)

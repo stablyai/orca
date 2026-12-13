@@ -31,10 +31,7 @@ import {
   toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
-import {
-  readWorkspaceCleanupGiteaReview,
-  type WorkspaceCleanupGiteaReviews
-} from './workspace-cleanup-gitea-review'
+import { readWorkspaceCleanupHostedReview } from '../../ipc/workspace-cleanup/workspace-cleanup-hosted-review'
 
 export {
   buildBotAutomationIndex,
@@ -155,8 +152,6 @@ export function evaluateBotWorkspaceEvidence(args: {
   store: RuntimeStore
   input: WorkspaceCleanupEvaluationInput
   prCache: PRCacheView<PRInfo>
-  giteaReviews?: WorkspaceCleanupGiteaReviews
-  giteaReviewAt?: number
   botHomeKeys: ReadonlySet<string>
   automationIndex: BotAutomationIndex
   orchestrationSnapshot: BotOrchestrationSnapshot
@@ -233,13 +228,12 @@ export function evaluateBotWorkspaceEvidence(args: {
   }
 
   const worktreeView = toWorktreeReviewView(summary.branch, meta)
-  const giteaReview = readWorkspaceCleanupGiteaReview(
-    { ...meta, id: summary.worktreeId, hostId: summary.hostId },
+  const hostedReview = readWorkspaceCleanupHostedReview(
+    { ...meta, hostId: summary.hostId },
     repo,
-    args.giteaReviews,
-    args.giteaReviewAt ?? args.now
+    input.git.merge?.hostedReview
   )
-  const prItemRefs = collectWorktreePrItemRefs(worktreeView, repo, prCache, giteaReview)
+  const prItemRefs = collectWorktreePrItemRefs(worktreeView, repo, prCache, hostedReview)
   if (botItemsHolds.status === 'ok') {
     const heldByDispatch = orch?.dispatchIds.some((id) => botItemsHolds.dispatches.has(id)) ?? false
     const heldByPr = prItemRefs.some((ref) => botItemsHolds.prsLower.has(ref.toLowerCase()))
@@ -267,7 +261,7 @@ export function evaluateBotWorkspaceEvidence(args: {
       prCache,
       now: args.now,
       readPrVerifiedAt: args.readPrVerifiedAt,
-      giteaReview
+      hostedReview: isWorkspaceCleanupHeadLanded(input.git.merge) ? hostedReview : undefined
     })
   ) {
     blockers.push('open-pr')

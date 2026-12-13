@@ -14,9 +14,10 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
-import type { HostedReviewInfo } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { WorkspaceCleanupHostedReviewReader } from './workspace-cleanup-hosted-review'
 import {
   isWorkspaceCleanupHeadLanded,
+  type WorkspaceCleanupHostedReviewEvidence,
   type WorkspaceCleanupBlocker
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
@@ -91,7 +92,7 @@ async function readGitEvidence(
   coordinatorBranch?: string | null,
   readHalves: WorkspaceCleanupGitEvidenceReader = readBothHalves,
   localGitOptions?: LocalProjectWorktreeGitOptions,
-  giteaReview?: HostedReviewInfo
+  readHostedReview?: WorkspaceCleanupHostedReviewReader
 ): Promise<WorkspaceCleanupGitEvidence> {
   const route = resolveWorkspaceCleanupWorktreeGitRoute(repoRoute, worktree, repo)
   if (route.kind === 'host-mismatch') {
@@ -107,7 +108,7 @@ async function readGitEvidence(
   }
   const halves = await readHalves({
     readLocal: () => readLocalGitEvidence(worktree, repo, signal, localGitOptions),
-    readRefs: (local) =>
+    readRefs: (local, knownIdentity) =>
       readRefGitEvidence(
         worktree,
         repo,
@@ -116,7 +117,8 @@ async function readGitEvidence(
         local,
         signal,
         coordinatorBranch,
-        giteaReview
+        readHostedReview,
+        knownIdentity
       )
   })
   if (halves === 'deferred') {
@@ -209,7 +211,8 @@ async function readRefGitEvidence(
   local: WorkspaceCleanupLocalGitEvidence,
   signal: AbortSignal | undefined,
   coordinatorBranch: string | null | undefined,
-  giteaReview: HostedReviewInfo | undefined
+  readHostedReview: WorkspaceCleanupHostedReviewReader | undefined,
+  knownIdentity: WorkspaceCleanupHostedReviewEvidence | undefined
 ): Promise<WorkspaceCleanupRefGitEvidence> {
   const missingCheckout = local.missingCheckout === true
   const effectiveWorktree =
@@ -221,7 +224,7 @@ async function readRefGitEvidence(
     repoRefs,
     signal,
     coordinatorBranch,
-    { missingCheckout, giteaReview }
+    { missingCheckout, readHostedReview, knownIdentity }
   )
   const mergeField = merge ? { merge } : {}
   // Commits already in the base, a merged review or the coordinator's branch are not at risk, even after a squash rewrote them.

@@ -6,7 +6,6 @@ import type { Worktree } from '../../../shared/worktree/types'
 import type { BotItemsRemote } from '../../bots/bot-items-ops'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import type { WorkspaceCleanupGiteaReviews } from '../../workspaces/cleanup/workspace-cleanup-gitea-review'
 import {
   buildBotAutomationIndex,
   type BotAutomationIndex
@@ -57,7 +56,6 @@ export function createManualScanBotHoldsPass(args: {
   runtime: WorkspaceCleanupBotHoldsRuntime
   getOrchestrationDb?: () => OrchestrationDb | null
   prCache: PRCacheView<PRInfo>
-  giteaReviews?: WorkspaceCleanupGiteaReviews
   scannedAt: number
   signal?: AbortSignal
 }): ManualScanBotHoldsPass {

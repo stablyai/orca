@@ -14,7 +14,7 @@ import { appendWorkspaceCleanupItems } from './workspace-cleanup-scan-primitives
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { WorkspaceCleanupGitEvidencePass } from './workspace-cleanup-git-evidence-reuse'
 import type { WorkspaceCleanupBotHoldsRuntime } from './workspace-cleanup-scan-bot-holds'
-import type { WorkspaceCleanupGiteaReviews } from '../../workspaces/cleanup/workspace-cleanup-gitea-review'
+import type { WorkspaceCleanupHostedReviewReader } from './workspace-cleanup-hosted-review'
 
 const WORKSPACE_CLEANUP_PROGRESS_EMIT_INTERVAL_MS = 100
 
@@ -29,8 +29,8 @@ export type WorkspaceCleanupScanOptions = {
   findAutomationRun?: WorkspaceCleanupAutomationRunLookup
   /** Background runner only; manual scans always read fresh evidence. */
   gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
-  /** Provider answers collected before the offline scan; a runner shares them across batches. */
-  giteaReviews?: WorkspaceCleanupGiteaReviews
+  /** Shared by a runner's batches; invoked only inside an admitted ref read. */
+  readHostedReview?: WorkspaceCleanupHostedReviewReader
 }
 
 export type WorkspaceCleanupScanRepoProgress = {
@@ -114,7 +114,7 @@ export type WorkspaceCleanupLocalRepoScanArgs = {
   discovered: DiscoveredLocalCleanupRepo
   scannedAt: number
   prCache: PRCacheView<PRInfo>
-  giteaReviews: WorkspaceCleanupGiteaReviews
+  readHostedReview: WorkspaceCleanupHostedReviewReader
   findAutomationRun: WorkspaceCleanupAutomationRunLookup
   findReleasedWorker?: WorkspaceCleanupReleasedWorkerLookup
   getOrchestrationDb?: WorkspaceCleanupScanOptions['getOrchestrationDb']

@@ -3,7 +3,6 @@ import { offlineGitEnv } from '../../git/command-runner/git-environment/git-proc
 import { resolveDefaultBaseRefViaExec } from '../../../shared/git/refs/git-default-base-ref'
 import { localBranchHasNoUnmergedChanges } from '../../git/refs/resolution/local-branch-merge-proof'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { HostedReviewInfo } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
   readWorkspaceReviewPR,
@@ -15,7 +14,11 @@ import {
   worktreeBaseRefFamily
 } from '../../../shared/worktree/base-refs/base-ref'
 import type { Worktree } from '../../../shared/worktree/types'
-import type { WorkspaceCleanupMergeEvidence } from '../../../shared/workspace-cleanup/workspace-cleanup'
+import type {
+  WorkspaceCleanupHostedReviewEvidence,
+  WorkspaceCleanupMergeEvidence
+} from '../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupHostedReviewReader } from './workspace-cleanup-hosted-review'
 import {
   WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
   WorkspaceCleanupScanCancelledError,
@@ -62,7 +65,7 @@ export function createWorkspaceCleanupRepoRefs(
   }
 }
 
-/** Offline: local refs and the cached PR only, so a stale cache can miss a merge but never invent one. */
+/** Read local proof first, then the admitted pass's hosted review; provider failure cannot erase Git proof. */
 export async function readWorkspaceCleanupMergeEvidence(
   worktree: Worktree,
   repo: Repo,
@@ -70,10 +73,15 @@ export async function readWorkspaceCleanupMergeEvidence(
   repoRefs: WorkspaceCleanupRepoRefs,
   signal?: AbortSignal,
   coordinatorBranch?: string | null,
-  options?: { missingCheckout?: boolean; giteaReview?: HostedReviewInfo }
+  options?: {
+    missingCheckout?: boolean
+    readHostedReview?: WorkspaceCleanupHostedReviewReader
+    knownIdentity?: WorkspaceCleanupHostedReviewEvidence
+  }
 ): Promise<WorkspaceCleanupMergeEvidence | undefined> {
+  let result: Awaited<ReturnType<typeof readMergeEvidence>>
   try {
-    return await withWorkspaceCleanupTimeout(
+    result = await withWorkspaceCleanupTimeout(
       (signal) =>
         readMergeEvidence(
           worktree,
@@ -82,8 +90,7 @@ export async function readWorkspaceCleanupMergeEvidence(
           prCache,
           signal,
           coordinatorBranch,
-          options?.missingCheckout === true,
-          options?.giteaReview
+          options?.missingCheckout === true
         ),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out reading merge evidence.',
@@ -94,6 +101,32 @@ export async function readWorkspaceCleanupMergeEvidence(
       throw error
     }
     return undefined
+  }
+  if (!result) {
+    return undefined
+  }
+  const hostedReview = await options?.readHostedReview?.(worktree, repo, options.knownIdentity)
+  if (!hostedReview) {
+    return result.merge
+  }
+  const containsHead =
+    hostedReview.state === 'merged' &&
+    hostedReview.headSha?.trim().toLowerCase() === result.headOid.toLowerCase()
+  return {
+    ...result.merge,
+    hostedReview,
+    ...(hostedReview.state === 'merged'
+      ? {
+          mergedReview: {
+            number: hostedReview.number,
+            provider: hostedReview.provider,
+            containsHead,
+            ...(containsHead && result.merge.aheadOfDefault > 0 && result.branchAtHead
+              ? { headOid: result.headOid }
+              : {})
+          }
+        }
+      : {})
   }
 }
 
@@ -123,9 +156,10 @@ async function readMergeEvidence(
   prCache: PRCacheView<PRInfo>,
   signal: AbortSignal,
   coordinatorBranch: string | null | undefined,
-  missingCheckout: boolean,
-  giteaReview: HostedReviewInfo | undefined
-): Promise<WorkspaceCleanupMergeEvidence | undefined> {
+  missingCheckout: boolean
+): Promise<
+  { merge: WorkspaceCleanupMergeEvidence; headOid: string; branchAtHead: boolean } | undefined
+> {
   const gitCwd = missingCheckout ? repo.path : worktree.path
   const git = cleanupGit(gitCwd, signal)
   const baseOid = await resolveWorkspaceCleanupBaseOid(worktree, repo, repoRefs)
@@ -162,19 +196,18 @@ async function readMergeEvidence(
       options: { signal }
     })
   const headInDefaultBranch = aheadOfDefault === 0 || (await headLandedIn(baseOid))
-  const review = giteaReview ?? readWorkspaceReviewPR(worktree, repo, prCache)
-  const provider = giteaReview ? ('gitea' as const) : ('github' as const)
+  const review = readWorkspaceReviewPR(worktree, repo, prCache)
   const head = headOid.toLowerCase()
   const reviewContainsHead =
     review?.state === 'merged' &&
-    [review.headSha, ...(giteaReview ? [] : [review.confirmedContainedHeadOid])].some(
+    [review.headSha, review.confirmedContainedHeadOid].some(
       (oid) => oid?.trim().toLowerCase() === head
     )
   const mergedReview =
     review?.state === 'merged'
       ? {
           number: review.number,
-          provider,
+          provider: 'github' as const,
           containsHead: reviewContainsHead,
           // aheadOfDefault === 0 already lands via Git ancestry; skip extra branch ref reads on already-merged rows.
           ...(reviewContainsHead && aheadOfDefault > 0 && (await isBranchAtHead())
@@ -186,7 +219,7 @@ async function readMergeEvidence(
     review?.state === 'closed'
       ? {
           number: review.number,
-          provider
+          provider: 'github' as const
         }
       : undefined
   // Only worth proving when HEAD has not already landed another way.
@@ -200,11 +233,15 @@ async function readMergeEvidence(
       : (await git(['rev-list', '--count', `${coordinatorOid}..${headOid}`])).stdout.trim() ===
           '0' || (await headLandedIn(coordinatorOid))
   return {
-    headInDefaultBranch,
-    aheadOfDefault,
-    ...(headInCoordinatorBranch !== undefined ? { headInCoordinatorBranch } : {}),
-    ...(mergedReview ? { mergedReview } : {}),
-    ...(closedReview ? { closedReview } : {})
+    headOid,
+    branchAtHead: branchAtHead ? await branchAtHead : false,
+    merge: {
+      headInDefaultBranch,
+      aheadOfDefault,
+      ...(headInCoordinatorBranch !== undefined ? { headInCoordinatorBranch } : {}),
+      ...(mergedReview ? { mergedReview } : {}),
+      ...(closedReview ? { closedReview } : {})
+    }
   }
 }
 

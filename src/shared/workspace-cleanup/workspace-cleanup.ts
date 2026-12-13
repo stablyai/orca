@@ -1,5 +1,8 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import type { HostedReviewProvider } from '../source-control/hosted-review/hosted-review-contracts'
+import type {
+  HostedReviewInfo,
+  HostedReviewProvider
+} from '../source-control/hosted-review/hosted-review-contracts'
 import { getWorkspaceCleanupCandidateHostId } from './workspace-cleanup-host-identity'
 import type { WorktreeAtRiskLocalFiles } from '../worktree/removal/at-risk-local-files'
 import type { AutomationWorkspaceProvenance } from '../worktree/types'
@@ -21,8 +24,24 @@ export type WorkspaceCleanupReason =
   | 'orchestration-worker'
   | 'bot-workspace'
 
+/** Canonical identity can hold a workspace even when no current provider state is available. */
+export type WorkspaceCleanupHostedReviewEvidence = {
+  provider: 'gitea'
+  repoId: string
+  repoPath: string
+  number: number
+  url: string
+  /** Conflicting known/provider identities keep the row while retaining the known URL for holds. */
+  identityUnverified?: true
+  /** Present only for this pass's own provider read; cached fallback supplies identity alone. */
+  state?: HostedReviewInfo['state']
+  headSha?: HostedReviewInfo['headSha']
+}
+
 /** What HEAD holds beyond the workspace's base ref (worktree base, else project base, else repo default). */
 export type WorkspaceCleanupMergeEvidence = {
+  /** Review identity used by bot-item holds, independently of whether the review proves a merge. */
+  hostedReview?: WorkspaceCleanupHostedReviewEvidence
   /** Merged review for the branch; `containsHead` when HEAD is its head or the provider confirmed it. */
   mergedReview?: {
     number: number

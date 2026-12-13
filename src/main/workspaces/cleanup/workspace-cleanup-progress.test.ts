@@ -64,7 +64,8 @@ function commit(cwd: string, file: string): string {
 function createMergedWorktree(): { repo: Repo; worktree: Worktree } {
   const repoPath = join(root, 'repo')
   const worktreePath = join(root, 'wt')
-  execFileSync('git', ['init', '-b', 'main', repoPath])
+  execFileSync('git', ['init', repoPath])
+  git(repoPath, ['checkout', '-b', 'main'])
   commit(repoPath, 'base.txt')
   git(repoPath, ['worktree', 'add', '-b', 'feature', worktreePath, 'main'])
   const head = commit(worktreePath, 'work.txt')
@@ -287,18 +288,26 @@ it('resumes answers on their original clock after a restart, and re-reads what c
 
   const moved = { ...worktree, head: commit(worktree.path, 'more.txt') }
   expect(await launch(T0 + 25 * HOUR, moved)).toBe(T0 + 25 * HOUR)
+
+  const old = JSON.parse(readFileSync(progressFile, 'utf8'))
+  writeFileSync(progressFile, JSON.stringify({ ...old, version: 1 }))
+  expect(await launch(T0 + 26 * HOUR, moved)).toBe(T0 + 26 * HOUR)
+  const future = JSON.parse(readFileSync(progressFile, 'utf8'))
+  writeFileSync(progressFile, JSON.stringify({ ...future, version: 3 }))
+  expect(await launch(T0 + 27 * HOUR, moved)).toBe(T0 + 27 * HOUR)
 })
 
 const SAVED = {
-  version: 1,
+  version: 2,
   lastRun: { startedAt: T0 - 2 * MINUTE, finishedAt: T0 - MINUTE },
   readBudget: 20,
   rows: []
 }
 
 it.each([
-  ['a torn file', '{"version":1,"rows":['],
-  ['another version', JSON.stringify({ ...SAVED, version: 2 })],
+  ['a torn file', '{"version":2,"rows":['],
+  ['the old evidence version', JSON.stringify({ ...SAVED, version: 1 })],
+  ['a future evidence version', JSON.stringify({ ...SAVED, version: 3 })],
   [
     'a run dated in the future',
     JSON.stringify({ ...SAVED, lastRun: { startedAt: T0, finishedAt: T0 + MINUTE } })

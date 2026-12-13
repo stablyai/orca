@@ -39,7 +39,7 @@ import {
   createManualScanBotHoldsPass,
   memoizeOrchestrationDbGetter
 } from './workspace-cleanup-scan-bot-holds-pass'
-import { readWorkspaceCleanupGiteaReviews } from '../../workspaces/cleanup/workspace-cleanup-gitea-backfill'
+import { createWorkspaceCleanupHostedReviewReader } from './workspace-cleanup-hosted-review'
 
 const WORKTREE_SCAN_CONCURRENCY = 3
 // Overlap repo scans to avoid summing SSH listing round-trip latency.
@@ -73,14 +73,13 @@ export async function scanWorkspaceCleanup(
     targetWorktreeIdsByRepo.size > 0
       ? [...targetWorktreeIdsByRepo.values()].flatMap((ids) => [...ids])
       : undefined
-  const giteaReviews =
-    options.giteaReviews ??
-    (await readWorkspaceCleanupGiteaReviews({
+  const readHostedReview =
+    options.readHostedReview ??
+    createWorkspaceCleanupHostedReviewReader({
       store,
       runtime: options.botHoldsRuntime,
-      worktreeIds: scopedTargetWorktreeIds,
       signal: options.signal
-    }))
+    })
   const getOrchestrationDb = memoizeOrchestrationDbGetter(options.getOrchestrationDb)
   const findReleasedWorker = scopedTargetWorktreeIds
     ? createWorkspaceCleanupReleasedWorkerLookup(
@@ -103,7 +102,6 @@ export async function scanWorkspaceCleanup(
         runtime: options.botHoldsRuntime,
         getOrchestrationDb,
         prCache,
-        giteaReviews,
         scannedAt,
         signal: options.signal
       })
@@ -140,7 +138,7 @@ export async function scanWorkspaceCleanup(
           discovered,
           scannedAt,
           prCache,
-          giteaReviews,
+          readHostedReview,
           findAutomationRun,
           findReleasedWorker,
           getOrchestrationDb,
@@ -213,8 +211,7 @@ async function scanLocalRepoWorkspaces(
     repo,
     prCache,
     repoRefs,
-    signal,
-    args.giteaReviews
+    signal
   )
   const findReleasedWorker =
     args.findReleasedWorker ??
@@ -262,7 +259,7 @@ async function scanLocalRepoWorkspaces(
         scannedAt,
         route,
         prCache,
-        giteaReviews: args.giteaReviews,
+        readHostedReview: args.readHostedReview,
         // Defer Git for active rows during fleet scans; forced removal preflight and prunable rows read fresh evidence.
         skipGit:
           skipGitWorktreeIds.has(worktreeWithActivity.id) ||

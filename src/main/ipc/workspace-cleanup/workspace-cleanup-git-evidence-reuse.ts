@@ -12,10 +12,8 @@ import {
   type PRCacheView
 } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import type { Worktree } from '../../../shared/worktree/types'
-import {
-  readWorkspaceCleanupGiteaReview,
-  type WorkspaceCleanupGiteaReviews
-} from '../../workspaces/cleanup/workspace-cleanup-gitea-review'
+import { isPositiveHostedReviewNumber } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { getReadonlyWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
 import { isWorkspaceCleanupHeadLanded } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { readLocalWorktreeGitDir } from './workspace-cleanup-activity'
 import {
@@ -93,13 +91,12 @@ export class WorkspaceCleanupGitEvidenceReuse {
     const backlog = { count: 0 }
     return {
       reusesEvidence: options.reuse,
-      forRepo: (repo, prCache, repoRefs, signal, giteaReviews) =>
+      forRepo: (repo, prCache, repoRefs, signal) =>
         repoEvidenceReuse({
           repo,
           prCache,
           repoRefs,
           signal,
-          giteaReviews,
           prior,
           next,
           budget,
@@ -127,7 +124,6 @@ function repoEvidenceReuse(args: {
   prCache: PRCacheView<PRInfo>
   repoRefs: WorkspaceCleanupRepoRefs
   signal?: AbortSignal
-  giteaReviews?: WorkspaceCleanupGiteaReviews
   prior: ReadonlyMap<string, Entry>
   next: Map<string, Entry>
   budget: WorkspaceCleanupEvidenceReadBudget
@@ -156,7 +152,6 @@ function repoEvidenceReuse(args: {
       coordinatorBranch ? repoRefs.commitOid(`refs/heads/${coordinatorBranch}`) : null
     ])
     const review = readWorkspaceReviewPR(worktree, repo, prCache)
-    const giteaReview = readWorkspaceCleanupGiteaReview(worktree, repo, args.giteaReviews)
     const branchName = worktree.branch.replace(/^refs\/heads\//, '')
     return {
       local: JSON.stringify([
@@ -176,9 +171,8 @@ function repoEvidenceReuse(args: {
         review
           ? [review.number, review.state, review.headSha, review.confirmedContainedHeadOid]
           : null,
-        ...(giteaReview
-          ? [['gitea', giteaReview.number, giteaReview.state, giteaReview.headSha, giteaReview.url]]
-          : [])
+        worktree.linkedGiteaPR ?? null,
+        getReadonlyWorkspaceAttachments(worktree).filter((item) => item.provider === 'gitea')
       ]),
       drift: JSON.stringify([baseOid, coordinatorOid]),
       remotes: remotes.hash
@@ -219,7 +213,8 @@ function repoEvidenceReuse(args: {
       const entry = keys ? saved : undefined
       const localUnchanged = Boolean(keys && entry && entry.keys.local === keys.local)
       const localReused = Boolean(localUnchanged && entry && isFresh(entry, worktree.id, now))
-      if (localReused && entry && keys && refsReusable(entry, keys)) {
+      const needsHostedReview = isPositiveHostedReviewNumber(worktree.linkedGiteaPR)
+      if (!needsHostedReview && localReused && entry && keys && refsReusable(entry, keys)) {
         budget.markCurrent(worktree.id)
         next.set(worktree.id, { ...entry, keys })
         return { local: entry.local, refs: entry.refs }
@@ -229,7 +224,7 @@ function repoEvidenceReuse(args: {
         keys && entry && (!localUnchanged || entry.keys.review !== keys.review)
       )
       if (!budget.admit(worktree.id, urgent)) {
-        if (!localUnchanged || !entry || entry.keys.review !== keys?.review) {
+        if (needsHostedReview || !localUnchanged || !entry || entry.keys.review !== keys?.review) {
           backlog.count += 1
           if (saved) {
             // A changed row stays urgent next pass; one whose keys were unreadable is compared then, not re-read.
@@ -248,14 +243,15 @@ function repoEvidenceReuse(args: {
       if (!local) {
         return null
       }
-      const refs = await parts.readRefs(local)
+      const refs = await parts.readRefs(local, entry?.refs.merge?.hostedReview)
       if (keys) {
+        const savedRefs = compactRefEvidence(refs)
         next.set(worktree.id, {
           keys,
-          landed: isWorkspaceCleanupHeadLanded(refs.merge),
-          readRemotes: readsRemoteRefs(local, refs),
+          landed: isWorkspaceCleanupHeadLanded(savedRefs.merge),
+          readRemotes: readsRemoteRefs(local, savedRefs),
           local: compactLocalEvidence(local),
-          refs
+          refs: savedRefs
         })
       }
       return { local, refs }
@@ -267,6 +263,30 @@ function isFresh(entry: Entry, worktreeId: string, now: number): boolean {
   const age = now - entry.local.checkedAt
   // A clock set back would otherwise stretch the entry's life.
   return age >= 0 && age < maxReuseAgeMs(worktreeId)
+}
+
+/** Canonical identity may survive a pass; current provider state must be read again under its budget. */
+function compactRefEvidence(refs: WorkspaceCleanupRefGitEvidence): WorkspaceCleanupRefGitEvidence {
+  const hostedReview = refs.merge?.hostedReview
+  if (!refs.merge || !hostedReview) {
+    return refs
+  }
+  const { state: _state, headSha: _headSha, ...identity } = hostedReview
+  const { mergedReview, closedReview, ...git } = refs.merge
+  const merge = {
+    ...git,
+    hostedReview: identity,
+    ...(mergedReview?.provider !== 'gitea' && mergedReview ? { mergedReview } : {}),
+    ...(closedReview?.provider !== 'gitea' && closedReview ? { closedReview } : {})
+  }
+  return {
+    ...refs,
+    merge,
+    unpushed:
+      isWorkspaceCleanupHeadLanded(refs.merge) && !isWorkspaceCleanupHeadLanded(merge)
+        ? 'unknown-base'
+        : refs.unpushed
+  }
 }
 
 function refsReusable(entry: Entry, keys: EvidenceKeys): boolean {

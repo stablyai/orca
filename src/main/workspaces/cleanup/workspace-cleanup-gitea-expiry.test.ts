@@ -1,115 +1,197 @@
 import { existsSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
-import { closeTestStores } from '../../persistence/persistence-test-harness'
-import { collectManualScanBotHoldsSnapshot } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-bot-holds'
 import { workspaceLifecycleKey } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import { evaluateWorkspaceCleanup } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import { WORKSPACE_CLEANUP_SCAN_METHOD } from '../../runtime/rpc/methods/workspaces/workspace-cleanup-scan-method'
+import { getForgeProviderForRepository } from '../../source-control/forge-provider-detection'
 import { buildBotAutomationIndex } from './workspace-cleanup-bot-holds'
 import { deleteCheckedWorkspace } from './workspace-cleanup-checked-deletion'
-import { createGiteaExpiryFixture, expiryGit } from './workspace-cleanup-gitea-expiry.test-fixture'
+import {
+  createGiteaCleanupFixture,
+  disposeGiteaCleanupFixtures,
+  git
+} from './workspace-cleanup-gitea.test-fixture'
 
-const fixtures: ReturnType<typeof createGiteaExpiryFixture>[] = []
-afterEach(async () => {
-  vi.restoreAllMocks()
-  fixtures.forEach((s) => s.closeItems())
-  await closeTestStores()
-  fixtures.splice(0).forEach((s) => s.removeRoot())
+afterEach(disposeGiteaCleanupFixtures)
+
+const URL = 'https://codeberg.org/cleanup/example/pulls/99'
+
+async function addActiveItem(s: Awaited<ReturnType<typeof createGiteaCleanupFixture>>) {
+  await s.runtime.botItems.store(false).add(
+    {
+      ownerBotId: 'bot',
+      chatId: 'chat',
+      source: { kind: 'home', title: 'Home' },
+      title: 'Review remains active',
+      status: 'working',
+      links: [{ kind: 'pr', ref: URL }]
+    },
+    { kind: 'bot', botId: 'bot', chatId: 'chat' }
+  )
+}
+
+it('keeps the Git ancestry fallback offline even with a cold number-only Gitea link', async () => {
+  const s = await createGiteaCleanupFixture(false, 2)
+  s.failProvider()
+  const unmerged = await s.collect()
+  expect(unmerged.input.blockers).toContain('open-pr')
+  expect(unmerged.input.git.merge?.headInDefaultBranch).toBe(false)
+  expect(evaluateWorkspaceCleanup(unmerged.input, unmerged.policy, s.now).action).toBe('keep')
+
+  git(s.repoPath, ['merge', '-s', 'ours', '--no-ff', 'feature', '-m', 'land feature ancestry'])
+  const landed = await s.collect()
+  expect(landed.input.git.merge?.headInDefaultBranch).toBe(true)
+  expect(landed.input.git.merge?.mergedReview).toBeUndefined()
+  expect(landed.input.blockers).not.toContain('open-pr')
+  expect(evaluateWorkspaceCleanup(landed.input, landed.policy, s.now)).toEqual({
+    action: 'delete',
+    reason: 'unchanged'
+  })
+  expect(await s.remove(landed)).toMatchObject({ outcome: 'removed', reason: 'unchanged' })
+  expect(existsSync(s.worktreePath)).toBe(false)
 })
 
-// #67050: the PR URL must have the same freshness decision when queried and when applied.
-it.each(['initial', 'delta'] as const)(
-  'preserves an active PR-only item across %s scan expiry',
-  async (phase) => {
-    const verifiedAt = 2_000_000_000_000
-    let clock = verifiedAt + 5 * 60 * 1000 - 1
-    vi.spyOn(Date, 'now').mockImplementation(() => clock)
-    const s = createGiteaExpiryFixture(verifiedAt)
-    fixtures.push(s)
-    s.items.add(
-      {
-        ownerBotId: 'bot',
-        chatId: 'chat',
-        source: { kind: 'home', title: 'Home' },
-        title: 'Review remains active',
-        status: 'working',
-        links: [{ kind: 'pr', ref: s.url }]
-      },
-      { kind: 'bot', botId: 'bot', chatId: 'chat' }
-    )
-    if (phase === 'delta') {
-      s.store.setWorktreeMeta(s.target, { linkedGiteaPR: null })
+it.each(['attached', 'cached', 'cold'] as const)(
+  'keeps an offline landed checkout held by an active PR-only item with %s identity',
+  async (source) => {
+    const s = await createGiteaCleanupFixture(false, 2)
+    if (source === 'attached') {
+      s.store.setWorktreeMeta(s.target, {
+        linkedItems: [{ provider: 'gitea', type: 'pr', number: 99, url: URL }]
+      })
+    } else if (source === 'cached') {
+      expect((await s.collect()).input.git.merge?.mergedReview?.containsHead).toBe(true)
     }
-    const snapshot = await collectManualScanBotHoldsSnapshot({
-      store: s.store,
-      runtime: {},
-      prCache: {},
-      entries: [{ repo: s.repo, worktree: s.worktree }],
-      scannedAt: clock,
-      giteaReviews: s.reviews,
-      shared: {
-        automationIndex: buildBotAutomationIndex(s.store),
-        crossStoreLineage: {},
-        readOwnInstallationId: async () => {
-          if (phase === 'initial') {
-            clock += 2
-          }
-          return 'installation'
-        },
-        readBotHomeKeys: () => new Set(),
-        readExistingBotItemsStore: async () => ({
-          activeCleanupHolds: async (query) => s.items.activeCleanupHolds(query)
-        })
-      }
+    s.failProvider()
+    git(s.repoPath, ['merge', '-s', 'ours', '--no-ff', 'feature', '-m', 'land feature ancestry'])
+    const eligible = await s.collect()
+    expect(evaluateWorkspaceCleanup(eligible.input, eligible.policy, s.now)).toEqual({
+      action: 'delete',
+      reason: 'unchanged'
     })
-    if (phase === 'delta') {
-      s.store.setWorktreeMeta(s.target, { linkedGiteaPR: 99 })
-      clock += 2
-    }
-    expect((await snapshot!.annotateCandidate(s.repo, s.candidate)).blockers).toContain(
+    await addActiveItem(s)
+    const scan = await WORKSPACE_CLEANUP_SCAN_METHOD.handler(
+      { worktreeIds: [s.worktreeId] },
+      { runtime: s.runtime }
+    )
+    expect(scan.candidates.find((row) => row.worktreeId === s.worktreeId)?.blockers).toContain(
       'bot-work-active'
     )
+    const held = await s.collect()
+    expect(held.input.git.merge?.headInDefaultBranch).toBe(true)
+    expect(held.input.git.merge?.mergedReview).toBeUndefined()
+    expect(held.input.blockers).toContain('bot-work-active')
+    expect(evaluateWorkspaceCleanup(held.input, held.policy, s.now)).toMatchObject({
+      action: 'keep',
+      cause: 'bot-work-active'
+    })
+    expect(await s.remove(eligible)).toMatchObject({
+      outcome: 'kept',
+      keepCause: 'bot-work-active'
+    })
+    expect(existsSync(s.worktreePath)).toBe(true)
+    expect(git(s.repoPath, ['rev-parse', 'refs/heads/feature'])).toBe(s.head)
   }
 )
 
-// #67050: a lifecycle wait can outlive the review that made this checkout eligible.
-it('keeps an unmerged checkout when its closed review expires in the lifecycle queue', async () => {
-  let clock = 2_000_000_000_000
+it('keeps a merged checkout when a PR-only item becomes active during its lifecycle wait', async () => {
+  const s = await createGiteaCleanupFixture(false)
+  let clock = s.now
   vi.spyOn(Date, 'now').mockImplementation(() => clock)
-  const s = createGiteaExpiryFixture(clock)
-  fixtures.push(s)
-  const decision = evaluateWorkspaceCleanup(s.workspace.input, s.workspace.policy, clock)
-  expect(decision).toEqual({ action: 'delete', reason: 'bot-workspace' })
+  const workspace = await s.collect()
+  const decision = evaluateWorkspaceCleanup(workspace.input, workspace.policy, clock)
+  expect(decision).toEqual({ action: 'delete', reason: 'merged' })
   if (decision.action === 'keep') {
-    throw new Error('expected the collected review to permit cleanup')
+    throw new Error('expected the collected merge to permit cleanup')
   }
-  const key = workspaceLifecycleKey('local', s.worktree.id)
+  const queue = s.runtime.workspaceLifecycle
+  const key = workspaceLifecycleKey('local', s.worktreeId)
   const release = Promise.withResolvers<void>()
-  const sleep = s.queue.submit(key, { kind: 'sleep', run: () => release.promise })
+  const sleep = queue.submit(key, { kind: 'sleep', run: () => release.promise })
   const queued = Promise.withResolvers<void>()
-  const unsubscribe = s.queue.revision.onChange(() => {
-    if (s.queue.hints()[key]?.kind === 'delete') {
+  const unsubscribe = queue.revision.onChange(() => {
+    if (queue.hints()[key]?.kind === 'delete') {
       queued.resolve()
     }
   })
   const removal = deleteCheckedWorkspace({
     runtime: s.runtime,
     store: s.store,
-    workspace: s.workspace,
+    workspace,
     recheck: decision,
     readAutomationIndex: () => buildBotAutomationIndex(s.store),
     now: () => clock
   })
   try {
     await queued.promise
-    clock += 5 * 60 * 1000
+    clock += 10 * 60 * 1000
+    await addActiveItem(s)
     release.resolve()
     await sleep
-    expect(await removal).toMatchObject({ outcome: 'kept', keptOnRecheck: true })
-    expect(existsSync(s.worktree.path)).toBe(true)
-    expect(expiryGit(s.repo.path, ['rev-parse', 'refs/heads/feature'])).toBe(s.head)
+    expect(await removal).toMatchObject({
+      outcome: 'kept',
+      keepCause: 'bot-work-active',
+      keptOnRecheck: true
+    })
+    expect(existsSync(s.worktreePath)).toBe(true)
+    expect(git(s.repoPath, ['rev-parse', 'refs/heads/feature'])).toBe(s.head)
   } finally {
     unsubscribe()
     release.resolve()
     await removal
   }
+})
+
+it('uses the explicit HTTP remote port and subpath for a cold offline review identity', async () => {
+  const s = await createGiteaCleanupFixture(false, 2)
+  git(s.repoPath, [
+    'remote',
+    'set-url',
+    'origin',
+    'https://forge.example:8443/gitea/team/project.git'
+  ])
+  vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://forge.example:8443/gitea')
+  expect(
+    (await getForgeProviderForRepository({
+      repoPath: s.repoPath,
+      executionHostId: 'local'
+    }))?.id
+  ).toBe('gitea')
+  git(s.repoPath, ['merge', '-s', 'ours', '--no-ff', 'feature', '-m', 'land feature ancestry'])
+  s.failProvider()
+  const landed = await s.collect()
+  expect(landed.input.git.merge?.hostedReview?.url).toBe(
+    'https://forge.example:8443/gitea/team/project/pulls/99'
+  )
+  expect(landed.input.git.merge?.hostedReview?.state).toBeUndefined()
+  expect(evaluateWorkspaceCleanup(landed.input, landed.policy, s.now)).toEqual({
+    action: 'delete',
+    reason: 'unchanged'
+  })
+  expect(await s.remove(landed)).toMatchObject({ outcome: 'removed' })
+  expect(existsSync(s.worktreePath)).toBe(false)
+})
+
+it('keeps an unknown web route under an API override and retains an explicit URL for item holds', async () => {
+  const s = await createGiteaCleanupFixture(false, 2)
+  git(s.repoPath, ['merge', '-s', 'ours', '--no-ff', 'feature', '-m', 'land feature ancestry'])
+  vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://api-proxy.example/api/v1')
+  s.failProvider()
+  const unknown = await s.collect()
+  expect(unknown.input.git.merge?.headInDefaultBranch).toBe(true)
+  expect(unknown.input.blockers).toContain('open-pr')
+  expect(evaluateWorkspaceCleanup(unknown.input, unknown.policy, s.now).action).toBe('keep')
+  s.store.setWorktreeMeta(s.target, {
+    linkedItems: [{ provider: 'gitea', type: 'pr', number: 99, url: URL }]
+  })
+  const known = await s.collect()
+  expect(evaluateWorkspaceCleanup(known.input, known.policy, s.now)).toEqual({
+    action: 'delete',
+    reason: 'unchanged'
+  })
+  await addActiveItem(s)
+  expect((await s.collect()).input.blockers).toContain('bot-work-active')
+  expect(await s.remove(known)).toMatchObject({ outcome: 'kept', keepCause: 'bot-work-active' })
+  expect(existsSync(s.worktreePath)).toBe(true)
+  expect(git(s.repoPath, ['rev-parse', 'refs/heads/feature'])).toBe(s.head)
 })
