@@ -20,6 +20,7 @@ it.each([true, false])(
     const vibe = makeTestBot({ agent: 'mistral-vibe', permissionMode: 'auto' })
     const claude = makeTestBot({ id: 'claude', agent: 'claude', permissionMode: 'auto' })
     const draft = makeTestBot({ ...vibe, id: 'draft' })
+    const quarantined = { ...vibe, id: 'recovered-vibe', folder: '旧 名字' }
     try {
       expect(BotSchema.parse(vibe).permissionMode).toBe('auto')
       writeDataFile({
@@ -31,7 +32,7 @@ it.each([true, false])(
         githubCache: { pr: {}, issue: {} },
         workspaceSession: {},
         botsPermissionDefaultMigrated: migrated,
-        bots: [vibe, claude],
+        bots: [vibe, claude, quarantined],
         botOfferDrafts: { draft }
       })
       let store = createStore()
@@ -48,14 +49,23 @@ it.each([true, false])(
       ).toBe('ask')
       await store.flushAsync()
       await closeTestStores()
+      const saved = readPersistedState()
+      expect(saved.botsUnreadable).toEqual([quarantined])
+      writeDataFile({ ...saved, botsUnreadable: [{ ...quarantined, folder: vibe.folder }] })
       store = createStore()
       expect(store.getBots().find((bot) => bot.id === vibe.id)?.permissionMode).toBe('ask')
+      expect(store.getBots().find((bot) => bot.id === quarantined.id)?.permissionMode).toBe('ask')
       store.saveBot(
         { ...store.getBots().find((bot) => bot.id === vibe.id)!, permissionMode: 'auto' },
         { ...vibe, id: 'second-vibe' },
         { ...claude, name: 'Renamed Claude' }
       )
-      expect(store.getBots().map((bot) => bot.id)).toEqual([vibe.id, claude.id, 'second-vibe'])
+      expect(store.getBots().map((bot) => bot.id)).toEqual([
+        vibe.id,
+        claude.id,
+        quarantined.id,
+        'second-vibe'
+      ])
       store.saveBotOfferDraft({ ...draft, permissionMode: 'auto' })
       await store.flushAsync()
       await closeTestStores()

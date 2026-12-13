@@ -1,10 +1,7 @@
 import { useUnsentFolderPrompts } from './unsent-folder-prompts'
 import { revealFolderAfterStartupRefusal } from './reveal-folder-after-startup-refusal'
 import { toast } from 'sonner'
-import {
-  buildFolderWorkspaceStartupPayload,
-  buildFolderWorkspaceHostStartupPayload
-} from './folder-workspace-startup-payload'
+import * as folderStartup from './folder-workspace-startup-payload'
 import { reviewFolderSetupTrustMismatch } from '@/store/slices/worktrees/create/created-worktree-setup-trust'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { resolveAgentStartupPlanInputs } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
@@ -13,11 +10,10 @@ import { seedNativeChatLaunchDraftForAgentTab } from '@/lib/agent-session/launch
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { buildAgentStartupPlan } from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
 import { activateAndRevealFolderWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { claimCreatedWorkspaceInCurrentWindow } from '@/lib/workspace/ownership/claim-created-in-window'
+import { isWorkspaceWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import {
-  resolveFolderWorkspaceName,
-  toFolderWorkspaceLinkedTask
-} from './folder-workspace-source-selection'
+import * as folderSource from './folder-workspace-source-selection'
 import {
   planAgentSessionLaunch,
   adoptAgentSessionLaunchVerdict
@@ -73,7 +69,7 @@ export async function submitFolderWorkspaceCreate({
   const chatSessionOptions = launchInputs
     ? launchInputs.chatSessionOptions
     : requestedChatSessionOptions
-  const workspaceName = resolveFolderWorkspaceName({
+  const workspaceName = folderSource.resolveFolderWorkspaceName({
     projectGroup,
     name,
     lastAutoName,
@@ -193,7 +189,7 @@ export async function submitFolderWorkspaceCreate({
     ...(setupSupported ? setupApproval : {}),
     ...(setupSupported && structuredLaunch ? { agentLaunchMode: 'structured' as const } : {}),
     ...(hostStartsTerminal
-      ? buildFolderWorkspaceHostStartupPayload({
+      ? folderStartup.buildFolderWorkspaceHostStartupPayload({
           quickAgent,
           note,
           launchDraftPrompt,
@@ -206,7 +202,7 @@ export async function submitFolderWorkspaceCreate({
     name: workspaceName,
     // Retain the SSH target even when another host owns the focused runtime.
     connectionId: projectGroup.connectionId ?? null,
-    linkedTask: toFolderWorkspaceLinkedTask(linkedWorkItem),
+    linkedTask: folderSource.toFolderWorkspaceLinkedTask(linkedWorkItem),
     ...(linkedTaskSourceContext ? { linkedTaskSourceContext } : {}),
     ...(quickAgent ? { createdWithAgent: quickAgent } : {}),
     ...(pendingFirstAgentMessageRename ? { pendingFirstAgentMessageRename: true } : {})
@@ -215,6 +211,16 @@ export async function submitFolderWorkspaceCreate({
     return 'creation-failed'
   }
   reviewFolderSetupTrustMismatch(useAppStore.getState, projectGroup, result, runtimeEnvironmentId)
+  if (isWorkspaceWindow()) {
+    await claimCreatedWorkspaceInCurrentWindow({
+      hostId: getRepoExecutionHostId(projectGroup),
+      workspaceKey: folderWorkspaceKey(
+        'createdFolderWorkspaceId' in result
+          ? result.createdFolderWorkspaceId
+          : result.folderWorkspace.id
+      )
+    })
+  }
   if ('createdFolderWorkspaceId' in result) {
     if (note.trim()) {
       useUnsentFolderPrompts.getState().retain(note)
@@ -227,7 +233,7 @@ export async function submitFolderWorkspaceCreate({
   }
   const launchFailed = isCancelled()
 
-  const startup = buildFolderWorkspaceStartupPayload({
+  const startup = folderStartup.buildFolderWorkspaceStartupPayload({
     quickAgent,
     startupPlan,
     launchInputs,

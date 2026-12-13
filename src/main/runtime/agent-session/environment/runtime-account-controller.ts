@@ -15,11 +15,7 @@ import type {
 import type { CodexResetCreditRejectedBeforeProviderReason } from '../../../codex-accounts/account-management/codex-account-service-types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
-import type {
-  HostAccountSignInChannel,
-  HostAccountSignInProvider,
-  HostAccountSignInStatus
-} from '../../../../shared/agent-accounts/host-account-sign-in-types'
+import type * as hostSignIn from '../../../../shared/agent-accounts/host-account-sign-in-types'
 import type {
   CodexRateLimitResetOutcome,
   RuntimeTargetUsageProvider
@@ -213,7 +209,9 @@ export class RuntimeAccountController {
     }
     const before = claudeAccounts.listAccounts()
     // An answer to Ask selects nothing, so it can never undo a later switch.
-    const after = options.answersAsk ? before : await claudeAccounts.selectAccount(accountId)
+    const after = options.answersAsk
+      ? await claudeAccounts.withSystemDefaultSignInStatus(before)
+      : await claudeAccounts.selectAccount(accountId)
     const account = before.accounts.find((candidate) => candidate.id === accountId)
     const target: ClaudeAccountSelectionTarget = account
       ? getClaudeSelectionTargetForAccount(account)
@@ -253,7 +251,7 @@ export class RuntimeAccountController {
     // A phone replaces its whole snapshot with this one, so it keeps the OpenCode and Devin profiles.
     const snapshot = {
       ...readStreamDataAccountsSnapshot(),
-      claude: claudeAccounts.listAccounts(),
+      claude: await claudeAccounts.listAccountsAsync(),
       codex: result.codex,
       rateLimits: result.rateLimits
     }
@@ -289,10 +287,10 @@ export class RuntimeAccountController {
 
   /** Adds, or re-authenticates `accountId`, a host account whose login a client on another device finishes. */
   async runHostSignIn(
-    provider: HostAccountSignInProvider,
-    channel: HostAccountSignInChannel,
+    provider: hostSignIn.HostAccountSignInProvider,
+    channel: hostSignIn.HostAccountSignInChannel,
     accountId?: string
-  ): Promise<Pick<HostAccountSignInStatus, 'claude' | 'codex'>> {
+  ): Promise<Pick<hostSignIn.HostAccountSignInStatus, 'claude' | 'codex'>> {
     const { claudeAccounts, codexAccounts } = this.requireServices()
     return provider === 'claude'
       ? { claude: await claudeAccounts.signInWithPastedCode(channel, accountId) }
@@ -305,7 +303,9 @@ export class RuntimeAccountController {
 
   renameAccount(provider: ManagedAccountNameProvider, id: string, name: string | null) {
     const { claudeAccounts, codexAccounts } = this.requireServices()
-    return (provider === 'claude' ? claudeAccounts : codexAccounts).renameAccount(id, name)
+    return provider === 'claude'
+      ? claudeAccounts.withSystemDefaultSignInStatus(claudeAccounts.renameAccount(id, name))
+      : codexAccounts.renameAccount(id, name)
   }
 
   addCodexFromHome(

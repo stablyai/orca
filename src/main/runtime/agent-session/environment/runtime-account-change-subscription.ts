@@ -60,7 +60,9 @@ export function subscribeRuntimeAccountChanges(
               ? {
                   snapshot: {
                     ...snapshots.dataAccounts(),
-                    claude: services.claudeAccounts.listAccounts(),
+                    claude: await services.claudeAccounts.withSystemDefaultSignInStatus(
+                      services.claudeAccounts.listAccounts()
+                    ),
                     codex: await services.codexAccounts.listAccounts(),
                     rateLimits: change.usage.rateLimits
                   },

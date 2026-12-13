@@ -34,6 +34,7 @@ export function TaskFolderUnifiedSourceControl({
   anchorContent
 }: TaskFolderUnifiedSourceControlProps): React.JSX.Element {
   const t = useTranslate()
+  const commitPlaceholder = t('sourceControl.multiRepo.commitPlaceholder', 'Commit message')
   const [selectedRepoRoot, setSelectedRepoRoot] = useState<string>('all')
   const [excludedRoots, setExcludedRoots] = useState<Record<string, boolean>>({})
   const [batchMessage, setBatchMessage] = useState('')
@@ -296,7 +297,8 @@ export function TaskFolderUnifiedSourceControl({
                   }
                 }
               }}
-              placeholder={t('sourceControl.multiRepo.commitPlaceholder', 'Commit message')}
+              aria-label={commitPlaceholder}
+              placeholder={commitPlaceholder}
               disabled={
                 focusedRepo
                   ? blocked ||

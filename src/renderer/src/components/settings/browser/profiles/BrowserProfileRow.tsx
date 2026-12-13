@@ -10,7 +10,7 @@ import type { BrowserSshPageCookieImportRoute } from '@/store/slices/browser/bro
 import { useAppStore } from '../../../../store/index'
 import '../../../../../../shared/orca-profiles/constants'
 import { BROWSER_FAMILY_LABELS } from '../../../../../../shared/browser/browser-family-labels'
-import { formatUiCoarseRelativeTime } from '@/i18n/relative-time-format'
+import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatCookieRefreshSourceLabel } from '@/lib/browser/cookies/browser-cookie-refresh'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
@@ -75,7 +75,7 @@ export function BrowserProfileRow({
       const time =
         Math.abs(diffMs) < 60_000
           ? t('browser.cookieRefresh.justNow', 'just now')
-          : formatUiCoarseRelativeTime(diffMs)
+          : formatUiRelativeTime(diffMs)
       const when =
         refreshSource.lastRefreshedAt !== null &&
         refreshSource.lastRefreshedAt >= refreshSource.lastImportAt

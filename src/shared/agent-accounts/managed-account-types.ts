@@ -124,6 +124,8 @@ export type ClaudeAccountSignIn = {
   wslDistro?: string | null
 }
 
+export type ClaudeSystemDefaultSignInIssue = 'missing' | 'expired'
+
 export type ClaudeRateLimitAccountsState = {
   accounts: ClaudeManagedAccountSummary[]
   activeAccountId: string | null
@@ -135,6 +137,8 @@ export type ClaudeRateLimitAccountsState = {
   systemDefaultHome?: string
   /** An older Orca's copy-based switching once wrote an account's login into System default. */
   systemDefaultMayBeCopied?: boolean
+  /** The host's System default Claude login is missing, expired, or refused as signed out. */
+  systemDefaultNeedsSignIn?: ClaudeSystemDefaultSignInIssue
 }
 
 /** A Claude switch made over runtime RPC, e.g. from the phone. */

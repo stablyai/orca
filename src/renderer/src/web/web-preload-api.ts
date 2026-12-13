@@ -1,5 +1,6 @@
 import type { PreloadApi } from '../../../preload/api-types'
 import type { StatsSummary } from '../../../shared/diagnostics/process-stats-types'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { createWebE2EApi } from './preload-api/app/web-e2e-api'
 import {
   createClaudeAccountsApi,
@@ -86,6 +87,23 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     ...createWebSettingsApi(),
     keybindings: createWebKeybindingsApi(),
     ui: createWebUiApi(),
+    // Desktop-only: a web client runs in a single browser tab and owns every workspace it opens.
+    ownership: {
+      windowKey: MAIN_WINDOW_KEY,
+      windowKind: 'main',
+      get: () => Promise.resolve({ claims: [], ownerByWorkspace: {} }),
+      onChanged: () => () => {},
+      onMoved: () => () => {},
+      onMoveFailed: () => () => {},
+      onCreatedElsewhere: () => () => {},
+      select: () => Promise.resolve({ ok: false }),
+      launchAgent: () => Promise.resolve({ ok: false, code: 'owner_unavailable' }),
+      onLaunchAgent: () => () => {},
+      replyLaunchAgentResult: () => {},
+      onRelease: () => () => {},
+      onReleaseAborted: () => () => {},
+      replyReleased: () => {}
+    },
     plugins: createWebPluginsApi(),
     ...createWebDiagnosticsApi(),
     ...createWebWorkspaceSessionApi(),
