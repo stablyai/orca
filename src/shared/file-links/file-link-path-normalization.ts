@@ -38,8 +38,12 @@ export function parseWindowsDriveRelativePath(pathValue: string): WindowsDriveRe
   }
 }
 
-function normalizeSegments(pathValue: string): string[] {
-  const segments = pathValue.split(/[\\/]+/)
+// A POSIX backslash is part of a name; only Windows spelled paths treat it as a separator.
+const WINDOWS_SEGMENT_SEPARATORS = /[\\/]+/
+const POSIX_SEGMENT_SEPARATOR = /\/+/
+
+function normalizeSegments(pathValue: string, separator: RegExp): string[] {
+  const segments = pathValue.split(separator)
   const stack: string[] = []
   for (const segment of segments) {
     if (!segment || segment === '.') {
@@ -70,7 +74,9 @@ export function normalizeAbsolutePath(
   const windowsDriveMatch = /^([A-Za-z]):(?:[\\/]([\s\S]*)|$)$/.exec(pathValue)
   if (windowsDriveMatch) {
     const driveLetter = windowsDriveMatch[1].toUpperCase()
-    const suffix = normalizeSegments(windowsDriveMatch[2] ?? '').join('/')
+    const suffix = normalizeSegments(windowsDriveMatch[2] ?? '', WINDOWS_SEGMENT_SEPARATORS).join(
+      '/'
+    )
     const normalized = suffix ? `${driveLetter}:/${suffix}` : `${driveLetter}:/`
     return {
       normalized,
@@ -83,7 +89,7 @@ export function normalizeAbsolutePath(
   if (uncMatch) {
     const server = uncMatch[1]
     const share = uncMatch[2]
-    const suffix = normalizeSegments(uncMatch[3] ?? '').join('/')
+    const suffix = normalizeSegments(uncMatch[3] ?? '', WINDOWS_SEGMENT_SEPARATORS).join('/')
     const normalizedRoot = `//${server}/${share}`
     const normalized = suffix ? `${normalizedRoot}/${suffix}` : normalizedRoot
     return {
@@ -94,7 +100,9 @@ export function normalizeAbsolutePath(
   }
 
   if (pathValue.startsWith('/')) {
-    const normalized = `/${normalizeSegments(pathValue).join('/')}`.replace(/\/+$/, '') || '/'
+    const normalized =
+      `/${normalizeSegments(pathValue, POSIX_SEGMENT_SEPARATOR).join('/')}`.replace(/\/+$/, '') ||
+      '/'
     return {
       normalized,
       comparisonKey: options?.foldUnicode ? normalized.normalize('NFC') : normalized,
@@ -111,7 +119,8 @@ function inferHomePathFromCwd(cwd: string): string | null {
     return null
   }
 
-  const segments = normalizeSegments(normalizedCwd.normalized)
+  // Normalized spelling always separates segments with '/', even when names keep literal backslashes.
+  const segments = normalizeSegments(normalizedCwd.normalized, POSIX_SEGMENT_SEPARATOR)
   if (normalizedCwd.rootKind === 'windows') {
     const [drive, usersSegment, userSegment] = segments
     if (!drive || !usersSegment || !userSegment || usersSegment.toLowerCase() !== 'users') {
@@ -153,11 +162,16 @@ export function resolveTildePath(
 
   // Prefer explicit terminal home; remote/devcontainer cwd need not sit under the user’s home.
   const resolvedHomePath = normalizeExplicitHomePath(homePath) ?? inferHomePathFromCwd(cwd)
-  if (!resolvedHomePath) {
+  const normalizedHome = resolvedHomePath ? normalizeAbsolutePath(resolvedHomePath) : null
+  if (!normalizedHome) {
     return null
   }
 
-  return joinAbsolutePath(resolvedHomePath, pathValue.slice(2))
+  // A POSIX tilde-prefix ends at the first `/`, so `~\draft.txt` appends the literal name to home.
+  return joinNormalizedAbsolutePath(
+    normalizedHome,
+    pathValue.slice(normalizedHome.rootKind === 'posix' ? 1 : 2)
+  )
 }
 
 export function joinNormalizedAbsolutePath(
@@ -165,7 +179,8 @@ export function joinNormalizedAbsolutePath(
   relativePath: string
 ): string | null {
   const base = normalizedBase.normalized.replace(/\/$/, '')
-  const suffix = relativePath.replace(/^[\\/]+/, '')
+  // Keep a POSIX relative name's leading backslash; only Windows roots strip both separators.
+  const suffix = relativePath.replace(normalizedBase.rootKind === 'posix' ? /^\/+/ : /^[\\/]+/, '')
   // Resolve parent segments against the base while its drive or UNC share remains the root.
   return normalizeAbsolutePath(`${base}/${suffix}`)?.normalized ?? null
 }
