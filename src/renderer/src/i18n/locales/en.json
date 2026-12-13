@@ -7699,7 +7699,16 @@
             "readAgo": "Read {{time}}",
             "notCheckedTooltip": "Not checked · updates when the agent runs",
             "readingUsage": "Reading usage…",
-            "notSignedIn": "Not signed in"
+            "notSignedIn": "Not signed in",
+            "leftSuffix": "left",
+            "usedSuffix": "used",
+            "axisNow": "Now",
+            "projected": "Projected",
+            "notRecorded": "Not recorded",
+            "notRecordedSince": "Not recorded · recording since {{time}}",
+            "pooledLabel": "Pooled",
+            "usageLabel": "Usage",
+            "evenPaceLabel": "Even pace"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
