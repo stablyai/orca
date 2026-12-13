@@ -558,6 +558,10 @@
     "startupRegistration": {
       "title": "O Orca está pronto para enviar notificações",
       "body": "Permita as notificações para que o Orca avise você quando os agentes terminarem ou os terminais precisarem de atenção."
+    },
+    "agentFallback": "Agente",
+    "agentTaskComplete": {
+      "fallbackBody": "{{agentLabel}} {{statusText}}."
     }
   },
   "app": {
@@ -2354,7 +2358,11 @@
         "copyFor": "Copiar senha para {{account}}",
         "editFor": "Editar {{account}}",
         "accountCount": "{{count}} contas",
-        "deleteAllFailed": "Não foi possível excluir os dados de senha"
+        "deleteAllFailed": "Não foi possível excluir os dados de senha",
+        "csvMalformed": "O arquivo CSV não é válido.",
+        "csvMissingColumns": "O arquivo CSV está sem colunas obrigatórias. Ele precisa das colunas url, username e password.",
+        "csvTooLarge": "O arquivo é grande demais para importar.",
+        "csvTooManyRows": "O arquivo CSV tem linhas demais."
       },
       "memorySaver": {
         "unviewedForLabel": "Sem visualização há",
@@ -2701,7 +2709,18 @@
       "createConfigFailed": "Falha ao criar a configuração de MCP.",
       "connectSshToInspect": "Conecte este repositório SSH para inspecionar ou adicionar configurações de MCP.",
       "workspacePathUnavailable": "Este caminho do espaço de trabalho não está disponível a partir deste host.",
-      "workspacePathMissing": "Este caminho do espaço de trabalho não está disponível no disco."
+      "workspacePathMissing": "Este caminho do espaço de trabalho não está disponível no disco.",
+      "errors": {
+        "collectionTooLarge": "A coleção de servidores MCP excede os limites de inspeção.",
+        "commandTooLong": "O comando excede o limite de campo da inspeção MCP.",
+        "configTooLarge": "A configuração MCP excede o limite de tamanho da inspeção.",
+        "entryNotObject": "A entrada do servidor deve ser um objeto.",
+        "envTooLarge": "As variáveis de ambiente excedem os limites de campo da inspeção MCP.",
+        "missingCommand": "Comando ausente.",
+        "missingCommandOrUrl": "Comando ou URL ausente.",
+        "missingUrl": "URL ausente.",
+        "urlTooLong": "A URL excede o limite de campo da inspeção MCP."
+      }
     },
     "shortcuts": {
       "parseFailed": "Não foi possível interpretar o atalho.",
@@ -4375,7 +4394,8 @@
       },
       "preloadApi": {
         "attachFileAgain": "Anexe o arquivo novamente.",
-        "attachmentOverLimit": "'{{fileName}}' excede o limite de {{maxMb}} MB para anexos no chat"
+        "attachmentOverLimit": "'{{fileName}}' excede o limite de {{maxMb}} MB para anexos no chat",
+        "cliManagedOnServer": "O registro da CLI é gerenciado no servidor Orca, não no navegador."
       }
     },
     "i18n": {
@@ -5557,7 +5577,11 @@
           "wslHomeUnresolved": "Não foi possível resolver o diretório inicial do WSL.",
           "wslInteropUnavailable": "A interoperabilidade WSL-Windows não está disponível; o Orca não pode iniciar a CLI do Windows pelo WSL.",
           "wslRegistrationUnavailable": "O registro da CLI do WSL não está disponível.",
-          "wslWindowsOnly": "O registro da CLI do WSL está disponível apenas no Windows."
+          "wslWindowsOnly": "O registro da CLI do WSL está disponível apenas no Windows.",
+          "appImagePayloadStale": "{{commandPath}} não aponta para o payload AppImage atual do Orca.",
+          "wslDistroRemoved": "{{distro}} não é mais uma distribuição WSL instalada, portanto nada está registrado nela.",
+          "wslNotResponding": "O WSL ({{distro}}) não respondeu a tempo. Ele ainda pode estar iniciando; atualize para tentar novamente.",
+          "wslNotRespondingRetry": "O WSL ({{distro}}) não respondeu a tempo. Ele ainda pode estar iniciando; tente novamente."
         }
       },
       "ephemeralVm": {
@@ -5723,7 +5747,11 @@
       },
       "editor": {
         "fileOperations": {
-          "ownerChanged": "Não foi possível verificar qual host possui este arquivo. Reabra o arquivo após a conexão estabilizar."
+          "ownerChanged": "Não foi possível verificar qual host possui este arquivo. Reabra o arquivo após a conexão estabilizar.",
+          "retargetOpenEditorsFailed": "Não foi possível redirecionar os editores abertos para a movimentação ({{reason}}).",
+          "retargetOpenEditorsRollbackFailed": "{{base}} Não foi possível desfazer a movimentação no disco e o arquivo pode permanecer no novo caminho: {{error}}",
+          "retargetReasonCollision": "conflito",
+          "retargetReasonStale": "desatualizado"
         }
       },
       "workspacePorts": {
@@ -13057,6 +13085,16 @@
           "terminalUseSeparateLightTheme": "Tema claro separado",
           "terminalWordSeparator": "Separador de palavras",
           "windowMaterial": "Material da janela"
+        },
+        "RepositorySourceControlAiLabels": {
+          "customizedForRepo": "Personalizado para este repositório",
+          "globalCustomArgs": "Argumentos personalizados globais",
+          "globalCustomPrompt": "Prompt personalizado global",
+          "noArgs": "Sem argumentos",
+          "orcaDefaultPrompt": "Prompt padrão do Orca",
+          "repoCustomArgs": "Argumentos personalizados do repositório",
+          "repoCustomPrompt": "Prompt personalizado do repositório",
+          "usingGlobalSettings": "Usando configurações globais"
         }
       },
       "right": {
@@ -18294,7 +18332,8 @@
           "partialFailureOfHosts_many": "Falha ao carregar {{failed}} de {{count}} hosts"
         },
         "automationTargetAvailability": {
-          "hostMismatch": "O host de execução salvo não corresponde mais a esta configuração do projeto."
+          "hostMismatch": "O host de execução salvo não corresponde mais a esta configuração do projeto.",
+          "projectSetupNotReady": "A configuração do projeto no host de automação selecionado está {{setupState}}."
         },
         "launchSettings": {
           "needsFreshSession": "As configurações de inicialização do agente exigem uma nova sessão a cada execução."
@@ -19950,7 +19989,9 @@
         "resolvedCommentBy": "Comentário resolvido de {{author}}",
         "refreshTask": "Atualizar tarefa",
         "refreshTaskFailed": "Não foi possível atualizar esta tarefa. Tente novamente.",
-        "refreshTaskUnsupported": "Atualize o Orca neste servidor para atualizar as tarefas aqui."
+        "refreshTaskUnsupported": "Atualize o Orca neste servidor para atualizar as tarefas aqui.",
+        "unableToIdentifyItem": "Não foi possível identificar este item do GitHub. Abra-o novamente em Tarefas.",
+        "unableToLoadDetails": "Não foi possível carregar os detalhes deste item do GitHub."
       },
       "terminal": {
         "pane": {
@@ -20322,7 +20363,8 @@
             "targetDisconnected": "Colagem cancelada: o terminal foi desconectado antes de a colagem concluir."
           },
           "startFailedWithReason": "Não foi possível iniciar o terminal: {{reason}}",
-          "unknownStartError": "erro desconhecido"
+          "unknownStartError": "erro desconhecido",
+          "sshConnectFailedDetail": "Falha na conexão SSH: {{message}}"
         },
         "quick": {
           "commands": {
@@ -22053,6 +22095,16 @@
           "createWorktree": "Criar worktree",
           "created": "Worktree {{name}} criada em {{repo}}",
           "createFailed": "Não foi possível criar uma worktree em {{repo}}."
+        },
+        "checksPanel": {
+          "commentTime": {
+            "daysAgo": "há {{count}} d",
+            "hoursAgo": "há {{count}} h",
+            "justNow": "agora mesmo",
+            "minutesAgo": "há {{count}} min",
+            "monthsAgo": "há {{count}} m",
+            "yearsAgo": "há {{count}} a"
+          }
         }
       },
       "cmd": {
@@ -24683,7 +24735,10 @@
         "needsYou": "Precisa de você",
         "agentNeedsYou": "{{name}} precisa de você",
         "mainNeedsYou": "O agente principal precisa de você",
-        "show": "Mostrar"
+        "show": "Mostrar",
+        "role": {
+          "generalPurpose": "Uso geral"
+        }
       },
       "drop": {
         "title": "Solte para anexar a este chat",
@@ -25533,7 +25588,21 @@
         "removed": "Removido",
         "noteChanged": "Nota alterada",
         "indexChanged": "MEMORY.md alterado",
-        "openMemory": "Abrir memória"
+        "openMemory": "Abrir memória",
+        "summaryAdded_one": "{{count}} adicionado",
+        "summaryAdded_other": "{{count}} adicionados",
+        "summaryAdded_many": "{{count}} adicionados",
+        "summaryChanges_one": "{{count}} alteração",
+        "summaryChanges_other": "{{count}} alterações",
+        "summaryChanges_many": "{{count}} alterações",
+        "summaryNotesChanged_one": "{{count}} nota alterada",
+        "summaryNotesChanged_other": "{{count}} notas alteradas",
+        "summaryNotesChanged_many": "{{count}} notas alteradas",
+        "summaryRemoved_one": "{{count}} removido",
+        "summaryRemoved_other": "{{count}} removidos",
+        "summaryRemoved_many": "{{count}} removidos",
+        "summarySeparator": ", ",
+        "title": "Memória atualizada"
       },
       "automationRun": {
         "waitOver": "Espera encerrada",
@@ -25991,7 +26060,8 @@
         "subagentCount_other": "{{count}} subagentes",
         "subagentsAndCommandsRegion": "Subagentes e comandos em segundo plano",
         "allMixedRegion": "Workers, subagentes e comandos em segundo plano",
-        "subagentCount_many": "{{count}} subagentes"
+        "subagentCount_many": "{{count}} subagentes",
+        "unknownAgent": "Agente"
       },
       "webhookSetup": {
         "heading": "Configurar um webhook",
@@ -26305,6 +26375,11 @@
         "messageSend": "Enviar",
         "messageTitle": "Enviar esta mensagem pelo app {{server}}?",
         "messageTrust": "Não perguntar novamente para este app neste chat"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s",
+        "minutesSeconds": "{{minutes}}m {{seconds}}s",
+        "seconds": "{{seconds}}s"
       }
     },
     "tab": {
@@ -34751,7 +34826,15 @@
       "newPrompt": "Novo prompt: “{{prompt}}”",
       "unknownProject": "um projeto desconhecido",
       "automationNewWorkspaces": "Automação {{id}}: em um novo espaço de trabalho de {{project}} a cada execução, conforme {{schedule}}.",
-      "automationInWorkspace": "Automação {{id}}: em {{project}} / {{workspace}}, conforme {{schedule}}."
+      "automationInWorkspace": "Automação {{id}}: em {{project}} / {{workspace}}, conforme {{schedule}}.",
+      "field": {
+        "enabled": "ativado",
+        "name": "nome",
+        "prompt": "prompt",
+        "schedule": "agendamento",
+        "timezone": "fuso horário"
+      },
+      "fieldListSeparator": ", "
     },
     "catalog": {
       "managedByTeam": "Gerenciado pela sua equipe",
@@ -35315,6 +35398,17 @@
         "readFailed": "Não é possível ler a sessão salva da conta do Orca: falha na leitura.",
         "decryptFailed": "Não foi possível descriptografar a sessão salva da conta do Orca."
       }
+    },
+    "managedPolicy": {
+      "errors": {
+        "allowedOrgIdsWithoutSignIn": "allowedOrgIds não pode ser definido quando requireSignIn é false.",
+        "invalidAllowedOrgIds": "Valor inválido de allowedOrgIds na política gerenciada.",
+        "invalidDisableTelemetry": "Valor inválido de disableTelemetry na política gerenciada.",
+        "invalidOfflineGraceHours": "offlineGraceHours deve ser um número inteiro entre 1 e {{max}}.",
+        "invalidRequireSignIn": "Valor inválido de requireSignIn na política gerenciada.",
+        "invalidSsoDomainHint": "Valor inválido de ssoDomainHint na política gerenciada.",
+        "notObject": "A política gerenciada deve ser um objeto JSON ou um dicionário."
+      }
     }
   },
   "auth": {
@@ -35387,5 +35481,29 @@
     "ready": "Orca pronto",
     "readyTitle": "Orca v{{v}} pronto",
     "restart": "Reiniciar"
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "Mais capaz para as tarefas mais difíceis e demoradas",
+      "claudeHaiku": "Mais rápido para respostas imediatas",
+      "claudeOpus": "Melhor para tarefas complexas do dia a dia",
+      "claudeSonnet": "Eficiente para tarefas de rotina",
+      "grok45": "Um modelo de fronteira anterior da xAI",
+      "grok46": "O modelo de fronteira anterior da xAI",
+      "grok47": "O modelo de fronteira mais recente da xAI"
+    }
+  },
+  "executionHost": {
+    "detail": {
+      "wslHost": "Host WSL"
+    }
+  },
+  "hostCopy": {
+    "mcpServerRemoved": "O Orca removeu este servidor. Sua próxima mensagem reiniciará o chat sem ele.",
+    "skillSourceAntigravityPlugin": "Plugin do Antigravity {{plugin}}",
+    "skillSourceClaudePlugin": "Plugin do Claude {{plugin}}",
+    "skillSourceClaudePlugins": "Plugins do Claude",
+    "skillSourceRepo": "Repositório {{name}}",
+    "transcriptUnavailable": "Transcrição indisponível"
   }
 }

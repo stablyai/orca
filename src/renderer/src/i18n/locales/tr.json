@@ -1490,7 +1490,11 @@
         "title": "Parolalar",
         "description": "Orca tarayıcısına kaydedilen giriş bilgilerini ekleyin, içe aktarın, düzenleyin veya silin.",
         "httpSuffix": " · http",
-        "deleteAllFailed": "Parola verileri silinemedi"
+        "deleteAllFailed": "Parola verileri silinemedi",
+        "csvMalformed": "CSV dosyası geçerli değil.",
+        "csvMissingColumns": "CSV dosyasında gerekli sütunlar eksik. url, username ve password sütunları gereklidir.",
+        "csvTooLarge": "Dosya içe aktarılamayacak kadar büyük.",
+        "csvTooManyRows": "CSV dosyasında çok fazla satır var."
       },
       "memorySaver": {
         "unviewedForLabel": "Görüntülenmeme süresi",
@@ -1685,7 +1689,18 @@
       "workspace": "Çalışma Alanı",
       "connectSshToInspect": "MCP yapılandırmalarını incelemek veya eklemek için bu SSH reposunu bağlayın.",
       "workspacePathUnavailable": "Bu çalışma alanı yoluna bu ana makineden erişilemiyor.",
-      "workspacePathMissing": "Bu çalışma alanı yolu diskte mevcut değil."
+      "workspacePathMissing": "Bu çalışma alanı yolu diskte mevcut değil.",
+      "errors": {
+        "collectionTooLarge": "MCP sunucu koleksiyonu inceleme sınırlarını aşıyor.",
+        "commandTooLong": "Komut, MCP inceleme alan sınırını aşıyor.",
+        "configTooLarge": "MCP yapılandırması inceleme boyut sınırını aşıyor.",
+        "entryNotObject": "Sunucu girişi bir nesne olmalıdır.",
+        "envTooLarge": "Ortam değişkenleri MCP inceleme alan sınırlarını aşıyor.",
+        "missingCommand": "Komut eksik.",
+        "missingCommandOrUrl": "Komut veya URL eksik.",
+        "missingUrl": "URL eksik.",
+        "urlTooLong": "URL, MCP inceleme alan sınırını aşıyor."
+      }
     },
     "shortcuts": {
       "parseFailed": "Kısayol ayrıştırılamadı.",
@@ -3464,7 +3479,8 @@
       },
       "preloadApi": {
         "attachFileAgain": "Dosyayı yeniden ekleyin.",
-        "attachmentOverLimit": "'{{fileName}}' dosyası {{maxMb}} MB sohbet eki sınırını aşıyor"
+        "attachmentOverLimit": "'{{fileName}}' dosyası {{maxMb}} MB sohbet eki sınırını aşıyor",
+        "cliManagedOnServer": "CLI kaydı web tarayıcısında değil, Orca sunucusunda yönetilir."
       }
     },
     "store": {
@@ -4307,7 +4323,11 @@
           "wslHomeUnresolved": "WSL ana dizini çözümlenemedi.",
           "wslInteropUnavailable": "WSL Windows birlikte çalışabilirliği kullanılamıyor; Orca, Windows CLI’yi WSL’den başlatamıyor.",
           "wslRegistrationUnavailable": "WSL CLI kaydı kullanılamıyor.",
-          "wslWindowsOnly": "WSL CLI kaydı yalnızca Windows’ta kullanılabilir."
+          "wslWindowsOnly": "WSL CLI kaydı yalnızca Windows’ta kullanılabilir.",
+          "appImagePayloadStale": "{{commandPath}}, geçerli Orca AppImage paketini işaret etmiyor.",
+          "wslDistroRemoved": "{{distro}} artık yüklü bir WSL dağıtımı değil, bu yüzden içinde kayıtlı bir şey yok.",
+          "wslNotResponding": "WSL ({{distro}}) zamanında yanıt vermedi. Hâlâ başlatılıyor olabilir; yeniden denemek için yenileyin.",
+          "wslNotRespondingRetry": "WSL ({{distro}}) zamanında yanıt vermedi. Hâlâ başlatılıyor olabilir; yeniden deneyin."
         }
       },
       "workspacePortBrowserOpen": {
@@ -4482,7 +4502,11 @@
       },
       "editor": {
         "fileOperations": {
-          "ownerChanged": "Bu dosyanın hangi ana makineye ait olduğu doğrulanamadı. Bağlantı oturduktan sonra dosyayı yeniden açın."
+          "ownerChanged": "Bu dosyanın hangi ana makineye ait olduğu doğrulanamadı. Bağlantı oturduktan sonra dosyayı yeniden açın.",
+          "retargetOpenEditorsFailed": "Taşıma işlemi için açık düzenleyiciler yeniden hedeflenemedi ({{reason}}).",
+          "retargetOpenEditorsRollbackFailed": "{{base}} Disk üzerindeki taşıma geri alınamadı ve dosya yeni yolda kalmış olabilir: {{error}}",
+          "retargetReasonCollision": "çakışma",
+          "retargetReasonStale": "güncel değil"
         }
       },
       "workspacePorts": {
@@ -4891,7 +4915,9 @@
         "resolvedCommentBy": "{{author}} tarafından yazılan çözülmüş yorum",
         "refreshTask": "Görevi yenile",
         "refreshTaskFailed": "Bu görev yenilenemedi. Yeniden deneyin.",
-        "refreshTaskUnsupported": "Görevleri burada yenileyebilmek için bu sunucudaki Orca’yı güncelleyin."
+        "refreshTaskUnsupported": "Görevleri burada yenileyebilmek için bu sunucudaki Orca’yı güncelleyin.",
+        "unableToIdentifyItem": "Bu GitHub öğesi tanımlanamadı. Görevler bölümünden tekrar açın.",
+        "unableToLoadDetails": "Bu GitHub öğesinin ayrıntıları yüklenemedi."
       },
       "GitLabItemDialog": {
         "65e784c1f1": "Yeniden aç",
@@ -6831,7 +6857,8 @@
             "targetDisconnected": "Yapıştırma iptal edildi: yapıştırma tamamlanmadan terminal bağlantısı kesildi."
           },
           "startFailedWithReason": "Terminal başlatılamadı: {{reason}}",
-          "unknownStartError": "bilinmeyen hata"
+          "unknownStartError": "bilinmeyen hata",
+          "sshConnectFailedDetail": "SSH bağlantısı başarısız: {{message}}"
         }
       },
       "tab": {
@@ -16626,6 +16653,16 @@
           "terminalUseSeparateLightTheme": "Ayrı Açık Tema",
           "terminalWordSeparator": "Sözcük Ayırıcı",
           "windowMaterial": "Pencere Materyali"
+        },
+        "RepositorySourceControlAiLabels": {
+          "customizedForRepo": "Bu depo için özelleştirildi",
+          "globalCustomArgs": "Genel özel argümanlar",
+          "globalCustomPrompt": "Genel özel istem",
+          "noArgs": "Argüman yok",
+          "orcaDefaultPrompt": "Orca varsayılan istemi",
+          "repoCustomArgs": "Depo özel argümanları",
+          "repoCustomPrompt": "Depo özel istemi",
+          "usingGlobalSettings": "Genel ayarlar kullanılıyor"
         }
       },
       "right": {
@@ -21405,7 +21442,8 @@
           "partialFailureOfHosts_other": "{{count}} sunucudan {{failed}} tanesi yüklenemedi"
         },
         "automationTargetAvailability": {
-          "hostMismatch": "Kaydedilen çalıştırma ana makinesi artık bu proje kurulumuyla eşleşmiyor."
+          "hostMismatch": "Kaydedilen çalıştırma ana makinesi artık bu proje kurulumuyla eşleşmiyor.",
+          "projectSetupNotReady": "Seçilen otomasyon ana bilgisayarındaki proje kurulumu {{setupState}}."
         },
         "launchSettings": {
           "needsFreshSession": "Aracı başlatma ayarları her çalıştırmada yeni bir oturum gerektirir."
@@ -21692,6 +21730,16 @@
           "createWorktree": "Worktree oluştur",
           "created": "{{repo}} içinde {{name}} worktree'si oluşturuldu",
           "createFailed": "{{repo}} içinde worktree oluşturulamadı."
+        },
+        "checksPanel": {
+          "commentTime": {
+            "daysAgo": "{{count}} g önce",
+            "hoursAgo": "{{count}} sa önce",
+            "justNow": "az önce",
+            "minutesAgo": "{{count}} dk önce",
+            "monthsAgo": "{{count}} ay önce",
+            "yearsAgo": "{{count}} y önce"
+          }
         }
       },
       "link": {
@@ -23711,7 +23759,10 @@
         "needsYou": "Yanıtınız gerekiyor",
         "agentNeedsYou": "{{name}} yanıtınızı bekliyor",
         "mainNeedsYou": "Ana ajan yanıtınızı bekliyor",
-        "show": "Göster"
+        "show": "Göster",
+        "role": {
+          "generalPurpose": "Genel amaçlı"
+        }
       },
       "rewind": {
         "unsupported": "Bu sohbette önceki bir mesaja dönülemiyor.",
@@ -24368,7 +24419,17 @@
         "removed": "Kaldırıldı",
         "noteChanged": "Not değişti",
         "indexChanged": "MEMORY.md değişti",
-        "openMemory": "Belleği aç"
+        "openMemory": "Belleği aç",
+        "summaryAdded_one": "{{count}} eklendi",
+        "summaryAdded_other": "{{count}} eklendi",
+        "summaryChanges_one": "{{count}} değişiklik",
+        "summaryChanges_other": "{{count}} değişiklik",
+        "summaryNotesChanged_one": "{{count}} not değişti",
+        "summaryNotesChanged_other": "{{count}} not değişti",
+        "summaryRemoved_one": "{{count}} kaldırıldı",
+        "summaryRemoved_other": "{{count}} kaldırıldı",
+        "summarySeparator": ", ",
+        "title": "Bellek güncellendi"
       },
       "cardKindHidden": {
         "description": "Bunu istediğiniz zaman şuradan değiştirebilirsiniz:",
@@ -24719,7 +24780,8 @@
         "subagentCount_one": "{{count}} alt ajan",
         "subagentCount_other": "{{count}} alt ajan",
         "subagentsAndCommandsRegion": "Alt ajanlar ve arka plan komutları",
-        "allMixedRegion": "Çalışanlar, alt ajanlar ve arka plan komutları"
+        "allMixedRegion": "Çalışanlar, alt ajanlar ve arka plan komutları",
+        "unknownAgent": "Ajan"
       },
       "webhookSetup": {
         "heading": "Webhook kur",
@@ -25046,6 +25108,11 @@
         "messageSend": "Gönder",
         "messageTitle": "{{server}} uygulamasından bu mesaj gönderilsin mi?",
         "messageTrust": "Bu sohbette bu uygulama için tekrar sorma"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}} sa {{minutes}} dk {{seconds}} sn",
+        "minutesSeconds": "{{minutes}} dk {{seconds}} sn",
+        "seconds": "{{seconds}} sn"
       }
     },
     "tab": {
@@ -27193,6 +27260,10 @@
     "startupRegistration": {
       "title": "Orca size bildirim göndermeye hazır",
       "body": "Ajanlar işini bitirdiğinde veya terminallerle ilgilenmeniz gerektiğinde Orca'nın sizi uyarabilmesi için bildirimlere izin verin."
+    },
+    "agentFallback": "Ajan",
+    "agentTaskComplete": {
+      "fallbackBody": "{{agentLabel}} {{statusText}}."
     }
   },
   "sessionSearch": {
@@ -33924,7 +33995,15 @@
       "newPrompt": "Yeni istem: “{{prompt}}”",
       "unknownProject": "bilinmeyen bir proje",
       "automationNewWorkspaces": "Otomasyon {{id}}: {{schedule}} zamanlamasıyla her çalıştırmada {{project}} için yeni bir çalışma alanı.",
-      "automationInWorkspace": "Otomasyon {{id}}: {{schedule}} zamanlamasıyla {{project}} / {{workspace}} içinde."
+      "automationInWorkspace": "Otomasyon {{id}}: {{schedule}} zamanlamasıyla {{project}} / {{workspace}} içinde.",
+      "field": {
+        "enabled": "etkin",
+        "name": "ad",
+        "prompt": "istem",
+        "schedule": "zamanlama",
+        "timezone": "saat dilimi"
+      },
+      "fieldListSeparator": ", "
     },
     "catalog": {
       "managedByTeam": "Ekibiniz tarafından yönetiliyor",
@@ -34708,6 +34787,17 @@
         "readFailed": "Kayıtlı Orca hesabı oturumu okunamıyor: okuma başarısız oldu.",
         "decryptFailed": "Kayıtlı Orca hesabı oturumunun şifresi çözülemedi."
       }
+    },
+    "managedPolicy": {
+      "errors": {
+        "allowedOrgIdsWithoutSignIn": "requireSignIn değeri false olduğunda allowedOrgIds ayarlanamaz.",
+        "invalidAllowedOrgIds": "Yönetilen ilkede geçersiz allowedOrgIds değeri.",
+        "invalidDisableTelemetry": "Yönetilen ilkede geçersiz disableTelemetry değeri.",
+        "invalidOfflineGraceHours": "offlineGraceHours, 1 ile {{max}} arasında bir tam sayı olmalıdır.",
+        "invalidRequireSignIn": "Yönetilen ilkede geçersiz requireSignIn değeri.",
+        "invalidSsoDomainHint": "Yönetilen ilkede geçersiz ssoDomainHint değeri.",
+        "notObject": "Yönetilen ilke bir JSON nesnesi veya sözlük olmalıdır."
+      }
     }
   },
   "auth": {
@@ -34780,5 +34870,29 @@
     "ready": "Orca hazır",
     "readyTitle": "Orca v{{v}} hazır",
     "restart": "Yeniden başlat"
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "En zor ve en uzun süren görevler için en yetenekli model",
+      "claudeHaiku": "Hızlı yanıtlar için en hızlı model",
+      "claudeOpus": "Günlük karmaşık görevler için en iyisi",
+      "claudeSonnet": "Rutin görevler için verimli",
+      "grok45": "xAI'nin daha eski bir öncü modeli",
+      "grok46": "xAI'nin bir önceki öncü modeli",
+      "grok47": "xAI'nin en yeni öncü modeli"
+    }
+  },
+  "executionHost": {
+    "detail": {
+      "wslHost": "WSL ana bilgisayarı"
+    }
+  },
+  "hostCopy": {
+    "mcpServerRemoved": "Orca bu sunucuyu kaldırdı. Bir sonraki mesajınız sohbeti bu sunucu olmadan yeniden başlatacaktır.",
+    "skillSourceAntigravityPlugin": "Antigravity eklentisi {{plugin}}",
+    "skillSourceClaudePlugin": "Claude eklentisi {{plugin}}",
+    "skillSourceClaudePlugins": "Claude eklentileri",
+    "skillSourceRepo": "Depo {{name}}",
+    "transcriptUnavailable": "Döküm kullanılamıyor"
   }
 }
