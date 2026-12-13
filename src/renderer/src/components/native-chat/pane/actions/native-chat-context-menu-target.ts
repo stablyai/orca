@@ -37,7 +37,9 @@ export type NativeChatLinkContextResolver = (
 export type NativeChatContextMenuTargetSources = {
   root: HTMLElement | null
   composer: Pick<NativeChatComposerHandle, 'acceptsText'> | null
-  messageList: Partial<Pick<NativeChatMessageListHandle, 'messageCopyText'>> | null
+  messageList: Partial<
+    Pick<NativeChatMessageListHandle, 'messageCopyText' | 'messageReplyBot'>
+  > | null
   linkContext: NativeChatFileLinkContext | null | NativeChatLinkContextResolver
 }
 
@@ -86,7 +88,15 @@ export function readNativeChatContextMenuTarget(
       !element.closest('[data-native-chat-subagent-view]') &&
       // A sending or not-sent row's id goes away once it settles; its own Reply is hidden too.
       !messageRow?.hasAttribute('data-native-chat-reply-unavailable')
-        ? { source: { messageId, author, text: messageText }, from: element }
+        ? {
+            source: {
+              messageId,
+              author,
+              text: messageText,
+              ...(author === 'agent' ? messageList?.messageReplyBot?.(messageId) : null)
+            },
+            from: element
+          }
         : null
   }
 }

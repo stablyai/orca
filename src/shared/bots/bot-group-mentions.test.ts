@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { formatNativeChatFileReference } from '../native-chat/input/composer/agent-image-paste'
-import { botGroupAudience, botGroupReplyMentions } from './bot-group-mentions'
+import {
+  botGroupAudience,
+  botGroupQuotedReplyDraft,
+  botGroupReplyMentions
+} from './bot-group-mentions'
 import type { BotGroup } from './bot-group-schema'
 
 const bots = [
@@ -58,5 +62,35 @@ describe('file references beside quoted prose', () => {
     expect(botGroupReplyMentions(reply, group, bots, 'bot-bob')).toEqual([
       { id: 'bot-alice', start: reply.indexOf('@Alice') }
     ])
+  })
+})
+
+describe('botGroupQuotedReplyDraft', () => {
+  it('leaves a draft that mentions someone as typed', () => {
+    expect(botGroupQuotedReplyDraft('bot-alice', '@Bob take this one', group, bots)).toBe(
+      '@Bob take this one'
+    )
+  })
+
+  it('addresses an unaddressed draft to the quoted member', () => {
+    expect(botGroupQuotedReplyDraft('bot-alice', 'why?', group, bots)).toBe('@Alice why?')
+  })
+
+  it('leaves the draft to the room default once the member has left', () => {
+    const departed = { ...group, members: group.members.slice(1) }
+    expect(botGroupQuotedReplyDraft('bot-alice', 'why?', departed, bots)).toBe('why?')
+    expect(botGroupQuotedReplyDraft('bot-alice', 'why?', group, bots.slice(1))).toBe('why?')
+  })
+
+  it('refuses a draft whose start would turn the name into another member', () => {
+    const roomBots = [...bots, { id: 'bot-alice-bot', name: 'Alice Bot' }]
+    const room = {
+      ...group,
+      members: [...group.members, { botId: 'bot-alice-bot', sessionId: 'session-alice-bot' }]
+    }
+    expect(botGroupQuotedReplyDraft('bot-alice', 'Bot, are you there?', room, roomBots)).toBe(null)
+    expect(botGroupQuotedReplyDraft('bot-alice', 'are you there?', room, roomBots)).toBe(
+      '@Alice are you there?'
+    )
   })
 })
