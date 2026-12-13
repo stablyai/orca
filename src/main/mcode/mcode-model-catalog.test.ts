@@ -72,21 +72,29 @@ it('lists the shipped models on mcode own default when config.yaml is absent or 
   }
 })
 
-it("runs the official model that a default naming mcode's migrated legacy copy selects", () => {
-  const rows = mcodeConfigModelCatalog(
-    parseMcodeConfig(`
+it('flags as default the model mcode runs first', () => {
+  const defaults = (config: string) =>
+    mcodeConfigModelCatalog(parseMcodeConfig(config))
+      .filter((row) => row.isDefault)
+      .map((row) => row.id)
+  // A default naming mcode's migrated legacy copy selects the official model.
+  expect(
+    defaults(`
 defaultModel: custom_provider:minimax-legacy/MiniMax-M3#thinking
 custom_provider:
   minimax-legacy:
     options: { baseURL: 'https://agent.minimax.io/anthropic' }
     models: { MiniMax-M3: {} }
 `)
-  )
-  expect(rows.map((row) => [row.id, row.isDefault])).toEqual([
-    [M4, false],
-    [FLASH, false],
-    [M3, true]
-  ])
+  ).toEqual([M3])
+  // No default named: the first of mcode's model_order that it serves.
+  expect(
+    defaults(`
+provider:
+  minimax:
+    model_order: [MiniMax-M2.7, MiniMax-M3, MiniMax-M4, MiniMax-M3.1-Flash]
+`)
+  ).toEqual([M3])
 })
 
 // `mcode acp` 0.8.4: the `session/new` list for the shipped models.

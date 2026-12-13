@@ -225,25 +225,28 @@ function customModels(config: McodeConfig | null): McodeModel[] {
   })
 }
 
-/** The row mcode runs first: the one `defaultModel` names, else its shipped default, else the first listed. */
+/** The row mcode runs first: the one `defaultModel` names, else the first of `model_order` it serves, else its
+ *  shipped default, else the first listed. */
 function defaultRowId(
   config: McodeConfig | null,
   rows: readonly AgentSessionModelOption[]
 ): string | undefined {
+  const official = (modelId: string) => `${OFFICIAL_PROVIDER}/${modelId}`
   const reference = (config?.defaultModel ?? '').split('#')[0]!.trim()
   // A default naming a migrated legacy copy runs the official model of that name.
   const legacy = Object.entries(config?.custom_provider ?? {}).find(
     ([key, provider]) =>
       reference.startsWith(`${CUSTOM_PROVIDER_PREFIX}${key}/`) && isOfficialAlias(key, provider)
   )
-  const named = legacy
-    ? `${OFFICIAL_PROVIDER}/${reference.slice(reference.indexOf('/') + 1)}`
-    : reference
+  const named = legacy ? official(reference.slice(reference.indexOf('/') + 1)) : reference
   return (
     rows.find(
       (row) =>
         row.id === named || (named !== '' && !named.includes('/') && row.id.endsWith(`/${named}`))
     )?.id ??
+    config?.provider?.[OFFICIAL_PROVIDER]?.model_order
+      ?.map(official)
+      .find((id) => rows.some((row) => row.id === id)) ??
     rows.find((row) => row.id === MCODE_DEFAULT_MODEL_ID)?.id ??
     rows[0]?.id
   )
