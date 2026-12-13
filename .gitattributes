@@ -43,6 +43,12 @@
 /mobile/web-entry/** text eol=lf
 # HarmonyOS verifies vendor and export bytes on Windows as well as Unix.
 /mobile/harmonyos/** text=auto eol=lf
+# Native models are rebuilt by mobile/harmonyos/tools/sync-mobile-models.mjs and verified by hash;
+# the zip and crypto libraries beside and behind them are third-party copies.
+/mobile/harmonyos/entry/src/main/ets/vendor/* linguist-generated=true
+/mobile/harmonyos/entry/src/main/ets/vendor/fflate-umd.js linguist-generated=false linguist-vendored=true
+/mobile/harmonyos/entry/src/main/ets/vendor/nacl-fast.min.js linguist-generated=false linguist-vendored=true
+/mobile/harmonyos/tools/vendor/*/*.js linguist-vendored=true
 # Preserve binary assets under the text-pinned mobile directories.
 /mobile/src/**/*.png -text
 /mobile/src/**/*.jpg -text

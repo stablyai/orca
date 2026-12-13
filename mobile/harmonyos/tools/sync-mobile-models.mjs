@@ -227,4 +227,4 @@ for (const { output, bytes, sha256, provenance } of built) {
   manifest.sha256[output] = sha256
   Object.assign(manifest, provenance)
 }
-writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n')
+writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
