@@ -1,0 +1,87 @@
+// QA: a relayed WSL host page asked for notifications; the Mac streaming it from the machine that
+// renders it in a window showed no card, and the page was denied when the window's unseen card timed out.
+import { EventEmitter } from 'node:events'
+import { expect, it, vi } from 'vitest'
+
+import { addBrowserPagePromptViewer } from './browser-page-prompt-viewers'
+import {
+  openBrowserPagePrompt,
+  respondToBrowserPagePrompt,
+  respondToStreamedBrowserPagePrompt
+} from './browser-page-prompts'
+
+function mockContents(id: number): Electron.WebContents & { send: ReturnType<typeof vi.fn> } {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prompts only read id, isDestroyed, send and the navigation and destroyed events.
+  const contents = new EventEmitter() as unknown as Electron.WebContents & {
+    send: ReturnType<typeof vi.fn>
+  }
+  Object.assign(contents, { id, isDestroyed: () => false, send: vi.fn() })
+  return contents
+}
+
+function askNotifications(page: Electron.WebContents, renderer: Electron.WebContents) {
+  const settle = vi.fn()
+  const opening = openBrowserPagePrompt({
+    kind: 'site-permission',
+    requester: page,
+    // The machine renders the page in its own window for the WSL host.
+    target: { browserPageId: `page-${page.id}`, renderer },
+    details: () => ({ origin: 'https://app.example', permissions: ['notifications'] }),
+    parseAnswer: (value) => (value === 'allow' || value === 'block' ? value : undefined),
+    settle
+  })
+  return { opening, settle }
+}
+
+it("asks a device streaming a page this desktop's window renders, and closes the window's card", async () => {
+  const page = mockContents(401)
+  const renderer = mockContents(402)
+  const show = vi.fn()
+  const close = vi.fn()
+  addBrowserPagePromptViewer(page.id, { pairedDeviceId: 'mac', show, close })
+
+  const { opening, settle } = askNotifications(page, renderer)
+  expect(opening).toBe('prompting')
+  expect(show).toHaveBeenCalledTimes(1)
+  const { requestId } = show.mock.calls[0][0]
+  expect(renderer.send).toHaveBeenCalledWith(
+    'browser:page-prompt-requested',
+    expect.objectContaining({ requestId })
+  )
+
+  expect(await respondToStreamedBrowserPagePrompt('mac', { requestId, answer: 'allow' })).toBe(
+    'answered'
+  )
+  expect(settle).toHaveBeenCalledWith('allow')
+  expect(renderer.send).toHaveBeenCalledWith('browser:page-prompt-closed', { requestId })
+  expect(close).toHaveBeenCalledWith(requestId)
+})
+
+it("closes the streaming device's card when the window answers", async () => {
+  const page = mockContents(403)
+  const renderer = mockContents(404)
+  const show = vi.fn()
+  const close = vi.fn()
+  addBrowserPagePromptViewer(page.id, { pairedDeviceId: 'mac', show, close })
+
+  const { settle } = askNotifications(page, renderer)
+  const { requestId } = show.mock.calls[0][0]
+  expect(await respondToBrowserPagePrompt(renderer, { requestId, answer: 'block' })).toBe(
+    'answered'
+  )
+  expect(settle).toHaveBeenCalledWith('block')
+  expect(close).toHaveBeenCalledWith(requestId)
+  expect(await respondToStreamedBrowserPagePrompt('mac', { requestId, answer: 'allow' })).toBe(
+    'rejected'
+  )
+})
+
+it('asks only the window when no device streams the page', () => {
+  const page = mockContents(405)
+  const renderer = mockContents(406)
+  expect(askNotifications(page, renderer).opening).toBe('prompting')
+  expect(renderer.send).toHaveBeenCalledWith(
+    'browser:page-prompt-requested',
+    expect.objectContaining({ kind: 'site-permission' })
+  )
+})

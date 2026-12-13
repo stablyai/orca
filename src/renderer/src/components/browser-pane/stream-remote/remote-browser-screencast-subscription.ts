@@ -253,7 +253,7 @@ function dispatchScreencastResponse(
     (event.type === 'downloadRequested' || event.type === 'downloadFinished') &&
     dialogPage.target.kind === 'environment'
   ) {
-    showRemoteBrowserDownloadNotice(event, dialogPage.target)
+    showRemoteBrowserDownloadNotice(event, dialogPage.target, dialogPage.worktree)
   } else if (event.type === 'print') {
     void saveRemoteBrowserPagePrint(dialogPage, event)
   } else if (event.type === 'viewportUpdated') {

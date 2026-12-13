@@ -13,6 +13,7 @@ import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '../../../../shared/b
 import { isBrowserPagePromptQuiet, quietBrowserPagePrompts } from './browser-page-prompt-quiet'
 import {
   closeStreamedBrowserPagePrompt,
+  closeWindowBrowserPagePrompt,
   mayAnswerStreamedBrowserPagePrompt,
   showStreamedBrowserPagePrompt
 } from './browser-page-prompt-viewers'
@@ -115,13 +116,7 @@ function closePrompt(requestId: string, quiet: boolean): void {
   if (!pending) {
     return
   }
-  try {
-    if (pending.renderer && !pending.renderer.isDestroyed()) {
-      pending.renderer.send('browser:page-prompt-closed', { requestId })
-    }
-  } catch {
-    // Renderer may be destroyed between the check and send.
-  }
+  closeWindowBrowserPagePrompt(pending.renderer, requestId)
   if (quiet) {
     quietBrowserPagePrompts(pending.requester)
   }
@@ -238,14 +233,18 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
     unwatch: [closeWhenGone(requestId, requester, { orNavigates: true })]
   }
   pendingPrompts.set(requestId, pending)
+  // A windowed page may also stream to a device (a relayed WSL host's page); either may answer.
+  const toViewers =
+    args.kind !== 'javascript-dialog' &&
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: details() is typed by kind, and javascript-dialog never streams.
+    showStreamedBrowserPagePrompt(requester.id, {
+      requestId,
+      kind: args.kind,
+      details: args.details()
+    } as BrowserPagePromptRequest<BrowserStreamedPagePromptKind>)
   const shown = streamed
-    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: details() is typed by kind, and javascript-dialog never streams.
-      showStreamedBrowserPagePrompt(requester.id, {
-        requestId,
-        kind: args.kind,
-        details: args.details()
-      } as BrowserPagePromptRequest<BrowserStreamedPagePromptKind>)
-    : !context || showPrompt(requestId, pending, context)
+    ? toViewers
+    : !context || showPrompt(requestId, pending, context) || toViewers
   if (!shown) {
     takePending(requestId)
     return 'no-window'
@@ -306,6 +305,7 @@ async function answerPending(
     return 'rejected'
   }
   takePending(response.requestId)
+  closeWindowBrowserPagePrompt(pending.renderer, response.requestId)
   if (answer === null) {
     quietBrowserPagePrompts(pending.requester)
   }

@@ -107,3 +107,17 @@ export function addBrowserPagePromptViewer(
     }
   }
 }
+
+/** Answered, timed out or gone: the window showing the page puts its card away. */
+export function closeWindowBrowserPagePrompt(
+  renderer: Electron.WebContents | null,
+  requestId: string
+): void {
+  try {
+    if (renderer && !renderer.isDestroyed()) {
+      renderer.send('browser:page-prompt-closed', { requestId })
+    }
+  } catch {
+    // Renderer may be destroyed between the check and send.
+  }
+}
