@@ -115,10 +115,13 @@ export abstract class HostRelayControl extends HostRelayHandshake {
     const current = this.attachment(ws)
     if (!current || current.k !== 'control') { return }
     // Keys unavailable (cold isolate, auth unreachable) says nothing about the token: keep the
-    // socket and its current session unchanged; the next refresh retries. The alarm still closes
-    // it at exp + grace, so this never extends access.
+    // socket and its current claims unchanged; the next refresh retries. The mark lets the alarm
+    // hold it past exp + grace, bounded (KEYS_UNAVAILABLE_AUTH_GRACE_MS), instead of closing a
+    // valid desktop 4401 for an outage; phones still see the authorization as expired at exp.
     if (!verified.ok && verified.reason === 'keys_unavailable') {
       metric(this.env, 'auth_refresh', 1, 'keys_unavailable', [], '', current.place)
+      current.keysUnavailableAt = Date.now()
+      this.attach(ws, current)
       return
     }
     const claims = verified.ok ? verified.claims : null
@@ -138,6 +141,9 @@ export abstract class HostRelayControl extends HostRelayHandshake {
       current.claims = claims
       current.lastRefreshAt = Date.now()
     }
+    // A judged refresh ends any keys-outage hold: an unextended token expires as it would have.
+    delete current.keysUnavailableAt
+    delete current.authHeldUntil
     metric(this.env, 'auth_refresh', 1, extended ? 'extended' : 'unchanged', [], '', current.place)
     this.attach(ws, current)
     await this.reschedule()

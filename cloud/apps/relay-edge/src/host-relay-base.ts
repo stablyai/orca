@@ -15,6 +15,7 @@ import { edgeConfig, type EdgeClaims, type EdgeConfig, type Env } from './env'
 import { edgeBackend, type CredentialReservation, type EdgeBackend } from './edge-backend'
 import { directorConfig } from './director-config'
 import { USER_INDEX_PENDING_KEY, type UserIndexPending } from './user-index'
+import { PERSISTED_JWKS_MAX_STALE_MS } from './jwks-persist'
 
 // Longer than one database operation can take (connect 2 s + query 5 s, edge-database.ts).
 export const ASSIGNMENT_CHECK_DEADLINE_MS = 8_000
@@ -40,6 +41,12 @@ export type ControlAttachment = {
   leaseExpiresAt?: number
   // Last auth-refresh that extended the token (absent on attachments from before this field).
   lastRefreshAt?: number
+  // Last auth-refresh the relay could not judge for want of keys, since the last one it could
+  // (verified refreshes clear it, invalid ones close the socket). Set: an expiry past its grace is
+  // held open up to KEYS_UNAVAILABLE_AUTH_GRACE_MS more (alarm, host-relay.ts).
+  keysUnavailableAt?: number
+  // The alarm held this control open past exp + grace for the keys outage: closed 4401 at this time.
+  authHeldUntil?: number
   // Client ingress '<continent>/<colo>', for metrics.
   place?: string
   // The host took the keepalive offer: it sends the keepalive frame, which the runtime answers
@@ -84,6 +91,11 @@ function socketOpen(ws: WebSocket): boolean {
 }
 // How long a silent keepalive control has to answer the relay ping before it is closed.
 export const KEEPALIVE_PROBE_MS = 10_000
+// A control whose latest refresh failed only because no relay keys could be obtained (auth
+// unreachable or refusing) is not closed 4401 at exp + grace: its credential was never judged.
+// It is held at most this much longer, the same 30 min a stale key set is trusted during an auth
+// outage (jwks-persist.ts), so an outage never extends access by more than stale keys already would.
+export const KEYS_UNAVAILABLE_AUTH_GRACE_MS = PERSISTED_JWKS_MAX_STALE_MS
 export const SWEEP_AT_KEY = 'sweepAt'
 // Diagnostics only: the host's last control close, read once by the next activation.
 export const LAST_CONTROL_CLOSE_KEY = 'lastControlClose'
@@ -132,6 +144,12 @@ export abstract class HostRelayBase extends DurableObject<Env> {
   // Active until the relay token expires; after that the seat only drains (cells: drain-only).
   protected authActive(a: ControlAttachment, now = Date.now()): boolean {
     return a.phase === 'active' && now <= a.claims.exp
+  }
+
+  // When the alarm closes an active control 4401 for expired authorization: exp + grace, or the
+  // end of the keys-outage hold the alarm granted it.
+  protected authCloseAt(a: ControlAttachment): number {
+    return a.authHeldUntil ?? a.claims.exp + CONTROL_CONTINUITY_LIMITS.expiredAuthExistingSpliceGraceMs
   }
 
   // Host-sent keepalive in use for this control (and not switched off since it was offered).
@@ -297,7 +315,7 @@ export abstract class HostRelayBase extends DurableObject<Env> {
       }
       next = Math.min(
         next,
-        a.claims.exp + CONTROL_CONTINUITY_LIMITS.expiredAuthExistingSpliceGraceMs + 1,
+        this.authCloseAt(a) + 1,
         (a.leaseExpiresAt ?? NO_DEADLINE - 1) + 1
       )
       if (!this.keepalive(a)) {

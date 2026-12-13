@@ -43,10 +43,15 @@ export type MetricEvent =
   // Control upgrade answered 503 because no relay JWKS could be obtained: label 'keys_unavailable'.
   | 'control_upgrade'
   // Control closed 4401 for expired authorization: value = seconds since its last extending
-  // refresh, label 'refreshed'; -1 and label 'never' when this socket never extended its token.
+  // refresh, label 'refreshed'; -1 and label 'never' when this socket never extended its token;
+  // label 'keys_unavailable' when it was held for a keys outage (auth_expired_held) and the hold ran out.
   // double2 = seconds since the host's last inbound frame or keepalive, double3 = seconds since the
   // control became active (-1 if unknown); reason 'keepalive' | 'legacy'.
   | 'auth_expired_close'
+  // Control past exp + grace held open, once, because its latest refresh could not be judged (no
+  // relay keys): value = seconds since that refresh, double2 = seconds past exp; reason
+  // 'keepalive' | 'legacy'. Closed 4401 when the hold ends unless a verified refresh came first.
+  | 'auth_expired_held'
   // Control closed for silence (deadControlMetric, host-relay-control.ts).
   | 'silence_close'
   // A host's control came back after its last control closed: value = seconds from when that
