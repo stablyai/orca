@@ -13,7 +13,16 @@ function form(extraRepoIds: number[], publish = DEFAULT_PUBLISH_DRAFT): CloudBot
   return {
     load: { state: 'ready', repos: [payments, web, docs] },
     link: 'linked',
-    values: { repoId: payments.githubRepoId, baseBranch: 'main', environmentId: 'env_abc', extraRepoIds, consented: true, publish },
+    values: {
+      repoId: payments.githubRepoId,
+      baseBranch: 'main',
+      environmentId: 'env_abc',
+      extraRepoIds,
+      secretGrants: [],
+      consented: true,
+      publish
+    },
+    secrets: { grantsUsable: true, required: [], missing: [] },
     repo: payments,
     environment: payments.environments[0],
     otherRepos,
@@ -33,7 +42,10 @@ const field = (value: CloudBotNewBotForm) => (
 )
 
 /** The project has two other repositories; one is picked. */
-export const onePicked = defineFixture({ width: 480, render: () => field(form([web.githubRepoId])) })
+export const onePicked = defineFixture({
+  width: 480,
+  render: () => field(form([web.githubRepoId]))
+})
 
 /** Approval before publishing is on: a bot on several repositories can't have it yet. */
 export const approvalBlocks = defineFixture({

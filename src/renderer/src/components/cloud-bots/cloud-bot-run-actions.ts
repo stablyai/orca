@@ -83,7 +83,9 @@ export function taskRepoPublications(
       newest.set(publication.prKey, publication)
     }
   }
-  return [...newest.values()].sort((a, b) => (a.repoFullName ?? '').localeCompare(b.repoFullName ?? ''))
+  return [...newest.values()].sort((a, b) =>
+    (a.repoFullName ?? '').localeCompare(b.repoFullName ?? '')
+  )
 }
 
 const OPEN_PR_STATES = new Set(['created', 'updated', 'existing'])

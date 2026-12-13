@@ -19,8 +19,8 @@ type AgentAccountsSettingsSectionProps = React.ComponentProps<typeof SettingsSec
  * Settings → Agent accounts: one page for agent sign-ins. "This computer" (or the host picked in the
  * scope picker) holds provider accounts, switching and usage (`children`, under `description`);
  * `additionalParts` lets a build add more parts below it. With more than one part, a jump row under
- * the page description links to each. `lead` sits above the parts (Orca Cloud builds: the link to
- * Cloud agent sign-ins).
+ * the page description links to each. `lead` sits above the parts (none today; Orca Cloud builds add
+ * an Orca Cloud part instead).
  */
 export function AgentAccountsSettingsSection({
   context,

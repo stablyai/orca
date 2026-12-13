@@ -39,6 +39,7 @@ import {
 } from './ProjectSecretConnectorsSection'
 import { ProjectSecretsSection } from './ProjectSecretsSection'
 import { OrcaCloudProjectSection } from './orca-cloud/OrcaCloudProjectSection'
+import { ProjectSkillsSection } from './ProjectSkillsSection'
 import type { ProjectSettingsSubpage } from './ProjectSettingsHub'
 
 type ProjectSettingsSubpageViewProps = {
@@ -236,7 +237,12 @@ export function ProjectSettingsSubpageView(
       )
       break
     case 'mcp':
-      content = <RepositoryMcpSection repo={repo} />
+      content = <RepositoryMcpSection repo={repo} project={project} />
+      break
+    case 'skills':
+      content = project ? (
+        <ProjectSkillsSection project={project} repo={repo} updateProject={updateProject} />
+      ) : null
       break
     case 'source-control':
       content = !isFolder ? (

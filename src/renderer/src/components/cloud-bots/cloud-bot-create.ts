@@ -15,7 +15,7 @@ export async function createCloudBot({
 }: {
   name: string
   instructions: string
-  form: Pick<CloudBotNewBotForm, 'repo' | 'environment' | 'values'>
+  form: Pick<CloudBotNewBotForm, 'repo' | 'environment' | 'values' | 'secrets'>
 }): Promise<{ ok: true; value: CloudBotCreated } | { ok: false; error: CloudBotsFailure }> {
   const policy = cloudBotPolicyInput(form, instructions)
   if (!policy) {

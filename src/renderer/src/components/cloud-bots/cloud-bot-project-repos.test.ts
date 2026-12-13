@@ -14,7 +14,12 @@ const env = (environmentId: string) => ({
   machineSize: 'standard' as const,
   hasSecrets: false
 })
-const repo = (githubRepoId: number, fullName: string, environments: string[], installationId = 77): RepoOption => ({
+const repo = (
+  githubRepoId: number,
+  fullName: string,
+  environments: string[],
+  installationId = 77
+): RepoOption => ({
   githubRepoId,
   fullName,
   installationId,
@@ -30,27 +35,58 @@ const sameName = repo(5, 'acme/API', ['env_p'])
 describe('a Cloud project’s other repositories for a bot', () => {
   it('lists the project’s other repos in the bot repo’s installation, with distinct names', () => {
     const all = [api, web, docs, elsewhere, sameName]
-    expect(projectOtherRepos(all, api, 'env_p').map((entry) => entry.fullName)).toEqual(['acme/web'])
+    expect(projectOtherRepos(all, api, 'env_p').map((entry) => entry.fullName)).toEqual([
+      'acme/web'
+    ])
     expect(projectOtherRepos(all, api, null)).toEqual([])
     expect(projectOtherRepos(all, null, 'env_p')).toEqual([])
   })
 
   it('sends `repos` only with extras, anchor first, each other repo at its default branch', () => {
-    const anchor = { githubRepoId: 1, fullName: 'acme/api', installationId: 77, baseBranch: 'release' }
+    const anchor = {
+      githubRepoId: 1,
+      fullName: 'acme/api',
+      installationId: 77,
+      baseBranch: 'release'
+    }
     expect(policyReposFor(anchor, [])).toBeUndefined()
-    expect(policyReposFor(anchor, [web])).toEqual([anchor, { githubRepoId: 2, fullName: 'acme/web', installationId: 77, baseBranch: 'main' }])
-    const values = { repoId: 1, baseBranch: 'release', environmentId: 'env_p', extraRepoIds: [2], consented: true, publish: DEFAULT_PUBLISH_DRAFT }
-    const one = cloudBotPolicyInput({ repo: api, environment: api.environments[0]!, values }, 'x')!
+    expect(policyReposFor(anchor, [web])).toEqual([
+      anchor,
+      { githubRepoId: 2, fullName: 'acme/web', installationId: 77, baseBranch: 'main' }
+    ])
+    const values = {
+      repoId: 1,
+      baseBranch: 'release',
+      environmentId: 'env_p',
+      extraRepoIds: [2],
+      secretGrants: [],
+      consented: true,
+      publish: DEFAULT_PUBLISH_DRAFT
+    }
+    const secrets = { grantsUsable: false, required: [], missing: [] }
+    const one = cloudBotPolicyInput(
+      { repo: api, environment: api.environments[0]!, values, secrets },
+      'x'
+    )!
     // An older connector's shape: no `repos` key at all.
     expect('repos' in one).toBe(false)
-    const two = cloudBotPolicyInput({ repo: api, environment: api.environments[0]!, values, extras: [web] }, 'x')!
+    const two = cloudBotPolicyInput(
+      { repo: api, environment: api.environments[0]!, values, secrets, extras: [web] },
+      'x'
+    )!
     expect(two.repos?.map((entry) => entry.fullName)).toEqual(['acme/api', 'acme/web'])
     expect(PolicyInput.safeParse(two).success).toBe(true)
   })
 })
 
 describe('a multi-repo task’s pull requests', () => {
-  const base = { runId: `cbr_${'a'.repeat(24)}`, taskKey: 'fix', opKey: 'op', state: 'created', createdAt: 1 }
+  const base = {
+    runId: `cbr_${'a'.repeat(24)}`,
+    taskKey: 'fix',
+    opKey: 'op',
+    state: 'created',
+    createdAt: 1
+  }
   const publication = (prKey: string, updatedAt: number, repoFullName: string) =>
     PublicationView.parse({
       ...base,
@@ -69,7 +105,9 @@ describe('a multi-repo task’s pull requests', () => {
   }
   it('keeps the task’s own PR as its publication and lists one PR per other repo', () => {
     expect(taskPublication(run, 'fix')?.prKey).toBe(`${base.runId}:fix`)
-    expect(taskRepoPublications(run, 'fix').map((entry) => [entry.repoFullName, entry.updatedAt])).toEqual([
+    expect(
+      taskRepoPublications(run, 'fix').map((entry) => [entry.repoFullName, entry.updatedAt])
+    ).toEqual([
       ['acme/docs', 4],
       ['acme/web', 5]
     ])

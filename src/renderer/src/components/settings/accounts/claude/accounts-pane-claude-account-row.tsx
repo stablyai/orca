@@ -248,6 +248,7 @@ export function renderClaudeAccountRow(
           <AccountRowMoreMenu
             accountLabel={accountLabel}
             t={t}
+            orcaCloud={{ agent: 'claude', isRemoteAccountScope }}
             rename={{
               disabled: isRemoving,
               pending: isRenaming,

@@ -1,13 +1,9 @@
 import {
   OrcaCloudEnvironmentsPane,
   OrcaCloudLocalCommandsSettingsPane,
-  OrcaCloudMcpPane,
   OrcaCloudSecretsPane,
-  OrcaCloudSkillsSyncPane,
   OrcaCloudWorkspacesPane
 } from '../orca-cloud/OrcaCloudSettingsPanes'
-import { OrcaCloudAccountsSection } from '../agent-accounts/OrcaCloudAccountsSection'
-import { OrcaCloudAccountsDescription } from '../agent-accounts/OrcaCloudAccountsDescription'
 import { CloudConsoleLinkRow } from '../orca-cloud/CloudConsoleLinkRow'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
@@ -31,18 +27,10 @@ export function renderOrcaCloudSettingsSections(
     /** Replaces the nav's plain-text description on the page. */
     description?: React.ReactNode
   }[] = [
-    // Cloud agent sign-ins, moved here from Settings › Agent accounts (which keeps a link row to this page).
-    {
-      id: 'cloud-agent-sign-ins',
-      pane: <OrcaCloudAccountsSection hideHeader />,
-      description: <OrcaCloudAccountsDescription />
-    },
     // Listed in the nav for team owners and admins only; without the entry there is no page.
     { id: 'cloud-workspaces', pane: <OrcaCloudWorkspacesPane />, navOnly: true },
     { id: 'cloud-secrets', pane: <OrcaCloudSecretsPane /> },
-    { id: 'cloud-skills', pane: <OrcaCloudSkillsSyncPane /> },
     { id: 'cloud-environments', pane: <OrcaCloudEnvironmentsPane /> },
-    { id: 'cloud-mcp', pane: <OrcaCloudMcpPane /> },
     { id: 'cloud-local-commands', pane: <OrcaCloudLocalCommandsSettingsPane /> },
     // Managed in the web console; the desktop keeps one row that opens it.
     {
@@ -50,7 +38,7 @@ export function renderOrcaCloudSettingsSections(
       pane: (
         <CloudConsoleLinkRow
           section="api"
-          label={t('settings.cloudConsole.api.title', 'API keys & connected apps')}
+          label={t('settings.cloudConsole.api.orcaKeysTitle', 'Orca API keys')}
           description={t(
             'settings.cloudConsole.api.description',
             'Create and revoke keys, and disconnect apps.'

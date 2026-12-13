@@ -14,6 +14,10 @@ import {
   ACCOUNT_BILLING_PLAN_ANCHOR,
   ACCOUNT_TEAM_ADMIN_ANCHOR
 } from './settings-navigation-orca-cloud-sections'
+import {
+  AGENT_ACCOUNTS_ORCA_CLOUD_PART,
+  SKILLS_ORCA_CLOUD_PART
+} from '../components/settings/orca-cloud/orca-cloud-settings-anchors'
 
 function options(patch: Partial<SettingsNavigationBuildOptions>): SettingsNavigationBuildOptions {
   return {
@@ -45,11 +49,8 @@ describe('Orca Cloud settings group', () => {
     const sections = buildOrcaCloudSettingsSections(options({}))
     expect(sections.map((section) => section.id)).toEqual([
       'cloud-billing',
-      'cloud-agent-sign-ins',
       'cloud-secrets',
-      'cloud-skills',
       'cloud-environments',
-      'cloud-mcp',
       'cloud-local-commands',
       'cloud-api-keys'
     ])
@@ -69,12 +70,7 @@ describe('Orca Cloud settings group', () => {
     expect(ids({})).not.toContain('cloud-workspaces')
     expect(ids({ isOrcaTeamAdmin: false })).not.toContain('cloud-workspaces')
     const admin = ids({ isOrcaTeamAdmin: true })
-    expect(admin.slice(0, 4)).toEqual([
-      'cloud-billing',
-      'cloud-agent-sign-ins',
-      'cloud-workspaces',
-      'cloud-secrets'
-    ])
+    expect(admin.slice(0, 3)).toEqual(['cloud-billing', 'cloud-workspaces', 'cloud-secrets'])
     // Team, Enterprise and the audit log are managed in the web console (Account › Team & admin).
     for (const patch of [{}, { isOrcaTeamAdmin: true }]) {
       expect(ids(patch)).not.toContain('cloud-team')
@@ -93,6 +89,24 @@ describe('Orca Cloud settings group', () => {
   it('is absent without a control plane and on the web client', () => {
     expect(buildOrcaCloudSettingsSections(options({ isOrcaCloudApiAvailable: false }))).toEqual([])
     expect(buildOrcaCloudSettingsSections(options({ isWebClient: true }))).toEqual([])
+  })
+
+  it('names the console keys "Orca API keys", apart from Agent API keys', () => {
+    const page = buildOrcaCloudSettingsSections(options({})).find(
+      (section) => section.id === 'cloud-api-keys'
+    )
+    expect(page?.title).toBe('Orca API keys')
+    expect(page?.searchEntries[0]?.title).toBe('Orca API keys')
+  })
+
+  it('finds waking workspaces early on Account & billing', () => {
+    const account = gatherOrcaCloudSettingsGroup(
+      buildSetupSettingsSections(options({})),
+      options({})
+    ).find((section) => section.id === 'orca-account')
+    expect(account?.searchEntries.map((entry) => entry.title)).toContain(
+      'Wake sleeping workspaces early'
+    )
   })
 
   it('leaves Set Up with the account, and describes it by what it now holds', () => {
@@ -220,34 +234,60 @@ describe('one Orca Cloud group', () => {
     })
   })
 
-  it('sends old Agent accounts › Orca Cloud links to Cloud agent sign-ins', () => {
-    for (const sectionId of ['orca-cloud', 'accounts-orca-cloud']) {
-      expect(resolveCloudAgentSignInsTarget({ pane: 'accounts', sectionId }, true)).toEqual({
-        pane: 'cloud-agent-sign-ins',
-        sectionId: undefined
-      })
-      // Without the Orca Cloud group there is no page to send it to.
-      expect(resolveCloudAgentSignInsTarget({ pane: 'accounts', sectionId }, false)).toEqual({
+  it('sends old Cloud agent sign-ins links to Agent accounts › Orca Cloud', () => {
+    const part = { pane: 'accounts', sectionId: AGENT_ACCOUNTS_ORCA_CLOUD_PART }
+    expect(resolveCloudAgentSignInsTarget({ pane: 'cloud-agent-sign-ins' })).toEqual(part)
+    // Agent accounts' own anchors, the part's legacy ones included, stay where they are.
+    for (const sectionId of ['orca-cloud', 'accounts-orca-cloud', 'accounts-hosts']) {
+      expect(resolveCloudAgentSignInsTarget({ pane: 'accounts', sectionId })).toEqual({
         pane: 'accounts',
         sectionId
       })
     }
-    // This computer's and the hosts' parts stay on Agent accounts.
-    expect(
-      resolveCloudAgentSignInsTarget({ pane: 'accounts', sectionId: 'accounts-hosts' }, true)
-    ).toEqual({ pane: 'accounts', sectionId: 'accounts-hosts' })
-    expect(resolveCloudAgentSignInsTarget({ pane: 'accounts' }, true)).toEqual({
-      pane: 'accounts'
-    })
   })
 
-  it('finds Claude and ChatGPT sign-ins on Cloud agent sign-ins', () => {
-    const page = buildOrcaCloudSettingsSections(options({})).find(
-      (section) => section.id === 'cloud-agent-sign-ins'
+  it('finds Claude and ChatGPT sign-ins on Agent accounts, landing on its Orca Cloud part', () => {
+    expect(buildOrcaCloudSettingsSections(options({})).map((section) => section.id)).not.toContain(
+      'cloud-agent-sign-ins'
     )
-    expect(page?.title).toBe('Cloud agent sign-ins')
-    expect(page?.searchEntries.flatMap((entry) => entry.keywords ?? [])).toEqual(
+    const accounts = gatherOrcaCloudSettingsGroup(all, options({})).find(
+      (section) => section.id === 'accounts'
+    )
+    const cloud = accounts?.searchEntries.filter(
+      (entry) => entry.targetSectionId === AGENT_ACCOUNTS_ORCA_CLOUD_PART
+    )
+    expect(cloud?.flatMap((entry) => entry.keywords ?? [])).toEqual(
       expect.arrayContaining(['subscription', 'chatgpt', 'setup-token', 'renew', 'agent accounts'])
+    )
+  })
+
+  it('makes Share skills the one Skills page, finding the Orca Cloud sync on its part', () => {
+    expect(buildOrcaCloudSettingsSections(options({})).map((section) => section.id)).not.toContain(
+      'cloud-skills'
+    )
+    const skills = gatherOrcaCloudSettingsGroup(
+      [...all, nav('share-skills', 'workflows')],
+      options({})
+    ).find((section) => section.id === 'share-skills')
+    expect(skills?.title).toBe('Skills')
+    expect(skills?.group).toBe('workflows')
+    expect(
+      skills?.searchEntries.some((entry) => entry.targetSectionId === SKILLS_ORCA_CLOUD_PART)
+    ).toBe(true)
+  })
+
+  it('finds Orca Cloud MCP servers on Settings › MCP servers, which has no Orca Cloud twin', () => {
+    expect(buildOrcaCloudSettingsSections(options({})).map((section) => section.id)).not.toContain(
+      'cloud-mcp'
+    )
+    const out = gatherOrcaCloudSettingsGroup(
+      [...all, nav('mcp-servers', 'capabilities')],
+      options({})
+    )
+    const mcp = out.find((section) => section.id === 'mcp-servers')
+    expect(mcp?.group).toBe('capabilities')
+    expect(mcp?.searchEntries.flatMap((entry) => entry.keywords ?? [])).toEqual(
+      expect.arrayContaining(['mcp', 'cloud'])
     )
   })
 

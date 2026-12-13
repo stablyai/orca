@@ -11,6 +11,8 @@ import type { OrcaCloudProjectStatus } from '../../../../../../../shared/hosted-
 import type { OrcaCloudProjectRefusal } from '../../../../../../../shared/project/cloud/project-cloud-link'
 import type { Project } from '../../../../../../../shared/project/project-types'
 import { useOrcaCloudProjectHost, type OrcaCloudProjectHost } from './use-orca-cloud-project'
+import { OrcaCloudProjectEnvironment } from './OrcaCloudProjectEnvironment'
+import { PROJECT_ORCA_CLOUD_ANCHOR } from '../../../orca-cloud/orca-cloud-environments-move'
 
 function refusalCopy(refusal: OrcaCloudProjectRefusal, t: Translate): string {
   return refusal === 'multi_repo'
@@ -188,7 +190,8 @@ export function OrcaCloudProjectSection({ project }: { project: Project }): Reac
   const host = useOrcaCloudProjectHost(project)
   const title = t('settings.project.orcaCloud.title', 'Orca Cloud')
   return (
-    <div className="space-y-7">
+    // The anchor old Cloud environments links land on (orca-cloud-environments-move.ts).
+    <div id={PROJECT_ORCA_CLOUD_ANCHOR} className="space-y-7">
       <SettingsGroup
         title={
           <span className="inline-flex items-center gap-2">
@@ -210,6 +213,9 @@ export function OrcaCloudProjectSection({ project }: { project: Project }): Reac
         )}
         {host.error ? <InlineError title={host.error.message} layout="line" /> : null}
       </SettingsGroup>
+      {host.status?.state === 'linked' ? (
+        <OrcaCloudProjectEnvironment cloudProjectId={host.status.project.id} />
+      ) : null}
       {host.status?.state === 'linked' ? (
         // Values moved to the Secrets section, where Orca Cloud is one of the hosts.
         <div className="text-sm text-muted-foreground">

@@ -13,11 +13,18 @@ import {
 import { useCloudBotClaudeLoginLink, type CloudBotLoginLink } from './cloud-bot-agent-login'
 import { NEW_CLOUD_BOT_AGENT } from './cloud-bot-login-provider'
 import { useLinkedCloudProjects } from './use-linked-cloud-projects'
+import { SECRET_GRANTS_FEATURE, useCloudBotsFeatures } from './use-cloud-bots-features'
+import {
+  createGrants,
+  environmentPickable,
+  newBotSecrets,
+  type CloudBotNewBotSecrets
+} from './cloud-bot-new-bot-secrets'
 import { policyReposFor, projectOtherRepos } from './cloud-bot-project-repos'
 
 export type CloudBotRepoOptionsLoad =
   | { state: 'loading' }
-  | { state: 'ready'; repos: RepoOption[]; installUrl?: string }
+  | { state: 'ready'; repos: RepoOption[]; installUrl?: string; secretGrants?: boolean }
   | { state: 'error'; failure: CloudBotsFailure }
 
 export type CloudBotNewBotValues = {
@@ -28,6 +35,8 @@ export type CloudBotNewBotValues = {
   extraRepoIds: number[]
   consented: boolean
   publish: CloudBotPublishDraft
+  /** Project secrets granted in the create (D5); reset whenever the environment changes. */
+  secretGrants: string[]
 }
 
 export type CloudBotNewBotForm = {
@@ -36,6 +45,8 @@ export type CloudBotNewBotForm = {
   values: CloudBotNewBotValues
   repo: RepoOption | null
   environment: RepoOptionEnvironment | null
+  /** What the picked build needs granted, and whether this server takes grants on a create. */
+  secrets: CloudBotNewBotSecrets
   /** The project's other repos the bot may add, and the ones picked. */
   otherRepos: RepoOption[]
   extras: RepoOption[]
@@ -53,20 +64,27 @@ const EMPTY: CloudBotNewBotValues = {
   environmentId: null,
   extraRepoIds: [],
   consented: false,
-  publish: DEFAULT_PUBLISH_DRAFT
+  publish: DEFAULT_PUBLISH_DRAFT,
+  secretGrants: []
 }
 
 /**
  * The environment a repo starts on: the Cloud project of a desktop project linked to Orca Cloud (a
- * Cloud project is an environment with the same id), else the first built one without secrets.
+ * Cloud project is an environment with the same id), else the first built one without secrets. A linked
+ * project built with secrets is the default only where grants can be made on the create.
  */
 export function defaultEnvironment(
   repo: Pick<RepoOption, 'environments'>,
-  linkedCloudProjectIds: ReadonlySet<string> = new Set()
+  linkedCloudProjectIds: ReadonlySet<string> = new Set(),
+  grantsUsable = false
 ): RepoOptionEnvironment | null {
   return (
     repo.environments.find(
       (env) => !env.hasSecrets && linkedCloudProjectIds.has(env.environmentId)
+    ) ??
+    repo.environments.find(
+      (env) =>
+        environmentPickable(env, grantsUsable) && linkedCloudProjectIds.has(env.environmentId)
     ) ??
     repo.environments.find((env) => !env.hasSecrets && env.activeBuildId) ??
     repo.environments.find((env) => !env.hasSecrets) ??
@@ -80,11 +98,19 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
   const [attempt, setAttempt] = useState(0)
   const link = useCloudBotClaudeLoginLink(active)
   const linkedIds = useLinkedCloudProjects().ids
+  const features = useCloudBotsFeatures()
   // Read when repo options load: linked projects only pick the default, they don't reload options.
   const linkedRef = useRef(linkedIds)
+  const featuresRef = useRef(features)
   useEffect(() => {
     linkedRef.current = linkedIds
-  }, [linkedIds])
+    featuresRef.current = features
+  }, [linkedIds, features])
+  // Grants on a create need both halves: Sandbox Control counts them, the connector accepts the field.
+  const grantsUsable =
+    load.state === 'ready' &&
+    load.secretGrants === true &&
+    features?.has(SECRET_GRANTS_FEATURE) === true
   useEffect(() => {
     if (!active) {
       return
@@ -97,7 +123,12 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
       }
       setLoad(
         result.ok
-          ? { state: 'ready', repos: result.value.repos, installUrl: result.value.installUrl }
+          ? {
+              state: 'ready',
+              repos: result.value.repos,
+              installUrl: result.value.installUrl,
+              secretGrants: result.value.secretGrants === true
+            }
           : { state: 'error', failure: result.error }
       )
       // One repo: nothing to pick.
@@ -109,7 +140,13 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
                 ...previous,
                 repoId: only.githubRepoId,
                 baseBranch: only.defaultBranch,
-                environmentId: defaultEnvironment(only, linkedRef.current)?.environmentId ?? null,
+                environmentId:
+                  defaultEnvironment(
+                    only,
+                    linkedRef.current,
+                    result.value.secretGrants === true &&
+                      featuresRef.current?.has(SECRET_GRANTS_FEATURE) === true
+                  )?.environmentId ?? null,
                 extraRepoIds: []
               }
             : previous
@@ -144,16 +181,19 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
         ...previous,
         repoId: next.githubRepoId,
         baseBranch: next.defaultBranch,
-        environmentId: defaultEnvironment(next, linkedIds)?.environmentId ?? null,
+        environmentId: defaultEnvironment(next, linkedIds, grantsUsable)?.environmentId ?? null,
+        secretGrants: [],
         extraRepoIds: []
       }))
     },
-    [linkedIds]
+    [linkedIds, grantsUsable]
   )
+  const secrets = newBotSecrets(environment, values.secretGrants, grantsUsable)
   const ready =
     repo !== null &&
     environment !== null &&
-    !environment.hasSecrets &&
+    environmentPickable(environment, grantsUsable) &&
+    secrets.missing.length === 0 &&
     values.baseBranch.trim().length > 0 &&
     values.consented &&
     (link === 'linked' || link === 'unknown') &&
@@ -165,6 +205,7 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
     values,
     repo,
     environment,
+    secrets,
     otherRepos,
     extras,
     setValues,
@@ -177,7 +218,7 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
 
 /** The policy a create sends. Model and budgets start at the server-side defaults' values. */
 export function cloudBotPolicyInput(
-  form: Pick<CloudBotNewBotForm, 'repo' | 'environment' | 'values'> &
+  form: Pick<CloudBotNewBotForm, 'repo' | 'environment' | 'values' | 'secrets'> &
     Partial<Pick<CloudBotNewBotForm, 'extras'>>,
   instructions: string
 ): PolicyInput | null {
@@ -185,6 +226,7 @@ export function cloudBotPolicyInput(
   if (!repo || !environment) {
     return null
   }
+  const secretGrants = createGrants(values.secretGrants, form.secrets.grantsUsable)
   const anchor = {
     githubRepoId: repo.githubRepoId,
     fullName: repo.fullName,
@@ -200,7 +242,9 @@ export function cloudBotPolicyInput(
     environment: {
       environmentId: environment.environmentId,
       buildId: environment.activeBuildId,
-      machineSize: environment.machineSize === 'large' ? 'large' : 'standard'
+      machineSize: environment.machineSize === 'large' ? 'large' : 'standard',
+      // Sent with the create, so the bot never exists on this build without them (D5).
+      ...(secretGrants ? { secretGrants } : {})
     },
     // Claude Code is the only qualified harness at launch (DESIGN 6.5.1); the alias tracks its latest model.
     harness: { agent: NEW_CLOUD_BOT_AGENT, model: 'opus' },

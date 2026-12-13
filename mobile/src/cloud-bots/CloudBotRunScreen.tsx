@@ -15,6 +15,8 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useCloudEnrollment } from '../cloud/use-cloud-workspaces'
 import { CloudBotBoardSummary } from './CloudBotBoardSummary'
 import { CloudBotComposer } from './CloudBotComposer'
+import { CloudBotRunReview } from './CloudBotRunReview'
+import { reviewableTasks } from './cloud-bots-review'
 import { takenOverFooter, takenOverTaskKeys } from './cloud-bots-takeover'
 import { retryableRequestIds } from './cloud-bots-request-id'
 import { cloudBotsFailureOf } from './cloud-bots-gateway'
@@ -40,9 +42,9 @@ import {
 } from './use-cloud-bots'
 
 /**
- * One cloud bot run on the phone: its state, a read-only progress summary, the pull request to
- * review, and what the person may do here (follow up, answer a question, stop). Everything else,
- * including takeover and review of the diff, is in the Orca app.
+ * One cloud bot run on the phone: its state, a read-only progress summary, each task's changes
+ * (published or not) with the publish approval's decisions, the pull request, and what the person
+ * may do here (follow up, answer a question, stop). Takeover and the rest are in the Orca app.
  */
 export function CloudBotRunScreen(props: { runId: string }) {
   const colors = useMobileColors()
@@ -108,6 +110,7 @@ export function CloudBotRunScreen(props: { runId: string }) {
   const takenOver = takenOverTaskKeys(run)
   const takenOverNote = takenOverFooter(takenOver, t)
   const review = safeReviewUrl(reviewLink(run))
+  const reviewable = reviewableTasks(run)
   return (
     <SettingsScreen
       title={title}
@@ -186,21 +189,30 @@ export function CloudBotRunScreen(props: { runId: string }) {
           />
         </SettingsSection>
       ))}
-      <SettingsSection title={t('cloudBots.review.title', 'Review')}>
-        {review ? (
-          <ListRow
-            key="pr"
-            title={t('cloudBots.review.openPr', 'Open pull request')}
-            accessibilityRole="link"
-            navigates
-            onPress={() => openExternalLink(review)}
-          />
-        ) : (
-          <SettingsEmptyRow key="none">
-            {t('cloudBots.review.inApp', 'Review it in the Orca app.')}
-          </SettingsEmptyRow>
-        )}
-      </SettingsSection>
+      <CloudBotRunReview
+        enrollment={enrollment}
+        runId={run.runId}
+        tasks={reviewable}
+        needsYou={needsYou.data}
+        onDecided={() => void refresh()}
+      />
+      {review || reviewable.length === 0 ? (
+        <SettingsSection title={t('cloudBots.review.title', 'Review')}>
+          {review ? (
+            <ListRow
+              key="pr"
+              title={t('cloudBots.review.openPr', 'Open pull request')}
+              accessibilityRole="link"
+              navigates
+              onPress={() => openExternalLink(review)}
+            />
+          ) : (
+            <SettingsEmptyRow key="none">
+              {t('cloudBots.review.inApp', 'Review it in the Orca app.')}
+            </SettingsEmptyRow>
+          )}
+        </SettingsSection>
+      ) : null}
       {canFollowUp(run) ? (
         <SettingsSection title={t('cloudBots.followUp.title', 'Follow up')}>
           <CloudBotComposer

@@ -239,6 +239,7 @@ export function renderCodexAccountRow(
           <AccountRowMoreMenu
             accountLabel={accountLabel}
             t={t}
+            orcaCloud={{ agent: 'codex', isRemoteAccountScope }}
             rename={{
               disabled: isRemoving,
               pending: isRenaming,

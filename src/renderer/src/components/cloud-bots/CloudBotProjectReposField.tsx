@@ -32,7 +32,9 @@ export function CloudBotProjectReposField({
   const blocked = form.extras.length > 0 && (values.publish.approval || values.publish.merge)
   return (
     <div className="space-y-1">
-      <Label variant="settings">{t('cloudBots.new.projectRepos', 'Repositories in this project')}</Label>
+      <Label variant="settings">
+        {t('cloudBots.new.projectRepos', 'Repositories in this project')}
+      </Label>
       <ul className="space-y-1 rounded-md border border-border px-3 py-2">
         <li className="flex items-center gap-2 text-xs">
           <Checkbox checked disabled aria-label={repo.fullName} />
