@@ -135,7 +135,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         startupCommandDelivery: sequencedStartup.startupCommandDelivery,
         telemetry: sequencedStartup.telemetry,
         // Keep failed starts visible in their panes.
-        keepPaneOnStartFailure: true as const,
+        ...(args.startupClaudeAccountId ? {} : { keepPaneOnStartFailure: true as const }),
         ...ownerSurfacing(shouldActivate)
       })
       request.onStartupTerminalCreated?.(terminal)

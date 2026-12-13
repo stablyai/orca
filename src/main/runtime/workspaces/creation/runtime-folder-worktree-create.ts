@@ -223,7 +223,7 @@ export async function createRuntimeFolderWorktree(args: {
         startupCommandDelivery: args.startup.startupCommandDelivery,
         telemetry: args.startup.telemetry,
         // Keep failed main-owned starts visible in their panes.
-        keepPaneOnStartFailure: true as const,
+        ...(args.startupClaudeAccountId ? {} : { keepPaneOnStartFailure: true as const }),
         ...(shouldActivate ? {} : { surfaceOwner: false })
       })
       request.onStartupTerminalCreated?.(terminal)

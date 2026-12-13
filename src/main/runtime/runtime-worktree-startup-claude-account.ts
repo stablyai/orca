@@ -39,7 +39,6 @@ export function resolveWorktreeStartupClaudeAccount(args: {
     )
   }
   if (!args.canSpawn) {
-    // Why: without a runtime PTY lane the renderer would launch the agent on the active account.
     throw new Error('This Orca runtime cannot start Claude --account terminals.')
   }
   return resolveClaudeLaunchAccount(args.listClaudeAccounts(), selector).accountId
