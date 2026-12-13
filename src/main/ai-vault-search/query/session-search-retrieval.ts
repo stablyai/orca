@@ -61,7 +61,9 @@ export type RetrievalScope = {
   sort: 'relevance' | 'newest'
   filter: SessionRowFilter
   /** Apply the sidebar’s repo:/path: predicates after SQL filtering to preserve query semantics. */
-  matchesOperators: (session: Pick<SessionRow, 'cwd' | 'file_path'>) => boolean
+  matchesOperators: (
+    session: Pick<SessionRow, 'agent' | 'session_id' | 'cwd' | 'file_path'>
+  ) => boolean
   /** Session candidates before final ranking and pagination. */
   candidateLimit: number
 }
