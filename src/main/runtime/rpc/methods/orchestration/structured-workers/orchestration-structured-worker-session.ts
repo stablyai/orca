@@ -16,13 +16,15 @@ import {
 } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import type {
   AgentJournalMessageItem,
-  AgentJournalSubmission
+  AgentJournalSubmission,
+  AgentJournalSkillRef
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { antigravityListedFamilySelection } from '../../../../../acp/acp-dialects/antigravity-dialect'
 import type { AgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionAccountHome } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { mintAgentSessionOperationId } from '../../../../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
@@ -137,6 +139,7 @@ export async function createStructuredWorkerSession(args: {
   worktreeId: string
   agent: TuiAgent
   dispatchId: string
+  accountHome?: AgentSessionAccountHome
   /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>
   person: NewChatTabPerson
@@ -180,6 +183,7 @@ export async function createStructuredWorkerSession(args: {
       worktree: `id:${args.worktreeId}`,
       agent: args.agent,
       person: args.person,
+      accountHome: args.accountHome,
       // Absent, the host seeds the user's saved selection — the same fallback a chat gets.
       ...(args.options ? { options: args.options } : {}),
       // A named model replaces the saved selection so another model's options cannot ride along.
@@ -266,6 +270,7 @@ export async function sendStructuredWorkerPreamble(args: {
   sessionId: string
   dispatchId: string
   preamble: string
+  skill?: AgentJournalSkillRef
   /** Who the task is from (`dispatchTaskSource`), shown on the worker's turn. */
   from: AgentMessageSource
   /** The worker start's readiness budget, which the agent's start counts against. */
@@ -275,6 +280,7 @@ export async function sendStructuredWorkerPreamble(args: {
     kind: 'message',
     role: 'user',
     blocks: [{ type: 'text', text: args.preamble }],
+    ...(args.skill ? { skills: [args.skill] } : {}),
     from: args.from
   }
   if (args.host.deps.store.selectWritableRecord(args.sessionId).kind === 'missing') {

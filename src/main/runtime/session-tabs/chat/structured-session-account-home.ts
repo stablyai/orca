@@ -9,6 +9,7 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { workerSessionAccountId } from '../../orchestration/terminal-authority/structured-sessions/worker-session-account-pin'
 
 export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionCliWriterHost {
   /** Resolve account home through this host's agent registration; null means unregistered and create refuses. */
@@ -16,8 +17,12 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     agent: StructuredAgentId,
     worktree: string,
     purpose: 'launch' | 'read' | 'identity' | 'catalog',
-    hostLaunchDirectory?: string
+    hostLaunchDirectory?: string,
+    pinnedHome?: AgentSessionAccountHome
   ) {
+    if (pinnedHome) {
+      return async () => pinnedHome
+    }
     const registration = structuredAgentRuntimeMetadata(agent)
     if (!registration) {
       return null
@@ -67,6 +72,9 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     purpose: 'read' | 'identity' = 'read'
   ): Promise<AgentSessionAccountHome | null> {
     const { provider, location } = record
+    if (workerSessionAccountId(record.sessionId, this.getOrchestrationDbIfAvailable())) {
+      return record.accountHome
+    }
     const metadata = structuredAgentRuntimeMetadata(provider)
     // A chat with no conversation yet starts wherever the selection now points (its catalog read).
     const beforeFirstTurn =
@@ -113,6 +121,9 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     launchDirectory: string
   ): Promise<AgentSessionAccountHome | null> {
     const { provider, location } = record
+    if (workerSessionAccountId(record.sessionId, this.getOrchestrationDbIfAvailable())) {
+      return record.accountHome
+    }
     if (!structuredAgentRuntimeMetadata(provider)?.launchFollowsSelection?.()) {
       return null
     }

@@ -35,6 +35,25 @@ so; the worker is fine to use. `current` is not valid with `--on`.
 `--name` is optional: without it Orca picks a name as it does for an unnamed
 workspace, and the start output names the workspace it created.
 
+For a fresh worker, `--skill <name>` attaches a discovered skill to its first
+Chat turn. Orca checks the agent's skill roots and the project's disabled
+skills. Missing or ambiguous names, agents without skill support, terminal
+launches and session reuse are refused; the skill is never pasted into the spec.
+
+`--account <id>` selects a saved Claude or Codex account on the execution host
+for this worker, without changing the host's selected account. Get the account
+ID from `orca account list --json`. Missing, signed-out or unavailable accounts
+are refused. Account selection works for fresh Chat and terminal workers.
+
+With `--on`, these names are resolved by that server. A server without support
+is refused before dispatch. Legacy federation, legacy SSH and desktop-managed
+WSL placements cannot honor these options; use a served execution runtime that
+supports them. Folder workspaces support existing-workspace launches.
+
+`--retry-of` inherits both selections from the original dispatch unless they
+are explicitly replaced. Each retry validates them again on the target host,
+so a removed account or newly disabled skill fails instead of using a default.
+
 After start, address a remote worker only by Dispatch ID, never by a terminal
 handle. On a server, mail to a terminal that is working another Orca's Task is
 refused with nothing sent; message that Task's coordinator instead.

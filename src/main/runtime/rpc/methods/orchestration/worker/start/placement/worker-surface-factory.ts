@@ -6,6 +6,7 @@ import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launc
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
+import type { WorkerStartResources } from '../launch/worker-start-resources'
 import {
   createExistingWorktreeWorkerTerminal,
   createStructuredWorkerSessionForWorktree,
@@ -24,6 +25,7 @@ type WorkerSurfaceFactoryArgs = {
   parentPermission?: CoordinatorChatPermission
   launch: { preferences?: AgentLaunchPreferences }
   effects: WorkerEffect[]
+  resources: WorkerStartResources
 }
 
 /** Create worker-specific background chat/redrive/mailbox or worker-task terminal without moving the sidebar. */
@@ -51,6 +53,7 @@ export function workerSurfaceFactory(
         runtime: args.runtime,
         worktreeId,
         agent,
+        accountEnv: args.resources.accountEnv,
         dispatchId: args.dispatchId,
         parentPermission: args.parentPermission,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
@@ -65,12 +68,18 @@ export function workerSurfaceFactory(
       }
     },
     createTerminalAgent: async ({ worktreeId }) => {
+      if (args.resources.skill) {
+        throw new Error(
+          'This host cannot attach --skill to a terminal worker. Use Chat mode on the executing host.'
+        )
+      }
       recordSurfaceStage(worktreeId)
       const dispatch = args.db.getDispatchContextById(args.dispatchId)
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,
         worktreeId,
         agent,
+        accountEnv: args.resources.accountEnv,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         ...(startupPrompt ? { startupPrompt } : {}),
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),

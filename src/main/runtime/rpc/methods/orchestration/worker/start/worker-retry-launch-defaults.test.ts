@@ -6,12 +6,8 @@ import '../../../../../orchestration/db/attempt-outcome-projection'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
-  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
 } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
-import { peerCoordinatorCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
-import { startRemoteOwnedWorker } from '../../../../../orchestration/federation/remote-owned/remote-owned-start'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../../../../core'
 import { ORCHESTRATION_METHODS } from '../../orchestration'
@@ -21,10 +17,6 @@ import {
   isStartReceipt,
   type WorkerReleaseFixture
 } from '../release/worker-release.test-fixture'
-import {
-  callRemoteStartWithRetryLaunchFallback,
-  prepareRemoteOwnedRetryLaunch
-} from './worker-retry-launch-defaults'
 
 function createRetryStartFixture() {
   const base: WorkerReleaseFixture = createWorkerReleaseFixture()
@@ -690,157 +682,5 @@ describe('worker-start --retry-of launch preference rehydration', () => {
       warning:
         'not carrying over model anthropic/claude-sonnet-4-5 from the retried worker: OpenCode cannot apply a model choice on this execution host. Use a fresh local terminal in an existing workspace, or omit --model.'
     })
-  })
-
-  it('drops inherited opencode --model on remote-owned server refusal', async () => {
-    const home = createRetryStartFixture()
-    const peer = createRetryStartFixture()
-    activeDb = home.db
-    try {
-      const peerProbe = peer.stubOpenCode().mockResolvedValue(true)
-      vi.spyOn(peer.runtime, 'showManagedTerminalWorkspace').mockResolvedValue(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker start reads only workspace id.
-        { id: 'remote-worktree' } as never
-      )
-      vi.spyOn(home.runtime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
-      vi.spyOn(home.runtime, 'readMachineName').mockReturnValue('home-mac')
-      vi.spyOn(home.runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue({
-        environmentId: 'env_owned_peer',
-        name: 'owned-peer',
-        peerFingerprint: 'peer_fp_owned',
-        homePeerFingerprint: 'home_fp',
-        pairingRevision: 1
-      })
-      vi.spyOn(home.runtime, 'callOrchestrationWorkerServer').mockImplementation(
-        async (_envId, method, payload, _timeoutMs, meta) => {
-          if (method === 'status.get') {
-            return {
-              runtimeId: 'rt_owned_peer',
-              capabilities: [
-                ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-                ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-                ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
-              ]
-            }
-          }
-          const caller = peerCoordinatorCaller(
-            peer.db.admitPeerRun({
-              peerFingerprint: 'home_fp',
-              peerRun: meta!.orchestrationPeerRun!
-            })
-          )
-          const record = typeof payload === 'object' && payload !== null ? payload : {}
-          return peer.callStart(
-            { ...record, from: caller.address },
-            { runtime: peer.runtime, orchestrationCaller: caller }
-          )
-        }
-      )
-
-      const first = await startRemoteOwnedWorker(
-        home.runtime,
-        WorkerStartParams.parse({
-          spec: 'remote-owned retry task',
-          from: 'term_coord',
-          on: 'owned-peer',
-          worktree: 'id:remote-worktree',
-          agent: 'opencode',
-          model: 'anthropic/claude-sonnet-4-5'
-        }),
-        { runtime: home.runtime },
-        'req_remote_owned_first'
-      )
-      if (!isStartReceipt(first) || !('taskId' in first) || typeof first.taskId !== 'string') {
-        throw new Error('expected remote-owned start receipt')
-      }
-      expect(first.state).toBe('ready')
-      expect(
-        peer.db.settleWorkerReport({
-          taskId: first.taskId,
-          dispatchId: first.dispatchId,
-          outcome: 'failed',
-          result: 'remote attempt failed'
-        }).action
-      ).toBe('settled')
-      await peer.releaseWorker(first.dispatchId)
-      home.db.db.prepare("UPDATE tasks SET status = 'failed' WHERE id = ?").run(first.taskId)
-      peerProbe.mockResolvedValue(false)
-
-      await expect(
-        startRemoteOwnedWorker(
-          home.runtime,
-          WorkerStartParams.parse({
-            task: first.taskId,
-            from: 'term_coord',
-            retryOf: first.dispatchId,
-            on: 'owned-peer',
-            worktree: 'id:remote-worktree',
-            model: 'anthropic/claude-sonnet-4-5'
-          }),
-          { runtime: home.runtime },
-          'req_explicit_remote_owned_retry'
-        )
-      ).rejects.toMatchObject({ code: 'capability_unsupported' })
-
-      const retried = await startRemoteOwnedWorker(
-        home.runtime,
-        WorkerStartParams.parse({
-          task: first.taskId,
-          from: 'term_coord',
-          retryOf: first.dispatchId,
-          on: 'owned-peer',
-          worktree: 'id:remote-worktree'
-        }),
-        { runtime: home.runtime },
-        'req_inherited_remote_owned_retry'
-      )
-      expect(retried).toMatchObject({
-        state: 'ready',
-        launch: {
-          requested: { agent: 'opencode', model: null, effort: null },
-          effective: { agent: 'opencode', model: null, effort: null }
-        },
-        warning:
-          'not carrying over model anthropic/claude-sonnet-4-5 from the retried worker: OpenCode cannot apply a model choice on this execution host. Use a fresh local terminal in an existing workspace, or omit --model.'
-      })
-
-      const prechecked = await prepareRemoteOwnedRetryLaunch(
-        {
-          agent: 'codex',
-          model: 'gpt-5.2-codex',
-          effort: 'high',
-          inheritedLaunchPreferences: true
-        },
-        'older-owned-peer',
-        async () => false
-      )
-      expect(prechecked).toEqual({
-        params: {
-          agent: 'codex',
-          model: undefined,
-          effort: undefined,
-          inheritedLaunchPreferences: true
-        },
-        warning:
-          'not carrying over model gpt-5.2-codex / effort high from the retried worker: Connected server older-owned-peer does not support worker model or effort overrides.'
-      })
-      const fallback = await callRemoteStartWithRetryLaunchFallback({
-        inherited: true,
-        model: 'anthropic/claude-sonnet-4-5',
-        send: async ({ model }) => {
-          if (model) {
-            throw new OrchestrationError('capability_unsupported', 'Host rejected model.')
-          }
-          return 'ok'
-        }
-      })
-      expect(fallback).toMatchObject({
-        result: 'ok',
-        droppedWarning:
-          'not carrying over model anthropic/claude-sonnet-4-5 from the retried worker: Host rejected model.'
-      })
-    } finally {
-      peer.db.close()
-    }
   })
 })

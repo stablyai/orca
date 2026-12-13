@@ -1,5 +1,6 @@
 import type { RuntimeTerminalSend } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { AgentJournalSkillRef } from '../../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import {
   formatOrcaSessionAddress,
@@ -37,6 +38,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   structuredSession: StructuredSession
+  skill?: AgentJournalSkillRef
   terminalHandle: string
   dispatchId: string
   dispatchDepth: number
@@ -105,6 +107,7 @@ export async function deliverWorkerDispatchPreamble(args: {
       dispatchId: args.dispatchId,
       preamble,
       from: workerTaskSource(args),
+      skill: args.skill,
       ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
     })
     return {

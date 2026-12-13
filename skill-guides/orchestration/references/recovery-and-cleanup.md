@@ -10,6 +10,10 @@ one. Placement is not inherited:
 ORCA orchestration worker-start --task <task_id> --retry-of <dispatch_id> --worktree <placement> --agent <agent>
 ```
 
+Retries carry the original `--skill` and `--account` selections unless replaced
+explicitly. The executing host validates them again and refuses unavailable
+selections; it does not drop them and launch with defaults.
+
 An attempt that ran on a paired server may be retried on that server, or here
 once it is settled, and nowhere else. Choose between the two with "Which
 machine" in `references/placement-and-remote.md`, which also covers a machine

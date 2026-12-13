@@ -24,6 +24,7 @@ import {
 } from '../launch/worker-launch-preferences'
 import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
 import { resolveWorkerPlacementStartupPrompt } from '../launch/windows-worker-startup-prompt'
+import type { WorkerStartResources } from '../launch/worker-start-resources'
 
 /** Name only the two required fields so untyped worktree accessors cannot introduce any into unions. */
 type PlacedWorktree = { id: string; repoId: string }
@@ -68,6 +69,7 @@ type WorkerAgentPlacementArgs = {
     receipt: OrchestrationWorkerLaunchReceipt
   }
   effects: WorkerEffect[]
+  resources: WorkerStartResources
   /** Attributes a throw to the step that was running, the way the caller's own stages do. */
   onStage: (stage: string) => void
   /** A follow-up continuing a worker; a closed one is brought back in place of a launch. */
@@ -153,6 +155,7 @@ async function launchWorkerAgent(
       runtime: args.runtime,
       intent: {
         agent,
+        accountEnv: args.mode.mode === 'terminal' ? args.resources.accountEnv : undefined,
         // The worker's own factory builds the create from the dispatch, so the target carries none.
         target: existing
           ? { kind: 'existing', worktree: existing.id }
@@ -178,6 +181,11 @@ async function launchWorkerAgent(
           })
         },
         createWorktree: async ({ startupAgent, promisedAgentChat, onWorkspaceCreated }) => {
+          if (startupAgent && args.resources.skill) {
+            throw new Error(
+              'This host cannot attach --skill to a terminal worker. Use Chat mode on the executing host.'
+            )
+          }
           created = await createWorkerWorktree({
             runtime: args.runtime,
             db: args.db,
@@ -190,6 +198,7 @@ async function launchWorkerAgent(
             },
             params: args.params,
             agent,
+            accountEnv: args.resources.accountEnv,
             // The executor withholds the startup agent exactly when the worker is to be a session.
             withAgentTerminal: startupAgent !== undefined,
             promisedAgentChat,

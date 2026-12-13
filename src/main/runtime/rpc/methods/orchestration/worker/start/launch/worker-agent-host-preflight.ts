@@ -1,3 +1,4 @@
+import { resolveWorkerStartResources } from './worker-start-resources'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
@@ -32,6 +33,7 @@ export async function preflightWorkerLaunchMode(
     resolvedWorktree?: { id: string; repoId: string }
     creationTarget?: { repoSelector: string }
     chat: OrcaSessionId | null
+    reusesSession?: boolean
     resolvedLaunch: {
       launch: {
         preferences: AgentLaunchPreferences | undefined
@@ -60,7 +62,18 @@ export async function preflightWorkerLaunchMode(
     args.resolvedLaunch.launch,
     args.resolvedLaunch.warning
   )
-  return { mode, launch: settled.launch, warning: joinWorkerStartWarnings(settled.warning) }
+  const resources = await resolveWorkerStartResources({
+    ...args,
+    mode: mode.mode,
+    worktree: args.resolvedWorktree,
+    repo: args.creationTarget?.repoSelector
+  })
+  return {
+    mode,
+    resources,
+    launch: settled.launch,
+    warning: joinWorkerStartWarnings(settled.warning)
+  }
 }
 
 /** A paired server's not-installed refusal, naming the server as this Orca calls it. */

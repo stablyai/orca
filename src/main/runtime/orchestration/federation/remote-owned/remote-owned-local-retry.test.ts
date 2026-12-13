@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_RESOURCES_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { peerCoordinatorCaller } from '../../addressing/orchestration-caller-identity'
@@ -51,7 +52,8 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
             runtimeId: 'rt_server',
             capabilities: [
               ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-              ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+              ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+              ORCHESTRATION_WORKER_RESOURCES_RUNTIME_CAPABILITY
             ]
           }
         }

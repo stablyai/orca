@@ -127,10 +127,11 @@ export async function startLocalWorker(args: {
     resolvedWorktree,
     creationTarget,
     chat,
-    resolvedLaunch
+    resolvedLaunch,
+    reusesSession: Boolean(followUp)
   })
   let { mode } = preflight
-  const { launch, warning: retryLaunchWarning } = preflight
+  const { launch, warning: retryLaunchWarning, resources } = preflight
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
@@ -193,6 +194,7 @@ export async function startLocalWorker(args: {
       parentPermission: args.parentPermission,
       agent,
       launch,
+      resources,
       effects,
       onStage,
       followUp:
@@ -264,6 +266,7 @@ export async function startLocalWorker(args: {
         dispatchId: started.dispatch.id,
         dispatchDepth: started.dispatch.depth,
         structuredSession,
+        skill: resources.skill,
         terminalHandle: handle,
         coordinatorHandle: params.from,
         devMode: params.devMode,

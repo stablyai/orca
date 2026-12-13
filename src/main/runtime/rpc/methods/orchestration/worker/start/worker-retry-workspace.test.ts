@@ -3,6 +3,7 @@ import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_RESOURCES_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
 } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
@@ -419,7 +420,8 @@ describe('worker-start --retry-of workspace inheritance', () => {
               runtimeId: 'rt_remote',
               capabilities: [
                 ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-                ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+                ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+                ORCHESTRATION_WORKER_RESOURCES_RUNTIME_CAPABILITY
               ]
             }
           }

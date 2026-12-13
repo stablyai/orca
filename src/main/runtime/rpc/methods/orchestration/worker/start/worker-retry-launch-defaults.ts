@@ -1,22 +1,20 @@
+import { inheritRemoteRetryWorktree } from './worker-retry-workspace'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
-import { remoteServerName } from '../../../../../orchestration/federation/remote-owned/remote-owned-reads'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
   createPendingWorkerLaunchReceipt,
   formatDroppedRetryLaunchWarning,
-  joinWorkerStartWarnings,
   parseRecordedWorkerLaunchOptions,
   resolveFederatedWorkerLaunchPreferences,
   type OrchestrationWorkerLaunchReceipt,
   type RecordedWorkerLaunchOptions
 } from './launch/worker-launch-preferences'
 import {
-  retryRemoteHostMismatchError,
   retryWorkspaceGoneError,
   translateRemoteRetryWorkspaceError
 } from './worker-start-selector-refusal'
@@ -38,6 +36,8 @@ export async function withRetryWorkerLaunchDefaults<
     agent?: string
     model?: string
     effort?: string
+    skill?: string
+    account?: string
     inheritedLaunchPreferences?: boolean
     inheritedWorktree?: boolean
   }
@@ -47,10 +47,13 @@ export async function withRetryWorkerLaunchDefaults<
   taskId: string | undefined,
   params: T
 ): Promise<T & { inheritedLaunchPreferences?: boolean; inheritedWorktree?: boolean }> {
-  if (!params.retryOf || params.terminal) {
+  if (!params.retryOf) {
     return params
   }
   const priorContext = db.getDispatchContextById(params.retryOf)
+  if (!priorContext && params.terminal) {
+    return params
+  }
   if (!priorContext) {
     const remotePrior = getRemoteDispatch(db, params.retryOf)
     if (!remotePrior || (taskId !== undefined && remotePrior.task_id !== taskId)) {
@@ -76,12 +79,19 @@ export async function withRetryWorkerLaunchDefaults<
   }
   const priorWorker = db.getWorkerDispatch(params.retryOf)
   if (!priorWorker) {
-    if (params.worktree === undefined && !params.on) {
+    if (params.worktree === undefined && !params.on && !params.terminal) {
       throw retryWorkspaceGoneError(params.retryOf)
     }
     return params
   }
   const prior = parseRecordedWorkerLaunchOptions(priorWorker.start_options)
+  if (params.terminal) {
+    return {
+      ...params,
+      skill: params.skill ?? prior.skill,
+      account: params.account ?? prior.account
+    }
+  }
   const federatedPrior = db.getFederatedDispatch(params.retryOf)
   let inherited: { worktree?: string; inheritedWorktree?: true } = {}
   if (params.worktree === undefined) {
@@ -104,12 +114,13 @@ export async function withRetryWorkerLaunchDefaults<
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
   const inheritPreferences =
     !callerSpecifiedPreferences && sameAgent && Boolean(prior.model || prior.effort)
-  if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {
-    return params
-  }
+  const skill = params.skill ?? prior.skill
+  const account = params.account ?? prior.account
   return {
     ...params,
     ...inherited,
+    ...(skill !== undefined ? { skill } : {}),
+    ...(account !== undefined ? { account } : {}),
     ...(agent !== undefined ? { agent } : {}),
     ...(inheritPreferences && prior.model !== undefined ? { model: prior.model } : {}),
     ...(inheritPreferences && prior.effort !== undefined ? { effort: prior.effort } : {}),
@@ -211,15 +222,7 @@ export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
   }
 }
 
-export function withRemoteStartWarning<T>(answer: T, warning: string | undefined): T {
-  if (!warning || !answer || typeof answer !== 'object') {
-    return answer
-  }
-  const existing =
-    'warning' in answer && typeof answer.warning === 'string' ? answer.warning : undefined
-  const joined = joinWorkerStartWarnings(warning, existing)
-  return joined ? { ...answer, warning: joined } : answer
-}
+export { withRemoteStartWarning } from './launch/worker-launch-preferences'
 
 function isRemoteLaunchRefusal(error: unknown): error is OrchestrationError {
   if (!(error instanceof OrchestrationError)) {
@@ -262,42 +265,6 @@ function matchesRetriedAgent(
     resolveLauncher(runtime, prior.agent) ??
     (prior.requestedAgent ? resolveLauncher(runtime, prior.requestedAgent) : undefined)
   return resolvedEffective !== undefined && resolvedEffective === resolvedPrior
-}
-
-async function inheritRemoteRetryWorktree(
-  runtime: RetryLaunchRuntime,
-  retryOf: string,
-  on: string | undefined,
-  prior: {
-    environmentId: string
-    worktreeId: string | null
-    recordedName?: string | null
-    peerResolvesMissing?: boolean
-  }
-): Promise<{ worktree?: string; inheritedWorktree?: true }> {
-  if (!on) {
-    const serverName = hasServerResolver(runtime)
-      ? await remoteServerName(runtime, prior.environmentId, prior.recordedName)
-      : (prior.recordedName ?? prior.environmentId)
-    throw retryRemoteHostMismatchError(retryOf, serverName)
-  }
-  const targetServer = await runtime.resolveOrchestrationWorkerServer?.(on)
-  if (targetServer?.environmentId !== prior.environmentId) {
-    return {}
-  }
-  if (!prior.worktreeId) {
-    if (prior.peerResolvesMissing) {
-      return {}
-    }
-    throw retryWorkspaceGoneError(retryOf)
-  }
-  return { worktree: `id:${prior.worktreeId}`, inheritedWorktree: true }
-}
-
-function hasServerResolver(
-  runtime: RetryLaunchRuntime
-): runtime is Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'> {
-  return typeof runtime.resolveOrchestrationWorkerServer === 'function'
 }
 
 function resolveLauncher(runtime: RetryLaunchRuntime, selector: string): string | undefined {

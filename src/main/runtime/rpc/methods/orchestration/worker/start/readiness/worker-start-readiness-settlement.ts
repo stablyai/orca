@@ -3,6 +3,7 @@ import {
   ORCHESTRATION_WORKER_START_CLIENT_GRACE_MS
 } from '../../../../../../../../shared/orchestration/orchestration-timing-budgets'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { AgentJournalSkillRef } from '../../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { RunRow, TaskRow } from '../../../../../../orchestration/db/orchestration-records'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
@@ -45,6 +46,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   dispatchId: string
   dispatchDepth: number
   structuredSession: StructuredSession
+  skill?: AgentJournalSkillRef
   terminalHandle: string
   coordinatorHandle: string
   devMode: boolean | undefined
@@ -82,6 +84,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         runtime,
         db,
         structuredSession,
+        skill: args.skill,
         terminalHandle,
         dispatchId: args.dispatchId,
         dispatchDepth: args.dispatchDepth,

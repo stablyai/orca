@@ -29,6 +29,7 @@ import { structuredAgentSettingGates } from '../launch/structured-agent-setting-
 import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
+import { workerSessionAccountId } from '../../orchestration/terminal-authority/structured-sessions/worker-session-account-pin'
 import { startPRWatchRuntime } from '../lifecycle/pr-watch-runtime'
 import { workerDockFailureSink } from '../../orchestration/dock/worker-dock-provider-failures'
 import { workerDockSourceOfSession } from '../../orchestration/dock/worker-dock-source'
@@ -170,6 +171,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
     return {
       legacySessionTabIds: context.legacySessionTabIds,
       teammateHomeBots: context.teammateHomeBots,
+      resolveSessionPinnedAccountId: (record) =>
+        workerSessionAccountId(record.sessionId, context.getOrchestrationDbIfAvailable()),
       hostId: LOCAL_EXECUTION_HOST_ID,
       claimKeyId: context.claimKeyId,
       logger,
