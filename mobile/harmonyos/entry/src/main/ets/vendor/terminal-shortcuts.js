@@ -29,23 +29,9 @@ module.exports = __toCommonJS(orca_terminal_shortcuts_entry_exports);
 
 // src/shared/terminal/protocol/input-modes/terminal-modified-enter-encoding.ts
 var TERMINAL_KITTY_SHIFT_ENTER_INPUT = "\x1B[13;2u";
+var TERMINAL_KITTY_ALT_ENTER_INPUT = "\x1B[13;3u";
+var TERMINAL_CSI_U_CTRL_ENTER_INPUT = "\x1B[13;5u";
 var TERMINAL_CTRL_BACKSPACE_INPUT = "";
-
-// orca:orca-diagnostic-translation
-var translator;
-function withTranslation(next, describe) {
-  const previous = translator;
-  translator = next;
-  try {
-    return describe();
-  } finally {
-    translator = previous;
-  }
-}
-function translate(key, fallback, values) {
-  const text = translator?.(key, fallback) ?? fallback;
-  return values ? text.replace(/{{(\w+)}}/g, (token, name) => values[name] ?? token) : text;
-}
 
 // mobile/src/terminal/key-input/terminal-key-definitions.ts
 var SPECIAL_KEY_LABELS = {
@@ -63,45 +49,6 @@ var SPECIAL_KEY_LABELS = {
   end: "End",
   pageUp: "PgUp",
   pageDown: "PgDn",
-  space: "Space",
-  f1: "F1",
-  f2: "F2",
-  f3: "F3",
-  f4: "F4",
-  f5: "F5",
-  f6: "F6",
-  f7: "F7",
-  f8: "F8",
-  f9: "F9",
-  f10: "F10",
-  f11: "F11",
-  f12: "F12"
-};
-var SPECIAL_KEY_ACCESSIBILITY_LABELS = {
-  escape: "Escape",
-  tab: "Tab",
-  enter: "Enter",
-  backspace: "Backspace",
-  get delete() {
-    return translate("terminal.keyDefinitions.forwardDelete", "Forward delete");
-  },
-  insert: "Insert",
-  get arrowUp() {
-    return translate("terminal.keyDefinitions.arrowUp", "Arrow up");
-  },
-  get arrowDown() {
-    return translate("terminal.keyDefinitions.arrowDown", "Arrow down");
-  },
-  get arrowLeft() {
-    return translate("terminal.keyDefinitions.arrowLeft", "Arrow left");
-  },
-  get arrowRight() {
-    return translate("terminal.keyDefinitions.arrowRight", "Arrow right");
-  },
-  home: "Home",
-  end: "End",
-  pageUp: "Page up",
-  pageDown: "Page down",
   space: "Space",
   f1: "F1",
   f2: "F2",
@@ -146,134 +93,89 @@ var TERMINAL_SHORTCUT_SPECIAL_KEY_DEFINITIONS = [
   "f12"
 ].map((id) => ({
   id,
-  label: SPECIAL_KEY_LABELS[id],
-  get accessibilityLabel() {
-    return SPECIAL_KEY_ACCESSIBILITY_LABELS[id];
-  }
+  label: SPECIAL_KEY_LABELS[id]
 }));
 var TERMINAL_ACCESSORY_KEY_DEFINITIONS = [
   { id: "escape", label: "Esc", bytes: "\x1B", accessibilityLabel: "Escape" },
   { id: "tab", label: "Tab", bytes: "	", accessibilityLabel: "Tab" },
   { id: "enter", label: "Enter", bytes: "\r", accessibilityLabel: "Enter" },
-  { id: "shiftTab", label: "Shift+Tab", bytes: "\x1B[Z", accessibilityLabel: "Shift Tab" },
+  { id: "shiftTab", label: "\u21E7Tab", bytes: "\x1B[Z", accessibilityLabel: "Shift Tab" },
   { id: "space", label: "Space", bytes: " ", accessibilityLabel: "Space" },
   { id: "backspace", label: "\u232B", bytes: "\x7F", accessibilityLabel: "Backspace", repeatable: true },
   {
     id: "delete",
     label: "Del",
     bytes: "\x1B[3~",
-    get accessibilityLabel() {
-      return SPECIAL_KEY_ACCESSIBILITY_LABELS.delete;
-    },
     repeatable: true
   },
   {
     id: "arrowUp",
     label: "\u2191",
     bytes: "\x1B[A",
-    get accessibilityLabel() {
-      return translate("terminal.keyDefinitions.accessoryArrowUp", "Arrow Up");
-    },
     repeatable: true
   },
   {
     id: "arrowDown",
     label: "\u2193",
     bytes: "\x1B[B",
-    get accessibilityLabel() {
-      return translate("terminal.keyDefinitions.accessoryArrowDown", "Arrow Down");
-    },
     repeatable: true
   },
   {
     id: "arrowLeft",
     label: "\u2190",
     bytes: "\x1B[D",
-    get accessibilityLabel() {
-      return translate("terminal.keyDefinitions.accessoryArrowLeft", "Arrow Left");
-    },
     repeatable: true
   },
   {
     id: "arrowRight",
     label: "\u2192",
     bytes: "\x1B[C",
-    get accessibilityLabel() {
-      return translate("terminal.keyDefinitions.accessoryArrowRight", "Arrow Right");
-    },
     repeatable: true
   },
   {
     id: "ctrlC",
     label: "Ctrl+C",
-    bytes: "",
-    get accessibilityLabel() {
-      return translate("terminal.keyDefinitions.interruptTerminal", "Interrupt terminal");
-    }
+    bytes: ""
   },
   {
     id: "ctrlD",
     label: "Ctrl+D",
-    bytes: "",
-    get accessibilityLabel() {
-      return translate("terminal.keyDefinitions.sendEof", "Send EOF");
-    }
+    bytes: ""
   },
   {
     id: "ctrlL",
     label: "Ctrl+L",
-    bytes: "\f",
-    get accessibilityLabel() {
-      return translate("terminal.keyDefinitions.clearScreen", "Clear screen");
-    }
+    bytes: "\f"
   },
   {
     id: "ctrlZ",
     label: "Ctrl+Z",
-    bytes: "",
-    get accessibilityLabel() {
-      return translate("terminal.keyDefinitions.suspendProcess", "Suspend process");
-    }
+    bytes: ""
   },
   {
     id: "ctrlR",
     label: "Ctrl+R",
-    bytes: "",
-    get accessibilityLabel() {
-      return translate("terminal.keyDefinitions.reverseSearch", "Reverse search");
-    }
+    bytes: ""
   },
   {
     id: "ctrlA",
     label: "Ctrl+A",
-    bytes: "",
-    get accessibilityLabel() {
-      return translate("terminal.keyDefinitions.startOfLine", "Start of line");
-    }
+    bytes: ""
   },
   {
     id: "ctrlE",
     label: "Ctrl+E",
-    bytes: "",
-    get accessibilityLabel() {
-      return translate("terminal.keyDefinitions.endOfLine", "End of line");
-    }
+    bytes: ""
   },
   {
     id: "ctrlW",
     label: "Ctrl+W",
-    bytes: "",
-    get accessibilityLabel() {
-      return translate("terminal.keyDefinitions.deleteWordBackward", "Delete word backward");
-    }
+    bytes: ""
   },
   {
     id: "ctrlU",
     label: "Ctrl+U",
-    bytes: "",
-    get accessibilityLabel() {
-      return translate("terminal.keyDefinitions.clearLineBeforeCursor", "Clear line before cursor");
-    }
+    bytes: ""
   }
 ];
 
@@ -413,6 +315,12 @@ function buildShortcutBytes(key, modifiers) {
     if (hasOnlyModifier(modifiers, "shift")) {
       return TERMINAL_KITTY_SHIFT_ENTER_INPUT;
     }
+    if (hasOnlyModifier(modifiers, "ctrl")) {
+      return TERMINAL_CSI_U_CTRL_ENTER_INPUT;
+    }
+    if (hasOnlyModifier(modifiers, "alt")) {
+      return TERMINAL_KITTY_ALT_ENTER_INPUT;
+    }
     const bytes = "\r";
     return modifiers.includes("alt") ? `${ESC}${bytes}` : bytes;
   }
@@ -510,7 +418,53 @@ function displayKeyLabel(key) {
   return key.length === 1 && key >= "a" && key <= "z" ? key.toUpperCase() : key;
 }
 
+// mobile/src/terminal/key-input/terminal-toolbar-items.ts
+var TERMINAL_TOOLBAR_ACTION_IDS = ["dpad", "shortcuts", "paste", "history"];
+var TERMINAL_TOOLBAR_MODIFIER_IDS = ["ctrl", "alt"];
+var CUSTOM_TOOLBAR_ITEM_PREFIX = "custom:";
+var FIXED_IDS = /* @__PURE__ */ new Set([
+  ...TERMINAL_TOOLBAR_ACTION_IDS,
+  ...TERMINAL_TOOLBAR_MODIFIER_IDS,
+  ...TERMINAL_ACCESSORY_KEY_DEFINITIONS.map((key) => key.id)
+]);
+function isActionId(id) {
+  return TERMINAL_TOOLBAR_ACTION_IDS.some((action) => action === id);
+}
+function isModifierId(id) {
+  return TERMINAL_TOOLBAR_MODIFIER_IDS.some((modifier) => modifier === id);
+}
+function terminalToolbarItem(id) {
+  if (isActionId(id)) {
+    return { kind: "action", id };
+  }
+  if (isModifierId(id)) {
+    return { kind: "modifier", id };
+  }
+  if (id.startsWith(CUSTOM_TOOLBAR_ITEM_PREFIX) && id.length > CUSTOM_TOOLBAR_ITEM_PREFIX.length) {
+    return { kind: "custom", id, customId: id.slice(CUSTOM_TOOLBAR_ITEM_PREFIX.length) };
+  }
+  return FIXED_IDS.has(id) ? { kind: "key", id } : null;
+}
+function normalizeTerminalToolbarItemIds(value) {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const ids = [];
+  for (const id of value) {
+    if (typeof id === "string" && !seen.has(id) && terminalToolbarItem(id)) {
+      seen.add(id);
+      ids.push(id);
+    }
+  }
+  return ids;
+}
+
 // mobile/src/terminal/key-input/terminal-accessory-layout.ts
+function toolbarField(value) {
+  const ids = normalizeTerminalToolbarItemIds(value);
+  return ids ? { toolbarItemIds: ids } : {};
+}
 function builtInIds() {
   return TERMINAL_ACCESSORY_KEY_DEFINITIONS.map((key) => key.id);
 }
@@ -520,7 +474,7 @@ function defaultPreference(ids = builtInIds(), directionPadAvailable = false) {
     orderedBuiltInIds: [...ids],
     visibleBuiltInIds: directionPadAvailable ? ids.filter((id) => !id.startsWith("arrow")) : [...ids],
     directionPadEnabled: true,
-    smartRail: false
+    smartRail: true
   };
 }
 function stringArray(value) {
@@ -575,7 +529,8 @@ function normalizeTerminalAccessoryLayoutPreference(value, currentBuiltInIds = b
     visibleBuiltInIds: "visibleBuiltInIds" in value ? value.visibleBuiltInIds : void 0,
     knownBuiltInIds: "knownBuiltInIds" in value ? value.knownBuiltInIds : void 0,
     directionPadEnabled: "directionPadEnabled" in value ? value.directionPadEnabled : void 0,
-    smartRail: "smartRail" in value ? value.smartRail : void 0
+    agentKeys: "agentKeys" in value ? value.agentKeys : void 0,
+    toolbarItemIds: "toolbarItemIds" in value ? value.toolbarItemIds : void 0
   };
   const builtInSet = new Set(currentBuiltInIds);
   if (candidate.version === 2) {
@@ -595,9 +550,10 @@ function normalizeTerminalAccessoryLayoutPreference(value, currentBuiltInIds = b
     return {
       version: 2,
       directionPadEnabled: candidate.directionPadEnabled !== false,
-      smartRail: candidate.smartRail === true,
+      smartRail: candidate.agentKeys !== false,
       orderedBuiltInIds: ordered,
-      visibleBuiltInIds: ordered.filter((id) => visibleSet.has(id))
+      visibleBuiltInIds: ordered.filter((id) => visibleSet.has(id)),
+      ...toolbarField(candidate.toolbarItemIds)
     };
   }
   if (candidate.version === 1) {
@@ -616,14 +572,25 @@ function normalizeTerminalAccessoryLayoutPreference(value, currentBuiltInIds = b
     return {
       version: 2,
       directionPadEnabled: candidate.directionPadEnabled !== false,
-      smartRail: candidate.smartRail === true,
+      smartRail: candidate.agentKeys !== false,
       orderedBuiltInIds: [...currentBuiltInIds],
       visibleBuiltInIds: currentBuiltInIds.filter((id) => visibleSet.has(id))
     };
   }
   return fallback;
 }
-var layoutWriteTurn = Promise.resolve();
+
+// orca:orca-diagnostic-translation
+var translator;
+function withTranslation(next, describe) {
+  const previous = translator;
+  translator = next;
+  try {
+    return describe();
+  } finally {
+    translator = previous;
+  }
+}
 
 // orca-terminal-shortcuts-entry.ts
 function terminalAccessoryLayout(value, directionPadAvailable) {

@@ -56,7 +56,7 @@ const models = [
     file: 'dictation-shortcut-mode',
     provenance: 'orcaDictationShortcutMode',
     contents: `
-      export { dictationShortcutMode, dictationShortcutModeSettings } from './src/shared/dictation-shortcut-mode'
+      export { dictationShortcutMode, dictationShortcutModeSettings } from './src/shared/speech/dictation/dictation-shortcut-mode'
     `
   },
   {
@@ -64,16 +64,30 @@ const models = [
     provenance: 'orcaAgentList',
     contents: `
       export { buildAgentList, agentListRowsIn } from './mobile/src/agents/agent-list-model'
-      export { selectActiveAgents, selectAgentsNeedingYou, summarizeAgentListHosts, agentStatusGroup } from './mobile/src/agents/agent-list-rows'
+      export { selectActiveAgents, selectAgentsNeedingYou, agentStatusGroup } from './mobile/src/agents/agent-list-rows'
       export { agentListPreview } from './mobile/src/agents/agent-list-row-text'
       export { formatAgentTypeLabel } from './src/shared/agent-status/presentation/agent-type-label'
+      import { everyRow, hostAgents, rowNeedsYou } from './mobile/src/agents/agent-list-rows'
+      // Main no longer summarizes each desktop; the desktop cards on Home still read one.
+      export function summarizeAgentListHosts(input) {
+        return input.hosts.map((host) => {
+          const agents = hostAgents(input, host.id)
+          const rows = everyRow(agents.roots)
+          return {
+            hostId: host.id,
+            agents: rows.length,
+            needsYou: rows.filter(rowNeedsYou).length,
+            offline: agents.offline
+          }
+        })
+      }
     `
   },
   {
     file: 'host-machine',
     provenance: 'orcaHostMachine',
     contents: `
-      export { formatHostMachineLine } from './src/shared/host-machine-line'
+      export { formatHostMachineLine } from './src/shared/execution-host/host-machine-line'
       export { readMobileRuntimeHostPlatform } from './mobile/src/transport/connection/mobile-runtime-host-platform'
     `
   },
@@ -87,9 +101,9 @@ const models = [
       export { redactConnectionLogText } from './mobile/src/diagnostics/connection-log-redaction'
       export { formatEndpoint } from './mobile/src/diagnostics/host-reachability'
       export { displayHostEndpoint } from './mobile/src/transport/hosts/host-endpoint'
-      export { resolveHostEndpointEdit } from './mobile/src/transport/hosts/host-endpoint-edit'
+      import { resolveHostEndpointEdit as resolveHostEndpointEditIn } from './mobile/src/transport/hosts/host-endpoint-edit'
       export { isTailscaleEndpoint } from './src/shared/remote-runtime/remote-runtime-tailscale-hint'
-      export { relayHostCloseReasonFrom } from './src/shared/relay-host-close-reason'
+      export { relayHostCloseReasonFrom } from './src/shared/remote-runtime/relay/relay-host-close-reason'
       export { relayHostReachabilityForCloseCode } from './mobile/src/transport/relay/relay-host-reachability'
       export { installRuntime } from 'orca-diagnostic-runtime'
       import { classifyConnection, verdictDisplayLabel } from './mobile/src/transport/connection/connection-health'
@@ -97,13 +111,23 @@ const models = [
       import { troubleshootCommonIssues } from './mobile/src/diagnostics/troubleshoot-common-issues'
       import { translate, withTranslation } from 'orca-diagnostic-translation'
       export const createRelayHostReachability = () => new RelayHostReachabilityLatch()
+      // Main's editor names a refused address through a translator: the caller's when it has one.
+      export function resolveHostEndpointEdit(storedEndpoint, input, translator) {
+        return withTranslation(translator ?? ((_, fallback) => fallback), () =>
+          resolveHostEndpointEditIn(storedEndpoint, input, translate)
+        )
+      }
       export function getTroubleshootCommonIssues(endpoints, translator) {
         return withTranslation(translator, () => troubleshootCommonIssues(translate, endpoints))
       }
       export function describeDesktopConnection(args, translator) {
         return withTranslation(translator, () => {
-          const verdict = classifyConnection(args)
-          return { kind: verdict.kind, label: verdictDisplayLabel(verdict), detail: verdict.detail }
+          const verdict = classifyConnection(args, translate)
+          return {
+            kind: verdict.kind,
+            label: verdictDisplayLabel(verdict, translate),
+            detail: verdict.detail
+          }
         })
       }
     `

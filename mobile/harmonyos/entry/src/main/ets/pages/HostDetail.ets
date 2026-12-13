@@ -61,7 +61,7 @@ struct HostDetail {
       this.host = host;
       this.personalName = host.personalName ?? '';
       this.address = displayHostEndpoint(host.endpoint);
-      this.endpointEdit = resolveDesktopEndpoint(host.endpoint, this.address);
+      this.endpointEdit = resolveDesktopEndpoint(host.endpoint, this.address, this.locale);
     } catch (e) { if (epoch === this.epoch) { this.loadError = '无法读取桌面，请重试'; } }
   }
 
@@ -155,7 +155,7 @@ struct HostDetail {
           .enabled(!this.saving).enterKeyType(EnterKeyType.Done).accessibilityText(this.t('地址'))
           .onChange((value: string): void => {
             this.address = value; this.saveError = '';
-            if (this.host) { this.endpointEdit = resolveDesktopEndpoint(this.host.endpoint, value); }
+            if (this.host) { this.endpointEdit = resolveDesktopEndpoint(this.host.endpoint, value, this.locale); }
           }).onSubmit((): void => { this.saveEditor().catch(() => {}); })
         Text(this.t('桌面地址格式说明')).fontFamily('Geist').fontSize(12).lineHeight(16).fontColor(this.muted)
         if (this.endpointEdit?.endpoint) {

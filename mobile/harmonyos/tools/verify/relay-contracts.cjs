@@ -255,6 +255,9 @@ test('a failed director lookup allows the next relay dial to use the saved cell'
     getRelayCloseReason() {
       return ''
     }
+    relayCredentialRejected() {
+      return false
+    }
     getDeadlineFailure() {
       return ''
     }

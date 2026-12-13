@@ -207,7 +207,11 @@ export class HostSession {
       this.record(LOG_LEVEL_ERROR, '凭证已失效，请重新配对', 'authentication-rejected', path);
       this.stopped = true; this.publish('auth-failed', '凭证已失效，请重新配对'); return;
     }
-    if (wasRelay) { this.relayReachability?.record(code, client.getRelayCloseReason()); }
+    if (wasRelay) {
+      let refusedByHello = client.relayCredentialRejected();
+      let refusedByDirector = error instanceof RelayDirectorRefusedError;
+      this.relayReachability?.record(code, client.getRelayCloseReason(), refusedByHello || refusedByDirector, refusedByHello);
+    }
     let failure = livenessFailed ? 'liveness-timeout'
       : path === 'relay' ? (wasConnected ? 'relay-session-failed' : 'relay-dial-failed')
       : client.getDeadlineFailure() || 'socket-closed';

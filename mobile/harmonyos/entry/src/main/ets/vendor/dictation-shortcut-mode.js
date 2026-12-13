@@ -24,7 +24,7 @@ __export(orca_dictation_shortcut_mode_entry_exports, {
 });
 module.exports = __toCommonJS(orca_dictation_shortcut_mode_entry_exports);
 
-// src/shared/dictation-shortcut-mode.ts
+// src/shared/speech/dictation/dictation-shortcut-mode.ts
 function dictationShortcutMode(voice) {
   if (voice?.dictationMode === "hold") {
     return "hold";

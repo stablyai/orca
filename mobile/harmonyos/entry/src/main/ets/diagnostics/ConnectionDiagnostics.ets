@@ -54,10 +54,12 @@ export class RelayHostReachability {
   current(): string { return this.latch.current() as string; }
   clear(): void { this.latch.clear(); }
 
-  record(code: number, reason: string): void {
+  record(code: number, reason: string, credentialRejected: boolean = false, explicitRefusal: boolean = false): void {
     let explicit = model.relayHostCloseReasonFrom(reason) as string | null;
     if (explicit) { this.latch.assert(explicit); }
-    else { this.latch.record(model.relayHostReachabilityForCloseCode(code)); }
+    // The cell named the refusal outright in its hello: the verdict needs no streak.
+    else if (explicitRefusal && code === 4401) { this.latch.assert('credential-refused'); }
+    else { this.latch.record(model.relayHostReachabilityForCloseCode(code, credentialRejected)); }
   }
 }
 
@@ -102,8 +104,11 @@ export function troubleshootIssues(endpoints: string[], locale: string): Trouble
 export interface DesktopEndpointEdit { kind: string; endpoint?: string; error?: string; }
 
 export function displayHostEndpoint(endpoint: string): string { return model.displayHostEndpoint(endpoint) as string; }
-export function resolveDesktopEndpoint(stored: string, input: string): DesktopEndpointEdit {
-  return model.resolveHostEndpointEdit(stored, input) as DesktopEndpointEdit;
+export function resolveDesktopEndpoint(stored: string, input: string, locale: string = 'en'): DesktopEndpointEdit {
+  return model.resolveHostEndpointEdit(stored, input, (key: string, fallback: string): string => {
+    let label = uiText(key, locale);
+    return label === key ? fallback : label;
+  }) as DesktopEndpointEdit;
 }
 export function directPath(endpoint: string): string { return model.isTailscaleEndpoint(endpoint) ? 'tailscale' : 'lan'; }
 

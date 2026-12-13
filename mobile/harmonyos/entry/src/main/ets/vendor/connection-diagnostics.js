@@ -36,7 +36,7 @@ __export(orca_connection_diagnostics_entry_exports, {
   redactConnectionLogText: () => redactConnectionLogText,
   relayHostCloseReasonFrom: () => relayHostCloseReasonFrom,
   relayHostReachabilityForCloseCode: () => relayHostReachabilityForCloseCode,
-  resolveHostEndpointEdit: () => resolveHostEndpointEdit,
+  resolveHostEndpointEdit: () => resolveHostEndpointEdit2,
   serializeConnectionDiagnosticsSubmission: () => serializeConnectionDiagnosticsSubmission
 });
 module.exports = __toCommonJS(orca_connection_diagnostics_entry_exports);
@@ -90,6 +90,162 @@ function isTailscaleEndpoint(endpoint) {
 }
 var OTHER_NETWORK_HINT = `If the server is on another network, connect both devices to Tailscale and pair using its Tailscale address (100.x or a *.ts.net name). See ${TAILSCALE_DOWNLOAD_URL}.`;
 
+// mobile/src/transport/connection/connection-health.ts
+var WARNING_ATTEMPTS = 3;
+var UNREACHABLE_ATTEMPTS = 12;
+var STALE_SINCE_LAST_CONNECT_MS = 6e4;
+function isUndialableLinkLocal(endpoint) {
+  return /\/\/(169\.254\.|\[(fe[89ab]|::ffff:(169\.254\.|a9fe:)))/i.test(endpoint ?? "");
+}
+function relayHostCopy(t) {
+  return {
+    "signed-out": {
+      kind: "unreachable",
+      label: (host) => t("connection.connectionHealth.signInRequired", "Sign-in required on {{host}}", {
+        host
+      }),
+      detail: t(
+        "connection.connectionHealth.signInDetail",
+        "Sign in to Orca on your desktop to reconnect"
+      )
+    },
+    "host-offline": {
+      kind: "unreachable",
+      label: (host) => t("connection.connectionHealth.hostOffline", "{{host}} is offline", { host }),
+      detail: t(
+        "connection.connectionHealth.hostOfflineDetail",
+        "Check it's awake, Orca is running, and you're signed in"
+      )
+    },
+    // Relay refuses missing, expired and revoked credentials alike; one direct connection refreshes the first two.
+    "credential-refused": {
+      kind: "unreachable",
+      label: (host) => t("connection.connectionHealth.relayAccessRefused", "Relay refused access for {{host}}", {
+        host
+      }),
+      // Placeholder: refusedCredentialDetail fills in the host-specific advice for this verdict only.
+      detail: ""
+    },
+    // Cell reachability failure says nothing about desktop health, so keep it amber.
+    unreachable: {
+      kind: "warning",
+      label: () => t("connection.connectionHealth.relayUnreachable", "Can't reach Relay"),
+      detail: t("connection.connectionHealth.checkConnection", "Check your connection")
+    }
+  };
+}
+function refusedCredentialDetail(host, endpoint, t) {
+  return isUndialableLinkLocal(endpoint) ? t("connection.connectionHealth.rePairDetail", "Re-pair with your desktop") : t(
+    "connection.connectionHealth.relayAccessRefreshDetail",
+    "Connect once on {{host}}\u2019s network to refresh Relay access, or re-pair",
+    { host }
+  );
+}
+function classifyConnection(args, t) {
+  const { state, reconnectAttempts, lastConnectedAt } = args;
+  const now = args.nowMs ?? Date.now();
+  const hint = isTailscaleEndpoint(args.endpoint) ? t("connection.connectionHealth.tailscaleHint", "check Tailscale") : void 0;
+  const host = args.hostName?.trim() || t("connection.connectionHealth.hostFallback", "Host");
+  const staleReason = lastConnectedAt == null ? "never-connected" : "stale";
+  if (state === "auth-failed" || args.pairingRejected && state !== "connected") {
+    return {
+      kind: "auth-failed",
+      label: t(
+        "connection.connectionHealth.pairingInvalid",
+        "Pairing invalid \u2014 re-pair with your desktop"
+      )
+    };
+  }
+  if (state === "connected") {
+    return {
+      kind: "normal",
+      label: t("connection.connectionHealth.connected", "Connected")
+    };
+  }
+  const reachability = args.relayHostReachability ?? "connecting";
+  if (reachability !== "connecting") {
+    const copy = relayHostCopy(t)[reachability];
+    return copy.kind === "warning" ? { kind: "warning", label: copy.label(host), detail: copy.detail, relay: reachability } : {
+      kind: "unreachable",
+      label: copy.label(host),
+      reason: staleReason,
+      detail: reachability === "credential-refused" && !args.omitAdvice ? refusedCredentialDetail(host, args.endpoint, t) : copy.detail,
+      relay: reachability
+    };
+  }
+  if (args.pendingPath === "relay" && (state !== "disconnected" || reconnectAttempts > 0)) {
+    if (reconnectAttempts >= UNREACHABLE_ATTEMPTS) {
+      if (lastConnectedAt == null) {
+        return {
+          kind: "unreachable",
+          label: t("connection.connectionHealth.relayConnectFailed", "Can't connect via Relay"),
+          reason: "never-connected"
+        };
+      }
+      if (now - lastConnectedAt >= STALE_SINCE_LAST_CONNECT_MS) {
+        return {
+          kind: "unreachable",
+          label: t("connection.connectionHealth.relayConnectFailed", "Can't connect via Relay"),
+          reason: "stale"
+        };
+      }
+    }
+    return {
+      kind: "normal",
+      label: t("connection.connectionHealth.connectingViaRelay", "Connecting via Relay\u2026"),
+      dialing: true
+    };
+  }
+  if (state === "disconnected") {
+    return {
+      kind: "normal",
+      label: t("connection.connectionHealth.disconnected", "Disconnected")
+    };
+  }
+  if (reconnectAttempts >= UNREACHABLE_ATTEMPTS) {
+    if (lastConnectedAt == null) {
+      return {
+        kind: "unreachable",
+        label: t("connection.connectionHealth.desktopUnreachable", "Can't reach desktop"),
+        reason: "never-connected",
+        hint
+      };
+    }
+    if (now - lastConnectedAt >= STALE_SINCE_LAST_CONNECT_MS) {
+      return {
+        kind: "unreachable",
+        label: t("connection.connectionHealth.desktopUnreachable", "Can't reach desktop"),
+        reason: "stale",
+        hint
+      };
+    }
+  }
+  if (reconnectAttempts >= WARNING_ATTEMPTS) {
+    return {
+      kind: "warning",
+      label: t("connection.connectionHealth.connectFailed", "Can't connect"),
+      hint
+    };
+  }
+  return {
+    kind: "normal",
+    label: state === "reconnecting" ? t("connection.connectionHealth.reconnecting", "Reconnecting\u2026") : t("connection.connectionHealth.connecting", "Connecting\u2026"),
+    dialing: true
+  };
+}
+function isConnectionOutage(verdict) {
+  return verdict.kind === "warning" || verdict.kind === "unreachable";
+}
+function verdictDisplayLabel(verdict, t) {
+  if (isConnectionOutage(verdict) && verdict.hint) {
+    return t("connection.connectionHealth.labelWithHint", "{{label}} \u2014 {{hint}}", {
+      label: verdict.label,
+      hint: verdict.hint
+    });
+  }
+  return verdict.label;
+}
+
 // src/shared/remote-runtime/relay/mobile-relay-close-codes.ts
 var MOBILE_RELAY_CLOSE_CODE = {
   BAD_OUTER_CREDENTIAL: 4401,
@@ -102,12 +258,12 @@ var MOBILE_RELAY_CLOSE_CODE = {
 
 // mobile/src/transport/relay/relay-host-reachability.ts
 var TRANSPORT_CLOSE_CODE = 1006;
-function relayHostReachabilityForCloseCode(code) {
+function relayHostReachabilityForCloseCode(code, credentialRejected) {
   switch (code) {
     case MOBILE_RELAY_CLOSE_CODE.HOST_OFFLINE:
       return "host-offline";
     case MOBILE_RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL:
-      return "credential-refused";
+      return credentialRejected ? "credential-refused" : "connecting";
     case TRANSPORT_CLOSE_CODE:
       return "unreachable";
     default:
@@ -142,7 +298,7 @@ function diagnoseFailure(args, failure, evidence) {
   if (/relay director resolve failed \(401\)/i.test(evidence)) {
     return {
       likelyCause: "Relay rejected the saved resume credential.",
-      nextStep: "Try a direct connection; if Relay keeps returning 401, pair this device again.",
+      nextStep: refusedCredentialNextStep(args.endpoint),
       reportability: "none"
     };
   }
@@ -154,7 +310,7 @@ function diagnoseFailure(args, failure, evidence) {
       reportability: "none"
     };
   }
-  const relayDial = relayDialFailure(failure);
+  const relayDial = relayDialFailure(failure, args.endpoint);
   if (relayDial) {
     return relayDial;
   }
@@ -230,18 +386,18 @@ var RELAY_DIAL_ADVICE = {
   },
   "credential-refused": {
     likelyCause: (code) => `Relay refused this device\u2019s relay credential (close code ${code}).`,
-    nextStep: "Re-pair this phone with the desktop."
+    nextStep: "Connect once on the desktop's network to refresh Relay access, or re-pair."
   },
   unreachable: {
     likelyCause: (code) => `The phone could not reach the Relay cell (transport close ${code}).`,
     nextStep: "Check this phone\u2019s network connection; Relay recovery retries automatically."
   },
   connecting: {
-    likelyCause: (code) => `Relay closed the dial with code ${code}; recovery re-resolves and retries.`,
+    likelyCause: (code) => `Relay closed the dial with code ${code}; recovery will retry.`,
     nextStep: "Keep Orca open while Relay recovery retries."
   }
 };
-function relayDialFailure(failure) {
+function relayDialFailure(failure, endpoint) {
   if (failure?.code !== "relay-dial-failed") {
     return null;
   }
@@ -253,8 +409,16 @@ function relayDialFailure(failure) {
       reportability: "none"
     };
   }
-  const advice = RELAY_DIAL_ADVICE[relayHostReachabilityForCloseCode(code)];
-  return { likelyCause: advice.likelyCause(code), nextStep: advice.nextStep, reportability: "none" };
+  const reachability = relayHostReachabilityForCloseCode(
+    code,
+    failure.relayCredentialRejected === true
+  );
+  const advice = RELAY_DIAL_ADVICE[reachability];
+  const nextStep = reachability === "credential-refused" ? refusedCredentialNextStep(endpoint) : advice.nextStep;
+  return { likelyCause: advice.likelyCause(code), nextStep, reportability: "none" };
+}
+function refusedCredentialNextStep(endpoint) {
+  return isUndialableLinkLocal(endpoint) ? "Re-pair this phone." : RELAY_DIAL_ADVICE["credential-refused"].nextStep;
 }
 function selectDiagnosticFailure(entries) {
   const sessionStart = entries.findLastIndex(isSessionBoundary) + 1;
@@ -306,7 +470,7 @@ function formatPath(path) {
   return path === "tailscale" ? "Tailscale/direct" : "LAN/direct";
 }
 
-// src/shared/utf8-byte-limits.ts
+// src/shared/text/utf8-byte-limits.ts
 function readUtf8CodePointAt(text, index) {
   const leadUnit = text.charCodeAt(index);
   if (leadUnit < 55296 || leadUnit > 56319 || index + 1 >= text.length) {
@@ -439,6 +603,9 @@ function buildConnectionDiagnosticsReport(args) {
       `Path: active=${args.activePath}${args.pendingPath ? `; recovery=${args.pendingPath}` : ""}`
     );
   }
+  if (args.relayCredential !== void 0) {
+    lines.push(formatRelayCredential(args.relayCredential, now));
+  }
   lines.push(
     args.lastConnectedAt == null ? "Last connected: never this session" : `Last connected: ${new Date(args.lastConnectedAt).toISOString()} (${formatAgo(now - args.lastConnectedAt)} ago)`
   );
@@ -457,7 +624,8 @@ function formatConnectionLogHistory(entries) {
     lines.push(`Recent connection history (${entries.length} events, oldest first):`);
     for (const rawEntry of entries) {
       const entry = redactConnectionLogEntry(rawEntry);
-      const detail = entry.detail ? ` \u2014 ${entry.detail}` : "";
+      const repeats = entry.repeatCount ? ` (\xD7${entry.repeatCount} since ${new Date(entry.firstTs ?? entry.ts).toISOString()})` : "";
+      const detail = `${repeats}${entry.detail ? ` \u2014 ${entry.detail}` : ""}`;
       const evidence = [entry.code, entry.path].filter(Boolean).join(" \xB7 ");
       lines.push(
         truncateUtf8WithMarker(
@@ -469,6 +637,18 @@ function formatConnectionLogHistory(entries) {
     }
   }
   return lines.join("\n");
+}
+var MAX_DATE_MS = 864e13;
+function formatRelayCredential(bundle, now) {
+  if (!bundle) {
+    return "Relay credential: none";
+  }
+  const lease = (credential) => `v${credential.version} ${credential.expiresAt > now ? "expires" : "expired"} ${new Date(Math.min(credential.expiresAt, MAX_DATE_MS)).toISOString()}`;
+  return [
+    `Relay credential: current ${lease(bundle.current)}`,
+    bundle.grace ? `grace ${lease(bundle.grace)}` : "no grace",
+    `pending ${bundle.pending ? "yes" : "no"}`
+  ].join("; ");
 }
 function truncateUtf8WithMarker(value, maxBytes, marker) {
   if (new TextEncoder().encode(value).byteLength <= maxBytes) {
@@ -556,39 +736,64 @@ function utf8Bytes(value) {
   return new TextEncoder().encode(value).byteLength;
 }
 
-// orca:orca-diagnostic-translation
-var translator;
-function withTranslation(next, describe) {
-  const previous = translator;
-  translator = next;
-  try {
-    return describe();
-  } finally {
-    translator = previous;
-  }
-}
-function translate(key, fallback, values) {
-  const text = translator?.(key, fallback) ?? fallback;
-  return values ? text.replace(/{{(\w+)}}/g, (token, name) => values[name] ?? token) : text;
-}
-
 // mobile/src/transport/hosts/host-endpoint-copy.ts
 var hostEndpointCopy = {
-  addressRequired: () => translate("connection.hostEndpoint.addressRequired", "Enter a host address."),
-  invalidPort: () => translate("connection.hostEndpoint.invalidPort", "Port must be 1\u201365535."),
-  invalidScheme: () => translate("connection.hostEndpoint.invalidScheme", "Use ws:// or wss:// (or host:port)."),
-  invalidAddress: () => translate("connection.hostEndpoint.invalidAddress", "Not a valid address."),
-  pathOrQueryNotAllowed: () => translate(
-    "connection.hostEndpoint.pathOrQueryNotAllowed",
-    "Host must not include a path or query."
-  ),
-  invalidHostname: () => translate("connection.hostEndpoint.invalidHostname", "Not a valid hostname."),
-  hostnameRequired: () => translate("connection.hostEndpoint.hostnameRequired", "Missing hostname.")
+  addressRequired: (t) => t("connection.hostEndpoint.addressRequired", "Enter a host address."),
+  invalidPort: (t) => t("connection.hostEndpoint.invalidPort", "Port must be 1\u201365535."),
+  invalidScheme: (t) => t("connection.hostEndpoint.invalidScheme", "Use ws:// or wss:// (or host:port)."),
+  invalidAddress: (t) => t("connection.hostEndpoint.invalidAddress", "Not a valid address."),
+  pathOrQueryNotAllowed: (t) => t("connection.hostEndpoint.pathOrQueryNotAllowed", "Host must not include a path or query."),
+  invalidHostname: (t) => t("connection.hostEndpoint.invalidHostname", "Not a valid hostname."),
+  hostnameRequired: (t) => t("connection.hostEndpoint.hostnameRequired", "Missing hostname.")
 };
+
+// mobile/src/transport/hosts/host-endpoint-hostname.ts
+var NUMERIC_IPV4_CANDIDATE = /^(?:0[xX][0-9a-fA-F]+|\d+)(?:\.(?:0[xX][0-9a-fA-F]+|\d+))*$/;
+function validateHostname(host, t) {
+  if (!host) {
+    return hostEndpointCopy.hostnameRequired(t);
+  }
+  if (/[\s/?#@[\]]/.test(host)) {
+    return hostEndpointCopy.invalidHostname(t);
+  }
+  const numericIpv4Error = validateNumericIpv4Candidate(host, t);
+  if (numericIpv4Error) {
+    return numericIpv4Error;
+  }
+  if (host.includes(":")) {
+    if (!/^[0-9a-fA-F:]+$/.test(host)) {
+      return hostEndpointCopy.invalidHostname(t);
+    }
+    try {
+      new URL(`ws://[${host}]`);
+    } catch {
+      return hostEndpointCopy.invalidHostname(t);
+    }
+    return null;
+  }
+  if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/.test(
+    host
+  )) {
+    return hostEndpointCopy.invalidHostname(t);
+  }
+  return null;
+}
+function validateNumericIpv4Candidate(host, t) {
+  if (!NUMERIC_IPV4_CANDIDATE.test(host)) {
+    return null;
+  }
+  if (!isCanonicalIpv4(host)) {
+    return hostEndpointCopy.invalidHostname(t);
+  }
+  return null;
+}
+function isCanonicalIpv4(host) {
+  const octets = host.split(".");
+  return octets.length === 4 && octets.every((octet) => /^(?:0|[1-9]\d{0,2})$/.test(octet) && Number(octet) <= 255);
+}
 
 // mobile/src/transport/hosts/host-endpoint.ts
 var DEFAULT_PORT = "6768";
-var NUMERIC_IPV4_CANDIDATE = /^(?:0[xX][0-9a-fA-F]+|\d+)(?:\.(?:0[xX][0-9a-fA-F]+|\d+))*$/;
 function displayHostEndpoint(endpoint) {
   try {
     const url = new URL(endpoint);
@@ -653,17 +858,17 @@ function endpointScheme(endpoint) {
     return "ws";
   }
 }
-function normalizeHostEndpoint(input, options) {
+function normalizeHostEndpoint(input, options, t) {
   const trimmed = input.trim();
   if (!trimmed) {
-    return { ok: false, error: hostEndpointCopy.addressRequired() };
+    return { ok: false, error: hostEndpointCopy.addressRequired(t) };
   }
   const fallbackPort = resolveFallbackPort(options?.fallbackPort);
   const fallbackScheme = options?.fallbackScheme === "wss" ? "wss" : "ws";
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)) {
-    return normalizeSchemeUrl(trimmed, fallbackPort);
+    return normalizeSchemeUrl(trimmed, fallbackPort, t);
   }
-  return normalizeHostPort(trimmed, fallbackPort, fallbackScheme);
+  return normalizeHostPort(trimmed, fallbackPort, fallbackScheme, t);
 }
 function resolveFallbackPort(value) {
   if (value == null) {
@@ -675,54 +880,54 @@ function resolveFallbackPort(value) {
   }
   return asString;
 }
-function normalizeSchemeUrl(input, fallbackPort) {
+function normalizeSchemeUrl(input, fallbackPort, t) {
   const explicitPort = resolveWebsocketUrlPort(input);
   if (explicitPort.kind === "invalid") {
-    return { ok: false, error: hostEndpointCopy.invalidPort() };
+    return { ok: false, error: hostEndpointCopy.invalidPort(t) };
   }
   const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\//.exec(input)?.[1]?.toLowerCase();
   if (scheme !== "ws" && scheme !== "wss") {
-    return { ok: false, error: hostEndpointCopy.invalidScheme() };
+    return { ok: false, error: hostEndpointCopy.invalidScheme(t) };
   }
   const rawAuthority = parseRawSchemeAuthority(input);
   if (rawAuthority.hasUserInfo) {
-    return { ok: false, error: hostEndpointCopy.invalidAddress() };
+    return { ok: false, error: hostEndpointCopy.invalidAddress(t) };
   }
   if (rawAuthority.hasPathOrQuery) {
-    return { ok: false, error: hostEndpointCopy.pathOrQueryNotAllowed() };
+    return { ok: false, error: hostEndpointCopy.pathOrQueryNotAllowed(t) };
   }
-  if (rawAuthority.hostname && validateNumericIpv4Candidate(normalizeRawNumericIpv4Candidate(rawAuthority.hostname))) {
-    return { ok: false, error: hostEndpointCopy.invalidHostname() };
+  if (rawAuthority.hostname && validateNumericIpv4Candidate(normalizeRawNumericIpv4Candidate(rawAuthority.hostname), t)) {
+    return { ok: false, error: hostEndpointCopy.invalidHostname(t) };
   }
   let url;
   try {
     url = new URL(input);
   } catch {
-    return { ok: false, error: hostEndpointCopy.invalidAddress() };
+    return { ok: false, error: hostEndpointCopy.invalidAddress(t) };
   }
   if (url.protocol !== "ws:" && url.protocol !== "wss:") {
-    return { ok: false, error: hostEndpointCopy.invalidScheme() };
+    return { ok: false, error: hostEndpointCopy.invalidScheme(t) };
   }
   if (!url.hostname) {
-    return { ok: false, error: hostEndpointCopy.hostnameRequired() };
+    return { ok: false, error: hostEndpointCopy.hostnameRequired(t) };
   }
   if (url.username || url.password) {
-    return { ok: false, error: hostEndpointCopy.invalidAddress() };
+    return { ok: false, error: hostEndpointCopy.invalidAddress(t) };
   }
   if (url.pathname && url.pathname !== "/" || url.search || url.hash) {
-    return { ok: false, error: hostEndpointCopy.pathOrQueryNotAllowed() };
+    return { ok: false, error: hostEndpointCopy.pathOrQueryNotAllowed(t) };
   }
   const hostname = unwrapHostname(url.hostname);
   if (rawAuthority.hostname && isCanonicalIpv4(hostname) && rawAuthority.hostname !== hostname) {
-    return { ok: false, error: hostEndpointCopy.invalidHostname() };
+    return { ok: false, error: hostEndpointCopy.invalidHostname(t) };
   }
-  const hostError = validateHostname(hostname);
+  const hostError = validateHostname(hostname, t);
   if (hostError) {
     return { ok: false, error: hostError };
   }
   const resolvedPort = resolveWebsocketUrlPort(input, url);
   if (resolvedPort.kind === "invalid") {
-    return { ok: false, error: hostEndpointCopy.invalidPort() };
+    return { ok: false, error: hostEndpointCopy.invalidPort(t) };
   }
   const port = resolvedPort.kind === "valid" ? resolvedPort.port : fallbackPort;
   return { ok: true, endpoint: `${url.protocol}//${formatHostForUrl(hostname)}:${port}` };
@@ -753,20 +958,20 @@ function parseRawSchemeAuthority(input) {
     hasPathOrQuery: suffix !== "" && suffix !== "/"
   };
 }
-function normalizeHostPort(input, fallbackPort, fallbackScheme) {
+function normalizeHostPort(input, fallbackPort, fallbackScheme, t) {
   let host;
   let port;
   if (input.startsWith("[")) {
     const close = input.indexOf("]");
     if (close <= 1) {
-      return { ok: false, error: hostEndpointCopy.invalidAddress() };
+      return { ok: false, error: hostEndpointCopy.invalidAddress(t) };
     }
     host = input.slice(1, close);
     const rest = input.slice(close + 1);
     if (rest.startsWith(":")) {
       port = rest.slice(1);
     } else if (rest.length > 0) {
-      return { ok: false, error: hostEndpointCopy.invalidAddress() };
+      return { ok: false, error: hostEndpointCopy.invalidAddress(t) };
     }
   } else {
     const firstColon = input.indexOf(":");
@@ -780,16 +985,16 @@ function normalizeHostPort(input, fallbackPort, fallbackScheme) {
   }
   host = host.trim();
   if (!host) {
-    return { ok: false, error: hostEndpointCopy.hostnameRequired() };
+    return { ok: false, error: hostEndpointCopy.hostnameRequired(t) };
   }
-  const hostError = validateHostname(host);
+  const hostError = validateHostname(host, t);
   if (hostError) {
     return { ok: false, error: hostError };
   }
   if (port !== void 0) {
     port = port.trim();
     if (!isValidPort(port)) {
-      return { ok: false, error: hostEndpointCopy.invalidPort() };
+      return { ok: false, error: hostEndpointCopy.invalidPort(t) };
     }
   }
   const finalPort = port ?? fallbackPort;
@@ -798,44 +1003,6 @@ function normalizeHostPort(input, fallbackPort, fallbackScheme) {
 function formatHostForUrl(host) {
   return host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
 }
-function validateHostname(host) {
-  if (!host) {
-    return hostEndpointCopy.hostnameRequired();
-  }
-  if (/[\s/?#@[\]]/.test(host)) {
-    return hostEndpointCopy.invalidHostname();
-  }
-  const numericIpv4Error = validateNumericIpv4Candidate(host);
-  if (numericIpv4Error) {
-    return numericIpv4Error;
-  }
-  if (host.includes(":")) {
-    if (!/^[0-9a-fA-F:]+$/.test(host)) {
-      return hostEndpointCopy.invalidHostname();
-    }
-    try {
-      new URL(`ws://[${host}]:${DEFAULT_PORT}`);
-    } catch {
-      return hostEndpointCopy.invalidHostname();
-    }
-    return null;
-  }
-  if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/.test(
-    host
-  )) {
-    return hostEndpointCopy.invalidHostname();
-  }
-  return null;
-}
-function validateNumericIpv4Candidate(host) {
-  if (!NUMERIC_IPV4_CANDIDATE.test(host)) {
-    return null;
-  }
-  if (!isCanonicalIpv4(host)) {
-    return hostEndpointCopy.invalidHostname();
-  }
-  return null;
-}
 function normalizeRawNumericIpv4Candidate(host) {
   let decoded = host;
   try {
@@ -843,10 +1010,6 @@ function normalizeRawNumericIpv4Candidate(host) {
   } catch {
   }
   return decoded.endsWith(".") ? decoded.slice(0, -1) : decoded;
-}
-function isCanonicalIpv4(host) {
-  const octets = host.split(".");
-  return octets.length === 4 && octets.every((octet) => /^(?:0|[1-9]\d{0,2})$/.test(octet) && Number(octet) <= 255);
 }
 function isValidPort(port) {
   if (!/^\d+$/.test(port)) {
@@ -857,7 +1020,7 @@ function isValidPort(port) {
 }
 
 // mobile/src/transport/hosts/host-endpoint-edit.ts
-function resolveHostEndpointEdit(storedEndpoint, input) {
+function resolveHostEndpointEdit(storedEndpoint, input, t) {
   const displayedEndpoint = displayHostEndpoint(storedEndpoint);
   if (input.trim() === displayedEndpoint) {
     return { kind: "unchanged", endpoint: storedEndpoint };
@@ -865,11 +1028,11 @@ function resolveHostEndpointEdit(storedEndpoint, input) {
   const fallbackScheme = endpointScheme(storedEndpoint);
   const fallbackPort = /^wss:\/\//i.test(input.trim()) ? "443" : endpointPort(storedEndpoint) ?? (fallbackScheme === "wss" ? "443" : void 0);
   const options = { fallbackPort, fallbackScheme };
-  const normalizedInput = normalizeHostEndpoint(input, options);
+  const normalizedInput = normalizeHostEndpoint(input, options, t);
   if (!normalizedInput.ok) {
     return { kind: "invalid", error: normalizedInput.error };
   }
-  const normalizedDisplay = normalizeHostEndpoint(displayedEndpoint, options);
+  const normalizedDisplay = normalizeHostEndpoint(displayedEndpoint, options, t);
   if (sameEndpointAuthority(normalizedInput.endpoint, storedEndpoint) || normalizedDisplay.ok && sameEndpointAuthority(normalizedInput.endpoint, normalizedDisplay.endpoint)) {
     return { kind: "unchanged", endpoint: storedEndpoint };
   }
@@ -890,7 +1053,7 @@ function endpointRouteSuffix(endpoint) {
   return match?.[1] ?? "";
 }
 
-// src/shared/relay-host-close-reason.ts
+// src/shared/remote-runtime/relay/relay-host-close-reason.ts
 var RELAY_HOST_CLOSE_REASON = {
   // The desktop lost its Orca Cloud session (cleared, or refused with 401).
   SIGNED_OUT: "signed-out"
@@ -899,155 +1062,6 @@ var REASONS = Object.values(RELAY_HOST_CLOSE_REASON);
 function relayHostCloseReasonFrom(value) {
   const text = typeof value === "string" ? value : value?.toString() ?? "";
   return REASONS.includes(text) ? text : null;
-}
-
-// mobile/src/transport/connection/connection-health.ts
-var WARNING_ATTEMPTS = 3;
-var UNREACHABLE_ATTEMPTS = 12;
-var STALE_SINCE_LAST_CONNECT_MS = 6e4;
-function relayHostCopy() {
-  return {
-    "signed-out": {
-      kind: "unreachable",
-      label: (host) => translate("connection.connectionHealth.signInRequired", "Sign-in required on {{host}}", {
-        host
-      }),
-      detail: translate(
-        "connection.connectionHealth.signInDetail",
-        "Sign in to Orca on your desktop to reconnect"
-      )
-    },
-    "host-offline": {
-      kind: "unreachable",
-      label: (host) => translate("connection.connectionHealth.hostOffline", "{{host}} is offline", { host }),
-      detail: translate(
-        "connection.connectionHealth.hostOfflineDetail",
-        "Check it's awake, Orca is running, and you're signed in"
-      )
-    },
-    // Re-pairing repairs refused credentials even when direct rotation is unavailable.
-    "credential-refused": {
-      kind: "unreachable",
-      label: (host) => translate(
-        "connection.connectionHealth.relayAccessExpired",
-        "Relay access expired for {{host}}",
-        {
-          host
-        }
-      ),
-      detail: translate("connection.connectionHealth.rePairDetail", "Re-pair with your desktop")
-    },
-    // Cell reachability failure says nothing about desktop health, so keep it amber.
-    unreachable: {
-      kind: "warning",
-      label: () => translate("connection.connectionHealth.relayUnreachable", "Can't reach Relay"),
-      detail: translate("connection.connectionHealth.checkConnection", "Check your connection")
-    }
-  };
-}
-function classifyConnection(args) {
-  const { state, reconnectAttempts, lastConnectedAt } = args;
-  const now = args.nowMs ?? Date.now();
-  const hint = isTailscaleEndpoint(args.endpoint) ? translate("connection.connectionHealth.tailscaleHint", "check Tailscale") : void 0;
-  const host = args.hostName?.trim() || translate("connection.connectionHealth.hostFallback", "Host");
-  const staleReason = lastConnectedAt == null ? "never-connected" : "stale";
-  if (state === "auth-failed" || args.pairingRejected && state !== "connected") {
-    return {
-      kind: "auth-failed",
-      label: translate(
-        "connection.connectionHealth.pairingInvalid",
-        "Pairing invalid \u2014 re-pair with your desktop"
-      )
-    };
-  }
-  if (state === "connected") {
-    return {
-      kind: "normal",
-      label: translate("connection.connectionHealth.connected", "Connected")
-    };
-  }
-  const reachability = args.relayHostReachability ?? "connecting";
-  if (reachability !== "connecting") {
-    const copy = relayHostCopy()[reachability];
-    return copy.kind === "warning" ? { kind: "warning", label: copy.label(host), detail: copy.detail } : { kind: "unreachable", label: copy.label(host), reason: staleReason, detail: copy.detail };
-  }
-  if (args.pendingPath === "relay" && (state !== "disconnected" || reconnectAttempts > 0)) {
-    if (reconnectAttempts >= UNREACHABLE_ATTEMPTS) {
-      if (lastConnectedAt == null) {
-        return {
-          kind: "unreachable",
-          label: translate(
-            "connection.connectionHealth.relayConnectFailed",
-            "Can't connect via Relay"
-          ),
-          reason: "never-connected"
-        };
-      }
-      if (now - lastConnectedAt >= STALE_SINCE_LAST_CONNECT_MS) {
-        return {
-          kind: "unreachable",
-          label: translate(
-            "connection.connectionHealth.relayConnectFailed",
-            "Can't connect via Relay"
-          ),
-          reason: "stale"
-        };
-      }
-    }
-    return {
-      kind: "normal",
-      label: translate("connection.connectionHealth.connectingViaRelay", "Connecting via Relay\u2026"),
-      dialing: true
-    };
-  }
-  if (state === "disconnected") {
-    return {
-      kind: "normal",
-      label: translate("connection.connectionHealth.disconnected", "Disconnected")
-    };
-  }
-  if (reconnectAttempts >= UNREACHABLE_ATTEMPTS) {
-    if (lastConnectedAt == null) {
-      return {
-        kind: "unreachable",
-        label: translate("connection.connectionHealth.desktopUnreachable", "Can't reach desktop"),
-        reason: "never-connected",
-        hint
-      };
-    }
-    if (now - lastConnectedAt >= STALE_SINCE_LAST_CONNECT_MS) {
-      return {
-        kind: "unreachable",
-        label: translate("connection.connectionHealth.desktopUnreachable", "Can't reach desktop"),
-        reason: "stale",
-        hint
-      };
-    }
-  }
-  if (reconnectAttempts >= WARNING_ATTEMPTS) {
-    return {
-      kind: "warning",
-      label: translate("connection.connectionHealth.connectFailed", "Can't connect"),
-      hint
-    };
-  }
-  return {
-    kind: "normal",
-    label: state === "reconnecting" ? translate("connection.connectionHealth.reconnecting", "Reconnecting\u2026") : translate("connection.connectionHealth.connecting", "Connecting\u2026"),
-    dialing: true
-  };
-}
-function isConnectionOutage(verdict) {
-  return verdict.kind === "warning" || verdict.kind === "unreachable";
-}
-function verdictDisplayLabel(verdict) {
-  if (isConnectionOutage(verdict) && verdict.hint) {
-    return translate("connection.connectionHealth.labelWithHint", "{{label}} \u2014 {{hint}}", {
-      label: verdict.label,
-      hint: verdict.hint
-    });
-  }
-  return verdict.label;
 }
 
 // mobile/src/transport/relay/relay-host-reachability-latch.ts
@@ -1066,7 +1080,7 @@ var RelayHostReachabilityLatch = class {
     this.reporter = reporter;
     reporter(this.reported);
   }
-  record(next) {
+  record(next, explicitRefusal = false) {
     if (this.reported === "signed-out") {
       return;
     }
@@ -1076,7 +1090,7 @@ var RelayHostReachabilityLatch = class {
     }
     this.streak = next === this.candidate ? this.streak + 1 : 1;
     this.candidate = next;
-    if (this.streak >= RELAY_HOST_REACHABILITY_STREAK) {
+    if (explicitRefusal || this.streak >= RELAY_HOST_REACHABILITY_STREAK) {
       this.publish(next);
     }
   }
@@ -1098,7 +1112,7 @@ var RelayHostReachabilityLatch = class {
   }
 };
 
-// mobile/src/diagnostics/troubleshoot-common-issues.ts
+// mobile/src/diagnostics/troubleshoot-common-issues.tsx
 function troubleshootCommonIssues(t, endpoints = []) {
   const ports = new Set(
     endpoints.map((endpoint) => {
@@ -1124,24 +1138,8 @@ function troubleshootCommonIssues(t, endpoints = []) {
   }
   return [
     {
-      id: "notifications",
-      kind: "notifications",
-      title: t("diagnostics.troubleshootCommonIssues.notificationsTitle", "Push Notifications"),
-      steps: [
-        t(
-          "diagnostics.troubleshootCommonIssues.allowNotifications",
-          "Check that system settings allow Orca notifications and that Focus or Do Not Disturb is off."
-        ),
-        t(
-          "diagnostics.troubleshootCommonIssues.notificationNetwork",
-          "Try cellular or another Wi-Fi network. If alerts arrive after switching, your network may be delaying delivery."
-        )
-      ]
-    },
-    {
       id: "wifi",
-      kind: "wifi",
-      title: t("diagnostics.troubleshootCommonIssues.wifiTitle", "Different WiFi Networks"),
+      title: t("diagnostics.troubleshootCommonIssues.wifiIssue", "Not on the same Wi-Fi"),
       steps: [
         t(
           "diagnostics.troubleshootCommonIssues.sameNetwork",
@@ -1159,14 +1157,9 @@ function troubleshootCommonIssues(t, endpoints = []) {
     },
     ...Array.from(ports, (port) => ({
       id: `firewall-${port}`,
-      kind: "firewall",
-      title: t(
-        "diagnostics.troubleshootCommonIssues.firewallTitle",
-        "Firewall Blocking Port {{port}}",
-        {
-          port
-        }
-      ),
+      title: t("diagnostics.troubleshootCommonIssues.firewallIssue", "Port {{port}} is blocked", {
+        port
+      }),
       steps: [
         t(
           "diagnostics.troubleshootCommonIssues.macosFirewall",
@@ -1187,8 +1180,10 @@ function troubleshootCommonIssues(t, endpoints = []) {
     })),
     {
       id: "desktop",
-      kind: "desktop",
-      title: t("diagnostics.troubleshootCommonIssues.desktopTitle", "Desktop App Not Running"),
+      title: t(
+        "diagnostics.troubleshootCommonIssues.desktopIssue",
+        "Orca isn\u2019t running on the computer"
+      ),
       steps: [
         t(
           "diagnostics.troubleshootCommonIssues.openDesktop",
@@ -1206,8 +1201,7 @@ function troubleshootCommonIssues(t, endpoints = []) {
     },
     {
       id: "timeout",
-      kind: "timeout",
-      title: t("diagnostics.troubleshootCommonIssues.timeoutTitle", "Connection Timeout"),
+      title: t("diagnostics.troubleshootCommonIssues.timeoutIssue", "The connection times out"),
       steps: [
         t(
           "diagnostics.troubleshootCommonIssues.wifiSignal",
@@ -1225,8 +1219,7 @@ function troubleshootCommonIssues(t, endpoints = []) {
     },
     {
       id: "tailscale",
-      kind: "tailscale",
-      title: t("diagnostics.troubleshootCommonIssues.tailscaleTitle", "Tailscale Host Unreachable"),
+      title: t("diagnostics.troubleshootCommonIssues.tailscaleIssue", "Tailscale can\u2019t reach it"),
       steps: [
         t(
           "diagnostics.troubleshootCommonIssues.keepTailscaleOn",
@@ -1248,8 +1241,7 @@ function troubleshootCommonIssues(t, endpoints = []) {
     },
     {
       id: "vpn",
-      kind: "vpn",
-      title: t("diagnostics.troubleshootCommonIssues.vpnTitle", "Other VPN Interference"),
+      title: t("diagnostics.troubleshootCommonIssues.vpnIssue", "Another VPN is on"),
       steps: [
         t(
           "diagnostics.troubleshootCommonIssues.vpnRouting",
@@ -1260,18 +1252,61 @@ function troubleshootCommonIssues(t, endpoints = []) {
           'Disable that VPN or enable split tunneling / "Allow LAN".'
         )
       ]
+    },
+    {
+      id: "notifications",
+      title: t(
+        "diagnostics.troubleshootCommonIssues.notificationsIssue",
+        "Notifications don\u2019t arrive"
+      ),
+      steps: [
+        t(
+          "diagnostics.troubleshootCommonIssues.allowNotifications",
+          "Check that system settings allow Orca notifications and that Focus or Do Not Disturb is off."
+        ),
+        t(
+          "diagnostics.troubleshootCommonIssues.notificationNetwork",
+          "Try cellular or another Wi-Fi network. If alerts arrive after switching, your network may be delaying delivery."
+        )
+      ]
     }
   ];
 }
 
+// orca:orca-diagnostic-translation
+var translator;
+function withTranslation(next, describe) {
+  const previous = translator;
+  translator = next;
+  try {
+    return describe();
+  } finally {
+    translator = previous;
+  }
+}
+function translate(key, fallback, values) {
+  const text = translator?.(key, fallback) ?? fallback;
+  return values ? text.replace(/{{(\w+)}}/g, (token, name) => values[name] ?? token) : text;
+}
+
 // orca-connection-diagnostics-entry.ts
 var createRelayHostReachability = () => new RelayHostReachabilityLatch();
+function resolveHostEndpointEdit2(storedEndpoint, input, translator2) {
+  return withTranslation(
+    translator2 ?? ((_, fallback) => fallback),
+    () => resolveHostEndpointEdit(storedEndpoint, input, translate)
+  );
+}
 function getTroubleshootCommonIssues(endpoints, translator2) {
   return withTranslation(translator2, () => troubleshootCommonIssues(translate, endpoints));
 }
 function describeDesktopConnection(args, translator2) {
   return withTranslation(translator2, () => {
-    const verdict = classifyConnection(args);
-    return { kind: verdict.kind, label: verdictDisplayLabel(verdict), detail: verdict.detail };
+    const verdict = classifyConnection(args, translate);
+    return {
+      kind: verdict.kind,
+      label: verdictDisplayLabel(verdict, translate),
+      detail: verdict.detail
+    };
   });
 }

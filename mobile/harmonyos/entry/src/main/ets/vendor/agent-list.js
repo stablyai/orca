@@ -38,6 +38,8 @@ var WELL_KNOWN_LABELS = {
   codex: "Codex",
   qoder: "Qoder CLI",
   qodercli: "Qoder CLI",
+  "qoder-cn": "Qoder CLI China",
+  qoderclicn: "Qoder CLI China",
   gemini: "Gemini",
   antigravity: "Antigravity",
   amp: "Amp",
@@ -45,6 +47,9 @@ var WELL_KNOWN_LABELS = {
   opencode: "OpenCode",
   opencode2: "OpenCode 2",
   "mimo-code": "MiMo Code",
+  kilo: "Kilocode",
+  cline: "Cline",
+  "minimax-code": "MiniMax Code",
   cursor: "Cursor",
   aider: "Aider",
   pi: "Pi",
@@ -54,6 +59,7 @@ var WELL_KNOWN_LABELS = {
   "command-code": "Command Code",
   grok: "Grok",
   hermes: "Hermes",
+  goose: "Goose",
   devin: "Devin",
   ante: "Ante",
   trae: "Trae",
@@ -62,31 +68,89 @@ var WELL_KNOWN_LABELS = {
   zcode: "ZCode",
   dsh: "DeepSeek Harness",
   dsb: "DeepSeek Build",
-  jcode: "Jcode"
+  reasonix: "Reasonix",
+  jcode: "Jcode",
+  kiro: "Kiro"
 };
 function formatAgentTypeLabel(agentType) {
   if (!agentType || agentType === "unknown") {
     return "Agent";
   }
-  return WELL_KNOWN_LABELS[agentType] ?? agentType;
+  return Object.hasOwn(WELL_KNOWN_LABELS, agentType) ? WELL_KNOWN_LABELS[agentType] : agentType;
 }
 
-// src/shared/wsl-paths.ts
+// src/shared/text/utf8-byte-limits.ts
+var MAX_UTF8_SCRATCH_BYTES = 1024 * 1024;
+var utf8Encoder = new TextEncoder();
+var utf8Scratch = new Uint8Array(0);
+
+// src/shared/clipboard/clipboard-text.ts
+var CLIPBOARD_TEXT_READ_MAX_BYTES = 16 * 1024 * 1024;
+var CLIPBOARD_TEXT_WRITE_MAX_BYTES = 16 * 1024 * 1024;
+var CLIPBOARD_TEXT_MEASURE_YIELD_CODE_UNITS = 256 * 1024;
+
+// src/shared/file-listing/file-name-sort.ts
+var fileNameCollator = new Intl.Collator("en", { numeric: true });
+
+// src/shared/quick-open/quick-open-path-search.ts
+var QUICK_OPEN_QUERY_MAX_BYTES = 2 * 1024;
+var NON_ASCII = /[\u0080-\u{10ffff}]/u;
+function composeQuickOpenText(text) {
+  return NON_ASCII.test(text) ? text.normalize("NFC") : text;
+}
+function toComposedSearchQuery(query) {
+  const lower = query.toLowerCase();
+  return { lower, composed: NON_ASCII.test(lower) ? lower.normalize("NFC") : null };
+}
+function matchComposedSearchText(lowerText, query, match) {
+  const plain = match(lowerText, query.lower);
+  if (plain !== null || query.composed === null) {
+    return plain;
+  }
+  const composedText = composeQuickOpenText(lowerText);
+  return composedText === lowerText && query.composed === query.lower ? null : match(composedText, query.composed);
+}
+var includesOrNull = (text, query) => text.includes(query) ? true : null;
+function includesComposedSearchText(lowerText, query) {
+  return matchComposedSearchText(lowerText, query, includesOrNull) !== null;
+}
+
+// src/shared/file-access/wsl-paths.ts
 var SLASH_CHAR_CODE = "/".charCodeAt(0);
 var BACKSLASH_CHAR_CODE = "\\".charCodeAt(0);
 
-// src/shared/cross-platform-path.ts
+// src/shared/file-access/cross-platform-path.ts
 var SLASH_CHAR_CODE2 = "/".charCodeAt(0);
-function getRuntimePathBasename(value) {
-  const trimmed = value.replace(/[\\/]+$/g, "");
-  if (!trimmed) {
+function isPosixAbsolutePath(value) {
+  return value.startsWith("/") && !value.startsWith("//");
+}
+function getRuntimePathBasename(value, pathFlavor) {
+  const backslashSeparates = pathFlavor ? pathFlavor === "windows" : !isPosixAbsolutePath(value);
+  let end = value.length;
+  while (end > 0) {
+    const code = value.charCodeAt(end - 1);
+    if (code !== SLASH_CHAR_CODE2 && (code !== 92 || !backslashSeparates)) {
+      break;
+    }
+    end -= 1;
+  }
+  if (end === 0) {
     return "";
   }
-  const separator = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
-  return trimmed.slice(separator + 1);
+  const slash = value.lastIndexOf("/", end - 1);
+  const separator = backslashSeparates ? Math.max(slash, value.lastIndexOf("\\", end - 1)) : slash;
+  return value.slice(separator + 1, end);
 }
 
-// src/shared/orca-dispatch-status-prompt.ts
+// src/shared/orchestration/workers/dispatch-brief-pointer.ts
+var BRIEF_POINTER_SCAN_LIMIT = 1024;
+var BRIEF_POINTER_RE = /^\s*(?:<pasted_content[^>]{0,64}>\s*)*You are a worker started by Orca, the multi-agent IDE you are running in\. Get your task from Orca by running `?(?:orca(?:-dev|-ide)?)\s+orchestration\s+brief\s+--dispatch\s+(ctx_[A-Za-z0-9_-]+)`?(?:,\s+then follow it\.?)?(?:[ \t]+[^\r\n]+)?(?:\s*<\/pasted_content>)*\s*$/;
+function getOrcaDispatchBriefPointerDispatchId(prompt) {
+  const match = BRIEF_POINTER_RE.exec(prompt.slice(0, BRIEF_POINTER_SCAN_LIMIT));
+  return match?.[1] ?? null;
+}
+
+// src/shared/orchestration/workers/orca-dispatch-status-prompt.ts
 var ORCA_DISPATCH_STATUS_PREAMBLE_PREFIX = "You are working inside Orca, a multi-agent IDE.";
 var ORCA_DISPATCH_STATUS_TASK_MARKER = "=== TASK ===";
 var ORCA_DISPATCH_PROMPT_LEAD_LINE = "Please carry out this task from my Orca coordinator by following the brief I pasted below.";
@@ -149,9 +213,14 @@ var ATTACHED_FILE_LEAD = /^<file name="([^"]+)/;
 var ATTACHED_FILE_CLOSER = "</file>";
 var PASTED_DATA_LEAD = /^(?:\{\s*"[^"]*"\s*:|\[\s*\{\s*"|\[\s*"[^"]*"\s*,|<\?xml\s|<!doctype\s)/i;
 function isOrcaDispatchPrompt(prompt) {
-  return findOrcaDispatchPreambleStart(prompt) !== -1;
+  return findOrcaDispatchPreambleStart(prompt) !== -1 || getOrcaDispatchBriefPointerDispatchId(prompt) !== null;
 }
 function orchestrationLabelsMatchLiveDispatch(entry) {
+  const liveDispatchId = getOrcaDispatchBriefPointerDispatchId(entry.prompt);
+  if (liveDispatchId) {
+    const orchestrationDispatchId = entry.orchestration?.dispatchId?.trim();
+    return Boolean(orchestrationDispatchId && liveDispatchId === orchestrationDispatchId);
+  }
   if (!isOrcaDispatchPrompt(entry.prompt)) {
     return false;
   }
@@ -223,13 +292,65 @@ function getOrcaDispatchTaskPreview(prompt) {
   return "";
 }
 
+// src/shared/native-chat/input/questions/codex-async-question-input.ts
+var CODEX_ASYNC_QUESTION_TOOL = "request_user_input_async";
+
+// src/shared/native-chat/tools/native-chat-tool-activity.ts
+var COMMAND_TOOL_NAMES = /* @__PURE__ */ new Set([
+  "bash",
+  "shell",
+  "powershell",
+  "terminal",
+  "execute",
+  "run_command",
+  "run_commands",
+  "run_shell_command",
+  "shell_command",
+  "exec_command",
+  "run_terminal_cmd",
+  "run_terminal_command"
+]);
+function isCommandToolName(name) {
+  return COMMAND_TOOL_NAMES.has(name.trim().toLowerCase());
+}
+
+// src/shared/text/regex-escaping.ts
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// src/shared/cli/orca-cli-display-command.ts
+var ORCA_CLI_SHELL_LAUNCHER = '"${ORCA_CLI_COMMAND:-orca}"';
+var RUN_PREFIX = String.raw`(?:^|[;&|(\n])(?:[ \t]*(?:(?:if|then|elif|else|do|while|until|!|\{)(?=[ \t])|[A-Za-z_]\w*=(?:[^\s;&|()'"\\]|\\.|'[^']*'|"(?:\\[\s\S]|[^"\\])*")*(?=[ \t])|timeout[ \t]+[^\s;&|()'"]+(?=[ \t])))*[ \t]*`;
+var LAUNCHER_AT_RUN_POSITION = new RegExp(
+  String.raw`(${RUN_PREFIX})${escapeRegex(ORCA_CLI_SHELL_LAUNCHER)}|'[^']*(?:'|$)|"(?:\\[\s\S]|[^"\\])*(?:"|$)|\\[\s\S]`,
+  "g"
+);
+function plainLauncher(match, runPrefix) {
+  return runPrefix === void 0 ? match : `${runPrefix}orca`;
+}
+function orcaCliDisplayToolInput(toolName, input) {
+  return input.includes(ORCA_CLI_SHELL_LAUNCHER) && isCommandToolName(toolName ?? "") ? input.replace(LAUNCHER_AT_RUN_POSITION, plainLauncher) : input;
+}
+
 // src/shared/agent-status/presentation/agent-tool-preview.ts
+function trimmedString(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
 function agentToolPreviewInput(entry, allowsBareInput) {
-  const toolInput = entry.toolInput?.trim() ?? "";
-  return entry.toolName?.trim() || allowsBareInput ? toolInput : "";
+  const toolName = trimmedString(entry.toolName);
+  const rawInput = trimmedString(entry.toolInput);
+  if (!rawInput || !toolName && !allowsBareInput) {
+    return "";
+  }
+  return orcaCliDisplayToolInput(toolName || void 0, rawInput);
+}
+function agentToolDisplayName(toolName) {
+  const name = trimmedString(toolName);
+  return name === CODEX_ASYNC_QUESTION_TOOL ? "question" : name;
 }
 function formatAgentToolPreviewLine(entry, allowsBareInput) {
-  const toolName = entry.toolName?.trim() ?? "";
+  const toolName = agentToolDisplayName(entry.toolName);
   const toolInput = agentToolPreviewInput(entry, allowsBareInput);
   if (toolName && toolInput) {
     return `${toolName}: ${toolInput}`;
@@ -237,13 +358,21 @@ function formatAgentToolPreviewLine(entry, allowsBareInput) {
   return toolName || toolInput;
 }
 
-// src/shared/native-chat/native-chat-visual-directive.ts
+// src/shared/connector-webhook-id-pattern.ts
+var WEBHOOK_HOOK_ID_PATTERN = /^wh_[A-Za-z0-9]{16}$/;
+
+// src/shared/native-chat/visuals/native-chat-visual-directive.ts
 var NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER = "::orca-visual{";
+var NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER = "::orca-webhook{";
+var DIRECTIVE_MARKERS = [
+  NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER,
+  NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER
+];
 var NATIVE_CHAT_VISUAL_DIRECTIVE_MAX_LINE_LENGTH = 512;
 var NATIVE_CHAT_VISUAL_FILE_MAX_LENGTH = 128;
 var NATIVE_CHAT_VISUAL_TITLE_MAX_LENGTH = 120;
 var NATIVE_CHAT_VISUAL_MAX_BYTES = 512 * 1024;
-var FILE_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*\.html$/;
+var FILE_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*\.html$/u;
 var WINDOWS_DEVICE_BASE_NAME = /^(?:con|prn|aux|nul|com[0-9\u00B9\u00B2\u00B3]|lpt[0-9\u00B9\u00B2\u00B3]|conin\$|conout\$)$/i;
 var ATTRIBUTE_PATTERN = /^([a-z]+)="([^"]*)"/;
 var LINE_SPACE = /^[ \t]*/;
@@ -298,21 +427,23 @@ function parseAttributes(body) {
   }
   return attributes;
 }
-function parseNativeChatVisualDirectiveLine(rawLine) {
+function directiveAttributes(rawLine, marker) {
   const line = stripLineEnding(rawLine);
   if (line.length > NATIVE_CHAT_VISUAL_DIRECTIVE_MAX_LINE_LENGTH || /[\r\n]/.test(line)) {
     return null;
   }
   const indent = leadingSpaceCount(line);
-  if (indent > 3 || !line.startsWith(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER, indent)) {
+  if (indent > 3 || !line.startsWith(marker, indent)) {
     return null;
   }
   const trimmedEnd = line.replace(/[ \t]+$/, "");
   if (!trimmedEnd.endsWith("}")) {
     return null;
   }
-  const body = trimmedEnd.slice(indent + NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER.length, -1);
-  const attributes = parseAttributes(body);
+  return parseAttributes(trimmedEnd.slice(indent + marker.length, -1));
+}
+function parseNativeChatVisualDirectiveLine(rawLine) {
+  const attributes = directiveAttributes(rawLine, NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER);
   const file = attributes?.get("file");
   if (!attributes || file === void 0 || !isNativeChatVisualFileName(file)) {
     return null;
@@ -323,10 +454,29 @@ function parseNativeChatVisualDirectiveLine(rawLine) {
   }
   return { file, title: title.length > 0 ? title : null };
 }
+function parseNativeChatWebhookDirectiveLine(rawLine) {
+  const hookId = directiveAttributes(rawLine, NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER)?.get("hook");
+  return hookId !== void 0 && WEBHOOK_HOOK_ID_PATTERN.test(hookId) ? { hookId } : null;
+}
+function isNativeChatDirectiveLine(line) {
+  if (!line.startsWith("::", leadingSpaceCount(line))) {
+    return false;
+  }
+  return parseNativeChatVisualDirectiveLine(line) !== null || parseNativeChatWebhookDirectiveLine(line) !== null;
+}
 var FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 var FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+function fenceStep(fence, bare) {
+  if (fence) {
+    const closer = FENCE_CLOSE.exec(bare)?.[1];
+    const closes = closer !== void 0 && closer[0] === fence[0] && closer.length >= fence.length;
+    return { fence: closes ? null : fence, code: true };
+  }
+  const opener = FENCE_OPEN.exec(bare)?.[1];
+  return opener ? { fence: opener, code: true } : { fence: null, code: false };
+}
 function withoutNativeChatVisualDirectiveLines(text) {
-  if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
+  if (!DIRECTIVE_MARKERS.some((marker) => text.includes(marker))) {
     return text;
   }
   let fence = null;
@@ -340,21 +490,13 @@ function withoutNativeChatVisualDirectiveLines(text) {
       continue;
     }
     skipBlank = false;
-    if (fence) {
-      const closer = FENCE_CLOSE.exec(bare)?.[1];
-      if (closer && closer[0] === fence[0] && closer.length >= fence.length) {
-        fence = null;
-      }
+    const step = fenceStep(fence, bare);
+    fence = step.fence;
+    if (step.code) {
       kept.push(line);
       continue;
     }
-    const opener = FENCE_OPEN.exec(bare)?.[1];
-    if (opener) {
-      fence = opener;
-      kept.push(line);
-      continue;
-    }
-    if (parseNativeChatVisualDirectiveLine(line)) {
+    if (isNativeChatDirectiveLine(line)) {
       const previous = kept.at(-1);
       skipBlank = previous === void 0 || previous.replace(/\r$/, "").trim().length === 0;
       continue;
@@ -395,7 +537,7 @@ function agentListEntryMatches(entry, query) {
     formatAgentTypeLabel(agent.agentType),
     agent.prompt,
     agent.lastAssistantMessage
-  ].some((field) => field?.toLowerCase().includes(query));
+  ].some((field) => field != null && includesComposedSearchText(field.toLowerCase(), query));
 }
 
 // src/shared/agent-status/presentation/agent-list-status.ts
@@ -413,6 +555,9 @@ var AGENT_LIST_STATUS_RANK = {
   done: 9,
   idle: 10
 };
+function agentListStatusNeedsYou(status) {
+  return status === "waiting" || status === "blocked" || status === "permission";
+}
 
 // src/shared/agent-status/contracts/agent-status-freshness.ts
 var AGENT_STATUS_STALE_AFTER_MS = 30 * 60 * 1e3;
@@ -475,7 +620,7 @@ function resolveDecayedAgentRowState(entry, hasLivePty) {
   return hasLivePty && entry.state !== "done" && entry.restoredUnconfirmed !== true ? "unverifiable" : "idle";
 }
 
-// mobile/src/worktree/agent-row-display.ts
+// mobile/src/worktree/agent-lineage/agent-row-display.ts
 function agentDotState(row, now) {
   const mark = agentVerdictDisplayMark(row);
   if (mark) {
@@ -499,7 +644,7 @@ function agentRowTimeAt(row) {
   return row.stateStartedAt;
 }
 
-// mobile/src/worktree/agent-row-lineage.ts
+// mobile/src/worktree/agent-lineage/agent-row-lineage.ts
 function buildAgentRowLineageTree(rows) {
   const byPaneKey = /* @__PURE__ */ new Map();
   for (const row of rows) {
@@ -564,9 +709,12 @@ function flattenAgentRowLineage(rows) {
 
 // mobile/src/agents/agent-list-rows.ts
 function agentStatusGroup(state) {
+  if (agentListStatusNeedsYou(state)) {
+    return "needs-you";
+  }
   const rank = AGENT_LIST_STATUS_RANK[state];
   if (rank < AGENT_LIST_STATUS_RANK.working) {
-    return "needs-you";
+    return "failed";
   }
   if (rank <= AGENT_LIST_STATUS_RANK.monitoring) {
     return "working";
@@ -584,26 +732,32 @@ function hostAgents(input, hostId) {
   const connected = input.hostStates[hostId] === "connected";
   const liveAgents = connected && !info?.catalogUnavailable ? info?.agents : void 0;
   const live = liveAgents !== void 0;
-  const pending = (paneKey) => input.pendingActivity?.[agentListRowKey(hostId, paneKey)];
+  const rowKey = (server, paneKey) => agentListRowKey(hostId, server ? `${server}:${paneKey}` : paneKey);
+  const pending = (key) => input.pendingActivity?.[key];
   const entries = (liveAgents ?? info?.lastSeenAgents ?? info?.agents ?? []).filter((entry) => {
-    const change = pending(entry.agent.paneKey);
+    const change = pending(rowKey(entry.executionHost?.id, entry.agent.paneKey));
     return entry.agent.activity?.listed !== false && !(change && "cleared" in change);
   });
-  const entryByPaneKey = new Map(entries.map((entry) => [entry.agent.paneKey, entry]));
-  const toRow = (node, depth) => {
-    const entry = entryByPaneKey.get(node.row.paneKey);
+  const entryByKey = new Map(
+    entries.map((entry) => [rowKey(entry.executionHost?.id, entry.agent.paneKey), entry])
+  );
+  const toRow = (node, depth, server) => {
+    const key = rowKey(server, node.row.paneKey);
+    const entry = entryByKey.get(key);
     if (!entry) {
       return null;
     }
     const { agent } = entry;
     const verdict = listedAgentVerdict(agent);
-    const liveVerdict = live ? verdict : void 0;
-    const change = pending(agent.paneKey);
+    const liveVerdict = live && !server ? verdict : void 0;
+    const change = pending(key);
+    const title = verdict?.title.trim() || agentListTitle(agent);
     return {
-      key: agentListRowKey(hostId, agent.paneKey),
+      key,
       hostId,
       entry,
-      title: verdict?.title.trim() || agentListTitle(agent),
+      title,
+      forked: agent.conversationForked === true && title === agent.conversationName?.trim(),
       dotState: !live ? "idle" : verdict ? verdict.status : agentDotState(agent, input.now),
       timeAt: verdict?.sortAt ?? agentRowTimeAt(agent),
       stale: !live,
@@ -612,18 +766,30 @@ function hostAgents(input, hostId) {
       unread: liveVerdict ? change && "unread" in change ? change.unread : liveVerdict.unread : void 0,
       clearable: liveVerdict?.clearable === true,
       depth,
-      workers: node.children.flatMap((child) => descendants(child, depth + 1))
+      workers: node.children.flatMap((child) => descendants(child, depth + 1, server))
     };
   };
-  const descendants = (node, depth) => {
-    const row = toRow(node, depth);
+  const descendants = (node, depth, server) => {
+    const row = toRow(node, depth, server);
     return row ? [{ ...row, workers: [] }, ...row.workers] : [];
   };
-  const lineage = entries.map(({ agent }) => {
-    const verdict = listedAgentVerdict(agent);
-    return verdict ? { ...agent, parentPaneKey: verdict.childOf ?? null } : agent;
+  const byServer = /* @__PURE__ */ new Map();
+  for (const entry of entries) {
+    const server = entry.executionHost?.id;
+    const group = byServer.get(server);
+    if (group) {
+      group.push(entry);
+    } else {
+      byServer.set(server, [entry]);
+    }
+  }
+  const roots = [...byServer].flatMap(([server, hostEntries]) => {
+    const lineage = hostEntries.map(({ agent }) => {
+      const verdict = listedAgentVerdict(agent);
+      return verdict ? { ...agent, parentPaneKey: verdict.childOf ?? null } : agent;
+    });
+    return flattenAgentRowLineage(lineage).filter((node) => node.depth === 0).map((node) => toRow(node, 0, server)).filter((row) => row !== null);
   });
-  const roots = flattenAgentRowLineage(lineage).filter((node) => node.depth === 0).map((node) => toRow(node, 0)).filter((row) => row !== null);
   return { hostId, roots, live, offline: !connected, seenAt: info?.countsProvenAt };
 }
 function everyRow(roots) {
@@ -638,23 +804,16 @@ function rowNeedsYou(row) {
 function selectAgentsNeedingYou(input) {
   return input.hosts.flatMap((host) => everyRow(hostAgents(input, host.id).roots)).filter(rowNeedsYou).map(asTopLevel).sort(byStatusThenRecent);
 }
-function selectActiveAgents(input) {
-  return input.hosts.flatMap((host) => everyRow(hostAgents(input, host.id).roots)).filter((row) => {
-    const group = agentStatusGroup(row.dotState);
-    return !row.stale && (group === "needs-you" || group === "working");
-  }).map(asTopLevel).sort(byStatusThenRecent);
-}
-function summarizeAgentListHosts(input) {
-  return input.hosts.map((host) => {
-    const agents = hostAgents(input, host.id);
-    const rows = everyRow(agents.roots);
-    return {
-      hostId: host.id,
-      agents: rows.length,
-      needsYou: rows.filter(rowNeedsYou).length,
-      offline: agents.offline
-    };
-  });
+var isActiveGroup = (state) => {
+  const group = agentStatusGroup(state);
+  return group === "needs-you" || group === "working";
+};
+function selectActiveAgents(input, reaching = () => false) {
+  return input.hosts.flatMap((host) => everyRow(hostAgents(input, host.id).roots)).filter(
+    (row) => row.stale ? reaching(row.hostId) && isActiveGroup(
+      listedAgentVerdict(row.entry.agent)?.status ?? agentDotState(row.entry.agent, input.now)
+    ) : isActiveGroup(row.dotState)
+  ).map(asTopLevel).sort(byStatusThenRecent);
 }
 
 // mobile/src/agents/agent-list-model.ts
@@ -678,6 +837,7 @@ function byUrgencyThenRecent(a, b) {
 }
 var STATUS_SECTIONS = [
   "needs-you",
+  "failed",
   "working",
   "done"
 ];
@@ -686,10 +846,10 @@ function buildAgentList(input, options) {
   const hosts = input.hosts.filter((host) => options.hostFilter === null || host.id === options.hostFilter).map((host) => hostAgents(input, host.id));
   const anyLive = hosts.some((host) => host.live);
   const nameDesktop = input.hosts.length > 1 && options.hostFilter === null;
-  const query = options.query.trim().toLowerCase();
+  const query = toComposedSearchQuery(options.query.trim());
   const shown = (row) => !view.unreadOnly || row.unread === true || row.unread === void 0 && !listedAgentVerdict(row.entry.agent) || row.workers.some((worker) => worker.unread);
-  const topLevel = (host) => {
-    if (query) {
+  const topLevel = (host, flat = false) => {
+    if (query.lower) {
       return everyRow(host.roots).filter((row) => agentListEntryMatches(row.entry, query)).map(asTopLevel).filter(shown);
     }
     if (!view.showWorkers) {
@@ -697,6 +857,9 @@ function buildAgentList(input, options) {
         const verdict = listedAgentVerdict(row.entry.agent);
         return verdict ? !verdict.foldedChild : row.depth === 0 || rowNeedsYou(row);
       }).map(asTopLevel).filter(shown);
+    }
+    if (flat) {
+      return everyRow(host.roots).map(asTopLevel).filter(shown);
     }
     const surfaced = host.roots.flatMap((root) => root.workers.filter(rowNeedsYou).map(asTopLevel));
     return [...host.roots, ...surfaced].filter(shown);
@@ -711,7 +874,7 @@ function buildAgentList(input, options) {
   if (view.groupBy === "desktop") {
     const sections2 = hosts.flatMap((host) => {
       const rows2 = topLevel(host);
-      if (rows2.length === 0 && (host.live || query)) {
+      if (rows2.length === 0 && (host.live || query.lower)) {
         return [];
       }
       return [
@@ -729,7 +892,7 @@ function buildAgentList(input, options) {
     return { sections: sections2, anyLive };
   }
   if (view.groupBy === "status") {
-    const live = hosts.filter((host) => host.live).flatMap(topLevel);
+    const live = hosts.filter((host) => host.live).flatMap((host) => topLevel(host, true));
     const sections2 = STATUS_SECTIONS.map(
       (kind2) => section(
         { key: kind2, rows: live.filter((row) => agentStatusGroup(row.dotState) === kind2) },
@@ -768,11 +931,13 @@ function buildAgentList(input, options) {
     }
     return { sections: sections2, anyLive };
   }
-  const rows = hosts.flatMap(topLevel);
+  const rows = hosts.flatMap((host) => topLevel(host));
   const drafts = view.groupBy === "workspace" ? groupRows(rows, (row) => ({
+    // The desktop, the host the agent runs on and the workspace's own identity: a relayed
+    // host's workspace can share the desktop's worktree id, and the host keeps them apart.
     key: JSON.stringify([
       row.hostId,
-      row.entry.executionHostId ?? "local",
+      row.entry.executionHost?.id ?? row.entry.executionHostId ?? "local",
       row.entry.workspaceIdentityKey ?? row.entry.worktreeId
     ]),
     title: row.entry.workspaceName,
@@ -780,7 +945,7 @@ function buildAgentList(input, options) {
   })) : view.groupBy === "project" ? groupRows(rows, (row) => ({
     key: JSON.stringify([
       row.hostId,
-      row.entry.executionHostId ?? "local",
+      row.entry.executionHost?.id ?? row.entry.executionHostId ?? "local",
       row.entry.repoId ?? row.entry.repo
     ]),
     title: row.entry.repo,
@@ -803,4 +968,18 @@ function agentListRowsIn(sections) {
     }
   }
   return [...rows.values()];
+}
+
+// orca-agent-list-entry.ts
+function summarizeAgentListHosts(input) {
+  return input.hosts.map((host) => {
+    const agents = hostAgents(input, host.id);
+    const rows = everyRow(agents.roots);
+    return {
+      hostId: host.id,
+      agents: rows.length,
+      needsYou: rows.filter(rowNeedsYou).length,
+      offline: agents.offline
+    };
+  });
 }

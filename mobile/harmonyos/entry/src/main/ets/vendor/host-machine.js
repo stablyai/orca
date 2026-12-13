@@ -24,7 +24,7 @@ __export(orca_host_machine_entry_exports, {
 });
 module.exports = __toCommonJS(orca_host_machine_entry_exports);
 
-// src/shared/host-platform-label.ts
+// src/shared/execution-host/host-platform-label.ts
 var PLATFORM_LABELS = {
   aix: "AIX",
   android: "Android",
@@ -38,11 +38,12 @@ var PLATFORM_LABELS = {
   sunos: "Solaris",
   win32: "Windows"
 };
+var LABELS_BY_NAME = new Map(Object.entries(PLATFORM_LABELS));
 function hostPlatformDisplayName(platform) {
-  return platform ? PLATFORM_LABELS[platform] : null;
+  return platform ? LABELS_BY_NAME.get(platform) ?? null : null;
 }
 
-// src/shared/host-machine-line.ts
+// src/shared/execution-host/host-machine-line.ts
 var KIND_LABELS = {
   laptop: "Laptop",
   desktop: "Desktop",
@@ -53,7 +54,7 @@ function formatHostMachineLine(machine, platform) {
   return [machineLabel, hostPlatformDisplayName(platform)].filter(Boolean).join(" \xB7 ") || null;
 }
 
-// src/shared/zod-salvage.ts
+// src/shared/validation/zod-salvage.ts
 function hostUnionArms(coverage) {
   return Object.keys(coverage);
 }
