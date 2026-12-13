@@ -15,7 +15,10 @@ export function getAgentCliUpdateCheckDescription(t: Translate = translate): str
 
 export function getAgentCliUpdateCheckSearchKeywords(): string[] {
   return searchKeywords([
-    'Check for agent CLI updates',
+    {
+      key: 'settings.agents.cliUpdateCheck.keywordCheckForUpdates',
+      fallback: 'Check for agent CLI updates'
+    },
     { key: 'agentCliUpdate.remind', fallback: 'Update reminder' },
     { key: 'agentCliUpdate.auto', fallback: 'Auto-update' },
     { key: 'settings.agents.cliUpdateCheck.keywordCli', fallback: 'cli' },

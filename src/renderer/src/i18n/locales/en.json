@@ -1543,7 +1543,8 @@
         "keywordUpdate": "update",
         "keywordUpdates": "updates",
         "keywordCheck": "check",
-        "keywordVersion": "version"
+        "keywordVersion": "version",
+        "keywordCheckForUpdates": "Check for agent CLI updates"
       },
       "environmentName": "Environment variable name",
       "environmentValue": "Value for {{name}}",
