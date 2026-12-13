@@ -5125,7 +5125,6 @@
       "openChangedFile": "변경된 파일 {{path}} 열기",
       "openCommittedChange": "{{path}}의 커밋된 변경 사항 열기",
       "renamedFrom": "이전 경로: {{path}}",
-      "stageFile": "{{path}} 스테이지",
       "unresolvedConflict": "해결되지 않은 충돌",
       "unstageFile": "{{path}} 언스테이지",
       "discard": "버리기",

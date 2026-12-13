@@ -5120,7 +5120,6 @@
       "openCommittedChange": "{{path}} のコミット済みの変更を開く",
       "discard": "破棄",
       "renamedFrom": "変更前: {{path}}",
-      "stageFile": "{{path}} をステージ",
       "discardFile": "{{path}} を破棄",
       "unresolvedConflict": "未解決の競合",
       "unstageFile": "{{path}} のステージを解除"

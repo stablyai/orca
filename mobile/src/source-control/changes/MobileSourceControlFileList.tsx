@@ -22,7 +22,7 @@ import { LeavingFileRow, MovingFileRow, useFileRowMoves, type FileRowMove } from
 
 type FileEntry = MobileGitStatusEntryView | MobileBranchEntryView
 function isWorkingTreeEntry(entry: FileEntry): entry is MobileGitStatusEntryView {
-  return typeof entry.stageActionId === 'string'
+  return typeof entry.unstageActionId === 'string'
 }
 
 type FileSection = {
@@ -98,13 +98,23 @@ export function MobileSourceControlFileList({
   const stageAllOnStaged =
     cappedWithoutUnstaged && state.sections.some((section) => section.id === 'staged')
   const stageAllOnConflicts = cappedWithoutUnstaged && !stageAllOnStaged
-  const stageAllAction = stageAllInBar
-    ? null
-    : sectionAction(
-        t('sourceControl.fileList.stageAll', 'Stage all'),
-        () => void state.stageAll(),
-        canStageAll
-      )
+  const stageAllAction = stageAllInBar ? null : (
+    <Pressable
+      onPress={() => void state.stageAll()}
+      disabled={busy || !canStageAll}
+      hitSlop={8}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.stageAllPill,
+        (busy || !canStageAll) && styles.iconButtonDisabled,
+        pressed && styles.sectionActionPressed
+      ]}
+    >
+      <Text style={styles.stageAllPillLabel}>
+        {t('sourceControl.fileList.stageAll', 'Stage all')}
+      </Text>
+    </Pressable>
+  )
   const sections: FileSection[] = state.sections.map((section) => {
     const title =
       merging && section.id === 'staged'
@@ -116,9 +126,9 @@ export function MobileSourceControlFileList({
       trailing:
         (section.id === 'unstaged' || (section.id === 'conflicts' && stageAllOnConflicts)) &&
         stageAllAction ? (
-          <View style={styles.sectionActions}>{stageAllAction}</View>
+          <View style={styles.sectionPillActions}>{stageAllAction}</View>
         ) : section.id === 'staged' ? (
-          <View style={styles.sectionActions}>
+          <View style={merging ? styles.sectionPillActions : styles.sectionActions}>
             {stageAllOnStaged ? stageAllAction : null}
             {merging
               ? null

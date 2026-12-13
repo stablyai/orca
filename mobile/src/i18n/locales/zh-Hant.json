@@ -5120,7 +5120,6 @@
       "openCommittedChange": "開啟 {{path}} 的已提交變更",
       "discard": "放棄",
       "renamedFrom": "原為 {{path}}",
-      "stageFile": "暫存 {{path}}",
       "discardFile": "放棄 {{path}}",
       "unresolvedConflict": "未解決的衝突",
       "unstageFile": "取消暫存 {{path}}"

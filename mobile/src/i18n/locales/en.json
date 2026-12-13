@@ -5297,7 +5297,6 @@
       "openChangedFile": "Open changed file {{path}}",
       "renamedFrom": "from {{path}}",
       "unstageFile": "Unstage {{path}}",
-      "stageFile": "Stage {{path}}",
       "discardFile": "Discard {{path}}",
       "loadingCommitted": "Loading committed changes...",
       "committedUnavailable": "Committed changes unavailable.",

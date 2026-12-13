@@ -40,6 +40,9 @@ const darkColors = {
   choiceSelectedFill: 'rgba(134, 239, 172, 0.08)',
   // A small filled pill on a card (a queued row's Steer): light needs more than bgRaised to read on white.
   cardPillFill: '#262626',
+  // Frosted translucent capsule fill and specular hairline border (e.g. Stage all pill, tonal icon pills).
+  glassPillFill: 'rgba(255, 255, 255, 0.10)',
+  glassPillBorder: 'rgba(255, 255, 255, 0.14)',
   // A text field's edge, 3:1 on the screen, a sheet and a sheet group (WCAG 1.4.11): desktop's dark --ring.
   inputBorder: '#737373',
   skillToken: '#8ab4f8',
@@ -155,6 +158,8 @@ const lightColors: MobilePalette = {
   choiceBorder: 'rgba(0, 0, 0, 0.44)',
   choiceSelectedFill: 'rgba(20, 118, 56, 0.06)',
   cardPillFill: 'rgba(120, 120, 128, 0.16)',
+  glassPillFill: 'rgba(0, 0, 0, 0.06)',
+  glassPillBorder: 'rgba(0, 0, 0, 0.09)',
   // Desktop's light --ring (#a1a1a1) is under 3:1 on white, so both schemes share the dark one.
   inputBorder: '#737373',
   skillToken: '#1d4ed8',

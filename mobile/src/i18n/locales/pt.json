@@ -5264,7 +5264,6 @@
       "openChangedFile": "Abrir arquivo alterado {{path}}",
       "openCommittedChange": "Abrir alteração commitada em {{path}}",
       "renamedFrom": "de {{path}}",
-      "stageFile": "Adicionar {{path}} ao stage",
       "unresolvedConflict": "Conflito não resolvido",
       "unstageFile": "Remover {{path}} do stage",
       "discard": "Descartar",

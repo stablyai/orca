@@ -3,10 +3,6 @@ import { feedback, layout, radii, spacing, type, typography } from '../../theme/
 import { themedStyleSheet } from '../../theme/themed-styles'
 import { COMPOSER_CONTROL_SIZE } from '../../components/composer-input/composer-input-styles'
 
-const FILE_ROW_SLOT = 24
-/** Where a file row's name starts inside the row: the slot, then 12 pt. */
-export const FILE_ROW_TEXT_INSET = FILE_ROW_SLOT + spacing.md
-
 export const listStylesSheet = themedStyleSheet((colors) => ({
   listContent: {
     paddingHorizontal: layout.screenInset
@@ -17,7 +13,8 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
   },
   sectionAction: {
     ...type.buttonCompact,
-    color: colors.textPrimary
+    fontWeight: '500',
+    color: colors.textMuted
   },
   // A real 44 pt target (pages ignore hitSlop) that overhangs the header's padding instead of growing it.
   sectionActionTarget: {
@@ -26,10 +23,32 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.sm,
     marginVertical: -(44 - type.buttonCompact.lineHeight) / 2
   },
+  // Frosted liquid-glass capsule hugging its label; hitSlop provides the 44 pt touch target.
+  stageAllPill: {
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.glassPillFill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.glassPillBorder,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  stageAllPillLabel: {
+    ...type.buttonCompact,
+    color: colors.textPrimary
+  },
   // The targets' own padding spaces them; the last one's text stays on the header's edge.
   sectionActions: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
     marginRight: -spacing.sm
+  },
+  // Capsule right border aligns flush with the 16 pt right rail (no negative overhang).
+  sectionPillActions: {
+    flexDirection: 'row',
+    alignItems: 'center'
   },
   sectionActionPressed: {
     opacity: feedback.pressedOpacity
@@ -53,31 +72,21 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
     fontSize: typography.metaSize,
     lineHeight: 18
   },
-  // ListRow's measures (48 pt, 60 with a folder line). Opaque so a left swipe uncovers Discard only as the row slides.
-  // 2 pt either side of the 44 pt stage button keeps one-line rows at 48.
+  // Opaque so a left swipe uncovers Discard only as the row slides.
   fileRow: {
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingVertical: 2,
+    paddingVertical: spacing.sm,
     backgroundColor: colors.bgBase
   },
   // On a grouped page (commit detail) the row takes the page's colour.
   fileRowOnPage: {
     backgroundColor: 'transparent'
   },
-  // Under the text column, as ListRow draws it.
-  fileRowSeparator: {
-    position: 'absolute',
-    left: FILE_ROW_TEXT_INSET,
-    right: 0,
-    bottom: 0,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.separator
-  },
   fileRowTwoLine: {
-    minHeight: 60
+    minHeight: 56
   },
   // A translucent wash over the opaque row: bgPanel is all but the page's own colour in light mode.
   fileRowPressed: {
@@ -91,16 +100,11 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
   fileRowUnavailable: {
     opacity: 0.72
   },
-  // ListRow's 24 pt leading slot; with the row's gap the name starts 12 pt after it.
-  statusBadge: {
-    width: FILE_ROW_SLOT,
-    marginRight: spacing.xs,
-    alignItems: 'center'
-  },
-  statusBadgeText: {
-    fontFamily: type.codeDense.fontFamily,
-    fontSize: type.codeDense.fontSize,
-    fontWeight: '700'
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: radii.pill,
+    marginRight: spacing.xs
   },
   fileTextBlock: {
     flex: 1,
@@ -119,9 +123,10 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
     color: colors.textSecondary
   },
   iconButton: {
-    width: 44,
-    height: 44,
-    borderRadius: radii.control,
+    width: 24,
+    height: 24,
+    borderRadius: radii.pill,
+    backgroundColor: colors.glassPillFill,
     alignItems: 'center',
     justifyContent: 'center'
   },
