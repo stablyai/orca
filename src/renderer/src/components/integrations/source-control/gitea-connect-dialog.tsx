@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { LoaderCircle, Lock } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
@@ -31,7 +31,7 @@ export function GiteaConnectDialog({
   onConnected
 }: GiteaConnectDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const giteaConnect = useAppStore((s) => s.giteaConnect)
+  const giteaConnect = appStoreActions.giteaConnect
   const mountedRef = useMountedRef()
   const baseUrlId = useId()
   const tokenId = useId()
