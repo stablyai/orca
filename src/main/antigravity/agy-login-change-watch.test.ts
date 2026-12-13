@@ -553,3 +553,35 @@ it('does not bump directLoginRevision for external writes while an Orca saved ac
     follow.release()
   }
 })
+
+it("counts agy's unified login as a stored file login and follows its rewrites", async () => {
+  const dir = join(tempHome, '.gemini', 'antigravity-cli')
+  const unifiedPath = join(dir, 'antigravity-oauth-token-unified')
+  await writePrivateToken(unifiedPath, 'opaque-unified-login-1')
+  await writeFile(join(dir, 'antigravity-oauth-token-unified-session'), '')
+  const [fileStore] = agyLoginStores(tempHome)
+  const opaque = await readAgyLoginStoreSnapshot(fileStore!)
+  expect(opaque.contents).not.toBe('none')
+  expect(opaque.readable).toBe(false)
+
+  await writePrivateToken(
+    unifiedPath,
+    tokenPayload({ accessToken: 'tok-1', refreshToken: 'ref-u', subject: 'acct-u' })
+  )
+  const attributed = await readAgyLoginStoreSnapshot(fileStore!)
+  expect(attributed.readable).toBe(true)
+  expect(attributed.grantId).not.toBeNull()
+
+  const revisions: number[] = []
+  const follow = followAgyLoginChanges((rev) => revisions.push(rev))
+  try {
+    await follow.ready
+    await writePrivateToken(
+      unifiedPath,
+      tokenPayload({ accessToken: 'tok-2', refreshToken: 'ref-u2', subject: 'acct-u' })
+    )
+    await vi.waitFor(() => expect(revisions.length).toBeGreaterThanOrEqual(1), { timeout: 3_000 })
+  } finally {
+    follow.release()
+  }
+})

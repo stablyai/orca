@@ -19,10 +19,20 @@ import {
   publishStrandedAgyLogin,
   unmarkAgyLoginAbsent
 } from './agy-stranded-login'
-import { AGY_UNIFIED_SESSION_FLAG, syncAgyUnifiedSessionFlag } from './agy-unified-session'
+import {
+  AGY_UNIFIED_SESSION_FLAG,
+  isAgyMacKeychainHost,
+  syncAgyUnifiedSessionFlag
+} from './agy-unified-session'
+import {
+  AGY_UNIFIED_LOGIN_FILE,
+  agyOwnLoginMarkerRule,
+  syncAgyUnifiedLogin
+} from './agy-unified-login'
 
 const TOKEN_FILE = 'antigravity-oauth-token'
-const TEMP = new RegExp(`^${TOKEN_FILE}\\..+\\.tmp$`)
+// Staging temps of the legacy login and of the unified login files.
+const TEMP = new RegExp(`^${TOKEN_FILE}(?:-unified(?:-session)?)?\\..+\\.tmp$`)
 
 /** agy's login when it is whole: a file mid-rewrite (agy truncates, then writes) reads as empty or
  *  cut short, and must not replace a good copy. */
@@ -48,7 +58,7 @@ async function sweepTemps(folder: string): Promise<void> {
   )
 }
 
-/** Removes any agy login file and its staging temps from an app-data folder, once a login agy
+/** Removes any agy login files and their staging temps from an app-data folder, once a login agy
  *  stranded there is published to `userHome`. */
 export async function removeAgyLoginFromAppDataDir(
   folder: string,
@@ -57,6 +67,7 @@ export async function removeAgyLoginFromAppDataDir(
   await publishStrandedAgyLogin([folder], userHome)
   await Promise.all([
     rm(join(folder, TOKEN_FILE), { force: true, maxRetries: 3 }),
+    rm(join(folder, AGY_UNIFIED_LOGIN_FILE), { force: true, maxRetries: 3 }),
     rm(join(folder, AGY_UNIFIED_SESSION_FLAG), { recursive: true, force: true, maxRetries: 3 }),
     sweepTemps(folder)
   ])
@@ -71,25 +82,60 @@ export function copyAgyLoginIntoOrcaHome(
   chatHome: string,
   userHome: string,
   google: boolean,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  options?: AgyLoginCopyOptions
 ): Promise<boolean | 'pending'> {
-  return copyAgyLoginIntoAppDataDir(join(chatHome, ANTIGRAVITY_ACP_HOME), userHome, google, env)
+  return copyAgyLoginIntoAppDataDir(
+    join(chatHome, ANTIGRAVITY_ACP_HOME),
+    userHome,
+    google,
+    env,
+    options
+  )
 }
 
-/** Keeps an app-data folder holding a private copy of agy's own login file for a Google method,
- *  and agy's unified session flag where that login is in the macOS keychain. */
+export type AgyLoginCopyOptions = {
+  /** Whether this launch restored a selected saved account as agy's legacy login, whose login then
+   *  wins over a unified session's flag; unset reads the host's selection. */
+  savedAccount?: boolean
+}
+
+/** The copy options a launch's own saved-account restore implies: none when it ran none; a foreign
+ *  launch, or one with no saved account selected (an empty `target`), restored none. */
+export function agyLoginCopyOptionsFor(
+  login: { key: string; target: string } | { foreign: true } | undefined
+): AgyLoginCopyOptions {
+  return login === undefined ? {} : { savedAccount: !('foreign' in login) && login.target !== '' }
+}
+
+/** Keeps an app-data folder holding a private copy of agy's own login files for a Google method:
+ *  the legacy token and, where agy keeps one, its unified token, plus the unified session flag:
+ *  beside the unified token on a file-store host, or where that login is in the macOS keychain. */
 export async function copyAgyLoginIntoAppDataDir(
   folder: string,
   userHome: string,
   google: boolean,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  options?: AgyLoginCopyOptions
 ): Promise<boolean | 'pending'> {
-  const copied = await copyAgyLoginFile(folder, userHome, google)
+  const legacy = await copyLegacyAgyLogin(folder, userHome, google)
+  // On a macOS keychain host the flag stands for the keychain's login and is synced below instead.
+  const marker = (await isAgyMacKeychainHost(userHome, env))
+    ? 'skip'
+    : await agyOwnLoginMarkerRule(userHome, options?.savedAccount)
+  const unified =
+    legacy === 'pending' ||
+    (await syncAgyUnifiedLogin(
+      folder,
+      join(userHome, '.gemini', 'antigravity-cli'),
+      google,
+      marker
+    ))
   await syncAgyUnifiedSessionFlag(folder, userHome, google, env)
-  return copied
+  return legacy === 'pending' ? legacy : legacy && unified
 }
 
-async function copyAgyLoginFile(
+async function copyLegacyAgyLogin(
   folder: string,
   userHome: string,
   google: boolean

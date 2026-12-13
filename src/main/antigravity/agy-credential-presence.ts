@@ -21,6 +21,7 @@ import { hasAntigravityWindowsCredential } from './native-windows-credentials'
 import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { AGY_UNIFIED_KEYCHAIN_TARGET, AGY_UNIFIED_SESSION_FLAG } from './agy-unified-session'
+import { AGY_UNIFIED_LOGIN_FILE } from './agy-unified-login'
 
 /** `locked`: the keyring can't be read without unlocking it, or Orca can't tell, so asking agy
  *  could prompt. `keyring-tool-missing`: Linux Secret Service is unlocked, `secret-tool` is absent,
@@ -90,9 +91,13 @@ async function readPresence(
   if (trustKeyringFallbackMarker && keyringFallback) {
     return 'present'
   }
-  const tokenPath = join(homePath, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
+  const tokenDir = join(homePath, '.gemini', 'antigravity-cli')
+  const tokenPath = join(tokenDir, 'antigravity-oauth-token')
+  // Newer agy may keep its file login only as the unified token.
+  const unifiedPath = join(tokenDir, AGY_UNIFIED_LOGIN_FILE)
+  const hasTokenFile = async () => (await exists(tokenPath)) || (await exists(unifiedPath))
   const tokenFile = async (): Promise<AgyCredentialPresence> => {
-    if (await exists(tokenPath)) {
+    if (await hasTokenFile()) {
       return 'present'
     }
     if (process.platform === 'win32') {
@@ -107,7 +112,7 @@ async function readPresence(
     } else if (settlement !== 'settled') {
       return 'locked'
     }
-    if (await exists(tokenPath)) {
+    if (await hasTokenFile()) {
       return 'present'
     }
     return (await hasCrossProcessAntigravityCredentialSwitch(tokenPath, signal))

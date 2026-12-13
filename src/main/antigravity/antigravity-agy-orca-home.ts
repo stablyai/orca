@@ -24,7 +24,7 @@ import {
 } from '../../shared/agent-session/failures/agent-session-failure'
 import { hasAntigravityChatApiKey } from './antigravity-chat-api-key-store'
 import { envHasGeminiApiKey } from './antigravity-chat-credential'
-import { copyAgyLoginIntoOrcaHome } from './agy-login-copy'
+import { agyLoginCopyOptionsFor, copyAgyLoginIntoOrcaHome } from './agy-login-copy'
 import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import {
   agyUserConfigPath,
@@ -215,7 +215,9 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
         home,
         user,
         isGoogle(auth.method),
-        resolveProviderChildEnv({ env, envToDelete }, process.env)
+        resolveProviderChildEnv({ env, envToDelete }, process.env),
+        // A selected saved account this launch restored as agy's legacy login wins in the copy.
+        agyLoginCopyOptionsFor(login)
       )
       if (copied === 'pending') {
         const error = new Error('Antigravity is switching accounts; try again in a moment.')

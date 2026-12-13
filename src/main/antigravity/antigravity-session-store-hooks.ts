@@ -1,5 +1,6 @@
 // Connects Antigravity ACP launch and fork/copy hooks to per-chat `--app-data-dir` session slots.
 
+import { agyLoginCopyOptionsFor } from './agy-login-copy'
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
@@ -204,12 +205,15 @@ export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
     env,
     antigravityChatAuth,
     resumeNativeId,
-    assertCurrent
+    assertCurrent,
+    preparedAccount
   }) => {
     const ctx = resolveAgyStoreContext(accountHome, env, antigravityChatAuth)
     const { appDataArg } = resolveAntigravitySessionSlot(dataDirectory, sessionId, ctx.geminiDir)
     const { commitMigration, discardMigration } = await prepareAntigravitySessionStore({
       ...ctx,
+      // The slot and the chat's Orca home both follow this launch's own saved-account restore.
+      ...agyLoginCopyOptionsFor(preparedAccount),
       dataDirectory,
       sessionId,
       resumeNativeId,

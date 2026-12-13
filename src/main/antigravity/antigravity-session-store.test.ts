@@ -446,6 +446,34 @@ describe('antigravity per-chat session store', () => {
     expect(await readFile(join(canonical, 'conversations', `${convB}.db`), 'utf8')).toBe('canon-b')
   })
 
+  it("follows the launch's own saved-account restore in the chat slot's unified flag", async () => {
+    const { dataDir, userHome } = await makeRoot('orca-agy-unified-slot-')
+    const agyDir = join(userHome, '.gemini', 'antigravity-cli')
+    await mkdir(agyDir, { recursive: true })
+    // Saved account B restored as the legacy token beside an `agy login` session.
+    await writeFile(join(agyDir, 'antigravity-oauth-token'), '{"token":"b"}', { mode: 0o600 })
+    await writeFile(join(agyDir, 'antigravity-oauth-token-unified'), 'unified', { mode: 0o600 })
+    await writeFile(join(agyDir, 'antigravity-oauth-token-unified-session'), '')
+    const env = { HOME: userHome, USERPROFILE: userHome, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
+    const flagIn = async (sessionId: string, target: string) => {
+      await ANTIGRAVITY_LAUNCH_SPEC.prepareSessionStore!({
+        sessionId,
+        dataDirectory: dataDir,
+        env,
+        preparedAccount: { key: target, target },
+        assertCurrent: () => undefined
+      })
+      const slot = antigravitySessionSlotDir(dataDir, sessionId)
+      expect(await readFile(join(slot, 'antigravity-oauth-token-unified'), 'utf8')).toBe('unified')
+      return lstat(join(slot, 'antigravity-oauth-token-unified-session')).then(
+        () => true,
+        () => false
+      )
+    }
+    expect(await flagIn('chat-saved', 'acct-b')).toBe(false)
+    expect(await flagIn('chat-unsaved', '')).toBe(true)
+  })
+
   it('wires unpooled ANTIGRAVITY_LAUNCH_SPEC slots, last-flag brain dir, and isolated fork/CLI copy', async () => {
     const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-fork-')
     expect('sharedServer' in ANTIGRAVITY_LAUNCH_SPEC).toBe(false)

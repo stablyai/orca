@@ -322,6 +322,8 @@ export type AcpLaunchSpec = {
   prepareSessionStore?(input: {
     sessionId: string
     dataDirectory: string
+    /** Where the launch's own account preparation left the login, when it prepared one. */
+    preparedAccount?: AcpPreparedAccount
     accountHome?: AgentSessionAccountHome
     env: Readonly<Record<string, string>>
     antigravityChatAuth?: AntigravityChatAuthConfig
