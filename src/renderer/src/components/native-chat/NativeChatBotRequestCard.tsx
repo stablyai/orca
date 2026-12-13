@@ -89,6 +89,16 @@ function KnownBotRequestCard({
   const dot = tracked ? view.trackedDot : null
   // The row voices a running or failed mark itself, not a wait for permission or done.
   const state = dot === 'permission' || dot === 'done' ? trackedRequestState(dot, bot.name) : null
+  const details = view.sent ? (
+    view.answer ? (
+      <p className="whitespace-pre-wrap">{view.answer}</p>
+    ) : null
+  ) : (
+    <>
+      <p>{view.line}</p>
+      {card.subject ? <p className="text-chat-foreground-faint">{card.subject}</p> : null}
+    </>
+  )
   return (
     <NativeChatEventRow
       icon={tracked ? <BotAvatar bot={bot} className="size-3.5 rounded-[4px]" /> : REQUEST_ICON}
@@ -96,18 +106,7 @@ function KnownBotRequestCard({
       label={[`${view.heading} ${bot.name}`, subject, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
-      details={
-        view.sent ? (
-          view.answer ? (
-            <p className="whitespace-pre-wrap">{view.answer}</p>
-          ) : null
-        ) : (
-          <>
-            <p>{view.line}</p>
-            {card.subject ? <p className="text-chat-foreground-faint">{card.subject}</p> : null}
-          </>
-        )
-      }
+      details={details}
     >
       {tracked ? null : <span className="shrink-0">{view.heading}</span>}
       {view.sent ? (
@@ -128,6 +127,8 @@ function KnownBotRequestCard({
         </span>
       )}
       <NativeChatRequestSubject subject={subject} />
+      {/* With nothing to open, no button carries the label, so the row says it in its own text. */}
+      {state && !details ? <span className="sr-only">{`, ${state}`}</span> : null}
     </NativeChatEventRow>
   )
 }

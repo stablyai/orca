@@ -1,6 +1,6 @@
 // Orca's reading of a sent bot request (its outcome, answer and the chat it went to), shared by the
 // request's own row and its turn's handoff tracker so both draw the same state from one read.
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { callBotRpc, type BotOnHost } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import {
@@ -83,8 +83,12 @@ export function useBotRequestReading(
   )
   useEffect(() => (key ? hold(key) : undefined), [key])
   const settled = current.outcome !== null
+  // Each reader reads once as it mounts, as another may hold a reading from before a late answer.
+  const mounting = useRef(true)
   useEffect(() => {
-    if (!messageId || !botRequestCardRereads(settled, sentAt, Date.now())) {
+    const fresh = mounting.current
+    mounting.current = false
+    if (!messageId || !(fresh || botRequestCardRereads(settled, sentAt, Date.now()))) {
       return
     }
     read(hostId, messageId)
