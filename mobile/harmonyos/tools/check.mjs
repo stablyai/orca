@@ -23,6 +23,7 @@ for (const name of sourceFiles(root)) {
 }
 for (const command of [
   ['tools/prepare-vendor.mjs', '--check'],
+  ['tools/verify/model-bundles.cjs'],
   ['--disable-warning=ExperimentalWarning', 'tools/verify/review-regressions.cjs'],
   ['--disable-warning=ExperimentalWarning', 'tools/verify/crypto-mirror.mjs'],
   ['--disable-warning=ExperimentalWarning', 'tools/verify/launch-routes.cjs'],

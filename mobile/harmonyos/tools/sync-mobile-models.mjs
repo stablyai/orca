@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
+import { assertHeldUnchanged, replaceTogether } from './model-bundles.mjs'
 
 const project = resolve(import.meta.dirname, '..')
-const upstream = resolve(process.argv[2] ?? join(project, '../..'))
+// esbuild resolves the checkout to its real path, and would name the entry it builds from stdin
+// outside a checkout reached through a symlink.
+const upstream = realpathSync(resolve(process.argv[2] ?? join(project, '../..')))
 const { build, version } = createRequire(join(upstream, 'package.json'))('esbuild')
 const revision = execFileSync(
   'git',
@@ -142,8 +145,8 @@ if (selectedModel && !models.some((model) => model.file === selectedModel)) {
   throw new Error(`Unknown native model: ${selectedModel}`)
 }
 
-// Every selected model is built and validated before any bundle is replaced, so a refused one
-// leaves the vendor set and its manifest exactly as they were.
+// Every selected model is built and validated before any bundle is replaced, and the bundles go
+// with their manifest or not at all: the vendor check refuses a bundle it does not describe.
 const built = []
 
 for (const model of models) {
@@ -232,12 +235,13 @@ for (const model of models) {
       (path) => path !== source && path !== `orca:${runtime}` && path !== `orca:${translation}`
     )
     .sort()
-  if (!inputFiles.every((path) => /^(mobile\/src|src\/shared)\//.test(path))) {
+  const foreign = inputFiles.filter((path) => !/^(mobile\/src|src\/shared)\//.test(path))
+  if (foreign.length > 0) {
     throw new Error(
-      `The native ${model.file} model may bundle only first-party mobile and shared code.`
+      `The native ${model.file} model may bundle only first-party mobile and shared code:\n${foreign.join('\n')}`
     )
   }
-  execFileSync('git', ['diff', '--quiet', revision, '--', ...inputFiles], { cwd: upstream })
+  assertHeldUnchanged(upstream, revision, inputFiles)
   const bytes = result.outputFiles[0].contents
   built.push({
     output,
@@ -246,9 +250,11 @@ for (const model of models) {
     provenance: { [model.provenance]: { revision, esbuild: version, sources: inputFiles } }
   })
 }
-for (const { output, bytes, sha256, provenance } of built) {
-  writeFileSync(join(project, output), bytes)
+for (const { output, sha256, provenance } of built) {
   manifest.sha256[output] = sha256
   Object.assign(manifest, provenance)
 }
-writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+replaceTogether(project, [
+  ...built.map(({ output, bytes }) => ({ target: join(project, output), contents: bytes })),
+  { target: manifestPath, contents: `${JSON.stringify(manifest, null, 2)}\n` }
+])
