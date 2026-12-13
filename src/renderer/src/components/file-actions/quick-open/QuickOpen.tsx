@@ -38,6 +38,7 @@ import {
   workspaceSymbolItemValue
 } from './QuickOpenWorkspaceSymbolsList'
 import type { WorkspaceSymbolHit } from '@/lib/editor/navigation/workspace-symbol-resolver'
+import { appStoreActions } from '@/store/actions'
 
 const QUICK_OPEN_CLOSE_LINGER_MS = 300
 
@@ -70,7 +71,7 @@ export default function QuickOpen(): React.JSX.Element | null {
 
 function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element {
   const t = useTranslate()
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const modalData = useAppStore((s) => s.modalData)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const activeWorktree = useActiveWorktree()
@@ -254,6 +255,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       <CommandInput
         ref={inputRef}
         placeholder={t('quickOpen.goToFileOrSymbolPlaceholder', 'Go to file (or #symbol)...')}
+        aria-label={t('auto.components.QuickOpen.ec31e058f7', 'Go to file')}
         value={query}
         onValueChange={(value) => {
           invalidate()
@@ -265,12 +267,12 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       />
       <CommandList className="p-2">
         {!isSymbolMode && recentError ? (
-          <div role="status" className="px-3 py-2 text-xs text-muted-foreground">
+          <div role="status" className="wrap-anywhere px-3 py-2 text-xs text-muted-foreground">
             {recentError}
           </div>
         ) : null}
         {openError ? (
-          <div role="alert" className="px-3 py-2 text-xs text-destructive">
+          <div role="alert" className="wrap-anywhere px-3 py-2 text-xs text-destructive">
             {openError}
           </div>
         ) : null}

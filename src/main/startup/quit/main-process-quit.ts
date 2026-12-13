@@ -19,6 +19,7 @@ import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
 import { mainProcessState as state } from '../main-process-state'
 import { isDevParentShutdownRequested } from '../configure-process'
 import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
+import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
 import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { stopQuitService } from './quit-service-stop'
 
@@ -37,6 +38,9 @@ function installBeforeQuitHandler(): void {
       })
     }
     state.isQuitting = true
+    appWindowList.freezeAndFlushForQuit()
+    state.core.runtime?.windowOwnership?.freezeForQuit()
+    state.store?.markQuitPending?.()
     fenceDesktopCore(state.core)
   })
 }
