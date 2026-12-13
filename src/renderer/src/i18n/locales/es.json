@@ -1333,8 +1333,6 @@
         "showMore": "Mostrar {{count}} más",
         "notLoaded": "Ningún agente la carga"
       },
-      "askNewHomeChat": "Preguntar antes de iniciar un nuevo chat principal",
-      "askNewHomeChatDescription": "Pide confirmación antes de que «Nuevo chat principal» sustituya la conversación actual del bot.",
       "memoryAlreadySaved": "Ese dato ya está en la memoria.",
       "memoryNoFact": "Escribe algunas palabras primero.",
       "permissionDefaultShort": "Predeterminado",
@@ -30860,15 +30858,7 @@
       "mentionOwnChats": "Tus otros chats",
       "mentionLabelChat": "Bot mencionado: {{name}}, chat"
     },
-    "newAgentChat": "Nuevo chat de {{agent}}",
     "newChatWithAgent": "Nuevo chat con {{name}} · {{agent}}",
-    "sideChatsWith": "Chats secundarios con {{name}}",
-    "newHomeChat": {
-      "action": "Nuevo chat principal",
-      "hint": "empieza de cero",
-      "title": "¿Iniciar un nuevo chat principal?",
-      "description": "{{name}} conserva su alma y su memoria, pero no esta conversación."
-    },
     "agentSwitch": {
       "title": "¿Cambiar {{name}} a {{agent}}?",
       "description": "El chat principal de {{name}} empieza de cero con {{agent}}. La conversación actual se queda en el historial.",
