@@ -93,9 +93,13 @@ async function readPresence(
   }
   const tokenDir = join(homePath, '.gemini', 'antigravity-cli')
   const tokenPath = join(tokenDir, 'antigravity-oauth-token')
-  // Newer agy may keep its file login only as the unified token.
+  // Newer agy on a file-store host may keep its login only as the unified token. Elsewhere agy keeps
+  // its unified login in the OS store, so a unified file there is stale and counts for nothing
+  // (on macOS it would otherwise claim the logins a chat's agy stranded in its slot).
   const unifiedPath = join(tokenDir, AGY_UNIFIED_LOGIN_FILE)
-  const hasTokenFile = async () => (await exists(tokenPath)) || (await exists(unifiedPath))
+  let countsUnified = false
+  const hasTokenFile = async () =>
+    (await exists(tokenPath)) || (countsUnified && (await exists(unifiedPath)))
   const tokenFile = async (): Promise<AgyCredentialPresence> => {
     if (await hasTokenFile()) {
       return 'present'
@@ -128,6 +132,7 @@ async function readPresence(
       : envInput
   // The same store choice agy's credential backends make, including its hour after a keyring timeout.
   if (keyringFallback === 'active' || (await antigravityUsesFileStoreAsync(env))) {
+    countsUnified = true
     return tokenFile()
   }
   if (process.platform === 'darwin') {
