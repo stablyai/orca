@@ -26,7 +26,6 @@ import {
   KeySquare,
   LockKeyhole,
   LogIn,
-  Plug,
   SquareTerminal
 } from 'lucide-react'
 import type { SettingsNavigationBuildOptions } from '../components/settings/navigation/settings-navigation-build-options'
@@ -118,17 +117,6 @@ export function buildOrcaCloudSettingsSections(
       group
     },
     {
-      id: 'cloud-mcp',
-      title: t('cloudMcpSync.title', 'MCP servers'),
-      description: t(
-        'settings.orcaCloud.mcp.description',
-        'MCP servers from Claude and Codex on this computer, synced to your cloud workspaces.'
-      ),
-      icon: Plug,
-      searchEntries: getOrcaCloudMcpSearchEntries(),
-      group
-    },
-    {
       id: 'cloud-local-commands',
       title: t('localCommands.settings.title', 'Commands on this computer'),
       description: t(
@@ -201,9 +189,17 @@ export function gatherOrcaCloudSettingsGroup(
       ),
       searchEntries: [...section.searchEntries, ...billingEntries, ...teamAdminEntries]
     }))
-  const rest = sections.filter(
-    (section) => !leadIds.includes(section.id) && section.id !== 'cloud-billing'
-  )
+  const rest = sections
+    .filter((section) => !leadIds.includes(section.id) && section.id !== 'cloud-billing')
+    // Orca Cloud's MCP servers are a part of Settings › MCP servers (one page, a scope on each item).
+    .map((section) =>
+      section.id === 'mcp-servers'
+        ? {
+            ...section,
+            searchEntries: [...section.searchEntries, ...getOrcaCloudMcpSearchEntries()]
+          }
+        : section
+    )
   const firstCloud = rest.findIndex((section) => section.group === 'orca-cloud')
   const at = firstCloud === -1 ? rest.length : firstCloud
   return [...rest.slice(0, at), ...leads, ...rest.slice(at)]
