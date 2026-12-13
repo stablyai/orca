@@ -9,6 +9,7 @@ import { signInClaudeAccountOnHost } from '@/runtime/provider-accounts/sign-in/r
 import { Button } from '../../../ui/button'
 import { ButtonGroup } from '../../../ui/button-group'
 import {
+  getProviderAccountActiveIdForView,
   getProviderAccountRuntime,
   providerAccountIsActiveInView
 } from '../../../provider-accounts/provider-account-visibility'
@@ -35,15 +36,21 @@ import { claudeAccountIdentityKey } from '../../../../../../shared/claude-accoun
 type ClaudeAccountRow = ClaudeRateLimitAccountsState['accounts'][number]
 
 /** Another saved row signs in as this same account and is kept, so this one is a spare copy to
- *  remove. Kept, in order: signed in, selected, newest, as the status bar switcher picks. */
+ *  remove. Kept, in order: signed in, selected in its own runtime, independent login, newest, as the status
+ *  bar switcher picks. */
 function isSpareClaudeCopy(
   account: ClaudeAccountRow,
-  { accounts, activeAccountId }: Pick<ClaudeRateLimitAccountsState, 'accounts' | 'activeAccountId'>
+  selection: ClaudeRateLimitAccountsState
 ): boolean {
+  const { accounts } = selection
   const key = claudeAccountIdentityKey(account)
-  const rank = (row: ClaudeAccountRow): [number, number, number, string] => [
+  // The selection is per runtime and distro, so resolve it from each row's own runtime.
+  const isSelected = (row: ClaudeAccountRow): boolean =>
+    getProviderAccountActiveIdForView(selection, getProviderAccountRuntime(row)) === row.id
+  const rank = (row: ClaudeAccountRow): [number, number, number, number, string] => [
     Number(!!row.needsSignIn),
-    Number(row.id !== activeAccountId),
+    Number(!isSelected(row)),
+    Number(!!row.runsOnSystemDefault),
     -row.updatedAt,
     row.id
   ]
