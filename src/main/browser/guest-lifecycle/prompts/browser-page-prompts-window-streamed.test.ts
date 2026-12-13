@@ -215,3 +215,26 @@ it("reads a window prompt's details once when its client is already streaming", 
   expect(show).toHaveBeenCalledTimes(1)
   expect(details).toHaveBeenCalledTimes(1)
 })
+
+it('shows a client that starts streaming after the window answered nothing, and refuses its answer', async () => {
+  const page = mockContents(415)
+  const renderer = mockContents(416)
+  const { settle } = askNotifications(page, renderer)
+  const { requestId } = renderer.send.mock.calls[0][1]
+  expect(await respondToBrowserPagePrompt(renderer, { requestId, answer: 'block' })).toBe(
+    'answered'
+  )
+  const show = vi.fn()
+  addBrowserPagePromptViewer(page.id, {
+    pairedDeviceId: 'mac',
+    windowPagePrompts: true,
+    show,
+    close() {}
+  })
+  expect(show).not.toHaveBeenCalled()
+  expect(await respondToStreamedBrowserPagePrompt('mac', { requestId, answer: 'allow' })).toBe(
+    'rejected'
+  )
+  expect(settle).toHaveBeenCalledTimes(1)
+  expect(settle).toHaveBeenCalledWith('block')
+})
