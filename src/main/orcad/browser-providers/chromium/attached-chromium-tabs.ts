@@ -1,20 +1,26 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { BrowserError } from '../../../browser/browser-error'
+import type { CdpCommandSender } from '../../../browser/cdp/debugger/cdp-command-sender'
 import {
   AgentBrowserCreatedTab,
-  agentBrowserError,
-  parseAgentBrowserTabs,
-  type AgentBrowserStep
+  parseAgentBrowserTabs
 } from './external-chromium-agent-browser-protocol'
 import type { ExternalChromiumBrowserSession } from './external-chromium-browser-session'
+import { withExternalChromiumBrowserCdp } from './external-chromium-page-cdp'
 
 const INTERRUPTED_ATTACH_PROBE_MS = 1000
+const CLOSE_TARGET_TIMEOUT_MS = 5_000
+const TargetList = lazyZodSchema(() =>
+  z.object({ targetInfos: z.array(z.object({ type: z.string(), targetId: z.string() })) })
+)
 
 export class AttachedChromiumTabs {
   private readonly ownedTargetIds = new Set<string>()
   private awaitingFirstTarget = false
 
-  constructor(private readonly driver: Pick<ExternalChromiumBrowserSession, 'run' | 'runSteps'>) {}
+  constructor(private readonly driver: Pick<ExternalChromiumBrowserSession, 'run'>) {}
 
   async start(signal?: AbortSignal): Promise<string> {
     this.awaitingFirstTarget = true
@@ -36,12 +42,11 @@ export class AttachedChromiumTabs {
     return targetId
   }
 
-  async close(targetId: string, timeoutMs?: number): Promise<void> {
+  async close(targetId: string): Promise<void> {
     if (!this.ownedTargetIds.has(targetId)) {
       throw new BrowserError('browser_tab_not_found', 'The browser tab is no longer owned by Orca.')
     }
-    const [step] = await this.driver.runSteps([['tab', 'close', targetId]], { timeoutMs })
-    await this.finishClose(targetId, step, timeoutMs)
+    await this.closeTargets([targetId], CLOSE_TARGET_TIMEOUT_MS)
   }
 
   async closeAll(timeoutMs: number): Promise<void> {
@@ -56,16 +61,8 @@ export class AttachedChromiumTabs {
       }
       this.awaitingFirstTarget = false
     }
-    const targets = [...this.ownedTargetIds]
-    if (!targets.length) {
-      return
-    }
-    const steps = await this.driver.runSteps(
-      targets.map((targetId) => ['tab', 'close', targetId]),
-      { timeoutMs }
-    )
-    for (const [index, targetId] of targets.entries()) {
-      await this.finishClose(targetId, steps[index], timeoutMs).catch(() => undefined)
+    if (this.ownedTargetIds.size) {
+      await this.closeTargets([...this.ownedTargetIds], timeoutMs)
     }
   }
 
@@ -77,25 +74,35 @@ export class AttachedChromiumTabs {
     return tabs.find((tab) => tab.active)?.targetId
   }
 
-  private async finishClose(
-    targetId: string,
-    step: AgentBrowserStep | undefined,
-    timeoutMs?: number
-  ): Promise<void> {
-    if (!step?.success && /cannot close the last tab/i.test(step?.error ?? '')) {
-      // Chrome can exit when its last tab closes. Leave a blank tab in the owner browser.
-      const [, close] = await this.driver.runSteps(
-        [
-          ['tab', 'new', 'about:blank'],
-          ['tab', 'close', targetId]
-        ],
-        { bail: true, timeoutMs }
-      )
-      step = close
-    }
-    if (!step?.success) {
-      throw agentBrowserError(step?.error)
-    }
-    this.ownedTargetIds.delete(targetId)
+  private closeTargets(targetIds: readonly string[], timeoutMs: number): Promise<void> {
+    return withExternalChromiumBrowserCdp(
+      this.driver,
+      async (send) => {
+        // The driver can report a close without seeing the browser's target disappear.
+        const pages = await readPageTargets(send)
+        const open = targetIds.filter((targetId) => pages.has(targetId))
+        if (open.length && open.length === pages.size) {
+          await send('Target.createTarget', { url: 'about:blank' })
+        }
+        await Promise.allSettled(open.map((targetId) => send('Target.closeTarget', { targetId })))
+        const remaining = await readPageTargets(send)
+        for (const targetId of targetIds) {
+          if (!remaining.has(targetId)) {
+            this.ownedTargetIds.delete(targetId)
+          }
+        }
+        if (targetIds.some((targetId) => remaining.has(targetId))) {
+          throw new BrowserError('browser_error', 'Chromium did not close an Orca tab.')
+        }
+      },
+      timeoutMs
+    )
   }
+}
+
+async function readPageTargets(send: CdpCommandSender): Promise<Set<string>> {
+  const { targetInfos } = TargetList.parse(await send('Target.getTargets'))
+  return new Set(
+    targetInfos.filter((target) => target.type === 'page').map((target) => target.targetId)
+  )
 }
