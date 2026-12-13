@@ -2,6 +2,8 @@ import {
   findKeybindingConflictsForDefinitions,
   formatKeybindingList
 } from '../../../../../shared/keybindings/formatting'
+import { getEffectiveKeybindingsForDefinition } from '../../../../../shared/keybindings/effective'
+import { getKeybindingConflictIdentity } from '../../../../../shared/keybindings/matching-key'
 import type {
   KeybindingActionId,
   KeybindingDefinition,
@@ -27,6 +29,34 @@ export type ShortcutDefinitionCatalog = {
   definitionsByAction: Map<KeybindingActionId, KeybindingDefinition>
   ignoredConflictActionIds: KeybindingActionId[]
   conflictByAction: Map<KeybindingActionId, string[]>
+}
+
+const CODEX_PLAN_MODE_SHORTCUT = 'chat.toggleCodexPlanMode'
+
+export function codexPlanModePasteConflict(
+  actionId: KeybindingActionId,
+  bindings: readonly string[],
+  platform: NodeJS.Platform,
+  t: Translate,
+  unchangedBindings: readonly string[] = []
+): string | undefined {
+  if (actionId !== CODEX_PLAN_MODE_SHORTCUT || platform !== 'darwin') {
+    return undefined
+  }
+  // The main window owns Command+V for native paste before reading any shortcut overrides.
+  const pasteIdentity = getKeybindingConflictIdentity('Mod+V', platform)
+  const conflict = bindings.find(
+    (binding) =>
+      !unchangedBindings.includes(binding) &&
+      getKeybindingConflictIdentity(binding, platform) === pasteIdentity
+  )
+  return conflict
+    ? t(
+        'auto.components.settings.shortcutDefinitionCatalog.bindingConflict',
+        '{{binding}} conflicts with {{actions}}.',
+        { binding: formatKeybindingList([conflict], platform), actions: t('menu.paste', 'Paste') }
+      )
+    : undefined
 }
 
 export function buildShortcutDefinitionCatalog(
@@ -95,6 +125,21 @@ export function buildShortcutDefinitionCatalog(
             actions: labels
           }
         )
+      ])
+    }
+  }
+  const planDefinition = definitionsByAction.get(CODEX_PLAN_MODE_SHORTCUT)
+  if (planDefinition) {
+    const pasteConflict = codexPlanModePasteConflict(
+      planDefinition.id,
+      getEffectiveKeybindingsForDefinition(planDefinition, options.platform, options.keybindings),
+      options.platform,
+      t
+    )
+    if (pasteConflict) {
+      conflictByAction.set(CODEX_PLAN_MODE_SHORTCUT, [
+        ...(conflictByAction.get(CODEX_PLAN_MODE_SHORTCUT) ?? []),
+        pasteConflict
       ])
     }
   }

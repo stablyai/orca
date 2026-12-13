@@ -25,7 +25,10 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { useEditableRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { EMPTY_DISABLED_TUI_AGENTS } from './shortcut-groups'
-import { buildShortcutDefinitionCatalog } from './shortcut-definition-catalog'
+import {
+  buildShortcutDefinitionCatalog,
+  codexPlanModePasteConflict
+} from './shortcut-definition-catalog'
 import { useMacCapturedDigitChords } from './use-mac-captured-digit-chords'
 import { keybindingValidationErrorText } from './keybinding-diagnostic-text'
 import {
@@ -130,6 +133,17 @@ export function useKeybindingActionEditor() {
           'Shortcut is no longer available.'
         )
       }))
+      return false
+    }
+    const pasteConflict = codexPlanModePasteConflict(
+      actionId,
+      normalizedResult,
+      platform,
+      t,
+      effectiveBindingsForAction(actionId)
+    )
+    if (pasteConflict) {
+      setErrors((prev) => ({ ...prev, [actionId]: pasteConflict }))
       return false
     }
     const defaults = getEffectiveKeybindingsForDefinition(definition, platform, {})
