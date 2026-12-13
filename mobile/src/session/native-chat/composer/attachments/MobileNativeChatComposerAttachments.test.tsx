@@ -1,12 +1,34 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ConnectionState } from '../../../../transport/connection/connection-state'
+import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   MobileNativeChatRowOverlaysContext,
   type MobileNativeChatRowOverlays,
   type MobileNativeChatViewedImage
 } from '../../transcript/message-actions/mobile-native-chat-row-overlays'
+import type { MobileNativeChatImageSource } from '../../visual/mobile-native-chat-image-preview'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import { MobileNativeChatComposerAttachments } from './MobileNativeChatComposerAttachments'
+
+const readHostChatImageMock = vi.hoisted(() =>
+  vi.fn<
+    (
+      source: MobileNativeChatImageSource,
+      path: string,
+      signal: AbortSignal
+    ) => Promise<string | null>
+  >()
+)
+
+vi.mock('../../visual/mobile-native-chat-image-preview', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../visual/mobile-native-chat-image-preview')>()
+  return {
+    ...actual,
+    readHostChatImage: readHostChatImageMock
+  }
+})
 
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
@@ -45,10 +67,46 @@ const DATA_URI_B =
 
 let renderer: ReactTestRenderer | null = null
 
+beforeEach(() => {
+  readHostChatImageMock.mockReset()
+})
+
 afterEach(() => {
   act(() => renderer?.unmount())
   renderer = null
 })
+
+function mockRpcClient(): {
+  client: RpcClient
+  emitState: (state: ConnectionState) => void
+  listenerCount: () => number
+} {
+  const listeners = new Set<(state: ConnectionState) => void>()
+  // SAFETY: test stub only supplies the RpcClient connection-state surface used by ComposerImageThumb.
+  const client = {
+    onStateChange: (listener: (state: ConnectionState) => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    }
+  } as unknown as RpcClient
+  return {
+    client,
+    emitState: (state) => {
+      listeners.forEach((listener) => listener(state))
+    },
+    listenerCount: () => listeners.size
+  }
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((res) => {
+    resolve = res
+  })
+  return { promise, resolve }
+}
 
 function flattenStyle(style: unknown): Record<string, unknown> {
   if (typeof style === 'function') {
@@ -72,9 +130,15 @@ function nodesByTag(root: ReactTestInstance, tag: string): ReactTestInstance[] {
 }
 
 function overlaysWith(
-  openImage: (image: MobileNativeChatViewedImage) => void
+  openImage: (image: MobileNativeChatViewedImage) => void,
+  imageSource?: MobileNativeChatImageSource
 ): MobileNativeChatRowOverlays {
-  return { openImage, openActions: () => {}, openRewind: () => {} }
+  return {
+    openImage,
+    openActions: () => {},
+    openRewind: () => {},
+    ...(imageSource ? { imageSource } : {})
+  }
 }
 
 function findButtonByLabel(root: ReactTestInstance, label: string): ReactTestInstance {
@@ -247,5 +311,176 @@ describe('MobileNativeChatComposerAttachments', () => {
     expect(fallbackStyle.height).toBe(58)
     expect(fallbackStyle.alignItems).toBe('center')
     expect(fallbackStyle.justifyContent).toBe('center')
+  })
+
+  it('restores thumbnails from the host via row-overlay context when a draft has no local previewUri', async () => {
+    const { client } = mockRpcClient()
+    const openImage = vi.fn<(image: MobileNativeChatViewedImage) => void>()
+    const firstRead = deferred<string | null>()
+    const secondRead = deferred<string | null>()
+    readHostChatImageMock
+      .mockReturnValueOnce(firstRead.promise)
+      .mockReturnValueOnce(secondRead.promise)
+
+    const images: PendingNativeChatImage[] = [
+      { id: 'img-1', path: '/tmp/orca-pasted-1.png', previewUri: '' },
+      { id: 'img-2', path: '/tmp/orca-pasted-2.jpg', previewUri: '/tmp/orca-pasted-2.jpg' }
+    ]
+    const overlays = overlaysWith(openImage, { client, worktreeId: 'wt-home' })
+
+    act(() => {
+      renderer = create(
+        <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
+          <MobileNativeChatComposerAttachments images={images} files={[]} />
+        </MobileNativeChatRowOverlaysContext.Provider>
+      )
+    })
+
+    // While host reads are in flight, tiles stay quiet without flashing the fallback placeholder icon.
+    expect(readHostChatImageMock).toHaveBeenCalledTimes(2)
+    expect(nodesByTag(renderer!.root, 'ImageIcon')).toHaveLength(0)
+
+    // Re-rendering with a fresh object literal for the same client/worktreeId does not restart reads.
+    const nextOverlays = overlaysWith(openImage, { client, worktreeId: 'wt-home' })
+    act(() => {
+      renderer!.update(
+        <MobileNativeChatRowOverlaysContext.Provider value={nextOverlays}>
+          <MobileNativeChatComposerAttachments images={images} files={[]} />
+        </MobileNativeChatRowOverlaysContext.Provider>
+      )
+    })
+    expect(readHostChatImageMock).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      firstRead.resolve(DATA_URI_A)
+      secondRead.resolve(DATA_URI_B)
+      await Promise.all([firstRead.promise, secondRead.promise])
+    })
+
+    const imgs = nodesByTag(renderer!.root, 'Image')
+    expect(imgs).toHaveLength(2)
+    expect(imgs[0]!.props.source).toEqual({ uri: DATA_URI_A })
+    expect(imgs[1]!.props.source).toEqual({ uri: DATA_URI_B })
+
+    const firstButton = findButtonByLabel(renderer!.root, 'orca-pasted-1.png')
+    act(() => {
+      firstButton.props.onPress()
+    })
+    expect(openImage).toHaveBeenCalledWith({ uri: DATA_URI_A, label: 'orca-pasted-1.png' })
+  })
+
+  it('restores thumbnails via explicit imageSource prop and opens MobileImageViewer with the resolved URI', async () => {
+    const { client } = mockRpcClient()
+    readHostChatImageMock.mockResolvedValueOnce(DATA_URI_A)
+    const images: PendingNativeChatImage[] = [
+      { id: 'img-group', path: '/host/attachments/u1/image.jpg', previewUri: '' }
+    ]
+
+    await act(async () => {
+      renderer = create(
+        <MobileNativeChatComposerAttachments
+          images={images}
+          files={[]}
+          imageSource={{ client, worktreeId: '' }}
+        />
+      )
+      await Promise.resolve()
+    })
+
+    const thumb = findButtonByLabel(renderer!.root, 'image.jpg')
+    act(() => {
+      thumb.props.onPress()
+    })
+    const viewers = nodesByTag(renderer!.root, 'MobileImageViewer')
+    expect(viewers).toHaveLength(1)
+    expect(viewers[0]!.props.uri).toBe(DATA_URI_A)
+    expect(viewers[0]!.props.label).toBe('image.jpg')
+  })
+
+  it('recovers from a broken local previewUri via host read and falls back cleanly on host decode error', async () => {
+    const { client } = mockRpcClient()
+    readHostChatImageMock.mockResolvedValueOnce(DATA_URI_B)
+    const image: PendingNativeChatImage = {
+      id: 'img-stale-file',
+      path: '/tmp/orca-pasted-stale.png',
+      previewUri: 'file:///var/mobile/Caches/purged.png'
+    }
+
+    act(() => {
+      renderer = create(
+        <MobileNativeChatComposerAttachments
+          images={[image]}
+          files={[]}
+          imageSource={{ client, worktreeId: 'wt-1' }}
+        />
+      )
+    })
+
+    // Valid local URI skips host read initially.
+    expect(readHostChatImageMock).not.toHaveBeenCalled()
+    const initialImg = nodesByTag(renderer!.root, 'Image')[0]!
+    expect(initialImg.props.source).toEqual({ uri: image.previewUri })
+
+    await act(async () => {
+      initialImg.props.onError()
+      await Promise.resolve()
+    })
+
+    expect(readHostChatImageMock).toHaveBeenCalledTimes(1)
+    const recoveredImg = nodesByTag(renderer!.root, 'Image')[0]!
+    expect(recoveredImg.props.source).toEqual({ uri: DATA_URI_B })
+
+    // If the recovered host image itself fails to decode, show fallback icon without looping.
+    act(() => {
+      recoveredImg.props.onError()
+    })
+    expect(nodesByTag(renderer!.root, 'Image')).toHaveLength(0)
+    expect(nodesByTag(renderer!.root, 'ImageIcon')).toHaveLength(1)
+    expect(readHostChatImageMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries a failed host preview read once the client reconnects and aborts on chip removal', async () => {
+    const { client, emitState, listenerCount } = mockRpcClient()
+    const pendingAbort = deferred<string | null>()
+    readHostChatImageMock.mockResolvedValueOnce(null).mockReturnValueOnce(pendingAbort.promise)
+
+    const images: PendingNativeChatImage[] = [
+      { id: 'img-offline', path: '/tmp/offline.png', previewUri: '' }
+    ]
+
+    await act(async () => {
+      renderer = create(
+        <MobileNativeChatComposerAttachments
+          images={images}
+          files={[]}
+          imageSource={{ client, worktreeId: 'wt-1' }}
+        />
+      )
+      await Promise.resolve()
+    })
+
+    expect(nodesByTag(renderer!.root, 'ImageIcon')).toHaveLength(1)
+    expect(listenerCount()).toBe(1)
+
+    act(() => {
+      emitState('connected')
+    })
+
+    expect(readHostChatImageMock).toHaveBeenCalledTimes(2)
+    expect(listenerCount()).toBe(0)
+    const secondSignal = readHostChatImageMock.mock.calls[1]![2]
+    expect(secondSignal.aborted).toBe(false)
+
+    // Removing the chip aborts its in-flight read immediately.
+    act(() => {
+      renderer!.update(
+        <MobileNativeChatComposerAttachments
+          images={[]}
+          files={[]}
+          imageSource={{ client, worktreeId: 'wt-1' }}
+        />
+      )
+    })
+    expect(secondSignal.aborted).toBe(true)
   })
 })
