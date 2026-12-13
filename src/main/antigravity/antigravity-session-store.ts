@@ -14,6 +14,7 @@ import { antigravitySessionSlotsRoot } from './agy-stranded-login'
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { linkAntigravityFolder } from './antigravity-chat-user-skills'
 import { shareAntigravityInstallationId } from './antigravity-installation-id'
+import { seedAntigravityPluginBin } from './antigravity-plugin-bin'
 import {
   removeStagedMigrationFiles,
   stageAntigravitySessionMigration
@@ -222,6 +223,14 @@ export function prepareAntigravitySessionStore(input: {
         console.warn(`[antigravity] ${d} not linked into the session slot:`, slotDir, e)
       })
     }
+    await seedAntigravityPluginBin({
+      slotDir,
+      canonicalAppDataDir: canon,
+      userHome: input.userHome,
+      platform: plat
+    }).catch((e: unknown) => {
+      console.warn('[antigravity] plugin_bin not seeded into the session slot:', slotDir, e)
+    })
     // agy rewrites its per-session MCP tool cache here; through an untraversable link it falls back
     // to strict schema validation, so unlink links older builds made.
     const mcpCache = join(slotDir, 'mcp')

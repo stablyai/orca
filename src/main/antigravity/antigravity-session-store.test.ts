@@ -25,7 +25,10 @@ import {
   prepareAntigravitySessionStore,
   resolveAntigravitySessionSlot
 } from './antigravity-session-store'
-import { deleteAntigravitySessionSlot } from './antigravity-session-slot-cleanup'
+import {
+  deleteAntigravitySessionSlot,
+  stripAntigravitySessionSlotDir
+} from './antigravity-session-slot-cleanup'
 
 const dirs: string[] = []
 const makeRoot = async (prefix: string) => {
@@ -609,5 +612,122 @@ describe('antigravity per-chat session store', () => {
       })
     ).rejects.toThrow('aborted-mid-prep')
     expect(new Set(await readdir(join(dataDir, 'agy-sessions')))).toEqual(beforeSlots)
+  })
+
+  it('pre-seeds plugin_bin from canonical and desktop homes, skips partial downloads, preserves slot binaries, and strips plugin_bin at rest', async () => {
+    const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-plugin-bin-')
+    const desktopPluginBin = join(geminiDir, 'antigravity', 'plugin_bin')
+    const canonicalPluginBin = join(canonical, 'plugin_bin')
+
+    // Desktop-only plugin_bin seeds the slot without creating a missing canonical folder.
+    await mkdir(join(desktopPluginBin, 'gcalendar'), { recursive: true })
+    await mkdir(join(desktopPluginBin, 'gmail'), { recursive: true })
+    await writeFile(join(desktopPluginBin, 'gcalendar', 'gcalendar'), 'desktop-gcal', {
+      mode: 0o755
+    })
+    await writeFile(join(desktopPluginBin, 'gmail', 'gmail'), 'desktop-gmail', { mode: 0o755 })
+    await writeFile(
+      join(desktopPluginBin, 'gmail', '.gmail.download-1234'),
+      'partial-download-bytes'
+    )
+
+    const { slotDir: desktopOnlySlot } = await prepareAntigravitySessionStore({
+      dataDirectory: dataDir,
+      sessionId: 'chat-desktop-only',
+      geminiDir,
+      canonicalAppDataDir: canonical,
+      isOrcaOwnedHome: false,
+      userHome,
+      isGoogleLogin: true,
+      clearOverrideAuthState: false
+    })
+    await expect(stat(canonical)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(
+      await readFile(join(desktopOnlySlot, 'plugin_bin', 'gcalendar', 'gcalendar'), 'utf8')
+    ).toBe('desktop-gcal')
+    expect(await readFile(join(desktopOnlySlot, 'plugin_bin', 'gmail', 'gmail'), 'utf8')).toBe(
+      'desktop-gmail'
+    )
+    expect(await readdir(join(desktopOnlySlot, 'plugin_bin', 'gmail'))).toEqual(['gmail'])
+
+    // Canonical plugin_bin takes precedence over desktop fallback, and partial downloads stay out.
+    await mkdir(join(canonicalPluginBin, 'gcalendar'), { recursive: true })
+    await writeFile(join(canonicalPluginBin, 'gcalendar', 'gcalendar'), 'canonical-gcal', {
+      mode: 0o755
+    })
+    await writeFile(
+      join(canonicalPluginBin, 'gcalendar', '.gcalendar.download-9999'),
+      'partial-canonical'
+    )
+
+    const { slotDir } = await prepareAntigravitySessionStore({
+      dataDirectory: dataDir,
+      sessionId: 'chat-canonical-first',
+      geminiDir,
+      canonicalAppDataDir: canonical,
+      isOrcaOwnedHome: false,
+      userHome,
+      isGoogleLogin: true,
+      clearOverrideAuthState: false
+    })
+    const seededGcal = join(slotDir, 'plugin_bin', 'gcalendar', 'gcalendar')
+    const seededGmail = join(slotDir, 'plugin_bin', 'gmail', 'gmail')
+    expect(await readFile(seededGcal, 'utf8')).toBe('canonical-gcal')
+    expect(await readFile(seededGmail, 'utf8')).toBe('desktop-gmail')
+    expect(await readdir(join(slotDir, 'plugin_bin', 'gcalendar'))).toEqual(['gcalendar'])
+    const gcalStat = await lstat(seededGcal)
+    expect(gcalStat.isFile()).toBe(true)
+    if (process.platform !== 'win32') {
+      expect(gcalStat.mode & 0o111).not.toBe(0)
+    }
+
+    // Repeat prepare never overwrites an upgraded binary already present in the slot.
+    await rm(seededGmail, { force: true })
+    await writeFile(seededGmail, 'slot-upgraded-gmail', { mode: 0o755 })
+    await prepareAntigravitySessionStore({
+      dataDirectory: dataDir,
+      sessionId: 'chat-canonical-first',
+      geminiDir,
+      canonicalAppDataDir: canonical,
+      isOrcaOwnedHome: false,
+      userHome,
+      isGoogleLogin: true,
+      clearOverrideAuthState: false
+    })
+    expect(await readFile(seededGmail, 'utf8')).toBe('slot-upgraded-gmail')
+
+    // At-rest strip reclaims slot plugin_bin without touching canonical or desktop originals.
+    expect(await stripAntigravitySessionSlotDir(slotDir, userHome)).toBe(true)
+    await expect(lstat(join(slotDir, 'plugin_bin'))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await readFile(join(canonicalPluginBin, 'gcalendar', 'gcalendar'), 'utf8')).toBe(
+      'canonical-gcal'
+    )
+    expect(await readFile(join(desktopPluginBin, 'gmail', 'gmail'), 'utf8')).toBe('desktop-gmail')
+    expect(await stripAntigravitySessionSlotDir(slotDir, userHome)).toBe(false)
+
+    // A symlinked slot plugin_bin is neither written through on prepare nor followed on strip.
+    if (process.platform !== 'win32') {
+      const externalPluginBin = join(dataDir, 'external-plugin-bin')
+      await mkdir(externalPluginBin, { recursive: true })
+      await writeFile(join(externalPluginBin, 'keep'), 'keep')
+      const linkedSlot = antigravitySessionSlotDir(dataDir, 'chat-linked-plugin-bin')
+      await mkdir(linkedSlot, { recursive: true })
+      await symlink(externalPluginBin, join(linkedSlot, 'plugin_bin'))
+      await prepareAntigravitySessionStore({
+        dataDirectory: dataDir,
+        sessionId: 'chat-linked-plugin-bin',
+        geminiDir,
+        canonicalAppDataDir: canonical,
+        isOrcaOwnedHome: false,
+        userHome,
+        isGoogleLogin: true,
+        clearOverrideAuthState: false
+      })
+      expect((await lstat(join(linkedSlot, 'plugin_bin'))).isSymbolicLink()).toBe(true)
+      expect(await readdir(externalPluginBin)).toEqual(['keep'])
+      expect(await stripAntigravitySessionSlotDir(linkedSlot, userHome)).toBe(true)
+      await expect(lstat(join(linkedSlot, 'plugin_bin'))).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(await readFile(join(externalPluginBin, 'keep'), 'utf8')).toBe('keep')
+    }
   })
 })

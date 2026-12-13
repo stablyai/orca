@@ -66,7 +66,8 @@ export function stripAntigravitySessionSlotDir(
     const mcpStat = names.includes(MCP_TOKENS_FILE) ? await lstatSafe(mcpPath) : null
     const stripMcp = Boolean(mcpStat && (mcpStat.isSymbolicLink() || mcpStat.nlink > 1))
     const hasBin = names.includes('bin')
-    if (!hasLoginToken && !stripMcp && !hasBin) {
+    const hasPluginBin = names.includes('plugin_bin')
+    if (!hasLoginToken && !stripMcp && !hasBin && !hasPluginBin) {
       return false
     }
     // Secrets go first so a locked bin/ on Windows still leaves no credentials behind.
@@ -78,6 +79,9 @@ export function stripAntigravitySessionSlotDir(
     }
     if (hasBin) {
       await fs.rm(join(slotDir, 'bin'), { recursive: true, force: true, maxRetries: 3 })
+    }
+    if (hasPluginBin) {
+      await fs.rm(join(slotDir, 'plugin_bin'), { recursive: true, force: true, maxRetries: 3 })
     }
     return true
   })
