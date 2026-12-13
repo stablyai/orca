@@ -74,8 +74,9 @@ function LocalizedSitePermissions({ locale }: { locale: SupportedUiLocale }): Re
 
 async function waitForElement<T extends Element>(
   query: () => T | null,
+  description: string,
   timeoutMs = 3000
-): Promise<T | null> {
+): Promise<T> {
   const deadline = performance.now() + timeoutMs
   while (performance.now() < deadline) {
     const match = query()
@@ -84,24 +85,23 @@ async function waitForElement<T extends Element>(
     }
     await new Promise((resolve) => setTimeout(resolve, 16))
   }
-  return null
+  throw new Error(`Timed out waiting for ${description}`)
 }
 
 async function selectLongProfile(frame: HTMLElement): Promise<void> {
-  const profileTrigger = await waitForElement(() =>
-    frame.querySelector<HTMLButtonElement>('[data-slot="select-trigger"]')
+  const profileTrigger = await waitForElement(
+    () => frame.querySelector<HTMLButtonElement>('[data-slot="select-trigger"]'),
+    'browser profile select trigger'
   )
-  if (!profileTrigger) {
-    return
-  }
   profileTrigger.click()
   const longOption = await waitForElement(
     () =>
       [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) =>
         option.textContent?.includes('Research and Design Team')
-      ) ?? null
+      ) ?? null,
+    'Research and Design Team profile option'
   )
-  longOption?.click()
+  longOption.click()
   await new Promise(requestAnimationFrame)
   profileTrigger.blur()
 }

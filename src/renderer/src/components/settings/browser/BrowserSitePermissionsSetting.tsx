@@ -61,33 +61,30 @@ function SitePermissionRow({
   onChange: (permission: BrowserSitePermissionKey, value: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const decision = entry.decisions[permission]
+  const allowLabel = t('settings.browser.sitePermissions.allow', 'Allow')
+  const blockLabel = t('settings.browser.sitePermissions.block', 'Block')
+  const askLabel = t('settings.browser.sitePermissions.ask', 'Ask again')
+  const selectedDecisionLabel =
+    decision === 'allow' ? allowLabel : decision === 'block' ? blockLabel : undefined
   return (
     <SettingsRow
       label={<span className="min-w-0 wrap-break-word">{label}</span>}
       control={
-        <Select
-          value={entry.decisions[permission]}
-          onValueChange={(value) => onChange(permission, value)}
-        >
-          <SelectTrigger
-            size="sm"
-            className="min-w-28 max-w-full *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate"
-            aria-label={label}
-          >
-            <SelectValue />
+        <Select value={decision} onValueChange={(value) => onChange(permission, value)}>
+          <SelectTrigger size="sm" className="min-w-28 max-w-full" aria-label={label}>
+            {selectedDecisionLabel ? (
+              <SelectValue className="min-w-0">
+                <span className="min-w-0 truncate">{selectedDecisionLabel}</span>
+              </SelectValue>
+            ) : (
+              <SelectValue />
+            )}
           </SelectTrigger>
           <SelectContent align="end">
-            <SelectItem value="allow">
-              {t('settings.browser.sitePermissions.allow', 'Allow')}
-            </SelectItem>
-            {canBlock ? (
-              <SelectItem value="block">
-                {t('settings.browser.sitePermissions.block', 'Block')}
-              </SelectItem>
-            ) : null}
-            <SelectItem value="ask">
-              {t('settings.browser.sitePermissions.ask', 'Ask again')}
-            </SelectItem>
+            <SelectItem value="allow">{allowLabel}</SelectItem>
+            {canBlock ? <SelectItem value="block">{blockLabel}</SelectItem> : null}
+            <SelectItem value="ask">{askLabel}</SelectItem>
           </SelectContent>
         </Select>
       }
@@ -175,11 +172,17 @@ export function BrowserSitePermissionsSetting(): React.JSX.Element {
           <Select value={profileId} onValueChange={setSelectedProfileId}>
             <SelectTrigger
               size="sm"
-              className="max-w-full min-w-0 shrink-0 self-start *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate @[26rem]/site-permissions:max-w-48 @[26rem]/site-permissions:self-auto"
+              className="max-w-full min-w-0 shrink-0 self-start @[26rem]/site-permissions:max-w-48 @[26rem]/site-permissions:self-auto"
               title={selectedProfileLabel}
               aria-label={t('settings.browser.sitePermissions.profile', 'Browser profile')}
             >
-              <SelectValue />
+              {selectedProfileLabel ? (
+                <SelectValue className="min-w-0">
+                  <span className="min-w-0 truncate">{selectedProfileLabel}</span>
+                </SelectValue>
+              ) : (
+                <SelectValue />
+              )}
             </SelectTrigger>
             <SelectContent align="end">
               {profiles.map((profile) => (
