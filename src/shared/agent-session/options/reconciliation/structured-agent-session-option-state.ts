@@ -80,6 +80,7 @@ export function structuredAgentSessionOptionStamp(
     | Pick<
         AgentSessionStatusSummary,
         | 'model'
+        | 'textGuidance'
         | 'fallbackModel'
         | 'permissionMode'
         | 'effort'
@@ -91,6 +92,7 @@ export function structuredAgentSessionOptionStamp(
 ): string {
   return [
     summary?.model,
+    summary?.textGuidance,
     summary?.fallbackModel,
     summary?.permissionMode,
     summary?.effort,

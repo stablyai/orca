@@ -186,6 +186,18 @@ export function wireStructuredAgentSessionQueuedMessages(
         drain.schedule(sessionId)
       }
     },
+    queuedMessageGuide: (
+      caller: StructuredAgentSessionCaller,
+      params: Parameters<typeof sendQueuedStructuredAgentMessage>[2] &
+        NonNullable<Parameters<typeof sendQueuedStructuredAgentMessage>[3]>
+    ) => {
+      const { expectedRowRevision, expectedBodyFingerprint, expectedTurnId } = params
+      return sendQueuedStructuredAgentMessage(context(), caller, params, {
+        expectedRowRevision,
+        expectedBodyFingerprint,
+        expectedTurnId
+      })
+    },
     queuedMessageSend: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof sendQueuedStructuredAgentMessage>[2]

@@ -1,3 +1,4 @@
+import { claimGuideScope } from './journal-domain-guidance'
 import type Database from '../../sqlite/sync-database'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionJournalProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -11,7 +12,10 @@ import { claimAgentSessionAttachmentsInTransaction } from '../agent-session-atta
 import type { JournalWriterOperation } from './journal-writer-command'
 import { AgentSessionJournalError, assertJournalFence } from './writing/journal-write-guards'
 import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
-import { selectJournalDomainSubmissionCard } from './journal-domain-submission-consume'
+import {
+  consumeSubmissionCards,
+  selectJournalDomainSubmissionCard
+} from './journal-domain-submission-consume'
 import type {
   JournalDomainSubmissionCommit,
   JournalDomainSubmissionFacts,
@@ -20,14 +24,9 @@ import type {
 import {
   journalDomainAdmittedPersonal,
   journalDomainQueueRow,
-  replaceJournalDomainQueueRow,
   type JournalDomainQueueRow
 } from './journal-domain-queue-rows'
 import { retainQueueBatchFallback } from './journal-domain-queue-batch'
-import {
-  journalDomainEditLeaseDeadline,
-  retireJournalDomainEditHolds
-} from './journal-domain-edit-leases'
 import { readJournalDomainTurnScope } from './journal-domain-turn-scope'
 import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
@@ -86,6 +85,8 @@ export function applyJournalDomainSubmission(
       : input.queuedMessageId === undefined
         ? null
         : journalDomainQueueRow(db, target, input.queuedMessageId))
+  const guide = input.guidanceOnly
+  const guideScope = claimGuideScope(db, target, operation, selected, savedAt)
   const claims = claimAgentSessionAttachmentsInTransaction(db, {
     stateDirectory,
     sessionId: target.sessionId,
@@ -137,6 +138,7 @@ export function applyJournalDomainSubmission(
     fence: input.fence,
     payloadFingerprint: input.payloadFingerprint,
     dispatchState: 'pending',
+    ...(guide && { guidanceOnly: true as const, handedOverAt: savedAt }),
     providerItemId: null,
     reason: null,
     submittedAt: savedAt,
@@ -153,9 +155,11 @@ export function applyJournalDomainSubmission(
     ...(input.targetSelection ? { targetSelection: input.targetSelection } : {})
   }
   const itemId = agentJournalSubmissionKey(input.clientMessageId)
-  const scope = input.handoverRecorded
-    ? { kind: 'thread' as const }
-    : readJournalDomainTurnScope(db, target, input.body)
+  const scope =
+    guideScope ??
+    (input.handoverRecorded
+      ? { kind: 'thread' as const }
+      : readJournalDomainTurnScope(db, target, input.body))
   const item: AgentJournalRenderItem = {
     itemId,
     revision: 0,
@@ -190,8 +194,8 @@ export function applyJournalDomainSubmission(
   advanceJournalDomainSubmissionRevision(db, target, input.clientMessageId, payload)
   db.prepare(`INSERT INTO journal_submission_attempts(session_id,epoch,message_id,attempt_sequence,attempt_index,current,
     item_id,ordinal,candidate,admitted_personal,payload_json,
-    admission_body_json,admission_family_id,facts_json,${JOURNAL_DOMAIN_SUBMISSION_COLUMNS.join(',')})
-    VALUES(${Array.from({ length: 14 + JOURNAL_DOMAIN_SUBMISSION_COLUMNS.length }, () => '?').join(',')})`).run(
+    admission_body_json,admission_family_id,handover_fence,facts_json,${JOURNAL_DOMAIN_SUBMISSION_COLUMNS.join(',')})
+    VALUES(${Array.from({ length: 15 + JOURNAL_DOMAIN_SUBMISSION_COLUMNS.length }, () => '?').join(',')})`).run(
     ...prefix,
     input.clientMessageId,
     sequence,
@@ -208,6 +212,7 @@ export function applyJournalDomainSubmission(
     payload,
     JSON.stringify(input.body),
     familyId ?? null,
+    guide ? input.fence : null,
     JSON.stringify({
       admission: {
         sourcePlacement: {
@@ -215,11 +220,12 @@ export function applyJournalDomainSubmission(
           revision: 0,
           sequence,
           observedAt: savedAt,
-          turnScope: { kind: 'thread' }
+          turnScope: guideScope ?? { kind: 'thread' }
         },
         providerHandle: agentSessionJournalProviderHandle(facts.identity),
         fence: input.fence,
-        scope: null,
+        scope: guideScope,
+        ...(guide && { guidanceOnly: guide }),
         origin: input.origin ?? null,
         sourceKind: input.source?.kind ?? null,
         options: input.options ?? null,
@@ -227,8 +233,8 @@ export function applyJournalDomainSubmission(
           ? { batchMessageIds: batch.map(({ card }) => card.messageId) }
           : {})
       },
-      handover: null,
-      handoverPlace: null,
+      handover: guide ? { sequence, at: savedAt, scope, fence: input.fence } : null,
+      handoverPlace: guide ? { sequence, at: savedAt, scope } : null,
       carries: [],
       rejection: null,
       presentationMember: false,
@@ -252,28 +258,14 @@ export function applyJournalDomainSubmission(
   if (batch && batch.length > 1 && selected && familyId !== undefined) {
     retainQueueBatchFallback(db, target, input, familyId, selected.card)
   }
-  for (const row of batch ?? (selected ? [selected] : [])) {
-    const card = {
-      ...row.card,
-      state: 'dispatched' as const,
-      consumedAs: input.clientMessageId,
-      holdReason: null,
-      returnedReason: null,
-      returnedRejection: null
-    }
-    replaceJournalDomainQueueRow(db, target, row, card)
-    result.cards.push(card)
-  }
-  if (
-    result.cards.length &&
-    retireJournalDomainEditHolds(
-      db,
-      target,
-      result.cards.map((card) => card.messageId)
-    )
-  ) {
-    result.editDeadline = journalDomainEditLeaseDeadline(db, target, savedAt)
-  }
+  consumeSubmissionCards(
+    db,
+    target,
+    batch ?? (selected ? [selected] : []),
+    input.clientMessageId,
+    result,
+    savedAt
+  )
   appendJournalSqlEvent(
     db,
     target,

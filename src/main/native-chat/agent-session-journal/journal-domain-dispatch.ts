@@ -6,6 +6,7 @@ import {
   settleJournalDomainRejectedCard
 } from './journal-domain-rejected-card'
 import { journalDomainSubmission } from './journal-domain-status-inputs'
+import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { refreshJournalDomainAcceptedHandover } from './journal-domain-input-ends'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -98,12 +99,11 @@ export function applyJournalDomainDispatch(
     const itemId = agentJournalSubmissionKey(input.clientMessageId)
     const previous = readJournalDomainDispatchItem(db, target, itemId)
     const next = settledJournalDomainSubmission(attempt.submission, input, savedAt)
-    let handover = attempt.handover
-    let handoverPlace = attempt.handoverPlace
-    let carries = attempt.carries
-    let rejection = attempt.rejection
-    let presentationMember = attempt.presentationMember
-    let normalizedHandOff = attempt.normalizedHandOff
+    if (next.guidanceOnly) {
+      invalidateJournalDomainQueue(db, target, sequence)
+    }
+    let { handover, handoverPlace, carries, rejection, presentationMember, normalizedHandOff } =
+      attempt
     let place = placeJournalSteerInLaterTurn(db, target, previous, next, sequence, savedAt)
     if (input.state === 'pending') {
       let scope = input.turnScope

@@ -427,6 +427,7 @@ export type AgentJournalSubmission = {
   recovered?: true
   /** The host accepted this send to hand over later; absent on sends dispatched as they were
    *  recorded (older hosts). With no `handedOverAt` yet, a pending one is still queued. */
+  guidanceOnly?: true
   handoverRecorded?: true
   /** When the host handed it to the provider (its `dispatch{pending}` row). */
   handedOverAt?: number

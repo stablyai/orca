@@ -215,6 +215,7 @@ export type AgentSessionAwaitedApproval = { tool: string; input?: string }
 
 /** Host-projected list status avoids client transcript replay; older hosts lack this additive method. */
 export type AgentSessionStatusSummary = {
+  textGuidance?: true
   usageLimitContinue?: AgentSessionUsageLimitContinue
   rewindBlockedReason?: AgentSessionRewindReason
   sessionId: string

@@ -170,6 +170,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   keptLaunchOutgrown = (id: string, toolsOutdated: boolean, owesWork: () => Promise<boolean>) =>
     this.liveOwnerOrNull(id)?.keptLaunchOutgrown?.(id, toolsOutdated, owesWork)
 
+  reserveGuide: Adapter['reserveGuide'] = (i) =>
+    this.liveOwnerOrNull(i.sessionId)?.reserveGuide?.(i)
+
   steeringMode = (id: string) => this.liveOwnerOrNull(id)?.steeringMode?.(id)
 
   takesSendNow = (id: string) => !!this.liveOwnerOrNull(id)?.takesSendNow?.(id)
@@ -178,11 +181,10 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     input
   ) => this.liveOwnerOrNull(input.sessionId)?.requiresModelTransitionRestart?.(input) ?? false
 
-  capturePendingOutput: Adapter['capturePendingOutput'] = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.capturePendingOutput?.(input)
+  capturePendingOutput: Adapter['capturePendingOutput'] = (i) =>
+    this.liveOwnerOrNull(i.sessionId)?.capturePendingOutput?.(i)
 
-  heldSends = (sessionId: string): ReadonlySet<string> | undefined =>
-    this.liveOwnerOrNull(sessionId)?.heldSends?.(sessionId)
+  heldSends = (id: string) => this.liveOwnerOrNull(id)?.heldSends?.(id)
 
   holdsLiveProviderProcess = (sessionId: string, acquisitionGeneration: string): boolean =>
     this.liveOwnerOrNull(sessionId)?.holdsLiveProviderProcess?.(sessionId, acquisitionGeneration) ??
@@ -210,8 +212,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   dismissPrompt: NonNullable<Adapter['dismissPrompt']> = async (input) =>
     this.owner(input.sessionId).dismissPrompt?.(input)
 
-  readCommands: NonNullable<Adapter['readCommands']> = (sessionId) =>
-    this.liveOwnerOrNull(sessionId)?.readCommands?.(sessionId)
+  readCommands = (id: string) => this.liveOwnerOrNull(id)?.readCommands?.(id)
   refreshCommands = async (id: string) => this.liveOwnerOrNull(id)?.refreshCommands?.(id)
 
   atRestCommands: StructuredAgentSessionAtRestCommands = {

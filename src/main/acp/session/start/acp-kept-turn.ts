@@ -1,3 +1,6 @@
+import { guidanceText } from '../../turns/acp-guide-admission'
+import { awaitAcpTurnEnd } from '../../turns/acp-structured-stop'
+import { ACP_STOP_GRACE_MS } from '../acp-structured-session-adapter-deps'
 import { providerTimelineTurnKeyPart } from '../../../native-chat/agent-session-timeline/provider-timeline-identity'
 import { ACP_PROMPT_TURN_PREFIX, acpTurnEndEvents } from '../../timeline/acp-prompt-turns'
 import {
@@ -70,7 +73,7 @@ export async function carryOnKeptAcpAgent<Opened>(
   child: AcpStructuredChild,
   deps: Pick<
     AcpStructuredSessionAdapterDeps,
-    'keptWork' | 'spec' | 'optionWriteTimeoutMs' | 'logger' | 'onEvent'
+    'keptWork' | 'spec' | 'stopGraceMs' | 'optionWriteTimeoutMs' | 'logger' | 'onEvent'
   >,
   signal: AbortSignal
 ): Promise<Opened> {
@@ -78,7 +81,13 @@ export async function carryOnKeptAcpAgent<Opened>(
   if (!kept) {
     return opened
   }
-  const work = (await deps.keptWork?.(child.sessionId).catch(() => null)) ?? null
+  const work =
+    (await deps.keptWork?.(child.sessionId).catch((error: unknown) => {
+      if (kept.guidePair) {
+        throw error
+      }
+      return null
+    })) ?? null
   const turnId = work?.turnId ?? null
   const turn = turnId === null ? null : providerTurn(turnId)
   assertAcpStartingSession(child, () => signal.aborted)
@@ -110,7 +119,84 @@ export async function carryOnKeptAcpAgent<Opened>(
   // began it) carries on as the send it was.
   const unopened = turnId === null && kept.owesPrompt ? (work?.unansweredSendId ?? null) : null
   const clientMessageId = command?.clientMessageId ?? unopened ?? promptClientMessageId(turn)
-  if (clientMessageId !== null && child.turns && !child.turns.running) {
+  const pair = kept.guidePair
+  if (pair && child.turns && child.lane && child.spec.dialect.textGuidanceCommand) {
+    const saved = await child.events
+      ?.journalHistory?.()
+      ?.readInOrder((reads) =>
+        reads.input({ kind: 'guide-pair', clientMessageId: pair.clientMessageId })
+      )
+    assertAcpStartingSession(child, () => signal.aborted)
+    const marker = saved?.marker
+    const text = saved?.body && guidanceText(saved.body, child.spec.dialect.withheldCommands ?? [])
+    const primary = turnId === marker?.primaryTurnId
+    const opened = promptClientMessageId(turn) === pair.clientMessageId
+    const pending =
+      saved?.submission?.dispatchState === 'pending' ||
+      saved?.submission?.dispatchState === 'unknown'
+    const prompts = kept.earlierPrompts?.() ?? []
+    const p = prompts.find((prompt) => prompt.id === pair.p)
+    const g = prompts.find((prompt) => prompt.id === pair.g)
+    if (
+      !marker ||
+      !text ||
+      marker.relayId !== pair.relayId ||
+      marker.providerSessionId !== pair.sessionId ||
+      child.lane.translator.providerSessionId !== pair.sessionId ||
+      marker.primaryRpcId !== pair.p ||
+      marker.guideRpcId !== pair.g ||
+      (primary && (!p || marker.primaryClientMessageId !== clientMessageId)) ||
+      (!primary &&
+        ((turnId !== null && !opened) || pair.pAnswerSeq === undefined || !kept.cutPrimary)) ||
+      (pending && !g) ||
+      (pair.truncated ?? 0) > pair.from ||
+      [pair.pAnswerSeq, pair.gAnswerSeq].some((seq) => seq !== undefined && seq > pair.through)
+    ) {
+      throw new Error('Cannot prove guidance replay boundary')
+    }
+    if (marker.stop) {
+      child.turns.restoreGuideStop(marker.stop)
+    }
+    if (primary && p) {
+      child.turns.adoptEarlier(
+        marker.primaryClientMessageId,
+        p.answered,
+        undefined,
+        true,
+        p.whole ? undefined : kept.replayKey
+      )
+      child.turns.bindPrimary(pair.p)
+    } else {
+      kept.cutPrimary?.()
+    }
+    if (pending && g) {
+      child.turns.adoptGuide(
+        pair.clientMessageId,
+        text,
+        g.answered,
+        opened,
+        g.whole ? undefined : kept.replayKey
+      )
+    }
+    if (marker.stop && child.turns.running) {
+      const session = {
+        lane: child.lane,
+        turns: child.turns,
+        connection: child.connection,
+        prompts: child.prompts
+      }
+      void child.connection.cancel().catch(() => undefined)
+      void awaitAcpTurnEnd(
+        session,
+        marker.stop.stoppedAt,
+        deps.stopGraceMs ?? ACP_STOP_GRACE_MS
+      ).then(() => {
+        if (session.turns.stopped && session.turns.running) {
+          void session.connection.close()
+        }
+      })
+    }
+  } else if (clientMessageId !== null && child.turns && !child.turns.running) {
     if (command) {
       child.lane?.beginCommand(command)
     }
@@ -135,6 +221,9 @@ export async function carryOnKeptAcpAgent<Opened>(
       activePrompt?.answered(received, rejected) ??
       kept.earlierPrompt()
     child.turns.adoptEarlier(clientMessageId, answered, command?.turnId, journaled, renumber)
+    if (activePrompt?.id !== undefined && child.spec.dialect.textGuidanceCommand) {
+      child.turns.bindPrimary(activePrompt.id)
+    }
     for (const [index, steerId] of steerIds.entries()) {
       const prompt = steerPrompts[index]
       if (prompt) {

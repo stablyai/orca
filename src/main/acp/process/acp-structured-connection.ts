@@ -4,6 +4,7 @@ import type { PromptResponse } from '../generated/acp-protocol.generated'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 
 export type KeptAcpAdoptedPrompt = {
+  id?: number
   /** Every line the agent sent for this prompt is in the replay. */
   whole?: boolean
   answered: (
@@ -28,6 +29,8 @@ export type AcpKeptSessionLike = Pick<
   | 'openWorkUntracked'
   | 'releaseOutput'
 > & {
+  guidePair?: AcpKeptSession['guidePair']
+  cutPrimary?: AcpKeptSession['cutPrimary']
   earlierPrompts?: (count?: number) => readonly KeptAcpAdoptedPrompt[]
 }
 
@@ -59,6 +62,7 @@ export type AcpStructuredConnection = Pick<
   | 'close'
   | 'processTreeUnproven'
 > & {
+  guidance?: AcpAgentConnection['guidance']
   readonly lastCloseResult?: AcpAgentConnection['lastCloseResult']
   readonly lostBeforeExit?: AcpAgentConnection['lostBeforeExit']
   readonly kept?: AcpKeptSessionLike | null

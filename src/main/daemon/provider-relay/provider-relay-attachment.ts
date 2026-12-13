@@ -46,6 +46,7 @@ export type ProviderRelayStream = {
   framing?: DaemonStreamFraming
   /** The client's ID for this attach, stamped on every line piece it is sent (STA-19116). */
   attachmentId?: string
+  guideReader?: 1
 }
 
 export type ProviderRelayLineEvent = 'relayData' | 'relayPending' | 'relayInitialize' | 'relayKept'
@@ -58,7 +59,7 @@ export class ProviderRelayAttachment {
 
   constructor(
     readonly clientId: string,
-    private readonly stream: ProviderRelayStream,
+    readonly stream: ProviderRelayStream,
     private readonly relayId: string,
     private readonly onClose: () => void
   ) {

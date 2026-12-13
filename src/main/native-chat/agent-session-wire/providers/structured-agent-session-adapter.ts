@@ -1,3 +1,5 @@
+import type { GuideReservation } from '../../../../shared/agent-session/journal/agent-session-guidance'
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type {
@@ -259,6 +261,14 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** The root turn the live child is running, null when idle; absent when the agent cannot say. */
   liveTurnId?(sessionId: string): string | null | undefined
   /** Narrow declared steering to the live acquisition's negotiated support. */
+  reserveGuide?(input: {
+    sessionId: string
+    fence: number
+    turnId: string
+    clientMessageId: string
+    revision: number
+    body: AgentJournalMessageItem
+  }): GuideReservation | undefined
   steeringMode?(sessionId: string): 'inject' | 'queue' | undefined
   /** The live agent takes another send now though earlier ones are still unread: it reads every
    *  waiting send together. Otherwise later sends wait for the earlier one's turn. */

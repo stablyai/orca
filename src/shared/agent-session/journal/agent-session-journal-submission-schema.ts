@@ -22,6 +22,7 @@ export const AgentJournalSubmissionSchema = lazyZodSchema(() =>
     answeredInTurn: AgentJournalAnsweredTurnSchema.optional(),
     notAnswered: z.string().min(1).optional(),
     recovered: z.literal(true).optional(),
+    guidanceOnly: z.literal(true).optional(),
     handoverRecorded: z.literal(true).optional(),
     handedOverAt: z.number().optional(),
     rejection: AgentSessionFailureFactSchema.optional(),

@@ -1,3 +1,7 @@
+import type {
+  RelayGuidePair,
+  RelayGuideWrite
+} from '../daemon/protocol/daemon-provider-relay-protocol'
 import { Writable } from 'node:stream'
 import { RELAY_WRITE_CHUNK_CHARS } from '../daemon/protocol/daemon-provider-relay-protocol'
 
@@ -25,7 +29,7 @@ type RelayedInputTarget = {
   state: () => RelayState
   ready: () => Promise<unknown>
   reattached: () => Promise<void>
-  write: (data: string) => Promise<unknown>
+  write: (data: string, guide?: RelayGuideWrite) => Promise<unknown>
 }
 
 /** Writes once attached; a full queue backs off, an attach in flight is waited on, never spun on. */
@@ -80,11 +84,55 @@ function sendRelayedChunks(
 export class RelayedProviderInput extends Writable {
   settled: Promise<void> = Promise.resolve()
 
+  private guides?: WeakMap<Buffer, { pair: RelayGuidePair; attachment: string }>
+
+  writeGuide(
+    line: string,
+    pair: RelayGuidePair,
+    attachment: string,
+    callback: (error?: Error | null) => void
+  ): boolean {
+    const chunk = Buffer.from(line)
+    this.guides ??= new WeakMap()
+    this.guides.set(chunk, { pair, attachment })
+    return this.write(chunk, callback)
+  }
+
   constructor(target: RelayedInputTarget, close: () => Promise<void>) {
     const input = (chunks: unknown[], callback: (error?: Error | null) => void): void => {
-      const sent = sendRelayedChunks(chunks, this.settled, (slice) =>
-        sendRelayedInput(target, slice)
-      )
+      let sent = this.settled
+      let from = 0
+      const ordinary = (to: number) => {
+        if (to > from) {
+          sent = sendRelayedChunks(
+            from === 0 && to === chunks.length ? chunks : chunks.slice(from, to),
+            sent,
+            (slice) => sendRelayedInput(target, slice)
+          )
+        }
+      }
+      if (this.guides) {
+        for (const [index, chunk] of chunks.entries()) {
+          const guide = Buffer.isBuffer(chunk) ? this.guides.get(chunk) : undefined
+          if (!guide) {
+            continue
+          }
+          ordinary(index)
+          let first = true
+          sent = sendRelayedChunks([chunk], sent, async (slice) => {
+            if (target.state() !== 'attached') {
+              throw new Error('Guide attachment changed')
+            }
+            await target.write(slice, {
+              guidePair: first ? guide.pair : undefined,
+              guideAttachment: guide.attachment
+            })
+            first = false
+          })
+          from = index + 1
+        }
+      }
+      ordinary(chunks.length)
       this.settled = sent.catch(() => {})
       sent.then(
         () => callback(),

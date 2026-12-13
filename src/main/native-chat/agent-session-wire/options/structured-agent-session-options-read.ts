@@ -299,6 +299,7 @@ export async function readStructuredAgentSessionOptions(
       : {}),
     // Live children may narrow declared capabilities, never expand them.
     acceptsImages: capabilities?.imagePrompts === true && options.acceptsImages !== false,
+    ...(live?.textGuidance ? { textGuidance: true as const } : {}),
     steering: capabilities
       ? capabilities.steering === 'inject' && options.steering !== 'queue'
         ? 'inject'

@@ -1,3 +1,4 @@
+import { HERMES_ACP_DIALECT } from '../../acp-dialects/hermes-dialect'
 import { describe, expect, it } from 'vitest'
 import type { RelayedProviderChild } from '../../../provider-relay/relayed-provider-child'
 import { ANTIGRAVITY_ACP_DIALECT } from '../../acp-dialects/antigravity-dialect'
@@ -56,11 +57,15 @@ function keptSessionWithPrompts(wholeFlags: readonly boolean[]): AcpKeptSession 
 }
 
 async function carryReplayMessageId(options: {
+  guide?: boolean
+  invalid?: 'missing' | 'truncated'
   promptReplayedWhole?: boolean
   earlierPrompts?: KeptAcpAdoptedPrompt[]
   kept?: AcpStructuredConnection['kept']
   steerIds?: string[]
 }): Promise<string> {
+  const dialect = options.guide ? HERMES_ACP_DIALECT : ANTIGRAVITY_ACP_DIALECT
+  const primaryTurnId = `p:${PROVIDER_SESSION_ID}:${encodeURIComponent('prompt:m1')}`
   const steps: StructuredAgentSessionTransitionStep[] = []
   let clock = 1_000
   const lane = new AcpStructuredLane({
@@ -77,7 +82,7 @@ async function carryReplayMessageId(options: {
     generation: 'gen-1',
     requestGeneration: 'relay-1',
     providerSessionId: PROVIDER_SESSION_ID,
-    dialect: ANTIGRAVITY_ACP_DIALECT,
+    dialect,
     logger: createStructuredAgentSessionLogger(),
     now: () => ++clock,
     onInputAccepted: () => {},
@@ -92,6 +97,20 @@ async function carryReplayMessageId(options: {
     cancel: async () => {},
     kept: options.kept ?? {
       agentExited: true,
+      ...(options.guide && {
+        guidePair: {
+          p: 1,
+          g: 2,
+          sessionId: PROVIDER_SESSION_ID,
+          clientMessageId: 'm2',
+          relayId: 'relay-1',
+          from: 42,
+          through: 48,
+          pAnswerSeq: options.invalid === 'missing' ? undefined : 47,
+          truncated: options.invalid === 'truncated' ? 44 : undefined
+        },
+        cutPrimary: () => {}
+      }),
       owesPrompt: true,
       replayKey: REPLAY_KEY,
       promptReplayedWhole: options.promptReplayedWhole ?? false,
@@ -108,7 +127,7 @@ async function carryReplayMessageId(options: {
     withdrawPromptRequests: () => {},
     lane,
     agentName: 'Antigravity',
-    dialect: ANTIGRAVITY_ACP_DIALECT,
+    dialect,
     now: () => ++clock,
     settle: () => {},
     sessionLost: (error) => {
@@ -119,11 +138,27 @@ async function carryReplayMessageId(options: {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal child double for carryOnKeptAcpAgent.
   const child = {
     sessionId: 'sess-1',
+    events: {
+      journalHistory: () => ({
+        readInOrder: async () => ({
+          marker: {
+            primaryTurnId,
+            primaryClientMessageId: 'm1',
+            providerSessionId: PROVIDER_SESSION_ID,
+            relayId: 'relay-1',
+            primaryRpcId: 1,
+            guideRpcId: 2
+          },
+          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'guide' }] },
+          submission: { dispatchState: 'pending' }
+        })
+      })
+    },
     closed: false,
     journalClosed: null,
     permission: 'own',
     connection,
-    spec: { agent: 'antigravity', dialect: ANTIGRAVITY_ACP_DIALECT },
+    spec: { agent: 'antigravity', dialect },
     lane,
     turns
   } as unknown as AcpStructuredChild
@@ -136,7 +171,7 @@ async function carryReplayMessageId(options: {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only agent and dialect are read by carryOnKeptAcpAgent.
         spec: child.spec as never,
         keptWork: async () => ({
-          turnId: `p:${PROVIDER_SESSION_ID}:${encodeURIComponent('prompt:m1')}`,
+          turnId: options.guide ? null : primaryTurnId,
           unansweredSendId: null,
           unansweredSendIds: ['m1', ...(options.steerIds ?? [])],
           sentAt: null
@@ -231,3 +266,32 @@ describe('carryOnKeptAcpAgent replay renumbering', () => {
     expect(messageId).not.toContain('carried:')
   })
 })
+
+it.each([true, false])(
+  'numbers a fallback from its own replay completeness (%s), independent of the primary cut',
+  async (whole) => {
+    const id = await carryReplayMessageId({
+      guide: true,
+      earlierPrompts: [
+        { ...keptPrompt(!whole), id: 1 },
+        { ...keptPrompt(whole), id: 2 }
+      ]
+    })
+    expect(id).toContain('prompt:m2')
+    expect(id).not.toContain('prompt:m1')
+    expect(id.includes('carried:')).toBe(!whole)
+  }
+)
+
+it.each(['missing', 'truncated'] as const)(
+  'rejects a %s primary replay boundary before releasing output',
+  async (invalid) => {
+    await expect(
+      carryReplayMessageId({
+        guide: true,
+        invalid,
+        earlierPrompts: [{ ...keptPrompt(true), id: 2 }]
+      })
+    ).rejects.toThrow('Cannot prove guidance replay boundary')
+  }
+)

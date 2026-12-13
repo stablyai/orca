@@ -118,6 +118,9 @@ export async function acquireAcpStructuredSession(input: {
     ...(input.sharedServers ? { sharedServers: input.sharedServers } : {})
   })
   stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
+  if (spec.dialect.textGuidanceCommand && connection.guidance?.()) {
+    options.guideCommand = spec.dialect.textGuidanceCommand
+  }
   connection.subscribe((event: AcpSessionEvent) =>
     whenLane(() => {
       const update = event.kind === 'known' ? event.notification : event.raw
@@ -126,6 +129,7 @@ export async function acquireAcpStructuredSession(input: {
         if (slot.reattaching) {
           slot.history?.keep('session/update', update)
         }
+        const guidance = options.textGuidance
         routeAcpSessionEvent({ lane: slot.lane, options }, event, now(), slot.reattaching)
         if (event.kind === 'known') {
           const isReplay =
@@ -150,6 +154,20 @@ export async function acquireAcpStructuredSession(input: {
           event.kind === 'known' &&
           event.notification.update.sessionUpdate === 'available_commands_update'
         ) {
+          if (
+            guidance !== options.textGuidance &&
+            childState.isAcpReadySession(session) &&
+            !session.ended
+          ) {
+            deps.onEvent?.({
+              type: 'options-reported',
+              sessionId,
+              fence: session.fence,
+              acquisitionGeneration: session.acquisitionGeneration,
+              textGuidance: options.textGuidance,
+              reportedOptions: options.observedCurrent(session.permissionModes)
+            })
+          }
           events?.publish()
         }
       }

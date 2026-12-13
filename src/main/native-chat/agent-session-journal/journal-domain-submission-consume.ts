@@ -1,3 +1,8 @@
+import {
+  journalDomainEditLeaseDeadline,
+  retireJournalDomainEditHolds
+} from './journal-domain-edit-leases'
+
 import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import { QUEUE_CARD_SENDER_KIND_SQL } from './database/journal-submission-window-indexes'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
@@ -8,12 +13,14 @@ import type { QueuedMessageOwed } from './queued-messages/queued-message-consume
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type {
+  JournalDomainSubmissionCommit,
   JournalDomainSubmissionFacts,
   JournalDomainSubmissionTarget
 } from './journal-domain-submission-records'
 import {
   journalDomainQueueRow,
   readJournalDomainQueueRow,
+  replaceJournalDomainQueueRow,
   type JournalDomainQueueRow
 } from './journal-domain-queue-rows'
 import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
@@ -215,4 +222,36 @@ export function selectJournalDomainSubmissionCard(
     throw new QueuedMessageNotOwedError(consume.messageId, owed)
   }
   return current
+}
+
+export function consumeSubmissionCards(
+  db: Database.Database,
+  target: JournalDomainSubmissionTarget,
+  rows: readonly JournalDomainQueueRow[],
+  clientMessageId: string,
+  result: Pick<JournalDomainSubmissionCommit, 'cards' | 'editDeadline'>,
+  savedAt: number
+) {
+  for (const row of rows) {
+    const card = {
+      ...row.card,
+      state: 'dispatched' as const,
+      consumedAs: clientMessageId,
+      holdReason: null,
+      returnedReason: null,
+      returnedRejection: null
+    }
+    replaceJournalDomainQueueRow(db, target, row, card)
+    result.cards.push(card)
+  }
+  if (
+    result.cards.length &&
+    retireJournalDomainEditHolds(
+      db,
+      target,
+      result.cards.map((card) => card.messageId)
+    )
+  ) {
+    result.editDeadline = journalDomainEditLeaseDeadline(db, target, savedAt)
+  }
 }

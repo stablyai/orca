@@ -45,6 +45,7 @@ export function agentSessionWriteKindForMethod(
 ): AgentSessionWriteKind {
   if (
     fingerprintMethod === 'agentSession.send' ||
+    fingerprintMethod === 'agentSession.queuedMessageGuide' ||
     fingerprintMethod === 'agentSession.queuedMessageSend'
   ) {
     return 'send'

@@ -4,6 +4,23 @@ import type { ProviderRelayAttachResult } from '../daemon/protocol/daemon-provid
  *  spooled at. Only an attach whose output is held for its consumer reads them; once read, a later
  *  attach's (after a dropped stream) are not held again. */
 export class RelayedProviderKeptLines {
+  reattached(
+    initial: ProviderRelayAttachResult | null,
+    { attachmentId, guideReader }: ProviderRelayAttachResult
+  ) {
+    if (initial) {
+      Object.assign(initial, { attachmentId, guideReader })
+    }
+  }
+  filterReplay(through: number, skip: (seq: number, line: string) => boolean): void {
+    this.replayFilter = (seq, line) => {
+      if (seq >= through) {
+        this.replayFilter = undefined
+      }
+      return seq <= through && skip(seq, line)
+    }
+  }
+  replayFilter?: (seq: number, line: string) => boolean
   readonly lines = new Map<number, string>()
   private readonly bySeq = new Map<number, string[]>()
   private read = false

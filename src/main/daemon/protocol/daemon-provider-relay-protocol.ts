@@ -117,6 +117,7 @@ export type ProviderRelayRequest =
       payload: {
         relayId: string
         fromSeq: number
+        guideReader?: 1
         policy?: ProviderRelayDetachPolicy
         /** Send the kept lines (`relayKept`): the app's first reattach is the one that reads them. */
         kept?: true
@@ -140,7 +141,11 @@ export type ProviderRelayRequest =
    * at most that many chars; the agent's stdin is a byte stream, so a line may span writes, and a
    * surrogate pair split between two writes is joined before it is encoded.
    */
-  | { id: string; type: 'relayWrite'; payload: { relayId: string; data: string } }
+  | {
+      id: string
+      type: 'relayWrite'
+      payload: { relayId: string; data: string } & RelayGuideWrite
+    }
   /**
    * The client received through `seq`. `keepFrom` (optional) is the first line it still needs after
    * a restart, such as the start of an open streamed item: memory is freed through `seq`, lines from
@@ -338,7 +343,13 @@ export type ProviderRelayExit = {
 /** One stdout line; `pending` entries are agent requests still unanswered, kept apart from the spool. */
 export type ProviderRelayRecord = { seq: number; line: string }
 
+export type RelayGuideWrite = { guidePair?: RelayGuidePair; guideAttachment?: string }
+export type RelayGuidePair = { sessionId: string; p: number; g: number; clientMessageId: string }
+export type KeptGuidePair = RelayGuidePair & { pAnswerSeq?: number; gAnswerSeq?: number }
+
 export type ProviderRelayAttachResult = {
+  guideReader?: 1
+  guidePair?: KeptGuidePair
   /** Spool records after `fromSeq` arrive as `relayData` events up to and including this seq. */
   replayThroughSeq: number
   /** Seqs of unanswered agent requests; their lines arrive first as `relayPending` events. */

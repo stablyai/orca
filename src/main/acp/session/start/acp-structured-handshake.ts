@@ -263,19 +263,17 @@ export async function initializeAcpStructuredSession(
     agentVersion: initialized.agentInfo?.version,
     assertStarting
   })
-  const deferredPermission = permissionOutcome.deferred
   const { link, resumeCursor } = await completeAcpHandshakeLink(input, started, takeover)
   assertStarting()
-  const reading = liveLane
   child.unbindReadingControl = acquire.events?.bindReadingControl?.(
-    createAcpReadingControl(connection, reading, input.lanes.setReadingPaused)
+    createAcpReadingControl(connection, liveLane, input.lanes.setReadingPaused)
   )
   if (connection.exited || connection.closed) {
     throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
   }
   const warnings = acpStartWarningRows(launch, takeover, initialized, started.sessionId)
   if (warnings.length > 0) {
-    reading.apply(warnings)
+    liveLane.apply(warnings)
   }
   assertStarting()
   child.resumed = started.kind !== 'new'
@@ -299,8 +297,9 @@ export async function initializeAcpStructuredSession(
     onCancelTimeout: input.onCancelTimeout,
     modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
   })
-  if (deferredPermission !== undefined) {
-    deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))
+  const { deferred } = permissionOutcome
+  if (deferred !== undefined) {
+    deferAcpPermissionMode(child, deferred, acpDeferredPermissionHooks(child, deps))
   }
   if (takeover && resume) {
     input.poisoned?.clear(resume.sessionId)
@@ -308,6 +307,7 @@ export async function initializeAcpStructuredSession(
   spec.onAuthObserved?.(true, { ...launch, authSnapshot })
   return {
     link,
+    ...(options.textGuidance ? { textGuidance: true } : {}),
     reportedOptions: options.observedCurrent(child.permissionModes),
     catalogListing: options.startListing(),
     ...(permissionOutcome.fellBackFromAuto ? { permissionFallback: 'ask' as const } : {})

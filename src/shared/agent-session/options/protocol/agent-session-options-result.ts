@@ -45,6 +45,7 @@ export type AgentSessionOptionsResult = {
   /** This session takes image attachments. Absent = unknown (an older host). */
   acceptsImages?: boolean
   /** Under `queue`, a mid-turn send cancels the running turn first. Absent = unknown (an older host). */
+  textGuidance?: true
   steering?: AgentSessionCapabilities['steering']
   models: AgentSessionModelOption[]
   /** False means inventory is unknown; retain existing rows. Absent keeps older hosts' authoritative-list behavior. */

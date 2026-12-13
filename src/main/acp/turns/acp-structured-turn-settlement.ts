@@ -13,6 +13,7 @@ import type { AcpStructuredTurnsDeps, AcpTurnSend } from './acp-turn-dispatch-co
 export type AcpInFlightTurn = {
   send: AcpTurnSend
   /** Written to the wire; prevents a concurrent steer from overtaking the active prompt. */
+  rpcId?: number
   sent: boolean
   /** Buffered: a steer answered before the active prompt yields, or an active prompt answered while
    *  its reply still streams ahead of a steer. */
@@ -20,6 +21,7 @@ export type AcpInFlightTurn = {
 }
 
 export type AcpTurnSettlementSink = {
+  unsettled: Set<string>
   accept: (
     clientMessageId: string,
     joined?: AgentJournalItemIdentity,
@@ -73,13 +75,18 @@ export function sendAcpTurnPrompt(
     handlers.onError(error)
   }
   // Overlapping prompts settle and promote in wire frame order; single-prompt dialects keep async settlement.
+  const ordered = deps.dialect?.promptSteers || deps.dialect?.textGuidanceCommand
   const answered = earlier
-    ? deps.dialect?.promptSteers
+    ? ordered
       ? earlier(onResult, onError)
       : earlier()
-    : deps.dialect?.promptSteers
-      ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError)
-      : deps.connection.prompt(entry.send.prompt, meta)
+    : deps.dialect?.textGuidanceCommand
+      ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError, (id) => {
+          entry.rpcId = id
+        })
+      : ordered
+        ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError)
+        : deps.connection.prompt(entry.send.prompt, meta)
   entry.sent = true
   answered.then(onResult, onError)
 }

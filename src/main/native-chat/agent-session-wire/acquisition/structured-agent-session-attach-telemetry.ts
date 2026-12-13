@@ -28,9 +28,12 @@ export async function readAttachTelemetryCaller(
         read.verdict === 'readable' &&
         read.receipt.status === 'accepted' &&
         read.receipt.sessionId === sessionId &&
-        ['agentSession.create', 'agentSession.send', 'agentSession.queuedMessageSend'].includes(
-          read.receipt.method
-        )
+        [
+          'agentSession.create',
+          'agentSession.send',
+          'agentSession.queuedMessageGuide',
+          'agentSession.queuedMessageSend'
+        ].includes(read.receipt.method)
       ) {
         telemetryCaller = read.receipt.callerKey
         break

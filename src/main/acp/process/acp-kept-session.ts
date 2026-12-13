@@ -1,3 +1,4 @@
+import { jsonRpcAnswerId } from '../../provider-relay/relayed-json-rpc-lines'
 import type { z } from 'zod'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
@@ -134,6 +135,13 @@ export class AcpKeptSession {
       return []
     }
     this.updatesTaken = true
+    const floor = this.kept.commandFloor
+    if (floor !== undefined && floor > this.child.attachedFrom) {
+      this.child.kept.filterReplay(floor, (_seq, line) => {
+        const params = replayUpdate(line, sessionId)
+        return params?.update?.sessionUpdate === 'available_commands_update'
+      })
+    }
     return this.kept.updates
       .filter(({ sessionId: updated }) => updated === undefined || updated === sessionId)
       .map(({ update }) => ({ method: 'session/update', params: { sessionId, update } }))
@@ -221,7 +229,43 @@ export class AcpKeptSession {
     return `${this.child.relayId}:${this.child.attachResult?.truncatedThrough ?? this.child.attachedFrom}`
   }
 
-  /** The replay holds every kept prompt's every line, so messages can keep live numbering. */
+  get guidePair() {
+    const attach = this.child.attachResult
+    const pair = attach?.guidePair
+    if (
+      !pair ||
+      !attach ||
+      !this.adopted.every((entry) => entry.id === pair.p || entry.id === pair.g) ||
+      !this.adopted.length
+    ) {
+      return
+    }
+    return {
+      ...pair,
+      relayId: this.child.relayId,
+      from: this.child.attachedFrom,
+      through: attach.replayThroughSeq,
+      truncated: attach.truncatedThrough
+    }
+  }
+  cutPrimary(): void {
+    const pair = this.guidePair
+    if (!pair || pair.pAnswerSeq === undefined) {
+      throw new Error('Missing primary boundary')
+    }
+    const primary = this.adopted.find((entry) => entry.id === pair.p)
+    if (primary) {
+      const error = new Error('Primary already settled')
+      this.calls.abandon(pair.p, error)
+      primary.fail(error)
+    }
+    if (pair.from >= pair.pAnswerSeq) {
+      return
+    }
+    this.child.kept.filterReplay(pair.pAnswerSeq, (_seq, line) => {
+      return jsonRpcAnswerId(line) === pair.p || !!replayUpdate(line, pair.sessionId)
+    })
+  }
   get promptReplayedWhole(): boolean {
     return this.kept.earlierPromptWhole
   }
@@ -229,6 +273,7 @@ export class AcpKeptSession {
   earlierPrompts(count?: number): readonly KeptAcpAdoptedPrompt[] {
     const entries = count === undefined ? this.adopted : this.adopted.slice(-count)
     return entries.map((entry) => ({
+      id: entry.id,
       whole: entry.whole,
       answered: (received, rejected) => {
         if (entry.settled) {
@@ -288,4 +333,15 @@ export function keptAcpSession(
   notify: (method: string, params: unknown) => void
 ): AcpKeptSession | null {
   return relayed?.reattached ? new AcpKeptSession(relayed, calls, notify) : null
+}
+
+function replayUpdate(line: string, sessionId: string) {
+  try {
+    const frame = JSON.parse(line)
+    return frame?.method === 'session/update' && frame.params?.sessionId === sessionId
+      ? frame.params
+      : undefined
+  } catch {
+    return undefined
+  }
 }

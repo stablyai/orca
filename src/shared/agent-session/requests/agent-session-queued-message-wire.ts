@@ -76,6 +76,11 @@ export type AgentSessionQueuedMessageMoveResult = {
 
 /** Publish whole card lists on history/subscribe; image cards require the reader's agent-session.queued-image-cards.v1 capability. */
 export type AgentSessionQueuedMessage = {
+  rowRevision?: number
+  guidancePending?: true
+  guidanceUnconfirmed?: true
+  fingerprint?: string
+
   messageId: string
   position: number
   body: AgentJournalMessageItem

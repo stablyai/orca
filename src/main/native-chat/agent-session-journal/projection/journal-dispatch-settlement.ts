@@ -20,9 +20,12 @@ export type QueuedHandOffOutcome = 'returned' | 'waiting' | 'inDoubt'
 export function queuedHandOffOutcome(
   rejected: Pick<
     AgentJournalSubmission,
-    'reason' | 'rejection' | 'handoverRecorded' | 'handedOverAt' | 'answeredInTurn'
+    'guidanceOnly' | 'reason' | 'rejection' | 'handoverRecorded' | 'handedOverAt' | 'answeredInTurn'
   >
 ): QueuedHandOffOutcome {
+  if (rejected.guidanceOnly && agentJournalSubmissionProvenUnwritten(rejected)) {
+    return 'waiting'
+  }
   if (classifyDispatchRejection(rejected).verdict !== null) {
     return 'returned'
   }

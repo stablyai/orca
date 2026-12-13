@@ -66,6 +66,7 @@ export type AcpKeptAgent = {
   /** The latest session start the agent answered; a reopen with the session its request named. */
   sessionStart: { method: string; result: unknown; sessionId?: string } | null
   /** State changes since that start, oldest first. */
+  commandFloor?: number
   updates: AcpKeptUpdate[]
   /** The earlier app's latest prompt the agent still owes or answers in the replay; null: none. */
   earlierPromptId: number | null
@@ -213,13 +214,35 @@ function readKeptAgent(child: RelayedProviderChild, sessionId?: string): AcpKept
   )
   // Answered prompts are listed before the ones still owed, so the newest owed come last. A
   // prompt-steered session keeps every one: each message on the wire binds its own.
-  const prompts = sessionId === undefined ? matching.slice(-1) : matching
+  const pair = attach?.guidePair
+  const paired =
+    pair &&
+    (sessionId === undefined || pair.sessionId === sessionId) &&
+    matching.some(({ id }) => id === pair.p || id === pair.g) &&
+    matching.every((req) => req.answered || req.id === pair.p || req.id === pair.g)
+  const prompts = paired
+    ? matching.filter(({ id }) => id === pair.p || id === pair.g)
+    : sessionId === undefined
+      ? matching.slice(-1)
+      : matching
   const earlierPromptIds = prompts
     .map((request) => request.id)
     .filter((id): id is number => typeof id === 'number')
+  if (paired) {
+    for (const [id, seq] of [
+      [pair.p, pair.pAnswerSeq],
+      [pair.g, pair.gAnswerSeq]
+    ] as const) {
+      if (seq !== undefined && seq > child.attachedFrom && !earlierPromptIds.includes(id)) {
+        earlierPromptIds.push(id)
+      }
+    }
+  }
   const initialize = InitializeResponseSchema.safeParse(jsonRpcResultOf(child.initializeLine))
+  const hermes = initialize.success && initialize.data.agentInfo?.name === 'hermes-agent'
   return {
-    requestFloor: attach?.maxClientRequestId ?? 0,
+    ...(hermes && sessionStart && { commandFloor: startSeq }),
+    requestFloor: Math.max(attach?.maxClientRequestId ?? 0, pair?.p ?? 0, pair?.g ?? 0),
     initialize:
       initialize.success && initialize.data.protocolVersion === ACP_PROTOCOL_VERSION
         ? initialize.data
@@ -233,10 +256,14 @@ function readKeptAgent(child: RelayedProviderChild, sessionId?: string): AcpKept
     // An update naming its session may come while the agent answers the start (Grok's commands);
     // only one that doesn't (a config answer) must follow the start to be its state.
     updates: updates
-      .filter((entry) => entry.seq > startSeq || entry.update.sessionId !== undefined)
+      .filter((entry) =>
+        hermes && entry.update.update.sessionUpdate === 'available_commands_update'
+          ? entry.seq > startSeq && !!entry.update.sessionId
+          : entry.seq > startSeq || entry.update.sessionId !== undefined
+      )
       .sort((a, b) => a.seq - b.seq)
       .map((entry) => entry.update),
-    earlierPromptId: earlierPromptIds.at(-1) ?? null,
+    earlierPromptId: earlierPromptIds.findLast((id) => id !== pair?.g) ?? null,
     earlierPromptIds,
     earlierPromptWhole:
       prompts.length > 0 && prompts.every((prompt) => prompt.replayedWhole === true),

@@ -1,3 +1,4 @@
+import type { RelayGuideWrite } from '../protocol/daemon-provider-relay-protocol'
 import { listedProviderRelayInfo, ProviderRelayChatIndex } from './provider-relay-chat-index'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -209,33 +210,32 @@ export class ProviderRelayHost {
   ): Promise<ProviderRelayAttachResult> {
     // An ended relay's expiry keeps running through attaches: it lives at most a day after it ends.
     const relay = this.requireRelay(relayId)
+    relay.pending.kept.guidance.attach(stream)
     relay.idleStopPolicy.configure(readProviderRelayDetachPolicy(policy))
     relay.pending.kept.sendOnAttach = kept === true
     try {
-      const attached = await relay.attach(
-        clientId,
-        stream,
-        typeof fromSeq === 'number' ? fromSeq : 0
-      )
+      const cursor = typeof fromSeq === 'number' ? fromSeq : 0
+      const attached = await relay.attach(clientId, stream, cursor)
       // Only an attach that held counts: a failed one leaves the detach's deadline in place.
       if (relay.attachedClientId !== null) {
         this.cap.forget(relay)
       }
       // Echoed only by a daemon that stamped it on this attach's pieces.
-      return stream.attachmentId === undefined
-        ? attached
-        : { ...attached, attachmentId: stream.attachmentId }
+      const { attachmentId, guideReader } = stream
+      return attachmentId === undefined ? attached : { ...attached, attachmentId, guideReader }
     } finally {
       // An ended relay with nothing left to ack is done once a client has seen its outcome.
       this.removeIfFinished(relay)
     }
   }
 
-  write(clientId: string, relayId: unknown, data: unknown): void {
+  write(clientId: string, relayId: unknown, data: unknown, guide?: RelayGuideWrite): void {
     if (typeof data !== 'string') {
       throw new Error('Invalid relay write')
     }
-    this.requireAttached(clientId, relayId).write(data)
+    const relay = this.requireAttached(clientId, relayId)
+    relay.pending.kept.guidance.write(guide)
+    relay.write(data)
   }
 
   ack(

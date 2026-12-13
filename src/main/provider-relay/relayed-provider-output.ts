@@ -238,7 +238,7 @@ export class RelayedProviderOutput {
   }
 
   private push(seq: number | null, given: string | null): void {
-    let line = given
+    let line = given && seq !== null && this.kept.replayFilter?.(seq, given) ? null : given
     // The floor reads each line as it is handed on: acks only ever cover what was.
     if (line && seq !== null) {
       const lines = this.continuation?.lines(seq, line, this.options.ackFloor) ?? [line]

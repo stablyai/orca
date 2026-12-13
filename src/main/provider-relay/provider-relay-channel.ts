@@ -17,6 +17,7 @@ import {
 } from './provider-relay-ownership'
 import type { ToolRelayFrontKept } from '../daemon/protocol/daemon-tool-relay-front-protocol'
 import type {
+  RelayGuideWrite,
   ProviderRelayAttachResult,
   ProviderRelayDataEvent,
   ProviderRelayExit,
@@ -68,9 +69,7 @@ export class ProviderRelayChannel {
     return this.sinks.size > 0
   }
 
-  isBound(relayId: string): boolean {
-    return this.sinks.has(relayId)
-  }
+  isBound = (relayId: string) => this.sinks.has(relayId)
 
   get daemonPid(): number | null {
     return this.rememberDaemon()
@@ -119,9 +118,8 @@ export class ProviderRelayChannel {
     this.completion.released(relayId)
   }
 
-  private daemonPolicy(policy: ProviderRelayDetachPolicy): ProviderRelayDetachPolicy {
-    return policyForDaemon(policy, this.client.getDaemonIdentity?.())
-  }
+  private daemonPolicy = (policy: ProviderRelayDetachPolicy) =>
+    policyForDaemon(policy, this.client.getDaemonIdentity?.())
 
   spawn(
     spec: ProviderRelaySpawnSpec,
@@ -167,6 +165,7 @@ export class ProviderRelayChannel {
             {
               relayId,
               fromSeq,
+              guideReader: 1,
               policy: this.daemonPolicy(policy),
               ...(kept ? { kept } : {}),
               attachmentId
@@ -209,10 +208,10 @@ export class ProviderRelayChannel {
     return deliver !== null
   }
 
-  write(relayId: string, data: string): Promise<unknown> {
-    return this.client.request('relayWrite', { relayId, data }, RELAY_REQUEST_TIMEOUT_MS)
+  write(relayId: string, data: string, guide?: RelayGuideWrite) {
+    const payload = { relayId, data, ...guide }
+    return this.client.request('relayWrite', payload, RELAY_REQUEST_TIMEOUT_MS)
   }
-
   /** Batched with this connection's other acks due at the same time. */
   ack(
     relayId: string,

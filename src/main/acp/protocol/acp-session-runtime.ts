@@ -1,3 +1,4 @@
+import { acpGuidance } from './acp-session-guidance'
 import type { AcpSessionRuntimeOptions } from './acp-session-runtime-options'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
@@ -177,11 +178,13 @@ export class AcpSessionRuntime {
     return this.starting
   }
 
+  guidance = () => acpGuidance(this.peer, this.options.relayed?.child, this.call.bind(this))
   async prompt(
     prompt: PromptRequest['prompt'],
     meta?: Meta,
     received?: (response: PromptResponse) => void,
-    rejected?: (error: unknown) => void
+    rejected?: (error: unknown) => void,
+    onId?: (id: number) => void
   ): Promise<PromptResponse> {
     const params: PromptRequest = { sessionId: this.sessionId(), prompt, ...withMeta(meta) }
     return this.prompts.run((release) =>
@@ -195,6 +198,7 @@ export class AcpSessionRuntime {
         },
         null,
         {
+          onPromptId: onId,
           rejected: (error) => {
             if (!this.prompts.willRetry(error)) {
               release()

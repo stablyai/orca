@@ -261,7 +261,10 @@ function separatedTextBlocks(blocks: ContentBlock[], contextBlocks: number): Con
   )
 }
 
-function isWithheldCommand(body: AgentJournalMessageItem, withheld: readonly string[]): boolean {
+export function isWithheldCommand(
+  body: AgentJournalMessageItem,
+  withheld: readonly string[]
+): boolean {
   const [block, ...rest] = body.blocks
   const text = block?.type === 'text' && rest.length === 0 ? block.text.trim() : ''
   // Neither arguments nor case make a withheld command safe, e.g. `/allow-all on`, `/CLEAR`.

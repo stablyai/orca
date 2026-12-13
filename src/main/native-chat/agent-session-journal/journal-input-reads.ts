@@ -1,3 +1,5 @@
+import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { GuidanceOnly } from '../../../shared/agent-session/journal/agent-session-guidance'
 import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
@@ -10,6 +12,7 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 
 /** One named input-evidence population; each answer is a plain record of the same kind. */
 export type JournalInputSingleRead =
+  | { kind: 'guide-pair'; clientMessageId: string }
   | { kind: 'first-queued' }
   | { kind: 'latest-submission'; fence: number }
   | { kind: 'entered-submissions' }
@@ -55,6 +58,12 @@ type SubmissionsKind =
   | 'stopped-history-inputs'
 
 export type JournalInputSingleReadResult =
+  | {
+      kind: 'guide-pair'
+      marker?: GuidanceOnly
+      body?: AgentJournalMessageItem | null
+      submission?: AgentJournalSubmission
+    }
   | {
       kind: 'first-queued' | 'input-for-item' | 'submission-at' | 'latest-submission'
       submission: AgentJournalSubmission | undefined
@@ -187,6 +196,8 @@ function answerSingle(
       }
     case 'signed-out-at':
       return { kind: operation.kind, answer: order.signedOutAt(operation.fence) }
+    case 'guide-pair':
+      return { kind: 'guide-pair' }
     case 'submission-at':
       return { kind: operation.kind, submission: plain(order.submissionAt(operation.sequence)) }
     case 'stopped-history-inputs':

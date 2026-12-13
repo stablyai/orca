@@ -130,7 +130,7 @@ export class AcpJsonRpcPeer {
       timeoutMs = requestTimeout(
         options.timeoutMs === undefined ? this.limits.requestTimeoutMs : options.timeoutMs
       )
-      id = this.calls.nextId()
+      id = options.reservedId ?? this.calls.nextId()
       line = encodeNdjson({ jsonrpc: '2.0', id, method, params }, this.limits.maxLineBytes)
     } catch (error) {
       return Promise.reject(error)
@@ -161,7 +161,7 @@ export class AcpJsonRpcPeer {
         reject: (error) => settle({ error }),
         timer
       })
-      void this.writer.write(line, controller.signal).catch((error) => {
+      void this.writer.write(line, controller.signal, options.send).catch((error) => {
         const pending = this.pending.get(id)
         // A write lost to the agent no longer reading leaves the call to the output drain.
         if (!pending || this.outputEnd.error) {

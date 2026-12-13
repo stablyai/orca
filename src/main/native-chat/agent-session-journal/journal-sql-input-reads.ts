@@ -1,3 +1,4 @@
+import { readJournalDomainSubmissionAttempt } from './journal-domain-submission-records'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   JournalInputRead,
@@ -121,6 +122,19 @@ function readInput(
           operation.epoch
         )
       }
+    case 'guide-pair': {
+      const attempt = readJournalDomainSubmissionAttempt(
+        scope.db,
+        { sessionId: scope.prefix[0], epoch: scope.prefix[1] },
+        operation.clientMessageId
+      )
+      return {
+        kind: operation.kind,
+        marker: attempt?.admission.guidanceOnly,
+        body: attempt?.admission.body,
+        submission: attempt?.submission
+      }
+    }
     case 'submission-at': {
       const row = scope.db
         .prepare(`SELECT payload_json FROM journal_submission_attempts

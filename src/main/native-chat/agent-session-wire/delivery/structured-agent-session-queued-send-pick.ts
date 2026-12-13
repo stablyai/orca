@@ -1,3 +1,9 @@
+import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
+
+import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+
+import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
+import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -168,4 +174,63 @@ export function interruptTurnForPick(
         error: error instanceof Error ? error.name : typeof error
       })
   )
+}
+
+export type GuideExpectation = {
+  expectedRowRevision: number
+  expectedBodyFingerprint: string
+  expectedTurnId: string
+}
+export async function reserveGuidance(
+  context: StructuredAgentSessionMutationContext,
+  ctx: AgentSessionTurnContext,
+  envelope: AgentSessionMutationEnvelope,
+  guide: GuideExpectation,
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
+  row: QueuedMessageRow
+) {
+  const record = context.deps.store.getRecord(ctx.sessionId)
+  if (
+    record?.provider !== 'hermes' ||
+    (row.optionsAgent && row.optionsAgent !== 'hermes') ||
+    (row.targetSelection && row.targetSelection.agent !== 'hermes') ||
+    [row.options, row.targetSelection?.options].some(
+      (options) =>
+        options &&
+        Object.entries(options).some(
+          ([key, value]) => value !== Reflect.get(record.options ?? {}, key)
+        )
+    ) ||
+    (await context.readStopping(ctx.sessionId)) ||
+    row.unattended ||
+    row.body.from ||
+    row.body.command ||
+    row.fingerprint !== guide.expectedBodyFingerprint ||
+    work.activeTurnId() !== guide.expectedTurnId ||
+    envelope.expectedRuntimeFence !== ctx.fence
+  ) {
+    return
+  }
+  return context.deps.adapter.reserveGuide?.({
+    sessionId: ctx.sessionId,
+    clientMessageId: envelope.clientOperationId,
+    fence: ctx.fence,
+    turnId: guide.expectedTurnId,
+    revision: guide.expectedRowRevision,
+    body: row.body
+  })
+}
+
+export function submissionRowReceipt(
+  ctx: AgentSessionTurnContext,
+  submission: AgentJournalSubmission | undefined
+): CommandReceiptResult {
+  if (submission?.submittedSequence === undefined) {
+    throw new Error('an acknowledged hand-off requires its submission row')
+  }
+  return {
+    kind: 'journal-row',
+    epoch: ctx.journal.cursor().epoch,
+    sequence: submission.submittedSequence
+  }
 }

@@ -70,7 +70,12 @@ export function answerProviderRelayRequest(
       }
       return relays.attach(
         clientId,
-        { socket: client.streamSocket, framing: client.streamFraming, ...tag },
+        {
+          socket: client.streamSocket,
+          framing: client.streamFraming,
+          ...tag,
+          guideReader: payload.guideReader === 1 ? 1 : undefined
+        },
         relayId,
         payload.fromSeq,
         payload.policy,
@@ -82,7 +87,12 @@ export function answerProviderRelayRequest(
       if (request.id.startsWith(NOTIFY_PREFIX)) {
         return Promise.reject(new Error('relayWrite must be a request'))
       }
-      relays.write(clientId, relayId, payload.data)
+      relays.write(
+        clientId,
+        relayId,
+        payload.data,
+        payload.guidePair || payload.guideAttachment ? request.payload : undefined
+      )
       return Promise.resolve({})
     case 'relayAck':
       return Promise.resolve(relays.ack(clientId, relayId, payload.seq, payload.keepFrom, payload))

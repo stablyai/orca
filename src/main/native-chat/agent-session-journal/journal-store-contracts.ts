@@ -1,3 +1,4 @@
+import type { GuidanceOnly } from '../../../shared/agent-session/journal/agent-session-guidance'
 import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import type { JournalOpenRecoveryResult } from './journal-sql-open-command'
 import type { JournalItemEcho } from './projection/journal-item-echo'
@@ -198,6 +199,7 @@ export type JournalSubmissionInput = {
   body: AgentJournalMessageItem
   fence: number
   /** Acceptance precedes handover; dispatch/pending records delivery later. */
+  guidanceOnly?: GuidanceOnly
   handoverRecorded?: true
   /** Derived from consume; caller-provided values must match. */
   queuedMessageId?: string

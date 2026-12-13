@@ -1,3 +1,4 @@
+import type { AcpTextDrop } from './acp-turn-messages'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type {
   ProviderTimelineEvent,
@@ -175,4 +176,14 @@ export class AcpTimelineOwnership {
     this.stepBoundaries.dispose()
     this.items.dispose()
   }
+}
+
+export type AcpTimelineTranslatorOptions = {
+  sessionId: string
+  dialect?: AcpDialect
+  agentName?: string
+  onTextDropped?: (drop: AcpTextDrop) => void
+  /** Number every turn's messages: a relayed agent's rows outlive the acquisition, and its
+   *  replay rewrites the rows it saved. */
+  numbersMessages?: boolean
 }

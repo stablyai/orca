@@ -1,3 +1,4 @@
+import { routeGuide } from './acp-guide-output'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
@@ -30,19 +31,10 @@ import { AcpTimelineOwnership } from './acp-timeline-ownership'
 import type { PromptResponse, SessionUpdate } from '../generated/acp-protocol.generated'
 import { AcpTurnFailures } from './acp-turn-failures'
 import { acpAuthenticationRequired, acpPromptErrorDetail } from '../turns/acp-prompt-failure'
-import type { AcpTextDrop } from './acp-turn-messages'
+import type { AcpTimelineTranslatorOptions } from './acp-timeline-ownership'
+export type { AcpTimelineTranslatorOptions }
 import type { PendingAcpFailureNotice } from './acp-provisional-failure-notices'
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
-
-export type AcpTimelineTranslatorOptions = {
-  sessionId: string
-  dialect?: AcpDialect
-  agentName?: string
-  onTextDropped?: (drop: AcpTextDrop) => void
-  /** Number every turn's messages: a relayed agent's rows outlive the acquisition, and its
-   *  replay rewrites the rows it saved. */
-  numbersMessages?: boolean
-}
 
 /** Consume frames once; callers retry returned events. State lasts only for this provider child. */
 export class AcpTimelineTranslator {
@@ -63,6 +55,7 @@ export class AcpTimelineTranslator {
   protected activeTurn?: string
   /** Sees each live update of the session's own before it joins a turn. */
   beforeUpdate?: (update: SessionUpdate | undefined) => void
+  guide?: { id: string; preview: string; fallback: boolean; open: () => void }
   /** Runs for a card this session's own agent opens live, before the card joins a turn. */
   beforeRequest?: (request: AcpSteerReadRequest) => void
   private readonly agentTurns: AcpAgentTurns
@@ -218,6 +211,12 @@ export class AcpTimelineTranslator {
       (envelope.success && envelope.data._meta?.isReplay === true) || extension?.replay === true
     if (markedReplay || (extension?.replay === undefined && loading)) {
       return this.context.history(update, extension?.usage, at, { thread: this.options.sessionId })
+    }
+    if (this.guide && standard?.sessionId === this.providerSessionId && update) {
+      const events = routeGuide(this.guide, update, this, open(), this.dialect)
+      if (events) {
+        return events
+      }
     }
     this.beforeUpdate?.(this.ownership.messages.ownedBySettledTurn(update) ? undefined : update)
     const opens =

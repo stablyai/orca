@@ -33,7 +33,7 @@ export type AcpTurnSend = {
 export type AcpSteerMode = 'mail' | 'steer' | 'cancel'
 
 export type AcpStructuredTurnsDeps = {
-  connection: Pick<AcpStructuredConnection, 'prompt' | 'cancel' | 'requestExtension'>
+  connection: Pick<AcpStructuredConnection, 'prompt' | 'cancel' | 'requestExtension' | 'guidance'>
   steeringSessionId?: string
   withdrawRequests: () => void
   /** Withdraw requests the agent abandoned when this prompt answered. */

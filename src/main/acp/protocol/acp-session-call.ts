@@ -12,6 +12,9 @@ import { readAcpSessionEvent, type AcpSessionEvent } from './acp-session-events'
 import type { AcpSessionRuntimeOptions } from './acp-session-runtime-options'
 
 export type AcpSessionCallOptions = {
+  reservedId?: number
+  send?: (line: string, done: (error?: Error | null) => void) => boolean
+  onPromptId?: (id: number) => void
   onId?: (id: number) => void
   rejected?: (error: unknown) => void
 }
@@ -64,7 +67,14 @@ export function callAcpSession<T>(
 ): Promise<T> {
   return peer.request(method, params, {
     timeoutMs,
-    ...(options?.onId ? { onId: options.onId } : {}),
+    ...(options?.reservedId ? { reservedId: options.reservedId, send: options.send } : {}),
+    onId:
+      options?.onPromptId && options.onId
+        ? (id) => {
+            options.onId?.(id)
+            options.onPromptId?.(id)
+          }
+        : (options?.onId ?? options?.onPromptId),
     // A bounded session control fails only itself; the agent is asked to drop it.
     ...(timeoutMs === null ? {} : { onTimeout: 'cancel' as const }),
     settle: settleAcpSessionCall(method, schema, answered, received, options?.rejected)

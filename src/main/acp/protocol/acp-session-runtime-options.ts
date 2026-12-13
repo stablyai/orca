@@ -1,3 +1,4 @@
+import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import type { InitializeRequest, ClientCapabilities } from '../generated/acp-protocol.generated'
 import type { AcpPeerHandlers, AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import type { AcpPeerOptions } from '../transport/acp-peer-limits'
@@ -5,6 +6,7 @@ import type { AcpPermissionHandler } from './acp-permission-requests'
 import type { AcpAgentError } from '../transport/acp-errors'
 
 export type AcpSessionRuntimeOptions = {
+  relayed?: { child: RelayedProviderChild }
   /** A typed busy refusal confirms this prompt never ran. */
   promptBusy?: (error: AcpAgentError) => boolean
   /** Allow overlapping `session/prompt` RPCs for agents that steer in place without `session/cancel`. */

@@ -250,17 +250,19 @@ export class AcpStructuredOptions {
     }
   }
 
+  textGuidance = false
+  guideCommand?: string
+
   adoptCommands(commands: readonly AvailableCommand[]): void {
     const withheld = this.dialect.withheldCommands ?? []
+    this.textGuidance = !!this.guideCommand && commands.some((c) => c.name === this.guideCommand)
     this.reportedCommands = commands
     this.commands = commands
       .filter((command) => !withheld.includes(command.name))
       .map((row) => acpSessionSlashCommand(row, this.dialect, this.isBuiltin(row, commands)))
   }
 
-  readCommands(): AgentSessionSlashCommand[] | undefined {
-    return this.commands
-  }
+  readCommands = () => this.commands
 
   offersEffort = (value: string): boolean =>
     menu.acpEffortAvailability(this.dialect, this.configOptions, this.models, value).offers

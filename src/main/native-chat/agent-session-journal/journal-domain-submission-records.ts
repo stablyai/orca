@@ -1,3 +1,4 @@
+import type { GuidanceOnly } from '../../../shared/agent-session/journal/agent-session-guidance'
 import type { JournalPromptDispatch } from './journal-writer-changes'
 import type Database from '../../sqlite/sync-database'
 import type {
@@ -37,6 +38,7 @@ export type JournalDomainSubmissionAdmission = {
   fence: number
   scope: AgentJournalTurnScope | null
   familyId: string | null
+  guidanceOnly?: GuidanceOnly
   batchMessageIds?: readonly string[]
   origin: 'client' | 'host' | null
   sourceKind: string | null

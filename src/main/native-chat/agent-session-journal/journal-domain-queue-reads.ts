@@ -68,7 +68,7 @@ function owedDispatchedCards(
   db: Database.Database,
   target: Target,
   owed: (submission: AgentJournalSubmission) => boolean
-): QueuedMessageRow[] {
+): JournalQueueReadCard[] {
   return db
     .prepare(`SELECT card.message_id, card.revision, card.state, card.position, card.payload_json, card.item_owner_json,
       attempt.message_id AS attempt_id, attempt.payload_json AS attempt_json
@@ -82,11 +82,28 @@ function owedDispatchedCards(
     .flatMap((row) => {
       const { card } = readJournalDomainQueueRow(target.sessionId, row)
       const submission: AgentJournalSubmission = JSON.parse(String(row.attempt_json))
-      return card.consumedAs === String(row.attempt_id) && owed(submission) ? [card] : []
+      if (card.consumedAs !== String(row.attempt_id)) {
+        return []
+      }
+      if (submission.guidanceOnly) {
+        return [
+          {
+            ...card,
+            ...(submission.dispatchState === 'unknown'
+              ? { guidanceUnconfirmed: true as const }
+              : { guidancePending: true as const })
+          }
+        ]
+      }
+      return owed(submission) ? [card] : []
     })
 }
 
-export type JournalQueueReadCard = QueuedMessageRow & { rowRevision?: number }
+export type JournalQueueReadCard = QueuedMessageRow & {
+  rowRevision?: number
+  guidancePending?: true
+  guidanceUnconfirmed?: true
+}
 
 /** Membership outlives automatic eligibility until the card's handoff completes. */
 export function readJournalDomainQueueList(
@@ -127,7 +144,12 @@ export function journalDomainQueueAwaitsReopen(db: Database.Database, target: Ta
     .prepare(`SELECT 1 FROM journal_queue_cards INDEXED BY journal_queue_order
       WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') AND state='waiting' LIMIT 1`)
     .get(target.sessionId, target.epoch)
-  return waiting !== undefined || owedDispatchedCards(db, target, () => true).length > 0
+  return (
+    waiting !== undefined ||
+    owedDispatchedCards(db, target, () => true).some(
+      (row) => !row.guidancePending && !row.guidanceUnconfirmed
+    )
+  )
 }
 
 /** Clear and reopen membership are listed only for cards a pause can hold. */

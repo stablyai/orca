@@ -1,3 +1,4 @@
+import type { GuidanceOnly } from '../../../shared/agent-session/journal/agent-session-guidance'
 // Steers wait for cancellation, inject via extension, or overlap on dialects that yield in place.
 
 import type {
@@ -94,7 +95,20 @@ export class AcpStructuredTurns {
     }
   }
 
+  reserveGuide(...args: Parameters<AcpTurnFlight['guidance']['reserve']>) {
+    if (!this.acceptsRequests || this.holdsSteers) {
+      return
+    }
+    return this.flight.guidance.reserve(...args)
+  }
+  adoptGuide(...args: Parameters<AcpTurnFlight['guidance']['track']>) {
+    this.flight.guidance.track(...args)
+  }
   capturePendingSend(clientMessageId: string): () => boolean {
+    const guide = this.flight.guidance.current
+    if (guide?.id === clientMessageId) {
+      return () => this.flight.guidance.current === guide && !this.ended
+    }
     const { active, steering } = this.flight
     const entry =
       active?.send.clientMessageId === clientMessageId
@@ -196,6 +210,12 @@ export class AcpStructuredTurns {
 
   /** Earlier admitted steers retain their native queue and settlement while the host holds new input. */
   interruptForPermissionTransition(): void {
+    if (this.flight.guidance.current?.sent) {
+      this.stop(this.deps.now())
+      this.deps.withdrawRequests()
+      void this.deps.connection.cancel().catch(() => undefined)
+      return
+    }
     if (!this.flight.active) {
       interruptAcpUnpromptedTurn(this.deps)
       return
@@ -257,13 +277,16 @@ export class AcpStructuredTurns {
   }
 
   accept(clientMessageId: string): void {
-    this.steers.accept(clientMessageId)
+    if (this.flight.guidance.current?.id !== clientMessageId) {
+      this.steers.accept(clientMessageId)
+    }
   }
 
   /** Teardown rejects held steers; unconfirmed in-flight sends remain unknown. */
   end(reason: string, cause?: Error): void {
     this.ended = true
     this.flight.cancelPromoted = null
+    this.flight.guidance.end(reason, cause)
     this.steers.end(reason, this.steerCancel.end())
     const inFlight = { active: this.flight.active, steering: this.flight.waiting.take() }
     this.flight.active = null
@@ -274,6 +297,15 @@ export class AcpStructuredTurns {
     this.notifyIdle()
   }
 
+  restoreGuideStop(stop: NonNullable<GuidanceOnly['stop']>) {
+    this.stopAt = stop.stoppedAt
+    this.stopCancel = stop.reason
+  }
+  bindPrimary(id: number) {
+    if (this.flight.active) {
+      this.flight.active.rpcId = id
+    }
+  }
   /** An earlier app's prompt to a kept agent: its answer ends the open turn; its send settles here. */
   adoptEarlier(id: string, answered: AcpEarlierPromptAnswer, ...opening: AcpPromptOpening) {
     if (

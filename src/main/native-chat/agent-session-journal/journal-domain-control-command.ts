@@ -1,3 +1,4 @@
+import { latchGuideStop } from './journal-domain-guidance'
 import { JOURNAL_STOP_EVENT_ITEM_ID } from './context-epochs/journal-stop-and-resume-rows'
 import type Database from '../../sqlite/sync-database'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -228,6 +229,7 @@ function writeStop(
     .prepare(`SELECT queue_latest_stop_json, queue_manual_stop_json FROM journal_chat_state
     WHERE session_id=? AND epoch=?`)
     .get(target.sessionId, target.epoch)!
+  latchGuideStop(db, target, event)
   const marks: JournalQueuePauseMarks = {
     latestStop:
       head.queue_latest_stop_json === null ? null : JSON.parse(String(head.queue_latest_stop_json)),

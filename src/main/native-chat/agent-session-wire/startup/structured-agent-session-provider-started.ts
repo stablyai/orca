@@ -173,6 +173,7 @@ function settleReady(
       )
       const sourceChild = current.child
       context.runtimeState.startupAttempts.ready(event.sessionId, child)
+      current.child.textGuidance ??= event.textGuidance
       noteStructuredAgentSessionRuntimeOptions(current.child, event.reportedOptions, true)
       context.publishStatus?.(event.sessionId)
       await noteStructuredAgentSessionReportedOptions(
@@ -239,6 +240,11 @@ export async function settleStructuredAgentSessionOptionsReported(
     !child ||
     !sameProviderChild(child, { generation: event.acquisitionGeneration, fence: event.fence })
   ) {
+    return
+  }
+  if (event.textGuidance !== undefined) {
+    child.textGuidance = event.textGuidance
+    context.publishStatus?.(event.sessionId)
     return
   }
   noteStructuredAgentSessionRuntimeOptions(child, event.reportedOptions)

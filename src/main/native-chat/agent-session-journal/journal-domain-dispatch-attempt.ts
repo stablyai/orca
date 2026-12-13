@@ -137,7 +137,7 @@ export function settledJournalDomainSubmission(
   if (input.state === 'accepted' && input.notAnswered) {
     next.notAnswered = input.notAnswered
   }
-  if (input.recovered) {
+  if (input.recovered && !(next.guidanceOnly && input.state === 'unknown')) {
     next.recovered = true
   }
   return next

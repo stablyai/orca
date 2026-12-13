@@ -1,3 +1,4 @@
+import { outputText } from './acp-tool-output'
 import type { AcpItemOwnership } from './acp-item-ownership'
 import { z } from 'zod'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -22,33 +23,10 @@ import {
 } from './acp-tool-background-handoff'
 import { acpToolImagePaths } from './acp-tool-images'
 
-const rawStreamsSchema = z.object({ stdout: z.string().optional(), stderr: z.string().optional() })
 const rawExitCodeSchema = z.looseObject({ exitCode: z.number().int().safe() })
-
-function outputText(update: ToolCallUpdate): string | undefined {
-  const text = update.content?.flatMap((block) =>
-    block.type === 'content' && block.content.type === 'text' ? [block.content.text] : []
-  )
-  if (text?.length) {
-    return text.join('\n')
-  }
-  if (update.rawOutput === undefined) {
-    return undefined
-  }
-  if (typeof update.rawOutput === 'string') {
-    return update.rawOutput
-  }
-  const streams = rawStreamsSchema.safeParse(update.rawOutput)
-  if (streams.success && (streams.data.stdout !== undefined || streams.data.stderr !== undefined)) {
-    return [streams.data.stdout, streams.data.stderr]
-      .filter((value) => value !== undefined)
-      .join('\n')
-  }
-  return JSON.stringify(update.rawOutput) ?? ''
-}
-
 // A pending call is waiting to start, often on a person's approval.
 type ToolSnapshot = {
+  guideStart?: true
   body: AgentJournalToolCallItem
   turn?: string
   pending?: true
@@ -232,6 +210,12 @@ export class AcpToolTimeline {
     const execute = previous?.execute || raw.kind === 'execute' || update.kind === 'execute'
     const startedAt = pending ? undefined : (previous?.startedAt ?? at)
     const snapshot: ToolSnapshot = {
+      ...(turn &&
+      turn === this.guideTurn &&
+      (('sessionUpdate' in raw && raw.sessionUpdate === 'tool_call') ||
+        (previous?.turn === turn && previous.guideStart))
+        ? { guideStart: true as const }
+        : {}),
       body,
       ...(turn === undefined ? {} : { turn }),
       // Status-less partial updates keep the call's approval wait.
@@ -292,6 +276,12 @@ export class AcpToolTimeline {
       }
     }
     return events
+  }
+
+  guideTurn?: string
+  guideOwns(id: string): boolean {
+    const snapshot = this.tools.get(id)
+    return snapshot?.guideStart === true && snapshot.turn === this.guideTurn
   }
 
   callState = (toolCallId: string): Pick<ToolSnapshot, 'pending' | 'execute'> | undefined =>

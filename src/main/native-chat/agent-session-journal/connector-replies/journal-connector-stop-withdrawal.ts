@@ -143,7 +143,8 @@ export function stopRejectedCard(
 ): QueuedMessageRow {
   const settled = rejectedCardTransition(card, send, commandTurnReported)
   const stop = savedStop(db, target)?.event ?? null
-  return settled.state === 'waiting' &&
+  return !send.guidanceOnly &&
+    settled.state === 'waiting' &&
     coveredBy(db, target, stop, [settled.messageId]) &&
     personStopTookBack(send, stop)
     ? withdrawnCard(settled)

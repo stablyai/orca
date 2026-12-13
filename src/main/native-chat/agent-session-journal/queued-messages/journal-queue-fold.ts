@@ -51,7 +51,12 @@ export function rejectedCardTransition(
 ): QueuedMessageRow {
   const outcome = queuedHandOffOutcome(rejected)
   if (outcome === 'waiting') {
-    return { ...card, state: 'waiting', holdReason: null, consumedAs: null }
+    return {
+      ...card,
+      state: 'waiting',
+      holdReason: rejected.guidanceOnly ? 'send_failed' : null,
+      consumedAs: null
+    }
   }
   if (outcome === 'inDoubt') {
     return card

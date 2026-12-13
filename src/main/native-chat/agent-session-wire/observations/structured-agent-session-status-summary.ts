@@ -100,6 +100,7 @@ export function structuredAgentSessionStatusSummary({
       ? { rewindBlockedReason: 'outcome-unknown' as const }
       : {}),
     ...(model ? { model } : {}),
+    ...(session.child?.textGuidance ? { textGuidance: true as const } : {}),
     ...(fallbackModel ? { fallbackModel } : {}),
     ...(isAgentChatPermissionMode(permissionMode) ? { permissionMode } : {}),
     ...(session.child?.permissionMode
@@ -241,6 +242,7 @@ export function releasedStructuredStatusSummary(
     restartResume: _restartResume,
     usageLimitSwitch: _usageLimitSwitch,
     reportedModel: _reportedModel,
+    textGuidance: _textGuidance,
     fallbackModel: _fallbackModel,
     ...retained
   } = previous

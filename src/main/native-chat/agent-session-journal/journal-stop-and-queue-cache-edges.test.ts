@@ -1,3 +1,5 @@
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -643,4 +645,89 @@ describe('journal stop cache and waiting-card gate edge transitions', () => {
     expect(cached.unsentRejection).toBe('chatClosed')
     expect(cached.reopenRejection).toBe('hostRestarted')
   })
+})
+
+it('claims only the selected guidance revision in the active turn and holds uncertain delivery across Stop', async () => {
+  const sessionId = 'chat-guide'
+  const { journal, record, clock } = await openFreshJournal('guide', sessionId)
+  const fence = record.lease.runtimeFence
+  const turnId = 'primary'
+  await journal.appendItem(
+    { provider: 'claude', sessionId, uuid: turnId },
+    { kind: 'turn', turnId, state: 'running', userItemId: 'orca:p' },
+    { fence, ownerFence: fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  const body = {
+    kind: 'message' as const,
+    role: 'user' as const,
+    blocks: [{ type: 'text' as const, text: 'guide' }]
+  }
+  await journal.queuedMessages.insert({ messageId: 'card', body, deliveryMode: 'queue' })
+  const [row] = await journal.queuedMessages.list()
+  const revision = row?.rowRevision ?? -1
+  const claim = (expectedRowRevision: number, primaryTurnId = turnId, clientMessageId = 'g') =>
+    journal.appendSubmission(
+      {
+        clientMessageId,
+        origin: 'client',
+        body,
+        handoverRecorded: true,
+        fence,
+        payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, body),
+        guidanceOnly: {
+          primaryTurnId,
+          primaryClientMessageId: 'p',
+          providerSessionId: 's',
+          acquisitionGeneration: 'gen',
+          relayId: 'r',
+          primaryRpcId: 1,
+          guideRpcId: 2,
+          expectedRowRevision
+        }
+      },
+      { messageId: 'card', expect: 'waiting' }
+    )
+  await expect(claim(revision + 1)).rejects.toThrow()
+  await expect(claim(revision, 'stale')).rejects.toThrow()
+  await claim(revision, turnId, 'unwritten')
+  await journal.settleLateDispatch({
+    clientMessageId: 'unwritten',
+    fence,
+    state: 'rejected',
+    ...agentSessionFailureWords(agentSessionFailureFact('cancelled', { neverReachedAgent: true }), {
+      surface: 'rejection',
+      agentName: 'Hermes'
+    })
+  })
+  const [returned] = await journal.queuedMessages.list()
+  expect(returned).toMatchObject({ state: 'waiting', holdReason: 'send_failed', messageId: 'card' })
+  await claim(returned?.rowRevision ?? -1)
+  expect(await journal.queuedMessages.list()).toMatchObject([
+    { state: 'dispatched', guidancePending: true }
+  ])
+  expect(journal.queuedMessages.waitingCount()).toBe(0)
+  const stoppedAt = clock.tick()
+  await journal.appendStopEvent({ reason: 'user-stop', turnId }, fence)
+  clock.tick()
+  await journal.appendStopEvent({ reason: 'user-stop', turnId }, fence)
+  const pair = await journal.reads.input({ kind: 'guide-pair', clientMessageId: 'g' })
+  expect(pair.marker?.stop).toEqual({ reason: 'stop', stoppedAt })
+  expect(pair.submission?.handedOverAt).toBeDefined()
+  await journal.settleLateDispatch({
+    clientMessageId: 'g',
+    state: 'unknown',
+    reason: 'lost',
+    fence,
+    recovered: true
+  })
+  expect(await journal.queuedMessages.list()).toMatchObject([
+    { state: 'dispatched', guidanceUnconfirmed: true }
+  ])
+  await journal.settleLateDispatch({
+    clientMessageId: 'g',
+    state: 'accepted',
+    providerIdentity: { provider: 'orca', clientMessageId: 'g' },
+    fence
+  })
+  expect(await journal.queuedMessages.list()).toEqual([])
 })

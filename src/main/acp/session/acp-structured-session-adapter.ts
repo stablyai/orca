@@ -13,6 +13,7 @@ import type { AcpStructuredSession } from './acp-structured-session-contract'
 
 import * as msgOptions from '../turns/acp-message-execution-options'
 import * as stop from '../turns/acp-structured-stop'
+import { reserveAcpGuide } from '../turns/acp-guide-admission'
 import { acpDispatchPrompt } from '../turns/acp-prompt-content'
 import * as adapterDeps from './acp-structured-session-adapter-deps'
 import { readAcpLiveOptions } from '../options/acp-live-options'
@@ -286,6 +287,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     const session = this.children.sessions.get(sessionId)
     return session ? childState.isAcpReadySession(session) && session.turns.running : false
   }
+
+  reserveGuide: SessionAdapter['reserveGuide'] = (i) => reserveAcpGuide(this.children.sessions, i)
 
   steeringMode: SessionAdapter['steeringMode'] = (sessionId) => {
     const session = this.children.sessions.get(sessionId)

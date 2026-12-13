@@ -7,6 +7,8 @@ export type AcpRequestOptions<T = unknown> = {
   onTimeout?: 'withdraw' | 'cancel'
   settle: (response: AcpResponse) => T
   /** Told the request's id as it is assigned, before it is written. */
+  reservedId?: number
+  send?: (line: string, done: (error?: Error | null) => void) => boolean
   onId?: (id: number) => void
 }
 

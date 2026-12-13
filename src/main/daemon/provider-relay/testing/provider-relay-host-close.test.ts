@@ -1,3 +1,6 @@
+import { ProviderRelayCut } from '../provider-relay-cut'
+import { ProviderRelayIdleStop } from '../provider-relay-idle-stop'
+import { ProviderRelayKeptState } from '../provider-relay-kept-state'
 import { spawn } from 'node:child_process'
 import { EventEmitter, once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -687,4 +690,86 @@ describe('ProviderRelayHost.close', () => {
       await host.dispose()
     }
   })
+})
+
+it('denies an older attach before changing the current reader, policy, preamble or cuts', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-guide-gate-'))
+  tempDirs.push(dir)
+  const host = new ProviderRelayHost({
+    runtimeDir: dir,
+    appVersion: '1.0.0',
+    entryPath: null,
+    platform: 'linux',
+    acceptsWork: () => true,
+    onLiveCountChanged: () => {},
+    log: () => {},
+    prepareDirectory: async () => ({
+      directory: dir,
+      spawn: () => fakeManagedProcess(() => ({ root: 'exited', tree: 'exited' })),
+      reaper: () => ({
+        capture: async () => {},
+        reap: async () => 'exited',
+        treeVerdict: 'exited',
+        forcedReapAttempted: false
+      })
+    })
+  })
+
+  const spawned = await host.spawn(
+    {
+      command: '/usr/bin/codex',
+      args: ['app-server'],
+      cwd: dir,
+      env: {},
+      ownerExecutable: '/usr/local/bin/orca-provider-exec'
+    },
+    'chat-tree-proof',
+    undefined,
+    'acp',
+    { answers: [], lines: [], outstanding: ['session/prompt'] }
+  )
+  expect('relayId' in spawned).toBe(true)
+  if (!('relayId' in spawned)) {
+    return
+  }
+  const { relayId } = spawned
+
+  try {
+    const stream = { socket: new PassThrough(), attachmentId: 'current', guideReader: 1 as const }
+    expect(await host.attach('owner', stream, relayId, 0, undefined, true)).toMatchObject({
+      guideReader: 1
+    })
+    const prompt = (id: number) =>
+      `${JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        method: 'session/prompt',
+        params: { sessionId: 's' }
+      })}\n`
+    host.write('owner', relayId, prompt(1))
+    host.write('owner', relayId, prompt(2), {
+      guidePair: { p: 1, g: 2, clientMessageId: 'message', sessionId: 's' },
+      guideAttachment: 'current'
+    })
+    const policy = vi.spyOn(ProviderRelayIdleStop.prototype, 'configure')
+    const cuts = vi.spyOn(ProviderRelayCut.prototype, 'report')
+    const snapshot = vi.spyOn(ProviderRelayKeptState.prototype, 'snapshot')
+    await expect(
+      host.attach(
+        'old',
+        { socket: new PassThrough(), attachmentId: 'old' },
+        relayId,
+        0,
+        null,
+        false
+      )
+    ).rejects.toThrow('guide-aware')
+    expect(policy).not.toHaveBeenCalled()
+    expect(cuts).not.toHaveBeenCalled()
+    expect(snapshot).not.toHaveBeenCalled()
+    host.write('owner', relayId, '\n', { guideAttachment: 'current' })
+  } finally {
+    vi.restoreAllMocks()
+    await host.dispose()
+  }
 })

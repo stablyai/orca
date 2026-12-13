@@ -1,3 +1,5 @@
+import type { KeptGuidePair } from '../protocol/daemon-provider-relay-protocol'
+import { RelayGuidance } from './provider-relay-guidance'
 import type {
   ProviderRelayKeepSpec,
   ProviderRelayKeptLine,
@@ -59,7 +61,7 @@ export class ProviderRelayKeptState {
   private lastAgentSeq = 0
   /** The attaching app asked for kept lines (its first reattach); any other attach drops them. */
   sendOnAttach = false
-
+  readonly guidance = new RelayGuidance(this.awaited)
   configure(spec: unknown): void {
     this.spec = readProviderRelayKeepSpec(spec)
     this.markerPrefix = commonPrefix(this.spec?.lines ?? [])
@@ -106,6 +108,7 @@ export class ProviderRelayKeptState {
     afterSeq: number,
     kept = this.lines()
   ): {
+    guidePair?: KeptGuidePair
     kept?: ProviderRelayKeptLine[]
     outstanding?: ProviderRelayOutstandingRequest[]
     launchNote?: string
@@ -130,6 +133,7 @@ export class ProviderRelayKeptState {
         }))
     ]
     return {
+      ...(this.guidance.guidePair && { guidePair: { ...this.guidance.guidePair } }),
       ...(kept.length > 0 ? { kept } : {}),
       ...(outstanding.length > 0 ? { outstanding } : {}),
       ...(this.spec?.note === undefined ? {} : { launchNote: this.spec.note })
@@ -202,6 +206,7 @@ export class ProviderRelayKeptState {
     record: ProviderRelayRecord,
     answerSid?: string
   ): void {
+    this.guidance.answer(key, record.seq)
     const awaited = this.awaited.get(key)
     if (!awaited) {
       return

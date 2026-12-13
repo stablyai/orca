@@ -63,6 +63,16 @@ export const WORK_METHODS = [
   { method: 'agentSession.ensure', params: attachParams() },
   { method: 'agentSession.send', params: sendParams() },
   {
+    method: 'agentSession.queuedMessageGuide',
+    params: {
+      envelope: envelope(),
+      messageId: 'queued-1',
+      expectedRowRevision: 0,
+      expectedBodyFingerprint: 'a'.repeat(64),
+      expectedTurnId: 'turn-1'
+    }
+  },
+  {
     method: 'agentSession.queuedMessageSend',
     params: { envelope: envelope(), messageId: 'queued-1' }
   },

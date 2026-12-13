@@ -188,6 +188,18 @@ export const CancelParams = lazyZodSchema(() =>
 )
 
 /** Queued draft actions require agent-session.queued-messages.v2; older hosts lack these methods. */
+export const QueuedMessageGuideParams = lazyZodSchema(() =>
+  z
+    .object({
+      envelope: MutationEnvelope.refine((value) => value.expectedRuntimeFence != null),
+      messageId: Identifier('Invalid queued message id'),
+      expectedRowRevision: z.number().int().nonnegative(),
+      expectedBodyFingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+      expectedTurnId: Identifier('Invalid primary turn id')
+    })
+    .strict()
+)
+
 export const QueuedMessageActionParams = lazyZodSchema(() =>
   z
     .object({

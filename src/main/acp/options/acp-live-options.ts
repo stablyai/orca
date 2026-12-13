@@ -20,6 +20,7 @@ export async function readAcpLiveOptions(
       ...options.current,
       reportedPermissionMode: session.options.reportedPermissionMode(permissionModes)
     },
+    ...(session.options.textGuidance ? { textGuidance: true as const } : {}),
     acceptsImages,
     steering
   }

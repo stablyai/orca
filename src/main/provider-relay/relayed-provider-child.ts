@@ -99,9 +99,9 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
         this.exitCleanup.ack(options.channel.ack(options.relayId, seq, keepFrom, flags, signal)),
       scheduleAck: (run) => options.channel.scheduleAck(run),
       canScheduleAck: () => !this.handingOff,
-      ...(options.durable ? { durable: options.durable } : {}),
-      ...(options.passWhileHeld ? { passWhileHeld: options.passWhileHeld } : {}),
-      ...(options.ackFloor ? { ackFloor: options.ackFloor } : {}),
+      durable: options.durable,
+      passWhileHeld: options.passWhileHeld,
+      ackFloor: options.ackFloor,
       onHeldCut: (through) =>
         options.continuation &&
         this.output.continueWith(
@@ -115,7 +115,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
         state: () => this.state,
         ready: () => this.ready,
         reattached: () => this.reattached,
-        write: (data) => options.channel.write(this.relayId, data)
+        write: (data, guide) => options.channel.write(this.relayId, data, guide)
       },
       () => this.close()
     )
@@ -310,6 +310,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
         // A quit mid-retry: a timed-out attempt may have installed an attach, so detach it first.
         return current() && quitting?.() ? await this.handOff(true, policy) : undefined
       }
+      this.output.kept.reattached(this.attachResult, attached.result)
       this.output.deliveredPending.forgetSettled(attached.fromSeq, attached.result.pending)
       this.output.scheduleAck()
       this.state = 'attached'

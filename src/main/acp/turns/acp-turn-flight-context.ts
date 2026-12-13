@@ -81,3 +81,18 @@ export function settleAcpAnsweredPrompt(
   // Only an answered prompt proves its turn ended; a failed one may leave the agent's turn running.
   withdrawPromptRequests(clientMessageId)
 }
+
+export function keepsReplying(
+  ctx: AcpTurnFlightContext,
+  flight: AcpFlightSteers,
+  reached: boolean,
+  result: PromptResponse
+): boolean {
+  return (
+    result.stopReason === 'end_turn' &&
+    flight.waiting.newestUnanswered &&
+    !reached &&
+    ctx.stopCancel() === null &&
+    flight.cancelPromoted === null
+  )
+}

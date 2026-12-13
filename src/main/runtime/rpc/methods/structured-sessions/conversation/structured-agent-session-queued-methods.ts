@@ -12,6 +12,7 @@ import {
 } from '../creation/structured-agent-session-gate'
 import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
 import {
+  QueuedMessageGuideParams,
   QueuedMessageActionParams,
   QueuedMessagesResumeParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
@@ -58,6 +59,14 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
           : requireSessionHost(ctx, params.sessionId)
       return host.queuedMessageEditHold(callerFor(ctx), params)
     }
+  }),
+  defineMethod({
+    name: 'agentSession.queuedMessageGuide',
+    permission: 'workspace',
+    share: SHARE_BY_ENVELOPE_SESSION,
+    params: QueuedMessageGuideParams,
+    handler: async (params, ctx) =>
+      requireSessionHost(ctx, params.envelope.sessionId).queuedMessageGuide(callerFor(ctx), params)
   }),
   defineMethod({
     name: 'agentSession.queuedMessageSend',

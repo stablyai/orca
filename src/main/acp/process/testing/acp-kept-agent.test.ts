@@ -24,7 +24,7 @@ const update = (sessionUpdate: string, rest: Record<string, unknown>): string =>
   })
 
 /** A kept ACP agent as the daemon hands it back: what it kept, then its spool; `exits` ends it mid-attach. */
-function keptAgent(exits: boolean) {
+function keptAgent(exits: boolean, guideFirst?: boolean, stale = false) {
   const closes = vi.fn(async () => ({}))
   let sink: ProviderRelaySink | null = null
   const writes: string[] = []
@@ -35,7 +35,24 @@ function keptAgent(exits: boolean) {
       return () => {}
     },
     attach: async () => {
-      sink?.line('relayInitialize', 0, line({ id: 1, result: { protocolVersion: 1 } }))
+      sink?.line(
+        'relayInitialize',
+        0,
+        line({
+          id: 1,
+          result: {
+            protocolVersion: 1,
+            ...(stale && { agentInfo: { name: 'hermes-agent', version: 'test' } })
+          }
+        })
+      )
+      if (stale) {
+        const commands = update('available_commands_update', {
+          availableCommands: [{ name: 'steer', description: 'guide' }]
+        })
+        sink?.line('relayKept', 1, commands)
+        sink?.line('relayData', 1, commands)
+      }
       sink?.line('relayKept', 2, line({ id: 2, result: { sessionId: 's1', configOptions: [] } }))
       sink?.line('relayKept', 3, update('current_mode_update', { currentModeId: 'plan' }))
       sink?.line(
@@ -43,17 +60,40 @@ function keptAgent(exits: boolean) {
         4,
         update('agent_message_chunk', { content: { type: 'text', text: 'last words' } })
       )
+      if (guideFirst !== undefined) {
+        for (const id of guideFirst ? [4, 3] : [3, 4]) {
+          sink?.line(
+            'relayData',
+            id === (guideFirst ? 4 : 3) ? 5 : 6,
+            line({ id, result: { stopReason: 'end_turn' } })
+          )
+        }
+      }
       if (exits) {
         sink?.exit({ code: 0, signal: null })
       }
       return {
-        replayThroughSeq: 4,
+        replayThroughSeq: guideFirst === undefined ? 4 : 6,
+        ...(guideFirst !== undefined && {
+          guidePair: {
+            sessionId: 's1',
+            p: 3,
+            g: 4,
+            clientMessageId: 'g',
+            pAnswerSeq: guideFirst ? 6 : 5,
+            gAnswerSeq: guideFirst ? 5 : 6
+          },
+          outstanding: [
+            { id: guideFirst ? 3 : 4, method: 'session/prompt', sessionId: 's1', answered: true }
+          ]
+        }),
         pending: [],
         maxClientRequestId: 2,
         initializeResultSent: true,
         stderrTail: '',
         exit: exits ? { code: 0, signal: null } : null,
         kept: [
+          ...(stale ? [{ seq: 1, name: 'l:"sessionUpdate":"available_commands_update"' }] : []),
           { seq: 2, name: 'a:session/new' },
           { seq: 3, name: 'l:"sessionUpdate":"current_mode_update"' }
         ]
@@ -111,38 +151,43 @@ describe('kept ACP agent reattach', () => {
     expect(closes).not.toHaveBeenCalled()
   })
 
-  it('answers initialize and the session start from what was kept, never reaching the agent', async () => {
-    const { child, writes } = keptAgent(false)
-    await child.start(1)
-    const connection = createAcpAgentConnection(
-      { command: 'agent', args: [], cwd: '/tmp' },
-      {
-        relayed: {
-          managed: relayedManagedProcess(child),
-          child,
-          reattached: true,
-          turns: new AcpRelayTurns()
+  it.each([true, false])(
+    'restores the session without replaying commands older than the start (stale=%s)',
+    async (stale) => {
+      const { child, writes } = keptAgent(false, undefined, stale)
+      await child.start(1)
+      const connection = createAcpAgentConnection(
+        { command: 'agent', args: [], cwd: '/tmp' },
+        {
+          relayed: {
+            managed: relayedManagedProcess(child),
+            child,
+            reattached: true,
+            turns: new AcpRelayTurns()
+          }
         }
-      }
-    )
-    const events: AcpSessionEvent[] = []
-    const kinds = () =>
-      events.map((event) => event.kind === 'known' && event.notification.update.sessionUpdate)
-    connection.subscribe((event) => events.push(event))
-    await expect(connection.initialize()).resolves.toMatchObject({ protocolVersion: 1 })
-    await expect(
-      connection.start({ cwd: '/tmp', mcpServers: [], sessionId: 's1' })
-    ).resolves.toMatchObject({ kind: 'load', sessionId: 's1' })
-    // The mode changed after the start applies before anything new; the spool waits for release.
-    expect(kinds()).toEqual(['current_mode_update'])
-    connection.kept?.releaseOutput()
-    await vi.waitFor(() => expect(kinds()).toEqual(['current_mode_update', 'agent_message_chunk']))
-    // A later start returns the running session; nothing is sent to the agent.
-    await expect(connection.start({ cwd: '/tmp', mcpServers: [] })).resolves.toMatchObject({
-      sessionId: 's1'
-    })
-    expect(writes).toEqual([])
-  })
+      )
+      const events: AcpSessionEvent[] = []
+      const kinds = () =>
+        events.map((event) => event.kind === 'known' && event.notification.update.sessionUpdate)
+      connection.subscribe((event) => events.push(event))
+      await expect(connection.initialize()).resolves.toMatchObject({ protocolVersion: 1 })
+      await expect(
+        connection.start({ cwd: '/tmp', mcpServers: [], sessionId: 's1' })
+      ).resolves.toMatchObject({ kind: 'load', sessionId: 's1' })
+      // The mode changed after the start applies before anything new; the spool waits for release.
+      expect(kinds()).toEqual(['current_mode_update'])
+      connection.kept?.releaseOutput()
+      await vi.waitFor(() =>
+        expect(kinds()).toEqual(['current_mode_update', 'agent_message_chunk'])
+      )
+      // A later start returns the running session; nothing is sent to the agent.
+      await expect(connection.start({ cwd: '/tmp', mcpServers: [] })).resolves.toMatchObject({
+        sessionId: 's1'
+      })
+      expect(writes).toEqual([])
+    }
+  )
 
   it('opens an agent that ended while Orca was closed, so its last output reaches the chat', async () => {
     const { child } = keptAgent(true)
@@ -277,3 +322,36 @@ describe('kept ACP agent reattach', () => {
     }
   )
 })
+
+it.each([false, true])(
+  'skips committed primary output while preserving the guide answer, guide first=%s',
+  async (guideFirst) => {
+    const { child } = keptAgent(false, guideFirst)
+    await child.start(1)
+    const connection = createAcpAgentConnection(
+      { command: 'agent', args: [], cwd: '/tmp' },
+      {
+        relayed: {
+          managed: relayedManagedProcess(child),
+          child,
+          reattached: true,
+          turns: new AcpRelayTurns()
+        }
+      }
+    )
+    const kept = connection.kept!
+    const prompts = kept.earlierPrompts()
+    expect(prompts.map((item) => item.id).sort()).toEqual([3, 4])
+    const events: AcpSessionEvent[] = []
+    await connection.initialize()
+    await connection.start({ cwd: '/tmp', mcpServers: [], sessionId: 's1' })
+    connection.subscribe((event) => events.push(event))
+    const settle = vi.fn()
+    const answer = prompts.find((prompt) => prompt.id === 4)!.answered(settle)
+    kept.cutPrimary()
+    kept.releaseOutput()
+    await answer
+    expect(settle).toHaveBeenCalledTimes(1)
+    expect(events).toEqual([])
+  }
+)

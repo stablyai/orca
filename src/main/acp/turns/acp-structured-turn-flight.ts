@@ -1,3 +1,4 @@
+import { AcpGuidanceFlight } from './acp-guidance-flight'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { PromptResponse, SessionUpdate } from '../generated/acp-protocol.generated'
 import { adoptSavedAcpPromptTurn } from '../journal/acp-saved-prompt-turn'
@@ -22,6 +23,7 @@ import {
 } from './acp-structured-turn-settlement'
 import type { AcpTurnSend } from './acp-turn-dispatch-contract'
 import {
+  keepsReplying,
   acpFlightTakesSteer,
   pickAcpCancel,
   settleAcpAnsweredPrompt,
@@ -31,6 +33,7 @@ import {
 /** Owns the active prompt and the steers sent behind it, oldest first. The agent reads waiting
  *  steers together, so they share one turn: the first's, ended by the last one's answer. */
 export class AcpTurnFlight {
+  readonly guidance: AcpGuidanceFlight
   active: AcpInFlightTurn | null = null
   cancelPromoted: AcpPromptCancel | null = null
   /** Steers released into the active turn, oldest first; the last one's answer ends that turn. */
@@ -38,7 +41,9 @@ export class AcpTurnFlight {
   private readonly readPoint = new AcpSteerReadPoint()
   readonly waiting = new AcpWaitingSteers(this.readPoint)
 
-  constructor(private readonly ctx: AcpTurnFlightContext) {}
+  constructor(private readonly ctx: AcpTurnFlightContext) {
+    this.guidance = new AcpGuidanceFlight(ctx, this)
+  }
 
   /** Runs before an update or a card joins a turn, so the output answering a steer joins the
    *  steer's turn. Under a Stop it still ends a held answer, so the Stop's cancel goes again. */
@@ -49,7 +54,7 @@ export class AcpTurnFlight {
   }
 
   get running(): boolean {
-    return this.active !== null || this.steering.length > 0
+    return this.active !== null || !!this.guidance.current || this.steering.length > 0
   }
 
   /** The steers sent behind the active prompt, oldest first. */
@@ -136,16 +141,11 @@ export class AcpTurnFlight {
   }
 
   private send(entry: AcpInFlightTurn, promptId: string, earlier?: AcpEarlierPromptAnswer): void {
-    sendAcpTurnPrompt(
-      this.ctx.deps,
-      entry,
-      promptId,
-      {
-        onResult: (result) => this.onResult(entry, result),
-        onError: (error) => this.onError(entry, error)
-      },
-      earlier
-    )
+    const handlers = {
+      onResult: (result: PromptResponse) => this.onResult(entry, result),
+      onError: (error: unknown) => this.onError(entry, error)
+    }
+    sendAcpTurnPrompt(this.ctx.deps, entry, promptId, handlers, earlier)
   }
 
   private advanceActive(entry: AcpInFlightTurn): void {
@@ -214,7 +214,7 @@ export class AcpTurnFlight {
 
   private answerActive(result: PromptResponse, forcedCancel?: AcpPromptCancel): void {
     const entry = this.active!
-    if (this.keepsReplying(result)) {
+    if (keepsReplying(this.ctx, this, this.readPoint.reached, result)) {
       entry.settled = { ok: true, result }
       return
     }
@@ -268,20 +268,15 @@ export class AcpTurnFlight {
   }
 
   /** The agent answers a prompt a steer overlaps at once, while its reply goes on streaming. */
-  private keepsReplying(result: PromptResponse): boolean {
-    return (
-      result.stopReason === 'end_turn' &&
-      this.waiting.newestUnanswered &&
-      !this.readPoint.reached &&
-      this.ctx.stopCancel() === null &&
-      this.cancelPromoted === null
-    )
-  }
-
   private releaseHeldAnswer(): void {
     const { active } = this
     const held = active?.settled
-    if (active && held?.ok && !this.ctx.isEnded() && !this.keepsReplying(held.result)) {
+    if (
+      active &&
+      held?.ok &&
+      !this.ctx.isEnded() &&
+      !keepsReplying(this.ctx, this, this.readPoint.reached, held.result)
+    ) {
       active.settled = undefined
       this.answerActive(held.result)
     }
@@ -333,6 +328,9 @@ export class AcpTurnFlight {
       }
       return
     }
+    if (this.guidance.primaryEnded()) {
+      return
+    }
     reissueAcpStopCancel(this.ctx, this.waiting)
     if (this.steering.length === 0) {
       this.tail()
@@ -341,7 +339,7 @@ export class AcpTurnFlight {
     }
   }
 
-  private tail(): void {
+  tail(): void {
     this.ctx.clearStop()
     this.cancelPromoted = null
     this.advanceQueued()
