@@ -95,7 +95,7 @@ export function MobileNativeChatTurnStatus({
         style={({ pressed }) => [
           styles.row,
           styles.hit,
-          workedSeconds != null && styles.worked,
+          workedSeconds != null && (expanded ? styles.workedOpen : styles.worked),
           pressed && styles.pressed
         ]}
         onPress={onToggleExpanded}
@@ -164,7 +164,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   hit: turnLineHit,
   // Set apart from the message above it, live or settled.
   apart: { paddingTop: spacing.sm },
+  // Collapsed, the reply comes next: 16 pt before it. Open, its own rows follow as one tight block, the way
+  // the activity rows under it stack.
   worked: { paddingTop: spacing.sm, paddingBottom: spacing.lg, marginVertical: 0 },
+  workedOpen: { paddingTop: spacing.sm },
   // With the row's 6 pt gap, words start on the transcript's text column.
   identity: {
     width: TRANSCRIPT_GLYPH_SLOT,
