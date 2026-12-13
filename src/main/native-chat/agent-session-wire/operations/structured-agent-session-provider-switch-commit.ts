@@ -154,7 +154,18 @@ export async function commitProviderSwitchOnRecord(
       expectedRuntimeFence: updated.lease.runtimeFence
     })
   }
-  if (await writeOwedProviderSwitchDivider(session.journal, updated)) {
+  let journalChanged = await writeOwedProviderSwitchDivider(session.journal, updated)
+  if (record.provider !== target.provider) {
+    const pauses = await session.journal.queuedMessages.pauses()
+    if (
+      pauses.length > 0 &&
+      pauses.every((pause) => pause.reason === 'failed' && pause.usageLimit)
+    ) {
+      await session.journal.write({ kind: 'queue-resume', fence: updated.lease.runtimeFence })
+      journalChanged = true
+    }
+  }
+  if (journalChanged) {
     context.publish(sessionId, session.journal)
   }
   context.publishWorkChanged(sessionId)

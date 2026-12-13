@@ -17,7 +17,6 @@ import {
 
 import {
   type ExecutionHostId,
-  getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -35,8 +34,8 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '../workspaces/catalog/workspace-record-fields'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { wslMovedProjectMatchesHostRow } from './wsl-moved-project-host-row'
+import { ownWorkspaceEntries } from '../../lib/workspace/ownership/own-workspace-entries'
+import { wslMovedProjectHasIndexedHostRow } from './wsl-moved-project-host-row'
 
 export { wslMovedProjectOnHost } from './wsl-moved-project-host-row'
 
@@ -162,13 +161,15 @@ export function collectWslMovedWorkspaceKeysFromSession(
  * still lists until hidden, once its host lists it too.
  */
 export function selectWslMovedChatWorkspaces(
-  state: MovedCatalog & Pick<AppState, 'unifiedTabsByWorktree'>
+  state: MovedCatalog & Partial<Pick<AppState, 'unifiedTabsByWorktree'>>,
+  // Narrower callers pass just the moved workspaces' tabs.
+  tabsByWorkspace: Readonly<Record<string, Tab[]>> = state.unifiedTabsByWorktree ?? {}
 ): { project: WslMovedProject; workspaces: { key: string; chats: Tab[] }[] }[] {
   if (state.wslMovedProjects.length === 0) {
     return []
   }
   const byProject = new Map<WslMovedProject, { key: string; chats: Tab[] }[]>()
-  for (const [key, tabs] of Object.entries(state.unifiedTabsByWorktree)) {
+  for (const [key, tabs] of ownWorkspaceEntries(tabsByWorkspace)) {
     const chats = tabs.filter(isWslMovedChatTab)
     const project = chats.length > 0 ? findWslMovedProjectForWorkspace(state, key) : null
     if (project) {
@@ -191,29 +192,7 @@ export function wslMovedProjectHasHostRow(
   catalog: HostRowCatalog,
   project: WslMovedProject
 ): boolean {
-  const rows =
-    project.kind === 'repo'
-      ? catalog.repos.map((row) => ({
-          id: row.id,
-          hostId: getRepoExecutionHostId(row),
-          path: row.path
-        }))
-      : [
-          ...selectFolderWorkspaces(catalog).map((row) => ({
-            id: row.id,
-            hostId: getFolderWorkspaceHostId(row, catalog.projectGroups),
-            path: row.folderPath
-          })),
-          // Add on host registers a folder as a folder-kind repo, not a folder workspace.
-          ...catalog.repos.filter(isFolderRepo).map((row) => ({
-            id: row.id,
-            hostId: getRepoExecutionHostId(row),
-            path: row.path
-          }))
-        ]
-  return rows.some((row) =>
-    wslMovedProjectMatchesHostRow(project, catalog.runtimeEnvironments, row)
-  )
+  return wslMovedProjectHasIndexedHostRow(catalog, project)
 }
 
 /**

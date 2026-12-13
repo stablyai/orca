@@ -4,8 +4,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitRunner from '../../command-runner/git-exec-file'
-import { gitFetch } from '../../remotes/remote'
+import { gitFetch, gitPull } from '../../remotes/remote'
+import * as resolveGitDirModule from '../resolve-git-dir'
 import { getStatus } from '../status/status-read'
+import {
+  clearEffectiveUpstreamStatusCaches,
+  resolveEffectiveUpstreamRepoKey
+} from './effective-upstream-status-cache'
 
 let root = ''
 let work = ''
@@ -76,6 +81,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  clearEffectiveUpstreamStatusCaches()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
@@ -138,5 +144,80 @@ describe('no-upstream status cache after Fetch', () => {
 
     expect(await nextPoll).toMatchObject({ hasUpstream: true, upstreamName: 'origin/feat' })
     await slowPoll
+  })
+})
+
+describe('no-upstream status cache after Pull', () => {
+  it('keeps the upstream a Pull fetched for a branch pushed without -u', async () => {
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: false })
+
+    git(pusher, ['push', '-q', 'origin', 'main:refs/heads/feat'])
+    await gitPull(work)
+
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/feat' })
+  })
+})
+
+describe('repository identity memoization', () => {
+  it('resolves the enclosing Git directory once across repeated status polls for branches tracking another origin branch', async () => {
+    git(sibling, ['branch', '-q', '--set-upstream-to=origin/main'])
+    const findSpy = vi.spyOn(resolveGitDirModule, 'findEnclosingGitDir')
+
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/main' })
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/main' })
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/main' })
+    expect(findSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries repository identity lookup after a null or rejected lookup', async () => {
+    git(sibling, ['branch', '-q', '--set-upstream-to=origin/main'])
+    const findSpy = vi
+      .spyOn(resolveGitDirModule, 'findEnclosingGitDir')
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error('transient fs error'))
+
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/main' })
+    expect(findSpy).toHaveBeenCalledTimes(1)
+
+    await expect(resolveEffectiveUpstreamRepoKey(sibling)).rejects.toThrow('transient fs error')
+    expect(findSpy).toHaveBeenCalledTimes(2)
+
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/main' })
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/main' })
+    expect(findSpy).toHaveBeenCalledTimes(3)
+  })
+
+  it('re-resolves repository identity on Fetch when a worktree path is reused for another repo', async () => {
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: false })
+
+    const pusherB = join(root, 'pusher-b')
+    const workB = join(root, 'work-b')
+    const siblingB = join(root, 'sibling-b')
+    git(root, ['init', '-q', '--bare', '-b', 'main', 'origin-b.git'])
+    await mkdir(pusherB)
+    git(pusherB, ['init', '-q', '-b', 'main'])
+    git(pusherB, ['config', 'user.name', 'Orca Test'])
+    git(pusherB, ['config', 'user.email', 'orca@example.invalid'])
+    await commitFile(pusherB, 'base-b.txt')
+    git(pusherB, ['remote', 'add', 'origin', join(root, 'origin-b.git')])
+    git(pusherB, ['push', '-q', 'origin', 'main'])
+    git(root, ['clone', '-q', join(root, 'origin-b.git'), 'work-b'])
+    git(workB, ['config', 'user.name', 'Orca Test'])
+    git(workB, ['config', 'user.email', 'orca@example.invalid'])
+    git(workB, ['worktree', 'add', '-q', '-b', 'feat-b', siblingB, 'main'])
+    await commitFile(siblingB, 'local-b.txt')
+
+    expect(await poll(siblingB)).toMatchObject({ hasUpstream: false })
+
+    git(work, ['worktree', 'remove', '--force', sibling])
+    git(workB, ['worktree', 'add', '-q', '-b', 'reused', sibling, 'main'])
+
+    git(pusherB, ['push', '-q', 'origin', 'main:refs/heads/feat-b'])
+    await gitFetch(sibling)
+
+    expect(await poll(siblingB)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/feat-b' })
+    expect(await resolveEffectiveUpstreamRepoKey(sibling)).toBe(
+      await resolveEffectiveUpstreamRepoKey(siblingB)
+    )
   })
 })

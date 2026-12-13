@@ -23,6 +23,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { defaultWslHostForAddProject } from './add-repo-default-wsl-host'
 import { addRepoOpenTargetHostId } from './add-repo-open-target-host'
+import { appStoreActions } from '@/store/actions'
 
 export function useAddRepoHostSelection({
   isOpen,
@@ -56,7 +57,7 @@ export function useAddRepoHostSelection({
   handleConnectAddProjectHost: (hostId: ExecutionHostId) => Promise<boolean>
 } {
   const settings = useAppStore((s) => s.settings)
-  const setSshConnectionState = useAppStore((s) => s.setSshConnectionState)
+  const setSshConnectionState = appStoreActions.setSshConnectionState
   const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const { hostOptions } = useSidebarHostScopeOptions()

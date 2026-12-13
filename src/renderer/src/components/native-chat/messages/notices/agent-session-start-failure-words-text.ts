@@ -45,6 +45,8 @@ export const START_FAILURE_PIECES = {
     translate('components.native-chat.failureWords.couldNotStart', COPY.couldNotStart, values),
   couldNotRestart: (values) =>
     translate('components.native-chat.failureWords.couldNotRestart', COPY.couldNotRestart, values),
+  mcpServerFailed: (values) =>
+    translate('components.native-chat.failureWords.mcpServerFailed', COPY.mcpServerFailed, values),
   startTimedOut: (values) =>
     translate('components.native-chat.failureWords.startTimedOut', COPY.startTimedOut, values),
   startTimedOutKeepsHappening: () =>

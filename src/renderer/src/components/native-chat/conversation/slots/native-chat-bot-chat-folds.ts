@@ -14,7 +14,6 @@ import {
   nativeChatBotNoteAskedItems,
   type NativeChatBotAskedItem
 } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
-import { nativeChatBotItemNoteClusters } from '../../bot-items/native-chat-bot-item-note-clusters'
 import { NATIVE_CHAT_ONE_LINE_ROW_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
@@ -104,8 +103,8 @@ function foldSlot(
   }
 }
 
-/** How drawn slots group: a bot's chat shows its asks as cards and folds its background updates;
- *  elsewhere quiet item notes cluster. */
+/** How drawn slots group: item asks draw as Needs you cards everywhere, and a bot's chat folds its
+ *  background updates. */
 export function nativeChatGroupedSlots(
   slots: readonly NativeChatTranscriptSlot[],
   input: Pick<
@@ -113,9 +112,6 @@ export function nativeChatGroupedSlots(
     'botChat' | 'workers' | 'typography' | 'foldedRequestMail' | 'timedRows' | 'unfoldBotUpdates'
   >
 ): NativeChatTranscriptSlot[] {
-  if (!input.botChat) {
-    return nativeChatBotItemNoteClusters(slots, input.typography)
-  }
   const withQuestions = slots.map((slot) => {
     if (slot.kind !== 'message' || !slot.drawsMessage || !slot.message.botItemNote) {
       return slot
@@ -130,6 +126,9 @@ export function nativeChatGroupedSlots(
       estimatedHeight: nativeChatMessageSlotHeight(next.message, next, input.typography)
     }
   })
+  if (!input.botChat) {
+    return withQuestions
+  }
   return nativeChatBotChatFolds(withQuestions, input.workers ?? [], input)
 }
 
@@ -155,30 +154,6 @@ export function isHiddenBotRequestMail(
 ): boolean {
   const ids = foldedRequestMail?.size ? mailNoticeMessageIds(message.from) : []
   return ids.length > 0 && ids.every((id) => foldedRequestMail?.has(id))
-}
-
-/** Which rows a bot's chat leaves to the item page: item notes that ask nothing. Same length and
- *  order as `messages`; a left-out row draws nothing, though its turn's bar still does. */
-export function nativeChatBotChatShownRows<T extends readonly NativeChatMessage[]>(
-  messages: T
-): T | NativeChatMessage[] {
-  if (!messages.some((message) => nativeChatBotChatRowKind(message) === 'hidden')) {
-    return messages
-  }
-  return messages.map((message) =>
-    nativeChatBotChatRowKind(message) === 'hidden' ? leftOut(message) : message
-  )
-}
-
-const leftOutRows = new WeakMap<NativeChatMessage, NativeChatMessage>()
-
-function leftOut(message: NativeChatMessage): NativeChatMessage {
-  let row = leftOutRows.get(message)
-  if (!row) {
-    row = { ...message, blocks: [], botItemNote: undefined }
-    leftOutRows.set(message, row)
-  }
-  return row
 }
 
 /** Slots with each run of two or more updates folded into its first; a lone update stays plain. */

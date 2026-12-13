@@ -118,7 +118,7 @@ export function WslBridgeRemovalNoticeCard({
                 type="button"
                 size="xs"
                 variant="outline"
-                onClick={() => void refreshWslBridgeDistroRegistry()}
+                onClick={() => void refreshWslBridgeDistroRegistry({ fresh: true })}
               >
                 {t('wslMove.removalNotice.checkAgain', 'Check again')}
               </Button>

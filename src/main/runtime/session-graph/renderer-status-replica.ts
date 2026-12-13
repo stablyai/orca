@@ -1,4 +1,3 @@
-import type { OrcaRuntimeWithRuntimeId } from '../construction/runtime-identity-state'
 import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
 import {
   rendererStatusOccupantKey,
@@ -255,20 +254,38 @@ export class RendererStatusReplica {
       return undefined
     }
     const key = this.active.get(paneKey)
+    if (!key) {
+      return { row: undefined }
+    }
     return {
       row: shapeMobileTerminalStatus(
-        key ? (this.rows.get(key)?.row ?? undefined) : undefined,
+        this.rows.get(key)?.row ?? undefined,
         member.statusSuppressionTitle
       )
     }
   }
-}
 
-const replicas = new WeakMap<OrcaRuntimeWithRuntimeId, RendererStatusReplica>()
-export function rendererStatusReplica(runtime: OrcaRuntimeWithRuntimeId): RendererStatusReplica {
-  let replica = replicas.get(runtime)
-  if (!replica) {
-    replicas.set(runtime, (replica = new RendererStatusReplica()))
+  hasMember(paneKey: string): boolean {
+    return this.members.has(paneKey)
   }
-  return replica
+
+  memberWorktreeId(paneKey: string): string | undefined {
+    return this.members.get(paneKey)?.worktreeId
+  }
+
+  hasActiveRow(paneKey: string): boolean {
+    return this.active.has(paneKey)
+  }
+
+  activePaneKeys(): Iterable<string> {
+    return this.active.keys()
+  }
+
+  memberPaneKeysForWorktree(worktreeId: string): Iterable<string> {
+    return this.membersByWorktree.get(worktreeId) ?? []
+  }
+
+  currentEpoch(): string | null {
+    return this.epoch
+  }
 }

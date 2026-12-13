@@ -9,7 +9,7 @@ import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
 } from '../../../../../src/shared/github/work-items/work-item-types'
-import type { HostedReviewInfo } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+import { hostedReviewForBranchSchema } from '../pull-request/mobile-gitlab-mr-schemas'
 import {
   CHECK_STATUS,
   MERGEABLE_STATE,
@@ -31,17 +31,7 @@ import {
   prUserList
 } from './github-pr-entity-reply-schema'
 
-// Require entity identity and default the rest for unguarded renderers; malformed containers reject, while valid null still means no review.
-
-const HOSTED_REVIEW_STATE = ['open', 'closed', 'merged', 'draft'] as const
-const HOSTED_REVIEW_PROVIDER = [
-  'github',
-  'gitlab',
-  'bitbucket',
-  'azure-devops',
-  'gitea',
-  'unsupported'
-] as const
+export { hostedReviewForBranchSchema }
 
 // Require slug string fields but retain legacy acceptance of empty strings.
 export const githubPrRepoSlugSchema = z
@@ -51,46 +41,6 @@ export const githubPrRepoSlugSchema = z
     repo: slug.repo,
     ...(slug.host ? { host: slug.host } : {})
   }))
-  .nullable()
-
-// Unknown hosted-review providers degrade to null; the create gate recognizes only this closed provider set.
-export const hostedReviewForBranchSchema = z
-  .looseObject({
-    provider: salvagedOptional('provider', z.enum(HOSTED_REVIEW_PROVIDER)),
-    number: prCount('number'),
-    title: prText('title'),
-    state: salvagedOptional('state', z.enum(HOSTED_REVIEW_STATE)),
-    url: prText('url'),
-    status: salvagedOptional('status', z.enum(CHECK_STATUS)),
-    checksSummary: prCheckSummary('checksSummary'),
-    updatedAt: prText('updatedAt'),
-    mergeable: salvagedOptional('mergeable', z.enum(MERGEABLE_STATE)),
-    reviewDecision: salvagedOptional('reviewDecision', z.enum(REVIEW_DECISION).nullable()),
-    autoMergeEnabled: prFlag('autoMergeEnabled'),
-    autoMergeAllowed: prNullableFlag('autoMergeAllowed'),
-    mergeStateStatus: prNullableText('mergeStateStatus'),
-    headSha: prText('headSha')
-  })
-  .transform((review): HostedReviewInfo | null =>
-    review.provider === undefined || review.number === undefined
-      ? null
-      : {
-          provider: review.provider,
-          number: review.number,
-          title: review.title ?? '',
-          state: review.state ?? 'open',
-          url: review.url ?? '',
-          status: review.status ?? 'pending',
-          checksSummary: review.checksSummary,
-          updatedAt: review.updatedAt ?? '',
-          mergeable: review.mergeable ?? 'UNKNOWN',
-          reviewDecision: review.reviewDecision,
-          autoMergeEnabled: review.autoMergeEnabled,
-          autoMergeAllowed: review.autoMergeAllowed,
-          mergeStateStatus: review.mergeStateStatus,
-          headSha: review.headSha
-        }
-  )
   .nullable()
 
 // Merge gating reads each downstack entry; drop malformed entries rather than the stack.

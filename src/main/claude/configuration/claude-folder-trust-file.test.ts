@@ -15,7 +15,14 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { grantClaudeFolderTrust, grantClaudeWorkspaceTrust } from './claude-folder-trust-file'
+import {
+  claudeGlobalConfigCandidates,
+  grantClaudeFolderTrust,
+  grantClaudeWorkspaceTrust,
+  resolveClaudeGlobalConfigFile,
+  shouldPreferLegacyClaudeConfig
+} from './claude-folder-trust-file'
+import { resolveClaudeGlobalConfigFileAsync } from './claude-folder-trust-file-async'
 import { createClaudeGlobalConfig } from './claude-global-config-creation'
 
 let root: string
@@ -156,6 +163,78 @@ describe('grantClaudeWorkspaceTrust', () => {
         [link]: { hasTrustDialogAccepted: true },
         [real]: { hasTrustDialogAccepted: true }
       }
+    })
+  })
+})
+
+describe('resolveClaudeGlobalConfigFile', () => {
+  const probe = mkdtempSync(join(tmpdir(), 'claude-trust-case-'))
+  writeFileSync(join(probe, 'a'), '')
+  const caseInsensitive = statSync(join(probe, 'A'), { throwIfNoEntry: false }) !== undefined
+  rmSync(probe, { recursive: true, force: true })
+  const style = process.platform === 'win32' ? 'win32' : 'posix'
+  const resolveSync = (env: Record<string, string | undefined>) =>
+    resolveClaudeGlobalConfigFile({
+      env,
+      homeDir: root,
+      style,
+      stat: (filePath) => statSync(filePath, { throwIfNoEntry: false }) ?? null
+    })
+  const resolveAsync = (env: Record<string, string | undefined>) =>
+    resolveClaudeGlobalConfigFileAsync({ env, homeDir: root, style })
+
+  it('matches Claude Code for 0-byte, read-only, non-empty, case-mismatched .config.json and empty CLAUDE_CONFIG_DIR', async () => {
+    const profile = join(root, 'profile')
+    mkdirSync(profile)
+    const primary = join(profile, '.claude.json')
+    const legacy = join(profile, '.config.json')
+    writeConfig(primary, { theme: 'dark' })
+    writeFileSync(legacy, '')
+    expect(resolveSync({ CLAUDE_CONFIG_DIR: profile })).toBe(primary)
+    expect(await resolveAsync({ CLAUDE_CONFIG_DIR: profile })).toBe(primary)
+    writeConfig(legacy, { theme: 'light' })
+    expect(resolveSync({ CLAUDE_CONFIG_DIR: profile })).toBe(legacy)
+    expect(await resolveAsync({ CLAUDE_CONFIG_DIR: profile })).toBe(legacy)
+    const file = (size: number, mode = 0o600) => ({ isFile: () => true, size, mode })
+    expect(shouldPreferLegacyClaudeConfig(file(16), file(32), () => false)).toBe(false)
+    expect(shouldPreferLegacyClaudeConfig(file(0, 0o444), null, () => true)).toBe(false)
+    mkdirSync(join(root, '.claude'))
+    writeConfig(join(root, '.claude', '.config.json'), { theme: 'legacy' })
+    expect(resolveSync({ CLAUDE_CONFIG_DIR: '' })).toBe(join(root, '.claude.json'))
+    expect(await resolveAsync({ CLAUDE_CONFIG_DIR: '' })).toBe(join(root, '.claude.json'))
+  })
+
+  it.runIf(caseInsensitive)('ignores wrong-cased .CONFIG.JSON beside .claude.json', async () => {
+    const profile = join(root, 'cased-profile')
+    mkdirSync(profile)
+    const primary = join(profile, '.claude.json')
+    writeConfig(primary, { theme: 'primary' })
+    writeConfig(join(profile, '.CONFIG.JSON'), { theme: 'wrong-case' })
+    expect(await resolveAsync({ CLAUDE_CONFIG_DIR: profile })).toBe(primary)
+  })
+
+  it('resolves a relative CLAUDE_CONFIG_DIR from cwd rather than process.cwd()', () => {
+    expect(
+      claudeGlobalConfigCandidates({
+        env: { CLAUDE_CONFIG_DIR: '../profile' },
+        homeDir: '/home/dev',
+        style: 'posix',
+        cwd: '/work/repos/app'
+      })
+    ).toEqual({
+      legacyFile: '/work/repos/profile/.config.json',
+      primaryFile: '/work/repos/profile/.claude.json'
+    })
+    expect(
+      claudeGlobalConfigCandidates({
+        env: { CLAUDE_CONFIG_DIR: '..\\profile' },
+        homeDir: 'C:\\Users\\dev',
+        style: 'win32',
+        cwd: 'C:\\work\\repos\\app'
+      })
+    ).toEqual({
+      legacyFile: 'C:\\work\\repos\\profile\\.config.json',
+      primaryFile: 'C:\\work\\repos\\profile\\.claude.json'
     })
   })
 })

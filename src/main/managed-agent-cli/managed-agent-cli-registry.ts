@@ -18,7 +18,7 @@ import { GROK_MANAGED_CLI } from '../grok/grok-managed-runtime'
 import { KIMI_MANAGED_CLI } from '../kimi/kimi-managed-runtime'
 import { OMP_MANAGED_CLI } from '../omp/omp-managed-runtime'
 import {
-  CURSOR_MINIMUM_VERSIONS,
+  cursorMinimumVersion,
   OPENCODE2_MINIMUM_VERSIONS,
   OPENCODE_MINIMUM_VERSIONS
 } from '../acp/launch/acp-minimum-versions'
@@ -76,7 +76,7 @@ const MANAGED_AGENT_CLIS: Record<ManagedAgentCliId, ManagedAgentCli> = {
     registryId: 'cursor',
     command: (platform) =>
       platform === 'win32' ? 'dist-package/cursor-agent.cmd' : 'dist-package/cursor-agent',
-    minimumVersions: CURSOR_MINIMUM_VERSIONS
+    minimumVersions: cursorMinimumVersion
   }),
   copilot: COPILOT_MANAGED_CLI,
   grok: GROK_MANAGED_CLI,

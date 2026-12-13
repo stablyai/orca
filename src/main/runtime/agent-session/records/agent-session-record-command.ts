@@ -10,8 +10,14 @@ import {
   type UsageLimitContinueIdentity
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import { withEndedPooledRunPart } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
-import type { AgentSessionLastTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
+import {
+  withEndedPooledRunPart,
+  withRelayedRunRootExited
+} from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import {
+  withAgentSessionLastTurn,
+  type AgentSessionLastTurn
+} from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
 import {
   launchedAgentSessionAccount,
   withMovedAccountHome,
@@ -233,20 +239,9 @@ export function applyAgentSessionRecordCommand(
     case 'skip-async-questions':
       next = { ...record, asyncQuestionsSkippedThrough: command.itemId }
       break
-    case 'last-turn': {
-      const { lastTurn, latestMessageAt } = command
-      if (record.lastTurn === lastTurn && record.latestMessageAt === latestMessageAt) {
-        next = record
-        break
-      }
-      const { lastTurn: _previous, latestMessageAt: _previousMessageAt, ...rest } = record
-      next = {
-        ...rest,
-        ...(lastTurn ? { lastTurn } : {}),
-        ...(latestMessageAt !== undefined ? { latestMessageAt } : {})
-      }
+    case 'last-turn':
+      next = withAgentSessionLastTurn(record, command.lastTurn, command.latestMessageAt)
       break
-    }
     case 'rewind':
       if (record.lease.runtimeFence !== command.fence) {
         throw new Error('agent_session_checkpoint_stale')
@@ -286,17 +281,20 @@ export function applyAgentSessionRecordCommand(
         record.lease.claimStatus === 'released' &&
         record.lease.deathEvidence?.kind === 'kill-delivered' &&
         record.lease.deathEvidence.ownerFence === command.fence
-          ? {
-              ...record,
-              lease: {
-                ...record.lease,
-                deathEvidence: {
-                  ...record.lease.deathEvidence,
-                  kind: 'exit-observed',
-                  observedAt: command.observedAt
+          ? withRelayedRunRootExited(
+              {
+                ...record,
+                lease: {
+                  ...record.lease,
+                  deathEvidence: {
+                    ...record.lease.deathEvidence,
+                    kind: 'exit-observed',
+                    observedAt: command.observedAt
+                  }
                 }
-              }
-            }
+              },
+              command.fence
+            )
           : record
   }
   return { record: next, result: next }

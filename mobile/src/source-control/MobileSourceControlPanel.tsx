@@ -162,10 +162,18 @@ export function MobileSourceControlPanel({
     () => buildMobileSourceControlPrimaryAction({ ...primaryActionArgs, review }, t),
     [primaryActionArgs, review, t]
   )
-  const isHostedRepo = prController.prSidebarIsGithubRepo
+  const isHostedRepo = prController.prSidebarIsSupportedRepo
   const prSidebarKind = prController.prSidebarState.kind
   // Keep the push effect stable when the PR read changes with headSha.
   const rereadPrAfterPush = useEffectEvent((includeDetails: boolean) => {
+    if (prController.prSidebarProvider === 'gitlab') {
+      void prController.rereadPRSlices([
+        'summary',
+        'checks',
+        ...(includeDetails ? ['details' as const] : [])
+      ])
+      return
+    }
     void prController.refetchPRSidebar({ includeDetails })
   })
 
@@ -181,6 +189,7 @@ export function MobileSourceControlPanel({
   }, [aheadOfUpstream, activeTab, isHostedRepo, prBranch, prSidebarKind])
 
   const nextStep = useMobileSourceControlNextStep({
+    hostId,
     worktreeId,
     state,
     primaryAction,
@@ -270,7 +279,7 @@ export function MobileSourceControlPanel({
         <MobileSegmentedControl
           segments={SOURCE_CONTROL_HUB_TABS.map((tab) => ({
             value: tab,
-            label: sourceControlHubTabLabel(tab, t)
+            label: sourceControlHubTabLabel(tab, t, prController.prSidebarProvider)
           }))}
           selected={activeTab}
           onSelect={selectTab}
