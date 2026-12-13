@@ -124,14 +124,12 @@ function SignInWaiting({
   hostId,
   view,
   firstSignIn,
-  host,
-  openInSystemBrowser = false
+  host
 }: {
   hostId: ExecutionHostId
   view: Extract<BotHostSignInView, { phase: 'waiting' }>
   firstSignIn: boolean
   host: string
-  openInSystemBrowser?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const code = view.prompt.userCode
@@ -140,29 +138,17 @@ function SignInWaiting({
       <p role="status" className="flex items-start gap-1.5 text-muted-foreground">
         <Loader2 className="mt-0.5 size-3 shrink-0 animate-spin" />
         <span>
-          {openInSystemBrowser
-            ? firstSignIn
-              ? t(
-                  'bots.host.signIn.waitingFirstSystemBrowser',
-                  'Log in with the Orca account {{host}} should use in your browser. Check the page shows {{code}}.',
-                  { host, code }
-                )
-              : t(
-                  'bots.host.signIn.waitingSystemBrowser',
-                  'Approve in your browser. Check the page shows {{code}}.',
-                  { code }
-                )
-            : firstSignIn
-              ? t(
-                  'bots.host.signIn.waitingFirst',
-                  'Log in with the Orca account {{host}} should use, in Orca’s browser for {{host}}. Check the page shows {{code}}.',
-                  { host, code }
-                )
-              : t(
-                  'bots.host.signIn.waiting',
-                  'Approve in Orca’s browser for {{host}}. Check the page shows {{code}}.',
-                  { host, code }
-                )}
+          {firstSignIn
+            ? t(
+                'bots.host.signIn.waitingFirstSystemBrowser',
+                'Log in with the Orca account {{host}} should use in your browser. Check the page shows {{code}}.',
+                { host, code }
+              )
+            : t(
+                'bots.host.signIn.waitingSystemBrowser',
+                'Approve in your browser. Check the page shows {{code}}.',
+                { code }
+              )}
         </span>
       </p>
       <div className="flex items-center gap-1">
@@ -202,15 +188,7 @@ export function BotHostSignInControl({
 }): React.JSX.Element {
   const signIn = useBotHostSignIn(hostId)
   if (signIn.phase === 'waiting') {
-    return (
-      <SignInWaiting
-        hostId={hostId}
-        view={signIn}
-        firstSignIn={firstSignIn}
-        host={host}
-        openInSystemBrowser
-      />
-    )
+    return <SignInWaiting hostId={hostId} view={signIn} firstSignIn={firstSignIn} host={host} />
   }
   return (
     <div className="flex flex-col gap-1">

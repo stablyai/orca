@@ -17,7 +17,6 @@ it('keeps browser choices within the return path and defaults to the browser tha
     ['loopback', { hostId: 'runtime:work' }, ['paired']],
     ['loopback', { hostId: 'runtime:work', pairedFallback: true }, ['regular', 'paired']],
     ['loopback', { hostId: 'ssh:work' }, ['paired']],
-    ['loopback', { hostId: 'ssh:work', pairedFallback: true }, ['regular', 'paired']],
     ['loopback', { hostId: 'local', googleBacked: true }, ['regular']],
     ['cloud', { hostId: 'local', googleBacked: true }, ['regular']],
     ['cloud', { hostId: 'runtime:work', googleBacked: true }, ['regular']],

@@ -14,7 +14,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import { openBotHostPage } from './bot-host-page'
-import { botHostTarget, type BotRef } from './bot-hosts'
+import { botHostTarget } from './bot-hosts'
 
 const TERMINAL_WAIT_ERROR_CODES = new Set([
   'runtime_idle_stopped',
@@ -35,7 +35,7 @@ export const MAX_SIGN_IN_FOLLOW_MS = 15 * 60_000
 export type OpenApprovalPageResult = { ok: true } | { ok: false; error: string | null }
 
 /** Only Orca Cloud's own page may open in this computer's default browser for a remote host. */
-export function validateManagedWslApprovalUrl(url: string): OpenApprovalPageResult {
+export function validateBotHostApprovalUrl(url: string): OpenApprovalPageResult {
   if (!isOrcaCloudSignInPage(url)) {
     return {
       ok: false,
@@ -48,21 +48,9 @@ export function validateManagedWslApprovalUrl(url: string): OpenApprovalPageResu
   return { ok: true }
 }
 
-/** Validates a host-supplied approval URL before showing or opening it. */
-export function validateBotHostApprovalUrl(
-  _hostId: ExecutionHostId,
-  url: string
-): OpenApprovalPageResult {
-  return validateManagedWslApprovalUrl(url)
-}
-
 /** Opens a host's approve-in-browser URL in this computer's default browser after validating its origin. */
-export function openBotHostApprovalPage(
-  hostId: ExecutionHostId,
-  url: string,
-  _bot?: BotRef
-): OpenApprovalPageResult {
-  const check = validateBotHostApprovalUrl(hostId, url)
+export function openBotHostApprovalPage(url: string): OpenApprovalPageResult {
+  const check = validateBotHostApprovalUrl(url)
   if (!check.ok) {
     return check
   }
@@ -71,14 +59,9 @@ export function openBotHostApprovalPage(
 }
 
 /** Validates a waiting approval URL on every revision, and opens the browser on the first. */
-export function ensureBotHostApprovalPrompt(
-  hostId: ExecutionHostId,
-  url: string,
-  bot: BotRef | undefined,
-  opened: boolean
-): OpenApprovalPageResult {
-  const check = validateBotHostApprovalUrl(hostId, url)
-  return !check.ok || opened ? check : openBotHostApprovalPage(hostId, url, bot)
+export function ensureBotHostApprovalPrompt(url: string, opened: boolean): OpenApprovalPageResult {
+  const check = validateBotHostApprovalUrl(url)
+  return !check.ok || opened ? check : openBotHostApprovalPage(url)
 }
 
 /** Message shown when a host returns a sign-in prompt older than approve-in-browser. */
@@ -100,7 +83,6 @@ export type WaitingPromptAction =
 export function resolveWaitingSignInPrompt(
   hostId: ExecutionHostId,
   flow: OrcaAccountSignInStatus,
-  bot: BotRef | undefined,
   opened: boolean,
   lastPrompt: OrcaAccountApprovalPrompt | null
 ): WaitingPromptAction {
@@ -110,7 +92,7 @@ export function resolveWaitingSignInPrompt(
   if (!isOrcaAccountApprovalPrompt(flow.prompt)) {
     return { kind: 'fail', error: botHostUpdateRequiredError(hostId) }
   }
-  const result = ensureBotHostApprovalPrompt(hostId, flow.prompt.verificationUrl, bot, opened)
+  const result = ensureBotHostApprovalPrompt(flow.prompt.verificationUrl, opened)
   if (!result.ok) {
     return { kind: 'fail', error: result.error }
   }

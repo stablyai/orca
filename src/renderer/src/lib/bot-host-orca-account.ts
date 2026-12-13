@@ -240,7 +240,7 @@ function setSignIn(hostId: ExecutionHostId, view: BotHostSignInView): void {
  * A host that is still signed in locally is re-authenticated with switch. A plain start is
  * refused while one is signed in.
  */
-export async function startBotHostSignIn(hostId: ExecutionHostId, bot?: BotRef): Promise<void> {
+export async function startBotHostSignIn(hostId: ExecutionHostId, _bot?: BotRef): Promise<void> {
   const entry = entryOf(hostId)
   const attempt = ++entry.startAttempt
   const switchAccount = entry.status?.state === 'signed-in'
@@ -267,15 +267,11 @@ export async function startBotHostSignIn(hostId: ExecutionHostId, bot?: BotRef):
     return
   }
   entry.flowId = flow.flowId
-  await follow(hostId, flow, bot)
+  await follow(hostId, flow)
 }
 
 /** Follows the host's flow until it settles, opening its page once it has one. */
-async function follow(
-  hostId: ExecutionHostId,
-  from: OrcaAccountSignInStatus,
-  bot: BotRef | undefined
-): Promise<void> {
+async function follow(hostId: ExecutionHostId, from: OrcaAccountSignInStatus): Promise<void> {
   const entry = entryOf(hostId)
   const deadlineMs = Date.now() + MAX_SIGN_IN_FOLLOW_MS
   let flow = from
@@ -298,7 +294,7 @@ async function follow(
       void refreshBotHostOrcaAccount(hostId)
       return
     }
-    const action = resolveWaitingSignInPrompt(hostId, flow, bot, opened, lastPrompt)
+    const action = resolveWaitingSignInPrompt(hostId, flow, opened, lastPrompt)
     if (action.kind === 'fail') {
       cancelBotHostSignIn(hostId)
       if (action.error) {

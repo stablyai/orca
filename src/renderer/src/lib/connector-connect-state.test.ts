@@ -293,6 +293,23 @@ it('rejects a regular-browser trip before an older paired host starts its loopba
   expect(openUrl).not.toHaveBeenCalled()
 })
 
+it('falls back to the host browser on older servers when no bot picker is available', async () => {
+  capabilities([])
+  await startConnectorConnect(bot.hostId, 'github', { destination: 'regular' })
+
+  expect(rpc).toHaveBeenCalledWith(
+    target,
+    'bots.connect.start',
+    {
+      source: 'github',
+      switchAccount: false
+    },
+    { timeoutMs: undefined, expectedEnvironmentPairingRevision: undefined }
+  )
+  expect(openHostPage).toHaveBeenCalledWith(bot.hostId, url, { bot: undefined, local: 'system' })
+  expect(openUrl).not.toHaveBeenCalled()
+})
+
 it.each(['paired', undefined] as const)(
   'keeps the paired loopback with browser choice %s',
   async (destination) => {

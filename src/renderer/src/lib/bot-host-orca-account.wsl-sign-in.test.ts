@@ -6,20 +6,19 @@ import {
   openBotHostApprovalPage,
   resolveWaitingSignInPrompt,
   signInWaitRetryDelayMs,
-  validateBotHostApprovalUrl,
-  validateManagedWslApprovalUrl
+  validateBotHostApprovalUrl
 } from './bot-host-orca-account-browser'
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('validateManagedWslApprovalUrl', () => {
+describe('validateBotHostApprovalUrl', () => {
   it('accepts Orca Cloud approval pages and rejects non-Orca or spoofed URLs', () => {
-    expect(validateManagedWslApprovalUrl('https://login.onorca.dev/device?code=ABCD-1234')).toEqual(
-      { ok: true }
-    )
-    expect(validateManagedWslApprovalUrl('https://login.onorca.dev/approve')).toEqual({ ok: true })
+    expect(validateBotHostApprovalUrl('https://login.onorca.dev/device?code=ABCD-1234')).toEqual({
+      ok: true
+    })
+    expect(validateBotHostApprovalUrl('https://login.onorca.dev/approve')).toEqual({ ok: true })
 
     for (const hostileUrl of [
       'http://login.onorca.dev/device?code=ABCD-1234',
@@ -30,7 +29,7 @@ describe('validateManagedWslApprovalUrl', () => {
       'file:///C:/Windows/System32/calc.exe',
       ''
     ]) {
-      const result = validateManagedWslApprovalUrl(hostileUrl)
+      const result = validateBotHostApprovalUrl(hostileUrl)
       expect(result.ok, `expected ${hostileUrl} to be rejected`).toBe(false)
       if (!result.ok) {
         expect(result.error).toBeTruthy()
@@ -77,7 +76,7 @@ describe('remote host Orca Cloud approval browser routing', () => {
     vi.stubGlobal('api', { shell: { openUrl } })
     const approvalUrl = 'https://login.onorca.dev/device?code=ABCD-1234'
 
-    for (const hostId of ['runtime:ubuntu-ssh', 'ssh:ubuntu-ssh'] as const) {
+    for (const hostId of ['runtime:ubuntu-ssh', 'runtime:headless-linux'] as const) {
       openUrl.mockClear()
       const action = resolveWaitingSignInPrompt(
         hostId,
@@ -91,10 +90,9 @@ describe('remote host Orca Cloud approval browser routing', () => {
             verificationUrl: approvalUrl,
             userCode: 'ABCD-1234',
             machineLabel: 'ubuntu-vm',
-            expiresAt: Date.now() + 60_000
+            expiresAt: 1_700_000_000_000
           }
         },
-        undefined,
         false,
         null
       )
@@ -102,9 +100,9 @@ describe('remote host Orca Cloud approval browser routing', () => {
       expect(openUrl).toHaveBeenCalledWith(approvalUrl)
 
       openUrl.mockClear()
-      const rejected = openBotHostApprovalPage(hostId, 'https://evil.example/device')
+      const rejected = openBotHostApprovalPage('https://evil.example/device')
       expect(rejected.ok).toBe(false)
-      expect(validateBotHostApprovalUrl(hostId, 'https://evil.example/device').ok).toBe(false)
+      expect(validateBotHostApprovalUrl('https://evil.example/device').ok).toBe(false)
       expect(openUrl).not.toHaveBeenCalled()
     }
   })
