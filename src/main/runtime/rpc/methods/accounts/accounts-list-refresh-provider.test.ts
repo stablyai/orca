@@ -49,6 +49,20 @@ vi.mock('../../../../rate-limits/providers/kimi/kimi-fetcher', () => ({
     status: 'unavailable' as const
   }))
 }))
+vi.mock('../../../../rate-limits/providers/codebuddy/codebuddy-fetcher', () => ({
+  fetchCodebuddyRateLimits: vi.fn(async () => ({
+    provider: 'codebuddy',
+    session: null,
+    weekly: null,
+    updatedAt: Date.now(),
+    error: null,
+    status: 'unavailable'
+  }))
+}))
+vi.mock('../../../../rate-limits/providers/codebuddy/codebuddy-credentials', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getCodebuddyAuthDir: () => '/nonexistent-codebuddy-auth'
+}))
 vi.mock('../../../../rate-limits/providers/zcode/zcode-usage-fetcher', () => ({
   fetchZcodeRateLimits: vi.fn()
 }))

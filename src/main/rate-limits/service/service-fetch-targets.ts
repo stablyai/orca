@@ -122,6 +122,16 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     return fetchKimiRateLimits({ home, signal })
   }
 
+  // Watching the CLI's auth file lets a fresh `codebuddy` login recover usage without waiting a poll.
+  protected async fetchCodebuddyWithCredentialWatch(
+    signal?: AbortSignal
+  ): Promise<ProviderRateLimits> {
+    const { getCodebuddyAuthDir } = await import('../providers/codebuddy/codebuddy-credentials')
+    await this.watchHostCredential('codebuddy', 'host', getCodebuddyAuthDir(), signal)
+    const { fetchCodebuddyRateLimits } = await import('../providers/codebuddy/codebuddy-fetcher')
+    return fetchCodebuddyRateLimits({ signal })
+  }
+
   protected isSameCodexTarget(
     left: NormalizedCodexAccountSelectionTarget,
     right: NormalizedCodexAccountSelectionTarget

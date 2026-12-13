@@ -1,4 +1,4 @@
-import { RateLimitServiceFetchQueue } from './service-fetch-queue'
+import { RateLimitServiceCodebuddyLane } from './service-codebuddy-lane'
 import {
   collectActiveProviderStates,
   computeNextFailureRetryAt,
@@ -22,7 +22,7 @@ import {
 } from './service-types'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue {
+export abstract class RateLimitServicePolling extends RateLimitServiceCodebuddyLane {
   setPollingInterval(ms: number): void {
     this.pollInterval = normalizePollingInterval(ms)
     this.pollScheduler.clear()
@@ -295,7 +295,9 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
           ? this.fetchClaudeOnly({ force: true })
           : p === 'codex'
             ? this.fetchCodexOnly({ force: true })
-            : this.fetchKimiOnly({ force: true })
+            : p === 'codebuddy'
+              ? this.fetchCodebuddyOnly({ force: true })
+              : this.fetchKimiOnly({ force: true })
     })
   }
 

@@ -35,7 +35,7 @@ export function getExtraUsageLabel(
   if (provider === 'opencode-go') {
     return t('auto.components.status.bar.tooltip.fbc80d8be2', 'Zen balance')
   }
-  if (provider === 'codex') {
+  if (provider === 'codex' || provider === 'codebuddy') {
     return t('auto.components.status.bar.tooltip.f21b2ba897', 'Credits')
   }
   return t('auto.components.status.bar.tooltip.c03c61f53f', 'Balance')

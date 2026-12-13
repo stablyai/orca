@@ -132,6 +132,18 @@ export function StatusBarVisibilityMenu({
             {t('auto.components.status.bar.StatusBar.5e59007df4', 'Kimi Usage')}
           </DropdownMenuCheckboxItem>
         )}
+        {isStatusBarItemAvailable('codebuddy', detectedAgentIds) && (
+          <DropdownMenuCheckboxItem
+            checked={statusBarItems.includes('codebuddy')}
+            onCheckedChange={() => {
+              recordFeatureInteraction('usage-tracking')
+              toggleStatusBarItem('codebuddy')
+            }}
+          >
+            <AgentIcon agent="codebuddy" size={14} />
+            {t('auto.components.status.bar.StatusBar.codebuddyUsageMenu', 'CodeBuddy Usage')}
+          </DropdownMenuCheckboxItem>
+        )}
         <DropdownMenuCheckboxItem
           checked={statusBarItems.includes('minimax')}
           onCheckedChange={() => {

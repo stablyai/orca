@@ -25,7 +25,8 @@ const REFRESHABLE_PROVIDERS: ReadonlySet<ProviderId> = new Set([
   'opencode-go',
   'zcode',
   'deepseek',
-  'grok'
+  'grok',
+  'codebuddy'
 ])
 
 const NON_RETRYABLE_CLAUDE_FAILURES: ReadonlySet<string> = new Set([
@@ -60,7 +61,8 @@ function isRetryableUsageError(p: ProviderRateLimits, now: number): boolean {
   }
   const kind = p.usageMetadata?.failureKind
   if (
-    ((p.provider === 'grok' || p.provider === 'kimi') && kind === 'delegated-refresh-required') ||
+    ((p.provider === 'grok' || p.provider === 'kimi' || p.provider === 'codebuddy') &&
+      kind === 'delegated-refresh-required') ||
     kind === 'network'
   ) {
     return true
