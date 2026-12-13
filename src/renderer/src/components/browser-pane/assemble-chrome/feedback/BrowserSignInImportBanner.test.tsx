@@ -114,16 +114,11 @@ describe('BrowserSignInImportBanner', () => {
     )
 
     expect(screen.queryByRole('status')).toBeNull()
-    expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(
-      true
-    )
+    expect(screen.getByRole('button', { name: 'Import' }).hasAttribute('disabled')).toBe(true)
     expect(
-      (screen.getByRole('button', { name: 'Don’t ask for this site' }) as HTMLButtonElement)
-        .disabled
+      screen.getByRole('button', { name: 'Don’t ask for this site' }).hasAttribute('disabled')
     ).toBe(true)
-    expect((screen.getByRole('button', { name: 'Not now' }) as HTMLButtonElement).disabled).toBe(
-      true
-    )
+    expect(screen.getByRole('button', { name: 'Not now' }).hasAttribute('disabled')).toBe(true)
 
     rerender(
       <BrowserSignInImportBanner
