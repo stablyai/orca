@@ -21517,7 +21517,8 @@
         "reconnectTimeout": "서버가 업데이트된 버전으로 다시 연결되지 않았습니다.",
         "serverPolicyBlocked": "이 서버의 관리자가 설정한 정책에서 이 업데이트를 허용하지 않습니다.",
         "policyBlocked": "현재 업데이트 정책에서 이 서버 업데이트를 허용하지 않습니다.",
-        "versionMismatch": "다운로드한 서버 업데이트가 설치 전에 변경되었습니다. 다시 시도하기 전에 다시 확인하세요."
+        "versionMismatch": "다운로드한 서버 업데이트가 설치 전에 변경되었습니다. 다시 시도하기 전에 다시 확인하세요.",
+        "runtimeChanged": "확인한 이후 이 서버가 다시 시작되었습니다. 다시 시도하기 전에 다시 확인하세요."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "워크스페이스가 원격 Orca 호스트에 연결되어 있지 않습니다.",

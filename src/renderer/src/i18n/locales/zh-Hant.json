@@ -22500,7 +22500,8 @@
         "reconnectTimeout": "伺服器未以更新後的版本重新連線。",
         "serverPolicyBlocked": "此伺服器管理員的原則不允許這次更新。",
         "policyBlocked": "你目前的更新原則不允許這項伺服器更新。",
-        "versionMismatch": "下載的伺服器更新在安裝前已變更。請再次檢查後再重試。"
+        "versionMismatch": "下載的伺服器更新在安裝前已變更。請再次檢查後再重試。",
+        "runtimeChanged": "此伺服器自上次檢查以來已重新啟動。請再次檢查後再重試。"
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "工作區未連線到遠端 Orca 主機。",
