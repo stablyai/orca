@@ -80,7 +80,7 @@ Write the plan to `import/plan.json` in your home, then `ORCA bot import plan --
       "group": "changed",
       "what": "Morning brief results",
       "to": "this chat",
-      "why": "They went to WhatsApp. They come here instead, or to a Slack channel if you say so."
+      "why": "They went to Telegram. They come here instead, or to a Slack channel if you say so."
     },
     { "group": "stays", "what": "WhatsApp, Discord", "why": "Not available here yet." }
   ]
@@ -88,7 +88,7 @@ Write the plan to `import/plan.json` in your home, then `ORCA bot import plan --
 ```
 
 - `comes` (as it is): persona → Soul; facts about your owner → Memory; schedules → paused automations (name each with its time); abilities in the same format.
-- `changed` (comes over with a change, and say what changes): many memory notes → a few topics in Memory; an ability that calls the old app's own tools; results that went to WhatsApp or another place you can't post → this chat; a routine started by an event (a Slack message, a GitHub pull request, a webhook) → waits for its connector; an MCP server → a tool without its keys, signed in once; Slack or Telegram → reconnect in Connectors (the old app's connection can't move); a heartbeat or "check in every N minutes" → an automation, offered, not created unasked.
+- `changed` (comes over with a change, and say what changes): many memory notes → a few topics in Memory; an ability that calls the old app's own tools; results that went to Telegram, WhatsApp or another place you can't post → this chat; a routine started by an event (a Slack message, a GitHub pull request, a webhook) → waits for its connector; an MCP server → a tool without its keys, signed in once; Slack or Telegram → reconnect in Connectors (the old app's connection can't move; if reusing a Telegram token, stop the old app first and click Retry if a conflict appears); a heartbeat or "check in every N minutes" → an automation, offered, not created unasked.
 - `already` (a second import only): what an earlier import brought and is unchanged.
 - `stays` (always say why): WhatsApp, Discord, SMS and other channels you don't have; chat history ("What it learned is already in its notes"); model and provider settings ("I run on your Claude Code" or Codex, as you do); abilities that came with the old app; routines that only run a script; keys and logins ("Never copied. You sign in again here.").
 - One line per item, in plain words, at most 40 items: group abilities and memory notes into a few lines, naming the first few. Use "abilities", never "skills". Put found secrets under `stays` as their own item, naming the kind only.
