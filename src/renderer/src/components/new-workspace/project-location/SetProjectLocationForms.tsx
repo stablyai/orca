@@ -44,6 +44,10 @@ export function ExistingFolderForm({
         <Input
           value={setupPath}
           onChange={(event) => onPathChange(event.target.value)}
+          aria-label={t(
+            'auto.components.sidebar.SidebarWorkspaceOptionsMenu.folderPathOnly',
+            'Folder path'
+          )}
           placeholder={t(
             'auto.components.settings.RepositoryPane.setupExistingFolderPathPlaceholder',
             '/path/to/project/on/host'
@@ -142,6 +146,7 @@ export function CloneForm({
         <Input
           value={cloneDestination}
           onChange={(event) => onCloneDestinationChange(event.target.value)}
+          aria-label={t('auto.components.sidebar.AddRepoSteps.cloneParentFolder', 'Parent folder')}
           placeholder={t(
             'auto.components.settings.RepositoryPane.cloneDestinationPlaceholder',
             '/destination/on/host'

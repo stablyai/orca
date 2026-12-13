@@ -247,8 +247,10 @@ export function parseResumeInvocations(command: string): ResumeInvocation[] {
     const args = words.slice(program + 1)
     for (const registration of binaries.get(commandName(words[program] ?? '')) ?? []) {
       const history = registration.sessionHistory
-      const terminator = agentArgTerminatorIndex(registration.definition.agent, args)
-      const invocation = history.parseResumeArgs(args.slice(0, terminator))
+      const resumeArgs = history.parseResumeAfterTerminator
+        ? args
+        : args.slice(0, agentArgTerminatorIndex(registration.definition.agent, args))
+      const invocation = history.parseResumeArgs(resumeArgs)
       if (invocation) {
         invocations.push({ ...invocation, provider: registration.definition.agent, history })
       }

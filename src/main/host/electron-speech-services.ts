@@ -1,4 +1,5 @@
-import { net } from 'electron'
+import { net, session } from 'electron'
+import { answerProxyLoginOnce } from '../network/electron-proxy-credentials'
 import { ModelManager } from '../speech/model-manager'
 import { SttService } from '../speech/stt-service'
 import { createSttGpuPolicy } from '../speech/stt-gpu-failure-marker'
@@ -13,6 +14,7 @@ import type {
 /** Chromium honors the app's proxy settings; Node https does not. */
 export const openElectronSpeechDownloadRequest: OpenSpeechDownloadRequest = (url) => {
   const request = net.request({ method: 'GET', url })
+  answerProxyLoginOnce(request, session.defaultSession)
   return {
     setHeader: (name, value) => {
       request.setHeader(name, value)

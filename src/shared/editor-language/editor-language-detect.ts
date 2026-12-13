@@ -16,7 +16,6 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.tsx': 'typescript',
   '.cts': 'typescript',
   '.mts': 'typescript',
-  '.ets': 'ets',
   '.js': 'javascript',
   '.jsx': 'javascript',
   '.mjs': 'javascript',
@@ -58,12 +57,8 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.py': 'python',
   '.pyi': 'python',
   '.smk': 'python',
-  '.j2': 'jinja',
-  '.jinja': 'jinja',
-  '.jinja2': 'jinja',
   '.rs': 'rust',
   '.zig': 'zig',
-  '.odin': 'odin',
   '.go': 'go',
   '.java': 'java',
   '.kt': 'kotlin',
@@ -108,6 +103,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.lua': 'lua',
   '.r': 'r',
   '.make': 'makefile',
+  '.mk': 'makefile',
   '.cmake': 'cmake',
   '.scala': 'scala',
   '.groovy': 'groovy',
@@ -152,6 +148,7 @@ const FILENAME_TO_LANGUAGE: Record<string, string> = {
   Containerfile: 'dockerfile',
   Jenkinsfile: 'groovy',
   Makefile: 'makefile',
+  GNUmakefile: 'makefile',
   Snakefile: 'python',
   Justfile: 'shell',
   '.justfile': 'shell',
@@ -235,10 +232,6 @@ export function detectLanguage(filePath: string, content?: string): string {
   }
 
   const ext = extname(lowerFilename)
-  if (EXT_TO_LANGUAGE[ext] === 'jinja') {
-    const inner = extname(lowerFilename.slice(0, -ext.length))
-    return !inner || ['.htm', '.html', '.xhtml'].includes(inner) ? 'jinja' : 'jinja-plain'
-  }
   // Scoped dotenv names fall back to dotenv only when no specific extension matches.
   const language =
     EXT_TO_LANGUAGE[ext] ??

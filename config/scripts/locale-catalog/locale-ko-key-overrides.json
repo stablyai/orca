@@ -1371,7 +1371,7 @@
     "ko": "포워드"
   },
   "auto.components.right.sidebar.SourceControl.6d7f2a47e5": {
-    "ko": "폴더의 변경 사항 취소"
+    "ko": "폴더 변경 사항 버리기"
   },
   "auto.components.right.sidebar.SourceControl.812cb992ee": {
     "ko": "{{value0}}에서 열기"
@@ -1381,9 +1381,6 @@
   },
   "auto.components.right.sidebar.SourceControl.8cde1a2fb0": {
     "ko": "스테이징"
-  },
-  "auto.components.right.sidebar.SourceControl.a5e5a11090": {
-    "ko": "모든 변경 사항 취소 실패 — 취소 전에 파일의 스테이징을 해제하지 못했습니다."
   },
   "auto.components.right.sidebar.SourceControl.aaf1451654": {
     "ko": "초안 {{value0}} 만들기"
@@ -1482,13 +1479,10 @@
     "ko": "워크스페이스 연결을 확인할 수 없습니다."
   },
   "auto.components.right.sidebar.source.control.discard.confirmation.2ae5a785b3": {
-    "ko": "스테이징되지 않은 변경 사항을 모두 삭제하시겠습니까?"
+    "ko": "스테이징되지 않은 변경 사항을 모두 버리시겠습니까?"
   },
   "auto.components.right.sidebar.source.control.discard.confirmation.5ddd8cac7f": {
-    "ko": "스테이징된 변경 사항을 모두 삭제하시겠습니까?"
-  },
-  "auto.components.right.sidebar.source.control.discard.confirmation.ddf36f291c": {
-    "ko": "그러면 모든 스테이징된 변경 사항이 언스테이징되고 되돌려집니다. 스테이징된 새 파일이 삭제됩니다. 이 작업은 취소할 수 없습니다."
+    "ko": "스테이징된 변경 사항을 모두 버리시겠습니까?"
   },
   "auto.components.right.sidebar.source.control.dropdown.items.226b85a3a7": {
     "ko": "가져오기"
@@ -1640,9 +1634,6 @@
   "auto.components.settings.CommitMessageAiPane.15b60d54b2": {
     "ko": "예: ollama run llama3.1 {prompt}"
   },
-  "auto.components.settings.CommitMessageAiPane.6c84ba6de3": {
-    "ko": "템플릿"
-  },
   "auto.components.settings.CommitMessageAiPane.a69e1fe91a": {
     "ko": "프롬프트"
   },
@@ -1726,12 +1717,6 @@
   },
   "auto.components.settings.GeneralWorkspaceSettingsSection.ba3480642f": {
     "ko": "워크스페이스 중첩"
-  },
-  "auto.components.settings.GitPane.2351aa5a31": {
-    "ko": "Git 사용자 이름"
-  },
-  "auto.components.settings.GitPane.b9c011fbc2": {
-    "ko": "속도 제한"
   },
   "auto.components.settings.IntegrationsPane.1683acbac4": {
     "ko": "Orca가 PR, MR, 체크, 리뷰 상태에 사용할 소스 호스트를 연결합니다."
@@ -1905,7 +1890,7 @@
     "ko": "끄기"
   },
   "auto.components.settings.RepositorySourceControlAiHostedReviewDefaults.629ed8a9d3": {
-    "ko": "생성 후 호스팅 리뷰 열기"
+    "ko": "생성 후 호스팅 PR 열기"
   },
   "auto.components.settings.RepositorySourceControlAiHostedReviewDefaults.777443bf89": {
     "ko": "켜기"
@@ -2034,7 +2019,7 @@
     "ko": "JIS 엔(¥) 키를 누르면 대신 백슬래시(\\\\)가 전송됩니다."
   },
   "auto.components.settings.TerminalPane.5336c096af": {
-    "ko": "{{value0}} 메가바이트"
+    "ko": "{{value0}} 행"
   },
   "auto.components.settings.TerminalPane.6e6480a7df": {
     "ko": "터미널의 프로그램(Zellij, tmux, Neovim, fzf, Grok, SSH)이 시스템 클립보드에 복사할 수 있게 합니다."
@@ -2703,13 +2688,13 @@
     "ko": "사용량"
   },
   "auto.components.settings.providerAccountScope.localRateLimit": {
-    "ko": "{{value0}} API 예산은 이 데스크톱 클라이언트의 CLI에서 가져옵니다. 서버 소유 예산을 보려면 설정 > 원격 Orca 서버 > 고급을 사용하세요."
+    "ko": "{{value0}} API 예산은 이 데스크톱 클라이언트의 CLI에서 가져옵니다. 서버의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요."
   },
   "auto.components.settings.providerAccountScope.remoteServer": {
     "ko": "원격 서버: {{value0}}"
   },
   "auto.components.settings.providerAccountScope.remoteServerRateLimit": {
-    "ko": "{{value0}} API 예산은 이 원격 서버의 CLI에서 가져옵니다. 다른 기본 런타임 예산을 보려면 설정 > 원격 Orca 서버 > 고급을 사용하세요."
+    "ko": "{{value0}} API 예산은 이 원격 서버의 CLI에서 가져옵니다. 다른 호스트의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요."
   },
   "auto.components.settings.quick.commands.search.2d8aff42be": {
     "ko": "실행"
@@ -3369,7 +3354,7 @@
     "ko": "도움말"
   },
   "auto.components.sidebar.SidebarWorkspaceOptionsMenu.activeRuntimeHost": {
-    "ko": "활성 서버"
+    "ko": "새 프로젝트 기본값"
   },
   "auto.components.sidebar.SidebarWorkspaceOptionsMenu.allHostsDetail": {
     "ko": "모든 호스트 표시"
@@ -3633,7 +3618,7 @@
     "ko": "추론"
   },
   "auto.components.stats.stats.search.26bb901fcd": {
-    "ko": "Orca 통계, Claude/Codex/OpenCode 통합 사용량 분석, 토큰, 캐시, 모델, 세션"
+    "ko": "Orca 통계와 Claude, Codex, OpenCode, Muse 토큰 분석 및 Grok 구독 사용량."
   },
   "auto.components.stats.usage.overview.sections.1dd166c920": {
     "ko": "적음"
@@ -4037,9 +4022,6 @@
   "components.native-chat.subagents.state.working": {
     "ko": "작업 중"
   },
-  "components.workspace.cleanup.browse.agent.working": {
-    "ko": "작업 중"
-  },
   "auto.lib.orchestration.usage.examples.ab0e9803b7": {
     "ko": "다른 워크트리로 작업 인계"
   },
@@ -4086,7 +4068,7 @@
     "ko": "Orca를 통해 여러 코딩 에이전트를 조율합니다."
   },
   "sessionHistory.settings.computersConsent": {
-    "ko": "각 컴퓨터는 자체 에이전트 대화와 도구 출력의 검색 가능한 사본을 보관합니다. 이 데이터는 해당 컴퓨터 밖으로 전송되지 않습니다."
+    "ko": "각 컴퓨터는 에이전트 대화의 검색 인덱스를 자체적으로 보관합니다. 인증된 페어링 클라이언트는 검색 결과를 받을 수 있습니다."
   },
   "settings.appearance.statusBar.zcodeToggleDescription": {
     "ko": "ZCode Coding Plan 할당량 사용량을 표시합니다."
@@ -4682,9 +4664,6 @@
   "auto.components.settings.CommitMessageAiPane.1ef29f8c29": {
     "ko": "텍스트 레시피에서 '사용자 지정 명령'을 사용할 때 Orca가 실행할 명령줄입니다."
   },
-  "auto.components.settings.CommitMessageAiPane.4ec89c319e": {
-    "ko": "에이전트"
-  },
   "auto.components.settings.SourceControlAiActionRecipeDefaults.ee0e5c2a48": {
     "ko": "기본 에이전트 사용"
   },
@@ -5255,12 +5234,6 @@
   "auto.components.settings.SshPassphraseDialog.981352fb42": {
     "ko": "다음 연결 대상의 인증 요청을 완료하세요:"
   },
-  "components.workspace.cleanup.browse.review.open": {
-    "ko": "열림"
-  },
-  "components.workspace.cleanup.browse.review.unknown": {
-    "ko": "알 수 없음"
-  },
   "auto.components.right.sidebar.GitHubPRStackMap.e6cb964305": {
     "ko": "열림"
   },
@@ -5428,15 +5401,6 @@
   },
   "auto.components.artifacts.ArtifactListTableHeader.actions": {
     "ko": "작업"
-  },
-  "components.workspace.cleanup.browse.host": {
-    "ko": "호스트"
-  },
-  "components.workspace.cleanup.browse.sort.host": {
-    "ko": "호스트"
-  },
-  "components.workspace.cleanup.browse.agent.idle": {
-    "ko": "유휴 상태"
   },
   "auto.components.activity.clearCompleted.undo": {
     "ko": "실행 취소"
