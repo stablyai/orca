@@ -6113,6 +6113,7 @@
               },
               "Comments": {
                 "fd5cccd138": "Comment",
+                "editCommentLabel": "Edit comment",
                 "1c95937c8b": "Write a comment…",
                 "c0e576e96b": "Cancel",
                 "c3e829b4d9": "Save",

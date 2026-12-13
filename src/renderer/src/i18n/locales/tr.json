@@ -6099,6 +6099,7 @@
               },
               "Comments": {
                 "fd5cccd138": "Yorum",
+                "editCommentLabel": "Yorumu düzenle",
                 "1c95937c8b": "Bir yorum yazın…",
                 "c0e576e96b": "İptal",
                 "c3e829b4d9": "Kaydet",
@@ -18552,6 +18553,7 @@
             "workspaceName": "Çalışma alanı adı",
             "loadingJira": "Jira sorunu yükleniyor…",
             "jiraDisconnected": "Bu sorunu bağlamak için Ayarlar'da Jira'yı bağlayın",
+            "jiraDisconnectedRelayedWsl": "Bu sorunu bağlamak için {{machine}} üzerindeki Orca'da bu projenin WSL ana makinesi için Jira'yı bağlayın",
             "jiraSiteNotConnected": "Bu Jira sitesi bağlı değil",
             "jiraRuntimeUpdate": "Jira'yı bağlamak için uzak çalışma zamanını güncelleyin",
             "jiraReadFailed": "Bu Jira sorunu yüklenemedi",
@@ -29627,7 +29629,14 @@
         "hostUpdate": "ana makinenin önce güncellenmesi gerekiyor",
         "attemptsExhausted": "birkaç denemeden sonra tamamlanamadı"
       },
-      "finishPending": "{{distro}} ana makinesine yapılan önceki bir taşıma orada tamamlandı. Orca bu taşımayı burada yeniden başladığında ya da şimdi Yeniden kontrol et ile tamamlar."
+      "finishPending": "{{distro}} ana makinesine yapılan önceki bir taşıma orada tamamlandı. Orca bu taşımayı burada yeniden başladığında ya da şimdi Yeniden kontrol et ile tamamlar.",
+      "pathConflict": "Projelerin {{distro}} ana makinesine taşınması duraklatıldı: {{path}} ana makinede zaten farklı bir proje olarak bulunuyor. Bunlardan birini kaldırın, ardından Yeniden kontrol et seçeneğini seçin.",
+      "pathConflictUnnamed": "Projelerin {{distro}} ana makinesine taşınması duraklatıldı: bir proje ana makinede zaten farklı bir proje olarak bulunuyor. Bunlardan birini kaldırın, ardından Yeniden kontrol et seçeneğini seçin.",
+      "autoMovedNotice": "Siz yokken Orca, {{distro}} projelerinizi ilgili WSL ana makinesine taşıdı.",
+      "autoMovedNoticeDetail": "Artık ana makineden açılırlar. Kenar çubuğu bunları WSL ana makinelerine taşınanlar altında listeler.",
+      "autoMovedNoticeOk": "Tamam",
+      "autoStoppedNotice": "Orca, {{distro}} projelerinizi kendiliğinden taşımayı durdurdu.",
+      "autoStoppedNoticeDetail": "Ayarlar'da {{distro}} ana makinesini kontrol edin, ardından Yeniden kontrol et seçeneğini seçin."
     },
     "bridgePrompt": {
       "label": "Projeleri {{distro}} ana bilgisayarına taşı",
@@ -34276,6 +34285,8 @@
     "allBranches": "Tüm dallar",
     "chosenBranches": "Seçilen dallar",
     "searchRefs": "Dal ve etiket ara",
+    "moreRefs_one": "{{count}} dal veya etiket daha",
+    "moreRefs_other": "{{count}} dal ve etiket daha",
     "oldServer": "Bu sunucunun Orca sürümü yalnızca geçerli dalı gösterir",
     "copyBranch": "Dal adını kopyala",
     "switchWorkspace": "Çalışma alanına geç",
@@ -35096,5 +35107,14 @@
     "claudeUnrenderableContent": "Claude, Orca'nın henüz görüntüleyemediği bir içerik gönderdi",
     "commandNotStarted": "Komut henüz başlatılmadı.",
     "piDialogTooLarge": "Pi çok büyük veya açık iletişim kutusu sınırını aşan bir iletişim kutusu istedi, bu nedenle Orca bunu iptal etti."
+  },
+  "ports": {
+    "relayedForwards": {
+      "thisComputer": "Bu WSL ana makinesinin çalıştığı bilgisayar",
+      "machineOffline": "{{machine}} çevrimdışı. Yeniden bağlandığında bu yönlendirmeler tekrar çalışır.",
+      "hostStopped": "{{host}} durduruldu. Bu yönlendirmeleri kullanmak için {{machine}} üzerinde başlatın.",
+      "hostAsleep": "{{host}} uyku modunda. Uyandırıldığında bu yönlendirmeler tekrar çalışır: uyandırmak için üzerinde bir terminal açın.",
+      "hostNeedsUpdate": "Bu yönlendirmelerin çalışması için {{machine}} üzerinde {{host}} güncellenmelidir."
+    }
   }
 }

@@ -17,13 +17,18 @@ const IN_FLIGHT = new Set<WslMoveOrchestratorState['kind']>([
 
 /**
  * Any end or choice settles the ask (a later move is the orchestrator's own) and the re-take's
- * wait: its automations are no longer held for a move that is not on the way.
+ * wait: its automations are no longer held for a move that is not on the way. A park the ask
+ * reached stays the user's: marked told, no later step tells of it as Orca's own.
  */
 export function withUserAskSettled(record: WslMoveOrchestratorRecord): WslMoveOrchestratorRecord {
   if (isWslMoveInFlight(record)) {
     return record
   }
-  return withoutUserAsk(withoutRetake(record))
+  const { state } = record
+  const settled = withoutUserAsk(withoutRetake(record))
+  return record.userAsked && state.kind === 'parked' && !record.notice
+    ? { ...settled, toldOf: state.reason }
+    : settled
 }
 
 export function withoutUserAsk(record: WslMoveOrchestratorRecord): WslMoveOrchestratorRecord {
@@ -55,6 +60,7 @@ export function sameWslMoveOrchestratorRecord(
     JSON.stringify(a.newDistroProjects) === JSON.stringify(b.newDistroProjects) &&
     JSON.stringify(a.retakeAutomations) === JSON.stringify(b.retakeAutomations) &&
     JSON.stringify(a.notice) === JSON.stringify(b.notice) &&
+    a.toldOf === b.toldOf &&
     // A Retry that only clears the answer is a change: the answer gates automatic moves.
     JSON.stringify(a.answer) === JSON.stringify(b.answer) &&
     JSON.stringify(a.state) === JSON.stringify(b.state)
@@ -73,7 +79,12 @@ export function wslMoveStepRecordChanged(
   if (current === seen) {
     return false
   }
-  const { newDistroProjects: _current, notice: _currentNotice, ...stepCurrent } = current
-  const { newDistroProjects: _seen, notice: _seenNotice, ...stepSeen } = seen
+  const {
+    newDistroProjects: _current,
+    notice: _currentNotice,
+    toldOf: _currentTold,
+    ...stepCurrent
+  } = current
+  const { newDistroProjects: _seen, notice: _seenNotice, toldOf: _seenTold, ...stepSeen } = seen
   return !sameWslMoveOrchestratorRecord(stepCurrent, stepSeen)
 }

@@ -37,4 +37,32 @@ describe('terminal file-link line suffix', () => {
       expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
     }
   )
+
+  it.each([
+    [
+      'error: cannot format /home/u/app/a.py: Cannot parse: 23:4: item.add_marker("x")',
+      25,
+      '/home/u/app/a.py',
+      23,
+      5
+    ],
+    ['error: cannot format src/a.py: Cannot parse: 17:0: if __name__ ==', 22, 'src/a.py', 17, 1],
+    ['error: cannot format C:\\src\\a.py: Cannot parse: 3:9: x', 25, 'C:\\src\\a.py', 3, 10],
+    [
+      'error: cannot format src/a.py: Cannot parse for target version Python 3.11: 23:4: match x:',
+      22,
+      'src/a.py',
+      23,
+      5
+    ],
+    ['error: cannot format src/a.py: Cannot parse: 23:4', 22, 'src/a.py', 23, 5],
+    ['error: cannot format src/a.py: Cannot parse: 23:4\n    print(', 22, 'src/a.py', 23, 5],
+    ['src/a.py: cannot parse: 1:6: print(', 3, 'src/a.py', 1, 7],
+    ['see src/a.py: Cannot parse: 3:9 later', 6, 'src/a.py', null, null]
+  ])(
+    'reads the location Black prints after a path in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
 })

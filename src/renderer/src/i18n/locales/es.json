@@ -5190,6 +5190,7 @@
               },
               "Comments": {
                 "fd5cccd138": "Comentario",
+                "editCommentLabel": "Editar comentario",
                 "1c95937c8b": "Escribe un comentario…",
                 "c0e576e96b": "Cancelar",
                 "c3e829b4d9": "Guardar",
@@ -17826,6 +17827,7 @@
             "workspaceName": "Nombre del espacio de trabajo",
             "loadingJira": "Cargando issue de Jira…",
             "jiraDisconnected": "Conecta Jira en Configuración para vincular este issue",
+            "jiraDisconnectedRelayedWsl": "Conecta Jira para el host de WSL de este proyecto en Orca en {{machine}} para vincular este issue",
             "jiraSiteNotConnected": "Este sitio de Jira no está conectado",
             "jiraRuntimeUpdate": "Actualiza el entorno de ejecución remoto para vincular Jira",
             "jiraReadFailed": "No se pudo cargar este issue de Jira",
@@ -30298,7 +30300,14 @@
         "hostUpdate": "primero hay que actualizar el host",
         "attemptsExhausted": "no se completó después de varios intentos"
       },
-      "finishPending": "Un traslado anterior al host {{distro}} ya terminó allí. Orca lo termina aquí cuando se reinicie, o ahora con Verificar de nuevo."
+      "finishPending": "Un traslado anterior al host {{distro}} ya terminó allí. Orca lo termina aquí cuando se reinicie, o ahora con Verificar de nuevo.",
+      "pathConflict": "El traslado de proyectos al host {{distro}} está en pausa: {{path}} ya está en el host como un proyecto distinto. Elimina uno de ellos y luego selecciona Verificar de nuevo.",
+      "pathConflictUnnamed": "El traslado de proyectos al host {{distro}} está en pausa: un proyecto ya está en el host como un proyecto distinto. Elimina uno de ellos y luego selecciona Verificar de nuevo.",
+      "autoMovedNotice": "Orca movió tus proyectos de {{distro}} a su host de WSL mientras no estabas.",
+      "autoMovedNoticeDetail": "Ahora se abren desde el host. La barra lateral los muestra en Movidos a hosts de WSL.",
+      "autoMovedNoticeOk": "Aceptar",
+      "autoStoppedNotice": "Orca dejó de mover tus proyectos de {{distro}} por su cuenta.",
+      "autoStoppedNoticeDetail": "Revisa el host {{distro}} en Configuración y luego selecciona Verificar de nuevo."
     },
     "bridgePrompt": {
       "label": "Mover proyectos al host {{distro}}",
@@ -30921,6 +30930,9 @@
     "allBranches": "Todas las ramas",
     "chosenBranches": "Ramas elegidas",
     "searchRefs": "Buscar ramas y etiquetas",
+    "moreRefs_one": "{{count}} rama o etiqueta más",
+    "moreRefs_other": "{{count}} ramas y etiquetas más",
+    "moreRefs_many": "{{count}} ramas y etiquetas más",
     "oldServer": "Esta versión de Orca del servidor solo muestra la rama actual",
     "copyBranch": "Copiar nombre de rama",
     "switchWorkspace": "Cambiar al espacio de trabajo",
@@ -35706,5 +35718,14 @@
     "claudeUnrenderableContent": "Claude envió contenido que Orca aún no puede mostrar",
     "commandNotStarted": "El comando aún no se ha iniciado.",
     "piDialogTooLarge": "Pi solicitó un cuadro de diálogo demasiado grande o que superó el límite de cuadros de diálogo abiertos, por lo que Orca lo canceló."
+  },
+  "ports": {
+    "relayedForwards": {
+      "thisComputer": "El equipo donde se ejecuta este host de WSL",
+      "machineOffline": "{{machine}} está sin conexión. Estos reenvíos volverán a funcionar cuando se reconecte.",
+      "hostStopped": "{{host}} está detenido. Inícialo en {{machine}} para usar estos reenvíos.",
+      "hostAsleep": "{{host}} está en reposo. Estos reenvíos volverán a funcionar cuando se reactive: abre una terminal en él para reactivarlo.",
+      "hostNeedsUpdate": "{{host}} necesita una actualización en {{machine}} antes de que estos reenvíos funcionen."
+    }
   }
 }

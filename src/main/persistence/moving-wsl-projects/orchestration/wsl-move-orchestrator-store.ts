@@ -145,6 +145,7 @@ const recordSchema = lazyZodSchema(() =>
       ])
       .optional()
       .catch(undefined),
+    toldOf: parkReason().optional().catch(undefined),
     newDistroProjects: z
       .object({
         projects: z
