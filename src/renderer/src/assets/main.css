@@ -2203,6 +2203,12 @@ body[data-modal-overlay-open]
   background-image: linear-gradient(var(--orca-left-veil) 0 0);
 }
 
+/* A peeking rail floats over pane content; keep it opaque instead of revealing what it covers. */
+:root[data-window-background] [data-app-rail-auto-hide='peeking'] [data-app-rail] {
+  background-color: var(--worktree-sidebar);
+  background-image: none;
+}
+
 /* The shell's fade-in would expose the window image for 180ms; open Settings instantly instead. */
 :root[data-window-background] .settings-view-shell {
   animation: none;
@@ -2213,6 +2219,10 @@ body[data-modal-overlay-open]
 :root[data-window-background] [data-bots-onboarding-card],
 :root[data-window-background] [data-worktree-sticky-header] {
   background-color: transparent;
+}
+
+:root[data-window-background] [data-bots-onboarding-card] {
+  --bots-onboarding-card: transparent;
 }
 
 /* A pinned header covers rows scrolling beneath it; reuse the window image crop instead of an opaque fill. */
@@ -2504,6 +2514,17 @@ html.native-shell .app-layout {
   :is([data-active-chat-surface], [data-active-terminal-surface])
   > [data-tab-group-strip-id]:not([data-shell-card-below-header] [data-shell-top-strip]) {
   --strip-bg-unfocused-group: color-mix(in srgb, var(--tab-active-base) 55%, var(--background));
+}
+
+/* Shared image: keep the top strip transparent; its pill colors still derive from --tab-active-base. */
+:root[data-window-background]
+  [data-shell-card]
+  .tab-group-canvas
+  :is([data-active-chat-surface], [data-active-terminal-surface])
+  > [data-tab-group-strip-id][data-shell-top-strip]:not(
+    [data-shell-card-below-header] [data-shell-top-strip]
+  ) {
+  background-color: transparent;
 }
 
 /* Window material and theme backgrounds show through the seams and translucent bodies; strips keep their fill. */
