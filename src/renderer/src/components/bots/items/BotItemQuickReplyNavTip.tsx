@@ -1,22 +1,28 @@
 import { useEffect, useState } from 'react'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
 
 const NAV_TIP_DISMISSED_KEY = 'orca.bots.quick-reply-nav-tip-dismissed'
 const navTipListeners = new Set<() => void>()
+let navTipDismissed = false
 
-const TIP_CAP =
-  'inline-flex h-[19px] min-w-[19px] items-center justify-center rounded-[4.5px] border border-current/20 bg-current/15 px-1 text-2xs font-medium leading-none'
+const TIP_CAP = 'h-[19px] min-w-[19px] rounded-[4.5px] border border-current/20 px-1 leading-none'
 
 function readNavTipDismissed(): boolean {
   try {
-    return window.localStorage.getItem(NAV_TIP_DISMISSED_KEY) === '1'
+    navTipDismissed = window.localStorage.getItem(NAV_TIP_DISMISSED_KEY) === '1'
   } catch {
     // Fail closed when storage is unavailable so the one-time tip never nags.
-    return true
+    navTipDismissed = true
   }
+  return navTipDismissed
 }
 
 export function dismissQuickReplyNavTip(): void {
+  if (navTipDismissed) {
+    return
+  }
+  navTipDismissed = true
   try {
     window.localStorage.setItem(NAV_TIP_DISMISSED_KEY, '1')
   } catch {
@@ -52,6 +58,8 @@ export function BotItemQuickReplyNavTip({
     return null
   }
 
+  const modKey = isMac ? '⌘' : 'Ctrl'
+
   return (
     <div
       role="status"
@@ -64,10 +72,16 @@ export function BotItemQuickReplyNavTip({
       />
       <span className="flex min-w-0 items-center gap-1.5">
         <span className="inline-flex shrink-0 items-center gap-[3px]">
-          <kbd className={TIP_CAP}>{isMac ? '⌘' : 'Ctrl'}</kbd>
+          <ShortcutKeyCombo keys={[modKey]} size="compact" onFill keyCapClassName={TIP_CAP} />
           {!isMac ? <span className="text-[10px] opacity-75">+</span> : null}
-          <kbd className={TIP_CAP}>↑</kbd>
-          <kbd className={TIP_CAP}>↓</kbd>
+          <ShortcutKeyCombo
+            keys={['↑', '↓']}
+            size="compact"
+            onFill
+            doubleTap
+            className="gap-[3px]"
+            keyCapClassName={TIP_CAP}
+          />
         </span>
         <span className="whitespace-nowrap text-xs font-medium tracking-[-0.005em]">
           {t('bots.items.ask.navigateTip', 'Navigate')}
@@ -76,7 +90,12 @@ export function BotItemQuickReplyNavTip({
       <button
         type="button"
         className="shrink-0 whitespace-nowrap rounded-md border border-current/20 bg-current/15 px-2.5 py-[3px] text-2xs font-semibold leading-4 outline-none transition-colors hover:bg-current/25 focus-visible:ring-2 focus-visible:ring-ring/50"
-        onClick={dismissQuickReplyNavTip}
+        onClick={(event) => {
+          event.currentTarget.closest<HTMLElement>('[data-bot-item-pane]')?.focus({
+            preventScroll: true
+          })
+          dismissQuickReplyNavTip()
+        }}
       >
         {t('bots.items.ask.gotIt', 'Got it')}
       </button>

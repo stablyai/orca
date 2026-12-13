@@ -321,32 +321,21 @@ it('ignores Mod+Alt, Mod+Shift, and other editable inputs, and hides the tip whe
   expect(screen.queryByRole('status')).toBeNull()
 })
 
-it('dismisses the one-time tip permanently when clicking Got it and scrolls 20+ options into view', () => {
-  const scrollIntoView = vi.fn()
-  const replies = Array.from({ length: 20 }, (_, i) => ({
-    label: `Option ${i + 1}`,
-    recommended: i === 0
-  }))
+it('dismisses the one-time tip permanently when clicking Got it and restores pane focus', () => {
   render(
-    <div data-bot-item-pane="">
+    <div data-bot-item-pane="" tabIndex={-1}>
       <BotItemQuickReplyRows
         question="Pick one"
-        quickReplies={replies}
+        quickReplies={[{ label: 'Option 1', recommended: true }]}
         onPick={() => {}}
         onOther={() => {}}
         onAnswerInBox={() => {}}
       />
     </div>
   )
+  const pane = document.querySelector<HTMLElement>('[data-bot-item-pane]')!
   fireEvent.click(screen.getByRole('button', { name: 'Got it' }))
   expect(screen.queryByRole('status')).toBeNull()
   expect(window.localStorage.getItem(NAV_TIP_KEY)).toBe('1')
-
-  const lastOpt = screen.getByRole('button', { name: /Option 20/ })
-  lastOpt.scrollIntoView = scrollIntoView
-  const other = screen.getByRole<HTMLTextAreaElement>('textbox')
-  other.focus()
-  fireEvent.keyDown(other, { key: 'ArrowUp', metaKey: true })
-  expect(document.activeElement).toBe(lastOpt)
-  expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
+  expect(document.activeElement).toBe(pane)
 })

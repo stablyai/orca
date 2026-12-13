@@ -88,36 +88,42 @@ export function useQuickReplyPaneKeys({
 }): void {
   const onPaneKey = useEffectEvent((event: KeyboardEvent): void => {
     const node = rows.current
-    if (
-      !node ||
-      event.defaultPrevented ||
-      isImeOwnedKeyboardEvent(event) ||
-      // Offline, the pane's fieldset disables every control here.
-      node.closest('fieldset')?.disabled ||
-      node.closest('[inert]')
-    ) {
+    if (!node || event.defaultPrevented || isImeOwnedKeyboardEvent(event)) {
       return
     }
-    if (
-      stepQuickReplyOptionFocus({
-        event,
-        isMac,
-        optionButtons: optionButtons.current,
-        otherField: field.current
-      })
-    ) {
-      onStepped()
+    const isNavCandidate =
+      (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+      !event.altKey &&
+      !event.shiftKey &&
+      (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)
+    const isDigitCandidate =
+      !event.repeat &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.shiftKey &&
+      /^[1-9]$/.test(event.key)
+    // Reject non-shortcut keys before DOM ancestor walks so ordinary typing does zero closest() work.
+    if (!isNavCandidate && !isDigitCandidate) {
       return
     }
-    if (
-      event.repeat ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.altKey ||
-      event.shiftKey ||
-      isEditableTarget(event.target) ||
-      !/^[1-9]$/.test(event.key)
-    ) {
+    if (node.closest('fieldset')?.disabled || node.closest('[inert]')) {
+      return
+    }
+    if (isNavCandidate) {
+      if (
+        stepQuickReplyOptionFocus({
+          event,
+          isMac,
+          optionButtons: optionButtons.current.slice(0, replies.length),
+          otherField: field.current
+        })
+      ) {
+        onStepped()
+      }
+      return
+    }
+    if (isEditableTarget(event.target)) {
       return
     }
     const index = Number(event.key) - 1
