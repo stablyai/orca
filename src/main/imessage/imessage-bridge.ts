@@ -33,7 +33,10 @@ function clip(text: string): string {
   if (Buffer.byteLength(text) <= 4096) {
     return text
   }
-  return `${Buffer.from(text).subarray(0, 4050).toString().replace(/�$/u, '')}… Open Orca for the rest.`
+  return `${Buffer.from(text)
+    .subarray(0, 4050)
+    .toString()
+    .replace(/\uFFFD$/u, '')}… Open Orca for the rest.`
 }
 
 function choice(prompt: ConnectorPrompt) {
