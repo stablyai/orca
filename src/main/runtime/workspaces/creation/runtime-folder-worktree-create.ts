@@ -98,6 +98,10 @@ export async function createRuntimeFolderWorktree(args: {
     request.nameWasGenerated === true
   )
   const resolvedFolderDisplayName = displayNameRequest.value
+  // The plugin hook and lineage above all awaited: its caller's approval is asked again where the first
+  // write starts, so a caller refused or ended meanwhile gets no workspace.
+  request.beforeEffect?.()
+  request.signal?.throwIfAborted()
   const materializedTaskFolder = await maybeMaterializePlainFolderTaskFolder({
     store: deps.store,
     repo,
@@ -107,8 +111,12 @@ export async function createRuntimeFolderWorktree(args: {
     memberBaseBranches: request.memberBaseBranches,
     fallbackId: instanceId
   })
-  const meta = await persistWithTaskFolderRollback(materializedTaskFolder, () =>
-    deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
+  const meta = await persistWithTaskFolderRollback(materializedTaskFolder, () => {
+    // The task folder, when there is one, was just written above an await: a refusal here rolls it back,
+    // as it does a failed registration.
+    request.beforeEffect?.()
+    request.signal?.throwIfAborted()
+    return deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
       instanceId,
       ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups?.() ?? [], repo),
       ...taskFolderMetaFields(materializedTaskFolder, resolvedFolderDisplayName || request.name),
@@ -159,7 +167,7 @@ export async function createRuntimeFolderWorktree(args: {
       ...(request.manualOrder !== undefined ? { manualOrder: request.manualOrder } : {}),
       ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {})
     })
-  )
+  })
   args.onWorkspaceCreated?.(worktreeId)
   const worktree = mergeRuntimeFolderWorkspace(repo, worktreeId, meta)
   deps.invalidateResolvedWorktrees()

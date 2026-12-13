@@ -191,6 +191,10 @@ export async function createRuntimeLocalGitWorktree(args: {
     Boolean(args.effectiveSanitizedName) &&
     isGeneratedWorktreeCreateName(args.effectiveSanitizedName!)
   const exactName = args.request.branchIntent === 'create-exact'
+  // The plugin hook, naming and the base refresh above all awaited: its caller's approval is asked again
+  // where the write starts, so a caller refused or ended meanwhile gets no workspace.
+  args.request.beforeEffect?.()
+  args.request.signal?.throwIfAborted()
   let addResult: AddWorktreeResult
   try {
     // The mutation's trailing invalidation drops scans started before the new worktree appeared.
