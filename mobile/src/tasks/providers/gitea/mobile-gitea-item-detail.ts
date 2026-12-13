@@ -14,7 +14,8 @@ import {
   giteaIssueDetailSchema,
   giteaPullRequestDetailSchema
 } from './gitea-detail-reply-schema'
-import { giteaStatusLabel } from './mobile-gitea-task-source'
+import { englishStatusFallback } from '../../item-detail/mobile-tasks-item-mapping'
+import { giteaStatusLabel } from './mobile-gitea-status-label'
 
 type GiteaTask = Extract<TaskItem, { provider: 'gitea' }>
 
@@ -183,5 +184,10 @@ export function withFreshGiteaState(task: GiteaTask, fresh: GiteaItemDetail['fre
     return task
   }
   const next = { ...source, ...fresh }
-  return { ...task, title: fresh.title, status: giteaStatusLabel(next), source: next }
+  return {
+    ...task,
+    title: fresh.title,
+    status: giteaStatusLabel(next, englishStatusFallback),
+    source: next
+  }
 }
