@@ -23,6 +23,9 @@ export function sameSnapshot(
     a.support.installMode === b.support.installMode &&
     a.support.reason === b.support.reason &&
     a.status.state === b.status.state &&
+    (a.status.state !== 'not-available' ||
+      (b.status.state === 'not-available' &&
+        Boolean(a.status.delayedUpdate) === Boolean(b.status.delayedUpdate))) &&
     offeredOrcaVersion(a) === offeredOrcaVersion(b)
   )
 }

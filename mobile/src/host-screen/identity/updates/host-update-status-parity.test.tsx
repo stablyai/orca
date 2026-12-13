@@ -66,20 +66,18 @@ vi.mock('../../../components/bottom-drawer/BottomDrawer', () => ({
     visible ? createElement('BottomDrawer', null, children) : null
 }))
 vi.mock('../../../components/feedback/MobileStateView', () => ({
-  MobileStateView: (props: Record<string, unknown>) => createElement('MobileStateView', props)
+  MobileStateView: 'MobileStateView'
 }))
-vi.mock('../../../components/nav-bar/SheetHeader', () => ({
-  SheetHeader: (props: Record<string, unknown>) => createElement('SheetHeader', props)
-}))
+vi.mock('../../../components/nav-bar/SheetHeader', () => ({ SheetHeader: 'SheetHeader' }))
 vi.mock('../../../components/sheets/SheetPrimaryButton', () => ({
-  SheetPrimaryButton: (props: Record<string, unknown>) => createElement('SheetPrimaryButton', props)
+  SheetPrimaryButton: 'SheetPrimaryButton'
 }))
 vi.mock('../../../components/sheets/ConfirmModal', () => ({ ConfirmModal: () => null }))
 vi.mock('../../../components/list/ListGroup', () => ({
   LIST_LEADING_INSET: 44,
-  ListGroup: ({ children }: { children?: ReactNode }) => createElement('ListGroup', null, children),
-  ListRow: (props: Record<string, unknown>) => createElement('ListRow', props),
-  SectionHeader: (props: Record<string, unknown>) => createElement('SectionHeader', props)
+  ListGroup: 'ListGroup',
+  ListRow: 'ListRow',
+  SectionHeader: 'SectionHeader'
 }))
 vi.mock('../../../components/icons/OrcaLogo', () => ({ OrcaLogo: 'OrcaLogo' }))
 vi.mock('../../../components/icons/MobileAgentIcon', () => ({ MobileAgentIcon: 'MobileAgentIcon' }))
@@ -88,10 +86,8 @@ vi.mock('../../../mobile-web-shell/presentation/DownloadProgressBar', () => ({
   DownloadProgressBar: 'DownloadProgressBar'
 }))
 vi.mock('../../../settings/settings-screen-frame', () => ({
-  SettingsNote: ({ children }: { children?: ReactNode }) =>
-    createElement('SettingsNote', null, children),
-  SettingsSection: ({ footer, children }: { footer?: ReactNode; children?: ReactNode }) =>
-    createElement('SettingsSection', { footer }, children)
+  SettingsNote: 'SettingsNote',
+  SettingsSection: 'SettingsSection'
 }))
 vi.mock('../../../platform/clipboard/clipboard', () => ({
   useClipboardWriter: () => ({ writeText: vi.fn() })
@@ -135,7 +131,7 @@ vi.mock('./use-host-orca-update', () => ({
     keys
       .filter((key) => {
         const update = mocks.orcaByKey.get(key)
-        return update ? isDue(update) : false
+        return update !== undefined && isDue(update)
       })
       .join('\n')
 }))
@@ -150,12 +146,12 @@ vi.mock('./host-orca-update', () => ({
   settleHostOrcaUpdate: vi.fn()
 }))
 
+const noop = () => {}
 const AUTO_SUPPORT: RemoteServerUpdateSupport = {
   installMode: 'interactive',
   automatic: true,
   reason: 'available'
 }
-
 const makeSnapshot = (
   overrides: Partial<RemoteServerUpdaterSnapshot> = {}
 ): RemoteServerUpdaterSnapshot => ({
@@ -165,7 +161,6 @@ const makeSnapshot = (
   status: { state: 'not-available' },
   ...overrides
 })
-
 const makeCurrentEntry = (
   overrides: Partial<RemoteServerUpdateEntry> = {}
 ): RemoteServerUpdateEntry => ({
@@ -182,30 +177,23 @@ const makeCurrentEntry = (
   error: null,
   ...overrides
 })
-
 const setOrca = (
   key: string,
   snapshot: Partial<RemoteServerUpdaterSnapshot>,
   entry: RemoteServerUpdateEntry | null = null
 ) => {
-  mocks.orcaByKey.set(key, {
-    snapshot: makeSnapshot(snapshot),
-    entry,
-    impact: null,
-    busy: false
-  })
+  mocks.orcaByKey.set(key, { snapshot: makeSnapshot(snapshot), entry, impact: null, busy: false })
 }
-
 const stubClient: RpcClient = {
   sendRequest: async () => ({ id: 'req', ok: true as const, result: {} }),
-  subscribe: () => () => {},
+  subscribe: () => noop,
   getState: () => 'connected',
   getReconnectAttempt: () => 0,
   getLastConnectedAt: () => 0,
-  updateTerminalSubscriptionViewport: () => {},
-  onStateChange: () => () => {},
-  notifyForeground: () => {},
-  close: () => {}
+  updateTerminalSubscriptionViewport: noop,
+  onStateChange: () => noop,
+  notifyForeground: noop,
+  close: noop
 }
 
 let tree: ReactTestRenderer | null = null
@@ -319,7 +307,7 @@ describe('HostUpdatesSection resting status parity', () => {
     ).props.footer
   }
 
-  it('omits "Up to date" when a manual/non-automatic interactive host reports not-available', () => {
+  it('omits "Up to date" for manual interactive and policy-delayed hosts, and shows steps when needed', () => {
     expect(
       footerFor({
         support: {
@@ -329,9 +317,6 @@ describe('HostUpdatesSection resting status parity', () => {
         }
       })
     ).toBeUndefined()
-  })
-
-  it('shows manual steps instead of "Up to date" when snapshot support is non-automatic headless', () => {
     expect(
       footerFor({
         support: {
@@ -341,9 +326,6 @@ describe('HostUpdatesSection resting status parity', () => {
         }
       })
     ).toBe('Update it with its package manager or service manager.')
-  })
-
-  it('omits "Up to date" when not-available carries a policy-delayed update', () => {
     expect(
       footerFor({
         status: {
@@ -357,13 +339,7 @@ describe('HostUpdatesSection resting status parity', () => {
         }
       })
     ).toBeUndefined()
-  })
-
-  it('shows desktop update steps instead of "Up to date" when opened from a needs-newer-Orca notice', () => {
     expect(footerFor({}, true)).toBe('On the computer, open Orca and check for updates.')
-  })
-
-  it('keeps "Up to date" for a healthy automatic host at not-available on normal visit', () => {
     expect(footerFor({})).toBe('Up to date')
   })
 })
