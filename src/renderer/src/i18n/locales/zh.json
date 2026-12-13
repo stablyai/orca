@@ -10434,7 +10434,8 @@
             "error": "主机连接需要关注",
             "provisioning": "虚拟机仍在预配中",
             "suspended": "恢复此虚拟机以设置项目",
-            "waking": "虚拟机正在唤醒"
+            "waking": "虚拟机正在唤醒",
+            "asleepWsl": "此 WSL 主机处于休眠状态。请先唤醒它以设置项目。"
           }
         },
         "RepositorySourceControlAiActionRows": {
@@ -29008,7 +29009,8 @@
       "setupFailed": "配置失败",
       "provisioning": "预配中",
       "suspended": "已挂起",
-      "waking": "唤醒中"
+      "waking": "唤醒中",
+      "asleep": "已休眠"
     },
     "compat": {
       "compatible": "运行时客户端与服务器兼容",
@@ -33206,7 +33208,8 @@
       "howToAsk": "提问方式",
       "titleSeparator": " · ",
       "removeFrom": "从 {{place}} 移除…",
-      "actions": "{{name}} 操作"
+      "actions": "{{name}} 操作",
+      "reconnecting": "正在重新连接…"
     },
     "errors": {
       "nameTaken": "已有其他 bot 使用此名称",
@@ -33834,7 +33837,11 @@
         "connectBotTitle": "将 {{name}} 连接到 {{service}}",
         "scanLead": "使用 {{service}} 应用扫码，或在浏览器中打开。",
         "waitingShort": "正在等待扫码…",
-        "copyLink": "复制链接"
+        "copyLink": "复制链接",
+        "getNewCode": "获取新二维码",
+        "linkExpired": "链接已过期。",
+        "waitingCountdown": "正在等待扫码 · {{time}} 后过期",
+        "updateCredentialsTitle": "更新 {{service}} 凭据"
       },
       "service": {
         "feishu": "飞书",
@@ -33855,7 +33862,10 @@
         "connect": "连接",
         "copyPairingCode": "复制配对消息",
         "appIdPlaceholder": "cli_…",
-        "pairingPrompt": "在 {{service}} 中私信将此消息发送给 {{name}}，以便 Orca 确认你拥有该应用。"
+        "pairingPrompt": "在 {{service}} 中私信将此消息发送给 {{name}}，以便 Orca 确认你拥有该应用。",
+        "updateStorageNote": "保存在 {{host}} 上，绝不会发送到 Orca Cloud。",
+        "saveAndReconnect": "保存并重新连接",
+        "updateSecretTail": "→ <strong>凭证与基础信息</strong>，然后将新的 <strong>App Secret</strong> 粘贴到下方。如需改用其他应用，请移除此连接器后重新设置。"
       },
       "manualFinish": {
         "title": "在 {{service}} 中完成设置",
@@ -33880,7 +33890,9 @@
       "error": {
         "generic": "无法连接到 {{service}}。请重试或手动设置。",
         "invalidCredentials": "{{service}} 未接受这些凭据。请检查 App ID、App Secret 和地区。",
-        "denied": "已在 {{service}} 中取消登录。请重新扫码或手动设置。"
+        "denied": "已在 {{service}} 中取消登录。请重新扫码或手动设置。",
+        "qrDenied": "已在 {{service}} 中取消登录。",
+        "qrGeneric": "无法连接到 {{service}}。"
       },
       "whoCanAsk": {
         "searchIn": "搜索 {{org}} 中的用户",
@@ -33909,7 +33921,10 @@
         "checkFailed": "无法检查 {{service}} 审批状态。",
         "diagnosticsFailed": "无法导出 {{service}} 诊断信息。",
         "diagnosticsCopyFailed": "无法将诊断信息复制到剪贴板",
-        "removeFailed": "无法移除 {{service}}。请重试。"
+        "removeFailed": "无法移除 {{service}}。请重试。",
+        "updateCredentials": "更新凭据",
+        "failedDetail": "{{service}} 拒绝了已保存的凭据。应用可能已被删除，或其 App Secret 已更改。",
+        "disconnectedRetrying": "已断开，正在重试"
       }
     },
     "toolOauth": {
@@ -34550,7 +34565,12 @@
   "hosts": {
     "relayedWsl": {
       "label": "{{machine}} 上的 {{distro}}",
-      "needsUpdate": "更新 {{distro}} 上的 Orca 才能在此打开其项目"
+      "needsUpdate": "更新 {{distro}} 上的 Orca 才能在此打开其项目",
+      "asleep": "在 {{machine}} 上休眠",
+      "asleepShort": "已休眠",
+      "wake": "唤醒",
+      "wakeFailed": "无法唤醒 {{machine}} 上的 {{distro}}。请在 {{machine}} 上的 Orca 中检查。",
+      "stopped": "已停止。请在 {{machine}} 上的 Orca 中启动"
     }
   },
   "shell": {
@@ -34636,5 +34656,13 @@
       "updateFromHostComputer": "请在运行此 WSL 主机的电脑上通过 Orca 更新它。",
       "machineCantReach": "{{machine}} 目前无法访问此 WSL 主机。如果它已停止，请在 {{machine}} 的 Orca 中启动它，然后重试。"
     }
+  },
+  "installedBundleReplaced": {
+    "title": "磁盘上的 Orca 已更新",
+    "message": "Orca 在运行期间已在此电脑上更新。",
+    "detailWithVersions": "当前已安装版本 {{installedVersion}}，但此窗口仍在运行 {{runningVersion}}。在重启 Orca 之前，部分面板和文件可能无法打开。",
+    "detail": "已安装的文件与此窗口正在运行的构建不再匹配。在重启 Orca 之前，部分面板和文件可能无法打开。",
+    "restart": "重启 Orca",
+    "later": "稍后"
   }
 }

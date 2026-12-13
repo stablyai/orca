@@ -11495,7 +11495,8 @@
             "error": "Ana makine bağlantısı ilgilenmenizi gerektiriyor",
             "provisioning": "VM hâlâ hazırlanıyor",
             "suspended": "Projeleri kurmak için bu VM’yi sürdürün",
-            "waking": "VM uyanıyor"
+            "waking": "VM uyanıyor",
+            "asleepWsl": "Bu WSL ana bilgisayarı uykuda. Projeleri kurmak için uyandırın."
           }
         },
         "RepositorySourceControlAiActionRows": {
@@ -29047,7 +29048,8 @@
       "setupFailed": "Kurulum başarısız oldu",
       "provisioning": "Hazırlanıyor",
       "suspended": "Askıya alındı",
-      "waking": "Uyandırılıyor"
+      "waking": "Uyandırılıyor",
+      "asleep": "Uykuda"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Geçersiz eşleştirme kodu. orca://pair?... biçiminde bir URL veya salt eşleştirme verisi bekleniyor.",
@@ -33046,7 +33048,8 @@
       "howToAsk": "Nasıl istekte bulunulur?",
       "titleSeparator": " · ",
       "removeFrom": "{{place}} konumundan kaldır…",
-      "actions": "{{name}} işlemleri"
+      "actions": "{{name}} işlemleri",
+      "reconnecting": "Yeniden bağlanılıyor…"
     },
     "firstScreen": {
       "namesMore": "{{names}} ve {{count}} tane daha",
@@ -33696,7 +33699,11 @@
         "connectBotTitle": "{{name}} adlı botu {{service}} ile bağla",
         "scanLead": "{{service}} uygulamasıyla tarayın veya tarayıcınızda açın.",
         "waitingShort": "Tarama bekleniyor…",
-        "copyLink": "Bağlantıyı kopyala"
+        "copyLink": "Bağlantıyı kopyala",
+        "getNewCode": "Yeni kod al",
+        "linkExpired": "Bağlantının süresi doldu.",
+        "waitingCountdown": "Tarama bekleniyor · {{time}} içinde sona erecek",
+        "updateCredentialsTitle": "{{service}} kimlik bilgilerini güncelle"
       },
       "service": {
         "feishu": "Feishu",
@@ -33717,7 +33724,10 @@
         "connect": "Bağlan",
         "copyPairingCode": "Eşleştirme mesajını kopyala",
         "appIdPlaceholder": "cli_…",
-        "pairingPrompt": "Uygulamanın size ait olduğunu Orca'nın bilmesi için {{service}} içinde {{name}} adlı bota bu mesajı doğrudan mesaj olarak gönderin."
+        "pairingPrompt": "Uygulamanın size ait olduğunu Orca'nın bilmesi için {{service}} içinde {{name}} adlı bota bu mesajı doğrudan mesaj olarak gönderin.",
+        "updateStorageNote": "{{host}} üzerinde saklanır. Orca Cloud’a asla gönderilmez.",
+        "saveAndReconnect": "Kaydet ve yeniden bağlan",
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong> bölümüne gidin, ardından yeni <strong>App Secret</strong> değerini aşağıya yapıştırın. Farklı bir uygulama kullanmak için bu bağlayıcıyı kaldırıp yeniden kurun."
       },
       "manualFinish": {
         "title": "{{service}} içinde tamamla",
@@ -33742,7 +33752,9 @@
       "error": {
         "generic": "{{service}} ile bağlantı kurulamadı. Yeniden deneyin veya elle kurun.",
         "invalidCredentials": "Bu kimlik bilgileri {{service}} tarafından kabul edilmedi. App ID, App Secret ve bölgeyi kontrol edin.",
-        "denied": "{{service}} içinde oturum açma iptal edildi. Yeniden tarayın veya elle kurun."
+        "denied": "{{service}} içinde oturum açma iptal edildi. Yeniden tarayın veya elle kurun.",
+        "qrDenied": "{{service}} içinde oturum açma iptal edildi.",
+        "qrGeneric": "{{service}} ile bağlantı kurulamadı."
       },
       "whoCanAsk": {
         "searchIn": "{{org}} içinde kişi ara",
@@ -33771,7 +33783,10 @@
         "checkFailed": "{{service}} onay durumu kontrol edilemedi.",
         "diagnosticsFailed": "{{service}} tanılama verileri dışa aktarılamadı.",
         "diagnosticsCopyFailed": "Tanılama verileri panoya kopyalanamadı",
-        "removeFailed": "{{service}} kaldırılamadı. Yeniden deneyin."
+        "removeFailed": "{{service}} kaldırılamadı. Yeniden deneyin.",
+        "updateCredentials": "Kimlik bilgilerini güncelle",
+        "failedDetail": "{{service}} kayıtlı kimlik bilgilerini reddetti. Uygulama silinmiş veya App Secret değiştirilmiş olabilir.",
+        "disconnectedRetrying": "Bağlantı kesildi, yeniden deneniyor"
       }
     },
     "toolOauth": {
@@ -34550,7 +34565,12 @@
   "hosts": {
     "relayedWsl": {
       "label": "{{machine}} üzerindeki {{distro}}",
-      "needsUpdate": "Projelerini burada açmak için {{distro}} üzerindeki Orca'yı güncelleyin"
+      "needsUpdate": "Projelerini burada açmak için {{distro}} üzerindeki Orca'yı güncelleyin",
+      "asleep": "{{machine}} üzerinde uykuda",
+      "asleepShort": "Uykuda",
+      "wake": "Uyandır",
+      "wakeFailed": "{{machine}} üzerindeki {{distro}} uyandırılamadı. {{machine}} üzerindeki Orca’da kontrol edin.",
+      "stopped": "Durduruldu. {{machine}} üzerindeki Orca’da başlatın"
     }
   },
   "shell": {
@@ -34636,5 +34656,13 @@
       "updateFromHostComputer": "Bu WSL ana makinesini, çalıştığı bilgisayardaki Orca üzerinden güncelleyin.",
       "machineCantReach": "{{machine}} şu anda bu WSL ana makinesine ulaşamıyor. Durdurulduysa {{machine}} üzerindeki Orca’da başlatıp yeniden deneyin."
     }
+  },
+  "installedBundleReplaced": {
+    "title": "Orca diskte güncellendi",
+    "message": "Orca çalışırken bu bilgisayarda güncellendi.",
+    "detailWithVersions": "Şu anda {{installedVersion}} sürümü yüklü ancak bu pencere hâlâ {{runningVersion}} sürümünü çalıştırıyor. Orca yeniden başlatılana kadar bazı paneller ve dosyalar açılmayabilir.",
+    "detail": "Yüklü dosyalar artık bu pencerenin çalıştırdığı derlemeyle eşleşmiyor. Orca yeniden başlatılana kadar bazı paneller ve dosyalar açılmayabilir.",
+    "restart": "Orca’yı yeniden başlat",
+    "later": "Daha sonra"
   }
 }

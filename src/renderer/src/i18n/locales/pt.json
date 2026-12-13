@@ -8035,7 +8035,8 @@
             "error": "A conexão do host precisa de atenção",
             "provisioning": "A VM ainda está sendo provisionada",
             "suspended": "Retome esta VM para configurar projetos",
-            "waking": "A VM está iniciando"
+            "waking": "A VM está iniciando",
+            "asleepWsl": "Este host WSL está em repouso. Desperte-o para configurar projetos."
           }
         },
         "Settings": {
@@ -29535,7 +29536,8 @@
       "setupFailed": "Falha na configuração",
       "provisioning": "Provisionando",
       "suspended": "Suspenso",
-      "waking": "Despertando"
+      "waking": "Despertando",
+      "asleep": "Em repouso"
     },
     "compat": {
       "compatible": "O cliente e o servidor do ambiente de execução são compatíveis.",
@@ -33971,7 +33973,8 @@
       "howToAsk": "Como perguntar",
       "titleSeparator": " · ",
       "removeFrom": "Remover de {{place}}…",
-      "actions": "Ações de {{name}}"
+      "actions": "Ações de {{name}}",
+      "reconnecting": "Reconectando…"
     },
     "lookSteps": {
       "slackThread": "uma thread do Slack",
@@ -34411,7 +34414,11 @@
         "connectBotTitle": "Conectar {{name}} ao {{service}}",
         "scanLead": "Escaneie com o app {{service}} ou abra no seu navegador.",
         "waitingShort": "Aguardando escaneamento…",
-        "copyLink": "Copiar link"
+        "copyLink": "Copiar link",
+        "getNewCode": "Obter novo código",
+        "linkExpired": "Link expirado.",
+        "waitingCountdown": "Aguardando escaneamento · expira em {{time}}",
+        "updateCredentialsTitle": "Atualizar credenciais do {{service}}"
       },
       "service": {
         "feishu": "Feishu",
@@ -34432,7 +34439,10 @@
         "connect": "Conectar",
         "copyPairingCode": "Copiar mensagem de pareamento",
         "appIdPlaceholder": "cli_…",
-        "pairingPrompt": "Envie esta mensagem em uma mensagem direta para {{name}} no {{service}} para que o Orca saiba que o app pertence a você."
+        "pairingPrompt": "Envie esta mensagem em uma mensagem direta para {{name}} no {{service}} para que o Orca saiba que o app pertence a você.",
+        "updateStorageNote": "Armazenado em {{host}}. Nunca enviado ao Orca Cloud.",
+        "saveAndReconnect": "Salvar e reconectar",
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong> e cole o novo <strong>App Secret</strong> abaixo. Para usar outro app, remova este conector e configure-o novamente."
       },
       "manualFinish": {
         "title": "Concluir no {{service}}",
@@ -34457,7 +34467,9 @@
       "error": {
         "generic": "Não foi possível conectar ao {{service}}. Tente novamente ou configure manualmente.",
         "invalidCredentials": "Essas credenciais não foram aceitas pelo {{service}}. Verifique o App ID, o App Secret e a região.",
-        "denied": "O login foi cancelado no {{service}}. Escaneie novamente ou configure manualmente."
+        "denied": "O login foi cancelado no {{service}}. Escaneie novamente ou configure manualmente.",
+        "qrDenied": "O login foi cancelado no {{service}}.",
+        "qrGeneric": "Não foi possível conectar ao {{service}}."
       },
       "whoCanAsk": {
         "searchIn": "Buscar pessoas em {{org}}",
@@ -34486,7 +34498,10 @@
         "checkFailed": "Não foi possível verificar o status de aprovação do {{service}}.",
         "diagnosticsFailed": "Não foi possível exportar o diagnóstico do {{service}}.",
         "diagnosticsCopyFailed": "Não foi possível copiar o diagnóstico para a área de transferência",
-        "removeFailed": "Não foi possível remover o {{service}}. Tente novamente."
+        "removeFailed": "Não foi possível remover o {{service}}. Tente novamente.",
+        "updateCredentials": "Atualizar credenciais",
+        "failedDetail": "O {{service}} rejeitou as credenciais salvas. O app pode ter sido excluído ou o App Secret alterado.",
+        "disconnectedRetrying": "Desconectado, tentando novamente"
       }
     },
     "toolOauth": {
@@ -35152,7 +35167,12 @@
   "hosts": {
     "relayedWsl": {
       "label": "{{distro}} em {{machine}}",
-      "needsUpdate": "Atualize o Orca em {{distro}} para abrir os projetos dele aqui"
+      "needsUpdate": "Atualize o Orca em {{distro}} para abrir os projetos dele aqui",
+      "asleep": "Em repouso em {{machine}}",
+      "asleepShort": "Em repouso",
+      "wake": "Despertar",
+      "wakeFailed": "Não foi possível despertar {{distro}} em {{machine}}. Verifique no Orca em {{machine}}.",
+      "stopped": "Parado. Inicie-o no Orca em {{machine}}"
     }
   },
   "shell": {
@@ -35238,5 +35258,13 @@
       "updateFromHostComputer": "Atualize este host WSL pelo Orca no computador em que ele é executado.",
       "machineCantReach": "{{machine}} não consegue acessar este host WSL no momento. Se estiver parado, inicie-o no Orca em {{machine}} e tente novamente."
     }
+  },
+  "installedBundleReplaced": {
+    "title": "O Orca foi atualizado no disco",
+    "message": "O Orca foi atualizado neste computador enquanto estava em execução.",
+    "detailWithVersions": "A versão {{installedVersion}} está instalada agora, mas esta janela ainda executa {{runningVersion}}. Até que o Orca reinicie, alguns painéis e arquivos podem falhar ao abrir.",
+    "detail": "Os arquivos instalados não correspondem mais à versão em execução nesta janela. Até que o Orca reinicie, alguns painéis e arquivos podem falhar ao abrir.",
+    "restart": "Reiniciar Orca",
+    "later": "Depois"
   }
 }
