@@ -3,7 +3,6 @@
 // as the agent's relay runs, then hands it back when a restarted app serves its front.
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import type { ToolRelayFrontKeptRelay } from '../../daemon/protocol/daemon-tool-relay-front-protocol'
 import { TOOL_RELAY_FRONT_MAX_PIPES } from '../../daemon/tool-relay-front/daemon-tool-relay-front'
@@ -49,8 +48,6 @@ export class KeptRelayGrants {
   private serving: Promise<boolean> | null = null
   /** What each daemon start last handed back, by relay, with how many of its relays hold each token. */
   private readonly adopted = new Map<DaemonClient, AdoptedRelays>()
-  /** Bots deleted this run: a serve before the config drops them adopts none. */
-  private readonly revoked = new BoundedMap<string, true>({ maxEntries: 256 })
 
   /** `server`: the relay's HTTP server, listening; a front's connection is served as one made to it. */
   constructor(server: () => Promise<Server | null>) {
@@ -204,13 +201,10 @@ export class KeptRelayGrants {
 
   /**
    * The owner's token stops working here at once, then every daemon start drops the owner's grants
-   * and callers. A start that doesn't answer can't bring them back once the bot is `deleted`: this
-   * run's adoption skips it, and a restarted app's skips a bot that no longer exists.
+   * and callers. A start that doesn't answer can't bring them back: this run's adoption skips the
+   * keys a revoke ended and a bot being `deleted`, and a restarted app's a bot that no longer exists.
    */
   async revoke(owner: string, deleted = false): Promise<void> {
-    if (deleted) {
-      this.revoked.set(owner, true)
-    }
     this.grants[deleted ? 'deleted' : 'revoke'](owner)
     forgetKeptSharedToolCallers(owner)
     for (const adopted of this.adopted.values()) {
@@ -227,20 +221,19 @@ export class KeptRelayGrants {
     )
   }
 
+  /** The bot's deletion failed while its record stayed: it gets keys again, never the ended ones. */
+  restored(owner: string): void {
+    this.grants.restored(owner)
+  }
+
   /**
    * The grants a daemon start holds for the agents it keeps. A deleted bot's are dropped there too;
    * the rest reach their folders as the current config names them.
    */
   adopt(client: DaemonClient, kept: readonly ToolRelayFrontKeptRelay[]): void {
     const configured = keptGrantOwnerFolders()
-    const ownerFolders = (owner: string) => {
-      const folders = configured(owner)
-      // Gone from the config, the bot needs no tombstone.
-      if (folders === null) {
-        this.revoked.delete(owner)
-      }
-      return this.revoked.has(owner) ? null : folders
-    }
+    const ownerFolders = (owner: string) =>
+      this.grants.isDeleted(owner) ? null : configured(owner)
     const revoked = new Set<string>()
     const earlier = this.adopted.get(client)
     const now: AdoptedRelays = { relays: new Map(), holders: new Map() }

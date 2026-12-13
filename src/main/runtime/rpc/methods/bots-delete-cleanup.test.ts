@@ -17,15 +17,14 @@ import { mcpServerConnection } from '../../../mcp-servers/mcp-server-connection'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { deleteBotHandler } from './bots-delete-cleanup'
 
-// The handler's other cleanup has its own tests; here only the relay's part runs for real.
-vi.mock('./bots-tools', async (importOriginal) => {
-  const { botToolRelay: relay } = await import('../../../bots/tool-relay/bot-tool-relay')
-  return {
-    ...(await importOriginal<object>()),
-    // As the real one ends with: the bot's keys stop before its record goes.
-    forgetDeletedBotTools: async (_runtime: unknown, bot: Bot) => relay.revoke(bot.id)
-  }
-})
+// The real `forgetDeletedBotTools` runs; only what would remove a bot's files or call a provider is stubbed.
+vi.mock('../../../bots/bot-tools-removal', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  forgetBotTools: async () => {}
+}))
+vi.mock('../../../bots/tool-oauth/bot-tool-oauth-revoke', () => ({
+  revokeBotToolSignIns: () => {}
+}))
 vi.mock('./bots-composio', () => ({
   composioBotsOf: () => ({ willDelete: async () => {}, forget: async () => {} })
 }))
@@ -87,8 +86,21 @@ function runtimeWith(bot: Bot, remove: (listed: { bots: Bot[] }) => Promise<{ de
   return { runtime: runtime as unknown as OrcaRuntimeService, inner: runtime }
 }
 
+/** A daemon start that hands `grants` back to this run's relay. */
+function handBack(grants: { owner: string; token: string; identity: string; folder: string }[]) {
+  const client = new DaemonClient({ socketPath: '/nowhere.sock', tokenPath: '/nowhere.token' })
+  vi.spyOn(client, 'request').mockResolvedValue(undefined)
+  botToolRelay.kept.adopt(client, [
+    {
+      relayId: 'r-1',
+      chatKey: 'chat-1',
+      grants: grants.map(({ folder, ...grant }) => ({ ...grant, folders: { bot: folder } }))
+    }
+  ])
+}
+
 describe('deleting a bot', () => {
-  it('ends a key minted while it ran once the record is gone, though cleanup after it failed', async () => {
+  it('leaves no key minted after its first revoke usable once the record is gone, while cleanup still runs', async () => {
     const hostFolder = tempDir('delete-host-list-')
     const sentry = { name: 'sentry', url: 'https://sentry.example/mcp', credential: 'cred-sentry' }
     await changeBotToolEntries(hostFolder, () => [{ server: sentry, extras: { id: 'id-sentry' } }])
@@ -99,57 +111,53 @@ describe('deleting a bot', () => {
       folderWorkspaceId: 'scout-home',
       hostMcpServers: true
     })
-    let minted: string | undefined
+    let usableOnceGone: boolean | undefined
     const { runtime, inner } = runtimeWith(bot, async (listed) => {
       // After the first revoke and while the record is still listed, a command connects.
       const caller = { id: 'id-sentry', agent: 'claude', workspaceId: 'folder:scout-home' }
       const answer = await mcpServerConnection(inner, caller, {
         relay: botToolRelay,
         folder: hostFolder
-      })
-      minted =
-        'headers' in answer
+      }).catch(() => null)
+      const minted =
+        answer && 'headers' in answer
           ? /^Bearer (\S+)$/.exec(answer.headers.authorization ?? '')?.[1]
           : undefined
       listed.bots = []
+      // The record is gone; saving the list and later cleanup are still under way.
+      usableOnceGone = minted !== undefined && botToolRelay.kept.of(minted) !== undefined
       throw new Error('cleanup after the record went failed')
     })
     await expect(deleteBotHandler({ botId: 'scout' }, runtime)).rejects.toThrow('cleanup')
-    expect(minted).toBeDefined()
-    expect(botToolRelay.kept.of(minted!)).toBeUndefined()
+    expect(usableOnceGone).toBe(false)
     await expect(botToolRelay.grant('scout', { host: hostFolder })).rejects.toThrow()
   })
 
-  it('leaves a later launch’s kept keys to its daemon when it failed before the record went', async () => {
+  it('never takes back a key its first revoke ended, though the deletion then failed', async () => {
+    const folder = tempDir('delete-bot-home-')
+    const bot = makeTestBot({ id: 'keeper', name: 'Keeper', folder: 'keeper' })
+    const before = await botToolRelay.grant('keeper', { bot: folder })
+    const { runtime } = runtimeWith(bot, async () => {
+      throw new Error('the bot home could not be removed')
+    })
+    await expect(deleteBotHandler({ botId: 'keeper' }, runtime)).rejects.toThrow('bot home')
+    // A daemon start that missed the revoke hands the ended key back on its next serve.
+    handBack([{ owner: 'keeper', token: before.token, identity: before.identity, folder }])
+    expect(botToolRelay.kept.of(before.token)).toBeUndefined()
+    expect(botToolRelay.botOf(before.identity)).toBeNull()
+  })
+
+  it('leaves a bot whose deletion failed its other kept keys and its next launches', async () => {
     const folder = tempDir('delete-bot-home-')
     const bot = makeTestBot({ id: 'keeper', name: 'Keeper', folder: 'keeper' })
     const { runtime } = runtimeWith(bot, async () => {
       throw new Error('the bot home could not be removed')
     })
     await expect(deleteBotHandler({ botId: 'keeper' }, runtime)).rejects.toThrow('bot home')
-    // Still listed, the bot launches again, and a daemon start hands its kept grant back.
-    const fresh = await botToolRelay.grant('keeper', { bot: folder })
-    const client = new DaemonClient({ socketPath: '/nowhere.sock', tokenPath: '/nowhere.token' })
-    const request = vi.spyOn(client, 'request').mockResolvedValue(undefined)
-    botToolRelay.kept.adopt(client, [
-      {
-        relayId: 'r-1',
-        chatKey: 'chat-1',
-        grants: [
-          {
-            owner: 'keeper',
-            token: fresh.token,
-            folders: { bot: folder },
-            identity: fresh.identity
-          }
-        ]
-      }
-    ])
-    expect(request).not.toHaveBeenCalledWith(
-      'toolRelayFrontRevoke',
-      expect.anything(),
-      expect.anything()
-    )
-    expect(botToolRelay.botOf(fresh.identity)).toBe('keeper')
+    // A key a daemon start kept from the bot's earlier run, which this run never handed out.
+    handBack([{ owner: 'keeper', token: 'kept-relay-key', identity: 'kept-identity-key', folder }])
+    expect(botToolRelay.kept.of('kept-relay-key')?.owner).toBe('keeper')
+    expect(botToolRelay.botOf('kept-identity-key')).toBe('keeper')
+    await expect(botToolRelay.grant('keeper', { bot: folder })).resolves.toBeDefined()
   })
 })

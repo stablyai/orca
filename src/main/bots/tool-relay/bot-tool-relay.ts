@@ -99,8 +99,9 @@ export class BotToolRelay {
     await Promise.all([dropped, forgetPiBotToolsHandoffs(botId)])
   }
 
-  /** The bot's deletion is committed: keys minted while it ran end too, and none is minted again. */
+  /** The bot is being deleted: its keys end and none is minted until `restored`, if its deletion fails. */
   readonly deleted = (botId: string): Promise<void> => this.revoke(botId, true)
+  readonly restored = (botId: string): void => this.kept.restored(botId)
 
   /** Drops host MCP reach from a bot's live tokens and cuts its in-flight host tool calls. */
   async revokeHostMcp(botId: string, _botFolder?: string): Promise<void> {

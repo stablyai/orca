@@ -137,23 +137,19 @@ export async function deleteBotHandler(
 ): Promise<{ deleted: boolean }> {
   const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
   const sessionIds = bot ? collectBotSessionIds(bot) : []
-  if (bot) {
-    refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
-    await composioBotsOf(runtime).willDelete(bot.id)
-    await forgetDeletedBotTools(runtime, bot)
-  }
   let deleted: { deleted: boolean }
   try {
+    if (bot) {
+      refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
+      await composioBotsOf(runtime).willDelete(bot.id)
+      // From here the bot gets no key, so none minted while its deletion runs outlives its record.
+      await forgetDeletedBotTools(runtime, bot)
+    }
     deleted = await runtime.bots.delete(params)
   } finally {
-    // Once its record is gone, even if cleanup after that failed; a deletion that failed before
-    // leaves the bot able to launch.
-    if (bot && !runtime.bots.list().some((entry) => entry.id === bot.id)) {
-      await botToolRelay
-        .deleted(bot.id)
-        .catch((error: unknown) =>
-          console.warn("[bots] a deleted bot's keys could not be ended:", error)
-        )
+    // A deletion that failed while the record stayed leaves the bot able to launch, with new keys.
+    if (bot && runtime.bots.list().some((entry) => entry.id === bot.id)) {
+      botToolRelay.restored(bot.id)
     }
   }
   if (bot) {
