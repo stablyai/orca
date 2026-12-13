@@ -256,21 +256,33 @@ export async function appendWithQuotaEviction(args: {
   bytes: Uint8Array<ArrayBuffer>
   media: HTMLMediaElement
   signal: AbortSignal
+  fetchSignal?: AbortSignal
   isClosed: () => boolean
   allowProactiveEvict?: boolean
 }): Promise<boolean> {
-  const { sb, segments, bytes, media, signal, isClosed, allowProactiveEvict = false } = args
+  const {
+    sb,
+    segments,
+    bytes,
+    media,
+    signal,
+    fetchSignal,
+    isClosed,
+    allowProactiveEvict = false
+  } = args
   let evicted = false
-  if (allowProactiveEvict && !isClosed()) {
+  if (allowProactiveEvict && !isClosed() && !fetchSignal?.aborted) {
     await waitSourceBufferUpdate(sb, signal)
-    evicted = await evictBufferedMemory(sb, segments, media.currentTime, false, signal, isClosed)
+    if (!isClosed() && !fetchSignal?.aborted) {
+      evicted = await evictBufferedMemory(sb, segments, media.currentTime, false, signal, isClosed)
+    }
   }
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    if (isClosed()) {
+    if (isClosed() || fetchSignal?.aborted) {
       return evicted
     }
     await waitSourceBufferUpdate(sb, signal)
-    if (isClosed()) {
+    if (isClosed() || fetchSignal?.aborted) {
       return evicted
     }
     try {

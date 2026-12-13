@@ -109,6 +109,24 @@ describe('createCachedRangeReader', () => {
     expect(await fresh).toEqual(new Uint8Array(10).fill(7))
     expect(calls).toBe(2)
   })
+
+  it('rejects incomplete chunks without caching them', async () => {
+    let calls = 0
+    const reader = createCachedRangeReader(
+      async () => {
+        calls += 1
+        return calls === 1 ? new Uint8Array(90) : new Uint8Array(100).fill(5)
+      },
+      200,
+      100
+    )
+    const signal = new AbortController().signal
+    await expect(reader.readRange(0, 100, signal)).rejects.toThrow(
+      'Incomplete media chunk received.'
+    )
+    expect(await reader.readRange(0, 4, signal)).toEqual(new Uint8Array([5, 5, 5, 5]))
+    expect(calls).toBe(2)
+  })
 })
 
 describe('mobile-media-source-buffer invariants', () => {
