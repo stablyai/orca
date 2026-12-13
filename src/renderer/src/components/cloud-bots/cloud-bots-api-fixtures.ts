@@ -249,12 +249,16 @@ export type CloudBotsFixtureHandlers = { [K in RendererCloudBotsOp]?: Handler<K>
 export const PENDING = (): Promise<never> => new Promise(() => {})
 
 /** `window.api.cloudBots` for a fixture: listed ops answer, the rest say unreachable. */
-export function installCloudBotsFixtureApi(handlers: CloudBotsFixtureHandlers): void {
+export function installCloudBotsFixtureApi(
+  handlers: CloudBotsFixtureHandlers,
+  /** Beyond the default features, e.g. `schedules` for the Schedules group. */
+  extraFeatures: readonly string[] = []
+): void {
   const api: CloudBotsApi = {
     onTakeoverEnded: () => () => {},
     cancel: async () => {},
     // A connector that serves grants, so fixtures show the Project secrets switches.
-    features: async () => ['registry', 'grants', 'secret-grants'],
+    features: async () => ['registry', 'grants', 'secret-grants', ...extraFeatures],
     openWorkspace: async () => ({ ok: false, error: { code: 'takeover_not_active', status: 403 } }),
     call: async (op, params) => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers is keyed by op, so handlers[op] is that op's handler; TS can't index a mapped type with a generic key.

@@ -167,11 +167,11 @@ export const apiKeysPage = defineFixture({
   render: () => (
     <Page
       id="cloud-api-keys"
-      title="API keys & connected apps"
+      title="Orca API keys"
       description="Keys for the Orca CLI and MCP clients, and the apps connected to your account. Managed in your browser."
     >
       <CloudConsoleLinkRowView
-        label="API keys & connected apps"
+        label="Orca API keys"
         description="Create and revoke keys, and disconnect apps."
         busy={false}
         onOpen={noop}

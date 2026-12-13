@@ -2554,8 +2554,7 @@
         "keywordMcp": "mcp",
         "keywordSync": "sync",
         "keywordCloud": "cloud",
-        "openFor": "MCP servers for {{name}}",
-        "description": "MCP servers from Claude and Codex on this computer, synced to your cloud workspaces."
+        "openFor": "MCP servers for {{name}}"
       },
       "environments": {
         "title": "Cloud environments",
@@ -2616,7 +2615,6 @@
         "cancel": "Cancel",
         "oneProject": "One project",
         "title": "Servers on Orca Cloud",
-        "description": "Cloud workspaces, routines and bots get these. Add one from a server’s page in MCP servers.",
         "empty": "No servers on Orca Cloud yet.",
         "remove": "Remove",
         "signedIn": "Signed in",
@@ -2624,7 +2622,8 @@
         "signOut": "Sign out",
         "signInDone": "Orca Cloud is signed in. You can close this tab.",
         "signInFailed": "Orca Cloud couldn’t finish the sign-in.",
-        "signIn": "Sign in"
+        "signIn": "Sign in",
+        "descriptionOnePage": "Cloud workspaces, routines and bots get these. Add one from a server’s page above."
       }
     },
     "groups": {
@@ -2704,14 +2703,14 @@
       "signInFailed": "Couldn’t sign you in to the console",
       "signInFailedDetail": "Your browser opened it anyway. Sign in there to continue.",
       "api": {
-        "title": "API keys & connected apps",
         "description": "Create and revoke keys, and disconnect apps.",
         "navDescription": "Keys for the Orca CLI and MCP clients, and the apps connected to your account. Managed in your browser.",
         "searchDescription": "Create and revoke Orca API keys and disconnect MCP apps in your browser.",
         "keywordApiKey": "api key",
         "keywordToken": "token",
         "keywordMcp": "mcp",
-        "keywordCli": "cli"
+        "keywordCli": "cli",
+        "orcaKeysTitle": "Orca API keys"
       }
     },
     "mobile": {
@@ -2973,6 +2972,22 @@
         "protocol": "model context protocol",
         "tools": "tools",
         "servers": "servers"
+      },
+      "cloudSync": {
+        "title": "Synced to running cloud workspaces",
+        "description": "Servers from Claude and Codex on this computer, copied into each cloud workspace while it runs."
+      },
+      "project": {
+        "off": "Off in this project",
+        "on": "On in this project",
+        "needs": "Needs {{names}}",
+        "title": "Set in the project",
+        "description": "The project’s own settings. Where they name a server, they win over the switches above in its cloud workspaces.",
+        "cloudTitle": "On Orca Cloud",
+        "cloudDescription": "This project’s cloud workspaces, routines and bots get these too.",
+        "cloudManage": "Manage",
+        "cloudEmpty": "No Orca Cloud servers for this project.",
+        "cloudThisProject": "This project only"
       }
     },
     "cloudAgentSignIns": {
@@ -3387,7 +3402,11 @@
         "minePlaceholder": "Your value",
         "secretsHostDetail": "Values Orca Cloud keeps for this project’s cloud workspaces and bots",
         "secretsDescriptionScopes": "Values are write-only. A workspace uses the closest value: one set for that workspace, then yours, then the project’s shared value. Bots get only shared values you grant them.",
-        "externalProviders": "Orca Cloud doesn’t read AWS Secrets Manager or 1Password. Set these here: {{names}}"
+        "externalProviders": "Orca Cloud doesn’t read AWS Secrets Manager or 1Password. Set these here: {{names}}",
+        "environment": {
+          "title": "Setup on Orca Cloud",
+          "description": "The install script and machine size, built once so every cloud workspace starts with dependencies installed."
+        }
       },
       "search": {
         "connector": "connector",
@@ -3470,6 +3489,11 @@
         "readFailed": "Could not read config: {{message}}",
         "readFileFallback": "Could not read config file"
       }
+    },
+    "scope": {
+      "project": "Project",
+      "cloudTeam": "Orca Cloud · Team",
+      "cloudYou": "Orca Cloud · You"
     }
   },
   "menu": {
@@ -38854,6 +38878,62 @@
       "removeTeamOn": "Everyone on the team can still ask {{bot}}, so they keep that until you turn it off.",
       "removeTeamOff": "They can no longer ask {{bot}} or see its runs.",
       "remove": "Remove"
+    },
+    "schedules": {
+      "noFires": "It hasn’t run yet.",
+      "fire": {
+        "byHand": "By hand: {{outcome}}",
+        "joined": "Joined the run already open",
+        "started": "Started a run",
+        "overlap": "Skipped: the last run from this schedule was still open",
+        "capacity": "Skipped: Orca Cloud had no room for bot work then",
+        "botOff": "Not run: the bot was off or paused",
+        "refusedWhy": "Not run: {{reason}}",
+        "refused": "Not run",
+        "missed": "Missed: Orca Cloud was too late for this time to count",
+        "other": "Handled"
+      },
+      "loadingFires": "Loading runs…",
+      "repeat": "Repeats",
+      "day": "Day",
+      "minute": "Minute",
+      "time": "Time",
+      "cron": "Cron rule (minute hour day month weekday)",
+      "zone": "Time zone",
+      "conversation": "Each run",
+      "modeNew": "Starts a new conversation",
+      "modeSingle": "Continues one conversation",
+      "stopped": "Stopped",
+      "paused": "Paused",
+      "next": "Next {{when}}",
+      "noNext": "No more runs",
+      "runNow": "Run now",
+      "edit": "Edit schedule",
+      "on": "On",
+      "stopConfirm": "Stop for good",
+      "keep": "Keep it",
+      "stop": "Stop schedule…",
+      "title": "Schedules",
+      "add": "New schedule",
+      "foot": "Times follow each schedule’s time zone through daylight saving. Runs are at least {{minutes}} minutes apart, and a time is skipped while the last run is still open.",
+      "loadFailed": "Couldn’t load schedules.",
+      "loading": "Loading…",
+      "none": "No schedules",
+      "noneDetail": "Run this bot on a repeating time, such as every weekday morning.",
+      "tooFrequent": "Runs can be at most every {{minutes}} minutes.",
+      "badZone": "That time zone isn’t one Orca Cloud knows.",
+      "badCron": "That isn’t a five-field cron rule (minute hour day month weekday).",
+      "previewing": "Checking the rule…",
+      "never": "This rule never runs again.",
+      "editTitle": "Edit schedule",
+      "newTitle": "New schedule",
+      "editorDetail": "The bot gets this request on each run, even with every Orca app closed.",
+      "name": "Name",
+      "namePlaceholder": "Weekly dependency check",
+      "prompt": "Request",
+      "promptPlaceholder": "What the bot should do each time",
+      "nextRuns": "Next runs on your clock",
+      "create": "Create schedule"
     }
   },
   "auth": {

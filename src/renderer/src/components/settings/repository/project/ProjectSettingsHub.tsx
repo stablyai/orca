@@ -41,6 +41,10 @@ export function resolveProjectSubPage(
   if (sectionId === 'project-secrets') {
     return 'secrets'
   }
+  // Old Cloud environments links (orca-cloud-environments-move.ts).
+  if (sectionId === 'project-orca-cloud') {
+    return 'orca-cloud'
+  }
   if (sectionId.endsWith('-local-commands') || sectionId.includes('hook')) {
     return 'hooks'
   }

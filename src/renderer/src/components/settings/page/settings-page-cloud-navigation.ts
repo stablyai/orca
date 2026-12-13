@@ -5,6 +5,7 @@ import {
   resolveCloudAgentSignInsTarget
 } from '@/hooks/settings-navigation-orca-cloud-sections'
 import type { SettingsNavTarget } from '../navigation/settings-navigation-types'
+import { MCP_SERVERS_ORCA_CLOUD_ANCHOR } from '../orca-cloud/orca-cloud-settings-anchors'
 
 /** Publishes the open section to chrome outside the section content (the header's Host switcher). */
 export function usePublishSettingsActiveSection(activeSectionId: string): void {
@@ -14,13 +15,26 @@ export function usePublishSettingsActiveSection(activeSectionId: string): void {
   }, [activeSectionId])
 }
 
+/**
+ * Orca Cloud › MCP servers became the Orca Cloud part of Settings › MCP servers. Always, not only in
+ * Orca Cloud builds: the old pane id has no page anywhere now.
+ */
+export function resolveCloudMcpTarget<T extends { pane: SettingsNavTarget; sectionId?: string }>(
+  target: T
+): T {
+  return target.pane === 'cloud-mcp'
+    ? { ...target, pane: 'mcp-servers', sectionId: MCP_SERVERS_ORCA_CLOUD_ANCHOR }
+    : target
+}
+
 /** Where an old deep link lands in an Orca Cloud build: Plan & billing is part of Account + Billing,
- *  and Agent accounts' Orca Cloud part is Cloud agent sign-ins. */
+ *  Agent accounts' Orca Cloud part is Cloud agent sign-ins, and Orca Cloud's MCP servers are a part
+ *  of Settings › MCP servers. */
 export function resolveCloudSettingsNavigationTarget<
   T extends { pane: SettingsNavTarget; sectionId?: string }
 >(target: T, cloudSettingsAvailable: boolean): T {
   return resolveCloudAgentSignInsTarget(
-    resolveAccountBillingTarget(target, cloudSettingsAvailable),
+    resolveAccountBillingTarget(resolveCloudMcpTarget(target), cloudSettingsAvailable),
     cloudSettingsAvailable
   )
 }

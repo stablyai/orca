@@ -49,7 +49,6 @@ describe('Orca Cloud settings group', () => {
       'cloud-secrets',
       'cloud-skills',
       'cloud-environments',
-      'cloud-mcp',
       'cloud-local-commands',
       'cloud-api-keys'
     ])
@@ -93,6 +92,24 @@ describe('Orca Cloud settings group', () => {
   it('is absent without a control plane and on the web client', () => {
     expect(buildOrcaCloudSettingsSections(options({ isOrcaCloudApiAvailable: false }))).toEqual([])
     expect(buildOrcaCloudSettingsSections(options({ isWebClient: true }))).toEqual([])
+  })
+
+  it('names the console keys "Orca API keys", apart from Agent API keys', () => {
+    const page = buildOrcaCloudSettingsSections(options({})).find(
+      (section) => section.id === 'cloud-api-keys'
+    )
+    expect(page?.title).toBe('Orca API keys')
+    expect(page?.searchEntries[0]?.title).toBe('Orca API keys')
+  })
+
+  it('finds waking workspaces early on Account & billing', () => {
+    const account = gatherOrcaCloudSettingsGroup(
+      buildSetupSettingsSections(options({})),
+      options({})
+    ).find((section) => section.id === 'orca-account')
+    expect(account?.searchEntries.map((entry) => entry.title)).toContain(
+      'Wake sleeping workspaces early'
+    )
   })
 
   it('leaves Set Up with the account, and describes it by what it now holds', () => {
@@ -248,6 +265,21 @@ describe('one Orca Cloud group', () => {
     expect(page?.title).toBe('Cloud agent sign-ins')
     expect(page?.searchEntries.flatMap((entry) => entry.keywords ?? [])).toEqual(
       expect.arrayContaining(['subscription', 'chatgpt', 'setup-token', 'renew', 'agent accounts'])
+    )
+  })
+
+  it('finds Orca Cloud MCP servers on Settings › MCP servers, which has no Orca Cloud twin', () => {
+    expect(buildOrcaCloudSettingsSections(options({})).map((section) => section.id)).not.toContain(
+      'cloud-mcp'
+    )
+    const out = gatherOrcaCloudSettingsGroup(
+      [...all, nav('mcp-servers', 'capabilities')],
+      options({})
+    )
+    const mcp = out.find((section) => section.id === 'mcp-servers')
+    expect(mcp?.group).toBe('capabilities')
+    expect(mcp?.searchEntries.flatMap((entry) => entry.keywords ?? [])).toEqual(
+      expect.arrayContaining(['mcp', 'cloud'])
     )
   })
 

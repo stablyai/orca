@@ -1,7 +1,6 @@
 import {
   OrcaCloudEnvironmentsPane,
   OrcaCloudLocalCommandsSettingsPane,
-  OrcaCloudMcpPane,
   OrcaCloudSecretsPane,
   OrcaCloudSkillsSyncPane,
   OrcaCloudWorkspacesPane
@@ -42,7 +41,6 @@ export function renderOrcaCloudSettingsSections(
     { id: 'cloud-secrets', pane: <OrcaCloudSecretsPane /> },
     { id: 'cloud-skills', pane: <OrcaCloudSkillsSyncPane /> },
     { id: 'cloud-environments', pane: <OrcaCloudEnvironmentsPane /> },
-    { id: 'cloud-mcp', pane: <OrcaCloudMcpPane /> },
     { id: 'cloud-local-commands', pane: <OrcaCloudLocalCommandsSettingsPane /> },
     // Managed in the web console; the desktop keeps one row that opens it.
     {
@@ -50,7 +48,7 @@ export function renderOrcaCloudSettingsSections(
       pane: (
         <CloudConsoleLinkRow
           section="api"
-          label={t('settings.cloudConsole.api.title', 'API keys & connected apps')}
+          label={t('settings.cloudConsole.api.orcaKeysTitle', 'Orca API keys')}
           description={t(
             'settings.cloudConsole.api.description',
             'Create and revoke keys, and disconnect apps.'

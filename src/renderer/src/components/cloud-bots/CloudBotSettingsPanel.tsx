@@ -1,5 +1,5 @@
-// A cloud bot's settings: where it runs, whose Claude login it uses, how its PRs open and merge,
-// and its setup checks. Editable only with `configure`, as the server decided.
+// A cloud bot's settings: where it runs, whose Claude login it uses, its schedules, how its PRs
+// open and merge, and its setup checks. Editable only with `configure`, as the server decided.
 import React, { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -13,6 +13,7 @@ import { SettingsInsetGroup } from '../bots/settings-view/BotSettingsRows'
 import { CloudBotAgentLoginRow, type CloudBotAgentLoginHandlers } from './CloudBotAgentLoginRow'
 import { CloudBotPublishPolicyFields, type CloudBotMergeBlock } from './CloudBotPublishPolicyFields'
 import { CloudBotProjectSecretsGroup } from './CloudBotProjectSecretsGroup'
+import { CloudBotSchedulesGroup } from './CloudBotSchedulesGroup'
 import { CloudBotSetupChecks } from './CloudBotSetupChecks'
 import { CloudBotSharingGroup } from './CloudBotSharingGroup'
 import {
@@ -111,6 +112,7 @@ export function CloudBotSettingsPanel({
           />
         </SettingsInsetGroup>
       ) : null}
+      <CloudBotSchedulesGroup bot={bot} />
       <CloudBotResourcesGroup bot={bot} />
       <CloudBotReachGroup bot={bot} />
       <SettingsInsetGroup title={t('cloudBots.new.pullRequests', 'Pull requests')}>

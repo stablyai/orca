@@ -29,6 +29,7 @@ vi.mock('react-native', () => ({
   Platform: { OS: 'ios', select: (options: { ios?: unknown }) => options.ios },
   Pressable: 'Pressable',
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+  ScrollView: 'ScrollView',
   Text: 'Text',
   View: 'View'
 }))
@@ -44,6 +45,7 @@ vi.mock('../theme/use-mobile-color-scheme', () => ({
   })
 }))
 vi.mock('../theme/themed-styles', () => ({
+  themedStyleSheet: (build: unknown) => build,
   useThemedStyles: () => new Proxy({}, { get: () => ({}) })
 }))
 vi.mock('../home/home-list-styles', () => ({ homeListStylesSheet: {} }))
@@ -236,11 +238,11 @@ describe('cloud bots on the phone', () => {
     expect(text(root)).toContain('Couldn’t reach Orca Cloud. Try again.')
   })
 
-  it('hides stop and follow-up without the capabilities, and says to review in the app without a PR', async () => {
+  it('hides stop, follow-up and the changes without the capabilities, and says to review in the app without a PR', async () => {
     useGateway({
       answers: {
         [`GET /v1/team/cloud-bots/runs/${RUN}`]: {
-          body: { ...runFixture, publications: [], me: { capabilities: ['inspect'] } }
+          body: { ...runFixture, publications: [], me: { capabilities: [] } }
         }
       }
     })
@@ -340,7 +342,11 @@ describe('cloud bots on the phone', () => {
     })
     const root = await render(createElement(CloudBotRunScreen, { runId: RUN }))
     const confirm = () =>
-      root.find((node) => String(node.type) === 'ConfirmModal').props.onConfirm()
+      root
+        .find(
+          (node) => String(node.type) === 'ConfirmModal' && node.props.title === 'Stop this run?'
+        )
+        .props.onConfirm()
     for (let i = 0; i < 2; i++) {
       await act(async () => {
         confirm()
@@ -398,5 +404,119 @@ describe('cloud bots on the phone', () => {
     })
     await render(createElement(CloudBotRunScreen, { runId: RUN }))
     expect(forgetAll).toHaveBeenCalled()
+  })
+})
+
+describe('reviewing a run’s changes on the phone', () => {
+  const noNeeds = { 'GET /v1/team/cloud-bots/needs-you': { body: { items: [] } } }
+  const unpublished = {
+    [`GET /v1/team/cloud-bots/runs/${RUN}`]: { body: { ...runFixture, publications: [] } }
+  }
+  const press = async (row: { props: { onPress?: () => void } } | undefined) => {
+    await act(async () => {
+      row!.props.onPress!()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    for (let i = 0; i < 5; i++) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+    }
+  }
+  const row = (root: ReactTestInstance, title: string) =>
+    rows(root).find((entry) => entry.props.title === title)
+
+  it('shows an unpublished task’s files and its patch on a tap, without a PR', async () => {
+    const gateway = useGateway({ answers: { ...noNeeds, ...unpublished } })
+    const root = await render(createElement(CloudBotRunScreen, { runId: RUN }))
+    expect(text(root)).not.toContain('Review it in the Orca app.')
+    // Not read until asked: a diff can be large on a phone connection.
+    expect(gateway.calls.some((call) => call.path.endsWith('/review-diff'))).toBe(false)
+    await press(row(root, 'Review changes'))
+    expect(gateway.calls.map((call) => call.path)).toContain(
+      `/v1/team/cloud-bots/runs/${RUN}/tasks/fix-retry-test/review-diff`
+    )
+    expect(titles(root)).toEqual(expect.arrayContaining(['Files changed: 1', 'src/retry.test.ts']))
+    await press(row(root, 'src/retry.test.ts'))
+    expect(text(root)).toContain('@@ -1 +1 @@')
+    // No approval waits on it, so there is nothing to decide here.
+    expect(titles(root)).not.toContain('Approve and open PR')
+  })
+
+  it('requests changes on a pending approval, bound to the head and diff shown', async () => {
+    const gateway = useGateway({ answers: unpublished })
+    const root = await render(createElement(CloudBotRunScreen, { runId: RUN }))
+    expect(titles(root)).toContain('Approve and open PR')
+    const composer = root.find((node) => node.props.testID === 'cloud-bot-request-changes')
+    act(() => composer.find(isTextField).props.onChangeText('Keep the old timeout'))
+    await press(composer.findAll(isListRow)[0])
+    const decision = gateway.calls.find((call) => call.path.endsWith('/decision'))!
+    expect(decision.path).toBe(`/v1/team/cloud-bots/approvals/${APPROVAL}/decision`)
+    const diff = gatewayFixtures.reviewDiff()
+    expect(decision.body).toMatchObject({
+      v: 1,
+      decision: 'request_changes',
+      expectedHeadSha: diff.headSha,
+      expectedDiffSha256: diff.diffSha256,
+      note: 'Keep the old timeout'
+    })
+  })
+
+  it('asks for a reload instead of approving when the head moved', async () => {
+    const needsYou = gatewayFixtures.needsYou()
+    const review = needsYou.items[0]!
+    const moved = {
+      ...review,
+      approval: {
+        ...review.approval!,
+        binding: { ...review.approval!.binding!, headSha: 'f'.repeat(40) }
+      }
+    }
+    const gateway = useGateway({
+      answers: {
+        ...unpublished,
+        'GET /v1/team/cloud-bots/needs-you': { body: { items: [moved] } }
+      }
+    })
+    const root = await render(createElement(CloudBotRunScreen, { runId: RUN }))
+    expect(titles(root)).not.toContain('Approve and open PR')
+    expect(root.findAll((node) => node.props.testID === 'cloud-bot-request-changes')).toHaveLength(
+      0
+    )
+    const reads = gateway.calls.filter((call) => call.path.endsWith('/review-diff')).length
+    await press(row(root, 'Load new changes'))
+    expect(gateway.calls.filter((call) => call.path.endsWith('/review-diff')).length).toBe(
+      reads + 1
+    )
+    expect(gateway.calls.some((call) => call.path.endsWith('/decision'))).toBe(false)
+  })
+
+  it('turns a stale refusal into a reload, never a second approval', async () => {
+    useGateway({
+      answers: {
+        ...unpublished,
+        [`POST /v1/team/cloud-bots/approvals/${APPROVAL}/decision`]: {
+          status: 409,
+          body: { error: { code: 'approval_stale', message: 'The diff changed.' } }
+        }
+      }
+    })
+    const root = await render(createElement(CloudBotRunScreen, { runId: RUN }))
+    const confirm = root.find(
+      (node) =>
+        String(node.type) === 'ConfirmModal' && node.props.title === 'Approve and open the PR?'
+    )
+    await press(row(root, 'Approve and open PR'))
+    await act(async () => {
+      confirm.props.onConfirm()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    for (let i = 0; i < 5; i++) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+    }
+    expect(titles(root)).toContain('Load new changes')
+    expect(titles(root)).not.toContain('Approve and open PR')
   })
 })

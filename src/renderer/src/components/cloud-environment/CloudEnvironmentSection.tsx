@@ -77,17 +77,21 @@ function useLocalRepoSuggestions(): {
  *  The caller checks useOrcaCloudEnvironmentsAvailability first, so this never re-probes. */
 export function CloudEnvironmentSection({
   orgId,
-  viewerUserId
+  viewerUserId,
+  environmentId = null
 }: {
   orgId: string | null
   viewerUserId: string | null
+  /** A linked project's Cloud project (`env_…`); null: the team's first environment. */
+  environmentId?: string | null
 }): React.JSX.Element {
-  // Settings › Orca Cloud › Cloud environments owns the title and description.
+  // The hosting page (Project › Orca Cloud, or the standalone Cloud environments page) owns the title.
   return (
     <CloudEnvironmentController
       api={window.api.orcaCloudEnvironments}
       orgId={orgId}
       viewerUserId={viewerUserId}
+      environmentId={environmentId}
     />
   )
 }
@@ -130,15 +134,17 @@ function useActorName(
 function CloudEnvironmentController({
   api,
   orgId,
-  viewerUserId
+  viewerUserId,
+  environmentId
 }: {
   api: EnvironmentsApi
   orgId: string | null
   viewerUserId: string | null
+  environmentId: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  const env = useCloudEnvironment(api)
+  const env = useCloudEnvironment(api, environmentId)
   const { suggestions, importProjects } = useLocalRepoSuggestions()
   const repos = useAppStore((state) => state.repos)
   const activeRepoId = useAppStore((state) => state.activeRepoId)

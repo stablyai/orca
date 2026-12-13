@@ -1,6 +1,8 @@
 // A fake Sandbox Control gateway for CLI and mobile tests: answers /v1/team/cloud-bots/* from the C1
 // example fixtures, records every request, and plays the gateway's and the connector's refusals
 // (a denied caller's 404, a missing key scope, desktop-only mutations).
+// A publish approval's decision is forwarded, as Sandbox Control does once it allows it (the
+// connector binds it to the head and diff and checks live `approve`).
 import { CLOUD_BOTS_RUN_WIRE_FIXTURES } from '../cloud-bots/cloud-bots-run-wire-fixtures'
 import { CLOUD_BOTS_WIRE_FIXTURES } from '../cloud-bots/cloud-bots-wire-fixtures'
 import { BOT, CONV, RUN } from '../cloud-bots/cloud-bots-wire-fixture-samples'
@@ -11,6 +13,7 @@ import {
   NeedsYouResponse
 } from '../cloud-bots/cloud-bots-conversation-wire'
 import { RunDetail } from '../cloud-bots/cloud-bots-run-wire'
+import { ReviewDiffResponse } from '../cloud-bots/cloud-bots-inspect-wire'
 import { GetBotResponse } from '../cloud-bots/cloud-bots-wire'
 
 /** The C1 example payloads, parsed so tests can spread and change them without casts. */
@@ -18,7 +21,8 @@ export const gatewayFixtures = {
   runDetail: () => RunDetail.parse(CLOUD_BOTS_RUN_WIRE_FIXTURES.RunDetail[0]),
   runBoard: () => RunBoard.parse(CLOUD_BOTS_RUN_WIRE_FIXTURES.RunBoard[0]),
   getBot: () => GetBotResponse.parse(CLOUD_BOTS_WIRE_FIXTURES.GetBotResponse[0]),
-  needsYou: () => NeedsYouResponse.parse(CLOUD_BOTS_WIRE_FIXTURES.NeedsYouResponse[0])
+  needsYou: () => NeedsYouResponse.parse(CLOUD_BOTS_WIRE_FIXTURES.NeedsYouResponse[0]),
+  reviewDiff: () => ReviewDiffResponse.parse(CLOUD_BOTS_RUN_WIRE_FIXTURES.ReviewDiffResponse[0])
 }
 
 /** The requestId a recorded mutation sent, or undefined. */
@@ -86,6 +90,16 @@ function fixtureFor(method: string, path: string): unknown {
       'POST',
       /^\/v1\/team\/cloud-bots\/runs\/cbr_[0-9a-f]{24}\/tasks\/[a-z0-9-]+\/merge\/cancel$/,
       () => run('CancelMergeResponse')
+    ],
+    [
+      'GET',
+      /^\/v1\/team\/cloud-bots\/runs\/cbr_[0-9a-f]{24}\/tasks\/[a-z0-9-]+\/review-diff$/,
+      () => run('ReviewDiffResponse')
+    ],
+    [
+      'POST',
+      /^\/v1\/team\/cloud-bots\/approvals\/cbp_[0-9a-f]{24}\/decision$/,
+      () => c1('DecideApprovalResponse')
     ],
     [
       'GET',
