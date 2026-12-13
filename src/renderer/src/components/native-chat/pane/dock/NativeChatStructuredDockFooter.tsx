@@ -5,7 +5,7 @@ import { NativeChatComposer } from '../../composer/NativeChatComposer'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
 import { NativeChatInstallSlot } from '../../host-access/NativeChatInstallSlot'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
-import { useUsageLimitHoldsQueue } from '../../queue/use-structured-agent-session-queued-messages'
+import { useUsageLimitHoldsQueue } from '../../queue/use-usage-limit-holds-queue'
 import { NativeChatDockStandaloneJoinedCardSlot } from './native-chat-dock-joined-card'
 
 type ComposerProps = Parameters<typeof NativeChatComposer>[0]

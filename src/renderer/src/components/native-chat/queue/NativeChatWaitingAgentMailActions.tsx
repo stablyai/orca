@@ -14,10 +14,8 @@ import {
   queuedMessageCardSendNow
 } from './NativeChatQueuedMessageSendNow'
 import { refocusAfterQueueAction } from './native-chat-queue-refocus'
-import {
-  useUsageLimitHoldsQueue,
-  type StructuredAgentSessionQueuedMessagesController
-} from './use-structured-agent-session-queued-messages'
+import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
+import { useUsageLimitHoldsQueue } from './use-usage-limit-holds-queue'
 
 /** Other agents' waiting mail and what a person can do with it before the agent takes it. */
 export type NativeChatWaitingAgentMail = Pick<

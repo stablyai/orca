@@ -3,8 +3,6 @@ import { useStructuredAgentSessionQueuedReorder } from './use-structured-agent-s
 // Host owns durable queued drafts; this pane routes card/header actions and holds only open-edit typing.
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useNativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
-import { useUsageLimitContinueClock } from '../usage/use-usage-limit-continue-clock'
 import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
 import { toast } from 'sonner'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -54,13 +52,6 @@ const CLEAR_DELETE_CONCURRENCY = 8
 const QUEUE_KEY = '\u0000queue'
 
 const NONE_IN_FLIGHT: ReadonlyMap<string, QueuedMessagesPendingAction> = new Map()
-
-/** A usage limit's known reset is ahead, so the host refuses Send, Send all and Resume. */
-export function useUsageLimitHoldsQueue(): boolean {
-  const { usageLimitContinueAt } = useNativeChatOrcaStopView()
-  const passed = useUsageLimitContinueClock(usageLimitContinueAt)
-  return usageLimitContinueAt !== undefined && !passed
-}
 
 export function useStructuredAgentSessionQueuedMessages(args: {
   /** Host advertises `agent-session.queued-messages.v2` and the transport has a fence. */

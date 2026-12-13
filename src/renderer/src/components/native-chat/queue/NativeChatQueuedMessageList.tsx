@@ -7,10 +7,8 @@ import {
   queuedMessageCardCaption
 } from './NativeChatQueuedMessageCard'
 import { NativeChatQueueHeader } from './NativeChatQueueHeader'
-import {
-  useUsageLimitHoldsQueue,
-  type StructuredAgentSessionQueuedMessagesController
-} from './use-structured-agent-session-queued-messages'
+import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
+import { useUsageLimitHoldsQueue } from './use-usage-limit-holds-queue'
 import { useNativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { refocusAfterQueueAction } from './native-chat-queue-refocus'
