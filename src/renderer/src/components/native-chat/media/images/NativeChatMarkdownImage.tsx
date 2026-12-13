@@ -256,6 +256,7 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
       }}
       triggerRef={triggerRef}
       triggerStyle={displaySrc && displaySrc === loadedImageSrc ? undefined : footprint}
+      triggerClassName={footprint && !displaySrc ? 'overflow-hidden' : undefined}
       onClick={(event) => {
         const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
         if (!modified && gallery?.tryOpen(event.currentTarget)) {
