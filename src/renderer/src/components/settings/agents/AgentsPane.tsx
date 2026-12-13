@@ -83,7 +83,7 @@ export function AgentsPane({
 }: AgentsPaneProps): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <AgentLaunchSettingsSection
         settings={settings}
         updateSettings={updateSettings}

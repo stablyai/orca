@@ -17,7 +17,7 @@ export function AutomationsSettingsPane({
   const openAutomationsPage = appStoreActions.openAutomationsPage
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup>
         <SettingsSwitchRow
           label={t('auto.components.settings.automations.d92f253d2d', 'Show automations button')}

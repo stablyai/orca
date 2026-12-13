@@ -244,7 +244,7 @@ export function BrowserPane({
     selectedBrowserSessionHostId === LOCAL_EXECUTION_HOST_ID
 
   return (
-    <div ref={setBrowserPaneRootNode} className="space-y-8">
+    <div ref={setBrowserPaneRootNode} className="space-y-10">
       {showBrowserUse ? (
         <SettingsGroup>
           <BrowserUseSetup
