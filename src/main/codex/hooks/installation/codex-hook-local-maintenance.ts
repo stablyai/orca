@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { getConfigPath } from '../definitions/codex-hook-definition'
 import { stripCodexManagedHooksFromHome } from './codex-hook-managed-strip'
@@ -27,7 +27,11 @@ export async function removeCodexHooksExclusively(
   getStatus: () => AgentHookInstallStatus
 ): Promise<AgentHookInstallStatus> {
   const configPath = getConfigPath()
-  if (existsSync(configPath)) {
+  const configExists = await access(configPath).then(
+    () => true,
+    () => false
+  )
+  if (configExists) {
     // Rebuild first to move user approvals back from slots shifted by Orca's group.
     await refreshCodexRuntimeUserHooksExclusively(getOrcaManagedCodexHomePath(), getStatus)
   }

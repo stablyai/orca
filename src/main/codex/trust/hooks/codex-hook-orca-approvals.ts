@@ -1,13 +1,23 @@
+import { readFile } from 'node:fs/promises'
 import {
   MANAGED_HOOK_TIMEOUT_SECONDS,
   type HooksConfig
 } from '../../../agent-hooks/installation/configuration/hook-config-schema'
-import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  parseHooksJsonText,
+  readHooksJson
+} from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import {
   readHookTrustEntries,
+  stripLeadingBom,
   type CodexEventLabel,
   type CodexHookTrustState
 } from '../toml/config-toml-trust'
+import { findAllHookTrustBlocks } from '../toml/config-toml-hook-trust-blocks'
+import {
+  CodexHookTrustEntryMap,
+  readHookTrustContent as readHookTrustEntriesFromContent
+} from '../toml/config-toml-hook-trust-read'
 import {
   computeCodexTrustKey as computeTrustKey,
   getExplicitHomeCodexHookSourcePath as getCodexExplicitHomeHookSourcePath
@@ -20,9 +30,15 @@ import {
   getConfigPath,
   getSystemCodexConfigTomlPath
 } from '../../hooks/definitions/codex-hook-definition'
-import { readEveryKnownCodexHookHashes } from './codex-hook-hash-lookup'
+import {
+  readEveryKnownCodexHookHashes,
+  readEveryKnownCodexHookHashesAsync
+} from './codex-hook-hash-lookup'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
-import { readLedgerOrcaHashes } from '../grants/codex-managed-trust-reconciliation'
+import {
+  readLedgerOrcaHashes,
+  readLedgerOrcaHashesAsync
+} from '../grants/codex-managed-trust-reconciliation'
 import {
   getRealHomeHookKeySourcePaths,
   getRealHomeHooksJsonPath
@@ -116,6 +132,17 @@ export function readKnownOrcaHashes(home: CodexHookHome, command: string): Codex
   ]
 }
 
+export async function readKnownOrcaHashesAsync(
+  home: CodexHookHome,
+  command: string
+): Promise<CodexHookHashes[]> {
+  const [known, ledger] = await Promise.all([
+    readEveryKnownCodexHookHashesAsync(),
+    readLedgerOrcaHashesAsync(home.homePath, command, MANAGED_HOOK_TIMEOUT_SECONDS)
+  ])
+  return [computeOrcaCodexHookHashes(command), ...known, ...ledger]
+}
+
 export function isKnownOrcaHash(
   knownOrcaHashes: readonly CodexHookHashes[],
   eventLabel: CodexEventLabel,
@@ -141,6 +168,33 @@ export function readStopgapOrcaHashes(home: CodexHookHome, command: string): Cod
     keySourcePaths: home.keySourcePaths,
     command,
     knownOrcaHashes: readKnownOrcaHashes(home, command)
+  })
+}
+
+export async function readStopgapOrcaHashesAsync(
+  home: CodexHookHome,
+  command: string
+): Promise<CodexHookHashes> {
+  const [trustStates, hooks, knownOrcaHashes] = await Promise.all([
+    readFile(home.tomlPath, 'utf-8')
+      .then((raw): ReadonlyMap<string, CodexHookTrustState> => {
+        const content = stripLeadingBom(raw)
+        return content
+          ? readHookTrustEntriesFromContent(content, findAllHookTrustBlocks(content))
+          : new CodexHookTrustEntryMap()
+      })
+      .catch(() => new Map<string, CodexHookTrustState>()),
+    readFile(home.hooksJsonPath, 'utf-8')
+      .then((raw) => parseHooksJsonText(raw)?.hooks)
+      .catch(() => undefined),
+    readKnownOrcaHashesAsync(home, command)
+  ])
+  return findStopgapOrcaHashes({
+    trustStates,
+    hooks,
+    keySourcePaths: home.keySourcePaths,
+    command,
+    knownOrcaHashes
   })
 }
 
