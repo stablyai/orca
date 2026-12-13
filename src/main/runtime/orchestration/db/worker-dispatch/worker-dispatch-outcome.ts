@@ -41,6 +41,15 @@ export function queueWorkerObservation(
   const deadline = Date.now() + 5000
   const flush = (closing = false) => {
     try {
+      const changed = Array.from(queue).some(([id, latest]) => {
+        const stored = storedWorkerDispatch(db.db, id)?.start_options
+        return stored !== undefined && latest.merge(stored) !== stored
+      })
+      if (!changed) {
+        pending.delete(db)
+        unsubscribe()
+        return
+      }
       const timeout = Number(db.db.pragma('busy_timeout', { simple: true }))
       db.db.exec('PRAGMA busy_timeout = 0')
       try {

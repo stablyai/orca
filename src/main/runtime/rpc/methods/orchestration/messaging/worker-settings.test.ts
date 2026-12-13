@@ -41,6 +41,9 @@ it('binds once, skips unchanged writes and stamps only admitted settings on comp
         }
         execute(sql)
       })
+      record()
+      vi.advanceTimersByTime(0)
+      expect(exec).not.toHaveBeenCalled()
       record({ effort: 'low' })
       record(ran)
       const owner = vi.spyOn(db, 'getActiveDispatchMailboxOwners')
