@@ -11,6 +11,7 @@ import { resolveExactWorktreeRoute } from '@/lib/workspace/ownership/worktree-ow
 import { isTerminalDropWindowsPathLike } from '../../../../../shared/terminal/input/image-path-paste'
 import { runtimeTargetForOwnerEnvironment } from '../../rpc/targets/runtime-client-target'
 import { importExternalPathsToRuntime } from './runtime-file-import-client'
+import type { RuntimeImportProgressHandlers } from './runtime-upload-progress-tracker'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 export function resolveAgentStagingWorktreePath(
@@ -66,7 +67,10 @@ export async function stageClientFilesForAgent(
   sourcePaths: string[],
   assertCurrent?: () => void,
   // A page's upload keeps the files' own names: each file gets its own folder and no image is renamed.
-  { keepNames = false }: { keepNames?: boolean } = {}
+  {
+    keepNames = false,
+    progress
+  }: { keepNames?: boolean; progress?: RuntimeImportProgressHandlers } = {}
 ): Promise<AgentFileStagingResult> {
   const { worktreePath } = target
   const windowsHost = isTerminalDropWindowsPathLike(worktreePath)
@@ -84,7 +88,7 @@ export async function stageClientFilesForAgent(
         },
         sources,
         windowsHost ? dir.replace(/\//g, '\\') : dir,
-        { assertCurrent, nameExtensionlessImages: !keepNames }
+        { assertCurrent, nameExtensionlessImages: !keepNames, progress }
       )
     ).results
   const results = keepNames ? [] : await importInto(sourcePaths, dropDir)
@@ -101,7 +105,8 @@ export async function stageClientFilesForAgent(
       })
     } else if (result.status === 'skipped') {
       staged.skipped.push({ sourcePath: result.sourcePath, reason: result.reason })
-    } else {
+    } else if (result.cancelled !== true) {
+      // Why: a cancel is the user's own decision, not a failure to report back.
       staged.failed.push({ sourcePath: result.sourcePath, reason: result.reason })
     }
   }

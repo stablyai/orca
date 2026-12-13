@@ -35,6 +35,7 @@ import type {
   LocalLogTailWatchArgs
 } from '../../../shared/file-content/local-log-tail-types'
 import type { PreloadApi } from '../../api-types'
+import { fsUploadTransferApi } from './fs-upload-transfer-bridge'
 
 export const fsApi = {
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
@@ -261,6 +262,7 @@ export const fsApi = {
   uploadExternalFileToRuntime: (
     args: RuntimeUploadFileStreamRequest
   ): Promise<{ byteLength: number }> => ipcRenderer.invoke('fs:uploadExternalFileToRuntime', args),
+  ...fsUploadTransferApi,
   resolveDroppedPathsForAgent: (
     args: {
       paths: string[]
