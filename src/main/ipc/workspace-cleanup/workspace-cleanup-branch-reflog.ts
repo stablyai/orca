@@ -12,8 +12,13 @@ function isLandingOrCommitReflogSubject(subject: string): boolean {
   return (
     isCommitReflogSubject(subject) ||
     subject.startsWith('rebase (finish):') ||
-    subject.startsWith('merge ')
+    subject.startsWith('merge ') ||
+    subject.startsWith('pull ')
   )
+}
+
+function isBranchRenameReflogSubject(subject: string): boolean {
+  return subject.startsWith('Branch: renamed ')
 }
 
 /**
@@ -44,10 +49,23 @@ export function hasBranchReflogCommittedWork(reflogStdout: string, headOid: stri
   if (!oldest || oldest.oid === normalizedHead) {
     return false
   }
-  if (!entries.some((entry) => isCommitReflogSubject(entry.subject))) {
+  // Only count commits newer than the most recent reset so discarded WIP before a reset never qualifies.
+  let hasCommitSinceLastReset = false
+  for (const entry of entries) {
+    if (entry.subject.startsWith('reset:')) {
+      break
+    }
+    if (isCommitReflogSubject(entry.subject)) {
+      hasCommitSinceLastReset = true
+      break
+    }
+  }
+  if (!hasCommitSinceLastReset) {
     return false
   }
-  const latestAtHead = entries.find((entry) => entry.oid === normalizedHead)
+  const latestAtHead = entries.find(
+    (entry) => entry.oid === normalizedHead && !isBranchRenameReflogSubject(entry.subject)
+  )
   return latestAtHead !== undefined && isLandingOrCommitReflogSubject(latestAtHead.subject)
 }
 

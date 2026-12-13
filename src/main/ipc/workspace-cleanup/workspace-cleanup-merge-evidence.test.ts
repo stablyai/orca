@@ -98,7 +98,7 @@ describe('hasBranchReflogCommittedWork', () => {
   const commitOid = '2'.repeat(40)
   const rebasedOid = '3'.repeat(40)
 
-  it('returns true for committed work landed via commit or rebase finish', () => {
+  it('returns true for committed work landed via commit, rebase finish, pull ff, or branch rename', () => {
     expect(
       hasBranchReflogCommittedWork(
         [`${commitOid}\0commit: feat`, `${baseOid}\0branch: Created from main`].join('\n'),
@@ -116,9 +116,31 @@ describe('hasBranchReflogCommittedWork', () => {
         rebasedOid
       )
     ).toBe(true)
+
+    expect(
+      hasBranchReflogCommittedWork(
+        [
+          `${rebasedOid}\0pull . main: Fast-forward`,
+          `${commitOid}\0commit: feat`,
+          `${baseOid}\0branch: Created from main`
+        ].join('\n'),
+        rebasedOid
+      )
+    ).toBe(true)
+
+    expect(
+      hasBranchReflogCommittedWork(
+        [
+          `${commitOid}\0Branch: renamed refs/heads/feat to refs/heads/renamed`,
+          `${commitOid}\0commit: feat`,
+          `${baseOid}\0branch: Created from main`
+        ].join('\n'),
+        commitOid
+      )
+    ).toBe(true)
   })
 
-  it('returns false for fresh, reset-only, or reset-discarded branches', () => {
+  it('returns false for fresh, reset-only, or reset-discarded (even after later merge) branches', () => {
     expect(hasBranchReflogCommittedWork(`${baseOid}\0branch: Created from main`, baseOid)).toBe(
       false
     )
@@ -134,6 +156,17 @@ describe('hasBranchReflogCommittedWork', () => {
       hasBranchReflogCommittedWork(
         [
           `${rebasedOid}\0reset: moving to main`,
+          `${commitOid}\0commit: discarded wip`,
+          `${baseOid}\0branch: Created from main`
+        ].join('\n'),
+        rebasedOid
+      )
+    ).toBe(false)
+    expect(
+      hasBranchReflogCommittedWork(
+        [
+          `${rebasedOid}\0merge main: Fast-forward`,
+          `${'4'.repeat(40)}\0reset: moving to main`,
           `${commitOid}\0commit: discarded wip`,
           `${baseOid}\0branch: Created from main`
         ].join('\n'),
