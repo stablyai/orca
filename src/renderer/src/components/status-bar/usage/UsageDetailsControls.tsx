@@ -190,7 +190,12 @@ export function UsageDetailsDialogHeader({
             })}
           </span>
         ) : null}
-        {machine ? <UsageMachineIcon machine={machine} /> : null}
+        {machine ? (
+          // Why: an icon-only flex item has no text baseline, so center it in the baseline row.
+          <span className="self-center">
+            <UsageMachineIcon machine={machine} />
+          </span>
+        ) : null}
       </div>
       <div className="flex h-7 shrink-0 items-center gap-2">
         {hasCharts ? <UsageDetailsViewToggle view={view} onViewChange={onViewChange} /> : null}
