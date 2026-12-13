@@ -61,7 +61,7 @@ export function ExpandableMarkdownImage({
         type="button"
         {...triggerAttributes}
         className={cn(
-          'my-3 block max-w-full cursor-zoom-in border-0 bg-transparent p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'my-3 block max-w-full cursor-zoom-in overflow-hidden border-0 bg-transparent p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           triggerClassName
         )}
         onClick={(event) => {
