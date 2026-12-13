@@ -38473,7 +38473,9 @@
       "rebase": "Rebase",
       "mergeDetail2": "Orca merges once {{branch}}’s required checks and reviews pass. Changes to workflow or policy files always wait for a person.",
       "chatMerges": "Teammates can ask it to merge",
-      "chatMergesDetail": "Someone with the Merge permission can ask for a merge in the thread."
+      "chatMergesDetail": "Someone with the Merge permission can ask for a merge in the thread.",
+      "mergeAfterCreate": "Turn this on in the bot’s settings once it exists. It needs a GitHub admin of the repository.",
+      "mergePermissionHint": "Merging needs the Orca GitHub App to read this repository’s branch rules (“Administration: read”). Until it can, the bot opens pull requests and merging stays off."
     },
     "diff": {
       "noPatch": "No text changes to show (binary or too large).",

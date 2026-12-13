@@ -112,12 +112,14 @@ export const error = defineFixture({
     )
 })
 
-/** Pull requests opened: merge when checks pass on, with its method. */
+/** Pull requests opened: merging is opt-in; chat merges chosen, with the GitHub permission hint. */
 export const publishOpen = defineFixture({
   width: 480,
   render: () =>
     fields(
-      form({ values: { ...form().values, publish: { ...DEFAULT_PUBLISH_DRAFT, merge: true } } })
+      form({
+        values: { ...form().values, publish: { ...DEFAULT_PUBLISH_DRAFT, chatMerges: true } }
+      })
     ),
   interact: async (frame) => {
     const trigger = [...frame.querySelectorAll<HTMLElement>('button')].find((button) =>

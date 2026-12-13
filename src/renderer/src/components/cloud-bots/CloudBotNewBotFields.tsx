@@ -256,6 +256,7 @@ export function CloudBotNewBotFields({ form }: { form: CloudBotNewBotForm }): Re
                 value={values.publish}
                 onChange={(publish) => form.setValues({ publish })}
                 baseBranch={values.baseBranch}
+                creating
               />
             </div>
           </CollapsibleContent>
