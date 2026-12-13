@@ -11,6 +11,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { getRelativePathInsideRoot } from '@/lib/path'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -184,6 +185,10 @@ export function UntitledFileRenameDialog({
                   setError(null)
                 }}
                 onKeyDown={(e) => {
+                  // IME Enter confirms a candidate; it must not submit the half-composed name.
+                  if (isImeCompositionKeyDown(e)) {
+                    return
+                  }
                   if (e.key === 'Enter') {
                     e.preventDefault()
                     handleSubmit()
@@ -213,6 +218,10 @@ export function UntitledFileRenameDialog({
                   setError(null)
                 }}
                 onKeyDown={(e) => {
+                  // IME Enter confirms a candidate; it must not submit the half-composed name.
+                  if (isImeCompositionKeyDown(e)) {
+                    return
+                  }
                   if (e.key === 'Enter') {
                     e.preventDefault()
                     handleSubmit()
