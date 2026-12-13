@@ -31,6 +31,7 @@ type ProbeOutcome =
 const inFlight = new Map<string, Promise<WslGuestEnvironment | null>>()
 const inFlightRefresh = new Map<string, Promise<WslGuestEnvironment | null>>()
 const resolved = new Map<string, WslGuestEnvironment>()
+const refreshVersion = new Map<string, number>()
 const retryAfter = new Map<string, number>()
 // A later caller with materially more budget deserves a retry after a starved probe.
 const probedWithBudget = new Map<string, number>()
@@ -127,7 +128,9 @@ export function getWslGuestEnvironment(
   }
 
   const flightMap = isRefresh ? inFlightRefresh : inFlight
-  const existing = isRefresh ? (inFlightRefresh.get(key) ?? inFlight.get(key)) : inFlight.get(key)
+  const existing = isRefresh
+    ? (inFlightRefresh.get(key) ?? inFlight.get(key))
+    : (inFlight.get(key) ?? inFlightRefresh.get(key))
   if (existing) {
     // Join only within this caller's budget, not the starter's deadline.
     let timer: ReturnType<typeof setTimeout>
@@ -139,6 +142,7 @@ export function getWslGuestEnvironment(
       })
     ]).finally(() => clearTimeout(timer))
   }
+  const startRefreshVersion = refreshVersion.get(key) ?? 0
   // Publish before awaiting to collapse bursts; convert spawn rejection to transient or the cached rejection wedges WSL until restart.
   const probe = probeGuestEnvironment(distro, budgetMs)
     .catch((): ProbeOutcome => ({ kind: 'transient' }))
@@ -147,13 +151,19 @@ export function getWslGuestEnvironment(
         return outcome.kind === 'resolved' ? outcome.environment : null
       }
       if (outcome.kind === 'resolved') {
+        if (!isRefresh && (refreshVersion.get(key) ?? 0) !== startRefreshVersion) {
+          return resolved.get(key) ?? outcome.environment
+        }
+        if (isRefresh) {
+          refreshVersion.set(key, (refreshVersion.get(key) ?? 0) + 1)
+        }
         resolved.set(key, outcome.environment)
         retryAfter.delete(key)
         probedWithBudget.delete(key)
         return outcome.environment
       }
       if (isRefresh) {
-        return resolved.get(key) ?? null
+        return null
       }
       retryAfter.set(
         key,
@@ -178,6 +188,7 @@ export function invalidateWslGuestEnvironment(distro?: string, all = false): voi
     inFlight.clear()
     inFlightRefresh.clear()
     resolved.clear()
+    refreshVersion.clear()
     retryAfter.clear()
     probedWithBudget.clear()
     return
@@ -186,6 +197,7 @@ export function invalidateWslGuestEnvironment(distro?: string, all = false): voi
   inFlight.delete(key)
   inFlightRefresh.delete(key)
   resolved.delete(key)
+  refreshVersion.delete(key)
   retryAfter.delete(key)
   probedWithBudget.delete(key)
 }

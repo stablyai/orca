@@ -13,14 +13,11 @@ import {
 } from './local-agent-inventory-invalidation'
 import * as contextEviction from './local-agent-context-eviction'
 import { getLegacyLoadingPatch } from './local-agent-legacy-loading'
-import {
-  markLocalAgentRefusal,
-  refreshLocalAgentInventory,
-  type LocalAgentInventoryLifecycle
-} from './local-agent-inventory-refresh'
+import { markLocalAgentRefusal, refreshLocalAgentInventory } from './local-agent-inventory-refresh'
 import { refreshStaleLocalAgentInventory } from './local-agent-inventory-stale-refresh'
 import {
   createEmptyLocalDetectedAgentState,
+  createLocalAgentLifecycle,
   type LocalAgentRefreshOptions,
   type LocalDetectedAgentState
 } from './local-detected-agent-store-state'
@@ -44,23 +41,7 @@ type LocalDetectedAgentStateCreator = StateCreator<AppState, [], [], LocalDetect
 
 export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (set, get, store) => {
   let nativeInventoryRequested = false
-  const lifecycle: LocalAgentInventoryLifecycle = {
-    detectPromises: new Map(),
-    refreshPromises: new Map(),
-    staleRefreshPromises: new Map(),
-    lastFreshAtByContext: new Map(),
-    hostScopeByContextKey: new Map(),
-    wakeRefreshes: new WeakSet(),
-    explicitRefreshes: new WeakSet(),
-    refusedContextKeys: new Set(),
-    stoppedContextKeys: new Set(),
-    keptThroughFailure: new WeakSet(),
-    failedDetectContextKeys: new Set(),
-    detectedContextKey: null,
-    legacyDetectContextKey: null,
-    legacyRefreshContextKey: null,
-    localDetectionGeneration: 0
-  }
+  const lifecycle = createLocalAgentLifecycle()
 
   const actions = {
     ...createEmptyLocalDetectedAgentState(),
@@ -147,7 +128,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       if (!isolatedInventory) {
         lifecycle.legacyDetectContextKey = contextKey
       }
-      lifecycle.staleRefreshPromises.delete(hostScopeKey)
+      lifecycle.contextProbeSeq.set(contextKey, ++lifecycle.probeSequence)
       set((state) => ({
         ...(isolatedInventory
           ? {}
@@ -172,9 +153,10 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
             requestGeneration === lifecycle.localDetectionGeneration &&
             lifecycle.detectPromises.get(contextKey) === pending
           ) {
-            lifecycle.lastFreshAtByContext.set(hostScopeKey, Date.now())
+            lifecycle.lastFreshAtByContext.set(contextKey, Date.now())
             lifecycle.hostScopeByContextKey.set(contextKey, hostScopeKey)
             lifecycle.refusedContextKeys.delete(contextKey)
+            lifecycle.stoppedContextKeys.delete(contextKey)
             lifecycle.failedDetectContextKeys.delete(contextKey)
             const exposeToLegacy = lifecycle.legacyDetectContextKey === contextKey
             if (exposeToLegacy) {
@@ -247,6 +229,8 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         internalContextKeys: [
           ...lifecycle.detectPromises.keys(),
           ...lifecycle.refreshPromises.keys(),
+          ...lifecycle.lastFreshAtByContext.keys(),
+          ...lifecycle.contextProbeSeq.keys(),
           ...lifecycle.hostScopeByContextKey.keys(),
           ...lifecycle.failedDetectContextKeys,
           ...lifecycle.refusedContextKeys

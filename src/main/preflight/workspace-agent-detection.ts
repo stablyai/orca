@@ -256,6 +256,12 @@ export async function refreshAgentsOnHost(
             }
           })()
         : await refreshShellPathAndDetectAgents(host.context, options, 'if-idle')
+    if (
+      !result.shellHydrationOk &&
+      background.previousAgents.some((agent) => !result.agents.includes(agent))
+    ) {
+      throw new Error(`Background shell hydration failed (${result.pathFailureReason})`)
+    }
     if (haveSameDetectedAgents(background.previousAgents, result.agents)) {
       return result
     }

@@ -51,9 +51,6 @@ export function refreshStaleLocalAgentInventory(
     lifecycle.detectPromises.has(contextKey) ||
     lifecycle.refreshPromises.has(contextKey) ||
     lifecycle.staleRefreshPromises.has(hostScopeKey) ||
-    lifecycle.detectPromises.has(enabledContextKey) ||
-    lifecycle.refreshPromises.has(enabledContextKey) ||
-    lifecycle.staleRefreshPromises.has(enabledHostScopeKey) ||
     lifecycle.failedDetectContextKeys.has(contextKey) ||
     lifecycle.refusedContextKeys.has(contextKey) ||
     lifecycle.refusedContextKeys.has(enabledContextKey)
@@ -64,11 +61,12 @@ export function refreshStaleLocalAgentInventory(
   if (existing == null) {
     return Promise.resolve()
   }
-  const lastFreshAt = lifecycle.lastFreshAtByContext.get(hostScopeKey)
+  const lastFreshAt = lifecycle.lastFreshAtByContext.get(contextKey)
   if (lastFreshAt === undefined || Date.now() - lastFreshAt < LOCAL_AGENT_INVENTORY_STALE_MS) {
     return Promise.resolve()
   }
   const requestGeneration = lifecycle.localDetectionGeneration
+  const requestSeq = ++lifecycle.probeSequence
   const refreshArgs = includeDisabled ? context : { ...context, enabledOnly: true }
   // Background revalidation: never wakes stopped WSL distros (E9) and never flips isRefreshing* UI flags.
   const pending: Promise<void> = window.api.preflight
@@ -87,67 +85,65 @@ export function refreshStaleLocalAgentInventory(
         return
       }
       const ownsPublished =
-        !includeDisabled ||
-        (!lifecycle.detectPromises.has(enabledContextKey) &&
-          !lifecycle.refreshPromises.has(enabledContextKey) &&
-          lifecycle.staleRefreshPromises.get(enabledHostScopeKey) === pending)
+        !includeDisabled || lifecycle.staleRefreshPromises.get(enabledHostScopeKey) === pending
       const state = get()
       const settledAt = Date.now()
-      lifecycle.lastFreshAtByContext.set(hostScopeKey, settledAt)
-      if (state.localDetectedAgentIdsByContext[contextKey] != null) {
-        lifecycle.hostScopeByContextKey.set(contextKey, hostScopeKey)
-        lifecycle.failedDetectContextKeys.delete(contextKey)
-      }
-      if (ownsPublished) {
-        lifecycle.lastFreshAtByContext.set(enabledHostScopeKey, settledAt)
-        if (state.localDetectedAgentIdsByContext[enabledContextKey] != null) {
-          lifecycle.hostScopeByContextKey.set(enabledContextKey, enabledHostScopeKey)
-          lifecycle.failedDetectContextKeys.delete(enabledContextKey)
-        }
-      }
       const reuseIfSame = (current: TuiAgent[] | null | undefined, next: TuiAgent[]): TuiAgent[] =>
         current && !lifecycle.keptThroughFailure.has(current) && sameAgentList(current, next)
           ? current
           : next
       const patchByContext: Record<string, TuiAgent[]> = {}
+      const updatedEnabledKeys = new Set<string>()
       let byContextChanged = false
-      const applyScope = (scopeKey: string, primaryKey: string, nextIds: TuiAgent[]): void => {
+      const applyScope = (
+        scopeKey: string,
+        primaryKey: string,
+        nextIds: TuiAgent[],
+        recordEnabled: boolean
+      ): void => {
         for (const key of scopeContextKeys(lifecycle, scopeKey, primaryKey)) {
           if (state.localDetectedAgentIdsByContext[key] == null) {
             continue
           }
-          if (lifecycle.detectPromises.has(key) || lifecycle.refreshPromises.has(key)) {
+          if (
+            lifecycle.detectPromises.has(key) ||
+            lifecycle.refreshPromises.has(key) ||
+            (lifecycle.contextProbeSeq.get(key) ?? 0) > requestSeq
+          ) {
             continue
           }
+          lifecycle.lastFreshAtByContext.set(key, settledAt)
+          lifecycle.hostScopeByContextKey.set(key, scopeKey)
           lifecycle.failedDetectContextKeys.delete(key)
           lifecycle.refusedContextKeys.delete(key)
           lifecycle.stoppedContextKeys.delete(key)
+          if (recordEnabled) {
+            updatedEnabledKeys.add(key)
+          }
           const current = state.localDetectedAgentIdsByContext[key]
           const resolved = reuseIfSame(current, nextIds)
           if (current !== resolved) {
-            patchByContext[key] = resolved
+            // Give each context its own array so keptThroughFailure on one sibling cannot poison another.
+            patchByContext[key] = [...nextIds]
             byContextChanged = true
           }
         }
       }
-      applyScope(hostScopeKey, contextKey, typed)
+      applyScope(hostScopeKey, contextKey, typed, !includeDisabled)
       if (ownsPublished && enabledContextKey !== contextKey) {
-        applyScope(enabledHostScopeKey, enabledContextKey, published)
+        applyScope(enabledHostScopeKey, enabledContextKey, published, true)
       }
-      const legacyScopeMatches =
-        lifecycle.detectedContextKey !== null &&
-        (lifecycle.detectedContextKey === enabledContextKey ||
-          lifecycle.hostScopeByContextKey.get(lifecycle.detectedContextKey) === enabledHostScopeKey)
       const exposeToLegacy =
         ownsPublished &&
-        legacyScopeMatches &&
+        lifecycle.detectedContextKey !== null &&
+        updatedEnabledKeys.has(lifecycle.detectedContextKey) &&
         lifecycle.legacyDetectContextKey === null &&
         lifecycle.legacyRefreshContextKey === null
       const nextLegacyIds = reuseIfSame(state.detectedAgentIds, published)
       const legacyChanged = exposeToLegacy && state.detectedAgentIds !== nextLegacyIds
       if (byContextChanged || legacyChanged) {
         set((latest) => ({
-          ...(legacyChanged ? { detectedAgentIds: nextLegacyIds } : {}),
+          ...(legacyChanged ? { detectedAgentIds: [...published] } : {}),
           ...(byContextChanged
             ? {
                 localDetectedAgentIdsByContext: {
@@ -165,7 +161,28 @@ export function refreshStaleLocalAgentInventory(
         requestGeneration === lifecycle.localDetectionGeneration &&
         lifecycle.staleRefreshPromises.get(hostScopeKey) === pending
       ) {
-        lifecycle.lastFreshAtByContext.set(hostScopeKey, Date.now())
+        const failedAt = Date.now()
+        const state = get()
+        const coolDownScope = (scopeKey: string, primaryKey: string): void => {
+          for (const key of scopeContextKeys(lifecycle, scopeKey, primaryKey)) {
+            if (
+              state.localDetectedAgentIdsByContext[key] == null ||
+              lifecycle.detectPromises.has(key) ||
+              lifecycle.refreshPromises.has(key) ||
+              (lifecycle.contextProbeSeq.get(key) ?? 0) > requestSeq
+            ) {
+              continue
+            }
+            lifecycle.lastFreshAtByContext.set(key, failedAt)
+          }
+        }
+        coolDownScope(hostScopeKey, contextKey)
+        if (
+          includeDisabled &&
+          lifecycle.staleRefreshPromises.get(enabledHostScopeKey) === pending
+        ) {
+          coolDownScope(enabledHostScopeKey, enabledContextKey)
+        }
       }
     })
     .finally(() => {
@@ -177,7 +194,7 @@ export function refreshStaleLocalAgentInventory(
       }
     })
   lifecycle.staleRefreshPromises.set(hostScopeKey, pending)
-  if (includeDisabled) {
+  if (includeDisabled && !lifecycle.staleRefreshPromises.has(enabledHostScopeKey)) {
     lifecycle.staleRefreshPromises.set(enabledHostScopeKey, pending)
   }
   return pending

@@ -31,10 +31,13 @@ export const publishedLocalAgents = (
 export const sameAgentList = (
   existing: readonly TuiAgent[] | null | undefined,
   next: readonly TuiAgent[]
-): boolean =>
-  existing != null &&
-  existing.length === next.length &&
-  existing.every((agent, index) => agent === next[index])
+): boolean => {
+  if (existing == null || existing.length !== next.length) {
+    return false
+  }
+  const existingSet = new Set(existing)
+  return existingSet.size === new Set(next).size && next.every((agent) => existingSet.has(agent))
+}
 
 export function refreshLocalAgentInventory(
   set: StoreApi<AppState>['setState'],
@@ -90,12 +93,13 @@ export function refreshLocalAgentInventory(
   if (!isolatedInventory) {
     lifecycle.legacyRefreshContextKey = contextKey
   }
+  const refreshSeq = ++lifecycle.probeSequence
   lifecycle.detectPromises.delete(contextKey)
-  lifecycle.staleRefreshPromises.delete(hostScopeKey)
+  lifecycle.contextProbeSeq.set(contextKey, refreshSeq)
   if (includeDisabled) {
     lifecycle.detectPromises.delete(publishedContextKey)
     lifecycle.refreshPromises.delete(publishedContextKey)
-    lifecycle.staleRefreshPromises.delete(publishedHostScopeKey)
+    lifecycle.contextProbeSeq.set(publishedContextKey, refreshSeq)
   }
   const clearsLegacyDetect =
     lifecycle.legacyDetectContextKey !== null &&
@@ -133,14 +137,17 @@ export function refreshLocalAgentInventory(
         const ownsPublished = ownsPublishedRefresh()
         const settledKeys = ownsPublished ? refreshContextKeys : new Set([contextKey])
         const settledAt = Date.now()
-        lifecycle.lastFreshAtByContext.set(hostScopeKey, settledAt)
+        lifecycle.lastFreshAtByContext.set(contextKey, settledAt)
         lifecycle.hostScopeByContextKey.set(contextKey, hostScopeKey)
         lifecycle.failedDetectContextKeys.delete(contextKey)
         lifecycle.refusedContextKeys.delete(contextKey)
+        lifecycle.stoppedContextKeys.delete(contextKey)
         if (ownsPublished) {
-          lifecycle.lastFreshAtByContext.set(publishedHostScopeKey, settledAt)
+          lifecycle.lastFreshAtByContext.set(publishedContextKey, settledAt)
           lifecycle.hostScopeByContextKey.set(publishedContextKey, publishedHostScopeKey)
           lifecycle.failedDetectContextKeys.delete(publishedContextKey)
+          lifecycle.refusedContextKeys.delete(publishedContextKey)
+          lifecycle.stoppedContextKeys.delete(publishedContextKey)
         }
         const exposeToLegacy =
           lifecycle.legacyRefreshContextKey !== null &&
@@ -210,13 +217,13 @@ export function refreshLocalAgentInventory(
         if (ownsPublished) {
           lifecycle.keptThroughFailure.add(publishedFallback)
           if (publishedHadUsableCache) {
-            lifecycle.lastFreshAtByContext.set(publishedHostScopeKey, settledAt)
+            lifecycle.lastFreshAtByContext.set(publishedContextKey, settledAt)
           } else {
             lifecycle.failedDetectContextKeys.add(publishedContextKey)
           }
         }
         if (hadUsableCache) {
-          lifecycle.lastFreshAtByContext.set(hostScopeKey, settledAt)
+          lifecycle.lastFreshAtByContext.set(contextKey, settledAt)
         } else {
           lifecycle.failedDetectContextKeys.add(contextKey)
         }

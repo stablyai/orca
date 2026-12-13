@@ -13,8 +13,10 @@ export type LocalAgentInventoryLifecycle = {
   refreshPromises: Map<string, Promise<TuiAgent[]>>
   /** Silent background revalidations keyed by physical host/distro scope, separate from joinable refreshes. */
   staleRefreshPromises: Map<string, Promise<void>>
-  /** Timestamp (ms) when each physical host/distro scope was last settled by detect or refresh. */
+  /** Timestamp (ms) when each inventory contextKey was last settled by detect or refresh. */
   lastFreshAtByContext: Map<string, number>
+  /** Monotonic probe sequence last started for each contextKey, guarding against out-of-order stale settlements. */
+  contextProbeSeq: Map<string, number>
   /** Maps each cached inventory contextKey to its physical host/distro scope for WSL propagation & eviction. */
   hostScopeByContextKey: Map<string, string>
   /** Refreshes sent as a user act; a background one may be refused for a stopped WSL distro. */
@@ -30,6 +32,7 @@ export type LocalAgentInventoryLifecycle = {
   legacyDetectContextKey: string | null
   legacyRefreshContextKey: string | null
   localDetectionGeneration: number
+  probeSequence: number
 }
 
 export type LocalDetectedAgentState = {
@@ -67,6 +70,28 @@ export type LocalDetectedAgentState = {
   ) => Promise<void>
   clearLocalDetectedAgentContextsForProjects: (projectIds: readonly string[]) => void
   clearLocalDetectedAgents: () => void
+}
+
+export function createLocalAgentLifecycle(): LocalAgentInventoryLifecycle {
+  return {
+    detectPromises: new Map(),
+    refreshPromises: new Map(),
+    staleRefreshPromises: new Map(),
+    lastFreshAtByContext: new Map(),
+    contextProbeSeq: new Map(),
+    hostScopeByContextKey: new Map(),
+    wakeRefreshes: new WeakSet(),
+    explicitRefreshes: new WeakSet(),
+    refusedContextKeys: new Set(),
+    stoppedContextKeys: new Set(),
+    keptThroughFailure: new WeakSet(),
+    failedDetectContextKeys: new Set(),
+    detectedContextKey: null,
+    legacyDetectContextKey: null,
+    legacyRefreshContextKey: null,
+    localDetectionGeneration: 0,
+    probeSequence: 0
+  }
 }
 
 export function createEmptyLocalDetectedAgentState(): Pick<

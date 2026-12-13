@@ -25,6 +25,7 @@ export function clearLocalAgentLifecycle(lifecycle: LocalAgentInventoryLifecycle
   lifecycle.refreshPromises.clear()
   lifecycle.staleRefreshPromises.clear()
   lifecycle.lastFreshAtByContext.clear()
+  lifecycle.contextProbeSeq.clear()
   lifecycle.hostScopeByContextKey.clear()
   lifecycle.failedDetectContextKeys.clear()
   lifecycle.refusedContextKeys.clear()
@@ -42,6 +43,8 @@ export function deleteLocalAgentLifecycleContexts(
   for (const contextKey of contextKeys) {
     lifecycle.detectPromises.delete(contextKey)
     lifecycle.refreshPromises.delete(contextKey)
+    lifecycle.lastFreshAtByContext.delete(contextKey)
+    lifecycle.contextProbeSeq.delete(contextKey)
     const scope = lifecycle.hostScopeByContextKey.get(contextKey)
     if (scope !== undefined) {
       removedScopes.add(scope)
@@ -53,10 +56,19 @@ export function deleteLocalAgentLifecycleContexts(
   }
   if (removedScopes.size > 0) {
     const remainingScopes = new Set(lifecycle.hostScopeByContextKey.values())
+    const evictedPromises = new Set<Promise<void>>()
     for (const scope of removedScopes) {
       if (!remainingScopes.has(scope)) {
+        const pending = lifecycle.staleRefreshPromises.get(scope)
+        if (pending !== undefined && isCompleteAgentInventoryKey(scope)) {
+          evictedPromises.add(pending)
+        }
         lifecycle.staleRefreshPromises.delete(scope)
-        lifecycle.lastFreshAtByContext.delete(scope)
+      }
+    }
+    for (const [scope, pending] of lifecycle.staleRefreshPromises) {
+      if (evictedPromises.has(pending)) {
+        lifecycle.staleRefreshPromises.delete(scope)
       }
     }
   }
@@ -76,6 +88,7 @@ export function dropEnabledLocalAgentInventories(
   forgetEnabledContexts(lifecycle.refreshPromises)
   forgetEnabledContexts(lifecycle.staleRefreshPromises)
   forgetEnabledContexts(lifecycle.lastFreshAtByContext)
+  forgetEnabledContexts(lifecycle.contextProbeSeq)
   forgetEnabledContexts(lifecycle.hostScopeByContextKey)
   forgetEnabledContexts(lifecycle.failedDetectContextKeys)
   forgetEnabledContexts(lifecycle.refusedContextKeys)
