@@ -1,5 +1,10 @@
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import {
+  refuse,
+  refuseUnclassified,
+  type AgentSessionWireRefusal
+} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
@@ -66,18 +71,33 @@ export async function queuedSendWaits(
  *  card the queue won't pick up after the running turn. */
 export function queuedSendPickRefusal(
   caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>,
-  _record: AgentSessionRecord | null,
+  record: AgentSessionRecord | null,
   row: QueuedMessageRow,
-  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
-): string | null {
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
+  hasOpenDispatch: StructuredAgentSessionMutationContext['deps']['hasOpenDispatch']
+): AgentSessionWireRefusal | null {
   const agent = row.targetSelection?.agent
   if (agent && caller.readsAgent?.(agent) === false) {
     const label = tuiAgentDisplayName(agent) ?? providerDisplayName(agent)
-    return `This device can't use ${label}. Send this message from a device that can.`
+    return refuseUnclassified(
+      'agent_session_operation_invalid',
+      `This device can't use ${label}. Send this message from a device that can.`
+    )
   }
   const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
-  return row.state === 'returned' && busy
-    ? 'Send this message again once the current turn ends.'
+  if (busy && row.state === 'returned') {
+    return refuseUnclassified(
+      'agent_session_operation_invalid',
+      'Send this message again once the current turn ends.'
+    )
+  }
+  // A pending switch could block delivery of the work it is waiting for.
+  return !busy && record && hasOpenDispatch?.(record)
+    ? refuse(
+        'agent_session_operation_invalid',
+        { reason: 'workerTaskOpen' },
+        'This chat still has an open worker task. Try again after that task ends.'
+      )
     : null
 }
 

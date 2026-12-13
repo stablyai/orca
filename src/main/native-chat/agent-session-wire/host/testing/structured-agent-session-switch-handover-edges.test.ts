@@ -392,6 +392,23 @@ describe('send-bound in-chat switching edge invariants', () => {
     }).result
     expect(queuedPick).toMatchObject({ ok: true, value: { queued: {} } })
     expect(hasOpenDispatch).toHaveBeenCalledTimes(1)
+
+    if (!queuedPick.ok || !('queued' in queuedPick.value)) {
+      throw new Error('expected a queued pick')
+    }
+    const { messageId } = queuedPick.value.queued
+    const deliveries = current.dispatch.mock.calls.length
+    expect(await current.sendNow(messageId)).toMatchObject({
+      ok: false,
+      refusal: { code: 'agent_session_operation_invalid', details: { reason: 'workerTaskOpen' } }
+    })
+    expect(await current.handoff(messageId)).toBeUndefined()
+    expect(await card(current, messageId)).toMatchObject({ state: 'waiting' })
+
+    owed = false
+    expect(await current.sendNow(messageId)).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(deliveries + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
   })
 
   it('failed switch account lookup returns a typed agentSwitchFailed card with display names and no divider', async () => {
