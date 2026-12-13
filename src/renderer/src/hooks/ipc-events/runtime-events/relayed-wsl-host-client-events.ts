@@ -26,7 +26,7 @@ import type {
 export function relistOnRelayHostsChanged(
   environmentId: string,
   event: RuntimeClientEvent,
-  relist: () => unknown = refreshRelayedWslHostsFresh
+  relist: (pairedEnvironmentId: string) => unknown = refreshRelayedWslHostsFresh
 ): boolean {
   if (event.type !== 'relayHostsChanged') {
     return false
@@ -35,7 +35,7 @@ export function relistOnRelayHostsChanged(
     .getState()
     .runtimeEnvironments?.find((environment) => environment.id === environmentId)
   if (machine && isRepairableWithAccessLink(machine)) {
-    void relist()
+    void relist(environmentId)
   }
   return true
 }

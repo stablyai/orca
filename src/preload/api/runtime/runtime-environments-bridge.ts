@@ -38,8 +38,8 @@ export const runtimeEnvironmentsApi = {
     ipcRenderer.invoke('runtimeEnvironments:desktopCreatedChatIds'),
   getStatusSnapshots: (): Promise<RuntimeHostStatusSnapshot[]> =>
     ipcRenderer.invoke('runtimeEnvironments:getStatusSnapshots'),
-  listRelayedWslHosts: (): Promise<RelayedWslHostMachine[]> =>
-    ipcRenderer.invoke('runtimeEnvironments:listRelayedWslHosts'),
+  listRelayedWslHosts: (pairedEnvironmentId?: string): Promise<RelayedWslHostMachine[]> =>
+    ipcRenderer.invoke('runtimeEnvironments:listRelayedWslHosts', pairedEnvironmentId),
   onStatusChanged: (callback: (snapshot: RuntimeHostStatusSnapshot) => void): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,

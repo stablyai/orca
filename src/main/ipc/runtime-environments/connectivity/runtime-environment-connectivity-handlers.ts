@@ -93,8 +93,10 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
   ipcMain.handle('runtimeEnvironments:getStatusSnapshots', () =>
     getRuntimeEnvironmentStatusSnapshots()
   )
-  ipcMain.handle('runtimeEnvironments:listRelayedWslHosts', () =>
-    listRelayedWslHosts(getUserDataPath())
+  ipcMain.handle(
+    'runtimeEnvironments:listRelayedWslHosts',
+    (_event, pairedEnvironmentId?: string) =>
+      listRelayedWslHosts(getUserDataPath(), pairedEnvironmentId)
   )
   onRelayedWslHostListStale(() => {
     for (const window of BrowserWindow.getAllWindows()) {

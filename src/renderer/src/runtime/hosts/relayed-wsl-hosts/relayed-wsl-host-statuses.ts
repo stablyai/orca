@@ -33,7 +33,8 @@ export type RelayedWslHostStatusStore = {
 export async function syncRelayedWslHostStatuses(
   views: readonly RelayedWslHostView[],
   store: RelayedWslHostStatusStore,
-  readStatus: (environmentId: string) => Promise<RuntimeStatus | null> = readRelayedStatus
+  readStatus: (environmentId: string) => Promise<RuntimeStatus | null> = readRelayedStatus,
+  machineId?: string
 ): Promise<void> {
   const listed = new Set(views.map((view) => view.environmentId))
   for (const id of store.statusIds()) {
@@ -42,7 +43,11 @@ export async function syncRelayedWslHostStatuses(
     }
   }
   await Promise.all(
-    followableRelayedWslHostIds(views).map(async (environmentId) => {
+    followableRelayedWslHostIds(
+      machineId === undefined
+        ? views
+        : views.filter((view) => view.pairedEnvironmentId === machineId)
+    ).map(async (environmentId) => {
       const status = await readStatus(environmentId).catch(() => null)
       if (status) {
         store.publish(environmentId, status)
