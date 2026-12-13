@@ -205,4 +205,75 @@ describe('a worker start cut before its agent ran', () => {
     )
     await vi.waitFor(() => expect(closedChats).toEqual(['chat-session-1']))
   })
+
+  it('derives and sanitizes model-not-found warnings on failed starts without leaking them onto settled ready receipts', async () => {
+    open()
+    const failedDispatch = starting()
+    const runtime = stub<OrcaRuntimeService>({
+      notifyMessageArrived: () => {},
+      reportUnconfirmedWorkerStart: async () => {}
+    })
+    const launch = {
+      requested: { agent: 'antigravity' as const, model: 'foo', effort: null },
+      effective: { agent: 'antigravity' as const, model: 'foo', effort: null }
+    }
+    const modelError = new OrchestrationError(
+      'dispatch_preamble_undelivered',
+      'The dispatch preamble was not delivered (providerRejected): Unknown model ID: foo.',
+      { failureKind: 'providerRejected', failureDetail: 'Unknown model ID: foo' }
+    )
+    const failedReceipt = await failWorkerStartWithReceipt({
+      runtime,
+      structuredSession: null,
+      db,
+      runId,
+      taskId: failedDispatch.task_id,
+      dispatchId: failedDispatch.id,
+      failedStage: 'dispatch_input',
+      error: modelError,
+      setup: stub({}),
+      launch,
+      mode: stub({}),
+      warning: 'not carrying over model \x1b[31mbar\x1b[0m\nline2'
+    })
+
+    expect(failedReceipt).toMatchObject({
+      state: 'failed',
+      warning:
+        'not carrying over model bar line2 Antigravity could not find model foo. The user may need to update their Antigravity CLI.'
+    })
+    const failedWorker = db.getWorkerDispatch(failedDispatch.id)!
+    expect(failedWorker.last_error).not.toContain('may need to update')
+    const mailbox = dispatchReportMailbox(db, db.getDispatchContextById(failedDispatch.id)!)
+    const mail = db
+      .getAllMessagesForHandle(mailbox)
+      .find((message) => message.payload?.includes(failedDispatch.id))
+    expect(mail?.body).toContain(
+      'Warning: not carrying over model bar line2 Antigravity could not find model foo. The user may need to update their Antigravity CLI.'
+    )
+
+    const settledDispatch = starting()
+    db.markWorkerDispatchReady(settledDispatch.id, [])
+    db.settleWorkerReportInTransaction({
+      taskId: settledDispatch.task_id,
+      dispatchId: settledDispatch.id,
+      outcome: 'succeeded',
+      result: JSON.stringify({ outcome: 'succeeded' })
+    })
+    const readyReceipt = await failWorkerStartWithReceipt({
+      runtime,
+      structuredSession: null,
+      db,
+      runId,
+      taskId: settledDispatch.task_id,
+      dispatchId: settledDispatch.id,
+      failedStage: 'dispatch_input',
+      error: modelError,
+      setup: stub({}),
+      launch,
+      mode: stub({})
+    })
+    expect(readyReceipt).toMatchObject({ state: 'ready' })
+    expect(readyReceipt).not.toHaveProperty('warning')
+  })
 })

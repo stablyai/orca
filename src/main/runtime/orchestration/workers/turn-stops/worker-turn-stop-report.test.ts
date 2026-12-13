@@ -10,9 +10,13 @@ import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
+import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { chatRequestError } from './chat-worker-error-words'
 import { chatWorkerTurnStopReporter, observeChatWorkerWorking } from './chat-worker-turn-stops'
 import { observeWorker } from './worker-presence-report'
 import { approvalReportId, reportWorkerApprovalClosed } from './worker-turn-stop-report'
+import { describeStop } from './worker-turn-stop-wording'
 
 const WORKER_SESSION = createOrcaSessionId(() => '11111111-1111-4111-8111-111111111111')
 const COORDINATOR_SESSION = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
@@ -672,5 +676,118 @@ describe('post-reply idle-stop dedupe for open chat workers', () => {
     sendCoordinatorMail('new work')
     completeTurn(reporter, 'turn-status-then-new-work')
     expect(stopEscalations()).toEqual(['Worker stopped without reporting'])
+  })
+})
+
+describe('modelUnavailable CLI update guidance in describeStop', () => {
+  const context = { task: 'investigate', taskId: 'task_1', dispatchId: 'ctx_1' }
+
+  it('adds agent-named CLI update warning for async modelUnavailable failures', () => {
+    const body = describeStop(
+      {
+        from: 'structworker_1',
+        reason: 'errored',
+        lastOutput: undefined,
+        requestError: {
+          text: "Claude couldn't use claude-fable-5-2. Pick another model and send again.",
+          kind: 'modelUnavailable',
+          facts: { agent: 'claude', failureKind: 'modelUnavailable' }
+        }
+      },
+      context
+    )
+    expect(body).toContain(
+      'Warning: The user may need to update their Claude CLI to use this model.'
+    )
+  })
+
+  it('falls back to a generic CLI warning when facts.agent is missing or non-string', () => {
+    for (const facts of [{}, { agent: 42 }, { agent: '   ' }]) {
+      const body = describeStop(
+        {
+          from: 'structworker_1',
+          reason: 'errored',
+          lastOutput: undefined,
+          requestError: {
+            text: "The agent couldn't use the selected model. Pick another model and send again.",
+            kind: 'modelUnavailable',
+            facts
+          }
+        },
+        context
+      )
+      expect(body).toContain('Warning: The user may need to update their CLI to use this model.')
+    }
+  })
+
+  it('does not duplicate OMP update advice when agentUpdate is carried or already in the error text', () => {
+    const withAgentUpdate = describeStop(
+      {
+        from: 'structworker_1',
+        reason: 'errored',
+        lastOutput: undefined,
+        requestError: {
+          text: "OMP couldn't use omp/new. Update OMP to 18.1.9 or later to keep it after a restart, or pick another model and send again.",
+          kind: 'modelUnavailable',
+          agentUpdate: '18.1.9',
+          facts: { agent: 'omp' }
+        }
+      },
+      context
+    )
+    expect(withAgentUpdate).not.toContain('Warning: The user may need to update')
+
+    const statusWords = agentSessionFailureWords(agentSessionFailureFact('modelUnavailable'), {
+      agentName: 'OMP',
+      surface: 'row'
+    })
+    const merged = chatRequestError(
+      {
+        items: [
+          {
+            itemId: 'turn-1',
+            revision: 1,
+            sequence: 1,
+            observedAt: 1,
+            body: {
+              kind: 'turn',
+              turnId: 'turn-1',
+              state: 'completed',
+              outcome: 'failure',
+              startedAt: 1
+            }
+          },
+          {
+            itemId: 'status-1',
+            revision: 1,
+            sequence: 2,
+            observedAt: 2,
+            turnScope: { kind: 'turn', turnItemId: 'turn-1' },
+            body: {
+              kind: 'status',
+              tone: 'error',
+              ...statusWords
+            }
+          }
+        ],
+        submissions: [
+          {
+            clientMessageId: 'm1',
+            fence: 1,
+            payloadFingerprint: 'fp',
+            dispatchState: 'rejected',
+            providerItemId: null,
+            reason:
+              "OMP couldn't use omp/new. Update OMP to 18.1.9 or later to keep it after a restart.",
+            rejection: agentSessionFailureFact('modelUnavailable', { agentUpdate: '18.1.9' }),
+            answeredInTurn: { turnItemId: 'turn-1', via: 'start' },
+            submittedAt: 1,
+            resolvedAt: 2
+          }
+        ]
+      },
+      { kind: 'turn', id: 'turn-1' }
+    )
+    expect(merged?.agentUpdate).toBe('18.1.9')
   })
 })
