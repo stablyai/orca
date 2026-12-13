@@ -1,5 +1,6 @@
 import { basename, join, resolve } from 'node:path'
 import { lstat } from '../../../filesystem/asar-transparent-fs'
+import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { classifyImportSource } from './filesystem-import-source-stat'
 import { deconflictCopyName } from '../../../../shared/file-import/import-copy-name'
@@ -15,7 +16,9 @@ export async function importOneSource(
   destDir: string,
   reservedNames: Set<string>
 ): Promise<ImportItemResult> {
-  const resolvedSource = resolve(sourcePath)
+  const resolvedSource = windowsFsPath(resolve(sourcePath))
+  // Why: Windows gets EPERM for every fs call on a UNC path into a WSL drive mount; report the caller's spelling.
+  const fsDestDir = windowsFsPath(destDir)
 
   const classified = await classifyImportSource(sourcePath, resolvedSource)
   if ('rejection' in classified) {
@@ -33,15 +36,16 @@ export async function importOneSource(
 
   const originalName = basename(resolvedSource)
   const finalName = await deconflictCopyName(originalName, (n) =>
-    nameExists(destDir, n).then((exists) => exists || reservedNames.has(n))
+    nameExists(fsDestDir, n).then((exists) => exists || reservedNames.has(n))
   )
   const destPath = join(destDir, finalName)
+  const fsDestPath = join(fsDestDir, finalName)
   const renamed = finalName !== originalName
 
   try {
     await (isDir
-      ? recursiveCopyDir(resolvedSource, destPath)
-      : copyLocalFileNoFollow(resolvedSource, destPath))
+      ? recursiveCopyDir(resolvedSource, fsDestPath)
+      : copyLocalFileNoFollow(resolvedSource, fsDestPath))
   } catch (error) {
     return {
       sourcePath,
