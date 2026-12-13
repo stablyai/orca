@@ -34569,6 +34569,7 @@
     "offline": "離線",
     "unconfirmed": "未確認",
     "loading": "載入中…",
+    "choose": "選擇…",
     "automaticHelp": "在工作階段之間更新支援的 CLI",
     "veto": "{{host}} 無法使用自動更新",
     "saved": "已儲存",

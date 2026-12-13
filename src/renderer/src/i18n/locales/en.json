@@ -34599,6 +34599,7 @@
     "offline": "Offline",
     "unconfirmed": "Unconfirmed",
     "loading": "Loading…",
+    "choose": "Choose…",
     "automaticHelp": "Update supported CLIs between sessions",
     "veto": "Auto-update unavailable on {{host}}",
     "saved": "Saved",

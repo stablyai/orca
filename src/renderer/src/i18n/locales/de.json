@@ -34557,6 +34557,7 @@
     "offline": "Offline",
     "unconfirmed": "Unbestätigt",
     "loading": "Wird geladen…",
+    "choose": "Auswählen…",
     "automaticHelp": "Unterstützte CLIs zwischen Sitzungen aktualisieren",
     "veto": "Automatische Updates auf {{host}} nicht verfügbar",
     "saved": "Gespeichert",

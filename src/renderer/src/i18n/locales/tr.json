@@ -34584,6 +34584,7 @@
     "offline": "Çevrimdışı",
     "unconfirmed": "Doğrulanmadı",
     "loading": "Yükleniyor…",
+    "choose": "Seç…",
     "automaticHelp": "Oturumlar arasında desteklenen CLI’ları güncelle",
     "veto": "{{host}} üzerinde otomatik güncelleme kullanılamıyor",
     "saved": "Kaydedildi",

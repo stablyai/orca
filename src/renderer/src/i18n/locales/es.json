@@ -35147,6 +35147,7 @@
     "offline": "Sin conexión",
     "unconfirmed": "Sin confirmar",
     "loading": "Cargando…",
+    "choose": "Elegir…",
     "automaticHelp": "Actualizar las CLI compatibles entre sesiones",
     "veto": "Actualización automática no disponible en {{host}}",
     "saved": "Guardado",

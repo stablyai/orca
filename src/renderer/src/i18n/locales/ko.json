@@ -34568,6 +34568,7 @@
     "offline": "오프라인",
     "unconfirmed": "미확인",
     "loading": "불러오는 중…",
+    "choose": "선택…",
     "automaticHelp": "세션 사이에 지원되는 CLI 업데이트",
     "veto": "{{host}}에서 자동 업데이트를 사용할 수 없습니다",
     "saved": "저장됨",
