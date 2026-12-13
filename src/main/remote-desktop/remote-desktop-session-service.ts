@@ -114,7 +114,7 @@ export class RemoteDesktopSessionService<Conn extends RemoteDesktopConnection> {
       }
       return failure(
         'vnc_unreachable',
-        `Could not reach the screen sharing service (${describe(error)}). On a Mac, turn on Screen Sharing in System Settings > General > Sharing.`
+        `Could not reach the screen sharing service (${describe(error)}). On a Mac, turn on Screen Sharing in System Settings > General > Sharing. On Windows or Linux, make sure a VNC server is installed and running.`
       )
     }
 
