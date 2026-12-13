@@ -33,6 +33,9 @@ vi.mock('../../runtime/hosts/platform-probe/host-descriptor', () => ({
 import { signInCurrentOrcaProfileWithCode } from './profile-cloud-code-sign-in'
 import { connectCurrentOrcaProfile } from './profile-cloud-service'
 
+// The real config reader, loaded during collection: the module itself is mocked above.
+const actual = await vi.importActual<typeof AuthConfig>('./profile-cloud-auth-config')
+
 const POLICY_ERROR = 'Invalid ssoDomainHint value in managed policy.'
 const refusal = {
   status: 'refused',
@@ -52,7 +55,6 @@ describe('an organization-policy refusal keeps its code on the way out', () => {
 
   it('through a code sign-in', async () => {
     commit.mockResolvedValue(refusal)
-    const actual = await vi.importActual<typeof AuthConfig>('./profile-cloud-auth-config')
     const configState = actual.getOrcaCloudAuthConfig(
       { ORCA_CLOUD_API_URL: 'http://127.0.0.1:9', ORCA_CLOUD_CLIENT_ID: 'client' },
       false,
