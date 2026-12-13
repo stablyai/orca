@@ -62,7 +62,7 @@ export function useNativeDeviceVerbs(
   useEffect(() => () => speech.dispose(), [speech])
   return useMemo(
     () => (verb, params) => {
-      if (verb === 'native.liveActivity.track') {
+      if (verb === 'native.liveactivity.track') {
         return trackLiveActivity(hostId, params)
       }
       if (verb === 'native.clipboard.write' || verb === 'native.clipboard.read') {

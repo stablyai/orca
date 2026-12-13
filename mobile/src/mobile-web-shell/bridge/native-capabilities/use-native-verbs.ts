@@ -207,10 +207,10 @@ export function useNativeVerbs(): NativeVerbs {
       readAudio: (maxBytes) => call('native.audio.read', { maxBytes }, audioReadResultSchema),
       stopAudio: () => call('native.audio.stop', {}, audioStopResultSchema),
       trackLiveActivity: async (params) => {
-        if (!has('native.liveActivity.track')) {
+        if (!has('native.liveactivity.track')) {
           return false
         }
-        return (await call('native.liveActivity.track', params, z.object({ tracked: z.boolean() })))
+        return (await call('native.liveactivity.track', params, z.object({ tracked: z.boolean() })))
           .tracked
       },
       canOpenPdf: has('native.pdf.view'),
