@@ -27,8 +27,16 @@ describe('addWorkspaceGridViewMember', () => {
     expect(addWorkspaceGridViewMember([], 'b', null, known)).toEqual(['b'])
   })
 
-  it('appends to an existing grid view without reseeding the active workspace', () => {
-    expect(addWorkspaceGridViewMember(['a', 'b'], 'c', 'z', known)).toEqual(['a', 'b', 'c'])
+  it('adds the active workspace beside the new one when it is not a member yet', () => {
+    expect(addWorkspaceGridViewMember(['a', 'b'], 'c', 'z', known)).toEqual(['a', 'b', 'z', 'c'])
+  })
+
+  it('adds only the chosen workspace when a single slot is free', () => {
+    const oneSlotLeft = fullBoard.slice(1)
+    expect(addWorkspaceGridViewMember(oneSlotLeft, 'extra', 'z', known)).toEqual([
+      ...oneSlotLeft,
+      'extra'
+    ])
   })
 
   it('keeps the same array when the workspace is already a member', () => {

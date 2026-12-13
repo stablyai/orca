@@ -1,6 +1,6 @@
 export const WORKSPACE_GRID_VIEW_MAX_MEMBERS = 6
 
-/** Adds a workspace to the grid view, seeding it with the active workspace so the first add shows both side by side. */
+/** Adds a workspace to the grid view beside the active workspace, which joins first when it is not a member. */
 export function addWorkspaceGridViewMember(
   memberIds: readonly string[],
   workspaceId: string,
@@ -16,14 +16,19 @@ export function addWorkspaceGridViewMember(
     memberIds.length >= WORKSPACE_GRID_VIEW_MAX_MEMBERS
       ? memberIds.filter(isKnownWorkspace)
       : memberIds
-  const seeded =
-    kept.length === 0 && activeWorkspaceId && activeWorkspaceId !== workspaceId
-      ? [activeWorkspaceId]
-      : kept
-  if (seeded.length >= WORKSPACE_GRID_VIEW_MAX_MEMBERS) {
+  if (kept.length >= WORKSPACE_GRID_VIEW_MAX_MEMBERS) {
     return memberIds
   }
-  return [...seeded, workspaceId]
+  // Why: with a single free slot the chosen workspace wins; the user asked for that one.
+  if (
+    activeWorkspaceId &&
+    activeWorkspaceId !== workspaceId &&
+    !kept.includes(activeWorkspaceId) &&
+    kept.length + 2 <= WORKSPACE_GRID_VIEW_MAX_MEMBERS
+  ) {
+    return [...kept, activeWorkspaceId, workspaceId]
+  }
+  return [...kept, workspaceId]
 }
 
 /** Removes a workspace; a grid view left with one member is cleared because it would show a single pane. */
