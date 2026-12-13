@@ -37,6 +37,8 @@ vi.mock('../../../git/worktrees/catalog/worktree-listing', async (importOriginal
 })
 
 const PTY_ID = 'plugin-agent-pty'
+/** Past the 150 ms polls of the Windows host's wait for the agent to come to the front. */
+const COMPOSER_DRAWN_AFTER_MS = 500
 const PROMPT = 'Complete the Meego handoff.'
 const COMPOSER = readFileSync(
   join(__dirname, '../../../runtime/__fixtures__/zcode-composer-ready.txt'),
@@ -47,6 +49,15 @@ const COMPOSER = readFileSync(
 class StartupPortsRuntime extends OrcaRuntimeService {
   startupPorts() {
     return this.localWorktreeTerminalPorts({}, () => {})
+  }
+
+  /** The pane a launch just registered runs no WSL distro, as a local spawn's registration states: on a
+   *  Windows host, only such a pane can prove its shell alone. */
+  declareLocalPane(ptyId: string): void {
+    const pty = this.ptysById.get(ptyId)
+    if (pty) {
+      this.recordPtyWorktree(ptyId, pty.worktreeId, { isWsl: false })
+    }
   }
 }
 
@@ -72,6 +83,11 @@ function coldLaunch(
     return true
   }
   const foreground = () => (ready ? 'zcode-cli' : 'zsh')
+  const drawComposer = () => {
+    for (let offset = 0; offset < COMPOSER.length; offset += 4096) {
+      runtime.onPtyData(PTY_ID, COMPOSER.slice(offset, offset + 4096), Date.now())
+    }
+  }
   runtime.setPtyController({
     spawn: committingSpawn(runtime, async () => ({
       id: PTY_ID,
@@ -81,6 +97,9 @@ function coldLaunch(
     writeWithSettlement: settledWriteStub(write),
     kill: () => true,
     getForegroundProcess: async () => foreground(),
+    // Windows proves no agent by its process name: there a prompt waits until the shell alone is proven,
+    // which this pane proves for exactly as long as its shell is in front.
+    confirmShellForeground: async () => !ready,
     supportsForegroundObservation: () => true,
     inspectProcess: async () => ({
       foregroundProcess: foreground(),
@@ -118,8 +137,8 @@ function coldLaunch(
     runtime,
     writes,
     logs,
-    launch: (signal?: AbortSignal) =>
-      executePluginHostCall({
+    launch: async (signal?: AbortSignal) => {
+      const receipt = await executePluginHostCall({
         pluginId: 'test.agent-handoff',
         method: 'agent.launch',
         params: {
@@ -136,17 +155,22 @@ function coldLaunch(
           assertActive: () => assertActive(signal),
           log: (line) => logs.push(line)
         }
-      }),
+      })
+      if (receipt.ok) {
+        runtime.declareLocalPane(PTY_ID)
+      }
+      return receipt
+    },
     assertActive,
     startupPorts: () => runtime.startupPorts(),
     revokeApproval: () => {
       approved = false
     },
+    /** The agent comes to the front now and draws its composer a moment later, as a real one does: a
+     *  Windows host waits for the former before it starts watching for the latter. */
     showComposer: () => {
       ready = true
-      for (let offset = 0; offset < COMPOSER.length; offset += 4096) {
-        runtime.onPtyData(PTY_ID, COMPOSER.slice(offset, offset + 4096), Date.now())
-      }
+      setTimeout(drawComposer, COMPOSER_DRAWN_AFTER_MS)
     }
   }
 }
