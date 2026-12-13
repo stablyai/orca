@@ -7,7 +7,7 @@ import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { resolveEditorFileIdForOwner } from '../file-ids/editor-file-ids'
 import { editorOpenOwner } from './editor-open-owner'
-import { joinPath } from '@/lib/path'
+import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '../types/open-file'
 import { toOpenConflictMetadata } from './git-status-reconciliation'
 import { resolveEditorPreviewIntent } from '../tabs/editor-preview-tab-setting'
@@ -23,7 +23,7 @@ export function createOpenConflictFile(
 ): Pick<EditorSlice, 'openConflictFile'> {
   return {
     openConflictFile: (worktreeId, worktreePath, entry, language, options) => {
-      const absolutePath = joinPath(worktreePath, entry.path)
+      const absolutePath = joinGitFilePath(worktreePath, entry.path)
       const placementId = options?.placementWorkspaceId ?? worktreeId
       const intent = editorPlacementIntent(get, placementId)
       const isPreview = resolveEditorPreviewIntent(get(), options?.preview)

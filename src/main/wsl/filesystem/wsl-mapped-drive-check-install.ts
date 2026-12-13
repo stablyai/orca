@@ -4,6 +4,10 @@ import {
   reverifyWslMappedDrive
 } from './wsl-mapped-drive-verification'
 import { refreshWslMappedDriveForUserAct } from './wsl-mapped-drive-share'
+import {
+  confirmWslMappedDriveLetter,
+  recheckWslMappedDriveLetterInBackground
+} from './wsl-mapped-drive-wsl-letter-recheck'
 
 /**
  * For the process that owns the store (main, or a backend or orcad core): gives the access gate
@@ -12,6 +16,8 @@ import { refreshWslMappedDriveForUserAct } from './wsl-mapped-drive-share'
 export function installMainWslMappedDriveChecks(): void {
   installWslMappedDriveChecks({
     recheckInBackground: (path) => recheckWslMappedDriveInBackground(path),
+    confirmWslLetter: (path) => confirmWslMappedDriveLetter(path),
+    recheckWslLetterInBackground: (path) => recheckWslMappedDriveLetterInBackground(path),
     reverify: reverifyWslMappedDrive,
     refreshForUserAct: (path) => refreshWslMappedDriveForUserAct(path)
   })

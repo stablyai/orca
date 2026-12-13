@@ -1,3 +1,7 @@
+import {
+  getActiveAgentCliPolicy,
+  captureAgentCliPolicy
+} from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { nativeTheme, type IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -22,14 +26,19 @@ import {
   automaticUpdateSettingsForMode,
   normalizeAutomaticUpdateMode
 } from '../../../shared/updater/automatic-update-mode'
+import {
+  agentCliUpdateSettingsForMode,
+  resolveAgentCliUpdateMode
+} from '../../../shared/updater/agent-cli-update-mode'
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
+import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
 import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
 
 export async function handleSettingsSet(
   store: Store,
   agentAwakeService: AgentAwakeService | undefined,
-  event: IpcMainInvokeEvent,
+  event: { sender: Pick<IpcMainInvokeEvent['sender'], 'id'> },
   args: Partial<GlobalSettings>
 ): Promise<{
   sanitizedArgs: Partial<GlobalSettings>
@@ -48,6 +57,22 @@ export async function handleSettingsSet(
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
   delete sanitizedArgs.automaticAccountSwitchFloors
   delete sanitizedArgs.automaticAccountSwitchHistory
+  const changesCli =
+    'agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs
+  const fence = captureAgentCliPolicy()
+  const allowCliWrite = () =>
+    fence === captureAgentCliPolicy() && getActiveAgentCliPolicy() === 'member'
+  const managedError = 'Agent CLI updates are managed by your team'
+  let refused = false
+  if (changesCli) {
+    if (!allowCliWrite()) {
+      throw new Error(managedError)
+    }
+    Object.assign(
+      sanitizedArgs,
+      agentCliUpdateSettingsForMode(resolveAgentCliUpdateMode(sanitizedArgs))
+    )
+  }
   if ('automaticUpdateMode' in sanitizedArgs) {
     Object.assign(
       sanitizedArgs,
@@ -110,6 +135,9 @@ export async function handleSettingsSet(
   if ('giteaApiBaseUrl' in args) {
     sanitizedArgs.giteaApiBaseUrl = normalizeGiteaApiBaseUrlSetting(args.giteaApiBaseUrl)
   }
+  if ('defaultWorktreeHostId' in args) {
+    sanitizedArgs.defaultWorktreeHostId = normalizeDefaultWorktreeHostId(args.defaultWorktreeHostId)
+  }
   if ('mobilePairingCustomAddress' in args) {
     sanitizedArgs.mobilePairingCustomAddress = normalizeMobilePairingCustomAddress(
       args.mobilePairingCustomAddress
@@ -119,9 +147,6 @@ export async function handleSettingsSet(
     sanitizedArgs.mobilePairingCustomAddresses = normalizeMobilePairingCustomAddresses(
       args.mobilePairingCustomAddresses
     )
-  }
-  if (args.theme) {
-    nativeTheme.themeSource = args.theme
   }
   if (sanitizedArgs.browserPasswordsFillRequiresReauth === false) {
     const { confirmBrowserPasswordOwner } =
@@ -139,13 +164,28 @@ export async function handleSettingsSet(
   const before = store.getSettings()
   const updateOptions = {
     notifyListeners: true,
+    ...(changesCli
+      ? {
+          shouldUpdate: () => {
+            refused = !allowCliWrite()
+            return !refused
+          }
+        }
+      : {}),
     originWebContentsId: event.sender.id
   }
   const result =
+    'agentCliUpdateMode' in sanitizedArgs ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
       ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
       : store.updateSettings(sanitizedArgs, updateOptions)
+  if (refused) {
+    throw new Error(managedError)
+  }
+  if (args.theme) {
+    nativeTheme.themeSource = store.getSettings().theme
+  }
   // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.
   await applySettingsUpdateSideEffects({
     store,

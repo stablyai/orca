@@ -217,6 +217,23 @@ describe('nextWslBridgeDistroRegistry', () => {
     }
   })
 
+  it('keeps its identity when a re-read answers the same, so the cards memos hold', () => {
+    const good = nextWslBridgeDistroRegistry(null, [
+      { name: 'Ubuntu', version: 1 },
+      { name: 'Debian', version: 2 }
+    ])
+    const same = [
+      { name: 'debian', version: 2 as const },
+      { name: 'ubuntu', version: 1 as const }
+    ]
+    expect(nextWslBridgeDistroRegistry(good, same)).toBe(good)
+    const converted = [{ name: 'Ubuntu', version: 2 as const }, same[0]]
+    expect(nextWslBridgeDistroRegistry(good, converted)).toEqual({
+      registered: new Set(['ubuntu', 'debian']),
+      wsl1: new Set()
+    })
+  })
+
   it('keeps the last good answer on an empty or failed re-read, so a WSL 1 card stays', () => {
     const good = registry(['ubuntu'])
     for (const read of [[], null]) {

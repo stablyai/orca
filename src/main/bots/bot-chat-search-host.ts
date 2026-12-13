@@ -242,10 +242,17 @@ export async function indexedChatMatches(
   }
   const workspaceId = folderWorkspaceKey(home.id)
   const response = await searchWithStructuredOwners(
-    searchSessionService(
-      { query, limit: SESSION_SEARCH_LIMIT_MAX, filters: { scopePaths: [home.folderPath] } },
-      'ipc'
-    ),
+    () =>
+      searchSessionService(
+        {
+          query,
+          // Chat names are matched by the caller, so the page is spent on message matches.
+          titles: false,
+          limit: SESSION_SEARCH_LIMIT_MAX,
+          filters: { scopePaths: [home.folderPath] }
+        },
+        'ipc'
+      ),
     { ensureHost: () => runtime.ensureStructuredAgentSessionHost(), opensChat: () => true }
   )
   return response.kind === 'results'

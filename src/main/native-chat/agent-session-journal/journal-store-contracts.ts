@@ -1,3 +1,4 @@
+import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import type { JournalOpenRecoveryResult } from './journal-sql-open-command'
 import type { JournalItemEcho } from './projection/journal-item-echo'
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
@@ -7,6 +8,7 @@ import type {
   AgentJournalResolution,
   AgentJournalRenderItem,
   AgentJournalMessageItem,
+  AgentJournalNotAnswered,
   AgentJournalProducerLinkage,
   AgentJournalResetReason,
   AgentJournalRowAttribution,
@@ -66,6 +68,15 @@ export type JournalPromptMutationInput = {
   kind?: 'approval' | 'question'
   resolution: AgentJournalResolution
   options: JournalItemAppendOptions
+  /** A card Cancel after its own Stop or interrupt: its dismissal replaces the cancellation that
+   *  Stop or interrupt led the provider to write first. */
+  replacesProviderCancel?: true
+}
+
+/** Marks answered questions as handed to the provider; an item no longer resolved is left alone. */
+export type JournalPromptDeliveredInput = {
+  delivered: readonly string[]
+  options: JournalItemAppendOptions
 }
 
 export type AgentSessionJournalOptions = {
@@ -97,6 +108,8 @@ export type ResolveDispatchInput = {
         providerIdentity: AgentJournalItemIdentity | null
         /** The running turn it joined, which another send opened; absent when it opened its own. */
         answeredInTurn?: AgentJournalAnsweredTurnIdentity
+        /** A Stop or a close ended the turn before the agent read this steer. */
+        notAnswered?: AgentJournalNotAnswered
       }
     /** Handover scope: live root turn, otherwise thread. */
     | {
@@ -239,7 +252,7 @@ export type JournalQueuedMessagesDeps = {
   readOnly: () => boolean
   state: () => JournalReducerState
   /** Fallback pause boundary when this handle could not write its reopen mark. */
-  reopenFloor: () => AgentJournalCursor | null
+  reopenFloor: () => JournalReopenFloor | null
   writer: JournalRowWriter
   /** Notify after legacy deletion that appends no row. */
   committed: () => void

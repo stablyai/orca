@@ -45,14 +45,14 @@ const PROBLEM_VERDICTS: ReadonlySet<ConnectionVerdict['kind']> = new Set([
 ])
 
 function worktreeSummaries(info: HostWorktreeInfo | undefined, t: Translate) {
-  const visual = homeHostWorktreeSummary(info)
+  const visual = homeHostWorktreeSummary(info, t)
   const accessibility =
     info && info.activeCount > 0 && (!info.catalogUnavailable || info.staleCounts)
       ? t(
           'components.hostCard.worktreeAccessibilitySummary',
           '{{summary}}, {{activeCount}} active',
           {
-            summary: homeHostWorktreeSummary({ ...info, activeCount: 0 }),
+            summary: homeHostWorktreeSummary({ ...info, activeCount: 0 }, t),
             activeCount: info.activeCount
           }
         )
@@ -113,7 +113,18 @@ export function MobileHomeDesktopRow(props: {
   // The verdict's own second line (what to check on the desktop); credential copy wins.
   const verdictDetail =
     credentialHint === null && 'detail' in props.verdict ? (props.verdict.detail ?? null) : null
-  const details = [credentialHint, verdictDetail].filter((line): line is string => Boolean(line))
+  // A relayed server whose rows can't be sent in one reply: its agents aren't listed, so say why.
+  const tooLarge = (connected ? (props.worktreeInfo?.tooLargeHosts ?? []) : []).map((server) => ({
+    key: server.hostId,
+    text: t('components.hostCard.serverTooLarge', '{{name}}: too many workspaces to list', {
+      name: server.label
+    })
+  }))
+  // Keyed by what each line is about, so two servers sharing a label never collide.
+  const details = [
+    ...[credentialHint, verdictDetail].flatMap((text) => (text ? [{ key: text, text }] : [])),
+    ...tooLarge
+  ]
   const statusLine = connected && worktreeSummary.visual ? worktreeSummary.visual : statusLabel
   const needsYou = connected ? props.needsYou : 0
   const needsYouLabel =
@@ -129,7 +140,7 @@ export function MobileHomeDesktopRow(props: {
     connected ? mobileConnectionPathAccessibilityLabel(props.path, t) : null,
     connected ? worktreeSummary.accessibility : null,
     needsYouLabel,
-    ...details
+    ...details.map((line) => line.text)
   ]
     .filter(Boolean)
     .join(', ')
@@ -165,8 +176,8 @@ export function MobileHomeDesktopRow(props: {
           {display.machineLine ? ` · ${display.machineLine}` : ''}
         </Text>
         {details.map((line) => (
-          <Text key={line} style={styles.detail} numberOfLines={3}>
-            {line}
+          <Text key={line.key} style={styles.detail} numberOfLines={3}>
+            {line.text}
           </Text>
         ))}
       </View>

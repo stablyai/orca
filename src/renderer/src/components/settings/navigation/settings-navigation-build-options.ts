@@ -32,6 +32,8 @@ export type SettingsNavigationBuildOptions = {
   accountSelfDeleteAvailable?: boolean
   /** This computer or the default host serves `mcpServers.*`. */
   mcpServersAvailable?: boolean
+  /** At least one remote host is configured or a default worktree host is saved. */
+  defaultWorktreeHostAvailable?: boolean
   projectGroups?: readonly ProjectGroupSettingsEntry[]
   repos: readonly Repo[]
   bots: readonly Bot[]

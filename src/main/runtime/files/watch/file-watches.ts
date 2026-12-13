@@ -29,6 +29,7 @@ import {
   closeFileExplorerWatcherInWatcherProcess,
   watchFileExplorerInWatcherProcess
 } from './file-watcher-host'
+import { findWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
 type RuntimeFileWatchHost = Pick<
   RuntimeFileCommandHost,
@@ -72,6 +73,11 @@ export class RuntimeFileWatches {
         const rootStats = await stat(rootPath)
         if (!rootStats.isDirectory()) {
           throw new Error('not_a_directory')
+        }
+        // A WSL host's drvfs root: inotify misses edits made from Windows, and the delivery canary
+        // (it probes tmpdir) would still read healthy. Clients refresh this tree on window focus.
+        if (await findWslHostWindowsDrivePath(rootPath)) {
+          return { unsubscribe: async () => undefined, rootPaths: [target.path, rootPath] }
         }
         if (process.platform === 'win32') {
           const close = await this.windowsWatches.watch(rootPath, callback, onTerminalError, signal)

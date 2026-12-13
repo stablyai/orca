@@ -188,17 +188,19 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         })
       : null
     this.detachRelayHostsChanges?.()
+    const mobileRelayHostCatalog = this.mobileRelayHostCatalog
     const detachers = [
-      this.mobileRelayHostCatalog?.publishListChanges({
+      mobileRelayHostCatalog?.publishListChanges({
         onClientEvent: (listener) =>
           this.runtime.onClientEvent(listener, { consumesTerminalSideEffects: false }),
         changed: () => this.runtime.notifyRelayHostsChanged()
       }),
-      this.mobileRelayHostCatalog?.publishRowChanges((hostId) =>
+      mobileRelayHostCatalog?.publishRowChanges((hostId) =>
         this.runtime.notifyRelayHostRowsChanged(hostId)
       ),
+      mobileRelayHostCatalog && (() => mobileRelayHostCatalog.disposeProjectCatalogs()),
       // Phones filter pending VM checkouts when they read; a change makes them read again.
-      this.mobileRelayHostCatalog &&
+      mobileRelayHostCatalog &&
         publishPendingVmCheckoutRepoChanges(pendingVmCheckouts, (repoId) =>
           this.runtime.notifyWorktreesChangedForRemoteClients(repoId)
         )

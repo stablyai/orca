@@ -13,7 +13,7 @@ const BOT_ROWS_SHOWN = 3
 /** Feed's first section: the bots that need you, then the most recent; hidden when none can be listed. */
 export const MobileHomeBots = memo(function MobileHomeBots(props: {
   rows: readonly HomeBotRow[]
-  onOpen: (row: HomeBotRow) => void
+  onOpen: (row: HomeBotRow, paneKey?: string) => void
   onSeeAll: () => void
 }) {
   const t = useMobileTranslation()

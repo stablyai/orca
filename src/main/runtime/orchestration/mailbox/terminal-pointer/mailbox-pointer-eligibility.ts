@@ -1,6 +1,7 @@
 import '../../db/orchestration-db'
 import '../../db/contract-constants'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../db/messages/mailbox-routing-page'
+import { selectUndeliveredUnreadMessageIds } from '../../db/messages/undelivered-inbox-query'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import type { MessageRow } from '../../db/orchestration-records'
@@ -74,6 +75,25 @@ export function selectOrchestrationPointerSequence(input: PointerSelection): num
           input.db.getOutstandingMailboxDelivery?.(input.mailboxHandle)?.messageIds
         )
       )
+}
+
+export function selectOrchestrationPointerMessageIds(
+  input: PointerSelection & { excludeIds?: readonly string[] }
+): string[] {
+  if (hasUnfilteredOrchestrationWaiter(input.waiters)) {
+    return []
+  }
+  const held = input.db.getOutstandingMailboxDelivery?.(input.mailboxHandle)?.messageIds
+  const excludeIds = held?.length
+    ? input.excludeIds?.length
+      ? [...held, ...input.excludeIds]
+      : held
+    : input.excludeIds
+  return selectUndeliveredUnreadMessageIds(input.db, input.mailboxHandle, {
+    ...pointerExclusions(input, excludeIds),
+    newestFirst: input.newestFirst,
+    limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
+  })
 }
 
 export function selectOrchestrationPointerBatch(

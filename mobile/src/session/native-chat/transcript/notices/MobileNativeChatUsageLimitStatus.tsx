@@ -13,7 +13,7 @@ import { MobileNativeChatNoticePill } from './MobileNativeChatNoticePill'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { nativeChatUsageLimitStatusText } from './native-chat-usage-limit-copy'
 import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
-import { MobileNativeChatEventRow } from '../messages/MobileNativeChatEventRow'
+import { EVENT_GLYPH_SIZE, MobileNativeChatEventRow } from '../messages/MobileNativeChatEventRow'
 
 /** A usage stop is a pause, not an error: one quiet line, its reset and actions under it. */
 export function MobileNativeChatUsageLimitRow({
@@ -32,7 +32,7 @@ export function MobileNativeChatUsageLimitRow({
   const colors = useMobileColors()
   return (
     <MobileNativeChatEventRow
-      icon={<Gauge size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<Gauge size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
       label={text}
       fontScale={fontScale}
       onLongPress={onLongPress}

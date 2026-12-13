@@ -3,6 +3,7 @@
 // whatever was replied, unless the item it is about is closed.
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/bot-item-note-runs'
 import { isOpenBotItemStatus } from '../../../../../../shared/bots/bot-items'
 import { BOT_ASK_WAIT_HOURS } from '../../../../../../shared/bots/bot-request-card'
@@ -23,9 +24,21 @@ export function itemUidOfRequest(messageId: string | null): string | null {
     : null
 }
 
-function chatHandles(sessionId: string): string[] {
+export function chatHandles(sessionId: string): string[] {
   const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
   return [...new Set([sessionId, root])].map((id) => `orca_session_id:${id}`)
+}
+
+export function sessionMailboxes(db: OrchestrationDb, handles: readonly string[]): string[] {
+  const ids = handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length))
+  const runs = ids.flatMap((id) =>
+    isOrcaSessionId(id)
+      ? db
+          .runsBoundToCoordinator({ orcaSessionId: id, paneKey: null, terminalHandle: null })
+          .map((run) => `run:${run.id}`)
+      : []
+  )
+  return [...handles, ...runs]
 }
 
 /** Asks from a peer bot to this chat or the Run it coordinates. */

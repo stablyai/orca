@@ -68,6 +68,17 @@ const OptionalTurnAutomations = lazyZodSchema(() =>
 // When the cloud took the person's message (epoch ms, the cloud's clock); absent from an older cloud.
 const OptionalAskedAt = lazyZodSchema(() => z.number().int().positive().optional().catch(undefined))
 
+// A choice button pressed on a bot's reply: its postId and 0-based choice index; absent from an older cloud.
+export const ConnectorChoiceRef = lazyZodSchema(() =>
+  z.object({
+    postId: z.string().min(1).max(128),
+    index: z.number().int().nonnegative()
+  })
+)
+export type ConnectorChoiceRef = z.infer<typeof ConnectorChoiceRef>
+
+const OptionalChoiceRef = lazyZodSchema(() => ConnectorChoiceRef.optional().catch(undefined))
+
 const createDeliveryBase = () => ({
   deliveryId: z.string().min(1),
   expiresAt: z.number().int().positive(),
@@ -89,7 +100,8 @@ export const ConnectorDelivery = lazyZodSchema(() => {
       mentioned: z.boolean().optional().catch(undefined),
       // A mention of the bot with no words of its own; its text is the cloud's stand-in.
       bareMention: z.literal(true).optional(),
-      askedAt: OptionalAskedAt
+      askedAt: OptionalAskedAt,
+      choice: OptionalChoiceRef
     }),
     z.object({
       ...DeliveryBase,
@@ -102,6 +114,7 @@ export const ConnectorDelivery = lazyZodSchema(() => {
       // A mention of the bot with no words of its own; its text is the cloud's stand-in.
       bareMention: z.literal(true).optional(),
       askedAt: OptionalAskedAt,
+      choice: OptionalChoiceRef,
       // Resume pressed on the failed turn turnId: continue the chat only while that is still so.
       resume: z.object({ turnId: z.number().int().positive() }).optional()
     }),

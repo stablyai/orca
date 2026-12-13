@@ -28,6 +28,7 @@ export const McpServerSchema = z.looseObject({
   transport: z.enum(['http', 'command']).catch('http'),
   remote: z.boolean().catch(false),
   signIn: SignInStatusSchema.optional().catch(undefined),
+  keyMissing: z.literal(true).optional().catch(undefined),
   agentsOff: z.array(z.string()).catch([]),
   workspaces: z
     .looseObject({ later: z.boolean(), on: z.array(z.string()), off: z.array(z.string()) })

@@ -20,8 +20,12 @@ import type {
 import type { LocalhostWorktreeLabelRoute } from '../../../../shared/workspace/ports/localhost-worktree-labels'
 
 const WORKSPACE_PORT_STOP_SETTLE_MS = 500
-const WORKSPACE_PORT_TARGET_UNAVAILABLE_REASON =
-  'Workspace ports are unavailable for this execution host.'
+function workspacePortTargetUnavailableReason(): string {
+  return translate(
+    'auto.lib.workspacePorts.targetUnavailable',
+    'Workspace ports are unavailable for this execution host.'
+  )
+}
 
 /** Projection key for the merged multi-host view; never a per-host scan key. */
 export const WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY = 'all-hosts:all'
@@ -98,7 +102,7 @@ export async function openWorkspacePortInBrowser(args: {
   localhostLabelRoute?: LocalhostWorktreeLabelRoute | null
 }): Promise<{ ok: true } | { ok: false; reason: string }> {
   if (!args.runtimeTarget) {
-    return { ok: false, reason: WORKSPACE_PORT_TARGET_UNAVAILABLE_REASON }
+    return { ok: false, reason: workspacePortTargetUnavailableReason() }
   }
   const url = await resolveWorkspacePortBrowserUrl({
     port: args.port,
@@ -183,7 +187,7 @@ export async function refreshWorkspacePortScanAfterStop(
   }
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   if (!args.runtimeTarget) {
-    return { ok: false, reason: WORKSPACE_PORT_TARGET_UNAVAILABLE_REASON }
+    return { ok: false, reason: workspacePortTargetUnavailableReason() }
   }
   const scanKey = workspacePortScanKeyForTarget(args.runtimeTarget)
   const publishScan = (scan: WorkspacePortScanResult): void => {
@@ -294,7 +298,7 @@ export async function killWorkspacePortForTarget(
   args: { repoId: string; pid: number; port: number }
 ): Promise<WorkspacePortKillResult> {
   if (!target) {
-    return { ok: false, reason: WORKSPACE_PORT_TARGET_UNAVAILABLE_REASON }
+    return { ok: false, reason: workspacePortTargetUnavailableReason() }
   }
   if (target.kind === 'local') {
     return window.api.workspacePorts.kill(args)

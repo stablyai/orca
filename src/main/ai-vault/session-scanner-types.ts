@@ -82,6 +82,8 @@ export type AiVaultScanOptions = {
   executionHostId?: ExecutionHostId
   /** Search indexing reuses stats of quiet files between complete sweeps. */
   statCache?: SessionDiscoveryStatCache
+  /** Receives admitted sessions as they are parsed so callers can show results progressively. */
+  onSessionFound?: (session: AiVaultSession) => void
   signal?: AbortSignal
 }
 
@@ -100,6 +102,12 @@ export type FileWithMtime = {
   dev?: number
   ino?: number
   nlink?: number
+}
+
+/** Takes files past a scan's `limit` instead of keeping them; `settle` applies its backpressure. */
+export type UnlimitedOverflowSink = {
+  add(file: FileWithMtime): void
+  settle(): Promise<void>
 }
 
 /** Numeric change stamp persisted in cache and search index `size_bytes` columns. */

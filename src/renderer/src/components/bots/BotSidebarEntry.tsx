@@ -23,13 +23,18 @@ import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-
 import { BotRow } from './BotRow'
 import { BotSidebarChats } from './BotSidebarChats'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
+import type { BotLineLive } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useBotStatusWorkers } from '@/lib/bot-own-work'
 import { useBotWorkspaceOrder } from './use-bot-workspace-order'
 import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
-import { useBotWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
+import {
+  useBotLineLive,
+  useBotWorkerWorkspaces,
+  useLiveWorkspaceStatuses
+} from './use-bot-worker-statuses'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { observeBotActiveLine } from './bot-auto-unfold-memory'
@@ -38,6 +43,7 @@ import { useBotSidebarPaging } from './bot-sidebar-paging'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useBotsRevealSettle } from './bots-sidebar-reveal-context'
+import { appStoreActions } from '@/store/actions'
 
 // The bot row's status lane and gap, so a line's status glyph lands under the bot's avatar.
 export const BOT_WORKSPACE_LINE_INDENT = 19
@@ -54,6 +60,54 @@ export type BotSidebarEntryDrag = {
   /** How far this row slides to open the drop gap. */
   offset: number
   onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
+}
+
+type SleepingStateInput = Parameters<typeof selectIsSleepingWorktree>[0]
+
+function createSleepingIdsSelector(
+  hideSleeping: boolean,
+  ordered: readonly Worktree[],
+  activeLine: Worktree | undefined
+): (s: SleepingStateInput) => string {
+  let prevUnified: unknown
+  let prevSleptAt: unknown
+  let prevTabs: unknown
+  let prevPtys: unknown
+  let prevBrowser: unknown
+  let prevStatus: unknown
+  let prevEpoch: number | undefined
+  let cached = ''
+  return (s: SleepingStateInput): string => {
+    if (!hideSleeping) {
+      return ''
+    }
+    if (
+      s.unifiedTabsByWorktree === prevUnified &&
+      s.structuredChatSleptAtByPaneKey === prevSleptAt &&
+      s.tabsByWorktree === prevTabs &&
+      s.ptyIdsByTabId === prevPtys &&
+      s.browserTabsByWorktree === prevBrowser &&
+      s.agentStatusEpoch === prevEpoch &&
+      s.agentStatusByPaneKey === prevStatus
+    ) {
+      return cached
+    }
+    prevUnified = s.unifiedTabsByWorktree
+    prevSleptAt = s.structuredChatSleptAtByPaneKey
+    prevTabs = s.tabsByWorktree
+    prevPtys = s.ptyIdsByTabId
+    prevBrowser = s.browserTabsByWorktree
+    prevStatus = s.agentStatusByPaneKey
+    prevEpoch = s.agentStatusEpoch
+    let result = ''
+    for (const worktree of ordered) {
+      if (worktree !== activeLine && selectIsSleepingWorktree(s, worktree.id)) {
+        result = result ? `${result}\n${worktree.id}` : worktree.id
+      }
+    }
+    cached = result
+    return cached
+  }
 }
 
 export function BotSidebarEntry({
@@ -78,21 +132,15 @@ export function BotSidebarEntry({
   const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
   const groupKey = getLineageGroupKey(folderWorkspaceKey(home.id))
   const folded = useAppStore((s) => s.collapsedGroups.has(groupKey))
-  // A chat row can only own the highlight when the front tab is one of this bot's chats: an
-  // agent session in the bot's home workspace. An editor tab (e.g. SOUL.md) or no tab keeps
-  // the card highlighted, so the entry never ends up with nothing highlighted.
+  // A chat row owns the highlight only for an agent session tab in this bot's home; an editor tab keeps the card lit.
   const chatRowActive = useAppStore((s) => {
-    const activeKey = s.activeWorkspaceKey ?? s.activeWorktreeId
-    if (
-      !activeKey ||
-      physicalWorkspaceOf(activeKey) !== folderWorkspaceKey(bot.folderWorkspaceId)
-    ) {
+    const key = s.activeWorkspaceKey ?? s.activeWorktreeId
+    if (!key || physicalWorkspaceOf(key) !== folderWorkspaceKey(bot.folderWorkspaceId)) {
       return false
     }
-    const tab = selectFrontTab(s)
-    return tab?.contentType === 'agent-session'
+    return selectFrontTab(s)?.contentType === 'agent-session'
   })
-  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   // Full-page Tasks/Activity views have no open workspace line, as in AttachedWorktreeCards.
   const activeWorktreeId = useAppStore((s) =>
@@ -115,15 +163,12 @@ export function BotSidebarEntry({
       : undefined
   }, [ordered, lineageChildrenByParentIdentity, activeWorktreeId, activeHostId])
   const hideSleeping = useAppStore((s) => s.botSidebarView.hideSleepingWorkers)
-  // Joined ids keep the selector's result stable between unrelated store writes.
-  const sleepingIds = useAppStore((s) =>
-    hideSleeping
-      ? ordered
-          .filter((worktree) => worktree !== activeLine && selectIsSleepingWorktree(s, worktree.id))
-          .map((worktree) => worktree.id)
-          .join('\n')
-      : ''
+  // Memoize against the sleep-state slices so unrelated store writes return in O(1) without allocating.
+  const selectSleepingIds = useMemo(
+    () => createSleepingIdsSelector(hideSleeping, ordered, activeLine),
+    [hideSleeping, ordered, activeLine]
   )
+  const sleepingIds = useAppStore(selectSleepingIds)
   const workspaces = useMemo(() => {
     if (!sleepingIds) {
       return ordered
@@ -142,6 +187,7 @@ export function BotSidebarEntry({
     setBotSidebarChildren(entryKey, { workspaces: workspaces.length > 0, available: !offline })
   }, [entryKey, workspaces.length, offline])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
+  const lineLive = useBotLineLive(statuses)
   const activeLineId = activeLine?.id ?? null
   // Its project lists the line too while Hide bot workspaces is off, so only unfold when the bot is its sole listing.
   const listedOnlyHere = useAppStore((s) => s.hideBotCreatedWorkspaces !== false)
@@ -162,9 +208,7 @@ export function BotSidebarEntry({
       <BotRow
         bot={bot}
         home={home}
-        // Let a chat row own the active state only when the chat list is showing and one of this
-        // bot's chats is the front tab; otherwise the card keeps the highlight (folded, down host,
-        // or an editor tab such as SOUL.md), so nothing ends up unhighlighted.
+        // Let a chat row own the highlight only when its list shows and one of the bot's chats is the front tab.
         isActive={isActive && !(botListsUnderRow({ folded, hostDown: offline }) && chatRowActive)}
         onOpen={onOpen}
         dragHandle={drag !== undefined && !offline}
@@ -177,7 +221,7 @@ export function BotSidebarEntry({
             : {
                 folded,
                 total: workspaces.length,
-                counts: countLiveBotWorkspaces(statuses),
+                counts: countLiveBotWorkspaces(statuses.values()),
                 onToggle: () => toggleCollapsedGroup(groupKey)
               }
         }
@@ -187,7 +231,7 @@ export function BotSidebarEntry({
         <div
           className={cn(
             // Nested workspace rows' spacing, so a selected row's highlight clears its neighbours.
-            'flex flex-col gap-1 transition-opacity duration-200',
+            'flex flex-col gap-1 pt-1 pb-2 transition-opacity duration-200 empty:hidden',
             bot.paused && 'opacity-60'
           )}
           style={{
@@ -202,6 +246,7 @@ export function BotSidebarEntry({
             allWorkspaces={ordered}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
             activeLine={activeLine}
+            lineLive={lineLive}
             onFoldBot={() => toggleCollapsedGroup(groupKey)}
             onOpen={onOpen}
           />
@@ -219,6 +264,7 @@ function BotSidebarList({
   allWorkspaces,
   lineageChildrenByParentIdentity,
   activeLine,
+  lineLive,
   onFoldBot,
   onOpen
 }: {
@@ -228,6 +274,7 @@ function BotSidebarList({
   allWorkspaces: readonly Worktree[]
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   activeLine: Worktree | undefined
+  lineLive: BotLineLive
   onFoldBot: () => void
   onOpen: () => void
 }): React.JSX.Element | null {
@@ -261,6 +308,7 @@ function BotSidebarList({
         allWorkspaces={allWorkspaces}
         lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
         activeLine={activeLine}
+        lineLive={lineLive}
         steps={chatSteps}
         onStep={setChatSteps}
         showOlder={showOlderChats}

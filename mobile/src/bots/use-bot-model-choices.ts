@@ -197,10 +197,9 @@ export function useBotModelChoices(
     terminal: {}
   }
   // The bot's own picks over the chat defaults, as a new chat of the bot seeds them.
-  const listed = agentPickerModels(entry, 'chat')
+  const models = agentPickerModels(entry, 'chat')
   const modelId =
-    bot.launch?.model ?? host.seed?.model ?? listed.find((model) => model.isDefault)?.id
-  const models = listed.filter((model) => !model.hidden || model.id === modelId)
+    bot.launch?.model ?? host.seed?.model ?? models.find((model) => model.isDefault)?.id
   const model = modelId ? listedModelDescribing(models, undefined, modelId) : undefined
   const option = agentPickerEntryOptions(entry, modelId, 'chat').find(
     (candidate): candidate is EffortOption =>

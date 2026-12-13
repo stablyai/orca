@@ -9,8 +9,8 @@ const MAX_REFS = 256
 const SRC_MAX_LENGTH = 1024
 
 const IMAGE_PATH = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg)$/i
-// Segments never start with a dot or space, so `..` and hidden folders can't lead out of the chat's folder; no `#` or `?`, so `#icon.svg` stays a fragment.
-const RELATIVE_PATH = /^(?:\.\/)?[^\s./\\:#?][^/\\:#?]*(?:\/[^\s./\\:#?][^/\\:#?]*)*$/
+// Segments never start with `.` or space (blocking `..` and hidden dirs); no `?` or leading `#` so `#icon.svg` stays a fragment while `C#/plot.png` works.
+const RELATIVE_PATH = /^(?:\.\/)?[^\s./\\:#?][^/\\:?]*(?:\/[^\s./\\:?][^/\\:?]*)*$/
 // Attributes whose value is a URL the page draws; others (alt, title, data) may mention a file without showing it.
 const IMAGE_ATTRIBUTES = new Set(['src', 'href', 'xlink:href', 'poster', 'background', 'data-src'])
 const NON_IMAGE_HREF_TAGS = new Set(['a', 'link', 'area'])
@@ -30,18 +30,42 @@ function withoutCssComments(css: string): string {
   return css.replace(CSS_COMMENT, (comment) => ' '.repeat(comment.length))
 }
 
+const HAS_PARENT_SEGMENT = /(?:^|[\\/])\.\.(?:$|[\\/])/
+const ABSOLUTE_LOCAL_IMAGE = /^(?:file:\/\/|[A-Za-z]:[\\/]|\/(?!\/))/i
+
 /** A local image path a page may name: absolute, `file:`, Windows drive, or relative inside the chat's folder. */
-export function isNativeChatVisualImageSrc(src: string): boolean {
-  if (src.length === 0 || src.length > SRC_MAX_LENGTH || !IMAGE_PATH.test(src)) {
+export function isLocalNativeChatVisualImagePath(path: string): boolean {
+  const validShape = Boolean(path) && !path.includes('?') && !HAS_PARENT_SEGMENT.test(path)
+  if (!validShape || !IMAGE_PATH.test(path)) {
     return false
   }
-  if (/^file:\/\//i.test(src) || /^[A-Za-z]:[\\/]/.test(src)) {
-    return true
+  return ABSOLUTE_LOCAL_IMAGE.test(path) || RELATIVE_PATH.test(path)
+}
+
+/** Strip trailing `?query` and/or `#fragment`, preserving literal `#` path segments like `C#/plot.png?v=1`. */
+export function stripNativeChatVisualImageQuery(src: string): string {
+  const q = src.indexOf('?')
+  const base = q === -1 ? src : src.slice(0, q)
+  if (base !== src && isLocalNativeChatVisualImagePath(base)) {
+    return base
   }
-  if (src.startsWith('/')) {
-    return !src.startsWith('//')
+  for (let cut = base.lastIndexOf('#'); cut > 0; cut = base.lastIndexOf('#', cut - 1)) {
+    const candidate = base.slice(0, cut)
+    if (isLocalNativeChatVisualImagePath(candidate)) {
+      return candidate
+    }
   }
-  return RELATIVE_PATH.test(src)
+  return base
+}
+
+export function isNativeChatVisualImageSrc(src: string): boolean {
+  if (!src || src.length > SRC_MAX_LENGTH) {
+    return false
+  }
+  return (
+    isLocalNativeChatVisualImagePath(src) ||
+    isLocalNativeChatVisualImagePath(stripNativeChatVisualImageQuery(src))
+  )
 }
 
 /** `start`/`end` bound the path itself, inside any quotes or `url()`. */
@@ -68,24 +92,46 @@ function collect(
 
 const cssUrl = (match: RegExpMatchArray): string | undefined => match[1] ?? match[2] ?? match[3]
 
+/** Collect local image URLs from an HTML `srcset` attribute, preserving each candidate's exact span. */
+function collectSrcset(refs: NativeChatVisualImageRef[], value: string, offset: number): void {
+  const token = /[^\s,]\S*/g
+  for (let match = token.exec(value); match && refs.length < MAX_REFS; match = token.exec(value)) {
+    const raw = match[0]
+    const candidate = raw.replace(/,+$/, '')
+    if (isNativeChatVisualImageSrc(candidate)) {
+      const start = offset + match.index
+      refs.push({ start, end: start + candidate.length, src: candidate })
+    }
+    if (candidate.length === raw.length) {
+      const comma = value.indexOf(',', token.lastIndex)
+      token.lastIndex = comma === -1 ? value.length : comma + 1
+    }
+  }
+}
+
 function collectAttributes(refs: NativeChatVisualImageRef[], tag: string, offset: number): void {
   const tagName = TAG_NAME.exec(tag)?.[1].toLowerCase()
   for (const match of tag.matchAll(ATTRIBUTE)) {
+    if (refs.length >= MAX_REFS) {
+      return
+    }
     const name = match[1].toLowerCase()
     const value = match[2] ?? match[3] ?? match[4]
     const valueStart = offset + match.index + match[0].lastIndexOf(value)
     if (name === 'style') {
       collect(refs, withoutCssComments(value), valueStart, CSS_URL, cssUrl)
+    } else if (name === 'srcset') {
+      collectSrcset(refs, value, valueStart)
     } else if (
       IMAGE_ATTRIBUTES.has(name) &&
-      !(
-        (name === 'href' || name === 'xlink:href') &&
-        tagName &&
-        NON_IMAGE_HREF_TAGS.has(tagName)
-      ) &&
-      isNativeChatVisualImageSrc(value)
+      !((name === 'href' || name === 'xlink:href') && tagName && NON_IMAGE_HREF_TAGS.has(tagName))
     ) {
-      refs.push({ start: valueStart, end: valueStart + value.length, src: value })
+      const trimmed = value.trim()
+      if (isNativeChatVisualImageSrc(trimmed)) {
+        const leading = value.length - value.trimStart().length
+        const start = valueStart + leading
+        refs.push({ start, end: start + trimmed.length, src: trimmed })
+      }
     }
   }
 }
@@ -196,8 +242,9 @@ function escapeXml(text: string): string {
 }
 
 function displayName(src: string): string {
+  const bare = IMAGE_PATH.test(src) ? src : stripNativeChatVisualImageQuery(src) || src
   // By code point, so an emoji is never split.
-  const name = Array.from(src.split(/[\\/]/).pop() ?? src)
+  const name = Array.from(bare.split(/[\\/]/).pop() ?? bare)
   return name.length > 40
     ? `${name.slice(0, 18).join('')}…${name.slice(-18).join('')}`
     : name.join('')

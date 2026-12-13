@@ -39,12 +39,12 @@ export function InlineUsageBars({
   const display = normalizeUsagePercentageDisplay(
     useAppStore((state) => state.usagePercentageDisplay)
   )
-  // Why: tick every reset countdown live via one boundary-scheduled clock, not just the usage poll (#5399).
+  // Why: tick every displayed reset countdown live via one boundary-scheduled clock (#5399).
   const now = useResetCountdownClock([
     limits.session?.resetsAt,
     limits.weekly?.resetsAt,
     limits.fableWeekly?.resetsAt,
-    limits.monthly?.resetsAt
+    !limits.session && !limits.weekly ? limits.monthly?.resetsAt : null
   ])
   const usageWindows = [
     limits.session
@@ -159,7 +159,8 @@ export function InlineUsageSignInAction({
   disabled,
   accountLabel,
   onSignIn,
-  showBusyLabel = false
+  showBusyLabel = false,
+  filled = false
 }: {
   isSigningIn: boolean
   disabled: boolean
@@ -167,6 +168,8 @@ export function InlineUsageSignInAction({
   onSignIn: () => void
   /** Say "Signing in…" while busy instead of keeping the "Sign in" label beside the spinner. */
   showBusyLabel?: boolean
+  /** A soft filled button instead of the accent link, for the account card. */
+  filled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -181,7 +184,7 @@ export function InlineUsageSignInAction({
     >
       <Button
         type="button"
-        variant="theme-accent-link"
+        variant={filled ? 'soft-fill' : 'theme-accent-link'}
         size="xs"
         disabled={disabled}
         aria-label={`${t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}: ${accountLabel}`}

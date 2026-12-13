@@ -67,8 +67,10 @@ describe('worker_done from a worker on a paired server', () => {
       type: 'worker_done',
       payload: JSON.stringify({ ...payload, outcome: 'succeeded' }),
       runId: peerRunId,
+      workerSettings: { runtime: { source: 'admitted', effort: 'medium' } },
       senderDispatchId: dispatchId
     })
+    expect(sent.payload).toContain('workerSettings')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly these columns.
     const items = server.db
       .prepare(
@@ -103,6 +105,7 @@ describe('worker_done from a worker on a paired server', () => {
       peerRunId
     })
     const { result, message } = deliverWorkerDone(dispatchId, { taskId: TASK, dispatchId })
+    expect(message.payload).not.toContain('workerSettings')
     expect(result).toEqual({ action: 'ignored' })
     expect(message).toMatchObject({ type: 'worker_done', subject: 'done', body: 'report' })
   })

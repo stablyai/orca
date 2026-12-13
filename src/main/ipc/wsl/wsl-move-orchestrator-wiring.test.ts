@@ -166,6 +166,7 @@ describe('registerWslMoveOrchestrator', () => {
   ])('auto-starts a move on a connect wake only with the policy on (%s)', async (on, starts) => {
     const policy = await import('../../wsl/host-lifecycle/wsl-move-auto-move-policy')
     policy.noteWslMoveAutoMoveAtLaunch(on)
+    policy.noteWslMoveAutoMoveLive(on)
     const { register, installService } = await load()
     register()
     installService()

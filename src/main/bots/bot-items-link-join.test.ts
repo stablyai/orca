@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import { botItemActivity, botItemWorkerStopReason } from '../../shared/bots/bot-item-activity'
@@ -11,7 +13,10 @@ let db: OrchestrationDb
 beforeEach(() => {
   db = new OrchestrationDb(':memory:')
 })
-afterEach(() => db.close())
+afterEach(() => {
+  vi.restoreAllMocks()
+  db.close()
+})
 
 function failedWorker(
   error: string,
@@ -147,6 +152,25 @@ describe('item worker links', () => {
     db.updateTaskStatus(taskId, 'failed', report(`a${'y'.repeat(100)}a`))
     expect((await itemLink(id, join)).report?.body).toBe(`a${'y'.repeat(100)}a`)
   })
+
+  it('leaves linked workers unknown when off-thread report and reason reads fail', async () => {
+    const id = failedWorker('Agent process exited with code 1')
+    const join = newJoin()
+    const reader = orchestrationReader()
+    const originalRead = reader.read.bind(reader)
+    vi.spyOn(reader, 'read').mockImplementation(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: generic signature of reader.read cannot narrow inside mockImplementation.
+      ((dbArg, readName, args, signal) => {
+        if (readName === 'linkedWorkerReportsAndReasons') {
+          return Promise.reject(new Error('reader busy'))
+        }
+        return originalRead(dbArg, readName, args, signal)
+      }) as typeof reader.read
+    )
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const reads = await join.readLinkedWorkers([id])
+    expect(reads.size).toBe(0)
+  })
 })
 
 describe('an automation link', () => {
@@ -175,5 +199,100 @@ describe('an automation link', () => {
       on: [{ source: 'github', event: 'ci_finished', subject: 'o/r#5' }]
     })
     expect(view('gone')).toEqual({ kind: 'automation', ref: 'gone', name: null, active: false })
+  })
+
+  it('derives wakesAt from actual wake deadlines while ignoring expiry without a run and schedule sentinels', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an automation link reads no worker state.
+    const runtime = {} as unknown as BotWorkRuntime
+    const deadline = 1_765_000_000_000
+    const nextRun = 1_765_100_000_000
+    const join = new BotItemLinkJoin(
+      runtime,
+      () => ({ pr: {}, issue: {} }),
+      () => [
+        {
+          id: 'reminder',
+          name: 'Check usage',
+          enabled: true,
+          once: { by: deadline },
+          ...EVENT_ONLY_SCHEDULE,
+          nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
+        },
+        {
+          id: 'event-with-by',
+          name: 'Run 47983019896',
+          enabled: true,
+          on: [{ id: 't1', source: 'github', event: 'workflow_finished', in: ['o/r'] }],
+          once: { by: deadline },
+          ...EVENT_ONLY_SCHEDULE,
+          nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
+        },
+        {
+          id: 'event-no-by',
+          name: 'Wait on Slack',
+          enabled: true,
+          on: [{ id: 't2', source: 'slack', event: 'message' }],
+          once: {},
+          bot: { botId: 'bot', runsIn: 'new', resultsTo: 'chat' },
+          createdAt: 1_764_000_000_000,
+          ...EVENT_ONLY_SCHEDULE,
+          nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
+        },
+        {
+          id: 'expires-unrun',
+          name: 'Wait on Slack without a bot',
+          enabled: true,
+          on: [{ id: 't4', source: 'slack', event: 'message' }],
+          once: {},
+          createdAt: 1_764_000_000_000,
+          ...EVENT_ONLY_SCHEDULE,
+          nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
+        },
+        {
+          id: 'scheduled',
+          name: 'Daily check',
+          enabled: true,
+          dtstart: 1_760_000_000_000,
+          nextRunAt: nextRun
+        },
+        {
+          id: 'scheduled-never',
+          name: 'No next run',
+          enabled: true,
+          dtstart: 1_760_000_000_000,
+          nextRunAt: 0
+        },
+        {
+          id: 'event-only-recurring',
+          name: 'PR watcher',
+          enabled: true,
+          on: [{ id: 't3', source: 'github', event: 'pr_merged' }],
+          ...EVENT_ONLY_SCHEDULE,
+          nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
+        },
+        {
+          id: 'disabled',
+          name: 'Paused reminder',
+          enabled: false,
+          once: { by: deadline }
+        }
+      ]
+    )
+    const view = (ref: string) =>
+      join.linkView({ itemUid: 'item', kind: 'automation', ref, addedEvent: 1 }, undefined)
+
+    expect(view('reminder')).toMatchObject({ active: true, wakesAt: deadline })
+    expect(view('event-with-by')).toMatchObject({ active: true, wakesAt: deadline })
+    expect(view('event-no-by')).toMatchObject({ active: true, wakesAt: 1_764_604_800_000 })
+    expect(view('expires-unrun')).not.toHaveProperty('wakesAt')
+    expect(view('scheduled')).toMatchObject({ active: true, wakesAt: nextRun })
+    expect(view('scheduled-never')).not.toHaveProperty('wakesAt')
+    expect(view('event-only-recurring')).not.toHaveProperty('wakesAt')
+    expect(view('disabled')).toEqual({
+      kind: 'automation',
+      ref: 'disabled',
+      name: 'Paused reminder',
+      active: false
+    })
   })
 })

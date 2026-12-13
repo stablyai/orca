@@ -75,14 +75,56 @@ it('tracks MCP server name sets and triggers mcp-servers-changed when servers ar
   const srv = (name: string) => ({ name, command: 'node', args: [], env: [] })
   const response = { models: { currentModelId: 'gemini-4-carbon', availableModels: [] } }
 
-  // Pre-fix cursor without `mcp` triggers replacement even when current MCP servers are empty
-  // (removing every host MCP server must not leave persisted DB servers eligible to respawn).
-  // Untracked cursorless sessions only replace when bot-scoped or launching with MCP servers.
+  // Pre-fix cursor without `mcp` fails closed unless the non-bot host config is absent.
+  // Truly cursorless adopted sessions only replace when bot-scoped; invalid/future cursors fail closed.
   const preFixCursor = '{"v":1,"auth":"agy-login","model":"gemini-4-carbon"}'
   expect(AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(preFixCursor, {})).toBe(
     'mcp-servers-changed'
   )
+  expect(
+    AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(preFixCursor, {
+      hostMcpConfigAbsent: true
+    })
+  ).toBeUndefined()
+  expect(
+    AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(preFixCursor, {
+      hostMcpConfigAbsent: true,
+      botScopedMcp: true
+    })
+  ).toBe('mcp-servers-changed')
+  expect(
+    AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(preFixCursor, {
+      hostMcpConfigAbsent: true,
+      mcpServers: [srv('correspondence_11111111')]
+    })
+  ).toBe('mcp-servers-changed')
   expect(AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(undefined, {})).toBeUndefined()
+  // Adopted external history sessions have no Orca servers attached yet; adding current ones is additive.
+  expect(
+    AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(undefined, {
+      adopted: true,
+      mcpServers: [srv('correspondence_11111111')]
+    })
+  ).toBeUndefined()
+  // Non-adopted cursorless sessions still fail closed when MCP servers are present.
+  expect(
+    AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(undefined, {
+      mcpServers: [srv('correspondence_11111111')]
+    })
+  ).toBe('mcp-servers-changed')
+  // Present but malformed, oversized, or newer-schema cursors must never bypass rotation.
+  for (const invalid of [
+    '{',
+    '{"v":2,"auth":"agy-login"}',
+    `${' '.repeat(4096)}{"v":1,"auth":"agy-login"}`
+  ]) {
+    expect(
+      AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(invalid, {
+        hostMcpConfigAbsent: true,
+        adopted: true
+      })
+    ).toBe('backend-changed')
+  }
   expect(
     AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(preFixCursor, { botScopedMcp: true })
   ).toBe('mcp-servers-changed')

@@ -248,13 +248,16 @@ export function driveSyntheticTitleFromHookStatus(event: {
     return
   }
   // Profiles that leave working titles to the agent never reach the drive below on working.
-  if (!isNeedsInputState(event.payload.state)) {
+  const needsInput = isNeedsInputState(event.payload.state)
+  if (!needsInput) {
     needsInputBellByPaneKey.delete(event.paneKey)
   }
   if (shouldDriveSyntheticAgentTitleFromHook(event.payload.agentType, event.payload.state)) {
     const { toolName, toolInput, interactivePrompt } = event.payload
     driveSyntheticTitleFromHook(event.paneKey, event.payload.state, profile, {
-      promptKey: JSON.stringify([toolName ?? null, interactivePrompt ?? toolInput ?? null]),
+      promptKey: needsInput
+        ? JSON.stringify([toolName ?? null, interactivePrompt ?? toolInput ?? null])
+        : '',
       asyncQuestion: toolName === CODEX_ASYNC_QUESTION_TOOL,
       suppressBell: isTransientAuthBlockStatus({
         state: event.payload.state,

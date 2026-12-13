@@ -1,5 +1,8 @@
 import type { BrowserError } from '../../browser-error'
 
+// Exceed agent-browser's internal navigation (30s) and default wait (25s) timeouts.
+export const AGENT_BROWSER_EXEC_TIMEOUT_MS = 90_000
+
 export type AgentBrowserExecOptions = {
   envOverrides?: NodeJS.ProcessEnv
   timeoutMs?: number

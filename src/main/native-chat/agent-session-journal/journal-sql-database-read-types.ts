@@ -10,12 +10,16 @@ import type { CommandReceiptScope } from './writing/command-receipt-schema'
 import type { JournalLegacyCompare } from './database/journal-legacy-compare'
 import type { JournalLegacyAbsorbedSource } from './database/journal-legacy-source-receipt'
 import type { DeletedChat } from '../chat-deletion/deleted-chats'
-import type { JournalConnectorReplyRow } from '../../../shared/agent-session/journal/journal-connector-reply'
+import type {
+  JournalConnectorReplyKey,
+  JournalConnectorReplyRow
+} from '../../../shared/agent-session/journal/journal-connector-reply'
 import type { JournalStoredOutputPreparedRow } from './journal-stored-output-oversized'
 
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
   backgroundSessions: StoredAgentSessionBackground | null
+  deletedChats?: DeletedChat[]
 }
 
 /** A pending chat; epoch is null once its head is gone, generation settles exactly this entry. */
@@ -31,6 +35,7 @@ export type JournalSqlDatabaseRead =
   | { kind: 'chat-exists'; sessionId: string }
   | { kind: 'chat-copy-state'; sessionId: string }
   | { kind: 'message-chats'; messageId: string }
+  | { kind: 'chat-bytes'; sessionIds: readonly string[] }
   | { kind: 'retired-heads'; after: string | null; through: string | null }
   | { kind: 'attachment-claims'; after: number }
   | { kind: 'attachment-sessions'; uploadId: string }
@@ -39,7 +44,12 @@ export type JournalSqlDatabaseRead =
   | { kind: 'legacy-absorbed' }
   | { kind: 'forgotten-chats'; after: string | null }
   | { kind: 'deleted-chats' }
-  | { kind: 'connector-replies'; sessionId?: string }
+  | {
+      kind: 'connector-replies'
+      sessionId?: string
+      keys?: readonly JournalConnectorReplyKey[]
+      unfilledOnly?: true
+    }
   | { kind: 'connector-replies-owed'; account: string; after: string | null; limit: number }
   | {
       kind: 'connector-reply-unsent'
@@ -60,6 +70,7 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'chat-exists'; exists: boolean }
   | { kind: 'chat-copy-state'; state: 'copied' | 'absent' | 'pending' }
   | { kind: 'message-chats'; sessionIds: string[] }
+  | { kind: 'chat-bytes'; bytes: [string, number][] }
   | { kind: 'legacy-compares'; compares: JournalLegacyCompare[] }
   | ({ kind: 'legacy-absorbed' } & JournalLegacyAbsorbedSource)
   | { kind: 'retired-heads'; heads: JournalRetiredHead[]; through: string | null }

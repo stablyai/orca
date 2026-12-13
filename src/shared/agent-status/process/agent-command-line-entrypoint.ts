@@ -17,7 +17,7 @@ const STATIC_INTERPRETER_PROCESS_NAMES = new Set([
 
 export const PYTHON_PROCESS_RE = /^python(?:\d+(?:\.\d+)*)?$/
 
-export function isInterpreterProcessName(normalized: string): boolean {
+function isInterpreterProcessName(normalized: string): boolean {
   return STATIC_INTERPRETER_PROCESS_NAMES.has(normalized) || PYTHON_PROCESS_RE.test(normalized)
 }
 
@@ -225,15 +225,6 @@ export function scanInterpreterArgv(
     mayBeOptionValue = false
   }
   return null
-}
-
-/** The script or Python module an interpreter runs; null for inline source. */
-export function findInterpreterEntrypoint(
-  tokens: readonly string[],
-  firstNormalized: string
-): InterpreterEntrypoint | null {
-  const argv = scanInterpreterArgv(tokens, firstNormalized)
-  return argv && 'token' in argv ? argv : null
 }
 
 export function comparablePath(token: string): string {

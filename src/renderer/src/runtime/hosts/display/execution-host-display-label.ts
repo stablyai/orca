@@ -1,4 +1,5 @@
 import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   isUnresolvedOwnerHostId,
   parseExecutionHostId,
@@ -15,13 +16,19 @@ import type { AppState } from '@/store/types'
 import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-host-status-entry'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
+import type { SharedBotHostView } from '../../../../../shared/bots/shared-bot-hosts'
 
 /** Prefer the user rename, then published machine/SSH label, then raw host ID. */
 export function selectExecutionHostDisplayLabel(
   state: AppState,
   hostId: ExecutionHostId,
   // SSH labels are published per runtime environment when the target is reached through one.
-  options: { sshEnvironmentId?: string | null; t?: Translate } = {}
+  options: {
+    sshEnvironmentId?: string | null
+    t?: Translate
+    /** A caller that already follows the share catalog can pass its match, including null. */
+    sharedHost?: SharedBotHostView | null
+  } = {}
 ): string {
   const override = getHostSettingOverride(state.settings, hostId, 'displayLabel')
   if (override) {
@@ -48,7 +55,24 @@ export function selectExecutionHostDisplayLabel(
         machine
       })
     }
-    const shared = sharedBotHostFor({ kind: 'environment', environmentId: parsed.environmentId })
+    const relayedTarget = parseRelayedWslHostEnvironmentId(parsed.environmentId)
+    if (relayedTarget) {
+      const machine = runtimeEnvironmentById(
+        state.runtimeEnvironments,
+        relayedTarget.pairedEnvironmentId
+      )?.name.trim()
+      const distro = relayedTarget.hostEnvironmentId.replace(/^wsl:/, '')
+      if (distro && machine) {
+        return (options.t ?? translate)('hosts.relayedWsl.label', '{{distro}} on {{machine}}', {
+          distro,
+          machine
+        })
+      }
+    }
+    const shared =
+      options.sharedHost === undefined
+        ? sharedBotHostFor({ kind: 'environment', environmentId: parsed.environmentId })
+        : options.sharedHost
     if (shared) {
       return (options.t ?? translate)('bots.share.ownersComputer', '{{name}}’s computer', {
         name: shared.ownerName

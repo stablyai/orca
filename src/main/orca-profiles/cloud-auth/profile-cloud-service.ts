@@ -239,7 +239,7 @@ export async function createCloudLinkedOrcaProfile(
     const created = operation.value
     const list = createCloudLinkedOrcaProfileRecord(
       created.cloud,
-      { name: args.name },
+      { name: args.name, capabilities: created.capabilities },
       userDataPath
     )
     signInCloudSession(list.profile.id, userDataPath, created)
