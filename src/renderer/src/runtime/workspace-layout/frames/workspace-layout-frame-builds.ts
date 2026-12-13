@@ -203,7 +203,13 @@ export function layoutFrameFlushPatch(
       const current = patchHasKeys ? { ...state, ...patch } : state
       const isHeld = (key: string, tabId: string): boolean =>
         holds.keepsTerminalLayout(tabId) || holds.held.isTabHeld(key, tabId)
-      const boundPatch = frameRowLiveBindingsPatch(current, cache, keys, isHeld)
+      const boundPatch = frameRowLiveBindingsPatch(
+        current,
+        cache,
+        keys,
+        isHeld,
+        state.terminalLayoutsByTabId
+      )
       if (hasPatchKeys(boundPatch)) {
         patch = patchHasKeys ? { ...patch, ...boundPatch } : boundPatch
       }
