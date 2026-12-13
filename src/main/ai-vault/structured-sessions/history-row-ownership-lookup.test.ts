@@ -96,3 +96,16 @@ describe('parseResumeInvocations for Claude and CodeBuddy --fork-session and --s
     ])
   })
 })
+
+describe('parseResumeInvocations CLI command aliases', () => {
+  it.each([
+    ['dsh-tui --backend=dsh --resume sess-1', 'dsh', 'sess-1'],
+    ['dsh-tui.exe --backend=dsh --resume sess-1', 'dsh', 'sess-1'],
+    ['dst --resume sess-1', 'dsh', 'sess-1'],
+    ['kimi-code --session sess-1', 'kimi', 'sess-1'],
+    ['cbc --resume sess-1', 'codebuddy', 'sess-1'],
+    ['qodercn --resume sess-1', 'qoder-cn', 'sess-1']
+  ] as const)('matches %s to provider %s', (command, provider, target) => {
+    expect(targets(command)).toEqual([{ provider, target }])
+  })
+})
