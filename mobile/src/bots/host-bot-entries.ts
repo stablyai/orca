@@ -31,6 +31,7 @@ import { botLineLive } from '../../../src/shared/bots/bot-sidebar-chat-groups'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
 import { hostBotsKey } from './host-bots-read'
+import { mobileBotPlaceKey, mobileBotRowKey } from './mobile-bot-favorite-rows'
 import { hostBotTreeKey } from './bot-chat-tree-reads'
 
 import {
@@ -55,6 +56,11 @@ export function drawHostBotEntries(
 ): { drawn: DrawnBotEntry[]; listed: Set<string>; total: number } {
   const shown = inputs.drawRow
   const { hostId } = listing
+  const placeKey = mobileBotPlaceKey(
+    hostBotsKey(inputs.pairedHostId, hostId),
+    hostId,
+    listing.installationId
+  )
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, inputs.repoHostIdByRepoId)
   const identity = (row: Worktree) => composeWorktreeHostIdentity(hostOf(row), row.worktreeId)
   const folderHomes = hostRows.flatMap((row) => {
@@ -84,6 +90,14 @@ export function drawHostBotEntries(
     Math.max(0, ...rows.map((row) => row.lastActivityAt ?? 0).filter(Number.isFinite))
   for (const entry of entries) {
     const { home } = entry
+    const drawHome = (): WorkspaceListItem => {
+      const item = shown(home.row)
+      const botFavorite = {
+        pairedHostId: inputs.pairedHostId,
+        key: mobileBotRowKey(placeKey, entry.kind, entry.id)
+      }
+      return { row: item.row, view: { ...item.view, botFavorite } }
+    }
     listed.add(identity(home.row))
     if (entry.kind === 'group') {
       const { group, hostId: groupHostId } = entry.group
@@ -94,7 +108,7 @@ export function drawHostBotEntries(
             hostId: groupHostId,
             hostLabel: listing.hostLabel,
             offline,
-            drawnHome: shown(home.row),
+            drawnHome: drawHome(),
             sectionListKey: `bot-group:${identity(home.row)}`,
             bots: botsById,
             agentByPaneKey,
@@ -145,7 +159,7 @@ export function drawHostBotEntries(
     // The row's own dot and words are its own turn; its workspaces' work shows on the fold, as on the desktop.
     // A down host's last read is not live: no dot, no fold status.
     const dot: BotRowStatus = offline ? 'inactive' : foldBotStatus(own, bot.paused)
-    const drawnHome = shown(home.row)
+    const drawnHome = drawHome()
     const place = (line: WorkspaceListItem) =>
       placeWorkerLine(line, hostOf(line.row), hostId, hosts)
     // Searching lists matching workspaces flat; a folded or down host's bot lists nothing.

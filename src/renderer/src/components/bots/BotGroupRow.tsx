@@ -6,6 +6,7 @@ import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-m
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useAppStore } from '@/store'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import type { AppState } from '@/store/types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotGroup } from '@/lib/bot-group-catalog'
@@ -64,6 +65,7 @@ export function BotGroupRow({
   }
   return (
     <BotSidebarRow
+      entryKey={botSidebarEntryKey(group)}
       avatar={
         <BotGroupFaces
           faces={botGroupFaces(members, (bot) => bot.id)}

@@ -7218,6 +7218,15 @@
     }
   },
   "bots": {
+    "favorites": {
+      "title": "Favoris",
+      "mark": "Favori",
+      "add": "Ajouter {{name}} aux favoris",
+      "remove": "Retirer {{name}} des favoris",
+      "only": "Afficher uniquement les favoris",
+      "all": "Afficher tous les bots",
+      "attention": "À traiter · {{total}} masqués"
+    },
     "link": {
       "updateOrca": "Mettre Orca à jour",
       "openRequestFailed": "Impossible d’ouvrir la demande",

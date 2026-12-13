@@ -30364,6 +30364,15 @@
     }
   },
   "bots": {
+    "favorites": {
+      "mark": "Favorite",
+      "add": "Add to favorites",
+      "remove": "Remove from favorites",
+      "only": "Show favorites only",
+      "all": "Show all bots",
+      "hint": "Right-click a bot or group to add it to favorites.",
+      "attention": "Needs you · {{total}} hidden"
+    },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}’s computer is offline",
       "unshared": "This agent is no longer shared."

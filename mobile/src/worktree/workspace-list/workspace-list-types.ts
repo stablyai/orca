@@ -1,3 +1,4 @@
+import type { MobileBotFavorite } from '../../bots/mobile-bot-favorites'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { RuntimeWorktreePsSummary } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { ProjectSectionRepo } from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
@@ -61,6 +62,7 @@ export type WorktreeRowView = WorktreeHostContextView & {
   isLastLineageChild?: boolean
   /** Set on a bot's home folder row, which the Bots section draws as the bot. */
   botFacts?: MobileBotRowFacts
+  botFavorite?: MobileBotFavorite
   /** Set on a group's hidden home row, which the Bots section draws as the room. */
   botGroupFacts?: MobileBotGroupRowFacts
   botWorkspace?: true
@@ -125,6 +127,7 @@ export type Section = {
   newBotHostId?: ExecutionHostId
   /** This computer's bots, unfiltered by search: New group needs two of them. */
   botCount?: number
+  botFavorites?: { only: boolean; hiddenAttention: number }
   /** Quiet lines after a Bots list's last row, e.g. a computer too old to list its bots. */
   endLines?: BotsListEndLine[]
   /** Each listed bot's state, which the folded header sums up. */

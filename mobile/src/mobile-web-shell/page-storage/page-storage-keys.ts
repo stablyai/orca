@@ -17,6 +17,11 @@
  * (rulings-ota-c7.md ruling 7).
  */
 const CLOSED_BOT_GROUP_THREADS_PREFIX = 'orca:closedBotGroupThreads:'
+const BOT_FAVORITES_PREFIX = 'orca:botFavorites:'
+
+export function botFavoritesStorageKey(hostId: string): string {
+  return BOT_FAVORITES_PREFIX + encodeURIComponent(hostId)
+}
 
 export const TERMINAL_SHORTCUT_STORAGE_KEYS = [
   'orca:terminal-accessory-layout',
@@ -94,14 +99,16 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:terminalPredictiveEchoMode',
   'orca:terminalPredictiveEchoStyle',
   'orca:browserViewModes',
+  BOT_FAVORITES_PREFIX,
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 
 /** Whether a page that declared `storageKeys` (null: declared nothing) reads this key in `init`. */
 export function pageReadsStorageKey(key: string, declared: readonly string[] | null): boolean {
-  const negotiationKey = key.startsWith(CLOSED_BOT_GROUP_THREADS_PREFIX)
-    ? CLOSED_BOT_GROUP_THREADS_PREFIX
-    : key
+  const negotiationKey =
+    [CLOSED_BOT_GROUP_THREADS_PREFIX, BOT_FAVORITES_PREFIX].find((prefix) =>
+      key.startsWith(prefix)
+    ) ?? key
   return (
     !NEGOTIATED_PAGE_STORAGE_KEYS.some((negotiated) => negotiated === negotiationKey) ||
     (declared?.includes(negotiationKey) ?? false)
@@ -123,6 +130,7 @@ export function pageStorageForReader(
 
 export const PAGE_STORAGE_KEY_PREFIXES = [
   'orca:pins:',
+  BOT_FAVORITES_PREFIX,
   'orca:nativeChatTabs:',
   'orca:terminalLiveInputDisabled:',
   'orca:terminalDrafts:',
@@ -216,7 +224,12 @@ export function pageStorageKeysForRoute(hostId: string, routePathname: string): 
       ? []
       : [closedBotGroupThreadsStorageKey(hostId, group.id)])
   ]
-  return [...PAGE_STORAGE_EXACT_KEYS, `orca:pins:${hostId}`, ...scoped].filter(isPageStorageKey)
+  return [
+    ...PAGE_STORAGE_EXACT_KEYS,
+    `orca:pins:${hostId}`,
+    botFavoritesStorageKey(hostId),
+    ...scoped
+  ].filter(isPageStorageKey)
 }
 
 // Narrow key shapes to this host/workspace; host-area pages additionally reach this host’s other workspaces.

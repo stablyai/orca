@@ -12,18 +12,25 @@ export type HostBotsCap = {
   hidden: number
 }
 
+export function hostBotNeedsAttention(entry: DrawnBotEntry, now: number): boolean {
+  return (
+    entry.activity.signal === 'attention' ||
+    (entry.preview !== undefined &&
+      mobileBotRowNeedsYou(entry.preview.needs.line, entry.preview.needs.agents, now) > 0)
+  )
+}
+
 /** The first bots, plus any that need you, are working or hold the open row, then "Show {n} more"; null when all fit. */
 export function capHostBotEntries(
   entries: readonly { entry: DrawnBotEntry; items: WorkspaceListItem[] }[],
-  now: number
+  now: number,
+  pinnedCount = 0
 ): HostBotsCap | null {
   const { visible: kept, hiddenCount: hidden } = visibleWithOverflow(
     entries,
-    HOST_BOTS_SHOWN,
+    Math.max(HOST_BOTS_SHOWN, pinnedCount),
     ({ entry, items }) =>
-      entry.activity.signal === 'attention' ||
-      (entry.preview !== undefined &&
-        mobileBotRowNeedsYou(entry.preview.needs.line, entry.preview.needs.agents, now) > 0) ||
+      hostBotNeedsAttention(entry, now) ||
       entry.live ||
       items.some((item) => item.row.isActive === true)
   )

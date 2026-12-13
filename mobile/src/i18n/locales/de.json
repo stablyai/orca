@@ -7048,6 +7048,15 @@
     }
   },
   "bots": {
+    "favorites": {
+      "title": "Favoriten",
+      "mark": "Favorit",
+      "add": "{{name}} zu Favoriten hinzufügen",
+      "remove": "{{name}} aus Favoriten entfernen",
+      "only": "Nur Favoriten anzeigen",
+      "all": "Alle Bots anzeigen",
+      "attention": "Brauchen dich · {{total}} verborgen"
+    },
     "link": {
       "updateOrca": "Orca aktualisieren",
       "openRequestFailed": "Anfrage konnte nicht geöffnet werden",

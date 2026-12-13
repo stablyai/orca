@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   arrangeBotSidebarEntries,
   DEFAULT_BOT_SIDEBAR_VIEW,
+  normalizeDesktopBotSidebarView,
   normalizeBotSidebarView,
   type BotSidebarEntryActivity
 } from './bot-sidebar-view'
@@ -68,6 +69,18 @@ describe('Bots host filter', () => {
 })
 
 describe('Bot options saved and relayed values', () => {
+  it('round-trips favorites by host without relaying desktop keys to a phone', () => {
+    const saved = BotSidebarViewParam.parse({
+      ...DEFAULT_BOT_SIDEBAR_VIEW,
+      favoriteKeys: ['local/review', 'runtime:g16/review'],
+      favoritesOnly: true
+    })
+    const desktop = normalizeDesktopBotSidebarView(saved)
+    expect(desktop.favoriteKeys).toEqual(['local/review', 'runtime:g16/review'])
+    expect(desktop.favoritesOnly).toBe(true)
+    expect(normalizeBotSidebarView(desktop)).toEqual(DEFAULT_BOT_SIDEBAR_VIEW)
+  })
+
   it('reads a value saved before Hide sleeping bots, and junk, as defaults', () => {
     const old = { sortBy: 'recent', hidePausedBots: true, hideSleepingWorkers: false }
     expect(normalizeBotSidebarView(old)).toEqual({

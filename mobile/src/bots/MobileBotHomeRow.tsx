@@ -34,6 +34,8 @@ import {
 } from './MobileBotRowBadges'
 import type { MobileBotGroupRowFacts } from './host-bot-row-facts'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { useBotRowActions } from './MobileBotFavoriteControls'
+import type { MobileBotFavorite } from './mobile-bot-favorites'
 
 /** The bot's home opens through the same workspace control as every other row. */
 export function MobileBotHomeRow({
@@ -118,6 +120,7 @@ export function MobileBotHomeRow({
         />
       }
       title={item.displayName}
+      favorite={view.botFavorite}
       unread={item.unread}
       preview={preview}
       previewBold={down ? undefined : bot.searchPurpose?.ranges}
@@ -183,6 +186,7 @@ export function MobileBotHomeRow({
 /** A group in the Bots list: its members' faces, then the room's newest post. */
 export function MobileBotGroupRow({
   item,
+  favorite,
   facts,
   isReadOnly,
   divider = false,
@@ -191,6 +195,7 @@ export function MobileBotGroupRow({
 }: {
   item: Worktree
   facts: MobileBotGroupRowFacts
+  favorite?: MobileBotFavorite
   isReadOnly: boolean
   divider?: boolean
   onPress: () => void
@@ -213,6 +218,7 @@ export function MobileBotGroupRow({
         </>
       }
       title={item.displayName}
+      favorite={favorite}
       unread={item.unread}
       preview={down ? '' : line.text}
       accessibilityContext={[facts.host?.label, facts.host?.word].filter(Boolean).join(', ')}
@@ -246,6 +252,7 @@ export function MobileBotGroupRow({
 /** The Bots list's row, a bot's or a group's: picture, name, then its newest line and how long ago. */
 export function MobileBotRowView({
   avatar,
+  favorite,
   title,
   unread,
   preview,
@@ -265,6 +272,7 @@ export function MobileBotRowView({
   accessibilityAction
 }: {
   avatar: React.ReactNode
+  favorite?: MobileBotFavorite
   title: string
   unread: boolean
   preview: string
@@ -295,30 +303,18 @@ export function MobileBotRowView({
   const colors = useMobileColors()
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
+  const actions = useBotRowActions(title, favorite, accessibilityAction)
   return (
     <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={400}
       disabled={disabled}
-      accessibilityActions={
-        accessibilityAction ? [{ name: 'rowAction', label: accessibilityAction.label }] : undefined
-      }
-      onAccessibilityAction={
-        accessibilityAction
-          ? (event) => {
-              if (event.nativeEvent.actionName === 'rowAction') {
-                accessibilityAction.run()
-              }
-            }
-          : undefined
-      }
-      accessibilityState={
-        accessibilityAction ? { expanded: accessibilityAction.expanded } : undefined
-      }
+      {...actions.accessibility}
       accessibilityRole="button"
       accessibilityLabel={[
         title,
+        actions.selected ? t('bots.favorites.mark', 'Favorite') : '',
         accessibilityContext,
         preview,
         unread ? t('bots.chats.unread', 'Unread') : ''
@@ -356,6 +352,7 @@ export function MobileBotRowView({
                 </>
               ) : null}
               {titleTrailing}
+              {actions.star}
             </View>
             <View style={styles.activity}>
               {previewLeading}

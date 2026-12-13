@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { openBotGroup } from '@/lib/bot-group-catalog'
 import { useAppStore } from '@/store'
+import { hiddenByBotFavorites } from '../../../../shared/bots/bot-sidebar-view'
 import {
   BOTS_GROUP_KEY,
   getLineageGroupKey
@@ -92,7 +93,11 @@ export function useBotSidebarSearch({
       // Closing takes the field and results away; move focus to the row only if it would go with them.
       const moveFocus = focusIsNowhere() || !!regionRef.current?.contains(document.activeElement)
       flushSync(() => {
-        const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
+        const { collapsedGroups, toggleCollapsedGroup, botSidebarView, setBotSidebarView } =
+          useAppStore.getState()
+        if (hiddenByBotFavorites(botSidebarView, entryId)) {
+          setBotSidebarView({ favoritesOnly: false })
+        }
         if (collapsedGroups.has(BOTS_GROUP_KEY)) {
           toggleCollapsedGroup(BOTS_GROUP_KEY)
         }

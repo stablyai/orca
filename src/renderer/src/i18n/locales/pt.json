@@ -30897,6 +30897,15 @@
     "openDiff": "Abrir diff"
   },
   "bots": {
+    "favorites": {
+      "mark": "Favorito",
+      "add": "Adicionar aos favoritos",
+      "remove": "Remover dos favoritos",
+      "only": "Mostrar apenas favoritos",
+      "all": "Mostrar todos os bots",
+      "hint": "Clique com o botão direito em um bot ou grupo para adicioná-lo aos favoritos.",
+      "attention": "Precisam de atenção · {{total}} ocultos"
+    },
     "deepLink": {
       "missing": "Essa conversa não está aberta neste computador.",
       "unreachable": "Não foi possível acessar {{hosts}}. O bot pode estar lá; abra o link novamente quando ele voltar.",

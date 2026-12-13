@@ -26,7 +26,8 @@ import {
 } from './host-bot-entries'
 import { lazyHostBotLineage } from './host-bot-worker-lines'
 import type { Translate } from '../i18n/mobile-i18n'
-import { capHostBotEntries, type HostBotsCap } from './host-bots-cap'
+import { capHostBotEntries, hostBotNeedsAttention, type HostBotsCap } from './host-bots-cap'
+import { favoriteBotRows } from './mobile-bot-favorite-rows'
 
 export type { HostBotListing } from './host-bot-listing'
 export type { HostBotSectionInputs } from './host-bot-entries'
@@ -164,11 +165,20 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   // computer's, then each server's, in their saved orders. Show paused lifts its filter for a search.
   const saved = local?.kind === 'listed' ? local.view : DEFAULT_BOT_SIDEBAR_VIEW
   const view = searching && inputs.showPaused ? { ...saved, hidePausedBots: false } : saved
-  const arranged = arrangeBotSidebarEntries(
+  const ranked = arrangeBotSidebarEntries(
     drawn.map((entry) => ({ ...entry.entry, drawn: entry })),
     view,
     ({ drawn: entry }) => entry.activity
   ).map(({ drawn: entry }) => entry)
+  const now = Date.now()
+  const favoriteKey = (entry: DrawnBotEntry) => entry.items[0].view.botFavorite!.key
+  const {
+    rows: arranged,
+    pinned,
+    hiddenAttention
+  } = favoriteBotRows(ranked, inputs.favorites, searching, favoriteKey, (entry) =>
+    hostBotNeedsAttention(entry, now)
+  )
   // Matching paused bots the options hide are counted, as the desktop's search does.
   const pausedMatches =
     searching && view.hidePausedBots
@@ -190,7 +200,10 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
         ...endLines
       ]
   // Paused bots fold into one section after the rest; a search lists its matches in place.
-  const isPaused = ({ entry }: DrawnBotEntry) => entry.kind === 'bot' && entry.bot.paused
+  const isPaused = (row: DrawnBotEntry) =>
+    row.entry.kind === 'bot' &&
+    row.entry.bot.paused &&
+    !inputs.favorites?.keys.has(favoriteKey(row))
   const paused = searching ? [] : arranged.filter(isPaused)
   const active = paused.length > 0 ? arranged.filter((entry) => !isPaused(entry)) : arranged
   const sectionFolded = inputs.collapsedGroups.has(BOTS_GROUP_KEY)
@@ -204,13 +217,16 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
           ...(pausedOpen ? withBotDividers(paused).flatMap(({ items }) => items) : [])
         ]
   // A search shows every match.
-  const cap = searching ? null : capHostBotEntries(entryRows, Date.now())
+  const cap = searching ? null : capHostBotEntries(entryRows, now, pinned.length)
   const capped = cap ? { ...cap, data: [...cap.data, ...pausedItems] } : null
   return {
     sections: [
       botsSection(t, {
         // What the list shows: rows the options hide leave the count, as on the desktop; a search counts its matches.
         count: arranged.length,
+        ...(inputs.favorites?.keys.size && !searching
+          ? { botFavorites: { only: inputs.favorites.only, hiddenAttention } }
+          : {}),
         lines,
         ...(newBotHostId ? { newBotHostId } : {}),
         // Groups are this computer's: New group counts its bots alone, whatever the search hides.
@@ -263,6 +279,7 @@ function botsSection(
   t: Translate,
   parts: {
     count: number
+    botFavorites?: Section['botFavorites']
     lines: BotsListEndLine[]
     newBotHostId?: ExecutionHostId
     botCount?: number

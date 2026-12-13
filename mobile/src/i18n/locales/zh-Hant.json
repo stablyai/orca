@@ -7044,6 +7044,15 @@
     }
   },
   "bots": {
+    "favorites": {
+      "title": "已關注",
+      "mark": "已關注",
+      "add": "關注並置頂 {{name}}",
+      "remove": "取消關注 {{name}}",
+      "only": "只看已關注",
+      "all": "顯示所有 Bot",
+      "attention": "另有 {{total}} 項待處理"
+    },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的電腦已離線",
       "unshared": "此代理程式已不再分享。",

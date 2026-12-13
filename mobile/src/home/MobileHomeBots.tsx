@@ -3,6 +3,8 @@ import { View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { HomeBotRow } from './bots/home-bot-rows'
 import { MobileHomeBotRows } from './bots/MobileHomeBotRow'
+import { useMobileBotFavorites } from '../bots/mobile-bot-favorites'
+import { favoriteBotRows } from '../bots/mobile-bot-favorite-rows'
 import { homeListStylesSheet } from './home-list-styles'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -10,7 +12,7 @@ import { useThemedStyles } from '../theme/themed-styles'
 // As many as Active shows; the Bots tab has the rest.
 const BOT_ROWS_SHOWN = 3
 
-/** Feed's first section: the bots that need you, then the most recent; hidden when none can be listed. */
+/** Feed's first section keeps favorites first, then bots that need you and recent bots. */
 export const MobileHomeBots = memo(function MobileHomeBots(props: {
   rows: readonly HomeBotRow[]
   onOpen: (row: HomeBotRow, paneKey?: string) => void
@@ -18,7 +20,19 @@ export const MobileHomeBots = memo(function MobileHomeBots(props: {
 }) {
   const t = useMobileTranslation()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
-  const shown = useMemo(() => props.rows.slice(0, BOT_ROWS_SHOWN), [props.rows])
+  const hosts = useMemo(() => [...new Set(props.rows.map((row) => row.pairedHostId))], [props.rows])
+  const { keys } = useMobileBotFavorites(hosts)
+  const shown = useMemo(
+    () =>
+      favoriteBotRows(
+        props.rows,
+        { keys, only: false },
+        false,
+        (row) => row.key,
+        (row) => row.needsYou > 0
+      ).rows.slice(0, BOT_ROWS_SHOWN),
+    [props.rows, keys]
+  )
   // Only rows that would read the same name their computer; the Bots tab groups by computer.
   const named = useMemo(
     () =>

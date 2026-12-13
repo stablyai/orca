@@ -27,6 +27,12 @@ export type BotSidebarView = {
   hideSleepingWorkers: boolean
 }
 
+/** Favorites use this client's host-qualified row keys, never a paired phone's bot ids. */
+export type DesktopBotSidebarView = BotSidebarView & {
+  favoriteKeys?: string[]
+  favoritesOnly?: boolean
+}
+
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   sortBy: 'manual',
   hidePausedBots: false,
@@ -47,6 +53,51 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     hideSharedBots: saved.hideSharedBots === true,
     hideSleepingWorkers: saved.hideSleepingWorkers === true
   }
+}
+
+export function normalizeDesktopBotSidebarView(value: unknown): DesktopBotSidebarView {
+  const view = normalizeBotSidebarView(value)
+  const saved: Partial<Record<keyof DesktopBotSidebarView, unknown>> =
+    typeof value === 'object' && value !== null ? value : {}
+  if (!Array.isArray(saved.favoriteKeys)) {
+    return view
+  }
+  const favoriteKeys = [
+    ...new Set(
+      saved.favoriteKeys.filter(
+        (key): key is string => typeof key === 'string' && key.includes('/')
+      )
+    )
+  ]
+  return {
+    ...view,
+    favoriteKeys,
+    favoritesOnly: favoriteKeys.length > 0 && saved.favoritesOnly === true
+  }
+}
+
+const noFavorites: ReadonlySet<string> = new Set()
+const favoriteSets = new WeakMap<readonly string[], ReadonlySet<string>>()
+
+// Row selectors and reveal checks run for every listed bot on store changes.
+export function botSidebarFavorites(view: DesktopBotSidebarView): ReadonlySet<string> {
+  const keys = view.favoriteKeys
+  if (!keys?.length) {
+    return noFavorites
+  }
+  let favorites = favoriteSets.get(keys)
+  if (!favorites) {
+    favorites = new Set(keys)
+    favoriteSets.set(keys, favorites)
+  }
+  return favorites
+}
+
+export function hiddenByBotFavorites(
+  view: DesktopBotSidebarView | undefined,
+  key: string
+): boolean {
+  return view?.favoritesOnly === true && !botSidebarFavorites(view).has(key)
 }
 
 /** How many options differ from the default, for the button's badge. */

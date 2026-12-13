@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createBridgeInitFrame } from '../bridge/protocol/bridge-init-frame'
 import {
+  botFavoritesStorageKey,
   closedBotGroupThreadsStorageKey,
   isHostWorkspaceStorageKey,
   isPageStorageKey,
@@ -67,6 +68,14 @@ describe('the workspace a route names', () => {
 })
 
 describe('the allowlist narrowed to one session', () => {
+  it('exposes favorites only for the paired host and only to pages that understand them', () => {
+    const key = botFavoritesStorageKey('host-1')
+    expect(isPageStorageKeyForRoute(key, 'host-1', HOST_ROUTE)).toBe(true)
+    expect(isPageStorageKeyForRoute(key, 'host-2', '/h/host-2', true)).toBe(false)
+    expect(pageReadsStorageKey(key, null)).toBe(false)
+    expect(pageReadsStorageKey(key, ['orca:botFavorites:'])).toBe(true)
+  })
+
   it("refuses another host's pinned list, which the shape check alone admits", () => {
     expect(isPageStorageKey('orca:pins:host-2')).toBe(true)
     expect(isPageStorageKeyForRoute('orca:pins:host-2', 'host-1', SESSION_ROUTE)).toBe(false)
