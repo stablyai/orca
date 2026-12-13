@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,12 +16,14 @@ import {
   createManagedDataSwitchAdapter,
   type ManagedDataSwitchDeps
 } from './automatic-managed-data-account-switch'
-import { ManagedDataAccountService } from './service'
-import { ProfileSignInEvidenceStore } from './profile-sign-in-evidence'
+import { getManagedDataAccountService, ManagedDataAccountService } from './service'
+import { launchDataHome, noteProfileSignIn } from './profile-sign-in-marks'
+import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
 const C = '33333333-3333-4333-8333-333333333333'
+const D = '44444444-4444-4444-8444-444444444444'
 const NOW = 1_800_000_000_000
 const RESET = NOW + 3_600_000
 
@@ -41,8 +43,7 @@ async function harness(
     id: string
     label: string
     integrations: string[]
-    /** What Orca saw: signed in running these integrations (default), signed out, or nothing. */
-    seen?: 'signed-out' | 'unknown'
+    signedOutAt?: number
   }[]
 ) {
   for (const { id } of accounts) {
@@ -56,22 +57,10 @@ async function harness(
     })
   )
   const service = new ManagedDataAccountService(root)
-  const evidence = new ProfileSignInEvidenceStore(root)
-  for (const { id, integrations, seen } of accounts) {
-    if (seen !== 'unknown') {
-      for (const integration of integrations) {
-        await evidence.note(provider, id, { signedIn: true, integration }, 1)
-      }
-    }
-    if (seen === 'signed-out') {
-      await evidence.note(provider, id, { signedIn: false }, 2)
-    }
-  }
   const state = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter reads only the switch fields these tests set.
     settings: { automaticAccountSwitching: true } as AccountSwitchSettings,
-    now: NOW,
-    evidence
+    now: NOW
   }
   const hooks: { beforeSelect?: () => void } = {}
   const watched: ReturnType<ManagedDataSwitchDeps['service']> = {
@@ -89,8 +78,6 @@ async function harness(
       state.settings = { ...state.settings, ...patch }
     },
     service: () => watched,
-    evidence: (key) => state.evidence.read(key),
-    evidenceRevision: () => state.evidence.revision,
     stateKey: () => '',
     now: () => state.now
   })
@@ -123,7 +110,7 @@ async function harness(
       isCurrent: () => true,
       commitAtCut
     })
-  return { service, state, run, limited, hooks, evidence }
+  return { service, state, run, limited, hooks, adapter }
 }
 
 const openCodeProfiles = [
@@ -232,38 +219,6 @@ describe.skipIf(process.platform === 'win32')(
       expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({})
     })
 
-    it('picks only a profile seen signed in and running the model; unknown and signed out are skipped', async () => {
-      const { service, state, run, limited, evidence } = await harness('opencode', [
-        { id: A, label: 'Work', integrations: ['anthropic'] },
-        { id: B, label: 'Signed out', integrations: ['anthropic'], seen: 'signed-out' },
-        { id: C, label: 'Never used here', integrations: ['anthropic'], seen: 'unknown' }
-      ])
-
-      expect(await run(onProfile(A))).toMatchObject({ reasons: [{ reason: 'could-not-check' }] })
-      // A chat whose model names no provider can't be matched to any profile either.
-      expect(await run([limited(onProfile(A), 'default', 'chat-2')])).toMatchObject({
-        reasons: [{ reason: 'could-not-check' }]
-      })
-      expect(service.list('opencode').activeAccountId).toBe(A)
-      expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({})
-
-      // A later successful turn on the signed-out profile makes it usable again.
-      await evidence.note('opencode', B, { signedIn: true, integration: 'anthropic' }, 3)
-      await run(onProfile(A))
-      expect(service.list('opencode').activeAccountId).toBe(B)
-    })
-
-    it('never picks a Devin profile Orca has not seen signed in', async () => {
-      const { service, run } = await harness('devin', [
-        { id: A, label: 'Devin work', integrations: ['devin'] },
-        { id: B, label: 'Devin personal', integrations: ['devin'], seen: 'unknown' }
-      ])
-
-      await run({ variable: 'XDG_DATA_HOME', path: join(root, 'devin', A, 'data') })
-
-      expect(service.list('devin').activeAccountId).toBe(A)
-    })
-
     it('counts nothing when a person already picked the same profile', async () => {
       const { service, state, run } = await harness('opencode', openCodeProfiles)
 
@@ -329,13 +284,53 @@ describe.skipIf(process.platform === 'win32')(
       expect(service.list('opencode').activeAccountId).toBe(C)
     })
 
-    it('uses evidence saved before a restart on the first pass', async () => {
-      const { service, state, run } = await harness('opencode', openCodeProfiles)
-      state.evidence = new ProfileSignInEvidenceStore(root)
+    it('switches into a newly added profile, skips a signed-out one, and hops on when the new one fails sign-in', async () => {
+      const { service, run, adapter } = await harness('opencode', [
+        { id: A, label: 'Work', integrations: ['anthropic'] },
+        { id: B, label: 'Signed out', integrations: ['anthropic'], signedOutAt: 1 },
+        { id: C, label: 'Just added', integrations: ['anthropic'] },
+        { id: D, label: 'Spare', integrations: ['anthropic'] }
+      ])
 
       await run(onProfile(A))
-
       expect(service.list('opencode').activeAccountId).toBe(C)
+
+      await service.markSignedOut('opencode', C, NOW)
+      await adapter.hopAfterSignOut(C)
+      expect(service.list('opencode').activeAccountId).toBe(D)
+    })
+
+    it('marks a profile signed out only after a sign-in fails there, and clears it on the next sign-in', async () => {
+      const profilesRoot = join(root, 'managed-data-accounts')
+      mkdirSync(join(profilesRoot, 'opencode', C, 'data'), { recursive: true })
+      writeSecureFile(
+        join(profilesRoot, 'opencode', 'accounts.json'),
+        JSON.stringify({
+          accounts: [{ id: C, label: 'Personal', integrations: ['anthropic'], createdAt: 1 }],
+          activeAccountId: C
+        })
+      )
+      setAppEnvironment({
+        getPath: () => root,
+        getAppPath: () => '/app',
+        getVersion: () => '0.0.0',
+        isPackaged: () => false,
+        onWillQuit: () => {},
+        exit: () => {},
+        getAppMetrics: () => []
+      })
+      const env = { XDG_DATA_HOME: join(profilesRoot, 'opencode', C, 'data') }
+      const mark = () => getManagedDataAccountService().list('opencode').accounts[0]?.signedOutAt
+
+      expect(mark()).toBeUndefined()
+      noteProfileSignIn('opencode2', env, false)
+      await vi.waitFor(() => expect(mark()).toBeDefined())
+      noteProfileSignIn('opencode', env, true)
+      await vi.waitFor(() => expect(mark()).toBeUndefined())
+
+      const windows = { XDG_DATA_HOME: '/inherited/share', APPDATA: '/profile/data' }
+      expect(launchDataHome('devin', windows, 'win32')).toBe('/profile/data')
+      expect(launchDataHome('devin', windows, 'linux')).toBe('/inherited/share')
     })
 
     it('charges a Devin limit to the profile whose data folder the chat launched in', async () => {

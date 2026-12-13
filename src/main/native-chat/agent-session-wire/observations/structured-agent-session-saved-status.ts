@@ -15,7 +15,6 @@ import type {
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
 } from '../../../../shared/agent-session/agent-session-wire'
-import { noteProfileTurnSucceeded } from '../../../managed-data-accounts/profile-sign-in-evidence'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import {
   structuredSummaryConversationNaming,
@@ -116,12 +115,6 @@ export class StructuredAgentSessionSavedStatus {
       : savedTurnEdge(this.deps().store.getRecord(sessionId)?.lastTurn)
     if (baseline === edge) {
       return
-    }
-    if (lastTurn?.state === 'settled' && lastTurn.outcome === 'success') {
-      const record = this.deps().store.getRecord(sessionId)
-      if (record) {
-        noteProfileTurnSucceeded(record)
-      }
     }
     const entry = { edge }
     this.queued.set(sessionId, entry)
