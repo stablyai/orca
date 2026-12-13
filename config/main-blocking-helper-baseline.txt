@@ -674,6 +674,7 @@
 6 src/main/macos-permissions/macos-tcc-prompt-notice.ts
 7 src/main/managed-data-accounts/credential-capture.ts
 1 src/main/managed-data-accounts/profile-removal.ts
+1 src/main/managed-data-accounts/profile-sign-in-evidence.ts # only when a profile's sign-in verdict changes: writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
 2 src/main/managed-data-accounts/service.ts
 2 src/main/managed-server/activation/orcad-activation-fence-hold.ts
 15 src/main/managed-server/activation/orcad-activation-lock.ts
