@@ -1,13 +1,16 @@
 import { posix } from 'node:path'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import {
-  ensureDaemonSocketDir,
+  ensureDaemonSocketDirAsync,
   SHORT_DAEMON_SOCKET_DIR_PREFIX,
   shortDaemonSocketDir
 } from './daemon-socket-endpoint-path'
 
 /** Only a refused socket bind pays for fallback directories; ordinary startup never probes them. */
-export function createUnixSocketBindFallback(endpoint: string, error: unknown): string | null {
+export async function createUnixSocketBindFallback(
+  endpoint: string,
+  error: unknown
+): Promise<string | null> {
   const uid = process.getuid?.()
   if (
     process.platform === 'win32' ||
@@ -25,6 +28,6 @@ export function createUnixSocketBindFallback(endpoint: string, error: unknown): 
     shortDaemonSocketDir(posix.dirname(endpoint), uid),
     posix.basename(endpoint)
   )
-  ensureDaemonSocketDir(fallback, uid)
+  await ensureDaemonSocketDirAsync(fallback, uid)
   return fallback
 }

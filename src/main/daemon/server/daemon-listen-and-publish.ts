@@ -1,4 +1,4 @@
-import { symlinkSync } from 'node:fs'
+import { symlink } from 'node:fs/promises'
 import { createServer, type Server, type Socket } from 'node:net'
 import type { DaemonEndpointLifecycle } from '../endpoint/publication/daemon-endpoint-lifecycle'
 import { createUnixSocketBindFallback } from '../endpoint/publication/unix-socket-bind-fallback'
@@ -16,6 +16,7 @@ export function listenAndPublishDaemonEndpoint(
     let settled = false
     let failedError: unknown = null
     let publishing = false
+    let fallbackAttempted = false
     const settle = (err?: unknown): void => {
       if (!settled) {
         settled = true
@@ -34,23 +35,27 @@ export function listenAndPublishDaemonEndpoint(
       }
       settle(err)
     }
-    const onListening = (): void => {
+    const onListening = async (): Promise<void> => {
       if (failedError !== null) {
         failBind(failedError)
         return
       }
       options.endpoint.secureBindPath(bindPath)
+      publishing = true
       try {
         if (bindPath !== requestedBindPath) {
           // Publish within the original directory so old clients keep the same canonical path.
-          symlinkSync(bindPath, requestedBindPath)
+          await symlink(bindPath, requestedBindPath)
         }
         ownedPublicationPath = requestedBindPath
       } catch (error) {
-        failBind(error)
+        failBind(failedError ?? error)
         return
       }
-      publishing = true
+      if (failedError !== null) {
+        failBind(failedError)
+        return
+      }
       options.endpoint
         .publish(ownedPublicationPath, {
           isCancelled: () => failedError !== null,
@@ -61,15 +66,19 @@ export function listenAndPublishDaemonEndpoint(
           (error: unknown) => failBind(failedError ?? error)
         )
     }
-    server.on('error', (error: Error) => {
+    server.on('error', async (error: Error) => {
       if (settled) {
         options.log.log('server-error', { message: error.message })
         console.warn(`[daemon] Socket server error: ${error.message}`)
         return
       }
-      if (!publishing && bindPath === requestedBindPath) {
+      if (!publishing && !fallbackAttempted) {
+        fallbackAttempted = true
         try {
-          const fallback = createUnixSocketBindFallback(bindPath, error)
+          const fallback = await createUnixSocketBindFallback(bindPath, error)
+          if (settled) {
+            return
+          }
           if (fallback !== null) {
             bindPath = fallback
             server.listen(bindPath)

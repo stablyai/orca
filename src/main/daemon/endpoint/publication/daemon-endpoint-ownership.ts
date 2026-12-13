@@ -1,6 +1,7 @@
 // Only publishers replace canonical entries they prove dead; see AGENTS.md for ownership rules.
 import { randomBytes } from 'node:crypto'
-import { linkSync, lstatSync, renameSync, statSync, symlinkSync, unlinkSync } from 'node:fs'
+import { linkSync, lstatSync, renameSync, statSync, unlinkSync } from 'node:fs'
+import { symlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { endpointIsProvenDead, type SocketProbeOutcome } from './daemon-endpoint-probe'
 
@@ -61,7 +62,7 @@ export async function publishDaemonEndpoint(
         linkSync(boundPath, canonicalPath)
       } else {
         // macOS link() follows symlinks; create this name exclusively without crossing filesystems.
-        symlinkSync(symlinkTarget, canonicalPath)
+        await symlink(symlinkTarget, canonicalPath)
       }
     } catch (error) {
       const noHardLinks = isLinkUnsupportedError(error)

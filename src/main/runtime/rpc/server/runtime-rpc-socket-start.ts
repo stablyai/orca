@@ -18,7 +18,7 @@ export async function startRuntimeSocketTransport(
     return { transport: await start(options.endpoint), endpoint: options.endpoint }
   } catch (error) {
     const fallback =
-      options.kind === 'unix' ? createUnixSocketBindFallback(options.endpoint, error) : null
+      options.kind === 'unix' ? await createUnixSocketBindFallback(options.endpoint, error) : null
     if (fallback === null) {
       throw error
     }
