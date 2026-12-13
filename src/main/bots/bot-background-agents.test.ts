@@ -181,6 +181,11 @@ describe('custom memory upkeep schedule time', () => {
       expect(tidyUpOwed(pickedNow, afterMorningRun, at(20, 14, 0) + offset)).toBe(false)
       expect(tidyUpOwed(pickedNow, afterMorningRun, at(21, 14, 0) + offset)).toBe(true)
 
+      // Moving to a later time that day also waits for tomorrow's window.
+      const movedLater = applyBotUpdates(BASE_BOT, { tidyUp: { at: '22:00' } })
+      expect(tidyUpOwed(movedLater, afterMorningRun, at(20, 22, 0) + offset)).toBe(false)
+      expect(tidyUpOwed(movedLater, afterMorningRun, at(21, 22, 0) + offset)).toBe(true)
+
       // Every 7 days keeps the 6-day guard after a time change too.
       const weeklyBot = applyBotUpdates(BASE_BOT, { tidyUp: { every: 'week' } })
       const weeklyMoved = applyBotUpdates(weeklyBot, { tidyUp: { at: '13:00' } })

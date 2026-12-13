@@ -143,8 +143,8 @@ export function tidyUpOwed(
   const from = tidyUpSlot(now, setting.at)
   const dayStart = new Date(from).setHours(0, 0, 0, 0)
   const ranToday = slotTaken(state.runs, dayStart, now) || (state.checkedAt ?? 0) >= dayStart
-  // Offered during tonight's window, or time changed mid-window after today already tidied: wait for the next slot.
-  if ((state.offeredAt ?? 0) > from || ((setting.atSince ?? 0) >= from && ranToday)) {
+  // Offered during tonight's window, or time changed on a day that already tidied: wait for the next slot.
+  if ((state.offeredAt ?? 0) > from || ((setting.atSince ?? 0) >= dayStart && ranToday)) {
     return false
   }
   const onSince = Math.max(setting.since ?? bot.createdAt, state.offeredAt ?? 0)
