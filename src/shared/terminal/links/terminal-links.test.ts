@@ -250,6 +250,32 @@ describe('terminal path helpers', () => {
   })
 
   it.each([
+    ['Error: File: test.m Line: 3 Column: 5', 16, 'test.m', 3, 5],
+    ['Error: File: /home/u/proj/run.m Line: 12 Column: 7', 18, '/home/u/proj/run.m', 12, 7],
+    ['Error: File: C:\\My Docs\\run.m Line: 3 Column: 5', 20, 'C:\\My Docs\\run.m', 3, 5],
+    ['see test.m Line: 3 in the file', 5, 'test.m', null, null]
+  ])(
+    'reads the line and column MATLAB prints after %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['src/Check.agda:12.5-10: Not in scope', 8, 'src/Check.agda', 12, 5],
+    ['/home/u/app/Main.agda:3.1-4.7: error', 12, '/home/u/app/Main.agda', 3, 1],
+    ['C:\\src\\Main.agda:7.2', 8, 'C:\\src\\Main.agda', 7, 2],
+    ['src/check.agda:12,5-10: Not in scope', 8, 'src/check.agda', 12, 5],
+    ['src/Check.lagda.md:12.5-10: error', 8, 'src/Check.lagda.md', 12, 5],
+    ['see a.ts:12,15 lines', 5, 'a.ts', 12, null]
+  ])(
+    'reads the column Agda prints after the line in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
     ['[ERROR] /home/u/app/A.kt: (12, 5) Unresolved reference: x', 12, '/home/u/app/A.kt', 12, 5],
     ['e: C:\\src\\app\\A.kt: (3, 14): Unresolved reference: x', 8, 'C:\\src\\app\\A.kt', 3, 14],
     ['Changed src/a.ts: (12) files', 9, 'src/a.ts', null, null],
