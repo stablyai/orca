@@ -202,16 +202,7 @@ export function buildDashboardSnapshot(
       const activationStatus = row.activationPaneKey
         ? state.agentStatusByPaneKey.get(row.activationPaneKey)
         : undefined
-      const rowBot = resolveDashboardRowBot(
-        state,
-        workspace,
-        row,
-        activationStatus ?? status ?? row.entry,
-        twins,
-        bot,
-        botHostLabels,
-        t
-      )
+      const rowBot = resolveDashboardRowBot(state, workspace, row, twins, bot, botHostLabels, t)
       if (rowBot === null) {
         continue
       }
@@ -222,6 +213,7 @@ export function buildDashboardSnapshot(
         prior.status === status &&
         prior.activationStatus === activationStatus &&
         prior.card.bot?.key === rowBot?.key &&
+        prior.card.bot?.hiddenByDefault === rowBot?.hiddenByDefault &&
         !changed?.has(row.paneKey) &&
         !changed?.has(row.activationPaneKey ?? '') &&
         equal(children, prior.card.subagents)

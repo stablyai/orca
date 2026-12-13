@@ -29,6 +29,7 @@ import {
   toggleDashboardFilter
 } from './agent-board-filtering'
 import {
+  dashboardBotLabeler,
   projectOptions,
   REVIEW_OPTIONS,
   reviewCountsByState,
@@ -38,10 +39,6 @@ import {
 import { AgentDashboardFilterChips } from './AgentDashboardFilterChips'
 import { FilterOptionCount } from './FilterOptionCount'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
-
-function dashboardBotLabel(bot: DashboardCardBot, duplicateNames: ReadonlySet<string>): string {
-  return duplicateNames.has(bot.name) ? `${bot.name} · ${bot.hostLabel}` : bot.name
-}
 
 type AgentDashboardToolbarProps = {
   cards: DashboardCard[]
@@ -78,7 +75,7 @@ export function AgentDashboardToolbar({
     [cards, filterOptions?.workspaceStatuses, t]
   )
   const reviewCounts = useMemo(() => reviewCountsByState(cards), [cards])
-  const { bots, duplicateNames } = useMemo(() => {
+  const { bots, labelBot } = useMemo(() => {
     const options = new Map<string, DashboardCardBot>()
     for (const { bot } of cards) {
       if (bot) {
@@ -88,21 +85,13 @@ export function AgentDashboardToolbar({
     for (const bot of filterOptions?.bots ?? []) {
       options.set(bot.key, bot)
     }
-    const names = new Set<string>()
-    const duplicates = new Set<string>()
-    for (const { name } of options.values()) {
-      if (names.has(name)) {
-        duplicates.add(name)
-      }
-      names.add(name)
-    }
-    return { bots: options, duplicateNames: duplicates }
+    return { bots: options, labelBot: dashboardBotLabeler(options.values()) }
   }, [cards, filterOptions?.bots])
   const allBotsLabel = t('dashboardPopout.filters.allBots', 'All bots')
   const selectedBot = filters.bot
   const botLabel =
     typeof selectedBot === 'object'
-      ? dashboardBotLabel(bots.get(selectedBot.key) ?? selectedBot, duplicateNames)
+      ? labelBot(bots.get(selectedBot.key) ?? selectedBot)
       : selectedBot === 'bots'
         ? allBotsLabel
         : undefined
@@ -209,9 +198,7 @@ export function AgentDashboardToolbar({
                 <DropdownMenuRadioItem value="bots">{allBotsLabel}</DropdownMenuRadioItem>
                 {[...bots.values()].map((bot) => (
                   <DropdownMenuRadioItem key={bot.key} value={bot.key}>
-                    <span className="min-w-0 wrap-anywhere whitespace-normal">
-                      {dashboardBotLabel(bot, duplicateNames)}
-                    </span>
+                    <span className="min-w-0 wrap-anywhere whitespace-normal">{labelBot(bot)}</span>
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>

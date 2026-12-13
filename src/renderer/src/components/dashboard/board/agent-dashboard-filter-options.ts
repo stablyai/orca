@@ -3,11 +3,26 @@ import type { Translate } from '@/i18n/use-translate'
 import { translateWorkspaceBoardStatusLabel } from '@/components/sidebar/workspace-status/presentation/workspace-board-status-label'
 import type {
   DashboardCard,
+  DashboardCardBot,
   DashboardFilterOption
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { DashboardReviewFilter } from './agent-board-filtering'
 
 export type FilterOption = { id: string; label: string; count: number; color?: string }
+
+export function dashboardBotLabeler(
+  bots: Iterable<DashboardCardBot>
+): (bot: DashboardCardBot) => string {
+  const names = new Set<string>()
+  const duplicates = new Set<string>()
+  for (const { name } of bots) {
+    if (names.has(name)) {
+      duplicates.add(name)
+    }
+    names.add(name)
+  }
+  return (bot) => (duplicates.has(bot.name) ? `${bot.name} · ${bot.hostLabel}` : bot.name)
+}
 
 function countBy(
   cards: DashboardCard[],

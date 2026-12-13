@@ -81,6 +81,7 @@ function AgentDashboardDrawerBody({
       onClose={onClose}
       headerActions={
         <AgentDashboardSettingsMenu
+          bots={snapshot.filterOptions?.bots}
           onSwitchToPopout={handleSwitchToPopout}
           onOpenChange={onMenuOpenChange}
         />

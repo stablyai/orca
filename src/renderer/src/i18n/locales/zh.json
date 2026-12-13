@@ -23860,6 +23860,8 @@
     },
     "settingsLabel": "代理仪表盘设置",
     "settings": {
+      "hideBots": "隐藏指定 Bot",
+      "hideBotsCopy": "默认隐藏所选 Bot 的会话和派发任务，侧栏计数也会排除它们。按 Bot 筛选可临时查看。",
       "showIdle": "显示空闲代理",
       "showIdleCopy": "包括已安静 30 分钟且未报告完成的代理，默认隐藏"
     },

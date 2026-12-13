@@ -41,7 +41,8 @@ export function isDashboardCardBot(value: unknown): boolean {
     'name' in value &&
     isBoundedString(value.name, DASHBOARD_MAX_LABEL_LENGTH, true) &&
     'hostLabel' in value &&
-    isBoundedString(value.hostLabel, DASHBOARD_MAX_LABEL_LENGTH, true)
+    isBoundedString(value.hostLabel, DASHBOARD_MAX_LABEL_LENGTH, true) &&
+    (!('hiddenByDefault' in value) || value.hiddenByDefault === true)
   )
 }
 

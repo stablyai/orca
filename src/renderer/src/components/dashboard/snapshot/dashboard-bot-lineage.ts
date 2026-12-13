@@ -43,7 +43,8 @@ function sameOwners(a: BotOwners, b: BotOwners): boolean {
 
 export function watchDashboardBotLineage(
   bots: readonly Bot[],
-  onChange: (lineage: DashboardBotLineage | undefined) => void
+  onChange: (lineage: DashboardBotLineage | undefined) => void,
+  watchedBots = bots
 ): () => void {
   let current: DashboardBotLineage | undefined
   const refresh = (): void => {
@@ -58,7 +59,7 @@ export function watchDashboardBotLineage(
     current = next
     onChange(next)
   }
-  const stop = bots.map((bot) => {
+  const stop = watchedBots.map((bot) => {
     const key = botRefKey(bot)
     let active = true
     let retried = false
@@ -91,7 +92,11 @@ export function watchDashboardBotLineage(
       stopNotices()
     }
   })
-  if (bots.length) {
+  if (watchedBots.length) {
+    // Reads by other surfaces can disambiguate a worker without the sidebar fetching every Bot.
+    if (watchedBots.length < bots.length) {
+      stop.push(chatTreeRead.subscribePending(refresh))
+    }
     refresh()
   } else {
     onChange(undefined)
@@ -99,20 +104,28 @@ export function watchDashboardBotLineage(
   return () => stop.forEach((unsubscribe) => unsubscribe())
 }
 
-export function useDashboardBotLineage(bots: readonly Bot[]): DashboardBotLineage | undefined {
+export function useDashboardBotLineage(
+  bots: readonly Bot[],
+  watchedBots = bots
+): DashboardBotLineage | undefined {
   const [current, setCurrent] = useState<{
     bots: readonly Bot[]
     lineage: DashboardBotLineage | undefined
   }>()
   useEffect(
-    () => watchDashboardBotLineage(bots, (lineage) => setCurrent({ bots, lineage })),
-    [bots]
+    () =>
+      watchDashboardBotLineage(
+        bots,
+        (lineage) => setCurrent(lineage && { bots, lineage }),
+        watchedBots
+      ),
+    [bots, watchedBots]
   )
   return useMemo(() => {
-    if (current?.bots === bots) {
-      return current.lineage
+    if (!watchedBots.length) {
+      return undefined
     }
     // Kept chat trees preserve dispatch ownership before the new catalog's effect reattaches.
-    return bots.length ? readLineage(bots) : undefined
-  }, [bots, current])
+    return current?.bots === bots ? current.lineage : readLineage(bots)
+  }, [bots, watchedBots, current])
 }

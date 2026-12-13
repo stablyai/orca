@@ -1,9 +1,12 @@
 import { Settings } from 'lucide-react'
+import { useTransition } from 'react'
 import { useAppStore } from '@/store/index'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
@@ -12,9 +15,55 @@ import { SettingsSegmentedControl } from '../../settings/form-controls/SettingsF
 import { Switch } from '@/components/ui/switch'
 import type { AgentDashboardMode } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { useTranslate } from '@/i18n/use-translate'
+import type { DashboardCardBot } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+import { dashboardBotLabeler } from '../board/agent-dashboard-filter-options'
+import { toggleDashboardFilter } from '../board/agent-board-filtering'
 import { canOpenAgentDashboardPopout } from './agent-dashboard-open-mode'
 
+function HiddenBotSettings({ bots }: { bots: DashboardCardBot[] }): React.JSX.Element {
+  const t = useTranslate()
+  const hidden = useAppStore((s) => s.settings?.experimentalAgentDashboardHiddenBotKeys)
+  const updateSettings = useAppStore((s) => s.updateSettings)
+  const [saving, startTransition] = useTransition()
+  const label = dashboardBotLabeler(bots)
+  return (
+    <>
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel variant="title">
+        {t('dashboardPopout.settings.hideBots', 'Hide selected bots')}
+      </DropdownMenuLabel>
+      <p className="px-2.5 pt-0.5 pb-1 text-2xs leading-4 text-muted-foreground">
+        {t(
+          'dashboardPopout.settings.hideBotsCopy',
+          'Hide their chats and workers from the board and sidebar counts. Filter by a bot to see its activity temporarily.'
+        )}
+      </p>
+      {bots.map((bot) => (
+        <DropdownMenuCheckboxItem
+          key={bot.key}
+          checked={hidden?.includes(bot.key) ?? false}
+          disabled={saving}
+          onSelect={(event) => event.preventDefault()}
+          onCheckedChange={() => {
+            startTransition(() =>
+              updateSettings({
+                experimentalAgentDashboardHiddenBotKeys: toggleDashboardFilter(
+                  hidden ?? [],
+                  bot.key
+                )
+              })
+            )
+          }}
+        >
+          <span className="min-w-0 wrap-anywhere whitespace-normal">{label(bot)}</span>
+        </DropdownMenuCheckboxItem>
+      ))}
+    </>
+  )
+}
+
 type AgentDashboardSettingsMenuProps = {
+  bots?: DashboardCardBot[]
   /** Hand off to the pop-out after switching modes; omitted by the pop-out itself, which hides the mode picker. */
   onSwitchToPopout?: () => void
   /** Let the host reserve the next outside click for menu dismissal, matching the workspace board. */
@@ -23,6 +72,7 @@ type AgentDashboardSettingsMenuProps = {
 
 /** Board settings shared by the in-window drawer and the pop-out, whose store syncs settings with main. */
 export function AgentDashboardSettingsMenu({
+  bots,
   onSwitchToPopout,
   onOpenChange
 }: AgentDashboardSettingsMenuProps): React.JSX.Element {
@@ -132,6 +182,7 @@ export function AgentDashboardSettingsMenu({
             aria-label={t('dashboardPopout.settings.showIdle', 'Show idle agents')}
           />
         </div>
+        {bots?.length ? <HiddenBotSettings bots={bots} /> : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

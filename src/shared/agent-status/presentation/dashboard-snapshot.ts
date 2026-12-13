@@ -87,6 +87,7 @@ export type DashboardCardBot = {
   key: string
   name: string
   hostLabel: string
+  hiddenByDefault?: true
 }
 
 export type DashboardCard = {

@@ -3,7 +3,6 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { isExecutionHostAliasForWorktree } from '@/lib/workspace/ownership/worktree-execution-host-alias'
 import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { DashboardAgentRow } from '../rows/dashboard-agent-row'
 import type { Bot } from '../../../../../shared/bot-types'
 import { resolveWorkspaceAgent } from '../../../../../shared/bots/workspace-agent-resolution'
@@ -14,7 +13,8 @@ import {
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import type { DashboardCardBot } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { Translate } from '@/i18n/use-translate'
-import type { DashboardSnapshotInput } from './build-dashboard-snapshot'
+import type { DashboardSnapshotInput, DashboardSnapshotState } from './build-dashboard-snapshot'
+import type { DashboardBotLineage } from './dashboard-bot-lineage'
 import type {
   ActiveDashboardWorkspace,
   buildDashboardHostLabelLookup
@@ -38,13 +38,17 @@ export function resolveDashboardSnapshotBot(
   return bot ? dashboardBotMetadata(bot, hostLabels, t) : undefined
 }
 
+export function dashboardBotKey(bot: Bot): string {
+  return JSON.stringify(botRefKey(bot))
+}
+
 export function dashboardBotMetadata(
   bot: Bot,
   hostLabels: ReturnType<typeof buildDashboardHostLabelLookup>,
   t?: Translate
 ): DashboardCardBot {
   return {
-    key: JSON.stringify(botRefKey(bot)),
+    key: dashboardBotKey(bot),
     name: boundedLabel(bot.name),
     hostLabel: boundedLabel(
       hostLabels.get(bot.hostId) ?? getTranslatedExecutionHostLabel(bot.hostId, t)
@@ -56,24 +60,55 @@ export function resolveDashboardRowBot(
   state: DashboardSnapshotInput,
   workspace: ActiveDashboardWorkspace,
   row: DashboardAgentRow,
-  entry: AgentStatusEntry,
   twins: readonly ActiveDashboardWorkspace[] | undefined,
   workspaceBot: DashboardCardBot | undefined,
   hostLabels: ReturnType<typeof buildDashboardHostLabelLookup> | null,
   t?: Translate
 ): DashboardCardBot | undefined | null {
-  const context = state.botLineage ? row.entry.orchestration : undefined
-  if (!twins && !context) {
+  if (!hostLabels) {
     return workspaceBot
+  }
+  const owner = resolveDashboardRowOwner(state, state.botLineage, workspace, row, twins)
+  if (owner === 'workspace') {
+    return workspaceBot
+  }
+  if (!owner) {
+    return owner
+  }
+  const bot = dashboardBotMetadata(owner, hostLabels, t)
+  if (state.settings?.experimentalAgentDashboardHiddenBotKeys?.includes(bot.key)) {
+    bot.hiddenByDefault = true
+  }
+  return bot
+}
+
+/** null skips a duplicate workspace. Only a proven Bot owner can hide a row. */
+export function resolveDashboardRowOwner(
+  state: DashboardSnapshotState,
+  botLineage: DashboardBotLineage | undefined,
+  workspace: ActiveDashboardWorkspace,
+  row: DashboardAgentRow,
+  twins: readonly ActiveDashboardWorkspace[] | undefined
+): Bot | 'workspace' | undefined | null {
+  const context = botLineage ? row.entry.orchestration : undefined
+  const workspaceHost = getWorktreeExecutionHostId(workspace.worktree, workspace.repo ?? undefined)
+  if (
+    !twins &&
+    !context &&
+    !botLineage?.parents.has(botRefKey({ hostId: workspaceHost, id: row.paneKey }))
+  ) {
+    return 'workspace'
   }
   const stampedHost = state.unifiedTabsByWorktree?.[workspace.worktree.id]?.find(
     (tab) => tab.contentType === 'terminal' && tab.entityId === row.tab.id
   )?.executionHostId
-  const workspaceHost = getWorktreeExecutionHostId(workspace.worktree, workspace.repo ?? undefined)
+  const paneKey = row.activationPaneKey ?? row.paneKey
   const paneHost = getAgentPaneExecutionHost(
     state,
-    row.activationPaneKey ?? row.paneKey,
-    entry,
+    paneKey,
+    state.agentStatusByPaneKey.get(paneKey) ??
+      state.agentStatusByPaneKey.get(row.paneKey) ??
+      row.entry,
     row.tab.ptyId,
     stampedHost ?? (twins ? undefined : workspaceHost)
   )
@@ -86,21 +121,19 @@ export function resolveDashboardRowBot(
       return undefined
     }
   }
-  if (!context || !hostLabels || !paneHost || paneHost === 'foreign') {
-    return workspaceBot
+  if (!botLineage || !paneHost || paneHost === 'foreign') {
+    return 'workspace'
   }
-  const dispatch = state.botLineage?.dispatches.get(
-    botRefKey({ hostId: paneHost, id: context.dispatchId })
-  )
-  const owner =
-    dispatch === undefined && context.parentPaneKey
-      ? state.botLineage?.parents.get(botRefKey({ hostId: paneHost, id: context.parentPaneKey }))
-      : dispatch
-  return owner
-    ? dashboardBotMetadata(owner, hostLabels, t)
-    : owner === null
-      ? undefined
-      : workspaceBot
+  let owner = context
+    ? botLineage.dispatches.get(botRefKey({ hostId: paneHost, id: context.dispatchId }))
+    : undefined
+  if (owner === undefined && context?.parentPaneKey) {
+    owner = botLineage.parents.get(botRefKey({ hostId: paneHost, id: context.parentPaneKey }))
+  }
+  if (owner === undefined) {
+    owner = botLineage.parents.get(botRefKey({ hostId: paneHost, id: row.paneKey }))
+  }
+  return owner === null ? undefined : (owner ?? 'workspace')
 }
 
 function dashboardWorkspaceForPaneHost(
