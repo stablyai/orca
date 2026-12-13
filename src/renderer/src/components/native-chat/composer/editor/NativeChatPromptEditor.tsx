@@ -123,6 +123,13 @@ function NativePromptEditor({
           )
         )
       },
+      // A click places the caret even where a restored caret already sits, which dispatches no selection change.
+      handleDOMEvents: {
+        mousedown: () => {
+          claimSelection()
+          return false
+        }
+      },
       // Clipboard input is read as plain text, as a draft is: a bot's token in it becomes its pill.
       handlePaste: (view, event) => {
         if (event.defaultPrevented) {
