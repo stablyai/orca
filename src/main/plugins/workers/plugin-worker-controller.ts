@@ -84,6 +84,8 @@ export class PluginWorkerController {
       }
       const spec = buildPluginWorkerSpawnSpec(plugin, capabilities)
       this.assertCurrentApproved(spec)
+      // Track a first start before file I/O so reconcile can invalidate it while it is pending.
+      this.registeredSpecs.set(plugin.pluginKey, spec)
       await resolveContainedPluginArtifact(plugin.rootDir, plugin.manifest.main)
       this.assertCurrentApproved(spec)
       // Why per spawn and uncached: an integrity check (not a sandbox) that bytes didn't change
@@ -119,7 +121,6 @@ export class PluginWorkerController {
         )
       }
       this.activationErrors.delete(plugin.pluginKey)
-      this.registeredSpecs.set(plugin.pluginKey, spec)
       return handle
     } catch (error) {
       // Why: a deactivate or spec change cancelled this activation; its error must not outlive the clear.
