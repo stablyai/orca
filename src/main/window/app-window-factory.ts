@@ -39,7 +39,7 @@ import {
   syncWindowChrome
 } from './main-window/main-window-visual-lifecycle'
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
-import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from './web-contents-listener-budget'
+import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './electron-emitter-listener-budget'
 import {
   appWindowOfKind,
   appWindowTrust,
@@ -177,8 +177,8 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     if (hasNativeTitleBarOverlay) {
       installTitleBarOverlaySync(window)
     }
-    window.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
-    window.webContents.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
+    window.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
+    window.webContents.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
   }
 
   registerAppWindow(window, {

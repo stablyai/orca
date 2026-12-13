@@ -17,6 +17,7 @@ import {
 } from '../../../shared/plugins/frames/plugin-panel-shell'
 import type { PluginFrameTheme } from '../../../shared/plugins/frames/plugin-frame-bridge'
 import { isPluginSourceModulePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
+import { normalizePluginManifestEntryPath } from '../../../shared/plugins/installation/plugin-path-safety'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import {
   readContainedPluginArtifactBytes,
@@ -71,8 +72,12 @@ const defaultSourceModuleCompiler = createPluginSourceModuleCompiler()
 // Why: on these file systems `Editor.HTML` serves the same file as the declared `editor.html`.
 const CASE_INSENSITIVE_PATHS = process.platform === 'darwin' || process.platform === 'win32'
 
-const samePath = (a: string, b: string): boolean =>
-  CASE_INSENSITIVE_PATHS ? a.toLowerCase() === b.toLowerCase() : a === b
+function samePath(manifestPath: string, framePath: string): boolean {
+  const path = normalizePluginManifestEntryPath(manifestPath)
+  return CASE_INSENSITIVE_PATHS
+    ? path.toLowerCase() === framePath.toLowerCase()
+    : path === framePath
+}
 
 /** A declared custom-editor entry gets the editor API; every other document is a panel. */
 function documentSurface(plugin: ValidDiscoveredPlugin, relativePath: string): PluginFrameSurface {

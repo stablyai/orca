@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { settleAgentTabLaunch } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
 import { newAgentPromptOutcome } from '@/lib/agent-session/launch/prompt/new-agent-prompt-outcome'
@@ -23,12 +24,11 @@ export async function copyForkContext(prompt: string, focusSource: () => void): 
     return true
   } catch (error) {
     toast.error(
-      error instanceof Error
-        ? error.message
-        : translate(
-            'auto.components.terminal.pane.terminal.agent.session.fork.2317900211',
-            'Failed to copy fork context.'
-          )
+      translate(
+        'auto.components.terminal.pane.terminal.agent.session.fork.2317900211',
+        'Failed to copy fork context.'
+      ),
+      { description: describeClipboardWriteFailure(error) }
     )
     focusSource()
     return false

@@ -147,7 +147,13 @@ export class ProfilePreferences {
         next,
         updates
       )
-      return { value: undefined, writtenHostIds: [], rollback }
+      // Never let a later unrelated flush persist an unconfirmed Auto choice.
+      return {
+        value: undefined,
+        writtenHostIds: [],
+        rollback,
+        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates
+      }
     })
     if (options.notifyListeners && Object.keys(changedUpdates).length > 0) {
       const currentEntries = new Map(Object.entries(runtime.state.settings))

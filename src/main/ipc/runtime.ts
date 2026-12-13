@@ -8,7 +8,10 @@ import type {
 } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { createRuntimeTerminalFitHandlers } from './runtime-terminal-fit-handlers'
-import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from './runtime-client/desktop-renderer-runtime-capabilities'
+import {
+  DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES,
+  desktopRuntimeCaller
+} from './runtime-client/desktop-renderer-runtime-capabilities'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
@@ -180,7 +183,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
           },
           {
             clientId: 'desktop-renderer',
-            caller: DESKTOP_RPC_CALLER,
+            ...desktopRuntimeCaller(args.method),
             clientKind: 'runtime',
             connectionId: desktopSenders.connectionIdFor(event.sender),
             windowKey: senderWindow?.windowKey,

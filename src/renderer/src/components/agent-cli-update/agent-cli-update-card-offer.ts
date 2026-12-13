@@ -12,8 +12,22 @@ export type AgentCliUpdateCardMemory = {
 }
 
 const NO_MEMORY: AgentCliUpdateCardMemory = { closedAt: 0, seen: [] }
-const listeners = new Set<(memory: AgentCliUpdateCardMemory) => void>()
 let memoryWriteRev = 0
+const listeners = new Set<(memory: AgentCliUpdateCardMemory) => void>()
+
+const onStorage = (event: StorageEvent): void => {
+  if (event.storageArea !== null && event.storageArea !== window.localStorage) {
+    return
+  }
+  if (event.key !== null && event.key !== STORAGE_KEY) {
+    return
+  }
+  memoryWriteRev += 1
+  const next = readAgentCliUpdateCardMemory()
+  for (const listener of listeners) {
+    listener(next)
+  }
+}
 
 export function agentCliUpdateCardMemoryRev(): number {
   return memoryWriteRev
@@ -68,20 +82,15 @@ export function dismissAgentCliUpdateCardOffer(seen: readonly string[]): AgentCl
 export function subscribeAgentCliUpdateCardMemory(
   onChange: (memory: AgentCliUpdateCardMemory) => void
 ): () => void {
-  listeners.add(onChange)
-  const onStorage = (event: StorageEvent): void => {
-    if (event.storageArea !== null && event.storageArea !== window.localStorage) {
-      return
-    }
-    if (event.key !== null && event.key !== STORAGE_KEY) {
-      return
-    }
-    onChange(readAgentCliUpdateCardMemory())
+  if (listeners.size === 0 && typeof window !== 'undefined') {
+    window.addEventListener('storage', onStorage)
   }
-  window.addEventListener('storage', onStorage)
+  listeners.add(onChange)
   return () => {
     listeners.delete(onChange)
-    window.removeEventListener('storage', onStorage)
+    if (listeners.size === 0 && typeof window !== 'undefined') {
+      window.removeEventListener('storage', onStorage)
+    }
   }
 }
 

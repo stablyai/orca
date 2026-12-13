@@ -106,7 +106,12 @@ export function createAppWindowMenu(
     )
   }
 
-  return { label, submenu }
+  return {
+    label,
+    // Why: AppKit only adds the window list and tiling items to the menu registered as NSApp.windowsMenu.
+    ...(isMac ? { role: 'window' as const } : {}),
+    submenu
+  }
 }
 
 /** Update focus checkmarks and action enablement in place without rebuilding the full application menu. */

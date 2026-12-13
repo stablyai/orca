@@ -54,7 +54,11 @@ export async function executeSingleDurableMutation<T>(
       throw new Error('Profile mutation changed while preparing its durable snapshot')
     }
   } catch (error) {
-    if (profileStateWriterFailureOutcome(error) !== 'indeterminate' && mutation.rollback) {
+    if (
+      (mutation.rollbackOnIndeterminate ||
+        profileStateWriterFailureOutcome(error) !== 'indeterminate') &&
+      mutation.rollback
+    ) {
       try {
         runner.runAdmittedCallback('rollback', mutation.rollback)
       } catch (rollbackError) {

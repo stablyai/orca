@@ -24,26 +24,47 @@ describe('settings search all-words fallback', () => {
         { title: 'b', keywords: ['balance'] }
       ])
     ).toBe(0)
-    expect(getSettingsSearchTitleMatchRanges(localized.title, 'GitHub Copilot usage')).toEqual([])
+    expect(getSettingsSearchTitleMatchRanges(localized.title, 'GitHub Copilot usage')).toEqual([
+      { start: 0, end: 6 },
+      { start: 7, end: 14 }
+    ])
   })
 
-  it('requires short words to match whole words and longer words to prefix one', () => {
+  it('matches word prefixes of any length across distinct words and ranks title hits above cross-field hits', () => {
     const optional = { title: 'Optional', keywords: ['status bar'] }
     expect(scoreEntry('on us', optional)).toBe(0)
     expect(scoreEntry('a us', optional)).toBe(0)
-    expect(scoreEntry('credits ai', { title: 'AI credits' })).toBe(100)
+    expect(scoreEntry('ai a', { title: 'AI' })).toBe(0)
+    expect(scoreEntry('ai a', { title: 'AI Provider Accounts' })).toBe(570)
+    expect(scoreSettingsSearch('ai a', { title: 'AI Provider Accounts' })).toBe(770)
+    expect(scoreSettingsSearch('ai accounts', { title: 'AI Provider Accounts' })).toBe(780)
+    expect(scoreSettingsSearch('accounts ai', { title: 'AI Provider Accounts' })).toBe(760)
+    expect(scoreSettingsSearch('aiprovider', { title: 'AI Provider Accounts' })).toBe(750)
+    expect(scoreEntry('credits ai', { title: 'AI credits' })).toBe(560)
     expect(scoreEntry('github copil', { title: 'Copilot', keywords: ['github'] })).toBe(100)
     expect(scoreEntry('github copil', { title: 'Copilot' })).toBe(0)
     const version = { title: 'Version', keywords: ['1234'] }
-    expect(scoreEntry('version 12', version)).toBe(0)
+    expect(scoreEntry('version 12', version)).toBe(100)
     expect(scoreEntry('version 123', version)).toBe(100)
   })
 
+  it('tolerates single-edit typos in Latin and Cyrillic words without crossing scripts', () => {
+    expect(scoreSettingsSearch('acounts', { title: 'AI Provider Accounts' })).toBe(80)
+    expect(scoreSettingsSearch('acocunts', { title: 'AI Provider Accounts' })).toBe(80)
+    expect(scoreSettingsSearch('ai acounts', { title: 'AI Provider Accounts' })).toBe(80)
+    expect(scoreEntry('termianl', { title: 'Terminal' })).toBe(60)
+    expect(scoreEntry('termianl', { title: 'Shell', keywords: ['terminal'] })).toBe(40)
+    expect(scoreEntry('проксі', { title: 'Прокси' })).toBe(0)
+    expect(scoreEntry('поркси', { title: 'Прокси' })).toBe(60)
+    expect(scoreEntry('acc', { title: 'AI Provider Accounts' })).toBe(600)
+    expect(scoreEntry('zzz', { title: 'AI Provider Accounts' })).toBe(0)
+  })
+
   it('splits words on punctuation, any whitespace, and unspaced-script boundaries', () => {
-    expect(scoreEntry('ai-credits', { title: 'AI credits' })).toBe(100)
-    expect(scoreEntry("don't", { title: 'Don T settings' })).toBe(100)
-    expect(scoreEntry('Claude　使用量', { title: 'Claude 使用量' })).toBe(100)
-    expect(scoreEntry('Claude\t使用量', { title: 'Claude 使用量' })).toBe(100)
+    expect(scoreEntry('ai-credits', { title: 'AI credits' })).toBe(580)
+    expect(scoreEntry("don't", { title: 'Don T settings' })).toBe(580)
+    expect(scoreEntry('Claude　使用量', { title: 'Claude 使用量' })).toBe(580)
+    expect(scoreEntry('Claude\t使用量', { title: 'Claude 使用量' })).toBe(580)
     expect(scoreEntry('İD lookup', { title: 'Lookup', keywords: ['id'] })).toBe(100)
     expect(scoreEntry('ai额度', { title: 'AI', keywords: ['额度'] })).toBe(100)
     expect(scoreEntry('アカウント残高 x', { title: 'アカウント残高', keywords: ['x'] })).toBe(100)

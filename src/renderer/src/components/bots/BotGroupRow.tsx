@@ -21,7 +21,7 @@ import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import { botGroupRowLine } from '../../../../shared/bots/bot-sidebar-entries'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { BotRowWindowMenuItems } from './BotRowContextMenu'
-import { botErrorMessage } from './bot-presentation'
+import { botErrorMessage, botErrorText } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
@@ -104,7 +104,7 @@ export function BotGroupRow({
         }
         void openBotGroup(group)
           .then(onOpen)
-          .catch((error: unknown) => toast.error(String(error)))
+          .catch((error: unknown) => toast.error(botErrorText(error)))
       }}
       onRename={async (name) => {
         try {

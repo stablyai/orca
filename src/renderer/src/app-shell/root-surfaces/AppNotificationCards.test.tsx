@@ -10,6 +10,8 @@ import type { PreloadWindowKind } from '../../../../shared/window-ownership/wind
 import { useWorkspaceCleanupRunStore } from '../../components/workspace-cleanup/removal/run/workspace-cleanup-run-store'
 import { makeFacetCandidate } from '../../components/workspace-cleanup/query/workspace-cleanup-facet.test.fixture'
 import { AppNotificationCards } from './AppNotificationCards'
+// Keep cold module transformation outside the DOM assertion timeout.
+import '../../components/agent-cli-update/AgentCliUpdateCard'
 
 vi.mock('../../components/star-nag/StarNagCard', () => ({
   StarNagCard: () => <div data-testid="star-nag-mounted" />
@@ -123,6 +125,17 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     expect(await screen.findByRole('complementary', { name: 'Agent CLI updates' })).toBeTruthy()
     rerender(cardsEl('terminal'))
     expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
+  })
+
+  it('allows remote reminders when this computer is off', async () => {
+    useAppStore.setState({
+      sidebarOpen: false,
+      statusBarVisible: false,
+      settings: createGlobalSettingsFixture({ agentCliUpdateMode: 'off' }),
+      agentCliUpdates: new Map([['remote', { updates: [CODEX_UPDATE], runs: {} }]])
+    })
+    renderCards()
+    expect(await screen.findByRole('complementary', { name: 'Agent CLI updates' })).toBeTruthy()
   })
 
   it('keeps AgentCliUpdateCard unmounted until agentCliUpdates has entries, then mounts fallback when sidebar and status bar are both hidden', async () => {

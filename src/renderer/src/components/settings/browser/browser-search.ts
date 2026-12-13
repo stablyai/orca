@@ -89,6 +89,7 @@ export function getBrowserPaneSearchEntries(
           'page zoom'
         ),
         ...translateSearchKeyword('auto.components.settings.browser.search.483a0eb5e0', 'new tab'),
+        ...translateSearchKeyword('settings.browser.passwords.form.site', 'Site'),
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.95944898e0',
           'percentage'
@@ -101,7 +102,9 @@ export function getBrowserPaneSearchEntries(
       keywords: [
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
         ...translateSearchKeyword('auto.components.settings.browser.search.44d14df30d', 'preview'),
-        ...translateSearchKeyword('auto.components.settings.browser.search.bea27bac4b', 'links'),
+        ...translateSearchKeyword('auto.components.settings.browser.search.bea27bac4b', 'links', {
+          aliases: ['http', 'https']
+        }),
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.82ba1c80ea',
           'localhost'
@@ -221,6 +224,7 @@ export function getBrowserPaneSearchEntries(
           'auto.components.settings.browser.search.clientHostedRemote.host',
           'host'
         ),
+        ...translateSearchKeyword('settings.browser.search.hosted', 'hosted'),
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.clientHostedRemote.desktop',
           'desktop'
@@ -229,7 +233,10 @@ export function getBrowserPaneSearchEntries(
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.clientHostedRemote.placement',
           'placement'
-        )
+        ),
+        ...translateSearchKeyword('settings.browser.search.render', 'render'),
+        ...translateSearchKeyword('settings.browser.search.stream', 'stream'),
+        ...translateSearchKeyword('settings.browser.search.streaming', 'streaming')
       ]
     },
     {
@@ -240,6 +247,10 @@ export function getBrowserPaneSearchEntries(
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.sshWorkspaceRouting.ssh',
           'ssh'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.browser.search.clientHostedRemote.remote',
+          'remote'
         ),
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.sshWorkspaceRouting.proxy',
@@ -254,9 +265,15 @@ export function getBrowserPaneSearchEntries(
           'routing'
         ),
         ...translateSearchKeyword(
+          'auto.components.settings.browser.search.clientHostedRemote.host',
+          'host'
+        ),
+        ...translateSearchKeyword(
           'auto.components.settings.browser.search.sshWorkspaceRouting.network',
           'network'
-        )
+        ),
+        ...translateSearchKeyword('settings.browser.search.egress', 'egress'),
+        ...translateSearchKeyword('settings.browser.search.traffic', 'traffic')
       ]
     },
     getBrowserUserAgentSearchEntry(),

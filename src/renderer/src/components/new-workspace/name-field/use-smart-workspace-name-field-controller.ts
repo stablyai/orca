@@ -11,6 +11,10 @@ import { useSmartWorkspaceNameFieldActions } from './use-smart-workspace-name-fi
 import { getSmartWorkspaceNameFieldCopy } from './smart-workspace-name-field-copy'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
+import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { taskSourceRelayedWslHost } from '../../../../../shared/work-items/task-source-relayed-wsl-host'
 
 export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFieldProps) {
   const t = useTranslate()
@@ -98,8 +102,10 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     },
     t
   )
+  const jiraRelayedWslMachine = useJiraRelayedWslMachine(props.jiraSourceContext)
   return {
     ...foundation,
+    jiraRelayedWslMachine,
     ...actions,
     ...copy,
     handleModeChange,
@@ -112,6 +118,22 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     open: focus.open && !search.crossRepoPrompt && !search.disabled && search.mode !== 'text'
   }
 }
+/** The machine whose Orca connects Jira for a source on a relayed WSL host; null for any other. */
+function useJiraRelayedWslMachine(
+  context: SmartWorkspaceNameFieldProps['jiraSourceContext']
+): string | null {
+  const relayed = taskSourceRelayedWslHost(context)
+  const savedName = useAppStore((s) =>
+    relayed
+      ? runtimeEnvironmentById(s.runtimeEnvironments, relayed.pairedEnvironmentId)?.name.trim()
+      : undefined
+  )
+  if (!relayed) {
+    return null
+  }
+  return savedName || relayedWslHostOf(context?.hostId)?.pairedName || relayed.pairedEnvironmentId
+}
+
 export type SmartWorkspaceNameFieldController = ReturnType<
   typeof useSmartWorkspaceNameFieldController
 >

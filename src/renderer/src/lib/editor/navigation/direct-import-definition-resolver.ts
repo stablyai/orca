@@ -1,5 +1,9 @@
 import { resolveThroughBarrelReexports } from './barrel-reexport-resolver'
-import { joinWorktreePath, resolveFirstExistingCandidatePaths } from './import-candidate-paths'
+import {
+  joinWorktreePath,
+  resolveFirstExistingCandidatePaths,
+  toModuleStartTarget
+} from './import-candidate-paths'
 import {
   findLocalSymbolImport,
   MAX_PASSIVE_PROBES,
@@ -11,19 +15,10 @@ import {
   type LanguageFamilyId,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
-import {
-  findPhpLocalSymbolImport,
-  findRustLocalSymbolImport,
-  type LanguageImportMatch
-} from './language-import-resolvers'
+import { findLanguageImportMatch, pythonPackageImportsName } from './language-import-match'
+import type { LanguageImportMatch } from './language-import-resolvers'
 import { resolvePackageSiblingDefinitions } from './package-sibling-resolver'
-import {
-  findCppLocalSymbolCandidates,
-  findJavaLocalSymbolImport,
-  findPythonAbsoluteSymbolImport,
-  isPythonSubmodulePath,
-  stripPythonTripleQuotedStrings
-} from './polyglot-import-resolvers'
+import { isPythonSubmodulePath, stripPythonTripleQuotedStrings } from './polyglot-import-resolvers'
 import type { DefinitionSearchHost, SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
@@ -48,6 +43,7 @@ export type ResolveDirectImportParams = {
 }
 
 const MAX_MULTI_CANDIDATE_FILES = 8
+const PYTHON_PACKAGE_INIT_PATH = /(?:^|\/)__init__\.py$/
 
 /** Resolves a symbol directly via local imports, barrel re-exports, Rust/PHP modules, or Go package siblings (no workspace ripgrep). */
 export async function resolveDirectImportDefinitions(
@@ -93,13 +89,18 @@ export async function resolveDirectImportDefinitions(
     if (signal?.aborted) {
       return []
     }
+    if (resolvedImport && localImport.isNamespace) {
+      return [toModuleStartTarget(resolvedImport)]
+    }
     const targetGrammar = resolvedImport ? resolveGrammarForFile(resolvedImport.relativePath) : null
+    let targetContent: string | null = null
     if (resolvedImport && targetGrammar) {
       const fileData = await host.readFile(resolvedImport.filePath).catch(() => null)
       if (signal?.aborted) {
         return []
       }
       if (fileData && !fileData.isBinary && fileData.content.length <= MAX_PARSE_BYTES) {
+        targetContent = fileData.content
         if (family === 'ecmascript' && targetGrammar.family === 'ecmascript') {
           const moduleHits = await resolveThroughBarrelReexports({
             passive: params.passive,
@@ -128,6 +129,25 @@ export async function resolveDirectImportDefinitions(
             return sites.map((site) => ({ ...resolvedImport, ...site }))
           }
         }
+      }
+    }
+    // `from .pkg import name` binds the submodule `pkg/name.py` unless `pkg/__init__.py` defines or imports `name`.
+    if (
+      !params.passive &&
+      family === 'python' &&
+      localImport.specifier.startsWith('.') &&
+      (!resolvedImport || PYTHON_PACKAGE_INIT_PATH.test(resolvedImport.relativePath)) &&
+      !(targetContent && pythonPackageImportsName(targetContent, localImport.importedName))
+    ) {
+      const subSpecifier = localImport.specifier.endsWith('.')
+        ? `${localImport.specifier}${localImport.importedName}`
+        : `${localImport.specifier}.${localImport.importedName}`
+      const subTarget = await resolveSpecifierFrom(relativePath, subSpecifier)
+      if (signal?.aborted) {
+        return []
+      }
+      if (subTarget) {
+        return [toModuleStartTarget(subTarget)]
       }
     }
   }
@@ -178,41 +198,6 @@ export async function resolveDirectImportDefinitions(
   }
 
   return []
-}
-
-async function findLanguageImportMatch(
-  family: LanguageFamilyId,
-  worktreePath: string,
-  relativePath: string,
-  sourceText: string,
-  importText: string,
-  symbolName: string,
-  readFile: DefinitionSearchHost['readFile'],
-  cacheScopeKey: string
-): Promise<LanguageImportMatch | null> {
-  if (family === 'rust') {
-    return findRustLocalSymbolImport(sourceText, relativePath, symbolName)
-  }
-  if (family === 'php') {
-    return findPhpLocalSymbolImport(
-      worktreePath,
-      relativePath,
-      sourceText,
-      symbolName,
-      readFile,
-      cacheScopeKey
-    )
-  }
-  if (family === 'python') {
-    return findPythonAbsoluteSymbolImport(importText, symbolName)
-  }
-  if (family === 'java') {
-    return findJavaLocalSymbolImport(sourceText, relativePath, symbolName)
-  }
-  if (family === 'cpp') {
-    return findCppLocalSymbolCandidates(sourceText, relativePath, symbolName)
-  }
-  return null
 }
 
 async function resolveLanguageImportCandidates(
@@ -267,14 +252,7 @@ async function resolveLanguageImportCandidates(
         !pythonModuleFallback &&
         isPythonSubmodulePath(relPath, langImport.importedName)
       ) {
-        pythonModuleFallback = {
-          filePath,
-          relativePath: relPath,
-          line: 1,
-          column: 1,
-          endLine: 1,
-          endColumn: 1
-        }
+        pythonModuleFallback = toModuleStartTarget({ filePath, relativePath: relPath })
       }
     }
     return signal?.aborted ? [] : pythonModuleFallback ? [pythonModuleFallback] : []
@@ -290,7 +268,7 @@ async function resolveLanguageImportCandidates(
     return []
   }
   if (langImport.isModuleTarget) {
-    return [{ ...resolved, line: 1, column: 1, endLine: 1, endColumn: 1 }]
+    return [toModuleStartTarget(resolved)]
   }
   const grammarId = resolveGrammarForFile(resolved.relativePath)?.id ?? fallbackGrammarId
   if (!grammarId) {

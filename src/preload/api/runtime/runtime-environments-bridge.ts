@@ -48,8 +48,9 @@ export const runtimeEnvironmentsApi = {
     ipcRenderer.on(RUNTIME_HOST_STATUS_CHANNEL, listener)
     return () => ipcRenderer.removeListener(RUNTIME_HOST_STATUS_CHANNEL, listener)
   },
-  onRelayedWslHostListStale: (callback: () => void): (() => void) => {
-    const listener = (): void => callback()
+  onRelayedWslHostListStale: (callback: (pairedEnvironmentId: string) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, pairedEnvironmentId: string): void =>
+      callback(pairedEnvironmentId)
     ipcRenderer.on(RELAYED_WSL_HOST_LIST_STALE_CHANNEL, listener)
     return () => ipcRenderer.removeListener(RELAYED_WSL_HOST_LIST_STALE_CHANNEL, listener)
   },

@@ -256,12 +256,12 @@ function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
     }
     return 'variable'
   }
-  if (
-    parentType === 'function_definition' &&
-    declNode.parent?.type === 'block' &&
-    declNode.parent.parent?.type === 'class_definition'
-  ) {
-    return 'method'
+  if (parentType === 'function_definition') {
+    const memberContainer =
+      declNode.parent?.type === 'decorated_definition' ? declNode.parent.parent : declNode.parent
+    if (memberContainer?.type === 'block' && memberContainer.parent?.type === 'class_definition') {
+      return 'method'
+    }
   }
   if (/interface|trait/.test(parentType)) {
     return 'interface'
@@ -269,7 +269,7 @@ function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
   if (/class/.test(parentType)) {
     return 'class'
   }
-  if (/struct|record/.test(parentType)) {
+  if (/(?:^|_)struct|record/.test(parentType)) {
     return 'struct'
   }
   if (/enum/.test(parentType)) {
@@ -292,6 +292,9 @@ function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
   }
   if (/field|property/.test(parentType)) {
     return 'property'
+  }
+  if (parentType === 'assignment' && declNode.childForFieldName('left')?.type === 'constant') {
+    return 'constant'
   }
   return 'variable'
 }
