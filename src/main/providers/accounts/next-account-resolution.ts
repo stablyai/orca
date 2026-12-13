@@ -14,10 +14,12 @@ import type {
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
+import {
+  isHostCodexSwitchAccount,
+  readAccountSwitchUsage
+} from '../../../shared/agent-accounts/account-switch-usage'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -27,10 +29,7 @@ import {
   type RecoveryHistorySubject
 } from './account-recovery-history'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import {
-  STALE_THRESHOLD_MS,
-  type SwitchAccountCheckResult
-} from '../../rate-limits/service/service-types'
+import type { SwitchAccountCheckResult } from '../../rate-limits/service/service-types'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
 import { logNoAccountOnce, type SkippedAccountCandidate } from './next-account-skip-log'
 import {
@@ -187,12 +186,11 @@ export async function resolveNextHostAccount(input: {
 
   for (const account of candidates) {
     input.assertCurrent?.()
-    const runtime =
-      'managedAuthPath' in account ? account.managedAuthRuntime : account.managedHomeRuntime
     const canReadLogin =
-      runtime !== 'wsl' &&
       (provider !== 'claude' || router !== undefined) &&
-      !('managedHomePath' in account && parseWslUncPath(account.managedHomePath))
+      ('managedHomePath' in account
+        ? isHostCodexSwitchAccount(account)
+        : account.managedAuthRuntime !== 'wsl')
     if (!canReadLogin) {
       continue
     }
@@ -234,19 +232,17 @@ export async function resolveNextHostAccount(input: {
       continue
     }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
-    const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
-    if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
+    const { reading, spent, signedOut, staleToken } = readAccountSwitchUsage(
+      latest,
+      account.lastAuthenticatedAt,
+      modelWindow,
+      now
+    )
+    if (spent) {
       skip(account, 'coolingDown')
       continue
     }
-    // A sign-out holds until the account signs in again, however old; a `stale-token` 401 may be a
-    // lapsed access token the CLI renews on its next run, so it vetoes only while fresh.
-    const signedOutAt = latest ? usageSignedOutAt(latest) : undefined
-    const authRejected =
-      (signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt) ||
-      (reading?.usageMetadata?.failureKind === 'stale-token' &&
-        account.lastAuthenticatedAt <= reading.updatedAt)
-    if (authRejected || (await login.checkLogin?.()) !== true) {
+    if (signedOut || staleToken || (await login.checkLogin?.()) !== true) {
       skip(account, 'notSignedIn')
       continue
     }

@@ -28077,7 +28077,24 @@
       "oldAgy": "Update agy to read this account's usage",
       "notReadInactive": "Updates when this account is active"
     },
-    "remoteScopeAccountsAddHere": "Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser."
+    "remoteScopeAccountsAddHere": "Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser.",
+    "codexSwitchPreview": {
+      "title": "Codex switch preview",
+      "next": "First to check: {{account}}",
+      "nextUnknown": "First to check: {{account}} (quota unknown)",
+      "noneEligible": "No eligible backup in the current snapshot.",
+      "noBackup": "No other saved Codex account.",
+      "checks": "After a confirmed limit, Orca checks sign-in, session history access, and quota as needed.",
+      "reason": {
+        "wsl": "WSL account",
+        "paused": "Paused for automatic switching",
+        "signedOut": "Sign-in required",
+        "cooldown": "Waiting for quota reset",
+        "spent": "Cached quota exhausted",
+        "staleToken": "Recent sign-in check failed"
+      },
+      "skipped": "{{account}} · {{reason}}"
+    }
   },
   "fileSearch": {
     "failed": "Search failed. Try again.",

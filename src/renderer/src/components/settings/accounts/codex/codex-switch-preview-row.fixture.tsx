@@ -1,0 +1,86 @@
+import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { indexAccountUsageObservations } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { AutomaticAccountSwitchingSetting } from '../providers/AutomaticAccountSwitchingSetting'
+import { CodexSwitchPreviewRow } from './codex-switch-preview-row'
+
+const now = Date.now()
+
+function PreviewFixture({
+  unavailable = false,
+  before = false
+}: {
+  unavailable?: boolean
+  before?: boolean
+}): React.JSX.Element {
+  const ids = ['current', 'paused', 'spent', 'backup']
+  const settings = getDefaultSettings('/fixtures')
+  settings.codexManagedAccounts = ids.map((id) => ({
+    id,
+    email: `${id}@example.test`,
+    managedHomePath: `/fixtures/${id}`,
+    lastAuthenticatedAt: now - 60_000,
+    createdAt: now - 60_000,
+    updatedAt: now - 60_000
+  }))
+  settings.managedAccountDisplayNames = { codex: { backup: 'Personal' } }
+  if (unavailable) {
+    settings.accountCooldowns = { codex: { backup: now + 60 * 60_000 } }
+  }
+  const spent: ProviderRateLimits = {
+    provider: 'codex',
+    status: 'ok',
+    error: null,
+    updatedAt: now,
+    weekly: null,
+    session: {
+      usedPercent: 100,
+      resetsAt: now + 60 * 60_000,
+      windowMinutes: 300,
+      resetDescription: null
+    },
+    usageMetadata: { readingAccount: { accountId: 'spent', runtime: 'host', wslDistro: null } }
+  }
+  return (
+    <div className="settings-view-shell @container/providers bg-background p-8 text-foreground">
+      <SettingsGroup>
+        <AutomaticAccountSwitchingSetting
+          label="Switch accounts automatically"
+          switching={{ enabled: true, save: async () => {} }}
+        />
+        {!before && (
+          <CodexSwitchPreviewRow
+            settings={settings}
+            accountOrder={{ value: { codex: ids } }}
+            codexAccountUsage={indexAccountUsageObservations(null, [
+              { accountId: 'spent', rateLimits: spent }
+            ])}
+            activeCodexAccountId="current"
+            pausedAccounts={{ isPaused: (_provider, id) => id === 'paused', toggle: () => {} }}
+          />
+        )}
+      </SettingsGroup>
+    </div>
+  )
+}
+
+export const before = defineFixture({
+  width: 680,
+  render: () => <PreviewFixture before />
+})
+
+export const nextWithUnknownQuota = defineFixture({
+  width: 680,
+  render: () => <PreviewFixture />,
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('[data-settings-group-disclosure] button')?.click()
+  }
+})
+
+export const noEligibleBackup = defineFixture({
+  ...nextWithUnknownQuota,
+  width: 390,
+  render: () => <PreviewFixture unavailable />
+})

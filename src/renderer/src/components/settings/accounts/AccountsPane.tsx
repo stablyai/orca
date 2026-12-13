@@ -140,7 +140,11 @@ export function AccountsPane({
     ownerUsage: remoteRateLimits,
     localTargetUsage: roster.localTargetUsage,
     claudeShown: claudeSectionShown,
-    codexShown: codexSectionShown
+    codexShown:
+      codexSectionShown ||
+      (automaticSwitching?.enabled === true &&
+        !isRemoteAccountScope &&
+        accountRuntime.runtime === 'host')
   })
   // This desktop's names change with its settings, e.g. a rename in another window.
   const localNames = isRemoteAccountScope ? undefined : settings.managedAccountDisplayNames
