@@ -3509,7 +3509,45 @@
           "workspacesFetchFailed": "워크스페이스를 가져오지 못했습니다 ({{status}})",
           "wslClaudeConfigUnavailable": "{{distro}}의 WSL Claude 설정을 사용할 수 없습니다",
           "wslCodexHomeUnavailable": "{{distro}}의 WSL Codex 홈을 사용할 수 없습니다",
-          "wslKimiHomeUnavailable": "{{distro}}의 WSL Kimi 홈을 사용할 수 없습니다"
+          "wslKimiHomeUnavailable": "{{distro}}의 WSL Kimi 홈을 사용할 수 없습니다",
+          "codexTemporarilyRateLimited": "Codex 사용량 조회가 일시적으로 속도 제한되었습니다.",
+          "copilotNoLocalSignIn": "이 컴퓨터에서 GitHub Copilot CLI 로그인 정보를 찾을 수 없습니다 — 터미널에서 `copilot login`을 실행하세요.",
+          "copilotNoWslSignIn": "WSL({{distro}})에서 GitHub Copilot CLI 로그인 정보를 찾을 수 없습니다 — 해당 환경에서 `copilot login`을 실행하세요.",
+          "copilotUnexpectedUsageResponse": "GitHub Copilot 사용량 API에서 예기치 않은 응답을 받았습니다.",
+          "copilotCreditsNotReadYet": "Copilot CLI 로그인 정보를 찾았지만 아직 AI 크레딧을 읽을 수 없습니다. Copilot CLI 명령을 실행하거나 `gh auth login`으로 같은 계정에 로그인하세요.",
+          "grokRefreshCancelled": "Grok 사용량 새로고침이 취소되었습니다.",
+          "grokCapabilityCheckFailed": "Grok CLI 기능 확인에 실패했습니다",
+          "grokUsageTimedOut": "Grok 사용량 요청 시간이 초과되었습니다",
+          "grokUsageUnparseable": "Grok 사용량 응답을 파싱할 수 없습니다",
+          "museApiKeySignIn": "Muse 사용량을 확인할 수 없습니다. Muse가 구독이 아닌 API 키로 로그인되어 있습니다.",
+          "museNoAllowance": "Muse 사용량을 확인할 수 없습니다. 이 계정에는 Muse 구독 할당량이 없습니다.",
+          "museAllowanceNotReported": "Muse 사용량을 확인할 수 없습니다. Muse가 구독 할당량을 보고하지 않았습니다.",
+          "opencodeGoFailedStatus": "OpenCode Go 사용량 요청 실패 ({{status}})",
+          "opencodeGoFailedNetwork": "OpenCode Go 사용량 요청 실패 (네트워크 오류)",
+          "opencodeGoFailedErrorName": "OpenCode Go 사용량 요청 실패 ({{errorName}})",
+          "opencodeGoUnparseable": "OpenCode Go 사용량 응답을 파싱할 수 없습니다",
+          "opencodeGoNoSubscription": "이 OpenCode 계정에는 OpenCode Go 구독이 없습니다. Go 사용량을 보려면 opencode.ai에서 구독하세요.",
+          "opencodeConsoleSignInRejected": "OpenCode Console이 저장된 로그인 정보를 거부했습니다. OpenCode를 열어 /connect를 실행하거나 설정에서 OpenCode Go 키를 추가하세요.",
+          "opencodeGoApiKeyRejected": "OpenCode Go API 키가 거부되었습니다. OpenCode에서 /connect를 실행하거나 설정에서 키를 교체하세요.",
+          "opencodeGoCancelled": "OpenCode Go 사용량 요청이 취소되었습니다",
+          "opencodeGoNoCredentials": "설정된 OpenCode Go API 키 또는 세션 쿠키가 없습니다",
+          "opencodeCredentialDatabaseUnreadable": "OpenCode 자격 증명 데이터베이스를 읽을 수 없어 OPENCODE_API_KEY를 사용하지 않았습니다(Zen 키일 수 있음). 설정에서 OpenCode Go 키를 추가하거나 다시 시도하세요.",
+          "antigravityRateLimited": "지금은 Antigravity 사용량을 확인할 수 없습니다. Antigravity API가 이 계정의 요청을 제한하고 있습니다.",
+          "antigravityNotEntitled": "Antigravity 사용량을 확인할 수 없습니다. 이 계정은 로그인되어 있지만 Antigravity 할당량 권한이 없습니다.",
+          "antigravityServerError": "지금은 Antigravity 사용량을 확인할 수 없습니다. Antigravity API에서 서버 오류를 반환했습니다.",
+          "antigravityUsageCommandUnsupported": "Antigravity 사용량을 확인할 수 없습니다. 이 버전의 Antigravity CLI는 `/usage`를 명령이 아닌 프롬프트로 처리하므로 할당량을 소모하지 않기 위해 Orca가 조회를 중단했습니다. `agy`를 업데이트한 뒤 Orca를 재시작하세요.",
+          "antigravityCliStartFailed": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI를 시작할 수 없습니다: {{error}}.",
+          "antigravityUnsupportedSystemProxy": "Antigravity 사용량을 확인할 수 없습니다. OS 시스템 프록시가 `agy`에서 지원하지 않는 프로토콜(SOCKS4/QUIC)을 사용 중입니다. 설정 → 고급 → 네트워크에서 HTTP, HTTPS 또는 SOCKS5 프록시를 구성하세요.",
+          "antigravityConflictingSystemProxy": "Antigravity 사용량을 확인할 수 없습니다. OS PAC 프록시가 Antigravity의 할당량 엔드포인트와 OAuth 엔드포인트를 서로 다른 프록시로 라우팅하고 있어 `agy`가 동시에 표현할 수 없습니다. 설정 → 고급 → 네트워크에서 단일 프록시를 구성하세요.",
+          "antigravityProxyAuthRequired": "Antigravity 사용량을 확인할 수 없습니다. 네트워크 프록시에 인증이 필요합니다(HTTP 407). 설정 → 고급 → 네트워크에서 프록시 자격 증명을 구성하세요.",
+          "antigravityQuotaUnreadable": "Antigravity 사용량을 확인할 수 없습니다. CLI가 이 계정의 할당량을 읽지 못했습니다.",
+          "antigravityAgyReported": "Antigravity 사용량을 확인할 수 없습니다. agy 보고: {{detail}}",
+          "antigravityAgyReportedExit": "Antigravity 사용량을 확인할 수 없습니다. agy 보고(종료 코드 {{code}}): {{detail}}",
+          "antigravityNoQuotaReported": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI가 할당량을 보고하지 않았습니다.",
+          "antigravityNoQuotaReportedExit": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI가 할당량을 보고하지 않았습니다(종료 코드 {{code}}).",
+          "antigravitySignedOut": "Antigravity 사용량을 확인할 수 없습니다. 이 계정의 할당량을 확인하려면 `agy`로 로그인하세요.",
+          "antigravityRefreshCancelled": "Antigravity 사용량 새로고침이 취소되었습니다.",
+          "zcodeAccountChanged": "새로고침 중 ZCode Coding Plan 계정이 변경되었습니다"
         }
       },
       "agentSkillCliPrerequisite": {
@@ -22461,7 +22499,21 @@
         "attachFolded": "답변에 파일을 첨부하려면 질문을 여세요."
       },
       "approval": {
+        "title": "{{value0}}을(를) 허용하시겠습니까?",
+        "allow": "허용",
+        "deny": "거부",
+        "cancel": "취소",
+        "reason": "이유",
+        "reasonSentAsMessage": "사유 (메시지로 전송)",
+        "needsAccess": "접근이 필요한 경로",
         "needsNewerOrca": "이 요청에는 최신 버전의 Orca가 필요합니다.",
+        "denyAndSend": "거부하고 보내기",
+        "sendAndKeepPlanning": "보내고 계속 계획하기",
+        "declineWords": "또는 {{agent}}에게 대신 할 작업을 알려주세요…",
+        "declineWordsPlan": "또는 {{agent}}에게 변경할 내용을 알려주세요…",
+        "cancelWords": "취소",
+        "cancelWordsLabel": "메모 취소",
+        "escKey": "Esc",
         "folderTrust": {
           "title": "이 폴더를 신뢰할까요?",
           "hint": "에이전트는 이 폴더의 파일을 읽고 편집하고 실행하기 전에 먼저 확인을 요청합니다.",
@@ -22471,17 +22523,12 @@
         "startupMenu": {
           "title": "{{value0}}이(가) 터미널에서 선택을 기다리고 있습니다"
         },
-        "title": "{{value0}}을(를) 허용하시겠습니까?",
-        "allow": "허용",
-        "deny": "거부",
-        "cancel": "취소",
-        "reason": "이유",
-        "reasonSentAsMessage": "사유 (메시지로 전송)",
-        "needsAccess": "접근이 필요한 경로",
         "plan": {
           "file": "계획 파일",
           "reviewTitle": "제안된 계획 검토",
-          "refineHint": "계획 다듬기를 선택하면 검토가 닫히고 변경할 내용을 보낼 수 있습니다."
+          "refineHint": "계획 다듬기를 선택하면 검토가 닫히고 변경할 내용을 보낼 수 있습니다.",
+          "approve": "계획 승인",
+          "keepPlanning": "계속 계획하기"
         },
         "worker": "워커 · {{name}}",
         "openWorker": "워커 열기",
@@ -22515,13 +22562,17 @@
           "allowedUnnamed": "<tool>{{tool}}</tool> 허용됨",
           "deniedUnnamed": "<tool>{{tool}}</tool> 거부됨"
         },
-        "denyAndSend": "거부하고 보내기",
-        "sendAndKeepPlanning": "보내고 계속 계획하기",
-        "declineWords": "또는 {{agent}}에게 대신 할 작업을 알려주세요…",
-        "declineWordsPlan": "또는 {{agent}}에게 변경할 내용을 알려주세요…",
-        "cancelWords": "취소",
-        "cancelWordsLabel": "메모 취소",
-        "escKey": "Esc"
+        "allowForSession": "이 세션에서 허용",
+        "stop": "중지",
+        "yes": "예",
+        "no": "아니요",
+        "applyFileChanges": {
+          "title": "파일 변경 사항을 적용할까요?",
+          "writeAccess": "쓰기 권한: {{value0}}"
+        },
+        "runCommandTitle": "명령을 실행할까요?",
+        "approveActionTitle": "이 작업을 승인할까요?",
+        "allowToolCallTitle": "이 도구 호출을 허용할까요?"
       },
       "launchPromptNotDelivered": "전달되지 않음 — 터미널을 확인하세요",
       "taskList": {
@@ -26882,9 +26933,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}}이(가) 인증되지 않았습니다. 다음 단계: 이 환경에서 {{command}}을(를) 실행하세요.",
       "authRequiredVariable": "{{providerName}}이(가) 인증되지 않았습니다. 다음 단계: 이 환경에서 {{variable}}을(를) 설정하세요.",
+      "authRequiredGitea": "Gitea가 인증되지 않았습니다. 다음 단계: 이 환경에서 ORCA_GITEA_TOKEN과 설정 > 연동의 Gitea 서버 URL(또는 ORCA_GITEA_API_BASE_URL)을 설정하세요.",
       "authRequiredBitbucket": "Bitbucket이 인증되지 않았습니다. 다음 단계: 설정 > 연동에서 Bitbucket을 연결하거나 이 환경에서 ORCA_BITBUCKET_*을(를) 설정하세요.",
       "signInHintCommand": "이 환경에서 {{command}}을(를) 실행하세요",
       "signInHintVariable": "이 환경에서 {{variable}}을(를) 설정하세요",
+      "signInHintGitea": "설정 > 연동에서 ORCA_GITEA_TOKEN과 Gitea 서버 URL을 설정하세요",
       "signInHintBitbucket": "설정 > 연동에서 Bitbucket을 연결하세요",
       "dirty": "{{reviewLabel}}을 만들기 전에 로컬 변경 사항을 커밋하거나 버리세요.",
       "detachedHead": "{{reviewLabel}}을 만들기 전에 브랜치로 전환하세요.",
@@ -26929,8 +26982,7 @@
         "stackRegistrationFailed": "PR이 생성되었지만 GitHub가 스택에 추가하지 못했습니다. 다시 시도하여 스택 등록을 완료하세요."
       },
       "baseHeadTitleRequired": "기준 브랜치, 헤드 브랜치, 제목이 필요합니다.",
-      "authRequiredGitea": "Gitea가 인증되지 않았습니다. 다음 단계: 이 환경에서 ORCA_GITEA_TOKEN과 설정 > 연동의 Gitea 서버 URL(또는 ORCA_GITEA_API_BASE_URL)을 설정하세요.",
-      "signInHintGitea": "설정 > 연동에서 ORCA_GITEA_TOKEN과 Gitea 서버 URL을 설정하세요"
+      "baseAndTitleRequired": "베이스 브랜치와 제목이 필요합니다."
     },
     "model": {
       "auto": "자동",
@@ -27043,7 +27095,10 @@
         "commandTemplateEmptyDictationCleanup": "받아쓰기 정리용 명령 템플릿이 비어 있습니다.",
         "claudeCliCannotRunToolFree": "Claude Code를 업데이트해야 합니다.",
         "dictationCleanupAgentUnsupported": "설정 -> 음성 -> 정리에서 AI 정리를 지원하는 에이전트를 선택하세요. 지원하는 에이전트: {{agents}}, 또는 사용자 지정 명령.",
-        "agentCannotGenerateDictationCleanup": "에이전트 \"{{agent}}\"은(는) 받아쓰기 정리를 지원하지 않습니다. 지원하는 에이전트: {{agents}}, 또는 사용자 지정 명령."
+        "agentCannotGenerateDictationCleanup": "에이전트 \"{{agent}}\"은(는) 받아쓰기 정리를 지원하지 않습니다. 지원하는 에이전트: {{agents}}, 또는 사용자 지정 명령.",
+        "agentAccountPrepareFailed": "커밋 메시지 생성을 위해 선택한 에이전트 계정을 준비하지 못했습니다.",
+        "branchNameEmptyAfterSanitization": "생성된 브랜치 이름이 정리 후 비어 있습니다.",
+        "dictationReturnedNoText": "{{agent}}가 텍스트를 반환하지 않았습니다."
       },
       "enableSourceControlAi": "설정 -> Git에서 소스 제어 AI를 활성화하세요.",
       "chooseBaseBranch": "생성하기 전에 기준 브랜치를 선택하세요.",
@@ -28361,7 +28416,8 @@
         "agentNotRun": "Orca가 채팅 이름 에이전트를 실행하지 못했습니다.",
         "noAgentAvailable": "이 워크스페이스에서 실행할 수 있는 채팅 이름 에이전트가 없습니다.",
         "grokFailed": "Grok이 이 채팅의 이름을 지정하지 못했습니다. 이름 생성을 다시 시도하세요.",
-        "antigravityFailed": "Antigravity가 이 채팅의 이름을 지정하지 못했습니다. 이름 생성을 다시 시도하세요."
+        "antigravityFailed": "Antigravity가 이 채팅의 이름을 지정하지 못했습니다. 이름 생성을 다시 시도하세요.",
+        "chatNameEmptyAfterSanitization": "생성된 채팅 이름이 정리 후 비어 있습니다."
       }
     }
   },
@@ -28504,6 +28560,9 @@
     "wslMoveInstallHeld": "프로젝트를 WSL 호스트로 옮기는 중입니다. 이동이 끝난 후 업데이트를 설치하세요.",
     "wslMoveUndoInstallHeld": "프로젝트를 WSL 호스트에서 다시 가져오는 중입니다. 완료된 후 업데이트를 설치하세요.",
     "failure": {
+      "automaticInstallTerminalBusy": "다시 시작하면 일부 터미널이 종료됩니다. Orca가 이후 업데이트 확인에서 다시 시도합니다.",
+      "macStagingTimeout": "macOS에서 아직 업데이트를 준비하고 있습니다. 이 상태가 계속되면 Orca를 종료한 뒤 다시 여세요.",
+      "automaticInstallCheckpointFailed": "Orca가 다시 시작하기 전에 현재 창을 저장하지 못했습니다. 업데이트를 다시 설치해 보세요.",
       "releaseNotReady": "이 기기에서는 아직 새 릴리스를 사용할 수 없습니다. 나중에 다시 확인하세요.",
       "updateServerUnreachable": "업데이트 서버에 연결할 수 없습니다. 몇 분 후 다시 시도하세요.",
       "daemonProtocolDowngrade": "이 버전은 현재 Orca보다 오래된 터미널 서비스를 사용할 수 있어, 여기에 설치하면 열려 있는 터미널과 채팅이 끊어질 수 있습니다. 그래도 사용하려면 터미널과 채팅을 닫고 Orca를 종료한 다음 릴리스 페이지에서 수동으로 설치하세요.",
@@ -28535,9 +28594,12 @@
       "rateLimitedInMinutesSignedOut_one": "GitHub 요청 한도에 도달했습니다. 약 {{count}}분 뒤에 다시 시도하거나, `gh auth login`을 실행해 Orca가 계정의 더 높은 한도를 사용하게 하세요.",
       "rateLimitedInMinutesSignedOut_other": "GitHub 속도 제한에 도달했습니다. 약 {{count}}분 후 다시 시도하거나 `gh auth login`을 실행하여 Orca가 계정의 더 높은 한도를 사용할 수 있도록 하세요.",
       "teamUpdatePolicy": "팀에서 Orca 업데이트를 관리합니다.",
-      "automaticInstallCheckpointFailed": "Orca가 다시 시작하기 전에 현재 창을 저장하지 못했습니다. 업데이트를 다시 설치해 보세요.",
-      "automaticInstallTerminalBusy": "다시 시작하면 일부 터미널이 종료됩니다. Orca가 이후 업데이트 확인에서 다시 시도합니다.",
-      "macStagingTimeout": "macOS에서 아직 업데이트를 준비하고 있습니다. 이 상태가 계속되면 Orca를 종료한 뒤 다시 여세요."
+      "restartToInstallFailedMac": "업데이트를 설치하기 위해 재시작할 수 없습니다. Orca를 종료했다가 다시 연 다음 시도하세요.",
+      "installerStartFailed": "업데이트 설치 프로그램을 시작할 수 없습니다. Orca는 계속 열려 있습니다.",
+      "runningInstancesCheckFailed": "실행 중인 다른 Orca 인스턴스를 확인할 수 없습니다. Orca는 계속 열려 있습니다. 다시 시도하세요. 확인이 계속 실패하면 다른 Orca 인스턴스와 백그라운드 orca serve 서버를 닫은 다음 Orca를 종료해 종료 시 업데이트가 설치되도록 하세요. 그 후 Orca를 다시 여세요.",
+      "serveRestartPrepareFailed": "감독되는 서버 재시작을 준비할 수 없습니다. Orca는 계속 실행됩니다.",
+      "serveNotSupervised": "이 orca serve 프로세스는 업데이트를 지원하는 슈퍼바이저로 시작되지 않았습니다. 실행 상태를 유지하고 서비스 관리자를 통해 Orca를 업데이트하세요.",
+      "serveUpdateIncomplete": "서버 업데이트가 완료되지 않았습니다: {{reason}}"
     },
     "automatic": {
       "downloading": "Orca {{version}} 다운로드 중…",
@@ -29669,6 +29731,7 @@
   },
   "automations": {
     "runFailures": {
+      "botProviderErrorNotSaved": "봇의 턴이 실패했지만 이번 실행에는 공급자의 오류가 저장되지 않았습니다. 원래 채팅에 더 자세한 내용이 있을 수 있습니다.",
       "noDispatchHost": "자동화를 시작할 수 있는 Orca 창이 없었습니다.",
       "unevaluableSchedule": "Orca가 이 자동화를 평가할 수 없어 이번 실행을 건너뛰었습니다.",
       "noRunnableHost": "이 자동화에는 실행할 호스트가 없습니다.",
@@ -29712,7 +29775,6 @@
         "signIn": "에이전트가 로그인하기를 기다리고 있습니다.",
         "prompt": "에이전트가 응답이 필요한 프롬프트에서 멈췄습니다."
       },
-      "botProviderErrorNotSaved": "봇의 턴이 실패했지만 이번 실행에는 공급자의 오류가 저장되지 않았습니다. 원래 채팅에 더 자세한 내용이 있을 수 있습니다.",
       "botsOff": "설정에서 봇이 꺼져 있어 Orca가 이 실행을 건너뛰었습니다.",
       "botsOffByTeam": "팀에서 봇을 꺼 두어 Orca가 이 실행을 건너뛰었습니다.",
       "botMissing": "이 자동화를 실행하는 봇이 더 이상 존재하지 않습니다.",
@@ -29724,7 +29786,19 @@
       "newWorkspaceDidNotStart": "새 워크스페이스와 에이전트가 {{seconds}}초 안에 시작되지 않았습니다.",
       "chatDidNotTakeRun": "에이전트의 채팅이 {{seconds}}초 안에 이 실행을 받지 않았습니다.",
       "terminalDidNotStart": "에이전트의 터미널이 {{seconds}}초 안에 시작되지 않았습니다.",
-      "runCancelled": "Orca가 완료를 확인하기 전에 취소되었습니다."
+      "runCancelled": "Orca가 완료를 확인하기 전에 취소되었습니다.",
+      "agentDidNotReceiveQueuedPrompt": "{{agent}}가 대기열에 있던 이 프롬프트를 받지 못했습니다. 다시 실행하기 전에 채팅을 여세요.",
+      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}}가 이 실행의 프롬프트를 확인하지 못했습니다. 다시 실행하기 전에 채팅을 여세요.",
+      "agentCouldNotConfirmPromptOpenChat": "{{agent}}가 이 실행의 프롬프트를 확인하지 못했습니다. 다시 실행하기 전에 채팅을 여세요.",
+      "agentCouldNotConfirmPromptOpenRun": "{{agent}}가 이 실행의 프롬프트를 확인하지 못했습니다. 다시 시도하기 전에 실행을 여세요.",
+      "agentInterruptedOpenChat": "{{agent}}가 중단되었습니다. 채팅을 열거나 자동화를 다시 실행하세요.",
+      "agentDidNotComplete": "{{agent}}가 이 실행을 완료하지 못했습니다. 채팅을 열고 다시 시도하세요.",
+      "agentDidNotStartSlept": "{{agent}}가 시작되지 않아(컴퓨터가 절전 모드로 전환되었거나 시작 시간이 초과되었을 수 있음) 이 실행의 프롬프트를 받지 못했습니다. 자동화를 다시 실행하세요.",
+      "agentResultNotRecorded": "이 실행의 결과가 기록되기 전에 Orca가 재시작되었습니다. 어떻게 종료되었는지 보려면 {{agent}}의 채팅을 여세요.",
+      "agentCommandMissing": "자동화 에이전트가 시작되지 않았습니다. 이 호스트에서 해당 명령({{missingCommandLine}})을 실행할 수 없습니다.",
+      "agentNoResultWithin6h": "{{agent}}가 6시간 내에 결과를 보고하지 않았습니다. 다시 실행하기 전에 채팅을 여세요.",
+      "agentUnconfirmedAfterRestart": "Orca가 재시작된 후 {{agent}}가 이 실행을 확인하지 못했습니다. 다시 실행하기 전에 해당 워크스페이스를 여세요.",
+      "agentStoppedReporting": "{{agent}}가 이 실행의 결과 보고를 중단했습니다. 다시 실행하기 전에 채팅을 여세요."
     },
     "extraAgentArgs": {
       "errors": {
@@ -34909,11 +34983,47 @@
     }
   },
   "hostCopy": {
+    "transcriptUnavailable": "대화 기록을 사용할 수 없음",
     "mcpServerRemoved": "Orca가 이 서버를 제거했습니다. 다음 메시지를 보내면 이 서버 없이 채팅이 다시 시작됩니다.",
-    "skillSourceAntigravityPlugin": "Antigravity 플러그인 {{plugin}}",
-    "skillSourceClaudePlugin": "Claude 플러그인 {{plugin}}",
-    "skillSourceClaudePlugins": "Claude 플러그인",
     "skillSourceRepo": "저장소 {{name}}",
-    "transcriptUnavailable": "대화 기록을 사용할 수 없음"
+    "skillSourceClaudePlugin": "Claude 플러그인 {{plugin}}",
+    "skillSourceAntigravityPlugin": "Antigravity 플러그인 {{plugin}}",
+    "skillSourceClaudePlugins": "Claude 플러그인",
+    "antigravitySigningInSelectLater": "Antigravity에 로그인하는 중입니다. 완료된 후 계정을 선택하세요.",
+    "antigravityIdentifyUnreachable": "Antigravity 계정을 확인하기 위해 Google에 연결할 수 없어 아무것도 저장되지 않았습니다.",
+    "antigravityKeychainUnanswered": "키체인에서 응답이 없습니다. 잠금을 해제한 후 다시 시도하세요.",
+    "antigravityKeychainDenied": "키체인의 agy 로그인 정보에 대한 Orca의 접근이 거부되었습니다. 계정을 표시하거나 전환하려면 요청 시 접근을 허용하세요.",
+    "antigravityMultipleSignInRequests": "Antigravity가 둘 이상의 Google 로그인 요청을 시작했습니다.",
+    "orcaAccountOrgPolicyInvalid": "이 기기의 조직 정책이 유효하지 않습니다({{error}}). IT 관리자에게 문의하세요.",
+    "orcaAccountOrgNotApproved": "이 기기는 조직에서 관리됩니다. 승인된 조직에 속한 계정으로 로그인하세요.",
+    "gitAmInProgress": "커밋하기 전에 진행 중인 git am을 완료하거나 중단하세요.",
+    "noMergeInProgress": "진행 중인 병합이 없습니다.",
+    "rebaseStateChanged": "확인하는 동안 리베이스 상태가 변경되었습니다.",
+    "googleSignInNetwork": "이 컴퓨터에서 Orca가 Google에 연결할 수 없습니다. VPN, 프록시 또는 HTTPS 검사를 확인한 후 다시 시도하세요.",
+    "googleSignInInvalidClient": "Google이 이 앱의 클라이언트 보안 비밀번호를 거부했습니다. 클라이언트 파일을 다시 다운로드하여 Orca에 가져오세요.",
+    "googleSignInInvalidGrant": "Google에 따르면 이 로그인은 이미 사용되었거나 만료되었습니다. Orca에서 다시 시작하세요.",
+    "googleSignInRefused": "Google이 로그인을 완료하지 않았습니다. Orca에서 다시 시작하세요.",
+    "googleSignInNoAccount": "Google이 로그인한 계정을 알리지 않았습니다. 다시 시도하세요.",
+    "googleSignInNoRefreshToken": "Google이 지속적인 로그인 정보를 반환하지 않았습니다. 다시 시도하세요.",
+    "googleSignInSaveFailed": "Orca가 이 컴퓨터에 Google 계정을 저장할 수 없습니다. 다시 시도하세요.",
+    "googleSignInExpired": "Google 로그인이 만료되었습니다. Orca에서 다시 시작하세요.",
+    "googleSignInCancelled": "Google 로그인이 취소되었습니다.",
+    "googleSignInPortUnavailable": "Orca가 Google에서 돌아올 로컬 포트를 열 수 없습니다.",
+    "googleSignInFailed": "Google 로그인에 실패했습니다. Orca에서 다시 시작하세요.",
+    "googleSignInNotStarted": "Google 로그인이 시작되지 않았습니다.",
+    "desktopClientSteps": "Google Cloud Console에서 사용자 인증 정보({{page}})를 열고 사용자 인증 정보 만들기 › OAuth 클라이언트 ID › 데스크톱 앱을 선택한 다음 \"OAuth 클라이언트가 생성됨\" 대화 상자에서 JSON 다운로드를 클릭하세요.",
+    "googleClientFileTooLarge": "이 파일은 Google 클라이언트 파일치고 너무 큽니다. {{steps}}",
+    "googleClientFileNotJson": "Google 클라이언트 파일이 아닙니다(JSON 형식이 아님). {{steps}}",
+    "googleClientFileNotClient": "Google 클라이언트 파일이 아닙니다. {{steps}}",
+    "googleClientFileServiceAccount": "이 파일은 서비스 계정 키이므로 개인이 로그인할 수 없습니다. 대신 데스크톱 앱 클라이언트를 선택하세요. {{steps}}",
+    "googleClientFileSavedSignIn": "이 파일은 클라이언트 파일이 아니라 저장된 Google 로그인 정보입니다. 공유하지 마세요. Orca가 직접 로그인합니다. {{steps}}",
+    "googleClientFileWebClient": "웹 앱 클라이언트입니다. 데스크톱 앱 클라이언트를 선택하세요. {{steps}}",
+    "googleClientFileNotOAuth": "Google OAuth 클라이언트 파일이 아닙니다. {{steps}}",
+    "googleClientFileNoSecret": "이 데스크톱 앱 클라이언트 파일에는 클라이언트 보안 비밀번호가 없습니다. Google은 클라이언트를 생성한 직후 다운로드한 파일에만 이를 포함합니다. {{steps}}",
+    "googleClientFileDamaged": "이 데스크톱 앱 클라이언트 파일이 손상되었습니다. {{steps}}",
+    "googleReadinessUnreachable": "Google에 연결할 수 없습니다.",
+    "claudeUnrenderableContent": "Claude가 Orca에서 아직 표시할 수 없는 콘텐츠를 보냈습니다",
+    "commandNotStarted": "명령이 아직 시작되지 않았습니다.",
+    "piDialogTooLarge": "Pi가 너무 크거나 열 수 있는 대화 상자 한도를 초과하는 대화 상자를 요청하여 Orca가 취소했습니다."
   }
 }
