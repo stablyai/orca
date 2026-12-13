@@ -96,7 +96,8 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'workspace-space-scan-worker-entry': 264 * 1024,
   'worktree-stat-worker-entry': 256 * 1024,
   'port-scan-command-worker-entry': 256 * 1024,
-  'warp-theme-parser-worker': 256 * 1024
+  'warp-theme-parser-worker': 256 * 1024,
+  'cdp-screenshot-stitch-worker-entry': 256 * 1024
 }
 
 const WATCHDOG_WORKER_CLOSURE_BUDGETS: Readonly<
@@ -114,6 +115,7 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
 > = {
   'session-scanner-service-entry': 1024 * 1024,
   'session-search-worker-entry': 1024 * 1024,
+  'imessage-worker-entry': 1024 * 1024,
   'agent-identity-worker-entry': 1024 * 1024,
   'orchestration-reader-entry': 1024 * 1024,
   'worktree-catalog-worker-entry': 1024 * 1024,
@@ -127,7 +129,8 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'github-cache-writer-worker-entry': 1024 * 1024,
   'parcel-watcher-process-entry': 1024 * 1024,
   'wsl-transcript-fs-process-entry': 1024 * 1024,
-  'stt-worker': 1024 * 1024
+  // Own packed-worker-stt bucket (~38 KB closure); keep it off the shared zod-free bucket.
+  'stt-worker': 128 * 1024
 }
 
 const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<

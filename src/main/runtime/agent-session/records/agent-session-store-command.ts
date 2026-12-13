@@ -3,7 +3,7 @@ import type {
   AgentSessionOperationClaim,
   AgentSessionOperationDecision
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
-import { newChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { applyAgentSessionPermissionBackfill } from '../ownership/agent-session-permission-backfill'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   commitAgentSessionReservation,
@@ -51,6 +51,11 @@ import {
   replaceAtRestAgentSessionOptionsBatch,
   type AtRestAgentSessionOptionsReplacement
 } from './agent-session-record-options'
+import {
+  rekeyAgentSessionRecordWorkspaces,
+  type AgentSessionWorkspaceRekey,
+  type AgentSessionWorkspaceRekeyApplied
+} from './agent-session-workspace-rekey'
 import type { AgentSessionStoreState } from './agent-session-store-state'
 
 export type AgentSessionStoreCommand =
@@ -64,6 +69,11 @@ export type AgentSessionStoreCommand =
   | { kind: 'failed-acquisition'; args: AgentSessionFailedAcquisitionSettlement; attached: boolean }
   | { kind: 'renew'; renewals: readonly AgentSessionLeaseRenewal[]; leaseTtlMs: number }
   | { kind: 'replace-options-batch'; replacements: readonly AtRestAgentSessionOptionsReplacement[] }
+  | {
+      kind: 'rekey-workspace-locations'
+      sessionIds: readonly string[]
+      rekeys: readonly AgentSessionWorkspaceRekey[]
+    }
   | { kind: 'restart'; probes: ReadonlyMap<string, AgentSessionRestartProbe>; now: number }
   | { kind: 'admit' | 'global-admit' | 'admit-launch'; args: AgentSessionOperationAdmission }
   | { kind: 'admit-mutation'; args: AgentSessionMutationOperationAdmission }
@@ -91,31 +101,32 @@ export type AgentSessionStoreCommand =
     } & AgentSessionIdleForget)
   | ({ kind: 'forget-chat'; legacyTabIds: readonly string[] } & AgentSessionChatForget)
 
-export type AgentSessionStoreCommandResult<C extends AgentSessionStoreCommand> = C extends {
-  kind: 'reserve' | 'found'
+type AgentSessionStoreCommandResultMap = {
+  reserve: AgentSessionReserveResult
+  found: AgentSessionReserveResult
+  'failed-acquisition': AgentSessionRecord
+  renew: AgentSessionRecord[]
+  restart: Map<string, AgentSessionRecord>
+  admit: AgentSessionOperationDecision
+  'global-admit': AgentSessionOperationDecision
+  'admit-launch': {
+    decision: AgentSessionOperationDecision
+    claim: AgentSessionOperationClaim | null
+  }
+  'admit-mutation': AgentSessionMutationOperationDecision
+  claim: AgentSessionOperationClaim
+  'tab-visibility': string | null
+  'tabs-background-backfill': string[]
+  'replace-options-batch': string[]
+  'rekey-workspace-locations': AgentSessionWorkspaceRekeyApplied[]
+  'forget-idle': boolean
+  'forget-chat': boolean
 }
-  ? AgentSessionReserveResult
-  : C extends { kind: 'failed-acquisition' }
-    ? AgentSessionRecord
-    : C extends { kind: 'renew' }
-      ? AgentSessionRecord[]
-      : C extends { kind: 'restart' }
-        ? Map<string, AgentSessionRecord>
-        : C extends { kind: 'admit' | 'global-admit' }
-          ? AgentSessionOperationDecision
-          : C extends { kind: 'admit-launch' }
-            ? { decision: AgentSessionOperationDecision; claim: AgentSessionOperationClaim | null }
-            : C extends { kind: 'admit-mutation' }
-              ? AgentSessionMutationOperationDecision
-              : C extends { kind: 'claim' }
-                ? AgentSessionOperationClaim
-                : C extends { kind: 'tab-visibility' }
-                  ? string | null
-                  : C extends { kind: 'tabs-background-backfill' | 'replace-options-batch' }
-                    ? string[]
-                    : C extends { kind: 'forget-idle' | 'forget-chat' }
-                      ? boolean
-                      : void
+
+export type AgentSessionStoreCommandResult<C extends AgentSessionStoreCommand> =
+  C['kind'] extends keyof AgentSessionStoreCommandResultMap
+    ? AgentSessionStoreCommandResultMap[C['kind']]
+    : void
 
 export function agentSessionStoreCommandSelection(command: AgentSessionStoreCommand): {
   recordIds: string[]
@@ -144,6 +155,8 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
       return { recordIds: command.renewals.map((renewal) => renewal.sessionId) }
     case 'replace-options-batch':
       return { recordIds: command.replacements.map((entry) => entry.sessionId) }
+    case 'rekey-workspace-locations':
+      return { recordIds: [...command.sessionIds] }
     case 'restart':
       return { recordIds: [...command.probes.keys()], pruneAt: command.now }
     case 'admit':
@@ -224,6 +237,8 @@ export function applyAgentSessionStoreCommand(
       return renewAgentSessionLeases(state, command.renewals, command.leaseTtlMs)
     case 'replace-options-batch':
       return replaceAtRestAgentSessionOptionsBatch(state.records, command.replacements)
+    case 'rekey-workspace-locations':
+      return rekeyAgentSessionRecordWorkspaces(state.records, command.rekeys)
     case 'restart':
       return applyAgentSessionRestartProbes(state, command.probes, command.now)
     case 'admit':
@@ -274,25 +289,7 @@ export function applyAgentSessionStoreCommand(
     case 'forget-chat':
       return forgetAgentSessionChat(state, command, command.legacyTabIds)
     case 'permission-backfill':
-      for (const [id, record] of state.records) {
-        if (record.permissionMode !== undefined) {
-          continue
-        }
-        const { permissionMode: saved, ...options } = record.options ?? {}
-        const permissionMode =
-          saved ??
-          newChatPermissionMode(
-            record.provider,
-            command.fullAccess.get(record.provider) ? 'full-access' : 'ask'
-          )
-        if (permissionMode) {
-          state.records.set(id, {
-            ...record,
-            ...(saved !== undefined ? { options } : {}),
-            permissionMode
-          })
-        }
-      }
+      applyAgentSessionPermissionBackfill(state.records, command.fullAccess)
       return undefined
   }
 }

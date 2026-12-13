@@ -1,6 +1,7 @@
 /** Thread names: crash reports and native samples show these instead of "WorkerThread". */
 export type WorkerThreadRole =
   | 'orca-agent-identity'
+  | 'orca-imessage'
   | 'orca-bots-db'
   | 'orca-child-process-spawner'
   | 'orca-claude-profile-setup'
@@ -14,6 +15,7 @@ export type WorkerThreadRole =
   | 'orca-foreign-sqlite-reader'
   | 'orca-github-cache-writer'
   | 'orca-google-pdf-text'
+  | 'orca-cookie-source-sites'
   | 'orca-journal-checkpoint'
   | 'orca-journal-sql-reader'
   | 'orca-journal-sql-writer'
@@ -26,6 +28,7 @@ export type WorkerThreadRole =
   | 'orca-profile-state-backup'
   | 'orca-profile-state-writer'
   | 'orca-row-cache-checkpoint'
+  | 'orca-screenshot-stitch'
   | 'orca-session-search'
   | 'orca-usage-scan'
   | 'orca-warp-theme-parser'

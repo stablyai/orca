@@ -18,6 +18,7 @@ import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-run
 import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
 import { sendToTrustedUIRenderer } from '../ipc/ui'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
+import { createBackendJiraImageReader } from '../jira/attachments/backend-image-reader'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
 import { applyElectronProxySettings } from '../network/proxy-settings'
@@ -29,6 +30,7 @@ import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { mainProcessState as state } from './main-process-state'
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
+import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
 import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-process-runtime-launch'
 
 /**
@@ -96,7 +98,6 @@ export async function initializeBackendOwnedMainProcessReady(
     () => console.warn('[proxy] Failed to apply network proxy settings')
   )
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
-  installPreviewProtocolHandlers()
   registerLazyDocPreviewGrantHandlers()
   browserSiteDisplayController.followZoomSettings(nativeSettings)
   browserManager.setSiteDisplayController(browserSiteDisplayController)
@@ -110,7 +111,12 @@ export async function initializeBackendOwnedMainProcessReady(
         : Promise.reject(new Error('Runtime control handler is not registered.'))
   })
   state.backend = backend
-  const forwarder = createBackendRuntimeForwarder(backend)
+  const jiraImages = createBackendJiraImageReader({
+    callRuntimeControl: backend.callRuntimeControl,
+    getIncarnation: () => backend.getConnectionState().incarnation
+  })
+  installPreviewProtocolHandlers(jiraImages.read)
+  const forwarder = createBackendRuntimeForwarder(backend, jiraImages.recordGrants)
   const coreIpcForwarder = createBackendCoreIpcForwarder(backend, {
     trackSender: (sender) => forwarder.trackSender(sender),
     getBackendIncarnation: () => backend.getConnectionState().incarnation,
@@ -140,6 +146,7 @@ export async function initializeBackendOwnedMainProcessReady(
   })
   app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {
+    jiraImages.clear()
     unsubscribeBackendState()
     app.off('browser-window-focus', onAiVaultWindowFocus)
     terminalForwarder.dispose()
@@ -147,7 +154,7 @@ export async function initializeBackendOwnedMainProcessReady(
     forwarder.dispose()
   })
   app.on('activate', options.handleMacAppActivation)
-  if (process.platform === 'linux') {
+  if (process.platform === 'linux' && (await shouldLoadRealtimeSchedulingGuard())) {
     const { refuseRealtimeSchedulingUnderZeroRtTime } =
       await import('./linux-runtime/linux-realtime-scheduling-guard')
     await refuseRealtimeSchedulingUnderZeroRtTime()

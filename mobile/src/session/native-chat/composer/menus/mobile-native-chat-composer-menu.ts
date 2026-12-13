@@ -79,14 +79,11 @@ export function mobileComposerCatalog({
   const commands = structured
     ? withMobileOrcaCommands(
         localizeMobileStructuredSlashCommands(
-          structuredSessionSlashCommands(
-            agent,
-            structured.conversationCommands,
-            reported,
-            structured.compactInstructions,
+          structuredSessionSlashCommands(agent, structured.conversationCommands, reported, {
+            compactInstructions: structured.compactInstructions,
             interactionModeSupported,
-            structured.mcpPanel
-          ),
+            mcpPanel: structured.mcpPanel
+          }),
           t,
           structured.conversationCommands
         ),

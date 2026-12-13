@@ -15,7 +15,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { hexToRgb } from '../../../../src/shared/color/rgba-contrast'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -224,7 +224,7 @@ export function BottomSearchBar({
 // Folds the leading button's slot away while searching, so the field grows instead of jumping.
 function LeadingSlot({ button, hidden }: { button: BarButton; hidden: boolean }) {
   const styles = useThemedStyles(stylesSheet)
-  const reducedMotion = useReducedMotionEnabled()
+  const reducedMotion = useReduceMotion()
   const shown = useSharedValue(hidden ? 0 : 1)
   useEffect(() => {
     shown.value = withTiming(hidden ? 0 : 1, {

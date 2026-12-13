@@ -25,6 +25,11 @@ export const MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY =
 export const MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY =
   'mobile.relay-host-rows-server-delta.v1' as const
 
+// A server whose rows no longer fit one reply answers tooLarge, unread until its epoch changes or a phone
+// sends retryTooLarge; a phone may read such a desktop's paired servers per notice.
+export const MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY =
+  'mobile.relay-host-rows-too-large.v1' as const
+
 // Stamped per connection on status.get, never in RUNTIME_CAPABILITIES: only an encrypted runtime-scope
 // socket on a desktop that relays may send executionHost; older clients never see or send it.
 export const RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY = 'runtime.client-relay.v1' as const
@@ -39,6 +44,7 @@ export const MOBILE_RELAY_RUNTIME_CAPABILITIES = [
   MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY,
+  MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY,
   // Why: the main-owned paired-server rows producer still reads full lists, so those builds don't claim it.
   ...(ORCA_SIDEBAR_INPUTS_IS_MAIN
     ? []

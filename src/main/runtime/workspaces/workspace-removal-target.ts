@@ -118,6 +118,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     }
     const hostId = parseExecutionHostId(options.hostId)?.id
     const allowUnverifiedPtyStop = options.allowUnverifiedPtyStop === true
+    const { beforeCallerStop } = options
     return retryFailedRemovalUnlessRegistered(
       target.id,
       target.path,
@@ -132,7 +133,9 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
               ...this.localRemovalJobHost(store),
               stopPtys: () =>
                 this.stopPtysForDestructiveWorktreeRemoval(record.worktreeId, {
-                  allowUnverifiedStop: allowUnverifiedPtyStop
+                  allowUnverifiedStop: allowUnverifiedPtyStop,
+                  // A retry still stops terminals; a caller inside the target hears it first.
+                  ...(beforeCallerStop ? { beforeCallerStop: () => beforeCallerStop() } : {})
                 })
             }),
           options.force,

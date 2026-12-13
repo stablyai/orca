@@ -203,7 +203,7 @@ export function botRequestView(
   record: BotRequestRecord,
   messageId: string,
   from: string,
-  passedId?: string
+  questionLinked = false
 ): Record<string, string> {
   const sender = senderOf(record, from)
   const askers = askersOf(record)
@@ -216,14 +216,13 @@ export function botRequestView(
       next: `Use it in your own work if it bears on it. If it needs nothing from you, stay silent with ${BOT_QUIET_MARKER}.`
     }
   }
-  const reply = (body: string) =>
-    `orca orchestration reply --id ${passedId ?? messageId} --body '${body}'`
+  const reply = (body: string) => `orca orchestration reply --id ${messageId} --body '${body}'`
   const kind =
     record.purpose === 'handoff'
       ? 'handoff: the job is yours now'
       : 'question: answer it; the job stays theirs'
   const base = { from: sender, for: askers, ...originLine(record), kind }
-  const ref = passedId ? null : botRequestAnswerRef(record)
+  const ref = questionLinked ? null : botRequestAnswerRef(record)
   if (ref) {
     return {
       ...base,
@@ -236,8 +235,8 @@ export function botRequestView(
     ...base,
     answer: reply('<your answer>'),
     answerAppears:
-      passedId || record.purpose === 'question'
-        ? `${passedId ? 'the asking agent' : sender}'s conversation, waking it to finish the job`
+      questionLinked || record.purpose === 'question'
+        ? `${sender}'s conversation, waking it to finish the job`
         : answerStaysOnCard(record)
           ? `${sender}'s conversation, where your owner reads it`
           : `${sender}'s conversation, which passes it on to ${askers}`
@@ -245,7 +244,7 @@ export function botRequestView(
 }
 
 /** The sender's receipt line once the request is sent. */
-export function botRequestSentNext(record: BotRequestRecord): string {
+export function botRequestSentNext(record: BotRequestRecord, questionLinked = false): string {
   const bot = record.toBotName
   if (record.purpose === 'status') {
     return `${bot} has this as information; nothing comes back.`
@@ -255,7 +254,7 @@ export function botRequestSentNext(record: BotRequestRecord): string {
       ? `${bot} answers you by mail, which wakes you; the room shows its answer on ${bot}'s turn, so finish the job with it without repeating it.`
       : `${bot} has it now; the room shows its answer on ${bot}'s turn when it comes. Tell the asker in one line that ${bot} has it.`
   }
-  if (record.purpose === 'question') {
+  if (record.purpose === 'question' || questionLinked) {
     return `${
       answerStaysOnCard(record)
         ? `${bot} answers you by mail, which wakes you; your owner sees the answer on its card, so finish the job with it without repeating it.`
@@ -298,7 +297,9 @@ export function botAnswerView(
         ? `${record.toBotName} already posted its answer where it was asked, so don't post it again; stay silent with ${BOT_QUIET_MARKER}.`
         : owners
           ? `${ON_THE_CARD} ${ONLY_WHATS_NEW}`
-          : `Pass this answer on to ${askersOf(record)} as your final message.`
+          : record.answersRequest
+            ? "Check which request this result belongs to. If it answers an outstanding question from another chat, use orca orchestration reply --id <original-question-id> --body '<answer>'. A final chat message alone does not answer agent mail."
+            : `Pass this answer on to ${askersOf(record)} as your final message.`
   return { from: record.toBotName, answers: `your ${record.purpose}`, next }
 }
 
@@ -322,7 +323,9 @@ export function botRequestUnansweredText(
   record: BotRequestRecord,
   why: BotRequestNoticeWhy,
   /** On a failure: why, as its chat words it; absent when the host recorded no reason. */
-  failure?: string
+  failure?: string,
+  /** True when the recipient had already read the request before it was dropped. */
+  wasRead = false
 ): string {
   const bot = record.toBotName
   const failedTurn = `${bot}'s turn failed${failure ? `: ${failure}` : ' with an error.'}`
@@ -334,20 +337,21 @@ export function botRequestUnansweredText(
   if (why === 'ended' && record.purpose === 'handoff' && (record.group || answeredOnCard(record))) {
     return `${bot} read your handoff and ended its turn without a reply; the job is still ${bot}'s, so don't redo it or call it dropped. ${record.group ? `The room shows ${bot}'s turn.` : `Your owner's card reads that ${bot} has it.`}`
   }
+  const verb = wasRead ? 'answered' : 'read'
   const what =
     why === 'ended'
       ? `${bot} ended its turn without answering your ${record.purpose}`
       : why === 'failed'
         ? `${failedTurn} It ended without answering your ${record.purpose}`
         : why === 'new-chat'
-          ? `${bot} started a new Chat before it read your ${record.purpose}`
+          ? `${bot} started a new Chat before it ${verb} your ${record.purpose}`
           : why === 'withdrawn'
-            ? `${bot}'s owner removed your ${record.purpose} before ${bot} read it`
+            ? `${bot}'s owner removed your ${record.purpose} before ${bot} ${verb} it`
             : why === 'chat-deleted'
-              ? `${bot}'s chat was deleted before it read your ${record.purpose}`
+              ? `${bot}'s chat was deleted before it ${verb} your ${record.purpose}`
               : why === 'unpaired'
                 ? `${bot}'s owner unpaired its computer from this one before ${bot} answered your ${record.purpose}`
-                : `${bot} was ${why} before it read your ${record.purpose}`
+                : `${bot} was ${why} before it ${verb} your ${record.purpose}`
   return record.fromWorker
     ? `${what}, so do it yourself or tell ${record.fromBotName} that ${bot} couldn't take it.`
     : `${what}, so do it yourself or tell ${askersOf(record)} that ${bot} couldn't take it.`
@@ -360,10 +364,10 @@ export function botRequestPayload(
   messageId: string,
   from: string,
   images: readonly string[] = [],
-  passedId?: string
+  questionLinked = false
 ): string {
   return JSON.stringify({
-    botRequest: botRequestView(record, messageId, from, passedId),
+    botRequest: botRequestView(record, messageId, from, questionLinked),
     ...(images.length > 0 ? { images } : {})
   })
 }

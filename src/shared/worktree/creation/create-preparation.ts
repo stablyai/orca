@@ -1,7 +1,8 @@
 export const WORKTREE_CREATE_PREPARATION_DIRECTORY = '.orca-preparing'
+export const WORKTREE_CREATE_PREPARATION_MARKER_SUFFIX = '.orca-prep.json'
 export const WORKTREE_CREATE_PREPARATION_LOCK_PREFIX = 'orca-create-preparation:v1:'
 const WORKTREE_CREATE_PREPARATION_ID_PATTERN =
-  /^(\d+)-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+  /^([1-9]\d*)-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 // Appended last so older builds, which read only the pid field, still parse the reason.
 const WORKTREE_CREATE_PREPARATION_MACHINE_FIELD = ':machine='
@@ -36,6 +37,26 @@ export function parseWorktreePreparationOwnerPid(lockReason?: string): number | 
   return Number.isSafeInteger(pid) && pid > 0 ? pid : null
 }
 
+export function parseWorktreePreparationIdOwnerPid(preparationId: string): number | null {
+  const match = WORKTREE_CREATE_PREPARATION_ID_PATTERN.exec(preparationId)
+  if (!match) {
+    return null
+  }
+  const pid = Number(match[1])
+  return Number.isSafeInteger(pid) && pid > 0 ? pid : null
+}
+
+export function parseWorktreePreparationMarkerFilename(
+  entryName: string
+): { preparationId: string; ownerPid: number } | null {
+  if (!entryName.endsWith(WORKTREE_CREATE_PREPARATION_MARKER_SUFFIX)) {
+    return null
+  }
+  const preparationId = entryName.slice(0, -WORKTREE_CREATE_PREPARATION_MARKER_SUFFIX.length)
+  const ownerPid = parseWorktreePreparationIdOwnerPid(preparationId)
+  return ownerPid === null ? null : { preparationId, ownerPid }
+}
+
 export function parseWorktreePreparationPathOwnerPid(path: string): number | null {
   const pathParts = path.split(/[\\/]+/)
   const preparationIndex = pathParts.lastIndexOf(WORKTREE_CREATE_PREPARATION_DIRECTORY)
@@ -43,11 +64,7 @@ export function parseWorktreePreparationPathOwnerPid(path: string): number | nul
     return null
   }
   const preparationId = pathParts[preparationIndex + 1]
-  if (!preparationId || !WORKTREE_CREATE_PREPARATION_ID_PATTERN.test(preparationId)) {
-    return null
-  }
-  const pid = Number(preparationId.split('-')[0])
-  return Number.isSafeInteger(pid) && pid > 0 ? pid : null
+  return preparationId ? parseWorktreePreparationIdOwnerPid(preparationId) : null
 }
 
 export function isWorktreeCreatePreparation(worktree: {

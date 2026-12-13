@@ -10,7 +10,11 @@ import {
   sweepGoneWorkspaceFolderGroups,
   type ChatHistorySweepResult
 } from './gone-workspace-folder-groups'
-import { sweepNativeChatsWithTelemetry } from './deleted-workspace-native-chats'
+import { refreshCleanupMappedDrives } from './cleanup-mapped-drive-refresh'
+import {
+  sweepNativeChatsWithTelemetry,
+  type OrcaChatDeletionObserver
+} from './deleted-workspace-native-chats'
 import type { ChatHistoryCleanupTelemetry } from '../../../telemetry/deleted-chats-telemetry'
 import {
   agentTotalsFor,
@@ -37,9 +41,12 @@ export type ChatHistorySweepParts = {
   transcripts: ChatHistorySweepResult
   orcaChats: ChatHistorySweepResult
   resumeAfter?: string
+  notScanned?: true
   telemetry?: ChatHistoryCleanupTelemetry
 }
-export type ChatHistorySweepOptions = Pick<ChatHistorySweepDeps, 'resumeAfter' | 'budgetEndsAt'>
+export type ChatHistorySweepOptions = Pick<ChatHistorySweepDeps, 'resumeAfter' | 'budgetEndsAt'> & {
+  orcaChatDeletion?: OrcaChatDeletionObserver
+}
 export type ChatHistoryTarget = Pick<AiVaultSession, 'agent' | 'filePath'>
 
 export type ChatHistorySweepDeps = {
@@ -64,6 +71,7 @@ export type ChatHistorySweepDeps = {
   onSummary?: (summary: ChatHistorySweepSummary) => void
   resumeAfter?: string
   budgetEndsAt?: number
+  nativeBudgetEndsAt?: number
   botsRoot?: string | null
 }
 
@@ -96,8 +104,14 @@ export async function sweepDeletedWorkspaceChatHistory(
     console.info('[workspace-cleanup] Chat history sweep skipped: listed folders incomplete')
     const telemetry = emptyCleanupTelemetry('skipped_catalog_incomplete')
     return deps.resumeAfter
-      ? { transcripts: result, orcaChats: result, resumeAfter: deps.resumeAfter, telemetry }
-      : { transcripts: result, orcaChats: result, telemetry }
+      ? {
+          transcripts: result,
+          orcaChats: result,
+          resumeAfter: deps.resumeAfter,
+          notScanned: true,
+          telemetry
+        }
+      : { transcripts: result, orcaChats: result, notScanned: true, telemetry }
   }
   const parents = await readWorkspaceParents(deps.store, listed, deps.signal, deps.botsRoot)
   if (parents.ids.size === 0) {
@@ -107,6 +121,7 @@ export async function sweepDeletedWorkspaceChatHistory(
     return {
       transcripts: result,
       orcaChats: result,
+      notScanned: true,
       telemetry: emptyCleanupTelemetry('skipped_no_nested_parents')
     }
   }
@@ -143,7 +158,10 @@ export async function sweepDeletedWorkspaceChatHistory(
   const sessions = deps.isEnabled() ? await listInScope(deps, parents.scopePaths) : []
   const listMs = Math.round(foldersMs + (performance.now() - listStarted))
   const transcriptsStarted = performance.now()
-  const partitioned = partitionSessionsForSweep(sessions, deps.now, agents)
+  const unverifiedDrives = await refreshCleanupMappedDrives(
+    sessions.flatMap((session) => [session.cwd, session.filePath])
+  )
+  const partitioned = partitionSessionsForSweep(sessions, deps.now, agents, unverifiedDrives)
   kept.idleGrace += partitioned.idleGrace
   outOfScope += partitioned.outOfScope
   const transcripts = await sweepGoneWorkspaceFolderGroups(

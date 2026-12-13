@@ -9,6 +9,7 @@ import {
 import { GITHUB_ID_PATTERN, GITHUB_LOGIN_PATTERN } from '../connector-bot-github-contract'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
+import { LarkRegionSchema } from '../connector-bot-lark-contract'
 import { CONNECTOR_CONNECT_SOURCES } from '../connectors/connector-cloud-contract'
 import { CONNECTOR_LINK_SOURCES } from '../connectors/connector-links-contract'
 
@@ -76,6 +77,22 @@ export const BotDiscordDefaultBot = lazyZodSchema(() =>
   })
 )
 
+export const BotLarkStartQr = lazyZodSchema(() => z.object({ botId: Id, region: LarkRegionSchema }))
+export const BotLarkQrSession = lazyZodSchema(() => z.object({ sessionId: Id }))
+export const BotLarkConnectManual = lazyZodSchema(() =>
+  z.object({
+    botId: Id,
+    region: LarkRegionSchema,
+    appId: z.string().trim().min(1).max(128),
+    appSecret: z.string().trim().min(1).max(256),
+    /** Update an existing app's secret in place; must match appId and its saved region. */
+    replaceAppId: z.string().trim().min(1).max(128).optional()
+  })
+)
+export const BotLarkAppId = lazyZodSchema(() => z.object({ appId: Id }))
+export const BotLarkPeople = lazyZodSchema(() => z.object({ appId: Id, query: Query }))
+export const BotLarkDisconnect = lazyZodSchema(() => z.object({ botId: Id, appId: Id }))
+
 const Source = lazyZodSchema(() => z.enum(CONNECTOR_CONNECT_SOURCES))
 /** `switchAccount` is "Not you?", which lets the person pick another account. `addAccess` (GitHub):
  *  the trip adds access, for `workspace` if named; a host that has it answers `addAccess: true`. */
@@ -110,7 +127,18 @@ export const BotLinkedAccount = lazyZodSchema(() =>
 )
 
 const TelegramNumericId = lazyZodSchema(() => z.string().regex(TELEGRAM_NUMERIC_ID_PATTERN))
-export const BotTelegramStartPairing = lazyZodSchema(() => z.object({ botId: Id }))
+/** `replaceTelegramBotId`: Reconnect; that link and its people move to the new bot once it pairs. */
+export const BotTelegramStartPairing = lazyZodSchema(() =>
+  z.object({ botId: Id, replaceTelegramBotId: TelegramNumericId.optional() })
+)
+/** A pasted @BotFather token; it goes only to Telegram and this host's own credential store. */
+export const BotTelegramConnectToken = lazyZodSchema(() =>
+  z.object({
+    botId: Id,
+    token: z.string().trim().min(1).max(200),
+    replaceTelegramBotId: TelegramNumericId.optional()
+  })
+)
 export const BotTelegramPairingId = lazyZodSchema(() => z.object({ pairingId: Id }))
 export const BotTelegramId = lazyZodSchema(() => z.object({ telegramBotId: TelegramNumericId }))
 export const BotTelegramPeople = lazyZodSchema(() =>
@@ -119,3 +147,26 @@ export const BotTelegramPeople = lazyZodSchema(() =>
 export const BotTelegramDisconnect = lazyZodSchema(() =>
   z.object({ botId: Id, telegramBotId: TelegramNumericId })
 )
+
+export const BotIMessageSetup = lazyZodSchema(() =>
+  z.discriminatedUnion('action', [
+    z.object({ action: z.literal('state') }),
+    z.object({
+      action: z.literal('manage'),
+      botId: Id,
+      generation: Id,
+      operation: z.enum(['pause', 'resume', 'remove', 'open', 'allow', 'refresh', 'diagnostics'])
+    }),
+    z.object({ botId: Id, action: z.literal('check') }),
+    z.object({ botId: Id, action: z.literal('allow') }),
+    z.object({ botId: Id, action: z.literal('connect'), login: Id, owner: Id.optional() }),
+    z.object({ botId: Id, action: z.literal('poll'), token: Id }),
+    z.object({ botId: Id, action: z.literal('cancel'), token: Id }),
+    z.object({ botId: Id, action: z.literal('disconnect') })
+  ])
+)
+export type IMessageManagement = Extract<z.infer<typeof BotIMessageSetup>, { action: 'manage' }>
+export type IMessageAction = Exclude<
+  z.infer<typeof BotIMessageSetup>,
+  { action: 'state' | 'manage' }
+>

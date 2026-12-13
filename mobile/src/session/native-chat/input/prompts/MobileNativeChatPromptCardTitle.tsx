@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react-native'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, type } from '../../../../theme/mobile-theme'
+import { feedback, pressedStyle, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileNativeChatAskStylesSheet, PROMPT_CARD_MARK_SLOT } from './MobileNativeChatAsk.styles'
@@ -22,24 +22,56 @@ export const MobileNativeChatPromptCardHeaderContext =
 /** The card's glyph and title, under its asker line when a room passes one. */
 export function MobileNativeChatPromptCardTitle({
   icon,
-  children
+  children,
+  trailing,
+  flush = false,
+  onFold,
+  foldDisabled = false
 }: {
-  icon: ReactNode
+  icon?: ReactNode
   children: ReactNode
+  /** Trailing action beside the title (e.g. an overflow menu button). */
+  trailing?: ReactNode
+  /** Aligns title and asker row flush with the card's own padding. */
+  flush?: boolean
+  /** Folds the card into its strip; absent on cards that cannot fold. */
+  onFold?: () => void
+  foldDisabled?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(mobileNativeChatAskStylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
   return (
     <>
-      <PromptCardAskerLine />
-      <View style={styles.titleRow}>
-        <View style={styles.titleMark}>{icon}</View>
+      <PromptCardAskerLine flush={flush} />
+      <View style={[styles.titleRow, flush && styles.titleRowFlush]}>
+        {icon !== undefined && icon !== null ? <View style={styles.titleMark}>{icon}</View> : null}
         <View style={styles.titleText}>{children}</View>
+        {trailing}
+        {onFold ? (
+          <Pressable
+            testID="prompt-card-fold"
+            accessibilityRole="button"
+            accessibilityLabel={t('chat.promptCard.collapse', 'Collapse')}
+            accessibilityState={{ expanded: true, disabled: foldDisabled }}
+            aria-expanded={true}
+            disabled={foldDisabled}
+            onPress={onFold}
+            style={({ pressed }) => [
+              styles.foldButton,
+              foldDisabled && { opacity: feedback.disabledOpacity },
+              pressed && pressedStyle
+            ]}
+          >
+            <ChevronDown size={16} color={colors.textMuted} />
+          </Pressable>
+        ) : null}
       </View>
     </>
   )
 }
 
-function PromptCardAskerLine(): React.JSX.Element | null {
+function PromptCardAskerLine({ flush }: { flush: boolean }): React.JSX.Element | null {
   const header = useContext(MobileNativeChatPromptCardHeaderContext)
   const styles = useThemedStyles(headerStylesSheet)
   const colors = useMobileColors()
@@ -49,7 +81,7 @@ function PromptCardAskerLine(): React.JSX.Element | null {
     return null
   }
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, flush && styles.rowFlush]}>
       {asker ? (
         <>
           <View style={styles.face}>{asker.face}</View>
@@ -170,6 +202,9 @@ const headerStylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.md,
     minHeight: ROW_HEIGHT,
     paddingHorizontal: LIST_ROW_PADDING
+  },
+  rowFlush: {
+    paddingHorizontal: 0
   },
   face: {
     width: PROMPT_CARD_MARK_SLOT,

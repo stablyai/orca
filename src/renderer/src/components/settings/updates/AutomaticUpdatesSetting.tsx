@@ -18,6 +18,7 @@ import {
   getAutomaticUpdatesSettingCopy
 } from './automatic-updates-copy'
 import { resolveAutomaticUpdatesSettingState } from './automatic-updates-setting-state'
+import { appStoreActions } from '@/store/actions'
 
 export function AutomaticUpdatesSetting({
   appVersion = null,
@@ -29,7 +30,7 @@ export function AutomaticUpdatesSetting({
     (state) => getOrcaCloudTeamCapabilities(state.orcaProfileAuthStatus)?.teamPolicy
   )
   const settingsLoaded = useAppStore((state) => state.settings !== null)
-  const updateSettings = useAppStore((state) => state.updateSettingsOrThrow)
+  const updateSettings = appStoreActions.updateSettingsOrThrow
   const labelId = useId()
   const descriptionId = useId()
   const [saving, setSaving] = useState(false)

@@ -294,7 +294,7 @@ function PortForwardForm({
         </label>
       </div>
 
-      {error && <div className="text-[11px] text-destructive">{error}</div>}
+      {error && <div className="text-[11px] text-destructive wrap-anywhere">{error}</div>}
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" size="sm" onClick={onClose}>

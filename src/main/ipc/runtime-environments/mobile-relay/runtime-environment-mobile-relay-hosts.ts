@@ -20,13 +20,15 @@ import {
   type ManagedRuntimeCallPreparation
 } from '../managed-orcad/runtime-environment-managed-tunnel'
 import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
+import { isWslHostIdleStopped } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import {
   getWslHostService,
   onWslHostStatusesChanged
 } from '../../../wsl/host-lifecycle/wsl-host-service-instance'
 import {
   findRelayableEnvironment,
-  listRelayableEnvironments
+  listRelayableEnvironments,
+  type RelayableEnvironmentEntry
 } from './relayable-runtime-environments'
 import type { SshConnectionState } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import {
@@ -62,6 +64,11 @@ const PHONE_CALL_PREPARATION: ManagedRuntimeCallPreparation = {
   wslStart: 'never',
   recipeVmHoldMs: RECIPE_VM_PHONE_OPEN_HOLD_MS
 }
+// A paired client's poll (its catalog load, status sync): never a wake of an idle-stopped host.
+const PHONE_BACKGROUND_PREPARATION: ManagedRuntimeCallPreparation = {
+  ...PHONE_CALL_PREPARATION,
+  background: true
+}
 
 // Why: a phone never starts a WSL host, so a host not ready here says where it can be started.
 function desktopWslHostFlags(reach: WslHostPhoneReach | null): {
@@ -82,47 +89,54 @@ export function createRuntimeEnvironmentMobileRelayHosts(
   return {
     list: async () => {
       const relayable = await listRelayableEnvironments(userDataPath)
-      const environments = relayable.map(({ environment }) => environment)
-      const environmentById = new Map(
-        environments.map((environment) => [environment.id, environment])
-      )
-      const reachById = new Map(relayable.map(({ environment, reach }) => [environment.id, reach]))
+      const relayableById = new Map<string, RelayableEnvironmentEntry>()
+      for (const entry of relayable) {
+        relayableById.set(entry.environment.id, entry)
+      }
       const statusByEnvironmentId = new Map<string, RuntimeEnvironmentStatus>()
       for (const snapshot of getRuntimeEnvironmentStatusSnapshots()) {
-        const environment = environmentById.get(snapshot.environmentId)
+        const entry = relayableById.get(snapshot.environmentId)
         // Earlier pairings cannot establish the current server status.
         if (
-          environment &&
-          pairingRevision(environment) === snapshot.pairingRevision &&
+          entry &&
+          pairingRevision(entry.environment) === snapshot.pairingRevision &&
           // A WSL host's last status counts only while the desktop holds it connected.
-          (reachById.get(environment.id) ?? 'ready') === 'ready'
+          (entry.reach ?? 'ready') === 'ready'
         ) {
-          statusByEnvironmentId.set(environment.id, runtimeEnvironmentStatusFromSnapshot(snapshot))
+          statusByEnvironmentId.set(
+            entry.environment.id,
+            runtimeEnvironmentStatusFromSnapshot(snapshot)
+          )
         }
       }
-      const sshTargets = listRegisteredSshTargets()
+      const sshTargetLabels = new Map<string, string>()
       const sshConnectionStates = new Map<string, SshConnectionState>()
-      for (const target of sshTargets) {
+      for (const target of listRegisteredSshTargets()) {
+        sshTargetLabels.set(target.id, target.label)
         const state = getRegisteredSshState(target.id)
         if (state) {
           sshConnectionStates.set(target.id, state)
         }
       }
       return {
-        sshTargetLabels: new Map(sshTargets.map((target) => [target.id, target.label])),
+        sshTargetLabels,
         sshConnectionStates,
-        environments: environments.map((environment) => ({
+        environments: relayable.map(({ environment }) => ({
           id: environment.id,
           name: environment.name,
           source: environment.source,
           orcadDeployment: environment.orcadDeployment,
           ...(isWslHostRuntimeEnvironment(environment)
-            ? { wslDistro: environment.orcadDeployment.distro }
+            ? {
+                wslDistro: environment.orcadDeployment.distro,
+                // Listed ready, as a phone's own call may wake it; clients follow it only awake.
+                ...(isWslHostIdleStopped(environment.id) ? { idleOnDesktop: true as const } : {})
+              }
             : {}),
           pairingRevision: pairingRevision(environment),
           runtimeId: environment.runtimeId,
           ...(environment.pairedDeviceId ? { pairedDeviceId: environment.pairedDeviceId } : {}),
-          ...desktopWslHostFlags(reachById.get(environment.id) ?? null)
+          ...desktopWslHostFlags(relayableById.get(environment.id)?.reach ?? null)
         })),
         statusByEnvironmentId
       }
@@ -132,14 +146,14 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       (await findRelayableEnvironment(userDataPath, environmentId))?.reach != null,
     configuredIds: async () =>
       (await listEnvironments(userDataPath)).map((environment) => environment.id),
-    resolve: async (environmentId, openingMethod, signal) => {
+    resolve: async (environmentId, openingMethod, signal, openingBackground) => {
       if (!(await findRelayableEnvironment(userDataPath, environmentId))) {
         return null
       }
       const prepared = await prepareManagedRuntimeRequest(
         userDataPath,
         environmentId,
-        PHONE_CALL_PREPARATION,
+        openingBackground ? PHONE_BACKGROUND_PREPARATION : PHONE_CALL_PREPARATION,
         openingMethod,
         signal
       )
@@ -165,6 +179,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         undefined,
         {
           preparation: PHONE_CALL_PREPARATION,
+          ...(options?.background ? { background: true } : {}),
           ...(options?.signal ? { signal: options.signal } : {}),
           ...(options?.expected?.runtimeId
             ? { expectedEnvironmentRuntimeId: options.expected.runtimeId }

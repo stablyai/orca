@@ -4,6 +4,7 @@ import { useIpcEvents } from '../hooks/useIpcEvents'
 import { useReadOnScreenAttention } from '../attention/useReadOnScreenAttention'
 import { useAppMenuPaste } from '../hooks/clipboard/menu/useAppMenuPaste'
 import { useAppMenuSelectionActions } from '../hooks/app-commands/useAppMenuSelectionActions'
+import { useMouseHistoryButtons } from '../hooks/app-commands/mouse-history-buttons'
 import { useLargeTextControlPaste } from '../hooks/text-input/paste/useLargeTextControlPaste'
 import {
   resolvePrimarySelectionMiddleClickPaste,
@@ -55,6 +56,7 @@ export function useAppShellServices(): void {
   useReadOnScreenAttention()
   useAppMenuPaste()
   useAppMenuSelectionActions()
+  useMouseHistoryButtons()
   useLargeTextControlPaste()
   usePrimarySelectionPaste(primarySelectionMiddleClickPaste)
   useOsc52ClipboardDefaultOnNotice(persistedUIReady)

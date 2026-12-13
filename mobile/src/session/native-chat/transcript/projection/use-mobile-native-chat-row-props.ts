@@ -25,6 +25,8 @@ export type MobileNativeChatTurnRow = {
   /** The turn said something or did something others see. */
   inActingTurn?: true
   activeTurnIsWorking: boolean
+  /** Not a settled turn's last words, so its copy and ⋯ stay off. */
+  withoutMeta: boolean
   trailingRun: boolean
   workRun?: readonly NativeChatMessage[]
   joinsWorkRun?: boolean

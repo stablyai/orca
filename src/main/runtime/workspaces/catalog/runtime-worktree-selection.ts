@@ -10,6 +10,7 @@ import type { AcceptedCheckoutGuard } from '../../../workspaces/removal/worktree
 import type { WorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { VerifiedMergedBranchHead } from '../../../git/worktrees/worktree-operation-options'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
+import type { BeforeCallerStop } from '../removal/reply-before-caller-stop'
 
 export function worktreeRemovalTargetHost(
   target: RuntimeWorktreeRemovalTarget,
@@ -58,7 +59,15 @@ export type RemoveManagedWorktreeOptions = {
    * Skipped where Git prunes a missing checkout's stale registration before teardown, and by
    * failed-removal retries, which finish a deletion already started. */
   beforePtyStop?: () => Promise<void>
+  /** Replies to a CLI caller inside the target before its terminal stops (replyBeforeCallerStop).
+   * Runs after `beforePtyStop` on every path that stops terminals, retries included. */
+  beforeCallerStop?: BeforeCallerStop
 }
+
+export type RemovalPtyStopOptions = Pick<
+  RemoveManagedWorktreeOptions,
+  'allowUnverifiedPtyStop' | 'beforePtyStop' | 'beforeCallerStop'
+>
 
 export function getRuntimeWorktreeRemovalOptionsKey(
   options: Pick<
@@ -72,6 +81,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'requireMissingCheckout'
     | 'verifiedMergedBranch'
     | 'beforePtyStop'
+    | 'beforeCallerStop'
   >
 ): string {
   // Forced retries must not coalesce onto an attempt refusing unverified PTY stop.
@@ -91,7 +101,9 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     : ''
   // A removal a terminal can still veto must not answer one that cannot.
   const vetoKey = options.beforePtyStop ? ':idle-veto' : ''
-  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${mergedKey}${vetoKey}`
+  // A removal that answers its caller early must not share a reply that never does, nor the reverse.
+  const callerKey = options.beforeCallerStop ? ':reply-before-caller-stop' : ''
+  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${mergedKey}${vetoKey}${callerKey}`
   // An archive keeps the metadata a plain delete purges; they must never share one reply.
   return options.archive ? `archive:${removalKey}` : removalKey
 }

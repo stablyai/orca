@@ -10,6 +10,7 @@ import {
   buildWslLoginShellCommand
 } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { resolveClaudeCommand } from '../../codex-cli/command'
 import {
   isSpawnEnoent,
@@ -272,14 +273,16 @@ function resolveClaudeInvocation(
 ): ClaudeSpawnConfig {
   const inheritedEnv = { ...process.env }
   stripInheritedAgentSessionEnv(inheritedEnv)
+  const loginEnv = (overrides: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+    overlayEnvironmentVariables(inheritedEnv, overrides, process.platform)
   const spawnConfig = interactiveLogin
     ? {
         command: interactiveLogin.command,
         args: interactiveLogin.args,
-        env: withCliRuntimeOnPath(hostClaudeCommand(), {
-          ...inheritedEnv,
-          ...claudeLoginEnv(configDir.windowsPath, browser, networkProxySettings)
-        }),
+        env: withCliRuntimeOnPath(
+          hostClaudeCommand(),
+          loginEnv(claudeLoginEnv(configDir.windowsPath, browser, networkProxySettings))
+        ),
         windowsVerbatimArguments: false
       }
     : configDir.linuxPath && configDir.wslDistro
@@ -298,19 +301,19 @@ function resolveClaudeInvocation(
         ? {
             command: process.env.ComSpec ?? 'cmd.exe',
             args: [buildWindowsCmdShimCommandLine(hostClaudeCommand(), args)],
-            env: withCliRuntimeOnPath(hostClaudeCommand(), {
-              ...inheritedEnv,
-              ...claudeLoginEnv(configDir.windowsPath, browser, networkProxySettings)
-            }),
+            env: withCliRuntimeOnPath(
+              hostClaudeCommand(),
+              loginEnv(claudeLoginEnv(configDir.windowsPath, browser, networkProxySettings))
+            ),
             windowsVerbatimArguments: true
           }
         : {
             command: hostClaudeCommand(),
             args,
-            env: withCliRuntimeOnPath(hostClaudeCommand(), {
-              ...inheritedEnv,
-              ...claudeLoginEnv(configDir.windowsPath, browser, networkProxySettings)
-            }),
+            env: withCliRuntimeOnPath(
+              hostClaudeCommand(),
+              loginEnv(claudeLoginEnv(configDir.windowsPath, browser, networkProxySettings))
+            ),
             windowsVerbatimArguments: false
           }
   return spawnConfig

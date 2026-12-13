@@ -2,7 +2,8 @@ import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import { acpPromptTurnId } from '../timeline/acp-prompt-turns'
 import type { AcpSteerCancel } from './acp-steer-cancel'
-import type { AcpTurnSettlementSink } from './acp-structured-turn-settlement'
+import type { AcpInFlightTurn, AcpTurnSettlementSink } from './acp-structured-turn-settlement'
+import type { AcpWaitingSteers } from './acp-waiting-steers'
 import type { AcpStructuredTurnsDeps, AcpTurnSend } from './acp-turn-dispatch-contract'
 
 export type AcpTurnFlightContext = {
@@ -17,6 +18,32 @@ export type AcpTurnFlightContext = {
   clearStop: () => void
   advanceSteers: () => void
   notifyIdle: () => void
+}
+
+/** The active prompt, the steers waiting behind it, and a cancel to apply when they are promoted. */
+export type AcpFlightSteers = {
+  readonly active: AcpInFlightTurn | null
+  readonly cancelPromoted: AcpPromptCancel | null
+  readonly waiting: AcpWaitingSteers
+}
+
+/** A send can go to the agent now, behind the active prompt, to be read with the steers waiting. */
+export function acpFlightTakesSteer(
+  ctx: AcpTurnFlightContext,
+  { active, waiting, cancelPromoted }: AcpFlightSteers
+): boolean {
+  return (
+    ctx.deps.dialect?.promptSteers === true &&
+    active?.sent === true &&
+    !active.send.adopted &&
+    // No steer joins a group that is being cancelled or has already been answered.
+    !waiting.newest?.settled &&
+    cancelPromoted === null &&
+    ctx.stopCancel() === null &&
+    !ctx.steerCancel.isCancelled(active.send) &&
+    !ctx.isPreparingSteers() &&
+    !ctx.isEnded()
+  )
 }
 
 export const pickAcpCancel = (a: AcpPromptCancel | null, b: AcpPromptCancel): AcpPromptCancel =>

@@ -67,22 +67,33 @@ export function describeRelayHostListing(
         health: host.health,
         relay: relayVerdict(host.health, answer),
         ...(host.installationId ? { installationId: host.installationId } : {}),
+        ...(answer?.runtimeId ? { runtimeId: answer.runtimeId } : {}),
         ...(identity.stoppedOnDesktop ? { stoppedOnDesktop: true as const } : {}),
         ...(identity.unavailableOnDesktop ? { unavailableOnDesktop: true as const } : {}),
         ...(publishesRowChanges(answer) ? { rowChanges: true as const } : {}),
         ...(getManagedOrcadSshTargetId(identity) ? { managedOverSsh: true as const } : {}),
-        ...(identity.wslDistro ? { wsl: relayedWslHostOf(identity.wslDistro, answer) } : {})
+        ...(identity.wslDistro
+          ? { wsl: relayedWslHostOf(identity.wslDistro, answer, identity.idleOnDesktop) }
+          : {})
       }
     ]
   })
 }
 
 // Only a known older host needs an update; an unanswered one is just not reachable yet.
-function relayedWslHostOf(distro: string, answer: RuntimeStatus | null): MobileRelayHost['wsl'] {
+function relayedWslHostOf(
+  distro: string,
+  answer: RuntimeStatus | null,
+  idle: true | undefined
+): MobileRelayHost['wsl'] {
   const outdated =
     answer !== null &&
     !(answer.capabilities ?? []).includes(DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY)
-  return { distro, ...(outdated ? { clientsNeedUpdate: true as const } : {}) }
+  return {
+    distro,
+    ...(outdated ? { clientsNeedUpdate: true as const } : {}),
+    ...(idle ? { idle } : {})
+  }
 }
 
 export function relayHostFence(identity: DescribedRelayHost['identity']): string {
@@ -98,6 +109,7 @@ export function toMobileRelayHost({
   stoppedOnDesktop,
   unavailableOnDesktop,
   installationId,
+  runtimeId,
   rowChanges,
   managedOverSsh,
   wsl
@@ -110,6 +122,7 @@ export function toMobileRelayHost({
     ...(stoppedOnDesktop ? { stoppedOnDesktop } : {}),
     ...(unavailableOnDesktop ? { unavailableOnDesktop } : {}),
     ...(installationId ? { installationId } : {}),
+    ...(runtimeId ? { runtimeId } : {}),
     ...(rowChanges ? { rowChanges } : {}),
     ...(managedOverSsh ? { managedOverSsh } : {}),
     ...(wsl ? { wsl } : {})

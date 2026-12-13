@@ -18,6 +18,7 @@ import {
 } from '../../../../components/composer-input/composer-input-styles'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 import { MobileNativeChatComposerFieldCopy } from './MobileNativeChatComposerFieldCopy'
+import { mobileNativeChatComposerFieldKeyAction } from './mobile-native-chat-composer-field-key'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import type { MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -75,6 +76,28 @@ export function MobileNativeChatComposerField({
     const listener = (event: ClipboardEvent) => paste(event)
     field.addEventListener('paste', listener)
     return () => field.removeEventListener('paste', listener)
+  }, [input])
+  // The text of the open composition, which the key handler cannot read from the field.
+  const composingText = useRef('')
+  useEffect(() => {
+    const field: unknown = input.current
+    if (!(field instanceof HTMLElement)) {
+      return
+    }
+    const update = (event: CompositionEvent) => {
+      composingText.current = event.data
+    }
+    const reset = () => {
+      composingText.current = ''
+    }
+    field.addEventListener('compositionstart', reset)
+    field.addEventListener('compositionupdate', update)
+    field.addEventListener('compositionend', reset)
+    return () => {
+      field.removeEventListener('compositionstart', reset)
+      field.removeEventListener('compositionupdate', update)
+      field.removeEventListener('compositionend', reset)
+    }
   }, [input])
   const hasSuggestion = onAcceptSuggestion !== undefined
   // Scroll containers reset inherited touch-action in Blink/WebKit; set it on the textarea so rightward swipes don't pointercancel.
@@ -135,43 +158,23 @@ export function MobileNativeChatComposerField({
         onKeyPress={(event) => {
           onKeyPress?.(event)
           const key = event.nativeEvent
-          if (
-            event.defaultPrevented ||
-            !(key instanceof KeyboardEvent) ||
-            key.isComposing ||
-            key.keyCode === 229
-          ) {
+          if (event.defaultPrevented || !(key instanceof KeyboardEvent)) {
             return
           }
-          if (
-            onAcceptSuggestion &&
-            value === '' &&
-            !key.shiftKey &&
-            !key.altKey &&
-            !key.metaKey &&
-            !key.ctrlKey &&
-            (key.key === 'Tab' || key.key === 'ArrowRight')
-          ) {
-            event.preventDefault()
-            if (!key.repeat) {
-              onAcceptSuggestion()
-            }
-            return
-          }
-          if (
-            !onKeyboardSubmit ||
-            key.key !== 'Enter' ||
-            key.shiftKey ||
-            key.altKey ||
-            !(primaryModifierKey() === 'Meta'
-              ? key.metaKey && !key.ctrlKey
-              : key.ctrlKey && !key.metaKey)
-          ) {
+          const action = mobileNativeChatComposerFieldKeyAction(key, {
+            composingText: composingText.current,
+            primaryModifier: primaryModifierKey(),
+            canSubmit: onKeyboardSubmit !== undefined,
+            canAcceptSuggestion: onAcceptSuggestion !== undefined && value === ''
+          })
+          if (action === 'pass') {
             return
           }
           event.preventDefault()
-          if (!key.repeat) {
-            onKeyboardSubmit()
+          if (action === 'submit') {
+            onKeyboardSubmit?.()
+          } else if (action === 'accept-suggestion') {
+            onAcceptSuggestion?.()
           }
         }}
       />
