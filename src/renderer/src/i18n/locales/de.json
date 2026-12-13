@@ -25012,6 +25012,11 @@
         "messageSend": "Senden",
         "messageTitle": "Diese Nachricht aus der {{server}}-App senden?",
         "messageTrust": "Für diese App in diesem Chat nicht mehr fragen"
+      },
+      "readAloud": {
+        "start": "Vorlesen",
+        "stop": "Vorlesen beenden",
+        "codeBlock": "Codeblock."
       }
     },
     "tab": {
@@ -26373,7 +26378,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "Öffnen",
-        "copyId": "ID kopieren"
+        "copyId": "ID kopieren",
+        "readReplyAloud": "Antwort vorlesen",
+        "stopReading": "Vorlesen beenden"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "{{name}} aus Orca entfernen?",

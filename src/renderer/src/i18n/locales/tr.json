@@ -25015,6 +25015,11 @@
         "messageSend": "Gönder",
         "messageTitle": "{{server}} uygulamasından bu mesaj gönderilsin mi?",
         "messageTrust": "Bu sohbette bu uygulama için tekrar sorma"
+      },
+      "readAloud": {
+        "start": "Sesli oku",
+        "stop": "Okumayı durdur",
+        "codeBlock": "Kod bloğu."
       }
     },
     "tab": {
@@ -26312,7 +26317,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "Aç",
-        "copyId": "Kimliği kopyala"
+        "copyId": "Kimliği kopyala",
+        "readReplyAloud": "Yanıtı sesli oku",
+        "stopReading": "Okumayı durdur"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "{{name}} Orca'dan kaldırılsın mı?",

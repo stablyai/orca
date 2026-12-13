@@ -23898,6 +23898,11 @@
         "notAnswered": "未回复",
         "notAnsweredStop": "停止前未回复",
         "unread": "立即发送 · 等待读取"
+      },
+      "readAloud": {
+        "start": "朗读",
+        "stop": "停止朗读",
+        "codeBlock": "代码块。"
       }
     },
     "tab": {
@@ -25404,7 +25409,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "打开",
-        "copyId": "复制 ID"
+        "copyId": "复制 ID",
+        "readReplyAloud": "朗读回复",
+        "stopReading": "停止朗读"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "要从 Orca 中移除 {{name}}？",

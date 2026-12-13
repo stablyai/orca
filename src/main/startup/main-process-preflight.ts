@@ -9,6 +9,7 @@ import { argvRequestsServeMode, normalizeServeModeArgv } from './serve-launch/se
 import {
   configureDevUserDataPath,
   configureDisabledChromiumFeatures,
+  enableLinuxSpeechSynthesis,
   configureElectronNetworkCompatibility,
   configureOrcaUserDataPathEnv,
   enableMainProcessGpuFeatures,
@@ -317,6 +318,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   })
   // GPU fallback launches need the same disabled features.
   configureDisabledChromiumFeatures()
+  enableLinuxSpeechSynthesis()
   configureElectronNetworkCompatibility()
   configureLinuxDevShmUsage()
   maybeApplyGpuFallbackForThisLaunch()

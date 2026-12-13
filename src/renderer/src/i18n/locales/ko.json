@@ -24021,6 +24021,11 @@
         "messageSend": "보내기",
         "messageTitle": "{{server}} 앱에서 이 메시지를 보낼까요?",
         "messageTrust": "이 채팅에서는 이 앱에 대해 다시 묻지 않기"
+      },
+      "readAloud": {
+        "start": "소리 내어 읽기",
+        "stop": "읽기 중지",
+        "codeBlock": "코드 블록."
       }
     },
     "tab": {
@@ -25393,7 +25398,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "열기",
-        "copyId": "ID 복사"
+        "copyId": "ID 복사",
+        "readReplyAloud": "답변 소리 내어 읽기",
+        "stopReading": "읽기 중지"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "{{name}}을(를) Orca에서 제거할까요?",

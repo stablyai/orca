@@ -25015,6 +25015,11 @@
         "messageSend": "傳送",
         "messageTitle": "要傳送這則來自 {{server}} 應用程式的訊息嗎？",
         "messageTrust": "在此聊天中不再對此應用程式詢問"
+      },
+      "readAloud": {
+        "start": "朗讀",
+        "stop": "停止朗讀",
+        "codeBlock": "程式碼區塊。"
       }
     },
     "tab": {
@@ -26376,7 +26381,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "開啟",
-        "copyId": "複製 ID"
+        "copyId": "複製 ID",
+        "readReplyAloud": "朗讀回覆",
+        "stopReading": "停止朗讀"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "要從 Orca 中移除 {{name}}？",

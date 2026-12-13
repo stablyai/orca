@@ -25029,6 +25029,11 @@
         "notAnswered": "Not answered",
         "notAnsweredStop": "Not answered before Stop",
         "unread": "Steer · waiting to be read"
+      },
+      "readAloud": {
+        "codeBlock": "Code block.",
+        "start": "Read aloud",
+        "stop": "Stop reading"
       }
     },
     "tab": {
@@ -26409,7 +26414,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "Open",
-        "copyId": "Copy ID"
+        "copyId": "Copy ID",
+        "readReplyAloud": "Read reply aloud",
+        "stopReading": "Stop reading"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "Remove {{name}} from Orca?",

@@ -82,6 +82,13 @@ export function configureElectronNetworkCompatibility(
   app.commandLine.appendSwitch('disable-http2')
 }
 
+export function enableLinuxSpeechSynthesis(): void {
+  if (process.platform === 'linux') {
+    // Chromium leaves speechSynthesis voiceless on Linux unless speech-dispatcher is opted in; read-aloud needs it.
+    app.commandLine.appendSwitch('enable-speech-dispatcher')
+  }
+}
+
 export function configureDisabledChromiumFeatures(): void {
   const existing = app.commandLine.getSwitchValue('disable-features')
   let features: readonly string[] = DISABLED_CHROMIUM_FEATURES

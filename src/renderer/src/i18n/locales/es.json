@@ -24301,6 +24301,11 @@
         "messageSend": "Enviar",
         "messageTitle": "¿Enviar este mensaje desde la aplicación {{server}}?",
         "messageTrust": "No volver a preguntar por esta aplicación en este chat"
+      },
+      "readAloud": {
+        "start": "Leer en voz alta",
+        "stop": "Dejar de leer",
+        "codeBlock": "Bloque de código."
       }
     },
     "tab": {
@@ -25828,7 +25833,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "Abrir",
-        "copyId": "Copiar ID"
+        "copyId": "Copiar ID",
+        "readReplyAloud": "Leer respuesta en voz alta",
+        "stopReading": "Dejar de leer"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "¿Quitar {{name}} de Orca?",

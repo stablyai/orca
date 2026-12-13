@@ -25897,6 +25897,11 @@
         "messageSend": "Отправить",
         "messageTitle": "Отправить это сообщение из приложения {{server}}?",
         "messageTrust": "Больше не спрашивать для этого приложения в этом чате"
+      },
+      "readAloud": {
+        "start": "Прочитать вслух",
+        "stop": "Остановить чтение",
+        "codeBlock": "Блок кода."
       }
     },
     "tab": {
@@ -27322,7 +27327,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "Открыть",
-        "copyId": "Копировать ID"
+        "copyId": "Копировать ID",
+        "readReplyAloud": "Прочитать ответ вслух",
+        "stopReading": "Остановить чтение"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "Убрать {{name}} из Orca?",
