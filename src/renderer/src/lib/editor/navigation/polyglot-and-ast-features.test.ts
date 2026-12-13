@@ -551,4 +551,42 @@ describe('Co-worker review regression invariants', () => {
       'draw:function'
     ])
   })
+
+  it('lists Java and C# class fields as properties', async () => {
+    const javaSrc = [
+      'public class Repo {',
+      '  private final String name;',
+      '  private int count = 0, limit = 10;',
+      '  private Class<?> type = String.class;',
+      '  public Repo(String name) { this.name = name; }',
+      '}',
+      ''
+    ].join('\n')
+    const javaKinds = new Map(
+      (await findAllDefinitionsInText('java', javaSrc)).map((s) => [s.name, s.kind])
+    )
+    expect(javaKinds.get('name')).toBe('property')
+    expect(javaKinds.get('count')).toBe('property')
+    expect(javaKinds.get('limit')).toBe('property')
+    expect(javaKinds.get('type')).toBe('property')
+
+    const manyFields = Array.from({ length: 600 }, (_, i) => `  int f${i};`)
+    const crowdedSrc = ['class Big {', ...manyFields, '  void target() {}', '}', ''].join('\n')
+    const crowded = await findAllDefinitionsInText('java', crowdedSrc)
+    expect(crowded).toHaveLength(500)
+    expect(crowded.map((s) => s.name).slice(0, 3)).toEqual(['Big', 'f0', 'f1'])
+    expect(crowded.find((s) => s.name === 'target')?.kind).toBe('method')
+
+    const csSrc = ['public class Store {', '  private readonly string _name;', '}', ''].join('\n')
+    const csKinds = new Map(
+      (await findAllDefinitionsInText('csharp', csSrc)).map((s) => [s.name, s.kind])
+    )
+    expect(csKinds.get('_name')).toBe('property')
+
+    const cppSrc = ['class W {', '  void draw();', '  int count;', '};', ''].join('\n')
+    const cppKinds = new Map(
+      (await findAllDefinitionsInText('cpp', cppSrc)).map((s) => [s.name, s.kind])
+    )
+    expect(cppKinds.get('draw')).toBe('function')
+  })
 })
