@@ -32,16 +32,27 @@ export function saveWorkspaceFieldsForViewRecord(
     >
   },
   fields: ReadonlySet<ViewSaveField>,
-  hasTerminalRowOwner: (key: string) => boolean
+  hasTerminalRowOwner: (key: string) => boolean,
+  keysByField?: ReadonlyMap<ViewSaveField, ReadonlySet<string>>
 ): Partial<WorkspaceSessionState> {
   const { layout, desktopView: view, facts } = loaded
   const out: Partial<WorkspaceSessionState> = {}
-  const saveTabs = fields.has('tabsByWorktree')
-  const saveLayouts = fields.has('terminalLayoutsByTabId')
-  const saveUnified = fields.has('unifiedTabs')
-  const saveGroups = fields.has('tabGroups')
-  const saveFiles = fields.has('openFilesByWorktree')
-  const saveBrowsers = fields.has('browserTabsByWorktree')
+  const saveTabs =
+    fields.has('tabsByWorktree') &&
+    (!keysByField || (keysByField.get('tabsByWorktree')?.size ?? 0) > 0)
+  const saveLayouts =
+    fields.has('terminalLayoutsByTabId') &&
+    (!keysByField || (keysByField.get('terminalLayoutsByTabId')?.size ?? 0) > 0)
+  const saveUnified =
+    fields.has('unifiedTabs') && (!keysByField || (keysByField.get('unifiedTabs')?.size ?? 0) > 0)
+  const saveGroups =
+    fields.has('tabGroups') && (!keysByField || (keysByField.get('tabGroups')?.size ?? 0) > 0)
+  const saveFiles =
+    fields.has('openFilesByWorktree') &&
+    (!keysByField || (keysByField.get('openFilesByWorktree')?.size ?? 0) > 0)
+  const saveBrowsers =
+    fields.has('browserTabsByWorktree') &&
+    (!keysByField || (keysByField.get('browserTabsByWorktree')?.size ?? 0) > 0)
   const tabsByWorktree: Record<string, TerminalTab[]> = {}
   const terminalLayoutsByTabId: WorkspaceSessionState['terminalLayoutsByTabId'] = {}
   const unifiedTabs: Record<string, Tab[]> = {}
@@ -54,6 +65,15 @@ export function saveWorkspaceFieldsForViewRecord(
     if (!workspace) {
       continue
     }
+    const wantTabs = saveTabs && (!keysByField || keysByField.get('tabsByWorktree')!.has(key))
+    const wantLayouts =
+      saveLayouts && (!keysByField || keysByField.get('terminalLayoutsByTabId')!.has(key))
+    const wantUnified = saveUnified && (!keysByField || keysByField.get('unifiedTabs')!.has(key))
+    const wantGroups = saveGroups && (!keysByField || keysByField.get('tabGroups')!.has(key))
+    const wantFiles =
+      saveFiles && (!keysByField || keysByField.get('openFilesByWorktree')!.has(key))
+    const wantBrowsers =
+      saveBrowsers && (!keysByField || keysByField.get('browserTabsByWorktree')!.has(key))
     const { worktreeId } = workspace
     const scope = {
       workspaceKey: key,
@@ -64,10 +84,10 @@ export function saveWorkspaceFieldsForViewRecord(
       facts,
       view
     }
-    if (saveTabs || saveLayouts || saveUnified) {
+    if (wantTabs || wantLayouts || wantUnified) {
       const ordered = tabsInOrder(workspace)
       const tabs = [...ordered, ...workspace.tabs.filter((tab) => !ordered.includes(tab))]
-      if (saveTabs) {
+      if (wantTabs) {
         const rows = tabs
           .flatMap((tab) => (tab.kind === 'terminal' ? [tab] : []))
           .map((tab, index) => saveTerminalRow(tab, index, scope))
@@ -75,14 +95,14 @@ export function saveWorkspaceFieldsForViewRecord(
           tabsByWorktree[key] = rows
         }
       }
-      if (saveLayouts) {
+      if (wantLayouts) {
         for (const tab of tabs) {
           if (tab.kind === 'terminal') {
             terminalLayoutsByTabId[tab.entityId] = saveTerminalLayout(tab, scope)
           }
         }
       }
-      if (saveUnified) {
+      if (wantUnified) {
         const persistedGroups = workspace.groups.filter((group) => group.tabOrder.length > 0)
         if (persistedGroups.length > 0) {
           const placement = new Map<string, { groupId: string; index: number }>()
@@ -104,7 +124,7 @@ export function saveWorkspaceFieldsForViewRecord(
         }
       }
     }
-    if (saveGroups) {
+    if (wantGroups) {
       const groups: TabGroup[] = workspace.groups
         .filter((group) => group.tabOrder.length > 0)
         .map((group) => {
@@ -128,7 +148,7 @@ export function saveWorkspaceFieldsForViewRecord(
         tabGroups[key] = groups
       }
     }
-    if (saveFiles && workspace.editorFiles) {
+    if (wantFiles && workspace.editorFiles) {
       const previewTabs = workspace.tabs.filter((tab) => tab.kind === 'editor' && tab.isPreview)
       openFilesByWorktree[key] = workspace.editorFiles.map((file): PersistedOpenFile => ({
         ...file,
@@ -139,7 +159,7 @@ export function saveWorkspaceFieldsForViewRecord(
         ...view.editorDrafts[key]?.[editorFileKey(file)]
       }))
     }
-    if (saveBrowsers && workspace.browserTabs) {
+    if (wantBrowsers && workspace.browserTabs) {
       browserTabsByWorktree[key] = workspace.browserTabs.map((tab): BrowserWorkspace => ({
         ...tab,
         worktreeId,

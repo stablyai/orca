@@ -60,6 +60,7 @@ import {
   openLayoutFrameStream,
   type LayoutFrameSource
 } from './layout-frame-stream'
+import { noteInteractiveLayoutFrame } from '@/lib/workspace/persistence/session-write-interaction'
 
 type FrameSyncStore = {
   getState: () => AppState
@@ -237,6 +238,7 @@ export function openWorkspaceLayoutFrameSync(
   }
 
   const receive = (frame: WorkspaceLayoutChangeFrame): void => {
+    noteInteractiveLayoutFrame(frame)
     const previous = cacheStore.apply(frame)
     const after = cacheStore.current
     cacheOracle?.verify(after, frame)
