@@ -744,6 +744,7 @@
       "noEffortLevels": "Keine Stufen für den Denkaufwand",
       "toggleOption": "{{value0}} umschalten",
       "ultra": "Ultra",
+      "persistent": "Ausdauernd",
       "xhigh": "Sehr hoch",
       "xhighShort": "Sehr hoch"
     },

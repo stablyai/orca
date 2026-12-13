@@ -71,11 +71,8 @@ export function BrowserPane({
   const languageRevision = useUiLanguageRevision()
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
   const browserDefaultUrl = useAppStore((s) => s.browserDefaultUrl)
-  const setBrowserDefaultUrl = appStoreActions.setBrowserDefaultUrl
   const browserDefaultSearchEngine = useAppStore((s) => s.browserDefaultSearchEngine)
-  const setBrowserDefaultSearchEngine = appStoreActions.setBrowserDefaultSearchEngine
   const browserDefaultZoomLevel = useAppStore((s) => s.browserDefaultZoomLevel)
-  const setBrowserDefaultZoomLevel = appStoreActions.setBrowserDefaultZoomLevel
   const browserSessionProfiles = useAppStore((s) => s.browserSessionProfiles)
   const repos = useUserManagedRepos()
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
@@ -271,7 +268,7 @@ export function BrowserPane({
               value={homePageDraft}
               onChange={setHomePageDraft}
               onSave={(url) => {
-                setBrowserDefaultUrl(url)
+                appStoreActions.setBrowserDefaultUrl(url)
                 setHomePageDraftState(createBrowserHomePageDraftState(url ?? ''))
               }}
             />
@@ -281,7 +278,7 @@ export function BrowserPane({
             <BrowserSearchEngineSetting
               selectedSearchEngine={selectedSearchEngine}
               onSearchEngineChange={(engine) => {
-                setBrowserDefaultSearchEngine(engine === 'google' ? null : engine)
+                appStoreActions.setBrowserDefaultSearchEngine(engine === 'google' ? null : engine)
               }}
             />
           ) : null}
@@ -289,7 +286,7 @@ export function BrowserPane({
           {showDefaultZoom ? (
             <BrowserDefaultZoomSetting
               value={browserDefaultZoomLevel}
-              onChange={setBrowserDefaultZoomLevel}
+              onChange={appStoreActions.setBrowserDefaultZoomLevel}
             />
           ) : null}
 
