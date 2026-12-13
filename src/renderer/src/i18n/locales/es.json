@@ -26057,16 +26057,16 @@
       "description": "El tablero no pudo terminar de mostrarse. Reintenta la carga o vuelve a abrirlo."
     },
     "bucket": {
-      "attention": "Needs You",
-      "working": "Working",
-      "idle": "Idle",
-      "empty": "None",
+      "attention": "Te necesita",
+      "working": "Trabajando",
+      "idle": "Inactivo",
+      "empty": "Ninguno",
       "done": "Finalizado"
     },
-    "title": "Agents",
-    "total": "{{count}} total",
+    "title": "Agentes",
+    "total": "{{count}} en total",
     "card": {
-      "you": "You",
+      "you": "Tú",
       "time": {
         "justNow": "ahora mismo",
         "minutes": "{{count}} min",
@@ -26084,12 +26084,12 @@
       "subagents_many": "{{count}} subagentes"
     },
     "terminal": {
-      "focusWorktree": "Open worktree",
-      "close": "Close",
+      "focusWorktree": "Abrir worktree",
+      "close": "Cerrar",
       "remotePreviewUnavailable": "No hay vista previa para esta sesión remota: abre el espacio de trabajo para ver la terminal.",
       "previewUnavailable": "No hay vista previa disponible: abre el espacio de trabajo para ver este agente."
     },
-    "close": "Close dashboard",
+    "close": "Cerrar panel",
     "settingsTooltip": "Configuración del tablero",
     "filters": {
       "remove": "Eliminar filtro {{label}}",
