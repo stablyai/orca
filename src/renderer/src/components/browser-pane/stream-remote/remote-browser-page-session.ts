@@ -3,7 +3,6 @@ import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading
 import type { BrowserPageStateWriter } from '../describe-page/browser-page-types'
 import '../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { joinFrameDrawnServerTab, type FrameDrawnServerTab } from './frame-drawn-server-browser-tab'
 import { adoptHostPage } from './remote-browser-host-page-adoption'
@@ -209,21 +208,20 @@ export class RemoteBrowserPageSession {
     }
     const existingHandle = this.deps.readStoredHandle()
     if (existingHandle?.environmentId !== token.environmentId) {
-      // Switch point: a frame-drawn host tab has no handle, but its row id is the host's page id; any other row creates.
+      // A frame-drawn host tab has no handle, but its row id is the host's page id; any other row creates.
       const row = token.tabId && this.deps.frameDrawnServerTab?.(token.environmentId, token.tabId)
       let adoptedAdmission: RemoteBrowserTabInfoAdmission | null = null
-      const adopted =
-        ORCA_LAYOUT_OWNER_IS_MAIN && row
-          ? await adoptHostPage(
-              this.deps,
-              (probe) => {
-                // Capture admission before awaiting browser.tabShow so newer navigations or observations win.
-                adoptedAdmission = this.captureTabInfoAdmission(probe)
-                return this.readTabInfo(probe)
-              },
-              token
-            )
-          : undefined
+      const adopted = row
+        ? await adoptHostPage(
+            this.deps,
+            (probe) => {
+              // Capture admission before awaiting browser.tabShow so newer navigations or observations win.
+              adoptedAdmission = this.captureTabInfoAdmission(probe)
+              return this.readTabInfo(probe)
+            },
+            token
+          )
+        : undefined
       if (adopted !== undefined) {
         return adopted && adoptedAdmission
           ? { pageId: adopted.pageId, tab: adopted.tab, tabAdmission: adoptedAdmission }

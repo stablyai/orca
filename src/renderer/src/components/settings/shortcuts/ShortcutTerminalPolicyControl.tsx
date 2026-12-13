@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useId } from 'react'
 import type { TerminalShortcutPolicy } from '../../../../../shared/keybindings/types'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -17,6 +17,7 @@ export function ShortcutTerminalPolicyControl({
   }) => Promise<void> | void
 }): React.JSX.Element {
   const t = useTranslate()
+  const labelId = useId()
   return (
     <SearchableSetting
       id="terminal-shortcut-policy"
@@ -32,6 +33,7 @@ export function ShortcutTerminalPolicyControl({
       className="max-w-none"
     >
       <SettingsRow
+        labelId={labelId}
         label={t(
           'auto.components.settings.ShortcutTerminalPolicyControl.7d81bebd89',
           'Shortcuts in terminal'
@@ -49,7 +51,7 @@ export function ShortcutTerminalPolicyControl({
               })
             }
           >
-            <SelectTrigger className="w-[180px]">
+            <SelectTrigger className="w-[180px]" aria-labelledby={labelId}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

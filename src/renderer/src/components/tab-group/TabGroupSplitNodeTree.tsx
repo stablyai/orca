@@ -1,18 +1,20 @@
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { useAppStore } from '../../store/index'
-import TabGroupPanel, { type TabGroupPanelTabStrip } from './TabGroupPanel'
+import TabGroupPanel from './TabGroupPanel'
 import {
   ALL_OUTER_EDGES,
   resolveTabGroupEdgesById,
   type TabGroupEdgeTouch
 } from './panel/tab-group-frame'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { setGroupRatioThroughLayoutOwner } from '../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import '../browser-pane/host-guest/drag/webview-drag-passthrough'
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
+import { MIN_SPLIT_RATIO } from '../pane-resize/pane-split-drag-ratio'
+import { appStoreActions } from '@/store/actions'
+
+// A tab floor, both scroll buttons, + and pane actions.
+const STRIP_FLOOR_WIDTH = 160
 
 function SplitNode({
   node,
@@ -24,7 +26,8 @@ function SplitNode({
   hasSplitGroups,
   edgesByGroupId,
   rootTouchesTopEdge,
-  tabStrip,
+  reservedTopRightWidth,
+  touchesTopRight,
   markdownAnnotationsEnabled,
   isTabDragActive,
   hoveredTabInsertion
@@ -38,16 +41,21 @@ function SplitNode({
   hasSplitGroups: boolean
   edgesByGroupId: ReadonlyMap<string, TabGroupEdgeTouch>
   rootTouchesTopEdge: boolean
-  tabStrip: TabGroupPanelTabStrip
+  reservedTopRightWidth: number | undefined
+  touchesTopRight: boolean
   markdownAnnotationsEnabled: boolean
   isTabDragActive: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
 }): React.JSX.Element {
-  const setTabGroupSplitRatio = useAppStore((state) => state.setTabGroupSplitRatio)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   if (node.type === 'leaf') {
     const edges = edgesByGroupId.get(node.groupId) ?? ALL_OUTER_EDGES
+    // A host drawing its own window chrome sits away from the app's sidebars; a teammate's workspace reserves in its viewing row.
+    const reserveAppChrome =
+      reservedTopRightWidth === undefined && !isPersonWorkspaceKey(worktreeId)
+    // A grid view cell's header sits above the tree, so its strips are off the window's top row.
+    const reserveWindowCorner = reserveAppChrome && rootTouchesTopEdge
     return (
       <TabGroupPanel
         groupId={node.groupId}
@@ -57,15 +65,12 @@ function SplitNode({
         isFocused={isWorktreeFocused && node.groupId === focusedGroupId}
         hasSplitGroups={hasSplitGroups}
         isTopEdge={edges.top}
-        tabStrip={tabStrip}
+        isShellTopStrip={edges.top && reserveWindowCorner}
+        outerEdges={edges}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-        // A teammate's workspace keeps that space in its viewing row above the strips.
-        reserveClosedExplorerToggleSpace={
-          rootTouchesTopEdge && edges.top && edges.right && !isPersonWorkspaceKey(worktreeId)
-        }
-        reserveCollapsedSidebarHeaderSpace={
-          rootTouchesTopEdge && edges.top && edges.left && !isPersonWorkspaceKey(worktreeId)
-        }
+        reservedRightWidth={edges.top && edges.right ? reservedTopRightWidth : undefined}
+        reserveClosedExplorerToggleSpace={edges.top && edges.right && reserveWindowCorner}
+        reserveCollapsedSidebarHeaderSpace={edges.top && edges.left && reserveWindowCorner}
         isTabDragActive={isTabDragActive}
         hoveredTabInsertion={
           hoveredTabInsertion?.groupId === node.groupId ? hoveredTabInsertion : null
@@ -76,6 +81,11 @@ function SplitNode({
 
   const isHorizontal = node.direction === 'horizontal'
   const ratio = node.ratio ?? 0.5
+  // The top-right strip keeps room for its tabs and actions beside the host's chrome; nested splits keep their sibling.
+  const secondPaneMinWidth =
+    isHorizontal && touchesTopRight && reservedTopRightWidth !== undefined
+      ? reservedTopRightWidth + STRIP_FLOOR_WIDTH
+      : undefined
 
   return (
     <div
@@ -93,7 +103,8 @@ function SplitNode({
           hasSplitGroups={hasSplitGroups}
           edgesByGroupId={edgesByGroupId}
           rootTouchesTopEdge={rootTouchesTopEdge}
-          tabStrip={tabStrip}
+          reservedTopRightWidth={reservedTopRightWidth}
+          touchesTopRight={touchesTopRight && !isHorizontal}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
           isTabDragActive={isTabDragActive}
           hoveredTabInsertion={hoveredTabInsertion}
@@ -101,19 +112,28 @@ function SplitNode({
       </div>
       <ResizeHandle
         direction={node.direction}
+        ratio={ratio}
         // Groups resize from a 1px seam whose grab area reaches past the line.
         gutter
-        // Hidden attached strips unmount; re-arm tab-row measurement when the workspace reveals.
-        avoidTabRows={isHorizontal && tabStrip === 'attached' && isWorktreeActive}
+        // Hidden strips unmount; re-arm tab-row measurement when the workspace reveals.
+        avoidTabRows={isHorizontal && isWorktreeActive}
+        secondPaneMinWidth={secondPaneMinWidth}
         layoutKey={node.second}
         onResizeStart={() => recordFeatureInteraction('terminal-panes')}
         onRatioChange={(nextRatio) =>
-          ORCA_LAYOUT_OWNER_IS_MAIN
-            ? setGroupRatioThroughLayoutOwner(worktreeId, nodePath, nextRatio)
-            : setTabGroupSplitRatio(worktreeId, nodePath, nextRatio)
+          setGroupRatioThroughLayoutOwner(worktreeId, nodePath, nextRatio)
         }
       />
-      <div className="flex min-w-0 min-h-0 overflow-hidden" style={{ flex: `${1 - ratio} 1 0%` }}>
+      <div
+        className="flex min-w-0 min-h-0 overflow-hidden"
+        style={{
+          flex: `${1 - ratio} 1 0%`,
+          minWidth:
+            secondPaneMinWidth === undefined
+              ? undefined
+              : `min(${secondPaneMinWidth}px, ${(1 - MIN_SPLIT_RATIO) * 100}%)`
+        }}
+      >
         <SplitNode
           node={node.second}
           nodePath={nodePath.length > 0 ? `${nodePath}.second` : 'second'}
@@ -124,7 +144,8 @@ function SplitNode({
           hasSplitGroups={hasSplitGroups}
           edgesByGroupId={edgesByGroupId}
           rootTouchesTopEdge={rootTouchesTopEdge}
-          tabStrip={tabStrip}
+          reservedTopRightWidth={reservedTopRightWidth}
+          touchesTopRight={touchesTopRight && isHorizontal}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
           isTabDragActive={isTabDragActive}
           hoveredTabInsertion={hoveredTabInsertion}
@@ -143,7 +164,7 @@ export function TabGroupSplitNodeTree({
   isWorktreeFocused = isWorktreeActive,
   isTabDragActive,
   hoveredTabInsertion,
-  tabStrip = 'attached',
+  reservedTopRightWidth,
   markdownAnnotationsEnabled = true,
   rootTouchesTopEdge = true
 }: {
@@ -155,7 +176,8 @@ export function TabGroupSplitNodeTree({
   isWorktreeFocused?: boolean
   isTabDragActive: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
-  tabStrip?: TabGroupPanelTabStrip
+  /** Px width of chrome the host draws over the top-right strip, in place of the app's sidebar and window controls. */
+  reservedTopRightWidth?: number
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
   /** False when host chrome sits above the tree, so its tab rows need not clear the window-corner controls. */
@@ -174,7 +196,8 @@ export function TabGroupSplitNodeTree({
       hasSplitGroups={hasSplitGroups}
       edgesByGroupId={edgesByGroupId}
       rootTouchesTopEdge={rootTouchesTopEdge}
-      tabStrip={tabStrip}
+      reservedTopRightWidth={reservedTopRightWidth}
+      touchesTopRight
       markdownAnnotationsEnabled={markdownAnnotationsEnabled}
       isTabDragActive={isTabDragActive}
       hoveredTabInsertion={hoveredTabInsertion}

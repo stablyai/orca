@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { composeForward, composeReply } from './google-gmail-draft-compose'
+import { composeForward, composeNew, composeReply } from './google-gmail-draft-compose'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
 
 const unexpected = async (): Promise<never> => {
@@ -229,4 +229,39 @@ it.each([
   )
   expect(mime.inReplyTo).toBe(inReplyTo)
   expect(mime.references).toBe(references)
+})
+
+it('replies all to the mailboxes inside recipient groups', async () => {
+  const grouped = replyApi(['INBOX'], {
+    From: 'sender@example.net',
+    To: 'Team: reader@example.com, alice@example.com, bob@example.com;',
+    Cc: 'Undisclosed recipients:;',
+    Subject: 'Plan'
+  })
+  const { mime } = await reply(grouped, { replyAll: true })
+  expect(mime.to).toEqual(['sender@example.net'])
+  expect(mime.cc).toEqual(['alice@example.com', 'bob@example.com'])
+})
+
+const noRecipients = { to: [], cc: [], bcc: [], attachments: [] }
+const forward = 'gmail:msg:1234567890abcdef'
+
+it.each(['cc', 'bcc'] as const)(
+  'saves new and forwarded drafts addressed only by %s',
+  async (field) => {
+    const only = { ...noRecipients, [field]: ['only@example.test'] }
+    const drafted = composeNew({ ...only, subject: 'S' })
+    const forwarded = await composeForward(replyApi([], {}), { ...only, forward })
+    for (const { mime } of [drafted, forwarded]) {
+      expect(mime.to).toEqual([])
+      expect(mime[field]).toEqual(['only@example.test'])
+    }
+  }
+)
+
+it('refuses new and forwarded drafts with no recipients', async () => {
+  expect(() => composeNew({ ...noRecipients, subject: 'S' })).toThrow(GoogleToolError)
+  await expect(composeForward(replyApi([], {}), { ...noRecipients, forward })).rejects.toThrow(
+    GoogleToolError
+  )
 })

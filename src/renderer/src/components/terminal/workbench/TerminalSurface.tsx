@@ -6,6 +6,7 @@ import { TerminalTitlebarTabs } from './TerminalTitlebarTabs'
 import { TerminalSplitWorkspaceSurfaces } from './TerminalSplitWorkspaceSurfaces'
 import { TerminalWorkspaceDialogs } from './TerminalWorkspaceDialogs'
 import { WslHostStoppedWorkspaceNotice } from '../../wsl-host-stopped/WslHostStoppedWorkspaceNotice'
+import { AllTabsElsewhereSurface } from './AllTabsElsewhereNotice'
 import type { TerminalController } from './use-terminal-controller'
 import { isWorkspaceGridViewShown } from '@/lib/workspace/grid-view/workspace-grid-view-membership'
 
@@ -56,6 +57,10 @@ export function TerminalSurface({
         </Suspense>
       ) : null}
       <WslHostStoppedWorkspaceNotice worktreeId={renderedActiveWorktreeId} />
+      <AllTabsElsewhereSurface
+        worktreeId={renderedActiveWorktreeId}
+        hasLayout={Boolean(controller.effectiveActiveLayout)}
+      />
       <TerminalWorkspaceDialogs controller={controller} />
     </div>
   )

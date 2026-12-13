@@ -463,3 +463,73 @@ it('updates trailing imported-only turns on assistant drift while never classify
     'assistant:Updated imported answer'
   ])
 })
+
+it.each([
+  ['stopped before its own turn opened', false],
+  ['stopped in its own turn', true]
+])('keeps a message sent mid-reply that agy has not recorded: %s', async (_, ownTurn) => {
+  const sessionId = `session-unrecorded-steer-${ownTurn}`
+  const harness = await setupHarness(sessionId)
+  const live = await harness.openForWrite()
+  const running = await seedCancelledNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-1',
+    prompt: 'Tell a story',
+    turnIndex: 1
+  })
+  const steer = await live.appendItem(
+    { provider: 'orca', clientMessageId: 'steer' },
+    { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Try again' }] },
+    { fence: 1, turnScope: { kind: 'turn', turnItemId: running.turnItem.itemId } }
+  )
+  if (ownTurn) {
+    const turnId = `p:${PROVIDER_SESSION_ID}:prompt:steer`
+    await live.appendItem(
+      { provider: 'legacy', agent: 'antigravity', sessionId, recordId: `turn-lifecycle:${turnId}` },
+      {
+        kind: 'turn',
+        turnId,
+        state: 'completed',
+        outcome: 'cancellation',
+        startedAt: NOW + 1500,
+        completedAt: NOW + 1600,
+        userItemId: steer.itemId
+      },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  }
+  const readMessages = async () => {
+    const opened = await harness.openAtRest()
+    const items = await harness.readItems(opened.journal)
+    await opened.journal.close()
+    return summarizeConversation(items).filter((row) => /^(user|assistant):/.test(row))
+  }
+  await live.close()
+  await harness.writeTranscript([agyUserLine(0, 'Tell a story', 1)])
+  expect(await readMessages()).toEqual(['user:Tell a story', 'user:Try again'])
+
+  // The same words sent again, which agy did record, are not mistaken for the first ones.
+  const continued = await harness.openForWrite()
+  await seedCompletedNativeTurn(continued, {
+    sessionId,
+    clientMessageId: 'msg-2',
+    prompt: 'Try again',
+    reply: 'Once upon a time.',
+    turnIndex: 2
+  })
+  await continued.close()
+  await harness.writeTranscript(
+    [
+      agyUserLine(0, 'Tell a story', 1),
+      agyUserLine(1, 'Try again', 2),
+      agyReplyLine(2, 'Once upon a time.', 3)
+    ],
+    1
+  )
+  expect(await readMessages()).toEqual([
+    'user:Tell a story',
+    'user:Try again',
+    'user:Try again',
+    'assistant:Once upon a time.'
+  ])
+})

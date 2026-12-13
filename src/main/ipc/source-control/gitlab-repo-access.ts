@@ -5,6 +5,7 @@ import type { TaskSourceContext } from '../../../shared/work-items/task-source-c
 import type { Store } from '../../persistence/loading-store/store'
 import type { LocalGitExecOptions } from '../../gitlab/projects/gitlab-known-host-probe'
 import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
+import { assertWslBridgePathOnline } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import type { HostedReviewExecutionOptions } from '../../source-control/hosted-review-git-options'
 
 export type GitLabRepoSelectorArgs = {
@@ -60,6 +61,8 @@ export function repoConnectionId(repo: Repo): string | null {
 }
 
 export function localGitOptionArgs(store: Store, repo: Repo): [] | [LocalGitExecOptions] {
+  // glab runs cwd-less with only the distro: refuse an offline bridge project by its path.
+  assertWslBridgePathOnline(repo.path)
   const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   return localGitOptions.wslDistro ? [{ wslDistro: localGitOptions.wslDistro }] : []
 }
@@ -68,6 +71,7 @@ export function hostedReviewOptionArgs(
   store: Store,
   repo: Repo
 ): [] | [HostedReviewExecutionOptions] {
+  assertWslBridgePathOnline(repo.path)
   const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   return localGitOptions.wslDistro
     ? [{ localGitExecOptions: { wslDistro: localGitOptions.wslDistro } }]

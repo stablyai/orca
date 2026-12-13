@@ -22,14 +22,19 @@ import {
   resetNativeChatReplyTargetsForTests,
   setNativeChatReplyTarget
 } from '../reply/native-chat-reply-target'
-import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '../../drafts/native-chat-composer-draft-store'
 import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
 import {
   dropStructuredAgentSessionSends,
   resetStructuredAgentSessionSendsForTests,
+  retryStructuredAgentSessionPendingSend,
   sendStructuredAgentSessionMessage,
   stopStructuredAgentSessionSends
 } from '../../session/structured/delivery/structured-agent-session-message-sender'
+import { getStructuredAgentSessionPendingSends } from '../../session/structured/delivery/structured-agent-session-pending-sends'
 import { noteStructuredAgentSessionFence } from '../../session/structured/delivery/structured-agent-session-send-attempt'
 
 type SentBody = { blocks: { type: string; text?: string }[] }
@@ -147,7 +152,13 @@ function fixture() {
   })
   /** Sends `text` from the message box; by default with a Reply just picked on ORIGINAL, or with
    *  `{ pick: false }` with whatever reply the box already holds. */
-  return async (text = words, { pick = true }: { pick?: boolean } = {}): Promise<void> => {
+  return async (
+    text = words,
+    {
+      pick = true,
+      attachments = []
+    }: { pick?: boolean; attachments?: { id: string; path: string; previewUrl?: string }[] } = {}
+  ): Promise<void> => {
     if (pick) {
       setNativeChatReplyTarget(scope, {
         id: 'reply-live',
@@ -157,7 +168,7 @@ function fixture() {
       })
     }
     await act(async () => {
-      expect(await hook.result.current(text)).toBe(true)
+      expect(await hook.result.current(text, attachments)).toBe(true)
     })
   }
 }
@@ -233,14 +244,20 @@ describe('a staged reply while its upload is pending', () => {
     clearNativeChatComposerDraftsForTests()
   })
 
-  it('comes back with its quote, naming no message, when preparing fails after admission', async () => {
+  it('keeps the failed message in the transcript for retry, and returns its quote if stopped', async () => {
     const send = fixture()
     await send()
     expect(storedIdentity()).toEqual([])
     mocks.uploads[0]!.fail()
     await flush()
-    expectReturned()
+    expect(getStructuredAgentSessionPendingSends(SESSION)).toMatchObject([
+      { phase: 'sending', uploadState: 'failed' }
+    ])
+    expect(readNativeChatComposerDraft(scope).text).toBe('')
     expect(dispatchedBodies()).toEqual([])
+    stopStructuredAgentSessionSends(SESSION)
+    await flush()
+    expectReturned()
     expect(storedIdentity()).toEqual([])
   })
 
@@ -292,27 +309,33 @@ describe('a staged reply while its upload is pending', () => {
     expect(storedIdentity()).toEqual([])
   })
 
-  it('a send that fails twice comes back each time as the words with one quote, and stores nothing', async () => {
+  it('a send that fails twice stays in the transcript and sends with one quote when retried', async () => {
     const send = fixture()
     await send()
     mocks.uploads[0]!.fail()
     await flush()
-    expectReturned()
-    // Sent again from the box, with the quote it came back with.
-    await send(words, { pick: false })
+    const [pending] = getStructuredAgentSessionPendingSends(SESSION)
+    expect(pending?.uploadState).toBe('failed')
+    retryStructuredAgentSessionPendingSend(pending!.clientMessageId)
     mocks.uploads[1]!.fail()
     await flush()
-    expectReturned()
+    expect(getStructuredAgentSessionPendingSends(SESSION)[0]?.uploadState).toBe('failed')
     expect(dispatchedBodies()).toEqual([])
+    retryStructuredAgentSessionPendingSend(pending!.clientMessageId)
+    mocks.uploads[2]!.finish()
+    await flush()
+    expect(dispatchedBodies()).toEqual([prepared])
     expect(storedIdentity()).toEqual([])
   })
 
-  it('a Reply picked while the upload runs stays, and the returned words keep their quote as text', async () => {
+  it('a Reply picked while the upload runs stays, and the stopped words keep their quote as text', async () => {
     const send = fixture()
     await send()
     const picked = { id: 'reply-new', messageId: 'm-picked', author: 'agent' as const, excerpt }
     setNativeChatReplyTarget(scope, picked)
     mocks.uploads[0]!.fail()
+    await flush()
+    stopStructuredAgentSessionSends(SESSION)
     await flush()
     // The same words as the new Reply, but that one is live: the returned quote stays in the words.
     expect(readNativeChatComposerDraft(scope).text).toBe(
@@ -336,6 +359,8 @@ describe('a staged reply while its upload is pending', () => {
     })
     cancelNativeChatReplyTarget(scope)
     mocks.uploads[0]!.fail()
+    await flush()
+    stopStructuredAgentSessionSends(SESSION)
     await flush()
     // The user dismissed their reply after this send took its own: neither comes back as a strip.
     expect(readNativeChatComposerDraft(scope).text).toBe(
@@ -367,4 +392,65 @@ describe('a staged reply while its upload is pending', () => {
     expect(readNativeChatReplyTarget(scope)).toMatchObject({ messageId: '', excerpt })
     expect(storedIdentity()).toEqual([])
   })
+
+  it.each(['uploading', 'failed'] as const)(
+    'hands an unissued %s upload back on pagehide so a fresh reload recovers the draft without sending',
+    async (uploadState) => {
+      const send = fixture()
+      const photo = '/local/photo.png'
+      // Type before sending so the draft persistence pagehide listener installs first, matching real use.
+      updateNativeChatComposerDraft(
+        scope,
+        { text: words, images: [{ id: 'img-1', path: photo }] },
+        'immediate'
+      )
+      await send(words, { pick: false, attachments: [{ id: 'img-1', path: photo }] })
+      if (uploadState === 'failed') {
+        mocks.uploads[0]!.fail()
+        await flush()
+      }
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toMatchObject([
+        { uploadState, issued: false }
+      ])
+      expect(readNativeChatComposerDraft(scope).text).toBe('')
+
+      // Simulate renderer teardown where async IndexedDB cannot commit before the window exits.
+      const uncommittable = createMemoryNativeChatComposerDraftStorage()
+      uncommittable.write = () => new Promise(() => {})
+      setNativeChatComposerDraftStorageForTests(uncommittable)
+
+      window.dispatchEvent(new Event('pagehide'))
+      window.dispatchEvent(new Event('pagehide'))
+      mocks.uploads[0]!.finish()
+      await flush()
+      expect(dispatchedBodies()).toEqual([])
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
+
+      // Fresh renderer reload: new module instances get a new run id and hydrate from empty IDB + localStorage journal.
+      cleanup()
+      resetStructuredAgentSessionSendsForTests()
+      clearNativeChatComposerDraftsForTests()
+      vi.resetModules()
+      const [draftLoad, draftReset, draftStorage, draftStore, staging] = await Promise.all([
+        import('../../drafts/native-chat-composer-draft-load'),
+        import('../../drafts/native-chat-draft-reset'),
+        import('../../drafts/native-chat-composer-draft-storage'),
+        import('../../drafts/native-chat-composer-draft-store'),
+        import('../../drafts/native-chat-draft-attachment-staging')
+      ])
+      try {
+        draftStorage.setNativeChatComposerDraftStorageForTests(
+          draftStorage.createMemoryNativeChatComposerDraftStorage()
+        )
+        await draftLoad.hydrateNativeChatComposerDrafts()
+
+        const restored = draftStore.readNativeChatComposerDraft(scope)
+        expect(restored.text).toBe(words)
+        expect(restored.images).toMatchObject([{ path: photo }])
+        expect(staging.hasRestoredNativeChatDraftPaths(scope)).toBe(true)
+      } finally {
+        draftReset.clearNativeChatComposerDraftsForTests()
+      }
+    }
+  )
 })

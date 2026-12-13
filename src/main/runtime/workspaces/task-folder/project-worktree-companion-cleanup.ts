@@ -12,6 +12,11 @@ import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-f
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { deleteBranchAfterWorktreeRemoval } from '../../../git/worktrees/removal/worktree-branch-removal'
+import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
+import {
+  preserveStagedWorktreeDetachedHead,
+  removeMissingWorktreeRegistration
+} from '../../../git/worktrees/removal/missing-worktree-registration-removal'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
 import {
@@ -19,11 +24,10 @@ import {
   assertRealTaskFolderRoot,
   cleanupLinkedRootEntriesAndEmptyParents,
   finalizeTaskFolderRootRemoval,
+  patchRealManifestFile,
   readPendingManifestState,
-  readRealManifestFile,
   removeSymlinkOrJunction,
-  verifyGitMemberCheckoutDir,
-  writeRealManifestFile
+  verifyGitMemberCheckoutDir
 } from './task-folder-symlink'
 
 type WorktreeMetaStore = {
@@ -206,20 +210,29 @@ export async function cleanupCompanionMembersForWorktree(args: {
               `Checkout marker identity mismatch for companion "${member.displayName}"; preserving replacement checkout`
             )
           }
-          checkedOutBranch =
-            (
-              await runTaskFolderGit(member.checkoutPath, [
-                'rev-parse',
-                '--abbrev-ref',
-                'HEAD'
-              ]).catch(() => '')
-            ).trim() || null
+          checkedOutBranch = await getGitCurrentBranchName(async (gitArgs) => ({
+            stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
+          }))
           const removeArgs = args.force
             ? ['worktree', 'remove', '--force', '--', member.checkoutPath]
             : ['worktree', 'remove', '--', member.checkoutPath]
           await runTaskFolderGit(member.sourcePath, removeArgs)
-        } else {
-          await runTaskFolderGit(member.sourcePath, ['worktree', 'prune']).catch(() => undefined)
+        } else if (await pathExists(member.sourcePath)) {
+          const wslDistro = parseWslUncPath(member.sourcePath)?.distro
+          const companionGitOptions = wslDistro ? { wslDistro } : {}
+          await removeMissingWorktreeRegistration(member.sourcePath, member.checkoutPath, {
+            ...companionGitOptions,
+            force: args.force,
+            beforeDisposeStaged: async (stagedDir) => {
+              await preserveStagedWorktreeDetachedHead(
+                stagedDir,
+                member.sourcePath,
+                member.checkoutPath,
+                { branch: member.branch ?? '', head: '' },
+                companionGitOptions
+              )
+            }
+          })
         }
         // Only delete branches Orca created AND that were still checked out in this companion worktree.
         if (
@@ -252,26 +265,13 @@ export async function cleanupCompanionMembersForWorktree(args: {
   if (failedMembers.length > 0) {
     args.onRemainingMembers?.(remainingMembers)
     if (rootIdentity) {
-      const existingRaw = await readRealManifestFile(manifestPath)
-      if (existingRaw) {
-        try {
-          const parsed: unknown = JSON.parse(existingRaw)
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const updated = {
-              ...parsed,
-              members: remainingMembers,
-              cleanupPending: true,
-              updatedAt: Date.now()
-            }
-            await writeRealManifestFile(
-              rootIdentity,
-              manifestPath,
-              `${JSON.stringify(updated, null, 2)}\n`
-            )
-          }
-        } catch {
-          // Keep existing manifest intact on write failure.
-        }
+      try {
+        await patchRealManifestFile(rootIdentity, manifestPath, {
+          members: remainingMembers,
+          cleanupPending: true
+        })
+      } catch {
+        // Keep existing manifest intact on write failure.
       }
     }
     throw new Error(

@@ -34,6 +34,16 @@ export function parseEventTime(value: string, timeZone: string, flag: string): E
   )
 }
 
+/** A day start needs --all-day unless the event is already all-day; --all-day needs a day. */
+export function checkAllDayStart(start: EventTime, allDay: boolean | undefined, wasAllDay = false) {
+  if (allDay && start.kind !== 'day') {
+    throw new GoogleToolError('--all-day takes days: --start 2026-11-05 [--end 2026-11-06].')
+  }
+  if (!allDay && !wasAllDay && start.kind === 'day') {
+    throw new GoogleToolError('--start is a day: add --all-day, or give a time (2026-11-05T10:00).')
+  }
+}
+
 /** Minutes in "30m", "1h", "1h30m", "90" (minutes). */
 export function parseDuration(value: string): number {
   const match = /^(?:(\d+)h)?\s*(?:(\d+)m?)?$/i.exec(value.trim())
@@ -50,12 +60,16 @@ export function validTimeZone(value: string | undefined): string | undefined {
     return undefined
   }
   try {
-    return new Intl.DateTimeFormat('en-US', { timeZone: value.trim() }).resolvedOptions().timeZone
+    const zone = new Intl.DateTimeFormat('en-US', { timeZone: value.trim() }).resolvedOptions()
+      .timeZone
+    // Intl also takes offsets like +05:30, but Google's timeZone field takes only IANA names.
+    if (!/^[+-]/.test(zone)) {
+      return zone
+    }
   } catch {
-    throw new GoogleToolError(
-      `"${value}" isn't a time zone; use an IANA name like America/New_York.`
-    )
+    // Intl throws for names it does not know.
   }
+  throw new GoogleToolError(`"${value}" isn't a time zone; use an IANA name like America/New_York.`)
 }
 
 /** Google's start and end for a time and a length or an end; all-day ends are days included. */

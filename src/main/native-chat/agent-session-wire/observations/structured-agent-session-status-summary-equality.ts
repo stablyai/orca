@@ -18,11 +18,13 @@ export function structuredStatusSummariesEqual(
     a.usageLimitContinue?.continueAt === b.usageLimitContinue?.continueAt &&
     a.usageLimitContinue?.switchResetAt === b.usageLimitContinue?.switchResetAt &&
     a.usageLimitContinue?.limitedAccount === b.usageLimitContinue?.limitedAccount &&
+    a.usageLimitContinue?.limitedAccountMethod === b.usageLimitContinue?.limitedAccountMethod &&
     a.agent === b.agent &&
     a.status === b.status &&
     a.hostExecutionOwned === b.hostExecutionOwned &&
     a.hostExecutionPhase === b.hostExecutionPhase &&
     a.restartResume?.phase === b.restartResume?.phase &&
+    a.usageLimitSwitch?.turnItemId === b.usageLimitSwitch?.turnItemId &&
     a.rewindBlockedReason === b.rewindBlockedReason &&
     // State clocks affect ranking; undated idle/live-child rows also use publication time as evidence.
     a.statusStartedAt === b.statusStartedAt &&
@@ -90,7 +92,12 @@ export function permissionReportOnly(
   return Boolean(
     previous &&
     structuredStatusSummariesEqual(
-      { ...previous, runtimePermission: summary.runtimePermission },
+      // A switch-line-only change is for clients alone, like a permission report.
+      {
+        ...previous,
+        runtimePermission: summary.runtimePermission,
+        usageLimitSwitch: summary.usageLimitSwitch
+      },
       summary
     )
   )

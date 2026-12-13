@@ -6,6 +6,15 @@ export function starterSoul(name: string): string {
 
 const STARTER_LINE = /^Describe .+ here: what it is for, how it talks, and what it must never do\.$/
 
+/** SOUL.md is empty, only its heading, or still the starter: its heading and the starter line. */
+export function isStarterSoul(soul: string): boolean {
+  const [heading, line = '', ...rest] = soul.trim().split(/\r?\n\r?\n/, 3)
+  return (
+    heading === '' ||
+    (/^# .+$/.test(heading) && (line === '' || STARTER_LINE.test(line)) && rest.length === 0)
+  )
+}
+
 // Its paragraphs, each on one line.
 const paragraphsOf = (soul: string): string[] =>
   soul

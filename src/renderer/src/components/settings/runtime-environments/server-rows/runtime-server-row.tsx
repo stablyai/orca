@@ -157,7 +157,8 @@ export function RuntimeServerRow({
       connecting,
       disconnecting,
       remoteUpdate,
-      managedNotRunning: Boolean(managed?.status && !managed.status.activeVersion)
+      managedNotRunning: Boolean(managed?.status && !managed.status.activeVersion),
+      managedUpdating: managed?.busy === 'update' || managed?.busy === 'forceUpdate'
     },
     t
   )
@@ -175,6 +176,7 @@ export function RuntimeServerRow({
       remoteUpdate,
       managedStatusError: managed?.statusError ?? null,
       managedSummary: managed ? getManagedServerSummary(managed, t) : null,
+      managedUpdateAvailable: Boolean(managed?.status?.availableUpdate),
       address,
       duplicateOfNames
     },
@@ -230,7 +232,7 @@ export function RuntimeServerRow({
       ) : null}
       {availableVersion ? (
         <span
-          className="max-w-full shrink-0 truncate text-status-warning"
+          className="max-w-full shrink-0 truncate text-status-warning-text"
           title={availableText ?? undefined}
         >
           {t('auto.components.settings.serverList.updateArrow', '→ {{version}}', {
@@ -238,7 +240,10 @@ export function RuntimeServerRow({
           })}
         </span>
       ) : availableText ? (
-        <span className="max-w-full shrink-0 truncate text-status-warning" title={availableText}>
+        <span
+          className="max-w-full shrink-0 truncate text-status-warning-text"
+          title={availableText}
+        >
           {availableText}
         </span>
       ) : null}

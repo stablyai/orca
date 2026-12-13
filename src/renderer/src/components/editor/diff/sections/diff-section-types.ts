@@ -27,3 +27,8 @@ export type DiffSection = {
   // Bump on refetch so path-owned retained Monaco models cannot replay old content.
   contentGeneration?: number
 }
+
+/** Only unstaged sections can be edited and saved back to their file. */
+export function isEditableDiffSection(section: Pick<DiffSection, 'area'>): boolean {
+  return section.area === 'unstaged'
+}

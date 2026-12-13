@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import type { Editor } from '@tiptap/react'
-import EmojiPicker, { EmojiStyle, Theme, type EmojiClickData } from 'emoji-picker-react'
+import { EmojiPicker } from '@/components/ui/emoji-picker'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useTranslate } from '@/i18n/use-translate'
@@ -36,8 +36,8 @@ export function RichMarkdownEmojiMenu({
     }),
     [anchorElement, left, top]
   )
-  const insertEmoji = (emojiData: EmojiClickData): void => {
-    editor?.chain().focus().insertContent(emojiData.emoji).run()
+  const insertEmoji = (emoji: string): void => {
+    editor?.chain().focus().insertContent(emoji).run()
     onClose()
   }
 
@@ -56,23 +56,17 @@ export function RichMarkdownEmojiMenu({
         onCloseAutoFocus={(event) => event.preventDefault()}
         onEscapeKeyDown={() => editor?.commands.focus()}
       >
-        <div className="rich-markdown-emoji-menu">
-          <EmojiPicker
-            autoFocusSearch
-            emojiStyle={EmojiStyle.NATIVE}
-            height={360}
-            lazyLoadEmojis
-            onEmojiClick={insertEmoji}
-            previewConfig={{ showPreview: false }}
-            searchPlaceHolder={t(
-              'auto.components.settings.RepositoryIconPicker.searchEmojiPlaceholder',
-              'Search emoji'
-            )}
-            skinTonesDisabled
-            theme={isDark ? Theme.DARK : Theme.LIGHT}
-            width={320}
-          />
-        </div>
+        <EmojiPicker
+          autoFocusSearch
+          height={360}
+          onSelect={insertEmoji}
+          searchPlaceholder={t(
+            'auto.components.settings.RepositoryIconPicker.searchEmojiPlaceholder',
+            'Search emoji'
+          )}
+          surface="popover"
+          width={320}
+        />
       </PopoverContent>
     </Popover>
   )

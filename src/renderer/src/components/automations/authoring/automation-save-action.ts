@@ -11,6 +11,7 @@ import { translate } from '@/i18n/i18n'
 import { acceptsAutomationDraftSchedule } from '../../../../../shared/automations/scheduling/automation-schedule-input-gate'
 import {
   draftExtraAgentArgsNeedFreshSession,
+  draftEdits,
   getDraftExtraAgentArgsError,
   parseDraftTime
 } from './automation-draft-model'
@@ -27,11 +28,7 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
     const { draftAtOpen } = local
     const targetEdited = editingAutomationId === null || local.targetEdited
     const scheduleEdited =
-      editingAutomationId === null ||
-      !draftAtOpen ||
-      (['preset', 'time', 'dayOfWeek', 'customSchedule'] as const).some(
-        (key) => draft[key] !== draftAtOpen[key]
-      )
+      editingAutomationId === null || draftEdits(draft, draftAtOpen).scheduleEdited
     const extrasEdited =
       editingAutomationId === null ||
       !draftAtOpen ||

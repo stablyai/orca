@@ -13,7 +13,11 @@ import {
 } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
 import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'
 import { ImageLabelChip, useTranscriptImageSrc, type ImageRef } from './transcript-image-source'
-import { NativeChatUploadProgressBar } from '../../files/NativeChatFileCard'
+import {
+  NativeChatUploadFailedAlert,
+  NativeChatUploadProgressRing
+} from '../../files/NativeChatUploadProgressRing'
+import { isNativeChatStagedUploadPath } from '../../drafts/native-chat-draft-attachment-staging'
 import {
   uploadProgressPercent,
   useNativeChatStagedUploadState
@@ -104,14 +108,21 @@ function NativeChatImageTileContent({
   if (!active && thumbnailErrorSrc !== null) {
     setThumbnailErrorSrc(null)
   }
-  const uploadProgress = uploadProgressPercent(useNativeChatStagedUploadState(block.path))
+  const uploadState = useNativeChatStagedUploadState(block.path)
+  const uploadProgress = uploadProgressPercent(uploadState)
+  const uploadFailed = uploadState?.status === 'failed'
   const effectiveContext =
-    block.path && uploadProgress !== undefined
+    block.path && (uploadState !== undefined || isNativeChatStagedUploadPath(block.path))
       ? ({ target: { kind: 'local' }, worktreeId: null, worktreePath: null } as const)
       : runtimeContext
   const { source, displaySrc, external } = useTranscriptImageSrc(block, effectiveContext, active)
   const label = nativeChatImageLabel(block)
   const viewImageLabel = t('components.native-chat.composer.viewAttachment', 'View image')
+  const tooltip = uploadFailed
+    ? uploadState.reason
+    : uploadProgress !== undefined
+      ? `${label} (${uploadProgress}%)`
+      : label
 
   useEffect(() => {
     const element = paneVisible ? ref.current : null
@@ -129,28 +140,30 @@ function NativeChatImageTileContent({
       </div>
     )
   }
-  const progressBar =
-    uploadProgress !== undefined ? (
-      <NativeChatUploadProgressBar
-        progress={uploadProgress}
-        label={label}
-        className="pointer-events-none absolute inset-x-1 bottom-1 h-1"
-      />
-    ) : null
+  const uploadOverlay = uploadFailed ? (
+    <NativeChatUploadFailedAlert className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
+  ) : (
+    <NativeChatUploadProgressRing
+      state={uploadState}
+      label={label}
+      className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+    />
+  )
   // Offscreen or loading keeps the tile's box so scrolling never rewraps the row.
   if (!showPreview) {
     return (
       <div
         ref={ref}
         className={cn(
-          'relative flex shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-border bg-chat-canvas px-1.5 text-xs text-chat-foreground-faint',
+          'relative flex shrink-0 flex-col items-center justify-center gap-1 rounded-md border bg-chat-canvas px-1.5 text-xs text-chat-foreground-faint',
+          uploadFailed ? 'border-destructive/70' : 'border-border',
           className
         )}
-        title={label}
+        title={tooltip}
       >
         <ImageIcon className="size-4 shrink-0" />
         <span className="max-w-full truncate">{label}</span>
-        {progressBar}
+        {uploadOverlay}
       </div>
     )
   }
@@ -159,19 +172,26 @@ function NativeChatImageTileContent({
       <button
         type="button"
         aria-label={`${viewImageLabel}: ${label}`}
-        title={label}
+        title={tooltip}
         data-native-chat-copy-image-src={copyableNativeChatImageSrc(displaySrc)}
         onClick={onOpen}
-        className="flex size-full cursor-zoom-in items-center justify-center overflow-hidden rounded-md border border-border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn(
+          'flex size-full cursor-zoom-in items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          uploadFailed ? 'border-destructive/70' : 'border-border'
+        )}
       >
         <img
           src={displaySrc}
           alt={label}
           onError={() => setThumbnailErrorSrc(displaySrc ?? null)}
-          className={imageClassName}
+          className={cn(
+            imageClassName,
+            'transition-opacity duration-200',
+            (uploadProgress !== undefined || uploadFailed) && 'opacity-55'
+          )}
         />
       </button>
-      {progressBar}
+      {uploadOverlay}
     </div>
   )
 }

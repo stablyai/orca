@@ -15,13 +15,17 @@ import { AlertCircle, FileX, Hourglass, RotateCw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
 import { getFileTypeIcon } from '@/lib/file-icons/file-type-icons'
-import { NativeChatUploadProgressBar } from '../../files/NativeChatFileCard'
+import { NativeChatUploadProgressRing } from '../../files/NativeChatUploadProgressRing'
 import { NativeChatPromptPill } from './NativeChatPromptPill'
 import {
   retryNativeChatStagedUpload,
   uploadProgressPercent,
   useNativeChatStagedUploadState
 } from '../../drafts/native-chat-staged-uploads'
+import {
+  explainNativeChatVideoNotesUnavailable,
+  isNativeChatVideoPath
+} from '../../media/notes/video/native-chat-video-link'
 import { isNativeChatPastedTextPath } from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
 import {
   nativeChatPastedTextOperations,
@@ -59,6 +63,9 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
   const uploadState = useNativeChatStagedUploadState(path || undefined)
   const uploadProgress = uploadProgressPercent(uploadState)
   const uploadFailed = uploadState?.status === 'failed'
+  // A video in the message box opens as any file does; notes on its frames are made from a link in
+  // a reply, and a click says so (with nothing else to open, the click says only that).
+  const video = !pasted && isNativeChatVideoPath(path)
   const label = unsaved
     ? t('components.native-chat.composer.pasteNotSavedLabel', 'Paste not saved')
     : pasted
@@ -75,12 +82,21 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
               ? Hourglass
               : getFileTypeIcon(path)
       }
+      avatar={
+        !unsaved && !uploadFailed && uploadProgress !== undefined ? (
+          <NativeChatUploadProgressRing state={uploadState} size="sm" label={label} />
+        ) : undefined
+      }
       label={label}
-      // A paste's own label ("Pasted text") already says what it is.
+      // A paste's own label ("Pasted text") already says what it is; include upload progress when active.
       spokenLabel={
-        pasted
-          ? undefined
-          : t('components.native-chat.composer.filePillLabel', 'File: {{name}}', { name: label })
+        uploadProgress !== undefined
+          ? pasted
+            ? `${label} (${uploadProgress}%)`
+            : `${t('components.native-chat.composer.filePillLabel', 'File: {{name}}', { name: label })} (${uploadProgress}%)`
+          : pasted
+            ? undefined
+            : t('components.native-chat.composer.filePillLabel', 'File: {{name}}', { name: label })
       }
       selected={selected}
       title={
@@ -92,35 +108,30 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
               ? `${label} (${uploadProgress}%)`
               : path || undefined
       }
-      className={uploadProgress !== undefined ? 'relative overflow-hidden' : undefined}
-      trailing={
-        uploadProgress !== undefined ? (
-          <NativeChatUploadProgressBar
-            progress={uploadProgress}
-            label={label}
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 rounded-none"
-          />
-        ) : undefined
-      }
       data-native-chat-file-reference={path}
     />
   )
   return (
     <NodeViewWrapper as="span" className="inline" contentEditable={false}>
-      {canOpen ? (
+      {canOpen || video ? (
         <button
           type="button"
           className="inline max-w-full cursor-pointer text-left"
           onMouseDown={(event) => event.preventDefault()}
-          onClick={(event) =>
-            handleChatAttachmentClick(event, {
-              path,
-              text: liveText,
-              onLinkClick,
-              openPreview,
-              openFile
-            })
-          }
+          onClick={(event) => {
+            if (video) {
+              explainNativeChatVideoNotesUnavailable('attached', !canOpen)
+            }
+            if (canOpen) {
+              handleChatAttachmentClick(event, {
+                path,
+                text: liveText,
+                onLinkClick,
+                openPreview,
+                openFile
+              })
+            }
+          }}
         >
           {pill}
         </button>

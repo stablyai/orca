@@ -16,7 +16,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BOT_HERO_FACE } from '../MobileBotAvatar'
 import { MobileBotShareHero } from './MobileBotShareHero'
-import { botShareCheckSummary, botShareFlagLabel } from './bot-share-copy'
+import { botShareCheckSummary, botShareFlagLabel, botShareLines } from './bot-share-copy'
 import type { PhoneShareReview } from './bot-share-receive-operations'
 import { reviewAvatar } from './bot-share-review-avatar'
 import { ShareTickRow } from './MobileBotShareParts'
@@ -113,9 +113,7 @@ export function MobileBotShareReviewOverview(props: {
   const { bot } = review
   const list = (name: ReviewList) => () => ctx.open({ kind: 'list', list: name })
   const soul = review.files.find((file) => file.path === 'SOUL.md')
-  const soulLines = t('bots.share.lines', '{{count}} lines', {
-    count: soul?.text ? textLineCount(soul.text) : 0
-  })
+  const soulLines = botShareLines(soul?.text ? textLineCount(soul.text) : 0, t)
   const automations = bot.schedules.length + bot.eventSuggestions.length
   const accounts = reviewAccounts(review)
   const none = t('bots.share.review.none', 'None')

@@ -1,6 +1,6 @@
 import type { CodexRolloutHistoryReferences } from './codex-rollout-history-references'
 
-export type RolloutWaitKey = `rollout:${string}` | `attached:${string}`
+export type RolloutWaitKey = `rollout:${string}` | `attached:${string}` | `spawn:${string}`
 type Referenced = { waitOn: RolloutWaitKey }
 export type RolloutUnlinkBlock = Referenced | 'forkIndexIncomplete' | 'stillAllowedFalse'
 
