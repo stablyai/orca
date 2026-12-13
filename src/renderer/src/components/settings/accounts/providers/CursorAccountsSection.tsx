@@ -192,7 +192,9 @@ export function CursorAccountsSection(): React.JSX.Element {
                 </p>
               </>
             )}
-            {status?.error ? <p className="text-xs text-destructive">{status.error}</p> : null}
+            {status?.error ? (
+              <p className="text-xs text-destructive wrap-anywhere">{status.error}</p>
+            ) : null}
           </div>
           <Button
             variant="outline"

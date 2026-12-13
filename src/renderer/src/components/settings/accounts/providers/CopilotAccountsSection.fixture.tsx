@@ -68,3 +68,46 @@ export const signedIn = defineFixture({
     </div>
   )
 })
+
+const LONG_ERROR =
+  "Error: ENOENT: no such file or directory, open 'C:\\Users\\dev\\AppData\\Local\\github-copilot\\secure-storage\\accounts\\hosts.json'"
+
+// A failed status read quotes the credential file path; it must wrap in the narrow account row.
+export const statusLoadFailed = defineFixture({
+  width: 420,
+  setup: () => {
+    window.api.copilotAccounts = {
+      getStatus: async () => ({
+        signedIn: false,
+        login: null,
+        host: null,
+        planType: null,
+        source: null,
+        mismatchLogin: null,
+        error: LONG_ERROR
+      })
+    }
+  },
+  render: () => (
+    <div className="settings-view-shell p-6">
+      <CopilotAccountsSection />
+    </div>
+  ),
+  interact: async (frame) => {
+    let line: HTMLParagraphElement | undefined
+    for (let i = 0; i < 20 && !line; i += 1) {
+      line = [...frame.querySelectorAll('p')].find((p) => p.textContent?.includes('github-copilot'))
+      if (!line) {
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+      }
+    }
+    if (!line) {
+      throw new Error('A failed status read must show its error')
+    }
+    const range = document.createRange()
+    range.selectNodeContents(line)
+    if (range.getBoundingClientRect().width > line.clientWidth + 1) {
+      throw new Error('The status error must wrap inside the account row')
+    }
+  }
+})
