@@ -248,13 +248,13 @@ export class WslHookRelayManager {
         isWslHookRelayAllowed(this.deps) ? (this.deps.receiveClaudeAgentView?.(body) ?? {}) : {},
       warn: this.deps.warn,
       onDead: (reason) => {
+        if (sessionGeneration !== undefined) {
+          this.deps.endRelaySession?.(connectionId, sessionGeneration)
+        }
         if (this.disposed || state.mux !== mux) {
           return
         }
         state.mux = undefined
-        if (sessionGeneration !== undefined) {
-          this.deps.endRelaySession?.(connectionId, sessionGeneration)
-        }
         const wasRunning = state.phase === 'running'
         if (
           wasRunning &&
