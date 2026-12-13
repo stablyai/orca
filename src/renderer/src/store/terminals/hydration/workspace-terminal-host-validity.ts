@@ -1,6 +1,7 @@
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -29,6 +30,7 @@ import {
 
 export type HydratedWorkspaceHostValidityContext = {
   readonly repos: readonly Repo[]
+  readonly catalogWorktreesByRepo: Readonly<Record<string, readonly Worktree[]>>
   readonly hydratedWorktreesByRepo: Readonly<Record<string, readonly Worktree[]>>
   readonly hydratedDetectedWorktreesByRepo: Readonly<
     Record<string, DetectedWorktreeListResult | undefined>
@@ -76,13 +78,17 @@ export function isHydratedWorkspaceValidForHost(
 
   const repoId = getRepoIdFromWorktreeId(worktreeId)
   const matchOptions = worktreeHostMatchOptions({ repos: context.repos }, repoId, hostId)
-  const rowsForHost = (context.hydratedWorktreesByRepo[repoId] ?? []).filter((worktree) =>
+  const hydratedRowsForHost = (context.hydratedWorktreesByRepo[repoId] ?? []).filter((worktree) =>
     worktreeMatchesHost(worktree, hostId, matchOptions)
   )
-  if (rowsForHost.some((worktree) => worktree.id === worktreeId)) {
+  if (hydratedRowsForHost.some((worktree) => worktree.id === worktreeId)) {
     return true
   }
 
+  // Decide absence only from real pre-placeholder catalog rows and scan authority for `hostId`.
+  const catalogRowsForHost = (context.catalogWorktreesByRepo[repoId] ?? []).filter((worktree) =>
+    worktreeMatchesHost(worktree, hostId, matchOptions)
+  )
   const detected = context.hydratedDetectedWorktreesByRepo[repoId]
   const detectedRowsForHost = (detected?.worktrees ?? []).filter((worktree) =>
     worktreeMatchesHost(worktree, hostId, matchOptions)
@@ -96,11 +102,16 @@ export function isHydratedWorkspaceValidForHost(
   const hasRepoForHost = context.repos.some(
     (repo) => repo.id === repoId && getRepoExecutionHostId(repo) === hostId
   )
+  const detectedAppliesToHost =
+    detected !== undefined &&
+    (hasExplicitHostAuthority ||
+      detectedRowsForHost.length > 0 ||
+      (detected.worktrees.length === 0 && !hasAnyHostAuthority))
   const authoritativeForHost =
-    hasExplicitHostAuthority ||
-    (detected?.authoritative === true &&
-      (detectedRowsForHost.length > 0 || (detected.worktrees.length === 0 && !hasAnyHostAuthority)))
-  const loadedForHost = rowsForHost.length > 0 && detected?.authoritative !== false
+    hasExplicitHostAuthority || (detected?.authoritative === true && detectedAppliesToHost)
+  const inconclusiveForHost =
+    !hasExplicitHostAuthority && detected?.authoritative === false && detectedAppliesToHost
+  const loadedForHost = catalogRowsForHost.length > 0 && !inconclusiveForHost
   if (authoritativeForHost || loadedForHost) {
     return false
   }
@@ -109,7 +120,9 @@ export function isHydratedWorkspaceValidForHost(
     context.runtimeHostIdByWorkspaceSessionKey?.[worktreeId] === hostId ||
     context.runtimeHostIdByWorkspaceSessionKey?.[worktreeWorkspaceKey(worktreeId)] === hostId
   return (
-    (hasRepoForHost || hasRuntimeSessionForHost) && context.persistedWorktreeIds.has(worktreeId)
+    hasRuntimeSessionForHost ||
+    ((hasRepoForHost || parseExecutionHostId(hostId)?.kind === 'runtime') &&
+      context.persistedWorktreeIds.has(worktreeId))
   )
 }
 
