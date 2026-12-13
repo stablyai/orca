@@ -8550,7 +8550,7 @@
           "update_one": "Доступно {{count}} обновление",
           "update_other": "Доступно {{count}} обновления",
           "update_few": "Доступно {{count}} обновления",
-          "update_many": "Доступно {{count}} обновления",
+          "update_many": "Доступно {{count}} обновлений",
           "current_one": "{{count}} навык актуален",
           "current_other": "Актуальных навыков: {{count}}",
           "current_few": "Актуальных навыков: {{count}}",
@@ -8558,11 +8558,11 @@
           "updated_one": "Обновлён {{count}} навык",
           "updated_other": "Обновлено {{count}} навыка",
           "updated_few": "Обновлено {{count}} навыка",
-          "updated_many": "Обновлено {{count}} навыка",
+          "updated_many": "Обновлено {{count}} навыков",
           "updateAction_one": "Обновить {{count}} навык",
           "updateAction_other": "Обновить {{count}} навыка",
           "updateAction_few": "Обновить {{count}} навыка",
-          "updateAction_many": "Обновить {{count}} навыка"
+          "updateAction_many": "Обновить {{count}} навыков"
         },
         "SkillUpdateRow": {
           "replaceWithOrca": "Заменить копией из Orca (с резервной копией)"
@@ -8636,7 +8636,7 @@
           "placementsChecked_one": "Проверено {{count}} место установки.",
           "placementsChecked_other": "Проверено {{count}} места установки.",
           "placementsChecked_few": "Проверено {{count}} места установки.",
-          "placementsChecked_many": "Проверено {{count}} места установки."
+          "placementsChecked_many": "Проверено {{count}} мест установки."
         },
         "SkillInstallTargetFields": {
           "8e6a972229": "На этом компьютере нет известных рабочих пространств.",
@@ -8687,8 +8687,8 @@
           "01c5a12e10": "Нужна повторная попытка",
           "selectedChecked_one": "Проверен {{count}} выбранный навык.",
           "selectedChecked_other": "Проверено {{count}} выбранного навыка.",
-          "selectedChecked_few": "Проверено {{count}} выбранного навыка.",
-          "selectedChecked_many": "Проверено {{count}} выбранного навыка."
+          "selectedChecked_few": "Проверено {{count}} выбранных навыка.",
+          "selectedChecked_many": "Проверено {{count}} выбранных навыков."
         },
         "SkillBundleInstallReview": {
           "01c5a11e09": "Примечания к выпуску:",
@@ -8740,35 +8740,35 @@
           "delete_one": "Удалить {{count}} навык",
           "delete_other": "Удалить {{count}} навыка",
           "delete_few": "Удалить {{count}} навыка",
-          "delete_many": "Удалить {{count}} навыка",
+          "delete_many": "Удалить {{count}} навыков",
           "deleteFolder_one": "{{count}} папка",
           "deleteFolder_other": "{{count}} папки",
           "deleteFolder_few": "{{count}} папки",
-          "deleteFolder_many": "{{count}} папки",
+          "deleteFolder_many": "{{count}} папок",
           "deleteLink_one": "{{count}} ссылка",
           "deleteLink_other": "{{count}} ссылки",
           "deleteLink_few": "{{count}} ссылки",
-          "deleteLink_many": "{{count}} ссылки",
+          "deleteLink_many": "{{count}} ссылок",
           "skill_one": "{{count}} навык",
           "skill_other": "{{count}} навыка",
           "skill_few": "{{count}} навыка",
-          "skill_many": "{{count}} навыка",
+          "skill_many": "{{count}} навыков",
           "source_one": "{{count}} источник",
           "source_other": "{{count}} источника",
           "source_few": "{{count}} источника",
-          "source_many": "{{count}} источника",
+          "source_many": "{{count}} источников",
           "file_one": "{{count}} файл",
           "file_other": "{{count}} файла",
           "file_few": "{{count}} файла",
-          "file_many": "{{count}} файла",
+          "file_many": "{{count}} файлов",
           "link_one": "{{count}} ссылка",
           "link_other": "{{count}} ссылки",
           "link_few": "{{count}} ссылки",
-          "link_many": "{{count}} ссылки",
+          "link_many": "{{count}} ссылок",
           "result_one": "{{count}} результат",
           "result_other": "{{count}} результата",
           "result_few": "{{count}} результата",
-          "result_many": "{{count}} результата",
+          "result_many": "{{count}} результатов",
           "share_one": "Поделиться {{count}} навыком",
           "share_other": "Поделиться навыками: {{count}}",
           "share_few": "Поделиться навыками: {{count}}",
@@ -8776,15 +8776,15 @@
           "install_one": "Установить {{count}} навык",
           "install_other": "Установить {{count}} навыка",
           "install_few": "Установить {{count}} навыка",
-          "install_many": "Установить {{count}} навыка",
+          "install_many": "Установить {{count}} навыков",
           "retry_one": "Повторить для {{count}} навыка",
           "retry_other": "Повторить для {{count}} навыка",
-          "retry_few": "Повторить для {{count}} навыка",
-          "retry_many": "Повторить для {{count}} навыка",
+          "retry_few": "Повторить для {{count}} навыков",
+          "retry_many": "Повторить для {{count}} навыков",
           "deleted_one": "Удалён {{count}} навык",
           "deleted_other": "Удалено {{count}} навыка",
           "deleted_few": "Удалено {{count}} навыка",
-          "deleted_many": "Удалено {{count}} навыка"
+          "deleted_many": "Удалено {{count}} навыков"
         },
         "host": {
           "local": "Этот компьютер",
@@ -8805,11 +8805,11 @@
           "script_one": "{{count}} скрипт",
           "script_other": "{{count}} скрипта",
           "script_few": "{{count}} скрипта",
-          "script_many": "{{count}} скрипта",
+          "script_many": "{{count}} скриптов",
           "executable_one": "{{count}} исполняемый файл",
           "executable_other": "{{count}} исполняемого файла",
-          "executable_few": "{{count}} исполняемого файла",
-          "executable_many": "{{count}} исполняемого файла"
+          "executable_few": "{{count}} исполняемых файла",
+          "executable_many": "{{count}} исполняемых файлов"
         },
         "description": {
           "showLess": "Свернуть",
@@ -8862,7 +8862,7 @@
           "agentCount_one": "{{count}} агент",
           "agentCount_other": "{{count}} агента",
           "agentCount_few": "{{count}} агента",
-          "agentCount_many": "{{count}} агента",
+          "agentCount_many": "{{count}} агентов",
           "runnableWarningOfSelected_one": "Выбранные навыки со скриптами или двоичными файлами: {{affectedCount}} из {{count}} ({{affected}}).",
           "runnableWarningOfSelected_other": "Выбранные навыки со скриптами или двоичными файлами: {{affectedCount}} из {{count}} ({{affected}}).",
           "runnableWarningOfSelected_few": "Выбранные навыки со скриптами или двоичными файлами: {{affectedCount}} из {{count}} ({{affected}}).",
@@ -9006,8 +9006,8 @@
           "removed": "Удалено: {{removed}}.",
           "removedPreserved_one": "Удалено: {{removed}} · {{count}} изменённый навык сохранён.",
           "removedPreserved_other": "Удалено: {{removed}} · {{count}} изменённого навыка сохранено.",
-          "removedPreserved_few": "Удалено: {{removed}} · {{count}} изменённого навыка сохранено.",
-          "removedPreserved_many": "Удалено: {{removed}} · {{count}} изменённого навыка сохранено."
+          "removedPreserved_few": "Удалено: {{removed}} · {{count}} изменённых навыка сохранено.",
+          "removedPreserved_many": "Удалено: {{removed}} · {{count}} изменённых навыков сохранено."
         },
         "skillFreshnessAutoUpdate": {
           "strandedTitle": "Orca не удалось сохранить резервную копию ваших правок в {{value0}}",
