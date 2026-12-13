@@ -11,7 +11,11 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { assertMovableToolsPath, rebaseMovedBotTools } from './bot-home-move-paths'
+import {
+  assertMovableToolsPath,
+  prepareMovedBotToolCommands,
+  rebaseMovedBotTools
+} from './bot-home-move-paths'
 import { botToolsPath } from './bot-tools-path'
 
 const roots: string[] = []
@@ -128,3 +132,57 @@ it('preflights the physical source spelling before the linked home moves', async
   )
   expect(await readFile(botToolsPath(home), 'utf8')).toBe(text)
 })
+
+it.skipIf(process.platform === 'win32')(
+  'prepares parent traversal before rename and keeps recovery and rollback executable',
+  async () => {
+    const { root, home } = await fixture()
+    const command = `${home}/../a/tool`
+    await writeFile(join(home, 'tool'), 'fixture')
+    await writeFile(
+      botToolsPath(home),
+      JSON.stringify({ servers: [{ name: 'local', command, args: [] }] })
+    )
+    const moved = join(root, 'after')
+    await assertMovableToolsPath(home, moved)
+    await prepareMovedBotToolCommands(home)
+    await rename(home, moved)
+    await rebaseMovedBotTools(moved, home, moved)
+    const server = JSON.parse(await readFile(botToolsPath(moved), 'utf8')).servers[0]
+    expect(await readFile(server.command, 'utf8')).toBe('fixture')
+    await rebaseMovedBotTools(moved, home, moved)
+    await rename(moved, home)
+    await rebaseMovedBotTools(home, moved, home)
+    expect(
+      await readFile(
+        JSON.parse(await readFile(botToolsPath(home), 'utf8')).servers[0].command,
+        'utf8'
+      )
+    ).toBe('fixture')
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'keeps executable symlink parent traversal directed to the same external file',
+  async () => {
+    const { root, home } = await fixture()
+    const external = join(root, 'external')
+    await mkdir(join(external, 'child'), { recursive: true })
+    await writeFile(join(external, 'tool'), 'external executable')
+    await symlink(join(external, 'child'), join(home, 'alias'), 'dir')
+    const command = `${home}/alias/../tool`
+    await writeFile(
+      botToolsPath(home),
+      JSON.stringify({ servers: [{ name: 'local', command, args: [] }] })
+    )
+    const moved = join(root, 'after')
+    await assertMovableToolsPath(home, moved)
+    await prepareMovedBotToolCommands(home)
+    expect(JSON.parse(await readFile(botToolsPath(home), 'utf8')).servers[0].command).toBe(command)
+    await rename(home, moved)
+    await rebaseMovedBotTools(moved, home, moved)
+    const next = JSON.parse(await readFile(botToolsPath(moved), 'utf8')).servers[0].command
+    expect(await realpath(next)).toBe(join(external, 'tool'))
+    expect(await readFile(next, 'utf8')).toBe('external executable')
+  }
+)

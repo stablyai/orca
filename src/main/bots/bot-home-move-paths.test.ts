@@ -184,3 +184,24 @@ it('allows normal skill sync to prune a legacy link whose skill was already dele
   await expect(rebaseMovedBotOwnSkills(moved, home)).resolves.toBeUndefined()
   expect(await readdir(join(moved, '.agents', 'skills'))).toEqual(['owner.txt'])
 })
+
+it.skipIf(process.platform === 'win32')(
+  'preserves external skills reached through symlink parent traversal',
+  async () => {
+    const { home, root } = await fixture()
+    const external = join(root, 'external')
+    await mkdir(join(external, 'child'), { recursive: true })
+    await mkdir(join(external, 'before', 'skills'), { recursive: true })
+    await mkdir(join(home, '.claude'))
+    await symlink(join(external, 'child'), join(root, 'jump'), 'dir')
+    const target = `${root}/jump/../before/skills`
+    await symlink(target, join(home, '.claude', 'skills'), 'dir')
+    const moved = join(root, 'after')
+    await rename(home, moved)
+    await rebaseMovedBotOwnSkills(moved, home)
+    expect(await readlink(join(moved, '.claude', 'skills'))).toBe(target)
+    expect(await realpath(join(moved, '.claude', 'skills'))).toBe(
+      join(external, 'before', 'skills')
+    )
+  }
+)

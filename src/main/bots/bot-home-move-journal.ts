@@ -1,12 +1,13 @@
+import { stageCredentialFile } from '../credentials/credential-file-io'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { isBotHomeFolderName } from '../../shared/bots/bot-home-folder-name'
+import { isBotHomeJournalFolderName } from '../../shared/bots/bot-home-folder-name'
 import { botsRootFolder } from './bot-home'
 import type { AgentSessionStoreMutation } from '../runtime/agent-session/records/agent-session-store-mutation'
 
-const Folder = lazyZodSchema(() => z.string().refine(isBotHomeFolderName))
+const Folder = lazyZodSchema(() => z.string().refine(isBotHomeJournalFolderName))
 const Journal = lazyZodSchema(() =>
   z.object({
     version: z.literal(1),
@@ -22,6 +23,19 @@ export type BotHomeMoveJournal = z.infer<typeof Journal>
 
 export const botHomeMoveJournalPath = (root: string): string =>
   join(root, '.orca-bot-home-move.json')
+
+export async function writeBotHomeMoveJournal(
+  path: string,
+  move: BotHomeMoveJournal,
+  onPublished?: () => void
+) {
+  await stageCredentialFile(path, `${JSON.stringify(move)}\n`, {
+    durable: true,
+    createDirectory: true,
+    requirePrivateWindowsFile: true,
+    onPublished
+  })
+}
 
 export async function readBotHomeMoveJournal(root: string): Promise<BotHomeMoveJournal | null> {
   try {

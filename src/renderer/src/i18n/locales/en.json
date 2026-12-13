@@ -33763,7 +33763,7 @@
       "pause": "Pause this bot in Bot settings first. Sleep its chats and close its terminals and editor files before moving.",
       "interrupted": "A move from {{from}} to {{to}} needs recovery. Finish it or roll back to the original home.",
       "folder": "New folder name",
-      "help": "Use lowercase letters, numbers, hyphens or underscores. The folder must be unused. To undo a completed move, move back to the original name.",
+      "help": "Use lowercase letters and numbers. Separate words with a single hyphen. The folder must be unused. To undo a completed move, move back to the original name.",
       "rollback": "Roll back",
       "working": "Working…",
       "continueRollback": "Continue rollback",

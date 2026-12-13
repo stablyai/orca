@@ -119,7 +119,7 @@ export function BotMoveHomeDialog({
           <p id={`${id}-help`} className="text-xs text-muted-foreground">
             {t(
               'bots.moveHome.help',
-              'Use lowercase letters, numbers, hyphens or underscores. The folder must be unused. To undo a completed move, move back to the original name.'
+              'Use lowercase letters and numbers. Separate words with a single hyphen. The folder must be unused. To undo a completed move, move back to the original name.'
             )}
           </p>
         </div>

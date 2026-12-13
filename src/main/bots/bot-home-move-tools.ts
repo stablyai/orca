@@ -1,5 +1,5 @@
 import { readFile, realpath, lstat } from 'node:fs/promises'
-import { basename, dirname, join, posix, win32 } from 'node:path'
+import { basename, dirname, join, posix, win32, sep } from 'node:path'
 import { BotToolServerSchema } from '../../shared/bot-tools'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { stageCredentialFile } from '../credentials/credential-file-io'
@@ -111,11 +111,52 @@ function rebasedTools(text: string, homes: HomePaths, platform: NodeJS.Platform)
   return `${JSON.stringify(json, null, 2)}\n`
 }
 
+async function canonicalToolCommands(home: string, text: string): Promise<string> {
+  if (process.platform === 'win32') {
+    return text
+  }
+  const json = JSON.parse(rebasedTools(text, [], process.platform))
+  const realHome = await realpath(home)
+  for (const server of json.servers) {
+    const parsed = BotToolServerSchema.parse(server)
+    if (
+      !('command' in parsed) ||
+      !posix.isAbsolute(parsed.command) ||
+      !parsed.command.split('/').includes('..')
+    ) {
+      continue
+    }
+    // Resolve while the source still exists. Lexical '..' cannot be collapsed
+    // across an owner symlink, and recovery cannot infer that old topology.
+    const physical = await realpath(parsed.command)
+    if (physical === realHome || physical.startsWith(`${realHome}${sep}`)) {
+      server.command = physical
+    }
+  }
+  return `${JSON.stringify(json, null, 2)}\n`
+}
+
+/** Persist equivalent source executable paths while the old topology is still available. */
+export async function prepareMovedBotToolCommands(home: string): Promise<void> {
+  const text = await localToolsFile(home)
+  if (text === null) {
+    return
+  }
+  const updated = await canonicalToolCommands(home, text)
+  if (JSON.stringify(JSON.parse(text)) !== JSON.stringify(JSON.parse(updated))) {
+    await stageCredentialFile(botToolsPath(home), updated, {
+      durable: true,
+      createDirectory: true,
+      requirePrivateWindowsFile: true
+    })
+  }
+}
+
 export async function assertMovableToolsPath(home: string, destination?: string): Promise<void> {
   const text = await localToolsFile(home)
   if (text !== null) {
     rebasedTools(
-      text,
+      await canonicalToolCommands(home, text),
       await homePaths(home, home, destination ?? home, process.platform),
       process.platform
     )

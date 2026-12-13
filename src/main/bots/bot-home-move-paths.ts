@@ -9,7 +9,11 @@ import { recoverMovedSkillLinks } from './bot-home-move-skill-links'
 import { sameSkillPath } from './bot-skill-copy-tree'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
-export { assertMovableToolsPath, rebaseMovedBotTools } from './bot-home-move-tools'
+export {
+  assertMovableToolsPath,
+  prepareMovedBotToolCommands,
+  rebaseMovedBotTools
+} from './bot-home-move-tools'
 
 async function replaceSkillLink(link: string, target: string): Promise<void> {
   const staged = `${link}.orca-home-move-${randomUUID()}`

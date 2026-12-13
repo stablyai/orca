@@ -5,11 +5,11 @@ import { dirname, join, resolve } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import { isBotHomeFolderName } from '../../shared/bots/bot-home-folder-name'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { stageCredentialFile } from '../credentials/credential-file-io'
 import { renameLocalPathSerializedByDestination } from '../filesystem/destination-serialized-local-rename'
 import { withFileTransactionLock } from '../filesystem/file-transaction-lock'
 import {
   assertMovableToolsPath,
+  prepareMovedBotToolCommands,
   botHomeMovePathExists,
   rebaseMovedBotOwnSkills,
   rebaseMovedBotTools
@@ -23,6 +23,7 @@ import {
 import {
   botHomeMoveJournalPath,
   readBotHomeMoveJournal,
+  writeBotHomeMoveJournal,
   type BotHomeMoveJournal
 } from './bot-home-move-journal'
 import {
@@ -68,7 +69,11 @@ async function ownedHome(
     }
     record = JSON.parse(await readFile(identity, 'utf8'))
   } catch (error) {
-    if (allowForeign && error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+    if (
+      allowForeign &&
+      (error instanceof SyntaxError ||
+        (error instanceof Error && 'code' in error && error.code === 'ENOENT'))
+    ) {
       return false
     }
     throw new Error('The bot home identity file is missing or unreadable. Nothing was moved.')
@@ -114,7 +119,7 @@ export async function moveBotHome(
       const folder = input.folder ?? ''
       if (!isBotHomeFolderName(folder) || !isBotHomeFolderName(current.folder)) {
         throw new Error(
-          'Use 1–80 lowercase letters, numbers, hyphens or underscores, starting with a letter or number; reserved device names are unavailable.'
+          'Use 1–80 lowercase letters and numbers with single hyphens between words. Reserved device names are unavailable.'
         )
       }
       if (folder.toLowerCase() === current.folder.toLowerCase()) {
@@ -153,26 +158,20 @@ export async function moveBotHome(
       throw new Error('Finish or roll back the interrupted move first.')
     }
     const legacyRollback = move.rollback && move.phase === 'credentials'
-    if (input.rollback && !move.rollback) {
+    const startingRollback = input.rollback && !move.rollback
+    if (startingRollback) {
       move = { ...move, rollback: true }
-      await stageCredentialFile(journalPath, `${JSON.stringify(move)}\n`, {
-        durable: true,
-        createDirectory: true,
-        requirePrivateWindowsFile: true
-      })
+    }
+    if (!isBotHomeFolderName(move.rollback ? move.from : move.to)) {
+      throw new Error('The destination name cannot be saved. Roll back the interrupted move.')
     }
     let release: BotHomeMoveRelease | undefined
     let removeFreshJournal = false
     let registrationChanged = false
     try {
       if (createdMove) {
-        await stageCredentialFile(journalPath, `${JSON.stringify(move)}\n`, {
-          durable: true,
-          createDirectory: true,
-          requirePrivateWindowsFile: true,
-          onPublished: () => {
-            removeFreshJournal = true
-          }
+        await writeBotHomeMoveJournal(journalPath, move, () => {
+          removeFreshJournal = true
         })
       }
       release = await host.quiesce(
@@ -196,9 +195,22 @@ export async function moveBotHome(
             current.folder === operation.from &&
             resolve(workspace.folderPath) === resolve(root, operation.from)
           const toExists = await ownedHome(root, operation.to, bot.id, beforeRename)
+          if (fromExists === toExists) {
+            throw new Error('The move found both homes or neither home; recovery needs review.')
+          }
+          const savePhase = async (phase: BotHomeMoveJournal['phase']) => {
+            operation.phase = phase
+            await writeBotHomeMoveJournal(journalPath, operation)
+          }
+          // Only publish rollback intent after admission and ownership checks.
+          // A staged copy may already exist in prepared. Reserve renamed for
+          // recovery that must also replay the path repairs.
+          if (startingRollback) {
+            await savePhase(beforeRename ? 'prepared' : 'renamed')
+          }
           // Older rollback journals could say 'credentials' after the reverse rename.
           // Ambiguous retries must replay path repairs before clearing the journal.
-          if (beforeRename && !toExists && !legacyRollback) {
+          if (beforeRename && !legacyRollback) {
             const staged = await prepareBotToolCredentialsRollback(
               join(root, operation.from),
               join(root, operation.to),
@@ -207,9 +219,6 @@ export async function moveBotHome(
             await staged?.commit()
             await unlink(journalPath)
             return { bot: current, move: null }
-          }
-          if (fromExists === toExists) {
-            throw new Error('The move found both homes or neither home; recovery needs review.')
           }
           const goal = operation.rollback ? operation.from : operation.to
           const other = operation.rollback ? operation.to : operation.from
@@ -231,19 +240,12 @@ export async function moveBotHome(
               removeFreshJournal = false
             })
           }
-          const savePhase = async (phase: BotHomeMoveJournal['phase']) => {
-            operation.phase = phase
-            await stageCredentialFile(journalPath, `${JSON.stringify(operation)}\n`, {
-              durable: true,
-              createDirectory: true,
-              requirePrivateWindowsFile: true
-            })
-          }
           removeFreshJournal = false
           // Preserve evidence of the forward rename before attempting its inverse.
           // A retry must still repair paths if the reverse rename is interrupted.
           await savePhase(operation.rollback || !needsRename ? 'renamed' : 'credentials')
           if (needsRename) {
+            await prepareMovedBotToolCommands(otherPath)
             await renameLocalPathSerializedByDestination(otherPath, goalPath)
           }
           if (operation.phase !== 'renamed') {

@@ -232,14 +232,14 @@ it('rebases legacy per-skill links while preserving an externally managed skills
 
 it('recovers an interrupted rename by explicit rollback and refuses collisions and path traversal', async () => {
   const host = await fixture()
-  for (const folder of ['../escape', 'CON', 'after/name']) {
+  for (const folder of ['../escape', 'CON', 'after/name', 'new_home', 'new--home', 'new-']) {
     await expect(moveBotHome(host, { botId: host.bot.id, folder })).rejects.toThrow()
   }
   mkdirSync(join(host.root, 'taken'))
   await expect(moveBotHome(host, { botId: host.bot.id, folder: 'taken' })).rejects.toThrow(
     'already in use'
   )
-  for (const folder of ['middle', 'third', 'before']) {
+  for (const folder of ['middle-1', 'third', 'before']) {
     await moveBotHome(host, { botId: host.bot.id, folder })
   }
   writeFileSync(
@@ -249,12 +249,15 @@ it('recovers an interrupted rename by explicit rollback and refuses collisions a
       botId: host.bot.id,
       workspaceId: folderWorkspaceKey(host.bot.folderWorkspaceId),
       from: 'before',
-      to: 'after',
+      to: 'legacy_home',
       phase: 'renamed',
       rollback: false
     })
   )
-  renameSync(host.home, join(host.root, 'after'))
+  renameSync(host.home, join(host.root, 'legacy_home'))
+  await expect(moveBotHome(host, { botId: host.bot.id, folder: 'legacy_home' })).rejects.toThrow(
+    'cannot be saved'
+  )
   await closeTestStores()
   const reopened = createStore()
   await moveBotHome({ ...host, store: reopened }, { botId: host.bot.id, rollback: true })
@@ -308,6 +311,9 @@ it('releases a refused new admission with reused credentials but preserves inter
   }
   writeFileSync(botHomeMoveJournalPath(host.root), JSON.stringify(interrupted))
   await expect(moveBotHome(refusingHost, { botId: host.bot.id, folder: 'final' })).rejects.toThrow(
+    'Home is active'
+  )
+  await expect(moveBotHome(refusingHost, { botId: host.bot.id, rollback: true })).rejects.toThrow(
     'Home is active'
   )
   expect(await readBotHomeMoveJournal(host.root)).toEqual(interrupted)
@@ -427,6 +433,7 @@ it.each(['retry', 'rollback'])(
       const after = join(host.root, 'after')
       mkdirSync(after)
       writeFileSync(join(after, 'owner'), 'unrelated')
+      writeFileSync(join(after, 'bot.json'), '{invalid')
       await moveBotHome(host, { botId: host.bot.id, rollback: true })
       expect(readFileSync(join(after, 'owner'), 'utf8')).toBe('unrelated')
       expect(() => readBotToolCredential(after, 'keeper')).toThrow('This bot home moved')
@@ -460,7 +467,23 @@ it('rolls back just the staged tool copy when an unrelated folder wins the renam
   }
   expect(await readBotHomeMoveJournal(host.root)).toMatchObject({ phase: 'credentials' })
   const changed = vi.fn()
+  writeToolsFile(host.home, {})
+  const external = JSON.stringify({
+    servers: [{ name: 'local', command: join(after, 'external'), args: [] }]
+  })
+  writeFileSync(botToolsPath(host.home), external)
+  const fault = vi
+    .spyOn(durableStorage, 'bestEffortFsyncDirectory')
+    .mockRejectedValueOnce(new Error('rollback sync failed'))
+  try {
+    await expect(moveBotHome({ ...host, changed }, { botId, rollback: true })).rejects.toThrow(
+      'rollback sync failed'
+    )
+  } finally {
+    fault.mockRestore()
+  }
   await moveBotHome({ ...host, changed }, { botId, rollback: true })
+  expect(readFileSync(botToolsPath(host.home), 'utf8')).toBe(external)
   expect(changed).not.toHaveBeenCalled()
   expect(readFileSync(join(after, 'owner'), 'utf8')).toBe('unrelated')
   expect(readBotToolCredential(host.home, 'keeper')).toEqual(saved)

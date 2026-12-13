@@ -30,6 +30,11 @@ export async function linksTo(link: string, target: string, platform: NodeJS.Pla
   if (!raw) {
     return false
   }
+  // Orca writes direct targets. Parent traversal can cross a symlink and resolve
+  // somewhere else even when a lexical normalization matches our own skills.
+  if (platform !== 'win32' && raw.split('/').includes('..')) {
+    return false
+  }
   const clean = platform === 'win32' ? raw.replace(/^\\\\\?\\/, '') : raw
   return sameSkillPath(
     trimSlash(resolve(dirname(link), clean), platform),
