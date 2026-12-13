@@ -10072,7 +10072,7 @@
         },
         "MacFolderAccessFixDialog": {
           "stepAllow": "Autoriser Orca sous Fichiers et dossiers",
-          "openSystemSettings": "Ouvrir les paramètres système",
+          "openSystemSettings": "Ouvrir Réglages Système",
           "stepRestart": "Redémarrez le service du terminal d’Orca",
           "restartConsequence": "Les terminaux ouverts et les agents redémarreront.",
           "restarting": "Redémarrage…",
@@ -10087,7 +10087,7 @@
           "stepReallow": "Réautoriser Orca pour votre {{folder}}",
           "reset": "Réinitialiser l'autorisation",
           "resetting": "Réinitialisation…",
-          "resetFailed": "Impossible de réinitialiser l'autorisation. Utilisez plutôt les paramètres système.",
+          "resetFailed": "Impossible de réinitialiser l'autorisation. Utilisez plutôt Réglages Système.",
           "resetStillBlocked": "Toujours bloqué après la réinitialisation."
         },
         "macFolderAccessFolderName": {
@@ -15105,7 +15105,7 @@
           "noMicrophoneFound": "Aucun microphone n'a été trouvé. Connectez-en un, puis réessayez.",
           "openFailedDetail": "Impossible d'ouvrir le micro. {{value0}}",
           "openFailed": "Impossible d'ouvrir le micro.",
-          "openedSystemSettings": "Ouverture de la confidentialité et de la sécurité de macOS. Accordez l’accès au microphone, puis réessayez.",
+          "openedSystemSettings": "Panneau Confidentialité et sécurité de macOS ouvert. Accordez l’accès au microphone, puis réessayez.",
           "permissionDenied": "L'accès au microphone est bloqué. Accordez-le dans les paramètres de votre système, puis réessayez."
         },
         "TerminalTccAttributionNotice": {
