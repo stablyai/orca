@@ -8,6 +8,30 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 /** `wakeWslDistro`: a user act (a click, a runtime choice) that may start a stopped WSL distro. */
 export type LocalAgentRefreshOptions = { wakeWslDistro?: boolean; userInitiated?: boolean }
 
+export type LocalAgentInventoryLifecycle = {
+  detectPromises: Map<string, Promise<TuiAgent[]>>
+  refreshPromises: Map<string, Promise<TuiAgent[]>>
+  /** Silent background revalidations keyed by physical host/distro scope, separate from joinable refreshes. */
+  staleRefreshPromises: Map<string, Promise<void>>
+  /** Timestamp (ms) when each physical host/distro scope was last settled by detect or refresh. */
+  lastFreshAtByContext: Map<string, number>
+  /** Maps each cached inventory contextKey to its physical host/distro scope for WSL propagation & eviction. */
+  hostScopeByContextKey: Map<string, string>
+  /** Refreshes sent as a user act; a background one may be refused for a stopped WSL distro. */
+  wakeRefreshes: WeakSet<Promise<TuiAgent[]>>
+  explicitRefreshes: WeakSet<Promise<TuiAgent[]>>
+  /** Contexts whose last probe the E9 gate refused (distro not running), not a real failure. */
+  refusedContextKeys: Set<string>
+  /** Of those, the ones WSL said are stopped, rather than not answering whether they run. */
+  stoppedContextKeys: Set<string>
+  keptThroughFailure: WeakSet<TuiAgent[]>
+  failedDetectContextKeys: Set<string>
+  detectedContextKey: string | null
+  legacyDetectContextKey: string | null
+  legacyRefreshContextKey: string | null
+  localDetectionGeneration: number
+}
+
 export type LocalDetectedAgentState = {
   readLocalAgentInventory: (worktreeId?: string | null) => {
     ids: TuiAgent[] | null
@@ -36,6 +60,11 @@ export type LocalDetectedAgentState = {
     worktreeId?: string | null,
     options?: LocalAgentRefreshOptions
   ) => Promise<TuiAgent[]>
+  /** Background-refreshes a cached local inventory once it ages past the freshness window, never waking WSL. */
+  refreshDetectedAgentsIfStale: (
+    worktreeId?: string | null,
+    includeDisabled?: boolean
+  ) => Promise<void>
   clearLocalDetectedAgentContextsForProjects: (projectIds: readonly string[]) => void
   clearLocalDetectedAgents: () => void
 }

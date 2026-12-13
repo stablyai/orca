@@ -19,6 +19,49 @@ function keepCompleteInventories<T>(byContext: Record<string, T>): Record<string
   )
 }
 
+export function clearLocalAgentLifecycle(lifecycle: LocalAgentInventoryLifecycle): void {
+  lifecycle.localDetectionGeneration += 1
+  lifecycle.detectPromises.clear()
+  lifecycle.refreshPromises.clear()
+  lifecycle.staleRefreshPromises.clear()
+  lifecycle.lastFreshAtByContext.clear()
+  lifecycle.hostScopeByContextKey.clear()
+  lifecycle.failedDetectContextKeys.clear()
+  lifecycle.refusedContextKeys.clear()
+  lifecycle.stoppedContextKeys.clear()
+  lifecycle.detectedContextKey = null
+  lifecycle.legacyDetectContextKey = null
+  lifecycle.legacyRefreshContextKey = null
+}
+
+export function deleteLocalAgentLifecycleContexts(
+  lifecycle: LocalAgentInventoryLifecycle,
+  contextKeys: Iterable<string>
+): void {
+  const removedScopes = new Set<string>()
+  for (const contextKey of contextKeys) {
+    lifecycle.detectPromises.delete(contextKey)
+    lifecycle.refreshPromises.delete(contextKey)
+    const scope = lifecycle.hostScopeByContextKey.get(contextKey)
+    if (scope !== undefined) {
+      removedScopes.add(scope)
+      lifecycle.hostScopeByContextKey.delete(contextKey)
+    }
+    lifecycle.failedDetectContextKeys.delete(contextKey)
+    lifecycle.refusedContextKeys.delete(contextKey)
+    lifecycle.stoppedContextKeys.delete(contextKey)
+  }
+  if (removedScopes.size > 0) {
+    const remainingScopes = new Set(lifecycle.hostScopeByContextKey.values())
+    for (const scope of removedScopes) {
+      if (!remainingScopes.has(scope)) {
+        lifecycle.staleRefreshPromises.delete(scope)
+        lifecycle.lastFreshAtByContext.delete(scope)
+      }
+    }
+  }
+}
+
 /** A changed disabled list only re-filters the enabled inventories; the complete one does not depend on it. */
 export function dropEnabledLocalAgentInventories(
   set: StoreApi<AppState>['setState'],
@@ -31,6 +74,9 @@ export function dropEnabledLocalAgentInventories(
   lifecycle.legacyRefreshContextKey = null
   forgetEnabledContexts(lifecycle.detectPromises)
   forgetEnabledContexts(lifecycle.refreshPromises)
+  forgetEnabledContexts(lifecycle.staleRefreshPromises)
+  forgetEnabledContexts(lifecycle.lastFreshAtByContext)
+  forgetEnabledContexts(lifecycle.hostScopeByContextKey)
   forgetEnabledContexts(lifecycle.failedDetectContextKeys)
   forgetEnabledContexts(lifecycle.refusedContextKeys)
   forgetEnabledContexts(lifecycle.stoppedContextKeys)

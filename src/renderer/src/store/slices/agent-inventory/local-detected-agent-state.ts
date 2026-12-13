@@ -2,16 +2,27 @@ import { haveSameDisabledTuiAgents } from '../../../../../shared/agent-launch/ca
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
-import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
-import { dropEnabledLocalAgentInventories } from './local-agent-inventory-invalidation'
+import {
+  localAgentInventoryContextKey,
+  localAgentInventoryHostScopeKey
+} from '@/runtime/hosts/preflight/local-preflight-context-key'
+import {
+  clearLocalAgentLifecycle,
+  deleteLocalAgentLifecycleContexts,
+  dropEnabledLocalAgentInventories
+} from './local-agent-inventory-invalidation'
 import * as contextEviction from './local-agent-context-eviction'
 import { getLegacyLoadingPatch } from './local-agent-legacy-loading'
-import { markLocalAgentRefusal, refreshLocalAgentInventory } from './local-agent-inventory-refresh'
-import type { LocalAgentInventoryLifecycle } from './local-agent-inventory-refresh'
-import { createEmptyLocalDetectedAgentState } from './local-detected-agent-store-state'
-import type {
-  LocalAgentRefreshOptions,
-  LocalDetectedAgentState
+import {
+  markLocalAgentRefusal,
+  refreshLocalAgentInventory,
+  type LocalAgentInventoryLifecycle
+} from './local-agent-inventory-refresh'
+import { refreshStaleLocalAgentInventory } from './local-agent-inventory-stale-refresh'
+import {
+  createEmptyLocalDetectedAgentState,
+  type LocalAgentRefreshOptions,
+  type LocalDetectedAgentState
 } from './local-detected-agent-store-state'
 import { readLocalAgentInventoryOutcome } from './local-agent-inventory-outcome'
 import type { StateCreator } from 'zustand'
@@ -36,6 +47,9 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
   const lifecycle: LocalAgentInventoryLifecycle = {
     detectPromises: new Map(),
     refreshPromises: new Map(),
+    staleRefreshPromises: new Map(),
+    lastFreshAtByContext: new Map(),
+    hostScopeByContextKey: new Map(),
     wakeRefreshes: new WeakSet(),
     explicitRefreshes: new WeakSet(),
     refusedContextKeys: new Set(),
@@ -88,6 +102,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         ? undefined
         : getLocalAgentPreflightContext(get(), undefined, undefined, worktreeId)
       const contextKey = localAgentInventoryContextKey(context, includeDisabled)
+      const hostScopeKey = localAgentInventoryHostScopeKey(context, includeDisabled)
       const existing = get().localDetectedAgentIdsByContext[contextKey]
       const inflightRefresh = lifecycle.refreshPromises.get(contextKey)
       if (inflightRefresh) {
@@ -132,6 +147,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       if (!isolatedInventory) {
         lifecycle.legacyDetectContextKey = contextKey
       }
+      lifecycle.staleRefreshPromises.delete(hostScopeKey)
       set((state) => ({
         ...(isolatedInventory
           ? {}
@@ -156,6 +172,8 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
             requestGeneration === lifecycle.localDetectionGeneration &&
             lifecycle.detectPromises.get(contextKey) === pending
           ) {
+            lifecycle.lastFreshAtByContext.set(hostScopeKey, Date.now())
+            lifecycle.hostScopeByContextKey.set(contextKey, hostScopeKey)
             lifecycle.refusedContextKeys.delete(contextKey)
             lifecycle.failedDetectContextKeys.delete(contextKey)
             const exposeToLegacy = lifecycle.legacyDetectContextKey === contextKey
@@ -219,6 +237,9 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
     refreshDetectedAgents: (worktreeId?: string | null, options?: LocalAgentRefreshOptions) =>
       refreshLocalAgentInventory(set, get, lifecycle, worktreeId, false, options),
 
+    refreshDetectedAgentsIfStale: (worktreeId?: string | null, includeDisabled = false) =>
+      refreshStaleLocalAgentInventory(set, get, lifecycle, worktreeId, includeDisabled),
+
     clearLocalDetectedAgentContextsForProjects: (projectIds: readonly string[]) => {
       const eviction = contextEviction.getLocalAgentContextEviction({
         projectIds,
@@ -226,6 +247,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         internalContextKeys: [
           ...lifecycle.detectPromises.keys(),
           ...lifecycle.refreshPromises.keys(),
+          ...lifecycle.hostScopeByContextKey.keys(),
           ...lifecycle.failedDetectContextKeys,
           ...lifecycle.refusedContextKeys
         ],
@@ -236,13 +258,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       if (!eviction) {
         return
       }
-      for (const contextKey of eviction.removedContextKeys) {
-        lifecycle.detectPromises.delete(contextKey)
-        lifecycle.refreshPromises.delete(contextKey)
-        lifecycle.failedDetectContextKeys.delete(contextKey)
-        lifecycle.refusedContextKeys.delete(contextKey)
-        lifecycle.stoppedContextKeys.delete(contextKey)
-      }
+      deleteLocalAgentLifecycleContexts(lifecycle, eviction.removedContextKeys)
       lifecycle.detectedContextKey = eviction.detectedContextKey
       lifecycle.legacyDetectContextKey = eviction.legacyDetectContextKey
       lifecycle.legacyRefreshContextKey = eviction.legacyRefreshContextKey
@@ -251,15 +267,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
 
     clearLocalDetectedAgents: () => {
       nativeInventoryRequested = false
-      lifecycle.localDetectionGeneration += 1
-      lifecycle.detectPromises.clear()
-      lifecycle.refreshPromises.clear()
-      lifecycle.failedDetectContextKeys.clear()
-      lifecycle.refusedContextKeys.clear()
-      lifecycle.stoppedContextKeys.clear()
-      lifecycle.detectedContextKey = null
-      lifecycle.legacyDetectContextKey = null
-      lifecycle.legacyRefreshContextKey = null
+      clearLocalAgentLifecycle(lifecycle)
       set(createEmptyLocalDetectedAgentState())
     }
   }
