@@ -48,6 +48,31 @@ vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({
   wslHostsAcceptNewWork: () => state.gateOpen
 }))
 
+// The move's own machinery (driver, preview, journal, new-host release, telemetry) is never run
+// here; stubbed so the wiring module loads without its import graph (most of a cold run's time).
+vi.mock('./wsl-move-new-host-wiring', () => ({
+  movedWslDistros: () => [],
+  releaseWslMovesForNewHostNow: vi.fn(),
+  turnOnWslMoveRetakeAutomations: vi.fn()
+}))
+vi.mock('../../persistence/moving-wsl-projects/wsl-move-driver', () => ({
+  moveProjectsToWslHost: vi.fn()
+}))
+vi.mock('../../persistence/moving-wsl-projects/execution/wsl-move-driver-preview', () => ({
+  previewWslMove: vi.fn()
+}))
+vi.mock('../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal', () => ({
+  listWslMoveCutoverChain: () => []
+}))
+vi.mock('../../telemetry/wsl-move-telemetry', () => ({ runTrackedWslMove: vi.fn() }))
+vi.mock('../../telemetry/wsl-move-host-health-telemetry', () => ({
+  followWslMovedHostHealth: vi.fn()
+}))
+vi.mock('../../telemetry/wsl-move-orchestrator-telemetry', () => ({
+  trackWslMoveOrchestrator: vi.fn(),
+  wslMoveOrchestratorEventProps: vi.fn()
+}))
+
 // Stands in for the real class: its constructor adopts the sidecar, which these records represent.
 class MockOrchestrator {
   choicesLoaded = state.choicesLoaded
@@ -69,6 +94,11 @@ vi.mock('../../persistence/moving-wsl-projects/wsl-move-orchestrator', (importOr
   state.real.load = () => importOriginal<typeof OrchestratorModule>()
   return { WslMoveOrchestrator: MockOrchestrator }
 })
+
+// Each test re-imports the wiring after resetModules, for fresh module state. Loading it once here,
+// at collection, compiles its import graph before any test runs; the per-test re-imports then
+// only re-evaluate it (tens of ms) instead of the first test compiling it under its timeout.
+await import('./wsl-move-orchestrator-wiring')
 
 async function load() {
   const instance = await import('../../wsl/host-lifecycle/wsl-host-service-instance')

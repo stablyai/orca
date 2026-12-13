@@ -8,6 +8,7 @@ import { parseExecutionHostId } from '../../../../shared/execution-host/executio
 import { Input } from '@/components/ui/input'
 import { Terminal } from 'lucide-react'
 import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picker-search'
+import { useOpeningFocusRing } from '@/lib/keyboard/use-opening-focus-ring'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { AgentPickerResultsScroller } from './AgentPickerResultsScroller'
 import { AgentPickerMenuRow, type AgentPickerMenuLaunch } from './AgentLaunchPickerMenuRow'
@@ -129,6 +130,8 @@ export function AgentLaunchPickerMenu({
   const terminalBlocked = mode !== 'select' && model?.state === 'settled' && model.terminalPending
   const [query, setQuery] = useState(initialQuery)
   const [searchFocused, setSearchFocused] = useState(false)
+  // The search always opens focused, by autoFocus or by the owning popup.
+  const focusRing = useOpeningFocusRing(true)
   const [activeSetup, setActiveSetup] = useState<{
     id: string
     agent: AgentPickerEntry['agent']
@@ -190,8 +193,14 @@ export function AgentLaunchPickerMenu({
             ref={searchInputRef}
             value={query}
             autoFocus={!searchInputRef}
-            onBlur={() => setSearchFocused(false)}
+            focusFeedback={focusRing.focusFeedback}
+            onPointerDown={focusRing.onPointerDown}
+            onBlur={() => {
+              focusRing.onBlur()
+              setSearchFocused(false)
+            }}
             onFocus={(event) => {
+              focusRing.onFocus()
               setSearchFocused(true)
               // Why: a seeded query must keep the caret after the typed key.
               const end = event.currentTarget.value.length
@@ -207,6 +216,7 @@ export function AgentLaunchPickerMenu({
               if (event.key === 'Escape') {
                 return
               }
+              focusRing.onKeyDown()
               event.stopPropagation()
               if (event.key === 'Enter' || event.key === 'ArrowDown') {
                 event.preventDefault()

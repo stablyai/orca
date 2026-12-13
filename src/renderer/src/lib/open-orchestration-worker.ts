@@ -52,7 +52,7 @@ type OpenableWorker = Pick<
   OrchestrationSessionWorker,
   'dispatchId' | 'title' | 'worktreeId' | 'chatSessionId'
 > &
-  Partial<Pick<OrchestrationSessionWorker, 'host'>>
+  Partial<Pick<OrchestrationSessionWorker, 'host' | 'hostEnvironmentId'>>
 
 /** A worker whose terminal is gone and has no log to show opens its workspace, where its work is. Only a workspace its
  *  record places on the host that answered: a federated worker's is on another computer, and a row without a record
@@ -81,7 +81,7 @@ function revealWorkspaceOfGoneTerminal(worker: OpenableWorker, target: RuntimeCl
  *  a terminal that is gone for good (its workspace removed, say) shows the conversation's log instead,
  *  and with no log to show, the worker's workspace. */
 export function openOrchestrationWorker(worker: OpenableWorker, target: RuntimeClientTarget): void {
-  if (worker.chatSessionId && worker.worktreeId) {
+  if (worker.host !== 'remote' && worker.chatSessionId && worker.worktreeId) {
     void activateAiVaultStructuredSession(
       { structuredSession: { workspaceId: worker.worktreeId, sessionId: worker.chatSessionId } },
       undefined,
@@ -94,13 +94,19 @@ export function openOrchestrationWorker(worker: OpenableWorker, target: RuntimeC
     void openWorkerTranscript(worker.dispatchId, target, () =>
       revealWorkspaceOfGoneTerminal(worker, target)
     )
-  void openOrchestrationDispatch(`dispatch:${worker.dispatchId}`, worker.title, target, {
-    open: { ...structuredSessionOpenFeedback, terminalGone },
-    terminal: {
-      gone: terminalGone,
-      lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, worker.title)
-    }
-  })
+  void openOrchestrationDispatch(
+    `dispatch:${worker.dispatchId}`,
+    worker.title,
+    target,
+    {
+      open: { ...structuredSessionOpenFeedback, terminalGone },
+      terminal: {
+        gone: terminalGone,
+        lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, worker.title)
+      }
+    },
+    worker.host === 'remote' ? worker.hostEnvironmentId : undefined
+  )
 }
 
 /** The worker's conversation log, read only; `noLog` when there is none to show (the dead-pane notice by default). */

@@ -105,6 +105,29 @@ describe('argv prompt separator (#48072)', () => {
     })
   })
 
+  it('adds no second `--` when the override already ends Cursor Agent options', () => {
+    expect(promptLaunch('', 'posix', 'cursor', 'cursor-agent --')).toBe(
+      "cursor-agent -- 'Reply OK'"
+    )
+  })
+
+  it.each<[TuiAgent, string]>([
+    ['codebuddy', "codebuddy '--' '- [ ] fix the failing tests'"],
+    ['openclaude', "openclaude '--' '- [ ] fix the failing tests'"],
+    ['command-code', "command-code --trust '--' '- [ ] fix the failing tests'"],
+    ['cursor', "cursor-agent '--' '- [ ] fix the failing tests'"],
+    ['omp', "omp --config \"$ORCA_OMP_FRESH_CONFIG\" '--' '- [ ] fix the failing tests'"]
+  ])('separates a dash-leading %s prompt', (agent, launchTail) => {
+    const launch = buildAgentStartupPlan({
+      agent,
+      prompt: '- [ ] fix the failing tests',
+      cmdOverrides: {},
+      platform: 'darwin',
+      shell: 'posix'
+    })?.launchCommand
+    expect(launch?.slice(-launchTail.length)).toBe(launchTail)
+  })
+
   it('adds no separator when a Claude override wrapper is not claude itself', () => {
     // Happy appends `--settings <hooks.json>` after the forwarded args.
     expect(promptLaunch('--disallowedTools Agent', 'posix', 'claude', 'happy')).toBe(
