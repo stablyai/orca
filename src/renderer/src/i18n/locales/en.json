@@ -1538,7 +1538,7 @@
       },
       "cliUpdateCheck": {
         "title": "Agent CLI updates",
-        "description": "Update supported local CLIs between sessions",
+        "description": "Update supported CLIs here and on connected machines",
         "keywordCli": "cli",
         "keywordUpdate": "update",
         "keywordUpdates": "updates",
@@ -34285,6 +34285,9 @@
     "browseOnlineLabel": "Browse community translations on orca.dev (opens in your browser)"
   },
   "agentCliUpdate": {
+    "include": "Include connected machines",
+    "localOnly": "Only on this computer",
+    "notices": "Show auto-update notices",
     "offHelp": "Orca won’t check for CLI updates",
     "remind": "Update reminder",
     "remindHelp": "Show a reminder when updates are available",

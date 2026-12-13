@@ -1615,7 +1615,7 @@
       "defaultSurfaceServerDescription": "Der Standard für Agenten, die {{host}} selbst startet, etwa über seine CLI oder Orchestrierungs-Worker. Agenten, die du von diesem Computer aus öffnest, folgen der Auswahl für „Dieser Computer“.",
       "cliUpdateCheck": {
         "title": "Agenten-CLI-Updates",
-        "description": "Unterstützte lokale CLIs zwischen Sitzungen aktualisieren",
+        "description": "Unterstützte CLIs hier und auf verbundenen Geräten aktualisieren",
         "keywordCli": "CLI",
         "keywordUpdate": "Update",
         "keywordUpdates": "Updates",
@@ -34216,6 +34216,9 @@
     "browseOnlineLabel": "Community-Übersetzungen auf orca.dev durchsuchen (öffnet sich im Browser)"
   },
   "agentCliUpdate": {
+    "include": "Verbundene Geräte einbeziehen",
+    "localOnly": "Nur auf diesem Computer",
+    "notices": "Auto-Update-Hinweise anzeigen",
     "offHelp": "Orca sucht nicht nach CLI-Updates",
     "remind": "Update-Erinnerung",
     "remindHelp": "An verfügbare Updates erinnern",

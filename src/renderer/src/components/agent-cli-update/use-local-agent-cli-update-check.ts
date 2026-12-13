@@ -1,4 +1,6 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { runtimeStatusSubscriptionsFor } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import { applyAgentCliCheckAnswer as merge } from '@/store/slices/runtime-host-updates/agent-cli-update-check-scope'
 import { useEffect } from 'react'
 import { resolveAgentCliUpdateMode } from '../../../../shared/updater/agent-cli-update-mode'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
@@ -11,10 +13,11 @@ const STARTUP_CHECK_DELAY_MS = 15_000
 // Matches the host's hourly release cache so long-running windows discover new CLIs without restart.
 const PERIODIC_CHECK_INTERVAL_MS = 60 * 60_000
 
-/** Checks this computer's CLIs shortly after launch and hourly while visible, apart from the status bar so a hidden bar can't skip it; other hosts are checked when a chat starts or its model picker opens. */
+/** The visible desktop owns scheduled checks even when its status bar is hidden. */
 export function useLocalAgentCliUpdateCheck(): void {
   const settingsLoaded = useAppStore((s) => s.settings !== null)
   const mode = useAppStore((s) => resolveAgentCliUpdateMode(s.settings))
+  const connected = useAppStore((s) => s.settings?.agentCliAutoUpdateScope === 'connected')
   const enabled = mode !== 'off'
   const auto = mode === 'auto' && !isPairedWebClientWindow()
   useEffect(() => {
@@ -34,12 +37,91 @@ export function useLocalAgentCliUpdateCheck(): void {
       return
     }
     let active = true
+    const statuses = runtimeStatusSubscriptionsFor(useAppStore)
+    const liveHosts = () =>
+      useAppStore.getState().runtimeEnvironments.flatMap(({ id: environmentId }) => {
+        const entry = statuses.readStatuses().get(environmentId)
+        const snapshot = entry?.snapshot
+        if (
+          !entry?.status ||
+          snapshot?.verification !== 'verified' ||
+          snapshot.sharedHost ||
+          snapshot.transport !== 'ready' ||
+          statuses.getConnectionSnapshot(environmentId) !== 'connected'
+        ) {
+          return []
+        }
+        const { pairingRevision } = snapshot
+        const { runtimeId } = entry.status
+        const connectionGeneration = entry.connectionGeneration ?? 0
+        return [{ environmentId, runtimeId, pairingRevision, connectionGeneration }]
+      })
+    let running = false
+    let queued = false
     function evaluate() {
       if (active && document.visibilityState !== 'hidden') {
+        if (connected && running) {
+          queued = true
+          return
+        }
+        running = true
+        const start = Date.now()
+        const hosts = connected ? liveHosts() : []
         void window.api?.agentCliAutoUpdate
-          ?.evaluate()
+          ?.evaluate(hosts)
+          .then((rows) => {
+            if (!active || !rows?.length) {
+              return
+            }
+            const agentCliUpdates = new Map(useAppStore.getState().agentCliUpdates)
+            const current = new Map(liveHosts().map((h) => [h.environmentId, h]))
+            const agentCliBatch = rows.flatMap(({ offers, ...row }) => {
+              const id = row.environmentId
+              const host = current.get(id)
+              if (
+                id &&
+                (host?.runtimeId !== row.runtimeId ||
+                  host.pairingRevision !== row.pairingRevision ||
+                  host.connectionGeneration !== row.connectionGeneration)
+              ) {
+                return []
+              }
+              if (offers) {
+                const prior = agentCliUpdates.get(id) ?? { updates: [], runs: {} }
+                const { updates, current } = offers
+                const answer = merge(prior, updates, [], current, new Set(['claude']), start)
+                agentCliUpdates.set(id, answer)
+              }
+              return [row]
+            })
+            if (agentCliBatch.length) {
+              useAppStore.setState({ agentCliUpdates, agentCliBatch: agentCliBatch.slice(0, 256) })
+            }
+          })
           .catch((error) => console.warn('[agent-cli-update] Evaluation failed', error))
+          .finally(() => {
+            running = false
+            if (queued) {
+              queued = false
+              evaluate()
+            }
+          })
       }
+    }
+    let pending = 0
+    let previous = ''
+    const schedule = () => {
+      const key = JSON.stringify(liveHosts())
+      if (key === previous) {
+        return
+      }
+      previous = key
+      clearTimeout(pending)
+      pending = window.setTimeout(evaluate, 500)
+    }
+    const stop = auto && connected ? statuses.subscribeStatuses(schedule) : undefined
+    if (auto && connected) {
+      schedule()
     }
     let stopInterval: (() => void) | null = null
     const timer = window.setTimeout(() => {
@@ -56,8 +138,10 @@ export function useLocalAgentCliUpdateCheck(): void {
     }, STARTUP_CHECK_DELAY_MS)
     return () => {
       active = false
+      stop?.()
+      clearTimeout(pending)
       window.clearTimeout(timer)
       stopInterval?.()
     }
-  }, [checkAgentCliUpdates, clearAgentCliUpdates, enabled, settingsLoaded, auto])
+  }, [checkAgentCliUpdates, clearAgentCliUpdates, enabled, settingsLoaded, auto, connected])
 }

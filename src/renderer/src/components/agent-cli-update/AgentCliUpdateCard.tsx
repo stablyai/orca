@@ -1,3 +1,4 @@
+import { observedCliOffers } from '@/store/slices/runtime-host-updates/agent-cli-update-check-scope'
 import { AgentCliAutoUpdateOptInCard } from './AgentCliAutoUpdateOptInCard'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
@@ -125,10 +126,15 @@ export function AgentCliUpdateCard({
 
   const [skipped, setSkipped] = useState<string | null>(null)
   const [claiming, setClaiming] = useState<string | null>(null)
-  const local =
+  const offer =
     (gate === 'invite' || (gate === 'seen' && claiming)) &&
-    offerRows.find((row) => row.hostKey === '' && row.agent === 'claude' && row.update?.runnable)
-  const candidate = local ? agentCliUpdateOfferKey(local) : null
+    offerRows.find(
+      ({ hostKey, agent, update }) =>
+        agent === 'claude' &&
+        update?.runnable &&
+        (!hostKey || (observedCliOffers.get(update) ?? 0) > clock - 3600000)
+    )
+  const candidate = offer ? agentCliUpdateOfferKey(offer) : null
   const finishInvite = useCallback(() => {
     setSkipped(candidate)
     setClaiming(null)
@@ -149,6 +155,7 @@ export function AgentCliUpdateCard({
     return (
       <AgentCliAutoUpdateOptInCard
         key={candidate}
+        remote={!!offer && !!offer.hostKey}
         offerKey={candidate}
         onClaim={setClaiming}
         onFinish={finishInvite}

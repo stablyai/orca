@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { appStoreActions } from '@/store/actions'
@@ -6,7 +7,7 @@ import {
   managesUpdates
 } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
-  agentCliUpdateSettingsForMode,
+  agentCliConsent,
   resolveAgentCliUpdateMode,
   type AgentCliUpdateMode
 } from '../../../../../shared/updater/agent-cli-update-mode'
@@ -98,6 +99,9 @@ export function AgentsPane({
           <DeleteAgentHistoryWithWorkspaceSetting settings={settings} hostScope={hostScope} />
         ) : null}
       </SettingsGroup>
+      <SettingsGroup>
+        <AgentCliUpdateCheckSetting settings={settings} />
+      </SettingsGroup>
       <SettingsGroup title={translateLocalExecutionHostLabel()}>
         <AgentRuntimeSetting
           settings={settings}
@@ -113,7 +117,6 @@ export function AgentsPane({
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
         <AgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
-        <AgentCliUpdateCheckSetting settings={settings} />
         <SettingsSwitchRow
           label={getClaudeSubagentNavigationTitle(t)}
           description={getClaudeSubagentNavigationDescription(t)}
@@ -171,12 +174,16 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
   const title = getAgentCliUpdateCheckTitle(t)
   const mode = resolveAgentCliUpdateMode(settings)
   const paired = isPairedWebClientWindow()
+  const localOnly = mode === 'auto' && settings.agentCliAutoUpdateScope !== 'connected'
+  const notices = t('agentCliUpdate.notices', 'Show auto-update notices')
   const description = managed
     ? t('agentCliUpdate.policy', 'Your team manages updates')
     : mode === 'off'
       ? t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
       : mode === 'auto' && !paired
-        ? getAgentCliUpdateCheckDescription(t)
+        ? localOnly
+          ? t('agentCliUpdate.localOnly', 'Only on this computer')
+          : getAgentCliUpdateCheckDescription(t)
         : t('agentCliUpdate.remindHelp', 'Show a reminder when updates are available')
   const labels = {
     off: t('settings.automaticUpdates.modeOff', 'Off'),
@@ -184,12 +191,10 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
     auto: t('agentCliUpdate.auto', 'Auto-update')
   }
   const modes: AgentCliUpdateMode[] = paired ? ['off', 'remind'] : ['off', 'remind', 'auto']
-  const select = async (next: AgentCliUpdateMode) => {
+  const save = async (changes: Partial<typeof settings>) => {
     setSaving(true)
     try {
-      await appStoreActions.updateSettingsOrThrow(
-        paired ? { checkAgentCliUpdates: next !== 'off' } : agentCliUpdateSettingsForMode(next)
-      )
+      await appStoreActions.updateSettingsOrThrow(changes)
     } catch {
       toast.error(t('settings.automaticUpdates.saveFailed', 'Could not save automatic updates.'))
     }
@@ -210,7 +215,9 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
             wrap
             ariaLabel={title}
             value={paired && mode === 'auto' ? 'remind' : mode}
-            onChange={select}
+            onChange={(next) =>
+              save(paired ? { checkAgentCliUpdates: next !== 'off' } : agentCliConsent(next))
+            }
             options={modes.map((value) => ({
               value,
               label: labels[value],
@@ -219,6 +226,26 @@ export function AgentCliUpdateCheckSetting({ settings }: Pick<AgentSettingProps,
           />
         }
       />
+      {!paired && localOnly && !managed && (
+        <Button
+          variant="link"
+          size="sm"
+          disabled={saving}
+          onClick={() => save({ agentCliAutoUpdateScope: 'connected' })}
+        >
+          {t('agentCliUpdate.include', 'Include connected machines')}
+        </Button>
+      )}
+      {!paired && mode === 'auto' && (
+        <SettingsSwitchRow
+          label={notices}
+          ariaLabel={notices}
+          checked={!settings.agentCliAutoUpdateNotifyDismissed}
+          onChange={() =>
+            save({ agentCliAutoUpdateNotifyDismissed: !settings.agentCliAutoUpdateNotifyDismissed })
+          }
+        />
+      )}
     </SearchableSetting>
   )
 }

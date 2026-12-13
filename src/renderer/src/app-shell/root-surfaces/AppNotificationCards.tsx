@@ -41,11 +41,10 @@ function agentCliCardGate({ agentCliUpdates, settings }: AppState) {
   }
   const local = agentCliUpdates.get('')
   if (
-    local &&
     settings &&
     settings.agentCliUpdateMode === undefined &&
     resolveAgentCliUpdateMode(settings) === 'remind' &&
-    !local.runs.claude &&
+    !local?.runs.claude &&
     !isPairedWebClientWindow() &&
     window.api?.agentCliAutoUpdate
   ) {

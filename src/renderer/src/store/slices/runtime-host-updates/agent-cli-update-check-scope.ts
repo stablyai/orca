@@ -11,6 +11,7 @@ import {
   type AgentCliUpdateHost
 } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 
+export const observedCliOffers = new WeakMap<AgentCliUpdate, number>()
 export const FULL_CHECK_SCOPE = ''
 
 export const agentCliCheckScopeKey = (
@@ -37,6 +38,7 @@ export function applyAgentCliCheckAnswer(
   eligible: ReadonlySet<AgentCliUpdateAgent>,
   sentAt: number
 ): AgentCliUpdateHost {
+  updates.forEach((update) => observedCliOffers.set(update, sentAt))
   const nextUpdates = mergeByAgent(host.updates, updates, eligible)
   const nextLags = mergeByAgent(host.channelLags ?? [], channelLags, eligible)
   const eligibleAtLatest = atLatest?.filter((agent) => eligible.has(agent))
@@ -47,6 +49,9 @@ export function applyAgentCliCheckAnswer(
     !stale &&
     sameAgentCliUpdates(host.updates, nextUpdates, host.channelLags, nextLags)
   ) {
+    host.updates
+      .filter((u) => eligible.has(u.agent))
+      .forEach((u) => observedCliOffers.set(u, sentAt))
     return host
   }
   const updated = host.updated ? { ...host.updated } : undefined

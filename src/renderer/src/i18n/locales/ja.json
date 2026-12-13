@@ -632,7 +632,7 @@
       "defaultSurfaceServerDescription": "{{host}} が自ら起動する Agent（CLI やオーケストレーションのワーカーからの起動など）のデフォルトです。このコンピュータから開く Agent は「このコンピュータ」の選択に従います。",
       "cliUpdateCheck": {
         "title": "Agent CLI の更新",
-        "description": "セッション間に対応するローカル CLI を更新",
+        "description": "この端末と接続中のマシンで対応 CLI を更新",
         "keywordCli": "CLI",
         "keywordUpdate": "更新",
         "keywordUpdates": "アップデート",
@@ -34219,6 +34219,9 @@
     "pluginsDisabledCount_one": "{{count}} 件のコミュニティ翻訳にはプラグインの有効化が必要です。"
   },
   "agentCliUpdate": {
+    "include": "接続中のマシンを含める",
+    "localOnly": "このコンピューターのみ",
+    "notices": "自動更新の通知を表示",
     "offHelp": "Orca は CLI の更新を確認しません",
     "remind": "更新通知",
     "remindHelp": "更新があるときに通知",

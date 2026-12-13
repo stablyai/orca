@@ -9,7 +9,7 @@ export function getAgentCliUpdateCheckTitle(t: Translate = translate): string {
 export function getAgentCliUpdateCheckDescription(t: Translate = translate): string {
   return t(
     'settings.agents.cliUpdateCheck.description',
-    'Update supported local CLIs between sessions'
+    'Update supported CLIs here and on connected machines'
   )
 }
 

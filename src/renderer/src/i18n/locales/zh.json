@@ -632,7 +632,7 @@
       "showAgentDetails": "显示 {{agent}} 详情",
       "cliUpdateCheck": {
         "title": "智能体 CLI 更新",
-        "description": "在会话间隙更新受支持的本地 CLI",
+        "description": "更新本机和已连接设备上支持的 CLI",
         "keywordCli": "cli",
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
@@ -34219,6 +34219,9 @@
     "pluginsDisabledCount_one": "{{count}} 个社区翻译需要启用插件。"
   },
   "agentCliUpdate": {
+    "include": "包括已连接的设备",
+    "localOnly": "仅限本机",
+    "notices": "显示自动更新通知",
     "offHelp": "Orca 将不再检查 CLI 更新",
     "remind": "更新提醒",
     "remindHelp": "有可用更新时提醒",

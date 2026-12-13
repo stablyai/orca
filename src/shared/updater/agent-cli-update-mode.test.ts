@@ -22,3 +22,8 @@ it('keeps CLI update consent and prompt claims outside host writes', () => {
   expect(SettingsUpdate.safeParse({ agentCliUpdateMode: 'auto' }).success).toBe(false)
   expect(SettingsUpdate.safeParse({ agentCliAutoUpdatePromptSeen: true }).success).toBe(false)
 })
+
+it('rejects desktop scope and notice preferences on paired hosts', () => {
+  expect(SettingsUpdate.safeParse({ agentCliAutoUpdateScope: 'connected' }).success).toBe(false)
+  expect(SettingsUpdate.safeParse({ agentCliAutoUpdateNotifyDismissed: true }).success).toBe(false)
+})

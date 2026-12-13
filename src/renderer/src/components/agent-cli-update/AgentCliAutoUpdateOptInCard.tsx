@@ -6,7 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import {
-  agentCliUpdateSettingsForMode,
+  agentCliConsent,
   type AgentCliUpdateMode
 } from '../../../../shared/updater/agent-cli-update-mode'
 import {
@@ -17,10 +17,12 @@ import {
 let claimFailed = false
 
 export function AgentCliAutoUpdateOptInCard({
+  remote,
   offerKey,
   onClaim,
   onFinish
 }: {
+  remote: boolean
   offerKey: string
   onClaim: (key: string) => void
   onFinish: () => void
@@ -46,7 +48,7 @@ export function AgentCliAutoUpdateOptInCard({
       }
       // The host broadcasts seen before the winning invocation resolves.
       if (!claim.current) {
-        claim.current = window.api.agentCliAutoUpdate.claimPrompt()
+        claim.current = window.api.agentCliAutoUpdate.claimPrompt(remote)
       }
       void claim.current
         .then(({ claimed }) => {
@@ -83,14 +85,14 @@ export function AgentCliAutoUpdateOptInCard({
       window.removeEventListener('storage', sync)
       window.removeEventListener('focus', request)
     }
-  }, [offerKey, onFinish, onClaim])
+  }, [remote, offerKey, onFinish, onClaim])
   if (saveState === 'pending') {
     return null
   }
   async function save(mode: AgentCliUpdateMode) {
     setSaveState('saving')
     try {
-      await appStoreActions.updateSettingsOrThrow(agentCliUpdateSettingsForMode(mode))
+      await appStoreActions.updateSettingsOrThrow(agentCliConsent(mode))
       onFinish()
     } catch {
       setSaveState('failed')
@@ -120,7 +122,7 @@ export function AgentCliAutoUpdateOptInCard({
         <p className="mt-1 text-xs text-[var(--notice-description)]">
           {t(
             'settings.agents.cliUpdateCheck.description',
-            'Update supported local CLIs between sessions'
+            'Update supported CLIs here and on connected machines'
           )}
         </p>
         {saveState === 'failed' ? (

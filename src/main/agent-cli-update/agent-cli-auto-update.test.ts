@@ -6,7 +6,7 @@ import { describe, beforeEach, afterEach, expect, it, vi } from 'vitest'
 import * as durable from '../../shared/secure-storage/secure-file-async-write'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import type { Store } from '../persistence/loading-store/store'
-import { createAgentCliAutoUpdate } from './agent-cli-auto-update'
+import { createAgentCliAutoUpdate, desktopPolicyAllowsCliUpdates } from './agent-cli-auto-update'
 import {
   readAgentCliAutoUpdateAttempt,
   recordAgentCliAutoUpdateAttempt
@@ -100,6 +100,21 @@ afterEach(async () => {
   vi.useRealTimers()
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
+})
+it('blocks desktop dispatch under unresolved or managed team policy', () => {
+  refresh.mockReturnValueOnce('member')
+  expect(desktopPolicyAllowsCliUpdates()).toBe(false)
+  refresh.mockReturnValue('governed')
+  policy.mockReturnValueOnce({ teamPolicy: { updateDelayDays: 1 } })
+  expect(desktopPolicyAllowsCliUpdates()).toBe(false)
+  expect(desktopPolicyAllowsCliUpdates()).toBe(true)
+})
+it('claims a remote-only invitation without a local or remote probe', async () => {
+  const { runner, settings } = setup()
+  delete settings.agentCliUpdateMode
+  expect(await runner.claimPrompt(true)).toEqual({ claimed: true })
+  expect(find).not.toHaveBeenCalled()
+  expect(await runner.claimPrompt(true)).toEqual({ claimed: false })
 })
 it('does no discovery for disabled, backend, unresolved, constrained, stale or busy hosts', async () => {
   const { runner, settings, busy } = setup()

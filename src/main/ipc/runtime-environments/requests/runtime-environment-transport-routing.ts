@@ -1,3 +1,8 @@
+import { runtimeHostConnectionState } from '../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+import { sharedControlConnections } from '../connections/runtime-environment-connection-caches'
+import { runtimeEnvironmentConnectionPairingKey } from '../connections/runtime-environment-capability-evidence'
+import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
+import { verifiedSocket } from '../connections/runtime-environment-verified-runtime'
 import {
   markEnvironmentUsedFromResponse,
   shouldUseCachedRequestConnection
@@ -39,6 +44,7 @@ import {
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 
 type CallOptions = {
+  liveOnly?: () => boolean
   prepareGuard?: Rpc.RuntimeRequestGuard
   prepareRequest?: Rpc.RuntimeRequestPreparation
   signal?: AbortSignal
@@ -77,6 +83,52 @@ export async function callPairedRuntimeEnvironment(
   options?: CallOptions
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
   const rawParams = prepareSharedHostOutboundParams(selector, method, params)
+  if (options?.liveOnly) {
+    const environment = await resolveEnvironment(userDataPath, selector)
+    const revision = expectedEnvironmentPairingRevision
+    const pairingKey = runtimeEnvironmentConnectionPairingKey(
+      getPreferredPairedRuntimeConnection(environment)
+    )
+    const cached = sharedControlConnections.get(selector)
+    const verified = cached && verifiedSocket(cached.connection)
+    const guard = () => {
+      const snapshot = getRuntimeEnvironmentStatusSnapshot(selector)
+      const { status, remoteControl } = snapshot ?? {}
+      if (
+        !cached ||
+        !verified ||
+        verified.runtimeId !== options.expectedEnvironmentRuntimeId ||
+        sharedControlConnections.get(selector) !== cached ||
+        verifiedSocket(cached.connection)?.socketGeneration !== verified.socketGeneration ||
+        cached.pairingKey !== pairingKey ||
+        runtimeEnvironmentRevisionFailure(environment, revision, method, verified.runtimeId) ||
+        !snapshot ||
+        snapshot.retired ||
+        snapshot.sharedHost ||
+        snapshot.verification !== 'verified' ||
+        snapshot.status?.runtimeId !== verified.runtimeId ||
+        snapshot.pairingRevision !== expectedEnvironmentPairingRevision ||
+        snapshot.transport !== 'ready' ||
+        runtimeHostConnectionState({ hasStatusEntry: true, status, remoteControl }) !==
+          'connected' ||
+        isRuntimeEnvironmentManuallyDisconnected(selector) ||
+        !options.liveOnly?.()
+      ) {
+        throw new Error('Live runtime unavailable')
+      }
+      return cached.connection
+    }
+    const response = await guard().request(
+      method,
+      rawParams,
+      timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
+      envelope,
+      options.signal,
+      { idlePassive: true, beforeSend: guard }
+    )
+    guard()
+    return response
+  }
   if (method === 'status.get' && !options?.observeOnly) {
     let statusOptions = options
     // Why: the status probe dials on its own, so a no-start caller's WSL host is checked first.

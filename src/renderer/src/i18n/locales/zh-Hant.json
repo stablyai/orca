@@ -1615,7 +1615,7 @@
       "defaultSurfaceServerDescription": "{{host}} 自行啟動代理程式時的預設開啟方式，例如透過它的 CLI 或編排工作行程啟動。你從這台電腦開啟的代理程式，則依照本機的設定。",
       "cliUpdateCheck": {
         "title": "代理程式 CLI 更新",
-        "description": "在工作階段之間更新支援的本機 CLI",
+        "description": "更新本機和已連線裝置上支援的 CLI",
         "keywordCli": "cli",
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
@@ -34228,6 +34228,9 @@
     "pluginsDisabledCount_one": "{{count}} 個社群翻譯需要開啟外掛。"
   },
   "agentCliUpdate": {
+    "include": "包含已連線的裝置",
+    "localOnly": "僅限本機",
+    "notices": "顯示自動更新通知",
     "offHelp": "Orca 將不再檢查 CLI 更新",
     "remind": "更新提醒",
     "remindHelp": "有可用更新時提醒",

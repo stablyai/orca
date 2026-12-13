@@ -157,6 +157,8 @@ export async function handleSettingsSet(
   }
   const result =
     'agentCliUpdateMode' in sanitizedArgs ||
+    'agentCliAutoUpdateScope' in sanitizedArgs ||
+    'agentCliAutoUpdateNotifyDismissed' in sanitizedArgs ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
       ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)

@@ -160,6 +160,7 @@ export const useAppStore = createChunkedStore<AppState>()(
               ...createTaskCreationDraftsSlice(...a),
               ...createRemoteServerUpdatesSlice(...a),
               ...createAgentCliUpdatesSlice(...a),
+              agentCliBatch: [],
               ...createTerminalQuickCommandHostsSlice(...a),
               ...createStructuredSessionLaunchDirectorySlice(...a),
               ...createStructuredChatSleptAtSlice(...a),

@@ -1,5 +1,9 @@
 // @vitest-environment happy-dom
 
+import {
+  connectedRuntimeStatus,
+  publicRuntimeEnvironment
+} from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentCliAutoUpdateState } from '../../../../shared/updater/agent-cli-update-mode'
@@ -106,6 +110,63 @@ describe('useLocalAgentCliUpdateCheck', () => {
     }
   )
 
+  it.each([1, 2])(
+    'only retains results for the current connection generation %i',
+    async (generation) => {
+      const host = publicRuntimeEnvironment({ id: 'a', runtimeId: 'r' })
+      const publish = (n: number) => {
+        const entry = connectedRuntimeStatus('r', n)
+        useAppStore.setState({
+          runtimeStatusByEnvironmentId: new Map([
+            [
+              'a',
+              {
+                ...entry,
+                snapshot: {
+                  environmentId: 'a',
+                  pairingRevision: 1,
+                  sequence: n,
+                  checkedAt: 1,
+                  status: entry.status,
+                  verification: 'verified',
+                  transport: 'ready'
+                }
+              }
+            ]
+          ])
+        })
+      }
+      const evaluate = vi.fn(async (hosts) => {
+        publish(generation)
+        return hosts.map((h: object) => ({ ...h, outcome: 'succeeded' }))
+      })
+      vi.stubGlobal('api', {
+        ...window.api,
+        agentCliAutoUpdate: {
+          evaluate,
+          onChanged: () => vi.fn(),
+          getState: async () => ({ status: 'idle' })
+        }
+      })
+      useAppStore.setState({
+        runtimeEnvironments: [host],
+        settings: createGlobalSettingsFixture({
+          agentCliUpdateMode: 'auto',
+          agentCliAutoUpdateScope: 'connected'
+        })
+      })
+      publish(1)
+      renderHook(() => useLocalAgentCliUpdateCheck())
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(501)
+      })
+      expect(evaluate).toHaveBeenCalledWith([
+        { environmentId: 'a', runtimeId: 'r', connectionGeneration: 1, pairingRevision: 1 }
+      ])
+      expect(useAppStore.getState().agentCliBatch).toHaveLength(generation === 1 ? 1 : 0)
+      expect(useAppStore.getState().agentCliUpdates.size).toBe(0)
+    }
+  )
   it('reuses the active follower across auto → remind → auto and settles once', () => {
     const listeners = new Set<(state: AgentCliAutoUpdateState) => void>()
     const onChanged = vi.fn((listener: (state: AgentCliAutoUpdateState) => void) => {

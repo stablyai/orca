@@ -45,6 +45,7 @@ import type { NewIssueDraftSlice } from './slices/task-creation/new-issue-draft'
 import type { FeedbackDraftSlice } from './slices/feedback/feedback-draft'
 import type { TaskCreationDraftsSlice } from './slices/task-creation/task-creation-drafts'
 import type { RemoteServerUpdatesSlice } from './slices/runtime-host-updates/remote-server-updates'
+import type { CliBatchRow } from '../../../shared/updater/agent-cli-update-mode'
 import type { AgentCliUpdatesSlice } from './slices/runtime-host-updates/agent-cli-updates'
 import type { TerminalQuickCommandHostsSlice } from './terminals/quick-commands/terminal-quick-command-hosts'
 import type { StructuredSessionLaunchDirectorySlice } from './slices/agent-status/structured-sessions/structured-session-launch-directories'
@@ -99,8 +100,9 @@ export type AppState = RepoSlice &
   FeedbackDraftSlice &
   TaskCreationDraftsSlice &
   RemoteServerUpdatesSlice &
-  AgentCliUpdatesSlice &
-  TerminalQuickCommandHostsSlice &
+  AgentCliUpdatesSlice & {
+    agentCliBatch: readonly CliBatchRow[]
+  } & TerminalQuickCommandHostsSlice &
   StructuredSessionLaunchDirectorySlice &
   StructuredChatSleptAtSlice &
   StructuredChatCompanionWritesSlice &

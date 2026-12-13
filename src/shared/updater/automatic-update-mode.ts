@@ -12,6 +12,8 @@ export type UpdateGlobalSettings = {
   /** Whether Orca checks for updates to installed agent CLIs; absent/true enables checks. */
   checkAgentCliUpdates?: boolean
   agentCliUpdateMode?: AgentCliUpdateMode
+  agentCliAutoUpdateScope?: 'local' | 'connected'
+  agentCliAutoUpdateNotifyDismissed?: boolean
   agentCliAutoUpdatePromptSeen?: boolean
 }
 

@@ -1615,7 +1615,7 @@
       "defaultSurfaceServerDescription": "{{host}} cihazının CLI veya orkestrasyon işçileri üzerinden kendi başlattığı ajanlar için varsayılan ayar. Bu bilgisayardan açtığınız ajanlar, Bu bilgisayar seçeneğindeki ayarı kullanır.",
       "cliUpdateCheck": {
         "title": "Ajan CLI güncellemeleri",
-        "description": "Desteklenen yerel CLI’ları oturumlar arasında güncelle",
+        "description": "Desteklenen CLI’ları burada ve bağlı makinelerde güncelle",
         "keywordCli": "cli",
         "keywordUpdate": "güncelleme",
         "keywordUpdates": "güncellemeler",
@@ -34243,6 +34243,9 @@
     "sendReport": "Raporu gönder"
   },
   "agentCliUpdate": {
+    "include": "Bağlı makineleri dahil et",
+    "localOnly": "Yalnızca bu bilgisayarda",
+    "notices": "Otomatik güncelleme bildirimlerini göster",
     "offHelp": "Orca CLI güncellemelerini denetlemez",
     "remind": "Güncelleme hatırlatıcısı",
     "remindHelp": "Güncelleme olduğunda hatırlat",

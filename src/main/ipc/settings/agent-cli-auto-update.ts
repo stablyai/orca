@@ -1,6 +1,8 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import {
   resolveAgentCliUpdateMode,
+  type CliBatchHost,
+  type CliBatchAnswer,
   type AgentCliAutoUpdateState
 } from '../../../shared/updater/agent-cli-update-mode'
 import { readDesktopCoreOwner } from '../../../shared/backend/desktop-core-owner-switch'
@@ -21,27 +23,76 @@ export function registerAgentCliAutoUpdate(store: Store, runtime: OrcaRuntimeSer
   const load = service.get
   let runner: ReturnType<typeof load> | undefined
   const get = () => (runner ??= load())
-  const evaluate = async () => {
-    if (
-      readDesktopCoreOwner() === 'main' &&
-      resolveAgentCliUpdateMode(store.getSettings()) === 'auto'
-    ) {
-      await (await get()).evaluate()
-    }
-  }
+  const local = { environmentId: '', runtimeId: '', connectionGeneration: 0, pairingRevision: 0 }
+  let leased = false
+  let epoch = 0
+  const due = new Map<string, number>()
   ipcMain.handle('agentCliAutoUpdate:getState', () => state)
-  ipcMain.handle('agentCliAutoUpdate:evaluate', evaluate)
-  ipcMain.handle('agentCliAutoUpdate:claimPrompt', async () => (await get()).claimPrompt())
+  ipcMain.handle(
+    'agentCliAutoUpdate:evaluate',
+    async ({ sender }, hosts: CliBatchHost[] = []): Promise<CliBatchAnswer[]> => {
+      const owner = BrowserWindow.fromWebContents(sender)
+      const start = epoch
+      const current = () =>
+        start === epoch &&
+        owner &&
+        !owner.isDestroyed() &&
+        owner.isVisible() &&
+        !owner.isMinimized() &&
+        readDesktopCoreOwner() === 'main' &&
+        resolveAgentCliUpdateMode(store.getSettings()) === 'auto'
+      if (leased || !current()) {
+        return []
+      }
+      leased = true
+      try {
+        const { desktopPolicyAllowsCliUpdates } =
+          await import('../../agent-cli-update/agent-cli-auto-update')
+        await service.ready
+        const allowed = () => !!current() && desktopPolicyAllowsCliUpdates()
+        if (!allowed()) {
+          return []
+        }
+        const connected = () =>
+          allowed() && store.getSettings().agentCliAutoUpdateScope === 'connected'
+        const now = Date.now()
+        const targets = connected() ? hosts.filter((h) => (due.get(h.runtimeId) ?? 0) <= now) : []
+        for (const h of targets) {
+          due.set(h.runtimeId, now + 3600000)
+        }
+        const before = state
+        const [rows]: [CliBatchAnswer[], unknown] = await Promise.all([
+          targets.length
+            ? import('./agent-cli-update-batch').then((m) => m.remoteCliBatch(targets, connected))
+            : [],
+          get().then((r) => (allowed() ? r.evaluate() : undefined))
+        ])
+        if (!allowed()) {
+          return []
+        }
+        if (state !== before && (state.status === 'failed' || state.status === 'succeeded')) {
+          rows.unshift({ ...local, outcome: state.status, targetVersion: state.targetVersion })
+        }
+        return rows
+      } finally {
+        leased = false
+      }
+    }
+  )
+  ipcMain.handle('agentCliAutoUpdate:claimPrompt', async (_, remote) =>
+    (await get()).claimPrompt(remote === true)
+  )
   store.onSettingsChanged((updates, settings) => {
-    if ('agentCliUpdateMode' in updates || 'checkAgentCliUpdates' in updates) {
+    if (
+      'agentCliUpdateMode' in updates ||
+      'checkAgentCliUpdates' in updates ||
+      'agentCliAutoUpdateScope' in updates
+    ) {
+      epoch++
+      due.clear()
       if (resolveAgentCliUpdateMode(settings) !== 'auto') {
         void runner?.then((service) => service.cancel())
-      } else {
-        void evaluate()
       }
     }
   })
-  void service.ready
-    .then(evaluate)
-    .catch((error) => console.warn('[agent-cli-update] Startup evaluation failed', error))
 }

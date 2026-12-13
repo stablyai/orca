@@ -25,6 +25,13 @@ const verifiedByConn = new WeakMap<
   VerifiedSharedControlRuntime
 >()
 
+export function verifiedSocket(shared: VerifiableSharedControlConnection) {
+  const verified = verifiedByConn.get(shared)
+  return shared.isReady() && verified?.socketGeneration === shared.socketGeneration.peek()
+    ? verified
+    : undefined
+}
+
 function recordVerifiedSharedControlRuntime(
   shared: VerifiableSharedControlConnection,
   socketGeneration: number | undefined,

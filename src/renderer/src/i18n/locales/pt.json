@@ -2597,7 +2597,7 @@
       "defaultSurfaceServerDescription": "O padrão para os agentes que o próprio {{host}} inicia, como pela CLI ou por workers de orquestração. Os agentes que você abre neste computador seguem a escolha de Este computador.",
       "cliUpdateCheck": {
         "title": "Atualizações das CLIs dos agentes",
-        "description": "Atualizar CLIs locais compatíveis entre sessões",
+        "description": "Atualizar CLIs compatíveis aqui e nas máquinas conectadas",
         "keywordCli": "cli",
         "keywordUpdate": "atualizar",
         "keywordUpdates": "atualizações",
@@ -34797,6 +34797,9 @@
     "browseOnlineLabel": "Explorar traduções da comunidade em orca.dev (abre no navegador)"
   },
   "agentCliUpdate": {
+    "include": "Incluir máquinas conectadas",
+    "localOnly": "Só neste computador",
+    "notices": "Mostrar avisos de atualização automática",
     "offHelp": "O Orca não buscará atualizações das CLIs",
     "remind": "Lembrete de atualização",
     "remindHelp": "Avisar quando houver atualizações",

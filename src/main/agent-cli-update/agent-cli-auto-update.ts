@@ -34,8 +34,11 @@ import {
 import { runAgentCliUpdate } from './agent-cli-update-service'
 
 function allowed(): boolean {
+  return supportsAgentCliAutoUpdate() && desktopPolicyAllowsCliUpdates()
+}
+
+export function desktopPolicyAllowsCliUpdates(): boolean {
   return (
-    supportsAgentCliAutoUpdate() &&
     getActivePolicyRefreshState() !== 'member' &&
     !isActiveManagedAuthBlocked() &&
     !managesUpdates(getActiveTeamCapabilities()?.teamPolicy)
@@ -81,20 +84,22 @@ export function createAgentCliAutoUpdate(
       : undefined
   }
 
-  async function claimPrompt() {
+  async function claimPrompt(remote = false) {
     let claimed = false
-    const offerNow = implicit(store.getSettings()) && allowed() ? await offer() : undefined
-    if (offerNow) {
+    const settings = store.getSettings()
+    const policy = remote ? desktopPolicyAllowsCliUpdates : allowed
+    const offerNow = !remote && implicit(settings) && policy() ? await offer() : undefined
+    if (offerNow || (remote && implicit(settings) && policy())) {
       await store.updateSettingsAndFlush?.(
         { agentCliAutoUpdatePromptSeen: true },
         {
           notifyListeners: true,
           shouldUpdate: (current) => {
             claimed =
-              current === offerNow.candidate.settings &&
+              current === (offerNow?.candidate.settings ?? settings) &&
               implicit(current) &&
-              allowed() &&
-              cachedTarget() === offerNow.targetVersion
+              policy() &&
+              (remote || cachedTarget() === offerNow?.targetVersion)
             return claimed
           }
         }

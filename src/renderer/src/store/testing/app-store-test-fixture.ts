@@ -122,6 +122,7 @@ export function createTestStore(
         ...createTaskCreationDraftsSlice(...a),
         ...createRemoteServerUpdatesSlice(...a),
         ...createAgentCliUpdatesSlice(...a),
+        agentCliBatch: [],
         ...createTerminalQuickCommandHostsSlice(...a),
         ...createStructuredSessionLaunchDirectorySlice(...a),
         ...createStructuredChatSleptAtSlice(...a),

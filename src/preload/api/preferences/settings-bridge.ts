@@ -1,4 +1,8 @@
-import type { AgentCliAutoUpdateState } from '../../../shared/updater/agent-cli-update-mode'
+import type {
+  AgentCliAutoUpdateState,
+  CliBatchHost,
+  CliBatchAnswer
+} from '../../../shared/updater/agent-cli-update-mode'
 import { ipcRenderer } from 'electron'
 import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
 import type {
@@ -51,9 +55,10 @@ export const settingsApi = {
 export const agentCliAutoUpdateApi = {
   getState: (): Promise<AgentCliAutoUpdateState> =>
     ipcRenderer.invoke('agentCliAutoUpdate:getState'),
-  evaluate: (): Promise<void> => ipcRenderer.invoke('agentCliAutoUpdate:evaluate'),
-  claimPrompt: (): Promise<{ claimed: boolean }> =>
-    ipcRenderer.invoke('agentCliAutoUpdate:claimPrompt'),
+  evaluate: (hosts?: CliBatchHost[]): Promise<CliBatchAnswer[]> =>
+    ipcRenderer.invoke('agentCliAutoUpdate:evaluate', hosts),
+  claimPrompt: (remote?: boolean): Promise<{ claimed: boolean }> =>
+    ipcRenderer.invoke('agentCliAutoUpdate:claimPrompt', remote),
   onChanged: (callback: (state: AgentCliAutoUpdateState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: AgentCliAutoUpdateState) =>
       callback(state)
