@@ -1,7 +1,11 @@
 import { resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { resolveWorktreeCreateCwdContext } from '../workspace-selection/workspace-selector'
 import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
@@ -62,7 +66,7 @@ export const PIPELINE_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'pipeline validate': async (context) => {
-    const file = getOptionalStringFlag(context.flags, 'file')
+    const file = getPresentStringFlag(context.flags, 'file')
     if (file) {
       const { buffer } = await readNodeFileWithinLimit(
         resolve(context.cwd, file),
