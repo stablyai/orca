@@ -66,7 +66,6 @@ function statusDotColor(status: GitFileStatus, colors: MobilePalette): string {
       return colors.statusAmber
     case 'modified':
     case 'renamed':
-    default:
       return colors.accentBlue
   }
 }
