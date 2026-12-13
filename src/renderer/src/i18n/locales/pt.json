@@ -31853,7 +31853,7 @@
         "title": "Entre para conectar",
         "note": "Seu navegador abre o login do Google. Seu login Google fica neste computador.",
         "warning": "O Google vai mostrar um aviso porque este app é seu e acabou de ser criado. Escolha Avançado, depois Acessar Orca, e marque todas as caixas na próxima tela.",
-        "noteOnHost": "O navegador do Orca para {{host}} abre o login do Google. Seu login Google fica em {{host}}."
+        "noteOnHost": "Seu navegador abre o login do Google. Seu login Google fica em {{host}}."
       },
       "connected": {
         "heading": "Google conectado",

@@ -31578,7 +31578,7 @@
         "title": "로그인하여 연결",
         "note": "브라우저에서 Google 로그인 페이지가 열립니다. Google 로그인 정보는 이 컴퓨터에 남습니다.",
         "warning": "이 앱은 내가 직접 만든 새 앱이라 Google에서 경고를 표시합니다. 고급을 선택한 다음 ‘Orca(으)로 이동’을 선택하고, 다음 화면에서 모든 항목을 체크하세요.",
-        "noteOnHost": "{{host}}용 Orca 브라우저에서 Google 로그인 페이지가 열립니다. Google 로그인 정보는 {{host}}에 남습니다."
+        "noteOnHost": "브라우저에서 Google 로그인 페이지가 열립니다. Google 로그인 정보는 {{host}}에 남습니다."
       },
       "connected": {
         "heading": "Google 연결됨",

@@ -32853,7 +32853,7 @@
         "title": "Anmelden, um Google zu verbinden",
         "note": "Dein Browser öffnet die Google-Anmeldung. Deine Google-Anmeldung bleibt auf diesem Computer.",
         "warning": "Google zeigt eine Warnung an, weil diese App dir gehört und ganz neu ist. Wähle „Erweitert“, dann „Zu Orca wechseln“ und setze auf dem nächsten Bildschirm bei jedem Kästchen ein Häkchen.",
-        "noteOnHost": "Der Orca-Browser für {{host}} öffnet die Google-Anmeldung. Deine Google-Anmeldung bleibt auf {{host}}."
+        "noteOnHost": "Dein Browser öffnet die Google-Anmeldung. Deine Google-Anmeldung bleibt auf {{host}}."
       },
       "connected": {
         "heading": "Google verbunden",

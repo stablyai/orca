@@ -32864,7 +32864,7 @@
         "title": "登入以連線",
         "note": "你的瀏覽器會開啟 Google 登入頁面。你的 Google 登入資訊會留在這台電腦上。",
         "warning": "由於此應用程式屬於你且是全新的，Google 會顯示警告。請選擇「進階」，再選擇「前往 Orca」，並在下一個畫面勾選所有核取方塊。",
-        "noteOnHost": "Orca 為 {{host}} 開啟的瀏覽器會顯示 Google 登入頁面。你的 Google 登入資訊會留在 {{host}} 上。"
+        "noteOnHost": "你的瀏覽器會開啟 Google 登入頁面。你的 Google 登入資訊會留在 {{host}} 上。"
       },
       "connected": {
         "heading": "Google 已連線",

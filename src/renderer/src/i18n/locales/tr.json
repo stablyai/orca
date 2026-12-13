@@ -31773,7 +31773,7 @@
         "title": "Bağlanmak için oturum açın",
         "note": "Google’ın oturum açma sayfası tarayıcınızda açılır. Google oturum bilgileriniz bu bilgisayarda kalır.",
         "warning": "Bu uygulama size ait ve yeni oluşturulduğu için Google bir uyarı gösterir. Advanced’i, ardından Go to Orca’yı seçin ve sonraki ekrandaki tüm kutuları işaretleyin.",
-        "noteOnHost": "Google’ın oturum açma sayfası {{host}} üzerindeki Orca tarayıcısında açılır. Google oturum bilgileriniz {{host}} üzerinde kalır."
+        "noteOnHost": "Google’ın oturum açma sayfası tarayıcınızda açılır. Google oturum bilgileriniz {{host}} üzerinde kalır."
       },
       "connected": {
         "heading": "Google bağlandı",
