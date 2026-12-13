@@ -1,5 +1,7 @@
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { resolveProjectSubPage } from '../repository/project/ProjectSettingsHub'
+import { useOrcaCloudProjectsAvailable } from '../repository/project/orca-cloud/use-orca-cloud-project'
+import { resolveCloudEnvironmentsTarget } from '../orca-cloud/orca-cloud-environments-move'
 import { MCP_SERVERS_ORCA_CLOUD_ANCHOR } from '../orca-cloud/orca-cloud-settings-anchors'
 import { resolveGeneralSubPage } from '../general/general-sub-pages'
 import { mcpServerSubPageFromNavigation } from '../mcp-servers/mcp-server-sub-page'
@@ -67,6 +69,8 @@ export function useSettingsPageEffects(
     pendingFocusWatchRef,
     promptDiscardSourceControlAiPromptChanges
   } = interactions
+  // Where Cloud projects are served, old Cloud environments links open the project's Orca Cloud page.
+  const cloudProjectsAvailable = useOrcaCloudProjectsAvailable()
 
   usePublishSettingsActiveSection(activeSectionId)
 
@@ -136,10 +140,21 @@ export function useSettingsPageEffects(
     if (!settings || !requestedNavigationTarget) {
       return
     }
+    // Until main says whether Cloud projects are served, an environments link can't know its page.
+    if (
+      requestedNavigationTarget.pane === 'cloud-environments' &&
+      cloudProjectsAvailable === null
+    ) {
+      return
+    }
     // Old links land where an Orca Cloud build moved their section.
-    const settingsNavigationTarget = resolveCloudSettingsNavigationTarget(
-      requestedNavigationTarget,
-      orcaCloudApiAvailable && showDesktopOnlySettings
+    const settingsNavigationTarget = resolveCloudEnvironmentsTarget(
+      resolveCloudSettingsNavigationTarget(
+        requestedNavigationTarget,
+        orcaCloudApiAvailable && showDesktopOnlySettings
+      ),
+      cloudProjectsAvailable,
+      useAppStore.getState()
     )
 
     const paneSectionId = getSettingsSectionId(
@@ -256,6 +271,7 @@ export function useSettingsPageEffects(
     settingsProjectList,
     requestedNavigationTarget,
     orcaCloudApiAvailable,
+    cloudProjectsAvailable,
     showDesktopOnlySettings
   ])
 }

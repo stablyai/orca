@@ -2703,14 +2703,14 @@
       "signInFailed": "Couldn’t sign you in to the console",
       "signInFailedDetail": "Your browser opened it anyway. Sign in there to continue.",
       "api": {
-        "title": "API keys & connected apps",
         "description": "Create and revoke keys, and disconnect apps.",
         "navDescription": "Keys for the Orca CLI and MCP clients, and the apps connected to your account. Managed in your browser.",
         "searchDescription": "Create and revoke Orca API keys and disconnect MCP apps in your browser.",
         "keywordApiKey": "api key",
         "keywordToken": "token",
         "keywordMcp": "mcp",
-        "keywordCli": "cli"
+        "keywordCli": "cli",
+        "orcaKeysTitle": "Orca API keys"
       }
     },
     "mobile": {
@@ -3402,7 +3402,11 @@
         "minePlaceholder": "Your value",
         "secretsHostDetail": "Values Orca Cloud keeps for this project’s cloud workspaces and bots",
         "secretsDescriptionScopes": "Values are write-only. A workspace uses the closest value: one set for that workspace, then yours, then the project’s shared value. Bots get only shared values you grant them.",
-        "externalProviders": "Orca Cloud doesn’t read AWS Secrets Manager or 1Password. Set these here: {{names}}"
+        "externalProviders": "Orca Cloud doesn’t read AWS Secrets Manager or 1Password. Set these here: {{names}}",
+        "environment": {
+          "title": "Setup on Orca Cloud",
+          "description": "The install script and machine size, built once so every cloud workspace starts with dependencies installed."
+        }
       },
       "search": {
         "connector": "connector",
