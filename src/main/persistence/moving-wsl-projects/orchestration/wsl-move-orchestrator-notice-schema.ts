@@ -43,5 +43,13 @@ export const wslMoveOrchestratorNoticeSchema = () =>
         reason: parkReason()
       })
     ])
+    // A count past a list that didn't read would understate it: without the list, no count.
+    .transform((notice) => {
+      if (notice.kind !== 'moved' || notice.skipped || notice.skippedMore === undefined) {
+        return notice
+      }
+      const { skippedMore: _past, ...rest } = notice
+      return rest
+    })
     .optional()
     .catch(undefined)

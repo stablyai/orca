@@ -177,6 +177,17 @@ describe('a skipped list in the sidecar', () => {
     })
   })
 
+  it('drops the count past a list it cannot read, which would understate it', () => {
+    expect(
+      roundTrip({
+        kind: 'moved',
+        migrationId: 'm1',
+        skipped: [{ id: 'app', reason: 'later' }],
+        skippedMore: 3
+      })
+    ).toEqual({ kind: 'moved', migrationId: 'm1' })
+  })
+
   it('drops only a list it cannot read, keeping the notice', () => {
     expect(
       roundTrip({ kind: 'moved', migrationId: 'm1', skipped: [{ id: 'app', reason: 'later' }] })
