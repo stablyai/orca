@@ -11,6 +11,7 @@ import { parseAgentHookJson } from './request-body'
 import { readFirstString } from './interactive-tool'
 import { readString } from './tool-input-preview'
 import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from './providers/antigravity/antigravity-event-rules'
+import { hookAgentType } from './providers/custom/custom-agent-id'
 
 // Known process-exit reasons end the agent's presence; /clear, /resume and unknown reasons do not.
 // 'other' is a signal's end (a host power-off's SIGTERM, #9827) and `claude -p` finishing alike.
@@ -56,6 +57,7 @@ export function buildProcessExitSessionEndEvent(args: {
   hookPayload: Record<string, unknown>
   paneKey: string
   source: AgentHookSource
+  agentType: string
   launchToken?: string
   tabId?: string
   worktreeId?: string
@@ -65,7 +67,7 @@ export function buildProcessExitSessionEndEvent(args: {
 }): AgentHookEventPayload | null {
   const payload =
     args.previousPayload ??
-    normalizeAgentStatusPayload({ state: 'done', prompt: '', agentType: args.source })
+    normalizeAgentStatusPayload({ state: 'done', prompt: '', agentType: args.agentType })
   if (!payload) {
     return null
   }
@@ -178,6 +180,8 @@ export type ParsedHookEnvelope = {
   record: Record<string, unknown>
   paneKey: string
   hookPayloadRecord: Record<string, unknown>
+  /** The agentType this source's rows carry, which admission compares against. */
+  agentType: string
   eventName: unknown
   tabId?: string
   worktreeId?: string
@@ -275,6 +279,7 @@ export function parseHookEnvelope(
     paneKey,
     eventName,
     hookPayloadRecord: hookPayload as Record<string, unknown>,
+    agentType: hookAgentType(source, hookPayload as Record<string, unknown>),
     tabId,
     worktreeId: readEnvelopeString(record, 'worktreeId'),
     launchToken: readEnvelopeString(record, 'launchToken')
