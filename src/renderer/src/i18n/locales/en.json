@@ -2248,7 +2248,18 @@
         "undoConfirmLead": "MEMORY.md goes back as it was.",
         "undoTip": "Puts MEMORY.md back as it was before this tidy-up. Copies in topic files and the archive stay.",
         "undoAction": "Undo",
-        "showAll": "Show all ({{count}})"
+        "showAll": "Show all ({{count}})",
+        "everyDayAfterLine": "Every day after {{time}}",
+        "everySevenDaysAfterLine": "Every 7 days after {{time}}",
+        "everyDay": "Every day",
+        "everySevenDays": "Every 7 days",
+        "subtitle": "Tidies memory when there are new chats.",
+        "schedule": "Schedule",
+        "usesComputerClock": "Uses the computer’s clock.",
+        "repeat": "Repeat",
+        "after": "after",
+        "runAfter": "Run after",
+        "neverAnyTime": "Not yet. The first runs after new chats."
       },
       "notifyCouldNotFinishOnHostDescription": "An automation run or worker fails. Only phones paired to {{host}} hear of it.",
       "group": {
@@ -32773,7 +32784,9 @@
       "dueNow": "Due now",
       "runsEvery": "Runs {{every}}",
       "tidySettings": "Tidy memory settings",
-      "needsSignIn": "Needs sign-in"
+      "needsSignIn": "Needs sign-in",
+      "tidyEveryDayAfter": "Every day after {{time}}",
+      "tidyEveryWeekAfter": "Every 7 days after {{time}}"
     },
     "toolApp": {
       "address": "Address",
@@ -33054,7 +33067,9 @@
       },
       "tidyUpShort": {
         "night": "Nightly",
-        "week": "Weekly"
+        "week": "Weekly",
+        "day": "Every day",
+        "sevenDays": "Every 7 days"
       },
       "youAndOthers_one": "You and {{count}} other",
       "youAndOthers_other": "You and {{count}} others",

@@ -6,8 +6,10 @@ import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { BOT_MEMORY_INDEX_LINE_CAP } from '../../shared/bot-memory-lines'
 import {
-  TIDY_UP_HOURS,
+  TIDY_UP_DEFAULT_AT,
+  TIDY_UP_WINDOW_MS,
   botTidyUp,
+  parseTidyUpTime,
   type TidyNowRefusal,
   type BotTidyUpSummary,
   type TidyUpEvery,
@@ -97,67 +99,58 @@ export function tidyUpState(state: { tidyUp?: BotTidyUpState }): BotTidyUpState 
   return state.tidyUp ?? EMPTY
 }
 
-function startOfLocalHourAfter(at: number, hour: number): number {
-  const day = new Date(at)
-  day.setHours(hour, 0, 0, 0)
-  return day.getTime()
-}
-
-/** The last night's start at or before `now`: today's 3 AM, or yesterday's before it. */
-export function tidyUpSlot(now: number): number {
+/** The latest scheduled start at or before `now` on the host's local clock. */
+export function tidyUpSlot(now: number, at: string = TIDY_UP_DEFAULT_AT): number {
+  const { hour, minute } = parseTidyUpTime(at)
   const day = new Date(now)
-  day.setHours(TIDY_UP_HOURS.from, 0, 0, 0)
+  day.setHours(hour, minute, 0, 0)
   if (day.getTime() > now) {
     day.setDate(day.getDate() - 1)
-    day.setHours(TIDY_UP_HOURS.from, 0, 0, 0)
+    day.setHours(hour, minute, 0, 0)
   }
   return day.getTime()
 }
 
-/** Due from the night's start until the next one, unless this night already ran or found nothing
- *  new; once a week, also unless one applied in the six nights before. A host asleep through the
- *  night's hours catches up on its first awake tick, for a night Tidy-up was on for; a run its
+/** Due from the scheduled start until the next one, unless this cycle already ran or found nothing
+ *  new; every 7 days, also unless one applied in the six days before. A host asleep through the
+ *  start window catches up on its first awake tick, for a cycle Tidy-up was on for; a run its
  *  sleep cut short is tried again. */
 export function tidyUpDue(
   state: BotTidyUpState,
   now: number,
   every: TidyUpEvery = 'night',
-  /** When Tidy-up was last turned on (the setting's `since`, else when the bot was made). */
   onSince = 0,
-  /** Past the night's start, when this bot's run begins (`tidyUpStartOffset`). */
-  offsetMs = 0
+  offsetMs = 0,
+  at: string = TIDY_UP_DEFAULT_AT
 ): boolean {
-  const from = tidyUpSlot(now)
-  const tonight = now < startOfLocalHourAfter(from, TIDY_UP_HOURS.until)
-  if (
-    (tonight && now < from + offsetMs) ||
+  const from = tidyUpSlot(now, at)
+  const inWindow = now < from + TIDY_UP_WINDOW_MS
+  const blocked =
+    (inWindow && now < from + offsetMs) ||
     slotTaken(state.runs, from, now) ||
     (state.checkedAt ?? 0) >= from ||
-    (!tonight && onSince > from)
-  ) {
-    return false
-  }
-  return every === 'night' || (state.through ?? 0) < from - 6 * DAY_MS
+    (!inWindow && onSince > from)
+  return !blocked && (every === 'night' || (state.through ?? 0) < from - 6 * DAY_MS)
 }
 
-/** The bot's fixed start within the night, from its id: the same every night and on every host. */
+/** The bot's fixed start within the window, from its id: the same every cycle and on every host. */
 export function tidyUpStartOffset(botId: string): number {
   return createHash('sha256').update(botId).digest().readUInt32BE(0) % TIDY_UP_START_SPREAD_MS
 }
 
-/** The bot's scheduled tidy-up is due: on, and owed a night it was on for. */
+/** The bot's scheduled tidy-up is due: on, and owed a cycle it was on for. */
 export function tidyUpOwed(
   bot: Pick<Bot, 'id' | 'tidyUp' | 'createdAt'>,
   state: BotTidyUpState,
   now: number
 ): boolean {
   const setting = botTidyUp(bot)
-  // Offered during tonight's window: its first run is the next night's, even while this one is open.
-  if ((state.offeredAt ?? 0) > tidyUpSlot(now)) {
-    return false
-  }
   const onSince = Math.max(setting.since ?? bot.createdAt, state.offeredAt ?? 0)
-  return setting.on && tidyUpDue(state, now, setting.every, onSince, tidyUpStartOffset(bot.id))
+  return (
+    setting.on &&
+    (state.offeredAt ?? 0) <= tidyUpSlot(now, setting.at) &&
+    tidyUpDue(state, now, setting.every, onSince, tidyUpStartOffset(bot.id), setting.at)
+  )
 }
 
 /** Until every agent could tidy, only Look around's agents could; a bot on another agent that never

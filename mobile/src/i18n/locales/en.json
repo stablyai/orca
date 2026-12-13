@@ -6356,8 +6356,6 @@
       "copyPath": "Copy path",
       "pathCopied": "Path copied",
       "copyFailed": "Couldn’t copy",
-      "tidyNightLine": "Each night after 3 AM",
-      "tidyWeekLine": "Once a week, after 3 AM",
       "withAccess": "{{service}} {{people}} with access",
       "requests_one": "{{count}} request",
       "requests_other": "{{count}} requests",
@@ -6377,7 +6375,9 @@
       "memoryFiles_other": "{{count}} files",
       "none": "None",
       "readFailed": "Couldn’t load",
-      "usingChatDefault": "Using your chat default."
+      "usingChatDefault": "Using your chat default.",
+      "tidyEveryDayLine": "Every day after {{time}}",
+      "tidyEveryWeekLine": "Every 7 days after {{time}}"
     },
     "saveFailed": "Couldn’t save",
     "sheet": {
@@ -7033,12 +7033,8 @@
       "nowFailed": "Could not start a tidy-up. Try again.",
       "undoSuperseded": "Memory changed since this tidy-up, so it was left as it is.",
       "undoFailed": "Could not undo the tidy-up.",
-      "everyNight": "Each night",
-      "everyWeek": "Once a week",
       "title": "Memory upkeep",
-      "on": "Tidy memory overnight",
       "turnedOff": "Turned off after 10 tidy-ups in a row failed.",
-      "every": "How often",
       "lastTidied": "Last tidied",
       "never": "Not yet",
       "tidying": "Tidying…",
@@ -7060,8 +7056,16 @@
       "summaryTitle": "Last tidy-up",
       "undoStale": "A newer tidy-up ran since. Review it before undoing.",
       "backToTidyUp": "Back to Memory upkeep",
-      "footerShort": "Changes memory files only. Uses your agent plan.",
-      "undoNoteShort": "Puts MEMORY.md back as it was before this tidy-up."
+      "undoNoteShort": "Puts MEMORY.md back as it was before this tidy-up.",
+      "everyDay": "Every day",
+      "everySevenDays": "Every 7 days",
+      "everyDayAfter": "Every day after {{time}}",
+      "everySevenDaysAfter": "Every 7 days after {{time}}",
+      "usesComputerClock": "Uses the computer’s clock.",
+      "onLabel": "Tidy memory",
+      "schedule": "Schedule",
+      "repeat": "Repeat",
+      "runAfter": "Run after"
     },
     "search": {
       "pausedMatches_one": "{{count}} paused match",
