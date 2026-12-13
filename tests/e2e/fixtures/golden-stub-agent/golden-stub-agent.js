@@ -12,21 +12,22 @@ if (process.argv[2] === 'app-server') {
 const ESC = '\x1b'
 const keyboardProtocolMode = process.argv.includes('--keyboard-protocol')
 const keyboardProtocolAgent = process.argv.includes('--grok') ? 'Grok' : 'Codex'
+// The runtime pastes a launch prompt only to a composer it has seen come up, which it reads from
+// bracketed paste and the agent's own glyph. Both are drawn here as Codex draws them.
+const launchComposer = process.argv.includes('--launch-composer')
 // Match CSI/SS3 tails after ESC; handle Shift+Enter first.
 const INCOMPLETE_ESCAPE_TAIL_RE = /^(?:\[[0-9;?]*|O)?$/
 const ESCAPE_TAIL_RE = /^(?:\[[0-9;?]*[ -/]*[@-~]|O[@-~])/
 
 let composer = ''
-let lastSubmission =
-  process.argv.includes('--echo-launch-prompt') && process.argv.at(-1) !== '--echo-launch-prompt'
-    ? process.argv.at(-1)
-    : ''
+let lastSubmission = ''
 let pendingInput = ''
 let exiting = false
 
 function render() {
   const lines = composer.split('\n')
-  const renderedComposer = lines.map((line, index) => `${index === 0 ? '> ' : '  '}${line}`)
+  const prompt = launchComposer ? '›' : '>'
+  const renderedComposer = lines.map((line, index) => `${index === 0 ? `${prompt} ` : '  '}${line}`)
   process.stdout.write(
     `${keyboardProtocolMode ? `\x1b]0;\u280b ${keyboardProtocolAgent} is thinking\x07\x1b[>1u` : '\x1b]0;Golden Stub Agent\x07'}${[
       '\x1b[H\x1b[2JGolden Stub Agent',
@@ -49,12 +50,20 @@ function exitCleanly() {
     process.stdin.setRawMode(false)
   }
   const idleTitle = keyboardProtocolMode ? `\x1b]0;${keyboardProtocolAgent}\x07` : ''
-  process.stdout.write(`${idleTitle}\x1b[?1049l[${EXIT_MARKER}]\r\n`, () => process.exit(0))
+  process.stdout.write(
+    `${idleTitle}${launchComposer ? '\x1b[?2004l' : ''}\x1b[?1049l[${EXIT_MARKER}]\r\n`,
+    () => process.exit(0)
+  )
 }
 
 function submit() {
   if (composer.trim() === 'exit') {
     exitCleanly()
+    return
+  }
+  // Codex is sent a second Enter when a pasted prompt has not started a turn after 1.2 s. An empty
+  // composer has nothing to submit, so that Enter leaves the last submission on screen.
+  if (composer === '') {
     return
   }
   lastSubmission = composer
@@ -132,5 +141,5 @@ if (process.stdout.isTTY) {
   })
 }
 
-process.stdout.write('\x1b[?1049h')
+process.stdout.write(`\x1b[?1049h${launchComposer ? '\x1b[?2004h' : ''}`)
 render()

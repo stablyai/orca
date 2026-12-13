@@ -42,7 +42,8 @@ test('a plugin integration creates a stable code target and hands it to an expli
   registerPostElectronShutdownCleanup(() => rm(root, { recursive: true, force: true }))
   const pluginRoot = join(root, 'acme-tasks')
   await writeIntegrationHandoffFixture(pluginRoot)
-  await configureGoldenStubAgent(page, { agent: 'codex', agentArgs: '--echo-launch-prompt' })
+  // The plugin's launch prompt is pasted once the agent's composer is up, as it is for a real agent.
+  await configureGoldenStubAgent(page, { agent: 'codex', agentArgs: '--launch-composer' })
   await enableDevPlugins(page, [pluginRoot])
 
   await page.evaluate(async () => {
