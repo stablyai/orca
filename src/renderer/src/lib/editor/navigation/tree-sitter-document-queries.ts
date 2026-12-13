@@ -256,12 +256,12 @@ function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
     }
     return 'variable'
   }
-  if (
-    parentType === 'function_definition' &&
-    declNode.parent?.type === 'block' &&
-    declNode.parent.parent?.type === 'class_definition'
-  ) {
-    return 'method'
+  if (parentType === 'function_definition') {
+    const memberContainer =
+      declNode.parent?.type === 'decorated_definition' ? declNode.parent.parent : declNode.parent
+    if (memberContainer?.type === 'block' && memberContainer.parent?.type === 'class_definition') {
+      return 'method'
+    }
   }
   if (/interface|trait/.test(parentType)) {
     return 'interface'
