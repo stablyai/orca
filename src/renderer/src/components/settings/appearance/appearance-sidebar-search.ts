@@ -119,6 +119,33 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getHideGitDetailsEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate(
+    'auto.components.settings.appearance.search.hideGitDetails.title',
+    'Hide Git details'
+  ),
+  description: translate(
+    'auto.components.settings.appearance.search.hideGitDetails.description',
+    'Hide branch names and pull request details on sidebar workspace cards.'
+  ),
+  keywords: [
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.hideGitDetails.git',
+      'git'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.hideGitDetails.branch',
+      'branch'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.hideGitDetails.pr',
+      'pull request'
+    ),
+    ...translateSearchKeyword('auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'),
+    ...translateSearchKeyword('auto.components.settings.appearance.search.648eeada79', 'hide')
+  ]
+}))
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show tasks button'),
@@ -184,5 +211,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ]
   },
   getLeftSidebarAppearanceEntry(),
-  getShowPinnedWorktreesInGroupsEntry()
+  getShowPinnedWorktreesInGroupsEntry(),
+  getHideGitDetailsEntry()
 ])

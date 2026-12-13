@@ -87,10 +87,15 @@ export function HostWorkspaceList({
   const offline = isConnectionOutage(controller.connectionVerdict)
   const renameDrafts = useHostMutationDrafts()
   const repoLookById = useRepoLookById(repoById)
-  const { worktreeCardProperties, compactWorktreeCards, newCardStyle } = state.view
+  const { worktreeCardProperties, compactWorktreeCards, newCardStyle, hideGitDetails } = state.view
   const cardDetails = useMemo(
-    () => getWorktreeCardDetails(worktreeCardProperties, { compactWorktreeCards, newCardStyle }),
-    [worktreeCardProperties, compactWorktreeCards, newCardStyle]
+    () =>
+      getWorktreeCardDetails(worktreeCardProperties, {
+        compactWorktreeCards,
+        newCardStyle,
+        hideGitDetails
+      }),
+    [worktreeCardProperties, compactWorktreeCards, newCardStyle, hideGitDetails]
   )
   const sectionCounts = useMemo(
     () => new Map(rawSections.map((section) => [section.key, section.data.length])),

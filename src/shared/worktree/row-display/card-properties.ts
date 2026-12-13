@@ -152,20 +152,21 @@ export type WorktreeCardDetails = {
 /** Reads the desktop's raw settings, so no caller resolves the layout on its own. */
 export function getWorktreeCardDetails(
   cardProps: readonly WorktreeCardProperty[],
-  settings: { compactWorktreeCards: boolean; newCardStyle: boolean }
+  settings: { compactWorktreeCards: boolean; newCardStyle: boolean; hideGitDetails?: boolean }
 ): WorktreeCardDetails {
   const compactCards = !settings.newCardStyle && settings.compactWorktreeCards
   const metaRow = !compactCards
+  const hideGit = settings.hideGitDetails === true
   const shows = (property: WorktreeCardProperty) => cardProps.includes(property)
   return {
     compactCards,
     repoInTitle: settings.newCardStyle || compactCards,
     metaRow,
-    identity: metaRow && (!settings.newCardStyle || shows('branch')),
+    identity: metaRow && !hideGit && (!settings.newCardStyle || shows('branch')),
     issue: shows('issue'),
     linearIssue: shows('linear-issue'),
     jiraIssue: shows('jira-issue'),
-    pr: shows('pr'),
+    pr: !hideGit && shows('pr'),
     automation: shows('automation'),
     cli: shows('cli'),
     comment: shows('comment'),

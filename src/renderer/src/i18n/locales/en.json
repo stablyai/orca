@@ -12770,6 +12770,13 @@
                 "github": "github",
                 "aic": "ai credits"
               }
+            },
+            "hideGitDetails": {
+              "title": "Hide Git details",
+              "description": "Hide branch names and pull request details on sidebar workspace cards.",
+              "git": "git",
+              "branch": "branch",
+              "pr": "pull request"
             }
           }
         },
@@ -28342,6 +28349,9 @@
       "newHint": "Create a new local branch",
       "newName": "New branch name",
       "automaticName": "Automatic name"
+    },
+    "card": {
+      "noTerminals": "No terminals"
     },
     "links": {
       "foreignReview": "This review belongs to another repository. Add reviews from this workspace’s repository.",
