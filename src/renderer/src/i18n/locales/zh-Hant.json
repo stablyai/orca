@@ -10312,19 +10312,13 @@
           "0c64dc2a64": "Gemini CLI（舊版）",
           "3d245ef7d9": "Codex 報告此登入已過時",
           "589eba1eee": "需要重新驗證",
-          "e74831fb6b": "目前",
           "b4c9450319": "{{value0}} 沒有受管理的 Codex 帳戶。Orca 將使用該環境的系統預設 Codex 登入，直到你在此處新增一個。",
           "93c47b333a": "需要登入",
           "f2a265f8c7": "系統預設",
-          "c0a52abfc5": "正在顯示 {{value0}} 的帳戶。新帳戶會新增到此處。",
-          "94d351af4a": "帳戶",
-          "d0d53b7eb0": "管理 Orca 使用哪個 Codex 帳戶進行即時速率限制擷取。",
-          "340d6f7a85": "每個帳戶在 Orca 中都保留自己的本機登入上下文。帳戶身分驗證資訊保留在此裝置上。",
-          "cedfab35ab": "可選。Orca 可使用系統預設 Codex 登入；僅當你需要在 Orca 中快速切換帳戶時才新增帳戶。",
+          "94d351af4a": "AI 帳戶",
           "ef91cfa06b": "Codex",
           "3fe7862418": "{{value0}} 沒有受管理的 Claude 帳戶。Orca 將使用該環境的系統預設 Claude 登入，直到你在此處新增一個。",
           "fcc4093fc1": "使用你目前在 {{value0}} 的 Codex 登入資訊。",
-          "72b36ea174": "可選。Orca 可使用系統預設 Claude 登入；僅當你需要快速切換且不想搬移聊天工作階段時才新增帳戶。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude 帳戶更新失敗。",
           "f921d32606": "Claude 帳戶已更新。",
@@ -10377,7 +10371,6 @@
           "loadAccountsFailed": "無法載入供應商帳戶。",
           "accountScopePrefix": "帳戶範圍",
           "accountScopeRemoteServerUnnamed": "遠端伺服器",
-          "remoteScopeAuthContext": "每個帳戶在 {{value0}} 上保留自己的登入上下文。",
           "remoteEmptyClaudeAccounts": "{{value0}} 上沒有受管理的 Claude 帳戶。它使用其系統預設的 Claude 登入；請在該伺服器上新增帳戶。",
           "remoteEmptyCodexAccounts": "{{value0}} 上沒有受管理的 Codex 帳戶。它使用其系統預設的 Codex 登入；請在該伺服器上新增帳戶。",
           "codexSystemDefaultCustomProvider": "自訂供應商 — 不追蹤用量。",
@@ -10428,8 +10421,8 @@
           "bd16d363ed": "Codex 帳戶",
           "4d274a02f0": "OpenCode Go 工作階段 Cookie",
           "4d41177f74": "MiniMax 工作階段 Cookie",
-          "7e9977b560": "新增帳戶",
-          "109431f707": "OpenCode Go 工作區 ID"
+          "109431f707": "OpenCode Go 工作區 ID",
+          "340d6f7a85": "每個帳戶在 Orca 中都保留自己的本機登入上下文。帳戶身分驗證資訊保留在此裝置上。"
         },
         "AdvancedPane": {
           "40b29e0bf3": "重新啟動",
@@ -27004,7 +26997,8 @@
       },
       "baseHeadTitleRequired": "必須提供基底分支、來源分支和標題。",
       "authRequiredGitea": "Gitea 尚未通過身分驗證。下一步：在此環境中，於「設定 > 整合」設定 ORCA_GITEA_TOKEN 和你的 Gitea 伺服器 URL（或 ORCA_GITEA_API_BASE_URL）。",
-      "signInHintGitea": "在「設定 > 整合」中設定 ORCA_GITEA_TOKEN 和你的 Gitea 伺服器 URL"
+      "signInHintGitea": "在「設定 > 整合」中設定 ORCA_GITEA_TOKEN 和你的 Gitea 伺服器 URL",
+      "baseAndTitleRequired": "必須提供基底分支和標題。"
     },
     "model": {
       "auto": "自動",
@@ -27838,7 +27832,6 @@
     "claude": {
       "added": "已新增帳戶。選擇它即可將其用於你下次啟動的 Claude。",
       "nextLaunch": "{{value0}} → {{value1}}。你下次啟動的 Claude 終端機將使用它。正在執行的 Claude 終端機會保留其帳戶。",
-      "profileSwitching": "下次在任何分頁中啟動 Claude 時，就會套用這次切換。",
       "systemDefault": "系統預設",
       "unnamedAccount": "Claude 帳戶",
       "systemDefaultNamed": "系統預設：{{value0}}",
@@ -27959,7 +27952,6 @@
       }
     },
     "remoteCodexAddFailed": "無法在 {{value0}} 上新增 Codex 帳戶。",
-    "remoteScopeAccountsAddHere": "目前顯示由 {{value0}} 管理的帳戶。新帳戶會在該處登入；請在此裝置的瀏覽器中完成登入。",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "目前還無法從這裡將此主機的 WSL 帳戶切回系統預設。",
       "claudeWslLanesNotReset": "目前還無法從這裡將 WSL 的 Claude 帳戶切回系統預設。",
@@ -27973,13 +27965,10 @@
     },
     "lastSignedInTooltip": "上次登入：{{value0}}",
     "search": {
-      "placeholder": "搜尋帳戶…",
-      "ariaLabel": "搜尋帳戶",
       "noMatches": "沒有符合「{{value0}}」的帳戶",
-      "resultsStatus": "{{value1}} 個帳戶中的 {{value0}} 個",
-      "matchCount": "{{value0}} / {{value1}}",
       "clear": "清除搜尋",
-      "clearButton": "清除"
+      "clearButton": "清除",
+      "resultsStatus": "{{value1}} 個帳戶中的 {{value0}} 個"
     },
     "order": {
       "handle": "調整 {{account}} 的順序",
@@ -28017,7 +28006,8 @@
       "unsupportedSignIn": "僅 Google 登入會顯示用量",
       "oldAgy": "請更新 agy 以讀取此帳號的用量",
       "notReadInactive": "此帳號處於使用中狀態時更新"
-    }
+    },
+    "remoteScopeAccountsAddHere": "目前顯示由 {{value0}} 管理的帳戶。新帳戶會在該處登入；請在此裝置的瀏覽器中完成登入。"
   },
   "fileSearch": {
     "failed": "搜尋失敗。再試一次。",
@@ -34989,6 +34979,34 @@
     "antigravityIdentifyUnreachable": "無法連線至 Google 以識別 Antigravity 帳戶；未儲存任何內容。",
     "antigravityKeychainUnanswered": "鑰匙圈沒有回應。請解鎖後再試一次。",
     "antigravityKeychainDenied": "Orca 被拒絕存取鑰匙圈中 agy 的登入資訊。系統詢問時請允許存取，以顯示或切換帳戶。",
-    "antigravityMultipleSignInRequests": "Antigravity 發出了多個 Google 登入要求。"
+    "antigravityMultipleSignInRequests": "Antigravity 發出了多個 Google 登入要求。",
+    "orcaAccountOrgPolicyInvalid": "此裝置的組織原則無效（{{error}}）。請聯絡你的 IT 管理員。",
+    "orcaAccountOrgNotApproved": "此裝置由你的組織管理。請使用屬於已核准組織的帳戶登入。",
+    "gitAmInProgress": "請先完成或中止進行中的 git am，再提交。",
+    "noMergeInProgress": "沒有進行中的合併。",
+    "rebaseStateChanged": "檢查期間重定基底狀態已變更。",
+    "googleSignInNetwork": "Orca 無法從這部電腦連線至 Google。請檢查你的 VPN、代理或 HTTPS 檢查設定，然後再試一次。",
+    "googleSignInInvalidClient": "Google 拒絕了此應用程式的用戶端密鑰。請重新下載用戶端檔案，並匯入 Orca。",
+    "googleSignInInvalidGrant": "Google 表示這次登入已使用過或已過期。請在 Orca 中重新開始。",
+    "googleSignInRefused": "Google 未完成登入。請在 Orca 中重新開始。",
+    "googleSignInNoAccount": "Google 未告知登入的是哪個帳戶。請再試一次。",
+    "googleSignInNoRefreshToken": "Google 未傳回可長期使用的登入資訊。請再試一次。",
+    "googleSignInSaveFailed": "Orca 無法在這部電腦上儲存 Google 帳戶。請再試一次。",
+    "googleSignInExpired": "Google 登入已過期。請在 Orca 中重新開始。",
+    "googleSignInCancelled": "Google 登入已取消。",
+    "googleSignInPortUnavailable": "Orca 無法開啟本機連接埠供 Google 返回。",
+    "googleSignInFailed": "Google 登入失敗。請在 Orca 中重新開始。",
+    "googleSignInNotStarted": "Google 登入未能開始。",
+    "desktopClientSteps": "在 Google Cloud Console 中開啟「憑證」（{{page}}），選擇「建立憑證」›「OAuth 用戶端 ID」›「電腦版應用程式」，然後在「已建立 OAuth 用戶端」對話方塊中按一下「下載 JSON」。",
+    "googleClientFileTooLarge": "這個檔案太大，不可能是 Google 用戶端檔案。{{steps}}",
+    "googleClientFileNotJson": "這不是 Google 用戶端檔案（不是 JSON）。{{steps}}",
+    "googleClientFileNotClient": "這不是 Google 用戶端檔案。{{steps}}",
+    "googleClientFileServiceAccount": "這是服務帳戶金鑰，無法讓使用者登入。請改選電腦版應用程式用戶端。{{steps}}",
+    "googleClientFileSavedSignIn": "這是已儲存的 Google 登入資訊，不是用戶端檔案。請勿分享；Orca 會自行為你登入。{{steps}}",
+    "googleClientFileWebClient": "這是網頁應用程式用戶端。請選擇電腦版應用程式用戶端。{{steps}}",
+    "googleClientFileNotOAuth": "這不是 Google OAuth 用戶端檔案。{{steps}}",
+    "googleClientFileNoSecret": "這個電腦版應用程式用戶端檔案沒有用戶端密鑰。Google 只會在你建立用戶端後立即下載的檔案中附上密鑰。{{steps}}",
+    "googleClientFileDamaged": "這個電腦版應用程式用戶端檔案已損壞。{{steps}}",
+    "googleReadinessUnreachable": "無法連線至 Google。"
   }
 }

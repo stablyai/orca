@@ -450,7 +450,7 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     vi.mocked(prepareHostAntigravityRunner).mockResolvedValue({
       homePath: root,
-      env: {},
+      env: { SSH_CONNECTION: '192.0.2.10 54000 192.0.2.20 22' },
       platform: 'linux',
       run: vi.fn(),
       verifyVersion: vi.fn(async () => ({ supported: true as const, version: '1.5.26' }))

@@ -149,6 +149,13 @@ function createFailureCopy(
           'base branch, head branch, and title are required.'
         )
       )
+    case 'base_and_title_required':
+      return detail(
+        t(
+          'sourceControl.createReviewFailure.baseAndTitleRequired',
+          'base branch and title are required.'
+        )
+      )
     case 'rejected':
       return detail(
         t(
