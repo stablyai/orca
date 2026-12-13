@@ -736,12 +736,6 @@
           "detectedServers_one": "{{detected}} detected · {{count}} server",
           "detectedServers_other": "{{detected}} detected · {{count}} servers"
         },
-        "OrchestrationPane": {
-          "coordinatorApprovalsKeywordApprove": "approve",
-          "coordinatorApprovalsKeywordPermission": "permission",
-          "workerAutoReleaseKeywordClose": "close",
-          "workerAutoReleaseKeywordRelease": "release"
-        },
         "OrchestrationSkillAgentCoverage": {
           "fullCoverage_one": "All 1 detected agent has the skill.",
           "fullCoverage_other": "All {{value0}} detected agents have the skill."
@@ -848,72 +842,9 @@
           "7707c15abb": "Agent status hooks",
           "a68a642835": "Shows working, waiting, and done states in Orca. Turn off to remove Orca-managed hooks and stop reinstalling them."
         },
-        "agents": {
-          "search": {
-            "042c551bc5": "config",
-            "0d1c334987": "lid",
-            "0d752916f8": "hooks",
-            "13b20636a6": "waiting",
-            "167daeb5e9": "command",
-            "2afd3b5858": "enable",
-            "2e188c771c": "hide",
-            "32836788b0": "generated title",
-            "34337ed5c7": "isolate",
-            "48f84d10f1": "running",
-            "52115d0d7c": "auto",
-            "5784ae8c43": "rename",
-            "5963143e00": "settings",
-            "5ded38b843": "codex",
-            "60393e1b17": "disable",
-            "66b6b82eb4": "awake",
-            "6956646a1e": "title",
-            "6984d4291a": "status",
-            "7e15b89f6e": "server",
-            "845ad9128a": "power",
-            "848dcae8d3": "generated",
-            "8599603496": "done",
-            "87fffe6c20": "show",
-            "8a17fd6026": "stable",
-            "966890236d": "name",
-            "9a84e65118": "agents overview",
-            "9f3becc4e8": "shared",
-            "a6d594c17d": "install",
-            "a79d266f71": "session",
-            "afbf35be68": "stable session",
-            "affbf130f6": "working",
-            "agent-trust-folder": "folder",
-            "agent-trust-trust": "trust",
-            "agent-trust-worktree": "worktree",
-            "be59907510": "override",
-            "be7ea3553b": "tab",
-            "c1317fe641": "restore",
-            "c64059f50d": "prompt",
-            "dbc8aca6b0": "sleep",
-            "e2b7c0dcd7": "github",
-            "ea71995548": "remove",
-            "f2932bf22b": "detected",
-            "f412abbba5": "claude",
-            "ff457e1e7b": "daemon",
-            "ff8de8a2ad": "display"
-          }
-        },
-        "claudeSubagentNavigation": {
-          "search": {
-            "mod": "mod",
-            "navigation": "navigation",
-            "plugin": "plugin",
-            "shortcut": "shortcut",
-            "subagent": "subagent"
-          }
-        },
         "computerUseSummary": {
           "permissionsRequired_one": "{{value0}} permission required before agents can operate app windows.",
           "permissionsRequired_other": "{{value0}} permissions required before agents can operate app windows."
-        },
-        "repository": {
-          "search": {
-            "keepForkUpToDate": "Keep Fork Up to Date"
-          }
         },
         "restartServer": {
           "terminalsRunning_one": "{{count}} terminal is still running on this host. Close it, then restart Orca’s server.",
@@ -2037,6 +1968,10 @@
         "change": "Signing secret: {{sender}} · Change…"
       }
     },
+    "whoCanAsk": {
+      "removeAllPrompt_one": "Remove all {{count}}?",
+      "removeAllPrompt_other": "Remove all {{count}}?"
+    },
     "workspaces": {
       "moreAgents": "{{count}} more agents",
       "moreAgents_one": "{{count}} more agent",
@@ -2215,11 +2150,6 @@
     }
   },
   "components": {
-    "RepositoryBrowserProfileSection": {
-      "keywordCookies": "cookies",
-      "keywordProfile": "browser profile",
-      "keywordSignIn": "sign in"
-    },
     "native-chat": {
       "agentMessage": {
         "foldedCount_one": "{{count}} messages",
@@ -3442,13 +3372,6 @@
   },
   "settings": {
     "agents": {
-      "cliUpdateCheck": {
-        "keywordCheck": "check",
-        "keywordCli": "cli",
-        "keywordUpdate": "update",
-        "keywordUpdates": "updates",
-        "keywordVersion": "version"
-      },
       "defaultSurfaceKeptChat_one": "{{agents}} stays as a chat, as you set.",
       "defaultSurfaceKeptChat_other": "{{agents}} stay as chats, as you set.",
       "defaultSurfaceKeptTerminal_one": "{{agents}} stays in the terminal, as you set.",

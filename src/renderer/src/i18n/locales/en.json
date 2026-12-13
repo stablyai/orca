@@ -30551,7 +30551,12 @@
       "needsSlack": "Add {{name}} to Slack first to pick people from your workspace.",
       "outsiders": "Everyone else in {{workspace}} gets a private note to ask you.",
       "removePerson": "Remove {{name}}",
+      "onlyMe": "Only me",
+      "removeAll": "Remove all",
+      "removeAllPrompt_one": "Remove all {{count}}?",
+      "removeAllPrompt_other": "Remove all {{count}}?",
       "showMore": "Show {{count}} more",
+      "showLess": "Show less",
       "selectedHeading": "Selected",
       "canAsk": "Can ask",
       "selected": "{{count}} selected",
@@ -30572,7 +30577,8 @@
       "fullWorkspace": "Nobody was added: {{names}} would go past the {{count}} people this workspace can have.",
       "hostAccount": "{{host}}’s account",
       "caption": "Who can ask",
-      "addPeople": "Add people"
+      "addPeople": "Add people",
+      "removeAllPrompt": "Remove all {{count}}?"
     },
     "deepLink": {
       "missing": "That conversation isn't open on this computer.",
