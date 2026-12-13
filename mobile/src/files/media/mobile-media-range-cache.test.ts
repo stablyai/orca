@@ -178,6 +178,42 @@ describe('mobile-media-source-buffer invariants', () => {
         sampleDurations: negDurs
       })
     ).toBe(2)
+    // B-frame reorder gap across seg 1 -> seg 2: seg 1 ends at PTS 0.52s while [0.36..0.48s] lives in seg 2.
+    const reorderedPts = [
+      0, 120, 40, 80, 240, 160, 200, 360, 280, 320, 480, 400, 440, 600, 520, 560
+    ]
+    const reorderedDts = Float64Array.from(reorderedPts, (_, i) => i * 40)
+    const reorderedCtts = Int32Array.from(reorderedPts, (pts, i) => pts - i * 40)
+    const reorderedSegs: Mp4Segment[] = [
+      [0, 6],
+      [6, 11],
+      [11, 16]
+    ].map(([videoStart, videoEnd], index) => ({
+      index,
+      keyframeSegmentIndex: 0,
+      startsWithKeyframe: index === 0,
+      startSec: videoStart! * 0.04,
+      endSec: videoEnd! * 0.04,
+      videoStart: videoStart!,
+      videoEnd: videoEnd!,
+      audioStart: 0,
+      audioEnd: 0
+    }))
+    const gappedSb = {
+      buffered: {
+        length: 2,
+        start: (i: number) => (i === 0 ? 0 : 0.48),
+        end: (i: number) => (i === 0 ? 0.36 : 0.52)
+      }
+    }
+    expect(
+      resolveSeekSegmentIndex(reorderedSegs, gappedSb, 0.05, 1, {
+        timescale: 1000,
+        sampleDts: reorderedDts,
+        sampleCtts: reorderedCtts,
+        sampleDurations: new Uint32Array(16).fill(40)
+      })
+    ).toBe(2)
   })
 
   it('rejects waitSourceBufferUpdate immediately when AbortSignal is already aborted', async () => {

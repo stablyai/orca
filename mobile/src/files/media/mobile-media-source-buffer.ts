@@ -34,6 +34,15 @@ export function resolveSeekSegmentIndex(
     if (next === -1) {
       return segments.length
     }
+    // B-frame reordering across a mid-GOP cut can leave a presentation gap inside lastAppendedSegIndex whose missing frames live in the next segment.
+    const nextAfter = next === lastAppendedSegIndex ? segments[next + 1] : undefined
+    if (
+      nextAfter &&
+      !nextAfter.startsWithKeyframe &&
+      segmentPtsBounds(nextAfter, video).start <= bufferedEnd + 0.05
+    ) {
+      return next + 1
+    }
     const seg = segments[next]!
     const contiguous =
       segmentPtsBounds(seg, video).start <= bufferedEnd + 0.05 &&
