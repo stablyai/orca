@@ -55,10 +55,12 @@ export function hasKnownProvenanceChange(
   const freshSlot = fresh.usageMetadata?.attemptedAccount
   const previousSource = previous?.usageMetadata?.credentialSource
   const freshSource = fresh.usageMetadata?.credentialSource
+  const previousIsCustomEndpoint = previousSource?.startsWith('custom-endpoint:') === true
+  const freshIsCustomEndpoint = freshSource?.startsWith('custom-endpoint:') === true
   const customEndpointChanged =
-    previousSource !== undefined &&
+    previous !== null &&
     freshSource !== undefined &&
-    (previousSource.startsWith('custom-endpoint:') || freshSource.startsWith('custom-endpoint:')) &&
+    (previousIsCustomEndpoint || freshIsCustomEndpoint) &&
     previousSource !== freshSource
   return (
     (previousProvenance !== undefined &&

@@ -7,6 +7,7 @@ import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycl
 import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy'
 import { setMainHttpClient } from '../../../network/http-client'
 import { RateLimitService } from '../../service/rate-limit-service'
+import { hasKnownProvenanceChange } from '../../service/service-result-policy'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 import {
   buildCustomEndpointQuotaUrl,
@@ -269,6 +270,20 @@ describe('custom endpoint URL and quota parsers', () => {
       }
     })
 
+    // Extreme remaining values must stay finite after two-decimal rounding, and small epoch ISO
+    // timestamps must not be double-parsed into milliseconds * 1000.
+    const edgeQuota = parseCustomEndpointKeyQuota(
+      {
+        object: 'api_key_quota',
+        key: { status: 'active', expired: false },
+        windows: { '5h': { limit: 10, used: 2, reset_at: '1970-01-02T00:00:00Z' } },
+        usd: { limit: 1e307, used: 0, remaining: 1e307 }
+      },
+      now
+    )
+    expect(edgeQuota?.session?.resetsAt).toBe(86_400_000)
+    expect(Number.isFinite(edgeQuota?.prepaidBalance?.entries[0]?.total)).toBe(true)
+
     expect(
       parseCustomEndpointKeyQuota({
         object: 'api_key_quota',
@@ -453,6 +468,87 @@ describe('fetchActiveClaudeRateLimits and RateLimitService with custom endpoints
       authPreparation: { configDir, envPatch: {}, provenance: 'system' }
     })
     expect(relay2Calls).toBe(2)
+
+    // 3. Forced retry getting a headerless 429 must not shorten an active longer server Retry-After hold.
+    writeJson(join(configDir, 'settings.json'), {
+      env: { ANTHROPIC_BASE_URL: 'https://limited-1.example', ANTHROPIC_AUTH_TOKEN: 'tok-1' }
+    })
+    let forcedRetryCalls = 0
+    setMainHttpClient({
+      fetch: async () => {
+        forcedRetryCalls += 1
+        return new Response('slow down', { status: 429 })
+      },
+      proxySession: () => null
+    })
+    await fetchActiveClaudeRateLimits({
+      includeResetGrants: false,
+      ignoreUnsupportedCustomEndpointHold: true,
+      authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+    })
+    expect(forcedRetryCalls).toBe(1)
+    vi.advanceTimersByTime(90_000)
+    await fetchActiveClaudeRateLimits({
+      includeResetGrants: false,
+      authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+    })
+    // Still within the original 120s Retry-After hold, so no automatic probe is sent at 90s.
+    expect(forcedRetryCalls).toBe(1)
+
+    // 4. 429 without Retry-After still records a default relay-local hold without blocking another relay.
+    writeJson(join(configDir, 'settings.json'), {
+      env: {
+        ANTHROPIC_BASE_URL: 'https://limited-no-header.example',
+        ANTHROPIC_AUTH_TOKEN: 'tok-3'
+      }
+    })
+    let relay3Calls = 0
+    setMainHttpClient({
+      fetch: async () => {
+        relay3Calls += 1
+        return new Response('slow down', { status: 429 })
+      },
+      proxySession: () => null
+    })
+    const third = await fetchActiveClaudeRateLimits({
+      includeResetGrants: false,
+      authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+    })
+    expect(third.usageMetadata?.failureKind).toBe('rate-limited')
+    expect(relay3Calls).toBe(1)
+
+    await fetchActiveClaudeRateLimits({
+      includeResetGrants: false,
+      authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+    })
+    expect(relay3Calls).toBe(1)
+
+    // Switching from an untagged live subscription reading to a custom relay counts as a provenance change,
+    // while an unidentified refresh error (no credentialSource) preserves the previous relay reading.
+    expect(
+      hasKnownProvenanceChange(
+        {
+          provider: 'claude',
+          session: { usedPercent: 80, windowMinutes: 300, resetsAt: null, resetDescription: null },
+          weekly: null,
+          updatedAt: Date.now(),
+          error: null,
+          status: 'ok',
+          usageMetadata: { source: 'live-session', authProvenance: 'system' }
+        },
+        third
+      )
+    ).toBe(true)
+    expect(
+      hasKnownProvenanceChange(third, {
+        provider: 'claude',
+        session: null,
+        weekly: null,
+        updatedAt: Date.now(),
+        error: 'Unknown error',
+        status: 'error'
+      })
+    ).toBe(false)
   })
 
   it('bypasses unsupported hold on manual Refresh and invalidates stale quota when relay credentials change', async () => {

@@ -22,6 +22,32 @@ const CLOUD_BACKEND_ENV = [
   'CLAUDE_CODE_USE_FOUNDRY'
 ] as const
 
+const RELEVANT_ENV = [...new Set([...BILLING_ENV, 'ANTHROPIC_CUSTOM_HEADERS'])]
+const RELEVANT_ENV_UPPER = new Set(RELEVANT_ENV.map((name) => name.toUpperCase()))
+
+function collectRelevantEnv(
+  target: Map<string, unknown>,
+  env: Record<string, unknown>,
+  isProcessEnv: boolean
+): void {
+  // Read only billing/endpoint/header keys directly instead of enumerating the full environment on every poll.
+  if (isProcessEnv || process.platform !== 'win32') {
+    for (const name of RELEVANT_ENV) {
+      const value = env[name]
+      if (value !== undefined) {
+        target.set(name, value)
+      }
+    }
+    return
+  }
+  for (const [key, value] of Object.entries(env)) {
+    const upper = key.toUpperCase()
+    if (RELEVANT_ENV_UPPER.has(upper) && value !== undefined) {
+      target.set(upper, value)
+    }
+  }
+}
+
 export type ClaudeCustomEndpointConfig = {
   baseUrl: string
   apiKey: string
@@ -51,11 +77,9 @@ export async function resolveClaudeBillingAuth(
 
   // Claude layers settings env over its launch env, managed settings last.
   const effective = new Map<string, unknown>()
-  for (const env of [process.env, shellEnv, user.env, managed.env]) {
-    for (const [key, value] of Object.entries(env)) {
-      // Windows env names ignore case.
-      effective.set(process.platform === 'win32' ? key.toUpperCase() : key, value)
-    }
+  collectRelevantEnv(effective, process.env, true)
+  for (const env of [shellEnv, user.env, managed.env]) {
+    collectRelevantEnv(effective, env, false)
   }
 
   const hasApiKeyHelper = [user, managed, globalConfig ?? {}].some((settings) =>

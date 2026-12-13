@@ -18,6 +18,7 @@ const KEY_QUOTA_PATH = '/v1/me/quota'
 const SEAT_QUOTA_TIMEOUT_MS = 5_000
 const TOTAL_REQUEST_BUDGET_MS = 10_000
 const UNSUPPORTED_HOLD_MS = 15 * 60 * 1000
+const DEFAULT_RATE_LIMIT_HOLD_MS = 60 * 1000
 const MAX_HOLD_ENTRIES = 64
 
 // Process-scoped HMAC key prevents offline dictionary guessing of relay URLs or keys from metadata.
@@ -63,6 +64,18 @@ function recordBoundedHold(
     }
   }
   cache.set(key, until)
+}
+
+function recordRateLimitHold(
+  credentialSource: string,
+  retryAfterMs: number | null,
+  now: number
+): void {
+  const nextUntil = now + (retryAfterMs ?? DEFAULT_RATE_LIMIT_HOLD_MS)
+  const existingUntil = rateLimitedEndpointHold.get(credentialSource) ?? 0
+  // Do not shorten an active server-requested Retry-After hold when a forced retry gets a headerless 429.
+  const until = retryAfterMs !== null ? nextUntil : Math.max(existingUntil, nextUntil)
+  recordBoundedHold(rateLimitedEndpointHold, credentialSource, until, now)
 }
 
 function makeTransientFailureResult(
@@ -145,15 +158,7 @@ export async function fetchClaudeCustomEndpointQuota(
       }
       // Stop immediately on 429 so we do not send another request with the same rate-limited key.
       if (transientFailure.failureKind === 'rate-limited') {
-        if (transientFailure.retryAfterMs) {
-          const failureNow = Date.now()
-          recordBoundedHold(
-            rateLimitedEndpointHold,
-            credentialSource,
-            failureNow + transientFailure.retryAfterMs,
-            failureNow
-          )
-        }
+        recordRateLimitHold(credentialSource, transientFailure.retryAfterMs, Date.now())
         return makeTransientFailureResult(credentialSource, transientFailure.failureKind)
       }
     }
@@ -201,14 +206,8 @@ export async function fetchClaudeCustomEndpointQuota(
   }
 
   if (transientFailure) {
-    if (transientFailure.failureKind === 'rate-limited' && transientFailure.retryAfterMs) {
-      const failureNow = Date.now()
-      recordBoundedHold(
-        rateLimitedEndpointHold,
-        credentialSource,
-        failureNow + transientFailure.retryAfterMs,
-        failureNow
-      )
+    if (transientFailure.failureKind === 'rate-limited') {
+      recordRateLimitHold(credentialSource, transientFailure.retryAfterMs, Date.now())
     }
     return makeTransientFailureResult(credentialSource, transientFailure.failureKind)
   }

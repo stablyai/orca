@@ -2,7 +2,7 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { mapClaudeUsageWindow, parseClaudeUsageResetTimestamp } from './claude-usage-window'
+import { mapClaudeUsageWindow } from './claude-usage-window'
 
 const FIVE_HOUR_WINDOW_MINUTES = 300
 const SEVEN_DAY_WINDOW_MINUTES = 10_080
@@ -42,7 +42,8 @@ function finitePositive(value: unknown): number | null {
 }
 
 function roundTwoDecimals(value: number): number {
-  return Math.round(value * 100) / 100
+  const scaled = value * 100
+  return Number.isFinite(scaled) ? Math.round(scaled) / 100 : value
 }
 
 function isOfficialAnthropicHost(hostname: string): boolean {
@@ -223,12 +224,11 @@ function parseCappedUsdWindow(value: unknown, windowMinutes: number): RateLimitW
   }
   const resetAt =
     typeof raw.reset_at === 'string' || typeof raw.reset_at === 'number' ? raw.reset_at : undefined
-  const resetsAt = parseClaudeUsageResetTimestamp(resetAt)
   // Compute utilization from unrounded amounts and keep unspent headroom below the 100% spent cutoff.
   return mapClaudeUsageWindow(
     {
       used_percentage: computeUsedPercent(used, limit),
-      resets_at: resetsAt ?? undefined
+      resets_at: resetAt
     },
     windowMinutes
   )
