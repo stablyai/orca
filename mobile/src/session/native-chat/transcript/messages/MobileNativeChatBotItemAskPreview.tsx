@@ -10,7 +10,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { useMobileNativeChatRowVisible } from '../viewport/mobile-native-chat-row-visibility'
 import { MobileBotItemStatusIcon } from '../../../../bots/items/MobileBotItemStatusIcon'
-import { scaledType, TEXT_SIZE } from './mobile-native-chat-message-styles'
+import { chatMetaType, chatRowType } from './mobile-native-chat-message-styles'
 
 export function MobileNativeChatBotItemAskPreview({
   item,
@@ -40,14 +40,14 @@ export function MobileNativeChatBotItemAskPreview({
         {showTitle ? (
           <View style={styles.context}>
             <MobileBotItemStatusIcon status={item.status} />
-            <Text style={[styles.title, scaledType(15, fontScale, 5)]} numberOfLines={1}>
+            <Text style={[styles.title, chatMetaType(fontScale)]} numberOfLines={1}>
               {item.title}
             </Text>
           </View>
         ) : null}
         {questionText ? (
           <Text
-            style={[styles.question, scaledType(TEXT_SIZE, fontScale, 7)]}
+            style={[styles.question, chatRowType(fontScale)]}
             numberOfLines={open ? 4 : undefined}
             ellipsizeMode="tail"
           >
@@ -96,15 +96,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
     borderRadius: radii.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
     backgroundColor: colors.bgRaised
   },
-  textColumn: { flex: 1, minWidth: 0, gap: spacing.sm },
-  context: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  title: { color: colors.textSecondary, flexShrink: 1 },
+  textColumn: { flex: 1, minWidth: 0, gap: spacing.xs },
+  context: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  title: { color: colors.textSecondary, fontWeight: '500', flexShrink: 1 },
   question: { color: colors.chatForegroundStrong }
 }))

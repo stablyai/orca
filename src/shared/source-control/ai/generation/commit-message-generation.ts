@@ -1,5 +1,5 @@
 import { cleanGeneratedCommitMessage } from './commit-message-agent-output'
-import { truncateDiffForPrompt } from './commit-message-prompt'
+import { limitSection, truncateDiffForPrompt } from './commit-message-prompt'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 
 export type CommitMessageDraftAgent = TuiAgent | 'custom'
@@ -16,14 +16,6 @@ export type GeneratedCommitMessage = {
   subject: string
   body: string
   message: string
-}
-
-function limitSection(value: string, maxChars: number): string {
-  if (value.length <= maxChars) {
-    return value
-  }
-  const omitted = value.length - maxChars
-  return `${value.slice(0, maxChars)}\n\n[truncated: ${omitted} characters omitted]`
 }
 
 export function buildCommitMessagePrompt(

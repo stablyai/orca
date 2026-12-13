@@ -1,4 +1,10 @@
+import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import {
+  isStreamedBrowserClipboardKey,
+  readStreamedBrowserClipboardText
+} from '../../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
+import { copyFailedGrabToastMessage } from '../annotate/grab/grab-toast-messages'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   buildRemoteClipboardCommandExpression,
@@ -73,4 +79,38 @@ export async function runRemoteClipboardCommand({
     )
   }
   return null
+}
+
+export async function writeRemoteStreamedClipboardText(
+  reply: unknown,
+  onCopied?: (text: string) => void
+): Promise<void> {
+  const text = readStreamedBrowserClipboardText(reply)
+  if (text !== undefined) {
+    await window.api.ui.writeClipboardText(text).then(
+      () => onCopied?.(text),
+      () => toast.error(copyFailedGrabToastMessage())
+    )
+  }
+}
+
+/** Sends a keypress to a streamed page and writes any clipboard text a site copy button produced. */
+export async function sendRemoteKeypressWithClipboard(
+  target: RemoteBrowserRuntimeTarget,
+  params: { worktree: string; page: string },
+  key: string,
+  rpcOptions: { timeoutMs: number; suppressFeatureInteraction: boolean },
+  isCurrent: () => boolean,
+  onCopied: (text: string) => void
+): Promise<void> {
+  const captureClipboard = isStreamedBrowserClipboardKey(key)
+  const result = await callRuntimeRpc(
+    target,
+    'browser.keypress',
+    { ...params, key, ...(captureClipboard ? { captureClipboard: true } : {}) },
+    rpcOptions
+  )
+  if (captureClipboard && isCurrent()) {
+    await writeRemoteStreamedClipboardText(result, onCopied)
+  }
 }
