@@ -50,24 +50,24 @@ export async function startPluginWorker(
   const eventTimeoutMs = options.eventTimeoutMs ?? PLUGIN_WORKER_EVENT_TIMEOUT_MS
   const tag = `[plugin:${pluginId}]`
 
-  const cwd = dirname(process.execPath)
   const aotLaunch = workerEnv.resolvePluginHostAotLaunch()
   const child: ChildProcess = aotLaunch
     ? spawn(aotLaunch.program, aotLaunch.args, {
-        cwd,
+        cwd: dirname(process.execPath),
         stdio: workerEnv.pluginWorkerStdio,
         env: aotLaunch.env,
         serialization: aotLaunch.serialization,
         ...(process.platform === 'win32' ? { windowsHide: true } : {})
       })
     : fork(entryPath, [], {
-        cwd,
+        cwd: dirname(process.execPath),
         ...workerEnv.pluginWorkerForkOptions(workerEnv.pluginWorkerEnv()),
         serialization: 'advanced',
         execArgv: ['--max-semi-space-size=4']
       })
   pipePluginWorkerOutput(child.stdout, 'info', log)
   pipePluginWorkerOutput(child.stderr, 'error', log)
+  workerEnv.attachPluginWorkerWatchdogPipe(child)
 
   const pendingCommands = new Map<number, PendingCall>()
   const exitCallbacks: ((code: number | null) => void)[] = []

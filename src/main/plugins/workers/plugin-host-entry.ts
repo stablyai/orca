@@ -38,21 +38,6 @@ function dieFatally(error: unknown): void {
   process.exit(1)
 }
 
-let parentWatchdog: Promise<void> | undefined
-if (process.platform === 'win32' && process.env[PLUGIN_WORKER_PARENT_WATCHDOG_ENV] === '1') {
-  parentWatchdog = startWindowsPluginWorkerParentWatchdog(dieFatally).then(() => {
-    parentWatchdog = undefined
-  })
-}
-
-process.on('message', (raw: unknown) => {
-  if (parentWatchdog) {
-    void parentWatchdog.then(() => runtime.handleMessage(raw))
-  } else {
-    void runtime.handleMessage(raw)
-  }
-})
-
 process.on('uncaughtException', dieFatally)
 process.on('unhandledRejection', dieFatally)
 
@@ -63,9 +48,30 @@ function ignoreParentGoneError(): void {}
 process.stdout.on('error', ignoreParentGoneError)
 process.stderr.on('error', ignoreParentGoneError)
 
+let parentWatchdogReady: Promise<void> | undefined
+let markParentWatchdogShutdown: (() => void) | undefined
+
 // Parent death closes IPC: fail calls it will never answer, let deactivate release plugin
 // resources within the shutdown grace, then exit rather than linger as an orphan.
 process.on('disconnect', () => {
+  markParentWatchdogShutdown?.()
   runtime.failPendingHostCalls(PARENT_GONE_ERROR)
   void runtime.shutdown()
+})
+
+if (process.platform === 'win32' && process.env[PLUGIN_WORKER_PARENT_WATCHDOG_ENV] === '1') {
+  delete process.env[PLUGIN_WORKER_PARENT_WATCHDOG_ENV]
+  const watchdog = startWindowsPluginWorkerParentWatchdog(dieFatally)
+  markParentWatchdogShutdown = watchdog.markShutdownStarted
+  parentWatchdogReady = watchdog.ready.then(() => {
+    parentWatchdogReady = undefined
+  })
+}
+
+process.on('message', (raw: unknown) => {
+  if (parentWatchdogReady) {
+    void parentWatchdogReady.then(() => runtime.handleMessage(raw))
+  } else {
+    void runtime.handleMessage(raw)
+  }
 })
