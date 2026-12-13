@@ -15,12 +15,12 @@ import {
 } from './bot-tool-credential-envelope'
 import {
   botToolCredentialsPath,
-  botToolCredentialsTransaction,
   type BotToolCredential,
   type BotToolCredentialsReader,
   type BotToolOAuthEntry,
   type BotToolOAuthRecord
 } from './bot-tool-credentials'
+import { botToolCredentialsTransaction } from './bot-tool-credentials-queue'
 import { announceIfShownChanged } from './bot-tool-sign-in-changed'
 import { BotToolOAuthRecordSchema } from './tool-oauth/bot-tool-oauth-record'
 

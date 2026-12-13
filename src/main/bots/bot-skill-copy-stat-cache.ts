@@ -1,11 +1,10 @@
 // Racy-safe stat fingerprint validation and bounded in-process digest cache for skill trees.
 import {
-  digestSkillTree,
-  fingerprintSkillTree,
   normalizeSkillEntryKey,
   type SkillCopyLimits,
   type TreeStatFingerprint
 } from './bot-skill-copy-tree'
+import { digestSkillTree, fingerprintSkillTree } from './bot-skill-copy-digest'
 
 // 2 s margin covers coarse timestamp volumes (FAT/SMB/1 s clocks) so same-tick edits never slip past.
 export const RACY_STAT_WINDOW_MS = 2_000

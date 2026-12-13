@@ -6,7 +6,8 @@ import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-a
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import type { RecordedSkillTreeStat } from './bot-skill-copy-stat-cache'
-import { compareCodeUnits, digestSkillTree, inspectPathState } from './bot-skill-copy-tree'
+import { compareCodeUnits, inspectPathState } from './bot-skill-copy-tree'
+import { digestSkillTree } from './bot-skill-copy-digest'
 
 const COPIES_MANIFEST_DIR = '.orca'
 const COPIES_MANIFEST_FILE = 'bot-skill-copies.json'

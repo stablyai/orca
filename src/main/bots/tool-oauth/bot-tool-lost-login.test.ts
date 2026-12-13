@@ -10,12 +10,12 @@ import {
 } from '../../../shared/secure-storage/secret-store'
 import {
   botToolCredentialsPath,
-  botToolCredentialsTransaction,
   changeBotToolCredentials,
   readBotToolCredential,
   readBotToolOAuth,
   useBotToolCredentialsRoot
 } from '../bot-tool-credentials'
+import { botToolCredentialsTransaction } from '../bot-tool-credentials-queue'
 import {
   commitBotToolOAuthAsync,
   forgetBotToolCredentialsAsync

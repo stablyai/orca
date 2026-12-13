@@ -22,7 +22,7 @@ import {
   invalidateVerifiedTreeCache,
   type RecordedSkillTreeStat
 } from './bot-skill-copy-stat-cache'
-import { digestSkillTree, fingerprintSkillTree } from './bot-skill-copy-tree'
+import { digestSkillTree, fingerprintSkillTree } from './bot-skill-copy-digest'
 
 export type StagedManagedSkillCopy = {
   mode: 'missing' | 'replace-link' | 'replace-copy'

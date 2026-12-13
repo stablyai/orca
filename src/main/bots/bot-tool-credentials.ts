@@ -18,6 +18,7 @@ import {
   type StoredFile
 } from './bot-tool-credential-envelope'
 import { announceIfShownChanged } from './bot-tool-sign-in-changed'
+import { credentialOf, oauthOf } from './bot-tool-credential-views'
 import {
   BotToolOAuthRecordSchema,
   type BotToolOAuthRecord
@@ -101,26 +102,6 @@ function publish(folder: string, expected: string | null, next: StoredFile): boo
   return published
 }
 
-// One queue per folder for every write: the tools file and its credentials, sign-ins, refreshes and
-// removals. A writer that waits on the network does so outside it and checks a revision inside it.
-const queues = new Map<string, Promise<unknown>>()
-
-/** Runs `work` after every earlier transaction on this folder's credentials has settled. */
-export function botToolCredentialsTransaction<T>(folder: string, work: () => Promise<T> | T) {
-  const key = resolve(folder)
-  const previous = queues.get(key) ?? Promise.resolve()
-  const next = previous.catch(() => undefined).then(work)
-  queues.set(key, next)
-  void next
-    .catch(() => undefined)
-    .finally(() => {
-      if (queues.get(key) === next) {
-        queues.delete(key)
-      }
-    })
-  return next
-}
-
 /** One header or source credential, opened and checked against its folder and id; null for none or a sign-in. */
 export function readBotToolCredential(folder: string, id: string): BotToolCredential | null {
   return botToolCredentialsReader(folder).credential(id)
@@ -153,30 +134,6 @@ export function botToolCredentialsReader(folder: string): BotToolCredentialsRead
     oauth: (id) => oauthOf(entry(id)),
     unreadable: (id) => Object.hasOwn(store(), id) && entry(id) === null,
     has: (id) => Object.hasOwn(store(), id)
-  }
-}
-
-function credentialOf(entry: Entry | null): BotToolCredential | null {
-  if (!entry || entry.kind === 'oauth') {
-    return null
-  }
-  return {
-    url: entry.url,
-    ...(entry.kind === 'source' ? { source: entry.source } : {}),
-    headers: { ...entry.headers }
-  }
-}
-
-function oauthOf(entry: Entry | null): BotToolOAuthEntry | null {
-  if (entry?.kind !== 'oauth') {
-    return null
-  }
-  const record = BotToolOAuthRecordSchema.safeParse(entry.record)
-  return {
-    url: entry.url,
-    grant: entry.grant,
-    revision: entry.revision,
-    record: record.success ? record.data : { resource: entry.url }
   }
 }
 

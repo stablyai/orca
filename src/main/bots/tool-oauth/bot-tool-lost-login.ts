@@ -6,10 +6,8 @@ import type { BotToolProblem, BotToolServer } from '../../../shared/bot-tools'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
-import {
-  botToolCredentialsTransaction,
-  type BotToolCredentialsReader
-} from '../bot-tool-credentials'
+import type { BotToolCredentialsReader } from '../bot-tool-credentials'
+import { botToolCredentialsTransaction } from '../bot-tool-credentials-queue'
 import { commitBotToolOAuthAsync } from '../bot-tool-credentials-async'
 import { botToolUrlOf } from '../bot-tools-path'
 import { announceBotToolSignInChanged } from '../bot-tool-sign-in-changed'

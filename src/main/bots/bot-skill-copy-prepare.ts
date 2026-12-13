@@ -11,7 +11,8 @@ import {
   type DirIdentity
 } from './bot-skill-copy-staging-guard'
 import { readSkillTreeDigestFast, shouldPersistStatUpdate } from './bot-skill-copy-stat-cache'
-import { fingerprintSkillTree, inspectPathState, sameSkillPath } from './bot-skill-copy-tree'
+import { inspectPathState, sameSkillPath } from './bot-skill-copy-tree'
+import { fingerprintSkillTree } from './bot-skill-copy-digest'
 
 export type PrepareManagedCopyResult =
   | { status: 'staged'; copy: StagedManagedSkillCopy }

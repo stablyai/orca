@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as DurableFileWriteModule from '../filesystem/durable-file-write'
-import type * as SkillCopyTreeModule from './bot-skill-copy-tree'
+import type * as SkillCopyDigestModule from './bot-skill-copy-digest'
 
 const counts = vi.hoisted(() => ({ durableWrites: 0, fullDigests: 0, fingerprints: 0 }))
 
@@ -22,8 +22,8 @@ vi.mock('../filesystem/durable-file-write', async (importOriginal) => {
   }
 })
 
-vi.mock('./bot-skill-copy-tree', async (importOriginal) => {
-  const actual = await importOriginal<typeof SkillCopyTreeModule>()
+vi.mock('./bot-skill-copy-digest', async (importOriginal) => {
+  const actual = await importOriginal<typeof SkillCopyDigestModule>()
   return {
     ...actual,
     digestSkillTree: vi.fn((...args: Parameters<typeof actual.digestSkillTree>) => {

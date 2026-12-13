@@ -20,7 +20,6 @@ import {
   type BotToolsSnapshot
 } from './bot-tools-snapshot'
 import {
-  botToolCredentialsTransaction,
   changeBotToolCredentials,
   commitBotToolOAuth,
   newBotToolCredentialId,
@@ -28,6 +27,7 @@ import {
   type BotToolCredential,
   type BotToolCredentialsReader
 } from './bot-tool-credentials'
+import { botToolCredentialsTransaction } from './bot-tool-credentials-queue'
 import { readBotToolCredentialsReader } from './bot-tool-credentials-async'
 import { knownLostBotToolLogins, type BotToolLostLoginFix } from './tool-oauth/bot-tool-lost-login'
 
