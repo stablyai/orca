@@ -11,12 +11,13 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { alwaysOpenForEdit, answerOpenForEditPrompt } from '@/lib/perforce-open-for-edit-prompt'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 
 /** The `perforce-open-for-edit` modal: saving a read-only Perforce file first opens it for edit. */
 export default function PerforceOpenForEditDialog() {
   const t = useTranslate()
   const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const path = typeof modalData.path === 'string' ? modalData.path : ''
   const decide = (open: boolean): void => {
     answerOpenForEditPrompt(open)

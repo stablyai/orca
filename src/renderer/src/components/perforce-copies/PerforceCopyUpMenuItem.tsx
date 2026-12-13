@@ -2,6 +2,7 @@ import { ArrowUpFromLine } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { streamShortName } from '../../../../shared/perforce/workspace-copy/workspace-copy-name-rules'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getPerforceCopyUpTarget } from './perforce-copy-target'
@@ -15,7 +16,7 @@ export function PerforceCopyUpMenuItem({
   disabled?: boolean
 }) {
   const t = useTranslate()
-  const openModal = useAppStore((s) => s.openModal)
+  const openModal = appStoreActions.openModal
   const repos = useAppStore((s) => s.repos)
   const target = getPerforceCopyUpTarget(repos, worktree)
   if (!target) {

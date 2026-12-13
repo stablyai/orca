@@ -1,6 +1,6 @@
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { joinPath } from '@/lib/path'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { toShelvedDiffPath } from '../../../../../shared/perforce/perforce-shelved-paths'
 import type {
   PerforceEntry,
@@ -9,7 +9,7 @@ import type {
 
 /** Opens a workspace change, or a shelved file, of a Perforce workspace in a diff tab. */
 export function usePerforceDiffTabs(worktreeId: string, worktreePath: string) {
-  const openDiff = useAppStore((s) => s.openDiff)
+  const openDiff = appStoreActions.openDiff
 
   const openEntryDiff = (entry: PerforceEntry): void => {
     const fullPath = joinPath(worktreePath, entry.path)

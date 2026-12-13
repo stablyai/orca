@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { perforceProjectTarget } from '@/lib/perforce-workspace-target'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceCopyUpPreview } from '../../../../shared/perforce/workspace-copy/workspace-copy-types'
@@ -41,7 +42,7 @@ function readTarget(data: Record<string, unknown>): PerforceCopyUpTarget | null 
 export default function PerforceCopyUpModal() {
   const t = useTranslate()
   const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const [target] = useState(() => readTarget(modalData))
   const [preview, setPreview] = useState<WorkspaceCopyUpPreview | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)

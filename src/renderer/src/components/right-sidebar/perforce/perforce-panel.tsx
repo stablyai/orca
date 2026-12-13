@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { joinPath } from '@/lib/path'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import {
   perforceSectionOrder,
   type PerforcePanelSection
@@ -48,7 +48,7 @@ export function PerforcePanel({
     target,
     settings.refreshIntervalSeconds
   )
-  const openFile = useAppStore((s) => s.openFile)
+  const openFile = appStoreActions.openFile
   const [message, setMessage] = useState('')
   const [newChangelistPaths, setNewChangelistPaths] = useState<string[] | null>(null)
   const [unshelveOpen, setUnshelveOpen] = useState(false)

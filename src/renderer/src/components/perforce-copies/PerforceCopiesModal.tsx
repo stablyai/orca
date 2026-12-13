@@ -13,6 +13,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import type {
   WorkspaceCopyListEntry,
   WorkspaceCopyListResult
@@ -52,7 +53,7 @@ export function copyProblem(copy: WorkspaceCopyListEntry, serverChecked: boolean
 export default function PerforceCopiesModal() {
   const t = useTranslate()
   const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const repos = useAppStore((s) => s.repos)
   const repo =
     typeof modalData.repoId === 'string'
