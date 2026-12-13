@@ -89,6 +89,7 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
       // Optional and salvaged so an older or newer host cannot drop dispatch rows.
       agent: salvagedOptional('agent', z.string()),
       host: z.string().nullable(),
+      hostEnvironmentId: salvagedOptional('hostEnvironmentId', z.string().min(1)),
       startedAt: z.number().nullable(),
       settledAt: z.number().nullable(),
       report: z.looseObject({ subject: z.string(), body: z.string().nullable() }).nullable(),

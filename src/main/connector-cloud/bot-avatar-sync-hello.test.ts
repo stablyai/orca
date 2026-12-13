@@ -42,6 +42,7 @@ vi.mock('../orca-profiles/cloud-auth/profile-cloud-auth-config', () => ({
   })
 }))
 vi.mock('../../shared/app-lifecycle/app-environment', () => ({
+  hasAppEnvironment: () => true,
   getAppEnvironment: () => ({ isPackaged: () => false, getVersion: () => '1.0.0' })
 }))
 vi.mock('./connector-origin', () => ({
@@ -65,6 +66,8 @@ vi.mock('../lark/lark-host-install', () => ({
   installLarkHost: () => ({ stop: () => {}, ensureStarted: async () => null })
 }))
 vi.mock('../orca-profiles/cloud-auth/active-team-capabilities', () => ({
+  isActiveCloudFlagOff: () => false,
+  onTeamCapabilitiesInvalidated: () => () => {},
   onTeamFeatureBlockChanged: () => () => {}
 }))
 vi.mock('../bots/bot-access-request-watch', () => ({

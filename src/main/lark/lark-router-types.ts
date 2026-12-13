@@ -38,7 +38,8 @@ export type LarkRouterDeps = {
   sendNotice: (
     app: LarkAppCredential,
     event: LarkInboundMessageEvent,
-    text: string
+    text: string,
+    kind?: 'unauthorized' | 'unsupported'
   ) => Promise<void>
   onOwnerPaired?: (app: LarkAppCredential, ownerOpenId: string, chatId: string) => Promise<void>
   onPromptAnswer?: (
