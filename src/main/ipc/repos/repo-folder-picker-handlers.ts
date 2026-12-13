@@ -46,7 +46,7 @@ export function registerRepoFolderPickerHandlers(
 
   ipc.handle('repos:pickFolders', async () => {
     const result = await showSingleFlightOpenDialog(
-      projectPickerOptions(['openDirectory', 'multiSelections']),
+      projectPickerOptions(['openDirectory', 'multiSelections', 'createDirectory']),
       mainWindow
     )
     if (result.canceled || result.filePaths.length === 0) {
