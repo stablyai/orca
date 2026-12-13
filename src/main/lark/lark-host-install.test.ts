@@ -47,7 +47,7 @@ describe('installLarkHost (zero startup cost when no Lark app is configured)', (
       runtime: {
         bots: { list: () => [bot] },
         larkHost: null,
-        ensureLarkHost: installed.ensureStarted
+        larkHostLifecycle: installed
       }
     } as unknown as RpcContext
     expect(stateMethod.name).toBe('bots.lark.state')
@@ -157,7 +157,7 @@ describe('installLarkHost (zero startup cost when no Lark app is configured)', (
       runtime: {
         bots: { list: () => [botWithoutLarkApps] },
         larkHost: null,
-        ensureLarkHost: installed.ensureStarted
+        larkHostLifecycle: installed
       }
     } as unknown as RpcContext
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrowed from BOT_LARK_METHODS union to bots.lark.state handler.
@@ -214,10 +214,18 @@ describe('installLarkHost (zero startup cost when no Lark app is configured)', (
       loadService: async () => ({ LarkHostService: StubService })
     })
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    expect(await installed.ensureStarted()).toBeNull()
+    expect(await installed.ensureStarted()).toEqual({
+      status: 'failed',
+      reason: 'host_start_failed'
+    })
     expect(stops).toEqual([1])
-    expect(published.at(-1)).toBeNull()
-    expect(await installed.ensureStarted()).toBeInstanceOf(StubService)
+    expect(published).toEqual([])
+    const retried = await installed.ensureStarted()
+    expect(retried.status).toBe('ready')
+    if (retried.status === 'ready') {
+      expect(retried.host).toBeInstanceOf(StubService)
+      expect(published).toEqual([retried.host])
+    }
     installed.stop()
   })
 })

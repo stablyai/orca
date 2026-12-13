@@ -152,9 +152,10 @@ export function NativeChatAssistantMessageRow({
           // overhang the strip evenly, so while shown it sits above the next row, and their focus
           // rings draw inside them rather than over the reply's last line.
           className={cn(
-            'w-fit select-none',
+            // Inline under the words it leaves a gap above, as the strip in the gap below already has.
+            'mt-2 w-fit select-none',
             !latestResponse &&
-              'can-hover:absolute can-hover:inset-x-0 can-hover:top-full can-hover:h-4 can-hover:w-auto can-hover:[&_button]:ring-inset group-hover:z-10 [.group:has(:focus-visible)_&]:z-10',
+              'can-hover:absolute can-hover:mt-0 can-hover:inset-x-0 can-hover:top-full can-hover:h-4 can-hover:w-auto can-hover:[&_button]:ring-inset group-hover:z-10 [.group:has(:focus-visible)_&]:z-10',
             !latestResponse &&
               (fork?.pendingItemId === message.id
                 ? 'z-10'
