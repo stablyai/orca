@@ -41,3 +41,13 @@ describe('hostCopyCodeText for Orca account refusals', () => {
     )
   })
 })
+
+describe('hostCopyCodeText for Google sign-in codes', () => {
+  it('translates a Google code and keeps null for one this phone does not know', () => {
+    const zh: Translate = (key, fallback) =>
+      key === 'hostCopy.googleSignInExpired' ? 'Google 登入已過期。' : fallback
+    expect(hostCopyCodeText('googleSignInExpired', zh)).toBe('Google 登入已過期。')
+    expect(hostCopyCodeText('googleSignInNetwork', zh)).toBe(HOST_COPY.googleSignInNetwork)
+    expect(hostCopyCodeText('googleSomethingNewer', zh)).toBeNull()
+  })
+})

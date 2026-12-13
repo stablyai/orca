@@ -1,5 +1,6 @@
 import { HOST_COPY } from '../../../../src/shared/host-copy/host-copy'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
+import { googleHostCopyText } from '../../bots/connectors/google-host-copy-text'
 
 /** A host's fixed sentence in the phone's language; any other text is shown as the host sent it. */
 export function hostCopyMessageText(message: string, t: Translate = translate): string {
@@ -49,7 +50,7 @@ export function hostCopyCodeText(
     case 'orcaAccountOrgNotApproved':
       return t('hostCopy.orcaAccountOrgNotApproved', HOST_COPY.orcaAccountOrgNotApproved)
     default:
-      return null
+      return googleHostCopyText(code, t)
   }
 }
 
