@@ -1,4 +1,5 @@
-import { parseDocument } from 'yaml'
+import { parseDocument, isScalar, visit } from 'yaml'
+import { boundPipelineDiagnostics } from './pipeline-diagnostics'
 import { hashOrcaHookContent } from '../hashing/orca-hook-content-hash'
 import {
   isOrcaYamlTextWithinLimit,
@@ -12,6 +13,7 @@ import {
 import { isTuiAgent } from '../agent-launch/catalog/tui-agent-config'
 import {
   pipelineSchema,
+  pipelineId,
   type PipelineDefinition,
   type PipelineDiagnostic,
   type PipelineValidation
@@ -52,7 +54,11 @@ function scanPromptTemplates(prompt: string): { tokens: string[]; unmatchedDelim
 
 function validateReferences(pipeline: PipelineDefinition): PipelineDiagnostic[] {
   const diagnostics: PipelineDiagnostic[] = []
-  const add = (path: string, message: string) => diagnostics.push({ path, message })
+  const add = (path: string, message: string) => {
+    if (diagnostics.length < 33) {
+      diagnostics.push({ path, message })
+    }
+  }
   const stages = new Map(pipeline.stages.map((stage) => [stage.id, stage]))
   const seen = new Set<string>()
   const active = new Set<string>()
@@ -189,13 +195,13 @@ function validateReferences(pipeline: PipelineDefinition): PipelineDiagnostic[] 
       add(`triggers[${index}].startAt`, `Unknown stage: ${trigger.startAt}`)
     }
   })
-  return diagnostics
+  return boundPipelineDiagnostics(diagnostics)
 }
 
 export function validatePipeline(content: string): PipelineValidation {
   const invalid = (path: string, message: string): PipelineValidation => ({
     valid: false,
-    diagnostics: [{ path, message }]
+    diagnostics: boundPipelineDiagnostics([{ path, message }])
   })
   if (!isOrcaYamlTextWithinLimit(content)) {
     return invalid('$', 'Pipeline exceeds orca.yaml file limits (256 KiB)')
@@ -209,9 +215,35 @@ export function validatePipeline(content: string): PipelineValidation {
     if (!isOrcaYamlConversionWithinLimit(document)) {
       return invalid('$', 'YAML conversion budget exceeded')
     }
+    visit(document, {
+      Map(_key, node) {
+        for (const pair of node.items) {
+          if (
+            !isScalar(pair.key) ||
+            (typeof pair.key.value !== 'string' &&
+              !(typeof pair.key.value === 'symbol' && pair.key.value.description === '<<'))
+          ) {
+            throw new Error('Pipeline mapping keys must be strings')
+          }
+        }
+      }
+    })
     value = document.toJS({ maxAliasCount: MAX_ORCA_YAML_ALIAS_COUNT })
   } catch (error) {
     return invalid('$', error instanceof Error ? error.message : 'Invalid YAML')
+  }
+  if (
+    value &&
+    typeof value === 'object' &&
+    'inputs' in value &&
+    value.inputs &&
+    typeof value.inputs === 'object'
+  ) {
+    for (const key of Object.keys(value.inputs)) {
+      if (!pipelineId.safeParse(key).success) {
+        return invalid(`inputs.${key}`, 'Invalid input id')
+      }
+    }
   }
   if (
     value &&
@@ -226,13 +258,15 @@ export function validatePipeline(content: string): PipelineValidation {
   if (!parsed.success) {
     return {
       valid: false,
-      diagnostics: parsed.error.issues.flatMap((issue) =>
-        issue.code === 'unrecognized_keys'
-          ? issue.keys.map((key) => ({
-              path: diagnosticPath([...issue.path, key]),
-              message: 'Unknown key'
-            }))
-          : [{ path: diagnosticPath(issue.path), message: issue.message }]
+      diagnostics: boundPipelineDiagnostics(
+        parsed.error.issues.slice(0, 33).flatMap((issue) =>
+          issue.code === 'unrecognized_keys'
+            ? issue.keys.map((key) => ({
+                path: diagnosticPath([...issue.path, key]),
+                message: 'Unknown key'
+              }))
+            : [{ path: diagnosticPath(issue.path), message: issue.message }]
+        )
       )
     }
   }

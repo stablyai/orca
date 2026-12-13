@@ -50,9 +50,13 @@ export async function readPipelineCatalog(
     const root = windowsFsPath(repo.path)
     const directory = windowsFsPath(joinWorktreeRelativePath(repo.path, '.orca/pipelines'))
     let iterator: Awaited<ReturnType<typeof opendir>> | undefined
+    let checkoutBoundary: string | undefined
+    let pipelineBoundary: string | undefined
     try {
       const rootPath = await realpath(root)
       const directoryPath = await realpath(directory)
+      checkoutBoundary = rootPath
+      pipelineBoundary = directoryPath
       const delta = relative(rootPath, directoryPath)
       if (
         isAbsolute(delta) ||
@@ -85,7 +89,13 @@ export async function readPipelineCatalog(
         let validation: PipelineValidation
         try {
           const resolved = await realpath(location)
-          if (relative(await realpath(directory), resolved) !== name) {
+          const checkoutDelta = relative(checkoutBoundary!, resolved)
+          if (
+            relative(pipelineBoundary!, resolved) !== name ||
+            isAbsolute(checkoutDelta) ||
+            checkoutDelta === '..' ||
+            checkoutDelta.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`)
+          ) {
             throw new Error('Pipeline file must stay inside .orca/pipelines')
           }
           const { buffer } = await readNodeFileWithinLimit(resolved, MAX_ORCA_YAML_BYTES, {
