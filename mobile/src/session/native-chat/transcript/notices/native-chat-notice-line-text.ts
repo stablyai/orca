@@ -1,4 +1,8 @@
-import type { NativeChatTextBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import {
+  isTextBlock,
+  type NativeChatBlock,
+  type NativeChatTextBlock
+} from '../../../../../../src/shared/native-chat/native-chat-types'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-words'
 import { nativeChatOrcaStopRowText } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
@@ -16,6 +20,14 @@ import type { BotContextChange } from '../../../../../../src/shared/bots/bot-con
 const BOT_CONTEXT_WORDS: Record<BotContextChange, (t: Translate) => string> = {
   soul: (t) => t('chat.botContext.soul', 'Updated soul applied'),
   memory: (t) => t('chat.botContext.memory', 'Memory edited outside this chat')
+}
+
+/** A system row with no notice block, e.g. a provider fallback row, read as one quiet line. */
+export function quietNoticeText(blocks: readonly NativeChatBlock[], t: Translate): string {
+  return blocks
+    .filter(isTextBlock)
+    .map((block) => hostCopyStatusRowText(block, t) ?? block.text)
+    .join('\n')
 }
 
 // The phone always reads its Orca host as remote.
