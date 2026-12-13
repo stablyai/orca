@@ -4,6 +4,7 @@ import type { AccountSwitchCopy } from '@/lib/provider-accounts/account-switch-c
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { searchKeywords } from '../search/settings-search-keywords'
 
 const POLICIES: readonly ClaudeAccountSwitchRunningSessions[] = ['ask', 'restart', 'keep']
 
@@ -25,17 +26,35 @@ export function RunningSessionSwitchSetting({
   const t = useTranslate()
   const title = copy.settingTitle
   const description = copy.settingDescription
+  const agentKeywords =
+    copy.agent === 'antigravity'
+      ? searchKeywords(
+          [
+            { key: 'accounts.antigravity.keyword.antigravity', fallback: 'antigravity' },
+            { key: 'accounts.antigravity.keyword.agy', fallback: 'agy' }
+          ],
+          t
+        )
+      : searchKeywords(
+          [{ key: 'auto.components.settings.accounts.search.e14049e1a8', fallback: 'claude' }],
+          t
+        )
   return (
     <SearchableSetting
       title={title}
       description={description}
       keywords={[
-        ...(copy.agent === 'antigravity' ? ['antigravity', 'agy'] : ['claude']),
-        'account',
-        'switch',
-        'restart',
-        'running',
-        'session'
+        ...agentKeywords,
+        ...searchKeywords(
+          [
+            { key: 'auto.components.settings.accounts.search.06662af91e', fallback: 'account' },
+            { key: 'auto.components.settings.accounts.search.5b3f18ef4a', fallback: 'switch' },
+            { key: 'accounts.claude.switchSessions.keyword.restart', fallback: 'restart' },
+            { key: 'accounts.claude.switchSessions.keyword.running', fallback: 'running' },
+            { key: 'auto.components.settings.accounts.search.9c4e40cf6b', fallback: 'session' }
+          ],
+          t
+        )
       ]}
       className="flex items-center justify-between gap-4 py-3"
     >

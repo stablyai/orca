@@ -6,6 +6,7 @@ import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/ra
 import { Label } from '../../../ui/label'
 import { MiniMaxIcon } from '../../../status-bar/accounts/provider-icons'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { DebouncedSettingsTextInput } from '../../form-controls/DebouncedSettingsTextInput'
 import { MiniMaxCredentials, miniMaxStorageHelp } from './accounts-pane-minimax-credentials'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
@@ -104,7 +105,22 @@ export function MiniMaxAccountsSection({
             'auto.components.settings.AccountsPane.0b3a9f6c2e',
             'Pick the host that matches your account. Both overseas (platform.minimax.io) and China (platform.minimaxi.com) accept either a session cookie or an API key.'
           )}
-          keywords={['minimax', 'endpoint', 'region', 'host', 'cn', 'china', 'overseas', 'api key']}
+          keywords={searchKeywords(
+            [
+              { key: 'auto.components.settings.accounts.search.d16378a88f', fallback: 'minimax' },
+              { key: 'auto.components.settings.accounts.search.b2c4e7f1a8', fallback: 'endpoint' },
+              { key: 'settings.accounts.search.region', fallback: 'region' },
+              { key: 'auto.components.settings.notifications.search.host', fallback: 'host' },
+              {
+                key: 'auto.components.settings.accounts.search.5d8f1a3b7c',
+                fallback: 'china',
+                aliases: ['cn']
+              },
+              { key: 'auto.components.settings.accounts.search.7e2a4b8c1d', fallback: 'overseas' },
+              { key: 'auto.components.settings.accounts.search.3a9b6d2c4e', fallback: 'api key' }
+            ],
+            t
+          )}
           className="space-y-2 py-3"
         >
           <Label htmlFor="minimax-endpoint">
@@ -171,7 +187,18 @@ export function MiniMaxAccountsSection({
               'auto.components.settings.AccountsPane.b1e2743313',
               'Optional. Leave blank to use minimax_group_id_v2 from the cookie.'
             )}
-            keywords={['minimax', 'group', 'id', 'rate limit']}
+            keywords={searchKeywords(
+              [
+                { key: 'auto.components.settings.accounts.search.d16378a88f', fallback: 'minimax' },
+                { key: 'settings.accounts.search.group', fallback: 'group' },
+                { key: 'auto.components.settings.accounts.search.421c6be25e', fallback: 'id' },
+                {
+                  key: 'auto.components.settings.accounts.search.e949b08ffb',
+                  fallback: 'rate limit'
+                }
+              ],
+              t
+            )}
             className="space-y-2 py-3"
           >
             <Label>
@@ -197,7 +224,21 @@ export function MiniMaxAccountsSection({
               'auto.components.settings.AccountsPane.5cf4b0f85f',
               'Optional comma-separated model names. Leave as general unless MiniMax returns a model-specific error.'
             )}
-            keywords={['minimax', 'model', 'general', 'rate limit']}
+            keywords={searchKeywords(
+              [
+                { key: 'auto.components.settings.accounts.search.d16378a88f', fallback: 'minimax' },
+                {
+                  key: 'auto.components.settings.commit.message.ai.search.8e0bcc5d99',
+                  fallback: 'model',
+                  aliases: ['general']
+                },
+                {
+                  key: 'auto.components.settings.accounts.search.e949b08ffb',
+                  fallback: 'rate limit'
+                }
+              ],
+              t
+            )}
             className="space-y-2 py-3"
           >
             <Label>
