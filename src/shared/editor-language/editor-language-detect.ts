@@ -193,6 +193,8 @@ const SHEBANG_INTERPRETER_TO_LANGUAGE: Record<string, string> = {
   fish: 'shell',
   python: 'python',
   pypy: 'python',
+  // `#!/usr/bin/env -S uv run --script` runs PEP 723 inline-metadata Python scripts.
+  uv: 'python',
   node: 'javascript',
   nodejs: 'javascript',
   deno: 'javascript',
@@ -201,6 +203,7 @@ const SHEBANG_INTERPRETER_TO_LANGUAGE: Record<string, string> = {
   tsx: 'typescript',
   ruby: 'ruby',
   perl: 'perl',
+  rscript: 'r',
   php: 'php',
   lua: 'lua',
   luajit: 'lua',
