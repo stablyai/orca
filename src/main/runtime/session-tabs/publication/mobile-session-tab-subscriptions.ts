@@ -1,4 +1,4 @@
-import { rendererStatusReplica } from '../../session-graph/renderer-status-replica'
+import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
 import type {
   ClientHostedPageObservation,
   MobileSessionTabSubscription
@@ -56,7 +56,11 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
     if (
       subscription.clientKind === 'mobile' &&
       this.graphStatus !== 'unavailable' &&
-      rendererStatusReplica(this).awaitingSnapshot(frame.worktree, this.rendererGeneration)
+      windowStatusReplicaPool(this).awaitingSnapshot(
+        frame.worktree,
+        this.authoritativeWindowId,
+        this.rendererGeneration
+      )
     ) {
       return
     }

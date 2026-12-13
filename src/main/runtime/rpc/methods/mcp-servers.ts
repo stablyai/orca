@@ -43,10 +43,10 @@ import { addMcpServers } from '../../../mcp-servers/mcp-host-list-add'
 import { mcpHostListFolder } from '../../../mcp-servers/mcp-host-list-folder'
 import { withMcpAgentProblems } from '../../../mcp-servers/mcp-agent-problems'
 import { mcpServerConnection } from '../../../mcp-servers/mcp-server-connection'
-import { rpcCallerOperationKey } from '../callers/rpc-caller-identity'
 import { sharedMcpProcesses } from '../../../mcp-servers/shared-process/shared-mcp-processes'
 import { defineMethod, type RpcContext, notShared } from '../core'
 import { toolsHomeFor } from './bots-tools'
+import { problemsClient } from './problems-client'
 import { mcpServersOfPaste } from '../../../mcp-servers/mcp-server-paste'
 import {
   agentMcpImportHost,
@@ -89,15 +89,6 @@ export async function onHost<T>(
 }
 
 export const changed = (server: McpServer) => ({ server })
-
-/** The asking window or connection, and the request it names, if any: cancelling with one drops
- *  only that request, so trays and Settings in one window don't end each other's checks. */
-function problemsClient(context: RpcContext, requestId?: string): string {
-  const client =
-    context.connectionId ??
-    (context.caller ? rpcCallerOperationKey(context.caller) : 'unidentified')
-  return requestId ? `${client}\0${requestId}` : client
-}
 
 export const MCP_SERVER_METHODS = [
   defineMethod({

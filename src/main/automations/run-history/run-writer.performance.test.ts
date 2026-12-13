@@ -7,10 +7,17 @@ import {
   type AutomationRun
 } from '../../../shared/automations/history/automation-run'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { Automation } from '../../../shared/automations/automation-definition'
+import { WAIT_EXPIRY_MS } from '../../../shared/automation-once'
 import {
+  listAutomationRuns,
+  listAutomationRunsByAutomation,
+  recordRepeatedAutomationSkip,
   updateAutomationRun,
   type AutomationRunOperations
 } from '../../persistence/scheduling-automations/automation-run-operations'
+import { runDueAutomations } from '../automation-due-runs'
+import type { AutomationTriggerRunContext } from '../automation-trigger-runs'
 import { cancelAutomationRun } from './automation-run-cancel'
 import { createAutomationRunWriter } from './run-writer'
 
@@ -321,4 +328,143 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
   expect(concurrentPersisted).toBe('dispatch_failed')
   expect(concurrentAnnouncements).toBe(1)
   expect(concurrentCommits).toBe(1)
+})
+
+it('unchanged repeat skips and expired refused waits do O(1) history passes with zero flushes or announcements', async () => {
+  const createdAt = Date.UTC(2026, 0, 1)
+  const dueAt = createdAt + WAIT_EXPIRY_MS
+  const error = 'Bot is paused.'
+
+  async function measure(waitCount: number, historySize: number) {
+    const automations: Automation[] = Array.from({ length: waitCount }, (_, index) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: scheduler and skip paths read only these fields.
+      return {
+        id: `wait-${index}`,
+        enabled: true,
+        createdAt,
+        nextRunAt: Number.MAX_SAFE_INTEGER,
+        once: {},
+        bot: { botId: 'b1', runsIn: 'chat', resultsTo: 'chat' }
+      } as Automation
+    })
+    const skipRuns: AutomationRun[] = Array.from({ length: waitCount }, (_, index) => ({
+      ...run(index),
+      id: `skip-${index}`,
+      automationId: `wait-${index}`,
+      scheduledFor: dueAt,
+      status: 'skipped_unavailable',
+      trigger: 'scheduled',
+      error,
+      createdAt: dueAt
+    }))
+    const fillerRuns: AutomationRun[] = Array.from(
+      { length: Math.max(0, historySize - waitCount) },
+      (_, index) => ({
+        ...run(index + waitCount),
+        id: `hist-${index}`,
+        automationId: `other-${index % 50}`
+      })
+    )
+    const ops: AutomationRunOperations = {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: skip folding reads only these state fields.
+      state: {
+        automations,
+        automationRuns: [...skipRuns, ...fillerRuns]
+      } as unknown as PersistedState,
+      flush: () => {},
+      recordManualRun: () => {},
+      getWorkspaceDisplayName: () => null
+    }
+    let flushes = 0
+    let announcements = 0
+    let singleListCalls = 0
+    let batchListCalls = 0
+    const writer = createAutomationRunWriter(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: repeatSkip uses only these store methods.
+      {
+        recordRepeatedAutomationSkip: (id, err, at, event) =>
+          recordRepeatedAutomationSkip(ops, id, err, at, event),
+        automationChangeSelector: () => null,
+        flushPendingOrThrowAsync: async () => {
+          flushes++
+        }
+      } as unknown as Parameters<typeof createAutomationRunWriter>[0],
+      () => {
+        announcements++
+      }
+    )
+
+    // Direct unchanged repeatSkip folds must neither flush nor announce.
+    for (let tick = 0; tick < 10; tick += 1) {
+      const folded = await writer.repeatSkip('wait-0', error, dueAt)
+      expect(folded?.id).toBe('skip-0')
+    }
+    expect(flushes).toBe(0)
+    expect(announcements).toBe(0)
+
+    // A genuinely new occurrence still flushes and announces once.
+    await writer.repeatSkip('wait-0', error, dueAt + 60_000)
+    expect(flushes).toBe(1)
+    expect(announcements).toBe(1)
+    // Reset to dueAt for the steady-state due-pass measurement.
+    ops.state.automationRuns = ops.state.automationRuns.map((entry) =>
+      entry.id === 'skip-0' ? { ...entry, lastOccurrenceAt: dueAt } : entry
+    )
+    flushes = 0
+    announcements = 0
+
+    const ctx: AutomationTriggerRunContext = {
+      store: {
+        listAutomations: () => automations,
+        listAutomationRuns: (id?: string) => {
+          singleListCalls++
+          return listAutomationRuns(ops.state, id)
+        },
+        listAutomationRunsByAutomation: (ids: readonly string[]) => {
+          batchListCalls++
+          return listAutomationRunsByAutomation(ops.state, ids)
+        },
+        getLatestAutomationOccurrence: () => null,
+        getAutomationScheduleSpreadMs: () => 0
+      },
+      runs: writer,
+      wakeGateDelayMs: 0,
+      inLane: (_id, operation) => operation(),
+      resolveTarget: () => ({ ok: false, error }),
+      describeRefusal: async () => ({ error }),
+      dispatch: async () => {
+        throw new Error('unexpected dispatch')
+      },
+      launch: () => {
+        throw new Error('unexpected launch')
+      },
+      once: {
+        expire: async () => {
+          throw new Error('unexpected expire')
+        },
+        remove: async () => {
+          throw new Error('unexpected remove')
+        }
+      }
+    }
+
+    await runDueAutomations({
+      ctx,
+      now: dueAt + 60_000,
+      isActive: () => true,
+      captureTarget: (listed) => listed
+    })
+
+    return { flushes, announcements, singleListCalls, batchListCalls }
+  }
+
+  for (const waitCount of [10, 100]) {
+    const result = await measure(waitCount, 1_000)
+    expect(result).toEqual({
+      flushes: 0,
+      announcements: 0,
+      singleListCalls: 0,
+      batchListCalls: 1
+    })
+  }
 })

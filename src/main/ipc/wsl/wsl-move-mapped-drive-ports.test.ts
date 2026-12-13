@@ -5,6 +5,13 @@ vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-registry'
   readWslHostDeployments: async () => ({ deployments: [], unreadableEnvironmentIds: new Set() })
 }))
 
+// Each test re-imports these after resetModules (SystemDrive is read once per load). Loading them
+// once here, at collection, compiles their import graph before any test runs; the per-test
+// re-imports then only re-evaluate it instead of the first test compiling it under its timeout.
+await import('../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use')
+await import('./wsl-move-mapped-drive-ports')
+await import('../../wsl/filesystem/wsl-mapped-drive-last-known')
+
 const originalPlatform = process.platform
 const originalSystemDrive = process.env.SystemDrive
 

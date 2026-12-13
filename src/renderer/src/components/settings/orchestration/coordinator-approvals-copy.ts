@@ -21,7 +21,7 @@ export function getCoordinatorApprovalsDescription(
       )
     : t(
         'auto.components.settings.OrchestrationPane.coordinatorApprovalsDescriptionOnHost',
-        "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins. Applies to workers running on {{host}}.",
+        "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins. Applies to workers {{host}} starts.",
         { host }
       )
 }

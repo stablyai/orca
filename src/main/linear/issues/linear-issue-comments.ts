@@ -1,5 +1,5 @@
 import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
-import type { LinearClient } from '@linear/sdk'
+import type { LinearClient } from '../requests/linear-sdk'
 import type { LinearComment } from '../../../shared/linear/issue-types'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'

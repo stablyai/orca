@@ -581,4 +581,75 @@ describe('settled Run retention', () => {
     expect(db!.getRun(run.id)).toBeDefined()
     expect(count('messages WHERE run_id = ?', run.id)).toBe(153)
   })
+
+  it('prunes old dropped bot_requests, orphaned outcomes, and transient pending notices while preserving answered and active rows', () => {
+    const { dispatchId } = createRunWithWorker('dl')
+    const run = (sql: string, ...args: (string | number | null)[]) =>
+      db!.db.prepare(sql).run(...args)
+    const insertReq = (
+      id: string,
+      read: 0 | 1,
+      outcome?: 'answered' | 'dropped',
+      extra: { recent?: boolean; awaiting?: 1; notice?: boolean; linked?: boolean } = {}
+    ) => {
+      db!.insertMessage({ id, from: 'bot:a', to: 'bot:b', type: 'handoff', subject: id })
+      if (read) {
+        run('UPDATE messages SET read = 1 WHERE id = ?', id)
+      }
+      run(
+        `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, created_at, awaiting)
+         VALUES (?, 'root', 'bot-a', 'bot-b', 'handoff', 0, '{}', ?, ?)`,
+        id,
+        LONG_AGO,
+        extra.awaiting ?? null
+      )
+      if (outcome) {
+        const at = extra.recent ? "datetime('now')" : `'${LONG_AGO}'`
+        run(
+          `INSERT INTO bot_request_outcomes (message_id, outcome, recorded_at) VALUES (?, ?, ${at})`,
+          id,
+          outcome
+        )
+      }
+      if (extra.notice) {
+        run(
+          'INSERT INTO bot_request_pending_notices (message_id, noticed_at) VALUES (?, ?)',
+          id,
+          LONG_AGO
+        )
+      }
+      if (extra.linked) {
+        run('UPDATE dispatch_contexts SET for_message_id = ? WHERE id = ?', id, dispatchId)
+      }
+    }
+
+    insertReq('old-dropped-read', 1, 'dropped', { notice: true })
+    db!.db.exec(
+      `INSERT INTO bot_request_outcomes (message_id, outcome, recorded_at) VALUES ('orphan-outcome', 'dropped', '${LONG_AGO}')`
+    )
+    insertReq('old-answered', 1, 'answered', { notice: true })
+    insertReq('old-unsettled', 0, undefined, { notice: true })
+    insertReq('old-dropped-unread', 0, 'dropped')
+    insertReq('old-dropped-awaiting', 1, 'dropped', { awaiting: 1 })
+    insertReq('old-dropped-dispatched', 1, 'dropped', { linked: true })
+    insertReq('recent-dropped', 1, 'dropped', { recent: true })
+
+    expireRows()
+
+    const ids = (t: string) =>
+      db!.db
+        .prepare(`SELECT message_id FROM ${t} ORDER BY message_id`)
+        .all()
+        .map((r) => String(r.message_id))
+    const preserved = [
+      'old-answered',
+      'old-dropped-awaiting',
+      'old-dropped-dispatched',
+      'old-dropped-unread',
+      'recent-dropped'
+    ]
+    expect(ids('bot_requests')).toEqual([...preserved, 'old-unsettled'].sort())
+    expect(ids('bot_request_outcomes')).toEqual(preserved)
+    expect(ids('bot_request_pending_notices')).toEqual(['old-unsettled'])
+  })
 })

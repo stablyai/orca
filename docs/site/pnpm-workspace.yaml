@@ -5,16 +5,15 @@ allowBuilds:
   sharp: true
 
 overrides:
-  # Vercel still requires Zod 3; pin the version with our security backport.
-  zod@>=3 <4: 3.25.76
+  # @vercel/cli-config@0.2.4 (via @vercel/oidc) still pins zod@4.1.11; GHSA-mrhx-c7xc-m3w5 is fixed in 4.6.6.
   zod@>=4 <4.6.6: 4.6.7
   path-to-regexp@>=4.0.0 <6.3.0: 6.3.0
   # Vercel still pins vulnerable Undici 5, including in its latest release.
   '@vercel/node>undici': 6.29.1
   '@vercel/python-analysis>js-yaml': 4.3.2
   '@vercel/python-analysis>minimatch': 11.0.10
-  'vercel>smol-toml': 1.9.1
-  'vercel>undici': 6.29.1
+  '@vercel/cli-support>smol-toml': 1.9.1
+  '@vercel/cli-support>undici': 6.29.1
   '@vercel/python-analysis>smol-toml': 1.9.1
   '@vercel/rust>smol-toml': 1.9.1
   '@vercel/static-config>ajv': 8.18.0
@@ -29,7 +28,6 @@ overrides:
   '@radix-ui/react-scroll-area': 1.2.10
 
 patchedDependencies:
-  zod@3.25.76: ../../config/patches/zod@3.25.76.patch
   braces@3.0.3: ../../config/patches/braces@3.0.3.patch
   picomatch@2.3.2: ../../config/patches/picomatch@2.3.2.patch
   picomatch@4.0.5: ../../config/patches/picomatch@4.0.5.patch

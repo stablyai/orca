@@ -29,6 +29,7 @@ vi.mock('../../windows/windows-job-object', () => ({
 }))
 vi.mock('../../windows/windows-process-table', () => ({
   readWindowsProcessCreationTime: (pid: number) => state.creationTime(pid),
+  windowsProcessTreeAddon: () => null,
   readWindowsProcessIdentityTableFresh: () => state.readTable()
 }))
 
