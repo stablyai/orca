@@ -214,6 +214,10 @@ function resolveDeclarationNode(captureNode: Node): Node {
   ) {
     current = current.parent
   }
+  // C++ out-of-line definitions (`void Widget::draw()`) name their `function_declarator` via a `qualified_identifier`.
+  if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
+    current = current.parent
+  }
   return current
 }
 

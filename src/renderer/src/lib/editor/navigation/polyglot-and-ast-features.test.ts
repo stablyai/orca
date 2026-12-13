@@ -533,4 +533,22 @@ describe('Co-worker review regression invariants', () => {
     )
     expect(csKinds).toEqual(['Store:class', 'Store:method', 'Slot:struct'])
   })
+
+  it('classifies out-of-line C++ member definitions as function, not variable', async () => {
+    const cppSrc = [
+      'class Widget {',
+      ' public:',
+      '  Widget();',
+      '  void draw();',
+      '};',
+      'Widget::Widget() {}',
+      'void Widget::draw() {}',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('cpp', cppSrc)
+    expect(symbols.filter((s) => s.line >= 6).map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Widget:function',
+      'draw:function'
+    ])
+  })
 })
