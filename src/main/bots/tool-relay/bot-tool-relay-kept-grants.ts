@@ -207,9 +207,9 @@ export class KeptRelayGrants {
    * and callers. A start that doesn't answer can't bring them back: this run's adoption skips a
    * revoked owner, and a restarted app's skips a bot that no longer exists.
    */
-  async revoke(owner: string): Promise<void> {
+  async revoke(owner: string, deleted = false): Promise<void> {
     this.revoked.set(owner, true)
-    this.grants.revoke(owner)
+    this.grants[deleted ? 'deleted' : 'revoke'](owner)
     forgetKeptSharedToolCallers(owner)
     for (const adopted of this.adopted.values()) {
       retireOwner(adopted, owner)

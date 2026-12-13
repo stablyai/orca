@@ -69,7 +69,7 @@ export class PiRpcSession {
     readonly generation: string,
     launch: ProviderProcessLaunch,
     private readonly deps: PiRpcSessionDeps,
-    private readonly resolvedLaunch: PiRpcResolvedLaunch,
+    readonly resolvedLaunch: PiRpcResolvedLaunch,
     readonly resolvesConfig = false,
     readonly relayed?: PiRelayedProcess,
     private readonly isCurrentSession: () => boolean = () => true

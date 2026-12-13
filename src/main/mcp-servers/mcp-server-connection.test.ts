@@ -81,7 +81,7 @@ describe('orca mcp connect for a bot', () => {
     expect(relay.kept.of(keys[0]!)).toBeUndefined()
   })
 
-  it('mints no key for a bot whose deletion is under way', async () => {
+  it('leaves no key minted during a bot’s deletion once the deletion is committed', async () => {
     const hostFolder = tempDir('mcp-host-list-')
     const sentry = { name: 'sentry', url: 'https://sentry.example/mcp', credential: 'cred-sentry' }
     await changeBotToolEntries(hostFolder, () => [{ server: sentry, extras: { id: 'id-sentry' } }])
@@ -104,9 +104,11 @@ describe('orca mcp connect for a bot', () => {
       (error: unknown) => error
     )
     await revoking
+    // The record is gone now; the relay hears the deletion is committed.
+    await relay.deleted('scout')
     const header = 'headers' in Object(answer) ? JSON.stringify(answer) : ''
     const key = /Bearer ([^"]+)/.exec(header)?.[1]
-    expect(key === undefined || relay.botOf(key) === null).toBe(true)
-    expect(key).toBeUndefined()
+    expect(key === undefined || relay.kept.of(key) === undefined).toBe(true)
+    await expect(relay.grant('scout', { host: hostFolder })).rejects.toThrow()
   })
 })

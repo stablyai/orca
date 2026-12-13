@@ -11,6 +11,7 @@ import { onBotToolCredentialEnded, type BotToolCredentialEnded } from '../bot-to
 import * as credentials from '../tool-oauth/bot-tool-credential-source'
 import { RelayAdmission, type RelayCall } from './bot-tool-relay-admission'
 import { composioHeaderSource } from './bot-tool-relay-composio'
+import { forgetPiBotToolsHandoffs } from '../bot-tools-pi'
 import * as grants from './bot-tool-relay-grants'
 import { KeptRelayGrants, type RelayGrantAnswer } from './bot-tool-relay-kept-grants'
 import type { ToolRelayKeep } from './bot-tool-relay-fronts'
@@ -92,11 +93,14 @@ export class BotToolRelay {
   }
 
   /** A deleted bot's token stops working and its calls are cut at once; daemons then drop its kept grants. */
-  async revoke(botId: string): Promise<void> {
-    const dropped = this.kept.revoke(botId)
+  async revoke(botId: string, deleted = false): Promise<void> {
+    const dropped = this.kept.revoke(botId, deleted)
     this.admission.abortWhere((call) => call.botId === botId, CREDENTIAL_ENDED)
-    await dropped
+    await Promise.all([dropped, forgetPiBotToolsHandoffs(botId)])
   }
+
+  /** The bot's deletion is committed: keys minted while it ran end too, and none is minted again. */
+  readonly deleted = (botId: string): Promise<void> => this.revoke(botId, true)
 
   /** Drops host MCP reach from a bot's live tokens and cuts its in-flight host tool calls. */
   async revokeHostMcp(botId: string, _botFolder?: string): Promise<void> {

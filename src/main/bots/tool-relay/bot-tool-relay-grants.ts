@@ -135,8 +135,8 @@ export class RelayGrants {
   private readonly identityOwners = new Map<string, string>()
   /** The identity key handed out with each relay key, both by hash. */
   private readonly identityOfToken = new Map<string, string>()
-  /** Owners revoked this run (deleted bots), which get no key again. */
-  private readonly revokedOwners = new Set<string>()
+  /** Bots whose deletion was committed this run, which get no key again. */
+  private readonly deletedOwners = new Set<string>()
   /** Per-owner host MCP revocation state and monotonic generation to guard async grants. */
   private readonly hostRevocation = new Map<string, { gen: number; active: boolean }>()
 
@@ -160,8 +160,7 @@ export class RelayGrants {
     hostRevocationGeneration?: number,
     hostOnly = false
   ): RelayKeys {
-    if (this.revokedOwners.has(owner)) {
-      // A call that started before the bot's deletion finished mints nothing.
+    if (this.deletedOwners.has(owner)) {
       throw new Error('This bot was deleted.')
     }
     const staleHostGrant =
@@ -216,8 +215,13 @@ export class RelayGrants {
     return identity
   }
 
+  /** A relay key keeps the first identity it was paired with; another one handed back with it names no one. */
   private pair(owner: string, token: string, identity: string): void {
     const identityHash = hashToken(identity)
+    const paired = this.identityOfToken.get(hashToken(token))
+    if (paired !== undefined && paired !== identityHash) {
+      return
+    }
     this.identityOwners.set(identityHash, owner)
     this.identityOfToken.set(hashToken(token), identityHash)
   }
@@ -297,8 +301,16 @@ export class RelayGrants {
   }
 
   /** Every token of the owner stops working, kept agents' included. */
+  /**
+   * The bot's deletion is committed: its keys end, including any a call racing the deletion minted
+   * after its first revoke, and it gets none again this run. A deletion that failed never gets here.
+   */
+  deleted(owner: string): void {
+    this.deletedOwners.add(owner)
+    this.revoke(owner)
+  }
+
   revoke(owner: string): void {
-    this.revokedOwners.add(owner)
     // Advance generation instead of deleting so in-flight grants captured before revoke stay stale.
     this.hostRevocation.set(owner, { gen: this.hostRevocationGeneration(owner) + 1, active: true })
     for (const hash of this.hashesOf.get(owner) ?? []) {
@@ -320,7 +332,7 @@ export class RelayGrants {
     this.grants.clear()
     this.tokens.clear()
     this.hostTokens.clear()
-    this.revokedOwners.clear()
+    this.deletedOwners.clear()
     this.hashesOf.clear()
     this.hostRevocation.clear()
     this.identities.clear()

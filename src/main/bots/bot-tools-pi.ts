@@ -3,7 +3,7 @@
 // Their config holds the bot's relay key, so it reaches Pi in a handoff file the extension reads once
 // and removes: the environment Pi starts with, which its commands can read, holds only the path.
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { BotToolServer } from '../../shared/bot-tools'
 import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
@@ -12,8 +12,6 @@ import { headersBesideRelayKey } from './tool-relay/bot-tool-relay-grants'
 export const PI_BOT_TOOLS_FILE_ENV = 'ORCA_PI_BOT_TOOLS_FILE'
 export const PI_BOT_TOOLS_EXTENSION_FILE = 'orca-bot-tools.ts'
 const HANDOFF_FOLDER = 'pi-bot-tools'
-/** A handoff no Pi took by then (it never started) goes at the next write. */
-const HANDOFF_MAX_AGE_MS = 10 * 60 * 1000
 
 /**
  * An extension that registers the servers `envName` holds (Pi's `mcp.json` entries, by name). The
@@ -99,28 +97,65 @@ export function piBotToolsKey(tools: SessionMcpTools): string {
   )
 }
 
-/**
- * Writes `config` to a new handoff file only this user can read, in Orca's data folder, and
- * returns its path; handoffs older than any Pi start go first.
- */
-export async function writePiBotToolsHandoff(
-  dataDirectory: string,
-  config: string
-): Promise<string> {
+/** Each live handoff's bot, by path, so a deleted bot's go at once. */
+const liveHandoffs = new Map<string, string>()
+
+/** The handoff folder, made or kept owner-only; refused unless it is a real folder of this user's. */
+async function handoffFolder(dataDirectory: string): Promise<string> {
   const folder = join(dataDirectory, HANDOFF_FOLDER)
   await mkdir(folder, { recursive: true, mode: 0o700 })
-  const now = Date.now()
+  // Windows has no POSIX modes; the folder lives in the user's own app data (see the PR's limits).
+  if (process.platform === 'win32') {
+    return folder
+  }
+  const info = await lstat(folder)
+  if (!info.isDirectory() || info.uid !== process.getuid?.()) {
+    throw new Error("Orca won't hand a bot's tools to Pi through a folder that isn't its own.")
+  }
+  if ((info.mode & 0o077) !== 0) {
+    await chmod(folder, 0o700)
+  }
+  return folder
+}
+
+/** Writes `config` to a new handoff file only this user can read, for `owner`'s launch; its path. */
+export async function writePiBotToolsHandoff(
+  dataDirectory: string,
+  config: string,
+  owner: string
+): Promise<string> {
+  const path = join(await handoffFolder(dataDirectory), `${randomUUID()}.json`)
+  await writeFile(path, config, { mode: 0o600, flag: 'wx' })
+  liveHandoffs.set(path, owner)
+  return path
+}
+
+/** A start is over (opened, failed, withdrawn, or spawned no Pi): its handoff goes. */
+export async function removePiBotToolsHandoff(path: string): Promise<void> {
+  liveHandoffs.delete(path)
+  await rm(path, { force: true })
+}
+
+/** The bot's grants ended: its handoffs go. */
+export async function forgetPiBotToolsHandoffs(owner: string): Promise<void> {
+  const paths = [...liveHandoffs].filter(([, of]) => of === owner).map(([path]) => path)
+  await Promise.all(paths.map((path) => removePiBotToolsHandoff(path).catch(() => {})))
+}
+
+/** At app start: an earlier run's handoffs, which no Pi start still needs, go. */
+export async function sweepPiBotToolsHandoffs(
+  dataDirectory: string,
+  before = Date.now()
+): Promise<void> {
+  const folder = join(dataDirectory, HANDOFF_FOLDER)
   for (const name of await readdir(folder).catch(() => [])) {
     const path = join(folder, name)
-    const written = await stat(path).then(
+    const written = await lstat(path).then(
       (info) => info.mtimeMs,
-      () => now
+      () => Infinity
     )
-    if (now - written > HANDOFF_MAX_AGE_MS) {
+    if (written <= before && !liveHandoffs.has(path)) {
       await rm(path, { force: true }).catch(() => {})
     }
   }
-  const path = join(folder, `${randomUUID()}.json`)
-  await writeFile(path, config, { mode: 0o600, flag: 'wx' })
-  return path
 }

@@ -1,4 +1,5 @@
 // Post-delete cleanup for orchestration rows and orphaned child worker processes of a deleted bot.
+import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import type { Bot } from '../../../../shared/bot-types'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
@@ -143,6 +144,12 @@ export async function deleteBotHandler(
   }
   const deleted = await runtime.bots.delete(params)
   if (bot) {
+    // Only now: a deletion that failed above leaves the bot able to launch.
+    await botToolRelay
+      .deleted(bot.id)
+      .catch((error: unknown) =>
+        console.warn("[bots] a deleted bot's keys could not be ended:", error)
+      )
     releaseDeletedBotLinks(runtime, bot)
     await composioBotsOf(runtime).forget(bot.id)
   }

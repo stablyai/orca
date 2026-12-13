@@ -335,6 +335,26 @@ describe("Orca's tool relay", () => {
     })
   })
 
+  it('lets one identity name a relay key handed back twice with different identities', () => {
+    const grants = new RelayGrants()
+    grants.adopt('scout', 'kept-key', { bot: '/bots/scout' }, 'first-identity')
+    grants.adopt('scout', 'kept-key', { bot: '/bots/scout' }, 'second-identity')
+    const named = ['first-identity', 'second-identity'].filter(
+      (identity) => grants.ownerOf(identity) === 'scout'
+    )
+    expect(named).toHaveLength(1)
+  })
+
+  it('keeps a bot whose deletion failed after its revoke able to launch', async () => {
+    const tool = await upstream((_seen, res) => res.end('{}'))
+    const folder = toolsFolder(tool.url, 'cred-notion')
+    const before = await relay.grant('scout', { bot: folder })
+    await relay.revoke('scout')
+    const after = await relay.grant('scout', { bot: folder })
+    expect(after.token).not.toBe(before.token)
+    expect(relay.botOf(after.identity)).toBe('scout')
+  })
+
   it('hands a launch’s keys to its daemon start through the staged front grant', async () => {
     const tool = await upstream((_seen, res) => res.end('{}'))
     const folder = toolsFolder(tool.url, 'cred-notion')

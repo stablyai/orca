@@ -24,9 +24,17 @@ export async function resolvePiStartLaunch(
   signal: AbortSignal
 ) {
   let launch: Awaited<ReturnType<PiRpcSessionAdapterDeps['resolveLaunch']>>
+  const resolving = deps.resolveLaunch({ identity, spawnToken })
   try {
-    launch = await waitForPromiseWithSignal(deps.resolveLaunch({ identity, spawnToken }), signal)
+    launch = await waitForPromiseWithSignal(resolving, signal)
   } catch (error) {
+    // A launch that resolves after its start was withdrawn never spawns: what it holds goes.
+    void resolving
+      .then(
+        (late) => late.release?.(),
+        () => {}
+      )
+      .catch(() => {})
     // A start withdrawn while resolving is a close, not a failed preparation.
     throw signal.aborted ? new AgentSessionPreSpawnError(error) : launchPreparationFailure(error)
   }
@@ -43,6 +51,7 @@ export function watchPiStartExit(
   const sessionId = session.input.identity.sessionId
   endings.admit(sessionId, session.generation)
   session.connection.onExit((requested) => {
+    void session.resolvedLaunch.release?.().catch(() => {})
     if (!requested) {
       input.events?.observeRootExit?.()
       const exited = withProviderSpawnAbsence(
@@ -86,6 +95,9 @@ export async function openPiStart(
       error,
       session?.connection.rootVerdict === 'exited' && !session.requestedClose
     )
+  } finally {
+    // Opened or not, the start is over: Pi read its bot tools handoff at load, or never will.
+    await session?.resolvedLaunch.release?.().catch(() => {})
   }
 }
 
