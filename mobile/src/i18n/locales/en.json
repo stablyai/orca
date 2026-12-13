@@ -794,6 +794,54 @@
       "failed": "Showed the failure screen.",
       "waiting": "Waited for the host.",
       "offeredGeneration": " (generation {{generation}})"
+    },
+    "analysis": {
+      "healthyViaPath": "Connection is healthy via {{path}}.",
+      "healthy": "Connection is healthy.",
+      "noActionNeeded": "No action needed.",
+      "boundaryNetworkChanged": "the last network change",
+      "boundaryAppResumed": "the app last resumed",
+      "beforeBoundary": "Before {{boundary}}: {{likelyCause}}",
+      "relayResumeRejected": "Relay rejected the saved resume credential.",
+      "relayUnavailable": "Relay service was temporarily unavailable.",
+      "relayUnavailableRetry": "Relay service was temporarily unavailable and asked Orca to retry in {{delay}}.",
+      "keepOpenRetryAuto": "Keep Orca open; recovery should retry automatically.",
+      "suspendedDial": "Connection deadline delivery was delayed; the app may have been suspended.",
+      "suspendedDialNextStep": "Orca is re-dialing to check the connection. Keep the app open while it retries.",
+      "connectedHost": "The connected host",
+      "livenessTimeout": "{{path}} stopped answering authenticated health checks.",
+      "livenessTimeoutNextStep": "Orca closed the stale session and started recovery.",
+      "relaySessionFailed": "The active Relay session closed unexpectedly.",
+      "relaySessionFailedNextStep": "Orca started Relay recovery; the event history includes the cell close reason.",
+      "authRejected": "The desktop rejected this device during authentication.",
+      "authRejectedNextStep": "Confirm the device is still paired; pair it again if the rejection repeats.",
+      "tailscaleTimeout": "The saved Tailscale endpoint did not answer before the connection timeout.",
+      "directTimeout": "The saved direct endpoint did not answer before the connection timeout.",
+      "relayRecoveryInProgress": "Relay recovery is in progress; keep Orca open while it retries.",
+      "checkNetworkAndDesktop": "Check the local/VPN network and confirm the desktop is awake.",
+      "handshakeTimeout": "The endpoint opened, but the encrypted Orca handshake did not finish.",
+      "handshakeTimeoutNextStep": "Confirm the desktop is running a compatible Orca version and retry.",
+      "relayPending": "Relay recovery is selected, but no more specific failure is recorded yet.",
+      "relayPendingNextStep": "Keep this page open while the next recovery event is recorded.",
+      "unknown": "No single failure cause can be determined from the recorded events.",
+      "unknownNextStep": "Run diagnostics and copy the report again after the next connection attempt.",
+      "pathTailscaleDirect": "Tailscale/direct",
+      "pathLanDirect": "LAN/direct",
+      "relayHostOffline": "Relay answered, but the desktop is not connected to it (close code {{code}}, host offline).",
+      "relayHostOfflineNextStep": "Check the desktop is awake, Orca is running, and it is signed in to Orca Cloud.",
+      "relayCredentialRefused": "Relay refused this device’s relay credential (close code {{code}}).",
+      "relayCredentialRefusedNextStep": "Connect once on the desktop's network to refresh Relay access, or re-pair.",
+      "relayUnreachable": "The phone could not reach the Relay cell (transport close {{code}}).",
+      "relayUnreachableNextStep": "Check this phone’s network connection; Relay recovery retries automatically.",
+      "relayDialClosedRetry": "Relay closed the dial with code {{code}}; recovery will retry.",
+      "relayDialClosedNextStep": "Keep Orca open while Relay recovery retries.",
+      "repairPhone": "Re-pair this phone.",
+      "relayDialBeforeCell": "The Relay dial failed before the cell answered."
+    },
+    "hostReachability": {
+      "invalidEndpoint": "invalid endpoint",
+      "cannotReachTailscale": "Cannot reach {{host}} — check Tailscale",
+      "cannotReach": "Cannot reach {{host}}"
     }
   },
   "dictation": {
@@ -2001,6 +2049,28 @@
         "notAnswered": "Not answered",
         "notAnsweredStop": "Not answered before Stop",
         "unread": "Steer · waiting to be read"
+      },
+      "memoryUpdated": {
+        "title": "Memory updated",
+        "summaryChanges_one": "{{count}} change",
+        "summaryChanges_other": "{{count}} changes",
+        "summaryAdded_one": "{{count}} added",
+        "summaryAdded_other": "{{count}} added",
+        "summaryRemoved_one": "{{count}} removed",
+        "summaryRemoved_other": "{{count}} removed",
+        "summaryNotesChanged_one": "{{count}} note changed",
+        "summaryNotesChanged_other": "{{count}} notes changed",
+        "summarySeparator": ", "
+      },
+      "duration": {
+        "seconds": "{{seconds}}s",
+        "minutesSeconds": "{{minutes}}m {{seconds}}s",
+        "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "subagents": {
+        "role": {
+          "generalPurpose": "General purpose"
+        }
       }
     },
     "hostOfflineBanner": {
@@ -3789,6 +3859,12 @@
       "runtimeIncompatible": "Open the chat in a native workspace on its host and try again.",
       "runtimeRepairRequired": "Review Project Runtime settings on the host and restore native Windows execution for this chat, then try again.",
       "sourceUnavailable": "Check that the chat has a saved conversation and review the agent's command and settings on the host, then try again."
+    },
+    "terminalSelection": {
+      "selectAll": "Select all"
+    },
+    "terminal": {
+      "inputLabel": "Terminal input"
     }
   },
   "chat": {
@@ -3861,9 +3937,19 @@
       "newerVersionRequired": "This request needs a newer version of Orca.",
       "denyAndSend": "Deny and send",
       "sendAndKeepPlanning": "Send and keep planning",
-      "declineWords": "Or tell {{agent}} what to do instead…",
+      "declineWords": "Tell {{agent}} instead…",
       "declineWordsPlan": "Or tell {{agent}} what to change…",
-      "declineWordsHint": "Your note goes with {{option}}"
+      "declineWordsHint": "Your note goes with {{option}}",
+      "runCommandTitle": "Run this command?",
+      "allowForSession": "Allow for session",
+      "denyAndStop": "Deny and stop",
+      "showAll": "Show all",
+      "showMore": "More",
+      "showLess": "Less",
+      "showMoreReason": "Show full reason",
+      "showLessReason": "Show less of reason",
+      "declineWordsLabel": "Deny and tell {{agent}} what to do instead",
+      "declineWordsPlanLabel": "Keep planning and tell {{agent}} what to change"
     },
     "promptCard": {
       "terminalExplanation": "Answer this OMP question in the terminal.",
@@ -4927,7 +5013,9 @@
     },
     "fileAttachment": {
       "attachFailed": "Couldn't attach that file",
-      "uploadFailed": "Couldn't upload {{name}}"
+      "uploadFailed": "Couldn't upload {{name}}",
+      "overLimit": "{{fileName}} is over {{max}} MB",
+      "thatFile": "That file"
     },
     "promptSend": {
       "answerInTerminalView": "Answer this question in terminal view",
@@ -4942,6 +5030,12 @@
       "responseNotSent": "Response not sent",
       "responseNotSentDisconnected": "Response not sent (disconnected)",
       "responseUnconfirmed": "Response unconfirmed — check chat before retrying"
+    },
+    "listHeader": {
+      "earlierUnavailable": "Earlier messages can't be loaded.",
+      "loadEarlierFailed": "Couldn't load earlier messages",
+      "tryAgain": "Try Again",
+      "loadingEarlier": "Loading earlier messages"
     }
   },
   "sourceControl": {
@@ -6075,7 +6169,23 @@
     "itemComments": {
       "noComments": "No comments yet",
       "oneComment": "1 comment",
-      "commentCount": "{{commentCount}} comments"
+      "commentCount": "{{commentCount}} comments",
+      "gitlabTodoKind": "{{target}} todo",
+      "linearTicket": "Linear ticket",
+      "openInGitLab": "Open in GitLab",
+      "openInJira": "Open in Jira",
+      "openInLinear": "Open in Linear",
+      "reopenPullRequest": "Reopen pull request",
+      "closePullRequest": "Close pull request",
+      "reopenIssue": "Reopen issue",
+      "closeIssue": "Close issue",
+      "reopenMergeRequest": "Reopen merge request",
+      "closeMergeRequest": "Close merge request",
+      "resolvedReview": "Resolved review",
+      "review": "Review",
+      "resolvedReviewThread": "Resolved review thread",
+      "reviewThread": "Review thread",
+      "topLevelComment": "Top-level comment"
     },
     "listState": {
       "loading": "Loading tasks…"
@@ -6214,6 +6324,29 @@
       "partialLoadFailed_other": "{{failed}} of {{count}} repositories failed to load.",
       "localHooks": "local hooks",
       "repositoryHooks": "repository hooks"
+    },
+    "itemMapping": {
+      "status": {
+        "restricted": "Restricted",
+        "locked": "Locked"
+      },
+      "target": {
+        "gitlabTodo": "GitLab todo"
+      },
+      "gitlabTodoAction": {
+        "assigned": "assigned",
+        "mentioned": "mentioned",
+        "buildFailed": "build failed",
+        "marked": "marked",
+        "approvalRequired": "approval required",
+        "unmergeable": "unmergeable",
+        "directlyAddressed": "directly addressed",
+        "mergeTrainRemoved": "merge train removed",
+        "reviewRequested": "review requested",
+        "reviewSubmitted": "review submitted",
+        "okToMerge": "ok to merge",
+        "memberAccessRequested": "member access requested"
+      }
     }
   },
   "terminal": {
@@ -9619,5 +9752,20 @@
     "endpointLabel": {
       "unknown": "Unknown endpoint"
     }
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "Most capable for the hardest, longest-running tasks",
+      "claudeOpus": "Best for everyday, complex tasks",
+      "claudeSonnet": "Efficient for routine tasks",
+      "claudeHaiku": "Fastest for quick answers",
+      "grok47": "xAI's latest frontier model",
+      "grok46": "xAI's previous frontier model",
+      "grok45": "An earlier xAI frontier model"
+    }
+  },
+  "hostCopy": {
+    "transcriptUnavailable": "Transcript unavailable",
+    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it."
   }
 }

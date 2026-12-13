@@ -129,7 +129,7 @@ export function CommentRow({
   const trimmedDraft = draft.trim()
   const canSaveEdit =
     !images.pending && !submittingEdit && trimmedDraft.length > 0 && trimmedDraft !== comment.body
-  const relativeTime = formatPrCommentRelativeTime(comment.createdAt, now)
+  const relativeTime = formatPrCommentRelativeTime(comment.createdAt, now, t)
 
   const authorAvatar = comment.authorAvatarUrl ? (
     <img

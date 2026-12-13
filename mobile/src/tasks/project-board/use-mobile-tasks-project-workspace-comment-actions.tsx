@@ -5,6 +5,7 @@ import { useCallback } from 'react'
 import type { DetailComment, GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import {
+  englishStatusFallback,
   projectRowStatusLabel,
   projectRowType,
   splitRepositorySlug
@@ -91,7 +92,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         provider: 'github',
         title: row.content.title,
         subtitle: `${repo.displayName} #${row.content.number}`,
-        status: projectRowStatusLabel(row),
+        status: projectRowStatusLabel(row, englishStatusFallback),
         updatedAt: row.updatedAt,
         source
       })

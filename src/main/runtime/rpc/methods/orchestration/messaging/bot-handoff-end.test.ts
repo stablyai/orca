@@ -56,10 +56,12 @@ it("another chat's worker and a non-Orca session id read as not working", () => 
   expect(botChatWorking(db, 'chat')).toBe(false)
 })
 
-it('reads only running dispatches, never the finished ones a creator index walks', () => {
+it("seeks the chat's own running dispatches, never other chats' or its finished ones", () => {
   const plan = db.db
     .prepare(`EXPLAIN QUERY PLAN ${ACTIVE_DISPATCH_SQL}`)
     .all(SUCCESSOR, ROOT)
     .map((row) => String(row.detail))
-  expect(plan).toEqual(['SCAN dispatch_contexts USING INDEX idx_dispatch_active_task'])
+  expect(plan).toEqual([
+    'SEARCH dispatch_contexts USING INDEX idx_dispatch_active_creator_orca_session (creator_orca_session_id=?)'
+  ])
 })

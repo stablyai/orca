@@ -83,6 +83,7 @@ function withPendingValue(
 
 function SessionOptionPopover(props: {
   demandModelCatalog?: () => void
+  checkCliUpdate?: () => void
   cliUpdate?: SessionOptionsCliUpdate
   model: SessionOptionDescriptor
   options: readonly SessionOptionDescriptor[]
@@ -97,7 +98,7 @@ function SessionOptionPopover(props: {
   defaultOpen?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const { model, options, pendingIds, demandModelCatalog } = props
+  const { model, options, pendingIds, demandModelCatalog, checkCliUpdate } = props
   // Until released, the pill and picker stay as they were before switching: no agent icon or tabs.
   const harnessSwitch = isAgentSessionProviderSwitchReleased() ? props.harnessSwitch : null
   const canOpen =
@@ -124,9 +125,13 @@ function SessionOptionPopover(props: {
   useEffect(() => {
     if (open && !wasOpen.current) {
       demandModelCatalog?.()
+      // The agent switcher asks for the agent it shows, which a kept pick makes another one.
+      if (!harnessSwitch) {
+        checkCliUpdate?.()
+      }
     }
     wasOpen.current = open
-  }, [open, demandModelCatalog])
+  }, [open, demandModelCatalog, checkCliUpdate, harnessSwitch])
   const focusReturn = useNativeChatPickerFocusReturn(props.focusComposer)
   const modelTitle = t('components.native-chat.composer.model', 'Model')
   const liveModelLabel = nativeChatModelPillLabel(model, say)
@@ -387,6 +392,7 @@ function NativeChatSessionOptionPickersInner({
     <div className="flex min-w-0 items-center text-chat-foreground-faint">
       <SessionOptionPopover
         demandModelCatalog={surface.demandModelCatalog}
+        checkCliUpdate={surface.checkCliUpdate}
         cliUpdate={surface.cliUpdate}
         model={model}
         options={options}

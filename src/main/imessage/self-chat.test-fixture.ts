@@ -30,16 +30,16 @@ export function fixture() {
   `)
   let sequence = 0
   function add(text: string | Uint8Array, fromMe = 1, at = start, linked = true) {
-    const id = ++sequence
-    writer
+    const result = writer
       .prepare('INSERT INTO message(guid,text,attributedBody,date,is_from_me) VALUES(?,?,?,?,?)')
       .run(
-        `g${id}`,
+        `g${++sequence}`,
         typeof text === 'string' ? text : null,
         typeof text === 'string' ? null : text,
         BigInt(at - Date.UTC(2001, 0, 1)) * 1000000n,
         fromMe
       )
+    const id = Number(result.lastInsertRowid)
     if (linked) {
       writer.prepare('INSERT INTO chat_message_join VALUES(1,?)').run(id)
     }

@@ -198,13 +198,13 @@ export function MobileNativeChatNoticeRow({
       )
     }
     case 'divider':
-      return <MobileNativeChatDivider label={copy[look.label]} />
+      return <MobileNativeChatDivider label={copy[look.label]} fontScale={fontScale} />
     case 'compaction':
-      return <MobileNativeChatCompactionDivider look={look} failureText={lineText} />
+      return <MobileNativeChatCompactionDivider {...{ look, fontScale }} failureText={lineText} />
     case 'harness-switched':
-      return <MobileNativeChatDivider label={notice.text} />
+      return <MobileNativeChatDivider label={notice.text} fontScale={fontScale} />
     case 'automatic-switch':
-      return <MobileNativeChatAutomaticSwitchDivider look={look} />
+      return <MobileNativeChatAutomaticSwitchDivider look={look} fontScale={fontScale} />
     case 'forked-from': {
       const { sourceName, sourceSessionId } = look
       return (

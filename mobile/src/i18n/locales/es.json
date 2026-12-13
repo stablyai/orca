@@ -632,9 +632,19 @@
       "reason": "Motivo: ",
       "denyAndSend": "Denegar y enviar",
       "sendAndKeepPlanning": "Enviar y seguir planificando",
-      "declineWords": "O dile a {{agent}} qué hacer en su lugar…",
+      "declineWords": "Indicar a {{agent}} en su lugar…",
       "declineWordsPlan": "O dile a {{agent}} qué cambiar…",
-      "declineWordsHint": "Tu nota se envía con {{option}}"
+      "declineWordsHint": "Tu nota se envía con {{option}}",
+      "runCommandTitle": "¿Ejecutar este comando?",
+      "allowForSession": "Permitir en esta sesión",
+      "denyAndStop": "Denegar y detener",
+      "showAll": "Mostrar todo",
+      "showMore": "Más",
+      "showLess": "Menos",
+      "showMoreReason": "Mostrar motivo completo",
+      "showLessReason": "Mostrar menos del motivo",
+      "declineWordsLabel": "Denegar e indicar a {{agent}} qué hacer en su lugar",
+      "declineWordsPlanLabel": "Seguir planificando e indicar a {{agent}} qué cambiar"
     },
     "promptCard": {
       "answerInTerminal": "Responder en la terminal",
@@ -7105,7 +7115,9 @@
       "deleteDetailNoPath": "Su carpeta se queda en {{host}}, con su alma y su memoria.",
       "backToAgent": "Volver a Agente y modelo",
       "useChatDefaults": "Usar los valores predeterminados del chat",
-      "requests_many": "{{count}} solicitudes"
+      "requests_many": "{{count}} solicitudes",
+      "tidyEveryDayLine": "Todos los días después de las {{time}}",
+      "tidyEveryWeekLine": "Cada 7 días después de las {{time}}"
     },
     "newHomeChat": {
       "action": "Nuevo chat principal",
@@ -7715,7 +7727,16 @@
       "summaryTitle": "Última limpieza",
       "undoStale": "Desde entonces se ejecutó una limpieza más reciente. Revísala antes de deshacer.",
       "backToTidyUp": "Volver a Mantenimiento de la memoria",
-      "undoNoteShort": "Devuelve MEMORY.md a como estaba antes de esta limpieza."
+      "undoNoteShort": "Devuelve MEMORY.md a como estaba antes de esta limpieza.",
+      "everyDay": "Todos los días",
+      "everySevenDays": "Cada 7 días",
+      "everyDayAfter": "Todos los días después de las {{time}}",
+      "everySevenDaysAfter": "Cada 7 días después de las {{time}}",
+      "usesComputerClock": "Usa el reloj del equipo.",
+      "onLabel": "Ordenar memoria",
+      "schedule": "Programación",
+      "repeat": "Repetir",
+      "runAfter": "Ejecutar después de"
     },
     "items": {
       "chat": {

@@ -645,7 +645,8 @@
         "keywordUpdate": "업데이트",
         "keywordUpdates": "업데이트",
         "keywordCheck": "확인",
-        "keywordVersion": "버전"
+        "keywordVersion": "버전",
+        "keywordCheckForUpdates": "에이전트 CLI 업데이트 확인"
       },
       "defaultAgentTitle": "기본 에이전트",
       "defaultAgentAuto": "자동",
@@ -1134,7 +1135,18 @@
         "undoConfirmLead": "MEMORY.md가 원래대로 돌아갑니다.",
         "undoTip": "MEMORY.md를 이 정리 전 상태로 되돌립니다. 주제 파일과 보관 파일의 사본은 그대로 남습니다.",
         "undoAction": "실행 취소",
-        "showAll": "모두 표시 ({{count}})"
+        "showAll": "모두 표시 ({{count}})",
+        "everyDayAfterLine": "매일 {{time}} 이후",
+        "everySevenDaysAfterLine": "7일마다 {{time}} 이후",
+        "everyDay": "매일",
+        "everySevenDays": "7일마다",
+        "subtitle": "새 채팅이 있을 때 메모리를 정리합니다.",
+        "schedule": "일정",
+        "usesComputerClock": "컴퓨터 시계를 사용합니다.",
+        "repeat": "반복",
+        "after": "이후",
+        "runAfter": "실행 시각",
+        "neverAnyTime": "아직 없음. 새 채팅 후 처음 실행됩니다."
       },
       "notifyCouldNotFinishOnHostDescription": "자동화 실행이나 워커가 실패할 때. {{host}}에 페어링된 휴대폰만 알림을 받습니다.",
       "group": {
@@ -3459,7 +3471,7 @@
           "rpcTimeout": "RPC 시간 초과",
           "sessionCookieNotConfigured": "세션 쿠키가 설정되지 않았습니다",
           "signInWithChatgpt": "ChatGPT로 로그인",
-          "tokenRefreshFailed": "토큰을 새로 고치지 못했습니다",
+          "tokenRefreshFailed": "토큰을 새로고침하지 못했습니다",
           "unknown": "알 수 없는 오류",
           "usagePageFetchFailed": "사용량 페이지를 가져오지 못했습니다 ({{status}})",
           "waitingForClaudeSession": "Claude 세션 대기 중",
@@ -6210,7 +6222,8 @@
             "floatingTerminalNewActivity": "{{label}}, 새 활동",
             "4fba7dc1e7": "잔액 {{value0}}",
             "4025a6f62f": "무제한",
-            "a95969101f": "크레딧 {{value0}}",
+            "a95969101f_one": "크레딧 {{value0}}",
+            "a95969101f_other": "크레딧 {{value0}}",
             "codexSignInSuccess": "Codex에 로그인했습니다",
             "codexSignInError": "Codex 로그인에 실패했습니다. 다시 시도해 주세요.",
             "cursorUsageMenu": "Cursor 사용량",
@@ -6429,7 +6442,8 @@
             "473d45cd0f": "잔액 {{value0}}",
             "f21b2ba897": "크레딧",
             "56c0d70577": "무제한",
-            "87b5bda4d3": "크레딧 {{value0}} 사용 가능",
+            "87b5bda4d3_one": "크레딧 {{value0}} 사용 가능",
+            "87b5bda4d3_other": "크레딧 {{value0}} 사용 가능",
             "minimax": {
               "expired": {
                 "label": "로그인이 만료되었습니다",
@@ -8898,13 +8912,9 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "강제 삭제하려는 로컬 브랜치를 선택하세요. 선택되지 않은 브랜치는 저장소에 유지됩니다.",
           "38c947f7c5": "모두 선택",
-          "9602129d38": "{{value1}} 중 {{value0}}이(가) 선택됨",
-          "ee39e872d5": "병합되지 않을 수 있음",
           "676db406fd": "헤드를 사용할 수 없음",
-          "285e1e4882": "취소",
-          "keptReason": "병합되지 않은 커밋이 포함되어 있을 수 있어 Git이 이를 유지했습니다."
+          "285e1e4882": "취소"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "맨 위로 이동"
@@ -14458,13 +14468,13 @@
           "statusLoadFailed": "Copilot CLI 로그인 정보를 읽을 수 없습니다",
           "aicRemaining": "남은 AI 크레딧",
           "noAllowance": "Copilot이 이 계정에 할당된 AI 크레딧이 없다고 보고했습니다.",
-          "refreshUsage": "사용량 새로 고침",
+          "refreshUsage": "사용량 새로고침",
           "resets": "초기화: {{when}}",
           "usageDescription": "상태 표시줄에 남은 AI 크레딧이 표시됩니다. 사용량 세부 정보에 Chat과 Completions가 표시됩니다.",
           "usageLabel": "사용량",
           "usageTitle": "AI 크레딧",
           "ghMismatch": "GitHub CLI에 @{{ghLogin}} 계정으로 로그인되어 있습니다. @{{copilotLogin}} 계정의 Copilot CLI 캐시를 사용합니다.",
-          "staleUsage": "마지막으로 확인된 사용량입니다. 최신 새로 고침에 실패했습니다({{reason}})",
+          "staleUsage": "마지막으로 확인된 사용량입니다. 최신 새로고침에 실패했습니다({{reason}})",
           "signedIn": "로그인됨",
           "signedInFrom": "로그인되었습니다. Orca는 {{source}}에서 AI 크레딧을 읽습니다.",
           "signedInGeneric": "이 컴퓨터에서 Copilot CLI를 통해 로그인했습니다.",
@@ -16139,7 +16149,7 @@
             "operationAbortConfirm": "다시 선택하면 중단됩니다",
             "operationRunChangedTitle": "중단된 작업이 없습니다",
             "operationRunChangedDescription": "중단을 선택한 후 작업이 바뀌었습니다. 현재 상태를 확인하고 다시 시도하세요.",
-            "operationRunUnknown": "일시 중지된 실행을 확인할 수 없어 여기서는 중단할 수 없습니다. 소스 제어를 새로 고치거나 터미널에서 중단하세요.",
+            "operationRunUnknown": "일시 중지된 실행을 확인할 수 없어 여기서는 중단할 수 없습니다. 소스 제어를 새로고침하거나 터미널에서 중단하세요.",
             "generateCommitFailed": "커밋 메시지를 생성하지 못했습니다",
             "loadCommitsFailed": "커밋을 불러오지 못했습니다"
           },
@@ -25825,7 +25835,7 @@
         "pageChanged": "가져오는 동안 이 페이지가 닫혔거나 프로필이 변경되었습니다. 다시 시도하세요.",
         "noCookiesForSites": "{{sites}}의 쿠키를 찾을 수 없습니다.",
         "serverCantImportSites": "선택한 사이트를 가져오려면 이 서버의 Orca를 업데이트하세요.",
-        "noRefreshSource": "이 프로필에 새로 고칠 브라우저 가져오기가 없습니다."
+        "noRefreshSource": "이 프로필에 새로고침할 브라우저 가져오기가 없습니다."
       },
       "notice": {
         "failed": "쿠키를 가져오지 못했습니다: {{reason}}",
@@ -26532,7 +26542,7 @@
       "verbs": {
         "reloadFile": "파일 다시 불러오기",
         "reloadFromDisk": "디스크에서 다시 불러오기",
-        "refreshFile": "파일 새로 고침",
+        "refreshFile": "파일 새로고침",
         "revertFile": "파일 되돌리기"
       }
     },
@@ -26761,7 +26771,7 @@
     "multiRepo": {
       "heading": "워크스페이스 저장소 ({{count}}개)",
       "updateHost": "이 작업 폴더의 모든 저장소를 보려면 {{host}} 및 해당 호스트에 연결할 때 거치는 컴퓨터의 Orca를 업데이트해야 합니다.",
-      "statusReadFailed": "이 작업 폴더의 저장소 정보를 읽지 못했습니다. 새로 고침에 성공하면 커밋과 푸시를 다시 사용할 수 있습니다.",
+      "statusReadFailed": "이 작업 폴더의 저장소 정보를 읽지 못했습니다. 새로고침에 성공하면 커밋과 푸시를 다시 사용할 수 있습니다.",
       "otherReposUnreadable": "이 작업 폴더의 다른 저장소를 읽지 못했습니다: {{reason}}",
       "clean": "작업 트리에 변경 사항 없음",
       "emptyDiff": "표시할 텍스트 변경 사항 없음",
@@ -26770,14 +26780,14 @@
       "pushPr": "푸시 및 PR",
       "loadingDiff": "변경 사항을 불러오는 중…",
       "allRepos": "모든 저장소",
-      "refresh": "저장소 새로 고침",
+      "refresh": "저장소 새로고침",
       "prSummaryTooltip": "저장소 전체의 PR",
       "prCountSummary": "PR {{open}}/{{total}}",
       "prPopoverTitle": "PR",
-      "refreshPrs": "PR 새로 고침",
+      "refreshPrs": "PR 새로고침",
       "createPrShort": "PR 만들기",
       "noPr": "PR 없음",
-      "prRefreshFailed": "PR 상태를 새로 고치지 못했습니다.",
+      "prRefreshFailed": "PR 상태를 새로고침하지 못했습니다.",
       "committed": "{{name}}에 커밋했습니다({{hash}}).",
       "pushed": "{{name}}에서 {{remote}}의 {{branch}} 브랜치로 푸시했습니다.",
       "batchCommitted": "커밋 완료 ({{summary}})",
@@ -26785,9 +26795,10 @@
       "batchCommitStaged": "스테이징된 변경 커밋 ({{count}})",
       "batchStageAllAndCommit": "모두 스테이징 후 커밋 ({{count}})",
       "commitStaged": "스테이징된 변경 커밋",
+      "commit": "커밋",
+      "batchCommit": "커밋 ({{count}})",
       "stageAllAndCommit": "모두 스테이징 후 커밋",
-      "commitPlaceholder": "커밋 메시지…",
-      "batchCommitPlaceholder": "선택한 저장소 {{count}}개의 커밋 메시지…",
+      "commitPlaceholder": "커밋 메시지",
       "batchPushPr": "푸시 및 PR ({{count}})",
       "includedSummary": "저장소 {{total}}개 중 {{included}}개 포함",
       "includeAll": "모두 포함"
@@ -27472,6 +27483,7 @@
       "loginNow": "현재 agy 로그인",
       "signedInUnread": "agy에 로그인되어 있습니다",
       "unreadDetail": "어떤 계정인지 보려면 계정을 표시하세요. macOS가 키체인 접근 허용을 요청할 수 있습니다.",
+      "unifiedLoginDetail": "agy login으로 로그인되어 있습니다. 계정을 변경하려면 터미널에서 agy login을 실행하세요.",
       "showAccount": "계정 표시",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · v{{latest}} 사용 가능",
@@ -28981,7 +28993,7 @@
   "wslHostWindowsDriveFolder": {
     "choice": "{{drive}}에 두고 {{distro}}에서 에이전트 실행",
     "updateHost": "Windows 드라이브의 폴더에서 에이전트를 실행하려면 {{distro}}의 Orca를 업데이트하세요.",
-    "warning": "에이전트와 터미널 전용입니다. 소스 제어, 워크트리, 브랜치는 Windows 항목에 남습니다. Windows에서 한 편집은 새로 고칠 때 나타납니다. 큰 폴더에서는 검색과 빠른 열기가 느리거나 시간 초과될 수 있습니다. 에이전트가 그곳에서 직접 실행하는 Git은 잘못된 줄 끝 변경을 보고하거나 느릴 수 있습니다."
+    "warning": "에이전트와 터미널 전용입니다. 소스 제어, 워크트리, 브랜치는 Windows 항목에 남습니다. Windows에서 한 편집은 새로고침할 때 나타납니다. 큰 폴더에서는 검색과 빠른 열기가 느리거나 시간 초과될 수 있습니다. 에이전트가 그곳에서 직접 실행하는 Git은 잘못된 줄 끝 변경을 보고하거나 느릴 수 있습니다."
   },
   "wslRuntimeRetired": {
     "hint": "WSL에서 에이전트를 실행하려면 대신 해당 WSL 호스트에 프로젝트를 추가하세요.",
@@ -30586,7 +30598,9 @@
       "every2hWindow": "{{from}}~{{to}}, 2시간마다",
       "twiceDailyAt": "하루 두 번, {{first}}와 {{second}}",
       "morningsAt": "매일 아침 {{time}}",
-      "weekdays": "평일, {{schedule}}"
+      "weekdays": "평일, {{schedule}}",
+      "tidyEveryDayAfter": "매일 {{time}} 이후",
+      "tidyEveryWeekAfter": "7일마다 {{time}} 이후"
     },
     "toolApp": {
       "address": "주소",
@@ -31539,7 +31553,8 @@
       },
       "couldNotSignIn": "{{app}}에 로그인하지 못함",
       "done": "완료",
-      "back": "뒤로"
+      "back": "뒤로",
+      "startupFailedTag": "실패"
     },
     "row": {
       "deleteTitle": "{{name}}을(를) 삭제할까요?",
@@ -32249,7 +32264,13 @@
       "fullWorkspace": "아무도 추가되지 않았습니다. {{names}}을(를) 추가하면 이 워크스페이스에 허용되는 {{count}}명을 넘습니다.",
       "hostAccount": "{{host}}의 계정",
       "caption": "요청할 수 있는 사람",
-      "addPeople": "사람 추가"
+      "addPeople": "사람 추가",
+      "onlyMe": "나만",
+      "removeAll": "모두 제거",
+      "removeAllPrompt": "{{count}}명을 모두 제거할까요?",
+      "removeAllPrompt_one": "{{count}}명을 모두 제거할까요?",
+      "removeAllPrompt_other": "{{count}}명을 모두 제거할까요?",
+      "showLess": "간략히 보기"
     },
     "automations": {
       "paused": "일시 중지됨",
@@ -32424,7 +32445,9 @@
       "titleSeparator": " · ",
       "removeFrom": "{{place}}에서 제거…",
       "actions": "{{name}} 작업",
-      "reconnecting": "다시 연결 중…"
+      "reconnecting": "다시 연결 중…",
+      "credentialsUnreadable": "자격 증명을 읽을 수 없음",
+      "failedToStart": "시작하지 못함"
     },
     "webhooks": {
       "hookCount": "웹훅 {{count}}개",
@@ -33238,7 +33261,11 @@
       "boundProject": "연결된 프로젝트",
       "boundProjectDetail": "선택 사항입니다. 연결하지 않으면 프로젝트 없이 자체 폴더로 동작합니다.",
       "standaloneBot": "연결 안 함",
-      "secretGrantDetail": "봇 소유자가 승인한 실행에서 이 봇이 이 프로젝트 시크릿을 사용할 수 있게 합니다."
+      "secretGrantDetail": "봇 소유자가 승인한 실행에서 이 봇이 이 프로젝트 시크릿을 사용할 수 있게 합니다.",
+      "tidyUpShort": {
+        "day": "매일",
+        "sevenDays": "7일마다"
+      }
     },
     "failures": {
       "lookUnfinished": "마지막 둘러보기가 끝나지 않았습니다.",
@@ -33884,7 +33911,10 @@
         "privacyOn": "그룹 개인정보 보호 켜짐",
         "finishSetup": "설정 완료",
         "waitingForPairCode": "페어링 코드 대기 중",
-        "diagnosticsCopyFailed": "진단 정보를 클립보드에 복사하지 못했습니다"
+        "diagnosticsCopyFailed": "진단 정보를 클립보드에 복사하지 못했습니다",
+        "setUpAgain": "다시 설정",
+        "credentialsUnreadableDetail": "{{host}}에 저장된 Telegram 자격 증명을 읽을 수 없습니다. 다른 Orca 사본에서 저장했을 수 있습니다. 다시 설정하면 여기의 모든 에이전트에 저장된 Telegram bots가 교체됩니다.",
+        "hostStartFailedDetail": "{{host}}에서 Telegram을 시작할 수 없습니다. 파일 권한을 확인하거나 Orca를 다시 시작하세요."
       },
       "whoCanAsk": {
         "loadFailed": "Telegram에서 사람을 불러오지 못했습니다. 다시 시도하세요.",
@@ -34015,7 +34045,9 @@
         "removeFailed": "{{service}}을(를) 제거하지 못했습니다. 다시 시도하세요.",
         "updateCredentials": "자격 증명 업데이트",
         "failedDetail": "{{service}}에서 저장된 자격 증명을 거부했습니다. 앱이 삭제되었거나 App Secret이 변경되었을 수 있습니다.",
-        "disconnectedRetrying": "연결 끊김, 재시도 중"
+        "disconnectedRetrying": "연결 끊김, 재시도 중",
+        "credentialsUnreadableDetail": "{{host}}에 저장된 {{service}} 자격 증명을 읽을 수 없습니다. 다른 Orca 사본에서 저장했을 수 있습니다. 다시 설정하면 여기의 모든 에이전트에 저장된 {{service}} 앱이 교체됩니다.",
+        "hostStartFailedDetail": "{{host}}에서 {{service}}을(를) 시작할 수 없습니다. 파일 권한을 확인하거나 Orca를 다시 시작하세요."
       }
     },
     "toolOauth": {
@@ -34027,6 +34059,52 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}님의 컴퓨터가 오프라인입니다",
       "unshared": "이 에이전트는 더 이상 공유되지 않습니다."
+    },
+    "sideChats": "사이드 채팅",
+    "imessage": {
+      "description": "Mac의 iMessage로 채팅합니다.",
+      "name": "iMessage",
+      "settings": "설정 열기",
+      "disk": "전체 디스크 접근 권한",
+      "diskHint": "광범위한 파일 접근 권한이 부여됩니다. Orca는 메시지 데이터베이스를 읽기 전용으로 엽니다.",
+      "automation": "메시지 자동화",
+      "send": "Orca가 메시지를 통해 답장을 보내도록 허용합니다.",
+      "allow": "메시지 허용",
+      "restartHint": "이미 Orca를 허용했다면 변경 사항을 적용하기 위해 재시작하세요.",
+      "restart": "Orca 다시 시작",
+      "unsure": "메시지를 열고 확인된 iMessage 이메일 주소로 로그인하세요.",
+      "pick": "iMessage 주소 선택",
+      "owner": "내 iMessage 주소",
+      "risk": "자동화로 인해 이 계정이 위험에 노출될 수 있습니다. 허용된 메시지는 모델 제공업체로 전달될 수 있습니다.",
+      "details": "권한 및 제한 사항",
+      "limits": "전체 디스크 접근 권한은 다른 파일에도 적용됩니다. 메시지 자동화는 사용자 대신 메시지를 보낼 수 있습니다. Orca는 채팅 기록을 보관하며 7일간 메시지 ID를 추적합니다. 하나의 1:1 대화에서 텍스트만 지원됩니다.",
+      "done": "{{name}}이(가) iMessage에 연결됨",
+      "title": "iMessage 연결",
+      "access": "메시지 접근 허용",
+      "personal": "내 Apple 계정",
+      "selfHint": "나에게 메시지를 보냅니다. 내 주소에서 오는 답장은 [{{name}}]으로 시작합니다.",
+      "separate": "별도 Apple 계정",
+      "separateHint": "{{name}}이(가) 자체 주소로 답장합니다. 다른 Mac 사용자 또는 다른 Mac이 필요합니다.",
+      "host": "{{host}}의 {{name}}용",
+      "mac": "이 Mac",
+      "closed": "이 Mac에서 메시지를 연 다음 Orca로 돌아오세요.",
+      "signIn": "{{host}}의 메시지에서 {{name}}(으)로 로그인하세요.",
+      "local": "{{host}}에서 완료하세요.",
+      "inUse": "이 Mac에 이미 연결되어 있습니다.",
+      "missing": "메시지에서 {{login}}(으)로 나에게 메시지를 보낸 다음 다시 시도하세요.",
+      "claim": "5분 이내에 메시지에서 {{owner}}에서 {{login}}(으)로 이 코드를 보내세요.",
+      "copy": "코드 복사",
+      "expired": "이 코드는 더 이상 유효하지 않습니다.",
+      "ready": "{{owner}}에서 {{login}}(으)로 메시지를 보내세요.",
+      "try": "{{login}}(으)로 나에게 메시지를 보내 보세요. “빌드 어떻게 됐어?”라고 물어보세요.",
+      "awake": "이 로그인이 활성화된 상태로 {{host}}을(를) 깨어 있게 유지하세요.",
+      "error": "이 Mac에서 메시지를 확인할 수 없습니다. 메시지를 열고 다시 시도하세요.",
+      "disconnect": "연결 해제",
+      "finish": "완료",
+      "close": "닫기",
+      "continue": "계속",
+      "retry": "다시 시도",
+      "connect": "연결"
     }
   },
   "plugins": {
@@ -34307,7 +34385,11 @@
     "open": "열기",
     "updateInstructions": "업데이트 안내:",
     "waiting": "팀 정책을 기다리는 중",
-    "managed": "팀에서 관리함"
+    "managed": "팀에서 관리함",
+    "modelSectionRequires": "{{product}} {{version}}+ 필요",
+    "modelSectionSwitchTarget": "{{target}}(으)로 전환",
+    "modelSectionChannelLag": "{{product}} {{version}}+ 필요 (채널 v{{latest}})",
+    "retry": "다시 시도"
   },
   "backgroundWorkerPaused": {
     "title": "반복해서 중단된 일부 백그라운드 작업을 일시 중지했습니다",

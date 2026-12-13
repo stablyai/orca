@@ -50,7 +50,7 @@
       "excluded": "Excluído",
       "pushPr": "Push e PR",
       "loadingDiff": "Carregando diff...",
-      "allRepos": "Todos os repositórios",
+      "allRepos": "Todos",
       "refresh": "Atualizar repositórios",
       "prSummaryTooltip": "Pull requests entre repositórios",
       "prCountSummary": "{{open}}/{{total}} PRs",
@@ -66,9 +66,10 @@
       "batchCommitStaged": "Fazer commit em staging ({{count}})",
       "batchStageAllAndCommit": "Preparar tudo e fazer commit ({{count}})",
       "commitStaged": "Fazer commit em staging",
+      "commit": "Commit",
+      "batchCommit": "Commit ({{count}})",
       "stageAllAndCommit": "Preparar tudo e fazer commit",
-      "commitPlaceholder": "Mensagem de commit...",
-      "batchCommitPlaceholder": "Mensagem de commit para {{count}} repositório(s) selecionado(s)...",
+      "commitPlaceholder": "Mensagem de commit",
       "batchPushPr": "Push e PR ({{count}})",
       "includedSummary": "{{included}} de {{total}} repositórios incluídos",
       "includeAll": "Incluir todos"
@@ -2610,7 +2611,8 @@
         "keywordUpdate": "atualizar",
         "keywordUpdates": "atualizações",
         "keywordCheck": "verificar",
-        "keywordVersion": "versão"
+        "keywordVersion": "versão",
+        "keywordCheckForUpdates": "Verificar atualizações das CLIs dos agentes"
       },
       "defaultAgentTitle": "Agente padrão",
       "defaultAgentAuto": "Automático",
@@ -3223,7 +3225,18 @@
         "undoConfirmLead": "MEMORY.md volta a ficar como estava.",
         "undoTip": "Restaura o MEMORY.md como era antes desta arrumação. As cópias nos arquivos de tópico e no arquivo morto permanecem.",
         "undoAction": "Desfazer",
-        "showAll": "Mostrar tudo ({{count}})"
+        "showAll": "Mostrar tudo ({{count}})",
+        "everyDayAfterLine": "Todos os dias após {{time}}",
+        "everySevenDaysAfterLine": "A cada 7 dias após {{time}}",
+        "everyDay": "Todos os dias",
+        "everySevenDays": "A cada 7 dias",
+        "subtitle": "Organiza a memória quando há novos chats.",
+        "schedule": "Programação",
+        "usesComputerClock": "Usa o relógio do computador.",
+        "repeat": "Repetir",
+        "after": "após",
+        "runAfter": "Executar após",
+        "neverAnyTime": "Ainda não. A primeira execução ocorre após novos chats."
       },
       "teamDisabled": "Os bots foram desativados pela sua equipe.",
       "lookAround": {
@@ -6013,7 +6026,10 @@
             "codexSignInError": "Falha no login do Codex. Tente novamente.",
             "4fba7dc1e7": "Saldo {{value0}}",
             "4025a6f62f": "Ilimitado",
-            "a95969101f": "{{value0}} créditos",
+            "a95969101f_zero": "{{value0}} créditos",
+            "a95969101f_one": "{{value0}} crédito",
+            "a95969101f_many": "{{value0}} créditos",
+            "a95969101f_other": "{{value0}} créditos",
             "cursorUsageMenu": "Uso do Cursor",
             "hiddenUsageProviders": "Também: {{value0}}",
             "zcodeUsageMenu": "Uso do ZCode",
@@ -6270,7 +6286,10 @@
             "473d45cd0f": "Saldo {{value0}}",
             "f21b2ba897": "Créditos",
             "56c0d70577": "Ilimitado",
-            "87b5bda4d3": "{{value0}} créditos disponíveis",
+            "87b5bda4d3_zero": "{{value0}} créditos disponíveis",
+            "87b5bda4d3_one": "{{value0}} crédito disponível",
+            "87b5bda4d3_many": "{{value0}} créditos disponíveis",
+            "87b5bda4d3_other": "{{value0}} créditos disponíveis",
             "usage": {
               "noSubscription": {
                 "label": "Sem assinatura"
@@ -15550,13 +15569,9 @@
           "otherClientsAria": "Ocultar espaços de trabalho criados por outros clientes Orca em servidores remotos compartilhados"
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "Selecione as branches locais que você quer forçar a exclusão. As branches não selecionadas permanecem em seus repositórios.",
           "38c947f7c5": "Selecionar todas",
-          "9602129d38": "{{value0}} de {{value1}} selecionada(s)",
-          "ee39e872d5": "Pode estar não mesclada",
           "676db406fd": "Head indisponível",
-          "285e1e4882": "Cancelar",
-          "keptReason": "O Git manteve estas branches porque elas podem conter commits ainda não mesclados."
+          "285e1e4882": "Cancelar"
         },
         "local": {
           "base": {
@@ -28159,6 +28174,7 @@
       "loginNow": "Login atual do agy",
       "signedInUnread": "O agy está conectado",
       "unreadDetail": "Mostre a conta para ver qual é. O macOS pode pedir que você permita o acesso às Chaves.",
+      "unifiedLoginDetail": "Sessão iniciada com agy login. Execute agy login em um terminal para trocar de conta.",
       "showAccount": "Mostrar conta",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · v{{latest}} disponível",
@@ -30924,7 +30940,9 @@
       "weekdays": "dias úteis, {{schedule}}",
       "empty": "Peça a {{name}} no chat para executar algo em um horário programado ou quando algo acontecer.",
       "today": "Hoje às {{time}}",
-      "tomorrow": "Amanhã às {{time}}"
+      "tomorrow": "Amanhã às {{time}}",
+      "tidyEveryDayAfter": "Todos os dias após {{time}}",
+      "tidyEveryWeekAfter": "A cada 7 dias após {{time}}"
     },
     "palette": {
       "description": "Buscar bots, chats, terminais, espaços de trabalho, tarefas, configurações e ações",
@@ -31792,7 +31810,8 @@
       "unsupported": "Este app ainda não é compatível",
       "cantReach": "Não é possível acessar {{app}}",
       "accessNotAllowed": "O acesso não foi permitido.",
-      "signInExpired": "O login expirou."
+      "signInExpired": "O login expirou.",
+      "startupFailedTag": "Falhou"
     },
     "row": {
       "runsOn": "Em execução em {{host}}",
@@ -33007,7 +33026,11 @@
       "accountChecking": "Verificando…",
       "noHome": "Não é possível abrir a alma e a memória de {{name}} aqui. Elas ficam na pasta dele, em {{path}}.",
       "unreadOffline": "{{file}} abre quando {{host}} voltar.",
-      "items": "Itens"
+      "items": "Itens",
+      "tidyUpShort": {
+        "day": "Todos os dias",
+        "sevenDays": "A cada 7 dias"
+      }
     },
     "share": {
       "cancelSignIn": "Cancelar login",
@@ -33843,7 +33866,14 @@
       "fullWorkspace": "Ninguém foi adicionado: com {{names}}, o limite de {{count}} pessoas deste workspace seria ultrapassado.",
       "hostAccount": "Conta de {{host}}",
       "caption": "Quem pode perguntar",
-      "addPeople": "Adicionar pessoas"
+      "addPeople": "Adicionar pessoas",
+      "onlyMe": "Somente eu",
+      "removeAll": "Remover todos",
+      "removeAllPrompt": "Remover todos os {{count}}?",
+      "removeAllPrompt_one": "Remover {{count}}?",
+      "removeAllPrompt_many": "Remover todos os {{count}}?",
+      "removeAllPrompt_other": "Remover todos os {{count}}?",
+      "showLess": "Mostrar menos"
     },
     "firstScreen": {
       "namesMore": "{{names}} e mais {{count}}",
@@ -33986,7 +34016,9 @@
       "titleSeparator": " · ",
       "removeFrom": "Remover de {{place}}…",
       "actions": "Ações de {{name}}",
-      "reconnecting": "Reconectando…"
+      "reconnecting": "Reconectando…",
+      "credentialsUnreadable": "Não foi possível ler as credenciais",
+      "failedToStart": "Falha ao iniciar"
     },
     "lookSteps": {
       "slackThread": "uma thread do Slack",
@@ -34382,7 +34414,10 @@
         "privacyOn": "Privacidade de grupo ativada",
         "finishSetup": "Concluir configuração",
         "waitingForPairCode": "Aguardando o código de pareamento",
-        "diagnosticsCopyFailed": "Não foi possível copiar o diagnóstico para a área de transferência"
+        "diagnosticsCopyFailed": "Não foi possível copiar o diagnóstico para a área de transferência",
+        "setUpAgain": "Configurar novamente",
+        "credentialsUnreadableDetail": "Não foi possível ler as credenciais salvas do Telegram em {{host}}. Elas podem ter sido salvas por outra cópia do Orca. Configurar novamente substitui os bots do Telegram salvos para todos os agentes aqui.",
+        "hostStartFailedDetail": "Não foi possível iniciar o Telegram em {{host}}. Verifique as permissões de arquivo ou reinicie o Orca."
       },
       "whoCanAsk": {
         "loadFailed": "Não foi possível carregar pessoas do Telegram. Tente novamente.",
@@ -34513,7 +34548,9 @@
         "removeFailed": "Não foi possível remover o {{service}}. Tente novamente.",
         "updateCredentials": "Atualizar credenciais",
         "failedDetail": "O {{service}} rejeitou as credenciais salvas. O app pode ter sido excluído ou o App Secret alterado.",
-        "disconnectedRetrying": "Desconectado, tentando novamente"
+        "disconnectedRetrying": "Desconectado, tentando novamente",
+        "credentialsUnreadableDetail": "Não foi possível ler as credenciais salvas do {{service}} em {{host}}. Elas podem ter sido salvas por outra cópia do Orca. Configurar novamente substitui os apps do {{service}} salvos para todos os agentes aqui.",
+        "hostStartFailedDetail": "Não foi possível iniciar o {{service}} em {{host}}. Verifique as permissões de arquivo ou reinicie o Orca."
       }
     },
     "toolOauth": {
@@ -34525,6 +34562,52 @@
     "sharedAgents": {
       "ownerOffline": "O computador de {{ownerName}} está offline",
       "unshared": "Este agente não está mais compartilhado."
+    },
+    "sideChats": "Chats paralelos",
+    "imessage": {
+      "description": "Converse pelo iMessage em um Mac.",
+      "name": "iMessage",
+      "settings": "Abrir Ajustes",
+      "disk": "Acesso Total ao Disco",
+      "diskHint": "Isso concede amplo acesso a arquivos. O Orca abre o banco de dados do Mensagens somente para leitura.",
+      "automation": "Automação do Mensagens",
+      "send": "Permitir que o Orca peça ao Mensagens para enviar respostas.",
+      "allow": "Permitir Mensagens",
+      "restartHint": "Se você já permitiu o Orca, reinicie-o para aplicar a alteração.",
+      "restart": "Reiniciar Orca",
+      "unsure": "Abra o Mensagens e inicie sessão com um endereço de e-mail verificado do iMessage.",
+      "pick": "Escolha um endereço do iMessage",
+      "owner": "Seu endereço do iMessage",
+      "risk": "A automação pode colocar esta conta em risco. Mensagens permitidas podem chegar ao seu provedor de modelos.",
+      "details": "Permissões e limites",
+      "limits": "O Acesso Total ao Disco também cobre outros arquivos. A Automação do Mensagens pode enviar mensagens como você. O Orca mantém a transcrição do chat e rastreia IDs de mensagem por sete dias. Apenas texto em uma única conversa direta é suportado.",
+      "done": "{{name}} está no iMessage",
+      "title": "Conectar iMessage",
+      "access": "Permitir acesso ao Mensagens",
+      "personal": "Sua Conta Apple",
+      "selfHint": "Envie mensagens para você mesmo. As respostas do seu endereço começam com [{{name}}].",
+      "separate": "Conta Apple separada",
+      "separateHint": "{{name}} responde do próprio endereço. Requer outro usuário do Mac ou outro Mac.",
+      "host": "para {{name}} em {{host}}",
+      "mac": "este Mac",
+      "closed": "Abra o Mensagens neste Mac e depois volte ao Orca.",
+      "signIn": "Inicie sessão no Mensagens como {{name}} em {{host}}.",
+      "local": "Conclua em {{host}}.",
+      "inUse": "Já conectado neste Mac.",
+      "missing": "Envie uma mensagem para você mesmo em {{login}} no Mensagens e tente novamente.",
+      "claim": "Envie este código por mensagem de {{owner}} para {{login}} no Mensagens em até cinco minutos.",
+      "copy": "Copiar código",
+      "expired": "Este código não é mais válido.",
+      "ready": "Envie uma mensagem para {{login}} a partir de {{owner}}.",
+      "try": "Envie uma mensagem para você mesmo em {{login}}. Experimente “Como foi o build?”",
+      "awake": "Mantenha {{host}} ativo com este login conectado.",
+      "error": "Não foi possível verificar o Mensagens neste Mac. Abra o Mensagens e tente novamente.",
+      "disconnect": "Desconectar",
+      "finish": "Concluído",
+      "close": "Fechar",
+      "continue": "Continuar",
+      "retry": "Tentar novamente",
+      "connect": "Conectar"
     }
   },
   "speechModelUpdate": {
@@ -34881,7 +34964,11 @@
     "open": "Abrir",
     "updateInstructions": "Instruções de atualização:",
     "waiting": "Aguardando a política da equipe",
-    "managed": "Gerenciado pela sua equipe"
+    "managed": "Gerenciado pela sua equipe",
+    "modelSectionRequires": "Requer {{product}} {{version}}+",
+    "modelSectionSwitchTarget": "Alternar para {{target}}",
+    "modelSectionChannelLag": "Requer {{product}} {{version}}+ (canal v{{latest}})",
+    "retry": "Tentar novamente"
   },
   "backgroundWorkerPaused": {
     "title": "Alguns trabalhos em segundo plano foram pausados após falhas repetidas",

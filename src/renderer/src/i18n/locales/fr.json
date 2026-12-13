@@ -1272,7 +1272,8 @@
         "keywordUpdate": "mise à jour",
         "keywordUpdates": "mises à jour",
         "keywordCheck": "vérifier",
-        "keywordVersion": "version"
+        "keywordVersion": "version",
+        "keywordCheckForUpdates": "Rechercher des mises à jour des CLI des agents"
       },
       "defaultAgentTitle": "Agent par défaut",
       "defaultAgentAuto": "Automatique",
@@ -1748,7 +1749,18 @@
         "undoConfirmLead": "MEMORY.md revient à son état précédent.",
         "undoTip": "Remet MEMORY.md dans son état d’avant ce rangement. Les copies dans les fichiers thématiques et dans l’archive restent.",
         "undoAction": "Défaire",
-        "showAll": "Tout afficher ({{count}})"
+        "showAll": "Tout afficher ({{count}})",
+        "everyDayAfterLine": "Tous les jours après {{time}}",
+        "everySevenDaysAfterLine": "Tous les 7 jours après {{time}}",
+        "everyDay": "Tous les jours",
+        "everySevenDays": "Tous les 7 jours",
+        "subtitle": "Range la mémoire lorsqu’il y a de nouveaux chats.",
+        "schedule": "Planification",
+        "usesComputerClock": "Utilise l’horloge de l’ordinateur.",
+        "repeat": "Fréquence",
+        "after": "après",
+        "runAfter": "Exécuter après",
+        "neverAnyTime": "Pas encore. La première exécution a lieu après de nouveaux chats."
       },
       "notifyCouldNotFinishOnHostDescription": "L’exécution d’une automatisation ou un worker échoue. Seuls les téléphones associés à {{host}} en sont informés.",
       "group": {
@@ -6948,7 +6960,9 @@
             "useResetTooltip_one": "Utilise 1 réinitialisation sur {{count}}",
             "useResetTooltip_other": "Utilise 1 réinitialisation sur {{count}}",
             "4025a6f62f": "Illimité",
-            "a95969101f": "{{value0}} crédits",
+            "a95969101f_one": "{{value0}} crédit",
+            "a95969101f_many": "{{value0}} crédits",
+            "a95969101f_other": "{{value0}} crédits",
             "rateLimitResetsUnsupportedAntigravity_one": "{{count}} réinitialisation disponible · à réclamer dans Antigravity",
             "rateLimitResetsUnsupportedAntigravity_other": "{{count}} réinitialisations disponibles · à réclamer dans Antigravity",
             "resetClaudeLimitTitle": "Réinitialiser la limite Claude ?",
@@ -7216,7 +7230,9 @@
             "473d45cd0f": "Solde {{value0}}",
             "f21b2ba897": "Crédits",
             "56c0d70577": "Illimité",
-            "87b5bda4d3": "{{value0}} crédits disponibles",
+            "87b5bda4d3_one": "{{value0}} crédit disponible",
+            "87b5bda4d3_many": "{{value0}} crédits disponibles",
+            "87b5bda4d3_other": "{{value0}} crédits disponibles",
             "remoteOwnerManagedByDesktop": "Les comptes pour {{server}} sont gérés par son ordinateur hôte."
           },
           "SshTargetStatusRow": {
@@ -9683,13 +9699,9 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
-          "f21976c9a8": "Sélectionnez les branches locales à supprimer de force. Les branches non sélectionnées restent dans leurs dépôts.",
           "38c947f7c5": "Tout sélectionner",
-          "9602129d38": "{{value0}} sur {{value1}} sélectionnées",
-          "ee39e872d5": "Possiblement non fusionnée",
           "676db406fd": "Head indisponible",
-          "285e1e4882": "Annuler",
-          "keptReason": "Git a conservé ces branches, car elles peuvent contenir des commits non fusionnés."
+          "285e1e4882": "Annuler"
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "Remonter en haut"
@@ -27239,9 +27251,9 @@
       "emptyDiff": "Aucun diff textuel disponible",
       "includeRepo": "Inclure {{name}} dans le lot",
       "excluded": "Exclu",
-      "pushPr": "Pousser et PR",
+      "pushPr": "Push & PR",
       "loadingDiff": "Chargement du diff…",
-      "allRepos": "Tous les dépôts",
+      "allRepos": "Tous",
       "refresh": "Actualiser les dépôts",
       "prSummaryTooltip": "Pull requests sur l’ensemble des dépôts",
       "prCountSummary": "{{open}}/{{total}} PR",
@@ -27257,10 +27269,11 @@
       "batchCommitStaged": "Commiter les fichiers indexés ({{count}})",
       "batchStageAllAndCommit": "Tout indexer et commiter ({{count}})",
       "commitStaged": "Commiter les fichiers indexés",
+      "commit": "Commiter",
+      "batchCommit": "Commiter ({{count}})",
       "stageAllAndCommit": "Tout indexer et commiter",
-      "commitPlaceholder": "Message de commit…",
-      "batchCommitPlaceholder": "Message de commit pour {{count}} dépôt(s) sélectionné(s)…",
-      "batchPushPr": "Pousser et PR ({{count}})",
+      "commitPlaceholder": "Message de commit",
+      "batchPushPr": "Push & PR ({{count}})",
       "includedSummary": "{{included}} dépôts sur {{total}} inclus",
       "includeAll": "Tout inclure"
     },
@@ -27965,6 +27978,7 @@
       "loginNow": "Connexion agy actuelle",
       "signedInUnread": "agy est connecté",
       "unreadDetail": "Affichez le compte pour savoir lequel c’est. macOS peut vous demander d’autoriser l’accès au trousseau.",
+      "unifiedLoginDetail": "Connecté avec agy login. Exécutez agy login dans un terminal pour changer de compte.",
       "showAccount": "Afficher le compte",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · v{{latest}} disponible",
@@ -30902,7 +30916,9 @@
       "every2hWindow": "de {{from}} à {{to}}, toutes les 2 heures",
       "twiceDailyAt": "deux fois par jour, {{first}} et {{second}}",
       "morningsAt": "chaque matin à {{time}}",
-      "weekdays": "en semaine, {{schedule}}"
+      "weekdays": "en semaine, {{schedule}}",
+      "tidyEveryDayAfter": "Tous les jours après {{time}}",
+      "tidyEveryWeekAfter": "Tous les 7 jours après {{time}}"
     },
     "toolApp": {
       "address": "Adresse",
@@ -31863,7 +31879,8 @@
       },
       "couldNotSignIn": "Impossible de se connecter à {{app}}",
       "done": "Terminé",
-      "back": "Retour"
+      "back": "Retour",
+      "startupFailedTag": "Échec"
     },
     "row": {
       "deleteTitle": "Supprimer {{name}} ?",
@@ -32554,7 +32571,9 @@
       "titleSeparator": " · ",
       "removeFrom": "Retirer de {{place}}…",
       "actions": "Actions pour {{name}}",
-      "reconnecting": "Reconnexion…"
+      "reconnecting": "Reconnexion…",
+      "credentialsUnreadable": "Impossible de lire les identifiants",
+      "failedToStart": "Échec du démarrage"
     },
     "webhooks": {
       "hookCount": "{{count}} hooks",
@@ -33236,7 +33255,11 @@
       "youAndOthers_other": "Vous et {{count}} autres personnes",
       "youAndOthers_many": "Vous et {{count}} autres personnes",
       "shareAction": "Partager",
-      "sharingOn": "Activé"
+      "sharingOn": "Activé",
+      "tidyUpShort": {
+        "day": "Tous les jours",
+        "sevenDays": "Tous les 7 jours"
+      }
     },
     "failures": {
       "lookUnfinished": "Le dernier tour d’horizon ne s’est pas terminé.",
@@ -34022,7 +34045,14 @@
       "fullWorkspace": "Personne n’a été ajouté : avec {{names}}, la limite de {{count}} personnes de cet espace de travail serait dépassée.",
       "hostAccount": "Compte de {{host}}",
       "caption": "Qui peut solliciter",
-      "addPeople": "Ajouter des personnes"
+      "addPeople": "Ajouter des personnes",
+      "onlyMe": "Moi uniquement",
+      "removeAll": "Tout retirer",
+      "removeAllPrompt": "Retirer les {{count}} ?",
+      "removeAllPrompt_one": "Retirer {{count}} ?",
+      "removeAllPrompt_many": "Retirer les {{count}} ?",
+      "removeAllPrompt_other": "Retirer les {{count}} ?",
+      "showLess": "Afficher moins"
     },
     "composio": {
       "connectedAs": "Connecté en tant que {{label}}",
@@ -34461,7 +34491,10 @@
         "privacyOn": "Confidentialité de groupe activée",
         "finishSetup": "Terminer la configuration",
         "waitingForPairCode": "En attente du code d’appairage",
-        "diagnosticsCopyFailed": "Impossible de copier les diagnostics dans le presse-papiers"
+        "diagnosticsCopyFailed": "Impossible de copier les diagnostics dans le presse-papiers",
+        "setUpAgain": "Configurer à nouveau",
+        "credentialsUnreadableDetail": "Impossible de lire les identifiants Telegram enregistrés sur {{host}}. Ils ont peut-être été enregistrés par une autre copie d’Orca. Une nouvelle configuration remplace les bots Telegram enregistrés pour tous les agents ici.",
+        "hostStartFailedDetail": "Impossible de démarrer Telegram sur {{host}}. Vérifiez les autorisations de fichiers ou redémarrez Orca."
       },
       "whoCanAsk": {
         "loadFailed": "Impossible de charger les personnes depuis Telegram. Réessayez.",
@@ -34592,7 +34625,9 @@
         "removeFailed": "Impossible de retirer {{service}}. Réessayez.",
         "updateCredentials": "Mettre à jour les identifiants",
         "failedDetail": "{{service}} a refusé les identifiants enregistrés. L’application a peut-être été supprimée ou son App Secret a changé.",
-        "disconnectedRetrying": "Déconnecté, nouvelle tentative"
+        "disconnectedRetrying": "Déconnecté, nouvelle tentative",
+        "credentialsUnreadableDetail": "Impossible de lire les identifiants {{service}} enregistrés sur {{host}}. Ils ont peut-être été enregistrés par une autre copie d’Orca. Une nouvelle configuration remplace les applications {{service}} enregistrées pour tous les agents ici.",
+        "hostStartFailedDetail": "Impossible de démarrer {{service}} sur {{host}}. Vérifiez les autorisations de fichiers ou redémarrez Orca."
       }
     },
     "toolOauth": {
@@ -34604,6 +34639,52 @@
     "sharedAgents": {
       "ownerOffline": "L'ordinateur de {{ownerName}} est hors ligne",
       "unshared": "Cet agent n'est plus partagé."
+    },
+    "sideChats": "Chats annexes",
+    "imessage": {
+      "description": "Discutez via iMessage sur un Mac.",
+      "name": "iMessage",
+      "settings": "Ouvrir Réglages",
+      "disk": "Accès complet au disque",
+      "diskHint": "Cela accorde un accès étendu aux fichiers. Orca ouvre la base de données de Messages en lecture seule.",
+      "automation": "Automatisation de Messages",
+      "send": "Autoriser Orca à demander à Messages d’envoyer des réponses.",
+      "allow": "Autoriser Messages",
+      "restartHint": "Si vous avez déjà autorisé Orca, redémarrez-le pour appliquer le changement.",
+      "restart": "Redémarrer Orca",
+      "unsure": "Ouvrez Messages et connectez-vous avec une adresse e-mail iMessage vérifiée.",
+      "pick": "Choisir une adresse iMessage",
+      "owner": "Votre adresse iMessage",
+      "risk": "L’automatisation peut exposer ce compte à des risques. Les messages autorisés peuvent atteindre votre fournisseur de modèles.",
+      "details": "Autorisations et limites",
+      "limits": "L’Accès complet au disque couvre aussi d’autres fichiers. L’Automatisation de Messages peut envoyer des messages en votre nom. Orca conserve la transcription du chat et suit les identifiants de message pendant sept jours. Seul le texte dans une seule conversation directe est pris en charge.",
+      "done": "{{name}} est dans iMessage",
+      "title": "Connecter iMessage",
+      "access": "Autoriser l’accès à Messages",
+      "personal": "Votre Compte Apple",
+      "selfHint": "Envoyez-vous un message. Les réponses depuis votre adresse commencent par [{{name}}].",
+      "separate": "Compte Apple distinct",
+      "separateHint": "{{name}} répond depuis sa propre adresse. Nécessite un autre utilisateur Mac ou un autre Mac.",
+      "host": "pour {{name}} sur {{host}}",
+      "mac": "ce Mac",
+      "closed": "Ouvrez Messages sur ce Mac, puis revenez dans Orca.",
+      "signIn": "Connectez-vous à Messages en tant que {{name}} sur {{host}}.",
+      "local": "Terminez sur {{host}}.",
+      "inUse": "Déjà connecté sur ce Mac.",
+      "missing": "Envoyez-vous un message à {{login}} dans Messages, puis réessayez.",
+      "claim": "Envoyez ce code par message de {{owner}} à {{login}} dans Messages sous cinq minutes.",
+      "copy": "Copier le code",
+      "expired": "Ce code n’est plus valide.",
+      "ready": "Envoyez un message à {{login}} depuis {{owner}}.",
+      "try": "Envoyez-vous un message à {{login}}. Essayez « Comment s’est passé le build ? »",
+      "awake": "Gardez {{host}} éveillé avec cette session active.",
+      "error": "Impossible de vérifier Messages sur ce Mac. Ouvrez Messages et réessayez.",
+      "disconnect": "Déconnecter",
+      "finish": "Terminé",
+      "close": "Fermer",
+      "continue": "Continuer",
+      "retry": "Réessayer",
+      "connect": "Connecter"
     }
   },
   "plugins": {
@@ -34881,7 +34962,11 @@
     "open": "Ouvrir",
     "updateInstructions": "Instructions de mise à jour :",
     "waiting": "En attente de la politique de l’équipe",
-    "managed": "Géré par votre équipe"
+    "managed": "Géré par votre équipe",
+    "modelSectionRequires": "Nécessite {{product}} {{version}}+",
+    "modelSectionSwitchTarget": "Passer à {{target}}",
+    "modelSectionChannelLag": "Nécessite {{product}} {{version}}+ (canal v{{latest}})",
+    "retry": "Réessayer"
   },
   "backgroundWorkerPaused": {
     "title": "Certaines tâches d'arrière-plan sont en pause après des plantages répétés",

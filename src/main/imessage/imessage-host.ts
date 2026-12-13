@@ -1,3 +1,10 @@
+import { messagesAccounts } from './imessage-permissions'
+import { createIMessageSetup } from './imessage-setup'
+import type {
+  IMessageAction,
+  IMessageManagement
+} from '../../shared/rpc-contract/bots-connector-setup-params'
+import type { IMessageSetupView } from '../../shared/connector-imessage-contract'
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ConnectorHostOptions } from '../connector-cloud/connector-host-install'
@@ -9,13 +16,16 @@ import {
 } from '../worker-threads/worker-thread-entry-path'
 import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
-import { createIMessageBridge } from './imessage-bridge'
+import { createIMessageSession, openMessages } from './imessage-session'
 import { imessageWorkerData, imessageConnectorOn } from './imessage-switch'
-import type { Command, Result, Setup, Transport } from './imessage-transport'
+import type { Probe, Command, Result, Setup, Transport } from './imessage-transport'
 
-function worker(userData: string) {
+function worker(userData: string, idleTeardownMs = 2_147_483_647) {
   const unavailable = () => 'IMESSAGE_UNAVAILABLE'
-  return new WorkerThreadRequestQueue<{ id: number; command: Command }, Result & { id: number }>({
+  return new WorkerThreadRequestQueue<
+    { id: number; command: Command | Probe },
+    Result & { id: number }
+  >({
     factory: () => {
       const workerData = imessageWorkerData(userData)
       if (!workerData) {
@@ -28,7 +38,7 @@ function worker(userData: string) {
       return spawnWorkerThread(path, { name: 'orca-imessage', workerData })
     },
     maxConsecutiveDeaths: 1,
-    idleTeardownMs: 2_147_483_647,
+    idleTeardownMs,
     awaitRetirement: true,
     queueCap: { maxQueuedCalls: 8, describeFull: unavailable },
     createUnavailableError: () => new Error(unavailable()),
@@ -46,7 +56,7 @@ export function installIMessageHost({
   isFenced
 }: ConnectorHostOptions) {
   let queue: ReturnType<typeof worker> | undefined
-  let bridge: ReturnType<typeof createIMessageBridge> | undefined
+  let bridge: ReturnType<typeof createIMessageSession> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
   let opening = false
@@ -136,7 +146,21 @@ export function installIMessageHost({
         return
       }
       connectedId = binding.botId
-      bridge = createIMessageBridge(binding, {
+      bridge = createIMessageSession(binding, {
+        accounts: messagesAccounts,
+        openMessages,
+        changed: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
+        readable: async () => {
+          try {
+            await probe({ kind: 'probe' })
+            return true
+          } catch (error) {
+            if (error instanceof Error && error.message === 'busy') {
+              throw error
+            }
+            return false
+          }
+        },
         seam,
         call,
         now: Date.now,
@@ -147,6 +171,7 @@ export function installIMessageHost({
             : undefined,
         journal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
       })
+      runtime.notifyBotsChanged({ kinds: ['settings'] })
       void poll()
       return binding
     } catch (error) {
@@ -156,18 +181,73 @@ export function installIMessageHost({
       opening = false
     }
   }
+  let checks: ReturnType<typeof worker> | undefined
+  async function probe(command: Probe) {
+    if (!enabled()) {
+      throw new Error('IMESSAGE_UNAVAILABLE')
+    }
+    const reader = queue ?? (checks ??= worker(userDataPath, 10_000))
+    const { evidence, error } = await reader.dispatch((id) => ({ id, command }), 10000)
+    if (!evidence) {
+      throw new Error(error ?? 'IMESSAGE_UNAVAILABLE')
+    }
+    return evidence
+  }
+  const setup = createIMessageSetup({
+    now: Date.now,
+    accounts: messagesAccounts,
+    open: async (target) => {
+      if (!store.getBots().some((b) => b.id === target.botId) || !(await open(target))) {
+        throw new Error('IMESSAGE_UNAVAILABLE')
+      }
+    },
+    probe
+  })
   const unwatch = runtime.onBotsWritten(() => {
     if (connectedId && !store.getBots().some((bot) => bot.id === connectedId)) {
       void disconnect().catch(() => {})
     }
   })
-  void open().catch(() => {})
+  const restored = open().catch(() => {})
   return {
-    open,
+    async card() {
+      await restored
+      return enabled() ? (bridge?.state(store.getSettings().machineName ?? '') ?? null) : null
+    },
+    async manage(action: IMessageManagement) {
+      await restored
+      const current = bridge
+      if (!enabled() || !current || connectedId !== action.botId) {
+        throw new Error('IMESSAGE_UNAVAILABLE')
+      }
+      const result = await current.manage(action)
+      if (action.operation === 'remove' && bridge === current) {
+        release()
+        runtime.notifyBotsChanged({ kinds: ['settings'] })
+      }
+      return result
+    },
+    async setup(action: IMessageAction): Promise<IMessageSetupView> {
+      if (!enabled() || !store.getBots().some((b) => b.id === action.botId)) {
+        throw new Error('IMESSAGE_UNAVAILABLE')
+      }
+      if (connectedId && connectedId !== action.botId) {
+        return { step: 'in-use' }
+      }
+      if (action.action === 'disconnect') {
+        await disconnect()
+        return { step: 'expired' }
+      }
+      if (connectedId) {
+        return { step: 'connected' }
+      }
+      return setup(action)
+    },
     disconnect,
 
     stop() {
       stopped = true
+      checks?.dispose()
       unwatch()
       release()
     }

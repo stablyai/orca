@@ -630,9 +630,19 @@
       "reason": "原因： ",
       "denyAndSend": "拒绝并发送",
       "sendAndKeepPlanning": "发送并继续规划",
-      "declineWords": "或告诉 {{agent}} 改做什么…",
+      "declineWords": "改告诉 {{agent}}…",
       "declineWordsPlan": "或告诉 {{agent}} 要修改什么…",
-      "declineWordsHint": "你的说明将随「{{option}}」一起发送"
+      "declineWordsHint": "你的说明将随「{{option}}」一起发送",
+      "runCommandTitle": "运行此命令？",
+      "allowForSession": "本次会话允许",
+      "denyAndStop": "拒绝并停止",
+      "showAll": "显示全部",
+      "showMore": "更多",
+      "showLess": "收起",
+      "showMoreReason": "显示完整原因",
+      "showLessReason": "收起原因",
+      "declineWordsLabel": "拒绝并告诉 {{agent}} 改做什么",
+      "declineWordsPlanLabel": "继续规划并告诉 {{agent}} 要修改什么"
     },
     "promptCard": {
       "answerInTerminal": "在终端中回答",
@@ -6865,7 +6875,9 @@
       "computerDetail": "运行此 bot 的聊天、工具和自动化",
       "copyFailed": "无法复制",
       "deleteDetailNoPath": "它的文件夹会保留在 {{host}} 上，连同其灵魂与记忆",
-      "backToAgent": "返回智能体和模型"
+      "backToAgent": "返回智能体和模型",
+      "tidyEveryDayLine": "每天 {{time}} 之后",
+      "tidyEveryWeekLine": "每 7 天 {{time}} 之后"
     },
     "newHomeChat": {
       "action": "新的主聊天",
@@ -7498,7 +7510,16 @@
       "merged_one": "合并了 {{count}} 行重复内容",
       "filed_one": "已将 {{count}} 行归入 memory/{{topic}}.md",
       "moved_one": "已将 {{count}} 行旧内容移至归档",
-      "readChats_one": "读取了 {{count}} 个聊天"
+      "readChats_one": "读取了 {{count}} 个聊天",
+      "everyDay": "每天",
+      "everySevenDays": "每 7 天",
+      "everyDayAfter": "每天 {{time}} 之后",
+      "everySevenDaysAfter": "每 7 天 {{time}} 之后",
+      "usesComputerClock": "使用电脑时钟。",
+      "onLabel": "整理记忆",
+      "schedule": "计划",
+      "repeat": "重复",
+      "runAfter": "运行时间"
     },
     "search": {
       "pausedMatches_one": "{{count}} 个已暂停的匹配项",
