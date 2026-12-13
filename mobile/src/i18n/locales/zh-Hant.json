@@ -4694,8 +4694,12 @@
       "troubleshooting": "疑難排解",
       "voice": "語音"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "在聊天中開啟代理程式工作階段"
+    "defaultAgentView": {
+      "title": "代理程式預設檢視",
+      "chat": "聊天介面",
+      "tui": "TUI",
+      "chatDescription": "閱讀排版清晰的訊息和程式碼。",
+      "tuiDescription": "在終端機中操控代理程式。"
     },
     "menuScreen": {
       "privacyPolicy": "隱私權政策",

@@ -4700,8 +4700,12 @@
       "troubleshooting": "문제 해결",
       "voice": "음성"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "채팅에서 에이전트 세션 열기"
+    "defaultAgentView": {
+      "title": "기본 에이전트 보기",
+      "chat": "채팅 UI",
+      "tui": "TUI",
+      "chatDescription": "서식이 적용된 메시지와 코드를 읽습니다.",
+      "tuiDescription": "터미널에서 에이전트를 제어합니다."
     },
     "menuScreen": {
       "privacyPolicy": "개인정보 처리방침",

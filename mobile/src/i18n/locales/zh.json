@@ -4694,8 +4694,12 @@
       "troubleshooting": "故障排查",
       "voice": "语音"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "在聊天中打开智能体会话"
+    "defaultAgentView": {
+      "title": "智能体默认视图",
+      "chat": "聊天界面",
+      "tui": "TUI",
+      "chatDescription": "阅读排版清晰的消息和代码。",
+      "tuiDescription": "在终端中操控智能体。"
     },
     "menuScreen": {
       "privacyPolicy": "隐私政策",

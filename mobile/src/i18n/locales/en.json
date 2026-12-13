@@ -82,8 +82,12 @@
       "chat": "Chat",
       "updateAvailable": "Update available"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Open agent sessions in chat"
+    "defaultAgentView": {
+      "title": "Default agent view",
+      "chat": "Chat UI",
+      "tui": "TUI",
+      "chatDescription": "Read formatted messages and code.",
+      "tuiDescription": "Control the agent in the terminal."
     },
     "nativeChatText": {
       "heading": "Text",
