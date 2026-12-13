@@ -3,7 +3,7 @@
 import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import { terminalLayoutsPatch } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
-import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
+import { recordDraft, tabBucketDraft } from '@/store/record-transitions/keyed-record-transitions'
 import type { LayoutFrameBuildPatch } from './workspace-layout-frame-builds'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import { isTerminalLeafId } from '../../../../../shared/workspace-layout/stable-pane-id'
@@ -193,7 +193,7 @@ export function normalizeReusedHydratedPatch(
     patch = terminalLayoutsPatch(state, draft.finish())
   }
   if (unifiedWorkspaces.length > 0) {
-    const uDraft = recordDraft(state.unifiedTabsByWorktree)
+    const uDraft = tabBucketDraft(state.unifiedTabsByWorktree)
     for (const key of unifiedWorkspaces) {
       const current = uDraft.get(key)
       const layout = cache[key]
@@ -219,9 +219,9 @@ export function normalizeReusedHydratedPatch(
         uDraft.set(key, next)
       }
     }
-    const nextUnified = uDraft.finish()
-    if (nextUnified !== state.unifiedTabsByWorktree) {
-      patch = { ...patch, unifiedTabsByWorktree: nextUnified }
+    const unifiedTabsByWorktree = uDraft.finish()
+    if (unifiedTabsByWorktree !== state.unifiedTabsByWorktree) {
+      patch = { ...patch, unifiedTabsByWorktree }
     }
   }
   return patch
@@ -243,33 +243,49 @@ export function scopeStateForFullBuild(state: AppState, keys: readonly string[])
   const tabsByWorktree = pickRecordKeys(state.tabsByWorktree, keys)
   const browserTabsByWorktree = pickRecordKeys(state.browserTabsByWorktree, keys)
   const termTabIds: string[] = []
-  for (const rows of Object.values(tabsByWorktree)) {
-    for (const row of rows) {
-      termTabIds.push(row.id)
-    }
-  }
   const browserTabIds: string[] = []
-  for (const rows of Object.values(browserTabsByWorktree)) {
-    for (const row of rows) {
-      browserTabIds.push(row.id)
+  for (const key of keys) {
+    const termRows = tabsByWorktree[key]
+    if (termRows) {
+      for (const row of termRows) {
+        termTabIds.push(row.id)
+      }
+    }
+    const browserRows = browserTabsByWorktree[key]
+    if (browserRows) {
+      for (const row of browserRows) {
+        browserTabIds.push(row.id)
+      }
     }
   }
+  const terminalLayoutsByTabId = pickRecordKeys(state.terminalLayoutsByTabId, termTabIds)
+  const localOnlyScrollbackByTabId = pickRecordKeys(state.localOnlyScrollbackByTabId, termTabIds)
+  const activeTabIdByWorktree = pickRecordKeys(state.activeTabIdByWorktree, keys)
+  const unifiedTabsByWorktree = pickRecordKeys(state.unifiedTabsByWorktree, keys)
+  const groupsByWorktree = pickRecordKeys(state.groupsByWorktree, keys)
+  const layoutByWorktree = pickRecordKeys(state.layoutByWorktree, keys)
+  const activeGroupIdByWorktree = pickRecordKeys(state.activeGroupIdByWorktree, keys)
+  const openFiles = state.openFiles.filter((file) => built.has(file.worktreeId))
+  const activeFileIdByWorktree = pickRecordKeys(state.activeFileIdByWorktree, keys)
+  const activeTabTypeByWorktree = pickRecordKeys(state.activeTabTypeByWorktree, keys)
+  const browserPagesByWorkspace = pickRecordKeys(state.browserPagesByWorkspace, browserTabIds)
+  const activeBrowserTabIdByWorktree = pickRecordKeys(state.activeBrowserTabIdByWorktree, keys)
   return {
     ...state,
     tabsByWorktree,
-    terminalLayoutsByTabId: pickRecordKeys(state.terminalLayoutsByTabId, termTabIds),
-    localOnlyScrollbackByTabId: pickRecordKeys(state.localOnlyScrollbackByTabId, termTabIds),
-    activeTabIdByWorktree: pickRecordKeys(state.activeTabIdByWorktree, keys),
-    unifiedTabsByWorktree: pickRecordKeys(state.unifiedTabsByWorktree, keys),
-    groupsByWorktree: pickRecordKeys(state.groupsByWorktree, keys),
-    layoutByWorktree: pickRecordKeys(state.layoutByWorktree, keys),
-    activeGroupIdByWorktree: pickRecordKeys(state.activeGroupIdByWorktree, keys),
-    openFiles: state.openFiles.filter((file) => built.has(file.worktreeId)),
-    activeFileIdByWorktree: pickRecordKeys(state.activeFileIdByWorktree, keys),
-    activeTabTypeByWorktree: pickRecordKeys(state.activeTabTypeByWorktree, keys),
+    terminalLayoutsByTabId,
+    localOnlyScrollbackByTabId,
+    activeTabIdByWorktree,
+    unifiedTabsByWorktree,
+    groupsByWorktree,
+    layoutByWorktree,
+    activeGroupIdByWorktree,
+    openFiles,
+    activeFileIdByWorktree,
+    activeTabTypeByWorktree,
     browserTabsByWorktree,
-    browserPagesByWorkspace: pickRecordKeys(state.browserPagesByWorkspace, browserTabIds),
-    activeBrowserTabIdByWorktree: pickRecordKeys(state.activeBrowserTabIdByWorktree, keys),
+    browserPagesByWorkspace,
+    activeBrowserTabIdByWorktree,
     browserUrlHistory: [],
     workspaceDocHistory: [],
     lastVisitedAtByWorktreeId: {},

@@ -193,7 +193,7 @@ function canReuseHydratedWorkspace(
   if (
     wsFiles.length === 0
       ? activeFileId !== undefined && activeFileId !== null
-      : activeFileId !== undefined && activeFileId !== null && !editorEntityIds.has(activeFileId)
+      : !activeFileId || !editorEntityIds.has(activeFileId)
   ) {
     return false
   }

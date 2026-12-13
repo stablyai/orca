@@ -325,6 +325,19 @@ describe('hydrated workspace layout reuse on initial frame flush', () => {
       expect(p.needsFullBuild).toEqual([WS_A])
     }
 
+    // 7. Open editor files with unset activeFileIdByWorktree must fall back to full build
+    {
+      const store = makeHydratedStore(layout)
+      store.setState({ activeFileIdByWorktree: {} })
+      const p = partitionReusableHydratedWorkspaces(
+        store.getState(),
+        { [WS_A]: layout },
+        [WS_A],
+        NO_HOLDS
+      )
+      expect(p.needsFullBuild).toEqual([WS_A])
+    }
+
     // 7. Editor draft in frame
     {
       const store = makeHydratedStore(layout)
