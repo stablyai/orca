@@ -26,7 +26,10 @@ import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../../../../shared/
 import { agentSessionWriteNoticeText } from '../../messages/notices/agent-session-write-notice-text'
 import { translate } from '@/i18n/i18n'
 import { imageReferencesToPromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
+import type {
+  NativeChatReplyAddressCheck,
+  NativeChatStructuredComposerTransport
+} from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import type { StructuredAgentSessionSendRequest } from '../../session/structured/delivery/structured-agent-session-send-slot'
 
@@ -102,7 +105,7 @@ export async function dispatchNativeChatStructuredComposerText(
   intent: Pick<
     StructuredAgentSessionSendRequest,
     'alternate' | 'prepareAttachments' | 'onSettled' | 'replyCustody' | 'targetSelection'
-  > & { interactionModeCommand?: string } = {},
+  > & { interactionModeCommand?: string; checkReplyAddress?: NativeChatReplyAddressCheck } = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   const prompt = nativeChatStructuredPrompt(draftText, attachments)

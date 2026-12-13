@@ -8,7 +8,6 @@ import {
 } from '../../shared/bots/bot-group'
 import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
 import { cutBotGroupThreadTitle } from '../../shared/bots/bot-group-schema'
-import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -68,11 +67,9 @@ export async function sendBotGroupMessage(
       group.members.map((member) => member.botId)
     )
     const requestedImages = input.images ?? []
-    const audience = botGroupAudience(
-      stripSentImagePromptMarkers(input.text, requestedImages.length),
-      group,
-      bots
-    )
+    const audience = botGroupAudience(input.text, group, bots, {
+      imageCount: requestedImages.length
+    })
     if (requestedImages.length > 0 || hasAttachmentStoreReference(input.text)) {
       await groups.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
     }

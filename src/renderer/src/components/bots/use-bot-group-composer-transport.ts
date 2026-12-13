@@ -6,6 +6,7 @@ import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import { BotFailureError, botFailureText } from '../../../../shared/bots/bot-failure-copy'
 import {
   botGroupOwnerMessageBlocks,
   type BotGroup,
@@ -129,35 +130,6 @@ export function useBotGroupComposerTransport(props: {
     return false
   }
 
-  const postToGroup = async (
-    sendGroup: BotGroup,
-    sendThreadId: string | undefined,
-    messageId: string,
-    text: string,
-    images: readonly string[]
-  ): Promise<boolean> => {
-    try {
-      const { message } = await callBotRpc<{ message: BotGroupMessage }>(
-        sendGroup,
-        'bots.groups.send',
-        {
-          groupId: sendGroup.id,
-          threadId: sendThreadId,
-          revision: sendGroup.revision,
-          messageId,
-          text,
-          ...(images.length > 0 ? { images } : {})
-        }
-      )
-      onSent(message)
-      onError(null)
-      return true
-    } catch (error) {
-      onError(botErrorText(error))
-      return false
-    }
-  }
-
   const target = group ? botTarget(group) : null
   const runtimeEnvironmentId = target ? runtimeTargetEnvironmentId(target) : null
   const hostLabel = useBotHostLabel(group?.hostId ?? 'local')
@@ -210,12 +182,39 @@ export function useBotGroupComposerTransport(props: {
       }
       suppressNextSyntheticErrorRef.current = false
       const messageId = createBrowserUuid()
+      const postToGroup = async (prompt: string, paths: readonly string[]): Promise<boolean> => {
+        try {
+          request?.checkReplyAddress?.(prompt, paths.length)
+          const { message } = await callBotRpc<{ message: BotGroupMessage }>(
+            group,
+            'bots.groups.send',
+            {
+              groupId: group.id,
+              threadId,
+              revision: group.revision,
+              messageId,
+              text: prompt,
+              ...(paths.length > 0 ? { images: paths } : {})
+            }
+          )
+          onSent(message)
+          onError(null)
+          return true
+        } catch (error) {
+          onError(
+            error instanceof BotFailureError
+              ? botFailureText(error.data.botFailure, t)
+              : botErrorText(error)
+          )
+          return false
+        }
+      }
       const images = attachments.map(({ path }) => path)
       const prepareAttachments = request?.prepareAttachments
       if (!prepareAttachments) {
         activeRef.current = { id: messageId, decide: null }
         setPendingPost({ id: messageId, text, images })
-        const ok = await postToGroup(group, threadId, messageId, text, images)
+        const ok = await postToGroup(text, images)
         clearPending(messageId)
         if (!ok) {
           suppressNextSyntheticErrorRef.current = true
@@ -223,8 +222,6 @@ export function useBotGroupComposerTransport(props: {
         return ok
       }
 
-      const sendGroup = group
-      const sendThreadId = threadId
       registerBotItemPendingUpload(messageId, {
         prepare: async (controls) => {
           const prepared = await prepareAttachments(
@@ -261,13 +258,7 @@ export function useBotGroupComposerTransport(props: {
             text: outcome.text,
             images: [...outcome.paths]
           })
-          const ok = await postToGroup(
-            sendGroup,
-            sendThreadId,
-            messageId,
-            outcome.text,
-            outcome.paths
-          )
+          const ok = await postToGroup(outcome.text, outcome.paths)
           if (!ok) {
             return abortPending(messageId)
           }

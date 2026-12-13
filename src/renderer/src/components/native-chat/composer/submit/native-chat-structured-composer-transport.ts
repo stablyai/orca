@@ -20,16 +20,24 @@ import type { StructuredAgentContextUsage } from '../../../../../../shared/agent
 import type { NativeChatComposerErrorDetail } from '../controls/native-chat-composer-error-detail'
 import type { NativeChatSideChat } from '../../messages/actions/use-native-chat-side-chat'
 
+/** An automatic address must still match once the room has prepared the message and its images. */
+export type NativeChatReplyAddressCheck = (text: string, imageCount: number) => void
+
 export type NativeChatStructuredComposerTransport = {
   capturePresentation: CaptureStructuredAgentSessionPresentation
   /** A group addresses a quoted reply before the composer adds its quote. */
-  addressReply?: (text: string, botId?: string) => { text: string } | { error: string }
+  addressReply?: (
+    text: string,
+    botId?: string
+  ) => { text: string; checkReplyAddress?: NativeChatReplyAddressCheck } | { error: string }
   conversationCommands?: readonly AgentSessionConversationCommand[]
   compactInstructions?: boolean
   send: (
     text: string,
     attachments: readonly NativeChatComposerImageAttachment[],
-    request?: StructuredAgentSessionSendRequest
+    request?: StructuredAgentSessionSendRequest & {
+      checkReplyAddress?: NativeChatReplyAddressCheck
+    }
   ) => boolean | 'queued' | Promise<boolean>
   /** A send is out: Send stays disabled, and a send returns false, until it settles. */
   sendOut?: boolean

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { formatNativeChatFileReference } from '../native-chat/input/composer/agent-image-paste'
-import { botGroupAudience, botGroupReplyMentions } from './bot-group-mentions'
+import { botGroupAudience, botGroupReplyDraft, botGroupReplyMentions } from './bot-group-mentions'
+import { BotFailureError } from './bot-failure-copy'
 import type { BotGroup } from './bot-group-schema'
 
 const bots = [
@@ -14,6 +15,19 @@ const group: Pick<BotGroup, 'members' | 'replyMode'> = {
   ],
   replyMode: { kind: 'bot', botId: 'bot-bob' }
 }
+
+it('refuses an automatic reply when removing a sent image marker would address a different bot', () => {
+  const members = [
+    { id: 'bot-alice', name: 'Reviewer [Image #1]' },
+    { id: 'bot-bob', name: 'Reviewer' }
+  ]
+  const replyBotId = 'bot-alice'
+  const text = botGroupReplyDraft(replyBotId, 'OK', group, members)
+  expect(botGroupAudience(text, group, members, { replyBotId })).toEqual(['bot-alice'])
+  expect(() =>
+    botGroupAudience(`${text} [Image #1]`, group, members, { imageCount: 1, replyBotId })
+  ).toThrow(new BotFailureError('groupMentionUnavailable'))
+})
 
 describe('file references beside quoted prose', () => {
   it.each([

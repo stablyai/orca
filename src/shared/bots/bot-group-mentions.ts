@@ -1,5 +1,6 @@
 import type { Bot } from '../bot-types'
 import { replaceImageReferences } from '../native-chat/attachments/native-chat-image-reference'
+import { stripSentImagePromptMarkers } from '../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { BotFailureError } from './bot-failure-copy'
@@ -196,8 +197,13 @@ export function botGroupReplyDraft(
 
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown
  *  `@word` past the leading list stays plain text. */
-export function botGroupAudience(text: string, group: Room, bots: readonly Named[]): string[] {
-  const mentions = roomMentions(text, group, bots)
+export function botGroupAudience(
+  text: string,
+  group: Room,
+  bots: readonly Named[],
+  { imageCount = 0, replyBotId }: { imageCount?: number; replyBotId?: string } = {}
+): string[] {
+  const mentions = roomMentions(stripSentImagePromptMarkers(text, imageCount), group, bots)
   if (mentions.some((mention) => mention.match === 'ambiguous')) {
     throw new BotFailureError('groupMentionAmbiguous')
   }
@@ -205,6 +211,10 @@ export function botGroupAudience(text: string, group: Room, bots: readonly Named
     throw new BotFailureError('groupMentionUnavailable')
   }
   const targets = unique(mentions)
+  // A sent image marker can also be part of a bot's name. Never redirect an automatic reply.
+  if (replyBotId !== undefined && (targets.length !== 1 || targets[0] !== replyBotId)) {
+    throw new BotFailureError('groupMentionUnavailable')
+  }
   if (targets.length > 0) {
     return targets
   }

@@ -6,6 +6,7 @@ import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import {
+  botGroupAudience,
   botGroupDraftAudience,
   botGroupReplyDraft,
   botGroupSingleRecipient
@@ -130,9 +131,18 @@ export function useBotGroupComposerRoom(
     recipientId,
     addressReply: (draft, botId) => {
       const text = addressedDraft(draft, botId)
-      return text === null
-        ? { error: botFailureText(botFailure('groupMentionUnavailable'), t) }
-        : { text }
+      if (text === null) {
+        return { error: botFailureText(botFailure('groupMentionUnavailable'), t) }
+      }
+      if (!group || text === draft) {
+        return { text }
+      }
+      return {
+        text,
+        checkReplyAddress: (prompt, imageCount) => {
+          botGroupAudience(prompt, group, localBots, { imageCount, replyBotId: botId })
+        }
+      }
     }
   }
 }

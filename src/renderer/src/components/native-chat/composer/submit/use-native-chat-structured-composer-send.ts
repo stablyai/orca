@@ -157,14 +157,12 @@ export function useNativeChatStructuredComposerSend({
         !hostCommand && !pickedModeSkill && classifySend(text) !== 'command'
           ? readNativeChatReplyTarget(draftScopeKey)
           : null
-      if (reply) {
-        const body = structuredTransport.addressReply?.(text, reply.groupBotId) ?? { text }
-        if ('error' in body) {
-          structuredTransport.onError(body.error)
-          return false
-        }
-        text = withNativeChatReplyContext(body.text, reply, formatAgentTypeLabel(agent))
+      const address = reply && structuredTransport.addressReply?.(text, reply.groupBotId)
+      if (address && 'error' in address) {
+        structuredTransport.onError(address.error)
+        return false
       }
+      text = withNativeChatReplyContext(address?.text ?? text, reply, formatAgentTypeLabel(agent))
       const submission = captureNativeChatComposerSubmission(draftScopeKey)
       let consumed = false
       let replyTakenAt: number | undefined
@@ -254,6 +252,7 @@ export function useNativeChatStructuredComposerSend({
         promptSkillRefs(submission.draft?.document),
         {
           ...intent,
+          ...(address?.checkReplyAddress && { checkReplyAddress: address.checkReplyAddress }),
           ...(interactionPrefix ? { interactionModeCommand: interactionPrefix.token } : {}),
           ...(targetSelection ? { targetSelection } : {}),
           ...(stagedInput && {
