@@ -16,7 +16,10 @@ import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobil
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { sharedHomeAgent } from '../../../bots/team-share/chat-tab-person'
 import type { TabListRef } from '../../../bots/team-share/teammate-rules'
-import { mobileTerminalTabPaneKey } from '../../session-lifecycle/projection/runtime-mobile-session-projection'
+import {
+  hasValidMobileTerminalTabIdentity,
+  mobileTerminalTabPaneKey
+} from '../../session-lifecycle/projection/runtime-mobile-session-projection'
 import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -217,7 +220,12 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
       candidates.find((candidate) =>
         this.mobileSessionTabsByWorktree
           .get(candidate)
-          ?.tabs.some((tab) => tab.type === 'terminal' && mobileTerminalTabPaneKey(tab) === paneKey)
+          ?.tabs.some(
+            (tab) =>
+              tab.type === 'terminal' &&
+              hasValidMobileTerminalTabIdentity(tab) &&
+              mobileTerminalTabPaneKey(tab) === paneKey
+          )
       ) ?? null
     )
   }

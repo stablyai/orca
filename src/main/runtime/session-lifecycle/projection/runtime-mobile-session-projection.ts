@@ -11,9 +11,13 @@ import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { mobileTerminalTabPaneKey } from './mobile-terminal-tab-pane-key'
-export { mobileTerminalTabPaneKey }
-import { indexAgentStatusRowsByPaneKey } from '../../../agent-hooks/runtime/agent-status-pane-index'
+import {
+  hasValidMobileTerminalTabIdentity,
+  mobileTerminalTabPaneKey,
+  warnInvalidMobileTerminalTab
+} from './mobile-terminal-tab-pane-key'
+export { hasValidMobileTerminalTabIdentity, mobileTerminalTabPaneKey }
+import { createHookRowsForPaneReader } from './runtime-mobile-hook-rows-reader'
 import {
   demoteRuntimeMobileAgentStatus,
   renewRuntimeMobileAgentStatusFromPtyTitle,
@@ -39,25 +43,7 @@ export function projectRuntimeMobileSessionTabs(
 ): RuntimeMobileSessionTabsResult {
   const tabs: RuntimeMobileSessionClientTab[] = []
   let liveBrowserTabsByPageId: ReturnType<typeof host.getLiveBrowserTabs> | null = null
-  // Production reads hook rows by pane; the snapshot fallback remains for tests
-  // and embedders that have not adopted the narrow getter.
-  let hookRowsByPaneKey: Map<string, AgentStatusIpcPayload[]> | null = null
-  const hookRowsForPane = new Map<string, AgentStatusIpcPayload[]>()
-  const getHookRowsForPane = (paneKey: string): AgentStatusIpcPayload[] => {
-    const cached = hookRowsForPane.get(paneKey)
-    if (cached) {
-      return cached
-    }
-    const direct = host.getProviderSessionRows(paneKey)
-    if (direct) {
-      hookRowsForPane.set(paneKey, direct)
-      return direct
-    }
-    hookRowsByPaneKey ??= indexAgentStatusRowsByPaneKey(host.getProviderSessionSnapshot())
-    const rows = hookRowsByPaneKey.get(paneKey) ?? []
-    hookRowsForPane.set(paneKey, rows)
-    return rows
-  }
+  const getHookRowsForPane = createHookRowsForPaneReader(host)
   const getStatusRows = (paneKey: string, terminalHandle: string | null): AgentStatusIpcPayload[] =>
     host.getStatusRows(paneKey, terminalHandle)
   // Claim each live PTY once or duplicate leaf keys crash client React.
@@ -89,6 +75,10 @@ export function projectRuntimeMobileSessionTabs(
     }
     if (tab.type === 'agent-session') {
       tabs.push(withStructuredChatStatus(tab, snapshot.worktree, getHookRowsForPane))
+      continue
+    }
+    if (!hasValidMobileTerminalTabIdentity(tab)) {
+      warnInvalidMobileTerminalTab('session-tabs', snapshot.worktree, tab)
       continue
     }
     const syncedTab = host.tabs.get(tab.parentTabId)

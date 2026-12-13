@@ -4,6 +4,8 @@ import {
   makePaneKey,
   parsePaneKey
 } from '../../../shared/workspace-layout/stable-pane-id'
+import { isValidTerminalTabId } from '../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+import { warnInvalidMobileTerminalTab } from '../session-lifecycle/projection/mobile-terminal-tab-pane-key'
 import { isTabWide } from '../session-tabs/layout/main-session-tab-rows'
 import type {
   RuntimeMobileSessionTabsSnapshot,
@@ -34,6 +36,10 @@ function buildWorktreeStatusMembers(
   const tabPtyIds = new Map<string, string | null>()
   for (const tab of stored.tabs) {
     if (tab.type !== 'terminal' || !isTerminalLeafId(tab.leafId)) {
+      continue
+    }
+    if (!isValidTerminalTabId(tab.parentTabId)) {
+      warnInvalidMobileTerminalTab('session-graph', worktreeId, tab)
       continue
     }
     const paneKey = makePaneKey(tab.parentTabId, tab.leafId)

@@ -64,7 +64,7 @@ type ClosedTabPtyCleanupHost = {
   forgetRestoredPaneStart(ptyId: string): void
 }
 
-/** Stop live PTYs dropped by a window's user closeTabs when main bound them before the window learned their id. */
+/** Stop live PTYs dropped by a window's user closeTabs or closePane when main bound them before the window learned their id. */
 export function withClosedTabPtyCleanup(
   host: ClosedTabPtyCleanupHost,
   command: WindowLayoutCommand,
@@ -74,7 +74,10 @@ export function withClosedTabPtyCleanup(
 ):
   | Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'>
   | undefined {
-  if (command.type !== 'closeTabs' || command.recordClose !== 'user') {
+  if (
+    command.type !== 'closePane' &&
+    (command.type !== 'closeTabs' || command.recordClose !== 'user')
+  ) {
     return run
   }
   const previous = run?.onEffects

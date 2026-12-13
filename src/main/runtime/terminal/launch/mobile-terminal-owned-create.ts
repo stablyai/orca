@@ -12,10 +12,12 @@ import { randomUUID } from 'node:crypto'
 import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
 import { copySleepingAgentLaunchConfig } from './runtime-agent-launch-resolution'
 import { deriveRemoteRuntimeTerminalCreateHandle } from '../identity/remote-runtime-terminal-create-identity'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import {
+  insertOwnedTabAfterDesktopAnchor,
+  resolveOwnedMobileTerminalPaneIdentity
+} from './mobile-terminal-owned-pane-identity'
 import { mintServePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { placeCreatedSessionTab } from '../../../../shared/workspace-layout/tab-groups/session-tab-placement'
-import { insertTabIdIntoOrder } from '../../../../shared/workspace-layout/tab-groups/tab-order'
 import type { OrcaRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../query/pty-terminal-summary'
 import {
   buildHeadlessMobileSessionTabGroups,
@@ -209,9 +211,13 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         terminalHandle: terminal.handle
       })
     }
-    const recorded = this.paneOfPty(livePty.pty)
-    const parentTabId = recorded.tabId ?? `pty:${livePty.pty.ptyId}`
-    const leafId = parsePaneKey(recorded.paneKey ?? '')?.leafId ?? randomUUID()
+    const { parentTabId, leafId } = resolveOwnedMobileTerminalPaneIdentity({
+      recorded: this.paneOfPty(livePty.pty),
+      terminal,
+      hasMainLayoutStore: Boolean(this.store?.applyLayoutCommand),
+      livePty: livePty.pty,
+      killOrphanPty: (ptyId) => this.ptyController?.kill(ptyId)
+    })
     const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
     const existingSurface =
       existing?.tabs.find(
@@ -268,22 +274,13 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       existing?.tabGroups,
       opts.targetGroupId ? { tabId: parentTabId, groupId: opts.targetGroupId } : undefined
     )
-    if (opts.afterDesktopTabId) {
-      const group = tabGroups.find((candidate) => candidate.tabOrder.includes(parentTabId))
-      if (group?.tabOrder.includes(opts.afterDesktopTabId)) {
-        const topLevelTabs = tabs.map((candidate) => ({
-          id: candidate.type === 'terminal' ? candidate.parentTabId : candidate.id,
-          isPinned: candidate.isPinned === true
-        }))
-        group.tabOrder = insertTabIdIntoOrder(
-          group.tabOrder,
-          topLevelTabs,
-          parentTabId,
-          tab.isPinned === true,
-          opts.afterDesktopTabId
-        )
-      }
-    }
+    insertOwnedTabAfterDesktopAnchor(
+      tabGroups,
+      tabs,
+      parentTabId,
+      tab.isPinned === true,
+      opts.afterDesktopTabId
+    )
     const next: RuntimeMobileSessionTabsSnapshot = {
       worktree: worktreeId,
       // New epochs retire the prior publisher and reject its later updates.
