@@ -21,6 +21,7 @@ import {
 } from '@/components/standalone-terminal/rendering/preview-terminal-options'
 import { openStandaloneTerminal } from '@/components/standalone-terminal/open-standalone-terminal'
 import { removePlainSshPanel } from '@/ssh/plain-ssh-terminal-panels'
+import { plainSshOpenFailureMessage } from './plain-ssh-open-error'
 import { usePluginFontLoadKey } from '@/store/plugins/appearance/plugin-fonts'
 import type { ITheme, Terminal } from '@xterm/xterm'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -287,7 +288,7 @@ export function PlainSshTerminalView({
         if (!disposed) {
           finish({
             kind: 'failed',
-            message: error instanceof Error ? error.message : String(error)
+            message: plainSshOpenFailureMessage(error)
           })
         }
       })
