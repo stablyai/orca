@@ -48,8 +48,17 @@ describe('defaultEnvironment', () => {
     expect(defaultEnvironment(options)?.environmentId).toBe('env_built')
   })
 
-  it('never defaults to an environment with secrets, linked or not', () => {
+  it('never defaults to an environment with secrets where grants can’t be made', () => {
     const options = repo([env('env_project', { hasSecrets: true }), env('env_other')])
     expect(defaultEnvironment(options, new Set(['env_project']))?.environmentId).toBe('env_other')
+  })
+
+  it('defaults to the linked project built with secrets where grants can be made on the create', () => {
+    const options = repo([env('env_project', { hasSecrets: true }), env('env_other')])
+    expect(defaultEnvironment(options, new Set(['env_project']), true)?.environmentId).toBe(
+      'env_project'
+    )
+    // Unlinked: still the first one without secrets.
+    expect(defaultEnvironment(options, new Set(), true)?.environmentId).toBe('env_other')
   })
 })
