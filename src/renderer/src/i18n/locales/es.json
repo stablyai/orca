@@ -1435,7 +1435,7 @@
       "browse": "Explorar ajustes",
       "skip": "Saltar al contenido de los ajustes",
       "accounts": {
-        "description": "Cambio de cuenta y configuración de uso opcionales para Claude, Codex, Antigravity, OpenCode Go, MiniMax y Grok."
+        "description": "Cambio de cuenta y configuración de uso opcionales para Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax y Grok."
       }
     },
     "general": {

@@ -2546,7 +2546,7 @@
       "browse": "Einstellungen durchsuchen",
       "skip": "Zum Inhalt der Einstellungen springen",
       "accounts": {
-        "description": "Optionaler Kontowechsel und Nutzungseinrichtung für Claude, Codex, Antigravity, OpenCode Go, MiniMax und Grok."
+        "description": "Optionaler Kontowechsel und Nutzungseinrichtung für Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax und Grok."
       }
     },
     "updateDelay": {

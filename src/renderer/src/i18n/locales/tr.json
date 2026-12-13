@@ -1981,7 +1981,7 @@
       "browse": "Ayarlara göz at",
       "skip": "Ayarlar içeriğine geç",
       "accounts": {
-        "description": "Claude, Codex, Antigravity, OpenCode Go, MiniMax ve Grok için isteğe bağlı hesap değiştirme ve kullanım ayarları."
+        "description": "Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax ve Grok için isteğe bağlı hesap değiştirme ve kullanım ayarları."
       }
     },
     "general": {

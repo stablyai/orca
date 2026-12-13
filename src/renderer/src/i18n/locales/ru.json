@@ -2703,7 +2703,7 @@
       "browse": "Обзор настроек",
       "skip": "Перейти к содержимому настроек",
       "accounts": {
-        "description": "Необязательное переключение учётных записей и настройка использования для Claude, Codex, Antigravity, OpenCode Go, MiniMax и Grok."
+        "description": "Необязательное переключение учётных записей и настройка использования для Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax и Grok."
       }
     },
     "mcpServers": {
