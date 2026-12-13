@@ -6,6 +6,8 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { HostedReviewInfo } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { WorkspaceAttachmentMetadata } from '../../../shared/workspace-attachments/workspace-attachment-legacy'
+import { getReadonlyWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
 import { getProvenWorkspaceReferenceIdentity } from '../../../shared/workspace-attachments/workspace-reference-identity'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import type { WorkspaceAttachment, Worktree } from '../../../shared/worktree/types'
@@ -24,7 +26,7 @@ type ReviewRepo = Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>
 
 /** A pass's provider answer cannot settle a relinked workspace or another host's checkout. */
 export function readWorkspaceCleanupGiteaReview(
-  worktree: Pick<Worktree, 'id' | 'hostId' | 'linkedGiteaPR'>,
+  worktree: Pick<Worktree, 'id' | 'hostId'> & WorkspaceAttachmentMetadata,
   repo: ReviewRepo,
   reviews: WorkspaceCleanupGiteaReviews | undefined,
   now = Date.now()
@@ -44,6 +46,18 @@ export function readWorkspaceCleanupGiteaReview(
   ) {
     return undefined
   }
+  const attachments = getReadonlyWorkspaceAttachments(worktree).filter(
+    (attachment) =>
+      attachment.provider === 'gitea' &&
+      attachment.type === 'pr' &&
+      attachment.number === entry.number
+  )
+  if (
+    attachments.length === 0 ||
+    attachments.some((attachment) => !matchesGiteaCleanupReview(attachment, repo, entry.review))
+  ) {
+    return undefined
+  }
   return entry.review
 }
 
@@ -53,11 +67,21 @@ export function isSettledGiteaCleanupAttachment(
   repo: ReviewRepo,
   review: HostedReviewInfo | undefined
 ): boolean {
+  return (
+    review !== undefined &&
+    (review.state === 'merged' || review.state === 'closed') &&
+    matchesGiteaCleanupReview(attachment, repo, review)
+  )
+}
+
+function matchesGiteaCleanupReview(
+  attachment: WorkspaceAttachment,
+  repo: ReviewRepo,
+  review: HostedReviewInfo
+): boolean {
   if (
     attachment.provider !== 'gitea' ||
     attachment.type !== 'pr' ||
-    !review ||
-    (review.state !== 'merged' && review.state !== 'closed') ||
     attachment.number !== review.number ||
     (attachment.repoId !== undefined && attachment.repoId !== repo.id) ||
     // Task-source identities currently describe other providers, never a Gitea repository.

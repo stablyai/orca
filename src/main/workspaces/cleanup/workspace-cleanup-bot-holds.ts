@@ -233,7 +233,7 @@ export function evaluateBotWorkspaceEvidence(args: {
 
   const worktreeView = toWorktreeReviewView(summary.branch, meta)
   const giteaReview = readWorkspaceCleanupGiteaReview(
-    { id: summary.worktreeId, hostId: summary.hostId, linkedGiteaPR: meta?.linkedGiteaPR },
+    { ...meta, id: summary.worktreeId, hostId: summary.hostId },
     repo,
     args.giteaReviews,
     args.now

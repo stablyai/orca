@@ -125,7 +125,7 @@ export function applyBotWorkspaceEvidence(args: {
         repo,
         botCtx.prCache,
         readWorkspaceCleanupGiteaReview(
-          { id: summary.worktreeId, hostId: summary.hostId, linkedGiteaPR: meta?.linkedGiteaPR },
+          { ...meta, id: summary.worktreeId, hostId: summary.hostId },
           repo,
           botCtx.giteaReviews,
           now

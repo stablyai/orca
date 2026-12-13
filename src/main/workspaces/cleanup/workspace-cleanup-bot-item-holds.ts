@@ -116,7 +116,7 @@ export function collectWorktreeBotItemsCleanupQuery(args: {
       repo,
       prCache,
       readWorkspaceCleanupGiteaReview(
-        { id: summary.worktreeId, hostId, linkedGiteaPR: meta?.linkedGiteaPR },
+        { ...meta, id: summary.worktreeId, hostId },
         repo,
         args.giteaReviews
       )

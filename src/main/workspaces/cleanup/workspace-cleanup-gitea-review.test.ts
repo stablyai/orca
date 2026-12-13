@@ -217,6 +217,30 @@ it('offers a Forgejo squash merge through the host scan and runner only while it
     action: 'delete',
     reason: 'merged'
   })
+  s.store.setWorktreeMeta(s.target, {
+    linkedItems: [
+      {
+        type: 'pr',
+        provider: 'gitea',
+        number: 99,
+        url: 'https://other.example/cleanup/example/pulls/99'
+      }
+    ]
+  })
+  const relinked = await s.collect()
+  expect(relinked.input.blockers).toContain('open-pr')
+  expect(relinked.input.git.merge?.mergedReview).toBeUndefined()
+  s.store.setWorktreeMeta(s.target, {
+    linkedItems: [
+      {
+        type: 'pr',
+        provider: 'gitea',
+        number: 99,
+        url: 'https://codeberg.org/cleanup/example/pulls/99'
+      }
+    ]
+  })
+  expect((await s.collect()).input.git.merge?.mergedReview?.containsHead).toBe(true)
   writeFileSync(join(s.worktreePath, 'late.txt'), 'new local work\n')
   const dirty = await s.collect()
   expect(dirty.input.blockers).toContain('dirty-files')
@@ -260,7 +284,13 @@ it('keeps secondary reviews and unavailable provider reads even after a merged r
         type: 'pr',
         provider: 'gitea',
         number: 99,
-        url: 'https://other.example/cleanup/example/pulls/99'
+        url: 'https://codeberg.org/cleanup/example/pulls/99'
+      },
+      {
+        type: 'pr',
+        provider: 'gitea',
+        number: 100,
+        url: 'https://other.example/cleanup/example/pulls/100'
       }
     ]
   })

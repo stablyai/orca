@@ -197,7 +197,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
       repo,
       prCache,
       readWorkspaceCleanupGiteaReview(
-        { id: summary.worktreeId, hostId: summary.hostId, linkedGiteaPR: meta?.linkedGiteaPR },
+        { ...meta, id: summary.worktreeId, hostId: summary.hostId },
         repo,
         args.giteaReviews
       )
