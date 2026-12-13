@@ -10,6 +10,7 @@ import {
   parseNativeChatDirectiveLine,
   type NativeChatDirective
 } from './native-chat-visual-directive'
+import { scanNativeChatDirectiveLines } from './native-chat-visual-line-scan'
 import {
   legacyIdeaMicromarkExtension,
   visualMicromarkExtension
@@ -21,12 +22,20 @@ const extensions = [
   visualMicromarkExtension
 ]
 
-function* topLevelLines(text: string, type: 'nativeChatVisual' | 'nativeChatIdea') {
+export function* exactTopLevelLines(
+  text: string,
+  type: 'nativeChatVisual' | 'nativeChatIdea',
+  checkpointOffset = 0,
+  checkpointLine = 1
+) {
   const parser = parse({
     extensions:
       type === 'nativeChatIdea' ? [...extensions, legacyIdeaMicromarkExtension] : extensions
   })
-  const events = postprocess(parser.document().write(preprocess()(text, undefined, true)))
+  // Keep preprocess from stripping a BOM that belongs to an interior line.
+  const source = checkpointOffset > 0 ? `\n${text.slice(checkpointOffset)}` : text
+  const lineOffset = checkpointOffset > 0 ? checkpointLine - 2 : 0
+  const events = postprocess(parser.document().write(preprocess()(source, undefined, true)))
   let depth = 0
   for (const [kind, token, context] of events) {
     if (kind === 'exit') {
@@ -34,28 +43,44 @@ function* topLevelLines(text: string, type: 'nativeChatVisual' | 'nativeChatIdea
       continue
     }
     if (depth === 0 && token.type === type) {
-      yield { line: token.start.line, source: context.sliceSerialize(token) }
+      yield { line: token.start.line + lineOffset, source: context.sliceSerialize(token) }
     }
     depth++
   }
 }
 
-/** One-based physical lines, with webhook and visual mounts sharing the renderer's limit. */
-export function nativeChatMountedDirectives(text: string): Map<number, NativeChatDirective> {
-  const mounted = new Map<number, NativeChatDirective>()
-  if (!DIRECTIVE_MARKERS.some((marker) => text.includes(marker))) {
-    return mounted
+function topLevelLines<T>(
+  text: string,
+  type: 'nativeChatVisual' | 'nativeChatIdea',
+  parseLine: (source: string) => T | null,
+  limit = Infinity
+): Map<number, T> {
+  const lines = new Map<number, T>()
+  const fallback = scanNativeChatDirectiveLines(text, parseLine, lines, limit)
+  if (!fallback) {
+    return lines
   }
-  for (const { line, source } of topLevelLines(text, 'nativeChatVisual')) {
-    const directive = parseNativeChatDirectiveLine(source)
-    if (directive) {
-      mounted.set(line, directive)
-      if (mounted.size === NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE) {
-        break
-      }
+  const { fallbackOffset, fallbackLine } = fallback
+  for (const { line, source } of exactTopLevelLines(text, type, fallbackOffset, fallbackLine)) {
+    lines.set(line, parseLine(source)!)
+    if (lines.size === limit) {
+      break
     }
   }
-  return mounted
+  return lines
+}
+
+/** One-based physical lines, with webhook and visual mounts sharing the renderer's limit. */
+export function nativeChatMountedDirectives(text: string): Map<number, NativeChatDirective> {
+  if (!DIRECTIVE_MARKERS.some((marker) => text.includes(marker))) {
+    return new Map()
+  }
+  return topLevelLines(
+    text,
+    'nativeChatVisual',
+    parseNativeChatDirectiveLine,
+    NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE
+  )
 }
 
 export function withLegacyNativeChatIdeasAsList(text: string): string {
@@ -63,11 +88,12 @@ export function withLegacyNativeChatIdeasAsList(text: string): string {
     return text
   }
   const parts = text.split(/(\r\n?|\n)/)
-  for (const { line, source } of topLevelLines(text, 'nativeChatIdea')) {
-    const idea = parseLegacyNativeChatIdeaDirectiveLine(source)
-    if (idea) {
-      parts[(line - 1) * 2] = `- ${idea}`
-    }
+  for (const [line, idea] of topLevelLines(
+    text,
+    'nativeChatIdea',
+    parseLegacyNativeChatIdeaDirectiveLine
+  )) {
+    parts[(line - 1) * 2] = `- ${idea}`
   }
   return parts.join('')
 }

@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, useMemo } from 'react'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { cn } from '@/lib/class-names'
 import { quietBotAnswer } from '../../../../../../shared/bot-quiet-result'
@@ -75,7 +75,7 @@ export function NativeChatAssistantMessageRow({
     inAutomationTurn: props.inAutomationTurn === true,
     inActingTurn: props.inActingTurn === true
   })
-  const shownWords = withLegacyNativeChatIdeasAsList(quiet.words)
+  const shownWords = useMemo(() => withLegacyNativeChatIdeasAsList(quiet.words), [quiet.words])
   // Hide controls on system asides and the still-working frontier, where more content may arrive. In
   // a turn they belong to its holder, which may draw only images when folding hid its words.
   // A subagent's sheet is read-only history: its rows offer no turn actions.

@@ -3,7 +3,12 @@ import { unified } from 'unified'
 import { expect, it } from 'vitest'
 import { chatMarkdownRemarkPlugins } from '../../../../../../shared/markdown/chat-markdown-pipeline'
 import {
+  parseLegacyNativeChatIdeaDirectiveLine,
+  parseNativeChatDirectiveLine
+} from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
+import {
   collectNativeChatVisualFiles,
+  exactTopLevelLines,
   nativeChatMountedDirectives,
   withLegacyNativeChatIdeasAsList,
   withoutNativeChatVisualDirectiveLines
@@ -26,6 +31,13 @@ function nonBlankLines(text: string): string[] {
 
 function assertRendererParity(renderer: ReturnType<typeof createRenderer>, source: string): void {
   const normalized = withLegacyNativeChatIdeasAsList(source)
+  if (source.includes('::orca-idea{')) {
+    const parts = source.split(/(\r\n?|\n)/)
+    for (const token of exactTopLevelLines(source, 'nativeChatIdea')) {
+      parts[(token.line - 1) * 2] = `- ${parseLegacyNativeChatIdeaDirectiveLine(token.source)}`
+    }
+    expect(normalized, source).toBe(parts.join(''))
+  }
   const tree = renderer.parse(normalized)
   renderer.runSync(tree, normalized)
 
@@ -42,11 +54,16 @@ function assertRendererParity(renderer: ReturnType<typeof createRenderer>, sourc
   expect([...files], source).toEqual(expectedFiles)
 
   const mounted = nativeChatMountedDirectives(normalized)
+  const exact = Array.from(
+    exactTopLevelLines(normalized, 'nativeChatVisual'),
+    ({ line, source }) => [line, parseNativeChatDirectiveLine(source)]
+  )
+  expect([...mounted], source).toEqual(exact.slice(0, 8))
   expect([...mounted.keys()], source).toEqual([...expectedLines])
   expect(
-    [...mounted.values()].map((d) => (d.kind === 'webhook' ? d.value.hookId : d.value.file)),
+    [...mounted.values()].map((d) => (d.kind === 'webhook' ? d.value.hookId : d.value)),
     source
-  ).toEqual(mountedNodes.map((node) => node.hookId ?? node.file))
+  ).toEqual(mountedNodes.map((node) => node.hookId ?? { file: node.file, title: node.title }))
 
   const stripped = withoutNativeChatVisualDirectiveLines(source)
   const expectedKept = source
@@ -103,17 +120,34 @@ it('shares eight mounts across webhooks and visuals and leaves the ninth directi
   )
 })
 
-it('matches the chat renderer across a seeded differential fuzz corpus', () => {
+it.each([0, 1, 2, 3])('matches micromark and renderer on seeded corpus %i', (batch) => {
   const renderer = createRenderer()
-  let seed = 0x5eed6526
+  let seed = 0x5eed6526 + batch
   const nextInt = (max: number): number => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return seed % max
+    return Math.floor((seed / 0x100000000) * max)
   }
   const pick = <T>(items: readonly T[]): T => items[nextInt(items.length)]
 
   const prefixes = ['', ' ', '  ', '   ', '    ', '\t', '- ', '-\t', '1. ', '1)\t', '> ', '> > ']
   const blocks = [
+    '~~~js\n\n~~~\t',
+    '~~~\n  ~~~x',
+    '```bad`info',
+    '- item\n\n',
+    '1. item\n\n  ```',
+    '<not_tag\n```\n',
+    '<pre>\n\n',
+    '<!--',
+    '-->',
+    '  \t',
+    '\u00a0',
+    '\uFEFF~~~',
+    '$$$',
+    '$$ x',
+    '::orca-idea{text="~~~"}',
+    '::orca-visual{file="sample.html" title="a\0b"}',
+    `${hook.padEnd(511)}\t`,
     '```text',
     '````js',
     '~~~',
@@ -148,7 +182,7 @@ it('matches the chat renderer across a seeded differential fuzz corpus', () => {
   ]
   const lineEndings = ['\n', '\r\n', '\r'] as const
 
-  for (let i = 0; i < 600; i++) {
+  for (let i = 0; i < 512; i++) {
     const lineCount = 1 + nextInt(14)
     const lines: string[] = []
     if (i % 20 === 0) {
@@ -169,6 +203,13 @@ it('matches the chat renderer across a seeded differential fuzz corpus', () => {
       const block = pick(blocks)
       lines.push(block === '' ? '' : `${prefix}${block}`)
     }
+    lines.splice(
+      nextInt(lines.length + 1),
+      0,
+      pick(['', ' ', '  ', '   ']) +
+        pick([hook, '::orca-idea{text="try"}', '::orca-visual{file="chart.html"}'])
+    )
+    lines.push(pick([otherHook, '  ::orca-visual{file="late.html"}', '::orca-idea{text="end"}']))
     const eol = pick(lineEndings)
     const bom = nextInt(10) === 0 ? '\uFEFF' : ''
     const trailing = nextInt(3) === 0 ? eol : ''
