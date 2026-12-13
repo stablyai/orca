@@ -15,6 +15,7 @@ import {
   PiRpcChildWorkRoster
 } from './rpc-child-work-roster'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import { PiRpcSubagentProgress } from './rpc-subagent-progress'
 
 type Callback = { presentation: PiRpcDialogPresentation; claimed: boolean; bytes: number }
 const DECORATION = new Set([
@@ -37,6 +38,7 @@ export class PiRpcDialogCallbacks {
   /** Its frames never reach presentation, the pending cap, or cancelAll at turn end. */
   readonly backgroundWork: PiRpcBackgroundWork
   private readonly childWork: PiRpcChildWorkRoster[]
+  private readonly subagentProgress: PiRpcSubagentProgress
   constructor(
     private readonly lane: JsonlRpcTimelineLane,
     private readonly send: (frame: JsonlRpcRecord) => Promise<void>,
@@ -45,9 +47,20 @@ export class PiRpcDialogCallbacks {
     private readonly onChildWork: (evidence: AgentChildWorkEvidence[]) => void
   ) {
     this.backgroundWork = new PiRpcBackgroundWork(backgroundWorkDirectory)
-    this.childWork = [PI_RPC_SUBAGENTS_CHANNEL, PI_RPC_BACKGROUND_COMMANDS_CHANNEL].map(
-      (channel) => new PiRpcChildWorkRoster(onChildWork, channel)
-    )
+    const subagents = new PiRpcChildWorkRoster((evidence) => {
+      onChildWork(evidence)
+      this.subagentProgress.settle(evidence)
+    }, PI_RPC_SUBAGENTS_CHANNEL)
+    this.childWork = [
+      subagents,
+      new PiRpcChildWorkRoster(onChildWork, PI_RPC_BACKGROUND_COMMANDS_CHANNEL)
+    ]
+    this.subagentProgress = new PiRpcSubagentProgress({
+      apply: (events) => lane.apply(events),
+      deliver: onChildWork,
+      listed: (id) => subagents.listed(id),
+      spawnCallOf: (id) => subagents.spawnCallOf(id)
+    })
   }
 
   get hasPending(): boolean {
@@ -73,12 +86,14 @@ export class PiRpcDialogCallbacks {
     if (hadLive) {
       this.onChildWork([{ type: 'session-ended', observedAt: Date.now() }])
     }
+    this.subagentProgress.settle([{ type: 'session-ended', observedAt: Date.now() }])
   }
 
   receive(frame: JsonlRpcRecord): void {
     if (
       this.backgroundWork.receive(frame) ||
-      this.childWork.some((roster) => roster.receive(frame))
+      this.childWork.some((roster) => roster.receive(frame)) ||
+      this.subagentProgress.receive(frame)
     ) {
       return
     }
