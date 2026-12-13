@@ -300,15 +300,14 @@ export function createStructuredAgentSessionConversationLifetime(
     close: (
       sessionId: string,
       cause: StructuredAgentSessionCloseCause,
-      admit?: (work: StructuredAgentSessionCloseWork) => boolean,
-      keepPersonInputAfter?: number
+      admit?: (work: StructuredAgentSessionCloseWork) => boolean
     ) => {
       if (!admit) {
         cutClosingStructuredAgentSession(host, sessionId)
       }
       return serialize(sessionId, async () => {
         if (admit) {
-          await admitClosingStructuredAgentSession(host, sessionId, admit, keepPersonInputAfter)
+          await admitClosingStructuredAgentSession(host, sessionId, admit)
         }
         readRefusals.forget(sessionId)
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {
