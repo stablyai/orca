@@ -41,11 +41,12 @@ describe('resolveSetupScriptPromptDismissal', () => {
 })
 
 it.each([
-  { source: 'source', expected: 'local\0source' },
-  { source: null, expected: 'runtime:env\0checkout' }
+  { source: 'source', expected: 'local\0source', previous: false },
+  { source: null, expected: 'runtime:env\0checkout', previous: false },
+  { source: 'source', expected: 'local\0source', previous: true }
 ])(
-  'withholds the checkout key across catalog failures until refocus resolves to $source',
-  async ({ source, expected }) => {
+  'withholds the checkout key across catalog failures until refocus resolves to $source (previous snapshot: $previous)',
+  async ({ source, expected, previous }) => {
     const originalApi = window.api
     const records = source
       ? [
@@ -61,8 +62,13 @@ it.each([
           }
         ]
       : []
+    let initial = previous
     let unavailable = true
     const listRuntimes = async () => {
+      if (initial) {
+        initial = false
+        return records.map((r) => ({ ...r, workspaceId: 'older' }))
+      }
       if (unavailable) {
         throw new Error('catalog unavailable')
       }
@@ -89,17 +95,31 @@ it.each([
         })
       )
       expect(result.current).toBeNull()
+      if (previous) {
+        await act(() => useAppStore.getState().refreshEphemeralVmRuntimes())
+        act(() =>
+          useAppStore.setState({
+            setupScriptPromptDismissedRepoIds: [getSetupScriptPromptDismissalKey(expected)]
+          })
+        )
+      }
       await act(async () => {
         await expect(useAppStore.getState().refreshEphemeralVmRuntimes()).rejects.toThrow(
           'catalog unavailable'
         )
       })
       expect(result.current).toBeNull()
+      if (previous) {
+        expect(useAppStore.getState().ephemeralVmRuntimesByWorkspaceId.older?.sourceRepoId).toBe(
+          'source'
+        )
+      }
       unavailable = false
       await act(async () => {
         window.dispatchEvent(new Event('focus'))
       })
       expect(result.current?.dismissalRepoHostIdentity).toBe(expected)
+      expect(result.current?.isDismissed).toBe(previous)
     } finally {
       cleanup()
       Object.defineProperty(window, 'api', { configurable: true, value: originalApi })
