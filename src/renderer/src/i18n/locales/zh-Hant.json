@@ -940,11 +940,9 @@
     },
     "signInImport": {
       "title": "已在 {{browser}} 中登入 {{site}}?",
-      "detail": "從 {{browser}}({{profile}})匯入 {{site}} 的 Cookie,即可在這裡使用該登入。其他網站保持不變。",
       "never": "此網站不再詢問",
       "importing": "正在匯入…",
       "retry": "重試",
-      "import": "從 {{browser}} 匯入",
       "notNow": "稍後再說",
       "imported_other": "已從 {{browser}} 匯入 {{count}} 個 {{site}} Cookie",
       "importedCount_other": "已從 {{browser}} 匯入 {{countLabel}} 個 {{site}} Cookie",

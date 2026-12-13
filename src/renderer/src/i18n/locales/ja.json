@@ -26255,11 +26255,9 @@
     },
     "signInImport": {
       "title": "{{browser}} で {{site}} にサインインしていますか?",
-      "detail": "{{browser}} ({{profile}}) から {{site}} の Cookie をインポートすると、そのログインをここで使えます。ほかのサイトは変わりません。",
       "never": "このサイトでは確認しない",
       "importing": "インポート中…",
       "retry": "再試行",
-      "import": "{{browser}} からインポート",
       "notNow": "後で",
       "imported_other": "{{browser}} から {{site}} の Cookie を {{count}} 件インポートしました",
       "importedCount_other": "{{browser}} から {{site}} の Cookie を {{countLabel}} 件インポートしました",
