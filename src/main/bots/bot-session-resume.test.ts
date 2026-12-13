@@ -344,3 +344,63 @@ it('a resume into a new conversation, or after a compaction, gives the chat agai
   expect(await chat.turn()).toEqual({ soulSent: true, named: [], othersSent: true })
 })
 
+it('in-turn compaction still invalidates held files when MEMORY.md is missing or memory bookkeeping throws', async () => {
+  const missing = bot('Be brief.', null, 'person', { others: 'Other chats: none lately.' })
+  await missing.started()
+  expect(await missing.turn()).toEqual({ soulSent: false, named: [], othersSent: true })
+  // Turn receives an updated SOUL.md, then compacts while MEMORY.md does not exist.
+  missing.write('SOUL.md', 'Be brief. And kind.')
+  expect(await missing.turn()).toEqual({ soulSent: true, named: ['soul'], othersSent: false })
+  await missing.ended('t1', [
+    row('hi-1', 1, HELLO),
+    row('compact-1', 2, COMPACTION),
+    row('t1', 3, { kind: 'turn', turnId: 't1', state: 'completed', userItemId: 'hi-1' })
+  ])
+  // Even after an unchanged-receipt resume, the updated SOUL.md and other chats go again.
+  await missing.resumed()
+  expect(await missing.turn()).toEqual({ soulSent: true, named: [], othersSent: true })
+
+  // Earlier memory-processing error (e.g. SOUL.md read throws during turnEnded) must not skip compaction.
+  const failing = bot('Be brief.', '- 2026-11-01 ships on Fridays', 'person', {
+    others: 'Other chats: none lately.'
+  })
+  await failing.started()
+  expect(await failing.turn()).toEqual({ soulSent: false, named: [], othersSent: true })
+  failing.failNextRead('SOUL.md')
+  await failing.ended('t2', [
+    row('hi-2', 1, HELLO),
+    row('compact-2', 2, COMPACTION),
+    row('t2', 3, { kind: 'turn', turnId: 't2', state: 'completed', userItemId: 'hi-2' })
+  ])
+  await failing.resumed()
+  expect(await failing.turn()).toEqual({ soulSent: true, named: [], othersSent: true })
+})
+
+it('in-turn compaction after the agent edits SOUL.md or MEMORY.md resends them without naming them as changed', async () => {
+  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
+  await chat.started()
+  await chat.turn()
+  // Establish scannedThrough on turn 1 so turn 2's botWrote('SOUL.md') sees the edit.
+  await chat.ended('t1', [
+    row('hi-1', 1, HELLO),
+    row('t1', 2, { kind: 'turn', turnId: 't1', state: 'completed', userItemId: 'hi-1' })
+  ])
+
+  // Turn 2 starts, then the agent edits SOUL.md and MEMORY.md and auto-compacts in the same turn.
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+  chat.write('SOUL.md', 'Be brief. And kind.')
+  chat.write('MEMORY.md', '- 2026-11-01 ships on Fridays\n- 2026-11-02 likes tea')
+  await chat.ended('t2', [
+    row('hi-2', 3, HELLO),
+    row('edit-soul', 4, editRow('SOUL.md', 'Be brief. And kind.')),
+    row('edit-mem', 5, editRow('MEMORY.md', '- 2026-11-02 likes tea')),
+    row('compact-2', 6, COMPACTION),
+    row('t2', 7, { kind: 'turn', turnId: 't2', state: 'completed', userItemId: 'hi-2' })
+  ])
+
+  // Next turn resends both updated files, and the row names neither as an outside change.
+  const sent = await chat.send()
+  expect(sent?.text).toContain('Be brief. And kind.')
+  expect(sent?.text).toContain('- 2026-11-02 likes tea')
+  expect(sent?.note).toBeUndefined()
+})
