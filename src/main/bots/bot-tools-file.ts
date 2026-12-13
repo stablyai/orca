@@ -28,6 +28,7 @@ import {
   type BotToolCredential,
   type BotToolCredentialsReader
 } from './bot-tool-credentials'
+import { readInBotToolOrder } from './bot-tool-credential-transactions'
 import { readBotToolCredentialsReader } from './bot-tool-credentials-async'
 import { knownLostBotToolLogins, type BotToolLostLoginFix } from './tool-oauth/bot-tool-lost-login'
 
@@ -49,6 +50,7 @@ export { botToolEntries, type BotToolsSnapshot } from './bot-tools-snapshot'
 function writeServers(
   folder: string,
   snapshot: BotToolsSnapshot,
+  saved: BotToolCredentialsReader,
   entries: readonly BotToolChange[],
   {
     rename,
@@ -75,7 +77,6 @@ function writeServers(
   // Names are unique in a read file, so each entry finds its previous one without a search.
   const previousByName = new Map(file.servers.map((entry) => [entry.name, entry]))
   // Nothing changes the store before this write's own changes below, so one read answers every row.
-  const saved = botToolCredentialsReader(folder)
   const stored = entries.map(({ server, extras }): Record<string, unknown> => {
     const previous = previousByName.get(rename?.to === server.name ? rename.from : server.name)
     const unknown = botToolEntryExtras(extras ?? previous)
@@ -172,18 +173,32 @@ function writeServers(
 }
 
 /** The file as it stands; header values an older Orca left inline move to the credential store first. */
-async function readMigratedSnapshot(folder: string): Promise<BotToolsSnapshot> {
+async function readMigratedSnapshot(folder: string) {
+  // A queued writer can outlive the move journal. Check retirement inside
+  // the same folder lock before any migration, mkdir or tool publication.
+  const saved = await readBotToolCredentialsReader(folder)
   const snapshot = await readRawSnapshot(folder)
+  if (!snapshot.servers.some(hasInlineHeaders)) {
+    return { snapshot, saved }
+  }
+  await mkdir(dirname(botToolsPath(folder)), { recursive: true })
+  writeServers(folder, snapshot, saved, botToolEntries(snapshot))
+  return {
+    snapshot: await readRawSnapshot(folder),
+    saved: await readBotToolCredentialsReader(folder)
+  }
+}
+
+export async function readBotToolsSnapshot(folder: string): Promise<BotToolsSnapshot> {
+  const snapshot = await readInBotToolOrder(folder, () => readRawSnapshot(folder))
   if (!snapshot.servers.some(hasInlineHeaders)) {
     return snapshot
   }
-  await mkdir(dirname(botToolsPath(folder)), { recursive: true })
-  writeServers(folder, snapshot, botToolEntries(snapshot))
-  return readRawSnapshot(folder)
-}
-
-export function readBotToolsSnapshot(folder: string): Promise<BotToolsSnapshot> {
-  return botToolCredentialsTransaction(folder, () => readMigratedSnapshot(folder))
+  // Re-read under the write lock in case another caller migrated first.
+  return botToolCredentialsTransaction(
+    folder,
+    async () => (await readMigratedSnapshot(folder)).snapshot
+  )
 }
 
 export async function readBotToolServers(folder: string): Promise<BotToolServer[]> {
@@ -234,7 +249,7 @@ function changeSnapshot(
   { expectedVersion, rename, credentials, topLevel, replaceSignInWithHeaders }: ChangeOptions
 ): Promise<void> {
   return botToolCredentialsTransaction(folder, async () => {
-    const snapshot = await readMigratedSnapshot(folder)
+    const { snapshot, saved } = await readMigratedSnapshot(folder)
     if (expectedVersion !== undefined && expectedVersion !== snapshot.version) {
       throw stale()
     }
@@ -243,7 +258,7 @@ function changeSnapshot(
       ? { ...topLevel(snapshot.file), servers: snapshot.file.servers }
       : undefined
     await mkdir(dirname(botToolsPath(folder)), { recursive: true })
-    writeServers(folder, snapshot, entries, {
+    writeServers(folder, snapshot, saved, entries, {
       rename,
       credentials,
       file,

@@ -1,3 +1,4 @@
+import { assertBotToolOAuthRefreshIdle } from './bot-tool-oauth-refreshes'
 import { readFile, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { stageCredentialFile } from '../credentials/credential-file-io'
@@ -98,6 +99,8 @@ export async function prepareBotToolCredentialsMove(
   recover = false,
   beforeRename?: () => void
 ) {
+  await assertBotToolOAuthRefreshIdle(from)
+  await assertBotToolOAuthRefreshIdle(to)
   const original = await readHomeCredentials(from)
   const destination = await readHomeCredentials(to)
   const entries = opened(from, original)
@@ -147,9 +150,13 @@ export async function prepareBotToolCredentialsMove(
       if ((await readHomeCredentials(to)) !== prepared) {
         throw new Error('The saved tools changed during the move; recovery needs review.')
       }
-      await (destination !== null
-        ? write(to, destination, prepared)
-        : rm(botToolCredentialsPath(to), { force: true }))
+      if (destination !== null) {
+        if (!(await write(to, destination, prepared))) {
+          throw new Error('The saved tools changed during the move; recovery needs review.')
+        }
+      } else {
+        await rm(botToolCredentialsPath(to), { force: true })
+      }
     }
   }
 }
@@ -160,6 +167,8 @@ export async function prepareBotToolCredentialsRollback(
   to: string,
   { stagedOnly = false } = {}
 ) {
+  await assertBotToolOAuthRefreshIdle(from)
+  await assertBotToolOAuthRefreshIdle(to)
   const original = await readHomeCredentials(from)
   const destination = await readHomeCredentials(to)
   if (retiredBotToolHome(original) !== null) {
@@ -191,4 +200,9 @@ export async function prepareBotToolCredentialsRollback(
       }
     }
   }
+}
+
+/** Retired paths remain reserved for their original bot and rollback, never a new bot. */
+export async function botToolCredentialsHomeRetired(folder: string): Promise<boolean> {
+  return retiredBotToolHome(await readHomeCredentials(folder)) !== null
 }

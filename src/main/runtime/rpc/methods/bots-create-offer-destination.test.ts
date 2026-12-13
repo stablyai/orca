@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -34,6 +38,12 @@ import { defineMethod } from '../core'
 import { RpcDispatcher } from '../dispatcher'
 import { BOT_AGENT_CHOICES_METHOD } from './bots-agent-choices'
 import { BOT_CREATE_OFFER_METHOD } from './bots-create-offer'
+
+const osHome = vi.hoisted(() => ({ dir: '' }))
+vi.mock('node:os', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  homedir: () => osHome.dir
+}))
 
 const { appendAgentStart } = vi.hoisted(() => ({
   appendAgentStart: vi.fn<StructuredAgentSessionHost['appendAgentStart']>(async () => true)
@@ -213,8 +223,15 @@ function savedStatus() {
   return body as AgentJournalStatusItem
 }
 
-beforeEach(() => appendAgentStart.mockClear())
-afterEach(() => vi.restoreAllMocks())
+beforeEach(() => {
+  osHome.dir = mkdtempSync(join(tmpdir(), 'orca-create-offer-destination-'))
+  installFakeAppEnvironment({ getPath: () => osHome.dir })
+  appendAgentStart.mockClear()
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  rmSync(osHome.dir, { recursive: true, force: true })
+})
 
 describe('a bot offering to create on a paired server', () => {
   it('checks the destination and keeps its stable identity in the asking chat', async () => {

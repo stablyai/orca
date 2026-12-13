@@ -40,8 +40,7 @@ export function rebaseAgentSessionRecordBotHome(
     record.lease.ownerProcess ||
     record.lease.unreconciled ||
     record.providerHandleChain.some((link) => link.origin === 'adopted') ||
-    record.launchDirectory === undefined ||
-    !from.includes(record.launchDirectory)
+    (record.launchDirectory !== undefined && !from.includes(record.launchDirectory))
   ) {
     throw new Error('Chat home pin changed; the home move needs recovery.')
   }

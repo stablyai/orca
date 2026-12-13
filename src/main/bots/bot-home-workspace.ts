@@ -1,3 +1,4 @@
+import { botToolCredentialsHomeRetired } from './bot-home-move-credentials'
 import { dirname, join, relative, resolve } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
@@ -197,6 +198,12 @@ async function reserveFolder(
 ): Promise<string> {
   for (let suffix = 1; ; suffix++) {
     const folder = suffix === 1 ? slug : `${slug}-${suffix}`
+    if (await botToolCredentialsHomeRetired(botHomeFolder({ folder }, botsRoot))) {
+      if (fixedFolder) {
+        throw new Error('The remote offer home was retired.')
+      }
+      continue
+    }
     if (await deps.filesystem.reserveDirectory(botHomeFolder({ folder }, botsRoot))) {
       return folder
     }

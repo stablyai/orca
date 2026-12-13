@@ -1,3 +1,7 @@
+import {
+  acquireBotHomeEditorMoveHold,
+  retireBotHomeEditorPaths
+} from './bot-home-move-editor-guard'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type { PtyLivenessVerdict } from '../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { Bot } from '../../shared/bot-types'
@@ -27,7 +31,12 @@ export function botHomeMoveQuiescence(deps: {
       throw new Error('Moving a shared bot home needs teammate chat migration first.')
     }
     const key = folderWorkspaceKey(bot.folderWorkspaceId)
-    const release = await deps.acquire(key)
+    const releaseWorkspace = await deps.acquire(key)
+    const releaseEditors = acquireBotHomeEditorMoveHold(key, homes)
+    const release = () => {
+      releaseEditors()
+      releaseWorkspace()
+    }
     try {
       await deps.ensureHost()
       const host = getStructuredAgentSessionHost()
@@ -57,12 +66,12 @@ export function botHomeMoveQuiescence(deps: {
       if (
         records.some(
           (row) =>
-            row.launchDirectory !== undefined &&
-            (!(recovery ? homes : homes.slice(0, 1)).includes(row.launchDirectory) ||
-              row.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
-              row.location.workspaceKind !== 'folder' ||
-              row.location.wslDistro !== null ||
-              row.providerHandleChain.some((link) => link.origin === 'adopted'))
+            (row.launchDirectory !== undefined &&
+              !(recovery ? homes : homes.slice(0, 1)).includes(row.launchDirectory)) ||
+            row.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
+            row.location.workspaceKind !== 'folder' ||
+            row.location.wslDistro !== null ||
+            row.providerHandleChain.some((link) => link.origin === 'adopted')
         )
       ) {
         throw new Error(
@@ -103,16 +112,15 @@ export function botHomeMoveQuiescence(deps: {
             throw new Error('Invalid bot home move target.')
           }
           for (const row of records) {
-            if (row.launchDirectory !== undefined) {
-              await sessions.updateRecord(row.sessionId, {
-                kind: 'bot-home-directory',
-                workspaceId: key,
-                from: homes,
-                to,
-                now: Date.now()
-              })
-            }
+            await sessions.updateRecord(row.sessionId, {
+              kind: 'bot-home-directory',
+              workspaceId: key,
+              from: homes,
+              to,
+              now: Date.now()
+            })
           }
+          retireBotHomeEditorPaths(key, homes, to)
         }
       }
     } catch (error) {

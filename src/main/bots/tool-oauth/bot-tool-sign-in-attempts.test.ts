@@ -1,12 +1,13 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   _resetSecretStoreForTests,
   setSecretStore
 } from '../../../shared/secure-storage/secret-store'
 import { botToolCredentialsTransaction, useBotToolCredentialsRoot } from '../bot-tool-credentials'
+import { botHomeMoveJournalPath } from '../bot-home-move-journal'
 import { now, type BotToolOAuthKey } from './bot-tool-oauth'
 import type * as OAuthSignIn from './bot-tool-oauth-sign-in'
 import { createBotToolSignIn, type BotToolSignInAttempt } from './bot-tool-oauth-sign-in'
@@ -35,7 +36,7 @@ beforeEach(async () => {
     decryptString: (cipher) => cipher.toString('utf8'),
     describeProtectionGap: () => null
   })
-  key = { folder: tempDir('bot-home-'), credentialId: 'cred-0001' }
+  key = { folder: join(tempDir('bot-home-'), 'home'), credentialId: 'cred-0001' }
   await createBotToolSignIn(key, 'https://app.example/mcp')
   begin.mockImplementation(
     async (_key: BotToolOAuthKey, { redirectUri }: { redirectUri: string }) =>
@@ -93,4 +94,32 @@ it('uses callerLoopbackPort for paste-mode redirectUri when provided', async () 
     expect.objectContaining({ redirectUri: 'http://127.0.0.1:45123/callback' })
   )
   cancelBotToolSignInAttempt('device', view.flowId)
+})
+
+it('aborts a sign-in when its final credential barrier rejects', async () => {
+  const attempt = await begin(key, { redirectUri: 'http://127.0.0.1:45123/callback' })
+  // beginFlowSignIn has already cleared the status; reject the subsequent start barrier.
+  const flowModule = await import('./bot-tool-sign-in-flows')
+  const spy = vi.spyOn(flowModule, 'beginFlowSignIn').mockImplementation(async () => {
+    writeFileSync(
+      botHomeMoveJournalPath(dirname(key.folder)),
+      JSON.stringify({
+        version: 1,
+        botId: 'bot',
+        workspaceId: 'folder:bot',
+        from: basename(key.folder),
+        to: 'target',
+        phase: 'prepared'
+      })
+    )
+    return attempt
+  })
+  try {
+    const view = await startBotToolSignInAttempt('device', key, 'paste')
+    expect(view.state).toBe('failed')
+    expect(attempt.cancel).toHaveBeenCalled()
+  } finally {
+    spy.mockRestore()
+    rmSync(botHomeMoveJournalPath(dirname(key.folder)), { force: true })
+  }
 })

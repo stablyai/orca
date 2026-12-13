@@ -48,7 +48,7 @@ export function BotMoveHomeDialog({
     }
   }, [busy, move])
   return (
-    <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
+    <DialogContent scrollable onCloseAutoFocus={onCloseAutoFocus}>
       <DialogHeader>
         <DialogTitle>{t('bots.moveHome.title', 'Move bot home')}</DialogTitle>
         <DialogDescription>

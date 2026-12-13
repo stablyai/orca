@@ -60,7 +60,8 @@ export async function resolveAgentSessionLaunchDirectory(
         isLocalBotHomeDirectory(resolved)))
   if (shouldPin) {
     try {
-      await deps.store.pinLaunchDirectory(record.sessionId, resolved)
+      const saved = await deps.store.pinLaunchDirectory(record.sessionId, resolved)
+      return saved.launchDirectory ?? resolved
     } catch (error) {
       // Pin failure cannot block launch; a later launch can retry.
       console.warn('[agent-session] launch directory pin failed', record.sessionId, error)

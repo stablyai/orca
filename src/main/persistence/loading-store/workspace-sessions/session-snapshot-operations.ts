@@ -1,3 +1,4 @@
+import { assertBotHomeEditorSnapshot } from '../../../bots/bot-home-move-editor-guard'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
@@ -57,6 +58,7 @@ export class SessionSnapshotOperations {
     hostId?: string | null,
     written?: WrittenWorkspaceScope
   ): void {
+    assertBotHomeEditorSnapshot(session)
     const resolved = resolveHostId(hostId)
     const { runtime } = this[sessionSnapshotOperationsContext]
     if (runtime.durableMutationPhase === 'rollback') {
@@ -87,6 +89,7 @@ export class SessionSnapshotOperations {
     session: PersistedState['workspaceSession'],
     hostId?: string | null
   ): void {
+    assertBotHomeEditorSnapshot(session)
     const resolved = resolveHostId(hostId)
     if (resolved === LOCAL_EXECUTION_HOST_ID) {
       this.assertSnapshotAdmission()
@@ -187,6 +190,7 @@ export class SessionSnapshotOperations {
     topologyChanged = true,
     previous?: WorkspaceSessionState
   ): void {
+    assertBotHomeEditorSnapshot(session)
     if (topologyChanged) {
       session = orderTerminalRowsByTabGroups(session, rewrites?.worktreeIds)
     }

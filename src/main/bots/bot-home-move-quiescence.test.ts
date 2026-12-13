@@ -1,6 +1,9 @@
 import type { PtyLivenessVerdict } from '../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { expect, it, vi } from 'vitest'
-import { rebaseAgentSessionRecordBotHome } from '../runtime/agent-session/records/agent-session-record-launch-directory'
+import {
+  pinAgentSessionRecordLaunchDirectory,
+  rebaseAgentSessionRecordBotHome
+} from '../runtime/agent-session/records/agent-session-record-launch-directory'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import {
   agentSessionLeaseFixture,
@@ -230,5 +233,26 @@ it('checks retained teammate terminals against their physical bot home', async (
   } finally {
     ptys.clear()
     verdicts.clear()
+  }
+})
+
+it('pins a previously unpinned home chat before a delayed copy can pin the old home', async () => {
+  const record = homeRecord()
+  delete record.launchDirectory
+  records.splice(0, records.length, record)
+  updateRecord.mockReset()
+  updateRecord.mockImplementation(async (_id, command) => {
+    records[0] = rebaseAgentSessionRecordBotHome(records[0], command)
+  })
+  const lease = await moveGuard()(homeBot, ['/bots/before', '/bots/after'])
+  try {
+    await lease.rebaseLaunchDirectories('/bots/after')
+    expect(records[0].launchDirectory).toBe('/bots/after')
+    expect(
+      pinAgentSessionRecordLaunchDirectory(records[0], '/bots/before', 2).launchDirectory
+    ).toBe('/bots/after')
+  } finally {
+    lease.release()
+    records.splice(0)
   }
 })

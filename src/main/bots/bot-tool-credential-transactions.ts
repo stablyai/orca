@@ -12,22 +12,34 @@ export function botToolCredentialsTransaction<T>(folder: string, work: () => Pro
   return credentialsTransaction(folder, work)
 }
 
-function credentialsTransaction<T>(folder: string, work: () => Promise<T> | T, moving = false) {
+export function readInBotToolOrder<T>(folder: string, work: () => Promise<T>) {
+  return credentialsTransaction(folder, work, 'read')
+}
+
+function credentialsTransaction<T>(
+  folder: string,
+  work: () => Promise<T> | T,
+  mode: 'read' | 'write' | 'move' = 'write'
+) {
   const key = resolve(folder)
-  const credentials = botToolCredentialsPath(key)
-  // The lock helper manages its directory permissions. Keep those separate from the saved credentials.
-  const lock = join(dirname(credentials), 'locks', basename(credentials))
+  const guarded = async () => {
+    if (mode !== 'move') {
+      await assertBotHomePathNotMoving(folder)
+    }
+    return work()
+  }
   const previous = queues.get(key) ?? Promise.resolve()
   const next = previous
     .catch(() => undefined)
-    .then(() =>
-      withFileTransactionLock(lock, async () => {
-        if (!moving) {
-          await assertBotHomePathNotMoving(folder)
-        }
-        return work()
-      })
-    )
+    .then(() => {
+      if (mode === 'read') {
+        return guarded()
+      }
+      const credentials = botToolCredentialsPath(key)
+      // The lock helper manages its directory permissions. Keep those separate from the saved credentials.
+      const lock = join(dirname(credentials), 'locks', basename(credentials))
+      return withFileTransactionLock(lock, guarded)
+    })
   queues.set(key, next)
   void next
     .catch(() => undefined)
@@ -44,5 +56,14 @@ export function botHomeCredentialsMoveTransaction<T>(
   to: string,
   work: () => Promise<T>
 ) {
-  return credentialsTransaction(from, () => credentialsTransaction(to, work, true), true)
+  return credentialsTransaction(from, () => credentialsTransaction(to, work, 'move'), 'move')
+}
+
+/** Only for a refresh already holding its flight lease. A pending move must allow the rotated
+ * token to commit before refusing the move. The callback still verifies the credential revision. */
+export function finishBotToolOAuthRefreshTransaction<T>(
+  folder: string,
+  work: () => Promise<T> | T
+) {
+  return credentialsTransaction(folder, work, 'move')
 }

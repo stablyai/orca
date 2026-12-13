@@ -195,7 +195,13 @@ export async function beginFlowSignIn(
       throw new BotToolSignInError(code)
     }
   )
-  await keepProblem(key, flow, begun, undefined)
+  try {
+    await keepProblem(key, flow, begun, undefined)
+  } catch (error) {
+    attempt.cancel()
+    flow.controller.abort(new BotToolSignInError(failureOf(error)))
+    throw error
+  }
   if (signal.aborted) {
     attempt.cancel()
     throw new BotToolSignInError(endedBy(signal))

@@ -1,3 +1,10 @@
+import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
+import { localBotHomeFilesystem } from './bot-home'
+import { lock } from '../../shared/filesystem/file-lock'
+import { dirname } from 'node:path'
+import { botToolOAuthRefreshPath } from './bot-tool-oauth-refreshes'
+import * as credentialFileIO from '../credentials/credential-file-io'
+import { makeBotsHome } from './bot-home-workspace'
 import * as durableStorage from '../../shared/secure-storage/secure-file-async-write'
 import { onBotToolCredentialEnded } from './bot-tool-credential-ended'
 import { prepareBotToolCredentialsRollback } from './bot-home-move-credentials'
@@ -409,3 +416,54 @@ it.each(['commit', 'rollback'])(
     }
   }
 )
+
+it('rejects a rollback when compare-and-publish refuses its restore', async () => {
+  const before = tempDir('before-')
+  const after = tempDir('after-')
+  saveLinear(before)
+  const path = botToolCredentialsPath(after)
+  mkdirSync(join(path, '..'), { recursive: true })
+  writeFileSync(path, JSON.stringify({ version: 2, credentials: {}, movedTo: before }))
+  const migration = await prepareBotToolCredentialsMove(before, after)
+  vi.spyOn(credentialFileIO, 'stageCredentialFile').mockResolvedValue(false)
+  await expect(migration.rollback()).rejects.toThrow('changed during the move')
+})
+
+it('never allocates a retired home path to a new bot', async () => {
+  const botsRoot = tempDir('homes-')
+  const folder = join(botsRoot, 'scout')
+  const target = join(botsRoot, 'renamed')
+  await (await prepareBotToolCredentialsMove(folder, target)).commit()
+  testState.dir = tempDir('allocation-store-')
+  const store = createStore()
+  const reserveDirectory = vi.fn(localBotHomeFilesystem.reserveDirectory)
+  const createFolderWorkspace: Parameters<typeof makeBotsHome>[0]['createFolderWorkspace'] = async (
+    input
+  ) => store.createFolderWorkspace(input)
+  const deps = {
+    botsRoot: () => botsRoot,
+    filesystem: { ...localBotHomeFilesystem, reserveDirectory },
+    createFolderWorkspace
+  }
+  const result = await makeBotsHome(deps, store, 'scout', 'Scout', 'claude')
+  expect(result.folder).toBe('scout-2')
+  expect(reserveDirectory).not.toHaveBeenCalledWith(folder)
+  await closeTestStores()
+})
+
+it('refuses a move while another process holds its OAuth refresh lease', async () => {
+  const before = tempDir('before-')
+  const after = tempDir('after-')
+  const credentials = botToolCredentialsPath(before)
+  const directory = join(dirname(credentials), 'locks')
+  mkdirSync(directory, { recursive: true })
+  const release = await lock(botToolOAuthRefreshPath(before, 'cred-1'), {
+    realpath: false,
+    retries: 0
+  })
+  try {
+    await expect(prepareBotToolCredentialsMove(before, after)).rejects.toThrow('refresh')
+  } finally {
+    await release()
+  }
+})

@@ -242,6 +242,9 @@ export async function addBotTool(
   await changeBotToolServers(
     cli.folder,
     (servers) => {
+      if (cli.currentHome && cli.currentHome() !== cli.folder) {
+        throw new Error('This bot home moved. Reopen its tools from Bot settings.')
+      }
       if (servers.some((entry) => entry.name === server.name)) {
         throw new BotFailureError('toolNameTaken', { name: server.name })
       }

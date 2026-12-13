@@ -9,6 +9,7 @@ import {
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { useBotToolCredentialsRoot } from '../../bots/bot-tool-credentials'
 import { changeBotToolEntries } from '../../bots/bot-tools-file'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { ClaudeAgentTeamsService } from '../../runtime/terminal/agent-teams/claude-agent-teams-service'
@@ -29,6 +30,7 @@ let launcher = ''
 let isolatedClaudeDir = ''
 
 beforeEach(() => {
+  useBotToolCredentialsRoot(tempDir('terminal-tool-credentials-'))
   const userData = tempDir('mcp-terminal-user-data-')
   isolatedClaudeDir = tempDir('mcp-terminal-claude-')
   launcher = join(tempDir('mcp-terminal-cli-'), 'orca')
@@ -45,6 +47,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  useBotToolCredentialsRoot(null)
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }

@@ -107,7 +107,7 @@ export async function startBotToolSignInAttempt(
   }
   const flow = claimBotToolSignIn(key)
   let pending: Pending | null = null
-  let attempt: BotToolSignInAttempt
+  let attempt: BotToolSignInAttempt | undefined
   const pasteUri =
     options?.callerLoopbackPort !== undefined
       ? botToolRedirectUri(options.callerLoopbackPort)
@@ -126,6 +126,8 @@ export async function startBotToolSignInAttempt(
       throw new BotToolSignInError(endedBy(flow.controller.signal))
     }
   } catch (error) {
+    attempt?.cancel()
+    flow.controller.abort(new BotToolSignInError(failureOf(error)))
     const flowId = randomUUID()
     const view = {
       flowId,

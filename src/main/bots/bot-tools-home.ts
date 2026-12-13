@@ -4,6 +4,8 @@ export type BotToolsFolder = {
   /** The relay grant's owner: the bot, or the host list's reserved owner. */
   botId: string
   folder: string
+  /** Re-read the live bot registration inside the tool write queue. */
+  currentHome?: () => string | undefined
   /** Claude: a folder of Orca's own where the CLI keeps the bot's servers to sign them in. */
   signInFolder: string
   /** The home folders of this host's other bots on the same agent, which may share a sign-in. */

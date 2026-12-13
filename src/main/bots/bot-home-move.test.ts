@@ -590,3 +590,36 @@ it.each(['current', 'legacy'])(
     expect(await readBotHomeMoveJournal(host.root)).toBeNull()
   }
 )
+
+it('rejects malformed tools before publishing a move or its credentials', async () => {
+  const host = await fixture()
+  writeToolsFile(host.home, {})
+  writeFileSync(botToolsPath(host.home), '{broken')
+  await expect(moveBotHome(host, { botId: host.bot.id, folder: 'after' })).rejects.toThrow(
+    /repair/i
+  )
+  expect(await readBotHomeMoveJournal(host.root)).toBeNull()
+  expect(readFileSync(botToolsPath(host.home), 'utf8')).toBe('{broken')
+  expect(() => readFileSync(botToolCredentialsPath(join(host.root, 'after')))).toThrow(/ENOENT/)
+})
+
+it('isolates damaged move state to both moving homes without allowing recovery from it', async () => {
+  const host = await fixture()
+  const journal = botHomeMoveJournalPath(host.root)
+  const other = join(host.root, 'other')
+  mkdirSync(other)
+  host.quiesce = async () => {
+    writeFileSync(journal, '{')
+    await expect(readBotHomeMoveJournal(host.root)).rejects.toThrow('repair')
+    await expect(readBotToolsSnapshot(other)).resolves.toMatchObject({ servers: [] })
+    for (const folder of [host.home, join(host.root, 'after')]) {
+      await expect(readBotToolsSnapshot(folder)).rejects.toThrow('moving')
+    }
+    writeFileSync(`${journal}.scope`, '{')
+    await expect(readBotToolsSnapshot(other)).rejects.toThrow('repair')
+    throw new Error('admission refused')
+  }
+  await expect(moveBotHome(host, { botId: host.bot.id, folder: 'after' })).rejects.toThrow(
+    'admission refused'
+  )
+})

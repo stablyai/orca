@@ -1,6 +1,6 @@
 import type { BotHomeMoveRelease } from './bot-home-move-quiescence'
 import type { BotControllerDependencies } from './bot-controller'
-import { lstat, readFile, realpath, unlink } from 'node:fs/promises'
+import { lstat, readFile, realpath } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import { isBotHomeFolderName } from '../../shared/bots/bot-home-folder-name'
@@ -22,6 +22,7 @@ import {
 } from './bot-controller-store'
 import {
   botHomeMoveJournalPath,
+  clearBotHomeMoveJournal,
   readBotHomeMoveJournal,
   writeBotHomeMoveJournal,
   type BotHomeMoveJournal
@@ -217,7 +218,7 @@ export async function moveBotHome(
               { stagedOnly: true }
             )
             await staged?.commit()
-            await unlink(journalPath)
+            await clearBotHomeMoveJournal(journalPath)
             return { bot: current, move: null }
           }
           const goal = operation.rollback ? operation.from : operation.to
@@ -261,7 +262,7 @@ export async function moveBotHome(
           await lease.rebaseLaunchDirectories(goalPath)
           await credentials?.commit()
           await savePhase('committed')
-          await unlink(journalPath)
+          await clearBotHomeMoveJournal(journalPath)
           registrationChanged = false
           host.changed()
           return { bot: next, move: null }
@@ -279,7 +280,7 @@ export async function moveBotHome(
         }
       }
       if (removeFreshJournal) {
-        await unlink(journalPath)
+        await clearBotHomeMoveJournal(journalPath)
       }
       throw error
     } finally {

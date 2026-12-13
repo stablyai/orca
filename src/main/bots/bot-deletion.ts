@@ -5,17 +5,63 @@ import { requireBotStore, requireStoredBot, persistBotStore } from './bot-contro
 import { assertBotHomePathNotMoving } from './bot-home-move-journal'
 import { assertBotOwnsHome, botHomeFolder } from './bot-home'
 
-export async function deleteStoredBot(
+export class BotDeletions {
+  private readonly pending = new Set<string>()
+
+  assertAvailable(botId: string): void {
+    if (this.pending.has(botId)) {
+      throw new Error('This bot is being deleted. Wait for deletion to finish.')
+    }
+  }
+
+  async run(
+    deps: BotControllerDependencies,
+    input: BotDeleteParams,
+    includePending: boolean,
+    serialize: <T>(work: () => Promise<T>) => Promise<T>,
+    beforeDelete?: (bot: Bot) => Promise<void>
+  ) {
+    const { botId } = input
+    if (!beforeDelete) {
+      return serialize(async () => {
+        this.assertAvailable(botId)
+        return deleteStoredBot(deps, input, includePending)
+      })
+    }
+    // External tool cleanup can wait on a CLI. Reserve only this bot while
+    // it runs and re-read the registration in the queue before deletion.
+    const bot = await serialize(async () => {
+      this.assertAvailable(botId)
+      const current = requireStoredBot(requireBotStore(deps.getStore()), botId, includePending)
+      await assertBotHomePathNotMoving(botHomeFolder(current, deps.botsRoot()))
+      this.pending.add(botId)
+      return current
+    })
+    try {
+      await beforeDelete(bot)
+      return await serialize(() => deleteStoredBot(deps, input, includePending, bot))
+    } finally {
+      this.pending.delete(botId)
+    }
+  }
+}
+
+async function deleteStoredBot(
   deps: BotControllerDependencies,
   { botId, deleteFolder }: BotDeleteParams,
-  includePending = false,
-  beforeDelete?: (bot: Bot) => Promise<void>
+  includePending: boolean,
+  expected?: Bot
 ): Promise<{ deleted: boolean }> {
   const store = requireBotStore(deps.getStore())
   const bot = requireStoredBot(store, botId, includePending)
   const folderPath = botHomeFolder(bot, deps.botsRoot())
   await assertBotHomePathNotMoving(folderPath)
-  await beforeDelete?.(bot)
+  if (
+    expected &&
+    (bot.folder !== expected.folder || bot.folderWorkspaceId !== expected.folderWorkspaceId)
+  ) {
+    throw new Error('The bot home changed during cleanup. Reopen Bot settings.')
+  }
   if (deleteFolder) {
     await assertBotOwnsHome(deps.filesystem, folderPath, botId)
   }

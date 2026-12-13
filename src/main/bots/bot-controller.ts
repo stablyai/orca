@@ -1,6 +1,6 @@
 import type { BotHomeMoveRelease } from './bot-home-move-quiescence'
 import { BotShareNameChanges } from './bot-share-name-changes'
-import { deleteStoredBot } from './bot-deletion'
+import { BotDeletions } from './bot-deletion'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
@@ -83,6 +83,7 @@ export type BotControllerDependencies = {
 
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
+  private readonly deletions = new BotDeletions()
   private tail: Promise<unknown> = Promise.resolve()
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
@@ -112,7 +113,10 @@ export class BotController {
   }
 
   moveHome(input: BotHomeMoveInput) {
-    return this.serialize(() => moveBotHomeForController(this.deps, input))
+    return this.serialize(() => {
+      this.deletions.assertAvailable(input.botId)
+      return moveBotHomeForController(this.deps, input)
+    })
   }
 
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */
@@ -339,9 +343,12 @@ export class BotController {
     includePending = false,
     beforeDelete?: (bot: Bot) => Promise<void>
   ): Promise<{ deleted: boolean }> {
-    return this.serialize(
-      () => deleteStoredBot(this.deps, input, includePending, beforeDelete),
-      input.botId
+    return this.deletions.run(
+      this.deps,
+      input,
+      includePending,
+      (work) => this.serialize(work, input.botId),
+      beforeDelete
     )
   }
 
