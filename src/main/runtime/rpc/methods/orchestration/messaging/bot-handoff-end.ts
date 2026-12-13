@@ -8,8 +8,9 @@ import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 
-// Searches idx_dispatch_creator_orca_session_id: active work is found however much finished after it.
-export const ACTIVE_DISPATCH_SQL = `SELECT 1 FROM dispatch_contexts
+// The partial idx_dispatch_active_task holds only running dispatches: an idle chat's check never
+// reads the finished ones a creator index would walk through.
+export const ACTIVE_DISPATCH_SQL = `SELECT 1 FROM dispatch_contexts INDEXED BY idx_dispatch_active_task
   WHERE creator_orca_session_id IN (?, ?) AND status IN ('pending', 'dispatched') LIMIT 1`
 
 /** Something the chat started still runs: its workers' reports wake it again on its requests.
