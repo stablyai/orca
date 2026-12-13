@@ -1,6 +1,7 @@
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '@/store/index'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { isWebTerminalSurfaceTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 import { getEagerPtyBufferHandle } from '../../pty-transport/delivery/pty-dispatcher'
 
@@ -202,7 +203,7 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
           })
         })
         .catch((err) => {
-          session.reportError(err instanceof Error ? err.message : String(err))
+          session.reportError(readIpcErrorDetail(err) ?? String(err))
         })
     } else {
       if (sleptRemoteColdRestoreStartup || resumesFromSleepingNote) {

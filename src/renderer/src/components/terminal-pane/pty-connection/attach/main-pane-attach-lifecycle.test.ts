@@ -94,6 +94,7 @@ vi.mock('@/hooks/ipc-events/agent-status/agent-status-startup-snapshot', () => (
 }))
 
 import { runDeferredSessionAttach } from '../deferred-session-attach'
+import { reattachMainStartedPane } from './main-pane-attach'
 import { onPaneAttachMiss } from './main-pane-attach-miss'
 import { usePaneProcessRestart as createPaneProcessRestart } from '../../process-exit/use-pane-process-restart'
 
@@ -313,5 +314,20 @@ describe('main-started pane attach and in-place restart', () => {
 
     expect(mocks.heldForNewerDaemon).toEqual([{ ptyId: 'pty-held' }])
     expect(mocks.reportedErrors).toEqual([])
+  })
+
+  it('reports a failed reattach without Electron’s IPC wrapper', async () => {
+    const session = makeSession()
+    vi.spyOn(session.transport, 'connect').mockRejectedValue(
+      new Error(
+        "Error invoking remote method 'pty:attach': Error: SSH connection lost, reconnecting"
+      )
+    )
+
+    await reattachMainStartedPane(session)
+
+    expect(mocks.reportedErrors).toEqual([
+      { paneId: 1, message: 'SSH connection lost, reconnecting' }
+    ])
   })
 })

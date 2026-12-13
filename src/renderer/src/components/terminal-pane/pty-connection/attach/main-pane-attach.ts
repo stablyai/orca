@@ -9,6 +9,7 @@ import {
 import type { PaneAttachReply } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
 import { onPaneAttachMiss } from './main-pane-attach-miss'
 import {
@@ -88,7 +89,7 @@ export function reattachMainStartedPane(session: ConnectPanePtySession): Promise
       : false
   })().catch((error: unknown) => {
     if (!session.disposed) {
-      session.reportError(error instanceof Error ? error.message : String(error))
+      session.reportError(readIpcErrorDetail(error) ?? String(error))
     }
     return false
   })
