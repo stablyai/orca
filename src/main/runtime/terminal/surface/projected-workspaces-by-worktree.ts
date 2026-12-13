@@ -9,35 +9,28 @@ export type ProjectedWorkspace = Pick<LoadedWorkspaceLayoutRead, 'desktopView' |
   workspace: WorkspaceLayout
 }
 
+/** Stored index entry without partition view/facts maps so old map copies are never retained. */
+export type ProjectedWorkspaceEntry = {
+  key: string
+  workspace: WorkspaceLayout
+  partitionIndex: number
+}
+
 /** The first workspace for each worktree id that its home partition holds, in partition order. */
 export function projectedWorkspacesByWorktree(
   partitions: readonly (LoadedWorkspaceLayoutRead | null)[],
   hostIds: readonly WorkspaceSessionPartitionId[],
   routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
-): Map<string, ProjectedWorkspace> {
-  const indexed = new Map<string, ProjectedWorkspace>()
-  partitions.forEach((partition, index) => {
+): Map<string, ProjectedWorkspaceEntry> {
+  const indexed = new Map<string, ProjectedWorkspaceEntry>()
+  partitions.forEach((partition, partitionIndex) => {
     for (const [key, workspace] of Object.entries(partition?.layout.workspaces ?? {})) {
-      if (partition && routes.get(key) === hostIds[index] && !indexed.has(workspace.worktreeId)) {
-        const { desktopView, facts } = partition
-        indexed.set(workspace.worktreeId, { key, workspace, desktopView, facts })
-      }
-    }
-  })
-  return indexed
-}
-
-/** Worktree id → index in `partitions` of its owning partition, matching `projectedWorkspacesByWorktree`. */
-export function projectedPartitionsByWorktree(
-  partitions: readonly (LoadedWorkspaceLayoutRead | null)[],
-  hostIds: readonly WorkspaceSessionPartitionId[],
-  routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
-): Map<string, number> {
-  const indexed = new Map<string, number>()
-  partitions.forEach((partition, index) => {
-    for (const [key, workspace] of Object.entries(partition?.layout.workspaces ?? {})) {
-      if (partition && routes.get(key) === hostIds[index] && !indexed.has(workspace.worktreeId)) {
-        indexed.set(workspace.worktreeId, index)
+      if (
+        partition &&
+        routes.get(key) === hostIds[partitionIndex] &&
+        !indexed.has(workspace.worktreeId)
+      ) {
+        indexed.set(workspace.worktreeId, { key, workspace, partitionIndex })
       }
     }
   })

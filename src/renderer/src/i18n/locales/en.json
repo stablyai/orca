@@ -314,6 +314,36 @@
       "keywordShow": "show",
       "keywordUnhide": "unhide"
     },
+    "windowMarker": {
+      "inAnotherWindow": "In another window",
+      "inOtherWindows": "In other windows",
+      "aggregateNeedsYou": "{{count}} needs you",
+      "aggregateFailed": "{{count}} failed",
+      "aggregateWorking": "{{count}} working",
+      "aggregateDone": "{{count}} done"
+    },
+    "windowMenu": {
+      "openInNewWindow": "Open in New Window",
+      "openCountInNewWindow_one": "Open {{count}} Workspace in New Window",
+      "openCountInNewWindow_other": "Open {{count}} Workspaces in New Window",
+      "openProjectInNewWindow": "Open Project in New Window",
+      "moveToWindow": "Move to Window",
+      "showWindow": "Show Window",
+      "mainWindow": "Main Window",
+      "moveBackToMainWindow": "Move Back to Main Window",
+      "moveCountBackToMainWindow": "Move {{count}} Back to Main Window",
+      "showHostWindow": "{{host}} (Show Window)",
+      "moveHostBackToMain": "{{host}} (Move Back to Main)",
+      "floatingTerminal": "Floating Terminal",
+      "destinationsFailed": "Could not load window actions.",
+      "busy": "Workspace is already moving between windows.",
+      "archived": "Archived workspaces cannot be opened in a new window.",
+      "notFound": "Workspace is no longer available.",
+      "failed": "Could not move workspace to window.",
+      "projectOpenFailed": "Could not open project in a new window.",
+      "moveBackFailed": "Could not move project back to main window.",
+      "thisComputer": "This computer"
+    },
     "cardSlot": {
       "needsYouLabel": "Waiting on you",
       "failedLabel": "Last turn failed",
@@ -332,6 +362,25 @@
     },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
+    },
+    "projectWindow": {
+      "searchProject": "Search {{project}}",
+      "settingsOpensInMain": "Settings (opens in main window)",
+      "emptyWorkspaces": "No workspaces in {{project}}",
+      "markerWindow": "Window {{number}}",
+      "markerOtherWindow": "Other window"
+    },
+    "botWindow": {
+      "offlineNotice": "Host is offline. Actions are unavailable until it reconnects.",
+      "offlineBot": "Offline bot"
+    },
+    "tabWindow": {
+      "deletedBotFallback": "Bot",
+      "unavailableWorkspaceFallback": "Workspace",
+      "workspaceArchived": "Archived",
+      "botRemoved": "Bot deleted",
+      "botUnavailable": "Unable to load bot",
+      "workspaceRemoved": "Source workspace removed"
     }
   },
   "app": {
@@ -3326,7 +3375,13 @@
     "toggleFullScreen": "Toggle Full Screen",
     "undo": "Undo",
     "unhide": "Show All",
-    "zoom": "Zoom"
+    "zoom": "Zoom",
+    "bringAllToFront": "Bring All to Front",
+    "mainWindow": "Main Window",
+    "moveWorkspaceToNewWindow": "Move Workspace to New Window",
+    "moveTabToNewWindow": "Move Tab to New Window",
+    "moveBackToMainWindow": "Move Back to Main Window",
+    "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
     "openOrca": "Open Orca",
@@ -5632,6 +5687,7 @@
         "b15ceb409d": "Search GitHub issues...",
         "eee4df4c66": "Search GitHub PRs...",
         "e592d99051": "All Jira sites",
+        "jiraSiteLabel": "Jira site",
         "d09b7631b7": "Failed to switch Jira site.",
         "8029e2bd4d": "Select one Linear team to open in Linear",
         "609532fae7": "Failed to save default task source.",
@@ -5844,7 +5900,8 @@
         "61ed600d29": "\"{{value0}}\" has unsaved changes. Do you want to save before closing?",
         "5b2c1a9e44": "No agent CLI detected — install one or pick a default agent in Settings.",
         "quitSnapshotSaveFailed": "Quit canceled: the session snapshot could not be saved ({{value0}}).",
-        "reloadSnapshotSaveFailed": "Reload canceled: the session snapshot could not be saved ({{value0}})."
+        "reloadSnapshotSaveFailed": "Reload canceled: the session snapshot could not be saved ({{value0}}).",
+        "heldInputRefusedDuringMove": "Some terminal input could not be delivered while moving windows."
       },
       "TerminalSearch": {
         "db234b7519": "Close",
@@ -7621,9 +7678,6 @@
             "noUsageData": "No usage data",
             "detailed": "Detailed",
             "compact": "Compact",
-            "detailedTooltip": "Full usage with bars, labels, and percentages",
-            "compactTooltip": "Condensed usage: one summary per provider",
-            "footerDetailAria": "Usage footer detail",
             "notChecked": "Not checked",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
             "resetsIn": "Resets in {{duration}}",
@@ -7836,7 +7890,8 @@
             "machine": "Machine",
             "currentWorkspace": "Current workspace",
             "unreachable": "Can’t reach",
-            "show": "Show"
+            "show": "Show",
+            "view": "View"
           }
         }
       },
@@ -9167,7 +9222,8 @@
           "keepDefaultBranch": "Except default branch",
           "keepDefaultBranchAria": "Keep the default branch visible while hiding sleeping workspaces",
           "otherClients": "Hide other-client workspaces",
-          "otherClientsAria": "Hide workspaces created from other Orca clients on shared remote servers"
+          "otherClientsAria": "Hide workspaces created from other Orca clients on shared remote servers",
+          "poppedOut": "Hide popped-out workspaces"
         },
         "sidebarHostOptions": {
           "3e102f111c": "All hosts",
@@ -18535,7 +18591,8 @@
             "browseFolderHelp": "Use an existing checkout or folder on this host.",
             "cloneFromUrl": "Clone from URL",
             "cloneFromUrlHelp": "Clone this repository onto {{host}}.",
-            "saveLocation": "Set location"
+            "saveLocation": "Set location",
+            "projectType": "Project type"
           },
           "SmartWorkspaceNameField": {
             "e57c53727c": "Add project...",
@@ -24824,6 +24881,7 @@
         "notSent": "Not sent: {{agent}} isn't signed in.",
         "notSignedIn": "{{agent}} isn't signed in.",
         "notSignedInOnAccount": "{{agent}} isn't signed in on {{account}}.",
+        "notSignedInOnHost": "{{agent}} isn't signed in on {{host}}.",
         "switchedAccountNotSignedIn": "Orca switched this chat to {{account}}, which isn't signed in.",
         "opensAntigravitySettings": "Opens Settings → Accounts → Antigravity",
         "signIn": "Sign in",
@@ -24843,10 +24901,6 @@
         "settings": "Sign-in settings…",
         "switched": "Antigravity now uses {{method}}.",
         "switchFailed": "Orca couldn't change how Antigravity signs in. Try again.",
-        "confirmTitle": "Switch to {{method}}?",
-        "confirmBody": "Antigravity chats running on this host restart. A reply in progress stops; your conversations stay.",
-        "cancel": "Cancel",
-        "confirm": "Switch",
         "otherWays": "You can sign in with an API key or gcloud instead.",
         "moreOptions": "More options…",
         "useApiKey": "Use your Gemini API key",
@@ -27916,6 +27970,8 @@
       "systemDefault": "System default",
       "unnamedAccount": "Claude account",
       "systemDefaultNamed": "System default: {{value0}}",
+      "systemDefaultMissingSignIn": "No Claude sign-in was found for {{value0}}.",
+      "systemDefaultExpiredSignIn": "The Claude login for {{value0}} needs a fresh sign-in.",
       "systemDefaultIsSaved": "System default is signed in as {{value0}}, which is also a saved account. An earlier Orca version may have copied that login there. If it is not your own login, select System default and run claude /login.",
       "systemDefaultIsSavedDismiss": "Dismiss",
       "signInRequired": "Sign in again to use this account",
@@ -31673,7 +31729,8 @@
       "deliveryUnconfirmed": "Delivery unconfirmed",
       "starting": "Starting…",
       "notStarted": "Not started",
-      "renameThreadNeedsHostUpdate": "Update Orca on {{host}} to rename threads."
+      "renameThreadNeedsHostUpdate": "Update Orca on {{host}} to rename threads.",
+      "claimWindowFailed": "Could not add this group to this window."
     },
     "google": {
       "turnOn": {
@@ -32602,6 +32659,7 @@
       "sortManualDescription": "Drag bots to arrange them. New bots go on top.",
       "sortSmartDescription": "Bots that need you, then most recent activity.",
       "hidePaused": "Hide paused bots",
+      "hidePoppedOut": "Hide popped-out bots",
       "hideShared": "Hide shared agents",
       "hideSleepingBots": "Hide sleeping bots",
       "hideSleepingBotsAria": "Hide bots with nothing running, waiting on you, or unread",
@@ -33891,6 +33949,33 @@
       "backTip": "Back (Esc)"
     },
     "offline": "Offline",
+    "windowMenu": {
+      "busy": "Bot is already moving between windows.",
+      "notFound": "Bot is no longer available.",
+      "failed": "Could not open bot in a new window.",
+      "moveBackFailed": "Could not move bot back to main window.",
+      "moveBackToMainWindow": "Move back to main window",
+      "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
+      "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
+    },
+    "batchMenu": {
+      "pauseDisabled": "Pause Bots",
+      "pauseCount_one": "Pause {{count}} Bot",
+      "pauseCount_other": "Pause {{count}} Bots",
+      "resumeCount_one": "Resume {{count}} Bot",
+      "resumeCount_other": "Resume {{count}} Bots",
+      "markCountRead": "Mark {{count}} Read",
+      "markCountUnread": "Mark {{count}} Unread",
+      "deleteDisabled": "Delete Bots…",
+      "deleteCount_one": "Delete {{count}} Bot…",
+      "deleteCount_other": "Delete {{count}} Bots…",
+      "deleteTitle_one": "Delete {{count}} bot?",
+      "deleteTitle_other": "Delete {{count}} bots?",
+      "deleteDescription": "Their folders stay on disk, with their soul and memory: {{names}}.",
+      "deleteConfirm_one": "Delete {{count}} bot",
+      "deleteConfirm_other": "Delete {{count}} bots",
+      "andMore": "{{names}} and {{count}} more"
+    },
     "discord": {
       "connect": {
         "linked": "Discord linked.",
@@ -34939,6 +35024,65 @@
         }
       }
     }
+  },
+  "window": {
+    "workspaceHeader": {
+      "moveBack": "Move back",
+      "moveBackToMain": "Move back to main window",
+      "moveBackToProject": "Move back to project window",
+      "moveBackToBot": "Move back to bot window"
+    },
+    "tabHeader": {
+      "moveBackTo": "Move back to {{window}}",
+      "showWindow": "Show {{window}}"
+    },
+    "split": {
+      "allTabsElsewhere": "All tabs are in other windows"
+    },
+    "ownership": {
+      "showAction": "Show",
+      "moveFailedTitle": "Could not move workspace to window",
+      "reparentedTitle": "{{name}} moved to {{window}} with its parent",
+      "moveFailedNoActiveWorkspace": "Select a workspace before moving it to a new window",
+      "moveFailedArchived": "Archived workspaces cannot be opened in a new window"
+    }
+  },
+  "ownership": {
+    "createdElsewhere": {
+      "title": "{{name}} created in {{window}}",
+      "projectDescription": "{{project}} lives in its own window.",
+      "show": "Show",
+      "openWindow": "Open {{window}}",
+      "agentLaunchFailedTitle": "Could not start agent in {{window}}",
+      "agentLaunchFailedWithReason": "{{name}} was created, but the agent did not start: {{reason}}",
+      "agentLaunchFailedDescription": "{{name}} was created, but the agent did not start. Open it to start the agent manually.",
+      "agentLaunchTimedOutTitle": "Timed out waiting for {{window}}",
+      "agentLaunchTimedOutDescription": "{{name}} was created, but {{window}} did not confirm the agent started. Open {{window}} to check before starting it again.",
+      "promptCopied": "Prompt copied to clipboard",
+      "copyPrompt": "Copy prompt",
+      "launchUnavailable": "Cross-window agent launch is unavailable.",
+      "launchFailedFallback": "Failed to start agent in owner window."
+    },
+    "launchAgent": {
+      "workspaceMissing": "Workspace was not found in the owner window."
+    }
+  },
+  "floatingTerminal": {
+    "claimFailed": "Could not move floating terminal to this window."
+  },
+  "tabWindow": {
+    "moveToNewWindow": "Move to New Window",
+    "moveToWindow": "Move to Window",
+    "moveGroupToNewWindow": "Move Group to New Window",
+    "moveGroupToWindow": "Move Group to Window",
+    "busy": "This workspace is already moving between windows.",
+    "notFound": "This tab is no longer open.",
+    "failed": "Could not move to that window.",
+    "showWindow": "Show Window",
+    "moveBack": "Move Back",
+    "moveBackFailed": "Could not move the tabs back.",
+    "chip_one": "{{count}} tab in {{window}}",
+    "chip_other": "{{count}} tabs in {{window}}"
   },
   "hosts": {
     "relayedWsl": {

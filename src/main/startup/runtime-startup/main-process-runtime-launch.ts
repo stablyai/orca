@@ -25,6 +25,10 @@ import {
   installMainProcessConnectorCloud
 } from '../cloud-startup/main-process-connector-startup'
 import { mainProcessState as state } from '../main-process-state'
+import { mainWindowWebContents } from '../../window/app-window-registry'
+import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
+import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
+import { installDesktopWindowOwnershipAdapter } from '../../window/ownership/desktop-window-ownership-adapter'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { scheduleAgentLaunchRecordWarmup } from '../agent-accounts/agent-launch-record-warmup'
 import { beginChatJournalStartup, chatJournalHostServing } from './chat-journal-startup'
@@ -100,9 +104,7 @@ function installRuntimeRpc(
     getRelayStatus: getDesktopRelayStatus,
     consumePendingUnpairedDeviceAuthFailure: (webContentsId) => {
       if (
-        !state.mainWindow ||
-        state.mainWindow.isDestroyed() ||
-        state.mainWindow.webContents.id !== webContentsId ||
+        mainWindowWebContents()?.id !== webContentsId ||
         !state.core.pendingUnpairedDeviceAuthFailure
       ) {
         return false
@@ -112,9 +114,7 @@ function installRuntimeRpc(
     },
     consumePendingPairingNotifications: (webContentsId) => {
       if (
-        !state.mainWindow ||
-        state.mainWindow.isDestroyed() ||
-        state.mainWindow.webContents.id !== webContentsId ||
+        mainWindowWebContents()?.id !== webContentsId ||
         state.core.pendingDesktopPairingNotifications.length === 0
       ) {
         return []
@@ -124,9 +124,7 @@ function installRuntimeRpc(
   })
   // Pairing and revocation complete in main with no renderer call, so push them to open lists.
   runtimeRpc.setOnPairedDevicesChanged(() => {
-    if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-      state.mainWindow.webContents.send('mobile:devicesChanged')
-    }
+    sendToAllFullWindows('mobile:devicesChanged')
   })
   // Surface CLI-minted pairing offers and first-time device connections on desktop.
   if (!serveOptions) {
@@ -140,18 +138,14 @@ function installRuntimeRpc(
       if (queue.length > 8) {
         queue.splice(0, queue.length - 8)
       }
-      if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-        state.mainWindow.webContents.send('mobile:pairingNotification')
-      }
+      sendToMainWindow('mobile:pairingNotification')
     })
   }
   // Repeated direct-auth failures need a re-pairing explanation rather than silent nonconnection.
   runtimeRpc.setOnUnpairedDeviceAuthFailure(() => {
     // Retain the one-shot across the runtime-start/renderer-mount race.
     state.core.pendingUnpairedDeviceAuthFailure = true
-    if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-      state.mainWindow.webContents.send('mobile:unpairedDeviceAuthFailure')
-    }
+    sendToMainWindow('mobile:unpairedDeviceAuthFailure')
   })
   return runtimeRpc
 }
@@ -182,6 +176,17 @@ async function launchDesktopMode(
       )
   ])
   scheduleAgentLaunchRecordWarmup(win)
+  // Restore filters and secondary openers were registered before launch; drop claims for any window that did not open.
+  void appWindowList
+    .restoreSecondaryWindowsAfterPrimary(win, {
+      onComplete: async () => {
+        await state.core.runtime?.windowOwnership.finishRestore()
+      }
+    })
+    .catch((error) => {
+      console.warn('[window-list] Secondary window restore failed:', error)
+      void state.core.runtime?.windowOwnership.finishRestore()
+    })
   chatJournalHostServing()
   if (!runtimeRpcStartResult.ok) {
     // Await i18n only for the failure dialog; parallel launch must not show English fallback to non-English users.
@@ -249,6 +254,17 @@ export async function initializeMainProcessRuntimeLaunch(
     if (aclGate !== 'not-marked' && aclGate !== 'skipped') {
       logStartupMilestone('install-dir-acl-repair-blocking-done', { mode: aclGate })
     }
+  }
+  if (!serveOptions && state.activeOrcaProfile) {
+    installDesktopWindowOwnershipAdapter({
+      runtime,
+      nativeSettings: state.nativeSettings,
+      isQuitting: () => state.isQuitting,
+      getKeybindings: () => state.core.keybindings?.getOverrides()
+    })
+    // Subscribe synchronously and start the async read off the primary window's critical path.
+    const windowListReady = appWindowList.initialize(state.activeOrcaProfile.profileDirectory)
+    void runtime.windowOwnership.beginRestore(windowListReady)
   }
   let desktopWindow: BrowserWindow | null = null
   if (process.platform === 'win32' && app.isPackaged && !serveOptions) {
