@@ -101,8 +101,8 @@ export default function AccountSwitchPromptDialog({
             <span className="min-w-0 space-y-0.5">
               <span className="block text-sm">
                 {t(
-                  'accounts.claude.switchSessions.dontAskAgain',
-                  "Don't ask again (restart automatically)"
+                  'accounts.claude.switchSessions.dontAskAgainIdle',
+                  "Don't ask again (restart idle sessions)"
                 )}
               </span>
               <span className="block text-xs text-muted-foreground">

@@ -27726,7 +27726,7 @@
         },
         "settingAsk": "重启空闲会话",
         "settingChoose": "询问",
-        "dontAskAgain": "不再询问（自动重启）",
+        "dontAskAgainIdle": "不再询问（重启空闲会话）",
         "keep": "保持不变",
         "restartOne": "重启会话",
         "title": "已切换到 {{account}}",

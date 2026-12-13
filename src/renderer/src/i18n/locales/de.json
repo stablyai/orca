@@ -27906,7 +27906,7 @@
       "signInLinkCopyFailed": "Der Link konnte nicht kopiert werden.",
       "switchSessions": {
         "title": "Zu {{account}} gewechselt",
-        "dontAskAgain": "Nicht erneut fragen (automatisch neu starten)",
+        "dontAskAgainIdle": "Nicht erneut fragen (inaktive Sitzungen neu starten)",
         "dontAskAgainHint": "Dies lässt sich unter Einstellungen → Konten für KI-Anbieter deaktivieren.",
         "keep": "Beibehalten",
         "restartOne": "Sitzung neu starten",

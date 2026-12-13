@@ -27993,7 +27993,7 @@
       "signInLinkCopyFailed": "Could not copy the link.",
       "switchSessions": {
         "title": "Switched to {{account}}",
-        "dontAskAgain": "Don't ask again (restart automatically)",
+        "dontAskAgainIdle": "Don't ask again (restart idle sessions)",
         "dontAskAgainHint": "You can turn this off in Settings → AI Provider Accounts.",
         "keep": "Keep as is",
         "restartOne": "Restart session",

@@ -27728,7 +27728,7 @@
         "settingChoose": "確認する",
         "title": "{{account}} に切り替えました",
         "dontAskAgainHint": "これは、「設定」→「AI プロバイダーアカウント」でオフにできます。",
-        "dontAskAgain": "今後は確認しない（自動で再起動する）",
+        "dontAskAgainIdle": "今後は確認しない（待機中のセッションを再起動）",
         "listLabel": "再起動する Claude セッション",
         "restartOne": "セッションを再起動",
         "keep": "そのままにする",

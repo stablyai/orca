@@ -98,7 +98,9 @@ export function answerAccountSwitchPrompt(args: {
   const { request, options = {} } = args
   if (args.answer === 'restart') {
     const picked = pickedSwitchSessions(request.sessions, options.ptyIds)
-    const ptyIds = currentPtyIds(picked)
+    // Why live: a pane closed while the dialog was open restarts nothing.
+    const live = picked.filter((session) => currentPtyIds([session]).length > 0)
+    const ptyIds = currentPtyIds(live)
     if (ptyIds.length > 0) {
       args.queueRestarts(ptyIds)
       const { onAccount, elsewhere, cantMove } = request.sessions
@@ -108,7 +110,7 @@ export function answerAccountSwitchPrompt(args: {
         request.nextAccountLabel,
         onAccount.length + elsewhere.length + cantMove.length - picked.length,
         undefined,
-        onAccount.filter((session) => session.reason && picked.includes(session)).length
+        onAccount.filter((session) => session.reason && live.includes(session)).length
       )
     }
   }

@@ -27909,7 +27909,7 @@
       "signInLinkCopyFailed": "Bağlantı kopyalanamadı.",
       "switchSessions": {
         "title": "{{account}} hesabına geçildi",
-        "dontAskAgain": "Bir daha sorma (otomatik yeniden başlat)",
+        "dontAskAgainIdle": "Bir daha sorma (boştaki oturumları yeniden başlat)",
         "dontAskAgainHint": "Bunu Ayarlar → Yapay Zeka Sağlayıcı Hesapları bölümünden kapatabilirsiniz.",
         "keep": "Olduğu gibi bırak",
         "restartOne": "Oturumu yeniden başlat",

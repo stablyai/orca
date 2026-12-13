@@ -27369,7 +27369,7 @@
         },
         "settingAsk": "Reiniciar sesiones inactivas",
         "settingChoose": "Preguntar",
-        "dontAskAgain": "No volver a preguntar (se reinicia automáticamente)",
+        "dontAskAgainIdle": "No volver a preguntar (reiniciar sesiones inactivas)",
         "restartOne": "Reiniciar sesión",
         "title": "Cambiado a {{account}}",
         "keep": "Mantener como está",
