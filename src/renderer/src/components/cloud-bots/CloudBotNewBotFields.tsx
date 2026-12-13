@@ -15,7 +15,6 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useAppStore } from '@/store'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useTranslate } from '@/i18n/use-translate'
 import { cloudBotsFailureCopy } from './cloud-bots-call'
@@ -25,10 +24,7 @@ import { CloudBotPublishPolicyFields, cloudBotPublishSummary } from './CloudBotP
 import type { CloudBotNewBotForm } from './use-cloud-bot-new-bot-form'
 import { useLinkedCloudProjects } from './use-linked-cloud-projects'
 import { NEW_CLOUD_BOT_AGENT } from './cloud-bot-login-provider'
-
-function openEnvironments(): void {
-  useAppStore.getState().openSettingsTarget({ pane: 'cloud-environments', repoId: null })
-}
+import { CloudBotProjectSetupDialog } from './CloudBotProjectSetupDialog'
 
 function FieldNote({ children }: { children: React.ReactNode }): React.JSX.Element {
   return <p className="text-2xs text-muted-foreground">{children}</p>
@@ -104,8 +100,44 @@ function RepoField({ form }: { form: CloudBotNewBotForm }): React.JSX.Element {
 }
 
 function EnvironmentField({ form }: { form: CloudBotNewBotForm }): React.JSX.Element | null {
-  const t = useTranslate()
   const linked = useLinkedCloudProjects()
+  // The repo "Set up" was opened for. The dialog sits outside the field's branches: once the new
+  // project is listed the field becomes a picker, and the dialog has to stay open across that.
+  const [setupRepo, setSetupRepo] = React.useState<{ fullName: string } | null>(null)
+  const { repo } = form
+  if (!repo) {
+    return null
+  }
+  return (
+    <>
+      <EnvironmentFieldBody
+        form={form}
+        linkedName={(id) => linked.byCloudId.get(id)?.displayName}
+        onSetUp={() => setSetupRepo({ fullName: repo.fullName })}
+      />
+      {setupRepo ? (
+        <CloudBotProjectSetupDialog
+          open
+          onOpenChange={(open) => (open ? undefined : setSetupRepo(null))}
+          repo={setupRepo}
+          baseBranch={form.values.baseBranch}
+          onCreated={form.refresh}
+        />
+      ) : null}
+    </>
+  )
+}
+
+function EnvironmentFieldBody({
+  form,
+  linkedName,
+  onSetUp
+}: {
+  form: CloudBotNewBotForm
+  linkedName: (cloudProjectId: string) => string | undefined
+  onSetUp: () => void
+}): React.JSX.Element | null {
+  const t = useTranslate()
   const { repo, environment } = form
   if (!repo) {
     return null
@@ -123,7 +155,7 @@ function EnvironmentField({ form }: { form: CloudBotNewBotForm }): React.JSX.Ele
           <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
             {t('cloudBots.new.noEnvironment', 'None for this repository')}
           </p>
-          <Button type="button" variant="outline" size="xs" onClick={openEnvironments}>
+          <Button type="button" variant="outline" size="xs" onClick={onSetUp}>
             {t('cloudBots.new.setUpEnvironment', 'Set up')}
           </Button>
         </div>
@@ -147,7 +179,7 @@ function EnvironmentField({ form }: { form: CloudBotNewBotForm }): React.JSX.Ele
         <SelectContent>
           {repo.environments.map((env) => {
             // A Cloud project reads as the desktop project linked to it.
-            const name = linked.byCloudId.get(env.environmentId)?.displayName ?? env.name
+            const name = linkedName(env.environmentId) ?? env.name
             return (
               <SelectItem
                 key={env.environmentId}
