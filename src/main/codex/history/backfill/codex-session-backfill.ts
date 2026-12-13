@@ -180,6 +180,7 @@ export async function backfillManagedCodexSessionsIntoSystemHome(
     await auditPass.finish(summary)
   } finally {
     await auditPass.flush().catch(() => {})
+    auditPass.release()
   }
   // Recheck opt-out after the async append so a stopped pass cannot certify completion.
   summary.stopped ||= options.shouldStop?.() === true
