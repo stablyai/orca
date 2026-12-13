@@ -29,10 +29,14 @@ describe('automation coordinator address', () => {
   })
 
   it('binds by a key that never parses as a stable or legacy pane key', () => {
-    const key = automationCoordinatorPaneKey('automation:nightly')
-    expect(key).toBe('automation:nightly')
-    expect(parsePaneKey(key!)).toBeNull()
-    expect(parseLegacyNumericPaneKey(key!)).toBeNull()
+    // A UUID-shaped id would otherwise share a terminal pane's leaf identity.
+    const uuid = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    for (const address of ['automation:nightly', `automation:${uuid}`]) {
+      const key = automationCoordinatorPaneKey(address)
+      expect(key).not.toBeNull()
+      expect(parsePaneKey(key!)).toBeNull()
+      expect(parseLegacyNumericPaneKey(key!)).toBeNull()
+    }
     expect(automationCoordinatorPaneKey('term_abc')).toBeNull()
   })
 })

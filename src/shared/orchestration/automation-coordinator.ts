@@ -1,5 +1,5 @@
 /** A process with no Orca terminal (a systemd unit, cron job or script) names itself `automation:<id>` to coordinate a Run.
- * The id starts with a letter so the address never parses as a stable or legacy numeric pane key; its mailbox is the Run inbox. */
+ * Its mailbox is the Run inbox. */
 export const AUTOMATION_COORDINATOR_PREFIX = 'automation:'
 
 const AUTOMATION_COORDINATOR_RE = /^automation:[A-Za-z][A-Za-z0-9._-]{0,63}$/
@@ -17,7 +17,12 @@ export function isMalformedAutomationCoordinatorAddress(value: unknown): boolean
   )
 }
 
-/** Its binding key is the address itself: unparseable as a pane key, so it only ever matches exactly. */
+/** Pane-key parsers need exactly one ':', so this two-colon key never parses as a stable or legacy pane key.
+ * Run lookup compares parsed leaves; a bare `automation:<uuid>` would share a terminal's leaf identity. */
+const AUTOMATION_COORDINATOR_KEY_PREFIX = 'automation:coordinator:'
+
 export function automationCoordinatorPaneKey(address: string): string | null {
-  return AUTOMATION_COORDINATOR_RE.test(address) ? address : null
+  return AUTOMATION_COORDINATOR_RE.test(address)
+    ? `${AUTOMATION_COORDINATOR_KEY_PREFIX}${address.slice(AUTOMATION_COORDINATOR_PREFIX.length)}`
+    : null
 }
