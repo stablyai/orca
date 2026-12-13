@@ -1635,7 +1635,9 @@
     },
     "fileAttachment": {
       "attachFailed": "Не удалось прикрепить этот файл",
-      "uploadFailed": "Не удалось загрузить {{name}}"
+      "uploadFailed": "Не удалось загрузить {{name}}",
+      "overLimit": "{{fileName}} превышает {{max}} МБ",
+      "thatFile": "Этот файл"
     },
     "promptSend": {
       "answerInTerminalView": "Ответьте на этот вопрос в режиме терминала",
@@ -1650,6 +1652,12 @@
       "responseNotSent": "Ответ не отправлен",
       "responseNotSentDisconnected": "Ответ не отправлен (нет соединения)",
       "responseUnconfirmed": "Ответ не подтверждён — проверьте чат перед повтором"
+    },
+    "listHeader": {
+      "earlierUnavailable": "Не удаётся загрузить более ранние сообщения.",
+      "loadEarlierFailed": "Не удалось загрузить более ранние сообщения",
+      "loadingEarlier": "Загрузка более ранних сообщений",
+      "tryAgain": "Повторить"
     }
   },
   "common": {
@@ -2321,6 +2329,36 @@
         "notAnswered": "Без ответа",
         "notAnsweredStop": "Без ответа до остановки",
         "unread": "Указание агенту · ожидает прочтения"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}} ч {{minutes}} мин {{seconds}} с",
+        "minutesSeconds": "{{minutes}} мин {{seconds}} с",
+        "seconds": "{{seconds}} с"
+      },
+      "memoryUpdated": {
+        "summaryAdded_one": "добавлена {{count}}",
+        "summaryAdded_other": "добавлено {{count}}",
+        "summaryAdded_few": "добавлено {{count}}",
+        "summaryAdded_many": "добавлено {{count}}",
+        "summaryChanges_one": "{{count}} изменение",
+        "summaryChanges_other": "{{count}} изменения",
+        "summaryChanges_few": "{{count}} изменения",
+        "summaryChanges_many": "{{count}} изменений",
+        "summaryNotesChanged_one": "изменена {{count}} заметка",
+        "summaryNotesChanged_other": "изменено {{count}} заметки",
+        "summaryNotesChanged_few": "изменены {{count}} заметки",
+        "summaryNotesChanged_many": "изменено {{count}} заметок",
+        "summaryRemoved_one": "удалена {{count}}",
+        "summaryRemoved_other": "удалено {{count}}",
+        "summaryRemoved_few": "удалено {{count}}",
+        "summaryRemoved_many": "удалено {{count}}",
+        "summarySeparator": ", ",
+        "title": "Память обновлена"
+      },
+      "subagents": {
+        "role": {
+          "generalPurpose": "Общего назначения"
+        }
       }
     },
     "pullDownMenu": {
@@ -2576,6 +2614,54 @@
         "pageRouteGrantMissing": "для этого экрана требуется более новая версия приложения",
         "pageRouteUnlisted": "в рабочем пространстве на сервере нет этого экрана"
       }
+    },
+    "analysis": {
+      "authRejected": "Компьютер отклонил это устройство при аутентификации.",
+      "authRejectedNextStep": "Убедитесь, что устройство всё ещё привязано; если отказ повторяется, выполните привязку повторно.",
+      "beforeBoundary": "До события «{{boundary}}»: {{likelyCause}}",
+      "boundaryAppResumed": "последнее возобновление работы приложения",
+      "boundaryNetworkChanged": "последнее изменение сети",
+      "checkNetworkAndDesktop": "Проверьте локальную или VPN-сеть и убедитесь, что компьютер не находится в спящем режиме.",
+      "connectedHost": "Подключённый хост",
+      "directTimeout": "Сохранённая прямая конечная точка не ответила до истечения времени ожидания подключения.",
+      "handshakeTimeout": "Конечная точка открылась, но зашифрованное рукопожатие Orca не завершилось.",
+      "handshakeTimeoutNextStep": "Убедитесь, что на компьютере запущена совместимая версия Orca, и повторите попытку.",
+      "healthy": "Соединение в порядке.",
+      "healthyViaPath": "Соединение в порядке через {{path}}.",
+      "keepOpenRetryAuto": "Не закрывайте Orca; восстановление должно повторить попытку автоматически.",
+      "livenessTimeout": "{{path}} перестал отвечать на аутентифицированные проверки состояния.",
+      "livenessTimeoutNextStep": "Orca закрыл устаревшую сессию и начал восстановление.",
+      "noActionNeeded": "Никаких действий не требуется.",
+      "pathLanDirect": "LAN/прямое",
+      "pathTailscaleDirect": "Tailscale/прямое",
+      "relayCredentialRefused": "Relay отклонил учётные данные Relay этого устройства (код закрытия {{code}}).",
+      "relayCredentialRefusedNextStep": "Подключитесь один раз в сети компьютера, чтобы обновить доступ к Relay, или выполните привязку повторно.",
+      "relayDialBeforeCell": "Подключение к Relay завершилось сбоем до ответа узла.",
+      "relayDialClosedNextStep": "Не закрывайте Orca, пока восстановление Relay повторяет попытку.",
+      "relayDialClosedRetry": "Relay закрыл подключение с кодом {{code}}; восстановление повторит попытку.",
+      "relayHostOffline": "Relay ответил, но компьютер не подключён к нему (код закрытия {{code}}, хост не в сети).",
+      "relayHostOfflineNextStep": "Убедитесь, что компьютер не спит, Orca запущен и выполнен вход в Orca Cloud.",
+      "relayPending": "Выбрано восстановление через Relay, но более конкретная причина сбоя ещё не зафиксирована.",
+      "relayPendingNextStep": "Не закрывайте эту страницу, пока записывается следующее событие восстановления.",
+      "relayRecoveryInProgress": "Выполняется восстановление Relay; не закрывайте Orca во время повторных попыток.",
+      "relayResumeRejected": "Relay отклонил сохранённые учётные данные для возобновления.",
+      "relaySessionFailed": "Активная сессия Relay неожиданно закрылась.",
+      "relaySessionFailedNextStep": "Orca запустил восстановление Relay; в журнале событий указана причина закрытия узла.",
+      "relayUnavailable": "Служба Relay была временно недоступна.",
+      "relayUnavailableRetry": "Служба Relay была временно недоступна и попросила Orca повторить попытку через {{delay}}.",
+      "relayUnreachable": "Телефону не удалось связаться с узлом Relay (код закрытия транспорта {{code}}).",
+      "relayUnreachableNextStep": "Проверьте сетевое подключение этого телефона; восстановление Relay повторит попытку автоматически.",
+      "repairPhone": "Повторно привяжите этот телефон.",
+      "suspendedDial": "Уведомление о таймауте подключения пришло с задержкой; возможно, приложение было приостановлено.",
+      "suspendedDialNextStep": "Orca повторно устанавливает соединение для проверки. Не закрывайте приложение во время попытки.",
+      "tailscaleTimeout": "Сохранённая конечная точка Tailscale не ответила до истечения времени ожидания подключения.",
+      "unknown": "По записанным событиям невозможно определить единственную причину сбоя.",
+      "unknownNextStep": "После следующей попытки подключения снова запустите диагностику и скопируйте отчёт."
+    },
+    "hostReachability": {
+      "cannotReach": "Не удаётся подключиться к {{host}}",
+      "cannotReachTailscale": "Не удаётся подключиться к {{host}} — проверьте Tailscale",
+      "invalidEndpoint": "недопустимая конечная точка"
     }
   },
   "dictation": {
@@ -4885,6 +4971,12 @@
       "runtimeIncompatible": "Откройте чат в нативном рабочем пространстве на его хосте и попробуйте снова.",
       "runtimeRepairRequired": "Проверьте настройки «Среда выполнения проекта» на хосте и восстановите нативное выполнение Windows для этого чата, затем попробуйте снова.",
       "sourceUnavailable": "Убедитесь, что у чата есть сохранённая беседа, проверьте команду и настройки агента на хосте, затем попробуйте снова."
+    },
+    "terminal": {
+      "inputLabel": "Ввод в терминал"
+    },
+    "terminalSelection": {
+      "selectAll": "Выбрать всё"
     }
   },
   "settings": {
@@ -6280,7 +6372,23 @@
     "itemComments": {
       "noComments": "Комментариев пока нет",
       "oneComment": "1 комментарий",
-      "commentCount": "Комментариев: {{commentCount}}"
+      "commentCount": "Комментариев: {{commentCount}}",
+      "closeIssue": "Закрыть задачу",
+      "closeMergeRequest": "Закрыть merge request",
+      "closePullRequest": "Закрыть pull request",
+      "gitlabTodoKind": "Задача {{target}}",
+      "linearTicket": "Тикет Linear",
+      "openInGitLab": "Открыть в GitLab",
+      "openInJira": "Открыть в Jira",
+      "openInLinear": "Открыть в Linear",
+      "reopenIssue": "Открыть задачу заново",
+      "reopenMergeRequest": "Открыть merge request заново",
+      "reopenPullRequest": "Открыть pull request заново",
+      "resolvedReview": "Решённая проверка",
+      "resolvedReviewThread": "Решённая ветка проверки",
+      "review": "Проверка",
+      "reviewThread": "Ветка проверки",
+      "topLevelComment": "Комментарий верхнего уровня"
     },
     "listState": {
       "loading": "Загрузка задач…"
@@ -6423,6 +6531,29 @@
       "count_many": "{{count}} репозиториев",
       "partialLoadFailed_few": "Не удалось загрузить {{failed}} из {{count}} репозиториев.",
       "partialLoadFailed_many": "Не удалось загрузить {{failed}} из {{count}} репозиториев."
+    },
+    "itemMapping": {
+      "gitlabTodoAction": {
+        "approvalRequired": "требуется одобрение",
+        "assigned": "назначено",
+        "buildFailed": "ошибка сборки",
+        "directlyAddressed": "прямое обращение",
+        "marked": "отмечено",
+        "memberAccessRequested": "запрошен доступ участника",
+        "mentioned": "упомянуто",
+        "mergeTrainRemoved": "удалено из очереди слияния",
+        "okToMerge": "готово к слиянию",
+        "reviewRequested": "запрошена проверка",
+        "reviewSubmitted": "проверка отправлена",
+        "unmergeable": "невозможно слить"
+      },
+      "status": {
+        "locked": "Заблокировано",
+        "restricted": "Ограничено"
+      },
+      "target": {
+        "gitlabTodo": "Задача GitLab"
+      }
     }
   },
   "terminal": {
@@ -10031,5 +10162,20 @@
     "endpointLabel": {
       "unknown": "Неизвестная конечная точка"
     }
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "Самая мощная модель для сложнейших и длительных задач",
+      "claudeHaiku": "Самая быстрая модель для оперативных ответов",
+      "claudeOpus": "Лучший выбор для сложных повседневных задач",
+      "claudeSonnet": "Эффективная модель для рутинных задач",
+      "grok45": "Более ранняя передовая модель xAI",
+      "grok46": "Предыдущая передовая модель xAI",
+      "grok47": "Новейшая передовая модель xAI"
+    }
+  },
+  "hostCopy": {
+    "mcpServerRemoved": "Orca удалил этот сервер. Следующее сообщение перезапустит чат без него.",
+    "transcriptUnavailable": "Расшифровка недоступна"
   }
 }

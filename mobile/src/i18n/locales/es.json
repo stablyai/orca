@@ -1589,7 +1589,9 @@
     },
     "fileAttachment": {
       "attachFailed": "No se pudo adjuntar ese archivo",
-      "uploadFailed": "No se pudo subir {{name}}"
+      "uploadFailed": "No se pudo subir {{name}}",
+      "overLimit": "{{fileName}} supera los {{max}} MB",
+      "thatFile": "Ese archivo"
     },
     "promptSend": {
       "answerInTerminalView": "Responde esta pregunta en la vista de terminal",
@@ -1604,6 +1606,12 @@
       "responseNotSent": "Respuesta no enviada",
       "responseNotSentDisconnected": "Respuesta no enviada (desconectado)",
       "responseUnconfirmed": "Respuesta sin confirmar: revisa el chat antes de reintentar"
+    },
+    "listHeader": {
+      "earlierUnavailable": "No se pueden cargar mensajes anteriores.",
+      "loadEarlierFailed": "No se pudieron cargar los mensajes anteriores",
+      "loadingEarlier": "Cargando mensajes anteriores",
+      "tryAgain": "Reintentar"
     }
   },
   "common": {
@@ -2289,6 +2297,32 @@
         "notAnswered": "Sin respuesta",
         "notAnsweredStop": "Sin respuesta antes de Detener",
         "unread": "Enviar ahora · pendiente de lectura"
+      },
+      "duration": {
+        "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
+        "minutesSeconds": "{{minutes}} min {{seconds}} s",
+        "seconds": "{{seconds}} s"
+      },
+      "memoryUpdated": {
+        "summaryAdded_one": "{{count}} añadida",
+        "summaryAdded_other": "{{count}} añadidas",
+        "summaryAdded_many": "{{count}} añadidas",
+        "summaryChanges_one": "{{count}} cambio",
+        "summaryChanges_other": "{{count}} cambios",
+        "summaryChanges_many": "{{count}} cambios",
+        "summaryNotesChanged_one": "{{count}} nota modificada",
+        "summaryNotesChanged_other": "{{count}} notas modificadas",
+        "summaryNotesChanged_many": "{{count}} notas modificadas",
+        "summaryRemoved_one": "{{count}} eliminada",
+        "summaryRemoved_other": "{{count}} eliminadas",
+        "summaryRemoved_many": "{{count}} eliminadas",
+        "summarySeparator": ", ",
+        "title": "Memoria actualizada"
+      },
+      "subagents": {
+        "role": {
+          "generalPurpose": "Propósito general"
+        }
       }
     },
     "hostOfflineBanner": {
@@ -2515,6 +2549,54 @@
         "pageRouteGrantMissing": "esta pantalla requiere una versión más reciente de la aplicación",
         "pageRouteUnlisted": "el espacio de trabajo del host no incluye esta pantalla"
       }
+    },
+    "analysis": {
+      "authRejected": "El escritorio rechazó este dispositivo durante la autenticación.",
+      "authRejectedNextStep": "Confirma que el dispositivo siga vinculado; vuelve a vincularlo si el rechazo se repite.",
+      "beforeBoundary": "Antes de {{boundary}}: {{likelyCause}}",
+      "boundaryAppResumed": "la última reanudación de la app",
+      "boundaryNetworkChanged": "el último cambio de red",
+      "checkNetworkAndDesktop": "Comprueba la red local/VPN y confirma que el escritorio esté activo.",
+      "connectedHost": "El host conectado",
+      "directTimeout": "El punto de conexión directo guardado no respondió antes de agotarse el tiempo de conexión.",
+      "handshakeTimeout": "El punto de conexión se abrió, pero el protocolo de enlace cifrado de Orca no finalizó.",
+      "handshakeTimeoutNextStep": "Confirma que el escritorio ejecute una versión compatible de Orca y vuelve a intentarlo.",
+      "healthy": "La conexión está en buen estado.",
+      "healthyViaPath": "La conexión está en buen estado a través de {{path}}.",
+      "keepOpenRetryAuto": "Mantén Orca abierto; la recuperación debería reintentar automáticamente.",
+      "livenessTimeout": "{{path}} dejó de responder a las comprobaciones de estado autenticadas.",
+      "livenessTimeoutNextStep": "Orca cerró la sesión obsoleta e inició la recuperación.",
+      "noActionNeeded": "No se requiere ninguna acción.",
+      "pathLanDirect": "LAN/directa",
+      "pathTailscaleDirect": "Tailscale/directa",
+      "relayCredentialRefused": "Relay rechazó la credencial de Relay de este dispositivo (código de cierre {{code}}).",
+      "relayCredentialRefusedNextStep": "Conéctate una vez en la red del escritorio para actualizar el acceso a Relay o vuelve a vincular.",
+      "relayDialBeforeCell": "La marcación de Relay falló antes de que la celda respondiera.",
+      "relayDialClosedNextStep": "Mantén Orca abierto mientras la recuperación de Relay vuelve a intentarlo.",
+      "relayDialClosedRetry": "Relay cerró la marcación con el código {{code}}; la recuperación volverá a intentarlo.",
+      "relayHostOffline": "Relay respondió, pero el escritorio no está conectado a él (código de cierre {{code}}, host desconectado).",
+      "relayHostOfflineNextStep": "Comprueba que el escritorio esté activo, Orca esté ejecutándose y haya iniciado sesión en Orca Cloud.",
+      "relayPending": "Se seleccionó la recuperación por Relay, pero aún no se ha registrado un fallo más específico.",
+      "relayPendingNextStep": "Mantén esta página abierta mientras se registra el próximo evento de recuperación.",
+      "relayRecoveryInProgress": "Recuperación por Relay en curso; mantén Orca abierto mientras vuelve a intentarlo.",
+      "relayResumeRejected": "Relay rechazó la credencial de reanudación guardada.",
+      "relaySessionFailed": "La sesión activa de Relay se cerró inesperadamente.",
+      "relaySessionFailedNextStep": "Orca inició la recuperación por Relay; el historial de eventos incluye el motivo de cierre de la celda.",
+      "relayUnavailable": "El servicio de Relay no estuvo disponible temporalmente.",
+      "relayUnavailableRetry": "El servicio de Relay no estuvo disponible temporalmente y pidió a Orca que reintentara en {{delay}}.",
+      "relayUnreachable": "El teléfono no pudo comunicarse con la celda de Relay (cierre de transporte {{code}}).",
+      "relayUnreachableNextStep": "Comprueba la conexión de red de este teléfono; la recuperación de Relay reintenta automáticamente.",
+      "repairPhone": "Vuelve a vincular este teléfono.",
+      "suspendedDial": "La entrega del límite de tiempo de conexión se retrasó; es posible que la app haya estado suspendida.",
+      "suspendedDialNextStep": "Orca está volviendo a marcar para comprobar la conexión. Mantén la app abierta mientras reintenta.",
+      "tailscaleTimeout": "El punto de conexión de Tailscale guardado no respondió antes de agotarse el tiempo de conexión.",
+      "unknown": "No se puede determinar una única causa de fallo a partir de los eventos registrados.",
+      "unknownNextStep": "Ejecuta el diagnóstico y vuelve a copiar el informe después del próximo intento de conexión."
+    },
+    "hostReachability": {
+      "cannotReach": "No se puede conectar con {{host}}",
+      "cannotReachTailscale": "No se puede conectar con {{host}}: comprueba Tailscale",
+      "invalidEndpoint": "punto de conexión no válido"
     }
   },
   "dictation": {
@@ -4761,6 +4843,12 @@
       "runtimeIncompatible": "Abre el chat en un espacio de trabajo nativo en su host e inténtalo de nuevo.",
       "runtimeRepairRequired": "Revisa la configuración de Tiempo de ejecución del proyecto en el host, restaura la ejecución nativa de Windows para este chat e inténtalo de nuevo.",
       "sourceUnavailable": "Comprueba que el chat tenga una conversación guardada, revisa el comando y la configuración del agente en el host e inténtalo de nuevo."
+    },
+    "terminal": {
+      "inputLabel": "Entrada de terminal"
+    },
+    "terminalSelection": {
+      "selectAll": "Seleccionar todo"
     }
   },
   "settings": {
@@ -5625,7 +5713,23 @@
     "itemComments": {
       "noComments": "Aún no hay comentarios",
       "oneComment": "1 comentario",
-      "commentCount": "{{commentCount}} comentarios"
+      "commentCount": "{{commentCount}} comentarios",
+      "closeIssue": "Cerrar issue",
+      "closeMergeRequest": "Cerrar merge request",
+      "closePullRequest": "Cerrar pull request",
+      "gitlabTodoKind": "Pendiente de {{target}}",
+      "linearTicket": "Ticket de Linear",
+      "openInGitLab": "Abrir en GitLab",
+      "openInJira": "Abrir en Jira",
+      "openInLinear": "Abrir en Linear",
+      "reopenIssue": "Reabrir issue",
+      "reopenMergeRequest": "Reabrir merge request",
+      "reopenPullRequest": "Reabrir pull request",
+      "resolvedReview": "Revisión resuelta",
+      "resolvedReviewThread": "Hilo de revisión resuelto",
+      "review": "Revisión",
+      "reviewThread": "Hilo de revisión",
+      "topLevelComment": "Comentario principal"
     },
     "listState": {
       "loading": "Cargando tareas…"
@@ -6263,6 +6367,29 @@
       "repositoryHooks": "hooks del repositorio",
       "count_many": "{{count}} repositorios",
       "partialLoadFailed_many": "Error al cargar {{failed}} de {{count}} repositorios."
+    },
+    "itemMapping": {
+      "gitlabTodoAction": {
+        "approvalRequired": "aprobación requerida",
+        "assigned": "asignado",
+        "buildFailed": "compilación fallida",
+        "directlyAddressed": "dirigido directamente",
+        "marked": "marcado",
+        "memberAccessRequested": "acceso de miembro solicitado",
+        "mentioned": "mencionado",
+        "mergeTrainRemoved": "eliminado del tren de fusión",
+        "okToMerge": "listo para fusionar",
+        "reviewRequested": "revisión solicitada",
+        "reviewSubmitted": "revisión enviada",
+        "unmergeable": "no se puede fusionar"
+      },
+      "status": {
+        "locked": "Bloqueado",
+        "restricted": "Restringido"
+      },
+      "target": {
+        "gitlabTodo": "Pendiente de GitLab"
+      }
     }
   },
   "terminal": {
@@ -9832,5 +9959,20 @@
     "endpointLabel": {
       "unknown": "Endpoint desconocido"
     }
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "El más capaz para las tareas más difíciles y prolongadas",
+      "claudeHaiku": "El más rápido para respuestas breves",
+      "claudeOpus": "El mejor para tareas complejas del día a día",
+      "claudeSonnet": "Eficiente para tareas rutinarias",
+      "grok45": "Un modelo de frontera anterior de xAI",
+      "grok46": "El modelo de frontera anterior de xAI",
+      "grok47": "El último modelo de frontera de xAI"
+    }
+  },
+  "hostCopy": {
+    "mcpServerRemoved": "Orca eliminó este servidor. Tu próximo mensaje reiniciará el chat sin él.",
+    "transcriptUnavailable": "Transcripción no disponible"
   }
 }
