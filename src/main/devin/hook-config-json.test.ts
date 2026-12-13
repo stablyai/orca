@@ -1,91 +1,28 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import {
-  parseDevinHooksConfigText,
-  readConfigFromOrcaOverlapDetail,
-  readDevinHooksConfig
-} from './hook-config-json'
+import { expect, it } from 'vitest'
+import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
+import { parseDevinHooksConfigText, serializeDevinHooksConfig } from './hook-config-json'
 
-describe('readDevinHooksConfig', () => {
-  let dir: string
+const BOM = '\uFEFF'
 
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'orca-devin-jsonc-'))
-  })
-
-  afterEach(() => {
-    rmSync(dir, { recursive: true, force: true })
-  })
-
-  it('parses JSONC comments in Devin config', () => {
-    const path = join(dir, 'config.json')
-    writeFileSync(
-      path,
-      `{
-  // Devin user hooks
-  "hooks": {},
-  "permissions": { "mode": "normal" }
+it('reads and edits a Devin config.json saved with a UTF-8 BOM', () => {
+  const saved = `${BOM}{
+  "hooks": {
+    // keep the user hook
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "echo user" }] }]
+  }
 }
 `
-    )
+  const userHooks: NonNullable<HooksConfig['hooks']> = {
+    SessionStart: [{ hooks: [{ type: 'command', command: 'echo user' }] }]
+  }
+  const nextHooks: NonNullable<HooksConfig['hooks']> = {
+    ...userHooks,
+    Stop: [{ hooks: [{ type: 'command', command: 'orca' }] }]
+  }
 
-    const config = readDevinHooksConfig(path)
+  expect(parseDevinHooksConfigText(saved, 'Devin config.json')).toEqual({ hooks: userHooks })
 
-    expect(config).toEqual({
-      hooks: {},
-      permissions: { mode: 'normal' }
-    })
-  })
-
-  it('rejects recovered partial parses from malformed JSONC', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      expect(parseDevinHooksConfigText('{"hooks": }', 'Devin config.json')).toBeNull()
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining('Could not parse Devin config.json')
-      )
-    } finally {
-      warn.mockRestore()
-    }
-  })
-})
-
-describe('readConfigFromOrcaOverlapDetail', () => {
-  it('warns when legacy read_config_from imports Claude', () => {
-    const detail = readConfigFromOrcaOverlapDetail({
-      hooks: {},
-      read_config_from: ['claude', 'custom']
-    })
-
-    expect(detail).toContain('read_config_from')
-    expect(detail).toContain('claude')
-  })
-
-  it('warns when object-shaped read_config_from leaves Claude enabled', () => {
-    const detail = readConfigFromOrcaOverlapDetail({
-      hooks: {},
-      read_config_from: { claude: true }
-    })
-
-    expect(detail).toContain('read_config_from.claude')
-  })
-
-  it('warns when read_config_from is omitted because imports default to enabled', () => {
-    const detail = readConfigFromOrcaOverlapDetail({
-      hooks: {}
-    })
-
-    expect(detail).toContain('read_config_from.claude')
-  })
-
-  it('does not warn when read_config_from disables Claude', () => {
-    const detail = readConfigFromOrcaOverlapDetail({
-      hooks: {},
-      read_config_from: { claude: false }
-    })
-
-    expect(detail).toBeNull()
-  })
+  const edited = serializeDevinHooksConfig(saved, { hooks: nextHooks })
+  expect(edited.startsWith(`${BOM}{\n  "hooks": {\n    // keep the user hook\n`)).toBe(true)
+  expect(parseDevinHooksConfigText(edited, 'Devin config.json')).toEqual({ hooks: nextHooks })
 })

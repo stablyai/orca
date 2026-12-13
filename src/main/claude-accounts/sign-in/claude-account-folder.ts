@@ -1,0 +1,326 @@
+import { fileStatSignature } from '../../filesystem/file-stat-signature'
+import { readdirSync, statSync } from 'node:fs'
+import { lstat, readdir, rm, rmdir, stat, unlink } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { z } from 'zod'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
+import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
+import { execSecurityCommand } from '../../macos-keychain/generic-password'
+import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/claude-profile-paths'
+import { claudeConfigDirSpellings, claudeKeychainService } from '../runtime-auth/keychain'
+import { readClaudeStateObjectAsync } from './claude-state-login'
+
+export type ClaudeFolderLogin = {
+  email: string
+  organizationUuid: string | null
+  organizationName: string | null
+}
+
+const text = lazyZodSchema(() =>
+  z
+    .string()
+    .transform((value) => value.trim() || null)
+    .nullish()
+    .catch(null)
+)
+const oauthAccount = lazyZodSchema(() =>
+  z.object({
+    emailAddress: text,
+    organizationUuid: text,
+    organizationName: text
+  })
+)
+
+const IO_FAILURE_COOLDOWN_MS = 2_000
+
+export function claudeStateFile(configDir: string | undefined, userHome = homedir()): string {
+  return resolveClaudeGlobalConfigFile({
+    env: { CLAUDE_CONFIG_DIR: configDir },
+    homeDir: userHome,
+    style: process.platform === 'win32' ? 'win32' : 'posix',
+    stat: (filePath) => {
+      try {
+        return statSync(filePath, { bigint: true })
+      } catch {
+        return null
+      }
+    },
+    readDirNames: (dirPath) => {
+      try {
+        return readdirSync(dirPath)
+      } catch (error) {
+        return isDefinitiveAbsence(error) ? [] : null
+      }
+    }
+  })
+}
+
+/** Same file as claudeStateFile, without blocking main on the legacy-file check. */
+export function claudeStateFileAsync(
+  configDir: string | undefined,
+  userHome = homedir()
+): Promise<string> {
+  return resolveClaudeGlobalConfigFileAsync({
+    env: { CLAUDE_CONFIG_DIR: configDir },
+    homeDir: userHome,
+    style: process.platform === 'win32' ? 'win32' : 'posix'
+  })
+}
+
+// Cache large, frequently rewritten state files across account-list refreshes.
+// Transient I/O errors cache null only until retryAfter so persistent locks never stall every call.
+type CachedLoginEntry = {
+  signature: string
+  readAt: number
+  login: ClaudeFolderLogin | null
+  retryAfter?: number
+}
+const logins = new Map<string, CachedLoginEntry>()
+const loginObservations = new Map<string, { generation: number; readers: number }>()
+let loginObservationSequence = 0
+
+function isCacheFresh(entry: CachedLoginEntry, now: number, maxAgeMs: number): boolean {
+  return now - entry.readAt < maxAgeMs && (entry.retryAfter === undefined || now < entry.retryAfter)
+}
+
+function isSignatureReusable(entry: CachedLoginEntry, signature: string, now: number): boolean {
+  return entry.signature === signature && (entry.retryAfter === undefined || now < entry.retryAfter)
+}
+
+/** Missing organization IDs permit an email-only match. */
+export function isSameClaudeLogin(
+  left: { email: string; organizationUuid?: string | null },
+  right: { email: string; organizationUuid?: string | null }
+): boolean {
+  return (
+    left.email.trim().toLowerCase() === right.email.trim().toLowerCase() &&
+    (!left.organizationUuid ||
+      !right.organizationUuid ||
+      left.organizationUuid === right.organizationUuid)
+  )
+}
+
+export function claudeStateLogin(state: Record<string, unknown>): ClaudeFolderLogin | null {
+  const parsed = oauthAccount.safeParse(state.oauthAccount)
+  const email = parsed.success ? parsed.data.emailAddress : null
+  return parsed.success && email
+    ? {
+        email,
+        organizationUuid: parsed.data.organizationUuid ?? null,
+        organizationName: parsed.data.organizationName ?? null
+      }
+    : null
+}
+
+/** `maxAgeMs` also skips stat calls while the cached login is fresh. */
+export function readClaudeFolderLogin(stateFile: string, maxAgeMs = 0): ClaudeFolderLogin | null {
+  const now = Date.now()
+  const recent = logins.get(stateFile)
+  if (recent && isCacheFresh(recent, now, maxAgeMs)) {
+    return recent.login
+  }
+  const observation = loginObservations.get(stateFile)
+  if (observation) {
+    observation.generation = ++loginObservationSequence
+  }
+  pendingLogins.delete(stateFile)
+  let stats
+  try {
+    stats = statSync(stateFile, { bigint: true })
+  } catch {
+    logins.delete(stateFile)
+    return null
+  }
+  const signature = fileStatSignature(stats)
+  if (recent && isSignatureReusable(recent, signature, now)) {
+    recent.readAt = now
+    return recent.login
+  }
+  const read = readClaudeProfileObject(stateFile)
+  if (read.kind === 'absent') {
+    logins.delete(stateFile)
+    return null
+  }
+  const readAt = Date.now()
+  if (read.kind === 'unavailable' && read.text === undefined) {
+    // I/O failure (e.g. transient Windows lock): cool down briefly instead of poisoning indefinitely.
+    logins.set(stateFile, {
+      signature,
+      readAt,
+      login: null,
+      retryAfter: readAt + IO_FAILURE_COOLDOWN_MS
+    })
+    return null
+  }
+  const login = read.kind === 'present' ? claudeStateLogin(read.value) : null
+  logins.set(stateFile, { signature, readAt, login })
+  return login
+}
+
+type StateLoginReadResult =
+  | { kind: 'parsed'; login: ClaudeFolderLogin | null }
+  | { kind: 'absent' }
+  | { kind: 'io-error' }
+
+// Concurrent chat reads of one state-file revision share a single read and parse.
+const pendingLogins = new Map<
+  string,
+  { signature: string; generation: number; result: Promise<StateLoginReadResult> }
+>()
+
+/** Avoid blocking main on state files across WSL shares. */
+export async function readClaudeFolderLoginAsync(
+  stateFile: string
+): Promise<ClaudeFolderLogin | null> {
+  const observation = loginObservations.get(stateFile) ?? { generation: 0, readers: 0 }
+  loginObservations.set(stateFile, observation)
+  observation.readers += 1
+  try {
+    return await readObservedLogin(stateFile, observation, ++loginObservationSequence)
+  } finally {
+    observation.readers -= 1
+    if (observation.readers === 0) {
+      loginObservations.delete(stateFile)
+    }
+  }
+}
+
+async function readObservedLogin(
+  stateFile: string,
+  observation: { generation: number; readers: number },
+  generation: number
+): Promise<ClaudeFolderLogin | null> {
+  const current = await stat(stateFile, { bigint: true }).catch(() => null)
+  if (observation.generation > generation) {
+    const pending = pendingLogins.get(stateFile)
+    if (pending) {
+      const latest = await pending.result
+      return latest.kind === 'parsed' ? latest.login : null
+    }
+    return logins.get(stateFile)?.login ?? null
+  }
+  observation.generation = generation
+  if (!current) {
+    logins.delete(stateFile)
+    pendingLogins.delete(stateFile)
+    return null
+  }
+  const now = Date.now()
+  const signature = fileStatSignature(current)
+  const recent = logins.get(stateFile)
+  if (recent && isSignatureReusable(recent, signature, now)) {
+    pendingLogins.delete(stateFile)
+    return recent.login
+  }
+  const pending = pendingLogins.get(stateFile)
+  if (pending?.signature === signature) {
+    pending.generation = generation
+    const shared = await pending.result
+    return shared.kind === 'parsed' ? shared.login : null
+  }
+  const read = {
+    signature,
+    generation,
+    result: readClaudeStateObjectAsync(stateFile).then((outcome): StateLoginReadResult =>
+      outcome.kind === 'parsed'
+        ? { kind: 'parsed', login: outcome.value ? claudeStateLogin(outcome.value) : null }
+        : outcome
+    )
+  }
+  pendingLogins.set(stateFile, read)
+  const outcome = await read.result
+  // A read superseded by a newer revision (or a deleted file) must not repopulate the cache.
+  if (observation.generation === read.generation && pendingLogins.get(stateFile) === read) {
+    pendingLogins.delete(stateFile)
+    if (outcome.kind === 'absent') {
+      logins.delete(stateFile)
+    } else {
+      const readAt = Date.now()
+      logins.set(
+        stateFile,
+        outcome.kind === 'parsed'
+          ? { signature: read.signature, readAt, login: outcome.login }
+          : {
+              signature: read.signature,
+              readAt,
+              login: null,
+              retryAfter: readAt + IO_FAILURE_COOLDOWN_MS
+            }
+      )
+    }
+  }
+  return outcome.kind === 'parsed' ? outcome.login : null
+}
+
+/** Removes current profiles only; legacy `claude-accounts/` folders stay untouched. */
+export async function removeClaudeAccountFolder(
+  dataRoot: string,
+  accountId: string
+): Promise<void> {
+  const { home } = describeClaudeProfile(dataRoot, accountId, {
+    executionHostId: 'local',
+    runtime: 'host'
+  })
+  if (process.platform === 'darwin') {
+    for (const spelling of await claudeConfigDirSpellings(home, homedir())) {
+      // Each delete removes only one Keychain item for this service.
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        const deleted = await execSecurityCommand([
+          'delete-generic-password',
+          '-s',
+          claudeKeychainService(spelling)
+        ]).then(
+          () => true,
+          () => false
+        )
+        if (!deleted) {
+          break
+        }
+      }
+    }
+  }
+  const folder = dirname(home)
+  await unlinkLinks(folder)
+  await rm(folder, { recursive: true, force: true })
+}
+
+// Unlink shared history before recursive deletion can follow Windows junctions.
+async function unlinkLinks(dir: string): Promise<void> {
+  let names: string[]
+  try {
+    names = await readdir(dir)
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return
+    }
+    throw error
+  }
+  for (const name of names) {
+    const path = join(dir, name)
+    // Entries may vanish after listing; non-absence errors must abort before recursive rm.
+    let entry
+    try {
+      entry = await lstat(path)
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        continue
+      }
+      throw error
+    }
+    if (entry.isSymbolicLink()) {
+      try {
+        await unlink(path)
+      } catch (error) {
+        if (!isDefinitiveAbsence(error)) {
+          // A Windows directory link is removed as a directory.
+          await rmdir(path)
+        }
+      }
+    } else if (entry.isDirectory()) {
+      await unlinkLinks(path)
+    }
+  }
+}

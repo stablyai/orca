@@ -1,0 +1,92 @@
+import {
+  AuthenticationLinearError,
+  LinearClient,
+  LinearError,
+  parseLinearError,
+  type LinearClientOptions,
+  type LinearTeamHandle
+} from './linear-graphql-client'
+import { recoverLinearQuery } from './linear-request-recovery'
+
+export {
+  AuthenticationLinearError,
+  LinearClient,
+  LinearError,
+  parseLinearError,
+  type LinearClientOptions,
+  type LinearTeamHandle
+}
+
+export type LinearSdkModule = {
+  LinearClient: typeof LinearClient
+  AuthenticationLinearError: typeof AuthenticationLinearError
+  parseLinearError: typeof parseLinearError
+  LinearError: typeof LinearError
+}
+
+const LINEAR_SDK_MODULE: LinearSdkModule = {
+  LinearClient,
+  AuthenticationLinearError,
+  parseLinearError,
+  LinearError
+}
+
+export function loadLinearSdk(): LinearSdkModule {
+  return LINEAR_SDK_MODULE
+}
+
+// reauthorize: a login whose token Linear refused gets one new Authorization value, or null.
+export type LinearClientCreateOptions = LinearClientOptions & {
+  reauthorize?: () => Promise<string | null>
+}
+
+function isAuthFailure(error: unknown): boolean {
+  return parseLinearError(error) instanceof AuthenticationLinearError
+}
+
+export function createLinearClient({
+  reauthorize,
+  ...options
+}: LinearClientCreateOptions): LinearClient {
+  const client = new LinearClient(options)
+  const requestOptions = client.options
+  // A token that expired (say, while the Mac slept) is refreshed and the call tried once more.
+  const withLogin = <T>(run: () => Promise<T>) =>
+    reauthorize
+      ? async (): Promise<T> => {
+          try {
+            return await run()
+          } catch (error) {
+            const authorization = isAuthFailure(error) ? await reauthorize() : null
+            if (authorization === null) {
+              throw error
+            }
+            client.client.setHeader('Authorization', authorization)
+            return await run()
+          }
+        }
+      : run
+  const request = client.client.request.bind(client.client)
+  const rawRequest = client.client.rawRequest.bind(client.client)
+  client.client.request = <Data, Variables extends Record<string, unknown>>(
+    query: string,
+    variables?: Variables,
+    headers?: RequestInit['headers']
+  ): Promise<Data> =>
+    recoverLinearQuery(
+      query,
+      withLogin(() => request<Data, Variables>(query, variables, headers)),
+      requestOptions
+    )
+  client.client.rawRequest = <Data, Variables extends Record<string, unknown>>(
+    query: string,
+    variables?: Variables,
+    headers?: RequestInit['headers']
+  ) =>
+    recoverLinearQuery(
+      query,
+      withLogin(() => rawRequest<Data, Variables>(query, variables, headers)),
+      requestOptions
+    )
+  return client
+}

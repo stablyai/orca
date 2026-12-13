@@ -1,10 +1,11 @@
-import { isAskUserQuestionTool } from '../agent-question-answered-intent'
+import { isAskUserQuestionTool } from '../agent-status/lifecycle/agent-question-answered-intent'
 import type { ToolSnapshot } from './listener-event'
 import { parseAgentHookJson } from './request-body'
 import { readString, toolUpdate } from './tool-input-preview'
 import { normalizeHookEventName } from './provider-event-names'
+import { ellipsizeCodeUnits } from '../text/surrogate-safe-text-slice'
 
-/** Clear active-tool metadata so a failed tool stops looking in-flight (else the compact sidebar hides the error behind the tool name). */
+/** Clear failed-tool metadata so compact rows show the error instead of an in-flight tool. */
 export function clearActiveToolFieldsUpdate(): ToolSnapshot {
   return toolUpdate(
     { toolName: undefined, toolInput: undefined, interactivePrompt: undefined },
@@ -24,24 +25,24 @@ export function summarizeApprovalInput(toolInput: unknown): string {
     const obj = toolInput as Record<string, unknown>
     const direct = obj.command ?? obj.file_path ?? obj.path ?? obj.url ?? obj.pattern
     if (typeof direct === 'string' && direct.length > 0) {
-      return direct.length > 200 ? `${direct.slice(0, 200)}…` : direct
+      return ellipsizeCodeUnits(direct, 200)
     }
   }
   try {
     const json = JSON.stringify(toolInput) ?? ''
-    return json.length > 200 ? `${json.slice(0, 200)}…` : json
+    return ellipsizeCodeUnits(json, 200)
   } catch {
     return ''
   }
 }
 
-/** Normalized JSON envelope for a pending prompt: AskUserQuestion → `{ questions }` (shape kept stable for back-compat); other tool on PermissionRequest → `{ approval }`; else undefined. */
+/** Keep legacy AskUserQuestion {questions} shape; PermissionRequest approvals use {approval}, other events return undefined. */
 export function deriveInteractivePrompt(
   toolName: string | undefined,
   toolInput: unknown,
   eventName?: unknown
 ): string | undefined {
-  // Why: providers vary casing; any post-tool event means the question is no longer pending — don't recreate its answered card.
+  // Normalize provider casing; post-tool events must not recreate an answered card.
   const normalizedEventName = normalizeHookEventName(eventName)
   const isPostToolEvent =
     normalizedEventName === 'post_tool_use' || normalizedEventName === 'post_tool_use_failure'
@@ -54,7 +55,7 @@ export function deriveInteractivePrompt(
     try {
       return JSON.stringify(toolInput)
     } catch {
-      // Why: circular/unserializable input from a buggy agent — a missing live card beats throwing in the hook hot path.
+      // Unserializable input must not throw on the hook hot path.
       return undefined
     }
   }

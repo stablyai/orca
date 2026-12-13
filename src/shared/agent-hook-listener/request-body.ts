@@ -1,9 +1,8 @@
 import type { IncomingMessage } from 'node:http'
 
-import { classifyTruncatedHookRequest } from '../agent-hook-transport-interference'
-import { assertJsonTextStructureWithinLimits } from '../json-text-structure-limit'
+import { classifyTruncatedHookRequest } from './transport/agent-hook-transport-interference'
+import { assertJsonTextStructureWithinLimits } from '../json-stream/json-text-structure-limit'
 
-/** Maximum request body size accepted by the listener (1 MB). */
 export const HOOK_REQUEST_MAX_BYTES = 1_000_000
 const HOOK_REQUEST_INITIAL_BUFFER_BYTES = 4 * 1024
 const AGENT_HOOK_JSON_STRUCTURE_LIMITS = {
@@ -21,7 +20,6 @@ export function parseAgentHookJson(content: string): unknown {
   assertJsonTextStructureWithinLimits(normalizedContent, AGENT_HOOK_JSON_STRUCTURE_LIMITS)
   return JSON.parse(normalizedContent) as unknown
 }
-// ─── Body parsing ───────────────────────────────────────────────────
 
 export function parseFormEncodedBody(body: string): Record<string, string> {
   const params = new URLSearchParams(body)
@@ -32,8 +30,18 @@ export function parseFormEncodedBody(body: string): Record<string, string> {
   return parsed
 }
 
+function parsePositiveContentLength(header: string | string[] | undefined): number {
+  const raw = Array.isArray(header) ? header[0] : header
+  if (!raw || !/^\d+$/.test(raw)) {
+    return 0
+  }
+  const parsed = Number(raw)
+  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= HOOK_REQUEST_MAX_BYTES ? parsed : 0
+}
+
 export function readRequestBody(req: IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
+    let singleChunk: Buffer | null = null
     let retained = Buffer.alloc(0)
     let byteLength = 0
     let settled = false
@@ -42,7 +50,9 @@ export function readRequestBody(req: IncomingMessage): Promise<unknown> {
       req.off('end', onEnd)
       req.off('error', onError)
       req.off('close', onClose)
-      // Why: keep a neutral error sink so a late IncomingMessage error after cleanup can't become unhandled.
+      singleChunk = null
+      retained = Buffer.alloc(0)
+      // Absorb late IncomingMessage errors after cleanup so they cannot become unhandled.
       req.on('error', ignoreSettledRequestError)
     }
     const settleResolve = (value: unknown): void => {
@@ -62,20 +72,42 @@ export function readRequestBody(req: IncomingMessage): Promise<unknown> {
       reject(error)
     }
     const onData = (chunk: Buffer): void => {
-      // Why: bound by bytes (not UTF-16 units) and stop accumulating after rejection so a client can't push memory past the cap.
+      if (chunk.length === 0) {
+        return
+      }
+      // Bound bytes, including after rejection; UTF-16 length would undercount non-ASCII bodies.
       const nextByteLength = byteLength + chunk.length
       if (nextByteLength > HOOK_REQUEST_MAX_BYTES) {
         settleReject(new Error('payload too large'))
         req.destroy()
         return
       }
+      if (byteLength === 0) {
+        singleChunk = chunk
+        byteLength = nextByteLength
+        return
+      }
       if (retained.length < nextByteLength) {
+        const declared =
+          retained.length === 0 ? parsePositiveContentLength(req.headers['content-length']) : 0
+        // Never reserve beyond HOOK_REQUEST_INITIAL_BUFFER_BYTES ahead of received bytes.
+        const initialCapacity =
+          retained.length === 0
+            ? declared > 0
+              ? Math.min(declared, HOOK_REQUEST_INITIAL_BUFFER_BYTES)
+              : HOOK_REQUEST_INITIAL_BUFFER_BYTES
+            : retained.length * 2
         const nextCapacity = Math.min(
           HOOK_REQUEST_MAX_BYTES,
-          Math.max(HOOK_REQUEST_INITIAL_BUFFER_BYTES, retained.length * 2, nextByteLength)
+          Math.max(initialCapacity, nextByteLength)
         )
         const next = Buffer.allocUnsafe(nextCapacity)
-        retained.copy(next, 0, 0, byteLength)
+        if (singleChunk) {
+          singleChunk.copy(next, 0, 0, byteLength)
+          singleChunk = null
+        } else {
+          retained.copy(next, 0, 0, byteLength)
+        }
         retained = next
       }
       chunk.copy(retained, byteLength)
@@ -83,7 +115,9 @@ export function readRequestBody(req: IncomingMessage): Promise<unknown> {
     }
     const onEnd = (): void => {
       try {
-        const body = retained.toString('utf8', 0, byteLength)
+        const body = singleChunk
+          ? singleChunk.toString('utf8', 0, byteLength)
+          : retained.toString('utf8', 0, byteLength)
         const contentType = req.headers['content-type'] ?? ''
         if (typeof contentType === 'string' && contentType.includes('application/json')) {
           settleResolve(body ? parseAgentHookJson(body) : {})
@@ -96,15 +130,13 @@ export function readRequestBody(req: IncomingMessage): Promise<unknown> {
           settleResolve(parseFormEncodedBody(body))
           return
         }
-        // Why: managed scripts POST JSON, updated POSIX scripts form-encoded; default to JSON for unknown content types.
+        // Managed scripts send JSON or form data; unknown content types retain JSON compatibility.
         settleResolve(body ? parseAgentHookJson(body) : {})
       } catch (error) {
         settleReject(error)
       }
     }
-    // Why (#11217): a body cut short of its own Content-Length is the fingerprint of an IDS
-    // resetting the connection mid-inspection. Classify on every path that ends the request without
-    // 'end' — a peer RST surfaces as 'error' (ECONNRESET) and only a local destroy reaches 'close' first.
+    // Classify incomplete Content-Length on error and close: peer RST and local destroy take different paths (#11217).
     const settleUnfinished = (fallback: Error): void => {
       settleReject(
         classifyTruncatedHookRequest(req.headers['content-length'], byteLength) ?? fallback
@@ -113,7 +145,7 @@ export function readRequestBody(req: IncomingMessage): Promise<unknown> {
     const onError = (err: Error): void => {
       settleUnfinished(err)
     }
-    // Why: req.destroy() (slowloris timer) emits 'close' but not 'end'/'error'; without this the promise never settles and buffers leak.
+    // Slowloris destroy may emit only close; settle it to release buffers.
     const onClose = (): void => {
       settleUnfinished(new Error('aborted'))
     }

@@ -1,14 +1,15 @@
 import { BrowserWindow, ipcMain } from 'electron'
-import { STAR_NAG_INITIAL_THRESHOLD } from '../../shared/constants'
-import { checkOrcaStarred } from '../github/client'
-import type { Store } from '../persistence'
+import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
+import { STAR_NAG_INITIAL_THRESHOLD } from '../../shared/feature-education/star-nag/star-nag-threshold'
+import { checkOrcaStarred } from '../github/client/fetch/orca-star'
+import type { Store } from '../persistence/loading-store/store'
 import type { StatsCollector } from '../stats/collector'
 import { track } from '../telemetry/client'
 import type {
   StarNagOutcome,
   StarNagPromptMode,
   StarNagPromptSource
-} from '../../shared/star-nag-telemetry'
+} from '../../shared/telemetry/star-nag-telemetry'
 import { type StarNagPromptSession, trackStarNagSessionOutcome } from './prompt-session-telemetry'
 import { createStarNagPromptContext } from './prompt-context'
 import { logStarNagConsoleEvent } from './console-events'
@@ -26,22 +27,13 @@ export class StarNagService {
   private store: Store
   private stats: StatsCollector
   private disposeStatsListener: (() => void) | null = null
-  // Why: once we broadcast the card, the renderer owns the UI until the user
-  // dismisses or stars. Without this in-memory guard, every subsequent
-  // agent_start past the threshold would re-enter maybeShow() and spawn a new
-  // `gh api` subprocess on each spawn — cheap individually, but a power user
-  // at 40 agents with threshold 35 would fork gh on every spawn until they
-  // act on the card.
+  // After broadcast, renderer owns dismissal/star; suppress repeated gh probes on every above-threshold agent spawn.
   private promptVisible = false
-  // Why: prevent concurrent gh invocations if agents spawn rapidly during the
-  // tiny window between crossing the threshold and the first gh check
-  // resolving.
+  // Serialize evaluation across rapid spawns while the first gh check is pending.
   private evaluating = false
   private pendingForceShow = false
   private pendingOnboardingCompleted = false
-  // Why: dismissal backoff and action telemetry must use the prompt context
-  // that was delivered, not whatever threshold/source happens to be current
-  // when the renderer later reports a user action.
+  // Dismissal backoff/telemetry must use delivered prompt context, not later thresholds or sources.
   private promptSession: StarNagPromptSession | null = null
   private agentValueMoment: StarNagAgentValueMoment
 
@@ -74,20 +66,18 @@ export class StarNagService {
     this.disposeStatsListener = null
   }
 
-  registerIpcHandlers(): void {
-    ipcMain.handle('star-nag:dismiss', () => this.dismiss())
-    ipcMain.handle('star-nag:later', () => this.defer('later'))
-    ipcMain.handle('star-nag:complete', () => this.markCompleted())
-    ipcMain.handle('star-nag:disable', () => this.disable())
-    ipcMain.handle('star-nag:openWeb', () => this.openWeb())
-    ipcMain.handle('star-nag:starOrca', () => this.starOrcaFromNag())
-    ipcMain.handle('star-nag:forceShow', () => this.forceShow())
-    ipcMain.handle('star-nag:agentValueMoment', () => this.prepareAgentValueMoment())
-    ipcMain.handle('star-nag:showAgentValueMoment', () => this.showPreparedAgentValueMoment())
-    ipcMain.handle('star-nag:onboardingCompleted', () => this.onboardingCompleted())
+  registerIpcHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+    ipc.handle('star-nag:dismiss', () => this.dismiss())
+    ipc.handle('star-nag:later', () => this.defer('later'))
+    ipc.handle('star-nag:complete', () => this.markCompleted())
+    ipc.handle('star-nag:disable', () => this.disable())
+    ipc.handle('star-nag:openWeb', () => this.openWeb())
+    ipc.handle('star-nag:starOrca', () => this.starOrcaFromNag())
+    ipc.handle('star-nag:forceShow', () => this.forceShow())
+    ipc.handle('star-nag:agentValueMoment', () => this.prepareAgentValueMoment())
+    ipc.handle('star-nag:showAgentValueMoment', () => this.showPreparedAgentValueMoment())
+    ipc.handle('star-nag:onboardingCompleted', () => this.onboardingCompleted())
   }
-
-  // ── State helpers ─────────────────────────────────────────────────
 
   private handleAgentSpawned(total: number): void {
     if (
@@ -114,10 +104,7 @@ export class StarNagService {
     }
     this.setEvaluating(true)
     try {
-      // Why: checkOrcaStarred lets us skip users who already starred outside
-      // the app. When gh cannot tell us, keep the prompt available but route
-      // the renderer to the browser fallback instead of a dead direct-star
-      // button.
+      // Skip externally starred users; unknown gh state must retain browser fallback rather than a broken direct action.
       const starred = await checkOrcaStarred()
       if (this.store.getUI().starNagCompleted) {
         this.pendingForceShow = false
@@ -128,8 +115,7 @@ export class StarNagService {
       }
       if (starred) {
         this.trackAlreadyStarredSuppressed(source)
-        // Already starred somewhere — lock in the permanent suppression so we
-        // stop recomputing thresholds on every spawn.
+        // Persist permanent suppression for externally verified stars.
         this.markCompleted()
         return false
       }
@@ -215,15 +201,12 @@ export class StarNagService {
     })
   }
 
-  // ── Public actions (invoked from IPC) ─────────────────────────────
-
   private async prepareAgentValueMoment(): Promise<AgentValueMomentPreparation> {
     return this.agentValueMoment.prepare()
   }
 
   private showPreparedAgentValueMoment(): void {
-    // Why: renderer re-confirms "not typing / no active agent" after the slow
-    // gh check before invoking this show step.
+    // Renderer rechecks idle/not-typing after the slow gh probe before showing.
     this.agentValueMoment.showPrepared()
   }
 
@@ -242,19 +225,14 @@ export class StarNagService {
   }
 
   private clearVisiblePromptForOnboarding(): void {
-    // Why: onboarding completion is a stronger app-level value moment than a
-    // threshold card that may have fired behind the wizard.
+    // Onboarding completion outranks a threshold prompt potentially hidden behind the wizard.
     this.promptVisible = false
     this.promptSession = null
     this.agentValueMoment.clear()
     this.broadcastHide()
   }
 
-  /**
-   * User closed the notification without starring → defer threshold prompts
-   * for a substantial cross-version cooldown. We still maintain the legacy
-   * threshold fields so historical dashboards and old builds remain coherent.
-   */
+  /** Keep legacy threshold fields coherent for old builds/dashboards while applying cross-version dismissal cooldown. */
   private dismiss(): void {
     this.defer('dismissed')
   }
@@ -297,8 +275,7 @@ export class StarNagService {
     }
     session.openedRepoTracked = true
     trackStarNagSessionOutcome(session, 'opened_repo', { mode: 'web' })
-    // Why: opening GitHub is only a handoff, not verified star success. Keep the
-    // ask quiet for the normal cooldown, but do not set starNagCompleted.
+    // Browser handoff is not verified success; apply cooldown without marking completed.
     deferAfterStarNagWebHandoff(this.store, this.stats, STAR_NAG_COOLDOWN_MS)
     this.promptVisible = false
     this.promptSession = null
@@ -331,7 +308,6 @@ export class StarNagService {
     return starred
   }
 
-  /** User successfully starred or opted out → never nag again. */
   private markCompleted(): void {
     this.store.updateUI({ starNagCompleted: true, starNagDeferredUntil: null })
     this.promptVisible = false
@@ -345,7 +321,6 @@ export class StarNagService {
     return typeof deferredUntil === 'number' && deferredUntil > Date.now()
   }
 
-  /** Dev-only entry point: skip all gating and fire the notification. */
   private forceShow(): void {
     if (this.promptVisible) {
       return

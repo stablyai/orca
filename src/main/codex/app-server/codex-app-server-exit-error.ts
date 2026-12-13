@@ -1,0 +1,75 @@
+// A missing subcommand is a durable capability result; other exits remain failures of this run.
+import {
+  providerDiagnostic,
+  withProviderDiagnostic
+} from '../../../shared/agent-session/failures/agent-session-failure'
+import { stderrIndicatesMissingAppServer } from './codex-app-server-capability-signal'
+import { CodexAppServerUnsupportedError } from './codex-app-server-session'
+import type { ProviderChild } from '../../provider-process/provider-child'
+import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
+import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
+import { providerStderrDetail } from '../../provider-process/provider-stderr-tail'
+import type { CodexAppServerExit } from './codex-app-server-connection-types'
+
+export function codexAppServerExitFacts(
+  child: Pick<ProviderChild, 'exitCode' | 'signalCode'>,
+  expected: boolean,
+  endedBy: CodexAppServerExit['endedBy']
+): CodexAppServerExit {
+  return {
+    expected,
+    ...(endedBy ? { endedBy } : {}),
+    code: child.exitCode,
+    signal: child.signalCode
+  }
+}
+
+/** The transport ended. Protocol failures are Orca refusing what Codex wrote, so not an exit. */
+export class CodexAppServerExitError extends Error {
+  constructor(
+    message: string,
+    readonly protocolFailure = false,
+    options?: ErrorOptions
+  ) {
+    super(message, options)
+    this.name = 'CodexAppServerExitError'
+  }
+}
+
+export function buildCodexAppServerExitError(
+  managed: ManagedProviderProcess,
+  cause?: Error,
+  protocolFailure = false
+): Error {
+  const error = describeCodexAppServerExit(managed.stderrTail(), cause, protocolFailure)
+  return withLostProviderOutcome(
+    withProviderSpawnAbsence(error, managed.spawnAbsence),
+    managed.child
+  )
+}
+
+function describeCodexAppServerExit(
+  stderrTail: string,
+  cause: Error | undefined,
+  protocolFailure: boolean
+): Error {
+  const tail = providerStderrDetail(stderrTail)
+  // The tail is Codex's own stderr: a log, kept behind Details.
+  const diagnostic = providerDiagnostic(tail, 'log')
+  if (stderrIndicatesMissingAppServer(stderrTail)) {
+    return withProviderDiagnostic(
+      new CodexAppServerUnsupportedError(
+        `codex CLI does not support the app-server subcommand: ${tail}`
+      ),
+      diagnostic
+    )
+  }
+  const detail = cause ? `: ${cause.message}` : tail ? `: ${tail}` : ''
+  const error = new CodexAppServerExitError(
+    `codex app-server connection ended${detail}`,
+    protocolFailure,
+    cause ? { cause } : undefined
+  )
+  return cause ? error : withProviderDiagnostic(error, diagnostic)
+}

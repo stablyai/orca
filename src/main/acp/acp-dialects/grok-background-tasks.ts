@@ -1,50 +1,80 @@
 import { z } from 'zod'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session-journal-types'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   isSettledBackgroundTaskState,
   normalizeBackgroundTaskKind
-} from '../../../shared/native-chat-background-task-row'
-import type { NativeChatBackgroundTaskBlock } from '../../../shared/native-chat-types'
+} from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
+import type { NativeChatBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpBackgroundTaskUpdate, AcpDialectNotification } from './acp-dialect'
 
-const taskSchema = z.object({
-  task_id: z.string().min(1),
-  command: z.string().optional(),
-  description: z.string().nullish(),
-  monitor_description: z.string().nullish(),
-  display_command: z.string().nullish(),
-  output_file: z.string().optional(),
-  summary: z.string().optional(),
-  error: z.string().optional(),
-  output: z.string().optional(),
-  kind: z.string().optional(),
-  task_type: z.string().optional(),
-  exit_code: z.number().int().nullish(),
-  signal: z.union([z.string(), z.number()]).nullish(),
-  explicitly_killed: z.boolean().optional()
-})
-const backgroundedSchema = taskSchema.extend({
-  sessionUpdate: z.literal('task_backgrounded'),
-  tool_call_id: z.string().optional()
-})
-const completedSchema = z.object({
-  sessionUpdate: z.literal('task_completed'),
-  task_snapshot: taskSchema
-})
-const startedOutputSchema = taskSchema.extend({ type: z.literal('BackgroundTaskStarted') })
-const taskResultSchema = taskSchema.extend({
-  status: z.string().optional(),
-  outcome: z.string().optional()
-})
-const resultOutputSchema = z.object({
-  type: z.enum(['TaskOutput', 'KillTask']),
-  Result: taskResultSchema.optional(),
-  MultiResult: z.object({ results: z.array(taskResultSchema) }).optional()
-})
+const taskSchema = lazyZodSchema(() =>
+  z.object({
+    task_id: z.string().min(1),
+    command: z.string().optional(),
+    description: z.string().nullish(),
+    monitor_description: z.string().nullish(),
+    display_command: z.string().nullish(),
+    output_file: z.string().optional(),
+    summary: z.string().optional(),
+    error: z.string().optional(),
+    output: z.string().optional(),
+    kind: z.string().optional(),
+    task_type: z.string().optional(),
+    exit_code: z.number().int().nullish(),
+    signal: z.union([z.string(), z.number()]).nullish(),
+    explicitly_killed: z.boolean().optional()
+  })
+)
+const backgroundedSchema = lazyZodSchema(() =>
+  taskSchema.extend({
+    sessionUpdate: z.literal('task_backgrounded'),
+    tool_call_id: z.string().optional()
+  })
+)
+const completedSchema = lazyZodSchema(() =>
+  z.object({
+    sessionUpdate: z.literal('task_completed'),
+    task_snapshot: taskSchema
+  })
+)
+const startedOutputSchema = lazyZodSchema(() =>
+  taskSchema.extend({ type: z.literal('BackgroundTaskStarted') })
+)
+const taskResultSchema = lazyZodSchema(() =>
+  taskSchema.extend({
+    status: z.string().optional(),
+    outcome: z.string().optional()
+  })
+)
+const resultOutputSchema = lazyZodSchema(() =>
+  z.object({
+    type: z.enum(['TaskOutput', 'KillTask']),
+    Result: taskResultSchema.optional(),
+    MultiResult: z.object({ results: z.array(taskResultSchema) }).optional()
+  })
+)
 type GrokTask = z.infer<typeof taskSchema>
-/** Grok's output reads name a monitor only by this command prefix. */
+export type GrokTaskResult = z.infer<typeof taskResultSchema>
 const MONITOR_COMMAND = /^\[monitor[:\]]/
+const SUBAGENT_COMMAND = /^\[subagent[:\]]/
+
+export function isGrokSubagentTask(task: Pick<GrokTask, 'command'>): boolean {
+  return SUBAGENT_COMMAND.test(task.command ?? '')
+}
+
+export function grokTaskResults(
+  rawOutput: unknown
+): { type: 'TaskOutput' | 'KillTask'; tasks: GrokTaskResult[] } | undefined {
+  const result = resultOutputSchema.safeParse(rawOutput)
+  return result.success
+    ? {
+        type: result.data.type,
+        tasks: result.data.MultiResult?.results ?? (result.data.Result ? [result.data.Result] : [])
+      }
+    : undefined
+}
 
 function completedState(task: GrokTask): NativeChatBackgroundTaskBlock['state'] {
   return task.explicitly_killed
@@ -102,40 +132,43 @@ function snapshot(
           : {}),
     ...(label ? { label } : fallbackLabel ? { fallbackLabel } : {}),
     ...(task.output_file === undefined ? {} : { outputFile: task.output_file }),
-    // A running task's summary is Grok's "Background task <id> started", not the task's result.
+    // Running summaries announce startup; only settled summaries contain task results.
     ...(settled ? { summary: task.summary ?? '' } : {}),
     ...(task.error === undefined && !settled ? {} : { error: task.error ?? '' })
   }
 }
 
-const taskInputSchema = z.object({
-  description: z.string().optional(),
-  command: z.string().optional(),
-  task_id: z.string().trim().min(1).optional(),
-  task_ids: z.array(z.string().trim().min(1)).optional()
-})
+const taskInputSchema = lazyZodSchema(() =>
+  z.object({
+    description: z.string().optional(),
+    command: z.string().optional(),
+    task_id: z.string().trim().min(1).optional(),
+    task_ids: z.array(z.string().trim().min(1)).optional()
+  })
+)
 
 export function grokToolBackgroundTasks(
   update: ToolCallUpdate,
   tool: AgentJournalToolCallItem
 ): AcpBackgroundTaskUpdate[] {
-  const result = resultOutputSchema.safeParse(update.rawOutput)
-  if (result.success) {
-    const tasks =
-      result.data.MultiResult?.results ?? (result.data.Result ? [result.data.Result] : [])
-    return tasks.flatMap((task) => {
-      if (result.data.type === 'KillTask') {
+  const result = grokTaskResults(update.rawOutput)
+  if (result) {
+    return result.tasks.flatMap((task) => {
+      if (isGrokSubagentTask(task)) {
+        return []
+      }
+      if (result.type === 'KillTask') {
         return update.status === 'completed' && task.outcome === 'killed'
           ? [snapshot(task, 'idle')]
           : []
       }
       const state = resultState(task)
-      return state && !task.command?.startsWith('[subagent:') ? [snapshot(task, state)] : []
+      return state ? [snapshot(task, state)] : []
     })
   }
   const input = taskInputSchema.safeParse(tool.input)
   if (tool.name === 'kill_command_or_subagent' && update.status === 'completed' && input.success) {
-    // Inference: a successful kill call settles its named tasks without a completion notice.
+    // Infer settlement from successful kill calls that emit no separate completion notice.
     return [
       ...new Set([
         ...(input.data.task_ids ?? []),

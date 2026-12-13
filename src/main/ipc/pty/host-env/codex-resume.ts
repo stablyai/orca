@@ -1,15 +1,19 @@
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
-} from '../../../../shared/agent-session-resume'
-import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../../shared/setup-agent-sequencing'
-import { dropAgentResumeArgvFromCommand } from '../../../../shared/agent-resume-argv-drop'
-import type { CodexAccountSelectionTarget } from '../../../codex-accounts/runtime-selection'
-import { dropUnverifiedCodexResumeArgv } from '../../../codex/codex-unverified-resume-launch'
-import type { CodexSessionResumePreparation } from '../../../codex/codex-session-resume-home'
+} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
+import { dropAgentResumeArgvFromCommand } from '../../../../shared/agent-launch/startup/agent-resume-argv-drop'
+import { POWERSHELL_PROGRAM_CALL_OPERATOR } from '../../../../shared/agent-launch/startup/powershell-call-operator'
+import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import { dropUnverifiedCodexResumeArgv } from '../../../codex/history/resume/codex-unverified-resume-launch'
+import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE, codexHomePathsEqual } from './codex-home'
 import type { PrepareCodexSessionResume } from './types'
+
+export const CODEX_WINDOWS_RESTART_UNAVAILABLE = 'codex_windows_shared_history_restart_unavailable'
+export const CODEX_WINDOWS_RESTART_KEPT_RUNNING = `${CODEX_WINDOWS_RESTART_UNAVAILABLE}:kept`
 
 export type CodexResumeLaunch = {
   codexResumeHome: Extract<CodexSessionResumePreparation, { outcome: 'resume' }> | null
@@ -31,6 +35,7 @@ export type PrepareCodexResumeHomeArgs = {
   target: CodexAccountSelectionTarget
   launchEnv?: NodeJS.ProcessEnv
   useSelectedAccount?: boolean
+  accountRestart?: Parameters<PrepareCodexSessionResume>[0]['accountRestart']
 }
 
 export function prepareCodexResumeHome(
@@ -50,13 +55,13 @@ export function prepareCodexResumeHome(
       providerSession,
       target: args.target,
       launchEnv: args.launchEnv,
+      accountRestart: args.accountRestart,
       ...(args.useSelectedAccount ? { useSelectedAccount: true } : {})
     })
   }
 }
 
-/** Kept separate from resolveCodexResumeLaunch so non-Codex spawns never await:
- *  an extra tick reorders the pane-spawn reservation races this handler arbitrates. */
+/** Keep non-Codex preparation synchronous: an extra await changes pane-reservation race ordering. */
 export function noCodexResumeLaunch(command: string | undefined): CodexResumeLaunch {
   return {
     codexResumeHome: null,
@@ -67,8 +72,6 @@ export function noCodexResumeLaunch(command: string | undefined): CodexResumeLau
   }
 }
 
-/** The command a Codex launch actually runs: unchanged when provenance is verified,
- *  stripped of `resume <id>` when it is not. */
 export function resolveCodexResumeLaunch(
   command: string | undefined,
   preparation: PreparedCodexResumeHome
@@ -92,8 +95,7 @@ export function resolveCodexResumeLaunch(
     return {
       codexResumeHome: null,
       command: dropped.command,
-      // Why: staying silent only makes sense for metadata that positively belongs to
-      // another agent; a resume with no transcript path at all still owes the user a notice.
+      // Notify missing provenance too; only positively other-agent metadata can fail silently.
       notifyResumeUnavailable:
         dropped.droppedResumeArgv &&
         (prepared.claimedCodexProvenance || !providerSession.transcriptPath),
@@ -101,6 +103,11 @@ export function resolveCodexResumeLaunch(
       providerSession
     }
   })
+}
+
+/** The fresh line a dropped resume runs, minus PowerShell's `&`, so any shell resumes the record. */
+export function droppedCodexResumeAgentCommand(launch: CodexResumeLaunch): string | undefined {
+  return launch.command?.replace(POWERSHELL_PROGRAM_CALL_OPERATOR, '')
 }
 
 export async function reconcileSharedRuntimeResumeHome(
@@ -117,8 +124,7 @@ export async function reconcileSharedRuntimeResumeHome(
   return resumeHome.codexHomePath
 }
 
-/** Why: buildPtyHostEnv prefers ORCA_SEQUENCED_STARTUP_COMMAND over the launch command
- *  and the sequenced wrapper `eval`s it, so a dropped resume argv has to go there too. */
+/** Sequenced startup overrides the launch command and is evaluated by the wrapper; strip its resume arguments too. */
 export function stripSequencedStartupResumeArgv<T extends Record<string, string> | undefined>(
   env: T,
   launch: CodexResumeLaunch

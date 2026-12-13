@@ -1,30 +1,36 @@
 import { defineMethod } from '../../core'
-import { TerminalHandle } from './unary-schemas'
+import { TerminalHandle } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
 import {
   TerminalSetAutoRestoreFit,
   TerminalSetDisplayMode,
   TerminalUnsubscribe,
   TerminalUpdateViewport
-} from './viewport-schemas'
+} from '../../../../../shared/rpc-contract/terminal/terminal-viewport-schemas-params'
+import { canonicalMobileViewportClient } from './terminal-input-delivery'
 import { updateViewportForClient } from './terminal-viewport-update'
-import { TerminalGetAutoRestoreFitParams } from '../../../../../shared/rpc-contract/terminal-viewport-methods-params'
+import { TerminalGetAutoRestoreFitParams } from '../../../../../shared/rpc-contract/terminal/terminal-viewport-methods-params'
+import { TerminalAckOutput } from '../../../../../shared/rpc-contract/terminal/terminal-stream-params'
+import { acknowledgeTerminalStreamOutput } from './terminal-stream-tokens'
 
 export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
   defineMethod({
     name: 'terminal.setDisplayMode',
+    permission: 'workspace',
+    share: 'not-shared',
     params: TerminalSetDisplayMode,
-    handler: async (params, { runtime }) => {
-      // Why: a stale handle must fail with terminal_handle_stale, not mutate the wrong PTY's display mode/viewport (#7718).
+    handler: async (params, { runtime, pairedDeviceId }) => {
+      // Reject stale handles before changing the wrong PTY's display mode or viewport (#7718).
       const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }
-      // Why: late-bind viewport for desktop-subscribed callers; otherwise an 'auto' toggle skips phone-fit and nothing resizes.
-      if (params.viewport && params.client?.id) {
-        runtime.updateMobileSubscriberViewport(leaf.ptyId, params.client.id, params.viewport)
+      const client = canonicalMobileViewportClient(params.client, pairedDeviceId)
+      // Late-bind desktop subscriber viewport so auto mode still phone-fits.
+      if (params.viewport && client?.id) {
+        runtime.updateMobileSubscriberViewport(leaf.ptyId, client.id, params.viewport)
       }
-      if (params.client && params.client.type === 'mobile' && params.mode !== 'desktop') {
-        runtime.markMobileActor(leaf.ptyId, params.client.id)
+      if (client && client.type === 'mobile' && params.mode !== 'desktop') {
+        runtime.markMobileActor(leaf.ptyId, client.id)
       }
       runtime.setMobileDisplayMode(leaf.ptyId, params.mode)
       await runtime.applyMobileDisplayMode(leaf.ptyId)
@@ -33,9 +39,11 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
   }),
   defineMethod({
     name: 'terminal.restoreFit',
+    permission: 'workspace',
+    share: 'not-shared',
     params: TerminalHandle,
     handler: async (params, { runtime }) => {
-      // Why: a stale handle must fail with terminal_handle_stale, not reclaim the wrong PTY to desktop dims (#7718).
+      // Reject stale handles before reclaiming the wrong PTY to desktop size (#7718).
       const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
@@ -45,6 +53,8 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
   }),
   defineMethod({
     name: 'terminal.getDisplayMode',
+    permission: 'workspace',
+    share: 'not-shared',
     params: TerminalHandle,
     handler: async (params, { runtime }) => {
       const leaf = runtime.resolveLeafForHandle(params.terminal)
@@ -55,21 +65,24 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
   }),
   defineMethod({
     name: 'terminal.updateViewport',
+    permission: 'workspace',
+    share: 'not-shared',
     params: TerminalUpdateViewport,
-    handler: async (params, { runtime }) => {
-      // Why: a stale handle must fail with terminal_handle_stale, not write viewport state to the wrong PTY (#7718).
+    handler: async (params, { runtime, pairedDeviceId }) => {
+      // Reject stale handles before writing the wrong PTY's viewport (#7718).
       const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }
+      const client = canonicalMobileViewportClient(params.client, pairedDeviceId) ?? params.client
       const viewportUpdate = await updateViewportForClient(
         runtime,
         leaf.ptyId,
-        `viewport:${params.client.id}`,
-        params.client,
+        `viewport:${client.id}`,
+        client,
         params.viewport,
         'mobile',
-        // Why: one-shot RPC with no disconnect hook — refresh the existing stream-owned floor, never create a leak-prone one.
+        // One-shot RPC owns no disconnect cleanup; refresh an existing stream floor only.
         'refresh',
         params.claim === true
       )
@@ -81,10 +94,12 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
 export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
   defineMethod({
     name: 'terminal.unsubscribe',
+    permission: 'workspace',
+    share: 'not-shared',
     params: TerminalUnsubscribe,
     handler: async (params, { runtime, connectionId, subscriptionRegistrationVersion }) => {
       if (params.requestId !== undefined) {
-        // Why: an unknown request already ended or never registered; falling back to the slot could end a newer stream.
+        // Unknown requests cannot fall back to a slot that may hold a newer stream.
         runtime.releaseSubscriptionByRequest(connectionId, params.requestId)
         return { unsubscribed: true }
       }
@@ -95,10 +110,7 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
         connectionId,
         subscriptionRegistrationVersion
       )
-      // Why: older builds send a bare-handle subscriptionId, so also try the reconstructed `${terminal}:${clientId}` composite key.
-      // Why AND over the calls that ran: a clientless stream registers under the bare id
-      // and a client-scoped one under the composite, so either call can be the real
-      // teardown. Reporting false needs one genuine refusal, not merely a missing id.
+      // Older builds use bare-handle ids; try reconstructed client keys too. AND actual teardown results: missing ids are not refusals.
       if (params.client && !params.subscriptionId.includes(':')) {
         unsubscribed =
           runtime.cleanupSubscriptionIfOwnedByConnection(
@@ -112,6 +124,8 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
   }),
   defineMethod({
     name: 'terminal.getAutoRestoreFit',
+    permission: 'workspace',
+    share: 'not-shared',
     params: TerminalGetAutoRestoreFitParams,
     handler: async (_params, { runtime }) => ({
       ms: runtime.getMobileAutoRestoreFitMs()
@@ -119,9 +133,21 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
   }),
   defineMethod({
     name: 'terminal.setAutoRestoreFit',
+    permission: 'workspace',
+    share: 'not-shared',
     params: TerminalSetAutoRestoreFit,
     handler: async (params, { runtime }) => ({
       ms: runtime.setMobileAutoRestoreFitMs(params.ms)
+    })
+  }),
+  defineMethod({
+    name: 'terminal.ackOutput',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: TerminalAckOutput,
+    // Late acks for an ended stream are normal; report them instead of failing the request.
+    handler: async (params, { pairedDeviceId }) => ({
+      credited: acknowledgeTerminalStreamOutput(params.streamToken, pairedDeviceId, params.units)
     })
   })
 ]

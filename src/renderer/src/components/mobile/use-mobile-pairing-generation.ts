@@ -4,17 +4,12 @@ import { translate } from '@/i18n/i18n'
 import {
   canMintMobilePairingOffer,
   type MobilePairingConnectionMode
-} from '../../../../shared/mobile-pairing-connection-mode'
-import type { MobileRelayMintFailure } from '../../../../shared/mobile-relay-mint-failure'
+} from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 
 type MutableRef<T> = { current: T }
 
-/**
- * Mints (or rotates) a pairing QR. Every caller must go through this path so
- * signed-out Anywhere is refused rather than silently degraded to a local-only
- * code under the Relay label. Anywhere mint failures surface relayFailure and
- * clear any QR.
- */
+/** Mint through one guarded path: signed-out Relay cannot degrade to a mislabeled local-only QR; Relay failures clear the code. */
 export function useMobilePairingGeneration(params: {
   connectionMode: MobilePairingConnectionMode
   signedIn: boolean
@@ -25,6 +20,7 @@ export function useMobilePairingGeneration(params: {
   setPairQrDataUrl: (value: string | null) => void
   setPairQrSize: (value: number | null) => void
   setPairingUrl: (value: string | null) => void
+  setPairExpiresAt: (value: number | null) => void
   setPairingQrError: (value: boolean) => void
   setPairLoading: (value: boolean) => void
   setRelayMintFailure: (value: MobileRelayMintFailure | null) => void
@@ -47,6 +43,7 @@ export function useMobilePairingGeneration(params: {
     setPairQrDataUrl,
     setPairQrSize,
     setPairingUrl,
+    setPairExpiresAt,
     setPairingQrError,
     setPairLoading,
     setRelayMintFailure,
@@ -83,6 +80,7 @@ export function useMobilePairingGeneration(params: {
             setPairQrDataUrl(result.qrDataUrl)
             setPairQrSize(result.qrSize)
             setPairingUrl(result.pairingUrl)
+            setPairExpiresAt(result.expiresAt ?? null)
             setPairingQrError(result.qrDataUrl === null)
             setRelayMintFailure(null)
           }
@@ -92,19 +90,18 @@ export function useMobilePairingGeneration(params: {
             setPairQrDataUrl(null)
             setPairQrSize(null)
             setPairingUrl(null)
+            setPairExpiresAt(null)
             setPairingQrError(false)
             if (result.reason === 'relay_mint_failed' && result.relayFailure) {
               setRelayMintFailure(result.relayFailure)
               refreshAuthStatus()
             } else {
               setRelayMintFailure(null)
-              // Why: IPC now forwards reason/guidance for all unavailability paths;
-              // prefer that copy over a hard-coded WebSocket-only message.
               toast.error(
                 result.guidance ??
                   translate(
-                    'auto.components.mobile.MobilePage.b353e18de1',
-                    'WebSocket transport is not running'
+                    'auto.components.mobile.MobilePage.4c8bd11c1a',
+                    'Failed to generate pairing code'
                   )
               )
             }
@@ -116,6 +113,7 @@ export function useMobilePairingGeneration(params: {
           setPairQrDataUrl(null)
           setPairQrSize(null)
           setPairingUrl(null)
+          setPairExpiresAt(null)
           setPairingQrError(false)
           setRelayMintFailure(null)
           toast.error(
@@ -142,6 +140,7 @@ export function useMobilePairingGeneration(params: {
       setPairQrDataUrl,
       setPairQrSize,
       setPairingUrl,
+      setPairExpiresAt,
       setPairingQrError,
       setRelayMintFailure,
       signedIn

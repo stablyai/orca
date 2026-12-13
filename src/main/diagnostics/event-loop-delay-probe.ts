@@ -1,0 +1,228 @@
+import { appendFile } from 'node:fs/promises'
+import { loadavg } from 'node:os'
+import { join } from 'node:path'
+import { monitorEventLoopDelay } from 'node:perf_hooks'
+import { hasActiveTraceSink, startSpan } from '../observability/tracer'
+import {
+  getSystemPowerTimestamps,
+  subscribeSystemPowerLifecycle,
+  systemSuspendCount
+} from '../power/system-power-lifecycle'
+import {
+  createEventLoopStallSummary,
+  type EventLoopIdleTicks,
+  type EventLoopPowerSource,
+  type EventLoopStallSummaryOptions,
+  type EventLoopStallWindow
+} from './event-loop-stall-summary'
+import {
+  describeSyncCall,
+  longestSyncCall,
+  recordSyncCallsOnThisThread,
+  resetSyncCalls
+} from './main-sync-calls'
+
+export {
+  createEventLoopStallSummary,
+  type EventLoopIdleTicks,
+  type EventLoopPowerSource,
+  type EventLoopStallSummaryOptions,
+  type EventLoopStallWindow
+}
+
+export const EVENT_LOOP_DELAY_PROBE_ENV = 'ORCA_EVENT_LOOP_DELAY_PROBE'
+/** Appended in the process's userData directory, one line per window. */
+export const EVENT_LOOP_DELAY_REPORT_FILE = 'event-loop-delay.ndjson'
+
+const RESOLUTION_MS = 10
+const TICK_MS = 500
+/** A main quiet this long ticks 4x less often; any idle-time stall of 2 s or more still overlaps a tick. */
+const MAIN_IDLE_TICKS: EventLoopIdleTicks = { afterMs: 30_000, tickMs: 2_000 }
+const REPORT_EVERY_TICKS = 2
+/** Main's summary: one window a minute, and quieter windows write nothing. */
+const MAIN_STALL_SUMMARY: EventLoopStallSummaryOptions = {
+  tickMs: TICK_MS,
+  windowMs: 60_000,
+  reportableMaxGapMs: 100,
+  // Missed sleep events (Windows clocks run on through sleep) must not read as hour-long stalls.
+  maxCountedGapMs: 60_000,
+  canReport: hasActiveTraceSink
+}
+/** Long enough to fit a SQL statement's leading clause, short enough to keep the span small. */
+const SYNC_CALL_LABEL_CHARS = 160
+
+export type EventLoopDelayWindow = {
+  process: 'main' | 'orcad'
+  pid: number
+  /** Epoch ms at the end of the window, so a test can match it to its own phases. */
+  t: number
+  windowMs: number
+  /** Delay beyond the sampling interval, in ms. */
+  p50: number
+  p99: number
+  max: number
+  samples: number
+}
+
+export type EventLoopPowerContext = {
+  systemIdleState?: string
+  onBatteryPower?: boolean
+}
+
+export function isEventLoopDelayProbeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.ORCA_E2E_USER_DATA_DIR) || env[EVENT_LOOP_DELAY_PROBE_ENV] === '1'
+}
+
+function mainThreadCpuMs(): number {
+  const { user, system } = process.threadCpuUsage()
+  return (user + system) / 1_000
+}
+
+export function traceStallWindow(
+  processKind: EventLoopDelayWindow['process'],
+  readPowerContext?: () => EventLoopPowerContext | null
+): (window: EventLoopStallWindow) => void {
+  return (window: EventLoopStallWindow): void => {
+    const powerContext = readPowerContext?.() ?? null
+    startSpan('eventLoop.stalls', {
+      attributes: {
+        'eventLoop.process': processKind,
+        'eventLoop.windowMs': window.windowMs,
+        'eventLoop.maxGapMs': window.maxGapMs,
+        'eventLoop.maxGapCpuMs': window.maxGapCpuMs,
+        'eventLoop.stallsSeen': window.stallsSeen,
+        'eventLoop.stalledMsSeen': window.stalledMsSeen,
+        'eventLoop.cpuMs': window.cpuMs,
+        'eventLoop.uncountedMaxGapMs': window.uncountedMaxGapMs,
+        'eventLoop.idleTickMaxCpuMs': window.idleTickMaxCpuMs,
+        ...(window.maxGapWallDriftMs === undefined
+          ? {}
+          : { 'eventLoop.maxGapWallDriftMs': window.maxGapWallDriftMs }),
+        ...(window.maxGapSleepOverlap === undefined
+          ? {}
+          : { 'eventLoop.maxGapSleepOverlap': window.maxGapSleepOverlap }),
+        ...(window.suspendsSinceLastTick === undefined
+          ? {}
+          : { 'eventLoop.suspendsSinceLastTick': window.suspendsSinceLastTick }),
+        ...(window.longGapStartedAtMs === undefined
+          ? {}
+          : {
+              'eventLoop.longGapStartedAt': Math.round(
+                performance.timeOrigin + window.longGapStartedAtMs
+              )
+            }),
+        ...(window.longGapSyncCall
+          ? {
+              'eventLoop.longGapSyncCall': describeSyncCall(
+                window.longGapSyncCall.source,
+                window.longGapSyncCall.label,
+                SYNC_CALL_LABEL_CHARS
+              ),
+              'eventLoop.longGapSyncCallMs': Math.round(window.longGapSyncCall.durationMs),
+              ...(window.longGapSyncCall.cpuMs === undefined
+                ? {}
+                : { 'eventLoop.longGapSyncCallCpuMs': Math.round(window.longGapSyncCall.cpuMs) })
+            }
+          : {}),
+        ...(powerContext?.systemIdleState === undefined
+          ? {}
+          : { 'host.systemIdleState': powerContext.systemIdleState }),
+        ...(powerContext?.onBatteryPower === undefined
+          ? {}
+          : { 'host.onBatteryPower': powerContext.onBatteryPower }),
+        // A busy machine starves main without main doing anything; Windows reports no load average.
+        ...(process.platform === 'win32' ? {} : { 'host.loadAvg1m': loadavg()[0] })
+      }
+    }).end()
+  }
+}
+
+function createDelayReport(
+  processKind: EventLoopDelayWindow['process'],
+  userDataPath: string,
+  startedAt: number
+): (now: number) => void {
+  const file = join(userDataPath, EVENT_LOOP_DELAY_REPORT_FILE)
+  const histogram = monitorEventLoopDelay({ resolution: RESOLUTION_MS })
+  histogram.enable()
+  // The histogram records the whole interval between samples; subtract it to get the delay.
+  const delayMs = (ns: number): number =>
+    Math.round(Math.max(0, ns / 1e6 - RESOLUTION_MS) * 100) / 100
+  let lastReport = startedAt
+  let ticks = 0
+  return (now) => {
+    ticks += 1
+    if (ticks % REPORT_EVERY_TICKS !== 0) {
+      return
+    }
+    const windowMs = Math.round(now - lastReport)
+    lastReport = now
+    const report: EventLoopDelayWindow = {
+      process: processKind,
+      pid: process.pid,
+      t: Date.now(),
+      windowMs,
+      p50: delayMs(histogram.percentile(50)),
+      p99: delayMs(histogram.percentile(99)),
+      max: delayMs(histogram.max),
+      samples: histogram.count
+    }
+    histogram.reset()
+    appendFile(file, `${JSON.stringify(report)}\n`).catch((error: unknown) => {
+      console.warn('[event-loop-delay] could not append the report', error)
+    })
+  }
+}
+
+/**
+ * Main always traces a once-a-minute stall summary so a support capture shows main stalls;
+ * the per-second histogram file stays opt-in for perf runs and keeps a fixed tick.
+ */
+export function startEventLoopDelayProbe(
+  processKind: EventLoopDelayWindow['process'],
+  userDataPath: string,
+  env: NodeJS.ProcessEnv = process.env,
+  readPowerContext?: () => EventLoopPowerContext | null
+): void {
+  const startedAt = performance.now()
+  const startedWallAt = Date.now()
+  const delayReport = isEventLoopDelayProbeEnabled(env)
+    ? createDelayReport(processKind, userDataPath, startedAt)
+    : null
+  const stallSummary =
+    processKind === 'main'
+      ? createEventLoopStallSummary(
+          startedAt,
+          {
+            ...MAIN_STALL_SUMMARY,
+            ...(delayReport ? {} : { idle: MAIN_IDLE_TICKS }),
+            syncCalls: { longest: longestSyncCall, reset: resetSyncCalls },
+            power: {
+              suspendCount: systemSuspendCount,
+              timestamps: getSystemPowerTimestamps
+            }
+          },
+          traceStallWindow(processKind, readPowerContext),
+          startedWallAt
+        )
+      : null
+  if (!delayReport && !stallSummary) {
+    return
+  }
+  if (stallSummary) {
+    recordSyncCallsOnThisThread(true)
+    subscribeSystemPowerLifecycle({
+      onSuspend: stallSummary.pause,
+      onResume: () => stallSummary.resume(performance.now(), mainThreadCpuMs(), Date.now())
+    })
+  }
+  const schedule = (delayMs: number): void => {
+    setTimeout(() => {
+      const now = performance.now()
+      const nextDelayMs = stallSummary?.tick(now, mainThreadCpuMs(), Date.now()) ?? TICK_MS
+      delayReport?.(now)
+      schedule(nextDelayMs)
+    }, delayMs).unref?.()
+  }
+  schedule(TICK_MS)
+}

@@ -1,6 +1,6 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
-/** One session store row feeding a binder round. */
 export type BinderSessionRow = {
   id: string
   directory: string
@@ -8,27 +8,28 @@ export type BinderSessionRow = {
   parentId: string | null
 }
 
-/** Position in the session store; composite so same-millisecond rows are never skipped. */
+/** Include ID so a page boundary cannot skip rows sharing a millisecond. */
 export type OpenCodeSessionCursor = {
   ms: number
   id: string
 }
 
-/** No sessions: what the binder read has always answered when the store can't be read. */
 export function openCodeBinderSessionsFailure(): BinderSessionRow[] {
   return []
 }
 
-const rowsSchema = z.array(
-  z.object({
-    id: z.string(),
-    directory: z.string(),
-    createdAtMs: z.number(),
-    parentId: z.string().nullable()
-  })
+const rowsSchema = lazyZodSchema(() =>
+  z.array(
+    z.object({
+      id: z.string(),
+      directory: z.string(),
+      createdAtMs: z.number(),
+      parentId: z.string().nullable()
+    })
+  )
 )
 
-/** A worker reply arrives as a structured clone; null when it is not a list of session rows. */
+// Validate structured-clone replies at the worker boundary.
 export function parseOpenCodeBinderSessions(value: unknown): BinderSessionRow[] | null {
   const parsed = rowsSchema.safeParse(value)
   return parsed.success ? parsed.data : null

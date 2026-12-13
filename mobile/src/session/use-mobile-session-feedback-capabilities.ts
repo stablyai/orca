@@ -1,8 +1,15 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { Animated } from 'react-native'
-import { reconcileMobileSessionCreateWarningState } from './mobile-session-create-warning-state'
-import type { MobileSessionTerminalRuntimeModel } from './use-mobile-session-terminal-runtime'
-import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
+import { AccessibilityInfo } from 'react-native'
+import { MOTION_ROLES } from '../components/motion/motion-roles'
+import { toastContent, type ToastContent } from '../components/feedback/toast-content'
+import { translate } from '../i18n/mobile-i18n'
+import { reconcileMobileSessionCreateWarningState } from './tabs/mobile-session-create-warning-state'
+import type { MobileSessionTerminalRuntimeModel } from '../terminal/session/use-mobile-session-terminal-runtime'
+import { NO_MOBILE_BROWSER_HOST_SUPPORT } from '../browser/mobile-browser-host-support'
+import type { StructuredAgentSessionHostSupport } from './native-chat/agent-session/mobile-structured-agent-session-host-support'
+
+// As long as an action toast stays elsewhere on the phone.
+const TOAST_WITH_ACTION_MS = 5_000
 
 export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTerminalRuntimeModel) {
   const {
@@ -17,32 +24,33 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
     markdownDocsRef,
     createWarningState,
     setCreateWarningState,
-    setToastMessage,
-    toastOpacityRef,
+    setToast,
     toastHideTimerRef,
-    toastSeqRef,
     clientRef,
     connStateRef,
     activeSessionTabTypeRef,
     delayedActionTimersRef,
-    activeSessionTab
+    activeSessionTab,
+    onLiveInputSendFailureRef
   } = scope
   const [browserScreencastSupported, setBrowserScreencastSupported] = useState<boolean | null>(null)
-  // Why: hosts without aiVault.v1 reject listSessions, so hide the header entry instead of a dead-end "update this host" panel.
+  const [browserHostSupport, setBrowserHostSupport] = useState(NO_MOBILE_BROWSER_HOST_SUPPORT)
+  // Hide history entry when the host cannot serve it rather than opening a dead end.
   const [agentSessionHistorySupported, setAgentSessionHistorySupported] = useState<boolean | null>(
     null
   )
   const [quickCommandsSupported, setQuickCommandsSupported] = useState<boolean | null>(null)
-  // Structured-session features are negotiated with the same host capability probe as
-  // the other session surfaces; consumers never maintain a second status cache.
+  const [quickCommandAgentPromptMaxLength, setQuickCommandAgentPromptMaxLength] = useState<
+    number | null
+  >(null)
+  // Reuse the shared capability probe so session features cannot diverge across status caches.
   const [agentSessionHostSupport, setAgentSessionHostSupport] =
     useState<StructuredAgentSessionHostSupport | null>(null)
-  // Why: stable callbacks (handleFileTap) read the live value via this ref, since
-  // the capability probe resolves after the callbacks are created.
+  // Stable handlers read live capabilities after the asynchronous probe resolves.
   const browserScreencastSupportedRef = useRef(browserScreencastSupported)
   // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   browserScreencastSupportedRef.current = browserScreencastSupported
-  // Why: terminal gesture/input callbacks are stable/imperative, so keep their refs current before commit, not in a later effect.
+  // Imperative input callbacks need current refs before commit, not a later passive effect.
   clientRef.current = client
   connStateRef.current = connState
   activeSessionTabTypeRef.current = activeSessionTab?.type ?? null
@@ -53,7 +61,7 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
     createWarningState,
     initialCreateWarning
   )
-  // Why: Expo can reuse this screen for a new route; reconcile before paint so a dismissed old warning doesn't flash.
+  // Reconcile reused-route warning state before paint so dismissed old feedback cannot flash.
   if (reconciledCreateWarningState !== createWarningState) {
     // react-doctor-disable-next-line react-doctor/no-prop-callback-in-render
     setCreateWarningState(reconciledCreateWarningState)
@@ -91,46 +99,58 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
     toastHideTimerRef.current = null
   }, [])
 
+  // Words alone, or the shared toast shape with its action (e.g. the update line's Update), held longer to reach it.
   const showToast = useCallback(
-    (message: string, durationMs = 1200) => {
+    (toast: string | ToastContent, durationMs = 1200) => {
+      const content = toastContent(toast)
+      const shownMs = content.action ? Math.max(durationMs, TOAST_WITH_ACTION_MS) : durationMs
       if (!mountedRef.current) {
         return
       }
-      const seq = toastSeqRef.current + 1
-      toastSeqRef.current = seq
       clearToastHideTimer()
-      setToastMessage(message)
-      Animated.timing(toastOpacityRef.current, {
-        toValue: 1,
-        duration: 150,
-        useNativeDriver: true
-      }).start(({ finished }) => {
-        if (!finished || toastSeqRef.current !== seq) {
-          return
-        }
-        toastHideTimerRef.current = setTimeout(() => {
-          toastHideTimerRef.current = null
-          Animated.timing(toastOpacityRef.current, {
-            toValue: 0,
-            duration: 200,
-            useNativeDriver: true
-          }).start((result) => {
-            if (result.finished && toastSeqRef.current === seq) {
-              setToastMessage(null)
-            }
-          })
-        }, durationMs)
-      })
+      setToast(content)
+      if (content.action) {
+        // Its action is something to do, so a screen reader hears it, as useTransientToast does.
+        AccessibilityInfo.announceForAccessibility(`${content.message}. ${content.action.label}`)
+      }
+      // TransientToast plays the rise and the fade; the toast holds for shownMs once in.
+      toastHideTimerRef.current = setTimeout(() => {
+        toastHideTimerRef.current = null
+        setToast(null)
+      }, MOTION_ROLES.toastIn.ms + shownMs)
     },
     [clearToastHideTimer]
   )
+  useEffect(() => {
+    onLiveInputSendFailureRef.current = (failure) => {
+      showToast(
+        failure === 'input-too-large'
+          ? translate(
+              'session.useSessionTerminalSendActions.inputTooLarge',
+              'Input too large (max 256 KiB)'
+            )
+          : translate(
+              'session.useSessionTerminalSendActions.liveInputInterrupted',
+              'Live input interrupted. Field cleared; check the terminal before continuing.'
+            ),
+        3000
+      )
+    }
+    return () => {
+      onLiveInputSendFailureRef.current = () => {}
+    }
+  }, [onLiveInputSendFailureRef, showToast])
   return {
     browserScreencastSupported,
     setBrowserScreencastSupported,
+    browserHostSupport,
+    setBrowserHostSupport,
     agentSessionHistorySupported,
     setAgentSessionHistorySupported,
     quickCommandsSupported,
     setQuickCommandsSupported,
+    quickCommandAgentPromptMaxLength,
+    setQuickCommandAgentPromptMaxLength,
     agentSessionHostSupport,
     setAgentSessionHostSupport,
     browserScreencastSupportedRef,

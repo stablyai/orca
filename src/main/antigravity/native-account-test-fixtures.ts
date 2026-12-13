@@ -4,7 +4,10 @@ import {
   type AntigravityCredentialBackend
 } from './native-account-service'
 import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
-import { parseAntigravityNativeCredential } from './native-credential-codec'
+import {
+  parseAntigravityNativeCredential,
+  type AntigravityCredentialIdentity
+} from './native-credential-codec'
 
 export function credential(subject: string, generation = 1, email = `${subject}@example.invalid`) {
   const claims = {
@@ -20,18 +23,48 @@ export function credential(subject: string, generation = 1, email = `${subject}@
     token: {
       access_token: `synthetic-${generation}`,
       refresh_token: `refresh-${generation}`,
-      expiry: generation
+      expiry: `2030-01-01T00:00:${String(generation).padStart(2, '0')}Z`
     },
     future_field: { generation, preserved: true }
   })
 }
 
-export function harness(initial: string | null = credential('a')) {
+// agy's refresh keeps the grant's refresh_token but stores no id_token (agy 1.4.7).
+export function refreshedWithoutIdToken(generation: number, refreshToken = 'refresh-1') {
+  return JSON.stringify({
+    auth_method: 'consumer',
+    id_token_email: 'a@example.invalid',
+    token: {
+      access_token: `synthetic-${generation}`,
+      refresh_token: refreshToken,
+      expiry: `2030-01-01T00:00:${String(generation).padStart(2, '0')}Z`
+    }
+  })
+}
+
+/** `keychain`: agy's login sits where reading it may raise a dialog, as in the macOS keychain;
+ *  its fingerprint changes with every write. `cdat`: every write updates that item in place,
+ *  keeping its creation time, as `security add-generic-password -U` does. */
+export function harness(
+  initial: string | null = credential('a'),
+  {
+    keychain = false,
+    cdat,
+    accountSwitchingEnabled = () => false
+  }: {
+    keychain?: boolean
+    cdat?: string
+    accountSwitchingEnabled?: () => boolean
+  } = {}
+) {
   let native = initial
+  let createdAt = cdat
+  let revision = 0
+  let signInHeld = false
   let vault: AntigravityAccountVault = { accounts: [], selectedAccountId: null }
   const store: AntigravityAccountStore = {
-    read: vi.fn(() => structuredClone(vault)),
-    write: vi.fn((next) => {
+    read: vi.fn(async () => structuredClone(vault)),
+    write: vi.fn(async (next) => {
       vault = structuredClone(next)
     })
   }
@@ -42,14 +75,49 @@ export function harness(initial: string | null = credential('a')) {
         throw new Error('native conflict')
       }
       native = contents
-    })
+      revision++
+    }),
+    ...(keychain
+      ? {
+          readWithoutPrompt: vi.fn(async () =>
+            native
+              ? {
+                  fingerprint: `revision-${revision}`,
+                  ...(createdAt ? { createdAt } : {}),
+                  stableFrom: 0,
+                  settled: true
+                }
+              : { credential: null }
+          )
+        }
+      : {})
   }
+  const lookupIdentity = vi.fn<(accessToken: string) => Promise<AntigravityCredentialIdentity>>(
+    async () => {
+      throw new Error('Google did not confirm')
+    }
+  )
   return {
     store,
     backend,
-    service: new AntigravityAccountService(store, backend),
-    setNative: (contents: string | null) => {
+    lookupIdentity,
+    service: new AntigravityAccountService(
+      store,
+      backend,
+      Date.now,
+      lookupIdentity,
+      { signInHoldsLogin: () => signInHeld },
+      accountSwitchingEnabled
+    ),
+    setSignInHeld: (held: boolean) => {
+      signInHeld = held
+    },
+    setNative: (contents: string | null, nextCdat?: string) => {
       native = contents
+      if (nextCdat !== undefined) {
+        createdAt = nextCdat
+      }
+      revision++
     },
     getNative: () => native,
     getVault: () => structuredClone(vault)

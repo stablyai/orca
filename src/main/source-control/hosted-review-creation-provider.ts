@@ -1,18 +1,10 @@
-import type { ExecutionHostId } from '../../shared/execution-host'
-import type { HostedReviewProvider } from '../../shared/hosted-review'
-import type { HostedReviewCreationProvider } from '../../shared/hosted-review-creation-providers'
-import { isAzureDevOpsReviewCreationAuthenticated } from '../azure-devops/pull-request-creation'
-import { isBitbucketReviewCreationAuthenticated } from '../bitbucket/pull-request-creation'
-import { isGiteaReviewCreationAuthenticated } from '../gitea/pull-request-creation'
-import { getEnterpriseGitHubRepoSlug } from '../github/github-enterprise-repository'
-import { acquire, ghExecFileAsync, release } from '../github/gh-utils'
-import { getProjectSlug } from '../gitlab/client'
-import {
-  acquire as acquireGlab,
-  glabExecFileAsync,
-  glabRepoExecOptions,
-  release as releaseGlab
-} from '../gitlab/gl-utils'
+import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { HostedReviewProvider } from '../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewCreationProvider } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
+import { getEnterpriseGitHubRepoSlug } from '../github/repositories/github-enterprise-repository'
+import { acquire, release } from '../github/execution/github-operation-slots'
+import { ghExecFileAsync } from '../git/command-runner/hosted-cli/gh-exec-file'
+import { glabExecFileAsync } from '../git/command-runner/hosted-cli/glab-exec-file'
 import { hostedReviewSshConnectionId } from './hosted-review-execution-host'
 import {
   getHostedReviewLocalGitOptions,
@@ -24,14 +16,13 @@ async function isGitHubAuthenticated(
   connectionId: string | null,
   options: HostedReviewExecutionOptions = {}
 ): Promise<boolean> {
-  // Why: a non-null enterprise slug already means gh is authenticated there, so skip a redundant probe (#8312).
+  // Enterprise resolution already proved host authentication; avoid a redundant probe (#8312).
   if (await getEnterpriseGitHubRepoSlug(repoPath, connectionId, options)) {
     return true
   }
   await acquire()
   try {
-    // Why: `host` scopes any rate-limit breaker trip to github.com — the host
-    // this probe actually targets — instead of a GH_HOST-derived scope.
+    // Scope rate-limit breaker to the probed github.com host, independent of GH_HOST.
     await ghExecFileAsync(
       ['auth', 'status', '--hostname', 'github.com'],
       connectionId
@@ -51,6 +42,15 @@ async function isGitLabAuthenticated(
   connectionId: string | null,
   options: HostedReviewExecutionOptions = {}
 ): Promise<boolean> {
+  const [
+    { getProjectSlug },
+    { acquire: acquireGlab, release: releaseGlab },
+    { glabRepoExecOptions }
+  ] = await Promise.all([
+    import('../gitlab/merge-requests/merge-request-lookup'),
+    import('../gitlab/requests/glab-request-admission'),
+    import('../gitlab/projects/gitlab-project-ref-resolution')
+  ])
   const projectRef = await getProjectSlug(repoPath, connectionId, options)
   if (!projectRef) {
     return false
@@ -96,7 +96,7 @@ export function reviewCopy(provider: HostedReviewProvider): {
       shortLabel: 'PR',
       reviewLabel: 'pull request',
       providerName: 'Gitea',
-      authInstruction: 'Set ORCA_GITEA_TOKEN'
+      authInstruction: 'Set ORCA_GITEA_TOKEN and Gitea server URL in Settings > Integrations'
     }
   }
   if (provider === 'bitbucket') {
@@ -122,18 +122,20 @@ export async function isProviderAuthenticated(
   options: HostedReviewExecutionOptions = {}
 ): Promise<boolean> {
   if (provider === 'azure-devops') {
-    return isAzureDevOpsReviewCreationAuthenticated()
+    return (
+      await import('../azure-devops/pull-request-creation')
+    ).isAzureDevOpsReviewCreationAuthenticated()
   }
   if (provider === 'gitea') {
-    return isGiteaReviewCreationAuthenticated()
+    return (await import('../gitea/pull-request-creation')).isGiteaReviewCreationAuthenticated()
   }
   if (provider === 'bitbucket') {
-    // Why: falling through to the GitHub check made Create PR unusable for
-    // anyone with Bitbucket connected but no `gh auth login`.
-    return isBitbucketReviewCreationAuthenticated()
+    // Bitbucket authentication must not fall through to GitHub login requirements.
+    return (
+      await import('../bitbucket/pull-request-creation')
+    ).isBitbucketReviewCreationAuthenticated()
   }
-  // Only the CLI-backed probes read a host: `gh` and `glab` run here, and the SSH target only
-  // routes the git reads under them. The token-backed forges never touch the repository at all.
+  // Only CLI-backed providers need host-routed Git reads; their CLIs run here. Token-backed providers do not touch the repo.
   const connectionId = hostedReviewSshConnectionId(executionHostId)
   if (provider === 'gitlab') {
     return isGitLabAuthenticated(repoPath, connectionId, options)

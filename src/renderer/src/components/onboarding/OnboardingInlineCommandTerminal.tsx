@@ -1,21 +1,21 @@
+// COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Loader2 } from 'lucide-react'
 import TerminalPane from '@/components/terminal-pane/TerminalPane'
 import { PASTE_TERMINAL_TEXT_EVENT, type PasteTerminalTextDetail } from '@/constants/terminal'
-import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import {
   ORCA_TERMINAL_COMMAND_FINISHED_EVENT,
   type TerminalCommandFinishedEventDetail
-} from '@/hooks/terminal-command-finished-event'
-import { useAppStore } from '@/store'
-import { translate } from '@/i18n/i18n'
-import { brandEphemeralSetupTerminalWorktreeId } from '../../../../shared/ephemeral-setup-terminal-worktree-id'
+} from '@/lib/terminal/output/terminal-command-finished-event'
+import { useTranslate } from '@/i18n/use-translate'
+import { brandEphemeralSetupTerminalWorktreeId } from '../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
+import { appStoreActions } from '@/store/actions'
 
 const ONBOARDING_INLINE_TERMINAL_WORKTREE_ID = 'onboarding-inline-terminal'
 const AUTO_INSERT_DELAY_MS = 250
 const READY_RETRY_MS = 100
-// Why: PTY startup can fail before [data-pty-id] appears; cap polling so the
-// setup panel does not leave a hidden retry timer alive forever.
+// PTY startup may fail before exposing an ID; bound readiness polling to avoid hidden perpetual timers.
 export const READY_MAX_ATTEMPTS = 50
 const PTY_TEXT_FALLBACK_MS = 750
 
@@ -39,10 +39,7 @@ type OnboardingInlineCommandTerminalProps = {
   onCommandFinished?: (bestEffortExitCode: number | null) => void
 }
 
-/**
- * Inline pane that runs a one-off setup command (skill install, feature tip) in an
- * ephemeral floating-scoped terminal, auto-inserting the command once the PTY is ready.
- */
+/** Run one setup command in an ephemeral floating-scoped terminal, inserting once its PTY is ready. */
 export function OnboardingInlineCommandTerminal({
   command,
   prepareCommandForShell,
@@ -61,16 +58,16 @@ export function OnboardingInlineCommandTerminal({
   onTerminalExit,
   onCommandFinished
 }: OnboardingInlineCommandTerminalProps): React.JSX.Element {
-  // Why: brand the id so a remote runtime scopes this ephemeral terminal to the
-  // floating terminal instead of rejecting the synthetic id.
+  const t = useTranslate()
+  // Brand synthetic IDs so remote runtimes recognize the floating terminal scope.
   const worktreeId = useMemo(
     () => brandEphemeralSetupTerminalWorktreeId(worktreeIdProp),
     [worktreeIdProp]
   )
-  const createTab = useAppStore((s) => s.createTab)
-  const closeTab = useAppStore((s) => s.closeTab)
-  const setActiveTabForWorktree = useAppStore((s) => s.setActiveTabForWorktree)
-  const setTabCustomTitle = useAppStore((s) => s.setTabCustomTitle)
+  const createTab = appStoreActions.createTab
+  const closeTab = appStoreActions.closeTab
+  const setActiveTabForWorktree = appStoreActions.setActiveTabForWorktree
+  const setTabCustomTitle = appStoreActions.setTabCustomTitle
   const prefersReducedMotion = useMemo(
     () =>
       typeof window !== 'undefined' &&
@@ -84,9 +81,7 @@ export function OnboardingInlineCommandTerminal({
     shellOverride: string | undefined
   } | null>(null)
   const tabId = createdTab?.id ?? null
-  // Why: starts at `prefersReducedMotion` so users opted out of motion never
-  // see the slide-in frame; otherwise we flip to true after first paint so the
-  // CSS transition has a starting state to interpolate from.
+  // Reduced-motion users start entered; others need a collapsed first paint for interpolation.
   const [entered, setEntered] = useState(prefersReducedMotion)
   const terminalSectionRef = useRef<HTMLElement>(null)
   const autoInsertedRef = useRef<{ tabId: string; command: string } | null>(null)
@@ -95,7 +90,6 @@ export function OnboardingInlineCommandTerminal({
     onOpened?.()
   }, [onOpened])
 
-  // Why: the branded id isolates command outcomes to this inline terminal.
   useEffect(() => {
     if (!onCommandFinished) {
       return
@@ -135,8 +129,7 @@ export function OnboardingInlineCommandTerminal({
     setTabCustomTitle(tab.id, title, { recordInteraction: false })
     setCreatedTab({ id: tab.id, shellOverride: tab.shellOverride })
     return () => {
-      // Why: inline setup panels can disappear after detection succeeds; close
-      // the backing tab so installer shells do not keep running invisibly.
+      // Close the backing tab when setup disappears so installer shells cannot keep running invisibly.
       closeTab(tab.id, { recordInteraction: false, reason: 'cleanup' })
     }
   }, [
@@ -160,9 +153,7 @@ export function OnboardingInlineCommandTerminal({
       })
       return () => window.cancelAnimationFrame(scrollFrame)
     }
-    // Why: double rAF guarantees the browser commits the initial collapsed
-    // styles before we flip to `entered`, so the height/opacity transition
-    // actually plays instead of snapping straight to the final state.
+    // Double rAF commits collapsed styles before entering so height/opacity transitions can interpolate.
     let enteredFrame: number | null = null
     const enterFrame = window.requestAnimationFrame(() => {
       enteredFrame = window.requestAnimationFrame(() => setEntered(true))
@@ -191,11 +182,7 @@ export function OnboardingInlineCommandTerminal({
     }
   }, [autoScrollIntoView])
 
-  // Why: tracking scroll *during* the height transition is unavoidably
-  // jumpy — ResizeObserver / rAF ticks land in pixel-sized chunks, and each
-  // chunk reads as a step. Instead, let the section grow in place, then once
-  // the height has nearly settled fire a single native smooth scroll. The
-  // browser eases that scroll itself, which is the smoothest path available.
+  // Wait for height to settle before one smooth scroll; per-frame geometry tracking would visibly step.
   useEffect(() => {
     if (!autoScrollIntoView || !entered || prefersReducedMotion) {
       return
@@ -263,17 +250,18 @@ export function OnboardingInlineCommandTerminal({
       if (canceled) {
         return
       }
-      const terminalElement = findTerminalTabElement(tabId)
-      const hasPty = Boolean(terminalElement?.querySelector('[data-pty-id]'))
-      if (terminalReadyForCommand(terminalElement)) {
-        scheduleInsert()
-        return
-      }
-      if (hasPty) {
-        ptyFirstSeenAt ??= Date.now()
-        // Why: GPU/canvas terminal renderers may not expose visible prompt text
-        // in .xterm-rows. Once the PTY has settled briefly, paste the draft
-        // instead of waiting on a DOM signal that may never arrive.
+      const terminal =
+        terminalSectionRef.current?.querySelector<HTMLElement>('[data-terminal-tab-id]')
+      if (terminal?.dataset.terminalTabId === tabId && terminal.querySelector('[data-pty-id]')) {
+        // Wait for prompt text to avoid double-echoing pasted drafts before the login shell is ready.
+        if (terminal.querySelector('.xterm-rows')?.textContent?.trim()) {
+          scheduleInsert()
+          return
+        }
+        if (ptyFirstSeenAt == null) {
+          ptyFirstSeenAt = Date.now()
+        }
+        // GPU/canvas renderers may expose no DOM prompt text; settled PTY presence provides a bounded fallback.
         if (Date.now() - ptyFirstSeenAt >= PTY_TEXT_FALLBACK_MS) {
           scheduleInsert()
           return
@@ -299,10 +287,7 @@ export function OnboardingInlineCommandTerminal({
     }
   }, [cwd, insertCommand, tabId])
 
-  // Why: grid 0fr → 1fr animates to the child's natural height without a
-  // hardcoded max-height, so we don't leave dead space if the terminal
-  // section's intrinsic size shifts. The inner section is positioned via the
-  // grid row, so xterm.js measures its real container on mount.
+  // Animate grid 0fr→1fr to natural height without max-height gaps, preserving xterm’s measurable mount container.
   return (
     <div
       aria-hidden={!entered}
@@ -346,7 +331,7 @@ export function OnboardingInlineCommandTerminal({
           ) : (
             <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
               <Loader2 className="size-4 animate-spin" />
-              {translate(
+              {t(
                 'auto.components.onboarding.OnboardingInlineCommandTerminal.4123609efd',
                 'Starting terminal...'
               )}
@@ -358,25 +343,6 @@ export function OnboardingInlineCommandTerminal({
   )
 }
 
-function findTerminalTabElement(tabId: string): HTMLElement | null {
-  for (const element of document.querySelectorAll<HTMLElement>('[data-terminal-tab-id]')) {
-    if (element.dataset.terminalTabId === tabId) {
-      return element
-    }
-  }
-  return null
-}
-
 export function getNextTerminalReadyRetryAttempt(attempt: number): number | null {
   return attempt < READY_MAX_ATTEMPTS ? attempt + 1 : null
-}
-
-function terminalReadyForCommand(element: HTMLElement | null): boolean {
-  if (!element?.querySelector('[data-pty-id]')) {
-    return false
-  }
-  // Why: pasting before the login shell renders a prompt can double-echo the
-  // draft command. Visible terminal text is the least intrusive readiness signal.
-  const renderedText = element.querySelector('.xterm-rows')?.textContent?.trim() ?? ''
-  return renderedText.length > 0
 }

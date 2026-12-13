@@ -1,145 +1,313 @@
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
+import { afterRequestWrites } from '../../persistence/request-write-scope'
 import {
-  buildRegistry,
-  isRegistrationFencedUnsubscribe,
   isStreamingMethod,
   type RpcAnyMethodDeclaration,
   type RpcEnvelopeMeta,
-  type RpcRegistry,
+  type RpcMethod,
   type RpcRequest,
-  type RpcResponse
+  type RpcResponse,
+  type RpcStreamingMethod
 } from './core'
-
-import { errorResponse, successResponse } from './errors'
-import { ALL_RPC_METHODS } from './methods'
+import { guardedRpcCallContext, rpcCallContext } from './rpc-call-context'
+import { successResponse } from './responses/rpc-response'
 import { emulatorProbe, emulatorProbeError } from '../../emulator/emulator-probe'
 import type { OrcaRuntimeService } from '../orca-runtime'
-import {
-  getOrchestrationMutationExecutor,
-  type OrchestrationMutationExecutor
-} from './orchestration-mutation-executor'
-import { orchestrationMigrationFence } from './orchestration-contract-fence'
-import { OrchestrationLegacyCompatibility } from './orchestration-legacy-compatibility'
-import type { RpcDispatchStreamingOptions } from './dispatcher-stream-options'
-import { mapDispatcherError } from './dispatcher-error-response'
-import { parseRpcRequestParams } from './dispatcher-request-parsing'
-import { RpcStreamingDispatcher } from './rpc-streaming-dispatcher'
-import { invokeDispatcherUnaryMethod } from './dispatcher-unary-method-invocation'
-import {
-  needsOrchestrationCallerResolution,
-  resolveOrchestrationSessionCaller,
-  type ResolvedOrchestrationRequest
-} from './orchestration-session-caller'
+import type { OrchestrationEntryCaller } from '../orchestration/addressing/orchestration-caller-identity'
+import { OrchestrationDispatchRouting } from './orchestration/orchestration-dispatch-routing'
+import type { RpcDispatchStreamingOptions } from './dispatch/dispatcher-stream-options'
+import { mapDispatcherError } from './responses/dispatcher-error-response'
+import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-streaming-feature-emitter'
+import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
+import type { RpcCallerScope } from './callers/rpc-caller-scope'
+import { runWithActiveRpcCaller } from './callers/active-call'
+import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
+import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
+import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
 
 export type DispatcherOptions = {
   runtime: OrcaRuntimeService
-  methods?: readonly RpcAnyMethodDeclaration[]
+  methods: readonly RpcAnyMethodDeclaration[]
+  /** Optional lazy method groups loaded on first dispatch of a matching method name. */
+  lazyGroups?: readonly LazyRpcMethodGroup[]
+  /** Pins every call to this scope, for in-process bridges that relay a non-owner caller. */
+  callerScope?: RpcCallerScope
 }
 
-type DispatchCallOptions = RpcDispatchStreamingOptions
+type AdmittedUnaryCall = {
+  request: RpcRequest
+  method: RpcMethod
+  params: unknown
+  caller: OrchestrationEntryCaller | undefined
+}
 
 export class RpcDispatcher {
   private readonly runtime: OrcaRuntimeService
-  private readonly registry: RpcRegistry
-  private readonly orchestrationMutations: OrchestrationMutationExecutor
-  private readonly legacyOrchestration: OrchestrationLegacyCompatibility
-  private readonly streamingDispatcher: RpcStreamingDispatcher
+  private readonly lazyLoader: LazyRpcMethodLoader
+  private readonly orchestrationRouting: OrchestrationDispatchRouting
+  private readonly pinnedCallerScope: RpcCallerScope | undefined
 
-  constructor({ runtime, methods = ALL_RPC_METHODS }: DispatcherOptions) {
+  constructor({ runtime, methods, lazyGroups = [], callerScope }: DispatcherOptions) {
     this.runtime = runtime
-    this.registry = buildRegistry(methods)
-    this.orchestrationMutations = getOrchestrationMutationExecutor(runtime)
-    this.legacyOrchestration = new OrchestrationLegacyCompatibility(runtime)
-    this.streamingDispatcher = new RpcStreamingDispatcher({
-      runtime,
-      registry: this.registry,
-      orchestrationMutations: this.orchestrationMutations,
-      legacyOrchestration: this.legacyOrchestration,
-      meta: () => this.meta()
-    })
+    this.pinnedCallerScope = callerScope
+    this.lazyLoader = new LazyRpcMethodLoader(methods, lazyGroups)
+    this.orchestrationRouting = new OrchestrationDispatchRouting(runtime)
   }
 
-  async dispatch(request: RpcRequest, options?: DispatchCallOptions): Promise<RpcResponse> {
+  /** Loads the lazy group serving `methodName`, if any; returns its caller policy, null if unregistered. */
+  async ensureMethodLoaded(methodName: string) {
+    return await this.lazyLoader.loadMethod(methodName)
+  }
+
+  async dispatch(request: RpcRequest, options?: RpcDispatchStreamingOptions): Promise<RpcResponse> {
     const meta = this.meta()
-    const method = this.registry.get(request.method)
-    if (!method) {
-      return errorResponse(
-        request.id,
-        meta,
-        'method_not_found',
-        `Unknown method: ${request.method}`
-      )
+    const pendingAdmission = this.admit(
+      request,
+      options,
+      meta,
+      (method: RpcMethod | RpcStreamingMethod): method is RpcMethod => !isStreamingMethod(method)
+    )
+    const admission =
+      pendingAdmission instanceof Promise ? await pendingAdmission : pendingAdmission
+    if ('rejected' in admission) {
+      return admission.rejected
     }
 
-    const migrationFence = orchestrationMigrationFence(request, meta)
-    if (migrationFence) {
-      return migrationFence
-    }
-
-    let resolved: ResolvedOrchestrationRequest = { request }
-    if (needsOrchestrationCallerResolution(request)) {
-      try {
-        resolved = await resolveOrchestrationSessionCaller(this.runtime, request, options)
-      } catch (error) {
-        return mapDispatcherError(request, meta, error)
-      }
-    }
-    const parsedParams = parseRpcRequestParams(resolved.request, method, meta)
-    if (parsedParams.error) {
-      return parsedParams.error
-    }
-
-    if (isStreamingMethod(method)) {
-      return errorResponse(
-        request.id,
-        meta,
-        'method_not_supported',
-        `Method ${request.method} requires a streaming transport`
-      )
-    }
-
-    if (request.method.startsWith('emulator.')) {
+    // Only request/response dispatch probes emulator calls; streaming-unary retains its existing behavior.
+    const probeEmulator = request.method.startsWith('emulator.')
+    if (probeEmulator) {
       emulatorProbe(`rpc ${request.method}`, request.params)
     }
     try {
-      const result = await invokeDispatcherUnaryMethod({
-        runtime: this.runtime,
-        request: resolved.request,
-        method,
-        params: parsedParams.value,
-        context: {
-          runtime: this.runtime,
-          signal: options?.signal,
-          connectionId: options?.connectionId,
-          // Session tabs always need this fence. COMPAT(terminal request-addressed unsubscribe): terminal only for phones without `requestId`.
-          subscriptionRegistrationVersion: isRegistrationFencedUnsubscribe(request.method)
-            ? this.runtime.getSubscriptionRegistrationVersion()
-            : undefined,
-          requestId: request.id,
-          clientId: options?.clientId,
-          clientKind: options?.clientKind,
-          clientCapabilities: options?.clientCapabilities,
-          updateClientCapabilities: options?.updateClientCapabilities,
-          authenticatedCallerFingerprint: options?.authenticatedCallerFingerprint,
-          orchestrationCaller: resolved.caller
-        },
-        orchestrationMutations: this.orchestrationMutations,
-        legacyOrchestration: this.legacyOrchestration
-      })
-      return successResponse(request.id, meta, result)
+      const featureWait = rpcMethodFeatureWait(
+        resolveOrcadFeatureRequirement(admission.method.requires, admission.params),
+        [options?.signal, options?.connectionSignal]
+      )
+      if (featureWait) {
+        await featureWait
+      }
+      options?.beforeInvoke?.()
+      return successResponse(request.id, meta, await this.invokeUnary(admission, options))
     } catch (error) {
-      if (request.method.startsWith('emulator.')) {
-        emulatorProbeError(`rpc ${request.method}`, error, { params: request.params })
+      options?.onHandlerError?.(error)
+      if (probeEmulator) {
+        emulatorProbeError(`rpc ${request.method}`, error, {
+          params: request.params
+        })
       }
       return mapDispatcherError(request, meta, error)
     }
   }
 
   async dispatchStreaming(
-    request: RpcRequest,
+    rawRequest: RpcRequest,
     reply: (response: string) => void,
     options?: RpcDispatchStreamingOptions
   ): Promise<void> {
-    return this.streamingDispatcher.dispatch(request, reply, options)
+    return this.dispatchStreamingObjects(
+      rawRequest,
+      (response) => reply(JSON.stringify(response)),
+      options
+    )
+  }
+
+  // Transport callbacks must clone or encode synchronously before runtime-owned values change.
+  async dispatchStreamingObjects(
+    rawRequest: RpcRequest,
+    reply: (response: RpcResponse) => void,
+    options?: RpcDispatchStreamingOptions
+  ): Promise<void> {
+    const meta = this.meta()
+    const pendingAdmission = this.admit(
+      rawRequest,
+      options,
+      meta,
+      (_method: RpcMethod | RpcStreamingMethod): _method is RpcMethod | RpcStreamingMethod => true
+    )
+    const admission =
+      pendingAdmission instanceof Promise ? await pendingAdmission : pendingAdmission
+    if ('rejected' in admission) {
+      reply(admission.rejected)
+      return
+    }
+    const { method, request, params, caller } = admission
+    const featureWait = rpcMethodFeatureWait(
+      resolveOrcadFeatureRequirement(method.requires, params),
+      [options?.signal, options?.connectionSignal]
+    )
+    if (featureWait) {
+      try {
+        await featureWait
+      } catch (error) {
+        reply(mapDispatcherError(request, meta, error))
+        return
+      }
+    }
+
+    if (!isStreamingMethod(method)) {
+      try {
+        const result = await this.invokeUnary({ method, request, params, caller }, options)
+        reply(successResponse(request.id, meta, result))
+      } catch (error) {
+        reply(mapDispatcherError(request, meta, error))
+      }
+      return
+    }
+
+    const { emit, recordedFeatureInteractions } = createDispatcherStreamingFeatureEmitter(
+      this.runtime,
+      request,
+      meta,
+      reply
+    )
+    try {
+      const result = await method.handler(
+        params,
+        rpcCallContext(this.runtime, request, options, this.pinnedCallerScope, caller, params),
+        emit
+      )
+      recordRuntimeFeatureInteraction(
+        this.runtime,
+        request.method,
+        result,
+        recordedFeatureInteractions,
+        request.params
+      )
+    } catch (error) {
+      reply(mapDispatcherError(request, meta, error))
+    }
+  }
+
+  private admit<M extends RpcMethod | RpcStreamingMethod>(
+    request: RpcRequest,
+    options: RpcDispatchStreamingOptions | undefined,
+    meta: RpcEnvelopeMeta,
+    isTransportSupported: (method: RpcMethod | RpcStreamingMethod) => method is M
+  ) {
+    const loadPending = this.lazyLoader.ensureMethodLoaded(request.method)
+    const runAdmit = () =>
+      admitRpcRequest(
+        {
+          runtime: this.runtime,
+          registry: this.lazyLoader.registry,
+          meta,
+          pinnedCallerScope: this.pinnedCallerScope
+        },
+        request,
+        options,
+        isTransportSupported
+      )
+    return loadPending ? loadPending.then(runAdmit) : runAdmit()
+  }
+
+  private async invokeUnary(
+    { request, method, params, caller }: AdmittedUnaryCall,
+    options: RpcDispatchStreamingOptions | undefined
+  ): Promise<unknown> {
+    const { runtime, pinnedCallerScope: scope } = this
+    const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
+    // Runtime test fakes may omit client-hosted browser routing.
+    const clientHostedBrowser = await (runtime.routeClientHostedBrowserRpc?.(
+      request.method,
+      params,
+      context.caller
+    ) ?? { handled: false as const })
+    if (clientHostedBrowser.handled) {
+      recordRuntimeFeatureInteraction(
+        runtime,
+        request.method,
+        clientHostedBrowser.result,
+        undefined,
+        request.params
+      )
+      return clientHostedBrowser.result
+    }
+    const desktopBrowser = await (runtime.routeDesktopBrowserBridgeRpc?.(
+      request.method,
+      params,
+      context
+    ) ?? { handled: false as const })
+    if (desktopBrowser.handled) {
+      return desktopBrowser.result
+    }
+
+    const { compatibility, legacyCoordinator } = await this.orchestrationRouting.resolveLegacy(
+      request,
+      params,
+      caller,
+      context.signal
+    )
+    if (compatibility.handled) {
+      return compatibility.result
+    }
+    const effectiveParams = compatibility.params ?? params
+    // Before this Orca's receipts: the server that owns the worker keeps the receipt, under the caller's scoped key.
+    const remote = await this.orchestrationRouting.routeRemoteOwned(
+      method,
+      request,
+      effectiveParams,
+      context
+    )
+    if (remote.handled) {
+      recordRuntimeFeatureInteraction(
+        runtime,
+        request.method,
+        remote.result,
+        undefined,
+        request.params
+      )
+      return remote.result
+    }
+    const result = await this.orchestrationRouting.runWithMutationReceipt(
+      request,
+      effectiveParams,
+      context,
+      legacyCoordinator,
+      (callerFingerprint, mutation) => {
+        const legacyCoordinatorRunId = legacyCoordinator?.revalidate()
+        // Switch point: with main owning the layout, no reply goes out before the writes its call queued commit.
+        // A layout-write method's reply already waits, and names the frame after its writes.
+        const answer = (call: () => unknown): unknown =>
+          ORCA_LAYOUT_OWNER_IS_MAIN && method.answersLayoutWrite !== true
+            ? afterRequestWrites(async () => call())
+            : call()
+        return runWithActiveRpcCaller(
+          context.caller,
+          () =>
+            answer(() =>
+              method.handler(effectiveParams, {
+                ...context,
+                authenticatedCallerFingerprint:
+                  mutation?.identity.callerFingerprint ?? callerFingerprint,
+                recordMutationReceipt: mutation?.recordReceipt,
+                markWorkerDoneMutationEffectFree: mutation?.markWorkerDoneEffectFree,
+                markMutationEffectPossible: mutation?.markEffectPossible,
+                checkpointMutationReceipt: mutation?.checkpointReceipt,
+                pendingMutationCheckpoint: mutation?.pendingCheckpoint,
+                orchestrationMutation: mutation?.identity,
+                replayedMutationReceipt: mutation?.replayedReceipt,
+                legacyCoordinatorRunId,
+                legacyCoordinatorAuthority: legacyCoordinator?.authority,
+                revalidateLegacyCoordinator: legacyCoordinator?.revalidate,
+                orchestrationCompatibilityCallerAuthority:
+                  compatibility.orchestrationCompatibilityCallerAuthority,
+                orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
+              })
+            ),
+          request.orchestrationCompatibilityEvidence?.agentSessionId,
+          context.deviceSelf?.clientInstanceId()
+        )
+      }
+    )
+    if (request.method.startsWith('orchestration.')) {
+      queueMicrotask(() => {
+        void runtime.refreshAgentSenderAssociations?.().catch((error) => {
+          console.warn('[runtime] Sender identity publication failed', error)
+        })
+      })
+    }
+    recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
+    return result
   }
 
   private meta(): RpcEnvelopeMeta {

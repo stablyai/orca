@@ -1,7 +1,8 @@
 import React from 'react'
-import type { GitStatusEntry } from '../../../../../../shared/git-status-types'
-import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome-types'
-import type { DiscardAllArea } from '../commit/discard-all-sequence'
+import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
+import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+import type { DiscardAllArea } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import {
   getSubmoduleExpansionKey,
   isExpandableSubmoduleEntry,
@@ -13,7 +14,7 @@ import { getSourceControlDirectoryActionPaths } from './directory-action-paths'
 import { SourceControlTreeDirectoryRow } from './tree-directory-rows'
 import { SubmodulePlaceholderRow } from './submodule-placeholder-row'
 import { UncommittedEntryRow } from './uncommitted-entry-row'
-import { VirtualizedList } from '../../../virtualized-list'
+import { VirtualizedList } from '../../../ui/virtualized-list'
 
 export function SourceControlSectionFileList({
   sourceControlViewMode,
@@ -39,9 +40,11 @@ export function SourceControlSectionFileList({
   activeConnectionId,
   handleOpenDiff,
   handleStage,
+  handleResolveConflict,
   handleUnstage,
   requestDiscardEntry,
-  diffCommentCountByPath
+  getDiffCommentCount,
+  workingTreeAbsentPaths
 }: {
   sourceControlViewMode: SourceControlViewMode
   treeRows: RenderableSourceControlNode[]
@@ -66,9 +69,11 @@ export function SourceControlSectionFileList({
   activeConnectionId: string | null
   handleOpenDiff: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
   handleStage: (path: string) => Promise<void>
+  handleResolveConflict: (entry: GitStatusEntry, resolution: ConflictResolution) => Promise<void>
   handleUnstage: (path: string, oldPath?: string) => Promise<void>
   requestDiscardEntry: (entry: GitStatusEntry) => void
-  diffCommentCountByPath: Map<string, number>
+  getDiffCommentCount: (path: string) => number
+  workingTreeAbsentPaths: ReadonlySet<string>
 }): React.JSX.Element {
   return sourceControlViewMode === 'tree' ? (
     <VirtualizedList
@@ -95,7 +100,7 @@ export function SourceControlSectionFileList({
               hideBulkActions={Boolean(normalizedFilter)}
               isExecutingBulk={isExecutingBulk}
               isCollapsed={collapsedTreeDirs.has(node.key)}
-              onToggle={() => toggleTreeDir(node.key)}
+              onToggleDirectory={toggleTreeDir}
               onRequestDiscardPaths={requestDiscardPaths}
               onStagePaths={handleStageAllPaths}
               onUnstagePaths={handleUnstagePaths}
@@ -124,9 +129,11 @@ export function SourceControlSectionFileList({
             connectionId={activeConnectionId}
             onOpen={handleOpenDiff}
             onStage={handleStage}
+            onResolveConflict={handleResolveConflict}
             onUnstage={handleUnstage}
             onDiscard={requestDiscardEntry}
-            commentCount={diffCommentCountByPath.get(node.entry.path) ?? 0}
+            commentCount={getDiffCommentCount(node.entry.path)}
+            workingFileAbsent={workingTreeAbsentPaths.has(node.entry.path)}
             showPathHint={false}
             submoduleExpansion={submoduleExpansion}
           />
@@ -175,9 +182,11 @@ export function SourceControlSectionFileList({
             connectionId={activeConnectionId}
             onOpen={handleOpenDiff}
             onStage={handleStage}
+            onResolveConflict={handleResolveConflict}
             onUnstage={handleUnstage}
             onDiscard={requestDiscardEntry}
-            commentCount={diffCommentCountByPath.get(entry.path) ?? 0}
+            commentCount={getDiffCommentCount(entry.path)}
+            workingFileAbsent={workingTreeAbsentPaths.has(entry.path)}
             submoduleExpansion={submoduleExpansion}
           />
         )

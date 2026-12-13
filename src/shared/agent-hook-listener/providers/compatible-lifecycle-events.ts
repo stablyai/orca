@@ -1,8 +1,9 @@
-import { isAskUserQuestionTool } from '../../agent-question-answered-intent'
+import { isAskUserQuestionTool } from '../../agent-status/lifecycle/agent-question-answered-intent'
 import {
   normalizeAgentStatusPayload,
   type ParsedAgentStatusPayload
-} from '../../agent-status-types'
+} from '../../agent-status/contracts/agent-status-types'
+import { failedMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
 import type { HookListenerState } from '../listener-state'
 import {
   resolvePrompt,
@@ -62,6 +63,10 @@ export function normalizeCompatibleLifecycleEvent(
   if (source === 'codebuddy' && eventName === 'SessionStart') {
     return null
   }
+  // CodeBuddy also fires PermissionRequest before auto-review allows; real prompts send Notification.
+  if (source === 'codebuddy' && eventName === 'PermissionRequest') {
+    return null
+  }
   const stateName =
     source === 'codebuddy' && eventName === 'PreToolUse'
       ? 'working'
@@ -96,9 +101,6 @@ export function normalizeCompatibleLifecycleEvent(
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     sessionBoundary: eventName === 'SessionStart' || eventName === 'PostCompact' ? true : undefined,
     interrupted: eventName === 'Stop' && hookPayload.is_interrupt === true ? true : undefined,
-    mainAgent:
-      eventName === 'StopFailure'
-        ? { state: 'done', outcome: 'failure', stateStartedAt: Date.now() }
-        : undefined
+    mainAgent: eventName === 'StopFailure' ? failedMainAgentStatus() : undefined
   })
 }

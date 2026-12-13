@@ -1,81 +1,75 @@
-import { readOpenCodeNativeChatTranscriptFull } from './transcript-opencode'
+import { readOpenCodeNativeChatTranscriptFull } from './transcript-history/opencode/transcript-opencode'
+import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
+import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
 import type {
-  AgentType,
   NativeChatMessage,
   NativeChatTurnLifecycle
-} from '../../shared/native-chat-types'
-import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat-agent-support'
-import { errorMessage } from '../ai-vault/session-scanner-values'
+} from '../../shared/native-chat/native-chat-types'
+import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat/native-chat-agent-support'
+import { errorMessage } from '../../shared/errors/error-message'
 import { resolveSessionFilePath, type ResolveSessionFileOptions } from './session-file-resolver'
-import { openTranscriptReadStream } from './wsl-transcript-fs-access'
-import { wslTranscriptFsRefusal } from './wsl-transcript-fs-gate'
+import { openTranscriptReadStream } from './transcript-filesystem/wsl-transcript-fs-access'
+import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
+import { nativeChatLineDecoderForAgent } from './transcript-decoding/transcript-line-decoder-for-agent'
+import { decodeTranscriptStream } from './transcript-streaming/transcript-stream-lines'
 import {
-  decodeClaudeTranscriptLine,
-  decodeCodexTranscriptLine,
-  decodeGrokTranscriptLine,
-  decodeOmpTranscriptLine
-} from './transcript-line-decoders'
-import { decodeTranscriptStream } from './transcript-stream-lines'
+  isZstdTranscriptPath,
+  MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES,
+  zstdTranscriptStream
+} from './transcript-streaming/transcript-zstd-decompression'
 
 export type ReadTranscriptResult =
   | {
       messages: NativeChatMessage[]
       lifecycle?: NativeChatTurnLifecycle
+      sourceEmpty?: boolean
+      forkTipItemIds?: string[]
     }
-  // notFound marks a retry-worthy miss (transcript not flushed to disk yet,
-  // #8401) as opposed to a real parse/IO error callers surface immediately.
+  // notFound is retryable: the agent may not have flushed its transcript yet.
   | { error: string; notFound?: true }
 
 export type ReadTranscriptOptions = ResolveSessionFileOptions & {
-  /** Resolve directly to this file, skipping path discovery (used by tests). */
   filePath?: string
+  sourceOrder?: boolean
+  onDecodedBytes?: (bytes: number) => void
 }
 
-/**
- * Read the ENTIRE Claude/Codex JSONL transcript for an agent + session id into
- * the NativeChatMessage model. Unlike the AI-Vault preview scan, this applies
- * NO message cap. Unknown record types are skipped rather than throwing, so a
- * single malformed/unrecognized line cannot fail the whole read. The per-line
- * record-to-message mapping is shared with the live tailer.
- */
+/** Read the full transcript with no message cap; skip malformed/unknown records using the tailer’s decoders. */
 export async function readNativeChatTranscript(
   agent: AgentType,
   sessionId: string,
   options: ReadTranscriptOptions = {}
 ): Promise<ReadTranscriptResult> {
   if (resolveNativeChatTranscriptAgent(agent) === 'opencode') {
-    return readOpenCodeNativeChatTranscriptFull(sessionId)
+    return readOpenCodeNativeChatTranscriptFull(
+      sessionId,
+      {},
+      undefined,
+      agent === 'zcode' ? 'zcode' : undefined
+    )
   }
   let filePath: string | null
   try {
-    filePath = options.filePath ?? (await resolveSessionFilePath(agent, sessionId, options))
+    const opts = { ...options, includeCompressedCodex: options.includeCompressedCodex ?? true }
+    filePath = options.filePath ?? (await resolveSessionFilePath(agent, sessionId, opts))
   } catch (err) {
-    // Why: gate refusal is transient unavailability with retry guidance —
-    // `notFound` would settle callers into a false "missing" state.
+    // Gate refusal is unavailable, never evidence that the transcript is missing.
     return { error: wslTranscriptFsRefusal(err).message }
   }
   if (!filePath) {
     return { error: `No transcript found for ${agent} session ${sessionId}`, notFound: true }
   }
   try {
-    const transcriptAgent = resolveNativeChatTranscriptAgent(agent)
-    if (transcriptAgent === 'claude') {
-      return { messages: await readTranscript(filePath, decodeClaudeTranscriptLine) }
-    }
-    if (transcriptAgent === 'codex') {
-      return { messages: await readTranscript(filePath, decodeCodexTranscriptLine) }
-    }
-    if (transcriptAgent === 'grok') {
-      return { messages: await readTranscript(filePath, decodeGrokTranscriptLine) }
-    }
-    if (transcriptAgent === 'omp') {
-      return { messages: await readTranscript(filePath, decodeOmpTranscriptLine) }
+    const decode = nativeChatLineDecoderForAgent(agent)
+    if (decode) {
+      return {
+        messages: await readTranscript(filePath, decode, options)
+      }
     }
     return { error: `Unsupported agent for Chat UI transcript: ${agent}` }
   } catch (err) {
-    // Why: ENOENT after a successful resolve is the same first-flush/rotation
-    // race as an unresolved path — keep it retry-worthy (#8401).
-    if ((err as NodeJS.ErrnoException | null)?.code === 'ENOENT') {
+    // First flush/rotation can race successful resolution; ENOENT remains retryable.
+    if (isENOENT(err)) {
       return { error: errorMessage(err), notFound: true }
     }
     return { error: errorMessage(err) }
@@ -84,9 +78,28 @@ export async function readNativeChatTranscript(
 
 async function readTranscript(
   filePath: string,
-  decode: (line: string, fallbackId: string) => NativeChatMessage | null
+  decode: (line: string, fallbackId: string) => NativeChatMessage | null,
+  options: Pick<ReadTranscriptOptions, 'sourceOrder' | 'onDecodedBytes'> = {}
 ): Promise<NativeChatMessage[]> {
-  const stream = openTranscriptReadStream(filePath, { encoding: 'utf-8' }, 'exact')
-  const { messages } = await decodeTranscriptStream(stream, filePath, 0, decode, true)
-  return messages
+  const compressed = isZstdTranscriptPath(filePath)
+  const raw = openTranscriptReadStream(filePath, compressed ? {} : { encoding: 'utf-8' }, 'exact')
+  const stream = compressed
+    ? zstdTranscriptStream(raw, MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES)
+    : raw
+  try {
+    const decoded = await decodeTranscriptStream(
+      stream,
+      filePath,
+      0,
+      decode,
+      true,
+      Infinity,
+      options.sourceOrder ?? false
+    )
+    options.onDecodedBytes?.(decoded.consumedBytes)
+    return decoded.messages
+  } finally {
+    stream.destroy()
+    raw.destroy()
+  }
 }

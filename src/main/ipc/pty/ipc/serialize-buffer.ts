@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { getPtyIpc } from '../../pty-host-bindings'
-import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal-kitty-keyboard-flags'
+import { getPtyIpc } from '../pty-host-bindings'
+import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { isMainWindowPtyIpcEvent } from './write-input'
 import type { PtyIpcSession, SerializeResult } from '../session'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function settleSerializeRequest(
   session: PtyIpcSession,
@@ -20,7 +21,7 @@ export function settleSerializeRequest(
 
 export function installPtySerializeBufferIpc(session: PtyIpcSession): void {
   const ipcMain = getPtyIpc()
-  // Why: one persistent listener with a request-ID dispatch table instead of one per call, so concurrent serialize requests don't trip Node's MaxListeners=10 warning.
+  // One persistent listener dispatches by request ID so concurrent serialization cannot exceed listener limits.
   ipcMain.on(
     'pty:serializeBuffer:response',
     (
@@ -37,7 +38,7 @@ export function installPtySerializeBufferIpc(session: PtyIpcSession): void {
         } | null
       }
     ) => {
-      // Why: the snapshot seeds terminal restore state, so only the main window may settle it.
+      // Only the main window may provide state used to seed terminal restore.
       if (
         !isMainWindowPtyIpcEvent(event, session.mainWindow) ||
         typeof args?.requestId !== 'string'
@@ -69,8 +70,7 @@ export function installPtySerializeBufferIpc(session: PtyIpcSession): void {
         if (typeof snapshot.lastTitle === 'string' && snapshot.lastTitle.length > 0) {
           result.lastTitle = snapshot.lastTitle
         }
-        // Why gated on seq: without a boundary the flags cannot be reconciled
-        // against live bytes, so they prove nothing.
+        // Kitty flags require their sequence boundary to reconcile against live bytes.
         const kittyKeyboardFlags = parseTerminalKittyKeyboardFlags(snapshot.kittyKeyboardFlags)
         if (result.seq !== undefined && kittyKeyboardFlags !== undefined) {
           result.kittyKeyboardFlags = kittyKeyboardFlags
@@ -89,7 +89,7 @@ export function requestSerializedBuffer(
   opts?: { scrollbackRows?: number }
 ): Promise<SerializeResult> {
   const { mainWindow } = session
-  if (!mainWindow || mainWindow.isDestroyed()) {
+  if (!mainWindow || mainWindow.isDestroyed() || !windowHearsPty(ptyId)) {
     return Promise.resolve(null)
   }
 

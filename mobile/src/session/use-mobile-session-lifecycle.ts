@@ -1,31 +1,50 @@
-import { useEffect, useRef, useCallback } from 'react'
+import { useShellStorage } from '../platform/shell-storage/shell-storage'
+import { useDirectionPadAvailable } from '../layout/use-shell-side-rail'
+import { settleSessionPreferenceRead } from './session-preference-read'
+import { useEffect, useRef, useCallback, useMemo, useState } from 'react'
+import { recomputeOn } from '../hooks/recompute-on'
 import { AppState, type AppStateStatus, Platform } from 'react-native'
 import { useFocusEffect } from 'expo-router'
-import { loadHosts } from '../transport/host-store'
-import { loadTerminalAccessoryLayout } from '../terminal/terminal-accessory-layout'
+import { currentAppStateStatus } from '../platform/app-state-status'
+import { loadHosts } from '../host-catalog/host-store'
+import { loadTerminalAccessoryLayout } from '../terminal/key-input/terminal-accessory-layout'
 import {
   recoverActiveTerminalAfterForeground,
   shouldRecoverTerminalOnAppStateChange
-} from '../terminal/terminal-foreground-recovery'
-import { loadCustomKeys } from '../components/CustomKeyModal'
-import type { MobileSessionTabReconciliationModel } from './use-mobile-session-tab-reconciliation'
+} from '../terminal/webview/terminal-foreground-recovery'
+import {
+  loadCustomKeys,
+  subscribeStoredCustomKeys
+} from '../terminal/key-input/terminal-custom-keys'
+import type { MobileSessionTabReconciliationModel } from './tabs/use-mobile-session-tab-reconciliation'
 
 export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationModel) {
+  const shellStorage = useShellStorage()
+  const padAvailable = useDirectionPadAvailable()
+  const [customKeysLoaded, setCustomKeysLoaded] = useState(false)
+  const [accessoryLayoutLoaded, setAccessoryLayoutLoaded] = useState(false)
   const {
     hostId,
     connState,
+    customKeys,
     setCustomKeys,
     setVisibleBuiltInIds,
+    setDirectionPadEnabled,
+    setSmartRailEnabled,
+    setToolbarItemIds,
     setHostEndpoint,
+    setHostName,
     connStateRef,
     terminalRefs,
     initializedHandlesRef,
+    terminalResume,
     activeHandleRef,
+    visibleTerminalHandlesRef,
     scheduleDelayedAction,
     unsubscribeTerminal,
     subscribeToTerminal
   } = scope
-  // Why: the shared client owns authenticated identity; this host read only supplies connection-hint metadata.
+  // Shared-client authentication owns identity; this host read supplies only connection hints.
   useEffect(() => {
     if (!hostId) {
       return
@@ -38,6 +57,7 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
       const host = hosts.find((h) => h.id === hostId)
       if (host) {
         setHostEndpoint(host.endpoint)
+        setHostName(host.name)
       }
     })
     return () => {
@@ -45,47 +65,100 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
     }
   }, [hostId])
 
+  const customKeysRef = useRef(customKeys)
   useEffect(() => {
-    void loadCustomKeys().then(setCustomKeys)
-  }, [])
+    customKeysRef.current = customKeys
+  }, [customKeys])
+  const customKeysReadRevisionRef = useRef(0)
+  const refreshCustomKeys = useMemo(
+    () =>
+      recomputeOn([shellStorage], () => () => {
+        const revision = ++customKeysReadRevisionRef.current
+        const keysAtStart = customKeysRef.current
+        void settleSessionPreferenceRead(loadCustomKeys(keysAtStart)).then((keys) => {
+          if (customKeysReadRevisionRef.current === revision) {
+            if (keys && customKeysRef.current === keysAtStart) {
+              setCustomKeys(keys)
+            }
+            setCustomKeysLoaded(true)
+          }
+        })
+        return () => {
+          if (customKeysReadRevisionRef.current === revision) {
+            customKeysReadRevisionRef.current += 1
+          }
+        }
+      }),
+    [shellStorage]
+  )
+
+  useEffect(
+    () =>
+      subscribeStoredCustomKeys((keys) => {
+        // An accepted write is at least as new as any read still in flight.
+        customKeysReadRevisionRef.current += 1
+        customKeysRef.current = keys
+        setCustomKeys(keys)
+        setCustomKeysLoaded(true)
+      }),
+    []
+  )
+
+  const layoutReadRevisionRef = useRef(0)
+  const refreshAccessoryLayout = useMemo(
+    () =>
+      recomputeOn([shellStorage], () => () => {
+        const revision = ++layoutReadRevisionRef.current
+        void settleSessionPreferenceRead(loadTerminalAccessoryLayout(padAvailable)).then(
+          (layout) => {
+            if (layoutReadRevisionRef.current === revision) {
+              if (layout) {
+                setVisibleBuiltInIds(layout.visibleBuiltInIds)
+                setDirectionPadEnabled(layout.directionPadEnabled !== false)
+                setSmartRailEnabled(layout.smartRail === true)
+                setToolbarItemIds(layout.toolbarItemIds)
+              }
+              setAccessoryLayoutLoaded(true)
+            }
+          }
+        )
+        return () => {
+          if (layoutReadRevisionRef.current === revision) {
+            layoutReadRevisionRef.current += 1
+          }
+        }
+      }),
+    [padAvailable, shellStorage]
+  )
 
   useFocusEffect(
     useCallback(() => {
-      let stale = false
-      void loadTerminalAccessoryLayout().then((layout) => {
-        if (!stale) {
-          setVisibleBuiltInIds(layout.visibleBuiltInIds)
-        }
-      })
+      const releaseKeys = refreshCustomKeys()
+      const releaseLayout = refreshAccessoryLayout()
       return () => {
-        stale = true
+        releaseKeys()
+        releaseLayout()
       }
-    }, [])
+    }, [refreshAccessoryLayout, refreshCustomKeys])
   )
 
   useEffect(() => {
-    let mounted = true
-    const refresh = () => {
-      void loadTerminalAccessoryLayout().then((layout) => {
-        if (mounted) {
-          setVisibleBuiltInIds(layout.visibleBuiltInIds)
-        }
-      })
-    }
     const sub = AppState.addEventListener('change', (s: AppStateStatus) => {
       if (s === 'active') {
-        refresh()
+        refreshCustomKeys()
+        refreshAccessoryLayout()
       }
     })
     return () => {
-      mounted = false
+      customKeysReadRevisionRef.current += 1
+      layoutReadRevisionRef.current += 1
       sub.remove()
     }
-  }, [])
+  }, [refreshAccessoryLayout, refreshCustomKeys])
 
   const pendingForegroundRecoveryRef = useRef(false)
   useEffect(() => {
-    let previousAppState: AppStateStatus | null = AppState.currentState
+    let previousAppState: AppStateStatus | null = currentAppStateStatus()
     const sub = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
       const shouldRecover = shouldRecoverTerminalOnAppStateChange(
         previousAppState,
@@ -99,11 +172,13 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
       for (const terminalRef of terminalRefs.current.values()) {
         terminalRef.prepareForForegroundRecovery()
       }
-      // Why: iOS can resume a WKWebView with a blank xterm store and no web-ready; invalidate the latch so init waits for the pong.
+      // WKWebView can resume blank without ready; clear the latch so init waits for a fresh pong.
       const outcome = recoverActiveTerminalAfterForeground({
         activeHandleRef,
+        visibleTerminalHandlesRef,
         terminalRefs,
         initializedHandlesRef,
+        terminalResume,
         connStateRef,
         unsubscribeTerminal,
         subscribeToTerminal,
@@ -114,9 +189,9 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
     return () => {
       sub.remove()
     }
-  }, [scheduleDelayedAction, subscribeToTerminal, unsubscribeTerminal])
+  }, [scheduleDelayedAction, subscribeToTerminal, terminalResume, unsubscribeTerminal])
 
-  // Why: resume lands mid-reconnect (socket dies in bg); re-run recovery once connected or a blanked WKWebView stays stale.
+  // Repeat resume recovery after reconnect or an iOS-blanked WebView can remain stale.
   useEffect(() => {
     if (connState !== 'connected' || !pendingForegroundRecoveryRef.current) {
       return
@@ -127,15 +202,18 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
     }
     recoverActiveTerminalAfterForeground({
       activeHandleRef,
+      visibleTerminalHandlesRef,
       terminalRefs,
       initializedHandlesRef,
+      terminalResume,
       connStateRef,
       unsubscribeTerminal,
       subscribeToTerminal,
       schedule: scheduleDelayedAction
     })
-  }, [connState, scheduleDelayedAction, subscribeToTerminal, unsubscribeTerminal])
+  }, [connState, scheduleDelayedAction, subscribeToTerminal, terminalResume, unsubscribeTerminal])
   return {
+    accessoryPreferencesReady: customKeysLoaded && accessoryLayoutLoaded,
     pendingForegroundRecoveryRef
   }
 }

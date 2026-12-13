@@ -1,0 +1,106 @@
+import { useEffect, type MutableRefObject } from 'react'
+
+const GUEST_FOCUS_FRAMES = 10
+
+/** Hand off to attached preview guests, including replacements after re-mint; window re-entry must yield to user-claimed focus. */
+export function useDocPreviewGuestFocus({
+  webviewRef,
+  holdsGuestFocus,
+  ready,
+  previewId,
+  remintCount
+}: {
+  webviewRef: MutableRefObject<Electron.WebviewTag | null>
+  holdsGuestFocus: boolean
+  ready: boolean
+  previewId: string
+  remintCount: number
+}): void {
+  useEffect(() => {
+    if (!holdsGuestFocus || !ready) {
+      return
+    }
+    let frameId = 0
+    let attempts = 0
+    let claimedOnly = false
+    let offerPending = false
+    const focusGuest = (): void => {
+      offerPending = false
+      const webview = webviewRef.current
+      attempts += 1
+      // Window re-entry can follow a tab click; never reclaim focus from the reader’s chosen target.
+      if (
+        claimedOnly &&
+        document.activeElement !== document.body &&
+        document.activeElement !== webview
+      ) {
+        return
+      }
+      try {
+        webview?.focus()
+      } catch {
+        // Why swallowed: WebViewElement.focus() reads null internals once the guest is destroyed.
+        return
+      }
+      // Ready can precede layout/attachment; retry briefly until the guest accepts focus.
+      if (document.activeElement !== webview && attempts < GUEST_FOCUS_FRAMES) {
+        offerPending = true
+        frameId = window.requestAnimationFrame(focusGuest)
+      }
+    }
+    const offerFocus = (yieldToOtherClaims: boolean): void => {
+      window.cancelAnimationFrame(frameId)
+      attempts = 0
+      claimedOnly = yieldToOtherClaims
+      offerPending = true
+      frameId = window.requestAnimationFrame(focusGuest)
+    }
+    // Why assertive: the reader just made this preview their surface, so the handoff is the point.
+    offerFocus(false)
+    // A press in the embedder owns focus until release: guest focus blurs the window, which ends divider drags.
+    let pressed = false
+    let offerOnRelease = false
+    // Window focus returns to the embedder after app switching; offer unclaimed focus back to the guest.
+    const reofferFocus = (): void => {
+      if (pressed) {
+        offerOnRelease = true
+        return
+      }
+      offerFocus(true)
+    }
+    const onPress = (): void => {
+      pressed = true
+      // A re-offer still waiting for its frame belongs to the focus this press brought.
+      if (claimedOnly && offerPending) {
+        window.cancelAnimationFrame(frameId)
+        offerPending = false
+        offerOnRelease = true
+      }
+    }
+    const onRelease = (): void => {
+      pressed = false
+      if (offerOnRelease) {
+        offerOnRelease = false
+        offerFocus(true)
+      }
+    }
+    // A release that lands in another app never arrives; the blur it follows ends the press.
+    const onWindowBlur = (): void => {
+      pressed = false
+      offerOnRelease = false
+    }
+    window.addEventListener('focus', reofferFocus)
+    window.addEventListener('blur', onWindowBlur)
+    window.addEventListener('pointerdown', onPress, true)
+    window.addEventListener('pointerup', onRelease, true)
+    window.addEventListener('pointercancel', onRelease, true)
+    return () => {
+      window.removeEventListener('focus', reofferFocus)
+      window.removeEventListener('blur', onWindowBlur)
+      window.removeEventListener('pointerdown', onPress, true)
+      window.removeEventListener('pointerup', onRelease, true)
+      window.removeEventListener('pointercancel', onRelease, true)
+      window.cancelAnimationFrame(frameId)
+    }
+  }, [holdsGuestFocus, previewId, ready, remintCount, webviewRef])
+}

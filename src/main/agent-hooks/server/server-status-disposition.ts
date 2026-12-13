@@ -1,19 +1,33 @@
 import { createHash } from 'node:crypto'
 
+import {
+  needsHookRootEvidence,
+  readHookProcessVerdict
+} from '../../../shared/agent-hook-listener/presence/agent-hook-owner-presence'
+import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
 import { isNewTurnEvent } from '../../../shared/agent-hook-listener/provider-event-routing'
-import { parseLegacyNumericPaneKey, parsePaneKey } from '../../../shared/stable-pane-id'
-import type { AgentHookSource } from '../../../shared/agent-hook-relay'
+import {
+  parseLegacyNumericPaneKey,
+  parsePaneKey
+} from '../../../shared/workspace-layout/stable-pane-id'
 import {
   CLOSED_AGENT_STATUS_PANE_KEYS_MAX,
   CLOSED_AGENT_STATUS_TAB_IDS_MAX,
   RETIRED_PANE_FENCES_MAX
 } from './server-constants'
-import type { RetiredPaneAlias, RetiredPaneFence } from './server-types'
-import { AgentHookServerStatusInference } from './server-status-inference'
+import type {
+  AgentStatusDispositionEvent,
+  RetiredPaneAlias,
+  RetiredPaneFence
+} from './server-types'
+import { AgentHookServerCodexQuestionSkip } from './server-codex-question-skip'
 
-export abstract class AgentHookServerStatusDisposition extends AgentHookServerStatusInference {
+export abstract class AgentHookServerStatusDisposition extends AgentHookServerCodexQuestionSkip {
   protected markTabClosedForAgentStatus(tabId: string): void {
-    // Delete-then-add keeps recently closed tabs most-recent so eviction sheds only the oldest ids.
+    // Refresh insertion order so only the oldest closed tabs are evicted.
     this.closedAgentStatusTabIds.delete(tabId)
     this.closedAgentStatusTabIds.add(tabId)
     for (const key of this.state.lastStatusByPaneKey.keys()) {
@@ -40,21 +54,71 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerSt
     }
   }
 
+  private liftTokenlessRestartFence(
+    ownerPaneKey: string,
+    tokenFence: { hash: string; allowRetainedOwner?: true }
+  ): void {
+    const currentPaneKey = this.resolvePaneKeyAlias(ownerPaneKey)
+    if (this.restartedStatusLaunchTokenHashByPaneKey.get(currentPaneKey) === tokenFence) {
+      this.restartedStatusLaunchTokenHashByPaneKey.delete(currentPaneKey)
+    }
+  }
+
+  protected resolveHookStatusDisposition(
+    paneKey: string,
+    event: AgentStatusDispositionEvent & {
+      payloadAgentType?: AgentType
+      agentPresence?: AgentProcessPresence
+      shownRow?: AgentHookEventPayload
+      isLocal?: boolean
+      remoteRooted?: boolean
+    }
+  ): { disposition: 'accept' | 'restart' | 'suppress'; liftRestartTokenFence?: () => void } {
+    let liftRestartTokenFence: (() => void) | undefined
+    const claudeLive =
+      event.source === 'claude' &&
+      event.payloadAgentType === 'claude' &&
+      event.agentPresence?.ended !== true
+    const processRooted =
+      claudeLive &&
+      event.remoteRooted === true &&
+      event.agentPresence?.agent === 'claude' &&
+      needsHookRootEvidence(event.shownRow, event.agentPresence.process)
+    const disposition = this.getAgentStatusDisposition(paneKey, {
+      ...event,
+      localProcess: claudeLive && event.isLocal === true ? event.agentPresence?.process : undefined,
+      processRooted,
+      rootEvidenceUnavailable:
+        claudeLive && event.isLocal === true && event.rootEvidenceUnavailable === true,
+      onDeferTokenlessFenceLift: (lift) => {
+        liftRestartTokenFence = lift
+      }
+    })
+    return { disposition, liftRestartTokenFence }
+  }
+
+  protected resolveLocalHookStatusDisposition(
+    source: AgentHookSource,
+    event: AgentHookEventPayload,
+    rootEvidenceUnavailable: boolean
+  ): { disposition: 'accept' | 'restart' | 'suppress'; liftRestartTokenFence?: () => void } {
+    return this.resolveHookStatusDisposition(event.paneKey, {
+      source,
+      hookEventName: event.hookEventName,
+      isReplay: event.isReplay,
+      hasExplicitPrompt: event.hasExplicitPrompt,
+      opensTurn: event.opensTurn,
+      launchToken: event.launchToken,
+      payloadAgentType: event.payload.agentType,
+      agentPresence: event.agentPresence,
+      isLocal: true,
+      rootEvidenceUnavailable
+    })
+  }
+
   protected getAgentStatusDisposition(
     paneKey: string,
-    event?: {
-      source?: AgentHookSource
-      /** Raw wire value, so the gate can tell "field absent" from "field present but unknown". */
-      rawSource?: unknown
-      hookEventName?: string
-      isReplay?: boolean
-      hasExplicitPrompt?: boolean
-      launchToken?: string
-      /** Host/workspace provenance matched internally to a retained authority commitment. */
-      retainedLaunchTokenHash?: string
-      /** A process-lifetime Working: a fresh command whose foreground argv proves a new agent run. */
-      processNewTurn?: boolean
-    }
+    event?: AgentStatusDispositionEvent
   ): 'accept' | 'restart' | 'suppress' {
     const ownerPaneKey = this.resolvePaneKeyAlias(paneKey)
     const paneRetired =
@@ -82,8 +146,22 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerSt
     }
     if (!paneRetired) {
       const tokenFence = this.restartedStatusLaunchTokenHashByPaneKey.get(ownerPaneKey)
-      // Why: deferred retirement lets a new process start in a still-authorized pane, so
-      // its tokened SessionStart re-fences; prompts recur, so a stale process would win.
+      const canLiftTokenlessFence =
+        tokenFence !== undefined &&
+        !tokenFence.allowRetainedOwner &&
+        event?.source === 'claude' &&
+        event.isReplay !== true &&
+        !event.launchToken?.trim() &&
+        event.onDeferTokenlessFenceLift !== undefined
+      const processRooted =
+        canLiftTokenlessFence &&
+        (event.processRooted === true ||
+          (event.localProcess !== undefined &&
+            readHookProcessVerdict(this.state, this.state.lastStatusByPaneKey.get(ownerPaneKey), {
+              paneKey: ownerPaneKey,
+              process: event.localProcess
+            }) === 'root'))
+      // Live SessionStart re-fences a deferred retirement; recurring prompts could revive a stale owner.
       if (
         event?.hookEventName === 'SessionStart' &&
         event.isReplay !== true &&
@@ -96,8 +174,27 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerSt
           })
           return 'accept'
         }
+        // Only tokenless Claude lifts a non-foreign restart fence, and only once downstream admission commits.
+        if (canLiftTokenlessFence && (processRooted || event.rootEvidenceUnavailable === true)) {
+          event.onDeferTokenlessFenceLift?.(() =>
+            this.liftTokenlessRestartFence(ownerPaneKey, tokenFence)
+          )
+          return 'accept'
+        }
       }
-      if (event && event.processNewTurn !== true && tokenFence) {
+      if (event && tokenFence) {
+        if (event.processNewTurn === true) {
+          // Admit the run without lifting the fence: argv carries no token, so stale hooks stay fenced.
+          return !tokenFence.allowRetainedOwner || event.retainedLaunchTokenHash === tokenFence.hash
+            ? 'accept'
+            : 'suppress'
+        }
+        if (canLiftTokenlessFence && processRooted) {
+          event.onDeferTokenlessFenceLift?.(() =>
+            this.liftTokenlessRestartFence(ownerPaneKey, tokenFence)
+          )
+          return 'accept'
+        }
         const launchToken = event.launchToken?.trim()
         const tokenHash =
           event.retainedLaunchTokenHash ??
@@ -108,38 +205,23 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerSt
       }
       return 'accept'
     }
-    // Why: command completion retires launch authority but leaves its shell pane reusable.
-    // A live new-turn event proves a new agent process owns the retired pane just like a
-    // fresh prompt does — without it, a session resumed in a reused pane stays rowless (STA-3386).
-    // Why the classifier, not literals: only 5 of 18 sources name their boundary
-    // `UserPromptSubmit`/`SessionStart`; the rest stayed retired forever.
-    // Why four branches: `source` collapses to undefined when an older relay omits the field,
-    // when a newer host sends an unknown string, and when the wire value is malformed. Only an
-    // unknown string is valid future-provider evidence. Unreachable from the local path, which
-    // 404s an unresolvable source.
+    // Reusable panes revive on provider boundaries; older missing sources and future unknown sources need distinct fallbacks.
     const isNewTurn =
       event?.source !== undefined
-        ? isNewTurnEvent(event.source, event.hookEventName)
+        ? event.opensTurn === true || isNewTurnEvent(event.source, event.hookEventName)
         : typeof event?.rawSource === 'string' && event.rawSource.trim().length > 0
-          ? // Why fail OPEN for an unknown provider: its boundary event is unknowable here, and
-            // the costs are asymmetric — a stranded pane is invisible and permanent with no user
-            // recovery, while a spurious revive decays after AGENT_STATUS_STALE_AFTER_MS.
+          ? // Unknown providers may use any boundary; false revival expires, but permanent suppression strands the pane.
             true
           : event?.rawSource === undefined
-            ? // Why literals here: an older relay omits `source` entirely. Legacy shim only — it
-              // cannot revive a provider whose boundary event is named anything else.
+            ? // Older relays omit source; retain their literal boundary fallback.
               event?.hookEventName === 'UserPromptSubmit' || event?.hookEventName === 'SessionStart'
             : false
-    // Why in addition to the classifier: the OpenCode family carries its mid-session boundary in
-    // an explicit-prompt MessagePart, which isNewTurnEvent cannot name — and mimo-code has no
-    // SessionStart at all, so without this its retired panes never come back.
+    // OpenCode MessagePart carries mid-session prompts; mimo-code has no SessionStart.
     const freshOpenCodeFamilyPrompt =
       (event?.source === 'opencode' || event?.source === 'mimo-code') &&
       event.hookEventName === 'MessagePart' &&
       event.hasExplicitPrompt === true
-    // Why the token is minted here: a revive proves a live lifecycle, and fencing follow-up
-    // status on that launch token stops a stale process reclaiming the pane's row without
-    // restoring retired orchestration authority.
+    // Fence the revived status by launch token without restoring retired orchestration authority.
     if (
       (isNewTurn || freshOpenCodeFamilyPrompt || event?.processNewTurn === true) &&
       event?.isReplay !== true
@@ -159,8 +241,7 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerSt
     return 'suppress'
   }
 
-  // Why: a fence can span tabs (a pane detached into another tab), and legacy numeric
-  // keys never parse as stable ones — resolve both forms so neither slips the tab check.
+  // Detached fences can span tabs; resolve stable and legacy keys for the closed-tab check.
   protected isClosedAgentStatusTabForPaneKey(paneKey: string): boolean {
     const tabId =
       parsePaneKey(paneKey)?.tabId ?? parseLegacyNumericPaneKey(paneKey)?.tabId ?? undefined
@@ -199,7 +280,7 @@ export abstract class AgentHookServerStatusDisposition extends AgentHookServerSt
       ...(closed ? { closed: true as const } : {})
     }
     for (const key of paneKeys) {
-      // Delete-then-set keeps the newest fence most-recent so eviction sheds only the oldest.
+      // Refresh insertion order so only the oldest fences are evicted.
       this.retiredPaneFencesByKey.delete(key)
       this.retiredPaneFencesByKey.set(key, fence)
     }

@@ -1,14 +1,20 @@
-import type { AppState } from '@/store/types'
-import { findWorktreeById } from '@/store/slices/worktree-helpers'
-import type { Worktree } from '../../../../shared/worktree/types'
-import type { SshConnectionStatus } from '../../../../shared/ssh-types'
-import { getClientCreationActionPolicy } from '@/lib/client-creation-action-policy'
+import { translate } from '@/i18n/i18n'
+import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { selectWorktreeHostConnectionPhase } from '@/lib/workspace/ownership/worktree-host-connection-phase'
+import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import {
   canRunNativeChatSplitTarget,
   resolveActiveNativeChatSplitTarget,
   runActiveNativeChatSplit
-} from '@/components/native-chat/native-chat-layout-actions'
-import type { NativeChatSplitDirection } from '@/components/native-chat/native-chat-split-shortcut'
+} from '@/components/native-chat/pane/routing/native-chat-layout-actions'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
+import { resolveActiveEditorReloadFileId } from './editor-reload-quick-action'
+import type { AppState } from '@/store/types'
+import type { Worktree } from '../../../../shared/worktree/types'
+import type { SshConnectionStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { NativeChatSplitDirection } from '@/components/native-chat/pane/routing/native-chat-pane-shortcut'
+import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 
 export type CmdJUnavailableReason =
   | 'loading'
@@ -36,7 +42,8 @@ export type CmdJQuickActionContext = {
   runtimeMode: 'local-desktop' | 'paired-web'
   managedBrowserCreationEnabled?: boolean
   activeGroupId: string | null
-  openNewBrowserTab: (groupId: string) => Promise<void>
+  openNewBrowserTab: (groupId: string, splitDirection?: TabSplitDirection) => Promise<void>
+  openBrowserUrl: (groupId: string, url: string) => Promise<void>
   openNewMarkdownFile: (groupId: string) => Promise<void>
   openNewTerminalTab: (groupId: string) => Promise<void>
   openCreateWorkspace: () => void
@@ -44,6 +51,8 @@ export type CmdJQuickActionContext = {
   openAddQuickCommand: () => void
   canSplitActiveChat?: boolean
   splitActiveChat?: (direction: NativeChatSplitDirection) => boolean
+  /** The active group's editor file that Reload File from Disk would act on, if any. */
+  activeEditorReloadFileId?: string | null
 }
 
 export function resolveCmdJActiveGroupId(
@@ -84,21 +93,6 @@ export function captureCmdJActiveGroupSnapshot(
     worktreeId,
     groupId: resolveCmdJActiveGroupId(state, worktreeId)
   }
-}
-
-export function getActiveWorktreeSshStatus(
-  state: Pick<AppState, 'repos' | 'sshConnectionStates' | 'worktreesByRepo'>,
-  activeWorktree: Worktree | null
-): SshConnectionStatus | null {
-  if (!activeWorktree) {
-    return null
-  }
-  const repo = state.repos.find((entry) => entry.id === activeWorktree.repoId)
-  const connectionId = repo?.connectionId ?? null
-  if (!connectionId) {
-    return null
-  }
-  return state.sshConnectionStates.get(connectionId)?.status ?? 'disconnected'
 }
 
 export function getWorkspaceScopedActionAvailability(
@@ -149,7 +143,8 @@ export function getCurrentWorkspaceActionAvailability(
 export function buildCmdJQuickActionContext(args: {
   state: AppState
   activeGroupSnapshot: CmdJActiveGroupSnapshot | null
-  openNewBrowserTab: (groupId: string) => Promise<void>
+  openNewBrowserTab: (groupId: string, splitDirection?: TabSplitDirection) => Promise<void>
+  openBrowserUrl: (groupId: string, url: string) => Promise<void>
   openNewMarkdownFile: (groupId: string) => Promise<void>
   openNewTerminalTab: (groupId: string) => Promise<void>
   openCreateWorkspace: () => void
@@ -158,7 +153,7 @@ export function buildCmdJQuickActionContext(args: {
 }): CmdJQuickActionContext {
   const activeWorktreeId = args.state.activeWorktreeId
   const activeWorktree = activeWorktreeId
-    ? (findWorktreeById(args.state.worktreesByRepo, activeWorktreeId) ?? null)
+    ? (findFirstIndexedWorktree(selectWorktreesByRepo(args.state), activeWorktreeId) ?? null)
     : null
   const activeGroupId = resolveCmdJActiveGroupId(
     args.state,
@@ -166,15 +161,16 @@ export function buildCmdJQuickActionContext(args: {
     args.activeGroupSnapshot
   )
   const isLoading =
-    args.state.repos.length > 0 && Object.keys(args.state.worktreesByRepo).length === 0
+    args.state.repos.length > 0 && Object.keys(selectWorktreesByRepo(args.state)).length === 0
   const runtimeMode =
     (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ &&
     args.state.settings?.activeRuntimeEnvironmentId?.trim()
       ? 'paired-web'
       : 'local-desktop'
+  const statuses = readAppRuntimeStatuses()
   const managedBrowserCreationEnabled =
-    getClientCreationActionPolicy(args.state, activeWorktreeId)['managed-browser'].state ===
-    'enabled'
+    getClientCreationActionPolicy(args.state, activeWorktreeId, statuses)['managed-browser']
+      .state === 'enabled'
   const activeChatTarget =
     args.state.activeView === 'terminal'
       ? resolveActiveNativeChatSplitTarget(args.state, activeWorktreeId, activeGroupId)
@@ -185,11 +181,13 @@ export function buildCmdJQuickActionContext(args: {
     activeWorktreeId,
     activeWorktree,
     isLoading,
-    sshStatus: getActiveWorktreeSshStatus(args.state, activeWorktree),
+    sshStatus: selectWorktreeHostConnectionPhase(args.state, statuses, activeWorktree?.id ?? null)
+      .publishedStatus,
     runtimeMode,
     managedBrowserCreationEnabled,
     activeGroupId,
     openNewBrowserTab: args.openNewBrowserTab,
+    openBrowserUrl: args.openBrowserUrl,
     openNewMarkdownFile: args.openNewMarkdownFile,
     openNewTerminalTab: args.openNewTerminalTab,
     openCreateWorkspace: args.openCreateWorkspace,
@@ -197,7 +195,12 @@ export function buildCmdJQuickActionContext(args: {
     openAddQuickCommand: args.openAddQuickCommand,
     canSplitActiveChat: canRunNativeChatSplitTarget(args.state, activeChatTarget),
     splitActiveChat: (direction) =>
-      runActiveNativeChatSplit(activeWorktreeId, activeGroupId, direction)
+      runActiveNativeChatSplit(activeWorktreeId, activeGroupId, direction),
+    activeEditorReloadFileId: resolveActiveEditorReloadFileId(
+      args.state,
+      activeWorktreeId,
+      activeGroupId
+    )
   }
 }
 
@@ -205,18 +208,44 @@ export function getUnavailableQuickActionMessage(
   actionTitle: string,
   reason: CmdJUnavailableReason
 ): string {
+  // Quote the localized title instead of lowercasing it into the sentence.
+  const options = { action: actionTitle }
   switch (reason) {
     case 'loading':
-      return `Can't ${actionTitle.toLowerCase()} — workspace is still loading.`
+      return translate(
+        'auto.components.cmdJ.quickActionUnavailable.workspaceLoading',
+        'Can’t run “{{action}}” — workspace is still loading.',
+        options
+      )
     case 'no-active-workspace':
-      return `Can't ${actionTitle.toLowerCase()} — no workspace is active.`
+      return translate(
+        'auto.components.cmdJ.quickActionUnavailable.noActiveWorkspace',
+        'Can’t run “{{action}}” — no workspace is active.',
+        options
+      )
     case 'ssh-disconnected':
-      return `Can't ${actionTitle.toLowerCase()} — workspace is disconnected.`
+      return translate(
+        'auto.components.cmdJ.quickActionUnavailable.workspaceDisconnected',
+        'Can’t run “{{action}}” — workspace is disconnected.',
+        options
+      )
     case 'no-active-group':
-      return `Can't ${actionTitle.toLowerCase()} — no tab group is available.`
+      return translate(
+        'auto.components.cmdJ.quickActionUnavailable.noTabGroup',
+        'Can’t run “{{action}}” — no tab group is available.',
+        options
+      )
     case 'no-active-chat':
-      return `Can't ${actionTitle.toLowerCase()} — no movable chat is active.`
+      return translate(
+        'auto.components.cmdJ.quickActionUnavailable.noMovableChat',
+        'Can’t run “{{action}}” — no movable chat is active.',
+        options
+      )
     case 'client-action-unsupported':
-      return `Can't ${actionTitle.toLowerCase()} — this client and runtime do not support it.`
+      return translate(
+        'auto.components.cmdJ.quickActionUnavailable.clientUnsupported',
+        'Can’t run “{{action}}” — this client and runtime do not support it.',
+        options
+      )
   }
 }

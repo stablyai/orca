@@ -2,21 +2,32 @@ import { homedir, platform } from 'node:os'
 import path from 'node:path'
 import { stat } from 'node:fs/promises'
 
-// Why: Ghostty honors XDG before native macOS paths; we replicate that precedence.
-function xdgConfigDirs(home: string): string[] {
-  if (process.env.XDG_CONFIG_HOME) {
-    return [path.posix.join(process.env.XDG_CONFIG_HOME, 'ghostty')]
+// Ghostty's XDG config home; on Windows its lookup falls back to LOCALAPPDATA.
+export function ghosttyConfigHome(home: string, plat: NodeJS.Platform): string {
+  if (plat === 'win32') {
+    return process.env.XDG_CONFIG_HOME || process.env.LOCALAPPDATA || home
   }
-  return [path.posix.join(home, '.config', 'ghostty')]
+  return process.env.XDG_CONFIG_HOME || path.posix.join(home, '.config')
 }
 
-// Why: Ghostty loads the modern filename before the legacy `config` fallback,
-// and later files in this order override earlier files.
+// Ghostty loads the legacy config first, so config.ghostty overrides it.
 function withFilenames(dirs: string[]): string[] {
   return dirs.flatMap((dir) => [
-    path.posix.join(dir, 'config.ghostty'),
-    path.posix.join(dir, 'config')
+    path.posix.join(dir, 'config'),
+    path.posix.join(dir, 'config.ghostty')
   ])
+}
+
+function windowsConfigPaths(configHome: string): string[] {
+  const base = path.win32.join(configHome, 'ghostty')
+  return [path.win32.join(base, 'config'), path.win32.join(base, 'config.ghostty')]
+}
+
+// Ghostty never reads APPDATA, but older Orca builds looked there, so a config kept only there still imports.
+function windowsRoamingConfigPaths(): string[] {
+  return platform() === 'win32' && process.env.APPDATA
+    ? windowsConfigPaths(process.env.APPDATA)
+    : []
 }
 
 export function getGhosttyConfigPaths(): string[] {
@@ -24,21 +35,16 @@ export function getGhosttyConfigPaths(): string[] {
   const plat = platform()
 
   switch (plat) {
-    case 'darwin': {
-      const dirs = xdgConfigDirs(home)
-      // Why: Native macOS path is the final fallback after XDG candidates.
-      dirs.push(path.posix.join(home, 'Library', 'Application Support', 'com.mitchellh.ghostty'))
-      return withFilenames(dirs)
-    }
-    case 'linux': {
-      return withFilenames(xdgConfigDirs(home))
-    }
-    case 'win32': {
-      const appData = process.env.APPDATA || home
-      const base = path.win32.join(appData, 'ghostty')
-      // Why: path.win32.join preserves backslashes even when tests run on macOS/Linux.
-      return [path.win32.join(base, 'config.ghostty'), path.win32.join(base, 'config')]
-    }
+    case 'darwin':
+      // Ghostty gives XDG paths priority over native macOS paths.
+      return withFilenames([
+        path.posix.join(ghosttyConfigHome(home, plat), 'ghostty'),
+        path.posix.join(home, 'Library', 'Application Support', 'com.mitchellh.ghostty')
+      ])
+    case 'linux':
+      return withFilenames([path.posix.join(ghosttyConfigHome(home, plat), 'ghostty')])
+    case 'win32':
+      return windowsConfigPaths(ghosttyConfigHome(home, plat))
     case 'aix':
     case 'android':
     case 'cygwin':
@@ -51,19 +57,25 @@ export function getGhosttyConfigPaths(): string[] {
   }
 }
 
-export async function findGhosttyConfigPaths(): Promise<string[]> {
+async function existingFiles(paths: string[]): Promise<string[]> {
   const found: string[] = []
-  for (const p of getGhosttyConfigPaths()) {
+  for (const p of paths) {
     try {
       const s = await stat(p)
       if (s.isFile()) {
         found.push(p)
       }
     } catch {
-      // ENOENT or permission error — continue probing other paths.
+      // Unreadable candidates must not prevent probing the remaining locations.
     }
   }
   return found
+}
+
+export async function findGhosttyConfigPaths(): Promise<string[]> {
+  const found = await existingFiles(getGhosttyConfigPaths())
+  // Fallback only: discovered files merge with later ones overriding, so Roaming must not shadow Ghostty's own config.
+  return found.length > 0 ? found : existingFiles(windowsRoamingConfigPaths())
 }
 
 export async function findGhosttyConfigPath(): Promise<string | null> {
