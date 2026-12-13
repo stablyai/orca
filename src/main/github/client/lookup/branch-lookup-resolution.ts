@@ -166,10 +166,12 @@ export async function resolvePRForBranchOutcome(input: {
       ...implicitLookupOptions,
       headRepo,
       headRepoInferred: true,
-      branchName
+      branchName,
+      currentHeadOid: explicitCurrentHeadOid
     })
     data = branchLookup.data
     dataRepo = branchLookup.dataRepo
+    dataHeadRepo = branchLookup.dataHeadRepo ?? headRepo
     if ('pendingError' in branchLookup) {
       pendingBranchLookupError = branchLookup.pendingError
       hasPendingBranchLookupError = true
@@ -207,7 +209,7 @@ export async function resolvePRForBranchOutcome(input: {
         hasPendingBranchLookupError = true
       }
       if (data) {
-        dataHeadRepo = head.headRepo
+        dataHeadRepo = headLookup.dataHeadRepo ?? head.headRepo
       }
     }
   }
