@@ -175,7 +175,9 @@ export class DesktopConnection {
 
   private async readCredentials(): Promise<DesktopCredentials> {
     let token = await getDeviceToken(this.context, this.hostId);
-    let relay = token ? await getRelayCredential(this.context, this.hostId) : null;
+    // A session needs only the token to connect directly. A Relay credential that cannot be read now is left
+    // unloaded, and the session reads it again before a Relay dial.
+    let relay = token ? await getRelayCredential(this.context, this.hostId).catch((): null => null) : null;
     return { token: token, relay: relay };
   }
 

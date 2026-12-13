@@ -13,6 +13,9 @@ import { directPath, RelayHostReachability } from '../diagnostics/ConnectionDiag
 export type SessionPhase = 'idle' | 'connecting' | 'handshaking' | 'connected' | 'reconnecting' | 'stopped' | 'auth-failed';
 type Listener = (phase: SessionPhase, detail: string) => void;
 const STALE_DIAL_AGE_MS = 2000;
+// One budget for every Direct endpoint of an attempt group, so silent endpoints cannot hold Relay back.
+const DIRECT_DIAL_BUDGET_MS = 10000;
+const RELAY_DIAL_TIMEOUT_MS = 30000;
 
 export class HostSession {
   private client: SpikeRpcClient | null = null;
@@ -37,6 +40,7 @@ export class HostSession {
   private connectedAt: number | null = null;
   private directEndpoint: string;
   private attemptedDirect: Set<string> = new Set();
+  private directDeadlineAt: number = 0;
   private nextEndpointRefresh: number = 0;
   private readonly relayReachability: RelayHostReachability | null;
   private rotating: boolean = false;
@@ -66,9 +70,12 @@ export class HostSession {
     this.listeners.slice().forEach((listener: Listener): void => listener(phase, detail));
   }
   private log(line: string): void { if (this.logSink) { this.logSink(line); } }
-  private record(level: string, message: string, code?: string, path?: string, closeCode?: number): void {
+  private record(level: string, message: string, code?: string, path?: string, closeCode?: number,
+    relayCredentialRejected?: boolean): void {
     let context = this.context;
-    if (context) { appendLog(context, level, message, '', this.meta.id, code, path, closeCode).catch(() => {}); }
+    if (context) {
+      appendLog(context, level, message, '', this.meta.id, code, path, closeCode, relayCredentialRejected).catch(() => {});
+    }
   }
   start(): void {
     if (!this.stopped) { return; }
@@ -111,7 +118,10 @@ export class HostSession {
     let useRelay = this.useRelayNext && this.meta.relay !== undefined && this.credential !== null;
     this.useRelayNext = false; this.pendingPath = useRelay ? 'relay' : directPath(this.directEndpoint);
     this.dialStartedAt = Date.now();
-    let client = new SpikeRpcClient(useRelay ? 30000 : 10000); this.client = client;
+    // A Direct attempt group opens its budget once; each endpoint after the first spends what is left of it.
+    if (!useRelay && this.attemptedDirect.size === 0) { this.directDeadlineAt = Date.now() + DIRECT_DIAL_BUDGET_MS; }
+    let budget = useRelay ? RELAY_DIAL_TIMEOUT_MS : Math.max(1, this.directDeadlineAt - Date.now());
+    let client = new SpikeRpcClient(budget); this.client = client;
     client.setFflate(fflateModule); client.setLogSink((line: string): void => this.log(line));
     client.onSocketClosed((): void => this.retry(client));
     this.publish(this.attempt === 0 ? 'connecting' : 'reconnecting', useRelay ? '正在通过 Relay 连接' : '正在连接');
@@ -165,12 +175,16 @@ export class HostSession {
     if (this.context && this.meta.relay) {
       let owner = await getDeviceToken(this.context, this.meta.id);
       if (owner !== this.token) { this.ownerSuperseded = true; throw new Error('Connection owner was superseded'); }
-      let latest = await getRelayCredential(this.context, this.meta.id);
       if (this.stopped || this.client !== client) { throw new Error('Connection cancelled'); }
-      this.credential = latest;
+      // Only a Relay dial needs the stored credential: a Direct one must not fail because that read did.
+      if (useRelay) {
+        this.credential = await getRelayCredential(this.context, this.meta.id);
+        if (this.stopped || this.client !== client) { throw new Error('Connection cancelled'); }
+      }
     }
     if (!useRelay || !this.meta.relay || !this.credential) {
       this.pendingPath = directPath(this.directEndpoint);
+      if (!this.credential && this.context && this.meta.relay) { this.readCredentialLater(client); }
       await client.connect(this.directEndpoint, this.token, this.meta.publicKeyB64, 'v2', onHandshakeStarted);
       await settleRuntimeCapabilities(client); return;
     }
@@ -192,6 +206,15 @@ export class HostSession {
     await client.connect(relayConnectUrl(endpoint.cellUrl, endpoint.relayHostId), this.token, this.meta.publicKeyB64, 'v2', onHandshakeStarted);
     await settleRuntimeCapabilities(client);
   }
+  /** A Direct dial needs no Relay credential; the Relay fallback after it fails might, so one not loaded
+   *  yet is read meanwhile. A failed read leaves it unloaded, as an absent credential is. */
+  private readCredentialLater(client: SpikeRpcClient): void {
+    let context = this.context;
+    if (!context) { return; }
+    getRelayCredential(context, this.meta.id).then((latest: RelayCredential | null): void => {
+      if (!this.stopped && this.client === client) { this.credential = latest; }
+    }).catch((): void => {});
+  }
   private retry(client: SpikeRpcClient, livenessFailed: boolean = false, error?: Error): void {
     if (this.stopped || this.client !== client || this.reconnectTimer >= 0) { return; }
     let wasConnected = this.phase === 'connected';
@@ -199,7 +222,7 @@ export class HostSession {
     let wasRelay = path === 'relay';
     let usedDirector = wasRelay && this.directorNext;
     if (usedDirector) { this.directorNext = false; }
-    let code = wasRelay && error && error instanceof RelayDirectorRefusedError ? 4401 : client.getRelayCloseCode();
+    let code = wasRelay && error instanceof RelayDirectorRefusedError ? 4401 : client.getRelayCloseCode();
     this.clearTimers(); this.client = null; client.close();
     if (this.upgradeClient) { this.upgradeClient.close(); this.upgradeClient = null; }
     if (client.authenticationRejected() || this.ownerSuperseded) {
@@ -207,21 +230,22 @@ export class HostSession {
       this.record(LOG_LEVEL_ERROR, '凭证已失效，请重新配对', 'authentication-rejected', path);
       this.stopped = true; this.publish('auth-failed', '凭证已失效，请重新配对'); return;
     }
+    // A refusal is confirmed only by the cell's own hello or by the director; a bare 4401 close is not.
+    let relayCredentialRejected = wasRelay && (client.relayCredentialRejected() || error instanceof RelayDirectorRefusedError);
     if (wasRelay) {
-      let refusedByHello = client.relayCredentialRejected();
-      let refusedByDirector = error instanceof RelayDirectorRefusedError;
-      this.relayReachability?.record(code, client.getRelayCloseReason(), refusedByHello || refusedByDirector, refusedByHello);
+      this.relayReachability?.record(code, client.getRelayCloseReason(), relayCredentialRejected, wasRelay && client.relayCredentialRejected());
     }
     let failure = livenessFailed ? 'liveness-timeout'
       : path === 'relay' ? (wasConnected ? 'relay-session-failed' : 'relay-dial-failed')
       : client.getDeadlineFailure() || 'socket-closed';
-    this.record(LOG_LEVEL_WARN, '连接中断，正在重试', failure, path, path === 'relay' ? code : undefined);
+    this.record(LOG_LEVEL_WARN, '连接中断，正在重试', failure, path, path === 'relay' ? code : undefined, relayCredentialRejected);
     this.attempt++;
     let relay = this.meta.relay;
     let canRelay = relay && this.credential && (this.credential.expiresAt > Date.now() || (this.credential.graceExpiresAt ?? 0) > Date.now());
     let delay = Math.min(10000, 1000 * Math.pow(2, Math.min(this.attempt - 1, 4)));
-    if (!wasRelay && this.nextDirect()) { delay = 0; }
+    if (!wasRelay && Date.now() < this.directDeadlineAt && this.nextDirect()) { delay = 0; }
     else if (!wasRelay && canRelay) { this.useRelayNext = true; delay = 0; }
+    else if (!wasRelay) { this.attemptedDirect.clear(); }
     else if (wasRelay && canRelay && code === 4401 && this.credential!.graceToken && (this.credential!.graceExpiresAt ?? 0) > Date.now() && !this.usingGrace) {
       this.useRelayNext = true; this.graceNext = true; delay = 1000;
     } else if (wasRelay && canRelay && !usedDirector && [0, 1006, 4409, 4503].includes(code)) {
@@ -245,7 +269,9 @@ export class HostSession {
       if (this.stopped || this.client !== client) { return; }
       if (this.credential.pendingToken || this.credential.expiresAt - Date.now() <= 7 * 86400000) {
         let rotated = await rotateRelayCredential(this.context, this.meta, this.credential, client);
-        if (!this.stopped && this.client === client) { this.credential = rotated.credential; this.meta.relay = rotated.endpoint; }
+        // The rotation stored the credential and the cell together. A session still running adopts that pair
+        // even if its socket closed meanwhile; the storage fence already guards the write.
+        if (!this.stopped) { this.credential = rotated.credential; this.meta.relay = rotated.endpoint; }
       }
     } finally {
       try {

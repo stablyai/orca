@@ -790,3 +790,314 @@ test('a network change replaces a stranded handshake and ignores the old socket 
   previousPath.close()
   assert.equal(session.getPhase(), 'connected')
 })
+
+// ---- Session contracts from the Relay and Direct review ----
+
+const relayCell = {
+  directorUrl: 'https://director.example',
+  cellUrl: 'https://cell.example',
+  relayHostId: 'relay',
+  assignmentEpoch: 1
+}
+
+function relayReachabilityClass() {
+  return loadArkts('diagnostics/ConnectionDiagnostics.ets', ['RelayHostReachability'], {
+    upstream: require('../../entry/src/main/ets/vendor/connection-diagnostics.js'),
+    url: { URL },
+    utf8Encode: (text) => new TextEncoder().encode(text)
+  }).RelayHostReachability
+}
+
+/** A HostSession over whatever socket the test scripts; a test adds the storage its session reaches. */
+function sessionClass(bindings) {
+  return loadArkts('transport/HostSession.ets', ['HostSession'], {
+    RelayHostReachability: relayReachabilityClass(),
+    RelayDirectorRefusedError: class extends Error {},
+    directPath: () => 'lan',
+    relayConnectUrl: () => 'wss://cell.example',
+    settleRuntimeCapabilities: async () => {},
+    fflateModule: {},
+    appendLog: async () => {},
+    readDirectAlternatives: async () => null,
+    LOG_LEVEL_INFO: 'info',
+    LOG_LEVEL_SUCCESS: 'success',
+    LOG_LEVEL_WARN: 'warn',
+    LOG_LEVEL_ERROR: 'error',
+    ...bindings
+  }).HostSession
+}
+
+/** Lets the event loop turn until the session reports `phase`, within a bound. */
+async function settledOn(session, phase) {
+  for (let turn = 0; turn < 50 && session.getPhase() !== phase; turn++) {
+    await new Promise((resolve) => setTimeout(resolve, 2))
+  }
+  assert.equal(session.getPhase(), phase)
+}
+
+test('an explicit 4401 refusal is published at once, but never over a latched sign-out', () => {
+  const RelayHostReachability = relayReachabilityClass()
+  const fresh = new RelayHostReachability()
+  fresh.record(4401, '', true, true)
+  assert.equal(fresh.current(), 'credential-refused')
+
+  const signedOut = new RelayHostReachability()
+  signedOut.record(4404, 'signed-out')
+  signedOut.record(4401, '', true, true)
+  assert.equal(signedOut.current(), 'signed-out')
+})
+
+test('a Direct session opens while the Relay credential cannot be read, which is read again for Relay only', async (t) => {
+  const reads = []
+  class Client {
+    setFflate() {}
+    setLogSink() {}
+    onSocketClosed() {}
+    async connect() {}
+    getRelayCloseCode() {
+      return 0
+    }
+    getRelayCloseReason() {
+      return ''
+    }
+    relayCredentialRejected() {
+      return false
+    }
+    getDeadlineFailure() {
+      return ''
+    }
+    authenticationRejected() {
+      return false
+    }
+    close() {}
+  }
+  const HostSession = sessionClass({
+    SpikeRpcClient: Client,
+    getDeviceToken: async () => 'device-token',
+    getRelayCredential: async () => {
+      reads.push('read')
+      throw new Error('Relay credential storage is unavailable')
+    }
+  })
+  const session = new HostSession(
+    { ...meta, endpoint: 'ws://desktop.example', relay: relayCell },
+    'device-token',
+    undefined,
+    {}
+  )
+  t.after(() => session.stop())
+  session.start()
+  await settledOn(session, 'connected')
+  assert.equal(session.getActivePath(), 'lan')
+  // Only the read ahead of a Relay fallback ran, and its failure changed nothing.
+  assert.deepEqual(reads, ['read'])
+})
+
+test('the connection log keeps a confirmed Relay refusal apart from a bare 4401 close', async (t) => {
+  for (const confirmed of [true, false]) {
+    const logged = []
+    class Client {
+      setFflate() {}
+      setLogSink() {}
+      onSocketClosed() {}
+      configureRelay() {
+        this.relay = true
+      }
+      async connect() {
+        if (!this.relay) {
+          throw new Error('Direct connection unavailable')
+        }
+        throw new Error('Relay closed the dial')
+      }
+      getRelayCloseCode() {
+        return 4401
+      }
+      getRelayCloseReason() {
+        return ''
+      }
+      relayCredentialRejected() {
+        return Boolean(this.relay) && confirmed
+      }
+      getDeadlineFailure() {
+        return ''
+      }
+      authenticationRejected() {
+        return false
+      }
+      close() {}
+    }
+    const credential = { token: 'resume', version: 1, expiresAt: 4102444800000 }
+    const HostSession = sessionClass({
+      SpikeRpcClient: Client,
+      appendLog: async (...args) => {
+        logged.push(args.slice(5))
+      },
+      getDeviceToken: async () => 'device-token',
+      getRelayCredential: async () => ({ ...credential })
+    })
+    const session = new HostSession(
+      { ...meta, endpoint: 'ws://desktop.example', relay: relayCell },
+      'device-token',
+      credential,
+      {}
+    )
+    t.after(() => session.stop())
+    session.start()
+    for (
+      let turn = 0;
+      turn < 50 && !logged.some(([code]) => code === 'relay-dial-failed');
+      turn++
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 2))
+    }
+    assert.deepEqual(
+      logged.find(([code]) => code === 'relay-dial-failed'),
+      ['relay-dial-failed', 'relay', 4401, confirmed]
+    )
+  }
+})
+
+test('every Direct endpoint of one attempt group shares a deadline before Relay is tried', async (t) => {
+  let now = 1_000_000
+  const dials = []
+  let silent = new Set()
+  let refused = new Set()
+  class Client {
+    constructor(timeout) {
+      this.timeout = timeout
+    }
+    setFflate() {}
+    setLogSink() {}
+    onSocketClosed() {}
+    configureRelay() {
+      this.relay = true
+    }
+    getRelayCloseCode() {
+      return 0
+    }
+    getRelayCloseReason() {
+      return ''
+    }
+    relayCredentialRejected() {
+      return false
+    }
+    getDeadlineFailure() {
+      return this.timedOut ? 'connect-timeout' : ''
+    }
+    authenticationRejected() {
+      return false
+    }
+    close() {}
+    async connect(endpoint) {
+      dials.push({ path: this.relay ? 'relay' : endpoint, timeout: this.timeout })
+      if (this.relay) {
+        return
+      }
+      if (silent.has(endpoint)) {
+        now += this.timeout
+        this.timedOut = true
+        throw new Error('deadline')
+      }
+      if (refused.has(endpoint)) {
+        now += 500
+        throw new Error('connection refused')
+      }
+    }
+  }
+  const HostSession = sessionClass({ SpikeRpcClient: Client, Date: { now: () => now } })
+  const desktop = {
+    ...meta,
+    endpoint: 'ws://desk-a.example',
+    directAlternatives: ['ws://desk-b.example', 'ws://desk-c.example'],
+    relay: relayCell
+  }
+  const credential = { token: 'resume', version: 1, expiresAt: now + 365 * 86400000 }
+  const connect = async () => {
+    const session = new HostSession(desktop, 'device-token', credential)
+    t.after(() => session.stop())
+    const startedAt = now
+    session.start()
+    await settledOn(session, 'connected')
+    assert.equal(session.getActivePath(), 'relay')
+    return now - startedAt
+  }
+
+  // Three endpoints that never answer: one deadline, not one each.
+  silent = new Set([desktop.endpoint, ...desktop.directAlternatives])
+  assert.equal(await connect(), 10000)
+  assert.deepEqual(dials, [
+    { path: 'ws://desk-a.example', timeout: 10000 },
+    { path: 'relay', timeout: 30000 }
+  ])
+
+  // A fast refusal leaves what it did not use to the next endpoint, and to no third one.
+  dials.length = 0
+  silent = new Set(['ws://desk-b.example'])
+  refused = new Set(['ws://desk-a.example'])
+  assert.equal(await connect(), 10000)
+  assert.deepEqual(dials, [
+    { path: 'ws://desk-a.example', timeout: 10000 },
+    { path: 'ws://desk-b.example', timeout: 9500 },
+    { path: 'relay', timeout: 30000 }
+  ])
+})
+
+test('a rotation that finishes after its socket closed is adopted with its cell', async (t) => {
+  let now = 1_000_000
+  const credential = { token: 'resume', version: 1, expiresAt: now + 1000 }
+  const rotated = { ...credential, token: 'rotated', version: 2 }
+  const nextCell = { ...relayCell, cellUrl: 'https://next.example', assignmentEpoch: 2 }
+  // What the credential store holds, which the rotation replaces before it answers.
+  let stored = credential
+  let closeSocket
+  class Client {
+    setFflate() {}
+    setLogSink() {}
+    onSocketClosed(handler) {
+      closeSocket = handler
+    }
+    async connect() {}
+    getRelayCloseCode() {
+      return 0
+    }
+    getRelayCloseReason() {
+      return ''
+    }
+    relayCredentialRejected() {
+      return false
+    }
+    getDeadlineFailure() {
+      return ''
+    }
+    authenticationRejected() {
+      return false
+    }
+    getResumeConfirmation() {
+      return null
+    }
+    close() {}
+  }
+  const HostSession = sessionClass({
+    SpikeRpcClient: Client,
+    Date: { now: () => now },
+    getDeviceToken: async () => 'device-token',
+    getRelayCredential: async () => ({ ...stored }),
+    rotateRelayCredential: async () => {
+      // The Direct socket drops while the rotation is being written.
+      closeSocket()
+      stored = rotated
+      return { credential: { ...rotated }, endpoint: nextCell }
+    }
+  })
+  const desktop = { ...meta, endpoint: 'ws://desktop.example', relay: relayCell }
+  const session = new HostSession(desktop, 'device-token', { ...credential }, {})
+  t.after(() => session.stop())
+  const reachedConnected = new Promise((resolve) => session.addListener(resolve))
+  session.start()
+  await reachedConnected
+  for (let turn = 0; turn < 50 && desktop.relay !== nextCell; turn++) {
+    await new Promise((resolve) => setTimeout(resolve, 2))
+  }
+  assert.equal(desktop.relay, nextCell)
+  assert.equal(session.credential.token, 'rotated')
+})

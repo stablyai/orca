@@ -57,8 +57,9 @@ export class RelayHostReachability {
   record(code: number, reason: string, credentialRejected: boolean = false, explicitRefusal: boolean = false): void {
     let explicit = model.relayHostCloseReasonFrom(reason) as string | null;
     if (explicit) { this.latch.assert(explicit); }
-    // The cell named the refusal outright in its hello: the verdict needs no streak.
-    else if (explicitRefusal && code === 4401) { this.latch.assert('credential-refused'); }
+    // The cell named the refusal outright in its hello: the verdict needs no streak. It still goes through
+    // `record`, which keeps a latched sign-out, since sign-in is the guidance to act on.
+    else if (explicitRefusal && code === 4401) { this.latch.record('credential-refused', true); }
     else { this.latch.record(model.relayHostReachabilityForCloseCode(code, credentialRejected)); }
   }
 }

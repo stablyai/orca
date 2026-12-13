@@ -23,6 +23,8 @@ export interface ConnectionLogEntry {
   code?: string;
   path?: string;
   relayCloseCode?: number;
+  /** The cell or its director confirmed the Relay credential was refused; a bare 4401 close is not that. */
+  relayCredentialRejected?: boolean;
 }
 
 let memoryEntries: ConnectionLogEntry[] = [];
@@ -50,7 +52,8 @@ function parseEntries(text: string): ConnectionLogEntry[] {
       hostId: typeof item['hostId'] === 'string' ? item['hostId'] as string : '',
       code: typeof item['code'] === 'string' ? item['code'] as string : undefined,
       path: typeof item['path'] === 'string' ? item['path'] as string : undefined,
-      relayCloseCode: typeof item['relayCloseCode'] === 'number' ? item['relayCloseCode'] as number : undefined
+      relayCloseCode: typeof item['relayCloseCode'] === 'number' ? item['relayCloseCode'] as number : undefined,
+      relayCredentialRejected: item['relayCredentialRejected'] === true ? true : undefined
     };
     entries.push(entry);
   });
@@ -107,11 +110,13 @@ export function subscribeLogs(listener: () => void): () => void {
 }
 
 export function appendLog(context: common.Context, level: string, message: string, detail: string,
-  hostId: string = '', code?: string, path?: string, relayCloseCode?: number): Promise<void> {
+  hostId: string = '', code?: string, path?: string, relayCloseCode?: number,
+  relayCredentialRejected?: boolean): Promise<void> {
   let ts = Date.now();
   let entry: ConnectionLogEntry = { id: `${ts}:${++sequence}`, ts: ts, level: level,
     message: redactDiagnosticText(message).slice(0, MAX_TEXT), detail: redactDiagnosticText(detail).slice(0, MAX_TEXT),
-    hostId: hostId, code: code, path: path, relayCloseCode: relayCloseCode };
+    hostId: hostId, code: code, path: path, relayCloseCode: relayCloseCode,
+    relayCredentialRejected: relayCredentialRejected === true ? true : undefined };
   memoryEntries = boundedEntries(memoryEntries.concat([entry]));
   let saved = persist(context);
   subscribers.forEach((listener: () => void): void => listener());
