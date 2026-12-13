@@ -11065,7 +11065,7 @@
           "b900cd6282": "Keine MCP-Konfiguration gefunden. Eine leere Arbeitsbereichskonfiguration hinzufügen, damit dieses Repository eigene MCP-Server definieren kann.",
           "f34c152dc0": "MCP-Konfigurationen aktualisieren",
           "6bac9ddfc6": "SSH-Repositorys werden über das entfernte Dateisystem gelesen. Eine Startkonfiguration kann nur im Stammverzeichnis des Arbeitsbereichs erstellt werden.",
-          "96f5609b04": "MCP-Serverdefinitionen prüfen, die Agenten bei der Arbeit in diesem Repository verwenden können.",
+          "96f5609b04": "MCP-Serverdefinitionen prüfen, die Agenten bei der Arbeit in diesem Projekt verwenden können.",
           "9ee215caf6": ".mcp.json",
           "1f3665e35a": "MCP-Konfiguration erstellt",
           "82436439eb": "MCP-Konfiguration hinzufügen",
@@ -11434,7 +11434,7 @@
           "currentEmojiSelection": "Aktuell: {{value0}}",
           "searchEmojiPlaceholder": "Emoji suchen",
           "cc76342291": "GitHub-Avatar verwenden",
-          "43bf3709dd": "Repository-Symbol",
+          "43bf3709dd": "Projektsymbol",
           "custom": "Benutzerdefiniert",
           "githubAvatar": "GitHub-Avatar",
           "customImage": "Eigenes Bild",
@@ -22357,10 +22357,10 @@
         }
       },
       "agent-workspace-trust-decision": {
-        "trust-repository": "Dem Repository vertrauen",
+        "trust-repository": "Dem Projekt vertrauen",
         "let-agents-ask": "Agenten fragen lassen",
         "setting-title": "Ordnervertrauen für Agenten",
-        "setting-description": "Legt fest, ob von Orca gestartete Agenten in den Worktrees dieses Repositorys die Abfrage „Do you trust this folder?“ überspringen und die Agenten-Einstellungen und Hooks des Projekts sofort laden.",
+        "setting-description": "Legt fest, ob Agenten, die Orca in den Arbeitsbereichen dieses Projekts startet, die Abfrage „Do you trust this folder?“ überspringen und die Agenten-Einstellungen und Hooks des Projekts sofort laden.",
         "setting-global-off": "Das Ordnervertrauen ist in den Agenten-Einstellungen ausgeschaltet, daher fragen Agenten immer nach.",
         "keyword-trust": "vertrauen",
         "keyword-hooks": "Hooks"

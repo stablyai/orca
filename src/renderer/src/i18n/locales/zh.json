@@ -10016,7 +10016,7 @@
           "b900cd6282": "未找到 MCP 配置，当你希望此仓库定义其自己的 MCP 服务器时，添加一个空的工作区配置",
           "f34c152dc0": "刷新 MCP 配置",
           "6bac9ddfc6": "SSH 仓库通过远程文件系统读取，初始配置只能在工作区根配置中创建",
-          "96f5609b04": "检查智能体在此仓库中工作时可以使用的 MCP 服务器定义",
+          "96f5609b04": "检查智能体在此项目中工作时可以使用的 MCP 服务器定义",
           "9ee215caf6": ".mcp.json",
           "1f3665e35a": "MCP 配置已创建",
           "82436439eb": "添加 MCP 配置",
@@ -10385,7 +10385,7 @@
           "lucideDescription": "使用仓库颜色的{{label}}图标",
           "defaultIcon": "默认",
           "cc76342291": "使用 GitHub 头像",
-          "43bf3709dd": "仓库图标",
+          "43bf3709dd": "项目图标",
           "autoColor": "自动颜色（与其他项目区分开）",
           "lettersDescription": "字母“{{text}}”"
         },
@@ -21377,10 +21377,10 @@
         }
       },
       "agent-workspace-trust-decision": {
-        "trust-repository": "信任仓库",
+        "trust-repository": "信任项目",
         "let-agents-ask": "让智能体询问",
         "setting-title": "智能体文件夹信任",
-        "setting-description": "Orca 在此仓库的工作树中启动的智能体是否跳过“Do you trust this folder?”提示，并立即加载项目的智能体设置和钩子",
+        "setting-description": "Orca 在此项目的工作区中启动的智能体是否跳过“Do you trust this folder?”提示，并立即加载项目的智能体设置和钩子",
         "setting-global-off": "已在智能体设置中关闭文件夹信任，因此智能体总会询问",
         "keyword-trust": "信任",
         "keyword-hooks": "钩子"
