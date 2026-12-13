@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { realpath, rename, stat, unlink } from 'node:fs/promises'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
@@ -11,7 +11,10 @@ import {
   rolloutTwinPath
 } from '../rollouts/codex-rollout-compressed-twin'
 import { findCodexStoreRollout } from '../rollouts/codex-store-rollout'
-import { assertCodexRolloutContinuity } from './codex-rollout-continuity'
+import {
+  assertCodexRolloutContinuity,
+  CodexRolloutContinuityError
+} from './codex-rollout-continuity'
 import { prepareCodexAccountRestartResume } from './codex-legacy-session-resume'
 
 async function replaceStaleTarget(targetPath: string, install: () => Promise<void>): Promise<void> {
@@ -53,7 +56,7 @@ export async function moveCodexThreadIntoAccountHome(args: {
   /** Where the chat last ran; searched before every other known Codex home. */
   fromHome: string
   toHome: string
-}): Promise<void> {
+}): Promise<(() => Promise<void>) | undefined> {
   const inTarget = await resolveSessionFilePath('codex', args.threadId, {
     codexSessionsDirs: [join(args.toHome, 'sessions')],
     strictErrors: true,
@@ -67,13 +70,13 @@ export async function moveCodexThreadIntoAccountHome(args: {
   if (inTarget && !targetCompressed) {
     // Plain rollout in target: only replace when source holds a strictly newer non-empty `.zst`.
     if (!inSource) {
-      throw new Error(
-        'Cannot verify Codex history. Switch back to the previous account to continue.'
-      )
+      throw new CodexRolloutContinuityError()
     }
     if (!inSource.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
-      await assertCodexRolloutContinuity(await realpath(inSource), await realpath(inTarget))
-      return
+      const verify = async () =>
+        assertCodexRolloutContinuity(await realpath(inSource), await realpath(inTarget))
+      await verify()
+      return verify
     }
     const transcriptPath = await realpath(inSource)
     const [targetStats, sourceStats] = await Promise.all([
@@ -144,4 +147,10 @@ export async function moveCodexThreadIntoAccountHome(args: {
   } else {
     await install()
   }
+  if (!found.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
+    const sourceHome = resolve(transcriptPath, '../../../../..')
+    const target = join(args.toHome, relative(sourceHome, transcriptPath))
+    return async () => assertCodexRolloutContinuity(await realpath(found), await realpath(target))
+  }
+  return undefined
 }

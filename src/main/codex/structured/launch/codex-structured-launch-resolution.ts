@@ -27,6 +27,8 @@ import {
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { CodexRolloutContinuityError } from '../../history/resume/codex-rollout-continuity'
 import { moveCodexThreadIntoAccountHome } from '../../history/resume/codex-thread-account-move'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveCodexCommandAsync } from '../../../codex-cli/command'
@@ -165,15 +167,21 @@ export function codexStructuredLaunchPart(
       ? requireLegacyAgentSessionAccountHome(selectedHome)
       : recordHome
     const previousHome = record.launchedAccount?.accountHome ?? record.accountHome
+    let verifyResume: CodexStructuredLaunch['verifyResume']
     if (
       resumeThreadId &&
       selectedHome &&
       !agentSessionAccountHomesEqual(selectedHome, previousHome)
     ) {
-      await moveCodexThreadIntoAccountHome({
+      verifyResume = await moveCodexThreadIntoAccountHome({
         threadId: resumeThreadId,
         fromHome: requireLegacyAgentSessionAccountHome(previousHome).path,
         toHome: accountHome.path
+      }).catch((error: unknown) => {
+        if (error instanceof CodexRolloutContinuityError) {
+          throw new AgentSessionPreSpawnError(error, { reason: 'historyInOtherAccount' })
+        }
+        throw error
       })
     }
     const linkedSkills = await basis.linkedSkills()
@@ -232,6 +240,7 @@ export function codexStructuredLaunchPart(
         args: [...prefixArgs, ...codexOrcaHooksOffArgs(codexHome), ...args, 'app-server'],
         codexHome: accountHome.path,
         resumeThreadId,
+        ...(verifyResume ? { verifyResume } : {}),
         ...(supersedeIfUnsaved ? { supersedeIfUnsaved } : {}),
         // Own settings leaves a new thread to config and a resumed thread to its saved policy.
         ...(basis.permissionMode === 'own'

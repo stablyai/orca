@@ -123,9 +123,15 @@ export async function recordStartedHandle(
     return store.getRecord(event.sessionId)?.lease.provenHandleLinkId != null
   }
   try {
+    const openedAccountHome = context.sessions.get(event.sessionId)?.child?.accountHome
     const committed = await store.updateRecord(event.sessionId, {
       kind: 'provider-handle',
-      args: { fence: event.fence, link, now: context.now() },
+      args: {
+        fence: event.fence,
+        link,
+        now: context.now(),
+        ...(openedAccountHome ? { openedAccountHome } : {})
+      },
       launched: context.deps.turnContext?.launchedInstructions?.(event.sessionId) ?? null
     })
     // Inherit only a committed new context; a resumed CLI keeps its own later title.

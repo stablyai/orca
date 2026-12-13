@@ -89,6 +89,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
     'While a Claude account is added in WSL, Claude chats need a Windows Claude account.',
   launchFolderMissing:
     'The folder this chat ran in no longer exists. Restore it to continue this chat.',
+  historyInPreviousAccount:
+    'Switch back to the previous account to continue this chat with its latest history.',
   historyInOtherAccount:
     "This chat's history is in another Claude account. Switch back to that account to continue it.",
   claudeAccountFolderMissing: CLAUDE_PROFILE_MISSING_MESSAGE,

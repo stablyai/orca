@@ -47,6 +47,7 @@ export function mergeHydratedOwnerDefaults(
 }
 
 export type FetchSettingsOptions = {
+  throwOnError?: boolean
   deferOwnerWorktreeVisibilityDefaults?: boolean
 }
 
@@ -115,6 +116,9 @@ export async function fetchSettingsWithOwnerHydration(args: {
       args.get().updateSettingsOrThrow(updates)
     )
   } catch (err) {
+    if (args.options?.throwOnError) {
+      throw err
+    }
     console.error('Failed to fetch settings:', err)
   } finally {
     if (!ownerHydrationStarted) {

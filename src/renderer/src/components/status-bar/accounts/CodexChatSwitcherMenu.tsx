@@ -16,10 +16,65 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { ProviderAccountChatButton, type ChatAccountAction } from './ProviderAccountChatButton'
 import { buildCodexStatusSwitchGroups, getCodexStatusActiveId } from './status-bar-codex-accounts'
-import { getCodexAccountSyncKey } from './provider-account-sync-key'
 import { updateCodexRestartNotices } from './codex-selection-restart-notices'
 
 const HOST = { runtime: 'host', wslDistro: null } as const
+
+function hostAccountKey(): string {
+  const { settings } = useAppStore.getState()
+  return JSON.stringify([
+    settings?.activeCodexManagedAccountIdsByRuntime?.host ??
+      settings?.activeCodexManagedAccountId ??
+      null,
+    settings?.codexManagedAccounts
+      .filter((account) => account.managedHomeRuntime !== 'wsl')
+      .map(({ id, updatedAt }) => [id, updatedAt])
+  ])
+}
+
+async function commitCodexAccount(
+  chatAction: ChatAccountAction,
+  roster: CodexRateLimitAccountsState,
+  accountId: string | null,
+  syncKey: string,
+  t: ReturnType<typeof useTranslate>
+): Promise<void> {
+  const owner = chatAction.target
+  try {
+    if (!(await chatAction.canSwitch()) || syncKey !== hostAccountKey()) {
+      toast.error(
+        t(
+          'components.native-chat.usageLimitActions.codexChanged',
+          'Chat or accounts changed. Reopen the account menu.'
+        )
+      )
+      return
+    }
+    const next = await selectCodexProviderAccount(owner, { ...HOST, accountId })
+    if (getCodexStatusActiveId(next, HOST) !== accountId) {
+      throw new Error('Codex selection did not match the requested account')
+    }
+    const results = await Promise.allSettled([
+      updateCodexRestartNotices(owner, HOST, roster, next, accountId),
+      appStoreActions.fetchSettings({ throwOnError: true })
+    ])
+    if (results.some((result) => result.status === 'rejected')) {
+      toast.error(
+        t(
+          'components.native-chat.usageLimitActions.codexRefreshFailed',
+          'Account switched. Couldn’t refresh account details or restart notices.'
+        )
+      )
+    }
+  } catch {
+    toast.error(
+      t(
+        'components.native-chat.usageLimitActions.codexSwitchFailed',
+        'Couldn’t switch Codex accounts.'
+      )
+    )
+  }
+}
 
 export function CodexChatSwitcherMenu({
   chatAction,
@@ -48,7 +103,7 @@ export function CodexChatSwitcherMenu({
       return
     }
     setRoster(null)
-    syncKey.current = getCodexAccountSyncKey(useAppStore.getState().settings)
+    syncKey.current = hostAccountKey()
     void window.api.codexAccounts.list().then(
       (state) => {
         if (ticket === request.current) {
@@ -69,52 +124,16 @@ export function CodexChatSwitcherMenu({
       }
     )
   }
-  const select = async (accountId: string | null) => {
+  const select = (accountId: string | null) => {
     if (!roster || disabled || closing || pending.current || owner.kind !== 'local') {
       return
     }
     pending.current = true
     onPending(true)
-    try {
-      if (
-        !(await chatAction.canSwitch()) ||
-        syncKey.current !== getCodexAccountSyncKey(useAppStore.getState().settings)
-      ) {
-        toast.error(
-          t(
-            'components.native-chat.usageLimitActions.codexChanged',
-            'Chat or accounts changed. Reopen the account menu.'
-          )
-        )
-        return
-      }
-      const next = await selectCodexProviderAccount(owner, { ...HOST, accountId })
-      if (getCodexStatusActiveId(next, HOST) !== accountId) {
-        throw new Error('Codex selection did not match the requested account')
-      }
-      const results = await Promise.allSettled([
-        updateCodexRestartNotices(owner, HOST, roster, next, accountId),
-        appStoreActions.fetchSettings()
-      ])
-      if (results.some((result) => result.status === 'rejected')) {
-        toast.error(
-          t(
-            'components.native-chat.usageLimitActions.codexRefreshFailed',
-            'Account switched. Couldn’t refresh account details or restart notices.'
-          )
-        )
-      }
-    } catch {
-      toast.error(
-        t(
-          'components.native-chat.usageLimitActions.codexSwitchFailed',
-          'Couldn’t switch Codex accounts.'
-        )
-      )
-    } finally {
+    void commitCodexAccount(chatAction, roster, accountId, syncKey.current, t).finally(() => {
       pending.current = false
       onPending(false)
-    }
+    })
   }
   const expanded = open && !closing && !disabled
   const rows =
@@ -154,7 +173,7 @@ export function CodexChatSwitcherMenu({
               key={row.id ?? 'system'}
               textValue={row.label}
               title={row.label}
-              className={row.active ? 'bg-accent text-accent-foreground' : undefined}
+              data-current={row.active}
               onSelect={() => {
                 if (!row.active) {
                   void select(row.id)

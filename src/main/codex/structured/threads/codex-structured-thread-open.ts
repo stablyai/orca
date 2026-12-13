@@ -94,6 +94,7 @@ export async function openCodexThread(
   launch: {
     cwd: string
     resumeThreadId: string | null
+    verifyResume?: () => Promise<void>
     supersedeIfUnsaved?: boolean
     permissionPolicy?: CodexStructuredPermissionPolicy
     /** Avoid a duplicate base prompt caused by switching models on the first turn. */
@@ -143,7 +144,21 @@ export async function openCodexThread(
       threadId: resumeThreadId,
       ...threadSettings
     }
-    const requestResume = (): Promise<unknown> => {
+    const requestResume = async (): Promise<unknown> => {
+      if (launch.verifyResume) {
+        throwIfSignalAborted(signal)
+        try {
+          await launch.verifyResume()
+        } catch (cause) {
+          throw Object.assign(
+            new AgentSessionAcquisitionRefusal(
+              'Cannot verify Codex history. Switch back to the previous account to continue.',
+              'historyInOtherAccount'
+            ),
+            { cause }
+          )
+        }
+      }
       throwIfSignalAborted(signal)
       return connection.request(
         'thread/resume',

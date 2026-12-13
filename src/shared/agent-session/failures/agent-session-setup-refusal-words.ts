@@ -12,7 +12,12 @@ export const SETUP_REFUSAL_SENTENCES = {
   managedAccountEnvOverride: (_context, _fact, _surface, say) => say('managedAccountEnvOverride'),
   accountSwitchInProgress: namingAgent('accountSwitchInProgress'),
   launchFolderMissing: (_context, _fact, _surface, say) => say('launchFolderMissing'),
-  historyInOtherAccount: (_context, _fact, _surface, say) => say('historyInOtherAccount'),
+  historyInOtherAccount: (context, _fact, _surface, say) =>
+    say(
+      context.provider === 'claude' || context.agentName === 'Claude'
+        ? 'historyInOtherAccount'
+        : 'historyInPreviousAccount'
+    ),
   claudeAccountFolderMissing: (_context, _fact, _surface, say) => say('claudeAccountFolderMissing'),
   claudeAccountSetupFailed: (_context, _fact, _surface, say) => say('claudeAccountSetupFailed'),
   codexSystemHomeMissing: (_context, _fact, _surface, say) => say('codexSystemHomeMissing'),

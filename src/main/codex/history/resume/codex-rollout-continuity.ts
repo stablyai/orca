@@ -3,6 +3,12 @@ import type { BigIntStats } from 'node:fs'
 import { lstat, open } from 'node:fs/promises'
 import { sameFile } from '../bridges/codex-legacy-session-copy-name-ops'
 
+export class CodexRolloutContinuityError extends Error {
+  constructor() {
+    super('Cannot verify Codex history. Switch back to the previous account to continue.')
+  }
+}
+
 export async function assertCodexRolloutContinuity(
   sourcePath: string,
   targetPath: string
@@ -30,7 +36,7 @@ export async function assertCodexRolloutContinuity(
       }
     }
   }
-  throw new Error('Codex chat histories differ. Switch back to the previous account to continue.')
+  throw new CodexRolloutContinuityError()
 }
 
 function unchanged(before: BigIntStats, after: BigIntStats): boolean {

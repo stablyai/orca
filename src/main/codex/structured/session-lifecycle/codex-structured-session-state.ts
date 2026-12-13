@@ -40,6 +40,7 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   cwd: string
   codexHome: string | null
   resumeThreadId: string | null
+  verifyResume?: () => Promise<void>
   /** Replace an unsaved thread created by this session; never supersede a proven resume. */
   supersedeIfUnsaved?: boolean
   permissionPolicy?: CodexStructuredPermissionPolicy

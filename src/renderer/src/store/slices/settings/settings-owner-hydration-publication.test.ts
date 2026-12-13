@@ -17,6 +17,12 @@ function defaultsFor(rootPath: string): WorktreeVisibilityDefaults {
 }
 
 describe('owner worktree visibility hydration', () => {
+  it('reports a failed settings read to callers that requested it', async () => {
+    const error = new Error('read failed')
+    vi.stubGlobal('window', { api: { settings: { get: vi.fn().mockRejectedValue(error) } } })
+    await expect(useAppStore.getState().fetchSettings({ throwOnError: true })).rejects.toBe(error)
+  })
+
   it('does not roll back saves acknowledged while it was reading the default host', async () => {
     let releaseDefaultHostRead!: () => void
     callRuntimeRpcMock.mockImplementation(

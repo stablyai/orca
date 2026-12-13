@@ -110,6 +110,11 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         'components.native-chat.failureWords.launchFolderMissing',
         COPY.launchFolderMissing
       ),
+    historyInPreviousAccount: () =>
+      translate(
+        'components.native-chat.failureWords.historyInPreviousAccount',
+        COPY.historyInPreviousAccount
+      ),
     historyInOtherAccount: () =>
       translate(
         'components.native-chat.failureWords.historyInOtherAccount',

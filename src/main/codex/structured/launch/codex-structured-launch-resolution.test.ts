@@ -1,3 +1,9 @@
+import { providerStartupFailureFact } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
+import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { launchedAgentSessionAccount } from '../../../runtime/agent-session/ownership/agent-session-owner-proof'
+import { recordAgentSessionProviderHandle } from '../../../runtime/agent-session/ownership/agent-session-provider-handle-transition'
+import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import { openCodexThread } from '../threads/codex-structured-thread-open'
 import {
   appendFileSync,
   copyFileSync,
@@ -203,19 +209,49 @@ it.each(['copy', 'link'])('keeps the latest turn on a return switch with a %s', 
     codexHome: join(root, 'managed'),
     resumeThreadId: thread
   })
-  record.launchedAccount = { accountHome: b, fence: 2 }
+  const fence = record.lease.runtimeFence
+  const proved = launchedAgentSessionAccount(record, { fence, launchedAccountHome: b })
+  expect(proved).toEqual(record.launchedAccount)
+  const opened = recordAgentSessionProviderHandle({
+    record,
+    fence,
+    openedAccountHome: b,
+    now: 3000,
+    link: { linkId: 'resumed', handle, origin: 'resumed', mintedAtFence: fence, observedAt: 3000 }
+  })
+  expect(opened.launchedAccount).toEqual({ accountHome: b, fence })
+  record.launchedAccount = { accountHome: b, fence }
   appendFileSync(moved, '{"turn":"only in B"}\n')
   if (mode === 'link') {
     expect((await retry()).launch.resumeThreadId).toBe(thread)
     expect(readFileSync(original, 'utf8')).toContain('only in B')
     return
   }
-  await expect(retry()).rejects.toThrow('Switch back')
+  await expect(retry()).rejects.toMatchObject({ reason: 'historyInOtherAccount' })
   await expect(retry()).rejects.toThrow('Switch back')
   expect(readFileSync(original, 'utf8')).toBe('{"turn":"A"}\n')
   expect(readFileSync(moved, 'utf8')).toContain('only in B')
   copyFileSync(moved, original)
-  expect((await retry()).launch.resumeThreadId).toBe(thread)
+  const { launch } = await retry()
+  expect(launchedAgentSessionAccount(record, { fence: fence + 1, launchedAccountHome: a })).toEqual(
+    record.launchedAccount
+  )
+  const request = vi.fn(async () => {
+    appendFileSync(moved, '{"turn":"B during retry"}\n')
+    throw new CodexAppServerRequestError('thread/resume', -32600, `thread ${thread} is closing`)
+  })
+  const open = () =>
+    openCodexThread({ request }, { ...launch, cwd: root, supersedeIfUnsaved: true }, null)
+  const refusal = await open().catch(providerStartupFailureFact)
+  expect(refusal).toMatchObject({ kind: 'historyInOtherAccount' })
+  if ('kind' in refusal) {
+    expect(agentSessionFailureWords(refusal, { surface: 'row', agentName: 'Codex' }).text).toMatch(
+      /^Switch back to the previous account/
+    )
+  }
+  await expect(open()).rejects.toMatchObject({ reason: 'historyInOtherAccount' })
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(readFileSync(original, 'utf8')).not.toContain('B during retry')
   prepare.mockImplementationOnce(async () => {
     writeFileSync(moved, '{"turn":"A"}\n{"turn":"changed B"}\n')
     return a

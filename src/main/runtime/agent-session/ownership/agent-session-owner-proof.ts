@@ -1,8 +1,9 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type {
-  AgentSessionAccountHome,
-  AgentSessionLaunchedAccount
+import {
+  agentSessionAccountHomesEqual,
+  type AgentSessionAccountHome,
+  type AgentSessionLaunchedAccount
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   withAcquiredAgentSessionAccount,
@@ -39,6 +40,18 @@ export function launchedAgentSessionAccount(
   // selected now, which may not be the one it runs on.
   if (args.reattached) {
     return record.launchedAccount && { ...record.launchedAccount, fence: args.fence }
+  }
+  // Until Codex opens the thread, a retry must still compare against the last successful home.
+  if (
+    record.provider === 'codex' &&
+    record.providerHandleChain.length &&
+    args.launchedAccountHome &&
+    !agentSessionAccountHomesEqual(
+      record.launchedAccount?.accountHome ?? record.accountHome,
+      args.launchedAccountHome
+    )
+  ) {
+    return record.launchedAccount
   }
   // A managed Claude launch names its saved account only in its recipe; a later limit is charged to it.
   const recipe = args.accountAcquisition?.recipe

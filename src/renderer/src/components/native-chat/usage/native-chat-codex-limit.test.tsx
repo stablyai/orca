@@ -122,6 +122,7 @@ it('holds Continue after dismissal and records the host switch even if refresh f
   await waitFor(() =>
     expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Account switched'))
   )
+  expect(refresh).toHaveBeenCalledExactlyOnceWith({ throwOnError: true })
   expect(spies.notices).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
       previousAccountId: null,

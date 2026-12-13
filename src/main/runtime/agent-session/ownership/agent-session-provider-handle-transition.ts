@@ -16,6 +16,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 export function recordAgentSessionProviderHandle(args: {
   record: AgentSessionRecord
   fence: number
+  openedAccountHome?: AgentSessionRecord['accountHome']
   link: AgentSessionProviderHandleLink
   now: number
 }): AgentSessionRecord {
@@ -42,6 +43,9 @@ export function recordAgentSessionProviderHandle(args: {
   }
   return {
     ...record,
+    ...(record.provider === 'codex' && args.openedAccountHome
+      ? { launchedAccount: { fence: args.fence, accountHome: args.openedAccountHome } }
+      : {}),
     providerHandleChain,
     lease: {
       ...record.lease,
