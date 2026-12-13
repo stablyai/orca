@@ -755,7 +755,7 @@
       },
       "diagnostics": {
         "sectionNotObject": "{{section}}은(는) 객체여야 합니다.",
-        "unknownAction": "알 수 없는 키 바인딩 작업 \"{{actionId}}\"이(가) 무시되었습니다.",
+        "unknownAction": "알 수 없는 키바인딩 작업 \"{{actionId}}\"이(가) 무시되었습니다.",
         "shortcutIgnored": "\"{{actionId}}\"의 단축키가 무시되었습니다: {{reason}}",
         "platformsNotObject": "platforms는 darwin, linux 또는 win32 섹션이 있는 객체여야 합니다.",
         "unknownPlatform": "알 수 없는 플랫폼 \"{{platform}}\"이(가) 무시되었습니다.",
@@ -843,7 +843,7 @@
     "editorKeybindings": {
       "vim": "Vim",
       "vimMode": "Vim 모드",
-      "title": "편집기 키 바인딩",
+      "title": "편집기 키바인딩",
       "description": "편집 가능한 파일과 diff에서 Vim 이동 키와 명령을 사용합니다.",
       "default": "기본값"
     },
@@ -3196,7 +3196,7 @@
         "remoteIdentityPending": "Orca가 이 저장소의 Git 원격을 아직 확인하고 있습니다. 잠시 후 다시 시도하세요."
       },
       "worktreeJumpNavigation": {
-        "filteredNotice": "이 워크트리는 사이드바 필터에 의해 숨겨져 있습니다. 워크스페이스가 열렸지만 Spaces에 표시되지 않습니다."
+        "filteredNotice": "이 워크트리는 사이드바 필터에 의해 숨겨져 있습니다. 워크스페이스가 열렸지만 워크스페이스 목록에 표시되지 않습니다."
       },
       "file": {
         "preview": {
@@ -3404,7 +3404,7 @@
           "claudePlanUsageUnavailable": "이 Claude CLI 세션에서는 Claude 플랜 사용량을 볼 수 없습니다.",
           "claudeRateLimited": "지금은 Claude 사용량 요청이 제한되어 있습니다.",
           "claudeUsageUnavailable": "현재 Claude 사용량을 사용할 수 없습니다.",
-          "claudeWaitingCredentialRotate": "실행 중인 Claude 터미널이 자격 증명을 교체할 때까지 Claude 사용량 새로고침을 기다립니다.",
+          "claudeWaitingCredentialRotate": "실행 중인 Claude 터미널이 자격 증명을 교체할 때까지 Claude 사용량 새로고침이 대기 중입니다.",
           "cliExitedBeforeStatus": "상태를 받기 전에 CLI가 종료되었습니다",
           "cliExitedBeforeUsage": "/usage가 표시되기 전에 CLI가 종료되었습니다",
           "codexCliCannotRun": "Codex CLI를 찾았지만 실행할 수 없습니다. Node.js가 PATH에 없을 수 있습니다",
@@ -6776,7 +6776,7 @@
           "c3fdbc5474": "상위 모델:",
           "0f394c24e3": "모델별",
           "51ae85fa00": "캐시 재사용률은 캐시 읽기 토큰 / (입력 토큰 + 캐시 읽기 토큰)로 계산됩니다.",
-          "b26d4ddb58": "예상 API와 동등한 비용",
+          "b26d4ddb58": "API 기준 예상 비용",
           "0f3e696ca9": "세션/턴",
           "8cc23be4a3": "캐시 읽기 없는 턴",
           "1634c4f404": "캐시 재사용률",
@@ -6827,8 +6827,8 @@
           "b98718aaab": "프로젝트별",
           "95d2d89285": "상위 모델:",
           "5a0d1d69cd": "모델별",
-          "94ac1f1ee7": "가시성을 위해 추론 토큰이 표시되지만 비용은 캐시되지 않은 입력, 캐시된 입력 및 출력에서만 계산됩니다.",
-          "1a18fbd56b": "예상 API와 동등한 비용",
+          "94ac1f1ee7": "참고용으로 추론 토큰도 표시되지만, 비용은 캐시되지 않은 입력, 캐시된 입력, 출력만으로 계산됩니다.",
+          "1a18fbd56b": "API 기준 예상 비용",
           "907b31865f": "세션/이벤트",
           "6e18146e9b": "추론 출력",
           "a9ac0f423a": "캐시된 입력",
@@ -6842,7 +6842,7 @@
           "6d68e8399a": "범위",
           "1af1a39b2f": "필터",
           "70b5b8581f": "Codex 사용 옵션",
-          "408210470c": "Codex 사용 추적",
+          "408210470c": "Codex 사용량 추적",
           "13badcd8f2": "토큰, 모델 및 세션 통계를 표시하기 위해 로컬 Codex 사용 로그를 읽습니다.",
           "4fe8820098": "모든 로컬 Codex 사용",
           "201766b754": "Orca 워크트리만 해당",
@@ -6876,14 +6876,14 @@
           "7aa4d8ce35": "출력 토큰",
           "d637a892ed": "입력 토큰",
           "bb6363e08c": "이 범위에 대한 로컬 OpenCode 사용이 아직 발견되지 않았습니다.",
-          "f04131b3be": "OpenCode 사용 분석 활성화",
+          "f04131b3be": "OpenCode 사용량 분석 활성화",
           "603cd138dc": "새로고침",
           "bed558df0b": "OpenCode 사용 새로고침",
           "b5ed5c9fd0": "기간",
           "40d283c837": "범위",
           "01583b30aa": "필터",
           "230d6de108": "OpenCode 사용 옵션",
-          "bea80ceae0": "OpenCode 사용 추적",
+          "bea80ceae0": "OpenCode 사용량 추적",
           "b8b3522436": "토큰, 모델 및 세션 통계를 표시하기 위해 로컬 OpenCode 사용 로그를 읽습니다.",
           "144a6050e9": "모든 로컬 OpenCode 사용",
           "e04c58327c": "Orca 워크트리만 해당",
@@ -7011,7 +7011,7 @@
               "3de9bf87fc": "아직 모델이 없습니다.",
               "recentCombinedActivity": "최근 Claude, Codex, OpenCode, Muse의 통합 토큰 활동입니다.",
               "sessionCount_one": "세션 {{formatted}}개",
-              "statusScanning": "스캐닝",
+              "statusScanning": "스캔 중",
               "statusEnabled": "활성화됨",
               "statusOff": "꺼짐",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
@@ -7041,7 +7041,7 @@
         },
         "MuseUsagePane": {
           "title": "Muse 사용량 추적",
-          "enableLabel": "Muse 사용량 분석 사용",
+          "enableLabel": "Muse 사용량 분석 활성화",
           "disabledDescription": "로컬 Muse 세션 로그를 읽어 토큰, 모델, 세션 통계를 표시합니다.",
           "scopeAll": "모든 로컬 Muse 사용량",
           "optionsLabel": "Muse 사용량 옵션",
@@ -9277,7 +9277,7 @@
           "7492fb3bba": "여기에 붙여넣고 저장을 클릭합니다.",
           "9fec52de4b": "쿠키 복사 방법",
           "remoteServerFallback": "원격 서버",
-          "loadAccountsFailed": "프로바이더 계정을 불러오지 못했습니다.",
+          "loadAccountsFailed": "공급자 계정을 불러오지 못했습니다.",
           "accountScopePrefix": "계정 범위",
           "accountScopeRemoteServerUnnamed": "원격 서버",
           "remoteScopeAuthContext": "각 계정은 {{value0}}에 자체 로그인 컨텍스트를 유지합니다.",
@@ -9998,7 +9998,7 @@
           "400397a10d": "키바인딩 파일 메뉴 열기",
           "c5886a31cc": "외부 편집기를 열지 못했습니다.",
           "cdf794f46d": "키바인딩 파일을 사용할 수 없습니다.",
-          "dd532a01ce": "Orca에서 키 바인딩을 열지 못했습니다.",
+          "dd532a01ce": "Orca에서 키바인딩을 열지 못했습니다.",
           "ad58206841": "Orca에서 파일 편집",
           "c322555264": "파일 관리자에 표시",
           "5b639aea5c": "디스크에서 다시 로드",
@@ -10753,9 +10753,9 @@
           "errors": {
             "disableFailed": "단축키를 비활성화하지 못했습니다.",
             "launchFailed": "해당 편집기를 실행할 수 없습니다.",
-            "notAbsolute": "키 바인딩 경로가 절대 경로가 아닙니다.",
-            "notFound": "키 바인딩 파일을 찾을 수 없습니다.",
-            "openFailed": "키 바인딩 파일을 열 수 없습니다.",
+            "notAbsolute": "키바인딩 경로가 절대 경로가 아닙니다.",
+            "notFound": "키바인딩 파일을 찾을 수 없습니다.",
+            "openFailed": "키바인딩 파일을 열 수 없습니다.",
             "saveFailed": "단축키를 저장하지 못했습니다."
           }
         },
@@ -14533,7 +14533,7 @@
           "window": {
             "session": "5시간",
             "weekly": "주간",
-            "mcp": "매월 MCP"
+            "mcp": "MCP 월간"
           },
           "resetIn": " — {{value0}} 후 초기화",
           "keySaved": "GLM Coding Plan API 키를 저장했습니다.",
@@ -28821,7 +28821,7 @@
       "settings": "설정",
       "chat": "채팅",
       "agents": "에이전트",
-      "45347db2a3": "탭 탐색",
+      "45347db2a3": "탭 이동",
       "aab2837fa5": "빠른 명령",
       "3492a954c8": "터미널 창",
       "bots": "봇"
