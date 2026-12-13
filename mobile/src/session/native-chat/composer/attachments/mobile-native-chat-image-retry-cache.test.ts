@@ -69,6 +69,15 @@ it('canonicalizes padding, keeps bridge errors retryable and detects truncated o
   rows.clear()
   expect(await readLocalImage(local!)).toBeNull()
 })
+it('rejects missing base64 data even when the padded length would match', async () => {
+  const { rows } = cache()
+  const local = await stageImage('YWJj', mime)
+  const key = [...rows.keys()][0]!
+  rows.set(key, 'YWI')
+  expect(await readLocalImage(local!)).toBeNull()
+  rows.set(key, 'YWI=')
+  expect(await readLocalImage(local!)).toBeNull()
+})
 it('rolls back a partial write before retrying from memory', async () => {
   const { rows, store } = cache()
   const write = store.write

@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import type { useMobileNativeChatImageUpload } from './use-mobile-native-chat-image-upload'
 import { translate } from '../../../../i18n/mobile-i18n'
@@ -20,11 +21,21 @@ export type LocalImage = {
   cacheId: string
   mime: string
   length: number
+  padding: number
   bytes?: string
   missing?: boolean
 }
 export const IMAGE_RECONNECT_MS = 20_000
 const retryingImages = new Set<string>()
+const listeners = new Set<() => void>()
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+export function useImageRetrying(id: string) {
+  return useSyncExternalStore(subscribe, () => retryingImages.has(id))
+}
+
 const unpublished = new Set<LocalImage>()
 const PART = 491_520
 let lane = Promise.resolve()
@@ -43,11 +54,6 @@ function keys(image: LocalImage) {
     { length: Math.ceil(image.length / PART) },
     (_, i) => `chat-image-v2/${image.cacheId}/${i}`
   )
-}
-
-function padded(data: string) {
-  const raw = data.replace(/={1,2}$/, '')
-  return raw.length % 4 === 1 ? '' : raw.padEnd(Math.ceil(raw.length / 4) * 4, '=')
 }
 
 function writeParts(image: LocalImage, bytes?: string) {
@@ -77,11 +83,17 @@ export function releaseLocalImage(image?: LocalImage, keep = false) {
 }
 
 export async function stageImage(data: string, mime: string): Promise<LocalImage | null> {
-  const bytes = padded(normalizeMobileClipboardImageBase64(data))
-  if (!bytes) {
+  const raw = normalizeMobileClipboardImageBase64(data).replace(/={1,2}$/, '')
+  if (!raw || raw.length % 4 === 1) {
     return null
   }
-  const image = { cacheId: createNonSecureContextUuid(), mime, length: bytes.length }
+  const bytes = raw.padEnd(Math.ceil(raw.length / 4) * 4, '=')
+  const image = {
+    cacheId: createNonSecureContextUuid(),
+    mime,
+    length: bytes.length,
+    padding: bytes.length - raw.length
+  }
   if (await writeParts(image, bytes)) {
     return image
   }
@@ -125,11 +137,18 @@ export async function readLocalImage(image: LocalImage): Promise<string | null |
         return null
       }
       for (const value of result.values) {
-        const chunk = padded(value ?? '')
-        if (chunk.length !== Math.min(PART, image.length - chunks.length * PART)) {
+        const length = Math.min(PART, image.length - chunks.length * PART)
+        const padding = chunks.length === parts.length - 1 ? image.padding : 0
+        const raw = value?.replace(/={1,2}$/, '')
+        if (
+          !value ||
+          value.length > length ||
+          raw?.length !== length - padding ||
+          raw.includes('=')
+        ) {
           return null
         }
-        chunks.push(chunk)
+        chunks.push(value.padEnd(length, '='))
       }
     }
     const data = chunks.join('')
@@ -170,6 +189,7 @@ export async function retryImage(
   }
   retryingImages.add(id)
   try {
+    listeners.forEach((notify) => notify())
     const bytes = await readLocalImage(local)
     if (!ready()) {
       return
@@ -202,5 +222,6 @@ export async function retryImage(
     }
   } finally {
     retryingImages.delete(id)
+    listeners.forEach((notify) => notify())
   }
 }

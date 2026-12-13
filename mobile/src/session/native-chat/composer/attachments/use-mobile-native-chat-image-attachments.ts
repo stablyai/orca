@@ -146,7 +146,7 @@ export function useMobileNativeChatImageAttachments({
   })
 
   const attachments = useMemo(
-    () => images.map((chip) => (chip.local ? { ...chip, retry: () => retry(chip) } : chip)),
+    () => images.map((i) => (i.local && retry ? { ...i, retry: () => retry(i) } : i)),
     [images, retry]
   )
   const removeAttachment = useCallback(
@@ -180,7 +180,7 @@ export function useMobileNativeChatImageAttachments({
           return false
         }
         const pendingImages = inputs.images
-        const sentImageIds = pendingImages.map(({ id }) => id)
+        const sentImageIds = pendingImages.map((attachment) => attachment.id)
         // Hold Send until all selected files finish uploading.
         const sentFiles = structuredNativeChat
           ? (queued?.files ?? files).filter(

@@ -341,11 +341,11 @@ export function MobileNativeChatComposer({
                 {...{ micActive, micStarting, micProcessing, cancelRef }}
               >
                 <MobileNativeChatComposerAttachButton
+                  key={offline ? 'photos' : 'menu'}
                   onAttachImage={onAttachImage}
                   onAttachFiles={offline ? undefined : structured?.onAttachFiles}
                   structured={structured !== null}
-                  isAttaching={isAttaching}
-                  disabled={disabled}
+                  {...{ isAttaching, disabled }}
                   menu={offline ? undefined : menu}
                   plan={modes.plan}
                   onGoal={modes.onGoal}

@@ -62,7 +62,7 @@ export function useMobileNativeChatImageUpload(args: {
   onError?: () => void
 }): {
   attachImage: (source: MobileImageSource | MobilePastedImages) => Promise<void>
-  retry: (chip: PendingNativeChatImage) => Promise<void>
+  retry?: (chip: PendingNativeChatImage) => Promise<void>
   isAttaching: boolean
 } {
   const {
@@ -98,7 +98,7 @@ export function useMobileNativeChatImageUpload(args: {
           client &&
           owner.current?.client === client &&
           owner.current.scopeKey === scope &&
-          owner.current.connState === 'connected' &&
+          (cacheFailures ? client.getState() : owner.current.connState) === 'connected' &&
           (activeHandleRef.current || structuredNativeChat)
         )
       if (!scope || (!cacheFailures && !online())) {
@@ -289,5 +289,5 @@ export function useMobileNativeChatImageUpload(args: {
     ]
   )
 
-  return { attachImage, isAttaching, retry }
+  return { attachImage, isAttaching, retry: args.connState === 'connected' ? retry : undefined }
 }

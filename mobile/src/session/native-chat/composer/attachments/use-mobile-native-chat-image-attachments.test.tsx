@@ -1,6 +1,10 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createFakeRpcClient } from '../../../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { useImageRetrying } from './mobile-native-chat-image-retry-cache'
+import {
+  createFakeRpcClient,
+  rpcSuccess
+} from '../../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { markRpcDeliveryUnknown } from '../../../../transport/rpc/rpc-delivery-ambiguity'
 import { saveMobileClipboardImageAsTempFile } from '../../../../files/attachments/mobile-clipboard-image'
 import { publishPageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
@@ -43,10 +47,11 @@ const baseSend = vi.fn<Parameters<typeof useMobileNativeChatImageAttachments>[0]
 const scope = 'retry-tab'
 let chat: MobileNativeChatImageAttachments
 let root: ReactTestRenderer
-function Harness({ offline = false, tab = scope, host = client }) {
+let busy = false
+function Harness({ offline = false, tab = scope, host = client, reconnecting = false }) {
   chat = useMobileNativeChatImageAttachments({
     client: offline ? null : host,
-    connState: offline ? 'disconnected' : 'connected',
+    connState: offline ? 'disconnected' : reconnecting ? 'reconnecting' : 'connected',
     scopeKey: tab,
     activeHandleRef: { current: null },
     deviceTokenRef: { current: null },
@@ -58,6 +63,7 @@ function Harness({ offline = false, tab = scope, host = client }) {
     getActiveWorktreeConnectionId: async () => null,
     readSeededLaunchDraft: () => null
   })
+  busy = useImageRetrying(chat.attachments[0]?.id ?? '')
   return null
 }
 async function mount(offline = false) {
@@ -84,6 +90,44 @@ it('stages Photos and clipboard images without a client or handle, reporting onl
   fit.mockReturnValue([big, big])
   await act(async () => chat.attachImage('library'))
   expect(showToast.mock.calls).toEqual([["Couldn't save image", 3000]])
+})
+it('replays an interrupted append before React commits the connected state', async () => {
+  const real = await vi.importActual<
+    typeof import('../../../../files/attachments/mobile-clipboard-image')
+  >('../../../../files/attachments/mobile-clipboard-image')
+  save.mockImplementationOnce(real.saveMobileClipboardImageAsTempFile)
+  let connected = true
+  const host = createFakeRpcClient({ getState: () => (connected ? 'connected' : 'reconnecting') })
+  let starts = 0
+  host.sendRequest = async (method) => {
+    if (method === 'clipboard.startImageUpload') {
+      return rpcSuccess('start', { uploadId: String(++starts) })
+    }
+    if (method === 'clipboard.appendImageUploadChunk' && starts === 1) {
+      connected = false
+      throw markRpcDeliveryUnknown(new Error('lost'))
+    }
+    return rpcSuccess('reply', method === 'clipboard.commitImageUpload' ? '/host/replayed' : {})
+  }
+  pickImages.mockReturnValue([{ base64: 'YWJj' }])
+  fit.mockImplementation((image) => [image])
+  act(() => {
+    root = create(<Harness host={host} />)
+  })
+  let upload!: Promise<void>
+  await act(async () => {
+    upload = chat.attachImage('library')
+  })
+  expect(host.stateListeners()).toBe(1)
+  act(() => root.update(<Harness host={host} reconnecting />))
+  await act(async () => {
+    connected = true
+    host.pushState('connected')
+    await upload
+  })
+  expect(starts).toBe(2)
+  expect(chat.attachments[0]?.path).toBe('/host/replayed')
+  expect(showToast).not.toHaveBeenCalled()
 })
 it('stages the remaining tiles after transport failure but surfaces deterministic refusals', async () => {
   save.mockRejectedValueOnce(new Error('refused'))
@@ -133,7 +177,11 @@ it.each(['remove', 'replace', 'scope', 'host', 'remount'])(
     const { promise, resolve } = Promise.withResolvers<string>()
     save.mockReturnValue(promise)
     const chip = chat.attachments[0]!
-    const pending = chip.retry!()
+    let pending!: Promise<void>
+    act(() => {
+      pending = chip.retry!()
+    })
+    expect(busy).toBe(true)
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
     act(() => {
       if (change === 'remove') {
@@ -160,8 +208,11 @@ it.each(['remove', 'replace', 'scope', 'host', 'remount'])(
     if (change === 'remount') {
       await chat.attachments[0]!.retry!()
     }
-    resolve('/host/stale')
-    await pending
+    await act(async () => {
+      resolve('/host/stale')
+      await pending
+    })
+    expect(busy).toBe(false)
     expect(save).toHaveBeenCalledOnce()
     expect(readMobileNativeChatDraftInputs(scope).images[0]?.path).toBe(
       change === 'remove' ? undefined : ''
