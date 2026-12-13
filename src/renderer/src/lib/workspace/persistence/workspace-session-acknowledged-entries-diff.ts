@@ -74,17 +74,16 @@ export function patchUnifiedTabsWithHostDrawnChatLabels(
     let nextBucket: unknown[] | null = null
     for (let i = 0; i < bucket.length; i += 1) {
       const tab: unknown = bucket[i]
-      if (!tab || typeof tab !== 'object') {
+      if (!isWorkspaceSessionRecord(tab)) {
         continue
       }
-      const record = tab as { contentType?: unknown; id?: unknown; label?: unknown }
-      if (record.contentType !== 'agent-session' || typeof record.id !== 'string') {
+      if (tab.contentType !== 'agent-session' || typeof tab.id !== 'string') {
         continue
       }
-      const nextLabel = labelByTabId.get(record.id)
-      if (nextLabel !== undefined && record.label !== nextLabel) {
+      const nextLabel = labelByTabId.get(tab.id)
+      if (nextLabel !== undefined && tab.label !== nextLabel) {
         nextBucket ??= [...bucket]
-        nextBucket[i] = { ...record, label: nextLabel }
+        nextBucket[i] = { ...tab, label: nextLabel }
       }
     }
     if (nextBucket) {

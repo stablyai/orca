@@ -3,7 +3,7 @@ import type { AppState } from '../../../store/types'
 import { createSessionWriteFlushRunner } from './session-write-flush-runner'
 
 function makeState(activeTabId: string | null): AppState {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- minimal AppState fixture for flush-runner scheduling invariants.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal AppState fixture for flush-runner scheduling invariants.
   return {
     hydrationSucceeded: true,
     workspaceSessionReady: true,

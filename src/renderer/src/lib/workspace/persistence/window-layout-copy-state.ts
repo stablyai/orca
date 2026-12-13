@@ -64,9 +64,9 @@ export function syncHostDrawnChatLabelsInWindowLayoutCopy(
   const next =
     copy?.unifiedTabs && patchUnifiedTabsWithHostDrawnChatLabels(copy.unifiedTabs, labels)
   if (next) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: entries are cloned Tab arrays from copy.unifiedTabs.
     windowLayoutCopies.set(hostId, {
       ...copy,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: entries are cloned Tab arrays from copy.unifiedTabs.
       unifiedTabs: next as WorkspaceSessionPatch['unifiedTabs']
     })
   }
