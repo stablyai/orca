@@ -1,6 +1,7 @@
 import { tmpdir } from 'node:os'
 import { expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
+import { assertAutomationCommand } from '../../../shared/automations/launch/automation-command'
 import { AutomationCreate } from '../../../shared/rpc-contract/automations/automation-params'
 import { runStandaloneCommand } from './standalone-command'
 
@@ -57,7 +58,9 @@ it('never runs an incompatible or remote command in the local shell', async () =
     { executionTargetType: 'ssh' },
     { workspaceMode: 'new_per_run' },
     { reuseSession: true },
-    { prompt: 'agent' }
+    { prompt: 'agent' },
+    { launchPreferences: { model: 'example' } },
+    { agentArgs: '--example' }
   ] as const) {
     const result = await runStandaloneCommand(
       { ...task, ...change },
@@ -66,5 +69,31 @@ it('never runs an incompatible or remote command in the local shell', async () =
     )
     expect(result.status).toBe('dispatch_failed')
     expect(result.precheckResult).toBeUndefined()
+  }
+})
+
+it('refuses launch choices at the persistence boundary, before argument projection', () => {
+  expect(() =>
+    assertAutomationCommand({ ...task, launchPreferences: { model: 'example' } })
+  ).toThrow()
+  expect(() => assertAutomationCommand({ ...task, agentArgs: '--example' })).toThrow()
+})
+
+it('rejects Windows UNC worktrees before invoking a local shell', async () => {
+  const platform = process.platform
+  try {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    for (const cwd of [
+      '\\\\wsl.localhost\\Ubuntu\\repo',
+      '//wsl$/Ubuntu/repo',
+      '\\\\host\\share\\repo'
+    ]) {
+      const result = await runStandaloneCommand(task, { id: 'w', trigger: 'scheduled' }, cwd)
+      expect(result.status).toBe('dispatch_failed')
+      expect(result.error).toContain('Windows network or WSL')
+      expect(result.precheckResult).toBeUndefined()
+    }
+  } finally {
+    Object.defineProperty(process, 'platform', { value: platform })
   }
 })

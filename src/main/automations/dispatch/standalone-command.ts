@@ -21,6 +21,11 @@ export async function runStandaloneCommand(
     if (!command || run.trigger === 'event') {
       throw new Error('A standalone command requires a scheduled or manual run.')
     }
+    // cmd.exe silently substitutes a different working directory for UNC paths,
+    // including WSL checkouts. This execution path only supports local folders.
+    if (process.platform === 'win32' && /^[\\/]{2}/.test(cwd)) {
+      throw new Error('A standalone command cannot run in a Windows network or WSL folder.')
+    }
     const result = await runAutomationPrecheck({
       precheck: command,
       target: { type: 'local', cwd }

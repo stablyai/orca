@@ -41,6 +41,9 @@ export function readCommandFlag(flags: Map<string, string | boolean>) {
   if (!command) {
     throw new RuntimeClientError('invalid_argument', '--command needs a non-empty command')
   }
+  if (flags.get('command-timeout') === '') {
+    throw new RuntimeClientError('invalid_argument', 'Missing value for --command-timeout')
+  }
   const timeoutSeconds =
     getOptionalPositiveIntegerFlag(flags, 'command-timeout') ??
     DEFAULT_AUTOMATION_PRECHECK_TIMEOUT_SECONDS

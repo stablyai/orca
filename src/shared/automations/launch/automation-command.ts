@@ -23,6 +23,8 @@ export function assertAutomationCommand(automation: Automation): void {
     automation.on?.length ||
     automation.once ||
     automation.extraAgentArgs ||
+    automation.launchPreferences !== undefined ||
+    automation.agentArgs !== undefined ||
     (bot && (bot.runsIn !== 'new' || bot.resultsTo !== 'none' || bot.agentSetup || bot.chat))
   ) {
     throw new Error(
