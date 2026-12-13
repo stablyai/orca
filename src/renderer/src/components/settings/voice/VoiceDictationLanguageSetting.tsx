@@ -22,6 +22,12 @@ function describeLanguageSetting(
   t: Translate = translate,
   intlLocale?: string
 ): string {
+  if (model?.provider === 'macos-native') {
+    return t(
+      'components.settings.voice.dictationLanguage.system',
+      'macOS Speech uses the system language.'
+    )
+  }
   if (model && modelIgnoresLanguage) {
     const label = speechModelLabel(model, t)
     // Models without a language hint either know one language or work out which of theirs you speak.

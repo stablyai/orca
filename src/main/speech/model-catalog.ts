@@ -8,6 +8,7 @@ import {
 } from '../../shared/speech/models/dictation-language'
 import { getSpeechModelDownloadMetadata } from './model-download-catalog'
 import { getGgufSpeechModelDownload } from './speech-model-gguf-downloads'
+import { isMacosTahoeOrNewer } from '../window/desktop-integration/macos-tahoe-release'
 import { getSpeechModelErrorRates } from './speech-model-error-rates'
 
 const legacy = (id: Parameters<typeof getSpeechModelDownloadMetadata>[0]) => ({
@@ -15,6 +16,20 @@ const legacy = (id: Parameters<typeof getSpeechModelDownloadMetadata>[0]) => ({
 })
 
 export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
+  ...(process.platform === 'darwin' && isMacosTahoeOrNewer()
+    ? [
+        {
+          id: 'macos-native',
+          label: 'macOS Speech',
+          type: 'macos-native' as const,
+          provider: 'macos-native' as const,
+          language: 'system',
+          languages: [],
+          sampleRate: 16000,
+          streaming: false
+        }
+      ]
+    : []),
   {
     id: 'parakeet-tdt-0.6b-v3-int8',
     label: 'Parakeet TDT v3',

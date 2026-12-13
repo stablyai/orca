@@ -49,6 +49,7 @@ import { copyPrivateTree } from '../../artifact-storage/reflink-copy/space-shari
 import { buildDevSwiftCliHelpers } from '../../native-build/macos/swift-cli-helper-macos.mjs'
 import { prepareStandaloneDevMenuBar } from './dev-menu-bar.mjs'
 import * as menuBar from '../../native-build/macos/build-menu-bar-macos.mjs'
+import { createDevSpeechHelper, devSpeechFingerprint } from '../../dev-macos-speech-helper.mjs'
 import {
   DEV_BUNDLE_ID,
   getDevBundlePlistPatches,
@@ -212,7 +213,7 @@ function prepareMacDevElectronApp() {
   const bundleLayoutVersion = 'stable-cdhash-dock-name-from-bundle-dir-v11'
   const hash = createHash('sha1')
     .update(
-      `${sourceAppPath}\0${electronVersion ?? ''}\0${title}\0${identityKey}\0${bundleLayoutVersion}\0${process.env.ORCA_DEV_MENU_BAR_HELPER === '1' ? menuBar.menuBarBuildIdentity(repoRoot) : ''}`
+      `${sourceAppPath}\0${electronVersion ?? ''}\0${title}\0${identityKey}\0${bundleLayoutVersion}\0${devSpeechFingerprint(repoRoot)}\0${process.env.ORCA_DEV_MENU_BAR_HELPER === '1' ? menuBar.menuBarBuildIdentity(repoRoot) : ''}`
     )
     .digest('hex')
     .slice(0, 12)
@@ -275,7 +276,10 @@ function prepareMacDevElectronApp() {
 
   // Touch before the usability check so a sibling sweep cannot delete the bundle mid-check.
   touchDevBundle(distDir)
+  const speechHelper = createDevSpeechHelper({ repoRoot, appPath, distDir, markerPath })
+
   if (copiedAppIsUsable()) {
+    speechHelper.retryIfMissing()
     pruneStaleDevBundles(distDir)
     process.env.ELECTRON_EXEC_PATH = executablePath
     return
@@ -319,6 +323,8 @@ function prepareMacDevElectronApp() {
   for (const { key, value } of getDevHelperPlistPatches()) {
     setPlistValue(helperPlistPath, key, value)
   }
+
+  speechHelper.build()
 
   // Bundle notification helper with dev signing ID because macOS keys authorization by it; without swiftc use delivery-probe fallback.
   try {
