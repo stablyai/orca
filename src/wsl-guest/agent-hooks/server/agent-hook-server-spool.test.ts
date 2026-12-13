@@ -184,6 +184,76 @@ it('delivers a lone spooled lead PostToolBatch from a fresh relay and app status
     tool_input: { command: 'echo ok' }
   })
 
-  appServer.ingestRemote(batchEnvelope!, 'wsl:Ubuntu')
+  // Deliver the batch end as newer than the live PreToolUse so the stopwatch applies it too.
+  appServer.ingestRemote({ ...batchEnvelope!, spooledAgeMs: 0 }, 'wsl:Ubuntu')
   expect(accepted).toEqual(['UserPromptSubmit', 'PreToolUse', 'PostToolBatch'])
+  const stored = appServer.getStatusSnapshot().find((row) => row.paneKey === paneKey)
+  expect(stored && 'spooledAgeMs' in stored).toBe(false)
+})
+
+it('drops queued spooled events for a pane when a live hook arrives before attach replay', async () => {
+  const endpointDir = mkdtempSync(join(tmpdir(), 'orca-relay-live-supersede-'))
+  dirs.push(endpointDir)
+  const spoolDir = join(endpointDir, 'spool')
+  mkdirSync(spoolDir, { recursive: true })
+
+  const paneKey = 'tab_3:11111111-1111-4111-8111-000000000003'
+  const now = Date.now()
+  writeFileSync(
+    join(spoolDir, 'pane-3.jsonl'),
+    `${JSON.stringify({
+      paneKey,
+      tabId: 'tab_3',
+      worktreeId: 'wt-1',
+      env: 'remote',
+      version: '1',
+      source: 'claude',
+      receivedAt: now - 10_000,
+      payload: {
+        session_id: 'sess-3',
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Bash',
+        tool_use_id: 'tool-old',
+        tool_input: { command: 'sleep 10' },
+        cwd: '/tmp'
+      }
+    })}\n`
+  )
+
+  const forwarded: AgentHookRelayEnvelope[] = []
+  const relay = new RelayAgentHookServer({
+    endpointDir,
+    forward: (env) => {
+      if (!('statusUnavailable' in env)) {
+        forwarded.push(env)
+      }
+    }
+  })
+  await relay.start({ publishEndpoint: false })
+
+  // A live Stop arrives over loopback HTTP before the host requests replay.
+  const { port, token } = relay.getCoordinates()
+  const res = await fetch(`http://127.0.0.1:${port}/hook/claude`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-orca-agent-hook-token': token
+    },
+    body: JSON.stringify({
+      paneKey,
+      tabId: 'tab_3',
+      worktreeId: 'wt-1',
+      env: 'remote',
+      version: '1',
+      payload: { session_id: 'sess-3', hook_event_name: 'Stop', cwd: '/tmp' }
+    })
+  })
+  expect(res.status).toBe(204)
+
+  relay.replayCachedPayloadsForPanes()
+  relay.stop()
+
+  // The spooled PreToolUse must not replay after the live Stop.
+  expect(forwarded.some((e) => e.hookEventName === 'PreToolUse')).toBe(false)
+  expect(forwarded.map((e) => e.hookEventName)).toEqual(['Stop', 'Stop'])
 })

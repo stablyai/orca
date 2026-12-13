@@ -219,13 +219,61 @@ it('applies spooled Claude events at their own age, skips older ones, keeps cach
   await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
   expect(observed.find((o) => o.paneKey === paneB)?.wait.toolMaybeOpen).toBe(false)
 
-  // 3. A turn delivered ten minutes old is due at once.
+  // 3. A cached-row replay (no spooledAgeMs) is still ignored when a wait exists.
   const paneC = 'tab_c:11111111-1111-4111-8111-000000000003'
+  send(paneC, { hook_event_name: 'UserPromptSubmit', prompt: 'active' })
   send(
     paneC,
+    {
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_use_id: 'tool-c',
+      tool_input: { command: 'sleep 840' }
+    },
+    { isReplay: true }
+  )
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
+  expect(observed.find((o) => o.paneKey === paneC)?.wait.toolMaybeOpen).toBe(false)
+
+  // 4. A turn delivered ten minutes old is due at once.
+  const paneD = 'tab_d:11111111-1111-4111-8111-000000000004'
+  send(
+    paneD,
     { hook_event_name: 'UserPromptSubmit', prompt: 'stalled during outage' },
     { isReplay: true, spooledAgeMs: TERMINAL_MODEL_WAIT_MS }
   )
   await vi.advanceTimersByTimeAsync(0)
-  expect(observed.find((o) => o.paneKey === paneC)).toBeDefined()
+  expect(observed.find((o) => o.paneKey === paneD)).toBeDefined()
+
+  // 5. An aged spooled PostToolBatch pulls a rearmed 10-minute timer forward to fire at at + 10m.
+  const paneE = 'tab_e:11111111-1111-4111-8111-000000000005'
+  send(paneE, { hook_event_name: 'UserPromptSubmit', prompt: 'batch' })
+  send(paneE, { hook_event_name: 'PostToolBatch', tool_calls: [{ tool_use_id: 't0' }] })
+  send(paneE, {
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_use_id: 'tool-e',
+    tool_input: { command: 'sleep 10' }
+  })
+  // Rearm the batching pane's timer at +10m while the tool appears open, then advance 2m.
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS + 120_000)
+  expect(observed.find((o) => o.paneKey === paneE)).toBeUndefined()
+  // Spooled PostToolBatch from 11m ago arrives: already past its 10m deadline, so it must fire immediately.
+  send(
+    paneE,
+    { hook_event_name: 'PostToolBatch', tool_calls: [{ tool_use_id: 'tool-e' }] },
+    { isReplay: true, spooledAgeMs: 11 * 60_000 }
+  )
+  await vi.advanceTimersByTimeAsync(0)
+  expect(observed.find((o) => o.paneKey === paneE)?.wait.toolMaybeOpen).toBe(false)
+
+  // 6. Malformed spooledAgeMs (non-replay or out of range) is rejected at the trust boundary.
+  const paneF = 'tab_f:11111111-1111-4111-8111-000000000006'
+  send(
+    paneF,
+    { hook_event_name: 'UserPromptSubmit', prompt: 'bad' },
+    { isReplay: false, spooledAgeMs: 1000 }
+  )
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
+  expect(observed.find((o) => o.paneKey === paneF)).toBeUndefined()
 })

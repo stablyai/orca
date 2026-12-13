@@ -140,6 +140,7 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
       getAgentLaunchToken: this.getAgentLaunchToken
     }))
     if (!isCurrent()) {
+      this.spoolBacklog.reset()
       return
     }
     await bindRelayHookServer({
@@ -305,7 +306,7 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
         clearPaneState: (paneKey) => this.clearPaneState(paneKey),
         clearAssistantMessageRetry: (paneKey) =>
           this.retryScheduler.clearAssistantMessageRetry(paneKey),
-        forward: this.spoolBacklog.forwardFor(this.forward, options.spooledAt),
+        forward: this.spoolBacklog.forwardFor(this.forward, incoming.paneKey, options.spooledAt),
         checkAgentPresence: (paneKey) => this.checkAgentPresence(paneKey),
         cancelPresence: (paneKey) => this.presenceChecks.cancel(paneKey)
       },

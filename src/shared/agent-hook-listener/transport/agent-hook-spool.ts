@@ -139,6 +139,10 @@ function consumeSpoolPrefix(path: string, consumed: number): void {
     try {
       // Keep the inode so a concurrent append handle cannot silently orphan writes.
       const size = fstatSync(fd).size
+      if (size < consumed) {
+        // File was truncated/rotated since the read; keep any records written after rotation.
+        return
+      }
       if (size > consumed) {
         // Preserve appends made since the read by shifting the unread tail before truncation.
         const tail = Buffer.alloc(size - consumed)

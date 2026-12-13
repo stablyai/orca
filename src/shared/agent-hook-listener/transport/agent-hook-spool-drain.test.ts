@@ -97,4 +97,19 @@ it('leaves the spool untouched until deferConsume runs and preserves appends mad
   // Calling the deferred consumer a second time is a no-op and does not truncate later appends.
   consume?.()
   expect(readFileSync(data.path, 'utf8')).toBe(appended)
+
+  // If the file shrank (e.g., 7-day shell rotation) before deferConsume runs, preserve the new write.
+  const rotated = fixture()
+  let consumeRotated: (() => void) | undefined
+  await drainAgentHookSpoolAsync({
+    ...rotated,
+    ingest: () => {},
+    deferConsume: (fn) => {
+      consumeRotated = fn
+    }
+  })
+  const afterRotation = rotated.line('fresh')
+  writeFileSync(rotated.path, afterRotation)
+  consumeRotated?.()
+  expect(readFileSync(rotated.path, 'utf8')).toBe(afterRotation)
 })

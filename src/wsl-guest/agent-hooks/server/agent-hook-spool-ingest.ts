@@ -82,8 +82,22 @@ export class RelaySpoolBacklog {
     }
   }
 
-  forwardFor(forward: RelayHookForward, spooledAt: number | undefined): RelayHookForward {
-    return spooledAt === undefined ? forward : (envelope) => this.enqueue(envelope, spooledAt)
+  forwardFor(
+    forward: RelayHookForward,
+    paneKey: string,
+    spooledAt: number | undefined
+  ): RelayHookForward {
+    if (spooledAt !== undefined) {
+      return (envelope) => this.enqueue(envelope, spooledAt)
+    }
+    if (this.entries.length === 0) {
+      return forward
+    }
+    return (envelope) => {
+      // Drop older spooled events for this pane once a live hook supersedes them before attach.
+      this.clearPane(paneKey)
+      forward(envelope)
+    }
   }
 
   private flush(

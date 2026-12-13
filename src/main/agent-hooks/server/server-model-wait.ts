@@ -44,6 +44,8 @@ type PaneModelWait = {
   transcriptReadSince?: number
   /** Disposer for this pane's recorded model-wait stall entry, if any. */
   clearStall?: () => void
+  /** Synthetic wait seeded at startup before pre-restart spooled events arrive. */
+  hydrated?: true
 }
 
 const TURN_ENDS = new Set(['Stop', 'StopFailure', 'SessionEnd'])
@@ -93,12 +95,12 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     }
     const paneKey = this.resolvePaneKeyAlias(event.paneKey)
     if (event.spooledAgeMs !== undefined) {
-      const at = Date.now() - event.spooledAgeMs
+      const at = Math.max(0, Date.now() - event.spooledAgeMs)
       const existing = this.modelWaits.get(paneKey)
-      if (existing && at < existing.since) {
+      if (existing && !existing.hydrated && at < existing.since) {
         return
       }
-      this.observeModelWaitHook(event, event.hookEventName, at)
+      this.observeModelWaitHook(event, event.hookEventName, at, true)
       return
     }
     // A cached replay after relay reconnect must not clear an active stall or reset `since`.
@@ -112,7 +114,12 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     this.observeModelWaitHook(event, event.hookEventName)
   }
 
-  protected observeModelWaitHook(event: ModelWaitHookEvent, name: string, at = Date.now()): void {
+  protected observeModelWaitHook(
+    event: ModelWaitHookEvent,
+    name: string,
+    at = Date.now(),
+    rescheduleTimer = false
+  ): void {
     const paneKey = this.resolvePaneKeyAlias(event.paneKey)
     const lead = event.toolAgentId === undefined
     // A nested Claude run by the lead's open tool is that tool's work, not the lead's turn.
@@ -131,8 +138,9 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     if (!lead && !this.modelWaits.has(paneKey)) {
       return
     }
-    const wait = this.startModelWait(paneKey, at)
+    const wait = this.startModelWait(paneKey, at, rescheduleTimer)
     clearWaitStall(wait)
+    delete wait.hydrated
     wait.since = at
     wait.session = session ?? wait.session
     if (lead) {
@@ -166,7 +174,9 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
         row.payload.state === 'working'
       ) {
         // A tool begun before the restart sent its PreToolUse to the old server: the screen decides.
-        this.startModelWait(paneKey, now).tools.add('')
+        const wait = this.startModelWait(paneKey, now)
+        wait.tools.add('')
+        wait.hydrated = true
       }
     }
   }
@@ -228,7 +238,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
   }
 
   /** One timer per pane: a hook only moves `since`, and the timer finds the rest when it runs. */
-  private startModelWait(paneKey: string, at: number): PaneModelWait {
+  private startModelWait(paneKey: string, at: number, reschedule = false): PaneModelWait {
     const wait = this.modelWaits.get(paneKey) ?? {
       paneKey,
       tools: new Set<string>(),
@@ -236,13 +246,15 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       turnKey: `${paneKey}:${at}`
     }
     this.modelWaits.set(paneKey, wait)
-    this.modelWaitTimers.deferUnlessPending(
-      paneKey,
-      at + TERMINAL_MODEL_WAIT_MS - Date.now(),
-      (key) => {
-        void this.modelWaitElapsed(key)
-      }
-    )
+    const delayMs = at + TERMINAL_MODEL_WAIT_MS - Date.now()
+    const run = (key: string) => {
+      void this.modelWaitElapsed(key)
+    }
+    if (reschedule) {
+      this.modelWaitTimers.defer(paneKey, delayMs, run)
+    } else {
+      this.modelWaitTimers.deferUnlessPending(paneKey, delayMs, run)
+    }
     return wait
   }
 

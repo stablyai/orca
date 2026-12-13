@@ -169,8 +169,8 @@ export function buildPosixHookSpoolLines(source: string, eventNameVar?: string):
     '  spool_size=$(wc -c < "$spool_file" 2>/dev/null || printf 0)',
     '  [ "$spool_size" -lt 5242880 ] || return 0',
     ...(isClaude ? [claudeToolCapLine] : []),
-    '  spool_now=$(date +%s 2>/dev/null || printf 0)',
-    '  spool_now=$((spool_now * 1000))',
+    "  spool_now=$(date +%s%3N 2>/dev/null || printf '')",
+    '  case "$spool_now" in \'\'|*[!0-9]*) spool_now=$(date +%s 2>/dev/null || printf 0); spool_now=$((spool_now * 1000)) ;; esac',
     // Plain IDs need no filter. sed edits one line at a time, so tr folds line breaks first;
     // C bytes keep sed from dropping non-UTF-8 values. sed already blanks a lone CR.
     '  spool_json_escape() { case "$1" in *[!A-Za-z0-9._:/-]*) printf %s "$1" | LC_ALL=C tr \'\\n\' \' \' | LC_ALL=C sed \'s/\\\\/\\\\\\\\/g; s/"/\\\\"/g; s/[[:cntrl:]]/ /g\' ;; *) printf %s "$1" ;; esac; }',
