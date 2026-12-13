@@ -128,27 +128,32 @@ export function createStructuredAgentSessionRanRecorder(
   observeWorker?: StructuredAgentSessionHandedOptions['observeWorker']
 ): ReturnType<StructuredAgentSessionRanRecorder> {
   const bound = currentChild(context, sessionId, fence)
-  if (bound && submission && (observeWorker || childRuns.get(bound)?.workerInput)) {
-    childRuns.set(bound, { ...childRuns.get(bound), workerInput: submission.clientMessageId })
-  }
+  const previousInput = bound ? childRuns.get(bound)?.workerInput : undefined
   let checkpoint: { reported?: RanOptions } | undefined
   return Object.assign(
-    (handed: StructuredAgentSessionHandedOptions) =>
-      recordStructuredAgentSessionRanOptions(
+    (handed: StructuredAgentSessionHandedOptions) => {
+      const current = bound && currentChild(context, sessionId, fence) === bound
+      if (current && submission && (observeWorker || previousInput)) {
+        const runs = childRuns.get(bound)
+        if (runs?.workerInput === previousInput) {
+          childRuns.set(bound, { ...runs, workerInput: submission.clientMessageId })
+        }
+      }
+      return recordStructuredAgentSessionRanOptions(
         context,
         sessionId,
         fence,
         submission
           ? {
-              observeWorker:
-                currentChild(context, sessionId, fence) === bound ? observeWorker : undefined,
+              observeWorker: current ? observeWorker : undefined,
               clientMessageId: submission.clientMessageId,
               queuedMessageId: submission.queuedMessageId,
               ...handed
             }
           : handed,
         checkpoint
-      ),
+      )
+    },
     {
       prepareInput: () => {
         const child = currentChild(context, sessionId, fence)

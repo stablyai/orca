@@ -44,7 +44,7 @@ it.each(['codex', 'claude'] as const)(
             observe
           )
         const stale = recorder('old')
-        recorder('new')
+        await recorder('new')({ executed: { effort: 'medium' } })
         observe.mockClear()
         await stale({ executed: { model: 'old' } })
         expect(observe).not.toHaveBeenCalled()
@@ -54,3 +54,34 @@ it.each(['codex', 'claude'] as const)(
     }
   }
 )
+
+it('keeps late model evidence for the admitted worker when readiness rejects the next input', async () => {
+  const observe = vi.fn()
+  const rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    hostDeps: { bindWorkerRuntime: () => observe }
+  })
+  try {
+    rig.dispatch.mockResolvedValue({ state: 'admitted', ranOptions: { effort: 'high' } })
+    await rig.workingSend()
+    await eventually(async () => expect(observe).toHaveBeenCalledWith({ effort: 'high' }))
+    const { sessions } = rig.host.collaboratorsForTests()
+    const context = { sessions, deps: rig.host.deps, now: Date.now }
+    const fence = sessions.get(sessionId)!.child!.fence
+    const rejected = vi.fn()
+    createStructuredAgentSessionRanRecorder(
+      context,
+      sessionId,
+      fence,
+      { clientMessageId: 'rejected' },
+      rejected
+    )
+    await noteStructuredAgentSessionReportedOptions(context, sessionId, fence, {
+      model: 'claude-opus-4-8'
+    })
+    expect(observe).toHaveBeenLastCalledWith({ model: 'claude-opus-4-8', effort: 'high' })
+    expect(rejected).not.toHaveBeenCalled()
+  } finally {
+    await rig.dispose()
+  }
+})
