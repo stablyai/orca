@@ -92,7 +92,7 @@ describe('readBotAsks', () => {
         listRecords: () => records
       },
       database,
-      { botOfLook: (id) => (id === LOOK ? 'bot-a' : null), botOfTidyUp: () => null },
+      { botOfLook: (id) => (id === LOOK ? 'bot-a' : null), botOfReplyOnly: () => null },
       { folderWorkspaceId: 'home-a' }
     )
     expect(asks.map(({ chatId, question, state }) => [chatId, question, state])).toEqual([
@@ -142,7 +142,7 @@ describe('bots.asks', () => {
       pairedDeviceId,
       runtime: {
         bots: { assertEnabled: () => {}, enabled: () => true, list: () => bots },
-        lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+        lookAround: { botOfLook: () => null, botOfReplyOnly: () => null },
         ensureStructuredAgentSessionHost: async () => {}
       }
     } as unknown as RpcContext

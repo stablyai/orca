@@ -34,6 +34,7 @@ export type SettingsRootPage =
   | 'computer'
   | 'look-around'
   | 'tidy-up'
+  | 'home-rotation'
   | 'stale'
   | 'soul'
   | 'memory'

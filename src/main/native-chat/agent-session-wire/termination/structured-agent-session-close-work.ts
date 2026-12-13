@@ -1,3 +1,4 @@
+import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import {
   journalSqlReads,
@@ -18,6 +19,7 @@ export type StructuredAgentSessionCloseWork = {
   /** A replaced source grants no subject, even to an explicit release that joined the read. */
   sessionId: string | null
   state: 'idle' | 'busy' | 'unknown'
+  cursor: AgentJournalCursor | null
 }
 
 /** Caller holds host serialization; the resource decision and cut finish before the journal lane releases. */
@@ -40,7 +42,12 @@ export async function admitClosingStructuredAgentSession(
     cutClosingStructuredAgentSession(
       host,
       sessionId,
-      () => admit({ sessionId: current() ? sessionId : null, state }) && current()
+      () =>
+        admit({
+          sessionId: current() ? sessionId : null,
+          state,
+          cursor: session?.journal.isClosed === false ? session.journal.cursor() : null
+        }) && current()
     )
   if (!session) {
     const stillUnloadedAndIdle = () => {
@@ -123,7 +130,11 @@ export async function admitClosingStructuredAgentSession(
             record: authority.record,
             child: child && { fence: child.fence }
           }) &&
-          !(authority.replaced && authority.record.currentFence <= authority.replaced.fence) &&
+          ((authority.record.ownerObservation.claimStatus === 'released' &&
+            !authority.record.ownerObservation.unreconciled &&
+            authority.record.ownerObservation.handoffStage !== 'recovering' &&
+            !child) ||
+            !(authority.replaced && authority.record.currentFence <= authority.replaced.fence)) &&
           !(child && session.lastEndedChild && sameProviderChild(child, session.lastEndedChild))
         ) {
           state = 'idle'

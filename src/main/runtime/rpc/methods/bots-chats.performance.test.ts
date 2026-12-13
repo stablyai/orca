@@ -96,7 +96,7 @@ describe('bots.chats at fleet scale', () => {
       maxDepth: Number.MAX_SAFE_INTEGER
     })
     try {
-      const runs = { botOfLook: () => null, botOfTidyUp: () => null }
+      const runs = { botOfLook: () => null, botOfReplyOnly: () => null }
       const fullListings = vi.spyOn(store, 'listRecords')
       const prepares = vi.spyOn(db.db, 'prepare')
 

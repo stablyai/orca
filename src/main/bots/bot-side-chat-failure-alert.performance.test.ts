@@ -234,7 +234,7 @@ function runAtScale(historicalFailures: number) {
     notifyMessageArrived: () => {
       notified += 1
     },
-    lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+    lookAround: { botOfLook: () => null, botOfReplyOnly: () => null },
     listAutomationRuns: () => {
       listAutomationRunsCalls += 1
       return []

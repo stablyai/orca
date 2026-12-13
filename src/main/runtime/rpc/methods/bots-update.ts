@@ -49,6 +49,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.removeMember !== undefined ||
     u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
+    u.homeRotation !== undefined ||
     u.projectId !== undefined ||
     u.projectSecretGrants !== undefined
   ) {
@@ -73,6 +74,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     throw new InvalidArgumentError(
       'Only the owner can change connector bindings through bots.update.'
     )
+  }
+  if (u.homeRotation !== undefined && context.callerScope?.kind === 'bot-share') {
+    throw new InvalidArgumentError('Only the owner can change Home rotation.')
   }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }

@@ -193,7 +193,7 @@ describe('the MCP servers a chat launches with', () => {
     })
     const runtime = {
       bots: { enabled: () => true, list: () => [botA, botB] },
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+      lookAround: { botOfLook: () => null, botOfReplyOnly: () => null }
     }
     const tokenRelay = {
       ...relay,
@@ -258,7 +258,7 @@ describe('the MCP servers a chat launches with', () => {
     })
     const runtime = {
       bots: { enabled: () => true, list: () => [projectBot, sshProjectBot, standaloneBot] },
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      lookAround: { botOfLook: () => null, botOfReplyOnly: () => null },
       listRepos: () => [
         {
           id: 'repo-1',

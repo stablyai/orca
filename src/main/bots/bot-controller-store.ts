@@ -13,6 +13,14 @@ import type { RuntimeStore } from '../runtime/construction/runtime-store-contrac
 import { readBotHomePicture } from './bot-avatar-revision'
 import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
 
+export type BotHomeChange = [
+  botId: string,
+  of: BotHomeOf,
+  home: BotHomeSave,
+  agent?: BotAgent,
+  expected?: Bot
+]
+
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
 type OfferStorage = Pick<
@@ -83,9 +91,10 @@ export async function saveBotHomeChange(
   botId: string,
   of: BotHomeOf,
   { followedMode, ...pointer }: BotHomeSave,
-  agent?: BotAgent
+  agent?: BotAgent,
+  expected?: Bot
 ): Promise<{ previous: Bot; next: Bot }> {
-  const bot = requireStoredBot(store, botId)
+  const bot = requireStoredBot(store, botId, false, expected)
   const previousHome = botHome(bot, of)
   const agentChanged = of === 'owner' && agent !== undefined && agent !== bot.agent
   const home = agentChanged ? await readBotHomePicture(deps, bot) : null
@@ -191,11 +200,19 @@ export function saveHomePermissionFollowed(
   }
 }
 
-export function requireStoredBot(store: BotStore, botId: string, includePending = false): Bot {
+export function requireStoredBot(
+  store: BotStore,
+  botId: string,
+  includePending = false,
+  expected?: Bot
+): Bot {
   const bots = (includePending && store.getBotsIncludingPending?.()) || store.getBots()
   const bot = bots.find((entry) => entry.id === botId)
   if (!bot) {
     throw new Error('bot_not_found')
+  }
+  if (expected && bot !== expected) {
+    throw new Error('bot_home_changed')
   }
   return bot
 }

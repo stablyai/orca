@@ -42,7 +42,7 @@ export type McpConnectCaller = {
 
 type CallerRuntime = {
   bots: Pick<BotController, 'enabled' | 'list'>
-  lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
+  lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfReplyOnly'>
   listRepos?: () => readonly Repo[]
   listProjects?: () => readonly Project[]
   listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
@@ -64,7 +64,7 @@ function callerTarget(
   if (
     session &&
     (runtime.lookAround.botOfLook(session) !== null ||
-      runtime.lookAround.botOfTidyUp(session) !== null)
+      runtime.lookAround.botOfReplyOnly(session) !== null)
   ) {
     throw notForCaller('A read-only session gets no MCP servers.')
   }

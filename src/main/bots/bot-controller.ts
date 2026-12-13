@@ -3,10 +3,10 @@ import {
   type BotAllocationCheckpoint,
   type BotEdit,
   type BotStore,
+  type BotHomeChange,
   persistBotStore,
   requireBotStore,
   type BotHomeFollowChanges,
-  type BotHomeSave,
   saveHomePermissionFollowed,
   requireStoredBot,
   saveBotHomeChange
@@ -15,7 +15,7 @@ import {
 import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
 import { join } from 'node:path'
 import { BOT_AVATAR_FILE, type BotPictureRevision, isUploadAvatar } from '../../shared/bot-avatar'
-import type { Bot, BotAgent } from '../../shared/bot-types'
+import type { Bot } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
@@ -41,7 +41,6 @@ import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-h
 import { withoutBotHandover } from './bot-side-chat-handover'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
@@ -289,10 +288,10 @@ export class BotController {
 
   /** Not a user edit: the Chat module names that person's Home Chat and its agent. Throws
    *  bot_not_shared, writing nothing, once a teammate's share is gone. */
-  setHome(botId: string, of: BotHomeOf, home: BotHomeSave, agent?: BotAgent): Promise<Bot> {
+  setHome(...change: BotHomeChange): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const { previous, next } = await saveBotHomeChange(this.deps, store, botId, of, home, agent)
+      const { previous, next } = await saveBotHomeChange(this.deps, store, ...change)
       this.shareNames.saved(previous, next)
       this.deps.notifyBotsWritten(false)
       if (next.agent !== previous.agent) {

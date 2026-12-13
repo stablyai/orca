@@ -14,7 +14,7 @@ function context(features: string[]) {
   return {
     runtime: {
       bots: { enabled: () => true },
-      lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+      lookAround: { botOfReplyOnly: () => null, botOfLook: () => null },
       getConnectorCloud: () => ({ cloudFeatures: () => new Set(features), status: () => 'ready' }),
       getExternalConversationSeam: () => undefined
     }

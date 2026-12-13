@@ -31,7 +31,8 @@ export function toolFreeSession(mode: ReadOnlySessionMode | null): boolean {
   return mode === 'reply-only'
 }
 
-export const REPLY_ONLY_REFUSAL = 'A tidy-up only replies: everything it needs is in its prompt.'
+export const REPLY_ONLY_REFUSAL =
+  'This background run only replies: everything it needs is in its prompt.'
 
 /** Read-only commands, by program then subcommand words; the subcommand must come first. */
 const READ_COMMANDS: Record<string, readonly (readonly string[])[]> = {
