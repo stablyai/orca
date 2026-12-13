@@ -9,8 +9,9 @@ import {
   type DocPreviewGrant
 } from './doc-preview-grant-registry'
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { remoteFileRequest } from '../../../shared/file-access/remote-file-locator'
+import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { GrantedRemoteFilePreviewAddress } from '../../media/remote-file-preview-reader'
 
 const TIMEOUT_MS = 15_000
@@ -65,7 +66,12 @@ export async function readDocPreviewTerminalFile(
 ): Promise<DocPreviewTerminalRead> {
   const owner = grant.owner
   const root = getRuntimeEnvironmentRegistryRoot()
-  const environment = await resolveEnvironment(root, owner.environmentId)
+  // A relayed WSL host's calls are checked on its paired machine's pairing.
+  const environment = await resolveEnvironment(
+    root,
+    parseRelayedWslHostEnvironmentId(owner.environmentId)?.pairedEnvironmentId ??
+      owner.environmentId
+  )
   const revision = environment.pairingRevision ?? environment.createdAt
   const call = async (method: string, params: unknown): Promise<unknown> => {
     const response = await callRuntimeEnvironment(

@@ -112,6 +112,8 @@ type RelayedCall = {
   wake?: boolean
   orchestrationRequestId?: string
   signal?: AbortSignal
+  /** Called once the request is on the machine's socket. */
+  onDispatched?: () => void
 }
 
 export async function callRelayedWslHost<TResult = unknown>(
@@ -169,7 +171,7 @@ export async function callRelayedWslHost<TResult = unknown>(
       ...(orchestrationRequestId ? { orchestrationRequestId } : {})
     },
     call.signal,
-    { idlePassive, responseTimeoutMs: call.responseTimeoutMs }
+    { idlePassive, responseTimeoutMs: call.responseTimeoutMs, onDispatched: call.onDispatched }
   )
   // Conservative: only an ok answer from the host's own known runtime proves it runs; the
   // machine's own answer, or an unknown runtime, waits for the next list instead.

@@ -1,0 +1,163 @@
+// A worktree on a WSL host relayed through a paired machine: opening its video in the editor, or
+// previewing its Markdown in the browser pane, failed with "Unknown environment: relayed-wsl:…".
+// Both read through callRuntimeEnvironment, which now sends such reads on the machine's relay.
+import { EventEmitter } from 'node:events'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { toRelayedWslHostEnvironmentId } from '../../shared/remote-runtime/relay/relayed-wsl-host-id'
+
+const { snapshots, sent } = vi.hoisted(() => ({
+  snapshots: new Map<string, unknown>(),
+  sent: new Array<{ method: string; envelope: unknown; send: { idlePassive?: boolean } }>()
+}))
+
+vi.mock('electron', () => ({
+  app: { getPath: () => '/data' },
+  protocol: { handle: () => {}, registerSchemesAsPrivileged: () => {} }
+}))
+vi.mock('../ipc/runtime-environments/connections/runtime-environment-request-connections', () => ({
+  getRuntimeEnvironmentStatusSnapshot: (id: string) => snapshots.get(id) ?? null
+}))
+vi.mock('../ipc/runtime-environments/connections/runtime-environment-relay-link', () => ({
+  clearRelayDialHolds: () => {}
+}))
+vi.mock('../ipc/runtime-environments/relayed-wsl/relayed-wsl-host-connection', () => ({
+  relayedWslHostConnection: () => ({
+    request: async (
+      method: string,
+      params: { offset?: number; length?: number; pathText?: string },
+      _timeoutMs: number,
+      envelope: unknown,
+      _signal: unknown,
+      send: { idlePassive?: boolean }
+    ) => {
+      sent.push({ method, envelope, send })
+      const bytes = Buffer.from('....ftypisom')
+      const result =
+        method === 'files.stat'
+          ? { size: bytes.byteLength, isDirectory: false, mtime: 1 }
+          : method === 'files.readChunk'
+            ? (() => {
+                const chunk = bytes.subarray(
+                  params.offset ?? 0,
+                  (params.offset ?? 0) + (params.length ?? 0)
+                )
+                return {
+                  contentBase64: chunk.toString('base64'),
+                  bytesRead: chunk.byteLength,
+                  eof: true
+                }
+              })()
+            : method === 'files.resolveTerminalPath'
+              ? {
+                  absolutePath: String(params.pathText),
+                  openTarget: {
+                    kind: 'absolute-file',
+                    grantId: 'grant-1',
+                    absolutePath: String(params.pathText)
+                  }
+                }
+              : method === 'files.readDocPreview' || method === 'files.readTerminalArtifactPreview'
+                ? { content: '# Notes', isBinary: false }
+                : {}
+      return { id: 'r', ok: true, result, _meta: { runtimeId: 'wsl-runtime' } }
+    }
+  })
+}))
+vi.mock('../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+  resolveEnvironment: async (_path: string, id: string) => {
+    if (id !== 'windows') {
+      throw new Error(`Unknown environment: ${id}`)
+    }
+    return { id, name: 'Windows', pairingRevision: 3, runtimeId: 'windows-runtime' }
+  }
+}))
+vi.mock('../../shared/remote-runtime/host-catalog/runtime-environments', async (actual) => ({
+  ...(await actual<object>()),
+  getPreferredPairedRuntimeConnection: () => ({ endpoint: 'ws://windows' })
+}))
+
+type PreviewSender = Parameters<typeof grantRemoteFilePreview>[0]['sender']
+const { grantRemoteFilePreview } = await import('./media-preview-protocol')
+const { mintDocPreviewGrant } =
+  await import('../browser/document-preview/doc-preview-grant-registry')
+const { readDocPreviewFile } = await import('../browser/document-preview/doc-preview-file-reader')
+
+const environmentId = toRelayedWslHostEnvironmentId({
+  pairedEnvironmentId: 'windows',
+  hostEnvironmentId: 'wsl:Ubuntu'
+})
+
+beforeEach(() => {
+  sent.length = 0
+  snapshots.set('windows', {
+    verification: 'verified',
+    status: { capabilities: [RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY] }
+  })
+})
+
+describe('a file on a relayed WSL host’s worktree', () => {
+  it('opens as a media preview streamed from the host through the machine’s relay', async () => {
+    const url = await grantRemoteFilePreview(
+      {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a grant reads only the sender's id and its lifetime events.
+        sender: Object.assign(new EventEmitter(), { id: 7 }) as unknown as PreviewSender
+      },
+      { environmentId, worktree: 'id:wt', relativePath: 'demo.mp4' },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a remote grant only carries the store along.
+      {} as never
+    )
+    expect(url?.mediaUrl).toMatch(/^orca-media:\/\/file\//)
+    expect(sent.map(({ method }) => method)).toEqual(
+      expect.arrayContaining(['files.stat', 'files.readChunk'])
+    )
+    for (const call of sent) {
+      expect(call.envelope).toEqual({ executionHost: 'runtime:wsl%3AUbuntu' })
+    }
+  })
+
+  it('previews as a document read from the host through the machine’s relay', async () => {
+    const grant = mintDocPreviewGrant({
+      owner: {
+        kind: 'runtime',
+        environmentId,
+        worktreeSelector: 'id:wt',
+        worktreeRoot: '/home/me/repo'
+      },
+      root: '/home/me/repo/docs',
+      entryRelativePath: 'notes.md',
+      browserPageId: 'page-1'
+    })
+    await expect(readDocPreviewFile(grant, 'notes.md')).resolves.toMatchObject({ ok: true })
+    expect(sent).toEqual([
+      expect.objectContaining({
+        method: 'files.readDocPreview',
+        envelope: { executionHost: 'runtime:wsl%3AUbuntu' }
+      })
+    ])
+    // Opening a preview is the person's own act: it may wake the host.
+    expect(sent[0].send.idlePassive).not.toBe(true)
+  })
+
+  it('previews a file a terminal linked, through the machine’s relay', async () => {
+    const grant = mintDocPreviewGrant({
+      owner: {
+        kind: 'runtime',
+        environmentId,
+        worktreeSelector: 'id:wt',
+        worktreeRoot: '/home/me/repo',
+        fileAccess: 'terminal-artifact'
+      },
+      root: '/home/me/.orca/attachments',
+      entryRelativePath: 'notes.md',
+      browserPageId: 'page-2'
+    })
+    await expect(readDocPreviewFile(grant, 'notes.md')).resolves.toMatchObject({ ok: true })
+    expect(sent.map(({ method }) => method)).toEqual(
+      expect.arrayContaining(['files.resolveTerminalPath', 'files.readTerminalArtifactPreview'])
+    )
+    for (const call of sent) {
+      expect(call.envelope).toEqual({ executionHost: 'runtime:wsl%3AUbuntu' })
+    }
+  })
+})
