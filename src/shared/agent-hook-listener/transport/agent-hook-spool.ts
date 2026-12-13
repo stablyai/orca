@@ -104,6 +104,7 @@ export type SpoolDrainOptions = {
   endpointDir: string
   getPersistedLaunchTokenHash: (paneKey: string) => string | undefined
   ingest: (record: SpoolRecord) => Promise<void> | void
+  deferConsume?: (consume: () => void) => void
   now?: number
 }
 
@@ -188,6 +189,7 @@ function pruneHookMetadataCache(endpointDir: string, now: number): void {
 export async function drainAgentHookSpoolAsync(options: SpoolDrainOptions): Promise<number> {
   const now = options.now ?? Date.now()
   pruneHookMetadataCache(options.endpointDir, now)
+  const deferred: { path: string; consumed: number }[] = []
   let drained = 0
   for (const candidate of spoolCandidates(options.endpointDir)) {
     const { records, consumed } = readSpoolFile(candidate.path, now)
@@ -197,7 +199,25 @@ export async function drainAgentHookSpoolAsync(options: SpoolDrainOptions): Prom
         drained += 1
       }
     }
-    consumeSpoolPrefix(candidate.path, consumed)
+    if (options.deferConsume) {
+      if (consumed > 0) {
+        deferred.push({ path: candidate.path, consumed })
+      }
+    } else {
+      consumeSpoolPrefix(candidate.path, consumed)
+    }
+  }
+  if (options.deferConsume && deferred.length > 0) {
+    let done = false
+    options.deferConsume(() => {
+      if (done) {
+        return
+      }
+      done = true
+      for (const { path, consumed } of deferred) {
+        consumeSpoolPrefix(path, consumed)
+      }
+    })
   }
   return drained
 }

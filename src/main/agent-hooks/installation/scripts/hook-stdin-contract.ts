@@ -141,12 +141,18 @@ export function buildPosixHookSpoolLines(source: string, eventNameVar?: string):
     source,
     '")" "$spool_now" "$(spool_json_escape "${orca_agent_process:-}")" "$(spool_json_escape "${orca_tmux_pane:-}")" "$spool_payload"; } >> "$spool_file" 2>/dev/null || :'
   )
+  const isClaude = source === 'claude'
+  const skipToolEventLine = eventNameVar
+    ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) return 0 ;; esac`
+    : // Tool events are too frequent to spool; Gemini names its own BeforeTool/AfterTool.
+      '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*|*\'"hook_event_name":"BeforeTool"\'*|*\'"hook_event_name":"AfterTool"\'*) return 0 ;; esac'
+  // Keep 1 MiB of the 5 MiB per-pane spool reserved for non-tool events such as Stop.
+  const claudeToolCapLine = eventNameVar
+    ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) [ "$spool_size" -lt 4194304 ] || return 0 ;; esac`
+    : '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*) [ "$spool_size" -lt 4194304 ] || return 0 ;; esac'
   return [
     'spool_hook_event() {',
-    eventNameVar
-      ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) return 0 ;; esac`
-      : // Tool events are too frequent to spool; Gemini names its own BeforeTool/AfterTool.
-        '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*|*\'"hook_event_name":"BeforeTool"\'*|*\'"hook_event_name":"AfterTool"\'*) return 0 ;; esac',
+    ...(isClaude ? [] : [skipToolEventLine]),
     '  [ -n "${ORCA_AGENT_HOOK_ENDPOINT:-}" ] || return 0',
     // Stale endpoint variables outside Orca must not accumulate unattributed spool records.
     '  [ -n "${ORCA_PANE_KEY:-}" ] || return 0',
@@ -162,6 +168,7 @@ export function buildPosixHookSpoolLines(source: string, eventNameVar?: string):
     '  [ -f "$spool_file" ] || : > "$spool_file"',
     '  spool_size=$(wc -c < "$spool_file" 2>/dev/null || printf 0)',
     '  [ "$spool_size" -lt 5242880 ] || return 0',
+    ...(isClaude ? [claudeToolCapLine] : []),
     '  spool_now=$(date +%s 2>/dev/null || printf 0)',
     '  spool_now=$((spool_now * 1000))',
     // Plain IDs need no filter. sed edits one line at a time, so tr folds line breaks first;

@@ -66,6 +66,7 @@ export type RemoteAgentStatusEnvelope = {
   advertisedAgentStatusCapabilities?: readonly string[]
   statusUnavailable?: unknown
   evidenceAgeMs?: unknown
+  spooledAgeMs?: unknown
   payload: unknown
 }
 
@@ -88,6 +89,21 @@ export type RemoteEnvelopeFields = {
   providerSession?: NonNullable<ReturnType<typeof normalizeAgentProviderSession>>
   agentPresence?: AgentProcessPresence
   endedByUser?: true
+  spooledAgeMs?: number
+}
+
+export function resolveRemoteEvidenceObservedAt(
+  envelope: Pick<RemoteAgentStatusEnvelope, 'evidenceAgeMs' | 'spooledAgeMs'>
+): number | undefined | null {
+  const { evidenceAgeMs: age, spooledAgeMs } = envelope
+  if (
+    (age !== undefined && (typeof age !== 'number' || !Number.isSafeInteger(age) || age < 0)) ||
+    (spooledAgeMs !== undefined &&
+      (typeof spooledAgeMs !== 'number' || !Number.isFinite(spooledAgeMs) || spooledAgeMs < 0))
+  ) {
+    return null
+  }
+  return age !== undefined ? Math.max(0, Date.now() - age) : undefined
 }
 
 /** The turn an envelope states; a relay without the row sends only the change, so this host's own row supplies it. */
@@ -138,6 +154,7 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   providerSession?: unknown
   agentPresence?: unknown
   endedByUser?: unknown
+  spooledAgeMs?: unknown
 }): RemoteEnvelopeFields {
   const source = isAgentHookSource(envelope.source) ? envelope.source : undefined
   return {
@@ -206,6 +223,11 @@ export function normalizeRemoteEnvelopeFields(envelope: {
     providerSession: normalizeAgentProviderSession(envelope.providerSession) ?? undefined,
     agentPresence: readAgentProcessPresence(envelope.agentPresence),
     // A relayed quit hook retires the pane's resume as a local one does; older relays omit it.
-    endedByUser: envelope.endedByUser === true && envelope.isReplay !== true ? true : undefined
+    endedByUser: envelope.endedByUser === true && envelope.isReplay !== true ? true : undefined,
+    ...(typeof envelope.spooledAgeMs === 'number' &&
+    Number.isFinite(envelope.spooledAgeMs) &&
+    envelope.spooledAgeMs >= 0
+      ? { spooledAgeMs: envelope.spooledAgeMs }
+      : {})
   }
 }

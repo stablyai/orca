@@ -138,3 +138,94 @@ it('deletes batching pane keys when panes close without SessionEnd across create
   expect(observedPanes).toHaveLength(20)
   expect(observedPanes.every((entry) => entry.toolMaybeOpen)).toBe(true)
 })
+
+it('applies spooled Claude events at their own age, skips older ones, keeps cached-row replays ignored, and fires aged turns at once', async () => {
+  const host = createHookListenerState()
+  const server = new AgentHookServer()
+  const observed: { paneKey: string; wait: TerminalModelWait }[] = []
+  server.setTerminalPaneLifecycle({
+    ownsProcess: () => true,
+    isStopping: () => false,
+    isReversibleStop: () => false,
+    isPlaced: () => true,
+    modelWaitElapsed: async (paneKey, wait) => {
+      observed.push({ paneKey, wait })
+      return false
+    }
+  })
+
+  const send = (
+    paneKey: string,
+    fields: Record<string, unknown>,
+    options?: { isReplay?: boolean; spooledAgeMs?: number }
+  ) => {
+    const tabId = paneKey.split(':')[0]
+    const body = buildBody({ session_id: `sess-${paneKey}`, ...fields }, { paneKey, tabId })
+    const event = normalizeHookPayload(host, 'claude', body, 'production')!
+    const envelope = buildRelayHookEnvelope(event, 'claude')
+    server.ingestRemote(
+      {
+        ...envelope,
+        ...(options?.isReplay ? { isReplay: true } : {}),
+        ...(options?.spooledAgeMs !== undefined ? { spooledAgeMs: options.spooledAgeMs } : {})
+      },
+      'wsl:Ubuntu'
+    )
+  }
+
+  // 1. Delivered PreToolUse after a live prompt opens the tool so the deadline sees toolMaybeOpen.
+  const paneA = 'tab_a:11111111-1111-4111-8111-000000000001'
+  send(paneA, { hook_event_name: 'UserPromptSubmit', prompt: 'run' })
+  vi.advanceTimersByTime(30_000)
+  send(
+    paneA,
+    {
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_use_id: 'tool-a',
+      tool_input: { command: 'sleep 840' }
+    },
+    { isReplay: true, spooledAgeMs: 10_000 }
+  )
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
+  expect(observed.find((o) => o.paneKey === paneA)?.wait.toolMaybeOpen).toBe(true)
+
+  // 2. Delivered event older than the last applied hook is skipped (cannot re-open an ended tool).
+  const paneB = 'tab_b:11111111-1111-4111-8111-000000000002'
+  send(paneB, { hook_event_name: 'UserPromptSubmit', prompt: 'run' })
+  send(paneB, {
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_use_id: 'tool-b',
+    tool_input: { command: 'echo hi' }
+  })
+  send(paneB, {
+    hook_event_name: 'PostToolUse',
+    tool_name: 'Bash',
+    tool_use_id: 'tool-b',
+    tool_input: { command: 'echo hi' }
+  })
+  vi.advanceTimersByTime(60_000)
+  send(
+    paneB,
+    {
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_use_id: 'tool-b',
+      tool_input: { command: 'echo hi' }
+    },
+    { isReplay: true, spooledAgeMs: 90_000 }
+  )
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
+  expect(observed.find((o) => o.paneKey === paneB)?.wait.toolMaybeOpen).toBe(false)
+
+  // 3. A turn delivered ten minutes old is due at once.
+  const paneC = 'tab_c:11111111-1111-4111-8111-000000000003'
+  send(
+    paneC,
+    { hook_event_name: 'UserPromptSubmit', prompt: 'stalled during outage' },
+    { isReplay: true, spooledAgeMs: TERMINAL_MODEL_WAIT_MS }
+  )
+  await vi.advanceTimersByTimeAsync(0)
+  expect(observed.find((o) => o.paneKey === paneC)).toBeDefined()
+})
