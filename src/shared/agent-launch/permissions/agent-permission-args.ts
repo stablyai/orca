@@ -76,7 +76,9 @@ const EXTRA_CARRIERS: Partial<Record<TuiAgent, readonly string[]>> = {
   antigravity: ['-mode', '-dangerously-skip-permissions'],
   // Why: Kimi rejects --yolo (and its aliases) combined with --auto.
   kimi: ['-y', '--yolo', '--yes', '--auto-approve'],
-  copilot: COPILOT_PERMISSION_CARRIERS
+  copilot: COPILOT_PERMISSION_CARRIERS,
+  // Why: Doubao rejects --dangerously-bypass-approvals-and-sandbox beside a user's --permission-mode.
+  doubao: ['--permission-mode']
 }
 const CODEX_VALUES = [
   '-a',
