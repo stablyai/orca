@@ -55,6 +55,9 @@ describe('shared local watch roots ref-counting', () => {
 
     const onHandOver = vi.fn()
     releaseWatchRoot(editorRoots, localWatchRoot('/repo'), onHandOver)
+    // Repeated release/reacquire with the same callback must still fire it only once on final unwatch.
+    await acquireWatchRoot(editorRoots, localWatchRoot('/repo'), () => {})
+    releaseWatchRoot(editorRoots, localWatchRoot('/repo'), onHandOver)
     expect(unwatchWorktree).not.toHaveBeenCalled()
 
     releaseSharedLocalWatchRoot('/repo')
@@ -64,6 +67,7 @@ describe('shared local watch roots ref-counting', () => {
       handOver: true
     })
     await vi.waitFor(() => {
+      expect(onHandOver).toHaveBeenCalledTimes(1)
       expect(onHandOver).toHaveBeenCalledWith(queuedPayload)
     })
   })

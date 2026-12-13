@@ -31,7 +31,7 @@ export type HeldWatchRoots = Map<string, HeldWatchRoot>
 // share main's single per-sender listener with useEditorExternalWatch without tearing it down.
 const activeEditorWatchRoots = new Set<HeldWatchRoots>()
 const auxiliaryLocalWatchCounts = new Map<string, number>()
-const pendingHandOversByKey = new Map<string, ((payload: FsChangedPayload) => void)[]>()
+const pendingHandOversByKey = new Map<string, Set<(payload: FsChangedPayload) => void>>()
 
 function isHeldByAnyEditorWatch(key: string): boolean {
   for (const roots of activeEditorWatchRoots) {
@@ -51,11 +51,14 @@ function unwatchAndDeliverHandOvers(
   if (deferred) {
     pendingHandOversByKey.delete(key)
   }
-  const callbacks = [...(deferred ?? []), ...(immediateHandOver ? [immediateHandOver] : [])]
+  const callbacks = new Set<(payload: FsChangedPayload) => void>(deferred)
+  if (immediateHandOver) {
+    callbacks.add(immediateHandOver)
+  }
   void window.api.fs
     .unwatchWorktree({
       ...target,
-      ...(callbacks.length > 0 ? { handOver: true } : {})
+      ...(callbacks.size > 0 ? { handOver: true } : {})
     })
     .then(
       (undelivered) => {
@@ -255,9 +258,12 @@ export function releaseWatchRoot(
   forgetHeldLocalRoot(held)
   if (held.args.connectionId === undefined && (auxiliaryLocalWatchCounts.get(key) ?? 0) > 0) {
     if (onHandOver) {
-      const existing = pendingHandOversByKey.get(key) ?? []
-      existing.push(onHandOver)
-      pendingHandOversByKey.set(key, existing)
+      let existing = pendingHandOversByKey.get(key)
+      if (!existing) {
+        existing = new Set()
+        pendingHandOversByKey.set(key, existing)
+      }
+      existing.add(onHandOver)
     }
     return
   }
