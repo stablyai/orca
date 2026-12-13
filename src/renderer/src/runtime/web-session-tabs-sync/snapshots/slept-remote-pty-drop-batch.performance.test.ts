@@ -1,5 +1,5 @@
-// Guards reconnect sleep-snapshot replay: K pre-ready committed sleep events flush in 1 store write, not K.
-import { afterEach, describe, expect, it } from 'vitest'
+// Guards #67559: K pre-ready committed sleep events on reconnect flush in 1 store write, not K.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -30,7 +30,12 @@ describe('slept remote PTY drop batching (performance contract)', () => {
   const initialTabs = useAppStore.getState().tabsByWorktree
   const initialPtyIds = useAppStore.getState().ptyIdsByTabId
 
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
   afterEach(() => {
+    vi.useRealTimers()
     flushSleptRemoteMirroredPtyDropBatch(ENV)
     useAppStore.setState({ tabsByWorktree: initialTabs, ptyIdsByTabId: initialPtyIds })
   })
