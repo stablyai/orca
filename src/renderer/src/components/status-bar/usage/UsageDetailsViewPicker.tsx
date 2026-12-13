@@ -3,6 +3,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../store/index'
+import { appStoreActions } from '@/store/actions'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
 import { buildUsageWindowTrend } from '../../../../../shared/agent-usage/display/usage-trend'
@@ -37,7 +38,7 @@ export function useUsageDetailsChartState(open: boolean, readingsHostId: string)
   const [readings, setReadings] = useState<UsageReadingsSnapshot | null>(null)
   const legacyGlobalView = useAppStore((s) => s.usageDetailsView)
   const viewByAgent = useAppStore((s) => s.usageDetailsViewByAgent)
-  const setViewForAgent = useAppStore((s) => s.setUsageDetailsViewForAgent)
+  const setViewForAgent = appStoreActions.setUsageDetailsViewForAgent
 
   useEffect(() => {
     if (!open) {

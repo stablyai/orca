@@ -8,6 +8,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../store/index'
+import { appStoreActions } from '@/store/actions'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { LOCAL_USAGE_READINGS_HOST_ID } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
@@ -90,8 +91,6 @@ export function UsageDetailsSubmenu({
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLDivElement>(null)
   const settings = useAppStore((s) => s.settings)
-  const fetchInactiveCodex = useAppStore((s) => s.fetchInactiveCodexAccountUsage)
-  const fetchInactiveClaude = useAppStore((s) => s.fetchInactiveClaudeAccountUsage)
   const codexSyncKey = useMemo(
     () =>
       !settings
@@ -133,11 +132,11 @@ export function UsageDetailsSubmenu({
       if (localEnabled) {
         void loadCodex().catch(() => {})
         void loadClaude().catch(() => {})
-        void fetchInactiveCodex()
-        void fetchInactiveClaude()
+        void appStoreActions.fetchInactiveCodexAccountUsage()
+        void appStoreActions.fetchInactiveClaudeAccountUsage()
       }
     },
-    [fetchInactiveClaude, fetchInactiveCodex, loadClaude, loadCodex, localEnabled]
+    [loadClaude, loadCodex, localEnabled]
   )
 
   const codexProvider = providers.find((p) => p.provider === 'codex') ?? null
