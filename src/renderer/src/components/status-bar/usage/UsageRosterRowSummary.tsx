@@ -4,16 +4,13 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import {
+  getTightestUsageResetAt,
   getTopScopedSection,
   getUrgentScopedSection,
   getUsageHeadlineSection,
   type UsageSection
 } from './usage-headline-sections'
-import {
-  formatLocalizedResetDuration,
-  formatResetsInCaption,
-  validResetAt
-} from './usage-reset-caption'
+import { formatLocalizedResetDuration, formatResetsInCaption } from './usage-reset-caption'
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageValue } from './usage-meter'
@@ -99,7 +96,8 @@ export function UsageRosterRowSummary({
       ? getTopScopedSection(p, t)
       : null
     : getUrgentScopedSection(p, t)
-  const resetsAt = validResetAt(headline.window.resetsAt)
+  // Why: when several windows are spent, the account frees up only at the latest of their resets.
+  const resetsAt = getTightestUsageResetAt(p, headline, t)
   const resetLabel =
     resetsAt === null
       ? null
