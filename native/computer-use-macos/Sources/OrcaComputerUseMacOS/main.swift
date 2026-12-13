@@ -4330,15 +4330,22 @@ private final class PermissionRuntime: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         initialPermission == nil
     }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        windowController?.stopRefreshing()
+    }
 }
 
-private final class PermissionWindowController: NSWindowController {
+private final class PermissionWindowController: NSWindowController, NSWindowDelegate {
+    private static let permissionRefreshInterval: TimeInterval = 0.35
+
     private var dragAssistant: PermissionDragAssistantController?
     private var dragAssistantPermission: PermissionKind?
     private let initialPermission: PermissionKind?
     private let copy: PermissionWindowCopy
     private let terminateWhenDragAssistantCloses: Bool
     private var permissionStatusRefresh: PermissionStatusRefreshCoordinator?
+    private var refreshState: PermissionWindowRefreshState
 
     convenience init(
         initialPermission: PermissionKind? = nil,
@@ -4384,11 +4391,14 @@ private final class PermissionWindowController: NSWindowController {
         self.initialPermission = initialPermission
         self.copy = copy
         self.terminateWhenDragAssistantCloses = terminateWhenDragAssistantCloses
+        self.refreshState = PermissionWindowRefreshState(target: initialPermission?.refreshTarget ?? .all)
         super.init(window: window)
+        window?.delegate = self
         permissionStatusRefresh = PermissionStatusRefreshCoordinator(
+            shouldPoll: { !SessionLockProbe.isLocked() },
             probe: permissionStatusSnapshotSettled,
             handler: { [weak self] snapshot in
-                Task { @MainActor in
+                MainActor.assumeIsolated {
                     self?.applyPermissionStatus(snapshot)
                 }
             }
@@ -4399,47 +4409,78 @@ private final class PermissionWindowController: NSWindowController {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func showWindow(_ sender: Any?) {
+        refreshState.mainWindowDidOpen()
+        syncPermissionRefreshPolling()
+        super.showWindow(sender)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        refreshState.mainWindowDidClose()
+        if !terminateWhenDragAssistantCloses {
+            closeDragAssistant()
+        } else {
+            syncPermissionRefreshPolling()
+        }
+    }
+
+    func stopRefreshing() {
+        refreshState.invalidate()
+        closeDragAssistant()
+        permissionStatusRefresh?.stopPolling()
+    }
+
     private func showDragAssistant(for permission: PermissionKind) {
         dragAssistant?.close()
         dragAssistantPermission = permission
-        dragAssistant = PermissionDragAssistantController(
+        let assistant = PermissionDragAssistantController(
             permission: permission,
             copy: copy,
             fallbackVisibleFrame: window?.screen?.visibleFrame,
-            onRefreshPermissions: { [weak self] in
-                self?.refreshPermissions()
-            },
             onClose: { [weak self] in
-                if self?.terminateWhenDragAssistantCloses == true {
-                    NSApp.terminate(nil)
-                }
+                self?.handleDragAssistantClosed()
             }
         )
-        dragAssistant?.showWhenReady()
+        dragAssistant = assistant
+        refreshState.dragAssistantDidOpen()
+        syncPermissionRefreshPolling()
+        assistant.showWhenReady()
     }
 
     private func closeDragAssistant() {
         dragAssistant?.close()
         dragAssistant = nil
         dragAssistantPermission = nil
+        refreshState.dragAssistantDidClose()
+        syncPermissionRefreshPolling()
+    }
+
+    private func handleDragAssistantClosed() {
+        dragAssistant = nil
+        dragAssistantPermission = nil
+        refreshState.dragAssistantDidClose()
+        syncPermissionRefreshPolling()
+        if terminateWhenDragAssistantCloses {
+            NSApp.terminate(nil)
+        }
     }
 
     private func completeDragAssistant() {
         guard let dragAssistant else {
-            dragAssistantPermission = nil
-            if terminateWhenDragAssistantCloses {
-                NSApp.terminate(nil)
-            }
+            handleDragAssistantClosed()
             return
         }
         self.dragAssistant = nil
         dragAssistantPermission = nil
+        refreshState.dragAssistantDidClose()
+        syncPermissionRefreshPolling()
         dragAssistant.complete()
     }
 
     private func closePermissionWindow() {
         // Why: the floating assistant is a separate retained window controller and
         // can keep the helper app alive after the main permission window closes.
+        refreshState.mainWindowDidClose()
         closeDragAssistant()
         window?.close()
     }
@@ -4453,10 +4494,20 @@ private final class PermissionWindowController: NSWindowController {
         permissionStatusRefresh?.refresh()
     }
 
+    private func syncPermissionRefreshPolling() {
+        if refreshState.shouldPoll {
+            permissionStatusRefresh?.startPolling(interval: Self.permissionRefreshInterval)
+        } else {
+            permissionStatusRefresh?.stopPolling()
+        }
+    }
+
     private func applyPermissionStatus(_ snapshot: PermissionStatusSnapshot) {
+        refreshState.recordSnapshot(snapshot)
         if let initialPermission, initialPermission.isGranted(in: snapshot) {
             // Why: targeted permission helpers should finish once the requested
             // grant lands, even if other Computer Use permissions remain unset.
+            syncPermissionRefreshPolling()
             completeDragAssistant()
             return
         }
@@ -4465,9 +4516,10 @@ private final class PermissionWindowController: NSWindowController {
             // needs fresh guidance instead of the old assistant's instructions.
             closeDragAssistant()
         }
-        if PermissionKind.allCases.allSatisfy({ $0.isGranted(in: snapshot) }) {
+        if snapshot.allGranted {
             closeDragAssistant()
         }
+        syncPermissionRefreshPolling()
         (window?.contentView as? PermissionView)?.refreshPermissions(snapshot)
     }
 }
@@ -4475,6 +4527,15 @@ private final class PermissionWindowController: NSWindowController {
 private enum PermissionKind: CaseIterable {
     case accessibility
     case screenshots
+
+    var refreshTarget: PermissionRefreshTarget {
+        switch self {
+        case .accessibility:
+            .accessibility
+        case .screenshots:
+            .screenshots
+        }
+    }
 
     static func parse(_ value: String?) -> PermissionKind? {
         switch value {
@@ -4790,7 +4851,6 @@ private final class PermissionDragAssistantController: NSWindowController {
 
     private static let systemSettingsBundleIdentifier = "com.apple.systempreferences"
     private let fallbackVisibleFrame: NSRect?
-    private let onRefreshPermissions: () -> Void
     private let onClose: () -> Void
     private var hasSeenSettingsWindow = false
     private var followTimer: Timer?
@@ -4801,7 +4861,6 @@ private final class PermissionDragAssistantController: NSWindowController {
         permission: PermissionKind,
         copy: PermissionWindowCopy,
         fallbackVisibleFrame: NSRect?,
-        onRefreshPermissions: @escaping () -> Void,
         onClose: @escaping () -> Void
     ) {
         let window = NSPanel(
@@ -4826,7 +4885,6 @@ private final class PermissionDragAssistantController: NSWindowController {
         self.init(
             window: window,
             fallbackVisibleFrame: fallbackVisibleFrame,
-            onRefreshPermissions: onRefreshPermissions,
             onClose: onClose
         )
         window.contentView = PermissionDragAssistantView(
@@ -4841,11 +4899,9 @@ private final class PermissionDragAssistantController: NSWindowController {
     init(
         window: NSWindow?,
         fallbackVisibleFrame: NSRect?,
-        onRefreshPermissions: @escaping () -> Void,
         onClose: @escaping () -> Void
     ) {
         self.fallbackVisibleFrame = fallbackVisibleFrame
-        self.onRefreshPermissions = onRefreshPermissions
         self.onClose = onClose
         super.init(window: window)
     }
@@ -4935,14 +4991,10 @@ private final class PermissionDragAssistantController: NSWindowController {
         // Why: System Settings can stay visible on one display while the user
         // works on another; follow actual occlusion instead of app focus.
         if let settingsWindow, settingsWindow.isVisible {
-            onRefreshPermissions()
-            guard !isDismissed else { return }
             positionNearSettingsWindow(settingsWindow.frame)
-            guard !isDismissed else { return }
             if !window.isVisible {
                 showWindow(nil)
             }
-            guard !isDismissed else { return }
             window.orderFrontRegardless()
         } else if window.isVisible {
             window.orderOut(nil)
