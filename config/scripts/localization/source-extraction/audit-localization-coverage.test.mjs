@@ -219,21 +219,25 @@ describe('localization coverage audit', () => {
 
   it('stops ternary-condition and element-key suppression at function boundaries', () => {
     const source = [
-      'export function evaluate(flags: Record<string, boolean>, check: (fn: () => unknown) => boolean, getKey: (fn: () => unknown) => string, keyOf: (value: unknown) => string) {',
+      'export function evaluate(flags: Record<string, boolean>, check: (fn: () => unknown) => boolean, getKey: (fn: () => unknown) => string, keyOf: (value: unknown) => string, flag: string) {',
       "  const directCondition = { title: 'Direct condition title' } ? 'yes' : 'no'",
       "  const direct = flags['advanced'] ? { title: 'Branch title' } : null",
       "  const nestedTernary = check(() => ({ title: 'Callback title' })) ? 'yes' : 'no'",
+      "  const comparedCallback = check(() => ({ title: 'Compared callback title' })) === true ? 'yes' : 'no'",
+      "  const innerComparison = check(() => toast.error(flag === 'internal' ? 'Inner failure' : flag === 'suppressed')) === true ? 'yes' : 'no'",
       "  const nestedConfirm = (() => confirm('Proceed?'))() ? 'yes' : 'no'",
       "  const nestedElement = flags[getKey(() => ({ label: 'Element callback label' }))]",
       "  const computedMethod = flags[keyOf({ [keyOf({ title: 'Computed name title' })]() { return { label: 'Method body label' } } })]",
       "  const decoratedClass = flags[keyOf(class { @register({ title: 'Internal decorator title' }) method(@register({ title: 'Param decorator title' }) x = { title: 'Param default title' }) { return { label: 'Decorated method body' } } })]",
       "  const innerCondition = check(() => (flags['innerKey'] ? { title: 'Inner branch' } : null)) ? 'yes' : 'no'",
-      '  return [directCondition, direct, nestedTernary, nestedConfirm, nestedElement, computedMethod, decoratedClass, innerCondition]',
+      '  return [directCondition, direct, nestedTernary, comparedCallback, innerComparison, nestedConfirm, nestedElement, computedMethod, decoratedClass, innerCondition]',
       '}'
     ].join('\n')
     expect(scan('src/renderer/src/components/settings/Evaluate.ts', source)).toEqual([
       'object-property:title: Branch title',
       'object-property:title: Callback title',
+      'object-property:title: Compared callback title',
+      'user-visible-call: Inner failure',
       'user-visible-call: Proceed?',
       'object-property:label: Element callback label',
       'object-property:label: Method body label',
