@@ -14,9 +14,9 @@ const SORT_ORDER_STORAGE_KEY = 'orca.fileExplorer.sortOrder'
 const listeners = new Set<() => void>()
 let cachedSortOrder: FileExplorerSortOrder | null = null
 
-function readStoredSortOrder(): FileExplorerSortOrder {
+function tryReadStoredSortOrder(): FileExplorerSortOrder | null {
   if (typeof window === 'undefined') {
-    return DEFAULT_FILE_EXPLORER_SORT_ORDER
+    return null
   }
   try {
     const raw = window.localStorage.getItem(SORT_ORDER_STORAGE_KEY)
@@ -25,8 +25,12 @@ function readStoredSortOrder(): FileExplorerSortOrder {
     }
     return sanitizeFileExplorerSortOrder(JSON.parse(raw))
   } catch {
-    return DEFAULT_FILE_EXPLORER_SORT_ORDER
+    return null
   }
+}
+
+function readStoredSortOrder(): FileExplorerSortOrder {
+  return tryReadStoredSortOrder() ?? DEFAULT_FILE_EXPLORER_SORT_ORDER
 }
 
 function getSnapshot(): FileExplorerSortOrder {
@@ -44,12 +48,18 @@ function emitChange(): void {
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
+  // Reconcile cross-window changes that occurred while no Explorer subscriber was mounted.
+  const stored = tryReadStoredSortOrder()
+  if (stored !== null && !fileExplorerSortOrdersEqual(getSnapshot(), stored)) {
+    cachedSortOrder = stored
+    emitChange()
+  }
   const onStorage = (event: StorageEvent): void => {
     if (event.key !== SORT_ORDER_STORAGE_KEY) {
       return
     }
-    const next = readStoredSortOrder()
-    if (!fileExplorerSortOrdersEqual(getSnapshot(), next)) {
+    const next = tryReadStoredSortOrder()
+    if (next !== null && !fileExplorerSortOrdersEqual(getSnapshot(), next)) {
       cachedSortOrder = next
       emitChange()
     }
@@ -121,20 +131,14 @@ export function useFileExplorerSortTimestampRefresh(
     if (!isTimeSortBy(sortBy) || !displayRootPath) {
       return
     }
-    const rootChildren = dirCache[displayRootPath]?.children
-    const rootAlreadyLacksTimestamps =
-      attemptedPathsRef.current.has(displayRootPath) &&
-      Boolean(rootChildren?.length) &&
-      rootChildren!.every((child) => child.mtimeMs === undefined)
     let needsRefresh = false
     for (const [dirPath, entry] of Object.entries(dirCache)) {
-      if (entry.children.some((child) => child.mtimeMs !== undefined)) {
+      if (entry.children.length === 0) {
+        continue
+      }
+      if (entry.children.every((child) => child.mtimeMs !== undefined)) {
         attemptedPathsRef.current.delete(dirPath)
-      } else if (
-        entry.children.length > 0 &&
-        !rootAlreadyLacksTimestamps &&
-        !attemptedPathsRef.current.has(dirPath)
-      ) {
+      } else if (!attemptedPathsRef.current.has(dirPath)) {
         attemptedPathsRef.current.add(dirPath)
         needsRefresh = true
       }

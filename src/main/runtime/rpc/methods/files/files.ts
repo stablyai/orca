@@ -9,6 +9,7 @@ import { dirListingPageCache } from './files-read-dir-page'
 import { FILE_STAGED_SAVE_METHODS } from './files-staged-save-methods'
 import {
   assertDirListingWithinRemoteBudget,
+  fitDirPageWithinRemoteBudget,
   remoteFileContentBudget
 } from './files-remote-content-budget'
 import { limitQuickOpenSearchReplyBySerializedBytes } from '../../../../../shared/quick-open/quick-open-transport-budget'
@@ -220,8 +221,10 @@ export const FILE_METHODS = [
       if (params.after === undefined && params.limit === undefined) {
         return assertDirListingWithinRemoteBudget(await list(), budget)
       }
-      const page = await dirListingPageCache.readPage(connectionId, params, list)
-      assertDirListingWithinRemoteBudget(page.entries, budget)
+      const page = fitDirPageWithinRemoteBudget(
+        await dirListingPageCache.readPage(connectionId, params, list),
+        budget
+      )
       return page
     })
   }),
