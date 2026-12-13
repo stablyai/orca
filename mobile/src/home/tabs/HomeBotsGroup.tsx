@@ -17,7 +17,13 @@ export const HomeBotsGroup = memo(function HomeBotsGroup(props: {
 }) {
   const list = useThemedStyles(homeListStylesSheet)
   const { rows, columns } = props
-  const tracks = useMemo(() => (columns ? splitIntoColumns(rows, columns) : null), [rows, columns])
+  const tracks = useMemo(
+    () =>
+      columns
+        ? splitIntoColumns(rows, columns).map((track, i) => ({ key: `col-${i}`, rows: track }))
+        : null,
+    [rows, columns]
+  )
   if (!tracks) {
     return (
       <View style={[list.group, props.style]}>
@@ -28,11 +34,11 @@ export const HomeBotsGroup = memo(function HomeBotsGroup(props: {
   // Every track keeps its width, so a short group's cards line up with the rest and don't widen as search narrows.
   return (
     <View style={[styles.columns, props.style]}>
-      {tracks.map((track, index) => (
-        <View key={index} style={styles.track}>
-          {track.length > 0 ? (
+      {tracks.map((track) => (
+        <View key={track.key} style={styles.track}>
+          {track.rows.length > 0 ? (
             <View style={list.group}>
-              <MobileHomeBotRows rows={track} grouped onOpen={props.onOpen} />
+              <MobileHomeBotRows rows={track.rows} grouped onOpen={props.onOpen} />
             </View>
           ) : null}
         </View>
