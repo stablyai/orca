@@ -117,39 +117,57 @@ export class RemoteRuntimeCompatGate {
     const name = await (this.relayMachineName ??= this.readMachineName(route.pairedEnvironmentId))
     const selection = args.requestSelection
     const statusOnly = args.method === 'status.get' && !selection
-    const hostStatus =
-      statusOnly || (this.relayedHostStatus && !selection)
-        ? null
-        : await this.readRelayedHostStatus(args, connection, route, name)
-    const sent = await this.sendVetted<TResult>(args, connection, route, name, {
-      method: args.method,
-      params: args.params,
-      envelope: args.envelope,
-      selection:
-        selection && hostStatus
-          ? { ...selection, paramsForStatus: () => selection.paramsForStatus(hostStatus) }
-          : undefined
-    })
-    if (statusOnly && sent.ok) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a status.get reply is the host's RuntimeStatus.
-      this.noteRelayedHostStatus(sent.result as RuntimeStatus)
+    const call = { method: args.method, params: args.params, envelope: args.envelope }
+    if (statusOnly || (this.relayedHostStatus && !selection)) {
+      const sent = await this.sendVetted<TResult>(args, connection, route, name, call)
+      if (statusOnly && sent.ok) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a status.get reply is the host's RuntimeStatus.
+        this.noteRelayedHostStatus(sent.result as RuntimeStatus)
+      }
+      return sent
     }
-    return sent
+    let hostStatus = await this.readRelayedHostStatus(args, connection, route, name)
+    if (!hostStatus) {
+      // The relay judges a link by the request that opens it: a status read is a probe it lets
+      // wake a host Orca stopped idle only rarely, while a person's call always may. This call is
+      // the person's, so it opens the link itself; the host's status is read on the next call.
+      if (!selection) {
+        return await this.sendVetted<TResult>(args, connection, route, name, call)
+      }
+      // A selection needs the host's status before its call: a person's read wakes it first.
+      await this.sendVetted(args, connection, route, name, { method: RELAYED_WAKE_METHOD })
+      hostStatus = await this.readRelayedHostStatus(args, connection, route, name)
+      if (!hostStatus) {
+        throw new RuntimeClientError(
+          'remote_runtime_unavailable',
+          `${name} can’t reach this WSL host right now. If it’s stopped, start it in Orca on ${name}, then try again.`
+        )
+      }
+    }
+    const status = hostStatus
+    return await this.sendVetted<TResult>(args, connection, route, name, {
+      ...call,
+      selection: selection && {
+        ...selection,
+        paramsForStatus: () => selection.paramsForStatus(status)
+      }
+    })
   }
 
+  /** The WSL host's own status; null when its machine can't reach it now (stopped or idle). */
   private async readRelayedHostStatus(
     args: Parameters<RemoteRuntimeCompatGate['send']>[0],
     connection: PairedRuntimeConnection,
     route: RelayedWslRoute,
     name: string
-  ): Promise<RuntimeStatus> {
+  ): Promise<RuntimeStatus | null> {
     const response = await this.sendVetted<RuntimeStatus>(args, connection, route, name, {
-      method: 'status.get',
-      params: undefined,
-      envelope: undefined,
-      selection: undefined
+      method: 'status.get'
     })
     if (response.ok === false) {
+      if (response.error.code === 'remote_runtime_unavailable') {
+        return null
+      }
       throw new RuntimeRpcFailureError(response)
     }
     this.noteRelayedHostStatus(response.result)
@@ -169,9 +187,9 @@ export class RemoteRuntimeCompatGate {
     name: string,
     call: {
       method: string
-      params: unknown
-      envelope: RuntimeOrchestrationEnvelope | undefined
-      selection: RuntimeRequestSelection | undefined
+      params?: unknown
+      envelope?: RuntimeOrchestrationEnvelope
+      selection?: RuntimeRequestSelection
     }
   ): Promise<RuntimeRpcResponse<TResult>> {
     let machineRuntimeId: string | null = null
@@ -185,6 +203,8 @@ export class RemoteRuntimeCompatGate {
           throw new RuntimeRpcFailureError(status)
         }
         assertMachineRelays(status, name)
+        // The machine relays every call, so it must speak this client's protocol too.
+        assertRuntimeCompatible(status.result)
         machineRuntimeId = status._meta.runtimeId
         recordRuntimeEnvironmentUsage(this.userDataPath, route.pairedEnvironmentId, {
           runtimeId: status._meta.runtimeId
@@ -205,16 +225,23 @@ export class RemoteRuntimeCompatGate {
   }
 
   noteVerifiedStatus(status: RuntimeStatus): void {
-    const verdict = evaluateRuntimeCompat({
-      clientProtocolVersion: RUNTIME_PROTOCOL_VERSION,
-      minCompatibleServerProtocolVersion: MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
-      serverProtocolVersion: status.runtimeProtocolVersion ?? status.protocolVersion,
-      serverMinCompatibleClientProtocolVersion:
-        status.minCompatibleRuntimeClientVersion ?? status.minCompatibleMobileVersion
-    })
-    if (verdict.kind === 'blocked') {
-      throw new RuntimeClientError('incompatible_runtime', describeRuntimeCompatBlock(verdict))
-    }
+    assertRuntimeCompatible(status)
     this.checked = true
+  }
+}
+
+// A person's cheap read, sent only to wake a relayed host before a call that needs its status.
+const RELAYED_WAKE_METHOD = 'repo.list'
+
+function assertRuntimeCompatible(status: RuntimeStatus): void {
+  const verdict = evaluateRuntimeCompat({
+    clientProtocolVersion: RUNTIME_PROTOCOL_VERSION,
+    minCompatibleServerProtocolVersion: MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
+    serverProtocolVersion: status.runtimeProtocolVersion ?? status.protocolVersion,
+    serverMinCompatibleClientProtocolVersion:
+      status.minCompatibleRuntimeClientVersion ?? status.minCompatibleMobileVersion
+  })
+  if (verdict.kind === 'blocked') {
+    throw new RuntimeClientError('incompatible_runtime', describeRuntimeCompatBlock(verdict))
   }
 }

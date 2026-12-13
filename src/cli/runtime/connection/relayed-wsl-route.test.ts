@@ -15,7 +15,7 @@ const { machine, wslHost, sent, dialed, recorded, nextReply } = vi.hoisted(() =>
   const usage: [string, unknown][] = []
   const reply: { value: null | ((method: string, params: unknown) => unknown) } = { value: null }
   return {
-    machine: { capabilities },
+    machine: { capabilities, protocol: 1 },
     wslHost: hostStatus,
     sent: sentCalls,
     dialed: dialedSelectors,
@@ -39,7 +39,7 @@ vi.mock('../../../shared/remote-runtime/requests/remote-runtime-request-socket',
     requestSelection?: { paramsForStatus: (status: unknown) => unknown }
   ) => {
     const machineStatus = {
-      runtimeProtocolVersion: 1,
+      runtimeProtocolVersion: machine.protocol,
       minCompatibleRuntimeClientVersion: 0,
       capabilities: machine.capabilities
     }
@@ -89,6 +89,8 @@ beforeEach(() => {
   recorded.length = 0
   nextReply.value = null
   wslHost.runtimeProtocolVersion = 1
+  wslHost.capabilities = ['wsl-host-capability']
+  machine.protocol = 1
 })
 
 describe('a call under a relayed WSL host selector', () => {
@@ -176,6 +178,58 @@ describe('a call under a relayed WSL host selector', () => {
       )
     })
     expect(failure instanceof Error ? failure.message : '').not.toContain('your computer')
+  })
+
+  it('reads the WSL host’s status afresh for every call that selects params from it', async () => {
+    const runtime = client()
+    const selection = {
+      paramsForStatus: (status: unknown) =>
+        typeof status === 'object' && status !== null && 'capabilities' in status
+          ? status.capabilities
+          : null
+    }
+    await runtime.call('repo.list', undefined, { requestSelection: selection })
+    wslHost.capabilities = ['restarted-host-capability']
+    await runtime.call('repo.list', undefined, { requestSelection: selection })
+    expect(sent.filter((call) => call.method === 'repo.list').map((call) => call.params)).toEqual([
+      ['wsl-host-capability'],
+      ['restarted-host-capability']
+    ])
+  })
+
+  it('refuses a machine whose own protocol this client can’t speak, sending nothing', async () => {
+    machine.protocol = 99
+    await expect(client().call('repo.list')).rejects.toMatchObject({ code: 'incompatible_runtime' })
+    expect(sent).toEqual([])
+  })
+
+  it('wakes an unreachable host with a person’s read before a call that selects from its status', async () => {
+    let asleep = true
+    nextReply.value = (method) => {
+      if (method !== 'status.get' && method !== 'repo.list') {
+        return null
+      }
+      if (method === 'repo.list') {
+        asleep = false
+        return null
+      }
+      return asleep
+        ? {
+            id: 'r',
+            ok: false,
+            error: { code: 'remote_runtime_unavailable', message: 'idle' },
+            _meta: { runtimeId: 'windows-runtime' }
+          }
+        : null
+    }
+    const selection = { paramsForStatus: () => ({ selected: true }) }
+    await client().call('worktree.create', undefined, { requestSelection: selection })
+    expect(sent.map((call) => [call.method, call.params])).toEqual([
+      ['status.get', undefined],
+      ['repo.list', undefined],
+      ['status.get', undefined],
+      ['worktree.create', { selected: true }]
+    ])
   })
 
   it('keeps the WSL host’s own words when the host, not the machine, refused', () => {
