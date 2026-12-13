@@ -4605,7 +4605,7 @@
         "ea985e657f": "Reviewer demandé",
         "12e761610e": "Vous pouvez demander jusqu'à 15 reviewers",
         "94ab23a9f9": "Saisissez un reviewer",
-        "038b3d39b1": "Copied",
+        "038b3d39b1": "Copié",
         "773ff70035": "unknown",
         "3e544d966d": "Issue",
         "7d42606f66": "Annotation",
@@ -5181,7 +5181,7 @@
         "ec31e058f7": "Accéder au fichier",
         "73b44e7bde": "Copier la commande d'installation",
         "995be8ea22": "Copier",
-        "cf144856dc": "Copied",
+        "cf144856dc": "Copié",
         "filesFound_one": "{{count}} fichier trouvé",
         "filesFound_other": "{{count}} fichiers trouvés",
         "filesFound_many": "{{count}} fichiers trouvés",
@@ -6365,7 +6365,7 @@
             "terminalLinkSettings": "Paramètres des liens du terminal",
             "copyLink": "Copier le lien",
             "copyFilePath": "Copier le chemin du fichier",
-            "copied": "Copied",
+            "copied": "Copié",
             "copiedLink": "Lien copié",
             "copiedFilePath": "Chemin du fichier copié",
             "copyLinkFailed": "Échec de la copie du lien",
@@ -6774,7 +6774,7 @@
             "be8f0ff166": "Supprimer",
             "f3a8c2d1e7": "Rechercher des commandes rapides...",
             "b4e7f9a2c1": "Aucune commande ne correspond",
-            "8d525e5f15": "Copied",
+            "8d525e5f15": "Copié",
             "53b17a4b1b": "Impossible de copier",
             "a9a564b7e7": "Copier {{value0}}",
             "69a1441a21": "Rien à copier",
@@ -7733,7 +7733,7 @@
         "ShareUsageButton": {
           "7d6b25323d": "Partager sur X",
           "b295c1c75d": "Copier l'image",
-          "bd82c76a70": "Copied",
+          "bd82c76a70": "Copié",
           "bce08eccb9": "Partager l'utilisation",
           "cecefa7c32": "Partager"
         },
@@ -8585,7 +8585,7 @@
         "AutoRenameFailedDialog": {
           "aed1623b1e": "Fermer",
           "eab8b45238": "Copier l'erreur",
-          "a23b22d16f": "Copied",
+          "a23b22d16f": "Copié",
           "74fc00776f": "Détails de l'erreur",
           "tryAgain": "Réessayer",
           "errorDetailsAt": "Détails de l'erreur · {{time}}",
@@ -11231,7 +11231,7 @@
           "7ecfee5b8e": "Réessayer",
           "601d6af51f": "Chargement des commandes…",
           "923ba89646": "Impossible d'actualiser les commandes depuis cet hôte. Affichage des dernières commandes chargées.",
-          "8d525e5f15": "Copied",
+          "8d525e5f15": "Copié",
           "53b17a4b1b": "Impossible de copier",
           "a9a564b7e7": "Copier {{value0}}",
           "69a1441a21": "Rien à copier",
@@ -11305,7 +11305,7 @@
           "2b6356e744": "Enregistré",
           "81057d5f71": "Enregistrement...",
           "da37d6f10e": "Copier",
-          "3149964b66": "Copied",
+          "3149964b66": "Copié",
           "waitForSetupBeforeAgent": "Attendre la fin du setup avant de démarrer l'agent",
           "issueCommandDescription": "Remplacement facultatif. Utilisez <artifactUrl>{{artifact_url}}</artifactUrl> pour l'URL de l'issue ou de la pull request liée.",
           "issueCommandSharedDefault": "Laissez vide pour utiliser la valeur par défaut du dépôt définie dans <yaml>orca.yaml</yaml>.",
@@ -14477,7 +14477,7 @@
           "whatValidate": "La valide pour que vous puissiez créer un espace de travail dessus.",
           "promptHint": "Dans n'importe quel espace de travail, demandez à votre agent :",
           "copy": "Copier",
-          "copied": "Copied",
+          "copied": "Copié",
           "recipes": "Recettes",
           "recipesHelp": "Les recettes issues d'orca.yaml et des plugins activés apparaissent ici, prêtes à lancer un espace de travail.",
           "checking": "Vérification des recettes...",
@@ -17210,7 +17210,7 @@
                 "f5bc5c4cf1": "Le fournisseur d'hébergement signale des conflits, mais Git en local ne les a pas reproduits. Actualisez la revue ou poussez la branche pour recalculer la possibilité de merge.",
                 "5bc9bda2af": "Exécuter depuis ce worktree",
                 "e87fb3d929": "Copier les commandes de recalcul du merge",
-                "1e53e45072": "Copied",
+                "1e53e45072": "Copié",
                 "084c516efb": "Copier les commandes",
                 "5dc3af25c0": "Sélectionner le commentaire",
                 "d7a2f9c401": "Envoyer les {{value0}} commentaires non résolus",
@@ -17916,7 +17916,7 @@
             "copyFirstPrompt": "Copier le premier prompt",
             "copyRecentPrompt": "Copier le prompt récent",
             "copyPrompt": "Copier le prompt",
-            "copied": "Copied",
+            "copied": "Copié",
             "copy": "Copier",
             "noFirstPromptAvailable": "Aucun premier prompt disponible",
             "loadingFirstPrompt": "Chargement du premier prompt…",
@@ -17996,7 +17996,7 @@
                 "diverged": "Divergée",
                 "body": "Cette branche contient des commits locaux et distants. Exécutez une commande dans ce worktree ou sur l'hôte SSH, puis réessayez Pull ou Sync.",
                 "copyAria": "Copier la commande de pull pour la stratégie {{value0}}",
-                "copied": "Copied",
+                "copied": "Copié",
                 "copyCommand": "Copier la commande"
               }
             }
@@ -19353,7 +19353,7 @@
           "54e0035b15": "Chargement du diff..."
         },
         "CodeBlockCopyButton": {
-          "28921f5bf9": "Copied",
+          "28921f5bf9": "Copié",
           "1f9f4def45": "Copier le code"
         },
         "CombinedDiffFileTree": {
@@ -19712,7 +19712,7 @@
           "6f2f3a6001": "Ajouter une note de revue"
         },
         "RichMarkdownCodeBlock": {
-          "232d9ed853": "Copied",
+          "232d9ed853": "Copié",
           "c72beafc0f": "Copier le code",
           "74eab1d9b2": "YAML",
           "5ef5605cb7": "XML",
@@ -20764,7 +20764,7 @@
                 "page": {
                   "grab": {
                     "annotations": {
-                      "0c7b9b2b7a": "Copied",
+                      "0c7b9b2b7a": "Copié",
                       "c937229f19": "Capture effectuée",
                       "1f5cb19034": "Annotation ajoutée",
                       "limitReached": "Limite de {{limit}} annotations atteinte. Envoyez, supprimez ou effacez-en pour en ajouter d’autres."
@@ -23344,7 +23344,7 @@
       },
       "stop": "Arrêter l'agent",
       "copyMessage": {
-        "copied": "Copied",
+        "copied": "Copié",
         "copy": "Copier le message"
       },
       "scrollMessageToTop": "Revenir au début du message",
