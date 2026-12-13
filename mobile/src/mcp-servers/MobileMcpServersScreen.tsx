@@ -6,7 +6,10 @@ import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { Server } from 'lucide-react-native'
+import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
+import { useHostBotsEnabled } from '../bots/host-bot-store'
+import { hostBotsKey, readHostBots } from '../bots/host-bots-read'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import {
@@ -57,6 +60,18 @@ export function MobileMcpServersScreen() {
   const forceReconnect = useForceReconnect()
   const { statusPending, statusReadable } = useHostProtocolGates()
   const capable = useRouteCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
+  const botsCapable = useRouteCapability(BOTS_MOBILE_RUNTIME_CAPABILITY)
+  const botsKey = hostId ? hostBotsKey(hostId, executionHost) : null
+  const botsEnabled = useHostBotsEnabled(botsKey)
+  useEffect(() => {
+    if (!botsCapable || !online || !client || !botsKey || botsEnabled !== null) {
+      return
+    }
+    const controller = new AbortController()
+    void readHostBots(client, botsKey, { signal: controller.signal })
+    return () => controller.abort()
+  }, [botsCapable, online, client, botsKey, botsEnabled])
+  const showBotsHint = botsCapable && botsEnabled === true
   const data = useMcpServersData(hostId, client, capable, { executionHost, online })
   const { message, action, showToast, showActionToast } = useTransientToast()
   const actions = useMcpServerActions({
@@ -228,6 +243,7 @@ export function MobileMcpServersScreen() {
               server={opened}
               workspaces={data.workspaces}
               workspacesLoaded={data.workspacesLoaded}
+              showBotsHint={showBotsHint}
               online={online}
               banner={banner}
               onBack={workspacesPager.close}

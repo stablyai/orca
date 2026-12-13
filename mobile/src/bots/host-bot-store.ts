@@ -7,6 +7,7 @@ import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 // Every screen reads a host's bots from here, so the list, a link and a bot's sheet show one answer.
 type HostBotsEntry = {
   bots: readonly PhoneBot[]
+  enabled: boolean
   hideBotCreated: boolean
   /** The status the host list rolled up for each bot, which its header shows too. */
   statusByBotId: ReadonlyMap<string, BotRowStatus>
@@ -34,12 +35,20 @@ function subscribe(listener: () => void): () => void {
 
 export function publishHostBots(
   key: string,
-  read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
+  read: Pick<HostBotsEntry, 'bots' | 'enabled' | 'hideBotCreated'> &
     Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies'>>
 ): void {
-  const { bots, hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
+  const {
+    bots,
+    enabled,
+    hideBotCreated,
+    needsYou = {},
+    connectorStatus,
+    threadReplies = false
+  } = read
   entries.set(key, {
     bots,
+    enabled,
     hideBotCreated,
     needsYou,
     connectorStatus,
@@ -102,6 +111,15 @@ export function useHostBotsEntry(key: string | null): HostBotsEntry | null {
   return useSyncExternalStore(
     subscribe,
     () => (key ? (entries.get(key) ?? null) : null),
+    () => null
+  )
+}
+
+/** Whether bots are enabled on the host as last read; null until read. */
+export function useHostBotsEnabled(key: string | null): boolean | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => (key ? (entries.get(key)?.enabled ?? null) : null),
     () => null
   )
 }

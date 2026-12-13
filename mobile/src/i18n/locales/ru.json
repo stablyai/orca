@@ -10134,6 +10134,7 @@
     "allWorkspaces": "Все рабочие пространства",
     "includingLater": "Включая добавленные позже",
     "appliesToNewNote": "Изменения применятся к новым сессиям.",
+    "workspacesBotsHint": "Для ботов также нужно включить «{{setting}}» в настройках инструментов каждого бота.",
     "allAgents": "Все агенты",
     "agentsOf": "{{on}} из {{total}}",
     "workspacesAll": "Все",
