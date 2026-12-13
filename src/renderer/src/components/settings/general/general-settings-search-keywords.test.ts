@@ -236,10 +236,28 @@ describe('Remaining settings search keywords and gates across locales', () => {
   })
 
   it('evaluates ZCode CLI setup visibility for default destination host and WSL vs remote scopes', async () => {
-    const runtimeEnvironments = [
-      { id: 'wsl-ubuntu', orcadDeployment: { kind: 'wsl' as const, distro: 'Ubuntu' } },
-      { id: 'remote-ssh', orcadDeployment: { kind: 'ssh' as const, sshTarget: 'dev@host' } }
-    ]
+    const runtimeEnvironments: Parameters<typeof isZcodeCliSetupVisible>[0]['runtimeEnvironments'] =
+      [
+        {
+          id: 'wsl-ubuntu',
+          orcadDeployment: {
+            kind: 'wsl',
+            distro: 'Ubuntu',
+            localPort: 45123,
+            remotePort: 45124
+          }
+        },
+        {
+          id: 'remote-ssh',
+          orcadDeployment: {
+            kind: 'ssh',
+            sshTargetId: 'ssh-target-1',
+            sshTargetGeneration: 1,
+            localPort: 45125,
+            remotePort: 45126
+          }
+        }
+      ]
     const localHost = { kind: 'local' as const }
     const wslHost = { kind: 'environment' as const, environmentId: 'wsl-ubuntu' }
     const remoteHost = { kind: 'environment' as const, environmentId: 'remote-ssh' }
