@@ -6,8 +6,12 @@ import {
 } from './external-chromium-agent-browser-protocol'
 import { withExternalChromiumBrowserCdp } from './external-chromium-page-cdp'
 
-vi.mock('./external-chromium-page-cdp', () => ({ withExternalChromiumBrowserCdp: vi.fn() }))
+vi.mock(import('./external-chromium-page-cdp'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  withExternalChromiumBrowserCdp: vi.fn()
+}))
 
+const endpoint = 'ws://127.0.0.1:9222/devtools/browser/example'
 const target = '6421AA6088F3B7019EED5291F6A02137'
 const ownerTarget = 'E03C2415711BC8ADF02C4B3791F8A1DB'
 const blankTarget = 'F6A3B935ADB9374187416AECA15C499A'
@@ -39,6 +43,12 @@ function mockBrowser(targetIds: readonly string[]) {
   return { send, pages }
 }
 
+function mockDriver(tabs = [orcaPage]) {
+  return vi.fn(async (command: readonly string[]) =>
+    command[0] === 'get' ? { cdpUrl: endpoint } : { tabs }
+  )
+}
+
 describe('AttachedChromiumTabs', () => {
   it('uses the same key after the driver renumbers an attached tab', async () => {
     const first = normalizeAttachedChromiumTabKeys(['tab'], { tabs: [orcaPage] })
@@ -52,7 +62,7 @@ describe('AttachedChromiumTabs', () => {
     expect(parseAgentBrowserTabs(after).map((tab) => tab.tabId)).toEqual([ownerTarget, target])
 
     const { send, pages } = mockBrowser([ownerTarget, target])
-    const tabs = new AttachedChromiumTabs({ run: vi.fn().mockResolvedValue(first) })
+    const tabs = new AttachedChromiumTabs({ run: mockDriver() })
     expect(await tabs.start()).toBe(target)
     await tabs.closeAll(100)
     expect(send).toHaveBeenCalledWith('Target.closeTarget', { targetId: target })
@@ -62,12 +72,7 @@ describe('AttachedChromiumTabs', () => {
   it('passes the start signal and recovers only the pinned target after interruption', async () => {
     const controller = new AbortController()
     const { pages } = mockBrowser([ownerTarget, target])
-    const run = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('aborted'))
-      .mockResolvedValue({
-        tabs: [ownerPage, orcaPage]
-      })
+    const run = mockDriver([ownerPage, orcaPage]).mockRejectedValueOnce(new Error('aborted'))
     const tabs = new AttachedChromiumTabs({ run })
     await expect(tabs.start(controller.signal)).rejects.toThrow('aborted')
     expect(run).toHaveBeenNthCalledWith(1, ['tab'], { signal: controller.signal })
@@ -78,7 +83,7 @@ describe('AttachedChromiumTabs', () => {
 
   it('creates a blank tab before closing the last owned target', async () => {
     const { send, pages } = mockBrowser([target])
-    const tabs = new AttachedChromiumTabs({ run: vi.fn().mockResolvedValue({ tabs: [orcaPage] }) })
+    const tabs = new AttachedChromiumTabs({ run: mockDriver() })
     await tabs.start()
     await tabs.closeAll(100)
     expect(send.mock.calls).toEqual([
@@ -90,13 +95,55 @@ describe('AttachedChromiumTabs', () => {
     expect([...pages]).toEqual([blankTarget])
   })
 
+  it('waits for an acknowledged close to remove the target', async () => {
+    const { send, pages } = mockBrowser([target, ownerTarget])
+    const normalSend = send.getMockImplementation()!
+    let closeRequested = false
+    let closingReads = 0
+    send.mockImplementation(async (method, params) => {
+      if (method === 'Target.closeTarget') {
+        closeRequested = true
+        return { success: true }
+      }
+      if (method === 'Target.getTargets' && closeRequested && ++closingReads === 2) {
+        pages.delete(target)
+      }
+      return normalSend(method, params)
+    })
+    const tabs = new AttachedChromiumTabs({ run: mockDriver() })
+    await tabs.start()
+    await tabs.closeAll(1000)
+    expect([...pages]).toEqual([ownerTarget])
+  })
+
+  it('uses the recorded endpoint if the driver crashes before cleanup', async () => {
+    const { pages } = mockBrowser([target, ownerTarget])
+    const run = mockDriver()
+    const tabs = new AttachedChromiumTabs({ run })
+    await tabs.start()
+    run.mockRejectedValue(new Error('Browser not launched'))
+    await tabs.closeAll(1000)
+    expect([...pages]).toEqual([ownerTarget])
+    expect(vi.mocked(withExternalChromiumBrowserCdp).mock.lastCall?.[0]).toBe(endpoint)
+  })
+
+  it('closes the new owned target if driver setup fails', async () => {
+    const { pages } = mockBrowser([target, ownerTarget])
+    const run = mockDriver()
+    const tabs = new AttachedChromiumTabs({ run })
+    await tabs.start()
+    run.mockRejectedValueOnce(new Error('Cannot switch to tab'))
+    await expect(tabs.create('about:blank')).rejects.toThrow('Cannot switch to tab')
+    expect([...pages]).toEqual([target, ownerTarget])
+  })
+
   it('keeps ownership when Chrome reports a close while still listing the target', async () => {
     const { send, pages } = mockBrowser([target, ownerTarget])
     const normalSend = send.getMockImplementation()!
     send.mockImplementation(async (method, params) =>
       method === 'Target.closeTarget' ? { success: true } : normalSend(method, params)
     )
-    const tabs = new AttachedChromiumTabs({ run: vi.fn().mockResolvedValue({ tabs: [orcaPage] }) })
+    const tabs = new AttachedChromiumTabs({ run: mockDriver() })
     await tabs.start()
     await expect(tabs.closeAll(100)).rejects.toThrow('Chromium did not close an Orca tab.')
     send.mockImplementation(normalSend)

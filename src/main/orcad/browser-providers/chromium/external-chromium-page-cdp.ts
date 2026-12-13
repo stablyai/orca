@@ -25,13 +25,18 @@ export type ExternalChromiumPageCdpOptions = {
   tab?: AgentBrowserTab
 }
 
-export async function withExternalChromiumBrowserCdp<T>(
+export async function readExternalChromiumBrowserCdpUrl(
   session: Pick<PageInputSession, 'run'>,
+  options?: { timeoutMs?: number; signal?: AbortSignal }
+): Promise<string> {
+  return AgentBrowserCdpUrl.parse(await session.run(['get', 'cdp-url'], options)).cdpUrl
+}
+
+export function withExternalChromiumBrowserCdp<T>(
+  cdpUrl: string,
   run: (send: CdpCommandSender) => Promise<T>,
-  timeoutMs: number
+  deadline: number
 ): Promise<T> {
-  const deadline = Date.now() + timeoutMs
-  const cdpUrl = await resolveCdpUrl(session, deadline)
   return withCdpSocket(cdpUrl, deadline, (call) => run((method, params) => call(method, params)))
 }
 
@@ -73,10 +78,12 @@ async function resolveCdpUrl(
   session: Pick<PageInputSession, 'run'>,
   deadline: number | undefined
 ): Promise<string> {
-  const result = await runWithinDeadline(deadline, 'get cdp-url', (timeoutMs, signal) =>
-    session.run(['get', 'cdp-url'], timeoutMs !== undefined ? { timeoutMs, signal } : undefined)
+  return runWithinDeadline(deadline, 'get cdp-url', (timeoutMs, signal) =>
+    readExternalChromiumBrowserCdpUrl(
+      session,
+      timeoutMs !== undefined ? { timeoutMs, signal } : undefined
+    )
   )
-  return AgentBrowserCdpUrl.parse(result).cdpUrl
 }
 
 async function withCdpSocket<T>(

@@ -1,17 +1,21 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import type { CdpCommandSender } from '../../../browser/cdp/debugger/cdp-command-sender'
-import {
-  AgentBrowserCreatedTab,
-  parseAgentBrowserTabs
-} from './external-chromium-agent-browser-protocol'
+import { parseAgentBrowserTabs } from './external-chromium-agent-browser-protocol'
 import type { ExternalChromiumBrowserSession } from './external-chromium-browser-session'
-import { withExternalChromiumBrowserCdp } from './external-chromium-page-cdp'
+import {
+  readExternalChromiumBrowserCdpUrl,
+  withExternalChromiumBrowserCdp
+} from './external-chromium-page-cdp'
 
 const INTERRUPTED_ATTACH_PROBE_MS = 1000
 const CLOSE_TARGET_TIMEOUT_MS = 5_000
+const TARGET_CLOSE_POLL_MS = 50
+const CREATE_TARGET_TIMEOUT_MS = 10_000
+const CreatedTarget = lazyZodSchema(() => z.object({ targetId: z.string().min(1) }))
 const TargetList = lazyZodSchema(() =>
   z.object({ targetInfos: z.array(z.object({ type: z.string(), targetId: z.string() })) })
 )
@@ -19,27 +23,49 @@ const TargetList = lazyZodSchema(() =>
 export class AttachedChromiumTabs {
   private readonly ownedTargetIds = new Set<string>()
   private awaitingFirstTarget = false
+  // Keep the negotiated endpoint so shutdown does not depend on the driver daemon.
+  private cdpUrl?: string
 
   constructor(private readonly driver: Pick<ExternalChromiumBrowserSession, 'run'>) {}
 
   async start(signal?: AbortSignal): Promise<string> {
     this.awaitingFirstTarget = true
+    this.cdpUrl = undefined
     const target = await this.readPinnedTarget({ signal })
     if (!target) {
       throw new BrowserError(BROWSER_UNAVAILABLE_ERROR_CODE, 'Chromium did not open an Orca tab.')
     }
     this.ownedTargetIds.add(target)
     this.awaitingFirstTarget = false
+    this.cdpUrl = await readExternalChromiumBrowserCdpUrl(this.driver, { signal })
     return target
   }
 
   async create(url: string): Promise<string> {
-    const { targetId } = AgentBrowserCreatedTab.parse(await this.driver.run(['tab', 'new', url]))
-    if (!targetId) {
-      throw new BrowserError('browser_error', 'The Chromium driver did not return a target ID.')
+    const deadline = Date.now() + CREATE_TARGET_TIMEOUT_MS
+    const cdpUrl = await this.browserCdpUrl(deadline)
+    const targetId = await withExternalChromiumBrowserCdp(
+      cdpUrl,
+      async (send) => {
+        const created = CreatedTarget.parse(
+          await send('Target.createTarget', { url: 'about:blank' })
+        )
+        // Remember the new tab before the driver attaches or navigates.
+        this.ownedTargetIds.add(created.targetId)
+        return created.targetId
+      },
+      deadline
+    )
+    try {
+      await this.driver.run(['tab', targetId])
+      if (url !== 'about:blank') {
+        await this.driver.run(['open', url])
+      }
+      return targetId
+    } catch (error) {
+      await this.close(targetId).catch(() => undefined)
+      throw error
     }
-    this.ownedTargetIds.add(targetId)
-    return targetId
   }
 
   async close(targetId: string): Promise<void> {
@@ -74,28 +100,53 @@ export class AttachedChromiumTabs {
     return tabs.find((tab) => tab.active)?.targetId
   }
 
-  private closeTargets(targetIds: readonly string[], timeoutMs: number): Promise<void> {
-    return withExternalChromiumBrowserCdp(
-      this.driver,
+  private async browserCdpUrl(deadline: number): Promise<string> {
+    this.cdpUrl ??= await readExternalChromiumBrowserCdpUrl(this.driver, {
+      timeoutMs: Math.max(1, deadline - Date.now())
+    })
+    return this.cdpUrl
+  }
+
+  private async closeTargets(targetIds: readonly string[], timeoutMs: number): Promise<void> {
+    const deadline = Date.now() + timeoutMs
+    const cdpUrl = await this.browserCdpUrl(deadline)
+    await withExternalChromiumBrowserCdp(
+      cdpUrl,
       async (send) => {
         // The driver can report a close without seeing the browser's target disappear.
         const pages = await readPageTargets(send)
-        const open = targetIds.filter((targetId) => pages.has(targetId))
-        if (open.length && open.length === pages.size) {
-          await send('Target.createTarget', { url: 'about:blank' })
-        }
-        await Promise.allSettled(open.map((targetId) => send('Target.closeTarget', { targetId })))
-        const remaining = await readPageTargets(send)
+        const pending = new Set<string>()
         for (const targetId of targetIds) {
-          if (!remaining.has(targetId)) {
+          if (pages.has(targetId)) {
+            pending.add(targetId)
+          } else {
             this.ownedTargetIds.delete(targetId)
           }
         }
-        if (targetIds.some((targetId) => remaining.has(targetId))) {
-          throw new BrowserError('browser_error', 'Chromium did not close an Orca tab.')
+        if (pending.size && pending.size === pages.size) {
+          await send('Target.createTarget', { url: 'about:blank' })
+        }
+        await Promise.allSettled(
+          [...pending].map((targetId) => send('Target.closeTarget', { targetId }))
+        )
+        while (pending.size && Date.now() < deadline) {
+          const remaining = await readPageTargets(send)
+          for (const targetId of pending) {
+            if (!remaining.has(targetId)) {
+              pending.delete(targetId)
+              this.ownedTargetIds.delete(targetId)
+            }
+          }
+          const waitMs = Math.min(TARGET_CLOSE_POLL_MS, deadline - Date.now())
+          if (pending.size && waitMs > 0) {
+            await delay(waitMs)
+          }
+        }
+        if (pending.size) {
+          throw new BrowserError('browser_timeout', 'Chromium did not close an Orca tab.')
         }
       },
-      timeoutMs
+      deadline
     )
   }
 }
