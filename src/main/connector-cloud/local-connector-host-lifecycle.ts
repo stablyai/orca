@@ -179,6 +179,9 @@ export function installLocalConnectorHost<TService extends LocalConnectorHostSer
             reason === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE && sigBefore !== null
               ? await inspectCredentialFile(options.credentialFilePath)
               : null
+          if (isOff() || gen !== generation) {
+            return isOff() ? { status: 'off' } : await activate()
+          }
           const sig = after?.kind === 'present' && after.sig === sigBefore ? sigBefore : null
           return fail(reason, sig)
         } finally {

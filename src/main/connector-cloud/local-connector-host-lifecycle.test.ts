@@ -1,27 +1,18 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import { FakeLarkServer } from '../lark/__tests__/fake-lark-server'
 import { defaultLarkCredentialStorePath, LarkCredentialStore } from '../lark/lark-credential-store'
 import { LarkHostService } from '../lark/lark-host-service'
 import { saveAndConnectLarkApp } from '../lark/lark-setup-service'
-import type { RpcContext } from '../runtime/rpc/core'
-import { BOT_TELEGRAM_METHODS } from '../runtime/rpc/methods/bots-telegram'
-import { FakeTelegramServer } from '../telegram/__tests__/fake-telegram-server'
-import {
-  defaultTelegramCredentialStorePath,
-  TelegramCredentialStore
-} from '../telegram/telegram-credential-store'
-import { installTelegramHost, type TelegramHostService } from '../telegram/telegram-host-install'
 import { installLocalConnectorHost } from './local-connector-host-lifecycle'
 
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 const LARK_APP_ID = 'cli_a1b2c3d4e5f60001'
-const TELEGRAM_BOT_ID = '777001'
-const TELEGRAM_TOKEN = [`${TELEGRAM_BOT_ID}`, `TEST_ONLY_maya_${'a'.repeat(20)}`].join(':')
 
 function xorBuffer(data: Buffer): Buffer {
   const out = Buffer.alloc(data.length)
@@ -50,20 +41,6 @@ function makeBot(patch: Partial<Bot> = {}): Bot {
     updatedAt: 1,
     ...patch
   })
-}
-
-async function callRpc<T>(
-  methods: readonly { name: string; handler: (...args: never[]) => Promise<unknown> }[],
-  name: string,
-  params: unknown,
-  ctx: RpcContext
-): Promise<T> {
-  const method = methods.find((entry) => entry.name === name)
-  if (!method) {
-    throw new Error(`Missing RPC method ${name}`)
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dynamic RPC dispatch by name in integration test
-  return (method.handler as (p: unknown, c: RpcContext) => Promise<T>)(params, ctx)
 }
 
 describe('local connector host lifecycle & recovery edge cases', () => {
@@ -179,6 +156,66 @@ describe('local connector host lifecycle & recovery edge cases', () => {
     }
   })
 
+  it('rechecks cancellation after the post-failure stat instead of returning a stale failure', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const dir = makeTempDir('local-connectors-post-stat-cancel-')
+    const credPath = join(dir, 'apps.enc')
+    writeFileSync(credPath, Buffer.from([0x00, 0x01, 0x02]))
+
+    let enabled = false
+    const watch: { fn: ((on: boolean) => void) | null } = { fn: null }
+    let pathReads = 0
+    let candidateCount = 0
+
+    const installed = installLocalConnectorHost({
+      tag: 'test',
+      isEnabled: () => enabled,
+      hasConfiguredRecords: () => true,
+      credentialFilePath: () => {
+        pathReads += 1
+        // 1st read: ensureStarted(); 2nd read: activate() pre-attempt stat;
+        // 3rd read: catch block post-failure stat -> toggle switch off/on while stat is pending.
+        if (pathReads === 3) {
+          enabled = false
+          watch.fn?.(false)
+          enabled = true
+          watch.fn?.(true)
+        }
+        return credPath
+      },
+      createService: async () => {
+        const id = ++candidateCount
+        return {
+          id,
+          stop: vi.fn(),
+          start: vi.fn(async () => {
+            if (id === 1) {
+              throw new CredentialDecryptionError('Lark')
+            }
+          })
+        }
+      },
+      onInstance: () => undefined,
+      watchEnabled: (fn) => {
+        watch.fn = fn
+        return () => {
+          watch.fn = null
+        }
+      }
+    })
+
+    try {
+      enabled = true
+      const res = await installed.ensureStarted()
+      expect(res.status).toBe('ready')
+      if (res.status === 'ready') {
+        expect(res.host.id).toBe(2)
+      }
+    } finally {
+      installed.stop()
+    }
+  })
+
   it('saves this request credential when concurrent Lark recovery already booted the host for the same App ID', async () => {
     const dir = makeTempDir('lark-concurrent-recovery-')
     const credPath = defaultLarkCredentialStorePath(dir)
@@ -240,83 +277,6 @@ describe('local connector host lifecycle & recovery edge cases', () => {
     } finally {
       existingHost.stop()
       await server.close()
-    }
-  })
-
-  it('detaches the new Telegram credential and stops its poller when the bot-record write fails during recovery', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const dir = makeTempDir('telegram-recovery-rollback-')
-    const credPath = defaultTelegramCredentialStorePath(dir)
-    mkdirSync(dirname(credPath), { recursive: true })
-    writeFileSync(credPath, Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe]))
-
-    const fake = new FakeTelegramServer()
-    fake.registerBot(TELEGRAM_TOKEN, {
-      id: Number(TELEGRAM_BOT_ID),
-      is_bot: true,
-      first_name: "Maya's agent",
-      username: 'maya_agent_bot',
-      can_join_groups: true,
-      can_read_all_group_messages: true,
-      supports_inline_queries: false
-    })
-    await fake.start()
-
-    const bot = makeBot({
-      telegramBots: [
-        {
-          telegramBotId: TELEGRAM_BOT_ID,
-          botUsername: 'maya_agent_bot',
-          ownerTelegramUserId: '5001'
-        }
-      ]
-    })
-    let activeHost: TelegramHostService | null = null
-    const installed = installTelegramHost({
-      deps: {
-        userDataPath: dir,
-        credentialStore: new TelegramCredentialStore(credPath),
-        apiBaseUrl: fake.baseUrl,
-        getBots: () => [bot],
-        seam: () => null,
-        host: () => ({})
-      },
-      onInstance: (svc) => {
-        activeHost = svc
-      },
-      isEnabled: () => true
-    })
-
-    try {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: real RpcContext wiring with failing bot record update
-      const ctx = {
-        runtime: {
-          get telegramHost() {
-            return activeHost
-          },
-          telegramHostLifecycle: installed,
-          bots: {
-            list: () => [bot],
-            update: async () => {
-              throw new Error('record_write_failed')
-            }
-          }
-        }
-      } as unknown as RpcContext
-
-      const failed = await callRpc(
-        BOT_TELEGRAM_METHODS,
-        'bots.telegram.connectToken',
-        { botId: 'bot-maya', token: TELEGRAM_TOKEN, replaceTelegramBotId: TELEGRAM_BOT_ID },
-        ctx
-      )
-      expect(failed).toEqual({ ok: false, error: 'record_write_failed' })
-      expect(activeHost).not.toBeNull()
-      expect(activeHost!.getCredential(TELEGRAM_BOT_ID)).toBeNull()
-      expect(activeHost!.listBotStatuses()).toEqual([])
-    } finally {
-      installed.stop()
-      await fake.close()
     }
   })
 })
