@@ -99,6 +99,53 @@ describe('Antigravity ACP context usage auto-compact threshold', () => {
       },
       join: { thread: SESSION, turn: 'prompt:prompt-1' }
     })
+
+    // Reported threshold at or above the window (or explicitly disabled) must not fall back to env.
+    const atWindow = translator.notification(
+      'session/update',
+      usageFrame(310_000, 1_048_576, { autoCompactAtTokens: 1_048_576 }),
+      3
+    )
+    expect(atWindow.find((event) => event.type === 'context.usage')).toEqual({
+      type: 'context.usage',
+      usage: {
+        window: { tokens: 1_048_576, capturedAt: 3 },
+        used: {
+          kind: 'estimate',
+          capturedAt: 3,
+          usage: {
+            inputTokens: 310_000,
+            cacheReadInputTokens: 0,
+            cacheCreationInputTokens: 0,
+            outputTokens: 0
+          }
+        }
+      },
+      join: { thread: SESSION, turn: 'prompt:prompt-1' }
+    })
+
+    const disabled = translator.notification(
+      'session/update',
+      usageFrame(320_000, 1_048_576, { autoCompact: { enabled: false } }),
+      4
+    )
+    expect(disabled.find((event) => event.type === 'context.usage')).toEqual({
+      type: 'context.usage',
+      usage: {
+        window: { tokens: 1_048_576, capturedAt: 4 },
+        used: {
+          kind: 'estimate',
+          capturedAt: 4,
+          usage: {
+            inputTokens: 320_000,
+            cacheReadInputTokens: 0,
+            cacheCreationInputTokens: 0,
+            outputTokens: 0
+          }
+        }
+      },
+      join: { thread: SESSION, turn: 'prompt:prompt-1' }
+    })
   })
 
   it('omits autoCompactAtTokens when unset or not below the model window and detects threshold changes', () => {
