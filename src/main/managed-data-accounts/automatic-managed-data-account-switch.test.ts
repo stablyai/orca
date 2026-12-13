@@ -17,7 +17,11 @@ import {
   type ManagedDataSwitchDeps
 } from './automatic-managed-data-account-switch'
 import { ManagedDataAccountService } from './service'
-import { ProfileSignInEvidenceStore } from './profile-sign-in-evidence'
+import {
+  launchDataHome,
+  profileOfHome,
+  ProfileSignInEvidenceStore
+} from './profile-sign-in-evidence'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -70,7 +74,8 @@ async function harness(
   const state = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter reads only the switch fields these tests set.
     settings: { automaticAccountSwitching: true } as AccountSwitchSettings,
-    now: NOW
+    now: NOW,
+    evidence
   }
   const hooks: { beforeSelect?: () => void } = {}
   const watched: ReturnType<ManagedDataSwitchDeps['service']> = {
@@ -88,8 +93,8 @@ async function harness(
       state.settings = { ...state.settings, ...patch }
     },
     service: () => watched,
-    evidence: (key) => evidence.read(key),
-    evidenceRevision: () => evidence.revision,
+    evidence: (key) => state.evidence.read(key),
+    evidenceRevision: () => state.evidence.revision,
     stateKey: () => '',
     now: () => state.now
   })
@@ -326,6 +331,32 @@ describe.skipIf(process.platform === 'win32')(
       await run(batches[0].cuts)
 
       expect(service.list('opencode').activeAccountId).toBe(C)
+    })
+
+    it('uses evidence saved before a restart on the first pass', async () => {
+      const { service, state, run } = await harness('opencode', openCodeProfiles)
+      state.evidence = new ProfileSignInEvidenceStore(root)
+
+      await run(onProfile(A))
+
+      expect(service.list('opencode').activeAccountId).toBe(C)
+    })
+
+    it('finds the profile from the launch home alone, Devin on Windows by APPDATA', () => {
+      expect(profileOfHome('opencode', onProfile(A), root)).toBe(A)
+      expect(
+        profileOfHome(
+          'devin',
+          { variable: 'XDG_DATA_HOME', path: join(root, 'devin', B, 'data') },
+          root
+        )
+      ).toBe(B)
+      expect(
+        profileOfHome('devin', { variable: 'XDG_DATA_HOME', path: join(root, 'elsewhere') }, root)
+      ).toBeUndefined()
+      const env = { XDG_DATA_HOME: '/inherited/share', APPDATA: '/profile/data' }
+      expect(launchDataHome('devin', env, 'win32')).toBe('/profile/data')
+      expect(launchDataHome('devin', env, 'linux')).toBe('/inherited/share')
     })
 
     it('charges a Devin limit to the profile whose data folder the chat launched in', async () => {

@@ -38,7 +38,7 @@ export type ManagedDataSwitchDeps = {
   /** What launches and turns that ran anyway showed about each saved profile. */
   evidence: (
     provider: ManagedDataAccountProvider
-  ) => Readonly<Record<string, ProfileSignInEvidence>>
+  ) => Promise<Readonly<Record<string, ProfileSignInEvidence>>>
   evidenceRevision: () => number
   stateKey: (now: number, extra: string) => string
   now: () => number
@@ -144,14 +144,14 @@ export function createManagedDataSwitchAdapter(
         cooldowns[profile] = Math.max(cooldowns[profile] ?? 0, until)
       }
       const paused = readPausedAccountIds(settings, provider)
-      const evidence = deps.evidence(provider)
+      const evidence = await deps.evidence(provider)
       // Only a profile seen signed in, and for OpenCode seen running this model's integration, is a
       // destination; nothing is read to find out, so a profile Orca knows nothing about is skipped.
       const destination = (
         account: ManagedDataAccountSummary,
         integration?: string
       ): Destination => {
-        const seen = evidence[account.id]
+        const seen = evidence[account.id.toLowerCase()]
         const signedIn = profileSignedIn(seen)
         if (signedIn !== true) {
           return signedIn === false ? 'signed-out' : 'unknown'

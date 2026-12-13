@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { z } from 'zod'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type {
@@ -14,7 +14,7 @@ import {
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { writeSecureFileAsync } from '../../shared/secure-storage/secure-file-async-write'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { getManagedDataAccountService, type ManagedDataAccountService } from './service'
+import type { ManagedDataAccountService } from './service'
 
 /** Resolves the saved profile a chat's launch ran on, from one read of the profile list;
  *  undefined for the user's own store or another home. */
@@ -89,11 +89,11 @@ export class ProfileSignInEvidenceStore {
   /** Bumped on every load and change, so a sweep reconsiders what the evidence now allows. */
   revision = 0
 
-  constructor(private readonly root: string) {}
+  constructor(readonly root: string) {}
 
-  /** What is known now; until the saved file is loaded every profile is unknown. */
-  read(provider: ManagedDataAccountProvider): Readonly<Entries> {
-    void this.load(provider)
+  /** Everything known, once the saved file has loaded. Keys are lower-case profile ids. */
+  async read(provider: ManagedDataAccountProvider): Promise<Readonly<Entries>> {
+    await this.load(provider)
     return this.cache.get(provider) ?? {}
   }
 
@@ -122,6 +122,7 @@ export class ProfileSignInEvidenceStore {
     at: number
   ): Promise<void> {
     await this.load(provider)
+    profileId = profileId.toLowerCase()
     const entries = { ...this.cache.get(provider) }
     const prior = entries[profileId] ?? {}
     let next: ProfileSignInEvidence
@@ -174,25 +175,32 @@ const PROFILE_PROVIDERS: Record<string, ManagedDataAccountProvider> = {
   devin: 'devin'
 }
 
+/** The saved profile a launch ran on, read from its home alone: an OpenCode profile names its id,
+ *  a Devin profile's data folder is `<root>/devin/<id>/data`. Nothing is read from disk. */
+export function profileOfHome(
+  provider: ManagedDataAccountProvider,
+  home: AgentSessionAccountHome,
+  root: string
+): string | undefined {
+  if (!isLegacyAgentSessionAccountHome(home)) {
+    return home.locator.kind === 'managed' ? home.locator.managedProfileId : undefined
+  }
+  const inside = relative(join(root, provider), home.path).split(/[\\/]/)
+  return inside.length === 2 && inside[1] === 'data' && /^[0-9a-f-]{36}$/i.test(inside[0])
+    ? inside[0]
+    : undefined
+}
+
 function note(
   agent: string,
   home: AgentSessionAccountHome | undefined,
   observation: (provider: ManagedDataAccountProvider) => ProfileObservation
 ): void {
   const provider = PROFILE_PROVIDERS[agent]
-  if (!provider || !home) {
-    return
-  }
-  try {
-    const service = getManagedDataAccountService()
-    const profile = profileResolver(provider, service.list(provider), service)(home)
-    if (profile) {
-      void getProfileSignInEvidence()
-        .note(provider, profile, observation(provider), Date.now())
-        .catch(() => {})
-    }
-  } catch {
-    // Evidence is best effort; a profile without it is never picked.
+  const evidence = provider && home ? getProfileSignInEvidence() : undefined
+  const profile = evidence && home ? profileOfHome(provider, home, evidence.root) : undefined
+  if (evidence && profile) {
+    void evidence.note(provider, profile, observation(provider), Date.now()).catch(() => {})
   }
 }
 
@@ -209,6 +217,15 @@ export function noteProfileSignedOut(
   agent: string,
   env: Readonly<Record<string, string>> | undefined
 ): void {
-  const path = env?.XDG_DATA_HOME || env?.APPDATA
+  const path = launchDataHome(agent, env, process.platform)
   note(agent, path ? { variable: 'XDG_DATA_HOME', path } : undefined, () => ({ signedIn: false }))
+}
+
+/** Devin on Windows reads its profile from %APPDATA%; everything else from XDG_DATA_HOME. */
+export function launchDataHome(
+  agent: string,
+  env: Readonly<Record<string, string>> | undefined,
+  platform: NodeJS.Platform
+): string | undefined {
+  return agent === 'devin' && platform === 'win32' ? env?.APPDATA : env?.XDG_DATA_HOME
 }
