@@ -314,6 +314,7 @@ export function TaskFolderUnifiedSourceControl({
                       variant="secondary"
                       size="xs-tight"
                       className="min-w-0 w-full"
+                      aria-description={commitTooltip}
                       disabled={commitDisabled}
                       onClick={() =>
                         focusedRepo
