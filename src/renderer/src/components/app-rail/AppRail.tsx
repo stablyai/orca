@@ -8,6 +8,7 @@ import {
   Layers,
   List,
   PanelLeftDashed,
+  Plug,
   Smartphone
 } from 'lucide-react'
 import { useAppStore } from '@/store/index'
@@ -249,6 +250,8 @@ export function AppRail({
         return t('auto.components.sidebar.SidebarNav.skills', 'Skills')
       case 'plugins':
         return t('auto.components.settings.PluginsSettingsSection.title', 'Plugins')
+      case 'mcp-servers':
+        return t('settings.mcpServers.title', 'MCP servers')
       case 'mobile':
         return t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Orca Mobile')
     }
@@ -271,13 +274,17 @@ export function AppRail({
         return <BookOpen {...props} />
       case 'plugins':
         return <Blocks {...props} />
+      case 'mcp-servers':
+        return <Plug {...props} />
       case 'mobile':
         return <Smartphone {...props} />
     }
   }
   const shownDestinationSet = new Set<AppRailDestinationId>(shownDestinations)
   const customizeRows: AppRailCustomizeRow[] = APP_RAIL_DESTINATION_IDS.filter(
-    (id) => (id !== 'plugins' || !isWebClientLocation()) && (id !== 'skills' || skillsPageAvailable)
+    (id) =>
+      ((id !== 'plugins' && id !== 'mcp-servers') || !isWebClientLocation()) &&
+      (id !== 'skills' || skillsPageAvailable)
   ).map((id) => ({
     id,
     label: destinationLabel(id),

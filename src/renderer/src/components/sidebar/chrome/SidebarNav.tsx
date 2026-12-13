@@ -1,6 +1,6 @@
 import { UnifiedNewButton } from './UnifiedNewButton'
 import React from 'react'
-import { BookOpen, CalendarClock, EyeOff, Files, Search, Smartphone } from 'lucide-react'
+import { BookOpen, CalendarClock, EyeOff, Files, Plug, Search, Smartphone } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
@@ -16,6 +16,8 @@ import {
   useHighlightedNavPage
 } from './sidebar-nav-controls'
 import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { openMcpServersSettings } from '@/components/settings/navigation/open-mcp-servers-settings'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -51,6 +53,12 @@ export function shouldShowSkillsButton(
     | undefined
 ): boolean {
   return settings?.skillsPageAvailable === true && settings.showSkillsButton === true
+}
+
+export function shouldShowMcpServersButton(
+  settings: Partial<Pick<GlobalSettings, 'showMcpServersButton'>> | null | undefined
+): boolean {
+  return settings?.showMcpServersButton !== false && !isWebClientLocation()
 }
 
 export function shouldShowAgentDashboardButton(
@@ -118,8 +126,11 @@ const SidebarNav = React.memo(function SidebarNav({
   const showSkillsButton = useAppStoreKey('settings', (settings) =>
     shouldShowSkillsButton(settings)
   )
+  const showMcpServersButton = useAppStoreKey('settings', (settings) =>
+    shouldShowMcpServersButton(settings)
+  )
   const automationsActive = highlightedPage === 'automations'
-  // With the experimental rail on, Tasks, Automations, Artifacts, Skills and Orca Mobile live on the rail instead.
+  // With the experimental rail on, these shortcuts live on the rail instead.
   const appRailVisible = useAppStore(selectAppRailVisible)
   const mobileActive = highlightedPage === 'mobile'
   const artifactsActive = highlightedPage === 'artifacts'
@@ -255,6 +266,27 @@ const SidebarNav = React.memo(function SidebarNav({
                 </button>
               </ContextMenuTrigger>
               <HideSidebarMenu onHide={hideSkillsButton} />
+            </ContextMenu>
+          ) : null}
+          {showMcpServersButton && !appRailVisible ? (
+            <ContextMenu>
+              <ContextMenuTrigger asChild>
+                <button
+                  type="button"
+                  data-workspace-board-dismiss=""
+                  onClick={() => openMcpServersSettings()}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium tracking-tight text-worktree-sidebar-foreground/60 transition-colors hover:bg-worktree-sidebar-foreground/8"
+                >
+                  <Plug
+                    className={cn('size-4 shrink-0', SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME)}
+                    strokeWidth={1.75}
+                  />
+                  <span className="flex-1">{t('settings.mcpServers.title', 'MCP servers')}</span>
+                </button>
+              </ContextMenuTrigger>
+              <HideSidebarMenu
+                onHide={() => void updateSettings({ showMcpServersButton: false })}
+              />
             </ContextMenu>
           ) : null}
           {showAutomationsButton && !appRailVisible ? (

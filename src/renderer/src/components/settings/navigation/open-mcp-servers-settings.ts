@@ -3,7 +3,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 
 /** Opens Settings › MCP servers on `hostScope`; `serverId` opens that server's page. */
 export function openMcpServersSettings(
-  hostScope: RuntimeClientTarget,
+  hostScope?: RuntimeClientTarget,
   serverId?: string,
   options?: { enterKey?: boolean }
 ): void {
@@ -11,7 +11,7 @@ export function openMcpServersSettings(
   openSettingsTarget({
     pane: 'mcp-servers',
     repoId: null,
-    hostScope,
+    ...(hostScope ? { hostScope } : {}),
     ...(serverId ? { sectionId: serverId } : {}),
     ...(serverId && options?.enterKey ? { intent: 'enter-mcp-key' } : {})
   })
