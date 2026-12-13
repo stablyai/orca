@@ -27,7 +27,7 @@ function predictiveEchoModeOptions(t: Translate): PickerOption<PredictiveEchoMod
       label: t('app.terminalSettings.predictiveEchoAuto', 'Auto'),
       subtitle: t(
         'app.terminalSettings.predictiveEchoAutoDetail',
-        'Predict typing automatically on high-latency links.'
+        'Show what you type immediately on high-latency connections.'
       )
     },
     {
@@ -35,7 +35,7 @@ function predictiveEchoModeOptions(t: Translate): PickerOption<PredictiveEchoMod
       label: t('app.terminalSettings.predictiveEchoAlways', 'Always'),
       subtitle: t(
         'app.terminalSettings.predictiveEchoAlwaysDetail',
-        'Predict typing once the prompt confirms echo.'
+        'Show what you type immediately once the prompt confirms echo.'
       )
     }
   ]
@@ -74,14 +74,14 @@ export function useTerminalPredictiveEchoSettingsUi(
     >
       <ListRow
         key="predictive-echo-mode"
-        title={t('app.terminalSettings.predictiveEcho', 'Predictive local echo')}
+        title={t('app.terminalSettings.predictiveEcho', 'Local echo')}
         value={modeLabel}
         picker
         onPress={() => setOpenPicker('mode')}
       />
       <ListRow
         key="predictive-echo-style"
-        title={t('app.terminalSettings.predictiveEchoStyle', 'Predicted text style')}
+        title={t('app.terminalSettings.predictiveEchoStyle', 'Local echo style')}
         value={styleLabel}
         picker
         onPress={() => setOpenPicker('style')}
@@ -93,7 +93,7 @@ export function useTerminalPredictiveEchoSettingsUi(
     <>
       <PickerModal<PredictiveEchoMode>
         visible={openPicker === 'mode'}
-        title={t('app.terminalSettings.predictiveEcho', 'Predictive local echo')}
+        title={t('app.terminalSettings.predictiveEcho', 'Local echo')}
         options={modeOptions}
         selected={settings.mode}
         onSelect={settings.setMode}
@@ -101,7 +101,7 @@ export function useTerminalPredictiveEchoSettingsUi(
       />
       <PickerModal<PredictiveEchoStyle>
         visible={openPicker === 'style'}
-        title={t('app.terminalSettings.predictiveEchoStyle', 'Predicted text style')}
+        title={t('app.terminalSettings.predictiveEchoStyle', 'Local echo style')}
         options={styleOptions}
         selected={settings.style}
         onSelect={settings.setStyle}

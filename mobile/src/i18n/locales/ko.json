@@ -240,16 +240,16 @@
       "predictiveEchoOff": "끔",
       "predictiveEchoOffDetail": "호스트가 모든 키 입력을 에코할 때까지 기다립니다.",
       "predictiveEchoAuto": "자동",
-      "predictiveEchoAutoDetail": "지연 시간이 높은 연결에서 자동으로 입력을 예측합니다.",
+      "predictiveEchoAutoDetail": "지연 시간이 긴 연결에서만 입력한 문자를 즉시 표시합니다.",
       "predictiveEchoAlways": "항상",
-      "predictiveEchoAlwaysDetail": "프롬프트에서 에코가 확인되면 입력을 예측합니다.",
+      "predictiveEchoAlwaysDetail": "프롬프트에서 에코가 확인되면 항상 입력한 문자를 즉시 표시합니다.",
       "predictiveEchoStyleUnderline": "밑줄",
       "predictiveEchoStyleDim": "흐리게",
       "predictiveEchoStyleNone": "없음",
       "typingHeading": "입력",
       "predictiveEchoFooter": "호스트 응답 전에 입력을 표시합니다.",
-      "predictiveEcho": "예측 로컬 에코",
-      "predictiveEchoStyle": "예측 텍스트 스타일"
+      "predictiveEcho": "로컬 에코",
+      "predictiveEchoStyle": "로컬 에코 스타일"
     },
     "pairing": {
       "connectTimedOut": "컴퓨터가 {{seconds}}초 안에 응답하지 않았습니다.",

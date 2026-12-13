@@ -240,16 +240,16 @@
       "predictiveEchoOff": "Aus",
       "predictiveEchoOffDetail": "Auf das Echo des Hosts für jeden Tastendruck warten.",
       "predictiveEchoAuto": "Automatisch",
-      "predictiveEchoAutoDetail": "Eingaben bei Verbindungen mit hoher Latenz automatisch voraussagen.",
+      "predictiveEchoAutoDetail": "Eingaben bei hoher Latenz sofort anzeigen.",
       "predictiveEchoAlways": "Immer",
-      "predictiveEchoAlwaysDetail": "Eingaben voraussagen, sobald der Prompt Echo bestätigt.",
+      "predictiveEchoAlwaysDetail": "Eingaben sofort anzeigen, sobald der Prompt das Echo bestätigt.",
       "predictiveEchoStyleUnderline": "Unterstrichen",
       "predictiveEchoStyleDim": "Abgedunkelt",
       "predictiveEchoStyleNone": "Keine",
       "typingHeading": "Eingabe",
       "predictiveEchoFooter": "Zeigt Eingaben vor der Hostantwort.",
-      "predictiveEcho": "Vorausschauendes lokales Echo",
-      "predictiveEchoStyle": "Stil für vorausgesagten Text"
+      "predictiveEcho": "Lokales Echo",
+      "predictiveEchoStyle": "Stil des lokalen Echos"
     },
     "pairing": {
       "connectTimedOut": "Dein Computer hat innerhalb von {{seconds}} Sekunden nicht geantwortet.",

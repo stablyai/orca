@@ -455,16 +455,16 @@
       "predictiveEchoOff": "Off",
       "predictiveEchoOffDetail": "Wait for the host to echo every keystroke.",
       "predictiveEchoAuto": "Auto",
-      "predictiveEchoAutoDetail": "Predict typing automatically on high-latency links.",
+      "predictiveEchoAutoDetail": "Show what you type immediately on high-latency connections.",
       "predictiveEchoAlways": "Always",
-      "predictiveEchoAlwaysDetail": "Predict typing once the prompt confirms echo.",
+      "predictiveEchoAlwaysDetail": "Show what you type immediately once the prompt confirms echo.",
       "predictiveEchoStyleUnderline": "Underline",
       "predictiveEchoStyleDim": "Dim",
       "predictiveEchoStyleNone": "None",
       "typingHeading": "Typing",
       "predictiveEchoFooter": "Shows typing before the host replies.",
-      "predictiveEcho": "Predictive local echo",
-      "predictiveEchoStyle": "Predicted text style"
+      "predictiveEcho": "Local echo",
+      "predictiveEchoStyle": "Local echo style"
     },
     "pairing": {
       "connectTimedOut": "Your computer didn’t answer in {{seconds}} seconds.",

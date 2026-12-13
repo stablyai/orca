@@ -126,7 +126,7 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
   {
     title: translate(
       'components.settings.TerminalPredictiveEcho.title',
-      'Remote predictive local echo'
+      'Local echo for remote terminals'
     ),
     description: translate(
       'components.settings.TerminalPredictiveEcho.searchDescription',
@@ -145,10 +145,7 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
     ]
   },
   {
-    title: translate(
-      'components.settings.TerminalPredictiveEcho.styleTitle',
-      'Predicted text style'
-    ),
+    title: translate('components.settings.TerminalPredictiveEcho.styleTitle', 'Local echo style'),
     description: translate(
       'components.settings.TerminalPredictiveEcho.styleDescription',
       'How unconfirmed typed characters look on remote terminals until the host confirms them.'

@@ -247,16 +247,16 @@
       "predictiveEchoOff": "Desactivado",
       "predictiveEchoOffDetail": "Espera a que el host devuelva el eco de cada pulsación.",
       "predictiveEchoAuto": "Automático",
-      "predictiveEchoAutoDetail": "Predice la escritura automáticamente en conexiones de alta latencia.",
+      "predictiveEchoAutoDetail": "Muestra lo que escribes de inmediato en conexiones de alta latencia.",
       "predictiveEchoAlways": "Siempre",
-      "predictiveEchoAlwaysDetail": "Predice la escritura una vez que el prompt confirma el eco.",
+      "predictiveEchoAlwaysDetail": "Muestra lo que escribes de inmediato una vez que el prompt confirma el eco.",
       "predictiveEchoStyleUnderline": "Subrayado",
       "predictiveEchoStyleDim": "Atenuado",
       "predictiveEchoStyleNone": "Ninguno",
       "typingHeading": "Escritura",
       "predictiveEchoFooter": "Muestra lo escrito sin esperar al host.",
-      "predictiveEcho": "Eco local predictivo",
-      "predictiveEchoStyle": "Estilo del texto predicho"
+      "predictiveEcho": "Eco local",
+      "predictiveEchoStyle": "Estilo del eco local"
     },
     "pairing": {
       "connectTimedOut": "Tu equipo no respondió en {{seconds}} segundos.",
