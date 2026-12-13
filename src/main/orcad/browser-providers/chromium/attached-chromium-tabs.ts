@@ -13,6 +13,7 @@ import {
 import type { ExternalChromiumBrowserSession } from './external-chromium-browser-session'
 import {
   readExternalChromiumBrowserCdpUrl,
+  runWithinDeadline,
   withExternalChromiumBrowserCdp
 } from './external-chromium-page-cdp'
 
@@ -77,23 +78,27 @@ export class AttachedChromiumTabs {
     if (!this.ownedTargetIds.has(targetId)) {
       throw new BrowserError('browser_tab_not_found', 'The browser tab is no longer owned by Orca.')
     }
-    await this.closeTargets([targetId], CLOSE_TARGET_TIMEOUT_MS)
+    await this.closeTargets([targetId], Date.now() + CLOSE_TARGET_TIMEOUT_MS)
   }
 
   async closeAll(timeoutMs: number): Promise<void> {
+    const deadline = Date.now() + timeoutMs
     if (this.awaitingFirstTarget) {
       // The command client can abort before receiving an answer from the pinned daemon. Its
       // fresh session never adopts an owner tab, so a brief probe can recover its initial target.
-      const target = await this.readPinnedTarget({ timeoutMs: INTERRUPTED_ATTACH_PROBE_MS }).catch(
-        () => undefined
-      )
+      const probeDeadline = Math.min(deadline, Date.now() + INTERRUPTED_ATTACH_PROBE_MS)
+      const target = await runWithinDeadline(
+        probeDeadline,
+        'Chromium tab lookup',
+        (timeoutMs, signal) => this.readPinnedTarget({ timeoutMs, signal })
+      ).catch(() => undefined)
       if (target) {
         this.ownedTargetIds.add(target)
       }
       this.awaitingFirstTarget = false
     }
     if (this.ownedTargetIds.size) {
-      await this.closeTargets([...this.ownedTargetIds], timeoutMs)
+      await this.closeTargets([...this.ownedTargetIds], deadline)
     }
   }
 
@@ -105,27 +110,26 @@ export class AttachedChromiumTabs {
     return tabs.find((tab) => tab.active)?.targetId
   }
 
-  private async browserCdpUrl(deadline: number): Promise<string> {
-    this.cdpUrl ??= await readExternalChromiumBrowserCdpUrl(this.driver, {
-      timeoutMs: Math.max(1, deadline - Date.now())
+  private async closeTargets(targetIds: readonly string[], deadline: number): Promise<void> {
+    await runWithinDeadline(deadline, 'Chromium tab cleanup', async (timeoutMs, signal) => {
+      const cdpUrl = (this.cdpUrl ??= await readExternalChromiumBrowserCdpUrl(this.driver, {
+        timeoutMs,
+        signal
+      }))
+      // Providers in this process must agree on which close removes the last tab.
+      await runKeyedSerializedOperation(closingByEndpoint, cdpUrl, async () => {
+        if (!signal?.aborted) {
+          await this.closeTargetsAtEndpoint(cdpUrl, targetIds, deadline)
+        }
+      })
     })
-    return this.cdpUrl
-  }
-
-  private async closeTargets(targetIds: readonly string[], timeoutMs: number): Promise<void> {
-    const cdpUrl = await this.browserCdpUrl(Date.now() + timeoutMs)
-    // Providers in this process must agree on which close removes the last tab.
-    await runKeyedSerializedOperation(closingByEndpoint, cdpUrl, () =>
-      this.closeTargetsAtEndpoint(cdpUrl, targetIds, timeoutMs)
-    )
   }
 
   private closeTargetsAtEndpoint(
     cdpUrl: string,
     targetIds: readonly string[],
-    timeoutMs: number
+    deadline: number
   ): Promise<void> {
-    const deadline = Date.now() + timeoutMs
     return withExternalChromiumBrowserCdp(
       cdpUrl,
       async (send) => {

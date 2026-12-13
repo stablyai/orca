@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { describe, expect, it, vi } from 'vitest'
 import { AttachedChromiumTabs } from './attached-chromium-tabs'
 import {
@@ -77,7 +78,6 @@ describe('AttachedChromiumTabs', () => {
     await expect(tabs.start(controller.signal)).rejects.toThrow('aborted')
     expect(run).toHaveBeenNthCalledWith(1, ['tab'], { signal: controller.signal })
     await tabs.closeAll(100)
-    expect(run).toHaveBeenNthCalledWith(2, ['tab'], { timeoutMs: 1000 })
     expect([...pages]).toEqual([ownerTarget])
   })
 
@@ -160,6 +160,42 @@ describe('AttachedChromiumTabs', () => {
     expect([...pages]).toEqual([blankTarget])
   })
 
+  it('does not close a target after its queued cleanup times out', async () => {
+    const { send, pages } = mockBrowser([target, ownerTarget])
+    const normalSend = send.getMockImplementation()!
+    const firstStarted = Promise.withResolvers<void>()
+    const releaseFirst = Promise.withResolvers<void>()
+    send.mockImplementation(async (method, params) => {
+      if (method === 'Target.closeTarget' && params?.targetId === target) {
+        firstStarted.resolve()
+        await releaseFirst.promise
+      }
+      return normalSend(method, params)
+    })
+    const first = new AttachedChromiumTabs({ run: mockDriver() })
+    const second = new AttachedChromiumTabs({
+      run: mockDriver([{ ...ownerPage, active: true }])
+    })
+    await Promise.all([first.start(), second.start()])
+    const firstClose = first.closeAll(1000)
+    await firstStarted.promise
+    const secondClose = second.closeAll(25).catch((error: unknown) => error)
+    const guard = new AbortController()
+    try {
+      await expect(
+        Promise.race([secondClose, delay(250, 'still queued', { signal: guard.signal })])
+      ).resolves.toMatchObject({ code: 'browser_timeout' })
+    } finally {
+      guard.abort()
+      releaseFirst.resolve()
+      await Promise.all([firstClose, secondClose])
+    }
+    expect([...pages]).toEqual([ownerTarget])
+
+    await second.closeAll(1000)
+    expect([...pages]).toEqual([blankTarget])
+  })
+
   it('keeps ownership when Chrome reports a close while still listing the target', async () => {
     const { send, pages } = mockBrowser([target, ownerTarget])
     const normalSend = send.getMockImplementation()!
@@ -168,7 +204,7 @@ describe('AttachedChromiumTabs', () => {
     )
     const tabs = new AttachedChromiumTabs({ run: mockDriver() })
     await tabs.start()
-    await expect(tabs.closeAll(100)).rejects.toThrow('Chromium did not close an Orca tab.')
+    await expect(tabs.closeAll(100)).rejects.toMatchObject({ code: 'browser_timeout' })
     send.mockImplementation(normalSend)
     await tabs.closeAll(100)
     expect([...pages]).toEqual([ownerTarget])

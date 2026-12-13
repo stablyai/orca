@@ -118,7 +118,7 @@ function remainingBudgetMs(deadline: number | undefined, operation: string): num
   return remaining
 }
 
-async function runWithinDeadline<T>(
+export async function runWithinDeadline<T>(
   deadline: number | undefined,
   operation: string,
   task: (timeoutMs: number | undefined, signal?: AbortSignal) => Promise<T>
