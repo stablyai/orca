@@ -1,5 +1,57 @@
 import { describe, expect, it } from 'vitest'
 import { parseBrowserPasswordCsv } from './browser-password-csv-import'
+import { toBrowserPasswordOrigin } from './browser-password-origin'
+
+describe('parseBrowserPasswordCsv multi-address url cell', () => {
+  it.each([
+    ['Bitwarden multi-URL with port', 'https://a.test:8443,https://b.test', 'https://a.test:8443'],
+    ['Proton Pass multi-URL', 'https://a.test, https://b.test', 'https://a.test'],
+    ['scheme-less later address', 'https://a.test,b.test/c', 'https://a.test'],
+    ['empty comma slots before next URL', 'https://a.test,,,https://b.test', 'https://a.test'],
+    [
+      'later address with @ (Proton Pass with userinfo)',
+      'https://user:pass@a.test, user@intranet',
+      'https://a.test'
+    ],
+    [
+      'non-whitespace comma before @ after host fails closed',
+      'https://evil.test,mailto:x@victim.com/login',
+      null
+    ],
+    [
+      'encoded-dot host before @ fails closed',
+      'https://evil%2ecom,mailto:x@victim.com/login',
+      null
+    ],
+    [
+      'scheme-without-slashes URL with comma in path',
+      'https:example.com/a,b',
+      'https://example.com'
+    ],
+    [
+      'ambiguous bare @-item fails closed even with query URL',
+      'https://alice.smith,pw@example.com/login?next=a,https://evil.test',
+      null
+    ],
+    [
+      'non-web app URI before web URL',
+      'androidapp://com.a.app,https://a.test,https://b.test',
+      'https://a.test'
+    ],
+    [
+      'single URL with commas in userinfo, path and query',
+      'https://alice,pw:secret@a.test/x,y:z?k=1,2',
+      'https://a.test'
+    ],
+    ['malformed comma typo in host', 'https://www.example,com:443/login', null]
+  ])('resolves %s', (_case, cell, expectedOrigin) => {
+    const result = parseBrowserPasswordCsv(
+      `login_uri,login_username,login_password\n"${cell}",alice,pw`
+    )
+    expect(result.rows).toHaveLength(1)
+    expect(toBrowserPasswordOrigin(result.rows[0].url)).toBe(expectedOrigin)
+  })
+})
 
 describe('parseBrowserPasswordCsv RFC 4180', () => {
   it('handles BOM, quotes, escaped quotes, embedded newlines and no trailing newline', () => {

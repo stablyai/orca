@@ -34,9 +34,10 @@ const PROVIDER_PATTERNS: { tag: string; re: RegExp }[] = [
 const URL_USERINFO = /(https?:\/\/)([^/@\s]+)@/g
 
 // Match whole multiline .env values, including Bearer tails, but skip empty values.
-const ENV_LINE = /^\s*([A-Z_][A-Z0-9_]*)\s*=\s*\S.*/my
-// Match the engine’s non-ASCII whitespace semantics (NBSP, BOM, U+2028…).
-const WHITESPACE_RUN = /\s*/y
+const ENV_LINE =
+  /^[^\S\r\n\u2028\u2029]*([A-Z_][A-Z0-9_]*)[^\S\r\n\u2028\u2029]*=[^\S\r\n\u2028\u2029]*\S.*/my
+// Match the engine’s non-ASCII horizontal whitespace semantics (NBSP, BOM…) without crossing lines.
+const HORIZONTAL_WHITESPACE_RUN = /[^\S\r\n\u2028\u2029]*/y
 // Scan regex line terminators without invoking the regex engine for no-match lines.
 const LINE_TERMINATORS = ['\n', '\r', '\u2028', '\u2029'] as const
 
@@ -112,22 +113,22 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
   return mode === 'server' ? redactServerPaths(out) : out
 }
 
-/** Scan ASCII whitespace directly; defer non-ASCII semantics to the regex engine. */
-function skipWhitespace(input: string, index: number): number {
+/** Scan horizontal ASCII whitespace directly; defer non-ASCII semantics to the regex engine. */
+function skipHorizontalWhitespace(input: string, index: number): number {
   const length = input.length
   while (index < length) {
     const code = input.charCodeAt(index)
-    if (code === 0x20 || (code >= 0x09 && code <= 0x0d)) {
+    if (code === 0x20 || code === 0x09 || code === 0x0b || code === 0x0c) {
       index++
     } else if (code < 0x80) {
       return index
     } else {
-      WHITESPACE_RUN.lastIndex = index
-      WHITESPACE_RUN.test(input)
-      if (WHITESPACE_RUN.lastIndex === index) {
+      HORIZONTAL_WHITESPACE_RUN.lastIndex = index
+      HORIZONTAL_WHITESPACE_RUN.test(input)
+      if (HORIZONTAL_WHITESPACE_RUN.lastIndex === index) {
         return index
       }
-      index = WHITESPACE_RUN.lastIndex
+      index = HORIZONTAL_WHITESPACE_RUN.lastIndex
     }
   }
   return index
@@ -140,7 +141,7 @@ function redactEnvironmentLines(input: string): string {
   // Search each terminator kind once per occurrence; -2 is unsearched, -1 exhausted.
   const nextTerminator = [-2, -2, -2, -2]
   while (start < input.length) {
-    const content = skipWhitespace(input, start)
+    const content = skipHorizontalWhitespace(input, start)
     if (content === input.length) {
       break
     }

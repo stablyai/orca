@@ -1,5 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { BotItemQuestionStepsSend } from '../../../../../shared/bots/use-bot-item-question-steps'
+import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
+import type { botItemWaitingAsk } from '../../../../../shared/bots/bot-item-question-answers'
 
 /** Where the item floats (the Activity popover): called once an answer to its question is sent, so it closes. */
 export const BotItemAnswerSentContext = createContext<(() => void) | null>(null)
@@ -14,4 +16,17 @@ export function useBotItemAnswerSend(send: BotItemQuestionStepsSend): BotItemQue
       answerSent?.()
     }
   }
+}
+
+/** What words sent to the waiting ask answer, kept with the send so a refusal gives them back. */
+export function botItemAskedIntent(asked: ReturnType<typeof botItemWaitingAsk>, words: string) {
+  return asked
+    ? {
+        askId: asked.askId,
+        shape: asked.shape,
+        answers: asked.shape.decisions.map((_, index) =>
+          botItemAnswerWords(asked.shape, index, { text: words })
+        )
+      }
+    : undefined
 }

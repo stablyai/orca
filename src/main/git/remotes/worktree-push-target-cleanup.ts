@@ -1,9 +1,11 @@
 // Prune unused fork remotes after removal; reconciliation reuses these ownership and usage predicates.
 
+import { isQuietGitControlFlowExit } from '../command-runner/host-routing/git-command-resolution'
 import type { Store } from '../../persistence/loading-store/store'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
-import { parseGitHubOwnerRepo } from '../../github/repositories/github-remote-identity-parsing'
+import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remote-identity-parsing'
+import { githubRepoIdentityKey } from '../../../shared/github/repositories/repository-identity-key'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { iterateProcessOutputLines } from '../../../shared/process-observation/process-output-field-scanner'
 
@@ -18,13 +20,12 @@ export function sameGitHubRemoteUrl(left: string, right: string): boolean {
   if (left === right) {
     return true
   }
-  const parsedLeft = parseGitHubOwnerRepo(left)
-  const parsedRight = parseGitHubOwnerRepo(right)
+  const parsedLeft = parseGitHubRemoteIdentity(left)
+  const parsedRight = parseGitHubRemoteIdentity(right)
   return Boolean(
     parsedLeft &&
     parsedRight &&
-    parsedLeft.owner.toLowerCase() === parsedRight.owner.toLowerCase() &&
-    parsedLeft.repo.toLowerCase() === parsedRight.repo.toLowerCase()
+    githubRepoIdentityKey(parsedLeft) === githubRepoIdentityKey(parsedRight)
   )
 }
 
@@ -76,8 +77,12 @@ export async function listBranchRemoteConfig(
       ['config', '--get-regexp', '^branch\\..*\\.(remote|pushRemote)$'],
       repoPath
     ))
-  } catch {
-    return []
+  } catch (error) {
+    // An empty match exits 1. Other failures cannot establish that a remote is unused.
+    if (isQuietGitControlFlowExit(error)) {
+      return []
+    }
+    throw error
   }
   const entries: BranchRemoteConfigEntry[] = []
   // Avoid line-array allocation for potentially large Git config output.
@@ -113,17 +118,13 @@ async function branchesExist(
   repoPath: string,
   branchNames: string[]
 ): Promise<boolean> {
-  try {
-    const { stdout } = await execGit(
-      // :short prints `heads/<b>` when a tag shares the name; lstrip keeps the bare branch name.
-      ['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/'],
-      repoPath
-    )
-    const existingBranches = new Set(iterateProcessOutputLines(stdout))
-    return branchNames.some((branchName) => existingBranches.has(branchName))
-  } catch {
-    return false
-  }
+  const { stdout } = await execGit(
+    // :short prints `heads/<b>` when a tag shares the name; lstrip keeps the bare branch name.
+    ['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/'],
+    repoPath
+  )
+  const existingBranches = new Set(iterateProcessOutputLines(stdout))
+  return branchNames.some((branchName) => existingBranches.has(branchName))
 }
 
 function parseBranchRemoteConfigLine(line: string): BranchRemoteConfigEntry | null {

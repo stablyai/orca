@@ -10,6 +10,7 @@ export const NATIVE_CHAT_DOCK_FIT_LEVELS = [
 ] as const
 
 export const NATIVE_CHAT_DOCK_FIT_ATTRIBUTE = 'data-native-chat-dock-fit'
+export const NATIVE_CHAT_DOCK_SCROLLS_ATTRIBUTE = 'data-native-chat-dock-scrolls'
 const ROOT_SELECTOR = '[data-native-chat-root]'
 const DOCK_SELECTOR = '[data-native-chat-dock]'
 const PINNED_SELECTOR = '[data-native-chat-dock-pinned]'
@@ -22,6 +23,9 @@ const CONTENTS_SELECTOR = '[data-native-chat-dock-contents]'
 const QUEUE_SELECTOR = '[data-native-chat-queue]'
 const QUESTION_CARD_SELECTOR = '[data-native-chat-question-card]'
 const COMPOSER_FIELD_SELECTOR = '[data-composer-field]'
+/** The row of images a message carries, above its text box. */
+const NATIVE_CHAT_COMPOSER_ATTACHMENTS_ATTRIBUTE = 'data-native-chat-composer-attachments'
+const COMPOSER_ATTACHMENTS_SELECTOR = `[${NATIVE_CHAT_COMPOSER_ATTACHMENTS_ATTRIBUTE}]`
 export const NATIVE_CHAT_DOCK_ITEM_SELECTOR = `:scope > :not(${CONTENTS_SELECTOR}), :scope > ${CONTENTS_SELECTOR}:not([hidden]) > *`
 // The subagent portal can nest the question's wrapper under a boxless anchor.
 const FIT_ITEM_SELECTOR = `${NATIVE_CHAT_DOCK_ITEM_SELECTOR}, :scope > .contents ${CONTENTS_SELECTOR}:not([hidden]) > *`
@@ -143,7 +147,7 @@ export function nativeChatDockFits(dock: HTMLElement, allowCardScroll: boolean):
   return true
 }
 
-function setDockFitAttribute(root: HTMLElement, tokens: string): void {
+function setDockFitAttribute(root: HTMLElement, dock: HTMLElement, tokens: string): void {
   const current = root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE) ?? ''
   if (current === tokens) {
     return
@@ -152,6 +156,13 @@ function setDockFitAttribute(root: HTMLElement, tokens: string): void {
     root.setAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE, tokens)
   } else {
     root.removeAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)
+  }
+  // Keep the dock's own child-shrink flag synchronized during the probe loop so leaving level 5
+  // lets shrinking direct children measure at levels 0..4 before React re-renders.
+  if (tokens.split(' ').includes('dock')) {
+    dock.setAttribute(NATIVE_CHAT_DOCK_SCROLLS_ATTRIBUTE, '')
+  } else {
+    dock.removeAttribute(NATIVE_CHAT_DOCK_SCROLLS_ATTRIBUTE)
   }
 }
 
@@ -164,12 +175,24 @@ function hasVisibleMatch(dock: HTMLElement, selector: string): boolean {
   return false
 }
 
+const NATIVE_CHAT_DOCK_FIT_LEVEL_LIST: readonly string[] = NATIVE_CHAT_DOCK_FIT_LEVELS
+
+export function currentNativeChatDockFitLevel(root: HTMLElement): number {
+  const tokens = root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE) ?? ''
+  const level = NATIVE_CHAT_DOCK_FIT_LEVEL_LIST.indexOf(tokens)
+  return level === -1 ? 0 : level
+}
+
 /**
- * Try each applicable level from none upward and keep the first that fits; the last level is
+ * Try each applicable level from `from` upward and keep the first that fits; the last level is
  * terminal and is not measured, since the dock then scrolls. Inapplicable intermediate levels are
  * skipped so panes without a queue, composer cap, or prompt clip avoid redundant reflows.
  */
-export function runNativeChatDockFit(root: HTMLElement, dock: HTMLElement): number | null {
+export function runNativeChatDockFit(
+  root: HTMLElement,
+  dock: HTMLElement,
+  from = 0
+): number | null {
   if (dock.querySelector(ANIMATING_SELECTOR)) {
     return null
   }
@@ -177,12 +200,24 @@ export function runNativeChatDockFit(root: HTMLElement, dock: HTMLElement): numb
   if (dockBox.width === 0 && dockBox.height === 0) {
     return null
   }
-  const hasQueue = hasVisibleMatch(dock, QUEUE_SELECTOR)
-  const hasComposerCap =
-    hasVisibleMatch(dock, QUESTION_CARD_SELECTOR) && hasVisibleMatch(dock, COMPOSER_FIELD_SELECTOR)
-  const hasClip = hasVisibleMatch(dock, CLIP_SELECTOR)
   const last = NATIVE_CHAT_DOCK_FIT_LEVELS.length - 1
-  for (let level = 0; level <= last; level++) {
+  let start = 0
+  if (from > 0 && from <= last && from === currentNativeChatDockFitLevel(root)) {
+    const tokens = NATIVE_CHAT_DOCK_FIT_LEVELS[from]!
+    if (from === last || nativeChatDockFits(dock, tokens.split(' ').includes('card'))) {
+      return from
+    }
+    start = from + 1
+  }
+  const hasQueue = hasVisibleMatch(dock, QUEUE_SELECTOR)
+  // The text box is capped beside a question card, or under a row of images: either way it gives
+  // up lines before the transcript gives up its room.
+  const hasComposerCap =
+    hasVisibleMatch(dock, COMPOSER_FIELD_SELECTOR) &&
+    (hasVisibleMatch(dock, QUESTION_CARD_SELECTOR) ||
+      hasVisibleMatch(dock, COMPOSER_ATTACHMENTS_SELECTOR))
+  const hasClip = hasVisibleMatch(dock, CLIP_SELECTOR)
+  for (let level = start; level <= last; level++) {
     if (
       (level === 1 && !hasQueue) ||
       (level === 2 && !hasComposerCap) ||
@@ -191,7 +226,7 @@ export function runNativeChatDockFit(root: HTMLElement, dock: HTMLElement): numb
       continue
     }
     const tokens = NATIVE_CHAT_DOCK_FIT_LEVELS[level]!
-    setDockFitAttribute(root, tokens)
+    setDockFitAttribute(root, dock, tokens)
     if (level === last || nativeChatDockFits(dock, tokens.split(' ').includes('card'))) {
       return level
     }

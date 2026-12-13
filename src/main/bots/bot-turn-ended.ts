@@ -13,7 +13,11 @@ import type { BotItemMail } from './bot-items-schema'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { StructuredAgentSessionRequestFailure } from '../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { closeFinishedBotChat } from './bot-finished-chat-close'
+import { botOfSession } from './bot-session-tabs'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
+import { botSessionAgent } from './bot-preamble'
 import { noteBotGroupMemberReply } from './bot-group-latest'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
@@ -26,6 +30,14 @@ export function botTurnEnded(
   void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
     .then(({ settleBotRequestTurn }) => settleBotRequestTurn(runtime, sessionId, turnId, ended))
     .catch((error: unknown) => console.warn('[bots] could not settle a bot request turn', error))
+    .finally(() => {
+      const bot = botOfSession(runtime.bots, sessionId, getStructuredAgentSessionHost())
+      if (bot) {
+        void closeFinishedBotChat(runtime, bot.id, sessionId, 'task').catch((error: unknown) =>
+          console.warn('[bots] could not close finished task chat', error)
+        )
+      }
+    })
 }
 
 /** A bot session's reply is final: raise its group room and note the reply there. */
@@ -66,13 +78,19 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         botOfTidyUp: (sessionId) => runtime.lookAround.botOfTidyUp(sessionId)
       }
     }),
-    recentChats: (botId, sessionId) =>
+    agent: (botId, sessionId) => {
+      const bot = bots.byId(botId)
+      return bot
+        ? botSessionAgent(bot.agent, readAgentSessionRecordStore()?.getRecord(sessionId)?.provider)
+        : undefined
+    },
+    recentChats: (botId, sessionId, agent) =>
       import('./bot-recent-chats').then(({ readBotRecentChats }) =>
-        readBotRecentChats(runtime, botId, sessionId)
+        readBotRecentChats(runtime, botId, sessionId, agent)
       ),
-    activeWork: (botId, scope) =>
+    activeWork: (botId, scope, agent) =>
       import('./bot-active-work-read').then(({ readBotActiveWork }) =>
-        readBotActiveWork(runtime, botId, scope)
+        readBotActiveWork(runtime, botId, scope, agent)
       ),
     endedTurns: async (sessionId) =>
       (

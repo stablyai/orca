@@ -37,10 +37,12 @@ export function createOpenFileAction(
     }
     set((s) => {
       const patch = applyOpenFileToState(s, file, options, scratch, linkIntent)
-      if (!scratch.refused) {
-        intent.register(scratch.editorItemFileId)
+      if (scratch.refused) {
+        return patch
       }
-      return patch
+      intent.register(scratch.editorItemFileId)
+      // Why: a heading anchor belongs to the link open that armed it after this; a later open must not jump to it.
+      return { ...patch, pendingMarkdownAnchor: null }
     })
     if (scratch.refused) {
       intent.finish(null)

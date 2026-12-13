@@ -22,8 +22,20 @@ it('opens a link with a line-range fragment at its first line', () => {
     absolutePath: '/repo/docs/b.md',
     relativePath: 'docs/b.md',
     line: undefined,
-    column: undefined
+    column: undefined,
+    anchor: 'L10-install'
   })
+})
+
+it('keeps the heading fragment of a markdown link and nothing else', () => {
+  const anchorOf = (href: string): string | undefined => {
+    const target = resolveMarkdownLinkTarget(href, '/repo/README.md', '/repo')
+    return target?.kind === 'markdown' ? target.anchor : undefined
+  }
+  expect(anchorOf('docs/guide.md#install')).toBe('install')
+  expect(anchorOf('docs/guide.md#L10')).toBeUndefined()
+  expect(anchorOf('docs/guide.md#')).toBeUndefined()
+  expect(anchorOf('docs/guide.md')).toBeUndefined()
 })
 
 describe('strips a trailing :line when the fragment carries a line', () => {

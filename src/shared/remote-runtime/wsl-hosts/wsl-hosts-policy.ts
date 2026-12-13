@@ -15,10 +15,28 @@ const WslHostsPolicySchema = lazyZodSchema(() =>
     revision: z.number().int().positive(),
     wslHosts: z.enum(['allow', 'block']),
     /**
-     * With `block` only: `bring-back` returns already-moved projects to this computer. An unknown
-     * value reads as absent (`keep`), so a later value never drops the block itself.
+     * With `block` only. `bring-back` is retired: a block keeps moved projects on their hosts either
+     * way; the value is still read so telemetry can report it. An unknown value reads as `keep`.
      */
-    movedProjects: z.enum(['keep', 'bring-back']).optional().catch(undefined)
+    movedProjects: z.enum(['keep', 'bring-back']).optional().catch(undefined),
+    /**
+     * Stage 2: whether the orchestrator moves bridge projects on its own, as on/off or the percent
+     * of installs. Absent, or a value this build can't read, is off. Older names are never read
+     * again, and never published: builds up to v1.4.304 obey `autoMove` and can boot a distro that
+     * is stopping; v1.4.305–v1.4.309 obey `autoMoveStage2` without the Stage 2 hardening (they
+     * retry path conflicts, show the move dialog on Orca's own attempts, and sleep terminals the
+     * user can see).
+     */
+    autoMoveStage2Hardened: z
+      .union([z.boolean(), z.number().min(0).max(100)])
+      .optional()
+      .catch(undefined),
+    /**
+     * The bridge's end state: local `\\wsl.localhost` projects show offline (no terminals, agents,
+     * Git or file access through the bridge) with Move or Remove. Only `true` turns it on; absent,
+     * or a value this build can't read, is off. Older builds never read it.
+     */
+    bridgeOffline: z.boolean().optional().catch(undefined)
   })
 )
 
@@ -53,4 +71,20 @@ export function wslHostsPolicyMovedProjects(policy: WslHostsPolicy | null): WslH
   return policy?.wslHosts === 'block' && policy.movedProjects === 'bring-back'
     ? 'bring-back'
     : 'keep'
+}
+
+/** The policy's Stage 2 rollout: `true`/`false`, or the percent of installs. Off under a block. */
+export type WslHostsAutoMove = boolean | number
+
+export function wslHostsPolicyAutoMove(policy: WslHostsPolicy | null): WslHostsAutoMove {
+  return policy?.wslHosts === 'allow' ? (policy.autoMoveStage2Hardened ?? false) : false
+}
+
+/**
+ * Whether leftover bridge projects show offline. A block doesn't undo it: once the bridge is gone
+ * there is nothing to fall back to, so a block only stops new moves and host connects. Publishing
+ * `bridgeOffline: false` (or dropping it) turns it off at the next launch.
+ */
+export function wslHostsPolicyBridgeOffline(policy: WslHostsPolicy | null): boolean {
+  return policy?.bridgeOffline === true
 }

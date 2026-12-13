@@ -1,7 +1,12 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useState, useSyncExternalStore } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import {
+  getWindowParkVisible,
+  subscribeWindowParkVisibility
+} from '@/lib/window-activity/window-park-visibility'
 import { useAppStore } from '../../store/index'
 import { shouldShowUnexpectedSignoutCard } from './unexpected-signout-visibility'
+import { appStoreActions } from '@/store/actions'
 
 const LazyUnexpectedSignoutCardBody = lazyWithRetry(
   () =>
@@ -30,12 +35,17 @@ export function UnexpectedSignoutCard(): React.JSX.Element | null {
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
   const persistedDismissedVersion = useAppStore((s) => s.dismissedUnexpectedSignoutVersion)
   const dismissedVersions = useAppStore((s) => s.unexpectedSignoutDismissedVersions)
-  const dismissForVersion = useAppStore((s) => s.dismissUnexpectedSignoutCard)
+  const dismissForVersion = appStoreActions.dismissUnexpectedSignoutCard
   const [appVersion, setAppVersion] = useState<string | null>(null)
   const [authRefreshReady, setAuthRefreshReady] = useState(false)
   const [preview] = useState(readPreviewFlag)
   const [previewDismissed, setPreviewDismissed] = useState(false)
   const [appearance, setAppearance] = useState<'unseen' | 'visible' | 'closed'>('unseen')
+  const windowVisible = useSyncExternalStore(
+    subscribeWindowParkVisibility,
+    getWindowParkVisible,
+    () => true
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -99,20 +109,20 @@ export function UnexpectedSignoutCard(): React.JSX.Element | null {
     ? persistedUIReady && !previewDismissed
     : authRefreshReady && appearance !== 'closed' && eligible
 
-  // Record the first appearance without closing the card currently being read.
+  // Record the first appearance only once the main window is actually visible so a hidden window cannot spend it.
   useEffect(() => {
     if (preview) {
       return
     }
-    if (visible && appearance === 'unseen' && appVersion) {
+    if (visible && windowVisible && appearance === 'unseen' && appVersion) {
       setAppearance('visible')
       dismissForVersion(appVersion)
     } else if (!visible && appearance === 'visible') {
       setAppearance('closed')
     }
-  }, [preview, visible, appearance, appVersion, dismissForVersion])
+  }, [preview, visible, windowVisible, appearance, appVersion, dismissForVersion])
 
-  if (!visible) {
+  if (!visible || (!preview && !windowVisible && appearance === 'unseen')) {
     return null
   }
 

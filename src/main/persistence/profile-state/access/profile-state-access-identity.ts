@@ -6,7 +6,7 @@ import {
 } from '../../../daemon/endpoint/identity/daemon-process-start-time'
 import { getPsProcessIdentity } from '../../../daemon/endpoint/identity/daemon-process-identity-query'
 import { loadWindowsNativeRegistry, WINDOWS_REG_SZ } from '../../../windows/windows-native-registry'
-import { readWindowsProcessCreationTime } from '../../../windows/windows-process-table'
+import { readWindowsProcessCreationTimeAnyOwner } from '../../../windows/windows-process-table'
 
 let bootIdentity: string | null | undefined
 let machineIdentity: string | null | undefined
@@ -99,7 +99,7 @@ export function profileStateAccessProcessIdentity(pid: number): string | null {
 
 function readProcessIdentity(pid: number): string | null {
   if (process.platform === 'win32') {
-    const startedAtMs = readWindowsProcessCreationTime(pid)
+    const startedAtMs = readWindowsProcessCreationTimeAnyOwner(pid)
     return startedAtMs === null ? null : `win32-creation-ms:${startedAtMs}`
   }
   if (process.platform === 'linux') {

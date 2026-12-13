@@ -10,6 +10,7 @@ import type { ProviderProcessLaunch } from '../../provider-process/provider-proc
 import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../provider-process/provider-process-supervisor'
 import { providerLaunchFailed } from '../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
+import { providerStderrDetail } from '../../provider-process/provider-stderr-tail'
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import { recoverHiddenProbeCwd } from '../../lib/hidden-probe-cwd'
@@ -17,7 +18,6 @@ import { recoverHiddenProbeCwd } from '../../lib/hidden-probe-cwd'
 // Allow cold network-backed listings; timed-out pickers retain their existing catalog.
 export const AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS = 15_000
 export const AGENT_MODEL_CATALOG_PROBE_MAX_OUTPUT_BYTES = 8 * 1024 * 1024
-const STDERR_DETAIL_MAX_CHARS = 400
 const UNSUPERVISED_GRACEFUL_EXIT_MS = 1_500
 const FORCED_EXIT_MS = 1_000
 
@@ -110,7 +110,7 @@ async function runAgentModelCatalogListingOnce(
   const output = createOutputSink(
     options.maxOutputBytes ?? AGENT_MODEL_CATALOG_PROBE_MAX_OUTPUT_BYTES
   )
-  const stderrDetail = (): string => managed.stderrTail().trim().slice(0, STDERR_DETAIL_MAX_CHARS)
+  const stderrDetail = (): string => providerStderrDetail(managed.stderrTail())
   let timer: ReturnType<typeof setTimeout> | undefined
   let partialTimer: ReturnType<typeof setTimeout> | undefined
   let spawnError: Error | undefined

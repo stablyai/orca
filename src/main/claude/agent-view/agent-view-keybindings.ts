@@ -8,13 +8,14 @@ import {
   CLAUDE_AGENT_VIEW_SHORTCUTS,
   normalizeClaudeAgentViewChord
 } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 
 export function parseClaudeAgentViewBindings(text: string | null): HooksConfig | null {
   if (text === null) {
     return {}
   }
   const errors: ParseError[] = []
-  const config: unknown = parse(text, errors, { allowTrailingComma: true })
+  const config: unknown = parse(withoutByteOrderMark(text), errors, { allowTrailingComma: true })
   return errors.length === 0 && isPlainObject(config) ? config : null
 }
 

@@ -162,7 +162,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   icon: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center' },
   label: type.tabLabel,
-  // Over the glyph's top-right shoulder, where the old badge sat.
-  badgeAnchor: { position: 'absolute', top: -spacing.xs, left: 20 },
+  // Over the glyph's top-right shoulder, with room past the 30 pt icon box so "99+" never wraps.
+  badgeAnchor: {
+    position: 'absolute',
+    top: -spacing.xs,
+    left: 20,
+    right: -36,
+    alignItems: 'flex-start'
+  },
   badge: { position: 'relative', top: 0, right: 0 }
 }))

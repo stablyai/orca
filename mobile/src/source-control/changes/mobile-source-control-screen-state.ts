@@ -42,7 +42,7 @@ export type LoadStatusOptions = {
 }
 
 export type GitRequestError = Error & { code?: string }
-export type GitCommitResult = { success: boolean; error?: string }
+export type GitCommitResult = { success: boolean; error?: string; errorCode?: string }
 
 export type MobileGitStatusEntryView = MobileGitStatusEntry & {
   canDiscard: boolean

@@ -1,18 +1,24 @@
 import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
 
+type ChatTurnState = Pick<
+  StructuredAgentSessionStatusState,
+  'latestRequest' | 'owesWork' | 'goalContinues' | 'pendingPromptIds' | 'summary'
+>
+
 /** Its lead turn runs, a send is owed or its goal continues, and no person is being asked. */
-export function chatTurnRunning(
-  state: Pick<
-    StructuredAgentSessionStatusState,
-    'latestRequest' | 'owesWork' | 'goalContinues' | 'pendingPromptIds' | 'summary'
-  >
-): boolean {
+export function chatTurnRunning(state: ChatTurnState): boolean {
   // A goal paused on an open async question waits on the person, like a prompt.
   const goalContinues = state.goalContinues === true && !state.summary.openAsyncQuestion
-  return (
-    (state.latestRequest?.turnState === 'running' || state.owesWork || goalContinues) &&
-    state.pendingPromptIds.length === 0
-  )
+  return wouldRun(state, goalContinues) && state.pendingPromptIds.length === 0
+}
+
+/** It would run on, but a person is being asked: it reads as not running, yet may still answer. */
+export function chatAwaitsPerson(state: ChatTurnState): boolean {
+  return wouldRun(state, state.goalContinues === true) && !chatTurnRunning(state)
+}
+
+function wouldRun(state: ChatTurnState, goalContinues: boolean): boolean {
+  return state.latestRequest?.turnState === 'running' || state.owesWork || goalContinues
 }
 
 /** A chat's status as its journal stands now; null when the chat isn't loaded here. */
