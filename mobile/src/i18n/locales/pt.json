@@ -486,7 +486,6 @@
       "moreActions": "Mais ações"
     },
     "messageActionsSheet": {
-      "editAndResend": "Editar e reenviar",
       "copyAndStartNewChat": "Copiar e abrir novo chat",
       "clipboardRejected": "A área de transferência rejeitou o texto.",
       "copyFailed": "Falha ao copiar",
