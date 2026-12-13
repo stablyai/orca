@@ -11,6 +11,7 @@ export type SystemSshResolvedConfig = Pick<
   | 'port'
   | 'user'
   | 'identityFile'
+  | 'certificateFile'
   | 'identityAgent'
   | 'identitiesOnly'
   | 'forwardAgent'
@@ -116,6 +117,9 @@ function normalizeResolvedConfig(
     port: resolvedConfig.port || 22,
     user: resolvedConfig.user || '',
     identityFile: resolvedConfig.identityFile ?? [],
+    ...(resolvedConfig.certificateFile?.length
+      ? { certificateFile: resolvedConfig.certificateFile }
+      : {}),
     identityAgent: resolvedConfig.identityAgent || '',
     identitiesOnly: resolvedConfig.identitiesOnly || false,
     forwardAgent: resolvedConfig.forwardAgent || false,

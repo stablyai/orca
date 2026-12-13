@@ -25,6 +25,7 @@ import {
   type Ssh2CredentialFallbackHost
 } from '../authentication/ssh2-credential-fallback'
 import { SshConnectionSystemTransport } from './ssh-connection-system-transport'
+import { requiresSystemSshForCertificate } from '../system-transport/ssh-certificate-transport'
 
 const SSH_KEYBOARD_INTERACTIVE_MAX_PROMPTS = 8
 
@@ -117,13 +118,14 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
     )
     this.hostKeyResolvedConfig = resolved
     const usesConfiguredSystemTransport = shouldUseSystemSshTransport(this.target, resolved)
-    const requiresSecurityKeyTransport = usesConfiguredSystemTransport
+    const requiresNativeIdentityTransport = usesConfiguredSystemTransport
       ? false
-      : await requiresSystemSshForSecurityKey(this.target, resolved)
+      : (await requiresSystemSshForSecurityKey(this.target, resolved)) ||
+        (await requiresSystemSshForCertificate(this.target, resolved))
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       throw createCancelledConnectAttemptError()
     }
-    if (usesConfiguredSystemTransport || requiresSecurityKeyTransport) {
+    if (usesConfiguredSystemTransport || requiresNativeIdentityTransport) {
       await this.doSystemSshProbeWithControlMasterRetry(connectGeneration, resolved)
       return
     }
