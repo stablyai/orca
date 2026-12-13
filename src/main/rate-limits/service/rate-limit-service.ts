@@ -304,6 +304,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       usageRevision: this.usagePublication.revision,
       rateLimits: {
         ...this.state,
+        antigravity: this.publishedAntigravity(),
         ...persisted,
         opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
         grokAuthConfigured: this.grokAuthConfigured,

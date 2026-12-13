@@ -59,6 +59,14 @@ export function selectWorkspaceListOpen(
   return state.sidebarOpen && !selectRailPageHidesWorkspaceList(state)
 }
 
+/** Width the rail and the workspace list take from the window together. */
+export function selectLeftColumnWidth(
+  state: AppRailPageState & Pick<UISlice, 'sidebarOpen' | 'sidebarWidth'>
+): number {
+  const listShown = isWorkspaceSidebarVisible(state.activeView, state.sidebarOpen, state.settings)
+  return selectAppRailWidth(state) + (listShown ? state.sidebarWidth : 0)
+}
+
 export const isWorkspaceSidebarVisible = (
   activeView: TopLevelView,
   sidebarOpen: boolean,
