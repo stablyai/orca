@@ -23,6 +23,10 @@ import { enablePageFocusEmulation } from '../../cdp/input/agent-input-focus-guar
 import { waitForGuestFirstPaint } from '../../cdp/debugger/guest-first-paint'
 import { noteInjectedRightPress } from '../../guest-lifecycle/input/browser-guest-context-menu-target'
 import { activeRpcBrowserPagePicker } from '../session-routing/person-pick-hold'
+import {
+  runWithViewerClipboardCapture,
+  type StreamedBrowserClipboardCaptureOption
+} from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
 
 type CdpPointerEventParams = {
   type: 'mouseMoved' | 'mousePressed' | 'mouseReleased' | 'mouseWheel'
@@ -38,7 +42,7 @@ type CdpPointerEventParams = {
 
 /** Coordinate input needs no snapshot and can bypass the helper. */
 export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBridgeInputCommands {
-  private async dispatchPointerEvent<T>(
+  private async dispatchPointerEvent<T extends object>(
     sessionName: string,
     target: ResolvedBrowserCommandTarget,
     describe: string,
@@ -46,6 +50,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       params: CdpPointerEventParams
       preMoveParams?: CdpPointerEventParams
       press?: boolean
+      captureClipboard?: StreamedBrowserClipboardCaptureOption
       result: T
     }
   ): Promise<T> {
@@ -63,7 +68,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     let releaseFocusGuard = (): void => {}
     try {
       releaseDebugger = acquireElectronDebugger(wc).release
-      const { params, preMoveParams, press, result } = build(state)
+      const { params, preMoveParams, press, captureClipboard, result } = build(state)
       await this.waitForPagePaint(wc, target.webContentsId)
       if (preMoveParams) {
         await this.browserManager.showAgentPointer(wc, preMoveParams)
@@ -81,8 +86,14 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       ) {
         noteInjectedRightPress(wc, params.type)
       }
-      await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', params)
-      return result
+      return await runWithViewerClipboardCapture(
+        wc,
+        params.button === 'left' ? captureClipboard : undefined,
+        async () => {
+          await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', params)
+          return result
+        }
+      )
     } catch (error) {
       Object.assign(state, preDispatch)
       // Browser error codes let the pane recognize and reclaim a dead page.
@@ -190,7 +201,8 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     browserPageId?: string,
     modifiers?: BrowserMouseModifier[],
     x?: number,
-    y?: number
+    y?: number,
+    captureClipboard?: StreamedBrowserClipboardCaptureOption
   ): Promise<unknown> {
     return this.enqueuePageAction(
       worktreeId,
@@ -202,6 +214,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
           pressCdpPointerButton(state, cdpButton)
           return {
             press: true,
+            captureClipboard,
             preMoveParams,
             params: {
               type: 'mousePressed',
@@ -225,7 +238,8 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     browserPageId?: string,
     modifiers?: BrowserMouseModifier[],
     x?: number,
-    y?: number
+    y?: number,
+    captureClipboard?: StreamedBrowserClipboardCaptureOption
   ): Promise<unknown> {
     return this.enqueuePageAction(
       worktreeId,
@@ -238,6 +252,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
           )
           releaseCdpPointerButton(state, cdpButton)
           return {
+            captureClipboard,
             preMoveParams,
             params: {
               type: 'mouseReleased',
