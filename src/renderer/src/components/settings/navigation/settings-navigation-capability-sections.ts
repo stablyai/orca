@@ -36,7 +36,9 @@ export function buildCapabilitySettingsSections(
     isLocalWindowsHost,
     isWebClient,
     isLinearConnected,
-    mcpServersAvailable = false
+    mcpServersAvailable = false,
+    promptCacheTimerEnabled = false,
+    showZcodeCliSetup = !isWebClient
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -56,7 +58,8 @@ export function buildCapabilitySettingsSections(
         includeAgentRuntime: isLocalWindowsHost,
         includeAgentWorkspaceTrust: !isWebClient,
         includeDeleteAgentHistory: !isWebClient,
-        includeCodexTerminalServerIsolation: !isWebClient
+        includeCodexTerminalServerIsolation: !isWebClient,
+        includeAgentCacheTimerDuration: promptCacheTimerEnabled
       }),
       group: 'capabilities'
     },
@@ -83,9 +86,11 @@ export function buildCapabilitySettingsSections(
         'Optional account switching and usage setup for Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, and Grok.'
       ),
       icon: UserCog,
-      searchEntries: [...getAccountsPaneSearchEntries(), ...getAccountsMistralVibeSearchEntries()],
-      group: 'capabilities',
-      badge: t('auto.hooks.useSettingsNavigationMetadata.7c79d3b7bf', 'Optional')
+      searchEntries: [
+        ...getAccountsPaneSearchEntries({ includeZcodeCliSetup: showZcodeCliSetup }),
+        ...getAccountsMistralVibeSearchEntries()
+      ],
+      group: 'capabilities'
     },
     {
       id: 'orchestration',
@@ -146,7 +151,13 @@ export function buildCapabilitySettingsSections(
 }
 
 export function buildSetupSettingsSections(
-  { isLocalWindowsHost, isWebClient }: SettingsNavigationBuildOptions,
+  {
+    isLocalWindowsHost,
+    isWebClient,
+    defaultWorktreeHostAvailable = false,
+    showUpdateDelay = true,
+    showRemoteServerUpdates = false
+  }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
   const showDesktopOnlySettings = !isWebClient
@@ -198,8 +209,14 @@ export function buildSetupSettingsSections(
         'Workspace defaults, app setup, and maintenance.'
       ),
       icon: SlidersHorizontal,
-      searchEntries: getGeneralPaneSearchEntries({ includeProjectRuntime: isLocalWindowsHost }),
-      group: 'setup'
+      searchEntries: getGeneralPaneSearchEntries({
+        includeProjectRuntime: isLocalWindowsHost,
+        includeDefaultWorktreeHost: defaultWorktreeHostAvailable,
+        includeAutomaticUpdates: showDesktopOnlySettings,
+        includeUpdateDelay: showUpdateDelay,
+        includeRemoteServerUpdates: showRemoteServerUpdates
+      }),
+      group: 'interface'
     },
     ...(showDesktopOnlySettings
       ? [

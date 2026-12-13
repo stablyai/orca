@@ -1,3 +1,4 @@
+import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-host/project-execution-runtime'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type { ProjectLaunchContext } from '../../shared/rpc-contract/preflight/preflight-params'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
@@ -24,6 +25,7 @@ import {
   resolveLocalWorkspaceRuntime,
   type ProjectRuntimeResolutionStore
 } from '../workspaces/execution-host/local-project-runtime-resolution'
+import { resolveLocalMultiRepoFolderRuntime } from '../workspaces/execution-host/local-folder-runtime'
 import {
   getPreflightWslTarget,
   type PreflightRuntimeContext
@@ -85,6 +87,7 @@ export type AgentDetectionWorkspace =
 type ResolvedWorkspace =
   | { kind: 'ssh'; connectionId: string }
   | { kind: 'local'; repo: Repo; path: string }
+  | { kind: 'folder-runtime'; projectRuntime: ProjectExecutionRuntimeResolution }
 
 /** Resolve from host-owned workspace settings; unplaced workspaces retain the legacy host default. */
 export function resolveWorkspaceAgentDetectionHost(
@@ -102,7 +105,10 @@ export function resolveWorkspaceAgentDetectionHost(
   if (resolved.kind === 'ssh') {
     return resolved
   }
-  const projectRuntime = resolveLocalWorkspaceRuntime(store, resolved.repo, resolved.path)
+  const projectRuntime =
+    resolved.kind === 'folder-runtime'
+      ? resolved.projectRuntime
+      : resolveLocalWorkspaceRuntime(store, resolved.repo, resolved.path)
   return projectRuntime
     ? { kind: 'local', context: { projectRuntime } }
     : HOST_DEFAULT_AGENT_DETECTION
@@ -166,12 +172,21 @@ function resolveFolderWorkspace(
   const candidates = findFolderWorkspaceCandidateRepos(state, folderWorkspaceId)
   // Multi-repo folders have no unique project runtime to choose.
   const repo = candidates.length === 1 ? candidates[0] : undefined
-  return host.kind === 'local' &&
-    folder &&
-    repo &&
-    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
-    ? { kind: 'local', repo, path: folder.folderPath }
-    : null
+  if (host.kind !== 'local' || !folder) {
+    return null
+  }
+  if (repo) {
+    return getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+      ? { kind: 'local', repo, path: folder.folderPath }
+      : null
+  }
+  const selectedFolder = selected && { ...selected.workspace, executionHostId: selected.hostId }
+  const projectRuntime = resolveLocalMultiRepoFolderRuntime(
+    store,
+    folderWorkspaceId,
+    selectedFolder
+  )
+  return projectRuntime ? { kind: 'folder-runtime', projectRuntime } : null
 }
 
 export async function detectAgentsOnHost(

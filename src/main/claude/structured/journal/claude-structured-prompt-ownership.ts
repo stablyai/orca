@@ -167,6 +167,7 @@ export async function answerClaudeStructuredPrompt(input: {
       askKeptBypassLeavingPlan(session, undefined)
     )
     await answerClaudePrompt(session, claim, reply)
+    request.handedOff?.([request.itemId])
   } catch (error) {
     session.prompts.releaseClaim(claim)
     throw error

@@ -4,7 +4,11 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { WORKTREE_ID_SEPARATOR } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import {
+  composeWorktreeHostIdentity,
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '../../../../shared/worktree/host-qualified-identity'
 import { isLocalOnlyWorktreeMetaId } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { resolveAliasIdentityKey } from './worktree-identity-alias'
@@ -70,4 +74,48 @@ export function getAllWorktreeMetaForHost(
       meta.hostId === executionHostId ? meta : { ...meta, hostId: executionHostId }
   }
   return projected
+}
+
+export type WorktreeMetaHostEntry = {
+  worktreeId: string
+  hostId: ExecutionHostId
+  meta: WorktreeMeta
+}
+
+/** Single-pass scan over every persisted worktree metadata row across all hosts. */
+export function listAllWorktreeMetaEntries(runtime: {
+  state: WorktreeMetaState
+}): WorktreeMetaHostEntry[] {
+  const { worktreeMeta, worktreeIdentityAliases: aliases, worktreeMetaByIdentity } = runtime.state
+  const entries: WorktreeMetaHostEntry[] = []
+  const seen = new Set<string>()
+  const push = (worktreeId: string, hostId: ExecutionHostId, meta: WorktreeMeta): void => {
+    const key = `${hostId}\0${worktreeId}`
+    if (worktreeId && !seen.has(key)) {
+      seen.add(key)
+      entries.push({ worktreeId, hostId, meta })
+    }
+  }
+  if (aliases && worktreeMetaByIdentity) {
+    for (const alias of Object.keys(aliases)) {
+      const idKey = resolveAliasIdentityKey(runtime.state, alias)
+      const meta = idKey ? worktreeMetaByIdentity[idKey] : undefined
+      if (meta) {
+        push(
+          getWorktreeIdFromHostIdentity(alias),
+          meta.hostId ??
+            getExecutionHostIdFromWorktreeHostIdentity(alias) ??
+            LOCAL_EXECUTION_HOST_ID,
+          meta
+        )
+      }
+    }
+  }
+  for (const worktreeId of Object.keys(worktreeMeta)) {
+    const meta = worktreeMeta[worktreeId]
+    if (meta) {
+      push(worktreeId, meta.hostId ?? LOCAL_EXECUTION_HOST_ID, meta)
+    }
+  }
+  return entries
 }

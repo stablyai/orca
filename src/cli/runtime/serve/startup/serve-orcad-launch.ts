@@ -1,5 +1,11 @@
 /** The app selects the local serve runtime; the CLI runs that selection. */
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import {
+  ORCAD_VERSION,
+  ORCAD_VERSION_FILENAME
+} from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { isBunAotExecutable } from '../../../../shared/runtime/bun-compiled-executable'
 import { runProcess, spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
@@ -48,6 +54,22 @@ export async function resolveLocalServeRuntime(
       reason:
         'packaged macOS serve stays on Electron so paired clients can still update it (orcad has no app updater)'
     }
+  }
+  // A compiled Bun AOT `orcad` binary cannot run BUN_BE_BUN=1 selection scripts and IS the server runtime itself.
+  if (isBunAotExecutable() && options.executable === process.execPath) {
+    let version = ORCAD_VERSION
+    try {
+      const diskVersion = readFileSync(
+        join(dirname(process.execPath), ORCAD_VERSION_FILENAME),
+        'utf8'
+      ).trim()
+      if (diskVersion) {
+        version = diskVersion
+      }
+    } catch {
+      // Fall back to compiled ORCAD_VERSION when `.version` is absent.
+    }
+    return { kind: 'orcad', runtime: process.execPath, entry: '', version }
   }
   const entry = join(options.appRoot, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)
   const selectionEnv: NodeJS.ProcessEnv = { ...process.env }

@@ -1,5 +1,4 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { normalizeGlobalWindowsRuntimeDefault } from '../../../../../../shared/execution-host/project-runtime-preference'
+import { windowsRuntimeDefaultWslDistro } from '../../../../../../shared/execution-host/windows-runtime-default-wsl-distro'
 import { sameWslDistroName } from '../../../../../../shared/file-access/windows-path-access'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { SidebarHostOption } from '../../worktree-list/controls/sidebar-host-options'
@@ -15,11 +14,7 @@ export function defaultWslHostForAddProject(
   focusedHost: Pick<SidebarHostOption, 'id'> | undefined,
   isWindowsDesktop: boolean
 ): SidebarHostOption | undefined {
-  if (!isWindowsDesktop || focusedHost?.id !== LOCAL_EXECUTION_HOST_ID) {
-    return undefined
-  }
-  const runtimeDefault = normalizeGlobalWindowsRuntimeDefault(settings?.localWindowsRuntimeDefault)
-  const distro = runtimeDefault.kind === 'wsl' ? runtimeDefault.distro : null
+  const distro = windowsRuntimeDefaultWslDistro(settings, focusedHost?.id, isWindowsDesktop)
   if (!distro) {
     return undefined
   }

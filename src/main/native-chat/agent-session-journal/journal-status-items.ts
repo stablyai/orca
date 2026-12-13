@@ -32,6 +32,13 @@ export type JournalStatusItemSelection =
   | { kind: 'prompt' }
   | { kind: 'pending-prompts'; floor?: number }
   | { kind: 'scoped-statuses'; turnItemId: string; floor?: number }
+  | {
+      kind: 'reply-boundaries'
+      turnItemId: string
+      before: JournalStatusPosition
+      afterOrdinal?: number
+      floor?: number
+    }
   | ({ kind: 'tools'; after: JournalStatusPosition } & (
       | { running?: true; turnItemId?: never; before?: never }
       | { running?: never; turnItemId: string; before?: JournalStatusPosition }

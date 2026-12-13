@@ -262,6 +262,7 @@ export async function wslOrcadDeferredUpdate(
     forceable:
       isForceableOrcadDeferral(deployed) || deployed.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE,
     // Only a counted zero lets passing live terminals proceed; older servers report no chat count.
-    ...(incumbent.census?.chatSessions === 0 ? { countedNoChats: true as const } : {})
+    ...(incumbent.census?.chatSessions === 0 ? { countedNoChats: true as const } : {}),
+    ...(incumbent.census?.incumbentStopped ? { incumbentStopped: true as const } : {})
   }
 }

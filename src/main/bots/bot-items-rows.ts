@@ -21,6 +21,47 @@ import type {
   BotItemSource
 } from './bot-items-schema'
 
+const ITEM_FIELDS = [
+  'uid',
+  'number',
+  'owner_bot_id',
+  'assignee_kind',
+  'reassign_event',
+  'chat_id',
+  'source',
+  'made_by',
+  'acts_for_accounts',
+  'title',
+  'description',
+  'done_means',
+  'status',
+  'question_event',
+  'wait_event',
+  'close_note',
+  'snoozed_until',
+  'version',
+  'last_event_id',
+  'last_activity_at',
+  'created_at',
+  'updated_at',
+  'closed_at',
+  'others_last_event_id'
+]
+const BOT_ITEM_EVENT_COLUMNS = 'id, item_uid, kind, actor, data, created_at'
+
+const CURRENT_COLUMNS = {
+  item: ITEM_FIELDS.join(', '),
+  joined: ITEM_FIELDS.map((field) => `i.${field}`).join(', '),
+  link: 'item_uid, kind, ref, added_event',
+  event: BOT_ITEM_EVENT_COLUMNS
+}
+const NEWER_COLUMNS = { item: '*', joined: 'i.*', link: '*', event: '*' }
+
+// A newer build may have renamed a column. Keep reading the fields its rows still supply.
+export function itemColumns(currentSchema: boolean) {
+  return currentSchema ? CURRENT_COLUMNS : NEWER_COLUMNS
+}
+
 export function text(row: SqliteRow, column: string): string {
   const value = row[column]
   return typeof value === 'string' ? value : String(value ?? '')

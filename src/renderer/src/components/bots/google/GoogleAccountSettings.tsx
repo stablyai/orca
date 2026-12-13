@@ -121,7 +121,11 @@ function ConnectPanel({ target }: { target: RuntimeClientTarget }): React.JSX.El
       ) : (
         <div className="space-y-2">
           {signIn.state.kind === 'failed' ? (
-            <GoogleSignInFailed error={signIn.state.error} onNewApp={setup.newApp} />
+            <GoogleSignInFailed
+              error={signIn.state.error}
+              errorCode={signIn.state.errorCode}
+              onNewApp={setup.newApp}
+            />
           ) : null}
           {signInOpens ? (
             <Button
@@ -185,7 +189,11 @@ function AccountList({
           onNewApp={setup.newApp}
         />
       ) : signIn.state.kind === 'failed' ? (
-        <GoogleSignInFailed error={signIn.state.error} onNewApp={setup.newApp} />
+        <GoogleSignInFailed
+          error={signIn.state.error}
+          errorCode={signIn.state.errorCode}
+          onNewApp={setup.newApp}
+        />
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         {canAdd ? (

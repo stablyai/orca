@@ -74,6 +74,27 @@ describe('createNdjsonParser', () => {
     expect(records).toEqual([{}, { good: true }])
   })
 
+  it('keeps the rejected-line prefix contiguous when an emoji lands on the prefix cut', () => {
+    const prefixes: string[] = []
+    const framer = createIncrementalNdjsonFramer(
+      () => {},
+      (rejected) => {
+        if (rejected.kind === 'line-too-long') {
+          prefixes.push(rejected.prefix)
+        }
+      },
+      { maxLineBytes: 200_000 }
+    )
+    const head = 'a'.repeat(64 * 1024 - 3)
+
+    framer.feed(head)
+    framer.feed('\u{1F600}TAIL')
+    framer.feed('XYZ')
+    framer.feed(`${'q'.repeat(300_000)}\n`)
+
+    expect(prefixes).toEqual([head])
+  })
+
   it('does not drop data fed after queued records when the consumer resumes', () => {
     const records: unknown[] = []
     let paused = true

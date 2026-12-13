@@ -41,7 +41,8 @@ export function AgentLaunchChoiceEditor({
   const t = useTranslate()
   const { catalog: liveCatalog, usesSeedModels } = useAgentSettingsModelCatalog(
     agent,
-    catalogTarget
+    catalogTarget,
+    choices?.model
   )
   const menu = useRef({ open: false, committed: false })
   const editorRef = useRef<HTMLDivElement>(null)

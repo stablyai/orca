@@ -23,11 +23,15 @@ export const GIT_LOCAL_BASE_BRANCH_SYNC_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GitLocalBaseBranchSync,
-    handler: async ({ localBranch, localOid, remoteOid, ...operation }, context) =>
+    handler: async (
+      { localBranch, localOid, remoteOid, remoteTrackingRef, ...operation },
+      context
+    ) =>
       context.runtime.syncRuntimeLocalBaseBranch(localBaseBranchSyncCall(operation, context), {
         localBranch,
         localOid,
-        remoteOid
+        remoteOid,
+        ...(remoteTrackingRef ? { remoteTrackingRef } : {})
       })
   }),
   defineMethod({

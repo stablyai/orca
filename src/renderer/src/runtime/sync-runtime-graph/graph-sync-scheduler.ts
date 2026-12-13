@@ -62,7 +62,7 @@ export function scheduleRuntimeGraphSync(): void {
     return
   }
   graphState.syncScheduled = true
-  // Collapse separate title/status tasks into one frame-sized graph publication.
+  // Collapse separate title/status tasks into one coalesced graph publication.
   graphState.syncTimer = setTimeout(() => {
     graphState.syncTimer = null
     graphState.syncScheduled = false

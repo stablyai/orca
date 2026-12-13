@@ -3,7 +3,12 @@ import { useDroppable } from '@dnd-kit/core'
 import { useAppStore } from '../../store/index'
 import type { AppState } from '../../store/types'
 import { TabGroupHeaderStrip } from './panel/TabGroupHeaderStrip'
-import { tabGroupPaneFrameAttributes } from './panel/tab-group-frame'
+import {
+  ALL_OUTER_EDGES,
+  tabGroupOuterEdgeAttributes,
+  tabGroupPaneFrameAttributes,
+  type TabGroupEdgeTouch
+} from './panel/tab-group-frame'
 import { getTabPaneBodyDroppableId } from './drag/useTabDragSplit'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { tabGroupBodyAnchorName } from './retained-pane/tab-group-body-anchor'
@@ -25,14 +30,13 @@ import { isSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import { TabGroupEditorSlot } from './TabGroupEditorSlot'
 import { useIsQuickCommandEditorOpen } from '../tab-bar/quick-commands/quick-command-editor-presence'
 import { captureWorkspaceEmptiedReaction } from '../../lib/workspace/tabs/close/workspace-emptied-reaction'
+import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-press'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
-/** The panel draws attached strips; external hosts provide their single strip in shell chrome. */
-export type TabGroupPanelTabStrip = 'attached' | 'external'
 
-type TabGroupBodyState = {
+export type TabGroupBodyState = {
   activeTabId: string | null
   activeTabEntityId: string | null
   activeTabContentType: TabContentType | null
@@ -111,8 +115,11 @@ export default function TabGroupPanel({
   isVisible,
   isFocused,
   hasSplitGroups,
-  tabStrip = 'attached',
+  isTopEdge = true,
+  isShellTopStrip = false,
+  outerEdges = ALL_OUTER_EDGES,
   markdownAnnotationsEnabled = true,
+  reservedRightWidth,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
   isTabDragActive = false,
@@ -123,9 +130,12 @@ export default function TabGroupPanel({
   isVisible: boolean
   isFocused: boolean
   hasSplitGroups: boolean
-  tabStrip?: TabGroupPanelTabStrip
+  isTopEdge?: boolean
+  isShellTopStrip?: boolean
+  outerEdges?: TabGroupEdgeTouch
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
+  reservedRightWidth?: number
   reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
   isTabDragActive?: boolean
@@ -141,7 +151,6 @@ export default function TabGroupPanel({
   } = useAppStore((state) => selectBodyState(state, worktreeId, groupId))
   // Keep the strip mounted only while visible or while its quick-command dialog is open.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
-  const mountAttachedStrip = tabStrip === 'attached' && (isVisible || quickCommandEditorOpen)
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
   const bot = useBotForWorkspace(reserveClosedExplorerToggleSpace ? worktreeId : null)
 
@@ -206,38 +215,61 @@ export default function TabGroupPanel({
       // Why: store focus, not DOM focus, so clicking the sidebar or a dialog keeps the active tab's underline.
       data-unfocused-split-group={hasSplitGroups && !isFocused ? '' : undefined}
       data-split-group={hasSplitGroups ? '' : undefined}
+      // Why: the strip paints the active pane's surface (main.css); chat and terminal panes don't use --background.
+      data-active-chat-surface={activeTabIsStructured ? '' : undefined}
+      data-active-terminal-surface={activeTabContentType === 'terminal' ? '' : undefined}
       {...tabGroupPaneFrameAttributes(hasSplitGroups)}
       className="group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
-      onPointerDown={focusGroup}
+      onPointerDown={(event) => {
+        // Why: a focus-keeping press (the empty pane's Close pane button) must not make this pane active before it closes.
+        if (!isFocusKeepingPress(event.target)) {
+          focusGroup()
+        }
+      }}
       // Why: keyboard/AT focus can enter a split group without a pointer event.
       onFocusCapture={focusGroup}
     >
       {/* Each visible split needs its own strip; hidden workspaces keep only a height-preserving spacer so body overlay anchors stay exact with zero strip subscriptions. */}
-      {tabStrip !== 'attached' ? null : mountAttachedStrip ? (
+      {isVisible || quickCommandEditorOpen ? (
         <TabGroupHeaderStrip
           groupId={groupId}
           worktreeId={worktreeId}
           isFocused={isFocused}
           hasSplitGroups={hasSplitGroups}
+          isTopEdge={isTopEdge}
+          isShellTopStrip={isShellTopStrip}
+          reservedRightWidth={reservedRightWidth}
           reserveClosedExplorerToggleSpace={reserveClosedExplorerToggleSpace}
           reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
           hoveredTabInsertion={hoveredTabInsertion}
         />
       ) : (
-        <div className="h-(--app-header-height) shrink-0" aria-hidden="true" />
+        <div
+          className={`shrink-0 ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
+          aria-hidden="true"
+        />
       )}
 
-      {bot?.paused ? <BotPausedBanner bot={bot} /> : null}
+      {bot?.paused ? (
+        <BotPausedBanner
+          bot={bot}
+          {...tabGroupOuterEdgeAttributes(outerEdges, isTopEdge && !isShellTopStrip)}
+        />
+      ) : null}
       <div
         ref={setBodyRef}
         data-tab-group-body-id={groupId}
+        {...tabGroupOuterEdgeAttributes(
+          outerEdges,
+          (isTopEdge && !isShellTopStrip) || Boolean(bot?.paused)
+        )}
         data-translucent-tab-body={
           activeTabContentType === 'terminal' || (activeTabIsStructured && backdropActive)
             ? ''
             : undefined
         }
         data-worktree-id={worktreeId}
-        className="relative flex-1 min-h-0 overflow-hidden"
+        className="relative isolate flex-1 min-h-0 overflow-hidden"
         style={bodyAnchorStyle}
       >
         {/* Why: the empty anchor places the agent-sessions tip in terminal-area content. */}

@@ -100,7 +100,7 @@ export function orcadLaunchCommand(
   const standalone = quotePosixShell(
     joinRemotePath(host, spec.remoteInstallDir, ORCAD_STANDALONE_POSIX_EXECUTABLE)
   )
-  const baseDir = remoteDirname(spec.remoteInstallDir.replace(/\/+$/u, ''), host)
+  const baseDir = remoteDirname(spec.remoteInstallDir, host)
   // Tighten only the managed root, never an unrelated custom-slot parent.
   const privateDirs = [
     ...(remoteBasename(baseDir, host) === RELAY_REMOTE_DIR ? [baseDir] : []),

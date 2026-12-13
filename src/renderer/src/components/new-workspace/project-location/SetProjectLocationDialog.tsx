@@ -10,7 +10,6 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import { CreateProjectParentBrowser } from '@/components/sidebar/project-admission/create/CreateProjectLocationField'
 import {
   getProjectHostSetupSelectionKey,
@@ -20,6 +19,7 @@ import { parseExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { RepoKind } from '../../../../../shared/repository/repo-types'
 import { pickLocalProjectLocationFolder } from './pick-local-project-folder'
 import { CloneForm, ExistingFolderForm, LocationActionButton } from './SetProjectLocationForms'
+import { appStoreActions } from '@/store/actions'
 
 type DialogView = 'choose' | 'existing' | 'clone' | 'browse'
 type BrowseField = 'existing' | 'clone'
@@ -102,8 +102,8 @@ function SetProjectLocationDialogBody({
   onReady: (setupId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const setupProjectExistingFolder = useAppStore((state) => state.setupProjectExistingFolder)
-  const setupProjectClone = useAppStore((state) => state.setupProjectClone)
+  const setupProjectExistingFolder = appStoreActions.setupProjectExistingFolder
+  const setupProjectClone = appStoreActions.setupProjectClone
   const [view, setView] = useState<DialogView>('choose')
   const [browseField, setBrowseField] = useState<BrowseField>('existing')
   const [setupPath, setSetupPath] = useState('')

@@ -31,7 +31,7 @@ export type UsageStatusCopySource = {
   }
 }
 
-function isUsageRateLimitError(p: UsageStatusCopySource): boolean {
+export function isUsageRateLimitError(p: UsageStatusCopySource): boolean {
   const failureKind = p.usageMetadata?.failureKind
   // Structured failure kinds outrank wording that may only name the unread rate limits.
   if (failureKind && failureKind !== 'unknown') {
@@ -309,7 +309,7 @@ export function getProviderUsageErrorMessage(
   }
   // The entitlement verdict names the account state; generic auth copy would bury it.
   if (p.usageMetadata?.failureKind === 'no-subscription') {
-    return p.error
+    return formatRateLimitUserFacingError(p.error, t) || p.error
   }
   if (isUsageAuthError(p.error)) {
     const name = getProviderDisplayName(p.provider)
