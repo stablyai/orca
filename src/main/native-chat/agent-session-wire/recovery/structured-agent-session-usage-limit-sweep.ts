@@ -33,7 +33,7 @@ export function resolveUsageLimitReadState(args: {
   if (
     !cut ||
     !holds.schedulable(id, cut, now) ||
-    deps.host.usageLimitAutoContinue?.isSupersededRun?.(id)
+    deps.host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt)
   ) {
     return undefined
   }
@@ -220,7 +220,7 @@ export async function runUsageLimitContinueSweep(args: {
       attempts.delete(id)
     }
     const attempt = attempts.get(id)
-    if (cut && deps.host.usageLimitAutoContinue?.isSupersededRun?.(id) === true) {
+    if (cut && deps.host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt) === true) {
       const record = deps.host.store.getRecord(id)
       if (record && !cancelsCut(record.usageLimitContinueCancel, cut)) {
         try {

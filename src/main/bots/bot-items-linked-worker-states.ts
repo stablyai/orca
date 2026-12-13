@@ -193,7 +193,10 @@ export class LinkedWorkerStates {
           }
         }
       },
-      stale: async () => (await this.changedSince(db, checked, used))[0].size > 0
+      stale: async () =>
+        (await this.changedSince(db, checked, used))[0].size > 0 ||
+        this.dispatchWrites.hasWriteSince(missing, readStartSeq) ||
+        this.dispatchWrites.hasWriteSince(ids, readStartSeq)
     }
   }
 

@@ -33,10 +33,16 @@ export type UsageLimitDeliveryHooks = {
 export function start(
   context: StructuredAgentSessionMutationContext,
   host: Parameters<typeof usageLimitContinueHostCalls>[0],
-  delivery: Pick<
-    StructuredAgentSessionClientDelivery,
-    'publishStatus' | 'readUsageLimitCut' | 'reobserveTurnEnd'
-  >
+  {
+    clientDelivery: delivery,
+    runtimeState
+  }: {
+    clientDelivery: Pick<
+      StructuredAgentSessionClientDelivery,
+      'publishStatus' | 'readUsageLimitCut' | 'reobserveTurnEnd'
+    >
+    runtimeState: { hasDeliveryWork(id: string): boolean }
+  }
 ): StructuredAgentSessionUsageLimitContinue {
   const { journalDatabase: db } = context.deps
   const readLoaded = (id: string) => delivery.readUsageLimitCut(id, true)
@@ -67,7 +73,7 @@ export function start(
       let count = 0
       for (const [id, session] of context.sessions) {
         if (
-          context.startFlights.get(id) !== undefined ||
+          runtimeState.hasDeliveryWork(id) ||
           (session.child !== null &&
             (session.child.phase === 'starting' ||
               context.childWorkOpen(id) ||

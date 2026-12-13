@@ -258,7 +258,7 @@ export type StructuredAgentSessionHostDeps = {
     /** Lowers a provider's switch floor if needed so the user's explicit switch pick covers this cut. */
     allowSwitchForCut?: (provider: string | undefined, turnEndedAt?: number) => void
     /** True when a chat belongs to a scheduled automation run already replaced by a newer run. */
-    isSupersededRun?: (sessionId: string) => boolean
+    isSupersededRun?: (sessionId: string, turnEndedAt: number | undefined) => boolean
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>

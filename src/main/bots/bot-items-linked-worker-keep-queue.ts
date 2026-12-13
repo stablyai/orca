@@ -90,10 +90,18 @@ export class LinkedWorkerKeepQueue {
     }
   }
 
-  /** Keeps a slice of the queue per turn while the global barrier holds; skips any item written meanwhile. */
+  private currentDb(): OrchestrationDb | null {
+    try {
+      return this.deps.getDb()
+    } catch {
+      // Quit can close the database while a deferred cache read is in flight.
+      return null
+    }
+  }
+
   private async keepLater(): Promise<void> {
     const pending = this.pending
-    const db = this.deps.getDb()
+    const db = this.currentDb()
     if (!pending || pending.db !== db || this.deps.barrierOf(db) !== pending.barrier) {
       this.pending = null
       this.draining = false
@@ -122,7 +130,7 @@ export class LinkedWorkerKeepQueue {
     }
     if (
       preReadStamp !== null &&
-      this.deps.getDb() === db &&
+      this.currentDb() === db &&
       this.deps.barrierOf(db) === pending.barrier
     ) {
       for (const [ref, kept, readStartSeq] of slice) {

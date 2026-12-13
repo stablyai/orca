@@ -81,7 +81,7 @@ export function usageLimitCutContinuable(
     !cutPredatesProviderSwitch(record, cut) &&
     record.location.executionHostId === host.store.hostId &&
     !host.usageLimitAutoContinue?.isWorkspaceAsleep(record.location.workspaceId) &&
-    host.usageLimitAutoContinue?.isSupersededRun?.(id) !== true &&
+    host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt) !== true &&
     isUsageLimitChatOpen(host.store, id) &&
     !cancelsCut(record.usageLimitContinueCancel, cut)
   )
@@ -201,7 +201,7 @@ export function readUsageLimitCutDispositionForController(
         isEnabled() &&
         holds.schedulable(id, cut, deps.now()) &&
         record?.location.executionHostId === deps.host.store.hostId &&
-        deps.host.usageLimitAutoContinue?.isSupersededRun?.(id) !== true &&
+        deps.host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt) !== true &&
         isUsageLimitChatOpen(deps.host.store, id),
       cancel: record?.usageLimitContinueCancel,
       attempt: cut && attempt?.identity === switchFreeIdentity(cut) ? attempt : undefined

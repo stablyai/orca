@@ -2,14 +2,14 @@ import type { AutomationRun } from '../../../../shared/automations/history/autom
 
 export type ScheduledAutomationRunSummary = Pick<
   AutomationRun,
-  'automationId' | 'trigger' | 'chatSessionId' | 'createdAt' | 'notStarted'
+  'automationId' | 'trigger' | 'chatSessionId' | 'createdAt' | 'status' | 'notStarted'
 >
 
-/** Scheduled automation chat sessions already replaced by a newer started scheduled run of the same automation. */
-export function collectSupersededScheduledAutomationSessionIds(
+/** Scheduled automation chat sessions already replaced by a newer completed scheduled run of the same automation. */
+export function scheduledReplacementTimes(
   runs: readonly ScheduledAutomationRunSummary[]
-): Set<string> {
-  const latestStartedByAutomation = new Map<string, { createdAt: number; sessionId: string }>()
+): Map<string, number> {
+  const latestCompletedByAutomation = new Map<string, number>()
   const protectedSessions = new Set<string>()
   const scheduledRunSessions: { automationId: string; sessionId: string; createdAt: number }[] = []
 
@@ -27,28 +27,28 @@ export function collectSupersededScheduledAutomationSessionIds(
       sessionId,
       createdAt: run.createdAt
     })
-    if (run.notStarted) {
+    // Admission precedes provider startup, so a dispatched run can still fail to start.
+    if (run.status !== 'completed' || run.notStarted) {
       continue
     }
-    const current = latestStartedByAutomation.get(run.automationId)
-    if (!current || run.createdAt > current.createdAt) {
-      latestStartedByAutomation.set(run.automationId, { createdAt: run.createdAt, sessionId })
+    const current = latestCompletedByAutomation.get(run.automationId)
+    if (current === undefined || run.createdAt > current) {
+      latestCompletedByAutomation.set(run.automationId, run.createdAt)
     }
   }
 
-  for (const latest of latestStartedByAutomation.values()) {
-    protectedSessions.add(latest.sessionId)
-  }
-
-  const superseded = new Set<string>()
+  const superseded = new Map<string, number>()
   for (const entry of scheduledRunSessions) {
-    if (protectedSessions.has(entry.sessionId)) {
-      continue
+    const latest = latestCompletedByAutomation.get(entry.automationId)
+    if (latest !== undefined && latest > entry.createdAt) {
+      superseded.set(entry.sessionId, Math.min(latest, superseded.get(entry.sessionId) ?? latest))
+    } else {
+      protectedSessions.add(entry.sessionId)
     }
-    const latest = latestStartedByAutomation.get(entry.automationId)
-    if (latest && latest.createdAt > entry.createdAt) {
-      superseded.add(entry.sessionId)
-    }
+  }
+  // A later run can reuse a chat from before the last completed replacement.
+  for (const id of protectedSessions) {
+    superseded.delete(id)
   }
   return superseded
 }
@@ -58,9 +58,9 @@ export function createSupersededRunCheck(
   listRuns: () => readonly ScheduledAutomationRunSummary[] | undefined,
   ttlMs = 5_000,
   now: () => number = Date.now
-): (sessionId: string) => boolean {
-  let cache: { expiresAt: number; sessions: Set<string> } | null = null
-  return (sessionId) => {
+): (sessionId: string, turnEndedAt: number | undefined) => boolean {
+  let cache: { expiresAt: number; sessions: Map<string, number> } | null = null
+  return (sessionId, turnEndedAt) => {
     const at = now()
     if (!cache || at >= cache.expiresAt) {
       const runs = listRuns()
@@ -69,9 +69,10 @@ export function createSupersededRunCheck(
       }
       cache = {
         expiresAt: at + ttlMs,
-        sessions: collectSupersededScheduledAutomationSessionIds(runs)
+        sessions: scheduledReplacementTimes(runs)
       }
     }
-    return cache.sessions.has(sessionId)
+    const replacement = cache.sessions.get(sessionId)
+    return replacement !== undefined && turnEndedAt !== undefined && turnEndedAt < replacement
   }
 }
