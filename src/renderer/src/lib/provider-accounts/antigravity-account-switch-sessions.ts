@@ -70,9 +70,7 @@ export const answerAntigravityAccountSwitchPrompt: AccountSwitchPromptAnswer = (
     answer,
     options,
     copy: antigravityAccountSwitchCopy(),
-    queueRestarts: queueAntigravityRestarts,
-    resetSetting: () =>
-      void useAppStore.getState().updateSettings({ antigravityAccountSwitchRunningSessions: 'ask' })
+    queueRestarts: queueAntigravityRestarts
   })
 }
 

@@ -27909,8 +27909,6 @@
       "signInLinkCopyFailed": "無法複製連結。",
       "switchSessions": {
         "title": "已切換至 {{account}}",
-        "dontAskAgainIdle": "不再詢問（重新啟動閒置工作階段）",
-        "dontAskAgainHint": "可在「設定 → AI 供應商帳戶」中關閉此功能。",
         "keep": "維持現狀",
         "restartOne": "重新啟動工作階段",
         "listLabel": "要重新啟動的 Claude 工作階段",

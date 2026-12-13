@@ -44,7 +44,6 @@ export type AccountSwitchPromptAnswer = (
   options?: {
     /** The sessions the user ticked; every listed session when absent. */
     ptyIds?: readonly string[]
-    dontAskAgain?: boolean
   }
 ) => void
 
@@ -86,14 +85,13 @@ export function pickedSwitchSessions(
   return chosen ? listed.filter((session) => chosen.includes(session.ptyId)) : listed
 }
 
-/** Answers an open dialog: restarts the ticked sessions and says so; "Don't ask again" returns to the default. */
+/** Answers an open dialog: restarts the ticked sessions and says so. */
 export function answerAccountSwitchPrompt(args: {
   request: AccountSwitchPrompt
   answer: 'restart' | 'keep'
   options: Parameters<AccountSwitchPromptAnswer>[1]
   copy: AccountSwitchCopy
   queueRestarts: (ptyIds: string[]) => void
-  resetSetting: () => void
 }): void {
   const { request, options = {} } = args
   if (args.answer === 'restart') {
@@ -113,9 +111,6 @@ export function answerAccountSwitchPrompt(args: {
         onAccount.filter((session) => session.reason && live.includes(session)).length
       )
     }
-  }
-  if (options.dontAskAgain) {
-    args.resetSetting()
   }
 }
 

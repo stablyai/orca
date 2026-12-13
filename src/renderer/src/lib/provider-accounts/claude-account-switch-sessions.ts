@@ -88,9 +88,7 @@ export const answerClaudeAccountSwitchPrompt: AccountSwitchPromptAnswer = (answe
     answer,
     options,
     copy: claudeAccountSwitchCopy(),
-    queueRestarts: queueClaudeRestarts,
-    resetSetting: () =>
-      void useAppStore.getState().updateSettings({ claudeAccountSwitchRunningSessions: 'ask' })
+    queueRestarts: queueClaudeRestarts
   })
 }
 

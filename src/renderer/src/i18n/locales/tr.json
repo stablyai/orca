@@ -27909,8 +27909,6 @@
       "signInLinkCopyFailed": "Bağlantı kopyalanamadı.",
       "switchSessions": {
         "title": "{{account}} hesabına geçildi",
-        "dontAskAgainIdle": "Bir daha sorma (boştaki oturumları yeniden başlat)",
-        "dontAskAgainHint": "Bunu Ayarlar → Yapay Zeka Sağlayıcı Hesapları bölümünden kapatabilirsiniz.",
         "keep": "Olduğu gibi bırak",
         "restartOne": "Oturumu yeniden başlat",
         "listLabel": "Yeniden başlatılacak Claude oturumları",

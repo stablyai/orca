@@ -28420,8 +28420,6 @@
       "signInLinkCopyFailed": "Não foi possível copiar o link.",
       "switchSessions": {
         "title": "Conta alterada para {{account}}",
-        "dontAskAgainIdle": "Não perguntar novamente (reiniciar sessões inativas)",
-        "dontAskAgainHint": "Você pode desativar isso em Configurações → Contas de provedores de IA.",
         "keep": "Manter como está",
         "restartOne": "Reiniciar sessão",
         "listLabel": "Sessões do Claude para reiniciar",

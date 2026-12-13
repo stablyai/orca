@@ -52,8 +52,6 @@ beforeEach(() => {
 })
 
 it('opens the Ask picker only for a switch made here, never for one made elsewhere or automatically', async () => {
-  const updateSettings = vi.fn(async () => {})
-  useAppStore.setState({ updateSettings })
   await handleRunningClaudeSessionsAfterSwitch({ ...SWITCH, madeElsewhere: true })
   expect(getClaudeAccountSwitchPrompt()).toBeNull()
   expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({ 'pty-1': 'claude' })
@@ -63,8 +61,7 @@ it('opens the Ask picker only for a switch made here, never for one made elsewhe
   expect(getClaudeAccountSwitchPrompt()?.sessions.onAccount).toHaveLength(1)
   expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({})
 
-  answerClaudeAccountSwitchPrompt('restart', { ptyIds: ['pty-1'], dontAskAgain: true })
+  answerClaudeAccountSwitchPrompt('restart', { ptyIds: ['pty-1'] })
   expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({ 'pty-1': 'claude' })
-  expect(updateSettings).toHaveBeenCalledWith({ claudeAccountSwitchRunningSessions: 'ask' })
   expect(toast.success).toHaveBeenCalled()
 })

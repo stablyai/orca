@@ -179,8 +179,6 @@ it('restarts at once for a switch made elsewhere, since nobody here can click a 
 
 it('opens the Ask picker only for a switch made here, never for one made elsewhere or automatically', () => {
   withPolicy('choose')
-  const updateSettings = vi.fn(async () => {})
-  useAppStore.setState({ updateSettings })
   expect(handleRunningAntigravityTerminalsAfterSwitch(SWITCH, true)).toBe('handled')
   expect(getAntigravityAccountSwitchPrompt()).toBeNull()
   expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({ 'pty-1': 'antigravity' })
@@ -190,9 +188,8 @@ it('opens the Ask picker only for a switch made here, never for one made elsewhe
   expect(getAntigravityAccountSwitchPrompt()?.sessions.onAccount).toHaveLength(1)
   expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({})
 
-  answerAntigravityAccountSwitchPrompt('restart', { ptyIds: ['pty-1'], dontAskAgain: true })
+  answerAntigravityAccountSwitchPrompt('restart', { ptyIds: ['pty-1'] })
   expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({ 'pty-1': 'antigravity' })
-  expect(updateSettings).toHaveBeenCalledWith({ antigravityAccountSwitchRunningSessions: 'ask' })
   expect(toast.success).toHaveBeenCalledWith(
     expect.stringContaining('new@example.com'),
     expect.anything()

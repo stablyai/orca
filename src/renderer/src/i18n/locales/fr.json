@@ -28233,8 +28233,6 @@
         "settingChoose": "Demander",
         "keep": "Garder tel quel",
         "title": "Passé à {{account}}",
-        "dontAskAgainHint": "Vous pouvez désactiver cette option dans Paramètres → Comptes de fournisseurs d’IA.",
-        "dontAskAgainIdle": "Ne plus demander (redémarrer les sessions inactives)",
         "restartOne": "Redémarrer la session",
         "session": "Session Claude",
         "settingTitle": "Lorsque vous changez de compte alors que Claude est en cours d'exécution dans des terminaux",
