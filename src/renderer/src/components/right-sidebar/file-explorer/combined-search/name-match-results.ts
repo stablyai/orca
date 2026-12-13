@@ -49,6 +49,37 @@ export function prepareNameMatchCandidates(
   return prepareFileNameFilterPaths(normalized)
 }
 
+/**
+ * Folder candidates: every ancestor of a listed file, plus directories supplied by the caller.
+ * File listings omit directories on every host, so empty folders come from that extra list.
+ */
+export function prepareFolderMatchCandidates(
+  files: NameMatchCandidates,
+  listedFolders: readonly string[],
+  worktreePath: string
+): NameMatchCandidates {
+  const folders = new Set<string>()
+  for (const { path } of files) {
+    let end = path.lastIndexOf('/')
+    while (end > 0) {
+      const folder = path.slice(0, end)
+      // Siblings share ancestors, so stop at the first one already collected.
+      if (folders.has(folder)) {
+        break
+      }
+      folders.add(folder)
+      end = path.lastIndexOf('/', end - 1)
+    }
+  }
+  for (const rawFolder of listedFolders) {
+    const folder = normalizeRelativePath(rawFolder, worktreePath)
+    if (folder) {
+      folders.add(folder)
+    }
+  }
+  return prepareFileNameFilterPaths([...folders])
+}
+
 export type NameMatch = {
   relativePath: string
   name: string
@@ -126,7 +157,8 @@ export function findNameMatches({
   worktreePath,
   displayRootPath,
   showDotfiles,
-  limit
+  limit,
+  kind = 'file'
 }: {
   candidates: NameMatchCandidates
   query: string
@@ -135,6 +167,8 @@ export function findNameMatches({
   showDotfiles: boolean
   /** null returns every match, fully sorted. */
   limit: number | null
+  /** Folders must hit a token in their own name, so a match never lists every folder beneath it. */
+  kind?: 'file' | 'folder'
 }): NameMatchResults {
   const tokens = getNameFilterTokens(query)
   if (tokens.length === 0) {
@@ -142,6 +176,8 @@ export function findNameMatches({
   }
   // Candidates carry composed (NFC) paths, so decomposed names still match a non-ASCII token.
   const { matches } = createFileNameFilterMatcher(tokens)
+  const tokenMatchers =
+    kind === 'folder' ? tokens.map((token) => createFileNameFilterMatcher([token]).matches) : []
   const scoped = displayRootPath !== worktreePath
   let total = 0
   const kept: RankedPath[] = []
@@ -149,18 +185,25 @@ export function findNameMatches({
     if (!matches(lowerPath, composedPath)) {
       continue
     }
-    if (
-      scoped &&
-      getRelativePathInsideRoot(joinPath(worktreePath, relativePath), displayRootPath) === null
-    ) {
-      continue
+    if (scoped) {
+      const insideRoot = getRelativePathInsideRoot(
+        joinPath(worktreePath, relativePath),
+        displayRootPath
+      )
+      // The scope root has no tree row of its own to reveal.
+      if (insideRoot === null || (kind === 'folder' && insideRoot === '')) {
+        continue
+      }
     }
     if (!showDotfiles && isDotfileRelativePath(relativePath, worktreePath)) {
       continue
     }
-    total += 1
     const nameStart = getBasenameStart(relativePath)
     const lowerName = relativePath.slice(nameStart).toLowerCase()
+    if (kind === 'folder' && !tokenMatchers.some((tokenMatches) => tokenMatches(lowerName))) {
+      continue
+    }
+    total += 1
     const candidate = {
       relativePath,
       nameStart,

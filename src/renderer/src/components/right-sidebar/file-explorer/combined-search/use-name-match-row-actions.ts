@@ -14,6 +14,8 @@ import { appStoreActions } from '@/store/actions'
 
 export type NameMatchRowActions = {
   open: (node: TreeNode, permanent: boolean) => void
+  /** Clears the query, then reveals and expands the folder in the tree. */
+  revealFolder: (path: string) => void
   copyPaths: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
   startNew: (type: 'file' | 'folder', dir: string, depth: number) => void
   startRename: (node: TreeNode) => void
@@ -104,6 +106,16 @@ export function useNameMatchRowActions({
     },
     [openNode, pinNode]
   )
+  const revealFolder = useCallback(
+    (path: string) =>
+      revealThen(path, (row) => {
+        const worktreeId = activeWorktreeId
+        if (worktreeId && !useAppStore.getState().expandedDirs[worktreeId]?.has(row.path)) {
+          appStoreActions.toggleDir(worktreeId, row.path)
+        }
+      }),
+    [activeWorktreeId, revealThen]
+  )
   const copyPaths = useCallback(
     (node: TreeNode, pathKind: 'absolute' | 'relative') => {
       // Why: the hidden tree's selection must not widen a copy from one search row.
@@ -151,6 +163,7 @@ export function useNameMatchRowActions({
   return useMemo(
     () => ({
       open,
+      revealFolder,
       copyPaths,
       startNew,
       startRename,
@@ -171,6 +184,7 @@ export function useNameMatchRowActions({
       duplicate,
       open,
       requestDelete,
+      revealFolder,
       runtimeDownloadContext,
       startNew,
       startRename

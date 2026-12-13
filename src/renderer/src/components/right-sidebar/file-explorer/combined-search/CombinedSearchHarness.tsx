@@ -21,6 +21,7 @@ import {
 import {
   findNameMatches,
   NAME_MATCH_PREVIEW_LIMIT,
+  prepareFolderMatchCandidates,
   prepareNameMatchCandidates,
   type NameMatch
 } from './name-match-results'
@@ -29,8 +30,10 @@ import type { NameMatchRowActions } from './use-name-match-row-actions'
 
 const noop = (): void => {}
 const CANDIDATES = prepareNameMatchCandidates(PATHS, ROOT)
+const FOLDER_CANDIDATES = prepareFolderMatchCandidates(CANDIDATES, [], ROOT)
 const ROW_ACTIONS: NameMatchRowActions = {
   open: noop,
+  revealFolder: noop,
   copyPaths: noop,
   startNew: noop,
   startRename: noop,
@@ -105,6 +108,7 @@ export function CombinedSearchHarness({
     }
   }, [stayPending])
   const [showAllQuery, setShowAllQuery] = useState<string | null>(null)
+  const [showAllFoldersQuery, setShowAllFoldersQuery] = useState<string | null>(null)
   const [options, setOptions] = useState({ caseSensitive: false, wholeWord: false, regex: false })
   const [filters, setFilters] = useState({
     includePattern: initialInclude,
@@ -126,6 +130,21 @@ export function CombinedSearchHarness({
           })
         : null,
     [hasQuery, query, scopeLabel, showAllQuery]
+  )
+  const folders = useMemo(
+    () =>
+      hasQuery && !nameQuerySkipped && !cappedNames
+        ? findNameMatches({
+            candidates: FOLDER_CANDIDATES,
+            query,
+            worktreePath: ROOT,
+            displayRootPath: scopeLabel ? `${ROOT}/${scopeLabel}` : ROOT,
+            showDotfiles: false,
+            limit: showAllFoldersQuery === query ? null : NAME_MATCH_PREVIEW_LIMIT,
+            kind: 'folder'
+          })
+        : null,
+    [cappedNames, hasQuery, nameQuerySkipped, query, scopeLabel, showAllFoldersQuery]
   )
   const canSearchText = query.trim().length >= 2
   const textActive = latched && canSearchText
@@ -152,6 +171,7 @@ export function CombinedSearchHarness({
           : cappedNames
             ? { total: 0, matches: [], truncated: true }
             : names,
+        folders,
         nameQuerySkipped,
         textIntent: textActive,
         canSearchText,
@@ -176,6 +196,7 @@ export function CombinedSearchHarness({
       cappedNames,
       collapsed,
       failed,
+      folders,
       nameQuerySkipped,
       names,
       notice,
@@ -222,10 +243,14 @@ export function CombinedSearchHarness({
   }
   const openRow = useCallback(
     (row: CombinedSearchRow) => {
-      if (row.type === 'name') {
+      if (row.type === 'name' || row.type === 'folder') {
         setOpened(row.match.relativePath)
       } else if (row.type === 'show-all') {
-        setShowAllQuery(query)
+        if (row.section === 'folders') {
+          setShowAllFoldersQuery(query)
+        } else {
+          setShowAllQuery(query)
+        }
       } else if (row.type === 'search-text') {
         onSearchText()
       } else if (row.type === 'match') {

@@ -359,6 +359,7 @@ function FileExplorerFiles(): React.JSX.Element {
           searchRegionId={searchRegionId}
           onCloseSearch={closeSearch}
           rowActions={nameRowActions}
+          dirCache={tree.dirCache}
           tree={
             // Kept mounted under results so clearing the query restores its scroll and caches.
             <FileExplorerFilesTreePane

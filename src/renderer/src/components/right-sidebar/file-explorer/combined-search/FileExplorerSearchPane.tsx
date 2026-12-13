@@ -8,10 +8,11 @@ import React, {
 } from 'react'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { joinPath } from '@/lib/path'
+import { useFileExplorerFolderList } from '../panel/use-file-explorer-folder-list'
 import { useFileExplorerNameFilter } from '../panel/use-file-explorer-name-filter'
 import { useClearNameFilterForReveal } from '../navigation/use-clear-name-filter-for-reveal'
 import { useFileExplorerIgnoredPaths } from '../tree/use-file-explorer-ignored-paths'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { DirCache, TreeNode } from '../tree/file-explorer-types'
 import {
   buildIgnoredSet,
   isPathIgnored
@@ -35,6 +36,29 @@ export type FileExplorerSearchControl = {
 
 /** Show all can list thousands of names; only the first screenful is checked against .gitignore. */
 const IGNORE_CHECK_WINDOW = 50
+const NO_FOLDERS: readonly string[] = []
+
+function collectListedFolders(dirCache: Record<string, DirCache>): string[] {
+  const folders: string[] = []
+  for (const cache of Object.values(dirCache)) {
+    for (const child of cache.children) {
+      if (child.isDirectory && !child.outsideProject) {
+        folders.push(child.relativePath)
+      }
+    }
+  }
+  return folders
+}
+
+function mergeFolderPaths(walked: readonly string[], listed: readonly string[]): readonly string[] {
+  if (walked.length === 0) {
+    return listed
+  }
+  if (listed.length === 0) {
+    return walked
+  }
+  return [...new Set([...walked, ...listed])]
+}
 
 function toTreeNode(
   match: NameMatch,
@@ -65,6 +89,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   searchRegionId,
   onCloseSearch,
   rowActions,
+  dirCache,
   tree
 }: {
   controlRef: React.Ref<FileExplorerSearchControl>
@@ -79,32 +104,57 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   searchRegionId?: string
   onCloseSearch: (restoreFocus?: boolean) => void
   rowActions: NameMatchRowActions
+  /** Folders the tree has already listed, including ones the directory walk has not returned yet. */
+  dirCache: Record<string, DirCache>
   tree: React.ReactNode
 }): React.JSX.Element {
   const [initial] = useState(() => getInitialSearchDraft(activeWorktreeId))
   const [query, setQuery] = useState(initial.text)
   const hasQuery = query.trim().length > 0
 
-  const { nameFilterFiles, nameMatches, nameQuerySkipped, showingAllNames, showAllNameMatches } =
-    useFileExplorerNameFilter({
-      query,
-      activeWorktreeId,
-      worktreePath,
-      displayRootPath,
-      showDotfiles,
-      // Why: legacy hosts still return ignored files; rank deeper so hiding them leaves five rows.
-      remotePreviewLimit:
-        !showGitIgnoredFiles && activeRepoSupportsGit ? IGNORE_CHECK_WINDOW : undefined
-    })
+  const folderListing = useFileExplorerFolderList({
+    enabled: hasQuery,
+    worktreeId: activeWorktreeId,
+    worktreePath,
+    rootPath: displayRootPath ?? worktreePath,
+    showDotfiles,
+    hideGitIgnored: !showGitIgnoredFiles && activeRepoSupportsGit
+  })
+  const listedFolders = useMemo(
+    () =>
+      hasQuery ? mergeFolderPaths(folderListing.paths, collectListedFolders(dirCache)) : NO_FOLDERS,
+    [dirCache, folderListing.paths, hasQuery]
+  )
+  const {
+    nameFilterFiles,
+    nameMatches,
+    nameQuerySkipped,
+    folderMatches,
+    showingAllNames,
+    showAllNameMatches,
+    showingAllFolders,
+    showAllFolderMatches
+  } = useFileExplorerNameFilter({
+    query,
+    activeWorktreeId,
+    worktreePath,
+    displayRootPath,
+    showDotfiles,
+    listedFolders,
+    // Why: legacy hosts still return ignored files; rank deeper so hiding them leaves five rows.
+    remotePreviewLimit:
+      !showGitIgnoredFiles && activeRepoSupportsGit ? IGNORE_CHECK_WINDOW : undefined
+  })
   const operationOwner = nameFilterFiles.operationOwner
 
   // Check-ignore runs over the rendered rows only, never the whole match set.
   // Bounded to the rows a user can reach soon, and stable across pauses that keep the same rows.
-  const renderedNameKey =
-    nameMatches?.matches
-      .slice(0, IGNORE_CHECK_WINDOW)
-      .map((match) => match.relativePath)
-      .join('\0') ?? ''
+  const renderedNameKey = [
+    ...(nameMatches?.matches.slice(0, IGNORE_CHECK_WINDOW) ?? []),
+    ...(folderMatches?.matches.slice(0, IGNORE_CHECK_WINDOW) ?? [])
+  ]
+    .map((match) => match.relativePath)
+    .join('\0')
   const renderedNamePaths = useMemo(
     () => (renderedNameKey ? renderedNameKey.split('\0') : []),
     [renderedNameKey]
@@ -139,8 +189,36 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     showingAllNames,
     worktreePath
   ])
+  const visibleFolderMatches = useMemo(() => {
+    const pending = folderListing.loading ? { total: 0, matches: [], pending: true as const } : null
+    if (!folderMatches) {
+      return pending
+    }
+    const ignoredSet = buildIgnoredSet(ignoredPaths, worktreePath)
+    const matches = folderMatches.matches.map((match) =>
+      isPathIgnored(ignoredSet, match.relativePath) ? { ...match, ignored: true } : match
+    )
+    const shown = showGitIgnoredFiles ? matches : matches.filter((match) => !match.ignored)
+    // An empty half while directories are still being read is not a miss.
+    if (folderListing.loading && shown.length === 0) {
+      return pending
+    }
+    return {
+      total: folderMatches.total - (matches.length - shown.length),
+      matches: showingAllFolders ? shown : shown.slice(0, NAME_MATCH_PREVIEW_LIMIT),
+      ...(folderListing.truncated ? { truncated: true } : {})
+    }
+  }, [
+    folderListing.loading,
+    folderListing.truncated,
+    folderMatches,
+    ignoredPaths,
+    showGitIgnoredFiles,
+    showingAllFolders,
+    worktreePath
+  ])
 
-  const { open } = rowActions
+  const { open, revealFolder } = rowActions
   const handleOpenName = useCallback(
     (match: NameMatch, permanent: boolean) => {
       if (worktreePath) {
@@ -148,6 +226,14 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
       }
     },
     [open, operationOwner, worktreePath]
+  )
+  const handleRevealFolder = useCallback(
+    (match: NameMatch) => {
+      if (worktreePath) {
+        revealFolder(joinPath(worktreePath, match.relativePath))
+      }
+    },
+    [revealFolder, worktreePath]
   )
   const toNode = useCallback(
     (match: NameMatch) => (worktreePath ? toTreeNode(match, worktreePath, operationOwner) : null),
@@ -161,11 +247,14 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     query,
     setQuery,
     nameMatches: visibleNameMatches,
+    folderMatches: visibleFolderMatches,
     nameQuerySkipped,
     namesLoading: nameFilterFiles.loading,
     namesError: nameFilterFiles.loadError,
     onOpenName: handleOpenName,
     onShowAllNames: showAllNameMatches,
+    onRevealFolder: handleRevealFolder,
+    onShowAllFolders: showAllFolderMatches,
     onDismiss: dismissSearch,
     initial
   })
