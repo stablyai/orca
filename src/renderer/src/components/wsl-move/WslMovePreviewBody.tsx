@@ -119,7 +119,7 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
           <div className="space-y-1 text-destructive" role="alert">
             <p>{wslMoveRefusalMessage(preview, distro, 'preview', t)}</p>
             {preview.reasons?.length ? (
-              <ul className="list-disc space-y-0.5 pl-5 text-xs">
+              <ul className="list-disc space-y-0.5 pl-5 text-xs wrap-anywhere">
                 {preview.reasons.map((reason) => (
                   <li key={reason}>{reason}</li>
                 ))}
