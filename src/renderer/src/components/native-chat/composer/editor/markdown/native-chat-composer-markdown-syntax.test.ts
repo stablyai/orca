@@ -40,6 +40,11 @@ describe('composer Markdown syntax', () => {
     ).toEqual(['emphasis:_src/app.ts_'])
   })
 
+  it('preserves single tildes and only styles double tildes as strikethrough', () => {
+    expect(styled('> Average 20~30 min, $3.5~$5 (and ~~not~~)').marks).toEqual(['strike:~~not~~'])
+    expect(styled('소형~중소형 … 20~30분, ~~취소~~').marks).toEqual(['strike:~~취소~~'])
+  })
+
   it('finds headings inside quotes and lists, and survives a bare carriage return', () => {
     expect(styled('> # Title\n- ## Sub').lines).toEqual(['0:quote', '0:h1', '1:h2'])
     expect(styled('#\ntext').lines).toEqual(['0:h1'])

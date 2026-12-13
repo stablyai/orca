@@ -111,16 +111,19 @@ export class DaemonServer {
       options.startedAtMs ?? (hasIdentity ? Date.now() - process.uptime() * 1000 : null)
     this.terminalPolicyNonce = launchNonce ?? randomUUID()
     const token = randomUUID()
+    const acceptsWork = () =>
+      this.lifecycle.isAcceptingWork() &&
+      !this.endpoint.hasLostOwnership() &&
+      !this.handover.isExporting
     this.providerWork = {
       providerSpawn: options.providerSpawn === true,
-      acceptsProviderWork: () =>
-        this.lifecycle.isAcceptingWork() && !this.endpoint.hasLostOwnership()
+      acceptsProviderWork: acceptsWork
     }
     const relays = createDaemonProviderRelays({
       ...options,
       protocolVersion,
       daemonInstance: launchNonce,
-      acceptsWork: this.providerWork.acceptsProviderWork,
+      acceptsWork,
       onLiveCountChanged: () => this.lifecycle.reevaluateIdleShutdown(),
       log: this.log
     })
@@ -129,6 +132,7 @@ export class DaemonServer {
       this.preparations.cancelForClient(clientId)
       if (dropTransfers) {
         this.historySeedTransfers.clearOwner(clientId)
+        this.handover.onClientDisconnected(clientId)
       }
       this.streamDataBatcher.clear(clientId)
       if (detach) {
@@ -197,7 +201,8 @@ export class DaemonServer {
       disposeResources: () => this.disposeResources(),
       onIdleShutdown: options.onIdleShutdown ?? (() => {}),
       onRpcShutdown: options.onRpcShutdown ?? (() => {}),
-      onShutdownRequested: options.onShutdownRequested ?? (() => {})
+      onShutdownRequested: options.onShutdownRequested ?? (() => {}),
+      onParkWithoutExit: options.onParkWithoutExit
     })
     this.admission = new DaemonTerminalAdmission({
       host: this.host,
@@ -282,9 +287,8 @@ export class DaemonServer {
       connections: this.connections
     })
 
-  private async handleRequest(socket: Socket, clientId: string, request: DaemonRequest) {
-    const client = this.connections.get(clientId)
-    return answerDaemonControlRequest(
+  private handleRequest = (socket: Socket, clientId: string, request: DaemonRequest) =>
+    answerDaemonControlRequest(
       socket,
       request,
       async () =>
@@ -295,12 +299,11 @@ export class DaemonServer {
           this.providerWork.acceptsProviderWork,
           this.automaticWork.gate.readHostTerminalOccupancy
         ) ??
-        answerProviderRequest(request, client, socket, this.providerWork) ??
-        answerProviderRelayRequest(request, client, socket, this.relays) ??
+        answerProviderRequest(request, this.connections.get(clientId), socket, this.providerWork) ??
+        answerProviderRelayRequest(request, this.connections.get(clientId), socket, this.relays) ??
         answerAutomaticWorkRequest(request, this.automaticWork, this.endpoint) ??
         this.handover.answer(request, clientId, this.handoverCtx) ??
         this.requestRouter.route(clientId, request),
       () => this.lifecycle.startPendingShutdownReply(clientId, request.id)
     )
-  }
 }

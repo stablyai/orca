@@ -13,8 +13,10 @@ import {
   type ConnectorTelegramPeopleResult,
   type ConnectorTelegramPerson
 } from '../../shared/connector-bot-telegram-contract'
+import type { LocalConnectorConnectHost } from '../connector-cloud/local-connector-host-rpc'
 import { TelegramApiError } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
+import type { TelegramBotCredential } from './telegram-credential-store'
 import type { TelegramHostService } from './telegram-host-service'
 import {
   commitTelegramLink,
@@ -72,9 +74,11 @@ export async function startTelegramPairing(
   return { ok: true, value: res.value }
 }
 
+type TelegramConnectHost = LocalConnectorConnectHost<TelegramHostService, TelegramBotCredential>
+
 type PollPairingParams = {
   pairingClient: TelegramPairingClient
-  host: TelegramHostService
+  host: TelegramConnectHost
   updateBot: UpdateBotFn
   pairingId: string
   apiBaseUrl?: string
@@ -148,7 +152,7 @@ async function runPairingPoll(
 }
 
 export async function finishTelegramConnect(p: {
-  host: TelegramHostService
+  host: TelegramConnectHost
   updateBot: UpdateBotFn
   input: ConnectorTelegramFinishConnectInput
   apiBaseUrl?: string
@@ -199,9 +203,13 @@ export async function finishTelegramConnect(p: {
     hasTopicsEnabled: me.has_topics_enabled,
     updatedAt: new Date().toISOString()
   }
+  const host = typeof p.host === 'function' ? await p.host(cred) : p.host
   const replace =
     p.input.replaceTelegramBotId !== telegramBotId ? p.input.replaceTelegramBotId : undefined
-  const status = await commitTelegramLink(p.host, p.updateBot, cred, replace)
+  const status = await commitTelegramLink(host, p.updateBot, cred, replace)
+  if (status) {
+    host.disableGroupPrivacy(telegramBotId)
+  }
   return status
     ? { status: 'connected', bot: status }
     : { status: 'auth_error', error: BOT_TELEGRAM_LINK_LIMIT }
@@ -211,7 +219,7 @@ const isFatalTokenError = (err: string): boolean =>
   err === 'unauthorized' || err === 'invalid_token'
 
 export async function clearWebhookAndFinishPairing(p: {
-  host: TelegramHostService
+  host: TelegramConnectHost
   updateBot: UpdateBotFn
   pairingId: string
   apiBaseUrl?: string

@@ -146,7 +146,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   }
   // Once Enter left, a later throw (an abort during verification) cannot unsend the text.
   let submitted = false
-  // An OpenCode held-paste retry outlives the send and still writes through the guard.
+  // An OpenCode or OMP held-prompt retry outlives the send and still writes through the guard.
   let heldPromptRetry: Promise<void> | undefined
   try {
     const wait = await waitThroughBlockingPrompts(

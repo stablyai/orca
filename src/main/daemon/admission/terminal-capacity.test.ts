@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { SpawnRequestFacts } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { HostTerminalLedger } from './host-terminal-ledger'
 import { TerminalSpawnGate } from './terminal-spawn-gate'
@@ -75,15 +75,16 @@ it('reconciles live and reserved slots with the cap across terminal services', a
 it('reports unavailable shared occupancy without changing fail-open admission and recovers after repair', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'terminal-capacity-read-'))
   const ledgerDir = join(directory, 'terminals')
+  let now = 1_000
   const ledger = new HostTerminalLedger({
     dir: ledgerDir,
     maxTerminals: 5,
     pid: 101,
-    now: () => 1_000,
+    now: () => now,
     isProcessAlive: () => true,
     log: () => {}
   })
-  const gate = new TerminalSpawnGate({ log: () => {}, now: () => 1_000, hostTerminals: ledger })
+  const gate = new TerminalSpawnGate({ log: () => {}, now: () => now, hostTerminals: ledger })
   const request: SpawnRequestFacts = {
     clientId: 'cli',
     declaredIntent: null,
@@ -126,6 +127,7 @@ it('reports unavailable shared occupancy without changing fail-open admission an
     admitted.abandon()
     rmSync(ledgerDir)
     renameSync(join(directory, 'saved'), ledgerDir)
+    now += 60_000
     expect(gate.readHostTerminalOccupancy()).toEqual({
       terminalsInUse: 4,
       currentServiceLive: 1,
@@ -135,6 +137,54 @@ it('reports unavailable shared occupancy without changing fail-open admission an
     starting.abandon()
   } finally {
     gate.stopHostTerminals()
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+it('recovers directory setup on the regular refresh even when its published share is idle', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(1_000)
+  const directory = mkdtempSync(join(tmpdir(), 'terminal-capacity-setup-'))
+  const ledgerDir = join(directory, 'terminals')
+  const ledger = new HostTerminalLedger({
+    dir: ledgerDir,
+    maxTerminals: 5,
+    pid: 101,
+    isProcessAlive: () => true,
+    log: () => {}
+  })
+  try {
+    writeFileSync(ledgerDir, 'temporarily not a directory')
+    ledger.start()
+    ledger.publish({
+      terminals: 0,
+      automaticInFlight: 0,
+      automaticLive: 0,
+      automaticAdmits: []
+    })
+    expect(ledger.readOthersForStatus()).toBeNull()
+
+    rmSync(ledgerDir)
+    mkdirSync(ledgerDir, { mode: 0o700 })
+    writeFileSync(
+      join(ledgerDir, '102.json'),
+      JSON.stringify({ schemaVersion: 1, pid: 102, updatedAt: 1_000, terminals: 2 })
+    )
+    vi.advanceTimersByTime(60_000)
+
+    expect(ledger.readOthersForStatus()?.terminals).toBe(2)
+    expect(JSON.parse(readFileSync(join(ledgerDir, '101.json'), 'utf8'))).toEqual({
+      schemaVersion: 1,
+      pid: 101,
+      updatedAt: 61_000,
+      terminals: 0,
+      automaticInFlight: 0,
+      automaticLive: 0,
+      automaticAdmits: []
+    })
+  } finally {
+    ledger.close()
+    vi.useRealTimers()
     rmSync(directory, { recursive: true, force: true })
   }
 })

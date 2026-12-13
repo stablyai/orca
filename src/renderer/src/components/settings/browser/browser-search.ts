@@ -9,6 +9,7 @@ import { getBrowserSitePermissionsSearchEntry } from './browser-site-permissions
 import {
   getBrowserLinkRoutingDescription,
   getLinkRoutingBackgroundSearchEntry,
+  getLinkPlacementSearchEntry,
   getLinkRoutingModifierDescription,
   getLinkRoutingModifierTitle
 } from './routing/browser-link-routing-copy'
@@ -88,6 +89,7 @@ export function getBrowserPaneSearchEntries(
           'page zoom'
         ),
         ...translateSearchKeyword('auto.components.settings.browser.search.483a0eb5e0', 'new tab'),
+        ...translateSearchKeyword('settings.browser.passwords.form.site', 'Site'),
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.95944898e0',
           'percentage'
@@ -100,7 +102,9 @@ export function getBrowserPaneSearchEntries(
       keywords: [
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
         ...translateSearchKeyword('auto.components.settings.browser.search.44d14df30d', 'preview'),
-        ...translateSearchKeyword('auto.components.settings.browser.search.bea27bac4b', 'links'),
+        ...translateSearchKeyword('auto.components.settings.browser.search.bea27bac4b', 'links', {
+          aliases: ['http', 'https']
+        }),
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.82ba1c80ea',
           'localhost'
@@ -149,12 +153,12 @@ export function getBrowserPaneSearchEntries(
     },
     {
       title: t(
-        'auto.components.settings.BrowserTerminalLinkActionsSetting.title',
-        'Terminal URL clicks'
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.titleV2',
+        'File and URL link clicks'
       ),
       description: t(
-        'auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV2',
-        'Control clicks on detected URLs printed in terminal panes and chat transcripts.'
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV3',
+        'Control clicks on detected file paths and URLs printed in terminal panes and chat transcripts.'
       ),
       keywords: getTerminalLinkActionSearchKeywords(platform, t)
     },
@@ -186,6 +190,10 @@ export function getBrowserPaneSearchEntries(
       keywords: [
         ...translateSearchKeyword('auto.components.settings.browser.search.8a489aab8d', 'google'),
         ...translateSearchKeyword('browser.googleCookieClear.signInKeyword', 'sign-in'),
+        ...translateSearchKeyword(
+          'browser.signInImport.settingLabel',
+          'Suggest importing logins on sign-in pages'
+        ),
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
         ...translateSearchKeyword('auto.components.settings.browser.search.29193a51d5', 'cookies'),
         ...translateSearchKeyword('auto.components.settings.browser.search.66dd641a47', 'session'),
@@ -216,6 +224,7 @@ export function getBrowserPaneSearchEntries(
           'auto.components.settings.browser.search.clientHostedRemote.host',
           'host'
         ),
+        ...translateSearchKeyword('settings.browser.search.hosted', 'hosted'),
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.clientHostedRemote.desktop',
           'desktop'
@@ -224,7 +233,10 @@ export function getBrowserPaneSearchEntries(
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.clientHostedRemote.placement',
           'placement'
-        )
+        ),
+        ...translateSearchKeyword('settings.browser.search.render', 'render'),
+        ...translateSearchKeyword('settings.browser.search.stream', 'stream'),
+        ...translateSearchKeyword('settings.browser.search.streaming', 'streaming')
       ]
     },
     {
@@ -235,6 +247,10 @@ export function getBrowserPaneSearchEntries(
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.sshWorkspaceRouting.ssh',
           'ssh'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.browser.search.clientHostedRemote.remote',
+          'remote'
         ),
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.sshWorkspaceRouting.proxy',
@@ -249,14 +265,21 @@ export function getBrowserPaneSearchEntries(
           'routing'
         ),
         ...translateSearchKeyword(
+          'auto.components.settings.browser.search.clientHostedRemote.host',
+          'host'
+        ),
+        ...translateSearchKeyword(
           'auto.components.settings.browser.search.sshWorkspaceRouting.network',
           'network'
-        )
+        ),
+        ...translateSearchKeyword('settings.browser.search.egress', 'egress'),
+        ...translateSearchKeyword('settings.browser.search.traffic', 'traffic')
       ]
     },
     getBrowserUserAgentSearchEntry(),
     getBrowserSitePermissionsSearchEntry(),
     getBrowserProfileScopeSearchEntry(),
-    getLinkRoutingBackgroundSearchEntry(t)
+    getLinkRoutingBackgroundSearchEntry(t),
+    getLinkPlacementSearchEntry(t)
   ]
 }

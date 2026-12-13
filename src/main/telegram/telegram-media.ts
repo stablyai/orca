@@ -83,6 +83,15 @@ function collectCandidateFiles(msg: TelegramMessage): CandidateFile[] {
       mimeType: msg.audio.mime_type || 'audio/mpeg'
     })
   }
+  if (msg.video) {
+    out.push({
+      fileId: msg.video.file_id,
+      fileSize: msg.video.file_size,
+      filename: msg.video.file_name || `video-${msg.message_id}.mp4`,
+      // Why: a video must not reach the model as an image because of a sender-set MIME type.
+      mimeType: msg.video.mime_type?.startsWith('video/') ? msg.video.mime_type : 'video/mp4'
+    })
+  }
   if (msg.video_note) {
     out.push({
       fileId: msg.video_note.file_id,

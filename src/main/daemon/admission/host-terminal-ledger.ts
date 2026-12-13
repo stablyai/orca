@@ -91,8 +91,9 @@ export class HostTerminalLedger {
   private readonly now: () => number
   private readonly isAlive: (pid: number) => boolean
   private dirReady = false
-  private dirFailed = false
+  private dirRetryAt = 0
   private published: HostTerminalShare | null = null
+  private publishPending = false
   private refreshTimer: ReturnType<typeof setInterval> | null = null
 
   constructor(private readonly options: HostTerminalLedgerOptions) {
@@ -129,7 +130,7 @@ export class HostTerminalLedger {
       return
     }
     this.refreshTimer = setInterval(() => {
-      if (this.published !== null) {
+      if (this.published !== null && (this.published.terminals > 0 || this.publishPending)) {
         this.write(this.published)
       }
     }, REFRESH_INTERVAL_MS)
@@ -154,15 +155,16 @@ export class HostTerminalLedger {
 
   private usableDir(): string | null {
     const dir = this.options.dir
-    if (dir === null || this.dirFailed) {
+    if (dir === null || this.now() < this.dirRetryAt) {
       return null
     }
     if (!this.dirReady) {
       try {
         ;(this.options.createDir ?? ensureLedgerDir)(dir)
         this.dirReady = true
+        this.dirRetryAt = 0
       } catch (error) {
-        this.dirFailed = true
+        this.dirRetryAt = this.now() + REFRESH_INTERVAL_MS
         this.options.log('host-terminal-ledger-unavailable', {
           error: error instanceof Error ? error.message : String(error)
         })
@@ -176,6 +178,7 @@ export class HostTerminalLedger {
     this.published = share
     const dir = this.usableDir()
     if (dir === null) {
+      this.publishPending = this.options.dir !== null
       return
     }
     const path = join(dir, `${this.pid}.json`)
@@ -189,7 +192,9 @@ export class HostTerminalLedger {
     try {
       writeFileSync(`${path}.tmp`, JSON.stringify(entry), { mode: 0o600 })
       renameFileWithWindowsRetry(`${path}.tmp`, path)
+      this.publishPending = false
     } catch (error) {
+      this.publishPending = true
       // Temporary-directory cleaners can remove this path while the daemon runs.
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT' && !retried) {
         this.dirReady = false

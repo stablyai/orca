@@ -237,7 +237,8 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
       },
       {
         service: app.region === 'feishu' ? 'Feishu' : 'Lark',
-        place: app.tenantName ?? app.botName ?? app.appId
+        place: app.tenantName ?? null,
+        hints: [app.botName, app.appId]
       }
     )
   }

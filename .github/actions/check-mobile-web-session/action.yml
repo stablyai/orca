@@ -14,9 +14,9 @@ runs:
       if: inputs.skip-install != 'true' && env.ORCA_SKIP_WEBKIT_INSTALL != '1'
       uses: nick-fields/retry@v4
       with:
-        timeout_minutes: 5
+        timeout_minutes: 6
         max_attempts: 3
-        command: bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit
+        command: timeout 5m bash -c "bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit" || { sudo killall -9 apt-get apt dpkg || true; sudo dpkg --configure -a || true; exit 1; }
     - name: Check built mobile web routes
       shell: bash
       env:

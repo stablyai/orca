@@ -27,7 +27,7 @@ type Phase = 'rest' | 'start' | 'run'
  */
 export function useMobileNativeChatComposerCollapse(collapsed: boolean) {
   const styles = useThemedStyles(stylesSheet)
-  const reducedMotion = useReduceMotion() === true
+  const reducedMotion = useReduceMotion()
   const edges = 2 * COMPOSER_BOX_EDGE
   // The pill's field stops short of the send slot, which holds the mic, or the mic and Stop.
   const [slotWidth, setSlotWidth] = useState(COMPOSER_CONTROL_SIZE)

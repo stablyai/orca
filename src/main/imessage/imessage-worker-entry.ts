@@ -1,0 +1,39 @@
+import { parentPort, workerData } from 'node:worker_threads'
+import { userInfo } from 'node:os'
+import { join } from 'node:path'
+import { sendSelfChat } from './messages-sender'
+import { retryRead } from './imessage-retry'
+import { openIMessageState } from './imessage-state'
+import { lockLogin, workerCommands } from './imessage-worker'
+import type { Command } from './imessage-transport'
+import { installWorkerSendLedger } from '../worker-threads/worker-send-ledger'
+
+const port = parentPort
+const userData: unknown = workerData?.userData
+if (!port || typeof userData !== 'string') {
+  throw new Error('IMESSAGE_INVALID_WORKER')
+}
+
+installWorkerSendLedger('orca-imessage')
+function start(directory: string) {
+  const home = userInfo().homedir
+  const lock = lockLogin(directory, home)
+  port!.once('close', () => lock.close())
+  const state = retryRead(() => openIMessageState(directory))
+  port!.once('close', () => state.close())
+  return workerCommands(state, join(home, 'Library', 'Messages', 'chat.db'), sendSelfChat)
+}
+let run: ReturnType<typeof start> | undefined
+port.on('message', async ({ id, command }: { id: number; command: Command }) => {
+  try {
+    run ??= start(userData)
+    port.postMessage({ id, ...(await run(command)) })
+  } catch (error) {
+    const code = error instanceof Error ? error.message : ''
+    port.postMessage({
+      id,
+      error:
+        code === 'IMESSAGE_BUSY' ? 'busy' : code === 'IMESSAGE_LOCKED' ? 'locked' : 'unavailable'
+    })
+  }
+})

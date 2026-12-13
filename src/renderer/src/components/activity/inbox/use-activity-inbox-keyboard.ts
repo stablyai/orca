@@ -3,6 +3,7 @@
 // itself: a bot item's quick-reply popover is portaled but still bubbles React events through the row.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
+import { layoutLetterFromKeyEvent } from '../../../../../shared/keybindings/layout-letter'
 
 const ROW_ATTRIBUTE = 'data-activity-inbox-key'
 
@@ -120,7 +121,7 @@ export function useActivityInboxKeyboard({
           moveTo(next)
         }
       }
-      switch (event.key.toLowerCase()) {
+      switch (layoutLetterFromKeyEvent(event) || event.key.toLowerCase()) {
         case 'j':
         case 'arrowdown':
           event.preventDefault()

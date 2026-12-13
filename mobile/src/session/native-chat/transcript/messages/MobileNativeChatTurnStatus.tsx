@@ -16,13 +16,14 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useNow } from '../../../../hooks/use-now'
 import {
+  chatMetaType,
+  chatRowType,
+  scaledTranscriptGlyphSize,
   scaledType,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
   turnLineHit
 } from './mobile-native-chat-message-styles'
-
-const TURN_LABEL_SIZE = 17
 
 // Stop ticking settled turns so old transcripts retain no timers.
 function useElapsedSeconds(startedAt: number | null, counting: boolean): number {
@@ -72,26 +73,29 @@ export function MobileNativeChatTurnStatus({
           type.chatAuthor.lineHeight - type.chatAuthor.fontSize
         )
       : null
-  const labelScale = bot?.showName
-    ? fontScale !== 1
-      ? scaledType(
-          type.chatMeta.fontSize,
-          fontScale,
-          type.chatMeta.lineHeight - type.chatMeta.fontSize
-        )
-      : null
-    : scaledType(TURN_LABEL_SIZE, fontScale, 5)
+  const labelScale = bot?.showName ? chatMetaType(fontScale) : chatRowType(fontScale)
+  const spinner =
+    live && !settled ? (
+      <LoadingSpinner size={scaledTranscriptGlyphSize(fontScale, 14)} color={colors.textMuted} />
+    ) : null
 
   const identity = bot ? (
     <View style={styles.identity} accessibilityRole="image" accessibilityLabel={bot.name}>
-      <MobileBotAvatar avatar={bot.avatar} size={24} />
+      <MobileBotAvatar avatar={bot.avatar} size={TRANSCRIPT_GLYPH_SLOT} />
     </View>
-  ) : null
+  ) : (
+    <View style={styles.identity}>{spinner}</View>
+  )
 
   if (settled && onToggleExpanded) {
     return (
       <Pressable
-        style={({ pressed }) => [styles.row, styles.hit, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.row,
+          styles.hit,
+          workedSeconds != null && styles.worked,
+          pressed && styles.pressed
+        ]}
         onPress={onToggleExpanded}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
@@ -121,9 +125,9 @@ export function MobileNativeChatTurnStatus({
   }
 
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, workedSeconds != null && styles.worked]}>
       {identity}
-      {live ? <LoadingSpinner size={12 * fontScale} color={colors.textMuted} /> : null}
+      {bot ? spinner : null}
       {bot?.showName ? (
         <Text style={[styles.name, nameScale]} numberOfLines={1}>
           {bot.name}
@@ -140,7 +144,7 @@ export function MobileNativeChatTurnStatus({
   )
 }
 
-// One 32 pt turn line on the prose edge. In a room the 24 pt face fills the glyph slot, so the name sits
+// One 32 pt turn line on the prose edge. A bot's 20 pt face fills the glyph slot, so the name sits
 // on the same text column as the event lines under it.
 const stylesSheet = themedStyleSheet((colors) => ({
   row: {
@@ -152,8 +156,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // The 32 pt line inside a 44 pt target; the rows around it pad their own 8 pt part gap.
   hit: turnLineHit,
+  worked: { paddingVertical: spacing.lg, marginVertical: 0 },
   // With the row's 6 pt gap, words start on the transcript's text column.
   identity: {
+    width: TRANSCRIPT_GLYPH_SLOT,
+    alignItems: 'center',
     marginRight: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT - spacing.xsm
   },
   pressed: {
@@ -166,7 +173,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 1
   },
   label: {
-    color: colors.textSecondary,
+    color: colors.textMuted,
     fontVariant: ['tabular-nums'],
     flexShrink: 1
   },

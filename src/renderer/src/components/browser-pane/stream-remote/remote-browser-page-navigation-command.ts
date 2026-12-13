@@ -15,6 +15,7 @@ import {
   writeRemoteBrowserLocalLoading
 } from './remote-browser-initial-open'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import { translate } from '@/i18n/i18n'
 
 type RemoteBrowserNavigationCommandOptions = Pick<
   Parameters<typeof useRemoteBrowserPageNavigation>[0],
@@ -107,7 +108,13 @@ export async function runRemoteBrowserNavigationCommand(
       closeMissingRemotePage(pageId)
       return
     }
-    const message = error instanceof Error ? error.message : 'Remote browser command failed.'
+    const message =
+      error instanceof Error
+        ? error.message
+        : translate(
+            'auto.components.browser.pane.remoteCommandFailed',
+            'Remote browser command failed.'
+          )
     setPaneNotice({ kind: 'consequence', text: message })
     // Why: goto results carry no load error, but the rejection keeps Electron's "ERR_NAME (-code)" text.
     const netError = /\b(ERR_[A-Z0-9_]+) \((-\d+)\)/.exec(message)
@@ -177,7 +184,10 @@ export async function runRemoteBrowserNavigationCommand(
             text:
               commandError instanceof Error
                 ? commandError.message
-                : 'Remote browser command failed.'
+                : translate(
+                    'auto.components.browser.pane.remoteCommandFailed',
+                    'Remote browser command failed.'
+                  )
           })
         }
       },

@@ -98,4 +98,54 @@ describe('bots.request.outcome', () => {
       db.close()
     }
   })
+
+  it('marks delivered only once the request is admitted with its mail stored, not while pending or reserved', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const ctx = contextFor(db, { kind: 'desktop' })
+      // Not yet admitted (e.g. still held in paired_server_asks card/admit or after delivery error).
+      expect(
+        BOT_REQUEST_OUTCOME_METHOD.handler({ messageId: 'msg_pending' }, ctx).delivered
+      ).not.toBe(true)
+
+      // Reserved for --chat new before the mail is stored: still not delivered.
+      db.reserveBotRequest({
+        messageId: 'msg_reserved',
+        rootKey: 'msg_reserved',
+        fromBotId: null,
+        toBotId: 'bot-answers',
+        purpose: 'question',
+        depth: 1,
+        record: '{}'
+      })
+      expect(
+        BOT_REQUEST_OUTCOME_METHOD.handler({ messageId: 'msg_reserved' }, ctx).delivered
+      ).not.toBe(true)
+
+      // Committed into bot_requests + messages: confirmed delivered.
+      db.admitBotRequest({
+        rootKey: 'msg_delivered',
+        fromBotId: null,
+        toBotId: 'bot-answers',
+        purpose: 'question',
+        depth: 1,
+        record: '{}',
+        message: {
+          id: 'msg_delivered',
+          from: 'builder on dev-linux',
+          to: 'orca_session_id:chat-design',
+          subject: 'Empty state',
+          body: 'Thoughts?'
+        }
+      })
+      expect(BOT_REQUEST_OUTCOME_METHOD.handler({ messageId: 'msg_delivered' }, ctx)).toMatchObject(
+        {
+          outcome: null,
+          delivered: true
+        }
+      )
+    } finally {
+      db.close()
+    }
+  })
 })

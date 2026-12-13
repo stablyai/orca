@@ -13,6 +13,7 @@ import {
   startNativeChatStagedUploads
 } from '../../drafts/native-chat-draft-attachment-staging'
 import {
+  BOT_GROUP_DRAFT_SCOPE_PREFIX,
   BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
   structuredAgentSessionDraftScopeKey
 } from '../../drafts/native-chat-draft-scope'
@@ -56,10 +57,11 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
     attachResolvedPaths,
     setNotice
   } = args
-  // Remote bot item comments stage images in the background and keep non-image docs on eager upload.
+  // Remote bot item comments and bot groups stage images in the background and keep non-image docs on eager upload.
   if (
     owner.kind === 'runtime-session' &&
-    draftScopeKey?.startsWith(BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX)
+    (draftScopeKey?.startsWith(BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX) ||
+      draftScopeKey?.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX))
   ) {
     const fileReserved = reserved.filter(({ path }) => !isAgentInlineImagePath(path))
     if (fileReserved.length > 0) {

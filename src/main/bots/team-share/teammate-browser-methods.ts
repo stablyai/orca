@@ -137,11 +137,15 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.profileClearCookies',
     'browser.profileClearDefaultCookies',
     'browser.profileClearGoogleCookies',
+    'browser.profileCookieRefreshSource',
     'browser.profileCreate',
     'browser.profileDelete',
     'browser.profileDetectBrowsers',
     'browser.profileImportFromBrowser',
+    'browser.profileImportSitesFromBrowser',
     'browser.profileList',
+    'browser.profileListSourceSites',
+    'browser.profileRefreshCookies',
     'browser.screencast.reclaimForDesktop'
   ]
 } as const satisfies Record<string, readonly `browser.${string}`[]>

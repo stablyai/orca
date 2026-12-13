@@ -1,6 +1,8 @@
+import type { ProjectSettingsSubpage } from '../repository/project/ProjectSettingsHub'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 
 export type SettingsSearchEntry = {
+  projectSubPage?: ProjectSettingsSubpage
   title: string
   description?: string
   keywords?: string[]
@@ -293,10 +295,14 @@ export function scoreSettingsSearch(
 export function getSettingsSectionSearchEntries(section: {
   title: string
   description: string
+  searchKeywords?: string[]
   searchEntries: readonly SettingsSearchEntry[]
 }): SettingsSearchEntry[] {
   // Ranking and filtering need the same pane entry so title-only hits render content.
-  return [{ title: section.title, description: section.description }, ...section.searchEntries]
+  return [
+    { title: section.title, description: section.description, keywords: section.searchKeywords },
+    ...section.searchEntries
+  ]
 }
 
 export function rankSettingsSearchItems<T>(

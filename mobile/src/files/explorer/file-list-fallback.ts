@@ -1,18 +1,6 @@
 // Synthesize the lazy cache from capped files.list for hosts predating the mobile readDir allowlist.
 import type { DirectoryCache, MobileDirEntry } from './file-tree'
 
-export type LegacyMobileFileEntry = {
-  relativePath: string
-  basename: string
-  kind: 'text' | 'binary'
-}
-
-export type LegacyFilesListResult = {
-  files: LegacyMobileFileEntry[]
-  totalCount: number
-  truncated: boolean
-}
-
 // Require only relativePath; the explorer reader deliberately passes other row members through unchecked.
 export function directoryCacheFromFileList(
   files: readonly { relativePath: string; [member: string]: unknown }[]
