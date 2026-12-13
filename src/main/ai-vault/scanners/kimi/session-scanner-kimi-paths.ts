@@ -136,8 +136,15 @@ async function parseKimiSessionIndex(
         continue
       }
       const sessionId = extractString(record?.sessionId)
+      if (!sessionId) {
+        continue
+      }
+      if (record?.deleted === true) {
+        map.delete(sessionId)
+        continue
+      }
       const workDir = extractString(record?.workDir)
-      if (sessionId && workDir) {
+      if (workDir) {
         // Later lines win so a resumed session reflects its most recent workDir.
         map.set(sessionId, workDir)
       }
