@@ -2646,8 +2646,12 @@
       "selectedHost": "Selected host",
       "hostsTitle": "Hosts",
       "jumpLabel": "Parts of this page",
-      "cloudSignInsMoved": "Orca Cloud sign-ins live in Orca Cloud settings",
-      "hubSearchDescriptionHosts": "Where Claude and Codex are signed in on this computer and your hosts."
+      "hubSearchDescriptionHosts": "Where Claude and Codex are signed in on this computer and your hosts.",
+      "useInCloud": {
+        "action": "Use in Orca Cloud",
+        "started": "Sign in to {{agent}} for Orca Cloud",
+        "notCopied": "Your sign-in on this computer isn’t copied. Finish in your browser; progress shows under Orca Cloud below."
+      }
     },
     "accountBilling": {
       "account": "Account",
@@ -2991,13 +2995,12 @@
       }
     },
     "cloudAgentSignIns": {
-      "searchTitle": "Cloud agent sign-ins",
       "searchDescription": "Set up Claude and Codex once for every cloud workspace: your Claude subscription or ChatGPT sign-in.",
       "search": {
         "renew": "renew",
         "agentAccounts": "agent accounts"
       },
-      "title": "Cloud agent sign-ins"
+      "searchTitleOrcaCloud": "Orca Cloud sign-ins"
     },
     "pairedServerAccess": {
       "thisServer": "this server",
@@ -36578,13 +36581,13 @@
     },
     "option": {
       "signIn": "Subscription",
-      "signInDialog": "Sign in inside each cloud workspace. That sign-in stays on its sandbox’s disk, including through sleep. To set up Claude or Codex once for every workspace, use Cloud agent sign-ins.",
       "apiKey": "Agent key",
       "apiKeyDetail": "An Anthropic or OpenAI API key, billed by usage.",
       "gateway": "AI Gateway",
       "gatewayDetail": "One Vercel AI Gateway key runs both Claude and Codex.",
       "custom": "Custom provider",
-      "customDetail": "Any Anthropic-compatible endpoint, for Claude."
+      "customDetail": "Any Anthropic-compatible endpoint, for Claude.",
+      "signInDialogAgentAccounts": "Sign in inside each cloud workspace. That sign-in stays on its sandbox’s disk, including through sleep. To set up Claude or Codex once for every workspace, use Agent accounts → Orca Cloud."
     },
     "notSaved": "Couldn’t reach Orca Cloud. Your key wasn’t saved. Try again.",
     "signIn": {
@@ -36768,7 +36771,7 @@
       "unknown": "Something went wrong in Orca Cloud. Nothing was changed. Try again.",
       "notSwappable": "A workspace would get this key in full, so Orca doesn’t save it from here. Add it in Cloud secrets if you accept that.",
       "desktopKeyConflict": "Another agent’s key is saved in your Orca account under this name. Save this one to replace it.",
-      "subscriptionTokenCloudSignIns": "This is a Claude or ChatGPT subscription token, so it can’t be saved as a secret. Set up Claude once in Settings → Cloud agent sign-ins instead."
+      "subscriptionTokenAgentAccounts": "This is a Claude or ChatGPT subscription token, so it can’t be saved as a secret. Set up Claude once in Settings → Agent accounts → Orca Cloud instead."
     },
     "vm": {
       "badge": "Real value in sandbox",
@@ -37206,8 +37209,8 @@
       "failed": "Couldn’t load your agent accounts.",
       "sharedUnavailable": "Not available in shared workspaces",
       "sharedUnavailableDetail": "Personal accounts aren’t used in shared workspaces. Ask an owner or admin to add a team key.",
-      "expiredDetailCloudSignIns": "Renew it once in Cloud agent sign-ins.",
-      "signsInHereChosen": "Orca doesn’t store this sign-in"
+      "signsInHereChosen": "Orca doesn’t store this sign-in",
+      "expiredDetailAgentAccounts": "Renew it once in Agent accounts → Orca Cloud."
     },
     "kind": {
       "local": "This computer",
@@ -37439,10 +37442,10 @@
     "tryAgain": "Try again",
     "label": "Agent",
     "checking": "Checking {{agent}}",
-    "notSetUpCloudSignIns": "{{agent}} isn’t set up for Orca Cloud yet. Set it up once in Settings → Cloud agent sign-ins.",
-    "expiredCloudSignIns": "Your {{agent}} sign-in for Orca Cloud expired. Renew it once in Settings → Cloud agent sign-ins.",
-    "signedOutCloudSignIns": "{{agent}}: set up once in Settings → Cloud agent sign-ins after you sign in",
-    "inWorkspace": "{{agent}} · signs in inside the workspace"
+    "inWorkspace": "{{agent}} · signs in inside the workspace",
+    "notSetUpAgentAccounts": "{{agent}} isn’t set up for Orca Cloud yet. Set it up once in Settings → Agent accounts → Orca Cloud.",
+    "expiredAgentAccounts": "Your {{agent}} sign-in for Orca Cloud expired. Renew it once in Settings → Agent accounts → Orca Cloud.",
+    "signedOutAgentAccounts": "{{agent}}: set up once in Settings → Agent accounts → Orca Cloud after you sign in"
   },
   "orcaCloudAccounts": {
     "paste": {
@@ -38925,7 +38928,6 @@
       "conversation": "Each run",
       "modeNew": "Starts a new conversation",
       "modeSingle": "Continues one conversation",
-      "stopped": "Stopped",
       "paused": "Paused",
       "next": "Next {{when}}",
       "noNext": "No more runs",
@@ -38937,7 +38939,7 @@
       "stop": "Stop schedule…",
       "title": "Schedules",
       "add": "New schedule",
-      "foot": "Times follow each schedule’s time zone through daylight saving. Runs are at least {{minutes}} minutes apart, and a time is skipped while the last run is still open.",
+      "foot": "Times follow each schedule’s time zone through daylight saving. Runs are at least {{minutes}} minutes apart, and a time is skipped while the last run is still open. Turning one off pauses it until you turn it back on; stopping ends it for good.",
       "loadFailed": "Couldn’t load schedules.",
       "loading": "Loading…",
       "none": "No schedules",
@@ -38955,7 +38957,21 @@
       "prompt": "Request",
       "promptPlaceholder": "What the bot should do each time",
       "nextRuns": "Next runs on your clock",
-      "create": "Create schedule"
+      "create": "Create schedule",
+      "ruleIn": "{{rule}}, {{zone}} time",
+      "stoppedLine": "{{rule}} · Stopped: it won’t run again",
+      "nextYours": "Next {{when}} your time",
+      "setUpAgain": "Set up again",
+      "rule": {
+        "everyMinutes": "Every {{count}} minutes",
+        "everyHours": "Every {{count}} hours at :{{minute}}",
+        "daily": "Every day at {{times}}",
+        "weekdays": "Every {{days}} at {{times}}",
+        "monthDay": "Day {{days}} of each month at {{times}}",
+        "monthDays": "Days {{days}} of each month at {{times}}"
+      },
+      "zoneSearch": "Search cities or zones…",
+      "zoneNone": "No time zones found."
     }
   },
   "auth": {

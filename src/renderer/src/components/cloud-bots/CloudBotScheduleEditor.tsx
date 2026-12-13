@@ -86,6 +86,7 @@ export function CloudBotScheduleEditor({
   open,
   onOpenChange,
   schedule,
+  seed,
   saving,
   onSave
 }: {
@@ -93,13 +94,15 @@ export function CloudBotScheduleEditor({
   onOpenChange: (open: boolean) => void
   /** The schedule being edited; null for a new one. */
   schedule: ScheduleView | null
+  /** A new schedule's starting values, from a stopped one being set up again. */
+  seed?: ScheduleView | null
   saving: boolean
   /** Resolves true once saved; the dialog then closes. */
   onSave: (draft: CloudBotScheduleDraft) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const [draft, setDraft] = useState<CloudBotScheduleDraft>(() =>
-    schedule ? draftOfSchedule(schedule) : emptyScheduleDraft()
+    schedule ? draftOfSchedule(schedule) : seed ? draftOfSchedule(seed) : emptyScheduleDraft()
   )
   const patch = (next: Partial<CloudBotScheduleDraft>): void =>
     setDraft((current) => ({ ...current, ...next }))

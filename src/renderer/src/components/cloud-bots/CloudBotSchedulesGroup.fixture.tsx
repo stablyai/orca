@@ -6,6 +6,7 @@ import type {
 import { BOT_DETAIL, installCloudBotsFixtureApi, ok } from './cloud-bots-api-fixtures'
 import { CloudBotScheduleEditor } from './CloudBotScheduleEditor'
 import { CloudBotScheduleFiresList } from './CloudBotScheduleFires'
+import { CloudBotTimeZonePicker } from './CloudBotTimeZonePicker'
 import { CloudBotSchedulesGroup, SCHEDULES_FEATURE } from './CloudBotSchedulesGroup'
 
 const BOT = BOT_DETAIL.bot.botId
@@ -95,6 +96,13 @@ const SCHEDULES = [
     nextRunAt: null
   }),
   schedule({
+    scheduleId: 'cbj_0123456789abcdef0123456a',
+    name: 'Standup notes',
+    cron: '0 9 * * 1,3,5',
+    timezone: 'Europe/London',
+    nextRunAt: MAR_8 + 2 * 86_400_000
+  }),
+  schedule({
     scheduleId: 'cbj_0123456789abcdef01234569',
     name: 'Release notes',
     cron: '0 17 1,15 * *',
@@ -181,5 +189,30 @@ export const editorTooFrequent = defineFixture({
       saving={false}
       onSave={async () => true}
     />
+  )
+})
+
+/** A custom rule reads in words under the cron field. */
+export const editorCustomRule = defineFixture({
+  width: 640,
+  setup: install,
+  render: () => (
+    <CloudBotScheduleEditor
+      open
+      onOpenChange={() => {}}
+      schedule={schedule({ cron: '0 17 1,15 * *' })}
+      saving={false}
+      onSave={async () => true}
+    />
+  )
+})
+
+/** The zone picker, open: cities with their abbreviations, this computer's zone first. */
+export const zonePicker = defineFixture({
+  width: 420,
+  render: () => (
+    <div className="h-[380px] p-4">
+      <CloudBotTimeZonePicker value="America/New_York" onChange={() => {}} defaultOpen />
+    </div>
   )
 })

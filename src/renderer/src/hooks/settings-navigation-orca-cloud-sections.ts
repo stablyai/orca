@@ -11,6 +11,7 @@ import {
   getOrcaCloudWorkspacesSearchEntries
 } from '@/components/settings/orca-cloud/orca-cloud-settings-search'
 import { getCloudAgentSignInsSearchEntries } from '@/components/settings/agent-accounts/agent-accounts-search'
+import { AGENT_ACCOUNTS_ORCA_CLOUD_PART } from '@/components/settings/orca-cloud/orca-cloud-settings-anchors'
 import { translate } from '@/i18n/i18n'
 import { canChoosePlan } from '@/lib/orca-cloud/orca-cloud-team-role'
 import type { Translate } from '@/i18n/use-translate'
@@ -26,7 +27,6 @@ import {
   CreditCard,
   KeySquare,
   LockKeyhole,
-  LogIn,
   SquareTerminal
 } from 'lucide-react'
 import type { SettingsNavigationBuildOptions } from '../components/settings/navigation/settings-navigation-build-options'
@@ -50,20 +50,6 @@ export function buildOrcaCloudSettingsSections(
       ),
       icon: CreditCard,
       searchEntries: getOrcaCloudBillingSearchEntries(),
-      group
-    },
-    // Orca Cloud's Claude and ChatGPT sign-ins are an Orca Cloud setting, not one of this
-    // computer's Agent accounts; that page keeps a one-line link here. Right after the account,
-    // since setting up an agent once is the first thing a new cloud user does.
-    {
-      id: 'cloud-agent-sign-ins',
-      title: t('settings.cloudAgentSignIns.title', 'Cloud agent sign-ins'),
-      description: t(
-        'orcaCloudAccounts.helpAccountWide',
-        'Set up once. Every cloud workspace uses it, including new, cloned and restarted ones.'
-      ),
-      icon: LogIn,
-      searchEntries: getCloudAgentSignInsSearchEntries(),
       group
     },
     // Team owners and admins only; members and personal accounts never see the entry. Team,
@@ -154,8 +140,8 @@ export const ACCOUNT_TEAM_ADMIN_ANCHOR = 'orca-account-team-admin'
 
 /**
  * In Orca Cloud builds the Orca account leads the one Orca Cloud group instead of sitting in
- * Set up. Agent accounts stays in AI capabilities for this computer and hosts; Orca Cloud's own
- * sign-ins are the group's Cloud agent sign-ins page (resolveCloudAgentSignInsTarget).
+ * Set up. Agent accounts stays in AI capabilities, with parts for this computer, hosts and Orca
+ * Cloud's own sign-ins (resolveCloudAgentSignInsTarget sends the old page's links there).
  * The account and Plan & billing are one page, "Account + Billing" (account on top). Billing's
  * search entries move onto it and land on its Plan & billing part. Searching for members, single
  * sign-on or the audit log lands on its "Team & admin" row, which opens the web console.
@@ -196,6 +182,11 @@ export function gatherOrcaCloudSettingsGroup(
         ...getOrcaCloudPredictiveWakeSearchEntries()
       ]
     }))
+  // Orca Cloud's Claude and ChatGPT sign-ins are a part of Agent accounts (one page per resource).
+  const cloudSignInEntries = getCloudAgentSignInsSearchEntries().map((entry) => ({
+    ...entry,
+    targetSectionId: AGENT_ACCOUNTS_ORCA_CLOUD_PART
+  }))
   const rest = sections
     .filter((section) => !leadIds.includes(section.id) && section.id !== 'cloud-billing')
     // Orca Cloud's MCP servers are a part of Settings › MCP servers (one page, a scope on each item).
@@ -205,7 +196,9 @@ export function gatherOrcaCloudSettingsGroup(
             ...section,
             searchEntries: [...section.searchEntries, ...getOrcaCloudMcpSearchEntries()]
           }
-        : section
+        : section.id === 'accounts'
+          ? { ...section, searchEntries: [...section.searchEntries, ...cloudSignInEntries] }
+          : section
     )
   const firstCloud = rest.findIndex((section) => section.group === 'orca-cloud')
   const at = firstCloud === -1 ? rest.length : firstCloud
@@ -270,27 +263,16 @@ export function resolveAccountBillingTarget<
   }
 }
 
-/** Where Settings › Agent accounts used to hold Orca Cloud's sign-ins (its part's anchors). */
-const LEGACY_CLOUD_SIGN_IN_ANCHORS: readonly string[] = ['orca-cloud', 'accounts-orca-cloud']
-
 /**
- * Old links to Agent accounts' Orca Cloud part (pane 'accounts' at 'orca-cloud' or
- * 'accounts-orca-cloud') open Cloud agent sign-ins. Only when that page exists (desktop with Orca
- * Cloud); otherwise the target is unchanged.
+ * Old links to Settings › Orca Cloud › Cloud agent sign-ins open its successor, Agent accounts'
+ * Orca Cloud part. In every build: the old page is gone, and Agent accounts is always there.
  */
 export function resolveCloudAgentSignInsTarget<
   T extends { pane: SettingsNavTarget; sectionId?: string }
->(target: T, available: boolean): T {
-  if (
-    !available ||
-    target.pane !== 'accounts' ||
-    !target.sectionId ||
-    !LEGACY_CLOUD_SIGN_IN_ANCHORS.includes(target.sectionId)
-  ) {
-    return target
-  }
-  // The page is the whole target; its legacy anchor doesn't exist there.
-  return { ...target, pane: 'cloud-agent-sign-ins', sectionId: undefined }
+>(target: T): T {
+  return target.pane === 'cloud-agent-sign-ins'
+    ? { ...target, pane: 'accounts', sectionId: AGENT_ACCOUNTS_ORCA_CLOUD_PART }
+    : target
 }
 
 /** True for an Orca Cloud group page (team-level, so host-free): the cloud pages and the Orca account. */

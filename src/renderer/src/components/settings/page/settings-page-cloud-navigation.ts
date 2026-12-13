@@ -34,7 +34,6 @@ export function resolveCloudSettingsNavigationTarget<
   T extends { pane: SettingsNavTarget; sectionId?: string }
 >(target: T, cloudSettingsAvailable: boolean): T {
   return resolveCloudAgentSignInsTarget(
-    resolveAccountBillingTarget(resolveCloudMcpTarget(target), cloudSettingsAvailable),
-    cloudSettingsAvailable
+    resolveAccountBillingTarget(resolveCloudMcpTarget(target), cloudSettingsAvailable)
   )
 }
