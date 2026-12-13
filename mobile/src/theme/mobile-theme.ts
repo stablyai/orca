@@ -76,6 +76,7 @@ const darkColors = {
   statusAmberText: '#eab308',
   // Desktop's --agent-working and its emerald done dot; light steps each down to 3:1 or better on white.
   agentWorking: '#eab308',
+  agentWorkingTrack: 'rgba(234, 179, 8, 0.25)',
   agentDone: '#10b981',
   // Desktop's --agent-question: something waits on the owner (an item that needs you).
   agentQuestion: '#f97316',
@@ -179,6 +180,7 @@ const lightColors: MobilePalette = {
   statusAmber: '#ca8a04',
   statusAmberText: '#a16207',
   agentWorking: '#a16207',
+  agentWorkingTrack: 'rgba(161, 98, 7, 0.25)',
   agentDone: '#147638',
   agentQuestion: '#ea580c',
   agentQuestionText: '#c2410c',
