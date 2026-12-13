@@ -1,3 +1,4 @@
+import { residualWorkerEffects } from '../readiness/worker-setup-gate'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -48,7 +49,7 @@ export function workerSurfaceFactory(
       stage: 'terminal_creating',
       worktreeId,
       effects: args.effects,
-      residualResources: args.effects
+      residualResources: residualWorkerEffects(args.effects)
     })
   }
   return {

@@ -1,3 +1,4 @@
+import { residualWorkerEffects } from '../readiness/worker-setup-gate'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 /** Use the shared executor for new workers; structured worktrees omit startup agent, then resolve host support before chat creation.
  * Keep worker lineage/effects and background presentation in factories; caller passes the pre-decided mode.
@@ -236,7 +237,7 @@ async function launchWorkerAgent(
       dispatchId: args.dispatchId,
       stage: args.db.getWorkerDispatch(args.dispatchId)!.stage,
       effects: args.effects,
-      residualResources: args.effects
+      residualResources: residualWorkerEffects(args.effects)
     })
     // The caller only sees a returned placement, so a session made before this throw is ours.
     await tearDownFailedWorkerStart({
