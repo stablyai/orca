@@ -5,7 +5,11 @@ import {
   useAgentCliUpdate,
   type AgentCliUpdateView
 } from '@/components/agent-cli-update/use-agent-cli-update'
-import { isAgentCliUpdateAgent } from '../../../../../shared/agent-launch/installation/agent-cli-update'
+import {
+  agentCliManualUpdate,
+  isAgentCliUpdateAgent
+} from '../../../../../shared/agent-launch/installation/agent-cli-update'
+import type { SessionOptionsCliUpdate } from '../../../../../shared/native-chat/input/native-chat-session-options'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatHostSetup } from './native-chat-host-setup'
 import { AgentCliUpdateFailedChip } from '@/components/agent-cli-update/AgentCliUpdateFailedChip'
@@ -13,12 +17,13 @@ import type { NativeChatComposerNotice } from '../composer/controls/native-chat-
 
 /** The chat's agent CLI update on its host; once current, `onUpdated` relists models and retries a refused start. */
 export function useNativeChatCliUpdate(
-  target: RuntimeClientTarget,
-  agent: string,
+  target: RuntimeClientTarget | null | undefined,
+  agent: string | undefined,
   onUpdated: () => void
 ): AgentCliUpdateView | null {
   const {
     update,
+    channelLag,
     run,
     updated,
     start: startUpdate,
@@ -35,11 +40,35 @@ export function useNativeChatCliUpdate(
     [startUpdate, onUpdated]
   )
   const openFailure = useCallback(() => openUpdateFailure(start), [openUpdateFailure, start])
-  const supported = isAgentCliUpdateAgent(agent)
+  const supported = agent !== undefined && isAgentCliUpdateAgent(agent)
   return useMemo(
-    () => (supported ? { update, run, updated, start, openFailure } : null),
-    [supported, update, run, updated, start, openFailure]
+    () => (supported ? { update, channelLag, run, updated, start, openFailure } : null),
+    [supported, update, channelLag, run, updated, start, openFailure]
   )
+}
+
+export function sessionOptionsCliUpdateFromView(
+  cliUpdate: AgentCliUpdateView | null
+): SessionOptionsCliUpdate | undefined {
+  if (!cliUpdate) {
+    return undefined
+  }
+  const { update, run } = cliUpdate
+  const channelLag = cliUpdate.channelLag?.models.length ? cliUpdate.channelLag : null
+  const models = update?.models ?? []
+  const agent = (models.length ? update?.agent : undefined) ?? channelLag?.agent
+  return agent
+    ? {
+        agent,
+        models,
+        runnable: update?.runnable === true,
+        manual: update ? agentCliManualUpdate(update) : null,
+        ...(channelLag ? { channelLag } : {}),
+        phase: run?.phase === 'queued' ? 'running' : (run?.phase ?? 'idle'),
+        start: () => void cliUpdate.start(),
+        openFailure: () => cliUpdate.openFailure()
+      }
+    : undefined
 }
 
 /** Update for a CLI too old to chat, an inline action like Retry; once current, the chat retries. */

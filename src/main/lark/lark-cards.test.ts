@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   LARK_CARD_MAX_BYTES,
+  buildNoteCard,
   buildPromptCard,
   buildResolvedPromptCard,
   buildStatusCard,
@@ -157,5 +158,22 @@ describe('Lark Card JSON 2.0 builder', () => {
     expect(serializedCardByteLength(resolved)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
     expect(resolved.header?.title.content).toMatch(/…$/)
     expect(String(resolved.body.elements[0]?.content)).toMatch(/…$/)
+  })
+
+  it('builds a grey note card with config.summary matching the note text for push previews', () => {
+    const text = 'No reply was written. Ask again if you still need one.'
+    const card = buildNoteCard(text)
+
+    expect(card).toEqual({
+      schema: '2.0',
+      config: {
+        wide_screen_mode: true,
+        update_multi: true,
+        summary: { content: text }
+      },
+      body: {
+        elements: [{ tag: 'markdown', content: `<font color="grey">${text}</font>` }]
+      }
+    })
   })
 })

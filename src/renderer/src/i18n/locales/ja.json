@@ -631,8 +631,8 @@
       "hideAgentDetails": "{{agent}} の詳細を非表示",
       "defaultSurfaceServerDescription": "{{host}} が自ら起動する Agent（CLI やオーケストレーションのワーカーからの起動など）のデフォルトです。このコンピュータから開く Agent は「このコンピュータ」の選択に従います。",
       "cliUpdateCheck": {
-        "title": "Agent CLI の更新を確認",
-        "description": "インストール済みのコーディング Agent CLI に新しいリリースがあるか定期的に確認します。",
+        "title": "Agent CLI の更新",
+        "description": "セッション間に対応するローカル CLI を更新",
         "keywordCli": "CLI",
         "keywordUpdate": "更新",
         "keywordUpdates": "アップデート",
@@ -653,7 +653,11 @@
     "followSymlinkedDirectoriesDescription": "クイックオープンでリンクされたフォルダーを検索し、ファイルエクスプローラーでローカルのリンクされたフォルダーを展開します。",
     "accounts": {
       "codexRemoveHome": "Orca は {{host}} 上にあるこのアカウントの Codex フォルダーを、サインイン情報と MCP のログインも含めて削除します。この操作は元に戻せません。このアカウントが選択されている場合、次に起動する Codex はシステムデフォルトを使用します。",
-      "claudeRemoveProfile": "Orca は {{host}} 上にあるこのアカウント専用の Claude フォルダーと、そこに保存されたサインイン情報を削除します。システムデフォルトのログインと、それと共有しているチャット履歴は残ります。このアカウントが選択されている場合、次に起動する Claude はシステムデフォルトを使用します。"
+      "claudeRemoveProfile": "Orca は {{host}} 上にあるこのアカウント専用の Claude フォルダーと、そこに保存されたサインイン情報を削除します。システムデフォルトのログインと、それと共有しているチャット履歴は残ります。このアカウントが選択されている場合、次に起動する Claude はシステムデフォルトを使用します。",
+      "search": {
+        "region": "リージョン",
+        "group": "グループ"
+      }
     },
     "sourceControl": {
       "gitOperationInAnotherWorkspace": "他の場所で Git 操作を実行中",
@@ -1293,20 +1297,12 @@
         "nowFailed": "整理を開始できませんでした。もう一度お試しください。",
         "undoSuperseded": "この整理の後にメモリーが変更されたため、そのままにしました。",
         "undoFailed": "整理を元に戻せませんでした。",
-        "everyNight": "毎晩、午前 3 時以降",
-        "everyWeek": "週 1 回、午前 3 時以降",
-        "everyNightLine": "毎晩午前3時以降、またはこのコンピューターのスリープ解除後",
-        "everyWeekLine": "週に1回午前3時以降、またはこのコンピューターのスリープ解除後",
         "title": "メモリーのメンテナンス",
         "turnedOff": "整理が 10 回連続で失敗したため、オフにしました。最後のエラー: {{error}}",
         "onDescription": "重複をまとめ、変わった事実に印を付け、詳細をトピックごとのファイルに整理し、古い行を memory/archive.md に移します。変更するのはメモリーファイルだけで、投稿やプロジェクトへの操作はできません。",
-        "every": "頻度",
-        "everyDescriptionAwake": "その時間にこのコンピューターがスリープ中なら、スリープ解除後に実行します。新しいチャットがあった夜のあとだけ実行します。整理のたびに、短いチャットと同じように {{agent}} のプランを使います。",
         "lastTidied": "前回の整理",
         "changes_other": "{{count}} 件の変更",
         "review": "確認",
-        "never": "まだ実行されていません。新規チャットがあった夜のあとに初回が実行されます。",
-        "whileRunning": "このコンピュータで Orca が起動している必要があります。",
         "tidying": "整理中…",
         "now": "今すぐ整理",
         "undoStale": "この整理の後に別の整理が実行されました。元に戻す前に、そちらを確認してください。",
@@ -1485,8 +1481,6 @@
         "notLoaded": "どの Agent も読み込みません",
         "count_one": "{{count}} 個のスキル"
       },
-      "askNewHomeChat": "新規ホームチャットの前に確認",
-      "askNewHomeChatDescription": "ボットの現在の会話を新規ホームチャットに切り替える前に確認します。",
       "memoryAlreadySaved": "その内容はすでにメモリーにあります。",
       "memoryNoFact": "まず言葉を入力してください。",
       "permissionDefaultShort": "デフォルト",
@@ -2162,6 +2156,15 @@
       "worktrees": {
         "defaultsTitle": "ワークツリーのデフォルト",
         "defaultsDesc": "新しいワークツリーのデフォルトブランチ、ディレクトリ、表示設定。"
+      },
+      "search": {
+        "connector": "コネクタ",
+        "secretsManager": "シークレットマネージャー",
+        "variables": "変数",
+        "multiRepo": "マルチリポジトリ",
+        "members": "メンバー",
+        "repositories": "リポジトリ",
+        "folders": "フォルダー"
       }
     },
     "projectGroup": {
@@ -22768,7 +22771,7 @@
         "sentAsGoal": "ゴールとして送信されました",
         "collapse": "完全な目標を非表示にする",
         "expand": "完全な目標を表示",
-        "pause": "ゴールを一時停止する",
+        "pause": "目標を一時停止",
         "resume": "目標を再開",
         "pursuing": "目標を追求中",
         "paused": "一時停止されたゴール",
@@ -24360,7 +24363,15 @@
           "lag": "遅延",
           "underline": "下線",
           "dim": "薄く表示",
-          "style": "スタイル"
+          "style": "スタイル",
+          "image": "画像",
+          "images": "イメージ",
+          "inline": "インライン",
+          "picture": "写真",
+          "drop": "ドロップ",
+          "accessibility": "アクセシビリティ",
+          "washedOut": "色あせ",
+          "fastScroll": "高速スクロール"
         },
         "claudeCodeThemeSync": {
           "description": "このコンピュータの Claude Code がターミナルの配色を使用し、Orca の外でもテーマの変更にリアルタイムで追従します。オフにすると、以前の Claude Code のテーマに戻ります。Claude Code でテーマを選ぶと同期は停止します。",
@@ -30354,15 +30365,7 @@
       "mentionOwnChats": "自分のほかのチャット",
       "mentionLabelChat": "メンションされたボット: {{name}}、チャット"
     },
-    "newAgentChat": "新規 {{agent}} チャット",
     "newChatWithAgent": "{{name}} との新規チャット · {{agent}}",
-    "sideChatsWith": "{{name}} とのサイドチャット",
-    "newHomeChat": {
-      "action": "新規ホームチャット",
-      "hint": "新しく始まります",
-      "title": "新規ホームチャットを開始しますか？",
-      "description": "{{name}} はソウルとメモリーを保持しますが、この会話は保持しません。"
-    },
     "agentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
       "description": "{{name}} のホームチャットは {{agent}} で新しく始まります。現在の会話は履歴に残ります。",
@@ -30604,8 +30607,6 @@
     },
     "upcoming": {
       "empty": "チャットで {{name}} に、スケジュールやイベント発生時に何かを実行するよう頼んでください。",
-      "tidyNightAfter": "毎晩{{from}}以降、またはこのコンピューターのスリープ解除後",
-      "tidyWeekAfter": "週に1回{{from}}以降、またはこのコンピューターのスリープ解除後",
       "lookFirst": "最初のチャットの後 · 以降は {{every}}",
       "tidyUp": "メモリーを整理",
       "today": "今日 {{time}}",
@@ -33270,10 +33271,6 @@
         "twiceDaily": "1 日 2 回",
         "mornings": "毎朝"
       },
-      "tidyUpShort": {
-        "night": "毎晩",
-        "week": "毎週"
-      },
       "youAndOthers_one": "あなたと他 {{count}} 人",
       "youAndOthers_other": "あなたと他 {{count}} 人",
       "shareAction": "共有",
@@ -34216,13 +34213,17 @@
     "pluginsDisabledCount_one": "{{count}} 件のコミュニティ翻訳にはプラグインの有効化が必要です。"
   },
   "agentCliUpdate": {
+    "offHelp": "Orca は CLI の更新を確認しません",
+    "remind": "更新通知",
+    "remindHelp": "更新があるときに通知",
+    "auto": "自動更新",
+    "policy": "更新はチームが管理しています",
+    "invite": "Agent CLI を自動更新しますか？",
+    "keep": "通知を継続",
     "updating": "更新中…",
     "tryAgain": "再試行",
     "update": "更新",
     "versions": "{{installed}} → {{latest}}",
-    "modelRequiresClaude": "Claude Code CLI {{version}} が必要です",
-    "modelRequiresCodex": "Codex CLI {{version}} が必要です",
-    "modelRequires": "{{product}} {{version}} が必要です",
     "claudeProduct": "Claude Code",
     "codexProduct": "Codex CLI",
     "grokProduct": "Grok Build",
@@ -34252,7 +34253,6 @@
     "thisComputer": "このコンピューター",
     "statusUpdating": "CLI を更新中",
     "statusCount_other": "CLI アップデート {{count}} 件",
-    "failedButton": "更新に失敗しました",
     "failedChip": "更新に失敗",
     "failedChipLabel": "更新に失敗しました: エラーを表示",
     "failedChipTooltip": "更新に失敗しました。クリックして詳細を表示します。",
@@ -34665,5 +34665,18 @@
     "detail": "インストール済みのファイルが、このウィンドウで実行中のビルドと一致しなくなりました。Orca を再起動するまで、一部のパネルやファイルを開けない場合があります。",
     "restart": "Orca を再起動",
     "later": "後で"
+  },
+  "sidebarPill": {
+    "avail": "Orca の更新",
+    "cliDone": "{{product}} を更新しました",
+    "cliMan": "{{product}} の更新",
+    "details": "詳細",
+    "dl": "ダウンロード中 {{p}}%",
+    "orcaFail": "Orca の更新に失敗",
+    "prep": "準備中…",
+    "prog": "更新中 {{c}}/{{n}}…",
+    "ready": "Orca の準備完了",
+    "readyTitle": "Orca v{{v}} の準備完了",
+    "restart": "再起動"
   }
 }

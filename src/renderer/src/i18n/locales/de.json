@@ -1614,8 +1614,8 @@
       "hideAgentDetails": "Details zu {{agent}} ausblenden",
       "defaultSurfaceServerDescription": "Der Standard für Agenten, die {{host}} selbst startet, etwa über seine CLI oder Orchestrierungs-Worker. Agenten, die du von diesem Computer aus öffnest, folgen der Auswahl für „Dieser Computer“.",
       "cliUpdateCheck": {
-        "title": "Nach Agent-CLI-Updates suchen",
-        "description": "Regelmäßig prüfen, ob für installierte Coding-Agent-CLIs neuere Versionen verfügbar sind.",
+        "title": "Agenten-CLI-Updates",
+        "description": "Unterstützte lokale CLIs zwischen Sitzungen aktualisieren",
         "keywordCli": "CLI",
         "keywordUpdate": "Update",
         "keywordUpdates": "Updates",
@@ -1636,7 +1636,11 @@
     "followSymlinkedDirectoriesDescription": "Verknüpfte Ordner beim Schnellöffnen durchsuchen und lokale verknüpfte Ordner im Datei-Explorer aufklappen.",
     "accounts": {
       "codexRemoveHome": "Orca löscht den Codex-Ordner dieses Kontos auf {{host}}, einschließlich seiner Anmeldung und MCP-Logins. Dies kann nicht rückgängig gemacht werden. Ist es ausgewählt, verwendet der nächste gestartete Codex den Systemstandard.",
-      "claudeRemoveProfile": "Orca löscht den eigenen Claude-Ordner dieses Kontos und die darin gespeicherte Anmeldung auf {{host}}. Deine Systemstandard-Anmeldung und der damit geteilte Chatverlauf bleiben erhalten. Ist es ausgewählt, verwendet der nächste gestartete Claude den Systemstandard."
+      "claudeRemoveProfile": "Orca löscht den eigenen Claude-Ordner dieses Kontos und die darin gespeicherte Anmeldung auf {{host}}. Deine Systemstandard-Anmeldung und der damit geteilte Chatverlauf bleiben erhalten. Ist es ausgewählt, verwendet der nächste gestartete Claude den Systemstandard.",
+      "search": {
+        "region": "Region",
+        "group": "Gruppe"
+      }
     },
     "sourceControl": {
       "gitOperationInAnotherWorkspace": "Git-Vorgang läuft anderswo",
@@ -2264,21 +2268,13 @@
         "nowFailed": "Das Aufräumen konnte nicht gestartet werden. Versuche es erneut.",
         "undoSuperseded": "Das Gedächtnis hat sich seit diesem Aufräumen geändert und blieb deshalb unverändert.",
         "undoFailed": "Das Aufräumen konnte nicht rückgängig gemacht werden.",
-        "everyNight": "Jede Nacht nach 3 Uhr",
-        "everyWeek": "Einmal pro Woche, nach 3 Uhr",
-        "everyNightLine": "Jede Nacht nach 3 Uhr oder sobald dieser Computer wach ist",
-        "everyWeekLine": "Einmal pro Woche nach 3 Uhr oder sobald dieser Computer wach ist",
         "title": "Gedächtnispflege",
         "turnedOff": "Ausgeschaltet, nachdem 10 Aufräumvorgänge in Folge fehlgeschlagen sind. Zuletzt: {{error}}",
         "onDescription": "Führt Wiederholungen zusammen, markiert geänderte Fakten, sortiert Details in Themendateien und verschiebt alte Zeilen nach memory/archive.md. Ändert nur Gedächtnisdateien; es kann nichts posten und keine Projekte anfassen.",
-        "every": "Wie oft",
-        "everyDescriptionAwake": "Schläft dieser Computer zu dieser Zeit, läuft es, sobald er wach ist. Nur nach Nächten mit neuen Chats. Jedes Aufräumen nutzt deinen {{agent}}-Tarif wie ein kurzer Chat.",
         "lastTidied": "Zuletzt aufgeräumt",
         "changes_one": "{{count}} Änderung",
         "changes_other": "{{count}} Änderungen",
         "review": "Prüfen",
-        "never": "Noch nicht. Das erste Aufräumen erfolgt nach einer Nacht mit neuen Chats.",
-        "whileRunning": "Orca muss auf diesem Computer laufen.",
         "tidying": "Wird aufgeräumt…",
         "now": "Jetzt aufräumen",
         "undoStale": "Seitdem wurde erneut aufgeräumt. Prüfe den neueren Vorgang, bevor du das Aufräumen rückgängig machst.",
@@ -2452,8 +2448,6 @@
         "showMore": "{{count}} weitere anzeigen",
         "notLoaded": "Kein Agent lädt ihn"
       },
-      "askNewHomeChat": "Vor neuem Home-Chat nachfragen",
-      "askNewHomeChatDescription": "Nachfragen, bevor „Neuer Home-Chat“ die bisherige Unterhaltung des Bots ersetzt.",
       "memoryAlreadySaved": "Diese Erinnerung ist bereits gespeichert.",
       "memoryNoFact": "Gib zuerst ein paar Wörter ein.",
       "permissionDefaultShort": "Standard",
@@ -3145,6 +3139,15 @@
       "worktrees": {
         "defaultsTitle": "Worktree-Standards",
         "defaultsDesc": "Standard-Branch, Verzeichnis und Sichtbarkeit für neue Worktrees."
+      },
+      "search": {
+        "connector": "Konnektor",
+        "secretsManager": "Secret-Manager",
+        "variables": "Variablen",
+        "multiRepo": "mehrere Repositorys",
+        "members": "Mitglieder",
+        "repositories": "Repositorys",
+        "folders": "Ordner"
       }
     },
     "projectGroup": {
@@ -25345,7 +25348,15 @@
           "lag": "Verzögerung",
           "underline": "Unterstreichung",
           "dim": "abgedunkelt",
-          "style": "Stil"
+          "style": "Stil",
+          "image": "Bild",
+          "images": "Bilder",
+          "inline": "eingebettet",
+          "picture": "Foto",
+          "drop": "ablegen",
+          "accessibility": "Barrierefreiheit",
+          "washedOut": "verblasst",
+          "fastScroll": "schnelles Scrollen"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code auf diesem Computer verwendet deine Terminalfarben und folgt Designänderungen live, auch außerhalb von Orca. Beim Ausschalten wird dein vorheriges Claude-Code-Design wiederhergestellt. Wählst du in Claude Code ein Design, endet die Synchronisierung.",
@@ -30152,15 +30163,7 @@
       "mentionOwnChats": "Deine anderen Chats",
       "mentionLabelChat": "Erwähnter Bot: {{name}}, Chat"
     },
-    "newAgentChat": "Neuer {{agent}}-Chat",
     "newChatWithAgent": "Neuer Chat mit {{name}} · {{agent}}",
-    "sideChatsWith": "Nebenchats mit {{name}}",
-    "newHomeChat": {
-      "action": "Neuer Home-Chat",
-      "hint": "beginnt neu",
-      "title": "Neuen Home-Chat starten?",
-      "description": "{{name}} behält Seele und Gedächtnis, aber nicht diese Unterhaltung."
-    },
     "agentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
       "description": "Der Home-Chat von {{name}} beginnt neu mit {{agent}}. Die aktuelle Unterhaltung bleibt im Verlauf.",
@@ -30402,8 +30405,6 @@
     },
     "upcoming": {
       "empty": "Bitte {{name}} im Chat, etwas nach Zeitplan oder bei einem Ereignis auszuführen.",
-      "tidyNightAfter": "Jede Nacht ab {{from}} oder sobald dieser Computer wach ist",
-      "tidyWeekAfter": "Einmal pro Woche ab {{from}} oder sobald dieser Computer wach ist",
       "lookFirst": "Nach deinem ersten Chat · danach {{every}}",
       "tidyUp": "Gedächtnis aufräumen",
       "today": "Heute um {{time}}",
@@ -33079,10 +33080,6 @@
         "twiceDaily": "Zweimal täglich",
         "mornings": "Morgens"
       },
-      "tidyUpShort": {
-        "night": "Jede Nacht",
-        "week": "Wöchentlich"
-      },
       "youAndOthers_one": "Du und {{count}} weitere Person",
       "youAndOthers_other": "Du und {{count}} weitere Personen",
       "shareAction": "Teilen",
@@ -34213,13 +34210,17 @@
     "browseOnlineLabel": "Community-Übersetzungen auf orca.dev durchsuchen (öffnet sich im Browser)"
   },
   "agentCliUpdate": {
+    "offHelp": "Orca sucht nicht nach CLI-Updates",
+    "remind": "Update-Erinnerung",
+    "remindHelp": "An verfügbare Updates erinnern",
+    "auto": "Auto-Update",
+    "policy": "Dein Team verwaltet Updates",
+    "invite": "Agenten-CLIs automatisch aktualisieren?",
+    "keep": "Erinnerungen behalten",
     "updating": "Wird aktualisiert…",
     "tryAgain": "Erneut versuchen",
     "update": "Aktualisieren",
     "versions": "{{installed}} → {{latest}}",
-    "modelRequiresClaude": "Erfordert Claude Code CLI {{version}}",
-    "modelRequiresCodex": "Erfordert Codex CLI {{version}}",
-    "modelRequires": "Erfordert {{product}} {{version}}",
     "claudeProduct": "Claude Code",
     "codexProduct": "Codex CLI",
     "grokProduct": "Grok Build",
@@ -34250,7 +34251,6 @@
     "statusUpdating": "CLIs werden aktualisiert",
     "statusCount_one": "{{count}} CLI-Update",
     "statusCount_other": "{{count}} CLI-Updates",
-    "failedButton": "Update fehlgeschlagen",
     "failedChip": "Update fehlgeschlagen",
     "failedChipLabel": "Update fehlgeschlagen: Fehler anzeigen",
     "failedChipTooltip": "Update fehlgeschlagen. Klicken, um Details anzuzeigen.",
@@ -34662,5 +34662,18 @@
     "detail": "Die installierten Dateien stimmen nicht mehr mit dem Build überein, den dieses Fenster ausführt. Bis Orca neu gestartet wird, lassen sich manche Bereiche und Dateien möglicherweise nicht öffnen.",
     "restart": "Orca neu starten",
     "later": "Später"
+  },
+  "sidebarPill": {
+    "avail": "Orca-Update",
+    "cliDone": "{{product}} aktualisiert",
+    "cliMan": "Update für {{product}}",
+    "details": "Details",
+    "dl": "Download: {{p}} %",
+    "orcaFail": "Orca-Update fehlgeschlagen",
+    "prep": "Vorbereitung…",
+    "prog": "Aktualisierung {{c}}/{{n}}…",
+    "ready": "Orca bereit",
+    "readyTitle": "Orca v{{v}} bereit",
+    "restart": "Neu starten"
   }
 }

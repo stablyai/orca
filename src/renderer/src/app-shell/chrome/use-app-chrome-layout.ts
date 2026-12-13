@@ -12,7 +12,8 @@ import { selectActiveTerminalChromeState } from './active-terminal-chrome-select
 import {
   selectAppRailVisible,
   selectAppRailWidth,
-  selectRailPageHidesWorkspaceList
+  selectRailPageHidesWorkspaceList,
+  showsWorkspaceSidebarForView
 } from '../../components/app-rail/app-rail-layout'
 import {
   hasRequestedBackgroundTerminalWorktreeMount,
@@ -102,8 +103,7 @@ export function useAppChromeLayout() {
   const workspaceChromeActive =
     activeView === 'terminal' && hasActiveWorktree && !creationLayoutActive
   // Activity/Space own full pages and hide the workspace sidebar.
-  const showSidebar =
-    activeView !== 'settings' && activeView !== 'activity' && activeView !== 'space'
+  const showSidebar = showsWorkspaceSidebarForView(activeView)
   // Tasks/Landing keep sidebar-width chrome when open; creation suppresses stacked chrome.
   const stackedSidebarOpen =
     !workspaceChromeActive && !creationLayoutActive && showSidebar && sidebarOpen

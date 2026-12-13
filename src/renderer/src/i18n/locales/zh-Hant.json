@@ -1614,8 +1614,8 @@
       "newAgentsTitle": "新代理程式",
       "defaultSurfaceServerDescription": "{{host}} 自行啟動代理程式時的預設開啟方式，例如透過它的 CLI 或編排工作行程啟動。你從這台電腦開啟的代理程式，則依照本機的設定。",
       "cliUpdateCheck": {
-        "title": "檢查代理程式 CLI 更新",
-        "description": "定期檢查已安裝的程式開發代理程式 CLI 是否有新版本。",
+        "title": "代理程式 CLI 更新",
+        "description": "在工作階段之間更新支援的本機 CLI",
         "keywordCli": "cli",
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
@@ -1636,7 +1636,11 @@
     "followSymlinkedDirectoriesDescription": "在快速開啟中搜尋連結資料夾，並在檔案總管中展開本機連結資料夾。",
     "accounts": {
       "codexRemoveHome": "Orca 會刪除此帳戶在 {{host}} 上的 Codex 資料夾，包括其中的登入資訊和 MCP 登入。此操作無法復原。如果目前選取的是此帳戶，下次啟動 Codex 時會改用「系統預設」。",
-      "claudeRemoveProfile": "Orca 會刪除 {{host}} 上此帳戶專屬的 Claude 資料夾，以及其中儲存的登入資訊。「系統預設」的登入資訊，以及與它共用的聊天記錄都會保留。如果目前選取的是此帳戶，下次啟動 Claude 時會改用「系統預設」。"
+      "claudeRemoveProfile": "Orca 會刪除 {{host}} 上此帳戶專屬的 Claude 資料夾，以及其中儲存的登入資訊。「系統預設」的登入資訊，以及與它共用的聊天記錄都會保留。如果目前選取的是此帳戶，下次啟動 Claude 時會改用「系統預設」。",
+      "search": {
+        "region": "地區",
+        "group": "群組"
+      }
     },
     "sourceControl": {
       "gitOperationInAnotherWorkspace": "其他工作區正在執行 Git 操作",
@@ -1942,20 +1946,12 @@
         "nowFailed": "無法開始整理。請再試一次。",
         "undoSuperseded": "記憶在這次整理之後已有變更，因此維持現狀。",
         "undoFailed": "無法復原整理。",
-        "everyNight": "每晚凌晨 3 點後",
-        "everyWeek": "每週一次，凌晨 3 點後",
-        "everyNightLine": "每晚凌晨 3 點之後，或這台電腦喚醒後",
-        "everyWeekLine": "每週一次，凌晨 3 點之後，或這台電腦喚醒後",
         "title": "記憶維護",
         "turnedOff": "連續 10 次整理失敗後已關閉。最後一次：{{error}}",
         "onDescription": "合併重複內容、標記已變更的事實、將細節歸入主題檔案，並把舊內容移至 memory/archive.md。只會變更記憶檔案；無法發布內容或動到專案。",
-        "every": "頻率",
-        "everyDescriptionAwake": "如果這台電腦當時處於睡眠狀態，會在喚醒後執行。只在有新聊天的夜晚之後執行。每次整理都會像一次簡短聊天一樣使用你的 {{agent}} 方案。",
         "lastTidied": "上次整理",
         "changes_other": "{{count}} 項變更",
         "review": "檢視",
-        "never": "尚未整理。第一次會在有新聊天的夜晚之後進行。",
-        "whileRunning": "Orca 必須在這台電腦上執行。",
         "tidying": "整理中…",
         "now": "立即整理",
         "undoStale": "之後又執行了較新的整理。復原前請先檢視。",
@@ -2134,8 +2130,6 @@
         "notLoaded": "沒有代理程式載入此技能",
         "count_one": "{{count}} 個技能"
       },
-      "askNewHomeChat": "開始新的 Home Chat 前先詢問",
-      "askNewHomeChatDescription": "選擇「新的 Home Chat」來取代機器人目前的對話時，會先要求確認。",
       "whoCanAsk": "誰可以向 {{bot}} 提問",
       "addConnector": "新增連接器",
       "connectorRequests": "{{count}} 個請求",
@@ -3145,6 +3139,15 @@
       "worktrees": {
         "defaultsTitle": "工作樹預設值",
         "defaultsDesc": "新工作樹的預設分支、目錄與顯示狀態。"
+      },
+      "search": {
+        "connector": "連接器",
+        "secretsManager": "機密管理員",
+        "variables": "變數",
+        "multiRepo": "多存放庫",
+        "members": "成員",
+        "repositories": "存放庫",
+        "folders": "資料夾"
       }
     },
     "projectGroup": {
@@ -25348,7 +25351,15 @@
           "lag": "卡頓",
           "underline": "底線",
           "dim": "淡化",
-          "style": "樣式"
+          "style": "樣式",
+          "image": "影像",
+          "images": "圖片",
+          "inline": "行內",
+          "picture": "照片",
+          "drop": "拖放",
+          "accessibility": "輔助使用",
+          "washedOut": "泛白",
+          "fastScroll": "快速捲動"
         },
         "claudeCodeThemeSync": {
           "description": "這台電腦上的 Claude Code 會使用你的終端機配色，並即時跟隨主題變更，包括在 Orca 之外。關閉此選項會還原你先前的 Claude Code 主題。在 Claude Code 中選擇主題會停止同步。",
@@ -30211,15 +30222,7 @@
       "mentionOwnChats": "你的其他聊天",
       "mentionLabelChat": "已提及機器人：{{name}}，聊天"
     },
-    "newAgentChat": "新的 {{agent}} 聊天",
     "newChatWithAgent": "與 {{name}} 的新聊天 · {{agent}}",
-    "sideChatsWith": "與 {{name}} 的旁支聊天",
-    "newHomeChat": {
-      "action": "新的 Home Chat",
-      "hint": "重新開始",
-      "title": "要開始新的 Home Chat 嗎？",
-      "description": "{{name}} 會保留靈魂和記憶，但不會保留這段對話。"
-    },
     "agentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
       "description": "{{name}} 的 Home Chat 將在 {{agent}} 上重新開始。目前的對話會保留在歷史記錄中。",
@@ -30461,8 +30464,6 @@
     },
     "upcoming": {
       "empty": "在聊天中請 {{name}} 依排程或在事件發生時執行某些工作。",
-      "tidyNightAfter": "每晚 {{from}} 之後，或這台電腦喚醒後",
-      "tidyWeekAfter": "每週一次，{{from}} 之後，或這台電腦喚醒後",
       "lookFirst": "第一次聊天後 · 之後 {{every}}",
       "tidyUp": "整理記憶",
       "today": "今天 {{time}}",
@@ -33082,10 +33083,6 @@
         "twiceDaily": "每天兩次",
         "mornings": "每天早上"
       },
-      "tidyUpShort": {
-        "night": "每晚",
-        "week": "每週"
-      },
       "youAndOthers_one": "你和另外 {{count}} 人",
       "youAndOthers_other": "你和另外 {{count}} 人",
       "shareAction": "分享",
@@ -34225,13 +34222,17 @@
     "pluginsDisabledCount_one": "{{count}} 個社群翻譯需要開啟外掛。"
   },
   "agentCliUpdate": {
+    "offHelp": "Orca 將不再檢查 CLI 更新",
+    "remind": "更新提醒",
+    "remindHelp": "有可用更新時提醒",
+    "auto": "自動更新",
+    "policy": "更新由團隊管理",
+    "invite": "自動更新代理程式 CLI？",
+    "keep": "保留提醒",
     "updating": "正在更新…",
     "tryAgain": "再試一次",
     "update": "更新",
     "versions": "{{installed}} → {{latest}}",
-    "modelRequiresClaude": "需要 Claude Code CLI {{version}}",
-    "modelRequiresCodex": "需要 Codex CLI {{version}}",
-    "modelRequires": "需要 {{product}} {{version}}",
     "claudeProduct": "Claude Code",
     "codexProduct": "Codex CLI",
     "grokProduct": "Grok Build",
@@ -34261,7 +34262,6 @@
     "thisComputer": "這台電腦",
     "statusUpdating": "正在更新 CLI",
     "statusCount_other": "{{count}} 個 CLI 更新",
-    "failedButton": "更新失敗",
     "failedChip": "更新失敗",
     "failedChipLabel": "更新失敗：檢視錯誤",
     "failedChipTooltip": "更新失敗。按一下以查看詳細資訊。",
@@ -34665,5 +34665,18 @@
     "detail": "已安裝的檔案與此視窗正在執行的組建不再相符。在重新啟動 Orca 之前，部分面板和檔案可能無法開啟。",
     "restart": "重新啟動 Orca",
     "later": "稍後"
+  },
+  "sidebarPill": {
+    "avail": "Orca 更新",
+    "cliDone": "{{product}} 已更新",
+    "cliMan": "{{product}} 更新",
+    "details": "詳細資訊",
+    "dl": "正在下載 {{p}}%",
+    "orcaFail": "Orca 更新失敗",
+    "prep": "正在準備…",
+    "prog": "正在更新 {{c}}/{{n}}…",
+    "ready": "Orca 已就緒",
+    "readyTitle": "Orca v{{v}} 已就緒",
+    "restart": "重新啟動"
   }
 }

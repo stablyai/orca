@@ -1614,8 +1614,8 @@
       "newAgentsTitle": "Yeni ajanlar",
       "defaultSurfaceServerDescription": "{{host}} cihazının CLI veya orkestrasyon işçileri üzerinden kendi başlattığı ajanlar için varsayılan ayar. Bu bilgisayardan açtığınız ajanlar, Bu bilgisayar seçeneğindeki ayarı kullanır.",
       "cliUpdateCheck": {
-        "title": "Ajan CLI güncellemelerini kontrol et",
-        "description": "Yüklü kodlama ajanı CLI'ları için daha yeni sürümlerin olup olmadığını düzenli aralıklarla kontrol edin.",
+        "title": "Ajan CLI güncellemeleri",
+        "description": "Desteklenen yerel CLI’ları oturumlar arasında güncelle",
         "keywordCli": "cli",
         "keywordUpdate": "güncelleme",
         "keywordUpdates": "güncellemeler",
@@ -2142,9 +2142,6 @@
     },
     "bots": {
       "tidyUp": {
-        "everyNightLine": "Her gece 03.00'ten sonra veya bu bilgisayar uyandığında",
-        "everyWeekLine": "Haftada bir, 03.00'ten sonra veya bu bilgisayar uyandığında",
-        "everyDescriptionAwake": "Bilgisayar o saatte uykudaysa, uyandığında çalışır. Yalnızca yeni sohbet olan gecelerin ardından. Her düzenleme, kısa bir sohbet gibi {{agent}} planını kullanır.",
         "readChats_one": "{{count}} sohbet okundu",
         "readChats_other": "{{count}} sohbet okundu",
         "took": "{{value}} dk sürdü",
@@ -2162,18 +2159,13 @@
         "nowFailed": "Hafıza temizliği başlatılamadı. Yeniden deneyin.",
         "undoSuperseded": "Bu temizlikten sonra hafıza değiştiği için olduğu gibi bırakıldı.",
         "undoFailed": "Hafıza temizliği geri alınamadı.",
-        "everyNight": "Her gece saat 3'ten sonra",
-        "everyWeek": "Haftada bir, saat 3'ten sonra",
         "title": "Bellek bakımı",
         "turnedOff": "Art arda 10 hafıza temizliği başarısız olduğu için özellik kapatıldı. Son hata: {{error}}",
         "onDescription": "Tekrarları birleştirir, değişen bilgileri işaretler, ayrıntıları konu dosyalarına kaydeder ve eski satırları memory/archive.md dosyasına taşır. Yalnızca hafıza dosyalarını değiştirir; gönderi yayımlayamaz veya projelere dokunamaz.",
-        "every": "Ne sıklıkla",
         "lastTidied": "Son temizlik",
         "changes_one": "{{count}} değişiklik",
         "changes_other": "{{count}} değişiklik",
         "review": "İncele",
-        "never": "Henüz yapılmadı. İlk temizlik, yeni sohbetlerin olduğu bir gecenin ardından yapılır.",
-        "whileRunning": "Orca bu bilgisayarda çalışıyor olmalı.",
         "tidying": "Hafıza düzenleniyor…",
         "now": "Şimdi temizle",
         "undoStale": "Arada daha yeni bir temizlik yapıldı. Geri almadan önce onu inceleyin.",
@@ -2411,8 +2403,6 @@
       "googleNotConnected": "Henüz bağlanmadı",
       "composioKey": "Composio anahtarı",
       "composioKeyDescription": "Composio’dan bağladığınız uygulamalar için bu bilgisayardaki tüm botlar tek anahtar kullanır. Uygulamaların oturum bilgilerini Composio saklar.",
-      "askNewHomeChat": "Yeni ana sohbet açmadan önce sor",
-      "askNewHomeChatDescription": "Yeni ana sohbet, botun sürdürdüğü konuşmanın yerini almadan önce onay iste.",
       "notifyCouldNotFinishOnHostDescription": "Bir otomasyon çalıştırması veya çalışan başarısız olduğunda yalnızca {{host}} ile eşleştirilmiş telefonlara bildirim gönderir.",
       "group": {
         "noAccount": "Orca hesabı",
@@ -2487,7 +2477,11 @@
     },
     "accounts": {
       "codexRemoveHome": "Orca, bu hesaba ait Codex klasörünü {{host}} üzerinden siler. Kayıtlı oturum açma bilgileri ve MCP oturumları da silinir. Bu işlem geri alınamaz. Bu hesap seçiliyse bir sonraki Codex oturumu sistem varsayılanıyla açılır.",
-      "claudeRemoveProfile": "Orca, bu hesaba ait Claude klasörünü ve klasörde saklanan oturum açma bilgilerini {{host}} üzerinden siler. Sistem varsayılanı oturumu ve onunla paylaşılan sohbet geçmişi korunur. Bu hesap seçiliyse bir sonraki Claude oturumu sistem varsayılanıyla açılır."
+      "claudeRemoveProfile": "Orca, bu hesaba ait Claude klasörünü ve klasörde saklanan oturum açma bilgilerini {{host}} üzerinden siler. Sistem varsayılanı oturumu ve onunla paylaşılan sohbet geçmişi korunur. Bu hesap seçiliyse bir sonraki Claude oturumu sistem varsayılanıyla açılır.",
+      "search": {
+        "region": "bölge",
+        "group": "grup"
+      }
     },
     "openInApp": {
       "preset": {
@@ -3145,6 +3139,15 @@
       "worktrees": {
         "defaultsTitle": "Worktree varsayılanları",
         "defaultsDesc": "Yeni worktree'ler için varsayılan branch, dizin ve görünürlük."
+      },
+      "search": {
+        "connector": "bağlayıcı",
+        "secretsManager": "gizli bilgi yöneticisi",
+        "variables": "değişkenler",
+        "multiRepo": "çoklu depo",
+        "members": "üyeler",
+        "repositories": "depolar",
+        "folders": "klasörler"
       }
     },
     "projectGroup": {
@@ -25348,7 +25351,15 @@
           "lag": "gecikme",
           "underline": "altı çizili",
           "dim": "soluk",
-          "style": "stil"
+          "style": "stil",
+          "image": "görüntü",
+          "images": "görüntüler",
+          "inline": "satır içi",
+          "picture": "resim",
+          "drop": "bırak",
+          "accessibility": "erişilebilirlik",
+          "washedOut": "solgun",
+          "fastScroll": "hızlı kaydırma"
         },
         "claudeCodeThemeSync": {
           "description": "Bu bilgisayardaki Claude Code, Orca dışında da terminalinizin renklerini kullanır ve tema değişikliklerini anında uygular. Bu seçeneği kapatırsanız önceki Claude Code temanız geri yüklenir. Claude Code içinden bir tema seçerseniz eşitleme durur.",
@@ -30028,8 +30039,6 @@
       "tab": "Dosyalar"
     },
     "upcoming": {
-      "tidyNightAfter": "Her gece {{from}} sonrasında veya bu bilgisayar uyandığında",
-      "tidyWeekAfter": "Haftada bir, {{from}} sonrasında veya bu bilgisayar uyandığında",
       "dueNow": "Zamanı geldi",
       "lastNeededSignIn": "Son çalıştırması oturum açılması gerektiği için durdu",
       "lookAroundSettings": "Göz atma ayarları",
@@ -31766,10 +31775,6 @@
       "shareAction": "Paylaş",
       "sharing": "Paylaşım",
       "sharingOn": "Açık",
-      "tidyUpShort": {
-        "night": "Her gece",
-        "week": "Haftalık"
-      },
       "youAndOthers_one": "Siz ve {{count}} kişi daha",
       "youAndOthers_other": "Siz ve {{count}} kişi daha",
       "pathCopied": "Yol kopyalandı",
@@ -32772,15 +32777,7 @@
       "mentionOwnChats": "Diğer sohbetleriniz",
       "mentionLabelChat": "Bahsedilen bot: {{name}} · Sohbet"
     },
-    "newAgentChat": "Yeni {{agent}} sohbeti",
     "newChatWithAgent": "{{name}} ile yeni sohbet · {{agent}}",
-    "sideChatsWith": "{{name}} ile yan sohbetler",
-    "newHomeChat": {
-      "action": "Yeni Ana sohbet",
-      "hint": "sıfırdan başlar",
-      "title": "Yeni bir Ana sohbet başlatılsın mı?",
-      "description": "{{name}} ruhunu ve belleğini korur ama bu konuşmayı korumaz."
-    },
     "agentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
       "description": "{{name}} botunun ana sohbeti {{agent}} ile baştan başlar. Mevcut sohbet geçmişte saklanır.",
@@ -34240,14 +34237,18 @@
     "sendReport": "Raporu gönder"
   },
   "agentCliUpdate": {
+    "offHelp": "Orca CLI güncellemelerini denetlemez",
+    "remind": "Güncelleme hatırlatıcısı",
+    "remindHelp": "Güncelleme olduğunda hatırlat",
+    "auto": "Otomatik güncelle",
+    "policy": "Güncellemeleri ekibiniz yönetiyor",
+    "invite": "Ajan CLI’ları otomatik güncellensin mi?",
+    "keep": "Hatırlatmaya devam et",
     "thisComputer": "Bu bilgisayar",
     "updating": "Güncelleniyor…",
     "tryAgain": "Yeniden deneyin",
     "update": "Güncelle",
     "versions": "{{installed}} → {{latest}}",
-    "modelRequiresClaude": "Claude Code CLI {{version}} gerektirir",
-    "modelRequiresCodex": "Codex CLI {{version}} gerektirir",
-    "modelRequires": "{{product}} {{version}} gerektirir",
     "claudeProduct": "Claude Code",
     "codexProduct": "Codex CLI",
     "grokProduct": "Grok Build",
@@ -34277,7 +34278,6 @@
     "statusUpdating": "CLI'ler güncelleniyor",
     "statusCount_one": "{{count}} CLI güncellemesi",
     "statusCount_other": "{{count}} CLI güncellemesi",
-    "failedButton": "Güncellenemedi",
     "failedChip": "güncellenemedi",
     "failedChipLabel": "Güncellenemedi: hatayı görüntüle",
     "failedChipTooltip": "Güncelleme yapılamadı. Ayrıntılar için tıklayın.",
@@ -34665,5 +34665,18 @@
     "detail": "Yüklü dosyalar artık bu pencerenin çalıştırdığı derlemeyle eşleşmiyor. Orca yeniden başlatılana kadar bazı paneller ve dosyalar açılmayabilir.",
     "restart": "Orca’yı yeniden başlat",
     "later": "Daha sonra"
+  },
+  "sidebarPill": {
+    "avail": "Orca güncellemesi",
+    "cliDone": "{{product}} güncellendi",
+    "cliMan": "{{product}} güncellemesi",
+    "details": "Ayrıntılar",
+    "dl": "İndiriliyor %{{p}}",
+    "orcaFail": "Orca güncellenemedi",
+    "prep": "Hazırlanıyor…",
+    "prog": "Güncelleniyor {{c}}/{{n}}…",
+    "ready": "Orca hazır",
+    "readyTitle": "Orca v{{v}} hazır",
+    "restart": "Yeniden başlat"
   }
 }

@@ -631,8 +631,8 @@
       "hideAgentDetails": "隐藏 {{agent}} 详情",
       "showAgentDetails": "显示 {{agent}} 详情",
       "cliUpdateCheck": {
-        "title": "检查智能体 CLI 更新",
-        "description": "定期检查已安装的编程智能体 CLI 是否有新版本",
+        "title": "智能体 CLI 更新",
+        "description": "在会话间隙更新受支持的本地 CLI",
         "keywordCli": "cli",
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
@@ -653,7 +653,11 @@
     "followSymlinkedDirectoriesDescription": "在快速打开中搜索链接文件夹，并在文件资源管理器中展开本地链接文件夹",
     "accounts": {
       "codexRemoveHome": "Orca 会删除此账户在 {{host}} 上的 Codex 文件夹，包括其中的登录信息和 MCP 登录。此操作无法撤销。如果此账户被选中，你下次启动的 Codex 将使用系统默认",
-      "claudeRemoveProfile": "Orca 会删除此账户在 {{host}} 上自己的 Claude 文件夹及其中保存的登录信息，你的系统默认登录以及与其共享的聊天记录会保留。如果此账户被选中，你下次启动的 Claude 将使用系统默认"
+      "claudeRemoveProfile": "Orca 会删除此账户在 {{host}} 上自己的 Claude 文件夹及其中保存的登录信息，你的系统默认登录以及与其共享的聊天记录会保留。如果此账户被选中，你下次启动的 Claude 将使用系统默认",
+      "search": {
+        "region": "地区",
+        "group": "分组"
+      }
     },
     "sourceControl": {
       "gitOperationInAnotherWorkspace": "其他工作区正在运行 Git 操作",
@@ -1193,9 +1197,6 @@
     },
     "bots": {
       "tidyUp": {
-        "everyNightLine": "每晚凌晨 3 点之后，或这台电脑唤醒后",
-        "everyWeekLine": "每周一次，凌晨 3 点之后，或这台电脑唤醒后",
-        "everyDescriptionAwake": "如果这台电脑当时处于睡眠状态，会在唤醒后运行。只在有新聊天的夜晚之后运行。每次整理都会像一次简短聊天一样使用你的 {{agent}} 套餐",
         "readChats_other": "读取了 {{count}} 个聊天",
         "took": "用时 {{value}} 分钟",
         "merged_other": "合并了 {{count}} 行重复内容",
@@ -1209,17 +1210,12 @@
         "nowFailed": "无法开始整理。请重试",
         "undoSuperseded": "此次整理之后记忆已有变化，因此保持原样",
         "undoFailed": "无法撤销此次整理",
-        "everyNight": "每晚凌晨 3 点之后",
-        "everyWeek": "每周一次，凌晨 3 点之后",
         "title": "记忆维护",
         "turnedOff": "连续 10 次整理失败，已自动关闭。最近一次错误：{{error}}",
         "onDescription": "合并重复内容，标记已变化的事实，将细节归入主题文件，并把旧内容移至 memory/archive.md。只会更改记忆文件；无法发布内容或改动项目",
-        "every": "频率",
         "lastTidied": "上次整理",
         "changes_other": "{{count}} 项更改",
         "review": "查看",
-        "never": "尚未整理。首次整理会在有新聊天的夜晚之后进行",
-        "whileRunning": "此电脑上的 Orca 必须保持运行",
         "tidying": "正在整理…",
         "now": "立即整理",
         "undoStale": "此后又运行了一次更新的整理。请先查看再撤销",
@@ -1460,8 +1456,6 @@
         "showMore": "再显示 {{count}} 个",
         "notLoaded": "没有智能体加载它"
       },
-      "askNewHomeChat": "开始新的主聊天前询问",
-      "askNewHomeChatDescription": "在“新的主聊天”替换 bot 当前的对话之前进行确认",
       "notifyCouldNotFinishOnHostDescription": "当自动化运行或工作者失败时。只有与 {{host}} 配对的手机会收到通知",
       "group": {
         "noAccount": "Orca 账户",
@@ -2162,6 +2156,15 @@
       "worktrees": {
         "defaultsTitle": "工作树默认值",
         "defaultsDesc": "新工作树的默认分支、目录和可见性。"
+      },
+      "search": {
+        "connector": "连接器",
+        "secretsManager": "密钥管理器",
+        "variables": "变量",
+        "multiRepo": "多仓库",
+        "members": "成员",
+        "repositories": "仓库",
+        "folders": "文件夹"
       }
     },
     "projectGroup": {
@@ -24360,7 +24363,15 @@
           "lag": "卡顿",
           "underline": "下划线",
           "dim": "变暗",
-          "style": "样式"
+          "style": "样式",
+          "image": "图像",
+          "images": "图片",
+          "inline": "内联",
+          "picture": "照片",
+          "drop": "拖放",
+          "accessibility": "无障碍",
+          "washedOut": "泛白",
+          "fastScroll": "快速滚动"
         },
         "claudeCodeThemeSync": {
           "description": "此计算机上的 Claude Code 会使用你的终端配色，并实时跟随主题变化（包括在 Orca 之外），关闭后将恢复你之前的 Claude Code 主题，在 Claude Code 中选择主题会停止同步",
@@ -30188,8 +30199,6 @@
       "tab": "文件"
     },
     "upcoming": {
-      "tidyNightAfter": "每晚 {{from}} 之后，或这台电脑唤醒后",
-      "tidyWeekAfter": "每周一次，{{from}} 之后，或这台电脑唤醒后",
       "empty": "在聊天中让 {{name}} 按计划运行任务，或在某件事发生时运行",
       "lookFirst": "首次聊天后开始 · 频率：{{every}}",
       "tidyUp": "整理记忆",
@@ -32221,12 +32230,6 @@
       "toolsMore": "另有 {{count}} 个来自 {{agent}}",
       "onlyYou": "仅你"
     },
-    "newHomeChat": {
-      "action": "新的主聊天",
-      "hint": "重新开始",
-      "title": "开始新的主聊天？",
-      "description": "{{name}} 会保留其灵魂与记忆，但不会保留此对话"
-    },
     "waits": {
       "cancel": "取消",
       "cancelNamed": "取消等待 {{name}}",
@@ -32239,7 +32242,6 @@
         "stop": "停止将 {{name}} 添加到 {{service}}"
       }
     },
-    "sideChatsWith": "与 {{name}} 的支线聊天",
     "groups": {
       "needsYou": "· 需要你",
       "stopCouldNotBeConfirmed": "无法确认是否已停止",
@@ -32392,10 +32394,6 @@
         "twiceDaily": "每天两次",
         "mornings": "每天早上"
       },
-      "tidyUpShort": {
-        "night": "每晚",
-        "week": "每周"
-      },
       "youAndOthers_other": "你和另外 {{count}} 人",
       "shareAction": "分享",
       "sharingOn": "已开启",
@@ -32424,7 +32422,6 @@
       "webhooksNotReaching": "Orca Cloud 无法连接到 {{name}}，因此暂时无法创建 Webhook",
       "discord": "Discord 通过 Orca Cloud 连接。请登录 Orca 以继续。"
     },
-    "newAgentChat": "新的 {{agent}} 聊天",
     "newChatWithAgent": "与 {{name}} 的新聊天 · {{agent}}",
     "webhooks": {
       "hookCount": "{{count}} 个 Webhook",
@@ -34216,13 +34213,17 @@
     "pluginsDisabledCount_one": "{{count}} 个社区翻译需要启用插件。"
   },
   "agentCliUpdate": {
+    "offHelp": "Orca 将不再检查 CLI 更新",
+    "remind": "更新提醒",
+    "remindHelp": "有可用更新时提醒",
+    "auto": "自动更新",
+    "policy": "更新由团队管理",
+    "invite": "自动更新智能体 CLI？",
+    "keep": "保留提醒",
     "updating": "正在更新…",
     "tryAgain": "重试",
     "update": "更新",
     "versions": "{{installed}} → {{latest}}",
-    "modelRequiresClaude": "需要 Claude Code CLI {{version}} 或更高版本",
-    "modelRequiresCodex": "需要 Codex CLI {{version}} 或更高版本",
-    "modelRequires": "需要 {{product}} {{version}} 或更高版本",
     "claudeProduct": "Claude Code",
     "codexProduct": "Codex CLI",
     "grokProduct": "Grok Build",
@@ -34252,7 +34253,6 @@
     "thisComputer": "此电脑",
     "statusUpdating": "正在更新 CLI",
     "statusCount_other": "{{count}} 个 CLI 更新",
-    "failedButton": "更新失败",
     "failedChip": "更新失败",
     "failedChipLabel": "更新失败：查看错误",
     "failedChipTooltip": "更新失败，点击查看详情",
@@ -34665,5 +34665,18 @@
     "detail": "已安装的文件与此窗口正在运行的构建不再匹配。在重启 Orca 之前，部分面板和文件可能无法打开。",
     "restart": "重启 Orca",
     "later": "稍后"
+  },
+  "sidebarPill": {
+    "avail": "Orca 更新",
+    "cliDone": "{{product}} 已更新",
+    "cliMan": "{{product}} 更新",
+    "details": "详情",
+    "dl": "正在下载 {{p}}%",
+    "orcaFail": "Orca 更新失败",
+    "prep": "正在准备…",
+    "prog": "正在更新 {{c}}/{{n}}…",
+    "ready": "Orca 已就绪",
+    "readyTitle": "Orca v{{v}} 已就绪",
+    "restart": "重启"
   }
 }

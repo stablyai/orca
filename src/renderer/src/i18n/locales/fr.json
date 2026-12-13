@@ -1258,8 +1258,8 @@
       "newAgentsTitle": "Nouveaux agents",
       "defaultSurfaceServerDescription": "Valeur par défaut pour les agents que {{host}} lance lui-même, par exemple depuis son CLI ou des workers d'orchestration. Les agents que vous ouvrez depuis cet ordinateur suivent le choix de « Cet ordinateur ».",
       "cliUpdateCheck": {
-        "title": "Vérifier les mises à jour des CLI d’agents",
-        "description": "Vérifie périodiquement si de nouvelles versions des CLI d’agents de codage installées sont disponibles.",
+        "title": "Mises à jour des CLI des agents",
+        "description": "Mettre à jour les CLI locales compatibles entre les sessions",
         "keywordCli": "cli",
         "keywordUpdate": "mise à jour",
         "keywordUpdates": "mises à jour",
@@ -1280,7 +1280,11 @@
     "followSymlinkedDirectoriesDescription": "Recherchez les dossiers liés dans Quick Open et développez les dossiers liés locaux dans l'Explorateur de fichiers.",
     "accounts": {
       "codexRemoveHome": "Orca supprime le dossier Codex de ce compte sur {{host}}, y compris sa connexion et ses connexions MCP. Cette action est irréversible. Si ce compte est sélectionné, le prochain Codex que vous démarrez utilise la valeur par défaut du système.",
-      "claudeRemoveProfile": "Orca supprime le dossier Claude propre à ce compte et la connexion qui y est enregistrée sur {{host}}. Votre connexion par défaut du système et l'historique de chat partagé avec elle sont conservés. Si ce compte est sélectionné, le prochain Claude que vous démarrez utilise la valeur par défaut du système."
+      "claudeRemoveProfile": "Orca supprime le dossier Claude propre à ce compte et la connexion qui y est enregistrée sur {{host}}. Votre connexion par défaut du système et l'historique de chat partagé avec elle sont conservés. Si ce compte est sélectionné, le prochain Claude que vous démarrez utilise la valeur par défaut du système.",
+      "search": {
+        "region": "région",
+        "group": "groupe"
+      }
     },
     "sourceControl": {
       "gitOperationInAnotherWorkspace": "Opération Git en cours ailleurs",
@@ -1711,22 +1715,14 @@
         "nowFailed": "Impossible de lancer un rangement. Réessayez.",
         "undoSuperseded": "La mémoire a changé depuis ce rangement, elle a donc été laissée telle quelle.",
         "undoFailed": "Impossible d'annuler le rangement.",
-        "everyNight": "Chaque nuit après 3 h",
-        "everyWeek": "Une fois par semaine, après 3 h",
-        "everyNightLine": "Chaque nuit après 3 h, ou dès que cet ordinateur est réveillé",
-        "everyWeekLine": "Une fois par semaine après 3 h, ou dès que cet ordinateur est réveillé",
         "title": "Entretien de la mémoire",
         "turnedOff": "Désactivé après 10 rangements consécutifs en échec. Dernière erreur : {{error}}",
         "onDescription": "Fusionne les doublons, marque les faits qui ont changé, range les détails dans des fichiers par sujet et déplace les anciennes lignes vers memory/archive.md. Ne modifie que les fichiers de mémoire ; il ne peut ni publier ni toucher aux projets.",
-        "every": "Fréquence",
-        "everyDescriptionAwake": "Si cet ordinateur est en veille à ce moment-là, le rangement a lieu dès qu’il est réveillé. Uniquement après les nuits avec de nouvelles discussions. Chaque rangement utilise ton forfait {{agent}}, comme une courte discussion.",
         "lastTidied": "Dernier rangement",
         "changes_one": "{{count}} modification",
         "changes_other": "{{count}} modifications",
         "changes_many": "{{count}} modifications",
         "review": "Examiner",
-        "never": "Pas encore. Le premier a lieu après une nuit avec de nouveaux chats.",
-        "whileRunning": "Orca doit être en cours d’exécution sur cet ordinateur.",
         "tidying": "Rangement…",
         "now": "Ranger maintenant",
         "undoStale": "Un rangement plus récent a eu lieu depuis. Examinez-le avant d’annuler.",
@@ -1824,8 +1820,6 @@
         "showMore": "Afficher {{count}} de plus",
         "notLoaded": "Aucun agent ne la charge"
       },
-      "askNewHomeChat": "Demander avant un nouveau Home Chat",
-      "askNewHomeChatDescription": "Demander confirmation avant de remplacer le Home Chat d’un bot par une nouvelle conversation.",
       "memoryAlreadySaved": "Ce fait est déjà en mémoire.",
       "memoryNoFact": "Ajoutez d’abord quelques mots.",
       "muteNotifications": "Couper les notifications",
@@ -2834,6 +2828,15 @@
       "worktrees": {
         "defaultsTitle": "Valeurs par défaut des worktrees",
         "defaultsDesc": "Branche, répertoire et visibilité par défaut pour les nouveaux worktrees."
+      },
+      "search": {
+        "connector": "connecteur",
+        "secretsManager": "gestionnaire de secrets",
+        "variables": "variables",
+        "multiRepo": "multi-dépôts",
+        "members": "membres",
+        "repositories": "dépôts",
+        "folders": "dossiers"
       }
     },
     "projectGroup": {
@@ -25399,7 +25402,15 @@
           "lag": "décalage",
           "underline": "soulignement",
           "dim": "atténué",
-          "style": "style"
+          "style": "style",
+          "image": "image",
+          "images": "images",
+          "inline": "en ligne",
+          "picture": "photo",
+          "drop": "déposer",
+          "accessibility": "accessibilité",
+          "washedOut": "délavé",
+          "fastScroll": "défilement rapide"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code sur cet ordinateur utilise les couleurs de votre terminal et suit les changements de thème en direct, y compris en dehors d'Orca. Désactiver cette option restaure votre ancien thème Claude Code. Choisir un thème dans Claude Code arrête la synchronisation.",
@@ -30851,15 +30862,7 @@
       "mentionOwnChats": "Vos autres chats",
       "mentionLabelChat": "Bot mentionné : {{name}}, chat"
     },
-    "newAgentChat": "Nouveau chat {{agent}}",
     "newChatWithAgent": "Nouveau chat avec {{name}} · {{agent}}",
-    "sideChatsWith": "Chats annexes avec {{name}}",
-    "newHomeChat": {
-      "action": "Nouveau Home Chat",
-      "hint": "repart de zéro",
-      "title": "Démarrer un nouveau Home Chat ?",
-      "description": "{{name}} garde son âme et sa mémoire, mais pas cette conversation."
-    },
     "agentSwitch": {
       "title": "Passer {{name}} à {{agent}} ?",
       "description": "Le Home Chat de {{name}} repart de zéro avec {{agent}}. La conversation actuelle reste dans l’historique.",
@@ -30870,8 +30873,6 @@
     },
     "upcoming": {
       "empty": "Demandez à {{name}} dans le chat d’exécuter quelque chose selon un horaire ou lorsqu’un événement se produit.",
-      "tidyNightAfter": "Chaque nuit après {{from}}, ou dès que cet ordinateur est réveillé",
-      "tidyWeekAfter": "Une fois par semaine après {{from}}, ou dès que cet ordinateur est réveillé",
       "lookFirst": "Après votre premier chat · puis {{every}}",
       "tidyUp": "Ranger la mémoire",
       "today": "Aujourd’hui à {{time}}",
@@ -33217,10 +33218,6 @@
         "twiceDaily": "Deux fois par jour",
         "mornings": "Le matin"
       },
-      "tidyUpShort": {
-        "night": "Chaque nuit",
-        "week": "Hebdomadaire"
-      },
       "youAndOthers_one": "Vous et {{count}} autre personne",
       "youAndOthers_other": "Vous et {{count}} autres personnes",
       "youAndOthers_many": "Vous et {{count}} autres personnes",
@@ -34794,13 +34791,17 @@
     "browseOnlineLabel": "Parcourir les traductions de la communauté sur orca.dev (s'ouvre dans votre navigateur)"
   },
   "agentCliUpdate": {
+    "offHelp": "Orca ne recherchera pas de mises à jour des CLI",
+    "remind": "Rappel de mise à jour",
+    "remindHelp": "Signaler les mises à jour disponibles",
+    "auto": "Mise à jour auto",
+    "policy": "Votre équipe gère les mises à jour",
+    "invite": "Mettre à jour automatiquement les CLI des agents ?",
+    "keep": "Garder les rappels",
     "updating": "Mise à jour…",
     "tryAgain": "Réessayer",
     "update": "Mettre à jour",
     "versions": "{{installed}} → {{latest}}",
-    "modelRequiresClaude": "Nécessite Claude Code CLI {{version}}",
-    "modelRequiresCodex": "Nécessite Codex CLI {{version}}",
-    "modelRequires": "Nécessite {{product}} {{version}}",
     "claudeProduct": "Claude Code",
     "codexProduct": "Codex CLI",
     "grokProduct": "Grok Build",
@@ -34832,7 +34833,6 @@
     "statusCount_one": "{{count}} mise à jour de CLI",
     "statusCount_other": "{{count}} mises à jour de CLI",
     "statusCount_many": "{{count}} mises à jour de CLI",
-    "failedButton": "Échec de la mise à jour",
     "failedChip": "échec de la mise à jour",
     "failedChipLabel": "Échec de la mise à jour : voir l'erreur",
     "failedChipTooltip": "Échec de la mise à jour. Cliquez pour voir les détails.",
@@ -35267,5 +35267,18 @@
     "detail": "Les fichiers installés ne correspondent plus à la version exécutée par cette fenêtre. Tant qu’Orca ne redémarre pas, certains panneaux et fichiers peuvent ne pas s’ouvrir.",
     "restart": "Redémarrer Orca",
     "later": "Plus tard"
+  },
+  "sidebarPill": {
+    "avail": "Mise à jour d’Orca",
+    "cliDone": "{{product}} mis à jour",
+    "cliMan": "Mise à jour de {{product}}",
+    "details": "Détails",
+    "dl": "Téléchargement à {{p}} %",
+    "orcaFail": "Échec de la mise à jour d’Orca",
+    "prep": "Préparation…",
+    "prog": "Mise à jour {{c}}/{{n}}…",
+    "ready": "Orca prêt",
+    "readyTitle": "Orca v{{v}} prêt",
+    "restart": "Redémarrer"
   }
 }
