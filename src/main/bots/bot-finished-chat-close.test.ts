@@ -55,6 +55,14 @@ import {
   testChatId
 } from './bot-finished-chat-close.test-fixture'
 
+// The chat opens on the host clock and the journal stamps sends with Date.now, hours later.
+function stampJournalSendsHoursAfterHostClock(): void {
+  const realNow = Date.now
+  const shift = HOST_TEST_NOW + 3 * 60 * 60 * 1000 - realNow()
+  const later = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + shift)
+  onTestFinished(() => later.mockRestore())
+}
+
 describe('closeFinishedBotChat', () => {
   let rig: QueuedMessageTestRig | undefined
   let db: OrchestrationDb | undefined
@@ -496,11 +504,7 @@ describe('closeFinishedBotChat', () => {
   })
 
   it('keeps a finished task chat open once a person follows up, until a later turn finishes an item', async () => {
-    // The chat opens on the host clock and the journal stamps sends with Date.now, hours later.
-    const realNow = Date.now
-    const shift = HOST_TEST_NOW + 3 * 60 * 60 * 1000 - realNow()
-    const later = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + shift)
-    onTestFinished(() => later.mockRestore())
+    stampJournalSendsHoursAfterHostClock()
     const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
     await background(r)
     const place = () => sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)
@@ -535,6 +539,63 @@ describe('closeFinishedBotChat', () => {
       expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
     })
     expect(place()).toBe('closed')
+  })
+
+  it.each([{ unload: false }, { unload: true }])(
+    'keeps a task chat when a person send lands while its close waits for the lane (unload: $unload)',
+    async ({ unload }) => {
+      stampJournalSendsHoursAfterHostClock()
+      const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
+      await background(r)
+      addDoneItem(store, bot.id, TASK_CHAT, 'Ship PR', HOST_TEST_NOW + 60_000)
+      const followUp = await r.workingSend()
+      const { lifetime } = r.host.collaboratorsForTests()
+      // The follow-up is accepted after the close's early read, while the close waits behind this lane hold.
+      let releaseLane!: () => void
+      const lane = r.host.serialize(TASK_CHAT, async () => {
+        await new Promise<void>((resolve) => (releaseLane = resolve))
+        if (unload) {
+          await lifetime.stopAgent(TASK_CHAT, { cause: 'evict', resting: true })
+        }
+      })
+      // Queued ahead of the close, the idle release drops the stopped agent's conversation.
+      const released = unload ? r.host.releaseIdleSession(TASK_CHAT) : undefined
+      const queued = vi.spyOn(r.host, 'close')
+      onTestFinished(() => queued.mockRestore())
+      const closing = closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')
+      await eventually(() => expect(queued).toHaveBeenCalledTimes(1))
+      await r.settleAccepted(followUp, 'new-follow-up')
+      await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+      releaseLane()
+      await Promise.all([lane, released])
+
+      expect(await closing).toBe(false)
+      expect(r.host.hasSession(TASK_CHAT)).toBe(!unload)
+      expectTabPlace(TASK_CHAT, 'background')
+    }
+  )
+
+  it('keeps an unloaded task chat when the admission journal read fails', async () => {
+    const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
+    await background(r)
+    addDoneItem(store, bot.id, TASK_CHAT, 'Ship PR')
+    await r.host.releaseIdleSession(TASK_CHAT)
+    expect(r.host.hasSession(TASK_CHAT)).toBe(false)
+
+    const readers = r.host.deps.journalDatabase.readers
+    const point = readers.point.bind(readers)
+    let personReads = 0
+    const read = vi.spyOn(readers, 'point').mockImplementation((request, ...options) => {
+      if (request.operation.kind === 'latest-person-accepted-at' && ++personReads === 2) {
+        return Promise.reject(new Error('journal became unavailable'))
+      }
+      return point(request, ...options)
+    })
+    onTestFinished(() => read.mockRestore())
+
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expect(personReads).toBe(2)
+    expectTabPlace(TASK_CHAT, 'background')
   })
 
   it('closes a finished task chat after the mail turn its owner close starts', async () => {

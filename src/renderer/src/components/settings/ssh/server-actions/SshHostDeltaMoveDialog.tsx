@@ -5,6 +5,7 @@ import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -164,5 +165,5 @@ export function SshHostDeltaMoveDialog({
 }
 
 function messageOf(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
+  return readIpcErrorDetail(cause) ?? String(cause)
 }

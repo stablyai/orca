@@ -106,7 +106,7 @@ export function LinearAgentSkillPane(): React.JSX.Element {
         'How Linear works in Orca: browse issues, start linked workspaces, and let agents update tickets with /orca-linear.'
       )}
       keywords={getLinearAgentSkillPaneSearchEntries()[0].keywords}
-      className="space-y-8"
+      className="space-y-10"
     >
       <LinearAgentSkillGuide
         readiness={{

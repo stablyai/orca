@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   connectGoogle,
   finishGoogleSignInWithAddress,
+  GoogleSignInFailedError,
   openGoogleSignInAgain
 } from './google-connect-client'
 
@@ -59,4 +60,30 @@ it('opens and reopens paired Google sign-in in the regular browser and finishes 
     flowId: 'flow',
     address
   })
+})
+
+it('rejects a failed sign-in with the host English and its HOST_COPY code', async () => {
+  const target = { kind: 'environment', environmentId: 'server' } as const
+  const english = 'The Google sign-in expired. Start again in Orca.'
+  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method) => {
+    switch (method) {
+      case 'google.signIn.start':
+        return {
+          flowId: 'flow',
+          revision: 1,
+          phase: 'failed',
+          error: english,
+          errorCode: 'googleSignInExpired'
+        }
+      case 'google.status':
+        return {}
+      default:
+        throw new Error(`Unexpected method ${method}`)
+    }
+  })
+  const failure = await connectGoogle(target, { services: ['gmail'] }, () => {}).catch(
+    (error: unknown) => error
+  )
+  expect(failure).toBeInstanceOf(GoogleSignInFailedError)
+  expect(failure).toMatchObject({ message: english, errorCode: 'googleSignInExpired' })
 })

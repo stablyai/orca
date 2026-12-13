@@ -1,0 +1,108 @@
+/**
+ * The notice of what Orca's own moves (Stage 2) did while the user was away: what moved, or that
+ * it stopped for good and needs them. Kept on the record apart from its state, until dismissed.
+ */
+import type {
+  WslMoveOrchestratorNotice,
+  WslMoveOrchestratorRecord,
+  WslMoveOrchestratorTrigger,
+  WslMoveOrchestratorUserAction
+} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
+import type { WslMoveOutcome } from './wsl-move-orchestrator-outcome'
+import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
+import { parkedNeedsAttention } from './wsl-move-orchestrator-park'
+import { WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS } from './wsl-move-orchestrator-failures'
+
+/** `next` with the notice Orca's own move earned; the user's own move tells them in its dialog. */
+export function withWslMoveOwnMoveNotice(
+  record: WslMoveOrchestratorRecord,
+  next: WslMoveOrchestratorRecord,
+  outcome: WslMoveOutcome,
+  context: { trigger: WslMoveOrchestratorTrigger }
+): WslMoveOrchestratorRecord {
+  if (context.trigger === 'user' || record.userAsked) {
+    // The user's own move got through: what Orca's own moves could not do is moot.
+    return outcome.next === 'done' || outcome.next === 'waiting'
+      ? withoutWslMoveNeedsAttention(next)
+      : next
+  }
+  const notice = earnedNotice(record, next, outcome)
+  return notice ? { ...next, notice } : next
+}
+
+export function withoutWslMoveNeedsAttention(
+  record: WslMoveOrchestratorRecord
+): WslMoveOrchestratorRecord {
+  if (record.notice?.kind !== 'needs-attention') {
+    return record
+  }
+  const { notice: _notice, ...rest } = record
+  return rest
+}
+
+function earnedNotice(
+  record: WslMoveOrchestratorRecord,
+  next: WslMoveOrchestratorRecord,
+  outcome: WslMoveOutcome
+): WslMoveOrchestratorNotice | null {
+  if (outcome.next === 'done') {
+    return { kind: 'moved', migrationId: outcome.migrationId }
+  }
+  if (outcome.next === 'waiting') {
+    return { kind: 'moved', migrationId: outcome.migrationId, pending: true }
+  }
+  return wslMoveNeedsAttention(record, next)
+}
+
+/** A park no retry or build leaves, reached just now. */
+export function wslMoveNeedsAttention(
+  before: WslMoveOrchestratorRecord,
+  next: WslMoveOrchestratorRecord
+): WslMoveOrchestratorNotice | null {
+  const { state } = next
+  if (
+    state.kind !== 'parked' ||
+    !parkedNeedsAttention(state, next.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS)
+  ) {
+    return null
+  }
+  const already =
+    before.state.kind === 'parked' &&
+    before.state.reason === state.reason &&
+    parkedNeedsAttention(before.state, before.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS)
+  return already ? null : { kind: 'needs-attention', reason: state.reason }
+}
+
+/**
+ * A committed record's telemetry: a row per new state or attempt (so a backoff series shows each
+ * failure), and one when a notice becomes visible (the user's dismissal reports itself).
+ */
+export function trackWslMoveCommit(
+  ports: Pick<WslMoveOrchestratorPorts, 'track'>,
+  trigger: WslMoveOrchestratorTrigger,
+  previous: WslMoveOrchestratorRecord | undefined,
+  next: WslMoveOrchestratorRecord,
+  cause?: Parameters<WslMoveOrchestratorPorts['track']>[2]
+): void {
+  if (previous?.state.kind !== next.state.kind || previous.attempts !== next.attempts) {
+    ports.track(trigger, next, cause)
+  }
+  const before = wslMoveVisibleNotice(previous)
+  const after = wslMoveVisibleNotice(next)
+  if (after && JSON.stringify(before) !== JSON.stringify(after)) {
+    ports.track(trigger, next, undefined, { kind: 'notice-shown' })
+  }
+}
+
+/** One row when the user dismisses a notice; a move that clears one is not their seeing it. */
+export function trackWslMoveSeen(
+  ports: Pick<WslMoveOrchestratorPorts, 'track'>,
+  action: WslMoveOrchestratorUserAction,
+  before: WslMoveOrchestratorRecord,
+  next: WslMoveOrchestratorRecord
+): void {
+  if (action === 'notice-seen' && before.notice) {
+    ports.track('user', next, undefined, { kind: 'notice-seen' })
+  }
+}

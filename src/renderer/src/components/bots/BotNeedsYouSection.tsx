@@ -13,6 +13,7 @@ import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { BotSessionActivityRow } from '../../../../shared/bots/bot-activity-model'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
 import { approvalDetailPreview } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
+import { approvalJournalTitleTranslated } from '../native-chat/prompts/native-chat-interactive-prompt'
 import { manageConnectors } from './bot-connector-descriptions'
 import { openBotAutomation } from './bot-automation-open'
 import { botWorkerRowOpener } from './bot-worker-open'
@@ -85,7 +86,7 @@ function SessionNeedRow({
       <NeedRow
         kind="approval"
         title={title}
-        detail={permission(t, body.title || null)}
+        detail={permission(t, approvalJournalTitleTranslated(body) || null)}
         code={body.detail ? approvalDetailPreview(body.detail).split('\n')[0] : null}
         action={action}
       />

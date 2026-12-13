@@ -27,6 +27,14 @@ import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type * as acpProtocol from '../generated/acp-protocol.generated'
 import type { AcpConversationBackend } from './acp-conversation-backend-contract'
 
+export type AcpSessionCompactionRun = {
+  launch: Pick<AcpStructuredLaunch, 'command' | 'prefixArgs' | 'env' | 'envToDelete'>
+  /** The session's folder on the agent's host. */
+  cwd: string
+  sessionId: string
+  signal: AbortSignal
+}
+
 /** Per-chat session store fields carried on an ACP launch across preparation and spawn refresh. */
 export type AcpSessionStoreLaunchFields = {
   sessionId?: string
@@ -220,6 +228,8 @@ export type AcpLaunchSpec = {
   }
   /** Enables /compact as a prompt command. */
   compaction?: true
+  /** Compacts the idle chat outside ACP, for an agent whose ACP has no compaction. */
+  compactSession?: (run: AcpSessionCompactionRun) => Promise<void>
   /** The agent's `/compact` honours text after the command; others would silently drop it. */
   compactionInstructions?: true
   /** Rejects copy arguments that route the CLI away from the copy's store. */

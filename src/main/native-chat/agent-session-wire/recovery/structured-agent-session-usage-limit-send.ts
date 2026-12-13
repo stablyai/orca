@@ -153,19 +153,25 @@ export async function sendDueUsageLimitContinues(args: {
   const { due, deps, send } = args
   due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
   let sent = 0
-  let atCapacity = false
+  let coldSlots = USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS
   for (const next of due) {
     if (sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
       break
     }
     if (deps.liveAgentCount && !deps.hasLiveAgent?.(next.id)) {
-      atCapacity ||= deps.liveAgentCount() >= USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS
-      if (atCapacity) {
+      // Acceptance can precede delivery. Never spend the same free slot twice in one pass.
+      if (coldSlots > 0) {
+        coldSlots = Math.min(
+          coldSlots,
+          USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS - deps.liveAgentCount()
+        )
+      }
+      if (coldSlots <= 0) {
         continue
       }
+      coldSlots -= 1
     }
     await send(next.id, next.cut)
-    atCapacity = false
     sent += 1
   }
 }
