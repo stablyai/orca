@@ -58,6 +58,8 @@ import {
   requestSleptPanes
 } from './wsl-move-orchestrator-slept-panes'
 import { wslHostRemovalPending } from './wsl-move-host-connect'
+import { wslMoveUserPresence } from './wsl-move-user-away'
+import { runWslMoveNotingPause } from './wsl-move-orchestrator-paused-start'
 import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import {
   currentWslMoveOrchestrator,
@@ -82,7 +84,8 @@ const USER_ACTIONS: WslMoveOrchestratorUserAction[] = [
   'not-now',
   'decline',
   'remove-not-found',
-  'added-on-host'
+  'added-on-host',
+  'notice-seen'
 ]
 
 function finishedWslMove(userDataPath: string, distro: string): WslMoveFinishedMove | null {
@@ -164,6 +167,7 @@ function createOrchestrator(
       (await getWslHostService()?.recordForEnvironment(defaultWslOrcadEnvironmentId(distro))) !=
       null,
     isHostReady,
+    presence: wslMoveUserPresence,
     preview: async (distro, userAsked) =>
       previewWslMove(
         driverDeps(),
@@ -177,8 +181,11 @@ function createOrchestrator(
         return { outcome: 'refused', code: 'wsl_move_cancelled' }
       }
       await prepare?.()
-      return runTrackedWslMove(driverDeps(), initiator, (deps) =>
-        moveProjectsToWslHost(deps, { distro, sleptPanes, ...fromPreview })
+      // Asked again once the move is prepared, right before it pauses anything.
+      return runWslMoveNotingPause({ ...driverDeps(), mayPause: stillWanted }, (deps) =>
+        runTrackedWslMove(deps, initiator, (tracked) =>
+          moveProjectsToWslHost(tracked, { distro, sleptPanes, ...fromPreview })
+        )
       )
     },
     finishedMove: (distro) => finishedWslMove(userDataPath, distro),
@@ -197,8 +204,8 @@ function createOrchestrator(
       timer.unref?.()
       return () => clearTimeout(timer)
     },
-    track: (trigger, record, cause) =>
-      trackWslMoveOrchestrator(wslMoveOrchestratorEventProps(trigger, record, cause)),
+    track: (trigger, record, cause, event) =>
+      trackWslMoveOrchestrator(wslMoveOrchestratorEventProps(trigger, record, cause, event)),
     publish,
     runAsUserAct: runAsWslUserAct
   })
