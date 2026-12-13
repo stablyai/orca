@@ -34342,6 +34342,8 @@
     "allBranches": "All branches",
     "chosenBranches": "Chosen branches",
     "searchRefs": "Search branches and tags",
+    "moreRefs_one": "{{count}} more branch or tag",
+    "moreRefs_other": "{{count}} more branches and tags",
     "oldServer": "This server's Orca version shows only the current branch",
     "copyBranch": "Copy branch name",
     "switchWorkspace": "Switch to workspace",
