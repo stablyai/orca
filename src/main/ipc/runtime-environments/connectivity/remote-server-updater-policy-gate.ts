@@ -23,7 +23,10 @@ import {
   type RemoteServerReleaseDeps
 } from '../../../updater/releases/remote-server-release-policy'
 import { isPinnedInstallAllowedByDelay } from '../../../updater/releases/updater-pinned-remote-target'
-import { validateRemoteServerReleaseTarget } from '../../../updater/releases/remote-server-release-target'
+import {
+  hasReachedRequestedTarget,
+  validateRemoteServerReleaseTarget
+} from '../../../updater/releases/remote-server-release-target'
 import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
 import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
 import {
@@ -88,7 +91,16 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
   const hostRuntimeId = hostStatus.runtimeId
 
   if (isTeamUpdatesDisabled(effectiveTeam, currentVersion)) {
-    return blockedByPolicy(method, hostRuntimeId)
+    // A server already on the requested release needs no update, so it is current, not blocked.
+    const checked =
+      requestsExactTarget && supportsPinned
+        ? getCompiledSchema(UpdaterCheckParams).safeParse(options.params)
+        : null
+    return checked?.success &&
+      checked.data.targetTag &&
+      hasReachedRequestedTarget(checked.data.targetTag, currentVersion)
+      ? snap(method, hostStatus, { state: 'not-available', userInitiated: true })
+      : blockedByPolicy(method, hostRuntimeId)
   }
   if (!supportsPinned) {
     return teamManaged

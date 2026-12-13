@@ -43,7 +43,7 @@ export function registerUpdaterHandlers(): void {
   )
   ipcMain.handle('updater:getInstallReadiness', async (_event, expectedVersion?: unknown) =>
     (await loadUpdaterService()).getInstallReadiness(
-      expectedVersion === undefined ? undefined : String(expectedVersion)
+      typeof expectedVersion === 'string' ? expectedVersion : undefined
     )
   )
   ipcMain.handle('updater:dismissNudge', async () => (await loadUpdaterService()).dismissNudge())

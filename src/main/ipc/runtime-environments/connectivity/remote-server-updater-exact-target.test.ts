@@ -113,6 +113,29 @@ describe('exact remote update target', () => {
     })
   })
 
+  it('admits only perf builds when the perf opt-in is the sole channel flag', async () => {
+    // A perf selection drops the member delay, so it must not let ordinary builds skip it.
+    for (const targetTag of ['v2.1.0-rc.1', 'v2.1.0']) {
+      await expect(
+        check({ params: { targetTag, includePerfPrerelease: true } }).decision
+      ).resolves.toMatchObject(refusal('remote_update_policy_blocked'))
+    }
+  })
+
+  it('reports a host already on the target as current even when team policy disables updates', async () => {
+    const team = { orgIds: ['org'], disableUpdates: true }
+    await expect(
+      check({ params: { targetTag: 'v2.1.0' }, team, status: hostStatus({ appVersion: '2.1.0' }) })
+        .decision
+    ).resolves.toMatchObject({
+      kind: 'respond',
+      response: { ok: true, result: { status: { state: 'not-available' } } }
+    })
+    await expect(check({ params: { targetTag: 'v2.1.0' }, team }).decision).resolves.toMatchObject(
+      refusal('remote_update_policy_blocked')
+    )
+  })
+
   it('refuses a release still inside the team delay and forwards it once aged out', async () => {
     const team = { orgIds: ['org'], updateDelayDays: 7 }
     const delayed = (oldEnough: boolean) => async () => ({

@@ -108,7 +108,9 @@ describe('updater install readiness and admission', () => {
   it('answers every manual restart instead of returning silently', () => {
     const updater = readyUpdater()
     expect(updater.quitAndInstall('manual')).toEqual({ accepted: true })
-    expect(updater.quitAndInstall('manual')).toEqual({ accepted: false, reason: 'busy' })
+    // A repeat request joins the admitted install instead of refusing (which would abort it).
+    expect(updater.quitAndInstall('manual')).toEqual({ accepted: true, deferred: true })
+    expect(updater.getInstallReadiness('1.1.0')).toEqual({ ok: false, reason: 'busy' })
 
     const selecting = readyUpdater()
     selecting.selectLocalBuild()
@@ -126,16 +128,30 @@ describe('updater install readiness and admission', () => {
     })
   })
 
-  it('refuses a manual restart once a background check cleared the downloaded offer', () => {
+  it('refuses a manual restart once a background check cleared or re-offered the download', () => {
+    const cleared = new TestUpdater()
+    cleared.arrange({ state: 'downloaded', version: '1.1.0' }, null)
+    const reoffered = new TestUpdater()
+    reoffered.arrange({ state: 'available', version: '1.1.0', changelog: null }, '1.1.0')
+    for (const updater of [cleared, reoffered]) {
+      expect(updater.quitAndInstall('manual')).toEqual({
+        accepted: false,
+        reason: 'version-mismatch'
+      })
+      expect(updater.getInstallReadiness('1.1.0')).toEqual({
+        ok: false,
+        reason: 'version-mismatch'
+      })
+    }
+  })
+
+  it('still admits a manual install retry after a failed install', () => {
     const updater = new TestUpdater()
-    updater.arrange({ state: 'downloaded', version: '1.1.0' }, null)
-    expect(updater.quitAndInstall('manual')).toEqual({
-      accepted: false,
-      reason: 'version-mismatch'
-    })
-    expect(updater.getInstallReadiness('1.1.0')).toEqual({
-      ok: false,
-      reason: 'version-mismatch'
-    })
+    updater.arrange(
+      { state: 'error', message: 'failed', version: '1.1.0', retryAction: 'install' },
+      '1.1.0'
+    )
+    expect(updater.getInstallReadiness('1.1.0')).toEqual({ ok: true })
+    expect(updater.quitAndInstall('manual')).toEqual({ accepted: true })
   })
 })

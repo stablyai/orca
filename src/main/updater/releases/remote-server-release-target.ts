@@ -25,6 +25,15 @@ export type RemoteServerTargetValidation =
       code: 'remote_update_policy_blocked' | 'remote_update_requested_version_unavailable'
     }
 
+/** Whether a server on `currentVersion` already runs the requested release or a newer one. */
+export function hasReachedRequestedTarget(requestedTag: string, currentVersion: string): boolean {
+  const version = normalizeTagToVersion(requestedTag.trim())
+  const current = currentVersion.trim()
+  return (
+    isValidVersion(version) && isValidVersion(current) && compareVersions(version, current) <= 0
+  )
+}
+
 /** Checks one requested release against the policy the resolver applies; never substitutes another. */
 export async function validateRemoteServerReleaseTarget(
   requestedTag: string,
@@ -39,7 +48,7 @@ export async function validateRemoteServerReleaseTarget(
   if (!isValidVersion(version) || !channel || hasDedicatedReleaseRepo(channel)) {
     return { kind: 'refused', code: 'remote_update_requested_version_unavailable' }
   }
-  if (compareVersions(version, currentVersion) <= 0) {
+  if (hasReachedRequestedTarget(requestedTag, currentVersion)) {
     return { kind: 'not-available', delayedUpdate: null }
   }
   const effectiveTeam = effectiveTeamPolicyForServer(policyContext, currentVersion)
@@ -48,9 +57,10 @@ export async function validateRemoteServerReleaseTarget(
   }
   const selection = serverReleaseSelection(effectiveTeam, currentVersion, options, policyContext)
   const tag = `v${version}`
+  // A perf selection drops the member delay, so like the resolver's perf filter it admits only perf builds.
   const channelAllowed = isPerfPrereleaseTag(tag)
     ? selection.isPerfCheck
-    : !isPrereleaseVersion(version) || selection.includePrerelease
+    : !selection.isPerfCheck && (!isPrereleaseVersion(version) || selection.includePrerelease)
   if (
     !channelAllowed ||
     (managesUpdates(effectiveTeam) &&

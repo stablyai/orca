@@ -47,20 +47,39 @@ describe('prepareAndInvokeUpdaterInstall', () => {
     expect(relay.abort).toHaveBeenCalledTimes(1)
   })
 
-  it('returns a refusal and releases the prepared renderer', async () => {
-    const window = new EventTarget()
+  it.each(['busy', 'team-policy', 'unsupported-install', 'version-mismatch'] as const)(
+    'returns a %s refusal and releases the prepared renderer',
+    async (reason) => {
+      const relay = { markPrepared: vi.fn(), abort: vi.fn() }
+      const refused: QuitAndInstallAdmission = { accepted: false, reason }
+
+      await expect(
+        prepareAndInvokeUpdaterInstall(
+          new EventTarget(),
+          relay,
+          async () => refused,
+          async () => {}
+        )
+      ).resolves.toEqual(refused)
+
+      expect(relay.abort).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  // An install main already admitted is closing windows; aborting would re-arm unload vetoes.
+  it('keeps the renderer prepared when main defers to an install it already admitted', async () => {
     const relay = { markPrepared: vi.fn(), abort: vi.fn() }
-    const refused: QuitAndInstallAdmission = { accepted: false, reason: 'version-mismatch' }
+    const deferred: QuitAndInstallAdmission = { accepted: true, deferred: true }
 
     await expect(
       prepareAndInvokeUpdaterInstall(
-        window,
+        new EventTarget(),
         relay,
-        async () => refused,
+        async () => deferred,
         async () => {}
       )
-    ).resolves.toEqual(refused)
+    ).resolves.toEqual(deferred)
 
-    expect(relay.abort).toHaveBeenCalledTimes(1)
+    expect(relay.abort).not.toHaveBeenCalled()
   })
 })
