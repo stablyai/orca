@@ -17,10 +17,17 @@ import {
 } from '@/lib/skills/presentation/skill-freshness-display-status'
 import { requestSkillFreshnessUpdateDialog } from './skill-freshness-update-dialog'
 
-function statusPill(
-  status: SkillFreshnessDisplayStatus,
+export function skillStatusPill(
+  status: SkillFreshnessDisplayStatus | 'check-failed',
   t: Translate = translate
 ): React.JSX.Element {
+  if (status === 'check-failed') {
+    return (
+      <IntegrationStatusPill tone="attention">
+        {t('auto.components.skills.SkillFreshnessStatusPill.checkFailed', 'Check failed')}
+      </IntegrationStatusPill>
+    )
+  }
   if (status === 'update-available') {
     return (
       <IntegrationStatusPill tone="attention">
@@ -72,11 +79,7 @@ export function SkillFreshnessStatusPill({
     )
   }
   if (error && !plan) {
-    return (
-      <IntegrationStatusPill tone="attention">
-        {t('auto.components.skills.SkillFreshnessStatusPill.checkFailed', 'Check failed')}
-      </IntegrationStatusPill>
-    )
+    return skillStatusPill('check-failed', t)
   }
   if (hideCurrent && !skillPlanHasDetails(plan, skillName)) {
     return null
@@ -126,7 +129,7 @@ export function SkillPlanStatusPill({
           {t('auto.components.settings.AgentSkillSetupPanel.5289300939', 'Not installed')}
         </IntegrationStatusPill>
       ) : (
-        statusPill(
+        skillStatusPill(
           needsAttention
             ? 'needs-attention'
             : status === 'up-to-date' &&

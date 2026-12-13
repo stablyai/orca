@@ -2,6 +2,7 @@ import type { JSX } from 'react'
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { BROWSER_USE_ENABLED_STORAGE_KEY } from '@/lib/browser/browser-use-setup-state'
 import type { InstalledAgentSkillState } from '@/hooks/skills/discovery/useInstalledAgentSkills'
+import { getWslCliSkillStatus } from '@/hooks/skills/freshness/use-local-cli-skill-freshness-name'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { AgentSkillSetupPanel } from '@/components/skills/setup/AgentSkillSetupPanel'
 import { useAppStore } from '@/store/index'
@@ -17,6 +18,7 @@ export function BrowserUseSkillSetupCard(props: {
   const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserUse)
   const { compact, skill } = props
   const activeSkillRuntime = useActiveProjectSkillRuntime()
+  const isWsl = activeSkillRuntime.agentRuntime?.runtime === 'wsl'
   if (blocked) {
     return null
   }
@@ -45,7 +47,8 @@ export function BrowserUseSkillSetupCard(props: {
       error={activeSkillRuntime.installDisabledReason ?? skill.error}
       installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
       onBeforeInstall={handleBeforeInstall}
-      showRecheckWhenInstalled={false}
+      showRecheckWhenInstalled={isWsl}
+      wslCliStatus={isWsl ? getWslCliSkillStatus(skill) : undefined}
       onRecheck={skill.refresh}
       freshnessSkillName={activeSkillRuntime.canUseSkillFreshness ? ORCA_CLI_SKILL_NAME : undefined}
     />

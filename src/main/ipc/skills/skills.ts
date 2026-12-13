@@ -29,6 +29,7 @@ export function registerSkillsHandlers(store: Store, runtime?: OrcaRuntimeServic
   ): Promise<SkillDiscoveryResult> =>
     discoverSkillsOnTarget(resolvedTarget, store.getRepos(), {
       providerRootOverrides: await runtime?.resolveSkillDiscoveryProviderRoots(resolvedTarget),
+      includeWslBundledStatus: true,
       refresh,
       ...(readStoppedWslRootsFor ? { readStoppedWslRootsFor } : {})
     })

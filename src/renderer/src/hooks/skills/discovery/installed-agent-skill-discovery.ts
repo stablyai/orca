@@ -5,6 +5,7 @@ import type {
 } from '../../../../../shared/skills/discovery/skills'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { discoverSkillsForRuntimeTarget } from '@/runtime/skills/configuration/runtime-skills-client'
+import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { INSTALLED_AGENT_SKILLS_CHANGED_EVENT } from './installed-agent-skills-change-event'
 import {
   clearInstalledAgentSkillDiscoveryCache,
@@ -159,6 +160,16 @@ function startInstalledAgentSkillDiscovery(
 ): Promise<SkillDiscoveryResult> {
   const generation = discoveryGeneration
   const normalizedTarget = normalizeSkillDiscoveryTarget(target, names, sourceKinds)
+  // The refresh notification must not replay a cached WSL version after a failed re-check.
+  if (
+    force &&
+    runtimeTarget.kind === 'local' &&
+    normalizedTarget?.runtime === 'wsl' &&
+    normalizedTarget.names?.length === 1 &&
+    normalizedTarget.names[0] === ORCA_CLI_SKILL_NAME
+  ) {
+    deleteInstalledAgentSkillDiscoveryCache((candidate) => candidate === key)
+  }
   // Forced post-mutation rechecks must bypass host scan sharing as well as window cache.
   const requestTarget = force ? { ...normalizedTarget, refresh: true } : normalizedTarget
   const discovery = discoverSkillsForRuntimeTarget(runtimeTarget, requestTarget)

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -8,6 +8,7 @@ import type { SkillScanRoot } from './skill-discovery-sources'
 import { buildWslSkillDiscoveryCommand } from './skill-discovery-wsl'
 import {
   parseWslSkillDiscoveryOutput,
+  projectWslSkillDiscovery,
   readWslSkillDiscoveryObservation
 } from './skill-discovery-wsl-observation'
 
@@ -19,6 +20,40 @@ function root(id: string, path: string): SkillScanRoot {
 }
 
 describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-trip', () => {
+  it('verifies the shipped CLI text only in the desktop projection of a shared scan', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'orca-wsl-cli-'))
+    const text = await readFile(join('skills', 'orca-cli', 'SKILL.md'), 'utf8')
+    const copies = {
+      current: text.replace(/\r?\n/g, '\r\n'),
+      edited: `${text}edit`,
+      previous: await readFile(
+        new URL('./__fixtures__/orca-cli-12d744f2531.txt', import.meta.url),
+        'utf8'
+      )
+    }
+    const roots: SkillScanRoot[] = []
+    for (const [id, markdown] of Object.entries(copies)) {
+      const source = root(id, join(base, id))
+      roots.push(source)
+      const directory = join(source.path, 'orca-cli')
+      await mkdir(directory, { recursive: true })
+      await writeFile(join(directory, 'SKILL.md'), markdown)
+    }
+    const { stdout } = await run('bash', ['-c', buildWslSkillDiscoveryCommand(roots)])
+    const scan = readWslSkillDiscoveryObservation(stdout, roots)
+    const desktop = projectWslSkillDiscovery(scan, ['home'], ['orca-cli'], true)
+    expect(
+      Object.fromEntries(desktop.skills.map((skill) => [skill.sourceLabel, skill.wslBundledStatus]))
+    ).toStrictEqual({
+      current: 'up-to-date',
+      edited: undefined,
+      previous: 'update-available'
+    })
+    expect(
+      projectWslSkillDiscovery(scan).skills.every((skill) => !('wslBundledStatus' in skill))
+    ).toBe(true)
+  })
+
   it('parses back exactly what the generated script emits', async () => {
     const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-'))
     const presentRoot = join(base, 'skills')
