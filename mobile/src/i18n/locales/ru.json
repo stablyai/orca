@@ -3311,6 +3311,7 @@
       "showCliWorkspaces": "CLI",
       "showOtherDevicesWorkspaces": "Другие устройства",
       "showNoBranch": "Без ветки",
+      "showMerged": "Слитые",
       "cardLayout": "Вид карточек",
       "exceptDefaultBranch": "Кроме ветки по умолчанию",
       "groupBy": "Группировать по",

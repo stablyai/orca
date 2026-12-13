@@ -15,6 +15,7 @@ import {
   selectVisibleSidebarWorktrees,
   withoutBotListedWorktrees
 } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
+import type { PRCacheView } from '../../../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import { buildDesktopWorkspaceRowFactReader } from './desktop-workspace-row-facts'
 import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
@@ -36,6 +37,9 @@ export type VisibleWorktreeOptions = {
   hideCliCreatedWorkspaces: boolean
   hideDetachedHeadWorkspaces: boolean
   hideWorkspacesFromOtherDevices: boolean
+  hideMergedWorkspaces: boolean
+  /** Read only while "Hide merged" is on; null keeps every row visible. */
+  prCache?: PRCacheView | null
   pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
   alwaysShowDefaultBranchWorkspace?: boolean
   repoMap: Map<string, Repo>

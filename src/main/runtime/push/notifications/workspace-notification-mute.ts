@@ -9,6 +9,10 @@ import {
   type WorkspaceKindSwitches
 } from '../../../../shared/worktree/visibility/workspace-kinds'
 import {
+  isMergedReviewFact,
+  readWorkspaceReviewFact
+} from '../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
   isWorkspaceOwnedBySomeoneElse
 } from '../../../../shared/workspace-view/workspace-creator-visibility'
@@ -18,7 +22,12 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 export type WorkspaceNotificationMuteDeps = {
   store: Pick<
     RuntimeStore,
-    'getUI' | 'getRepo' | 'getWorktreeMeta' | 'getAllWorktreeLineage' | 'getFolderWorkspaces'
+    | 'getUI'
+    | 'getRepo'
+    | 'getWorktreeMeta'
+    | 'getAllWorktreeLineage'
+    | 'getFolderWorkspaces'
+    | 'getGitHubCache'
   > & { getSettings: () => { notifications?: NotificationSettings } }
   /** Last resolved Git listing, possibly stale; branch and HEAD come only from here. */
   resolvedWorktrees: readonly Worktree[] | null
@@ -48,13 +57,14 @@ export function isWorkspaceHiddenBySidebarFilters(
     return false
   }
   const hideOtherClients = ui.hideWorkspacesFromOtherDevices === true
+  const hideMerged = ui.hideMergedWorkspaces === true
   const switches: WorkspaceKindSwitches = {
     hideDefaultBranchWorkspace: ui.hideDefaultBranchWorkspace === true,
     hideAutomationGeneratedWorkspaces: ui.hideAutomationGeneratedWorkspaces === true,
     hideCliCreatedWorkspaces: ui.hideCliCreatedWorkspaces === true,
     hideDetachedHeadWorkspaces: ui.hideDetachedHeadWorkspaces === true
   }
-  if (!hideOtherClients && !Object.values(switches).some(Boolean)) {
+  if (!hideOtherClients && !hideMerged && !Object.values(switches).some(Boolean)) {
     return false
   }
   const folderScope = parseWorkspaceKey(workspaceId)
@@ -81,6 +91,20 @@ export function isWorkspaceHiddenBySidebarFilters(
       isWorkspaceOwnedBySomeoneElse(
         { creatorProvenance: listed?.creatorProvenance ?? meta?.creatorProvenance },
         EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT
+      )
+    ) {
+      return true
+    }
+    // A missing listing has no branch, so a merged review cannot be read. Fail open.
+    if (
+      hideMerged &&
+      listed &&
+      isMergedReviewFact(
+        readWorkspaceReviewFact(
+          listed,
+          deps.store.getRepo(listed.repoId),
+          deps.store.getGitHubCache().pr
+        )
       )
     ) {
       return true

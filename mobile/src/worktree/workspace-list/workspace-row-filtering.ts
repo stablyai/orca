@@ -9,6 +9,7 @@ import {
   filterWorkspaceRows,
   type WorkspaceRowFactReader
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import { prGroupOfPsLinkedPR } from '../../../../src/shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
@@ -91,7 +92,8 @@ function phoneRowFacts(
     isDetachedHead: (w) => w.detachedHead === true,
     // Why the guess: #8873's exemption must fail open on hosts that predate isMainWorktree.
     isMainWorktree: (w) => w.isMainWorktree ?? guessDefaultBranchWorkspace(w),
-    isSleeping: (w) => !isWorktreeActive(w)
+    isSleeping: (w) => !isWorktreeActive(w),
+    isMerged: (w) => prGroupOfPsLinkedPR(w.linkedPR) === 'done'
   }
 }
 

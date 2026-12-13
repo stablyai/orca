@@ -8050,6 +8050,7 @@
           "automationCreated": "自動化で作成されたワークスペースを非表示",
           "cliCreated": "CLI が作成したものを非表示",
           "detachedHead": "分離 HEAD を非表示",
+          "merged": "マージ済みを非表示",
           "keepDefaultBranch": "デフォルトのブランチを除く",
           "keepDefaultBranchAria": "スリープ中のワークスペースを非表示にしてもデフォルトのブランチは表示したままにする"
         },
@@ -8116,6 +8117,7 @@
           "automationCreated": "自動化で作成されたワークスペースを非表示",
           "cliCreated": "CLI が作成したものを非表示",
           "detachedHead": "分離 HEAD を非表示",
+          "merged": "マージ済みを非表示",
           "keepDefaultBranch": "デフォルトのブランチを除く",
           "keepDefaultBranchAria": "スリープ中のワークスペースを非表示にしてもデフォルトのブランチは表示したままにする",
           "otherClients": "他のクライアントのワークスペースを非表示にする",

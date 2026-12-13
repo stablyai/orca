@@ -56,7 +56,7 @@ import {
   withoutBotListedWorktrees
 } from '../selection/visible-worktrees'
 import { isIdleWorkspaceActivity } from '../feed-facts/workspace-activity-facts'
-import { prGroupOfReviewFact } from '../feed-facts/workspace-review-facts'
+import { isMergedReviewFact, prGroupOfReviewFact } from '../feed-facts/workspace-review-facts'
 
 /** The host's view settings a reader shows the list with; the host's own phone reads them off ui.get. */
 export type SidebarFeedView = {
@@ -167,7 +167,9 @@ export function planSidebarFeedRows(
         const identity = getWorktreeHostIdentity(worktree)
         const activity = domains.activity.get(identity)
         return !retained.has(identity) && (!activity || isIdleWorkspaceActivity(activity))
-      }
+      },
+      isMerged: (worktree) =>
+        isMergedReviewFact(domains.review.get(getWorktreeHostIdentity(worktree)))
     },
     worktreeLineageById: lineageById,
     lineageParentIdentities: index.lineageParentIdentities,

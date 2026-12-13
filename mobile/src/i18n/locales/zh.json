@@ -3169,6 +3169,7 @@
       "showCliWorkspaces": "CLI",
       "showOtherDevicesWorkspaces": "其他设备",
       "showNoBranch": "无分支",
+      "showMerged": "已合并项",
       "cardLayout": "卡片布局",
       "exceptDefaultBranch": "默认分支除外",
       "groupBy": "分组依据",

@@ -39,6 +39,8 @@ export function buildVisibleWorktreeOptionsFromState(
     hideCliCreatedWorkspaces: state.hideCliCreatedWorkspaces,
     hideDetachedHeadWorkspaces: state.hideDetachedHeadWorkspaces,
     hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices,
+    hideMergedWorkspaces: state.hideMergedWorkspaces,
+    prCache: state.hideMergedWorkspaces ? state.prCache : null,
     pairedDeviceIdsByEnvironment: state.hideWorkspacesFromOtherDevices
       ? getPairedDeviceIdsByEnvironment(state.runtimeEnvironments, statuses)
       : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,

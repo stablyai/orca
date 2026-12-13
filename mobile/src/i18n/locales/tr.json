@@ -3159,6 +3159,7 @@
       "showCliWorkspaces": "CLI",
       "showOtherDevicesWorkspaces": "Diğer aygıtlar",
       "showNoBranch": "Branch'i olmayanlar",
+      "showMerged": "Birleştirilenler",
       "cardLayout": "Kart düzeni",
       "exceptDefaultBranch": "Varsayılan branch hariç",
       "groupBy": "Gruplama ölçütü",

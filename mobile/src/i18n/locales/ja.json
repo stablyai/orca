@@ -3169,6 +3169,7 @@
       "showCliWorkspaces": "CLI",
       "showOtherDevicesWorkspaces": "他のデバイス",
       "showNoBranch": "ブランチなし",
+      "showMerged": "マージ済み",
       "cardLayout": "カードのレイアウト",
       "exceptDefaultBranch": "デフォルトのブランチを除く",
       "groupBy": "グループ化",

@@ -9083,6 +9083,7 @@
           "automationCreated": "隱藏自動化建立的工作區",
           "cliCreated": "隱藏透過 CLI 建立的工作區",
           "detachedHead": "隱藏分離 HEAD",
+          "merged": "隱藏已合併項",
           "keepDefaultBranch": "預設分支除外",
           "keepDefaultBranchAria": "隱藏休眠工作區時仍顯示預設分支"
         },
@@ -9149,6 +9150,7 @@
           "automationCreated": "隱藏自動化建立的工作區",
           "cliCreated": "隱藏透過 CLI 建立的工作區",
           "detachedHead": "隱藏分離 HEAD",
+          "merged": "隱藏已合併項",
           "keepDefaultBranch": "預設分支除外",
           "keepDefaultBranchAria": "隱藏休眠工作區時仍顯示預設分支",
           "otherClients": "隱藏其他用戶端工作區",

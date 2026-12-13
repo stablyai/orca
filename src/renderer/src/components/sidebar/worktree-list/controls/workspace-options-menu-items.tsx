@@ -164,6 +164,7 @@ const OPTION_ITEMS: Record<WorkspaceViewOptionKey, ComponentType<OptionItemProps
   alwaysShowDefaultBranchWorkspace: () => (
     <WorkspaceFilterOptionRow optionKey="alwaysShowDefaultBranchWorkspace" />
   ),
+  hideMergedWorkspaces: () => <WorkspaceFilterOptionRow optionKey="hideMergedWorkspaces" />,
   hideDefaultBranchWorkspace: () => (
     <WorkspaceFilterOptionRow optionKey="hideDefaultBranchWorkspace" />
   ),

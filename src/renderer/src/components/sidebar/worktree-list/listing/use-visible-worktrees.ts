@@ -77,6 +77,7 @@ export function useVisibleSidebarWorktrees(args: {
     hideCliCreatedWorkspaces,
     hideDetachedHeadWorkspaces,
     hideWorkspacesFromOtherDevices,
+    hideMergedWorkspaces,
     alwaysShowDefaultBranchWorkspace,
     visibleWorkspaceHostIds,
     workspaceHostScope
@@ -84,6 +85,8 @@ export function useVisibleSidebarWorktrees(args: {
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const botListedWorktreeIdentities = useBotListedWorktreeIdentities()
   const repos = useAppStore((s) => s.repos)
+  // Subscribe to PR cache writes only while "Hide merged" reads them.
+  const prCache = useAppStore((s) => (hideMergedWorkspaces ? s.prCache : null))
   const agentStatusEpoch = useAppStore((s) => (!showSleepingWorkspaces ? s.agentStatusEpoch : 0))
   // Opt-out lists must skip the clock so they cannot evict the sample shared by live lists.
   const agentStatusNow = showSleepingWorkspaces ? 0 : getAgentStatusEpochNow(agentStatusEpoch)
@@ -165,6 +168,8 @@ export function useVisibleSidebarWorktrees(args: {
           hideCliCreatedWorkspaces,
           hideDetachedHeadWorkspaces,
           hideWorkspacesFromOtherDevices,
+          hideMergedWorkspaces,
+          prCache,
           pairedDeviceIdsByEnvironment,
           alwaysShowDefaultBranchWorkspace,
           repoMap,
@@ -197,6 +202,8 @@ export function useVisibleSidebarWorktrees(args: {
       hideCliCreatedWorkspaces,
       hideDetachedHeadWorkspaces,
       hideWorkspacesFromOtherDevices,
+      hideMergedWorkspaces,
+      prCache,
       alwaysShowDefaultBranchWorkspace,
       workspaceHostScope,
       visibleWorkspaceHostIds,

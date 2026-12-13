@@ -3173,6 +3173,7 @@
       "showCliWorkspaces": "CLI",
       "showOtherDevicesWorkspaces": "Andere Geräte",
       "showNoBranch": "Ohne Branch",
+      "showMerged": "Zusammengeführte",
       "cardLayout": "Kartenlayout",
       "exceptDefaultBranch": "Außer Standard-Branch",
       "groupBy": "Gruppieren nach",

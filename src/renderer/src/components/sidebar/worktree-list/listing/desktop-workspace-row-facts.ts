@@ -18,6 +18,11 @@ import {
   hiddenProjectRowFacts,
   type HiddenProjects
 } from '../../../../../../shared/project/catalog/hidden-projects'
+import {
+  isMergedReviewFact,
+  readWorkspaceReviewFact,
+  type PRCacheView
+} from '../../../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import { isInactiveWorkspace } from '@/lib/workspace/activity/worktree-activity-state'
 
 export type DesktopWorkspaceRowFactInputs = {
@@ -34,6 +39,7 @@ export type DesktopWorkspaceRowFactInputs = {
   worktreeIdsWithStructuredChat?: ReadonlySet<string>
   /** Rows in a PTY-rebind grace window; read as unverifiable, never as asleep (#15996). */
   sleepingSweepExemptWorktreeIds?: ReadonlySet<string>
+  prCache?: PRCacheView | null
 }
 
 export function buildDesktopWorkspaceRowFactReader(
@@ -67,6 +73,11 @@ export function buildDesktopWorkspaceRowFactReader(
         inputs.worktreeIdsWithLiveAgent,
         inputs.worktreeIdsWithStructuredChat,
         inputs.worktreeIdsWithLivePty
+      ),
+    isMerged: (worktree) =>
+      inputs.prCache != null &&
+      isMergedReviewFact(
+        readWorkspaceReviewFact(worktree, inputs.repoMap.get(worktree.repoId), inputs.prCache)
       )
   }
 }

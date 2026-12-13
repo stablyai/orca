@@ -3250,6 +3250,7 @@
       "showCliWorkspaces": "CLI",
       "showOtherDevicesWorkspaces": "Autres appareils",
       "showNoBranch": "Sans branche",
+      "showMerged": "Fusionnés",
       "cardLayout": "Disposition en cartes",
       "exceptDefaultBranch": "Sauf la branche par défaut",
       "groupBy": "Grouper par",
